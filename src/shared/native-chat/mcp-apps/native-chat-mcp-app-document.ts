@@ -75,7 +75,7 @@ var afterInput=window.setTimeout.bind(window);
 var check=new Event("orca-mcp-app-document-check"),confirmed=false;
 var checkDocument=document.dispatchEvent.bind(document);
 document.addEventListener(check.type,function(event){if(event===check)confirmed=true;},true);
-function wheelCanLeaveView(event) {
+function canChainScroll(event,delta) {
   var path = event.composedPath()
   for (var i = 0; i < path.length; i++) {
     var node = path[i]
@@ -85,42 +85,76 @@ function wheelCanLeaveView(event) {
     if (style.overscrollBehaviorY === 'contain' || style.overscrollBehaviorY === 'none') return false
     if (overflow === 'hidden' || overflow === 'clip') continue
     var remaining = node.scrollHeight - node.clientHeight
-    if (remaining > 0 && (event.deltaY < 0 ? node.scrollTop > 1 : node.scrollTop < remaining - 1)) return false
+    if (remaining > 0 && (delta < 0 ? node.scrollTop > 0 : node.scrollTop < remaining)) return false
   }
   return true
 }
-function reader(value,at){if(live)post({reader:value,at:at,proof:${JSON.stringify(proof)}})}
+// A wheel at the transcript's top can release a pin without scrolling. Check closed trees from inside.
+var internalWheels=new WeakSet(), attach=Element.prototype.attachShadow;
+Element.prototype.attachShadow=function(options){
+  var root=attach.call(this,options);
+  if(root.mode==='closed')root.addEventListener('wheel',function(event){
+    if(event.isTrusted&&event.deltaY<0&&!canChainScroll(event,event.deltaY))internalWheels.add(event);
+  },{passive:true,capture:true});
+  return root;
+};
+function reader(value,at,touch){if(live)post({reader:value,at:at,touch:touch,proof:${JSON.stringify(proof)}})}
+function scrollInput(event,delta,touch){
+  if(!delta||internalWheels.has(event)||!canChainScroll(event,delta))return;
+  var at=performance.timeOrigin+event.timeStamp;
+  afterInput(function(){if(!event.defaultPrevented)reader(delta,at,touch)},0);
+}
 window.addEventListener('wheel',function(event){
-if(!event.isTrusted||event.ctrlKey||!event.deltaY||!wheelCanLeaveView(event))return;
-var delta=event.deltaY, at=performance.timeOrigin+event.timeStamp;
-afterInput(function(){if(!event.defaultPrevented)reader(delta,at)},0)
+  if(event.isTrusted&&!event.ctrlKey)scrollInput(event,event.deltaY,false);
 },{passive:true});
 window.addEventListener('keydown',function(event){
 if(!event.isTrusted||event.key!=='Escape'||event.isComposing)return;
 afterInput(function(){if(!event.defaultPrevented)reader('escape')},0)
 });
-window.addEventListener('touchmove',function(event){if(event.isTrusted)reader('touch')},{passive:true});
-// Bracket the app's own postMessages on the same FIFO channel, including delegated click handlers.
-var sendToHost=host.postMessage.bind(host), click=0, anchor;
-window.addEventListener('click',function(event){
-if(!event.isTrusted)return;
-var id=++click, current=anchor={url:null};
-sendToHost({anchorStart:id,proof:${JSON.stringify(proof)}},"*");
-// Give a handler that defers its explicit request by one task the same priority.
-afterInput(function(){afterInput(function(){
-if(live)sendToHost({anchorEnd:id,proof:${JSON.stringify(proof)},url:current.url},"*");
-},0)},0);
+var finger;
+window.addEventListener('touchstart',function(event){
+  if(event.isTrusted)finger=event.touches.length===1?event.touches[0]:null;
+},{passive:true,capture:true});
+window.addEventListener('touchmove',function(event){
+  if(!event.isTrusted)return;
+  var previous=finger;
+  finger=event.touches.length===1?event.touches[0]:null;
+  if(!finger||!previous||previous.identifier!==finger.identifier)return;
+  var delta=previous.clientY-finger.clientY;
+  if(Math.abs(delta)>Math.abs(previous.clientX-finger.clientX))scrollInput(event,delta,true);
+},{passive:true});
+// Bracket synchronous handlers and their zero-delay timers separately on the app's postMessage FIFO.
+var sendToHost=host.postMessage.bind(host), click=0;
+var listen=window.addEventListener.bind(window), unlisten=window.removeEventListener.bind(window);
+listen('click',function(event){
+  if(!event.isTrusted)return;
+  var id=++click, url=null;
+  function mark(phase){if(live)sendToHost({anchor:id,phase:phase,url:url,proof:${JSON.stringify(proof)}},"*");}
+  function finish(){mark('end');}
+  function bubble(e){
+    if(e!==event)return;
+    unlisten('click',bubble);
+    mark('pause');
+    if(event.defaultPrevented)return;
+    var link=event.composedPath().find(function(node){return node.matches&&node.matches('a[href]');});
+    if(!link)return;
+    var href=link.getAttribute('href');
+    if(href.startsWith('#'))return;
+    event.preventDefault();
+    try{
+      var target=new URL(href,document.baseURI);
+      if(target.protocol==='http:'||target.protocol==='https:')url=target.href;
+    }catch(e){}
+    if(url)afterInput(finish,0);
+  }
+  mark('start');
+  // These timers go immediately before and after timers scheduled by the app's click handlers.
+  afterInput(function(){
+    unlisten('click',bubble);
+    if(url)mark('resume');else finish();
+  },0);
+  listen('click',bubble);
 },true);
-document.addEventListener('click',function(event){
-if(!event.isTrusted||event.defaultPrevented)return;
-var link=event.target.closest&&event.target.closest('a[href]');
-if(!link||link.getAttribute('href').startsWith('#'))return;
-event.preventDefault();
-try{
-var url=new URL(link.getAttribute('href'),document.baseURI);
-if(url.protocol==='http:'||url.protocol==='https:')anchor.url=url.href;
-}catch(e){}
-});
 document.currentScript.remove();
 function stop(){if(!live)return;live=false;post({closed:true});close();}
 window.addEventListener("pagehide",function(event){if(event.isTrusted)stop();},true);

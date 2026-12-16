@@ -1,5 +1,6 @@
 // What a chat's MCP Apps told its agent since the last turn: the next turn carries it once, after which it is in the agent's history.
 
+import { journalMcpApp } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   hasMcpAppActions,
   invalidateMcpAppActions,
@@ -29,12 +30,8 @@ const currentView: CurrentView = async (sessionId, itemId, viewId) => {
     throw new Error('No active host')
   }
   const item = await host.historyItem(sessionId, itemId)
-  return (
-    host === getStructuredAgentSessionHost() &&
-    item?.body.kind === 'tool-call' &&
-    !!item.body.mcpApp &&
-    item.body.mcpApp.viewId === viewId
-  )
+  const app = item?.body.kind === 'tool-call' ? journalMcpApp(item.body) : undefined
+  return host === getStructuredAgentSessionHost() && !!app && app.viewId === viewId
 }
 
 class McpAppModelContext {
@@ -204,7 +201,10 @@ export function inspectMcpAppModelContext(
 export function reconcileMcpAppContext(
   sessionId: string,
   changes: readonly { itemId: string; deleted: boolean }[],
-  rows: readonly { itemId: string; body: { kind: string; mcpApp?: { viewId?: string } } }[] = []
+  rows: readonly {
+    itemId: string
+    body: { kind: string; mcpAppView?: { viewId?: string }; mcpApp?: { viewId?: string } }
+  }[] = []
 ): void {
   const context = contexts.get(sessionId)
   const active = hasMcpAppActions(sessionId)
@@ -216,7 +216,7 @@ export function reconcileMcpAppContext(
       continue
     }
     const body = deleted ? undefined : rows.findLast((row) => row.itemId === itemId)?.body
-    const app = body?.kind === 'tool-call' ? body.mcpApp : undefined
+    const app = body?.kind === 'tool-call' ? journalMcpApp(body) : undefined
     invalidateMcpAppActions(sessionId, itemId, app)
     context?.reconcile(itemId, app)
   }

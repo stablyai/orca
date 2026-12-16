@@ -151,3 +151,24 @@ it('holds pending context until overlapping epoch replacements commit or roll ba
   expect(recovered?.text).toBe('')
   expect(await reserve()).toBeNull()
 })
+
+it('omits a cleared entry and a removed replacement at provider handoff', async () => {
+  const session = 'revoked'
+  const update = (itemId: string, text: string) =>
+    setMcpAppModelContext(session, { itemId, server: 's', tool: 't', text })
+  update('a', 'private')
+  update('b', 'cleared')
+  update('c', 'keep')
+  using send = await reserveMcpAppModelContext(session, async () => true)
+  update('a', 'replacement')
+  update('b', '')
+  const next = inspectMcpAppModelContext(session, 'a')
+  if (!next || next === 'not-removed') {
+    throw new Error('Missing replacement')
+  }
+  expect(inspectMcpAppModelContext(session, 'a', next.id)).toBeNull()
+  expect(send?.text).toBe(
+    '<mcp-app-context id="c">\nThe s app (t) in this chat reports:\nkeep\n</mcp-app-context>'
+  )
+  send?.delivered()
+})

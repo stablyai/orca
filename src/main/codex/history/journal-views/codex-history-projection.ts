@@ -78,8 +78,16 @@ export function preserveSavedHistoryPayload(
     }
   }
   // The app is the host's own capture; Codex's history never names it.
-  if (old?.kind === 'tool-call' && old.mcpApp && translated.kind === 'tool-call') {
-    translated = { ...translated, mcpApp: old.mcpApp }
+  if (
+    old?.kind === 'tool-call' &&
+    (old.mcpAppView || old.mcpApp) &&
+    translated.kind === 'tool-call'
+  ) {
+    translated = {
+      ...translated,
+      mcpAppView: old.mcpAppView,
+      mcpApp: old.mcpAppView ? undefined : old.mcpApp
+    }
   }
   return translated
 }

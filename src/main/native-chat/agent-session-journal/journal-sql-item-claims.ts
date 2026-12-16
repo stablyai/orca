@@ -73,7 +73,10 @@ export function claimJournalSqlItemInputs(
     }
     // Tool images and app snapshots are host-written, so a gone one only loses its preview.
     for (const { body } of publication.items) {
-      if (body.kind !== 'tool-call' || (!body.outputImagePaths?.length && !body.mcpApp)) {
+      if (
+        body.kind !== 'tool-call' ||
+        (!body.outputImagePaths?.length && !body.mcpAppView && !body.mcpApp)
+      ) {
         continue
       }
       const claim = claimAgentSessionAttachmentsInTransaction(db, {

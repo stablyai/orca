@@ -1,6 +1,9 @@
 // An MCP App's document and requests; its server comes from the journal row the host captured, never the client.
 
-import type { AgentJournalMcpApp } from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import {
+  journalMcpApp,
+  type AgentJournalMcpApp
+} from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   AgentSessionMcpAppCallToolParams,
   AgentSessionMcpAppDocumentParams,
@@ -36,7 +39,7 @@ import {
 async function capturedApp(ctx: RpcContext, sessionId: string, itemId: string) {
   const host = await requireInstalledStructuredHost(ctx, sessionId, true)
   const item = await host.historyItem(sessionId, itemId)
-  return item?.body.kind === 'tool-call' ? item.body.mcpApp : undefined
+  return item?.body.kind === 'tool-call' ? journalMcpApp(item.body) : undefined
 }
 
 async function appOfRow(

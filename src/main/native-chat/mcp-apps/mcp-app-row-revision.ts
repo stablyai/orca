@@ -1,3 +1,4 @@
+import { journalMcpApp } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalResolvedItem } from '../agent-session-journal/writing/journal-timeline-resolution'
 import type { JournalTimelineView } from '../agent-session-journal/writing/journal-timeline-view'
@@ -18,7 +19,7 @@ export function resolveAppRow(
   if (
     revision.expectedAppRevision &&
     (current.body.kind !== 'tool-call' ||
-      current.body.mcpApp?.revision !== revision.expectedAppRevision)
+      journalMcpApp(current.body)?.revision !== revision.expectedAppRevision)
   ) {
     return null
   }

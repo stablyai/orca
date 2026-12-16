@@ -65,6 +65,17 @@ export type AgentJournalMcpApp = {
   prefersBorder?: boolean
 }
 
+// Older hosts look only at mcpApp and cannot enforce view identity or completion.
+export function journalMcpApp<T extends { viewId?: string }>(body: {
+  mcpAppView?: T
+  mcpApp?: T
+}): T | undefined {
+  if (body.mcpAppView !== undefined) {
+    return body.mcpAppView.viewId ? body.mcpAppView : undefined
+  }
+  return body.mcpApp
+}
+
 /** On a tool-call block: the row to ask the chat's host about; its storage stays on the host. */
 export type NativeChatMcpAppRef = Omit<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'> & {
   itemId: string

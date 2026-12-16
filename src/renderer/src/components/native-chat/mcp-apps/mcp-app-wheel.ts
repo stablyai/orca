@@ -1,19 +1,23 @@
 // A closed shadow root can hide the native scroller. Match input to actual transcript movement
 // in either order because the document handshake can arrive after the compositor scrolls.
-export function trackMcpAppWheel(frame: HTMLIFrameElement, forward: (delta: number) => void) {
+export function trackMcpAppScroll(
+  frame: HTMLIFrameElement,
+  forward: (delta: number, touch: boolean) => void
+) {
   const transcript = frame.closest('[data-native-chat-scroll]')
   let top = transcript?.scrollTop ?? 0
   const maxLagMs = 100
   let movement = 0
   let movedAt = 0
-  let wheel = 0
+  let input = 0
+  let touch = false
   let inputAt = 0
   function match() {
-    if (wheel * movement > 0 && movedAt >= inputAt && movedAt - inputAt <= maxLagMs) {
-      const delta = wheel
-      wheel = 0
+    if (input * movement > 0 && movedAt >= inputAt && movedAt - inputAt <= maxLagMs) {
+      const delta = input
+      input = 0
       movement = 0
-      forward(delta)
+      forward(delta, touch)
     }
   }
   function scroll(event: Event) {
@@ -26,8 +30,14 @@ export function trackMcpAppWheel(frame: HTMLIFrameElement, forward: (delta: numb
   }
   transcript?.addEventListener('scroll', scroll)
   return {
-    report(delta: number, at: number) {
-      wheel = delta
+    report(delta: number, at: number, isTouch: boolean) {
+      if (!isTouch && delta < 0 && transcript && transcript.scrollTop <= 0) {
+        input = movement = 0
+        forward(delta, false)
+        return
+      }
+      input = delta
+      touch = isTouch
       inputAt = at
       match()
     },
