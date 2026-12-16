@@ -92,7 +92,7 @@ function collect(
 let pass: Promise<boolean> | null = null
 
 /** Records usage on settled worker Dispatches that have none; one pass at a time per process.
- *  Resolves true when more are waiting for a later pass, or still settling. */
+ *  Resolves true when more are waiting for a later pass, still settling, or cooling down. */
 export function recordSettledWorkerUsage(
   connection: OrchestrationDbConnection,
   clients: AgentUsageClients | null,
@@ -134,7 +134,11 @@ export function recordSettledWorkerUsage(
             : null
         )
       }
-      return settling || awaiting.length === DISPATCHES_PER_PASS
+      return (
+        settling ||
+        awaiting.length === DISPATCHES_PER_PASS ||
+        coolingDispatches(Date.now()).length > 0
+      )
     } finally {
       pass = null
     }
