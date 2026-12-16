@@ -14,7 +14,6 @@ import {
   subscribeUsageLimitSettings,
   updateUsageLimitCancel
 } from './structured-agent-session-usage-limit-sweep'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   AutomaticSwitchLimitReachedDeduper,
   noteChatUsageLimitReached
@@ -62,6 +61,9 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly startedAt: number
   private readonly told = new Set<(sessionId?: string) => void>()
 
+  recoverUnopenedRoots = (ids?: readonly string[]) =>
+    this.deps.unopenedRoots?.recoverNow(ids) ?? Promise.resolve()
+
   onDispositionChange(listener: (sessionId?: string) => void): () => void {
     this.told.add(listener)
     return () => this.told.delete(listener)
@@ -89,6 +91,7 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   start(): void {
     this.shown = new Set(openUsageLimitChats(this.deps.host.store))
+    this.deps.unopenedRoots?.schedule()
     this.timer = setInterval(() => void this.tick(), 10_000)
     this.timer.unref?.()
     this.stopAccounts = this.deps.host.usageLimitAutoContinue?.subscribeAccounts?.(this.tick)
@@ -122,6 +125,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     clearInterval(this.timer)
     this.stopSettings?.()
     this.stopAccounts?.()
+    this.deps.unopenedRoots?.dispose()
     this.pendingHoldIds.clear()
     this.limitedProviders.clear()
     this.limitReached.clear()
@@ -186,10 +190,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
   }
 
-  readState = (
-    id: string,
-    read: HostUsageLimitCut | null
-  ): AgentSessionStatusSummary['usageLimitContinue'] => {
+  readState = (id: string, read: HostUsageLimitCut | null) => {
     const active = this.activeCut(id, read)
     this.noteLimitReached(id, active)
     this.noteLimitedCut(id, active?.signedOut || active?.switchOnly ? null : active)
@@ -288,6 +289,8 @@ export class StructuredAgentSessionUsageLimitContinue {
       const visible = scopedIds ? null : openUsageLimitChats(this.deps.host.store)
       if (visible) {
         this.retainShown(visible)
+        const unopenedRoots = retryAttribution ? this.deps.unopenedRoots : undefined
+        unopenedRoots?.schedule(visible)
         await this.cold.readUnread(visible)
       }
       const outcome = await runUsageLimitContinueSweep({

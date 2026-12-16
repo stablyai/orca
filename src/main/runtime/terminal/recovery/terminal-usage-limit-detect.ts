@@ -279,3 +279,14 @@ export function isTerminalPaneCurrent(
         cur.session?.id === pane.session?.id))
   )
 }
+
+export function classifyTerminalAdapterLimit(
+  adapter: AutomaticSwitchAdapter | undefined,
+  row: AgentStatusIpcPayload,
+  now: number
+) {
+  const limit = adapter?.terminal?.limit?.(row, now) ?? null
+  return adapter && limit && !limit.cause
+    ? { provider: adapter.provider, label: adapter.label, limit }
+    : null
+}

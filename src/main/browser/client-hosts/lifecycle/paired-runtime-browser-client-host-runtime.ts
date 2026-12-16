@@ -2,6 +2,7 @@ import { reportClientRouteCookieFailure } from '../../cookies/client-route/brows
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { recordClientHostViewer } from './paired-runtime-browser-client-host-viewers'
+import { publishClientHostLost } from './paired-runtime-browser-client-host-loss'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { app } from 'electron'
@@ -287,6 +288,7 @@ function retireFailedEnvironmentHost(environmentId: string, error: Error): void 
       closeError instanceof Error ? closeError.message : String(closeError)
     )
   })
+  publishClientHostLost(environmentId, error)
 }
 
 function notifyRouteProfilesChanged(): void {

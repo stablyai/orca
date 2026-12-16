@@ -10,6 +10,8 @@ import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
+import { cn } from '@/lib/class-names'
 import { BrowserProfileRow, type BrowserProfileRowProps } from './BrowserProfileRow'
 import {
   parseExecutionHostId,
@@ -183,7 +185,13 @@ export function BrowserSessionCookiesSection({
           </SelectContent>
         </Select>
       </div>
-      <div className="space-y-2">
+      <div
+        className={cn(
+          'space-y-2',
+          profiles.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+            'max-h-[22rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+        )}
+      >
         {profiles.map((profile) => (
           <BrowserProfileRow
             key={profile.id}
@@ -206,7 +214,7 @@ export function BrowserSessionCookiesSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'browser.signInImport.settingDescription',
-              'When a sign-in page opens and another browser on this computer has newer cookies for that site, offer to import just that site.'
+              'On sign-in pages, offer to import newer cookies for that site from another local browser.'
             )}
           </p>
         </div>

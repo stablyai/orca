@@ -194,7 +194,6 @@
 2 src/renderer/src/components/native-chat/pane/ownership/use-structured-agent-session-host-label.ts:wildcard
 1 src/renderer/src/components/native-chat/pane/routing/NativeChatSurfaceHost.tsx:wildcard
 1 src/renderer/src/components/native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer.tsx:wildcard
-1 src/renderer/src/components/native-chat/session/attention/StructuredAgentSessionAttentionBridge.tsx:wildcard
 1 src/renderer/src/components/native-chat/session/options/controls/NativeChatHarnessSwitcherPopover.tsx:wildcard
 1 src/renderer/src/components/native-chat/slack-mirror/native-chat-slack-mirror.ts:wildcard
 1 src/renderer/src/components/native-chat/tools/runs/NativeChatBrowserPageButton.tsx:wildcard
