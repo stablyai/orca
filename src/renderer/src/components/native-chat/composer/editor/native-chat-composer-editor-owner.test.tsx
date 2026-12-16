@@ -349,10 +349,45 @@ it('keeps both converted words until a separate Enter sends the whole message on
   expect(sent).toEqual([])
   expect(editor.getText()).toBe('漢字変換')
 
+  const punctuationCommit = compose('。')
+  const confirmPunctuation = createEvent.keyDown(dom, enter)
+  Object.defineProperty(confirmPunctuation, 'timeStamp', { value: punctuationCommit.timeStamp })
+  await act(async () => {
+    fireEvent(dom, punctuationCommit)
+    fireEvent(dom, confirmPunctuation)
+  })
+  expect(sent).toEqual([])
+  expect(editor.getText()).toBe('漢字変換。')
+
   await act(async () => {
     fireEvent.keyDown(dom, enter)
   })
-  expect(sent).toEqual(['漢字変換'])
+  expect(sent).toEqual(['漢字変換。'])
+  expect(editor.getText()).toBe('')
+
+  // Hangul and Vietnamese still send on the bare Enter that follows compositionend.
+  for (const text of ['안녕', 'xin chào']) {
+    const commit = compose(text)
+    const submit = createEvent.keyDown(dom, enter)
+    Object.defineProperty(submit, 'timeStamp', { value: commit.timeStamp })
+    await act(async () => {
+      fireEvent(dom, commit)
+      fireEvent(dom, submit)
+    })
+  }
+  expect(sent).toEqual(['漢字変換。', '안녕', 'xin chào'])
+  expect(editor.getText()).toBe('')
+
+  // A deliberate Enter after a post-composition pause sends immediately even with no echoed confirm.
+  const delayedCommit = compose('漢字')
+  const delayedEnter = createEvent.keyDown(dom, enter)
+  Object.defineProperty(delayedEnter, 'timeStamp', { value: delayedCommit.timeStamp + 60 })
+  await act(async () => {
+    fireEvent.keyDown(dom, { ...enter, keyCode: 229, isComposing: true })
+    fireEvent(dom, delayedCommit)
+    fireEvent(dom, delayedEnter)
+  })
+  expect(sent).toEqual(['漢字変換。', '안녕', 'xin chào', '漢字'])
   expect(editor.getText()).toBe('')
 })
 

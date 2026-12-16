@@ -27,7 +27,9 @@ export function isEnterOrUnknownCode(code: string | undefined): boolean {
 
 type ImeCommit = Pick<CompositionEvent, 'data' | 'timeStamp'>
 const MAC_CONFIRM_ENTER_MS = 50
-const CANDIDATE_TEXT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
+// Han/kana/Bopomofo plus CJK punctuation and fullwidth forms; excludes Hangul and Latin/Vietnamese.
+const CANDIDATE_TEXT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Bopomofo}\u3000-\u303F\u309B\u309C\u30A0\u30FB\u30FC\uFF01-\uFF65\uFF70\uFF9E-\uFF9F\uFFE0-\uFFE6]/u
 
 /** Pass the commit event to catch a macOS confirm Enter delivered after compositionend. */
 export function useImeEnterGestureOwnership(): {
@@ -55,6 +57,7 @@ export function useImeEnterGestureOwnership(): {
         if (
           committedAt !== null &&
           event.key === 'Enter' &&
+          !event.repeat &&
           !event.shiftKey &&
           !event.altKey &&
           !event.metaKey &&
@@ -78,6 +81,7 @@ export function useImeEnterGestureOwnership(): {
           composingRef.current &&
           commit &&
           getShortcutPlatform() === 'darwin' &&
+          Boolean(commit.data) &&
           CANDIDATE_TEXT.test(commit.data)
             ? commit.timeStamp
             : null
