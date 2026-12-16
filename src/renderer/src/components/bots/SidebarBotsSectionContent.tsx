@@ -42,6 +42,7 @@ import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { useBotsSidebarReveal } from './bots-sidebar-reveal'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
+import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
@@ -169,7 +170,6 @@ export function SidebarBotsSectionContent({
     activeWorkspaceId: botWorkspaceId,
     activeGroupId
   })
-  const sectionRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const hasEntries = savedEntries.length > 0
   const showSearch = !tabScoped && (windowScoped ? savedEntries.length >= 2 : hasEntries)
@@ -224,11 +224,13 @@ export function SidebarBotsSectionContent({
     setPendingRenameKey(null)
   }
   useLayoutEffect(() => {
-    if (!pendingRenameKey || !listRef.current) {
+    const list = listRef.current
+    if (!pendingRenameKey || !list) {
       return
     }
-    botSidebarVirtualScrollers.get(listRef.current)?.(pendingRenameKey)
-    return watchPendingSidebarRename(sectionRef.current, () => setPendingRenameKey(null))
+    botSidebarVirtualScrollers.get(list)?.(pendingRenameKey)
+    const getRow = () => findBotsRevealElement(list, { entryKey: pendingRenameKey }, 1)
+    return watchPendingSidebarRename(getRow, () => setPendingRenameKey(null))
   }, [pendingRenameKey])
   const toggleBots = (): void => {
     if (!search.endForFold()) {
@@ -243,7 +245,6 @@ export function SidebarBotsSectionContent({
     // The sidebar's SidebarBotsSplit owns this section's height cap.
     // While searching it fills the held split, so the search area can center an empty result.
     <div
-      ref={sectionRef}
       data-bot-window-sidebar={windowScoped ? '' : undefined}
       data-bot-window-bot-id={primaryBotId}
       data-bot-window-host-id={windowScoped ? primaryHostId : undefined}
