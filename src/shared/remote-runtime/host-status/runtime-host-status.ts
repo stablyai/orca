@@ -1,4 +1,5 @@
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../control/remote-runtime-shared-control-types'
+import { HOST_KEY_MISMATCH_REASON } from '../requests/remote-runtime-request-frames'
 import type { RuntimeRpcFailure, RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import { errorMessage } from '../../errors/error-message'
@@ -145,7 +146,24 @@ export function runtimeHostStatusError(error: unknown): RuntimeRpcFailure {
     error instanceof Error && 'code' in error && typeof error.code === 'string'
       ? error.code
       : 'runtime_unavailable'
-  return runtimeHostStatusFailure(code, errorMessage(error))
+  const failure = runtimeHostStatusFailure(code, errorMessage(error))
+  const data =
+    typeof error === 'object' && error !== null && 'data' in error ? error.data : undefined
+  return isHostKeyMismatchData(data) ? { ...failure, error: { ...failure.error, data } } : failure
+}
+
+function isHostKeyMismatchData(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'reason' in data &&
+    data.reason === HOST_KEY_MISMATCH_REASON
+  )
+}
+
+/** A valid Orca server with a different pinned host key answered at this address (e.g. dual-boot IP reuse). */
+export function isHostKeyMismatchFailure(response: RuntimeRpcFailure): boolean {
+  return isHostKeyMismatchData(response.error.data)
 }
 
 // A Relay credential the cell refused, with none left to dial, ends as a refusal does: no retry.
@@ -160,6 +178,10 @@ const ACCESS_REVOKED_CODES = [
 export function runtimeHostStatusBlockedReason(
   response: RuntimeRpcFailure
 ): RuntimeHostBlockedReason | null {
+  // A foreign host key is not a protocol mismatch: the paired OS may be off, so keep retrying instead of "Update needed".
+  if (isHostKeyMismatchFailure(response)) {
+    return null
+  }
   if (ACCESS_REVOKED_CODES.includes(response.error.code)) {
     return 'access-revoked'
   }
