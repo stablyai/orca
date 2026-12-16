@@ -1,7 +1,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { AgentUsageClients } from '../../../../usage/agent-window/agent-window-usage'
 import { SETTLE_DELAY_MS } from './worker-dispatch-usage'
-import { recordSettledWorkerUsage } from './worker-usage-recorder'
+import { recordSettledWorkerUsage, type FederatedWorkerUsageRead } from './worker-usage-recorder'
 import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
 
 /** A written Dispatch may just have settled: read it once its usage logs have its last turn. */
@@ -15,7 +15,8 @@ const MAX_RECHECKS = 15
  *  the prompt cache report: some providers keep a response's usage only while Orca runs. */
 export function watchSettledWorkerUsage(
   db: OrchestrationDb,
-  clients: () => AgentUsageClients | null
+  clients: () => AgentUsageClients | null,
+  readFederated: FederatedWorkerUsageRead | null = null
 ): void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let rechecks = 0
@@ -37,7 +38,7 @@ export function watchSettledWorkerUsage(
         stop()
         return
       }
-      void recordSettledWorkerUsage(db, clients())
+      void recordSettledWorkerUsage(db, clients(), Date.now(), readFederated)
         .catch((error: unknown) => {
           console.warn('[orchestration] recording worker usage failed', error)
           return true

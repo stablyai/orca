@@ -46,6 +46,7 @@ import {
 import { disposeStrandedWorkerMailMonitor } from './workers/reports/unread-worker-mail-bounce'
 import type { AgentUsageClients } from '../../usage/agent-window/agent-window-usage'
 import { watchSettledWorkerUsage } from './workers/usage/worker-usage-watch'
+import { federatedWorkerUsageReader } from './workers/usage/federated-worker-usage'
 
 export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   readonly crewChanges = new CrewChanges()
@@ -277,7 +278,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
 
   private startDatabaseServices(db: OrchestrationDb): void {
     this.deps.crew().bindOrchestrationReaders(db)
-    watchSettledWorkerUsage(db, () => this.agentUsageClients())
+    watchSettledWorkerUsage(db, () => this.agentUsageClients(), federatedWorkerUsageReader(this))
     // Recover deadlines armed before a restart.
     getWorkerTerminalAutoReleaseScheduler(this.deps.host.service).rearm()
     this.deps.crew().continueRestoredWorkerMail(db)
