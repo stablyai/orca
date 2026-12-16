@@ -21,6 +21,12 @@ export function mixable(hostId: ExecutionHostId): boolean {
   return parsed?.kind === 'local' || (parsed?.kind === 'runtime' && !isRelayedWslBotHost(hostId))
 }
 
+/** Whether a room here can't take this bot. A member it already holds on a paired computer's WSL
+ *  host stays toggleable, so it can still be removed; once unpicked it can't be picked again. */
+export function blocksPick(hostId: ExecutionHostId, picked: boolean): boolean {
+  return !mixable(hostId) && !(picked && isRelayedWslBotHost(hostId))
+}
+
 /** Whether this bot host is a paired computer's own WSL host, reached through that computer. */
 export function isRelayedWslBotHost(hostId: ExecutionHostId): boolean {
   const parsed = parseRoutableExecutionHostId(hostId)

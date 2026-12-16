@@ -28,9 +28,9 @@ import { BotNameSuggestion, takeSuggestionOnTab } from './BotNameSuggestion'
 import { BotPickFilter, BotPickRows, FILTER_FROM, filterByName } from './BotPickList'
 import { BotGroupFaceCluster } from './BotGroupFaceCluster'
 import {
+  blocksPick,
   groupMemberKeys,
   isRelayedWslBotHost,
-  mixable,
   remoteRoster,
   withUnlistedMembers
 } from './bot-group-members-dialog-roster'
@@ -112,7 +112,9 @@ export function BotGroupMembersDialog({
   // The host a pick is held to: anywhere a mixed room can reach, else the first pick's computer.
   const pickHost = group?.hostId ?? picked[0]?.hostId ?? null
   const elsewhere = (bot: Bot) =>
-    canMix ? !mixable(bot.hostId) : pickHost !== null && bot.hostId !== pickHost
+    canMix
+      ? blocksPick(bot.hostId, selected.includes(botRefKey(bot)))
+      : pickHost !== null && bot.hostId !== pickHost
   // A paired computer's WSL host has its own reason, so it is never told it isn't paired.
   const relayedWsl = (bot: Bot) => canMix && isRelayedWslBotHost(bot.hostId)
   const someElsewhere = shownBots.some((bot) => elsewhere(bot) && !relayedWsl(bot))

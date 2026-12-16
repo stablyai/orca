@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
+  blocksPick,
   groupMemberKeys,
   isRelayedWslBotHost,
   mixable,
@@ -71,5 +72,42 @@ describe('bot group members roster', () => {
     expect(mixable(toRuntimeExecutionHostId(WSL_ENVIRONMENT_ID))).toBe(true)
     expect(mixable(paired)).toBe(true)
     expect(mixable(LOCAL_EXECUTION_HOST_ID)).toBe(true)
+  })
+
+  it('lets a saved member on a paired computer’s WSL host be removed, and not picked again', () => {
+    const local = bot(LOCAL_EXECUTION_HOST_ID, 'here')
+    const relayedHost = toRuntimeExecutionHostId(
+      toRelayedWslHostEnvironmentId({
+        pairedEnvironmentId: 'paired-env',
+        hostEnvironmentId: WSL_ENVIRONMENT_ID
+      })
+    )
+    const relayed = bot(relayedHost, 'dora')
+    const group: BotGroup = {
+      id: 'group-1',
+      name: 'Release crew',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      revision: 1,
+      createdAt: 1,
+      folder: 'release-crew',
+      folderWorkspaceId: 'workspace-1',
+      replyMode: { kind: 'mentions' },
+      members: [{ botId: local.id, sessionId: 'session-here' }],
+      remoteMembers: remoteRoster([botRefKey(relayed)], [relayed], undefined).map((member) => ({
+        ...member,
+        computer: 'Zephyrus',
+        joinedAfter: 0
+      }))
+    }
+    const saved = groupMemberKeys(group)
+    const bots = withUnlistedMembers([local, relayed], group)
+
+    // Picked as saved, its row can be toggled off; unpicked, it can't be picked again.
+    expect(blocksPick(relayedHost, saved.includes(botRefKey(relayed)))).toBe(false)
+    expect(blocksPick(relayedHost, false)).toBe(true)
+    expect(remoteRoster(saved, bots, group).map((member) => member.botId)).toEqual(['dora'])
+    // Unpicking it and saving sends a roster without it, so the room stops asking it.
+    const unpicked = saved.filter((key) => key !== botRefKey(relayed))
+    expect(remoteRoster(unpicked, bots, group)).toEqual([])
   })
 })
