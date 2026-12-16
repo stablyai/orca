@@ -12591,7 +12591,8 @@
                 "aic": "aic",
                 "credits": "ai credits"
               }
-            }
+            },
+            "claudePolling": "polling"
           }
         },
         "advanced": {
