@@ -13,7 +13,6 @@ import {
   resolveNativeChatAppearanceSettings,
   type NativeChatAppearanceSettings
 } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   formatOptionalPrimaryShortcutLabel,
@@ -67,7 +66,7 @@ export function AppearanceChatSection({
   const widen = formatOptionalPrimaryShortcutLabel('chat.widen', keybindings)
   const narrow = formatOptionalPrimaryShortcutLabel('chat.narrow', keybindings)
   const entries = getChatAppearanceEntriesByKey({ increase, decrease, widen, narrow }, t)
-  const searchQuery = useAppStateValue((state) => state.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const sectionSearch = useSettingsSectionSearchContext()
   const wideWidthMatches = matchesSettingsSearchInSection(
     searchQuery,
