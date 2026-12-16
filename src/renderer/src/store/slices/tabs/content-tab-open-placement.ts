@@ -29,8 +29,14 @@ export function contentTabOpenPlacement(
 ): ContentTabOpenPlacement | null {
   if (request.split) {
     return {
-      groupId: createBrowserUuid(),
-      split: { besideGroupId: request.split.sourceGroupId, direction: request.split.splitDirection }
+      groupId: request.split.groupId ?? createBrowserUuid(),
+      split: {
+        besideGroupId: request.split.sourceGroupId,
+        ...(request.split.besideLastGroupId
+          ? { besideLastGroupId: request.split.besideLastGroupId }
+          : {}),
+        direction: request.split.splitDirection
+      }
     }
   }
   const groups = state.groupsByWorktree[worktreeId] ?? []

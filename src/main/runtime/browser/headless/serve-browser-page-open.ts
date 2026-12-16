@@ -1,13 +1,17 @@
 // Main writes a served page's tab before the page starts; these build that write and its refusal.
 
 import { BrowserError } from '../../../browser/browser-error'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  LayoutCommand,
+  NewGroupSplit
+} from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { BrowserTabClientHost } from '../../../../shared/browser/client-hosting/browser-tab-client-host'
 import type { ServeBrowserPageState } from './serve-browser-tab-layout'
 
 export type OpenedServeBrowserPage = ServeBrowserPageState & {
   profileId?: string
   groupId?: string
+  split?: NewGroupSplit
   /** The server tab id the new tab follows in its group. */
   afterTabId?: string
   /** An existing tab the page joins; a new tab, named by the page, otherwise. */
@@ -27,6 +31,7 @@ export function serveBrowserOpenCommand(page: OpenedServeBrowserPage): LayoutCom
         pageId,
         ...(page.profileId ? { profileId: page.profileId } : {}),
         ...(page.groupId ? { groupId: page.groupId } : {}),
+        ...(page.split ? { split: page.split } : {}),
         ...(page.afterTabId ? { afterTabId: page.afterTabId } : {}),
         ...(page.clientHost ? { clientHost: page.clientHost } : {})
       }

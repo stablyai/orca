@@ -14,6 +14,9 @@ export const BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY = 'browser.grab.navigate.v
 // Older hosts drop tabCreate.page; trust preallocated IDs only when advertised.
 export const BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY =
   'browser.tab-create-known-id.v1' as const
+// Older layout-drawing hosts drop tabCreate.groupSplit; fall back to opening in an existing group.
+export const BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY =
+  'browser.tab-create-group-split.v1' as const
 export const BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY = 'browser.clientHost.v1' as const
 // A client without browser.clientHost.v1 that lists those pages as rows naming their desktop; older phones get them hidden, since they would try to stream them.
 export const BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY = 'browser.clientHost.rows.v1' as const
@@ -99,6 +102,7 @@ export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_COOKIE_AGENT_APPROVAL_RUNTIME_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
+  BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY,
   BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,

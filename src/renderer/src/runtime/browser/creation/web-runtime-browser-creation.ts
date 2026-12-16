@@ -170,7 +170,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     const resolveExpectedGroupId = (): string | undefined =>
       (context.staged
         ? resolveStagedWebRuntimeBrowserTabGroupId(context.staged, args.worktreeId)
-        : undefined) ?? resolveWebRuntimeBrowserClientTargetGroupId(args)
+        : undefined) ??
+      context.stagedGroupId ??
+      resolveWebRuntimeBrowserClientTargetGroupId(args)
     try {
       await refreshWebRuntimeSessionTabsSnapshot(environmentId, args.worktreeId, {
         expectedEnvironmentPairingRevision: context.intentOwner.pairingRevision,

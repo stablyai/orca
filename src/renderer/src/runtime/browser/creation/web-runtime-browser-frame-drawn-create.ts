@@ -9,21 +9,40 @@ import {
   type WebRuntimeBrowserCreationContext
 } from './web-runtime-browser-creation-context'
 import type { BrowserTabCreateResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { NewGroupSplit } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 
 /** A frame-drawn tab goes where its placeholder is: the server's group and order are this desktop's. */
 export function frameDrawnCreatePlace(context: WebRuntimeBrowserCreationContext): {
   targetGroupId?: string
+  groupSplit?: NewGroupSplit
   afterTabId?: string
 } {
   const { args } = context
   if (!context.frameDrawn) {
     return {}
   }
+  const afterTab = args.clientAfterTabId ? { afterTabId: serverTabIdOf(args.clientAfterTabId) } : {}
+  if (args.split) {
+    const splitGroupId = context.staged?.groupId ?? context.stagedGroupId
+    if (!splitGroupId) {
+      return afterTab
+    }
+    return {
+      targetGroupId: splitGroupId,
+      groupSplit: {
+        besideGroupId: args.split.sourceGroupId,
+        ...(args.split.besideLastGroupId
+          ? { besideLastGroupId: args.split.besideLastGroupId }
+          : {}),
+        direction: args.split.splitDirection
+      },
+      ...afterTab
+    }
+  }
   const groupId = resolveWebRuntimeBrowserClientTargetGroupId(args)
   return {
-    // A group only this desktop made is unknown to the server, which then uses its active group.
-    ...(groupId && !args.clientTargetGroupCreated ? { targetGroupId: groupId } : {}),
-    ...(args.clientAfterTabId ? { afterTabId: serverTabIdOf(args.clientAfterTabId) } : {})
+    ...(groupId ? { targetGroupId: groupId } : {}),
+    ...afterTab
   }
 }
 

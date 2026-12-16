@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import type { z } from 'zod'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
 } from '../../../../shared/browser/navigation/browser-url'
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
-import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import type { BrowserPageCreationPlacement } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
-import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
+import type { BrowserTabCreateParams } from '../../../../shared/rpc-contract/browser/browser-tab-create-params'
 import {
   publishCreatedBrowserSessionTab,
   resolveBrowserTabCreateFocus,
@@ -27,23 +26,7 @@ import {
   opensOnPairedDesktop
 } from '../client-pages/server-agent-tab-placement'
 
-type BrowserTabCreateRequest = {
-  url?: string
-  worktree?: string
-  page?: string
-  profileId?: string
-  waitForRegistration?: boolean
-  activate?: boolean
-  navigation?: RuntimeNavigationTarget
-  targetGroupId?: string
-  placement?: BrowserPageCreationPlacement
-  split?: BrowserTabSplitDirection
-  splitFromTabId?: string
-  /** Layout owner: the server tab the new tab follows in its group. */
-  afterTabId?: string
-  /** Layout owner: an existing tab the page joins instead of opening a new tab. */
-  browserTabId?: string
-}
+type BrowserTabCreateRequest = z.infer<typeof BrowserTabCreateParams>
 
 type BrowserTabCreateCaller = {
   pairedDeviceId?: string
@@ -180,7 +163,14 @@ export class RuntimeBrowserTabCreation {
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,
       // A window's page joins, or follows, the tab a paired desktop named.
-      { browserTabId: params.browserTabId, afterTabId: params.afterTabId, hostId: worktree?.hostId }
+      {
+        browserTabId: params.browserTabId,
+        afterTabId: params.afterTabId,
+        ...(params.groupSplit
+          ? { targetGroupId: params.targetGroupId, groupSplit: params.groupSplit }
+          : {}),
+        hostId: worktree?.hostId
+      }
     )
 
     // Wait for operability, but retain the created id if mounting times out.
@@ -255,6 +245,7 @@ export class RuntimeBrowserTabCreation {
           title: '',
           ...(params.profileId ? { profileId: params.profileId } : {}),
           ...(params.targetGroupId ? { groupId: params.targetGroupId } : {}),
+          ...(params.groupSplit ? { split: params.groupSplit } : {}),
           ...(params.afterTabId ? { afterTabId: params.afterTabId } : {}),
           ...(params.browserTabId ? { browserTabId: params.browserTabId } : {})
         },

@@ -7,6 +7,7 @@ import { isLiveLinkOpenGroup, liveLinkOpenGroupIds } from '../../links/placement
 import type { LinkOpenIntent } from '../../links/placement/link-open-intent'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
 import { resolveLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
+import { pairedBrowserHostSupportsGroupSplit } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
 import { opensLinksAsTab } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '@/store/types'
@@ -287,11 +288,18 @@ export function selectBrowserLinkDestination(
         : focusedGroupId && liveGroups.has(focusedGroupId)
           ? focusedGroupId
           : [...liveGroups][0]
+    const hostCannotSplit =
+      destination.browserRuntimeEnvironmentId !== null &&
+      !pairedBrowserHostSupportsGroupSplit(
+        state,
+        destination.browserRuntimeEnvironmentId,
+        worktreeId
+      )
     const placement = resolveLinkOpenSidePlacement({
       layout: state.layoutByWorktree[worktreeId],
       groups,
       sourceGroupId,
-      inSourceGroup
+      inSourceGroup: inSourceGroup || hostCannotSplit
     })
     return { status: 'ready', ...placement, match: null }
   }

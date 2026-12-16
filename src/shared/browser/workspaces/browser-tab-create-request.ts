@@ -1,4 +1,5 @@
 import type { BrowserTabSplitDirection } from './browser-tab-split-direction'
+import type { NewGroupSplit } from '../../workspace-layout/workspace-layout-command-types'
 
 // Payload of main's `browser:requestTabCreate` IPC to the renderer that owns the window.
 export type BrowserTabCreateRequest = {
@@ -18,4 +19,7 @@ export type BrowserTabCreateRequest = {
   browserTabId?: string
   /** Layout owner: the tab-bar entry the new tab follows in its group. */
   afterTabId?: string
+  /** Layout owner: new split group id and split target created atomically with the tab. */
+  targetGroupId?: string
+  groupSplit?: NewGroupSplit
 }
