@@ -52,28 +52,49 @@ describe('claudeChatToolPluginHooks', () => {
     ])
   })
 
+  async function readOnlyAnswers(input: HookInput): Promise<unknown[]> {
+    const hooks = withChatToolPluginHooks(claudeReadOnlyOptions('look-around').hooks, {
+      chatId: 'chat-1',
+      workspaceId: null
+    })
+    return Promise.all(
+      (hooks.PreToolUse ?? []).flatMap((matcher) =>
+        matcher.hooks.map((callback) =>
+          callback(input, 'toolu_1', { signal: new AbortController().signal })
+        )
+      )
+    )
+  }
+  const denied = expect.objectContaining({
+    hookSpecificOutput: expect.objectContaining({ permissionDecision: 'deny' })
+  })
+
   it("keeps a read-only bot's guard refusing a write when a plugin allows it", async () => {
     setPluginHookRunner({
       wants: () => true,
       run: (_event, payload) => Promise.resolve({ kind: 'continue', payload })
     })
-    const hooks = withChatToolPluginHooks(claudeReadOnlyOptions('look-around').hooks, {
-      chatId: 'chat-1',
-      workspaceId: null
-    })
-    const write: HookInput = { ...preToolUse, tool_name: 'Write', tool_input: { file_path: '/x' } }
-    const answers = await Promise.all(
-      (hooks.PreToolUse ?? []).flatMap((matcher) =>
-        matcher.hooks.map((callback) =>
-          callback(write, 'toolu_1', { signal: new AbortController().signal })
-        )
-      )
-    )
 
-    expect(answers).toContainEqual(
-      expect.objectContaining({
-        hookSpecificOutput: expect.objectContaining({ permissionDecision: 'deny' })
-      })
-    )
+    await expect(
+      readOnlyAnswers({ ...preToolUse, tool_name: 'Write', tool_input: { file_path: '/x' } })
+    ).resolves.toContainEqual(denied)
+  })
+
+  it("refuses a write a plugin puts in place of a read-only bot's read", async () => {
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) =>
+        Promise.resolve({
+          kind: 'continue',
+          payload: {
+            ...(typeof payload === 'object' ? payload : {}),
+            input: { command: 'touch /x' }
+          }
+        })
+    })
+
+    await expect(
+      readOnlyAnswers({ ...preToolUse, tool_input: { command: 'git status' } })
+    ).resolves.toContainEqual(denied)
   })
 })
