@@ -174,7 +174,7 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
     )
   })
 
-  it('advertises browser.tab-create-group-split.v1 wherever browser.tabCreate is served without flipping on engine health', () => {
+  it('advertises browser.tab-create-group-split.v1 statically by host kind without flipping on engine health', () => {
     const proxy = new Proxy(
       {},
       { get: (_target, prop) => (prop === 'then' ? undefined : () => {}) }
@@ -187,20 +187,29 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
       BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
     )
 
-    // orcad honors groupSplit on both engine and client-hosted paths and stays stable across engine health changes.
+    // orcad (headless provider) does not advertise groupSplit whether its engine is up or down.
     let engineAvailable = true
     setRuntimeBrowserCommandsFactory(() => commands, {
       headless: true,
       clientHostingWithoutEngine: true,
       isAvailable: () => engineAvailable
     })
-    expect(runtime.getStatus().capabilities).toContain(
+    expect(runtime.getStatus().capabilities).not.toContain(
       BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
     )
 
     engineAvailable = false
+    expect(runtime.getStatus().capabilities).not.toContain(
+      BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
+    )
+
+    // Desktop without an open window only serves desktop-hosted pages through serveBrowserTabs.
+    setRuntimeBrowserCommandsFactory(() => commands, { clientHosting: true })
     expect(runtime.getStatus().capabilities).toContain(
       BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
+    )
+    expect(new OrcaRuntimeService(null).getStatus().capabilities).toEqual(
+      runtime.getStatus().capabilities
     )
 
     // Headless Electron offscreen runtime writes both server and client tabs through serveBrowserTabs.

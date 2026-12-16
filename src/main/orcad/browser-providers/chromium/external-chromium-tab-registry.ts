@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { openEngineTabWithGroupSplit } from '../../../runtime/browser/headless/serve-browser-page-open'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
@@ -19,7 +18,6 @@ export class ExternalChromiumTabRegistry {
   private readonly pagesByPublicId = new Map<string, ExternalChromiumPageRecord>()
   private readonly pagesByAgentId = new Map<string, ExternalChromiumPageRecord>()
   private readonly activePageIdByWorktree = new Map<string, string>()
-  private readonly hosts = new Set<RuntimeBrowserCommandHost>()
   private initialAgentPageId: string | null = null
 
   constructor(
@@ -33,19 +31,10 @@ export class ExternalChromiumTabRegistry {
   }
 
   clear(): void {
-    const retiredPages = [...this.pagesByPublicId.values()]
     this.pagesByPublicId.clear()
     this.pagesByAgentId.clear()
     this.activePageIdByWorktree.clear()
     this.initialAgentPageId = null
-    for (const page of retiredPages) {
-      if (!page.worktreeId) {
-        continue
-      }
-      for (const host of this.hosts) {
-        host.retireRuntimeOwnedBrowserSessionTab?.(page.worktreeId, page.publicPageId)
-      }
-    }
   }
 
   async createTab(
@@ -79,59 +68,31 @@ export class ExternalChromiumTabRegistry {
         `Unsupported browser URL: ${String(params.url ?? '')}`
       )
     }
-    this.hosts.add(host)
-    let startedHere = false
-    const opened = await openEngineTabWithGroupSplit({
-      host,
-      worktreeId,
-      requestedPageId,
-      url,
-      rawParams: params,
-      start: async (adoptedPageId) => {
-        const publicPageId = adoptedPageId ?? randomUUID()
-        let agentPageId: string
-        if (this.initialAgentPageId) {
-          agentPageId = this.initialAgentPageId
-          this.initialAgentPageId = null
-          await this.session.selectPage(agentPageId)
-          await this.session.run(['open', url])
-        } else {
-          agentPageId = AgentBrowserCreatedTab.parse(
-            await this.session.run(['tab', 'new', url])
-          ).tabId
-          // Creating a tab switches agent-browser's active tab, resetting child-frame scope.
-          this.onTabSwitched?.()
-        }
-        const page = { agentPageId, publicPageId, worktreeId }
-        this.pagesByPublicId.set(publicPageId, page)
-        this.pagesByAgentId.set(agentPageId, page)
-        this.setActivePage(page)
-        startedHere = true
-        return { browserPageId: publicPageId }
-      },
-      stop: async (startedPageId) => {
-        const started = this.pagesByPublicId.get(startedPageId)
-        if (!started) {
-          return
-        }
-        this.deletePage(started)
-        await this.session.run(['tab', 'close', started.agentPageId])
-        this.onTabSwitched?.()
-      }
-    })
-    if (startedHere) {
-      await host.markHeadlessBrowserSessionTabActive?.(worktreeId, opened.browserPageId, {
-        ...(typeof params.targetGroupId === 'string'
-          ? { targetGroupId: params.targetGroupId }
-          : {}),
-        // External creates have no paired-device caller; preserve host-wide focus behavior.
-        focusesHost: true
-      })
-      if (worktreeId) {
-        host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)
-      }
+    let agentPageId: string
+    if (this.initialAgentPageId) {
+      agentPageId = this.initialAgentPageId
+      this.initialAgentPageId = null
+      await this.session.selectPage(agentPageId)
+      await this.session.run(['open', url])
+    } else {
+      agentPageId = AgentBrowserCreatedTab.parse(await this.session.run(['tab', 'new', url])).tabId
+      // Creating a tab switches agent-browser's active tab, resetting child-frame scope.
+      this.onTabSwitched?.()
     }
-    return { browserPageId: opened.browserPageId }
+    const publicPageId = requestedPageId ?? randomUUID()
+    const page = { agentPageId, publicPageId, worktreeId }
+    this.pagesByPublicId.set(publicPageId, page)
+    this.pagesByAgentId.set(agentPageId, page)
+    this.setActivePage(page)
+    await host.markHeadlessBrowserSessionTabActive?.(worktreeId, publicPageId, {
+      ...(typeof params.targetGroupId === 'string' ? { targetGroupId: params.targetGroupId } : {}),
+      // External creates have no paired-device caller; preserve host-wide focus behavior.
+      focusesHost: true
+    })
+    if (worktreeId) {
+      host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)
+    }
+    return { browserPageId: publicPageId }
   }
 
   async listTabs(
@@ -144,9 +105,6 @@ export class ExternalChromiumTabRegistry {
     for (const page of this.pagesByPublicId.values()) {
       if (!liveAgentPageIds.has(page.agentPageId)) {
         this.deletePage(page)
-        if (page.worktreeId) {
-          host.retireRuntimeOwnedBrowserSessionTab?.(page.worktreeId, page.publicPageId)
-        }
       }
     }
     const visibleTabs = tabs.flatMap((tab) => {
@@ -235,7 +193,6 @@ export class ExternalChromiumTabRegistry {
     // Closing a tab can change agent-browser's active tab and reset its child-frame scope.
     this.onTabSwitched?.()
     if (page.worktreeId) {
-      host.retireRuntimeOwnedBrowserSessionTab?.(page.worktreeId, page.publicPageId)
       host.notifyHeadlessBrowserSessionTabsChanged?.(page.worktreeId)
     }
     return { closed: true }

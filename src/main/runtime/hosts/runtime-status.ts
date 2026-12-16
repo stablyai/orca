@@ -25,6 +25,7 @@ import {
   hasGoogleConnectInstalled
 } from '../../google/google-connect-slot'
 import {
+  runtimeBrowserCommandsFactoryHasHeadlessProvider,
   runtimeBrowserCommandsFactoryIsHeadless,
   runtimeBrowserCommandsFactorySupportsEngineCapability,
   runtimeBrowserEngineIdentity,
@@ -102,6 +103,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const hasRenderer = Boolean(this.hasAuthoritativeWindow())
     const hasOffscreen = !hasRenderer && Boolean(this.offscreenBrowserBackend)
     const hasHeadlessCommands = runtimeBrowserCommandsFactoryIsHeadless()
+    const hasHeadlessProvider = runtimeBrowserCommandsFactoryHasHeadlessProvider()
     const canBrowse = hasRenderer || hasOffscreen
     const canHostClientPages = runtimeBrowserCommandsFactorySupportsClientHosting()
     const clientPagesTakeAnyProfile =
@@ -168,7 +170,8 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (clientPagesTakeAnyProfile ? 1 << 23 : 0) |
       (floatingWorkspaceEnabled ? 1 << 24 : 0) |
       (supportsEngineScreencast ? 1 << 25 : 0) |
-      (localStreamSidecar ? 1 << 26 : 0)
+      (localStreamSidecar ? 1 << 26 : 0) |
+      (hasHeadlessProvider ? 1 << 30 : 0)
 
     let capabilities = this.cachedCapabilities
     if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
@@ -190,10 +193,10 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
             canBrowse ||
             hasHeadlessCommands ||
             canHostClientPages) &&
+          // Static by host kind (never flips with engine health): orcad engine paths strip groupSplit until follow-up.
           (capability !== BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY ||
             canBrowse ||
-            hasHeadlessCommands ||
-            canHostClientPages) &&
+            (canHostClientPages && !hasHeadlessProvider)) &&
           (capability !== BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY ||
             supportsFloatingWorkspaceBrowser) &&
           // Nested-runtime E2E exercises legacy transport without maintaining an old binary.
