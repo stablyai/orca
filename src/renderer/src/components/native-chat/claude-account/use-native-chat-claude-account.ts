@@ -5,7 +5,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { getClaudeAccountRosterSyncKey } from '@/components/status-bar/accounts/provider-account-sync-key'
-import { useAppStore } from '@/store'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -37,9 +37,7 @@ export function useNativeChatClaudeAccount(args: {
       AGENT_SESSION_CLAUDE_ACCOUNT_RUNTIME_CAPABILITY
     ) === 'supported'
   const readable = enabled && (local || remoteAnswers)
-  const localKey = useAppStore((state) =>
-    local ? getClaudeAccountRosterSyncKey(state.settings) : ''
-  )
+  const localKey = useAppStoreKeyWhen(local, 'settings', getClaudeAccountRosterSyncKey, '')
   // A paired host's selection lives in its own settings; follow it on the host's shared stream.
   const environmentId = readable && target.kind === 'environment' ? target.environmentId : null
   const remoteKey = useSyncExternalStore(
