@@ -26,7 +26,6 @@ export function ensureWslMoveStartupRegistered(
   if (registeredStores.has(store)) {
     return
   }
-  registeredStores.add(store)
   setWslMoveHostAutomationRestorer({
     restore: (environmentId, ids, signal) =>
       restoreWslHostAutomations(userDataPath, environmentId, ids, signal),
@@ -43,6 +42,7 @@ export function ensureWslMoveStartupRegistered(
     },
     browserCookies
   })
+  registeredStores.add(store)
   if (options.installRetention !== false) {
     installWslMoveRetention({ userDataPath, store })
   }
