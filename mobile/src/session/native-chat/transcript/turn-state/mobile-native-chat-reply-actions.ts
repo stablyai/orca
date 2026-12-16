@@ -14,21 +14,27 @@ export function mobileNativeChatReplyActionIndices(
   inLiveWorkingTurn: (index: number) => boolean
 ): ReadonlySet<number> {
   const indices = new Set<number>()
-  let laterSpeakerInTurn = false
+  const seenTurns = new Set<string>()
+  let laterKeylessSpeaker = false
   for (let index = rows.length - 1; index >= 0; index -= 1) {
-    if (index < rows.length - 1 && turnKeys[index] !== turnKeys[index + 1]) {
-      laterSpeakerInTurn = false
-    }
+    const turnKey = turnKeys[index]
     const row = rows[index]!
-    if (row.role === 'user' && turnKeys[index] === undefined) {
-      laterSpeakerInTurn = false
+    if (turnKey === undefined) {
+      if (row.role === 'user') {
+        laterKeylessSpeaker = false
+      } else if (speaks(row)) {
+        if (!laterKeylessSpeaker && !inLiveWorkingTurn(index)) {
+          indices.add(index)
+        }
+        laterKeylessSpeaker = true
+      }
       continue
     }
     if (speaks(row)) {
-      if (!laterSpeakerInTurn && !inLiveWorkingTurn(index)) {
+      if (!seenTurns.has(turnKey) && !inLiveWorkingTurn(index)) {
         indices.add(index)
       }
-      laterSpeakerInTurn = true
+      seenTurns.add(turnKey)
     }
   }
   return indices

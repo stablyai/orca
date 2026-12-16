@@ -11,7 +11,10 @@ import {
   nativeChatToolRunClauses,
   type NativeChatToolRunClause
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
-import { withoutCompanionDiffs } from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
+import {
+  companionDiffCallId,
+  withoutCompanionDiffs
+} from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
 import { buildEditSummaries } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import { pairToolBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairs'
 import { nativeChatToolRunOutcome } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-outcome'
@@ -155,12 +158,22 @@ function summarizeTurn(turnRows: readonly NativeChatMessage[]): MobileNativeChat
       unlandedCalls.add(pair.call)
     }
   }
+  const unlandedCallIds = new Set<string>()
+  for (const call of unlandedCalls) {
+    if (call.callId !== undefined) {
+      unlandedCallIds.add(call.callId)
+    }
+  }
   const visibleCalls = withoutCompanionDiffs(toolCalls)
   const clauses = nativeChatToolRunClauses(visibleCalls)
   // Edits count files, as the turn's diff does: a write and then an edit to one file is one file.
   const editedPaths = new Set<string>()
   for (const [call, edit] of buildEditSummaries(blocks)) {
     if (nativeChatToolCategory(call.name, call.mcpIdentity, call.input) !== 'fileChange') {
+      continue
+    }
+    const owner = companionDiffCallId(call)
+    if (owner !== null && unlandedCallIds.has(owner)) {
       continue
     }
     for (const file of edit.files) {

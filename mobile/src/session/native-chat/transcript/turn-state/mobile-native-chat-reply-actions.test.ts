@@ -8,15 +8,19 @@ const said = (id: string, role: 'user' | 'assistant', text: string) =>
 const idle = () => false
 
 describe('mobileNativeChatReplyActionIndices', () => {
-  it('keeps actions off a reply a steer interrupted, for the turn’s last words', () => {
+  it('keeps actions off a reply a steer interrupted, including an unowned rejected steer', () => {
     const rows = [
       said('u1', 'user', 'go'),
       said('a1', 'assistant', 'checking'),
       said('u2', 'user', 'also this'),
       said('a2', 'assistant', 'done')
     ]
-    const keys = ['t1', 't1', 't1', 't1']
-    expect([...mobileNativeChatReplyActionIndices(rows, keys, idle)]).toEqual([3])
+    expect([...mobileNativeChatReplyActionIndices(rows, ['t1', 't1', 't1', 't1'], idle)]).toEqual([
+      3
+    ])
+    expect([
+      ...mobileNativeChatReplyActionIndices(rows, ['t1', 't1', undefined, 't1'], idle)
+    ]).toEqual([3])
   })
 
   it('gives each settled turn’s last reply its actions, including before a follow-up turn', () => {
