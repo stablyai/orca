@@ -59,9 +59,13 @@ describe('git host web schemes field', () => {
     save.mockImplementationOnce(
       () =>
         new Promise<void>((done) => {
+          const callNumber = save.mock.calls.length
           resolve = (schemes) => {
-            const s = useAppStore.getState().settings!
-            useAppStore.setState({ settings: { ...s, gitHostWebSchemes: schemes } })
+            // Production never publishes an older save once a newer one was submitted.
+            if (save.mock.calls.length === callNumber) {
+              const s = useAppStore.getState().settings!
+              useAppStore.setState({ settings: { ...s, gitHostWebSchemes: schemes } })
+            }
             done()
           }
         })
