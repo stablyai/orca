@@ -66,41 +66,59 @@ it('revives a retired pane only on a running program report written after the fi
     runtime.onPtyData(ptyId, PROMPT, 3)
     expect(shown()).toEqual([])
 
-    runtime.onPtyData(ptyId, report('state=idle:app=dsh-tui'), 4)
+    runtime.onPtyData(ptyId, report('state=working:app=dsh-tui'), 4)
+    expect(shown()).toEqual([`${PANE} dsh working`])
+    // Once it has a row, the program's results are heard as well.
+    runtime.onPtyData(ptyId, report('state=error:app=dsh-tui'), 5)
     expect(shown()).toEqual([`${PANE} dsh done`])
 
     // A backgrounded pane: the daemon's finish fact runs ahead of the chunk that held the mark.
     launch('tok-2')
     runtime.setPtyTransientFactDelegation(ptyId, true)
     runtime.emitDaemonPtyTransientFact(ptyId, { kind: 'command-finished', exitCode: 0 })
-    runtime.onPtyData(ptyId, report('state=working:app=dsh-tui') + FINISHED, 5)
+    runtime.onPtyData(ptyId, report('state=working:app=dsh-tui') + FINISHED, 6)
     expect(shown()).toEqual([])
 
-    runtime.onPtyData(ptyId, PROMPT + report('state=idle:app=dsh-tui'), 6)
+    runtime.onPtyData(ptyId, PROMPT + report('state=idle:app=dsh-tui'), 7)
     expect(shown()).toEqual([`${PANE} dsh done`])
   } finally {
     await runtime.onPtyExit(ptyId, 0)
   }
 })
 
-it('replaces the ended agent’s row and keeps the new one when that agent’s exit proof lands late', async () => {
+it('replaces the ended agent’s row, and keeps that agent’s late exit proof and hooks out', async () => {
   let proveExit: (verdict: 'exited') => void = () => {}
   probe.mockImplementation(() => new Promise((resolve) => (proveExit = resolve)))
-  const agentProcess = JSON.stringify({ pid: 4001, platform: process.platform, startTime: 'b-1' })
-  const prompt = { hook_event_name: 'UserPromptSubmit', prompt: 'old task', session_id: 'old' }
-  expect((await postHookEvent(server, buildBody(prompt, { agentProcess }))).status).toBe(204)
+  const turn = (session: string, pid: number) =>
+    postHookEvent(
+      server,
+      buildBody(
+        { hook_event_name: 'UserPromptSubmit', prompt: 'task', session_id: session },
+        { agentProcess: JSON.stringify({ pid, platform: process.platform, startTime: 'b' }) }
+      )
+    )
+  const shown = () =>
+    server.getStatusSnapshot().map((row) => ({
+      agent: row.agentType,
+      state: row.state,
+      session: row.providerSession?.id,
+      resumeOnly: row.providerSessionOnly
+    }))
+  const own = { session: undefined, resumeOnly: undefined }
+  expect((await turn('first', 4001)).status).toBe(204)
 
-  // The retired row matches the new report: same agent, mid-turn, its process still being probed.
+  // The same agent restarts: the retired row matches its report, and its process is still probed.
   server.retireProcessAuthority(PANE, { confirmedExit: true })
   ingestProgramStatusOsc(server, report('state=working:app=claude-code'))
   proveExit('exited')
-  await new Promise((resolve) => setImmediate(resolve))
-
-  const rows = server.getStatusSnapshot()
-  expect(rows).toEqual([
-    expect.objectContaining({ paneKey: PANE, agentType: 'claude', state: 'working' })
-  ])
-  expect(rows[0]?.providerSessionOnly).toBeUndefined()
-  expect(rows[0]?.providerSession).toBeUndefined()
+  await postHookEvent(server, buildBody({ hook_event_name: 'Stop', session_id: 'first' }))
+  expect(shown()).toEqual([{ agent: 'claude', state: 'working', ...own }])
   expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
+
+  // Another agent starts where a hooked one ended mid-turn.
+  expect((await turn('second', 4002)).status).toBe(204)
+  expect(shown()).toEqual([{ agent: 'claude', state: 'working', session: 'second' }])
+  server.retireProcessAuthority(PANE, { confirmedExit: true })
+  ingestProgramStatusOsc(server, report('state=idle:app=dsh-tui'))
+  expect(shown()).toEqual([{ agent: 'dsh', state: 'done', ...own }])
 })

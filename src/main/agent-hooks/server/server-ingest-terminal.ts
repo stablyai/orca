@@ -109,8 +109,19 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       connectionId
     })
     const newRun = event.origin === 'process' && event.payload.state === 'working'
-    // A report beside a live root record is a running program's own: all a retired pane hears of an
-    // agent whose hooks do not reach Orca. A kept done/error record may be the ended program's.
+    const allowRetainedOwner =
+      this.restartedStatusLaunchTokenHashByPaneKey.get(paneKey)?.allowRetainedOwner === true
+    // Process-lifetime working proves a new run, like a hook turn boundary.
+    const disposition = this.getAgentStatusDisposition(
+      paneKey,
+      newRun
+        ? { processNewTurn: true, ...(allowRetainedOwner ? { retainedLaunchTokenHash } : {}) }
+        : allowRetainedOwner
+          ? { retainedLaunchTokenHash }
+          : undefined
+    )
+    // A running program's own report sits beside a live root record (a kept done/error one may be
+    // the ended program's) and was not written before a finish mark in its chunk.
     const programSpeaks =
       event.fromProgramStatus === true &&
       event.removesProgramStatusRow !== true &&
@@ -118,18 +129,11 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       event.renewsProgramStatusLease !== true &&
       event.lapsesProgramStatusChildHold !== true &&
       this.programStatusFacets.isLive(paneKey)
-    const allowRetainedOwner =
-      this.restartedStatusLaunchTokenHashByPaneKey.get(paneKey)?.allowRetainedOwner === true
-    // Process-lifetime working or a running program's report proves a new run, like a hook turn boundary.
-    const disposition = this.getAgentStatusDisposition(
-      paneKey,
-      newRun || programSpeaks
-        ? { processNewTurn: true, ...(allowRetainedOwner ? { retainedLaunchTokenHash } : {}) }
-        : allowRetainedOwner
-          ? { retainedLaunchTokenHash }
-          : undefined
-    )
-    if (disposition === 'suppress') {
+    const hearsProgram =
+      disposition === 'suppress' &&
+      event.fromProgramStatus === true &&
+      this.admitProgramToRetiredPane(paneKey, programSpeaks)
+    if (disposition === 'suppress' && !hearsProgram) {
       return
     }
     if (event.origin === 'process' && event.payload.state === 'working') {
@@ -171,14 +175,11 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     const replacesEndedAgent =
       programSpeaks &&
       recorded !== undefined &&
-      ((disposition === 'restart' && recorded.providerSessionOnly === true) ||
+      ((hearsProgram && recorded.providerSessionOnly === true) ||
         this.paneAgentIdentity(paneKey, null)?.ended === true)
     const previous = replacesEndedAgent ? undefined : recorded
     if (replacesEndedAgent) {
       mutationBefore ??= recorded
-    }
-    if (programSpeaks) {
-      this.forgetAgentExit(paneKey)
     }
     // OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation.
     const payload: ParsedAgentStatusPayload =
