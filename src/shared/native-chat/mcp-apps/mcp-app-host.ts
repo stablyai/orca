@@ -84,6 +84,13 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   }
 
   const handleRequest = (id: JsonRpcId, method: string, params: Params): void => {
+    if (
+      method === 'ui/message' &&
+      (!toolCall?.result || toolCall.result.isError || toolCall.cancelled)
+    ) {
+      fail(id, -32000, 'App messages require a successful tool result.')
+      return
+    }
     switch (method) {
       case 'ui/initialize': {
         const declared = isRecord(params.appCapabilities)

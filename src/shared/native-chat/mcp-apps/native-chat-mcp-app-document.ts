@@ -89,17 +89,27 @@ function wheelCanLeaveView(event) {
   }
   return true
 }
-function reader(value){if(live)post({reader:value,proof:${JSON.stringify(proof)}})}
+function reader(value,at){if(live)post({reader:value,at:at,proof:${JSON.stringify(proof)}})}
 window.addEventListener('wheel',function(event){
 if(!event.isTrusted||event.ctrlKey||!event.deltaY||!wheelCanLeaveView(event))return;
-var delta=event.deltaY;
-afterInput(function(){if(!event.defaultPrevented)reader(delta)},0)
+var delta=event.deltaY, at=performance.timeOrigin+event.timeStamp;
+afterInput(function(){if(!event.defaultPrevented)reader(delta,at)},0)
 },{passive:true});
 window.addEventListener('keydown',function(event){
 if(!event.isTrusted||event.key!=='Escape'||event.isComposing)return;
 afterInput(function(){if(!event.defaultPrevented)reader('escape')},0)
 });
 window.addEventListener('touchmove',function(event){if(event.isTrusted)reader('touch')},{passive:true});
+// Bracket the app's own postMessages on the same FIFO channel, including delegated click handlers.
+var sendToHost=host.postMessage.bind(host), click=0, anchor;
+window.addEventListener('click',function(event){
+if(!event.isTrusted)return;
+var id=++click, current=anchor={url:null};
+sendToHost({anchorStart:id,proof:${JSON.stringify(proof)}},"*");
+afterInput(function(){
+if(live)sendToHost({anchorEnd:id,proof:${JSON.stringify(proof)},url:current.url},"*");
+},0);
+},true);
 document.addEventListener('click',function(event){
 if(!event.isTrusted||event.defaultPrevented)return;
 var link=event.target.closest&&event.target.closest('a[href]');
@@ -107,7 +117,7 @@ if(!link||link.getAttribute('href').startsWith('#'))return;
 event.preventDefault();
 try{
 var url=new URL(link.getAttribute('href'),document.baseURI);
-if(url.protocol==='http:'||url.protocol==='https:')reader(url.href);
+if(url.protocol==='http:'||url.protocol==='https:')anchor.url=url.href;
 }catch(e){}
 });
 document.currentScript.remove();
