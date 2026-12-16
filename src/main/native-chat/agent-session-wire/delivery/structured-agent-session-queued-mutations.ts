@@ -12,10 +12,7 @@ import type {
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
-import type {
-  AgentSessionQueuedMessageDeleteResult,
-  AgentSessionQueuedMessagesResumeResult
-} from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionQueuedMessageDeleteResult } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   QueuedMessageNotConsumableError,
   QueuedMessageNotOwedError
@@ -26,11 +23,10 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
-import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
-import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
 import {
   mutateStructuredAgentSession,
   type StructuredAgentSessionMutationContext
@@ -138,6 +134,10 @@ export async function sendQueuedStructuredAgentMessage(
         return submission
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
+      }
+      const limited = await usageLimitRefusal(context, ctx)
+      if (limited) {
+        return limited
       }
       // Commands cannot steer; enforce idle-only Send even for older clients.
       if (row.body.command && work.working()) {
@@ -292,33 +292,6 @@ export function deleteQueuedStructuredAgentMessage(
       }
       return receipt?.kind === 'queued-draft' ? { deleted: true, messageId } : null
     }
-  }
-  return mutateQueued(context, caller, params.envelope, plan)
-}
-
-/** Lift queue pauses, preserving per-card holds for explicit Send; no-op when unpaused. */
-export function resumeStructuredAgentQueue(
-  context: StructuredAgentSessionMutationContext,
-  caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope }
-): Promise<AgentSessionMutationResult<AgentSessionQueuedMessagesResumeResult>> {
-  const plan: MutationPlan<AgentSessionQueuedMessagesResumeResult> = {
-    method: 'agentSession.queuedMessagesResume',
-    fields: {},
-    conversationWrite: true,
-    commandReceipt: {
-      result: (row) => journalRowReceiptResult(row, 'tombstone'),
-      binding: { at: 'last', kinds: ['tombstone'], answer: 'journal-row' },
-      unwritten: () => ({ kind: 'no-op', outcome: { kind: 'queue-resume', resumed: false } })
-    },
-    run: async (ctx) => ({
-      ok: true,
-      value: {
-        resumed: await resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt)
-      }
-    }),
-    // Replay must not lift a newer pause.
-    replay: () => ({ resumed: false })
   }
   return mutateQueued(context, caller, params.envelope, plan)
 }

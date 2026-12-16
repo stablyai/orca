@@ -131,7 +131,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     args.editTransport,
     capturePresentation
   )
-  // Clear all takes every message the host holds, waiting agent mail included, as it did as cards.
+  // Send now and Delete look up any message the host holds, waiting agent mail included.
   const heldRef = useRef(allCards)
   const queuedMessagesRef = useRef(queuedMessages)
   useEffect(() => {
@@ -248,9 +248,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     )
   })
   const clear = useCallback(async (): Promise<boolean> => {
-    const messageIds = heldRef.current
-      .filter((card) => card.hold !== 'sending')
-      .map((card) => card.messageId)
+    // Only what the queue shows: agent mail waiting in the transcript keeps its own Delete.
+    const messageIds = cards.filter((card) => card.hold !== 'sending').map((card) => card.messageId)
     if (!clearCapable || messageIds.length === 0) {
       return false
     }
@@ -292,7 +291,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
         results.every((result) => result.status === 'fulfilled' && result.value.kind === 'done')
       )
     })
-  }, [admit, capturePresentation, clearCapable, run])
+  }, [admit, capturePresentation, cards, clearCapable, run])
 
   return {
     cards: reordered.cards,
