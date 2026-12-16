@@ -84,7 +84,7 @@ function Scene({
   const [staged, setStaged] = useState<TeamShareSuggestion[]>(
     initialStaged.map((key) => STAGED[key])
   )
-  const [giveAsk, setGiveAsk] = useState<readonly string[] | null>(null)
+  const [giveAsk, setGiveAsk] = useState<readonly TeamSharePerson[] | null>(null)
   const [answer, setAnswer] = useState<((give: boolean) => void) | null>(null)
   const drop = (key: string) => setPeople((current) => current.filter((entry) => entry.key !== key))
   const removal: TeammateAccessRemoval = {
@@ -122,7 +122,7 @@ function Scene({
         onShare={async () => {
           const give = await new Promise<boolean>((resolve) => {
             setAnswer(() => resolve)
-            setGiveAsk(staged.map((entry) => entry.email))
+            setGiveAsk(staged)
           })
           if (!give) {
             return false
@@ -188,7 +188,7 @@ export const giveAccess = scene(['alice', 'bo'], {
   interact: clickText('Share')
 })
 
-/** Several picks confirm once: the title counts them, the line under it names two and the rest. */
+/** Every staged address can be reviewed before the grant. */
 export const giveAccessSeveral = scene(['alice', 'bo'], {
   staged: ['priya', 'dana', 'sam'],
   interact: clickText('Share')

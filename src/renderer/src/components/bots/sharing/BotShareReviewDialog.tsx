@@ -92,7 +92,7 @@ function SafetyLine({
           secret ? 'text-destructive' : 'text-status-warning-text'
         )}
       />
-      <span className="min-w-0 flex-1 truncate">{summary}</span>
+      <span className="min-w-0 flex-1 wrap-anywhere">{summary}</span>
       <Button type="button" size="xs" variant="ghost" onClick={onView}>
         {t('bots.share.view', 'View')}
       </Button>
@@ -130,6 +130,7 @@ export function BotShareReviewDialog(
     consent: choosing ? { toolIds: choosing.toolIds, setToolIds: choosing.onToolIdsChange } : null
   }
   const page = nav.at(-1)
+  const back = (): void => setNav((current) => current.slice(0, -1))
   const backLabel = nav.length > 1 ? reviewPageTitle(nav.at(-2)!, t) : review.bot.name
   const [first] = spots
   const viewFlag = (): void => {
@@ -145,12 +146,18 @@ export function BotShareReviewDialog(
         showCloseButton={false}
         // Opened by a link, nothing is chosen yet: no control starts focused.
         onOpenAutoFocus={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => {
+          if (page) {
+            event.preventDefault()
+            back()
+          }
+        }}
         className="grid max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-[560px]"
       >
         <div className="space-y-3">
           <div className="flex items-start gap-3">
             <ReviewPicture review={review} />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 wrap-anywhere">
               <DialogTitle>{review.bot.name}</DialogTitle>
               <DialogDescription>{review.bot.purpose}</DialogDescription>
               <div className="mt-1 text-xs text-muted-foreground">{reviewByline(review)}</div>
@@ -158,10 +165,13 @@ export function BotShareReviewDialog(
           </div>
           <SafetyLine spots={spots} onView={viewFlag} />
         </div>
-        <div className="scrollbar-sleek -mx-1 min-h-0 overflow-y-auto px-1">
+        <div
+          key={nav.length}
+          className="scrollbar-sleek -mx-1 min-h-0 overflow-y-auto px-1 wrap-anywhere"
+        >
           {page ? (
             <div className="space-y-3">
-              <BotShareBack label={backLabel} onBack={() => setNav((c) => c.slice(0, -1))} />
+              <BotShareBack label={backLabel} onBack={back} />
               <div>
                 <div className="text-sm font-semibold">{reviewPageTitle(page, t)}</div>
                 {page.kind === 'part' && page.detail ? (

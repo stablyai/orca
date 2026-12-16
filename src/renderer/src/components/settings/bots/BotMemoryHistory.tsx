@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronRight, Minus, Pencil, Plus, RotateCcw, Sparkles, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -40,11 +41,13 @@ const ROW_ICONS: Record<BotMemoryHistoryKind, React.JSX.Element> = {
 function Row({
   row,
   open,
+  undoing,
   onToggle,
   onUndo
 }: {
   row: BotMemoryHistoryView
   open: boolean
+  undoing: boolean
   onToggle: () => void
   onUndo: () => void
 }): React.JSX.Element {
@@ -71,7 +74,7 @@ function Row({
           {ROW_ICONS[botMemoryHistoryKind(row)]}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[13px] leading-[18px] text-foreground">
+          <span className="block text-[13px] leading-[18px] wrap-anywhere text-foreground">
             {botMemoryHistorySummary(translate, row)}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
@@ -81,7 +84,7 @@ function Row({
         </span>
         <ChevronRight
           className={cn(
-            'mt-1 size-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150',
+            'mt-1 size-3.5 shrink-0 text-muted-foreground motion-safe:transition-transform duration-150',
             open ? 'rotate-90' : null
           )}
         />
@@ -107,7 +110,7 @@ function Row({
           </div>
           {row.undoable ? (
             <div className="flex justify-end">
-              <Button type="button" size="xs" variant="ghost" onClick={onUndo}>
+              <Button type="button" size="xs" variant="ghost" disabled={undoing} onClick={onUndo}>
                 <Undo2 />
                 {t('settings.bots.memoryHistory.undoAction', 'Undo')}
               </Button>
@@ -134,22 +137,26 @@ export function BotMemoryHistory({
 }): React.JSX.Element | null {
   const t = useTranslate()
   // Days are named as of the load.
-  const [loaded, setLoaded] = useState<{ rows: BotMemoryHistoryView[]; now: Date } | null>(null)
+  const [loaded, setLoaded] = useState<
+    { rows: BotMemoryHistoryView[]; now: Date } | { error: string } | null
+  >(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [undoing, setUndoing] = useState(false)
   // An Undo writes a row even when the file it reads back is byte for byte the same.
-  const [undone, setUndone] = useState(0)
+  const [revision, setRevision] = useState(0)
 
   useEffect(() => {
     let current = true
     load()
       .then((rows) => current && setLoaded({ rows, now: new Date() }))
-      .catch((error: unknown) => current && toast.error(botErrorMessage(error)))
+      .catch((error: unknown) => current && setLoaded({ error: botErrorMessage(error) }))
     return () => {
       current = false
     }
-  }, [load, version, undone])
+  }, [load, version, revision])
 
   const undoRow = async (id: string): Promise<void> => {
+    setUndoing(true)
     try {
       if (!(await undo(id))) {
         toast(
@@ -162,12 +169,39 @@ export function BotMemoryHistory({
     } catch (error) {
       toast.error(botErrorMessage(error))
     }
-    setUndone((count) => count + 1)
+    setRevision((count) => count + 1)
     await onChanged()
+    setUndoing(false)
   }
 
   if (loaded === null) {
-    return null
+    return (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label={t('settings.bots.memoryTabs.history', 'History')}
+        className="flex justify-center py-6 text-muted-foreground animate-in fade-in fill-mode-backwards delay-200 motion-reduce:animate-none"
+      >
+        <LoadingSpinner className="size-4" />
+      </div>
+    )
+  }
+  if ('error' in loaded) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="min-w-0 grow basis-32 wrap-anywhere text-destructive">{loaded.error}</span>
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={() => {
+            setLoaded(null)
+            setRevision((count) => count + 1)
+          }}
+        >
+          {t('settings.bots.retry', 'Retry')}
+        </Button>
+      </div>
+    )
   }
   const { rows, now } = loaded
   if (rows.length === 0) {
@@ -198,6 +232,7 @@ export function BotMemoryHistory({
               key={row.id}
               row={row}
               open={open === row.id}
+              undoing={undoing}
               onToggle={() => setOpen(open === row.id ? null : row.id)}
               onUndo={() => void undoRow(row.id)}
             />

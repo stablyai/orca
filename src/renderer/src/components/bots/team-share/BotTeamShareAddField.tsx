@@ -1,9 +1,10 @@
 // The Add field of an agent's people list: picks wait in it as chips, and what it finds opens under it.
 import { useId, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { MENU_SURFACE_CLASS } from '@/components/ui/menu-surface'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { TeamShareSuggestion } from './bot-team-share-people'
 import { TeamShareNoMatch, TeamShareSuggestionOption } from './BotTeamShareRows'
 import { TeamShareStagedChip } from './BotTeamShareStagedChip'
@@ -16,22 +17,17 @@ export function TeamShareAddField({
   staged,
   onStage,
   onUnstage,
-  inputRef,
-  focusedOnOpen = false
+  inputRef
 }: Pick<
   BotTeamShareList,
   'query' | 'onQueryChange' | 'suggestions' | 'staged' | 'onStage' | 'onUnstage'
 > & {
   inputRef?: React.Ref<HTMLInputElement>
-  /** The caller focuses the field as it opens, so suggestions show from the first keystroke. */
-  focusedOnOpen?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const listId = useId()
   const [activeIndex, setActiveIndex] = useState(0)
-  // Leaving the field hides the suggestions until it is back.
-  const [focused, setFocused] = useState(focusedOnOpen)
-  const open = focused && query.trim() !== '' && suggestions !== null
+  const open = query.trim() !== '' && suggestions !== null
   const shown = open ? suggestions : []
   const listed = shown.length > 0
   const active = shown.length > 0 ? Math.min(activeIndex, shown.length - 1) : -1
@@ -43,6 +39,9 @@ export function TeamShareAddField({
     }
   }
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isImeOwnedKeyboardEvent(event)) {
+      return
+    }
     const last = staged.at(-1)
     if (event.key === 'Backspace' && query === '' && last) {
       event.preventDefault()
@@ -65,15 +64,7 @@ export function TeamShareAddField({
     }
   }
   return (
-    <div
-      className="relative min-w-0 flex-1"
-      onFocus={() => setFocused(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          setFocused(false)
-        }
-      }}
-    >
+    <div className="min-w-0 flex-1">
       {/* A drawn field: the chips sit inside it, so the input is the embedded text run. */}
       <div
         className="scrollbar-sleek flex max-h-24 min-h-9 flex-wrap items-center gap-1 overflow-y-auto rounded-md border border-input px-3 py-1 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30"
@@ -102,6 +93,8 @@ export function TeamShareAddField({
           aria-activedescendant={active >= 0 ? optionId(active) : undefined}
           aria-label={t('bots.teamShare.addLabel', 'Add people')}
           autoComplete="off"
+          autoCapitalize="none"
+          inputMode="email"
           spellCheck={false}
           placeholder={
             staged.length === 0
@@ -121,12 +114,9 @@ export function TeamShareAddField({
           id={listed ? listId : undefined}
           role={listed ? 'listbox' : undefined}
           aria-label={listed ? t('bots.teamShare.suggestions', 'Suggestions') : undefined}
-          // Keep focus in the field, so a press on the list or its scrollbar doesn't close it.
+          // Keep focus in the field so picking another address can follow immediately.
           onMouseDown={(event) => event.preventDefault()}
-          className={cn(
-            MENU_SURFACE_CLASS,
-            'absolute inset-x-0 top-full z-10 mt-1 max-h-[min(20rem,50dvh)] overflow-y-auto scrollbar-sleek'
-          )}
+          className="scrollbar-sleek mt-2 max-h-32 overflow-y-auto"
         >
           {listed ? (
             shown.map((suggestion, index) => (
@@ -145,5 +135,45 @@ export function TeamShareAddField({
         </div>
       ) : null}
     </div>
+  )
+}
+
+/** A typed address needs a pick before Share, even when other people are already staged. */
+export function TeamShareAction({
+  query,
+  suggestions,
+  staged,
+  onStage,
+  onShare,
+  sharing,
+  inputRef,
+  compact
+}: Pick<BotTeamShareList, 'query' | 'suggestions' | 'staged' | 'onStage'> & {
+  onShare: () => void
+  sharing: boolean
+  inputRef: React.RefObject<HTMLInputElement | null>
+  compact?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const picking = query.trim() !== '' || staged.length === 0
+  const suggestion = suggestions?.[0]
+  return (
+    <Button
+      type="button"
+      variant={compact ? 'outline' : 'default'}
+      size={compact ? 'sm' : 'default'}
+      disabled={sharing || (picking && !suggestion)}
+      onClick={() => {
+        if (picking && suggestion) {
+          onStage(suggestion)
+          inputRef.current?.focus()
+        } else if (!picking) {
+          onShare()
+        }
+      }}
+    >
+      {sharing ? <LoadingSpinner /> : null}
+      {picking ? t('bots.sharingPage.add', 'Add') : t('bots.teamShare.shareStaged', 'Share')}
+    </Button>
   )
 }

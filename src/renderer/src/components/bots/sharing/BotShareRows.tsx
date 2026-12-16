@@ -84,8 +84,10 @@ export function BotShareItem({
     >
       {lead ? <span onClick={(event) => event.stopPropagation()}>{lead}</span> : null}
       <div className="min-w-0 flex-1">
-        <div className="truncate">{title}</div>
-        {detail ? <div className="truncate text-xs text-muted-foreground">{detail}</div> : null}
+        <div className="wrap-anywhere">{title}</div>
+        {detail ? (
+          <div className="text-xs wrap-anywhere text-muted-foreground">{detail}</div>
+        ) : null}
         {note}
       </div>
       {trailing ? <span onClick={(event) => event.stopPropagation()}>{trailing}</span> : null}

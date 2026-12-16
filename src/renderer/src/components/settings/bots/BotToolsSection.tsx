@@ -127,45 +127,47 @@ function OwnToolRow(props: {
       trailing={signInPicker}
       defaultOpen={signIn.started}
     >
-      <div className="flex items-center gap-2 pt-4">
-        <p className="min-w-0 flex-1 truncate font-mono text-xs leading-5 text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-2 pt-4">
+        <p className="min-w-0 grow basis-44 font-mono text-xs leading-5 wrap-anywhere text-muted-foreground select-text">
           {tool.detail}
         </p>
-        {other ? (
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+          {other ? (
+            <Button
+              ref={checkAgainRef}
+              variant="ghost"
+              size="xs"
+              disabled={busy}
+              onClick={retryBotToolCheck}
+            >
+              {t('settings.bots.tools.details.checkAgain', 'Check again')}
+            </Button>
+          ) : null}
           <Button
-            ref={checkAgainRef}
+            ref={editButtonRef}
             variant="ghost"
             size="xs"
             disabled={busy}
-            onClick={retryBotToolCheck}
+            onClick={() => setEditing(true)}
           >
-            {t('settings.bots.tools.details.checkAgain', 'Check again')}
+            {t('settings.bots.edit', 'Edit')}
           </Button>
-        ) : null}
-        <Button
-          ref={editButtonRef}
-          variant="ghost"
-          size="xs"
-          disabled={busy}
-          onClick={() => setEditing(true)}
-        >
-          {t('settings.bots.edit', 'Edit')}
-        </Button>
-        <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t('settings.bots.tools.remove', 'Remove')}
-              disabled={busy}
-              onClick={() => run(() => removeBotTool(bot, tool.name))}
-            >
-              <Trash2 />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="left">{t('settings.bots.tools.remove', 'Remove')}</TooltipContent>
-        </Tooltip>
+          <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('settings.bots.tools.remove', 'Remove')}
+                disabled={busy}
+                onClick={() => run(() => removeBotTool(bot, tool.name))}
+              >
+                <Trash2 />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left">{t('settings.bots.tools.remove', 'Remove')}</TooltipContent>
+          </Tooltip>
+        </div>
       </div>
       {keyFix?.entering ? (
         <BotToolKeyEntry bot={bot} name={tool.name} onClose={keyFix.close} />
@@ -174,7 +176,7 @@ function OwnToolRow(props: {
       {otherText ? (
         <p
           className={cn(
-            'mt-2 text-xs leading-5 text-muted-foreground',
+            'mt-2 text-xs leading-5 wrap-anywhere text-muted-foreground select-text',
             !botToolProblemOwnWords(other) && other?.kind !== 'unconfirmed' && 'font-mono'
           )}
         >
@@ -219,7 +221,12 @@ function InheritedToolsRow(props: {
                   agent
                 })}
           </span>
-          <span className="block truncate text-xs text-muted-foreground">
+          <span
+            className={cn(
+              'block text-xs text-muted-foreground',
+              open ? 'wrap-anywhere' : 'truncate'
+            )}
+          >
             {open
               ? t('settings.bots.tools.readOnly', 'Read-only here. Change them in {{agent}}.', {
                   agent
@@ -228,7 +235,7 @@ function InheritedToolsRow(props: {
           </span>
         </span>
         <ChevronDown
-          className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+          className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-data-[state=open]:rotate-180"
           aria-hidden
         />
       </button>
@@ -237,7 +244,7 @@ function InheritedToolsRow(props: {
           {props.tools.map((tool) => (
             <li
               key={`${tool.plugin ? 'plugin' : 'server'}:${tool.name}`}
-              className="flex h-7 items-center gap-2 text-sm"
+              className="flex min-h-7 items-center gap-2 text-sm"
             >
               {tool.plugin ? (
                 <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted">
@@ -246,7 +253,7 @@ function InheritedToolsRow(props: {
               ) : (
                 <BotToolLogo name={tool.name} size="sm" />
               )}
-              <span className="truncate">{botToolTitle(tool.name)}</span>
+              <span className="wrap-anywhere">{botToolTitle(tool.name)}</span>
               {tool.plugin ? (
                 <span className="text-xs text-muted-foreground">
                   {t('settings.bots.tools.plugin', 'Plugin')}
@@ -331,7 +338,14 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
           <InheritedToolsRow agent={bot.agent} tools={tools.inherited} />
         ) : null}
         {view.status === 'error' ? (
-          <p className="px-4 py-3 text-xs text-muted-foreground">{view.message}</p>
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <p role="alert" className="grow basis-48 text-xs wrap-anywhere text-muted-foreground">
+              {view.message}
+            </p>
+            <Button variant="outline" size="xs" onClick={retryBotToolCheck}>
+              {t('settings.bots.retry', 'Retry')}
+            </Button>
+          </div>
         ) : null}
         <AddToolRow onOpen={() => setAdding(true)} />
       </div>

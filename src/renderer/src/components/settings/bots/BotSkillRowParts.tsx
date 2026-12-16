@@ -28,15 +28,15 @@ export function PlainRow(props: {
   trailing: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="flex items-center gap-3 px-4 py-3">
+    <div className="flex flex-wrap items-center gap-3 px-4 py-3">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
         {props.icon}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 grow basis-32 wrap-anywhere">
         <p className="text-sm font-medium">{props.name}</p>
         <p className="text-xs text-muted-foreground">{props.description}</p>
       </div>
-      {props.trailing}
+      <div className="ml-auto flex max-w-full items-center gap-2">{props.trailing}</div>
     </div>
   )
 }
@@ -55,11 +55,16 @@ export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React
     <>
       <ul className="flex flex-col gap-0.5">
         {visible.map((skill) => (
-          <li key={skill.id} className="flex h-7 min-w-0 items-center gap-2 text-sm">
-            <span className="shrink-0 font-mono text-xs">{skill.name}</span>
+          <li
+            key={skill.id}
+            className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-sm wrap-anywhere"
+          >
+            <span className="font-mono text-xs">{skill.name}</span>
             {skill.label ? <Badge variant="referenceLabel">{skill.label}</Badge> : null}
             {skill.description ? (
-              <span className="truncate text-xs text-muted-foreground">{skill.description}</span>
+              <span className="min-w-0 grow basis-40 text-xs text-muted-foreground">
+                {skill.description}
+              </span>
             ) : null}
           </li>
         ))}
@@ -81,20 +86,22 @@ export function FolderLine(props: {
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="mt-3 flex items-center gap-2">
-      <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <p className="min-w-0 grow basis-44 font-mono text-xs wrap-anywhere text-muted-foreground select-text">
         {props.folder}
       </p>
-      {props.hostId === LOCAL_EXECUTION_HOST_ID ? (
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={() => void window.api.shell.openPath(props.folder, LOCAL_EXECUTION_HOST_ID)}
-        >
-          {t('settings.bots.skills.openFolder', 'Open folder')}
-        </Button>
-      ) : null}
-      {props.children}
+      <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+        {props.hostId === LOCAL_EXECUTION_HOST_ID ? (
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => void window.api.shell.openPath(props.folder, LOCAL_EXECUTION_HOST_ID)}
+          >
+            {t('settings.bots.skills.openFolder', 'Open folder')}
+          </Button>
+        ) : null}
+        {props.children}
+      </div>
     </div>
   )
 }

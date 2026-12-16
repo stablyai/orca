@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
-import { Folder, Info, LoaderCircle, Plus, Server, Trash2 } from 'lucide-react'
+import { Folder, Info, Plus, Server, Trash2 } from 'lucide-react'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -88,7 +89,7 @@ function ProjectRow(props: {
         icon={folderIcon}
         name={name}
         description={t('settings.bots.skills.reading', 'Reading its skills…')}
-        trailing={<LoaderCircle className="size-4 animate-spin text-muted-foreground" />}
+        trailing={<LoadingSpinner className="size-4" />}
       />
     )
   }
@@ -185,7 +186,7 @@ function OwnSkillsRow({
         icon={folderIcon}
         name={name}
         description={t('settings.bots.skills.reading', 'Reading its skills…')}
-        trailing={<LoaderCircle className="size-4 animate-spin text-muted-foreground" />}
+        trailing={<LoadingSpinner className="size-4" />}
       />
     )
   }
@@ -283,41 +284,43 @@ function LinkProjectRow(props: {
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[min(360px,calc(100vw-1rem))]">
-        <Command shouldFilter={false}>
-          <CommandInput
-            autoFocus
-            placeholder={t('settings.bots.skills.search', 'Search projects')}
-            value={query}
-            onValueChange={setQuery}
-          />
-          <CommandList>
-            <CommandEmpty>
-              {t('settings.bots.skills.noMatch', 'No projects match your search.')}
-            </CommandEmpty>
-            {shown.map((repo) => {
-              const view = views?.get(repo.id)
-              const remote = view?.status === 'remote'
-              const linked = props.linked.includes(repo.id)
-              return (
-                <CommandItem
-                  key={repo.id}
-                  value={repo.id}
-                  // A linked project on another host can still be unlinked.
-                  disabled={remote && !linked}
-                  onSelect={() => toggle(repo.id)}
-                >
-                  <span className="flex w-full min-w-0 items-center gap-2">
-                    <Checkbox checked={linked} tabIndex={-1} aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{repo.displayName}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {views ? pickerDetail(view) : null}
+        <div className="jump-palette-command">
+          <Command shouldFilter={false}>
+            <CommandInput
+              autoFocus
+              placeholder={t('settings.bots.skills.search', 'Search projects')}
+              value={query}
+              onValueChange={setQuery}
+            />
+            <CommandList>
+              <CommandEmpty>
+                {t('settings.bots.skills.noMatch', 'No projects match your search.')}
+              </CommandEmpty>
+              {shown.map((repo) => {
+                const view = views?.get(repo.id)
+                const remote = view?.status === 'remote'
+                const linked = props.linked.includes(repo.id)
+                return (
+                  <CommandItem
+                    key={repo.id}
+                    value={repo.id}
+                    // A linked project on another host can still be unlinked.
+                    disabled={remote && !linked}
+                    onSelect={() => toggle(repo.id)}
+                  >
+                    <span className="flex w-full min-w-0 items-center gap-2">
+                      <Checkbox checked={linked} tabIndex={-1} aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{repo.displayName}</span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {views ? pickerDetail(view) : null}
+                      </span>
                     </span>
-                  </span>
-                </CommandItem>
-              )
-            })}
-          </CommandList>
-        </Command>
+                  </CommandItem>
+                )
+              })}
+            </CommandList>
+          </Command>
+        </div>
       </PopoverContent>
     </Popover>
   )

@@ -20,7 +20,6 @@ import {
   type TeamShareSuggestion
 } from './bot-team-share-people'
 import { addBotTeamShare, resendBotTeamShare } from './bot-team-share-rpc'
-import { stagedName } from './BotTeamShareStagedChip'
 import { GiveAccessFacts, GiveAccessTile, giveAccessWords } from './give-access-confirm'
 import { useRemoveTeammateAccess, type TeammateAccessRemoval } from './use-remove-teammate-access'
 
@@ -39,7 +38,7 @@ export type BotTeamShareList = {
   /** Asks Give access, then saves the picks; true once added, false (picks kept) if declined or failed. */
   onShare: () => Promise<boolean>
   /** Give access in place (`asksInPlace`), for whom; it stays up until the grant settles. */
-  giveAsk: readonly string[] | null
+  giveAsk: readonly TeamSharePerson[] | null
   answerGive: (give: boolean) => void
   /** Share is saving; its buttons wait until it settles. */
   sharing: boolean
@@ -65,7 +64,7 @@ export function useBotTeamShareList(
 ): BotTeamShareList {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  const [giveAsk, setGiveAsk] = useState<readonly string[] | null>(null)
+  const [giveAsk, setGiveAsk] = useState<readonly TeamSharePerson[] | null>(null)
   const answerRef = useRef<((give: boolean) => void) | null>(null)
   const [query, setQuery] = useState('')
   const [staged, setStaged] = useState<TeamShareSuggestion[]>([])
@@ -82,28 +81,32 @@ export function useBotTeamShareList(
     teamShareSuggestions(query, bot.shares)?.filter(
       (suggestion) => !stagedKeys.has(suggestion.key)
     ) ?? null
-  const askGive = (names: readonly string[]): Promise<boolean> => {
+  const askGive = (recipients: readonly TeamSharePerson[]): Promise<boolean> => {
     if (asksInPlace) {
       return new Promise((resolve) => {
         answerRef.current = resolve
-        setGiveAsk(names)
+        setGiveAsk(recipients)
       })
     }
     return confirm({
       surface: 'security',
-      ...giveAccessWords(t, bot.name, names),
+      ...giveAccessWords(t, bot.name, recipients.length),
       media: <GiveAccessTile />,
-      details: <GiveAccessFacts t={t} agent={bot.name} />,
+      details: <GiveAccessFacts t={t} agent={bot.name} recipients={recipients} />,
+      scrollableDetails: true,
+      initialFocus: 'cancel',
+      cancelLabel: t('bots.teamShare.back', 'Back'),
+      ignoresOpeningGesture: 'buttons',
       confirmVariant: 'destructive'
     })
   }
   // Every grant, a first share or Share again, asks Give access, then saves. In place, the ask stays
   // up (busy) until the save settles, so the dialog closes straight from it.
   const grant = async (
-    names: readonly string[],
+    recipients: readonly TeamSharePerson[],
     save: () => Promise<unknown>
   ): Promise<boolean> => {
-    if (!(await askGive(names))) {
+    if (!(await askGive(recipients))) {
       return false
     }
     setSharing(true)
@@ -124,7 +127,7 @@ export function useBotTeamShareList(
     if (sent.length === 0) {
       return false
     }
-    const saved = await grant(sent.map(stagedName), () =>
+    const saved = await grant(sent, () =>
       addBotTeamShare(
         bot,
         sent.map((suggestion) => suggestion.email)
@@ -183,7 +186,6 @@ export function useBotTeamShareList(
         })
         .catch(failed),
     // A declined person is asked again under a new share id: a new grant once they accept.
-    onShareAgain: (person) =>
-      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key))
+    onShareAgain: (person) => grant([person], () => resendBotTeamShare(bot, person.key))
   }
 }

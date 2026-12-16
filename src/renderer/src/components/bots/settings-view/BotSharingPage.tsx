@@ -1,21 +1,20 @@
 // An agent's sharing, in two groups. Teammates use this agent: the same people list as the Share
 // dialog. Share a copy lets anyone make their own copy: Create copy link, or its live link with the
 // copy icon and ⋯ (Update link in place, Change what's included… in the copy dialog, Stop sharing…).
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   ExternalLink,
   Link2,
-  Loader2,
   MoreHorizontal,
   Pencil,
   RefreshCw,
   Share2,
   Trash2,
-  UserPlus,
   Users
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,7 +34,7 @@ import { updateBotShareInPlace } from '../sharing/bot-share-update-in-place'
 import { BotShareStopDialog } from '../sharing/BotShareStopDialog'
 import { ShareLinkCopyButton } from '../sharing/ShareLinkCopyButton'
 import { useBotShareLink, type BotShareLink, type LinkRead } from '../sharing/use-bot-share-link'
-import { TeamShareAddField } from '../team-share/BotTeamShareAddField'
+import { TeamShareAction, TeamShareAddField } from '../team-share/BotTeamShareAddField'
 import { TeamSharePeopleList, TeamShareRowsInset } from '../team-share/BotTeamShareRows'
 import { useBotTeamShareList } from '../team-share/use-bot-team-share-list'
 import { useBotHostLabel } from '../use-bot-host-label'
@@ -163,29 +162,28 @@ const INSET_LIST_HAIRLINES =
 function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const list = useBotTeamShareList(bot)
+  const inputRef = useRef<HTMLInputElement>(null)
   const host = useBotHostLabel(bot.hostId) ?? t('bots.teamShare.thisComputer', 'this computer')
   return (
     <SettingsInsetGroup
       title={t('bots.sharingPage.teammates', 'Teammates')}
-      // Room for the Add field's suggestions to open past the group.
-      overflowVisible
       foot={t(
         'bots.teamShare.accessWarning',
         'People you share with use {{host}} and your accounts through {{name}}, with the same access you have.',
         { name: bot.name, host }
       )}
     >
-      <div data-inset-row="" className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
-        <UserPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <TeamShareAddField {...list} />
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={list.staged.length === 0 || list.sharing}
-          onClick={() => void list.onShare()}
-        >
-          {t('bots.sharingPage.add', 'Add')}
-        </Button>
+      <div
+        data-inset-row=""
+        className="flex min-w-0 items-start gap-2.5 p-3 @max-[300px]/settings-view:flex-col @max-[300px]/settings-view:items-stretch"
+      >
+        <TeamShareAddField {...list} inputRef={inputRef} />
+        <TeamShareAction
+          {...list}
+          inputRef={inputRef}
+          compact
+          onShare={() => void list.onShare()}
+        />
       </div>
       <TeamShareRowsInset.Provider value>
         <TeamSharePeopleList {...list} className={INSET_LIST_HAIRLINES} />
@@ -230,7 +228,7 @@ function BotShareLinkView({
     return (
       <SettingsInsetGroup title={title}>
         <SettingsInsetRow
-          icon={<Loader2 className="animate-spin" />}
+          icon={<LoadingSpinner className="size-4" />}
           title={t('bots.share.loadingLinks', 'Loading shared links…')}
           muted
         />
@@ -275,7 +273,7 @@ function BotShareLinkView({
         className="flex min-h-11 min-w-0 items-center gap-2.5 py-1.5 pr-1.5 pl-3"
       >
         <Link2 className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">
+        <span className="min-w-0 flex-1 font-mono text-xs wrap-anywhere select-text">
           {link.url.replace(/^https:\/\//, '')}
         </span>
         <ShareLinkCopyButton

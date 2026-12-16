@@ -70,7 +70,7 @@ export function BotMemoryTopicFiles({
               icon={<FileText />}
               title={name}
               detail={lines(name)}
-              end={openIcon}
+              indicator={openIcon}
               onOpen={open(name)}
             />
           ))}
@@ -82,7 +82,7 @@ export function BotMemoryTopicFiles({
             icon={<History />}
             title={BOT_MEMORY_ARCHIVE}
             detail={lines(BOT_MEMORY_ARCHIVE)}
-            end={openIcon}
+            indicator={openIcon}
             onOpen={open(BOT_MEMORY_ARCHIVE)}
           />
         </SettingsInsetGroup>

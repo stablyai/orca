@@ -5,7 +5,7 @@ import { lookNow } from '@/components/bots/bot-up-next-actions'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { formatAutomationDateTime } from '@/components/automations/automation-page-parts'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -76,6 +76,7 @@ export function BotLookAroundSection({
   const t = useTranslate()
   const setting = botLookAround(bot)
   const { upNext } = useBotActivity(bot)
+  const [starting, setStarting] = useState(false)
   const [focus, setFocus] = useState(setting.focus)
   const [savedFocus, setSavedFocus] = useState(setting.focus)
   if (setting.focus !== savedFocus) {
@@ -96,9 +97,11 @@ export function BotLookAroundSection({
     return null
   }
   const state = upNext?.state
+  const running = starting || state?.running === true
   return (
-    <section className="space-y-4">
+    <section className="space-y-4 wrap-anywhere">
       <SettingsSubsectionHeader
+        className="flex-nowrap"
         title={t('settings.bots.lookAround.title', 'Look around')}
         description={lookAroundLine(setting, state?.lastLookedAt)}
         action={
@@ -137,11 +140,13 @@ export function BotLookAroundSection({
                 }}
               >
                 <SelectTrigger
-                  size="sm"
-                  className="w-64 max-w-full"
+                  size="xs"
+                  className="h-auto min-h-8 w-64 max-w-full text-left whitespace-normal"
                   aria-label={t('settings.bots.lookAround.every', 'How often')}
                 >
-                  <SelectValue />
+                  <span className="min-w-0 py-1">
+                    <SelectValue />
+                  </span>
                 </SelectTrigger>
                 <SelectContent>
                   {LOOK_AROUND_EVERY_CHOICES.map((choice) => (
@@ -162,9 +167,10 @@ export function BotLookAroundSection({
             <Label htmlFor={`bot-look-for-${bot.id}`}>
               {t('settings.bots.lookAround.focus', 'Look for')}
             </Label>
-            <Input
+            <Textarea
               id={`bot-look-for-${bot.id}`}
-              className="h-9"
+              rows={2}
+              className="block max-h-44 resize-none field-sizing-content"
               value={focus}
               maxLength={LOOK_AROUND_FOCUS_MAX_LENGTH}
               placeholder={t(
@@ -178,7 +184,8 @@ export function BotLookAroundSection({
                 }
               }}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
                   event.currentTarget.blur()
                 }
               }}
@@ -214,10 +221,13 @@ export function BotLookAroundSection({
               <Button
                 variant="outline"
                 size="sm"
-                disabled={state?.running === true || bot.paused}
-                onClick={() => void lookNow(bot)}
+                disabled={running || bot.paused}
+                onClick={() => {
+                  setStarting(true)
+                  void lookNow(bot).finally(() => setStarting(false))
+                }}
               >
-                {state?.running
+                {running
                   ? t('settings.bots.lookAround.looking', 'Looking…')
                   : t('bots.upNext.lookNow', 'Look now')}
               </Button>

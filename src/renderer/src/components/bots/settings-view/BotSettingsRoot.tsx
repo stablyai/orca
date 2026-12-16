@@ -66,6 +66,7 @@ function BotSettingsSwitch(props: React.ComponentProps<typeof Switch>): React.JS
 }
 
 function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
+  const t = useTranslate()
   const state = useBotConnectorState(bot)
   const requests = useAccessRequests().filter(
     (request) => request.botId === bot.id && request.hostId === bot.hostId
@@ -75,8 +76,8 @@ function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
     0
   )
   return {
-    connectors: countValue(state.catalog.filter(state.added).length),
-    whoCanAsk: whoCanAskValue(people, requests)
+    connectors: countValue(state.catalog.filter(state.added).length, t),
+    whoCanAsk: whoCanAskValue(people, requests, t)
   }
 }
 
@@ -100,7 +101,7 @@ function ScheduleGroup({
         <SettingsInsetRow
           icon={<Eye />}
           title={lookAroundTitle}
-          value={lookAroundValue(lookAround)}
+          value={lookAroundValue(lookAround, t)}
           page="look-around"
           onOpen={() => open('look-around')}
           end={
@@ -115,7 +116,7 @@ function ScheduleGroup({
       <SettingsInsetRow
         icon={<Moon />}
         title={tidyUpTitle}
-        value={tidyUpValue(tidyUp)}
+        value={tidyUpValue(tidyUp, t)}
         page="tidy-up"
         onOpen={() => open('tidy-up')}
         end={
@@ -150,7 +151,7 @@ function SoulAndMemoryGroup({
       <SettingsInsetRow
         icon={<Brain />}
         title={t('settings.bots.memory', 'Memory')}
-        value={memoryValue(topicFiles)}
+        value={memoryValue(topicFiles, t)}
         page="memory"
         onOpen={() => open('memory')}
       />
@@ -176,7 +177,8 @@ function AccessGroup({
       (bot.skillProjects ?? []).flatMap(
         (id) => repos.find((repo) => repo.id === id)?.displayName ?? []
       )
-    ).length
+    ).length,
+    t
   )
   return (
     <SettingsInsetGroup title={t('bots.settingsView.access', 'Access')}>
@@ -199,7 +201,7 @@ function AccessGroup({
         title={t('settings.bots.tools.title', 'Tools')}
         value={
           view.status === 'ready'
-            ? countValue(view.tools.own.length + view.tools.inherited.length)
+            ? countValue(view.tools.own.length + view.tools.inherited.length, t)
             : null
         }
         page="tools"
@@ -300,38 +302,34 @@ export function BotSettingsRoot({
               avatarClassName="size-8 rounded-lg text-sm"
               className="rounded-lg"
             />
-          </fieldset>
-          <div className="min-w-0 flex-1">
-            <fieldset disabled={controlsOff} className="contents">
+            <div className="min-w-0 flex-1">
               <BotNameInlineEdit
                 bot={bot}
                 update={update}
                 className="text-sm font-semibold leading-5"
               />
-            </fieldset>
-            <BotSharedFromLine bot={bot} />
-          </div>
-          <div data-slot="bot-settings-actions" className="flex shrink-0 items-center gap-0.5">
-            <Tooltip>
-              {/* The span keeps the tooltip on hover while the button is off (its host is offline). */}
-              <TooltipTrigger asChild>
-                <span className="inline-flex">
-                  <Button
-                    variant="muted-field-icon"
-                    size="icon-sm"
-                    className="size-7"
-                    aria-label={shareLabel}
-                    disabled={controlsOff}
-                    onClick={() => (sharingOffered ? open('sharing') : setSharingCopy(true))}
-                  >
-                    <Share2 className="size-3.5" />
-                  </Button>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{shareLabel}</TooltipContent>
-            </Tooltip>
-          </div>
+            </div>
+          </fieldset>
+          <Tooltip>
+            {/* The span keeps the tooltip on hover while the button is off (its host is offline). */}
+            <TooltipTrigger asChild>
+              <span data-slot="bot-settings-actions" className="inline-flex shrink-0">
+                <Button
+                  variant="muted-field-icon"
+                  size="icon-sm"
+                  className="size-7"
+                  aria-label={shareLabel}
+                  disabled={controlsOff}
+                  onClick={() => (sharingOffered ? open('sharing') : setSharingCopy(true))}
+                >
+                  <Share2 className="size-3.5" />
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{shareLabel}</TooltipContent>
+          </Tooltip>
         </div>
+        <BotSharedFromLine bot={bot} />
       </div>
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
         <SettingsInsetRow

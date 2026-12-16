@@ -1,6 +1,7 @@
 // Where the bot runs, read-only: its computer, the Orca account that computer runs as, and its folder.
 import { Copy, Folder, Laptop, Server, UserRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount, useBotHostOrcaAccountSettled } from '@/lib/bot-host-orca-account'
 import { useBotHostOffline } from '@/lib/bot-host-views'
@@ -35,6 +36,7 @@ export function BotComputerPage({
   const serverAccountSettled = useBotHostOrcaAccountSettled(bot.hostId)
   const ownAccount = useAppStoreKey('orcaProfileAuthStatus')
   const offline = useBotHostOffline(bot.hostId)
+  const copyLabel = t('bots.settingsView.copyPath', 'Copy path')
   // Checking… until the sign-in is read; nothing when it can't be (offline, an older server).
   const accountLine = (): string | undefined => {
     if (!(host ? serverAccount : ownAccount)) {
@@ -72,6 +74,7 @@ export function BotComputerPage({
       <SettingsInsetRow
         icon={host ? <Server /> : <Laptop />}
         title={name}
+        wrapDetail
         detail={
           host
             ? t(
@@ -85,21 +88,25 @@ export function BotComputerPage({
         icon={<UserRound />}
         title={t('bots.settingsView.orcaAccount', 'Orca account')}
         detail={accountLine()}
+        wrapDetail
       />
       <SettingsInsetRow
         icon={<Folder />}
         title={t('bots.settingsView.folder', 'Folder')}
-        detail={botFolderDisplay(bot.folder)}
+        detail={<span className="select-text">{botFolderDisplay(bot.folder)}</span>}
+        wrapDetail
         end={
           folderPath ? (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t('bots.settingsView.copyPath', 'Copy path')}
-              onClick={copyPath}
-            >
-              <Copy />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label={copyLabel} onClick={copyPath}>
+                  <Copy />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {copyLabel}
+              </TooltipContent>
+            </Tooltip>
           ) : undefined
         }
       />

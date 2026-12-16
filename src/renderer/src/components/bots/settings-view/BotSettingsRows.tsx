@@ -1,6 +1,7 @@
 // The settings view's inset groups and rows: a muted card of rows under a small heading, with an optional foot line.
 import { createContext, useContext } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/class-names'
 import type { BotSettingsPage } from './bot-settings-place'
 
@@ -22,8 +23,7 @@ export function SettingsInsetGroup({
   action,
   foot,
   children,
-  className,
-  overflowVisible = false
+  className
 }: {
   title?: React.ReactNode
   /** At the heading's end, such as Add. */
@@ -31,35 +31,47 @@ export function SettingsInsetGroup({
   foot?: React.ReactNode
   children: React.ReactNode
   className?: string
-  /** Lets a popup open past the card; only for groups whose rows draw no edge-to-edge fill. */
-  overflowVisible?: boolean
 }): React.JSX.Element {
   return (
     <section className={cn('flex min-w-0 flex-col gap-1.5', className)}>
       {title || action ? (
-        <div className="flex min-h-5 items-center gap-1.5 px-3">
-          <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <div className="flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-0.5 px-3">
+          <h3 className="flex min-w-0 grow basis-auto items-center gap-1.5 text-xs font-medium wrap-anywhere text-muted-foreground">
             {title}
           </h3>
           {action}
         </div>
       ) : null}
-      <div className={cn(INSET_GROUP, overflowVisible && 'overflow-visible')}>{children}</div>
-      {foot ? <p className="px-3 text-xs leading-[17px] text-muted-foreground">{foot}</p> : null}
+      <div className={INSET_GROUP}>{children}</div>
+      {foot ? (
+        <p className="px-3 text-xs leading-[17px] wrap-anywhere text-muted-foreground">{foot}</p>
+      ) : null}
     </section>
   )
 }
 
-// Where the end control drops under the text, by its kind: a select is wider than a button, so
-// beside it the text would be squeezed into a narrow column well above 300px.
+export function SettingsSelectTrigger({ label }: { label: string }): React.JSX.Element {
+  return (
+    <SelectTrigger
+      size="xs"
+      aria-label={label}
+      className="h-auto min-h-7 max-w-full text-left whitespace-normal @max-[440px]/settings-view:w-full"
+    >
+      <span className="min-w-0 py-1">
+        <SelectValue />
+      </span>
+    </SelectTrigger>
+  )
+}
+
 const WRAP_END = {
   button: {
     row: '@max-[300px]/settings-view:flex-wrap',
     end: '@max-[300px]/settings-view:basis-full @max-[300px]/settings-view:pl-6.5'
   },
   select: {
-    row: '@max-[440px]/settings-view:flex-wrap @max-[440px]/settings-view:pb-3',
-    end: '@max-[440px]/settings-view:min-w-0 @max-[440px]/settings-view:basis-full @max-[440px]/settings-view:pl-6.5 @max-[440px]/settings-view:[&_[data-slot=select-trigger]]:max-w-full'
+    row: '@max-[440px]/settings-view:flex-wrap @max-[440px]/settings-view:gap-y-1 @max-[440px]/settings-view:pb-2',
+    end: 'min-w-0 max-w-[60%] @max-[440px]/settings-view:max-w-full @max-[440px]/settings-view:basis-full @max-[440px]/settings-view:pl-6.5'
   }
 }
 
@@ -69,8 +81,10 @@ type SettingsInsetRowProps = {
   detail?: React.ReactNode
   /** The second line wraps instead of truncating, for descriptions. */
   wrapDetail?: boolean
-  /** A short muted value at the row's end, such as "Local Mac"; shown only when it fits whole. */
+  /** A short muted value at the row's end, such as "Local Mac". */
   value?: React.ReactNode
+  /** The affordance on a navigable row. */
+  indicator?: React.ReactNode
   /** A control at the row's end (a switch, a button). Without one, `onOpen` draws a chevron. */
   end?: React.ReactNode
   onOpen?: () => void
@@ -110,11 +124,10 @@ function RowText({
           {icon}
         </span>
       ) : null}
-      {/* With a value, the title keeps its width up to 70% and the value gives way first. */}
-      <span className={cn('min-w-0', value ? 'max-w-[70%] flex-[1_0_auto]' : 'flex-1')}>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
         <span
           className={cn(
-            'block truncate font-medium leading-[18px]',
+            'min-w-0 grow font-medium leading-[18px] wrap-anywhere',
             muted ? 'text-muted-foreground' : null
           )}
         >
@@ -123,32 +136,35 @@ function RowText({
         {detail ? (
           <span
             className={cn(
-              'block text-xs leading-4 text-muted-foreground',
-              wrapDetail ? 'break-words' : 'truncate'
+              'min-w-0 basis-full text-xs leading-4 text-muted-foreground',
+              wrapDetail ? 'wrap-anywhere' : 'truncate'
             )}
           >
             {detail}
           </span>
         ) : null}
-      </span>
-      {value ? (
-        // Whole or not at all: a value wider than its room wraps past the empty first item onto a
-        // clipped second line. Screen readers still hear "Computer, Local Mac" as the row's name.
-        <span className="ml-auto flex h-4 min-w-0 flex-wrap justify-end overflow-hidden text-xs leading-4 text-muted-foreground">
-          <span aria-hidden className="h-4 w-0 shrink-0" />
-          <span className="shrink-0 whitespace-nowrap">
+        {value ? (
+          <span
+            className={cn(
+              'min-w-0 text-xs leading-4 wrap-anywhere text-muted-foreground',
+              typeof value === 'string' && 'line-clamp-2'
+            )}
+          >
             <span className="sr-only">, </span>
             {value}
           </span>
-        </span>
-      ) : null}
+        ) : null}
+      </span>
     </>
   )
 }
 
-/** One row: opens a subpage when it has `onOpen` and no `end`; otherwise holds its control. */
+const DEFAULT_INDICATOR = <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+
+/** A row can open a subpage, hold a control, or do both with separate targets. */
 export function SettingsInsetRow({
   end,
+  indicator = DEFAULT_INDICATOR,
   onOpen,
   page,
   wrapEnd,
@@ -167,12 +183,12 @@ export function SettingsInsetRow({
         className={cn(
           ROW,
           text.detail ? ROW_WITH_DETAIL : null,
-          'transition-colors hover:bg-accent/60 focus-visible:bg-accent/60',
+          'transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           className
         )}
       >
         <RowText {...text} />
-        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+        {indicator}
       </button>
     )
   }
@@ -184,7 +200,7 @@ export function SettingsInsetRow({
         ROW,
         text.detail ? ROW_WITH_DETAIL : null,
         wrapEnd ? WRAP_END[wrapEnd].row : null,
-        onOpen ? 'transition-colors has-[>button:hover]:bg-accent/60' : null,
+        onOpen ? 'transition-colors has-[>button:hover]:bg-accent' : null,
         className
       )}
     >
@@ -195,11 +211,12 @@ export function SettingsInsetRow({
           data-settings-page={page}
           onClick={onOpen}
           className={cn(
-            '-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2 pl-3 in-data-bot-settings-root:-my-1 in-data-bot-settings-root:py-1 text-left outline-none focus-visible:bg-accent/60',
+            '-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2 pl-3 in-data-bot-settings-root:-my-1 in-data-bot-settings-root:py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             text.detail ? 'in-data-bot-settings-root:-my-2 in-data-bot-settings-root:py-2' : null
           )}
         >
           <RowText {...text} />
+          {indicator}
         </button>
       ) : (
         <RowText {...text} />

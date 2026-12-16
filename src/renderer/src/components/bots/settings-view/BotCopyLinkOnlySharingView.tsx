@@ -1,6 +1,7 @@
 // Main-branch Settings › Sharing view when team sharing is off: Share bot… or the live copy link.
-import { Copy, ExternalLink, Link2, Loader2, Share2 } from 'lucide-react'
+import { Copy, ExternalLink, Link2, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotShareOfflineRow, BotShareUpdatedLine } from '../sharing/BotShareDialog'
@@ -35,11 +36,6 @@ export function BotCopyLinkOnlySharingView({
       />
     </SettingsInsetGroup>
   )
-  const shareButton = (label: string) => (
-    <Button variant="outline" size="sm" onClick={onShare}>
-      {label}
-    </Button>
-  )
   const link = read.kind === 'read' ? read.link : null
   if (!link) {
     return (
@@ -55,7 +51,11 @@ export function BotCopyLinkOnlySharingView({
             detail={t('bots.share.description', 'Anyone with the link can make a copy.')}
             wrapDetail
             wrapEnd="button"
-            end={shareButton(t('bots.share.shareBot', 'Share bot…'))}
+            end={
+              <Button variant="outline" size="sm" onClick={onShare}>
+                {t('bots.share.shareBot', 'Share bot…')}
+              </Button>
+            }
           />
         </SettingsInsetGroup>
         {read.kind === 'offline' ? (
@@ -64,7 +64,7 @@ export function BotCopyLinkOnlySharingView({
         {read.kind === 'loading' ? (
           <SettingsInsetGroup>
             <SettingsInsetRow
-              icon={<Loader2 className="animate-spin" />}
+              icon={<LoadingSpinner className="size-4" />}
               title={t('bots.share.loadingLinks', 'Loading shared links…')}
               muted
             />
@@ -74,6 +74,7 @@ export function BotCopyLinkOnlySharingView({
       </>
     )
   }
+  const [origin = ''] = link.url.match(/^https?:\/\/[^/]+/) ?? []
   return (
     <>
       <SettingsInsetGroup>
@@ -84,17 +85,19 @@ export function BotCopyLinkOnlySharingView({
         >
           <Link2 className="mt-px size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate leading-[18px] font-medium">
+            <span className="block leading-[18px] font-medium wrap-anywhere">
               {t('bots.share.isShared', '{{name}} is shared', { name: bot.name })}
             </span>
             <span className="block text-xs leading-4 break-words text-muted-foreground">
               <BotShareUpdatedLine updatedAt={link.updatedAt} upToDate={null} />
             </span>
-            <span className="mt-0.5 block truncate font-mono text-xs leading-4 text-muted-foreground">
-              {link.url.replace(/^https:\/\//, '')}
-            </span>
           </span>
-          <div className="flex basis-full gap-1.5 pt-1.5 pl-6.5">
+          <span className="basis-full font-mono text-xs leading-4 wrap-anywhere text-muted-foreground select-text">
+            {origin}
+            <wbr />
+            {link.url.slice(origin.length)}
+          </span>
+          <div className="flex basis-full flex-wrap gap-1.5 @max-[320px]/settings-view:flex-col">
             <Button
               variant="outline"
               size="sm"
@@ -103,7 +106,9 @@ export function BotCopyLinkOnlySharingView({
               <Copy />
               {t('bots.share.copyLink', 'Copy link')}
             </Button>
-            {shareButton(t('bots.share.manageSharing', 'Manage sharing…'))}
+            <Button variant="outline" size="sm" onClick={onShare}>
+              {t('bots.share.manageSharing', 'Manage sharing…')}
+            </Button>
           </div>
         </div>
       </SettingsInsetGroup>

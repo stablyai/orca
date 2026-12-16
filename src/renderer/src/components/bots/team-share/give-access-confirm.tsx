@@ -1,50 +1,28 @@
-// What Give access says before anyone is shared with: one title, warning and three rows, drawn in
-// place by the Share dialog and in the app's confirm by Settings › Sharing.
+// The Share dialog and Settings confirm the same recipients and grant.
 import { KeyRound, Laptop, MessageSquare, ShieldAlert } from 'lucide-react'
 import { DialogDescription } from '@/components/ui/dialog'
-import type { useTranslate } from '@/i18n/use-translate'
+import type { Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useScrollEdgeFades } from '@/lib/list-interaction/use-scroll-edge-fades'
 import { TONE } from '../bot-access-confirm'
-
-type Translate = ReturnType<typeof useTranslate>
-
-/** Names under a many-person title: two at most, then how many more. */
-export function teamShareNamesLine(t: Translate, names: readonly string[]): string {
-  if (names.length <= 2) {
-    return names.join(t('bots.teamShare.namesAnd', ' and '))
-  }
-  const count = names.length - 2
-  return count === 1
-    ? t('bots.teamShare.namesAndOneOther', '{{first}}, {{second}} and 1 other', {
-        first: names[0],
-        second: names[1]
-      })
-    : t('bots.teamShare.namesAndOthers', '{{first}}, {{second}} and {{count}} others', {
-        first: names[0],
-        second: names[1],
-        count
-      })
-}
+import type { TeamSharePerson } from './bot-team-share-people'
 
 export function giveAccessWords(
   t: Translate,
   agent: string,
-  names: readonly string[]
-): { title: string; subtitle: string | undefined; confirmLabel: string } {
+  count: number
+): { title: string; confirmLabel: string } {
   return {
     title:
-      names.length === 1
-        ? t(
-            'bots.teamShare.give.titleOne',
-            'Give {{person}} access to {{name}} on your computer?',
-            { person: names[0], name: agent }
-          )
+      count === 1
+        ? t('bots.teamShare.give.titleOne', 'Give access to {{name}} on your computer?', {
+            name: agent
+          })
         : t(
             'bots.teamShare.give.titleMany',
             'Give {{count}} people access to {{name}} on your computer?',
-            { count: names.length, name: agent }
+            { count, name: agent }
           ),
-    subtitle: names.length > 1 ? teamShareNamesLine(t, names) : undefined,
     confirmLabel: t('bots.teamShare.give.confirm', 'Give access')
   }
 }
@@ -60,8 +38,25 @@ export function GiveAccessTile(): React.JSX.Element {
   )
 }
 
-/** The red warning line, then what they reach, one line each. */
-export function GiveAccessFacts({ t, agent }: { t: Translate; agent: string }): React.JSX.Element {
+export function GiveAccessFacts({
+  t,
+  agent,
+  recipients
+}: {
+  t: Translate
+  agent: string
+  recipients: readonly TeamSharePerson[]
+}): React.JSX.Element {
+  const {
+    ref: bodyRef,
+    scrollable: bodyScrollable,
+    className: bodyFades
+  } = useScrollEdgeFades<HTMLDivElement>()
+  const {
+    ref: listRef,
+    scrollable: listScrollable,
+    className: listFades
+  } = useScrollEdgeFades<HTMLUListElement>()
   const rows = [
     {
       Icon: Laptop,
@@ -79,9 +74,34 @@ export function GiveAccessFacts({ t, agent }: { t: Translate; agent: string }): 
     }
   ]
   return (
-    <div className="min-w-0">
+    <div
+      ref={bodyRef}
+      tabIndex={bodyScrollable ? 0 : undefined}
+      className={cn(
+        'scrollbar-sleek flex min-h-24 min-w-0 flex-col overflow-y-auto wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        bodyFades
+      )}
+    >
+      <ul
+        ref={listRef}
+        tabIndex={listScrollable ? 0 : undefined}
+        className={cn(
+          'scrollbar-sleek mb-4 max-h-32 space-y-1 overflow-y-auto rounded-lg bg-muted px-3 py-2 text-[13px] leading-5 select-text outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          recipients.length > 1 ? 'min-h-16' : 'min-h-9',
+          listFades
+        )}
+      >
+        {recipients.map((person) => (
+          <li key={person.key}>
+            {person.kind === 'account' && person.name !== person.email ? (
+              <bdi className="block font-medium">{person.name}</bdi>
+            ) : null}
+            <bdi dir="ltr">{person.email}</bdi>
+          </li>
+        ))}
+      </ul>
       <DialogDescription asChild>
-        <p className="flex items-center gap-2">
+        <p className="flex shrink-0 items-center gap-2">
           <ShieldAlert className={cn('size-4 shrink-0', TONE.high.icon)} aria-hidden />
           <span className={cn('min-w-0 text-sm leading-5 font-medium', TONE.high.ink)}>
             {t(
@@ -91,13 +111,11 @@ export function GiveAccessFacts({ t, agent }: { t: Translate; agent: string }): 
           </span>
         </p>
       </DialogDescription>
-      <ul className="mt-2.5 flex flex-col gap-2 text-sm leading-5">
+      <ul className="mt-2.5 flex shrink-0 flex-col gap-2 text-sm leading-5">
         {rows.map(({ Icon, text }) => (
           <li key={text} className="flex min-w-0 items-center gap-2.5">
             <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 truncate" title={text}>
-              {text}
-            </span>
+            <span className="min-w-0 wrap-anywhere">{text}</span>
           </li>
         ))}
       </ul>

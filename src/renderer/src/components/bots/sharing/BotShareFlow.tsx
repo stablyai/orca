@@ -47,32 +47,6 @@ export function BotShareFlow({
   return <BotSharePreview {...props} linkState={linkState} />
 }
 
-export function BotSharePreview({
-  bot,
-  start = 'open',
-  linkState,
-  onClose,
-  onChanged
-}: BotShareFlowProps & { linkState: ReturnType<typeof useBotShareLink> }): React.JSX.Element {
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        size="flush"
-        showCloseButton={false}
-        className="grid max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] overflow-hidden sm:max-w-[520px]"
-      >
-        <ShareBody
-          bot={bot}
-          start={start}
-          linkState={linkState}
-          onClose={onClose}
-          onChanged={onChanged}
-        />
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 /** When a publish just landed; the link's own time arrives on the next read. */
 function justNow(): string {
   return new Date().toISOString()
@@ -83,19 +57,13 @@ function noteOf(note: string): string {
   return note.trim()
 }
 
-function ShareBody({
+export function BotSharePreview({
   bot,
-  start,
+  start = 'open',
   linkState,
   onClose,
   onChanged
-}: {
-  bot: Bot
-  start: BotShareStart
-  linkState: ReturnType<typeof useBotShareLink>
-  onClose: () => void
-  onChanged?: () => void
-}): React.JSX.Element {
+}: BotShareFlowProps & { linkState: ReturnType<typeof useBotShareLink> }): React.JSX.Element {
   const t = useTranslate()
   const { read, setLink, reread } = linkState
   const link = read.kind === 'read' ? read.link : null
@@ -235,38 +203,19 @@ function ShareBody({
       }
     : null
   const page = nav.at(-1)
-  if (page && ctx) {
-    return (
-      <>
-        <div className={BODY}>
-          <BotShareDrillIn
-            // Each page mounts fresh, so it takes focus as it opens.
-            key={nav.length}
-            page={page}
-            ctx={ctx}
-            backLabel={nav.length > 1 ? pageTitle(nav.at(-2)!, t) : bot.name}
-            onBack={() => setNav((current) => current.slice(0, -1))}
-          />
-        </div>
-        <Footer
-          {...{ bot, state, read, link, phase, error, secret, upToDate, start }}
-          onPublish={() => void publish()}
-          onStop={() => void stop()}
-          setPhase={setPhase}
-          onReload={() => {
-            setError(null)
-            reread()
-          }}
-          onClose={onClose}
-        />
-      </>
-    )
-  }
-
   const done = phase.kind === 'done'
-  return (
-    <>
-      <div className={BODY}>
+  const busy = phase.kind === 'busy' || phase.kind === 'stopping'
+  const back = (): void => setNav((current) => current.slice(0, -1))
+  const body =
+    page && ctx ? (
+      <BotShareDrillIn
+        page={page}
+        ctx={ctx}
+        backLabel={nav.length > 1 ? pageTitle(nav.at(-2)!, t) : bot.name}
+        onBack={back}
+      />
+    ) : (
+      <>
         <BotShareHero
           bot={bot}
           purpose={candidate ? candidate.bot.purpose : state.error ? null : undefined}
@@ -323,18 +272,45 @@ function ShareBody({
             <Contents state={state} ctx={ctx} shared={Boolean(link)} />
           </>
         )}
-      </div>
-      <Footer
-        {...{ bot, state, read, link, phase, error, secret, upToDate, start }}
-        onPublish={() => void publish()}
-        onStop={() => void stop()}
-        setPhase={setPhase}
-        onReload={() => {
-          setError(null)
-          reread()
+      </>
+    )
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        size="flush"
+        showCloseButton={false}
+        busy={busy}
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => {
+          if (phase.kind === 'confirmStop' && start !== 'stop') {
+            event.preventDefault()
+            setError(null)
+            setPhase({ kind: 'idle' })
+          } else if (page) {
+            event.preventDefault()
+            back()
+          }
         }}
-        onClose={onClose}
-      />
-    </>
+        className="grid max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] overflow-hidden sm:max-w-[520px]"
+      >
+        <div key={nav.length} className={BODY} inert={busy}>
+          {body}
+        </div>
+        <Footer
+          {...{ bot, state, read, link, phase, error, secret, upToDate, start }}
+          onPublish={() => void publish()}
+          onStop={() => void stop()}
+          setPhase={(next) => {
+            setError(null)
+            setPhase(next)
+          }}
+          onReload={() => {
+            setError(null)
+            reread()
+          }}
+          onClose={onClose}
+        />
+      </DialogContent>
+    </Dialog>
   )
 }

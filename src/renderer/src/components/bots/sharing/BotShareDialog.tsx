@@ -26,7 +26,9 @@ const UPDATED_AT: Intl.DateTimeFormatOptions = {
 }
 
 export function SkeletonBar({ width }: { width: number }): React.JSX.Element {
-  return <span className="inline-block h-[9px] rounded bg-foreground/10" style={{ width }} />
+  return (
+    <span className="inline-block h-[9px] max-w-full rounded bg-foreground/10" style={{ width }} />
+  )
 }
 
 /** Picture, name and purpose, centred: what the link shows. The purpose comes with the candidate,
@@ -51,22 +53,22 @@ export function BotShareHero({
           compact ? 'size-12 rounded-[12px] text-xl' : 'size-16 rounded-[16px] text-[26px]'
         )}
       />
-      <DialogTitle
-        className={cn('max-w-full [overflow-wrap:anywhere]', compact ? 'mt-2.5' : 'mt-3')}
+      <div
+        ref={focusOnOpen}
+        tabIndex={-1}
+        className={cn('max-w-full wrap-anywhere outline-none', compact ? 'mt-2.5' : 'mt-3')}
       >
-        <span className="line-clamp-2">{bot.name}</span>
-      </DialogTitle>
+        <DialogTitle>{bot.name}</DialogTitle>
+      </div>
       {purpose === null ? (
         <DialogDescription className="sr-only">{bot.name}</DialogDescription>
       ) : purpose === undefined ? (
-        <span className="mt-1 flex h-5 items-center">
+        <span className="mt-1 flex h-5 max-w-full items-center">
           <SkeletonBar width={220} />
         </span>
       ) : (
         <DialogDescription className="mt-1 max-w-[380px] [overflow-wrap:anywhere]">
-          <span className="line-clamp-2">
-            {purpose || t('bots.share.noPurpose', 'No purpose yet')}
-          </span>
+          <span>{purpose || t('bots.share.noPurpose', 'No purpose yet')}</span>
         </DialogDescription>
       )}
     </div>
@@ -91,7 +93,7 @@ export function BotShareLinkBlock({
         <div className="flex min-h-11 items-center gap-2.5 py-1.5 pr-1.5 pl-3">
           <Link2 className="size-4 shrink-0 text-muted-foreground" />
           {url ? (
-            <span className="min-w-0 flex-1 truncate font-mono text-xs">
+            <span className="min-w-0 flex-1 font-mono text-xs wrap-anywhere select-text">
               {url.replace(/^https:\/\//, '')}
             </span>
           ) : (
@@ -103,7 +105,7 @@ export function BotShareLinkBlock({
         </div>
       </SettingsInsetGroup>
       {url && meta ? (
-        <p className="flex items-center justify-center gap-1.5 text-xs leading-4 text-muted-foreground">
+        <p className="flex flex-wrap items-center justify-center gap-x-1.5 text-center text-xs leading-4 text-muted-foreground">
           {meta}
         </p>
       ) : null}
@@ -161,7 +163,7 @@ export function BotShareOfflineRow({
     <SettingsInsetGroup title={title}>
       <div className="flex min-h-11 items-center gap-2.5 py-2 pr-2.5 pl-3 text-sm">
         <CloudOff className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 font-medium">
+        <span role="alert" className="min-w-0 flex-1 font-medium wrap-anywhere">
           {error ?? t('bots.share.linkStatusUnavailable', 'Couldn’t check the share link')}
         </span>
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
@@ -185,13 +187,13 @@ export function BotShareSecretNotice({
   const t = useTranslate()
   return (
     <SettingsInsetGroup>
-      <div className="flex min-h-11 items-start gap-2.5 py-2 pr-2.5 pl-3 text-sm">
+      <div className="flex min-h-11 flex-wrap items-start gap-2.5 py-2 pr-2.5 pl-3 text-sm">
         <TriangleAlert className="mt-px size-4 shrink-0 text-destructive" />
-        <span className="min-w-0 flex-1">
+        <span role="alert" className="min-w-0 grow basis-44">
           <span className="block leading-[18px] font-medium">
             {t('bots.share.secretFoundTitle', 'Secret found')}
           </span>
-          <span className="block truncate text-xs leading-4 text-muted-foreground">
+          <span className="block text-xs leading-4 wrap-anywhere text-muted-foreground">
             {spot.flag.line === null
               ? spot.where
               : t('bots.share.secretWhere', '{{flag}} in {{where}}, line {{line}}', {
@@ -201,24 +203,25 @@ export function BotShareSecretNotice({
                 })}
           </span>
         </span>
-        {onView ? (
-          <Button type="button" size="xs" variant="ghost" onClick={onView}>
-            {t('bots.share.view', 'View')}
-          </Button>
-        ) : null}
-        {onGoToLine ? (
-          <Button type="button" size="xs" variant="outline" onClick={onGoToLine}>
-            {t('bots.share.goToLine', 'Go to line')}
-          </Button>
-        ) : null}
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+          {onView ? (
+            <Button type="button" size="xs" variant="ghost" onClick={onView}>
+              {t('bots.share.view', 'View')}
+            </Button>
+          ) : null}
+          {onGoToLine ? (
+            <Button type="button" size="xs" variant="outline" onClick={onGoToLine}>
+              {t('bots.share.goToLine', 'Go to line')}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </SettingsInsetGroup>
   )
 }
 
-/** A part's page in place of the dialog's front: Back, its title, and its items or text. */
 /** A page takes focus at its title as it opens, so nothing below (such as Cancel) looks chosen. */
-function focusOnOpen(title: HTMLDivElement | null): void {
+function focusOnOpen(title: HTMLElement | null): void {
   title?.focus({ preventScroll: true })
 }
 

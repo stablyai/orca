@@ -148,7 +148,11 @@ export function ConfirmationDialogSurface({
       <DialogContent
         size="confirm"
         surface={options?.surface}
-        className={options?.aboveMenus ? 'z-[80]' : undefined}
+        scrollable={options?.scrollableDetails}
+        className={cn(
+          options?.aboveMenus && 'z-[80]',
+          options?.scrollableDetails && 'grid-rows-[auto_1fr_auto]'
+        )}
         overlayClassName={options?.aboveMenus ? 'z-[80]' : undefined}
         initialFocus={initialFocus === 'cancel' ? 'cancel' : undefined}
         onInteractOutside={(event) => {

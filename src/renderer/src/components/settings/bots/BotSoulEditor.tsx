@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
-import { Check, ExternalLink, Loader2 } from 'lucide-react'
+import { Check, ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -10,97 +12,88 @@ import { cn } from '@/lib/class-names'
 import { BotFileChangedNotice } from './BotFileChangedNotice'
 import { BotSoulPreview } from './BotSoulPreview'
 import type { BotHomeFile } from './use-bot-home-file'
+import { type SoulOwner, useBotSoulDraft } from './bot-soul-draft'
 import { useSaveOnClose } from './use-save-on-close'
 
 const SOUL_FILE = 'SOUL.md'
 
 /** SOUL.md editorial document card: Read preview by default, Edit saves on blur and close. */
 export function BotSoulEditor({
+  owner,
   file,
   label,
   onOpenAsFile,
   defaultMode
 }: {
+  owner: SoulOwner
   file: BotHomeFile & { disk: string }
   label: string
   onOpenAsFile?: () => void
   defaultMode?: 'read' | 'edit'
 }): React.JSX.Element {
   const t = useTranslate()
-  // `base` is the disk text the draft started from; disk moving away from it is someone else's write.
-  const [base, setBase] = useState(file.disk)
-  const [draft, setDraft] = useState(file.disk)
-  // The text being written, whose arrival on disk is ours, not someone else's.
-  const [saving, setSaving] = useState<string | null>(null)
+  const {
+    text: draft,
+    dirty,
+    saving,
+    failed,
+    conflict: changedOnDisk,
+    change,
+    discard,
+    save
+  } = useBotSoulDraft(owner, file)
+  const editVersion = useRef(0)
   const [mode, setMode] = useState<'read' | 'edit'>(
-    defaultMode ?? (file.disk.trim() ? 'read' : 'edit')
+    defaultMode ?? (dirty || !file.disk.trim() ? 'edit' : 'read')
   )
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
-  const dirty = draft !== base
-  const diskMoved = file.disk !== base && file.disk !== saving
-  if (diskMoved && !dirty) {
-    setBase(file.disk)
-    setDraft(file.disk)
-  }
-  const changedOnDisk = diskMoved && dirty
-  const effectiveMode = changedOnDisk ? 'edit' : mode
-
-  // A save made while another is in flight builds on that one's text, and is needed only if the draft differs from it.
-  const over = saving ?? base
-  const unsaved = draft !== over
-  const save = async (next: string, expected: string): Promise<void> => {
-    setSaving(next)
-    if ((await file.write(next, expected)) === 'saved') {
-      setBase(next)
-    }
-    setSaving((current) => (current === next ? null : current))
-  }
-  useSaveOnClose(unsaved && !changedOnDisk ? () => void file.write(draft, over) : null)
-  const takeTheirs = (): void => {
-    setBase(file.disk)
-    setDraft(file.disk)
-  }
+  const readRef = useRef<HTMLButtonElement | null>(null)
+  const effectiveMode = changedOnDisk || failed ? 'edit' : mode
+  const needsSave = dirty && draft !== saving && !changedOnDisk
+  useSaveOnClose(needsSave && !failed ? () => void save() : null)
 
   const enterEdit = (): void => {
     setMode('edit')
     requestAnimationFrame(() => textareaRef.current?.focus())
   }
   const enterRead = (): void => {
-    if (unsaved && !changedOnDisk) {
-      void save(draft, over)
+    if (needsSave) {
+      void save()
     }
     setMode('read')
   }
 
-  // Leaving would drop the draft "Keep mine" could keep, so Back and Escape ask first; dismissing stays.
+  // Back can follow blur before the host reports a conflict. Wait for that exact save before leaving.
+  const saveBeforeLeaving = async (expected?: string): Promise<boolean> => {
+    const version = editVersion.current
+    const saved = await save(expected)
+    return saved && version === editVersion.current
+  }
+
   const confirm = useConfirmationDialog()
   useBotSettingsLeaveGuard(
     changedOnDisk
       ? async () => {
-          let theirs = false
-          const mine = await confirm({
+          const overwrite = await confirm({
             title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
               file: SOUL_FILE
             }),
             description: t(
-              'bots.settingsView.soulLeaveDescription',
-              'Keep your edit or use the file as it is now before you leave.'
+              'auto.components.editor.ExternalFileChangeBanner.7c41e90d12',
+              'This file changed on disk while you have unsaved edits. Overwrite replaces the newer disk content.'
             ),
-            confirmLabel: t('settings.bots.keepMine', 'Keep mine'),
-            cancelLabel: t('settings.bots.useTheirs', 'Use theirs'),
-            onCancelClicked: () => {
-              theirs = true
-            }
+            confirmLabel: t(
+              'auto.components.editor.ExternalFileChangeBanner.overwrite',
+              'Overwrite'
+            ),
+            initialFocus: 'cancel',
+            ignoresOpeningGesture: 'buttons'
           })
-          if (mine) {
-            return (await file.write(draft, file.disk)) === 'saved'
-          }
-          if (theirs) {
-            takeTheirs()
-          }
-          return theirs
+          return overwrite && saveBeforeLeaving(file.disk)
         }
-      : null
+      : dirty || saving !== null
+        ? saveBeforeLeaving
+        : null
   )
 
   const lines = draft ? draft.split('\n').length : 0
@@ -119,7 +112,7 @@ export function BotSoulEditor({
                 size="xs"
                 variant="outline"
                 disabled={saving !== null}
-                onClick={takeTheirs}
+                onClick={discard}
               >
                 {t('settings.bots.useTheirs', 'Use theirs')}
               </Button>
@@ -128,7 +121,7 @@ export function BotSoulEditor({
                 size="xs"
                 variant="outline"
                 disabled={saving !== null}
-                onClick={() => void save(draft, file.disk)}
+                onClick={() => void save(file.disk)}
               >
                 {t('settings.bots.keepMine', 'Keep mine')}
               </Button>
@@ -137,21 +130,99 @@ export function BotSoulEditor({
         />
       ) : null}
 
-      <div
-        className={cn(
-          'flex min-h-[360px] flex-1 flex-col overflow-hidden rounded-[10px] transition-colors',
-          effectiveMode === 'edit'
-            ? 'border border-border bg-background focus-within:border-ring'
-            : 'bg-foreground/[0.035]'
-        )}
+      <Tabs
+        value={effectiveMode}
+        activationMode="manual"
+        onValueChange={(next) => (next === 'edit' ? enterEdit() : enterRead())}
+        className="min-h-[360px] flex-1"
       >
-        <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border/60 px-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <code className="truncate font-mono text-xs text-foreground/85">{SOUL_FILE}</code>
-            <span className="inline-flex shrink-0 items-center gap-1 text-2xs text-muted-foreground">
+        <div
+          className={cn(
+            '@container/soul flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] transition-colors',
+            effectiveMode === 'edit'
+              ? 'border border-border bg-background focus-within:border-ring'
+              : 'bg-foreground/[0.035]'
+          )}
+        >
+          <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-border/60 px-2 py-1.5 @min-[260px]/soul:px-3">
+            <div className="flex items-center gap-1">
+              <code className="font-mono text-xs text-foreground/85">{SOUL_FILE}</code>
+              {onOpenAsFile ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="muted-field-icon"
+                      size="icon-xs"
+                      aria-label={openAsFileLabel}
+                      onClick={onOpenAsFile}
+                    >
+                      <ExternalLink className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={4}>
+                    {openAsFileLabel}
+                  </TooltipContent>
+                </Tooltip>
+              ) : null}
+            </div>
+            <TabsList size="segmented" aria-label={t('settings.bots.soulView', 'Soul view')}>
+              <TabsTrigger value="read" ref={readRef} disabled={changedOnDisk}>
+                {t('settings.bots.soulRead', 'Read')}
+              </TabsTrigger>
+              <TabsTrigger value="edit">{t('settings.bots.soulEdit', 'Edit')}</TabsTrigger>
+            </TabsList>
+          </div>
+
+          <TabsContent value="read" className="min-h-0" onDoubleClick={enterEdit}>
+            <div className="scrollbar-sleek h-full overflow-y-auto p-4 wrap-anywhere">
+              <BotSoulPreview content={draft} />
+            </div>
+          </TabsContent>
+          <TabsContent value="edit" className="min-h-0">
+            <div className="flex h-full px-4 py-3.5">
+              <Textarea
+                ref={textareaRef}
+                variant="composite"
+                aria-label={label}
+                value={draft}
+                rows={12}
+                className="min-h-0 flex-1"
+                onFocus={() => void file.refresh()}
+                onChange={(event) => {
+                  editVersion.current += 1
+                  setMode('edit')
+                  change(event.target.value)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && !event.nativeEvent.isComposing && !changedOnDisk) {
+                    event.stopPropagation()
+                    readRef.current?.focus()
+                    setMode('read')
+                  }
+                }}
+                onBlur={() => {
+                  if (needsSave && !failed) {
+                    void save()
+                  }
+                }}
+              />
+            </div>
+          </TabsContent>
+
+          <div className="flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-x-2 border-t border-border/60 px-3 py-1 text-2xs text-muted-foreground">
+            <span className="tabular-nums">
+              {t('settings.bots.soulStats', 'Lines {{lines}} · Words {{words}}', { lines, words })}
+            </span>
+            {effectiveMode === 'read' ? (
+              <span className="hidden @min-[380px]/soul:inline">
+                {t('settings.bots.soulDoubleClickHint', 'Double-click to edit')}
+              </span>
+            ) : null}
+            <span role="status" className="inline-flex items-center gap-1">
               {saving !== null ? (
                 <>
-                  <Loader2 className="size-3 animate-spin" />
+                  <LoadingSpinner className="size-3" />
                   {t('settings.bots.saving', 'Saving…')}
                 </>
               ) : dirty ? (
@@ -164,107 +235,8 @@ export function BotSoulEditor({
               )}
             </span>
           </div>
-
-          <div className="flex shrink-0 items-center gap-1">
-            <div
-              role="tablist"
-              aria-label={t('settings.bots.soulView', 'Soul view')}
-              className="inline-flex h-7 items-center rounded-md bg-foreground/[0.06] p-0.5 text-2xs"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={effectiveMode === 'read'}
-                disabled={changedOnDisk}
-                onClick={enterRead}
-                className={cn(
-                  'inline-flex h-6 items-center rounded-[5px] px-2.5 font-medium transition-colors disabled:opacity-50',
-                  effectiveMode === 'read'
-                    ? 'bg-background text-foreground shadow-xs dark:bg-foreground/[0.14] dark:shadow-none'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {t('settings.bots.soulRead', 'Read')}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={effectiveMode === 'edit'}
-                onClick={enterEdit}
-                className={cn(
-                  'inline-flex h-6 items-center rounded-[5px] px-2.5 font-medium transition-colors',
-                  effectiveMode === 'edit'
-                    ? 'bg-background text-foreground shadow-xs dark:bg-foreground/[0.14] dark:shadow-none'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {t('settings.bots.soulEdit', 'Edit')}
-              </button>
-            </div>
-
-            {onOpenAsFile ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="muted-field-icon"
-                    size="icon-xs"
-                    aria-label={openAsFileLabel}
-                    onClick={onOpenAsFile}
-                  >
-                    <ExternalLink className="size-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
-                  {openAsFileLabel}
-                </TooltipContent>
-              </Tooltip>
-            ) : null}
-          </div>
         </div>
-
-        {effectiveMode === 'read' ? (
-          <div
-            className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-4 py-4"
-            onDoubleClick={enterEdit}
-          >
-            <BotSoulPreview content={draft} />
-          </div>
-        ) : (
-          <div className="flex min-h-0 flex-1 px-4 py-3.5">
-            <Textarea
-              ref={textareaRef}
-              variant="composite"
-              aria-label={label}
-              value={draft}
-              rows={12}
-              className="min-h-0 flex-1"
-              onFocus={() => void file.refresh()}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape' && !event.nativeEvent.isComposing && !changedOnDisk) {
-                  event.stopPropagation()
-                  enterRead()
-                }
-              }}
-              onBlur={() => {
-                if (unsaved && !changedOnDisk) {
-                  void save(draft, over)
-                }
-              }}
-            />
-          </div>
-        )}
-
-        <div className="flex h-8 shrink-0 items-center justify-between border-t border-border/60 px-3 text-2xs text-muted-foreground">
-          <span className="tabular-nums">
-            {t('settings.bots.soulStats', '{{lines}} lines · {{words}} words', { lines, words })}
-          </span>
-          {effectiveMode === 'read' ? (
-            <span>{t('settings.bots.soulDoubleClickHint', 'Double-click to edit')}</span>
-          ) : null}
-        </div>
-      </div>
+      </Tabs>
     </div>
   )
 }

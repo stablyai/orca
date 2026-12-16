@@ -53,6 +53,7 @@ function Crumb({
 }): React.JSX.Element {
   const t = useTranslate()
   const settings = t('bots.panel.settings.title', 'Settings')
+  const title = t('bots.settingsView.crumb', 'Bot settings')
   const back = page
     ? t('bots.settingsView.backToSettings', 'Back to Settings')
     : host === 'panel'
@@ -63,56 +64,61 @@ function Crumb({
       /
     </span>
   )
-  return (
-    <>
-      {' '}
-      <nav
-        aria-label={t('bots.settingsView.crumb', 'Bot settings')}
-        className={cn(
-          'flex h-11 min-w-0 shrink-0 items-center gap-1 text-[13px]',
-          host === 'panel' ? 'border-b border-border pr-2.5 pl-1.5' : null
-        )}
-      >
-        {host === 'panel' ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={back}
-            title={back}
-            onClick={() => go(page ? 'root' : 'exit')}
-          >
-            <ChevronLeft />
-          </Button>
-        ) : null}
-        <BreadcrumbButton onClick={() => go('exit')}>{bot.name}</BreadcrumbButton>
-        {sep}
+  if (host === 'page') {
+    return (
+      <>
         {page ? (
-          <>
-            <BreadcrumbButton
-              className="shrink-0 @max-[300px]/settings-view:hidden"
-              onClick={() => go('root')}
-            >
-              {settings}
+          <nav aria-label={title} className="mb-2 flex min-w-0 items-center gap-1 text-[13px]">
+            <BreadcrumbButton className="shrink-0" onClick={() => go('exit')}>
+              {t('settings.bots.title', 'Bots')}
             </BreadcrumbButton>
-            <span className="contents @max-[300px]/settings-view:hidden">{sep}</span>
-            <span aria-current="page" className="shrink-0 font-semibold whitespace-nowrap">
-              {botSettingsPageTitle(page)}
-            </span>
-          </>
-        ) : (
-          <span aria-current="page" className="shrink-0 font-semibold">
-            {settings}
-          </span>
-        )}
-      </nav>
-      {host === 'page' ? (
+            {sep}
+            <BreadcrumbButton onClick={() => go('root')}>{bot.name}</BreadcrumbButton>
+          </nav>
+        ) : null}
         <SettingsSubpageHeading
           label={back}
           onBack={() => go(page ? 'root' : 'exit')}
-          title={page ? botSettingsPageTitle(page) : bot.name}
+          title={page ? botSettingsPageTitle(page) : title}
         />
-      ) : null}
-    </>
+      </>
+    )
+  }
+  return (
+    <nav
+      aria-label={title}
+      className="flex h-11 min-w-0 shrink-0 items-center gap-1 border-b border-border pr-2.5 pl-1.5 text-[13px]"
+    >
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={back}
+        title={back}
+        onClick={() => go(page ? 'root' : 'exit')}
+      >
+        <ChevronLeft />
+      </Button>
+      <BreadcrumbButton onClick={() => go('exit')}>{bot.name}</BreadcrumbButton>
+      {sep}
+      {page ? (
+        <>
+          <BreadcrumbButton
+            className="shrink-0 @max-[300px]/settings-view:hidden"
+            onClick={() => go('root')}
+          >
+            {settings}
+          </BreadcrumbButton>
+          <span className="contents @max-[300px]/settings-view:hidden">{sep}</span>
+          <span aria-current="page" className="max-w-[65%] shrink-0 truncate font-semibold">
+            {botSettingsPageTitle(page)}
+          </span>
+        </>
+      ) : (
+        <span aria-current="page" className="shrink-0 font-semibold">
+          {settings}
+        </span>
+      )}
+    </nav>
   )
 }
 
@@ -129,7 +135,10 @@ function focusScreen(
   const row = cameFrom
     ? node.querySelector<HTMLElement>(`[data-settings-page="${cameFrom}"]`)
     : null
-  ;(row ?? node.querySelector<HTMLElement>('[data-settings-screen]'))?.focus({ preventScroll })
+  // Focusing a tall region with scrolling enabled pushes its heading and Back above the viewport.
+  ;(row ?? node.querySelector<HTMLElement>('[data-settings-screen]'))?.focus({
+    preventScroll: !row || preventScroll
+  })
 }
 
 function findScrollContainer(screen: HTMLElement, host: BotSettingsHost): HTMLElement | null {
@@ -219,7 +228,7 @@ export function BotSettingsView({
     }
   }, [host, itemAsk])
 
-  // Settings closes on a document-level Escape, so below the root this host takes it first.
+  // When focus is outside the page, navigate back before Settings handles Escape at document level.
   useEffect(() => {
     if (host !== 'page' || !page) {
       return
@@ -228,7 +237,10 @@ export function BotSettingsView({
       if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
         return
       }
-      if (hasVisibleOverlay()) {
+      if (
+        hasVisibleOverlay() ||
+        (event.target instanceof Node && screenRef.current?.parentElement?.contains(event.target))
+      ) {
         return
       }
       event.preventDefault()
@@ -267,12 +279,12 @@ export function BotSettingsView({
         ref={showScreen}
         onPaste={onPaste}
         onKeyDown={(event) => {
-          // The panel takes Escape only from inside itself; dialogs and menus are portaled outside it.
+          // Inline editors and nested connector pages get first refusal.
           if (
-            host !== 'panel' ||
             event.key !== 'Escape' ||
             isImeOwnedKeyboardEvent(event) ||
             event.defaultPrevented ||
+            (host === 'page' && (!page || hasVisibleOverlay())) ||
             !(event.target instanceof Node && event.currentTarget.contains(event.target))
           ) {
             return
@@ -301,7 +313,10 @@ export function BotSettingsView({
           )}
         >
           {offline ? (
-            <p role="status" className="flex items-start gap-2 px-1 text-xs text-muted-foreground">
+            <p
+              role="status"
+              className="flex items-start gap-2 px-1 text-xs wrap-anywhere text-muted-foreground"
+            >
               <CloudOff className="mt-px size-3.5 shrink-0" />
               {t('settings.bots.group.offline', 'Can’t reach {{host}}', { host: computer })}
             </p>

@@ -6,7 +6,12 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
-import { type BotHome, readBotHomeFile, writeBotHomeFile } from './bot-home-files'
+import {
+  type BotHome,
+  readBotHomeFile,
+  subscribeToBotHomeFileSaves,
+  writeBotHomeFile
+} from './bot-home-files'
 
 export type BotHomeFileWrite = 'saved' | 'changed-on-disk' | 'failed'
 
@@ -76,16 +81,34 @@ export function useBotHomeFile(listedHome: BotHome, relativePath: string): BotHo
         setReadError(null)
       }
     } catch (error) {
-      setReadError(error instanceof Error ? error.message : String(error))
+      if (startedAt === generation.current) {
+        setReadError(error instanceof Error ? error.message : String(error))
+      }
     }
   }, [home, relativePath])
 
   useEffect(() => {
+    // A save from the previous editor can finish after this editor read the old file.
+    const stop = subscribeToBotHomeFileSaves((saved) => {
+      if (
+        saved.relativePath === relativePath &&
+        saved.home.bot.hostId === home.bot.hostId &&
+        saved.home.bot.folderWorkspaceId === home.bot.folderWorkspaceId &&
+        saved.home.folderPath === home.folderPath
+      ) {
+        generation.current += 1
+        setDisk(saved.content)
+        setReadError(null)
+      }
+    })
     void refresh()
     const onFocus = (): void => void refresh()
     window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
-  }, [refresh])
+    return () => {
+      stop()
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [home, relativePath, refresh])
 
   const write = useCallback(
     (next: string, base: string): Promise<BotHomeFileWrite> => {

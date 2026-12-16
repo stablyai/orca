@@ -21,6 +21,8 @@ export type ConfirmationDialogOptions = {
   /** Shown under the description, for facts the decision rests on. Without a `description`, it may
    *  hold the dialog's own `DialogDescription`, so the dialog is described by that line. */
   details?: ReactNode
+  /** Reserve space for the title and actions while scrollable details use the remaining height. */
+  scrollableDetails?: boolean
   /** The verb the button performs ("Delete", "Restart"); there is no generic default. */
   confirmLabel: string
   cancelLabel?: string
