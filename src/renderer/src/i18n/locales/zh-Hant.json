@@ -23399,6 +23399,7 @@
         "optionValue": {
           "none": "無",
           "off": "關閉",
+          "on": "開啟",
           "ultracode": "Ultracode",
           "fast": "快速",
           "minimal": "最小",
