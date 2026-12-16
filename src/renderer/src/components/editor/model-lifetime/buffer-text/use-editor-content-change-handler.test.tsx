@@ -142,6 +142,18 @@ describe('useEditorContentChangeHandler line endings', () => {
     expect(retry.undone).toEqual({ dirty: true, draft: 'external\n' })
   })
 
+  it('retains an undo to previously accepted text while a newer disk conflict is unresolved', () => {
+    const change = mountHandler(editTab(), {
+      fileContents: { a: { content: 'accepted', isBinary: false } }
+    })
+    const model = loadModel('accepted')
+    const { undone } = typeAndUndo((text) => {
+      change(text)
+      useAppStore.getState().setExternalMutation('a', 'changed')
+    }, model)
+    expect(undone).toEqual({ dirty: true, draft: 'accepted' })
+  })
+
   it('returns a mixed file in the diff view to clean after typing and undoing', () => {
     const disk = 'alpha\r\nbeta\ngamma\r\n'
     const change = mountHandler(editTab('plaintext', 'diff'), {

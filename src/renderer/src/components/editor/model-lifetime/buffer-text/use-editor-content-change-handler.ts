@@ -29,16 +29,15 @@ export function useEditorContentChangeHandler({
 
   return useCallback(
     (file: OpenFile | null, content: string) => {
-      if (
-        !file ||
-        !useAppStore.getState().openFiles.some((candidate) => candidate.id === file.id)
-      ) {
+      const live =
+        file && useAppStore.getState().openFiles.find((candidate) => candidate.id === file.id)
+      if (!file || !live) {
         return
       }
       setEditorDraft(file.id, content)
       const state = useAppStore.getState()
       applyEditorBufferText(state, file, content)
-      if (isEditorBaselineRestampPending(state, file.id)) {
+      if (live.externalMutation === 'changed' || isEditorBaselineRestampPending(state, file.id)) {
         markFileDirty(file.id, true)
         return
       }
