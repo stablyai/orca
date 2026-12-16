@@ -74,7 +74,7 @@ describe('worker Dispatch usage', () => {
       return id
     }
     const first = dispatch('term_a', 240, 180, { agent: 'claude' })
-    // A follow-up has no worker row of its own: its agent is the worker's it follows.
+    // A follow-up that started fresh, in its own terminal, inherits the agent and has its session to itself.
     dispatch('term_b', 120, 90, null, first)
     // A reuse start names no agent; its launch receipt names the one running there.
     dispatch('term_c', 60, 50, { agent: null, launch: { effective: { agent: 'codex' } } })
@@ -108,9 +108,9 @@ describe('worker Dispatch usage', () => {
     // After the failed read's cool-down.
     await recordSettledWorkerUsage(db, clients, NOW + 11 * MINUTE)
 
-    // Read: the first Dispatch, the reuse start, the retried one (twice) and the raced one.
+    // Read: the first Dispatch, its fresh follow-up, the reuse start, the retried one (twice) and the raced one.
     expect(inputs.filter((input) => input.startedAt === flakyStart)).toHaveLength(2)
-    expect(inputs).toHaveLength(5)
+    expect(inputs).toHaveLength(6)
     const byAgent = new Map(
       summarizeWorkerPromptCache(readWorkerDispatchUsage(db, { now: NOW })).map((entry) => [
         entry.agent,
@@ -118,10 +118,10 @@ describe('worker Dispatch usage', () => {
       ])
     )
     expect(byAgent.get('claude')).toMatchObject({
-      first: { runs: 2, cacheReadTokens: 120_000 },
+      first: { runs: 3, cacheReadTokens: 180_000 },
       resumed: { runs: 0 },
-      // The three that shared a session, the raced one and its follow-up.
-      unknownRuns: 5
+      // The two that shared a terminal, the raced one and its follow-up in the same terminal.
+      unknownRuns: 4
     })
     expect(byAgent.get('codex')).toMatchObject({ first: { runs: 1 }, unknownRuns: 0 })
   })
