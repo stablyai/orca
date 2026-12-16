@@ -17,7 +17,7 @@ import {
 } from '../updates/updates-search'
 import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
 
-export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() => [
+const getAllGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.folder, {
     title: translate('auto.components.settings.general.search.0e030ce4e3', 'Workspace directory'),
     description: translate(
@@ -241,7 +241,7 @@ export function getGeneralPaneSearchEntries(
   options: GeneralPaneSearchOptions = {}
 ): SettingsSearchEntry[] {
   return [
-    ...getGeneralWorkspaceSearchEntries(),
+    ...getGeneralWorkspaceSearchDescriptors().map(({ entry }) => entry),
     ...(isWebClientLocation() || options.includeDefaultWorktreeHost === false
       ? []
       : [getDefaultWorktreeHostSearchEntry()]),
@@ -256,14 +256,16 @@ export function getGeneralPaneSearchEntries(
   ]
 }
 
-export const getGeneralWorkspaceSearchEntries = createLocalizedCatalog(() =>
-  getGeneralWorkspaceSearchDescriptors().map(({ entry }) => entry)
-)
+// Why: web clients hide the Projects directory row, so search must not offer it there.
+export const getGeneralWorkspaceSearchDescriptors = () =>
+  getAllGeneralWorkspaceSearchDescriptors().filter(
+    ({ sectionId }) => !isWebClientLocation() || sectionId !== GENERAL_SETTING_ANCHORS.projectsDir
+  )
 
 const getGeneralWorkspaceSearchKeywordsByAnchor = createLocalizedCatalog(
   () =>
     new Map(
-      getGeneralWorkspaceSearchDescriptors().map(({ sectionId, entry }) => [
+      getAllGeneralWorkspaceSearchDescriptors().map(({ sectionId, entry }) => [
         sectionId,
         entry.keywords
       ])

@@ -71,7 +71,8 @@ export function ProjectsDirectorySetting({
       updateSettings({ projectsDir: path })
       return
     }
-    setDraft(value)
+    // Why: the Browse press skipped the blur save, so a cancelled picker saves the typed path instead.
+    commitDraftValue()
   }
 
   const title = t('settings.general.folder.projectsDir', 'Projects directory')
@@ -125,9 +126,24 @@ export function ProjectsDirectorySetting({
           size="sm"
           onPointerDown={(e) => {
             // Why: only a primary press leads to a click that runs Browse; other buttons must still save on blur.
-            if (e.button === 0) {
-              skipNextBlurCommitRef.current = true
+            // An unfocused field gets no blur, so a flag set then would skip a later save.
+            if (e.button !== 0 || document.activeElement?.id !== inputId) {
+              return
             }
+            skipNextBlurCommitRef.current = true
+            const button = e.currentTarget
+            window.addEventListener(
+              'pointerup',
+              (up) => {
+                if (up.target instanceof Node && button.contains(up.target)) {
+                  return
+                }
+                // Released outside: no click runs Browse, so save what the skipped blur did not.
+                skipNextBlurCommitRef.current = false
+                commitDraftValue()
+              },
+              { once: true }
+            )
           }}
           onPointerCancel={() => {
             skipNextBlurCommitRef.current = false
