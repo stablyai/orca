@@ -190,33 +190,21 @@ export function useHostScreenController({
     () => displayWorktrees.map((row) => `${row.hostId ?? ''}|${row.worktreeId}`).join('\n'),
     [displayWorktrees]
   )
-  const hostBots = useHostBots({
+  const bots = useHostBots({
     client,
     pairedHostId: hostId,
     connState,
     hostCapabilities,
     hostLabel: state.hostName,
     serverHosts: state.serverWorkspaces.hosts,
-    confirmedServerHosts: catalog.relayHostsSnapshot,
     rowsKey: botRowsKey,
     changeKey: botsChangeKeys['every-host'],
     pairedChangeKey:
       botsChangeKeys.host + botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
     pairedThreadsKey: botsChangeKeys['host-threads'],
     pairedOwnWorkKey: botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
-    refreshGeneration: catalog.refreshGeneration,
     paused: hidden
   })
-  const bots = hostBots.listings
-  const botsLoading =
-    !hidden &&
-    connState === 'connected' &&
-    !hostBots.botsOff &&
-    (hostBots.pending ||
-      catalog.relayDiscoveryPending ||
-      (catalog.initialCatalogPending && !hostBots.localConfirmedEmpty))
-  const botsDiscoveryFailed =
-    !hidden && connState === 'connected' && !hostBots.botsOff && catalog.relayDiscoveryFailed
   const sectionsResult = useHostListSections({
     client,
     connected: connState === 'connected',
@@ -229,8 +217,6 @@ export function useHostScreenController({
     hostCapabilities,
     state,
     bots,
-    botsLoading,
-    botsDiscoveryFailed,
     capBots: !embedded && !isWideLayout,
     refreshGeneration: catalog.refreshGeneration,
     hidden

@@ -1,5 +1,5 @@
 import { useRef, type RefObject } from 'react'
-import { ActivityIndicator, Platform, Pressable, Text, View, type HostInstance } from 'react-native'
+import { ActivityIndicator, Pressable, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown, Plus } from 'lucide-react-native'
 import { summarizeBotPreview } from '../../../src/shared/bots/bot-collapsed-preview'
 import type {
@@ -15,7 +15,6 @@ import { SectionHeader } from '../components/list/ListGroup'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { useSharedNow } from '../hooks/use-now'
-import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
@@ -39,12 +38,9 @@ export function MobileBotsSectionHeader({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const now = useSharedNow(30_000)
-  const reducedMotion = useReduceMotion()
   const addRef = useRef<HostInstance | null>(null)
   const facts = section.botPreview ?? []
   const count = section.count ?? facts.length
-  const loading = section.loading === true
-  const busy = pending || loading
   const canCollapse = count > 0
   const collapsed = canCollapse && savedCollapsed
   const preview = summarizeBotPreview(facts)
@@ -58,19 +54,13 @@ export function MobileBotsSectionHeader({
   ) : preview.working > 0 ? (
     <AgentSpinner status="working" />
   ) : null
-  const indicator = busy ? (
-    reducedMotion ? (
-      <Text style={styles.loadingLabel}>{t('bots.section.loadingShort', 'Loading…')}</Text>
-    ) : (
-      <View style={styles.spinnerSlot}>
-        <ActivityIndicator
-          size={Platform.OS === 'ios' ? 'small' : SPINNER_SIZE}
-          color={colors.textMuted}
-          style={Platform.OS === 'ios' ? styles.iosSpinner : undefined}
-        />
-      </View>
-    )
-  ) : null
+  const trailing =
+    pending || mark ? (
+      <>
+        {pending ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
+        {mark}
+      </>
+    ) : undefined
   // Outside the header's toggle, so VoiceOver reaches it as its own button.
   const action = onNew ? (
     <Pressable
@@ -80,35 +70,26 @@ export function MobileBotsSectionHeader({
       accessibilityLabel={t('bots.new.title', 'New bot')}
       style={({ pressed }) => [styles.add, pressed && pressedStyle]}
     >
-      <Plus size={HEADER_ICON_SIZE} color={colors.textSecondary} />
+      <Plus size={16} color={colors.textSecondary} />
     </Pressable>
   ) : undefined
-  const summaryLabel = t(
-    'bots.section.summary',
-    '{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
-    {
-      title: section.title,
-      total: preview.total,
-      attention: needsYou,
-      unread: preview.unread,
-      working: preview.working
-    }
-  )
-  const loadingStatus = t('bots.section.loadingStatus', 'Loading bots…')
-  const accessibilityLabel = loading
-    ? count > 0
-      ? `${summaryLabel}, ${loadingStatus}`
-      : loadingStatus
-    : summaryLabel
   return (
     <SectionHeader
       title={t('bots.section.title', 'Bots')}
       count={count > 0 ? count : undefined}
-      disclosureBand
-      titleAccessory={indicator}
-      trailing={mark}
+      trailing={trailing}
       action={action}
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={t(
+        'bots.section.summary',
+        '{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
+        {
+          title: section.title,
+          total: preview.total,
+          attention: needsYou,
+          unread: preview.unread,
+          working: preview.working
+        }
+      )}
       // A list with no bot has nothing to fold.
       expanded={canCollapse ? !collapsed : undefined}
       onToggle={canCollapse ? onToggle : undefined}
@@ -219,8 +200,6 @@ export function MobileBotsPausedHeader({
 }
 
 const PAUSED_FACE = 18
-const HEADER_ICON_SIZE = 16
-const SPINNER_SIZE = 14
 
 // Where a bot row's name starts: its padding, the 32 pt picture and its gap.
 const BOT_ROW_TEXT_INSET = spacing.lg + 32 + spacing.md
@@ -238,14 +217,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  spinnerSlot: {
-    alignSelf: 'center',
-    width: SPINNER_SIZE,
-    height: SPINNER_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  iosSpinner: { transform: [{ scale: SPINNER_SIZE / 20 }] },
   end: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
@@ -253,7 +224,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   endUnderRows: { paddingLeft: BOT_ROW_TEXT_INSET },
   endLine: { ...type.footnote, color: colors.textSecondary },
-  loadingLabel: { ...type.footnote, color: colors.textMuted, alignSelf: 'center', flexShrink: 1 },
   // A quiet row under the bots: its words start where their names do, and it presses like a row.
   showMore: {
     minHeight: 44,
