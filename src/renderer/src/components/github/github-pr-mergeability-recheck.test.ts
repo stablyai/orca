@@ -9,8 +9,7 @@ const KEY = 'https://github.com/o/r/pull/7'
 function surface(visible: boolean, answers: (GitHubPRMergeabilityFields | null)[] = []) {
   return {
     read: vi.fn(async () => answers.shift() ?? { mergeable: 'UNKNOWN' as const }),
-    isVisible: () => visible,
-    onResolved: vi.fn()
+    isVisible: () => visible
   }
 }
 
@@ -24,6 +23,8 @@ afterEach(() => {
 
 it('gives N visible surfaces of one PR a single shared re-read, and hidden surfaces none', async () => {
   const recheck = new GitHubPRMergeabilityRecheck()
+  const changed = vi.fn()
+  recheck.onChange(changed)
   const visible = [1, 2, 3].map(() => surface(true, [{ mergeable: 'CONFLICTING' }]))
   for (const s of visible) {
     recheck.subscribe(KEY, s)
@@ -38,9 +39,7 @@ it('gives N visible surfaces of one PR a single shared re-read, and hidden surfa
 
   expect(visible.reduce((n, s) => n + s.read.mock.calls.length, 0)).toBe(1)
   expect(recheck.resolved(KEY)).toEqual({ mergeable: 'CONFLICTING' })
-  for (const s of visible) {
-    expect(s.onResolved).toHaveBeenCalledTimes(1)
-  }
+  expect(changed).toHaveBeenCalledTimes(1)
   expect(hidden.read).not.toHaveBeenCalled()
 })
 

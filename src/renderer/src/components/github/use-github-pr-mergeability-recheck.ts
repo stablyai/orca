@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import {
   isGitHubMergeabilityComputing,
   type GitHubPRMergeStateInput
@@ -9,6 +9,7 @@ import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/githu
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import {
   githubPRMergeabilityRecheck,
+  sameHead,
   type GitHubPRMergeabilityFields,
   type GitHubPRMergeabilityRead
 } from './github-pr-mergeability-recheck'
@@ -95,7 +96,10 @@ export function useGitHubPRMergeabilityRecheck(
       ? target.url.trim().toLowerCase()
       : null
   const headSha = item?.headSha ?? undefined
-  const [, rerender] = useReducer((n: number) => n + 1, 0)
+  const resolved = useSyncExternalStore(
+    (listener) => githubPRMergeabilityRecheck.onChange(listener),
+    () => (key ? githubPRMergeabilityRecheck.resolved(key) : null)
+  )
   const targetRef = useRef(target)
   useLayoutEffect(() => {
     targetRef.current = target
@@ -110,8 +114,7 @@ export function useGitHubPRMergeabilityRecheck(
       {
         read: () =>
           targetRef.current ? readMergeability(targetRef.current) : Promise.resolve(null),
-        isVisible: () => isOnScreen(elementRef.current),
-        onResolved: rerender
+        isVisible: () => isOnScreen(elementRef.current)
       },
       headSha
     )
@@ -133,5 +136,7 @@ export function useGitHubPRMergeabilityRecheck(
       unsubscribe()
     }
   }, [key, headSha, elementRef])
-  return key ? githubPRMergeabilityRecheck.resolved(key, headSha) : null
+  return resolved && sameHead(resolved, headSha)
+    ? { mergeable: resolved.mergeable, mergeStateStatus: resolved.mergeStateStatus }
+    : null
 }
