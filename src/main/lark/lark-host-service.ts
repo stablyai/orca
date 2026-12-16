@@ -1,6 +1,7 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
 import { join } from 'node:path'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { listLarkAppStates } from './lark-app-runtime-states'
 import { recheckLarkApproval } from './lark-approval-recheck'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
@@ -255,25 +256,8 @@ export class LarkHostService {
     return updated
   }
 
-  async listAppStates(botId?: string): Promise<LarkAppRuntimeState[]> {
-    const stored = botId
-      ? await this.credentialStore.getAppsForBot(botId)
-      : await this.credentialStore.listApps()
-    return stored.map(({ appSecret: _s, updatedAt: _u, installationId: _i, ...meta }) => {
-      const last = this.stateStore.getLastInboundMessageAt(meta.appId)
-      const wsState = this.wsManager.getConnectionState(meta.appId)
-      const wsFailureReason =
-        wsState === 'failed' ? this.wsManager.getFailureReason(meta.appId) : undefined
-      return {
-        ...meta,
-        wsState,
-        ...(wsFailureReason ? { wsFailureReason } : {}),
-        wsHistory: this.wsManager.getConnectionHistory(meta.appId),
-        apiErrors: this.clients.get(meta.appId)?.lastErrors() ?? [],
-        ...(!meta.ownerOpenId ? { pairingCode: this.router.ensurePairingCode(meta.appId) } : {}),
-        ...(last !== undefined ? { lastInboundMessageAt: last } : {})
-      }
-    })
+  listAppStates(botId?: string): Promise<LarkAppRuntimeState[]> {
+    return listLarkAppStates(this, this.clients, botId)
   }
 
   private clearRetryTimer(appId: string): void {
