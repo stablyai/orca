@@ -34,7 +34,8 @@ it('lists OpenClaude transcripts as OpenClaude sessions, not Claude ones', async
     expect.objectContaining({
       agent: 'openclaude',
       sessionId: 'openclaude-session',
-      title: 'OpenClaude title'
+      title: 'OpenClaude title',
+      resumeCommand: "cd '/tmp/openclaude' && openclaude --resume 'openclaude-session'"
     })
   ])
 })
