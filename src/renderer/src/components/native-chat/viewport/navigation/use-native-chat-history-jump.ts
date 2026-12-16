@@ -47,12 +47,14 @@ export function nativeChatRailJumpStep(
 export function useNativeChatHistoryJump({
   step,
   sessionKey,
+  readCurrent,
   isVisible,
   loadEarlier
 }: {
   step: NativeChatHistoryJumpStep
   /** A change abandons the jump: its target belongs to the previous session. */
   sessionKey: string
+  readCurrent?: boolean
   /** Hiding the pane abandons the jump too: a hidden lane stops reading, so a page never lands. */
   isVisible: boolean
   loadEarlier: () => Promise<NativeChatOlderPageResult>
@@ -67,12 +69,12 @@ export function useNativeChatHistoryJump({
   const [pending, setPending] = useState<NativeChatHistoryJumpTarget | null>(null)
   const [, requestCommit] = useReducer((count: number) => count + 1, 0)
   const controllerRef = useRef<AbortController | null>(null)
-  const committedRef = useRef({ step, loadEarlier })
+  const committedRef = useRef({ step, loadEarlier, readCurrent })
   const commitWaitersRef = useRef(new Set<() => void>())
 
   // Read committed state; in-progress renders may be discarded.
   useLayoutEffect(() => {
-    committedRef.current = { step, loadEarlier }
+    committedRef.current = { step, loadEarlier, readCurrent }
     const waiters = [...commitWaitersRef.current]
     commitWaitersRef.current.clear()
     for (const resolve of waiters) {
@@ -80,8 +82,7 @@ export function useNativeChatHistoryJump({
     }
   })
 
-  // Force a commit because the page may have rendered before resolving, with no further render scheduled.
-  const nextCommit = useCallback((signal: AbortSignal): Promise<void> => {
+  const nextCommit = useCallback((signal: AbortSignal, force = true): Promise<void> => {
     return new Promise<void>((resolve) => {
       const done = (): void => {
         commitWaitersRef.current.delete(done)
@@ -90,7 +91,10 @@ export function useNativeChatHistoryJump({
       }
       commitWaitersRef.current.add(done)
       signal.addEventListener('abort', done)
-      requestCommit()
+      // A page may have rendered before resolving. Catch-up waits for the reader's own commit.
+      if (force) {
+        requestCommit()
+      }
     })
   }, [])
 
@@ -109,6 +113,11 @@ export function useNativeChatHistoryJump({
         const next = committedRef.current.step(target)
         if (next === 'landed') {
           return 'landed'
+        }
+        // A linked message may be newer than the warm tail, even when older history is exhausted.
+        if (target.kind === 'item' && !budget && committedRef.current.readCurrent === false) {
+          await nextCommit(signal, false)
+          continue
         }
         if (next === 'stop') {
           return 'missing'

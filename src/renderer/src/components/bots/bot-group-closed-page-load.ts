@@ -56,6 +56,7 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
         return
       }
       let waiting = false
+      let failed: PageSlot | undefined
       for (const slot of slots) {
         if (!scopes.has(slot.key)) {
           slots.delete(slot)
@@ -63,13 +64,16 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
           fail(new Error('group_closed_page_cancelled'))
           return
         } else if ('error' in slot) {
-          fail(slot.error)
-          return
+          failed ??= slot
         } else if (slot.load) {
           waiting = true
         }
       }
       if (waiting) {
+        return
+      }
+      if (failed) {
+        fail(failed.error)
         return
       }
       try {

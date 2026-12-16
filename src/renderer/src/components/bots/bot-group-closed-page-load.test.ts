@@ -38,6 +38,8 @@ it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', a
   left.reject(new Error('unsubscribed'))
   await Promise.resolve()
   if (when === 'before') {
+    // Let the error reconcile while the surviving member's last page is still pending.
+    await Promise.resolve()
     leave()
   }
   members.set(botRefKey(paired), botRefKey(paired))

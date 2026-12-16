@@ -97,3 +97,25 @@ it.each([
   })
   expect(results).toEqual(['landed'])
 })
+
+it('keeps a newer link pending across stale commits until the reader catches up', async () => {
+  const jump = renderHook(
+    (readCurrent: boolean) =>
+      useNativeChatHistoryJump({
+        step: () => (readCurrent ? 'landed' : 'page'),
+        sessionKey: 'warm',
+        isVisible: true,
+        readCurrent,
+        loadEarlier: async () => 'exhausted'
+      }),
+    { initialProps: false }
+  )
+  const results: HistoryJumpResult[] = []
+  await act(async () => {
+    jump.result.current.start({ kind: 'item', id: 'newer' }, (result) => results.push(result))
+  })
+  await act(async () => jump.rerender(false))
+  expect(results).toEqual([])
+  await act(async () => jump.rerender(true))
+  expect(results).toEqual(['landed'])
+})

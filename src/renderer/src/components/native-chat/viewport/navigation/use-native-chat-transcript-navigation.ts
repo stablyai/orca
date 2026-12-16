@@ -78,7 +78,7 @@ export function useNativeChatNavigation({
   subagentId: string | null
   /** This transcript within its chat tab: session, subagent and conversation. */
   transcriptKey: string
-  session: Pick<NativeChatLiveSession, 'sessionId' | 'readPhase' | 'returnToLive'>
+  session: Pick<NativeChatLiveSession, 'sessionId' | 'readPhase' | 'readCurrent' | 'returnToLive'>
   isVisible: boolean
   loadEarlier: () => Promise<NativeChatOlderPageResult>
   offerManualPaging?: () => void
@@ -171,6 +171,7 @@ export function useNativeChatNavigation({
       return step === 'cleared' ? 'stop' : step
     },
     sessionKey: request.ownerKey,
+    readCurrent: session.readCurrent,
     isVisible,
     loadEarlier
   })

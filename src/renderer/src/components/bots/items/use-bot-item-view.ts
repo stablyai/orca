@@ -83,11 +83,23 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   const [deleted, setDeleted] = useState(false)
   const [refreshed, setRefreshed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const current = useRef<Loaded | null>(null)
+  // The activity and its cursors belong to the UID. Only the owner-specific read starts over.
+  const [ownerId, setOwnerId] = useState(id)
+  if (ownerId !== id) {
+    setOwnerId(id)
+    setFailed(false)
+    setDeleted(false)
+    setRefreshed(false)
+    if (loaded) {
+      const item = listed ?? { ...loaded.item, owner: { botId: id, name: null } }
+      setLoaded({ ...loaded, item })
+    }
+  }
+  const current = useRef({ id, loaded })
   useLayoutEffect(() => {
-    current.current = loaded
+    current.current = { id, loaded }
     keepShown(key, deleted ? null : loaded)
-  }, [key, loaded, deleted])
+  }, [id, key, loaded, deleted])
 
   useEffect(() => {
     let live = true
@@ -102,7 +114,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       }
       running = true
       try {
-        const known = current.current
+        const known = current.current.loaded
         if (!known?.eventsRead) {
           const page = await showBotItem(ref, uid, { newest: true })
           if (live) {
@@ -174,14 +186,17 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   }, [hostId, id, uid, attempt, checkOwner])
 
   const loadEarlier = useCallback(() => {
-    const before = current.current?.earlierCursor
+    const before = current.current.loaded?.earlierCursor
     if (!before) {
       return
     }
     void showBotItem({ hostId, id }, uid, { newest: true, before })
-      .then((page) =>
+      .then((page) => {
+        if (current.current.id !== id) {
+          return
+        }
         setLoaded((prev) =>
-          prev
+          prev?.earlierCursor === before
             ? {
                 ...prev,
                 events: mergeBotItemEvents(page.events, prev.events),
@@ -189,8 +204,11 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
               }
             : prev
         )
-      )
+      })
       .catch((error: unknown) => {
+        if (current.current.id !== id) {
+          return
+        }
         console.warn('[bots] items: reading earlier activity failed', error)
         setFailed(true)
       })
