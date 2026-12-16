@@ -184,17 +184,15 @@ export function NativeChatMcpAppFrame({
         },
         ...(snapshot.tool ? { toolInfo: { tool: snapshot.tool } } : {})
       })
-      const scroll = trackMcpAppScroll(frame, (deltaY, touch) => {
+      const scroll = trackMcpAppScroll(frame, (deltaY) => {
         if (hostRef.current === host && live.current.displayMode === 'inline') {
-          live.current.forwardGesture?.(
-            touch ? { kind: 'touch-drag' } : { kind: 'wheel', deltaY, zoom: false }
-          )
+          live.current.forwardGesture?.({ kind: 'wheel', deltaY, zoom: false })
         }
       })
       const link = attachMcpAppDocumentLink(
         frame,
         built.proof,
-        (data) => {
+        (data, trackOpen) => {
           if (
             typeof data === 'object' &&
             data &&
@@ -222,16 +220,15 @@ export function NativeChatMcpAppFrame({
               Number.isFinite(data.at) &&
               live.current.displayMode === 'inline'
             ) {
-              scroll.report(
-                data.reader,
-                data.at,
-                'touch' in data && data.touch === true,
-                'edge' in data && data.edge === true
-              )
+              if ('touch' in data && data.touch === true) {
+                live.current.forwardGesture?.({ kind: 'touch-drag' })
+              } else {
+                scroll.report(data.reader, data.at, 'edge' in data && data.edge === true)
+              }
             }
             return
           }
-          host.receive(data)
+          host.receive(data, trackOpen)
         },
         (reason) => {
           scroll.dispose()
@@ -301,7 +298,12 @@ export function NativeChatMcpAppFrame({
             throw new Error('Links open only from a click in the app.')
           }
           // The app's server is no workspace's host; the link always leaves Orca for the browser.
-          openOwnedHttpLink(url, { sourceOwner: { kind: 'local' }, forceSystemBrowser: true })
+          if (
+            openOwnedHttpLink(url, { sourceOwner: { kind: 'local' }, forceSystemBrowser: true }) ===
+            'none'
+          ) {
+            throw new Error('The link could not be opened.')
+          }
         },
         // Full screen fills the window; the inline height waits for the app's return.
         onSizeChanged: (reported) => {

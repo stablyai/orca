@@ -46,18 +46,19 @@ var afterInput=window.setTimeout.bind(window);
 var check=new Event("orca-mcp-app-document-check"),confirmed=false;
 var checkDocument=document.dispatchEvent.bind(document);
 document.addEventListener(check.type,function(event){if(event===check)confirmed=true;},true);
-function canChainScroll(event,delta,touch) {
+function canChainScroll(event,delta) {
   var path = event.composedPath()
   for (var i = 0; i < path.length; i++) {
     var node = path[i]
     if (node.nodeType !== 1) continue
     var style = window.getComputedStyle(node), overflow = style.overflowY
-    if (touch && !/(auto|manipulation|pan-y|pan-up|pan-down)/.test(style.touchAction)) return false
     if (node !== document.scrollingElement && overflow !== 'auto' && overflow !== 'scroll' && overflow !== 'overlay') continue
     if (style.overscrollBehaviorY === 'contain' || style.overscrollBehaviorY === 'none') return false
     if (overflow === 'hidden' || overflow === 'clip') continue
     var remaining = node.scrollHeight - node.clientHeight
-    if (remaining > 0 && (delta < 0 ? node.scrollTop > 0 : node.scrollTop < remaining)) return false
+    var reversed = (style.display === 'flex' || style.display === 'inline-flex') && style.flexDirection === 'column-reverse'
+    var offset = node.scrollTop + (reversed ? remaining : 0)
+    if (remaining > 0 && (delta < 0 ? offset > 0 : offset < remaining)) return false
   }
   return true
 }
@@ -70,7 +71,13 @@ Element.prototype.attachShadow=function(options){
 };
 function reader(value,at,touch,edge){if(live)post({reader:value,at:at,touch:touch,edge:edge,proof:${JSON.stringify(proof)}})}
 function scrollInput(event,delta,touch){
-  if(!delta||!canChainScroll(event,delta,touch))return;
+  if(!delta)return;
+  if(touch){
+    // As in the transcript, a vertical drag takes over a jump even inside a nested scroller.
+    if(event.composedPath().some(function(node){
+      return node.nodeType===1&&!/(auto|manipulation|pan-y|pan-up|pan-down)/.test(window.getComputedStyle(node).touchAction);
+    }))return;
+  }else if(!canChainScroll(event,delta))return;
   var at=performance.timeOrigin+event.timeStamp;
   // Declarative roots bypass attachShadow. Require actual movement when the target may conceal one.
   var target=event.composedPath()[0];
@@ -100,35 +107,42 @@ window.addEventListener('touchmove',function(event){
 },{passive:true});
 // Bracket synchronous handlers and their zero-delay timers separately on the app's postMessage FIFO.
 var sendToHost=host.postMessage.bind(host), click=0;
-var listen=window.addEventListener.bind(window), unlisten=window.removeEventListener.bind(window);
-listen('click',function(event){
+var listen=EventTarget.prototype.addEventListener, ClickScope=AbortController;
+listen.call(window,'click',function(event){
   if(!event.isTrusted)return;
-  var id=++click, url=null;
-  function mark(phase){if(live)sendToHost({anchor:id,phase:phase,url:url,proof:${JSON.stringify(proof)}},"*");}
-  function finish(){mark('end');}
-  function bubble(e){
-    if(e!==event)return;
-    unlisten('click',bubble);
-    mark('pause');
-    if(event.defaultPrevented)return;
-    var link=event.composedPath().find(function(node){return node.matches&&node.matches('a[href]');});
-    if(!link)return;
-    var href=link.getAttribute('href');
-    if(href.startsWith('#'))return;
-    event.preventDefault();
+  var id=++click, path=event.composedPath(), scope=new ClickScope(), intercepted=false;
+  var link=path.find(function(node){return node.matches&&node.matches('a[href]');});
+  var href=link&&link.getAttribute('href'), url=null;
+  if(href&&!href.startsWith('#')){
     try{
       var target=new URL(href,document.baseURI);
       if(target.protocol==='http:'||target.protocol==='https:')url=target.href;
     }catch(e){}
+  }
+  function mark(phase){if(live)sendToHost({anchor:id,phase:phase,url:url,proof:${JSON.stringify(proof)}},"*");}
+  function finish(){mark('end');}
+  function intercept(e){
+    if(e!==event||(!e.cancelBubble&&(e.currentTarget!==window||e.eventPhase!==Event.BUBBLING_PHASE)))return;
+    pause();
+  }
+  function pause(){
+    scope.abort();
+    intercepted=true;
+    mark('pause');
+    if(event.defaultPrevented)url=null;
+    else if(event.eventPhase!==Event.NONE&&link&&(!href||!href.startsWith('#')))event.preventDefault();
     if(url)afterInput(finish,0);
   }
   mark('start');
-  // These timers go immediately before and after timers scheduled by the app's click handlers.
+  // Bracket timers scheduled by the app. A stopped click can still have a default action.
   afterInput(function(){
-    unlisten('click',bubble);
+    if(!intercepted)pause();
     if(url)mark('resume');else finish();
   },0);
-  listen('click',bubble);
+  path.forEach(function(node){
+    listen.call(node,'click',intercept,{capture:true,signal:scope.signal});
+    listen.call(node,'click',intercept,{signal:scope.signal});
+  });
 },true);
 document.currentScript.remove();
 function stop(){if(!live)return;live=false;post({closed:true});close();}
