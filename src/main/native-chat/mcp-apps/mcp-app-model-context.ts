@@ -76,6 +76,16 @@ class McpAppModelContext {
     }
   }
 
+  has(itemId: string): boolean {
+    return this.latest.has(itemId)
+  }
+
+  reconcile(itemId: string, app: { viewId?: string } | undefined): void {
+    if (!app || this.latest.get(itemId)?.viewId !== app.viewId) {
+      this.latest.delete(itemId)
+    }
+  }
+
   empty(): boolean {
     return this.latest.size === 0
   }
@@ -110,8 +120,14 @@ class McpAppModelContext {
     for (const entry of read.values()) {
       entry.writers++
     }
+    const ownsEntry = (key: string) => contexts.get(sessionId) === this && this.latest.get(key)
     return {
-      text: [...read.values()].map((entry) => entry.quoted).join('\n\n'),
+      get text() {
+        return [...read.values()]
+          .filter((entry) => ownsEntry(entry.itemId) === entry)
+          .map((entry) => entry.quoted)
+          .join('\n\n')
+      },
       [Symbol.dispose]: () => {
         for (const entry of read.values()) {
           entry.writers--
@@ -169,6 +185,28 @@ export function inspectMcpAppModelContext(
   }
   return text
 }
+/** Invalidate even reserved entries as soon as the journal replaces their view. */
+export function reconcileMcpAppContext(
+  sessionId: string,
+  changes: readonly { itemId: string; deleted: boolean }[],
+  rows: readonly { itemId: string; body: { kind: string; mcpApp?: { viewId?: string } } }[] = []
+): void {
+  const context = contexts.get(sessionId)
+  if (!context) {
+    return
+  }
+  for (const { itemId, deleted } of changes) {
+    if (!context.has(itemId)) {
+      continue
+    }
+    const body = deleted ? undefined : rows.findLast((row) => row.itemId === itemId)?.body
+    context.reconcile(itemId, body?.kind === 'tool-call' ? body.mcpApp : undefined)
+  }
+  if (context.empty()) {
+    contexts.delete(sessionId)
+  }
+}
+
 export function dropMcpAppModelContext(sessionId: string): void {
   contexts.delete(sessionId)
 }
@@ -192,7 +230,10 @@ export async function reserveMcpAppModelContext(
   }
   return send
     ? {
-        ...send,
+        get text() {
+          return send.text
+        },
+        [Symbol.dispose]: () => send[Symbol.dispose](),
         delivered: () => {
           send.delivered()
           if (context.empty() && contexts.get(sessionId) === context) {

@@ -7,6 +7,7 @@ const mcpAppFields = () => ({
   resourceUri: z.string().min(1),
   viewId: z.string().optional(),
   cancelled: z.boolean().optional(),
+  previewState: z.enum(['running', 'unavailable']).optional(),
   revision: z.string().optional(),
   prefersBorder: z.boolean().optional()
 })

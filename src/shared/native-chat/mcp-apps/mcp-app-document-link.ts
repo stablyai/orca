@@ -44,6 +44,13 @@ export function attachMcpAppDocumentLink(
     dispose()
     onStop(reason)
   }
+  function probeDocument(data: unknown): void {
+    if (!port || unconfirmed.size >= MAX_UNCONFIRMED_MESSAGES) {
+      return
+    }
+    unconfirmed.set(nextProbe, data)
+    port.postMessage({ alive: nextProbe++ })
+  }
   function receive(event: MessageEvent): void {
     if (disposed || event.source === null || event.source !== frame.contentWindow) {
       return
@@ -76,6 +83,10 @@ export function attachMcpAppDocumentLink(
           stop('navigated')
           return
         }
+        if ('reader' in answer) {
+          probeDocument(answer)
+          return
+        }
         const probe = 'alive' in answer ? answer.alive : undefined
         if (typeof probe === 'number' && unconfirmed.has(probe)) {
           const message = unconfirmed.get(probe)
@@ -85,11 +96,12 @@ export function attachMcpAppDocumentLink(
       }
       return
     }
-    if (unconfirmed.size >= MAX_UNCONFIRMED_MESSAGES) {
+    // Only the bootstrap's private port can report reader input.
+    const data: unknown = event.data
+    if (typeof data === 'object' && data && 'reader' in data) {
       return
     }
-    unconfirmed.set(nextProbe, event.data)
-    port.postMessage({ alive: nextProbe++ })
+    probeDocument(data)
   }
   function onLoad(): void {
     if (loaded) {

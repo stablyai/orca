@@ -36,6 +36,7 @@ function observeContext(
       reader.schedule(refresh, next ? 3000 : 15000)
     } catch {
       if (reader.active) {
+        setEntry(null)
         setFailure('read')
         if (failures < 3) {
           reader.schedule(refresh, 1000 * 2 ** failures++)
