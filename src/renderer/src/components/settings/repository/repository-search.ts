@@ -1,9 +1,7 @@
-import type { Repo } from '../../../../../shared/repo-types'
-import { isFolderRepo } from '../../../../../shared/repo-kind'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import { getRepositoryPresenceSearchEntries } from './repository-project-presence-search'
+import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { showsProjectRuntimeSetting } from './runtime/project-runtime-setting-visibility'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -17,6 +15,8 @@ import {
 } from './worktrees/repository-git-worktree-search-entries'
 import { getRepositoryFormatterSearchEntry } from './RepositoryFormatterSection'
 import { getRepositoryAgentTrustSearchEntry } from './RepositoryAgentTrustSection'
+import { getRepositoryBrowserProfileSearchEntry } from './RepositoryBrowserProfileSection'
+import { getRepositoryWorkspaceCleanupSearchEntries } from './workspace-cleanup/repository-workspace-cleanup-search'
 
 type RepositoryPaneSearchOptions = {
   isLocalWindowsProject?: boolean
@@ -32,14 +32,13 @@ function getRepositorySearchParts(
   const isFolder = isFolderRepo(repo)
   const isLocalWindowsProject =
     options.isLocalWindowsProject ??
-    (Boolean(options.windowsRuntimeSupported) &&
-      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+    showsProjectRuntimeSetting(repo, Boolean(options.windowsRuntimeSupported))
 
   const jira = {
     title: t('components.RepositoryJiraProjectSection.title', 'Default Jira project'),
     description: t(
       'components.RepositoryJiraProjectSection.description',
-      'Default the Jira issue picker and Tasks list to this project. You can change it for each worktree.'
+      'Default Jira project for Tasks and issue selection. Override per worktree.'
     ),
     keywords: [
       repo.displayName,
@@ -164,71 +163,54 @@ function getRepositorySearchParts(
           ]
         }
       : undefined
-  const projectRuntime =
-    isFolder || !isLocalWindowsProject
-      ? undefined
-      : {
-          title: t('auto.components.settings.repository.search.7a89e2dc09', 'Project runtime'),
-          description: t(
-            'auto.components.settings.repository.search.projectRuntimeDescription',
-            'Choose whether this project runs on Windows or WSL.'
+  const projectRuntime = !isLocalWindowsProject
+    ? undefined
+    : {
+        title: t('auto.components.settings.repository.search.7a89e2dc09', 'Project runtime'),
+        description: t(
+          'auto.components.settings.repository.search.projectRuntimeDescription',
+          'Choose whether this project runs on Windows or WSL.'
+        ),
+        keywords: [
+          repo.displayName,
+          ...translateSearchKeyword(
+            'auto.components.settings.repository.search.runtime',
+            'runtime'
           ),
-          keywords: [
-            repo.displayName,
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.runtime',
-              'runtime'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.execution',
-              'execution'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.windowsHost',
-              'windows host'
-            ),
-            ...translateSearchKeyword('auto.components.settings.repository.search.wsl', 'wsl'),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.distro',
-              'distro'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.agentRuntime',
-              'agent runtime'
-            ),
-            ...translateSearchKeyword(
-              'auto.components.settings.repository.search.skillRuntime',
-              'skill runtime'
-            )
-          ]
-        }
-  const removeProject: SettingsSearchEntry = {
-    title: t('auto.components.settings.repository.search.bbbe994528', 'Remove project'),
-    description: t(
-      'auto.components.settings.repository.search.c86478c3d8',
-      'Remove this project from Orca.'
-    ),
-    keywords: [
-      repo.displayName,
-      ...translateSearchKeyword('auto.components.settings.repository.search.3067595d82', 'delete'),
-      ...translateSearchKeyword('auto.components.settings.repository.search.6469de5368', 'project'),
-      ...translateSearchKeyword(
-        'auto.components.settings.repository.search.cc876ca5f2',
-        'repository'
-      )
-    ]
-  }
+          ...translateSearchKeyword(
+            'auto.components.settings.repository.search.execution',
+            'execution'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.repository.search.windowsHost',
+            'windows host'
+          ),
+          ...translateSearchKeyword('auto.components.settings.repository.search.wsl', 'wsl'),
+          ...translateSearchKeyword('auto.components.settings.repository.search.distro', 'distro'),
+          ...translateSearchKeyword(
+            'auto.components.settings.repository.search.agentRuntime',
+            'agent runtime'
+          ),
+          ...translateSearchKeyword(
+            'auto.components.settings.repository.search.skillRuntime',
+            'skill runtime'
+          )
+        ]
+      }
+  const { removeProject, sidebarVisibility } = getRepositoryPresenceSearchEntries(repo, t)
   return {
     agentTrust: getRepositoryAgentTrustSearchEntry(),
+    browserProfile: getRepositoryBrowserProfileSearchEntry(t),
     jira,
     displayName,
     icon,
     github,
     fork,
     projectRuntime,
+    sidebarVisibility,
     removeProject,
     sourceControlAi: isFolder ? undefined : getRepositoryGitAuthorSearchEntries(repo, t),
-    mcp: isFolder ? undefined : getRepositoryMcpConfigSearchEntries(repo, t),
+    mcp: getRepositoryMcpConfigSearchEntries(repo, t),
     hooks: getRepositoryGitHooksSearchEntries(repo, t)
   }
 }
@@ -239,35 +221,31 @@ export function getRepositoryPaneSearchEntries(
   t: Translate = translate
 ): SettingsSearchEntry[] {
   const parts = getRepositorySearchParts(repo, options, t)
-  const entries = [
-    getRepositoryFormatterSearchEntry(t),
-    parts.agentTrust,
-    parts.jira,
-    parts.displayName,
-    parts.icon
-  ]
-  if (parts.github) {
-    entries.push(parts.github)
+  const entries: SettingsSearchEntry[] = []
+  const add = (
+    projectSubPage: NonNullable<SettingsSearchEntry['projectSubPage']>,
+    ...items: (SettingsSearchEntry | undefined)[]
+  ): void => {
+    for (const item of items) {
+      if (item) {
+        entries.push({ ...item, projectSubPage })
+      }
+    }
   }
-  if (parts.fork) {
-    entries.push(parts.fork)
-  }
-  if (parts.projectRuntime) {
-    entries.push(parts.projectRuntime)
-  }
+  add('worktrees', getRepositoryFormatterSearchEntry(t))
+  add('agents', parts.agentTrust, parts.browserProfile)
+  add('general', parts.jira, parts.displayName, parts.icon)
+  add('source-control', parts.github, parts.fork)
+  add('hosts', parts.projectRuntime)
   if (!isFolderRepo(repo)) {
-    entries.push(...getRepositoryGitWorktreeSearchEntries(repo, t))
+    add('worktrees', ...getRepositoryGitWorktreeSearchEntries(repo, t))
+    add('hooks', ...getRepositoryWorkspaceCleanupSearchEntries(repo, t))
   }
+  add('general', parts.sidebarVisibility)
   entries.push(parts.removeProject)
-  if (parts.sourceControlAi) {
-    entries.push(...parts.sourceControlAi)
-  }
-  if (parts.mcp) {
-    entries.push(...parts.mcp)
-  }
-  if (parts.hooks) {
-    entries.push(...parts.hooks)
-  }
+  add('source-control', ...(parts.sourceControlAi ?? []))
+  add('mcp', ...(parts.mcp ?? []))
+  add('hooks', ...(parts.hooks ?? []))
   return entries
 }
 
@@ -278,7 +256,13 @@ export function getRepositoryPaneSearchMetadata(
 ) {
   const parts = getRepositorySearchParts(repo, options, t)
   const worktrees = isFolderRepo(repo) ? undefined : getRepositoryGitWorktreeSearchMetadata(repo, t)
-  const identity = [parts.agentTrust, parts.jira, parts.displayName, parts.icon]
+  const identity = [
+    parts.agentTrust,
+    parts.browserProfile,
+    parts.jira,
+    parts.displayName,
+    parts.icon
+  ]
   if (parts.github) {
     identity.push(parts.github)
   }
@@ -291,9 +275,10 @@ export function getRepositoryPaneSearchMetadata(
   if (worktrees) {
     identity.push(...worktrees.identity)
   }
-  identity.push(parts.removeProject)
   return {
     identity,
+    removeProject: parts.removeProject,
+    sidebarVisibility: parts.sidebarVisibility,
     projectRuntime: parts.projectRuntime ? [parts.projectRuntime] : [],
     sparsePresets: worktrees?.sparsePresets ?? [],
     sharedPaths: worktrees?.sharedPaths ?? [],

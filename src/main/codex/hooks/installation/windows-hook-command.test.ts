@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { createServer } from 'node:http'
 import { runProcess } from '@orca/process-host'
-import { removeTree } from '../../../../shared/windows-transient-lock-removal'
+import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { CODEX_EVENTS } from '../definitions/codex-hook-definition'
 import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'
 import { getManagedScript } from '../definitions/codex-hook-script'
@@ -36,6 +36,9 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
       mkdirSync(home)
       const scriptPath = join(home, 'codex-hook.cmd')
       writeFileSync(scriptPath, getManagedScript())
+      const endpointDirectory = join(home, 'endpoint %ORCA_HOOK_TEST_PATH% !')
+      mkdirSync(endpointDirectory)
+      const endpointPath = join(endpointDirectory, 'endpoint.cmd')
       const posts: URLSearchParams[] = []
       const tokens: unknown[] = []
       const server = createServer((req, res) => {
@@ -52,13 +55,19 @@ describe.skipIf(process.platform !== 'win32')('Codex hook delivery through Power
       if (!address || typeof address === 'string') {
         throw new Error('Missing listener port')
       }
+      writeFileSync(
+        endpointPath,
+        `@echo off\r\nset ORCA_AGENT_HOOK_PORT=${address.port}\r\nset ORCA_AGENT_HOOK_TOKEN=unicode-test-token\r\n`
+      )
       const env = {
         ...Object.fromEntries(
           Object.entries(process.env).filter(([key]) => !key.startsWith('ORCA_'))
         ),
         ORCA_BACKGROUND_LAUNCH: '1',
-        ORCA_AGENT_HOOK_PORT: String(address.port),
-        ORCA_AGENT_HOOK_TOKEN: 'unicode-test-token',
+        ORCA_AGENT_HOOK_PORT: '1',
+        ORCA_AGENT_HOOK_TOKEN: 'stale-token',
+        ORCA_AGENT_HOOK_ENDPOINT: endpointPath,
+        ORCA_HOOK_TEST_PATH: 'another-directory',
         ORCA_PANE_KEY: 'unicode-tab:unicode-leaf',
         ORCA_WORKTREE_ID: 'C:\\folder workspace\\测试 & repo'
       }

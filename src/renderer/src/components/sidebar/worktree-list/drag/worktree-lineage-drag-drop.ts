@@ -1,7 +1,7 @@
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { getLineageRenderInfo } from '../../../../../../shared/sidebar-list/worktree-lineage-projection'
+import { getLineageRenderInfo } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 
 const WORKTREE_CARD_CONTENT_TARGET_SELECTOR = '[data-worktree-card-parent-content]'
 const WORKTREE_DRAG_ROW_SELECTOR = '[data-worktree-drag-id]'
@@ -91,7 +91,12 @@ export function getReorderedWorktreeIdsToUnnest(args: {
 }
 
 /** Where a reorder dropped: the pointer, and the insertion line it committed to, in client pixels. */
-export type WorktreeReorderDropPoint = { clientX: number; clientY: number; lineClientY: number }
+export type WorktreeReorderDropPoint = {
+  clientX: number
+  clientY: number
+  lineClientY: number
+  retainedParentIdentities?: ReadonlySet<string>
+}
 
 export function getWorktreeReorderDropPoint(
   pointer: { clientX: number; clientY: number },
@@ -109,23 +114,13 @@ export function getWorktreeReorderDropPoint(
   }
 }
 
-/** Whether a reorder landed inside a folder workspace's card, which holds its nested rows: the
- * pointer and the committed insertion line both within it. */
-export function isReorderInsideFolderRow(
-  folderIdentity: string,
-  point: WorktreeReorderDropPoint | undefined
+/** The full logical parent surface, including unmounted descendants and closing padding. */
+export function isReorderInsideParentBounds(
+  point: WorktreeReorderDropPoint | undefined,
+  rect: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'> | undefined
 ): boolean {
-  if (!point) {
-    return false
-  }
-  const row = document.querySelector<HTMLElement>(
-    `[data-worktree-lineage-drop-row][data-worktree-host-identity="${CSS.escape(folderIdentity)}"]`
-  )
-  // The visible card, not the full-width row around it.
-  const rect = (
-    row?.querySelector<HTMLElement>('[data-worktree-card-surface]') ?? row
-  )?.getBoundingClientRect()
   return (
+    point !== undefined &&
     rect !== undefined &&
     point.clientX >= rect.left &&
     point.clientX <= rect.right &&
@@ -138,18 +133,18 @@ export function isReorderInsideFolderRow(
 
 type PickedCopy = Pick<Worktree, 'id' | 'hostId'>
 
-/**
- * The rows a reorder unnests. Legacy ids (worktree parents) stay bare, as before. A row nested
- * under a folder workspace is named by its own host and kept when it stayed inside its folder; an
- * id it shares with another picked copy in the source group names that copy by host instead.
- */
+/** The rows a reorder unnests, minus any dropped inside its parent's card. Legacy ids stay bare;
+ * folder children, copies kept in their parent, and picked copies sharing their id, are named by host. */
 export function getReorderUnnestRows(args: {
   legacyIds: readonly string[]
   pickedCopies: readonly PickedCopy[]
   sourceGroupIdentities: readonly string[]
   /** The row's folder workspace parent identity, if its parent is a folder. */
   folderParentOf: (identity: string) => string | undefined
-  keepsFolderParent: (folderIdentity: string) => boolean
+  /** The row's parent identity, if its parent is a workspace rather than a folder. */
+  workspaceParentOf: (identity: string) => string | undefined
+  /** Whether the drop stayed inside this parent's card, a folder or a workspace. */
+  keepsParent: (parentIdentity: string) => boolean
 }): (string | PickedCopy)[] {
   const inGroup = (copy: PickedCopy): boolean =>
     args.sourceGroupIdentities.includes(getWorktreeHostIdentity(copy))
@@ -158,16 +153,27 @@ export function getReorderUnnestRows(args: {
     return folder === undefined ? [] : [{ copy, folder }]
   })
   const folderCopies = new Set(folderChildren.map(({ copy }) => copy))
-  const folderChildIds = new Set(folderChildren.map(({ copy }) => copy.id))
+  const keptCopies = new Set(
+    args.pickedCopies.filter((copy) => {
+      const parent =
+        inGroup(copy) && !folderCopies.has(copy)
+          ? args.workspaceParentOf(getWorktreeHostIdentity(copy))
+          : undefined
+      return parent !== undefined && args.keepsParent(parent)
+    })
+  )
+  // Why: once any copy of an id is decided per host, its other copies must be named by host too.
+  const hostNamedIds = new Set([...folderCopies, ...keptCopies].map((copy) => copy.id))
   const legacy = args.legacyIds.flatMap((id): (string | PickedCopy)[] =>
-    folderChildIds.has(id)
+    hostNamedIds.has(id)
       ? args.pickedCopies.filter(
-          (copy) => copy.id === id && !folderCopies.has(copy) && inGroup(copy)
+          (copy) =>
+            copy.id === id && inGroup(copy) && !folderCopies.has(copy) && !keptCopies.has(copy)
         )
       : [id]
   )
   return [
     ...legacy,
-    ...folderChildren.flatMap(({ copy, folder }) => (args.keepsFolderParent(folder) ? [] : [copy]))
+    ...folderChildren.flatMap(({ copy, folder }) => (args.keepsParent(folder) ? [] : [copy]))
   ]
 }

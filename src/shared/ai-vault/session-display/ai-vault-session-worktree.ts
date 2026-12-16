@@ -1,29 +1,30 @@
 // Which live workspace owns a saved session's cwd, on the host that recorded it; shared by desktop and mobile.
 
-import { parseWslUncPath } from '../../wsl-paths'
-import { splitWorktreeIdForFilesystem } from '../../worktree/id'
+import { parseWslUncPath } from '../../file-access/wsl-paths'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../execution-host'
+} from '../../execution-host/execution-host'
 import {
   createNormalizedPathInsideOrEqualMatcher,
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison,
   normalizeRuntimePathSeparators
-} from '../../cross-platform-path'
+} from '../../file-access/cross-platform-path'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import type { Worktree } from '../../worktree/types'
 import { matchAiVaultSessionCwdCandidates } from '../scanning/ai-vault-session-cwd-candidates'
+import { aiVaultPriorWorktreePaths } from '../scanning/ai-vault-prior-worktree-paths'
+import { aiVaultWorkspaceScopeRoot } from '../scanning/ai-vault-workspace-scope-root'
 
 /** The workspace fields that decide ownership; folder workspaces pass their folder row. */
 export type AiVaultSessionOwnerWorkspace = Pick<
   Worktree,
   'id' | 'path' | 'repoId' | 'displayName'
 > &
-  Partial<Pick<Worktree, 'hostId' | 'isArchived' | 'priorWorktreeIds'>>
+  Partial<Pick<Worktree, 'hostId' | 'isArchived' | 'priorWorktreeIds' | 'taskFolderRoot'>>
 
 export type AiVaultSessionOwnerRepo = {
   id: string
@@ -84,15 +85,28 @@ function resolveWorktreeInfoFromCandidates(
   session: AiVaultSession,
   candidates: readonly WorktreeCandidate[]
 ): AiVaultSessionWorktreeInfo | null {
+  const sessionHostId = normalizeExecutionHostId(session.executionHostId)
+  const hostCandidates = candidates.filter(
+    (candidate) => !sessionHostId || candidate.hostId === sessionHostId
+  )
+  // A live recorded workspace beats cwd because folder workspaces can share one path.
+  const recorded = hostCandidates.find(
+    (candidate) =>
+      candidate.worktree.id === session.structuredSession?.workspaceId &&
+      !candidate.worktree.isArchived
+  )
+  if (recorded) {
+    return worktreeInfoFromCandidate(recorded)
+  }
+
   if (!session.cwd) {
     return null
   }
 
-  const sessionHostId = normalizeExecutionHostId(session.executionHostId)
   const matched = matchAiVaultSessionCwdCandidates(
     session,
     session.cwd,
-    candidates.filter((candidate) => !sessionHostId || candidate.hostId === sessionHostId),
+    hostCandidates,
     compareWorktreeCandidates
   )
 
@@ -105,11 +119,15 @@ function resolveWorktreeInfoFromCandidates(
     }
   }
 
+  return worktreeInfoFromCandidate(best)
+}
+
+function worktreeInfoFromCandidate(candidate: WorktreeCandidate): AiVaultSessionWorktreeInfo {
   return {
-    status: best.status,
-    label: best.worktree.displayName || aiVaultWorktreeCompactPath(best.path),
-    path: best.path,
-    worktreeId: best.worktree.id
+    status: candidate.status,
+    label: candidate.worktree.displayName || aiVaultWorktreeCompactPath(candidate.path),
+    path: candidate.path,
+    worktreeId: candidate.worktree.id
   }
 }
 
@@ -174,17 +192,37 @@ function resolveWorktreeDisplayFromCandidates(
   return null
 }
 
+/** Precompute workspace candidates once and cache per-session ownership lazily across streaming batches. */
+export function createAiVaultSessionWorktreeResolver(args: {
+  repos: readonly AiVaultSessionOwnerRepo[]
+  worktrees: readonly AiVaultSessionOwnerWorkspace[]
+}): (session: AiVaultSession) => AiVaultSessionWorktreeInfo | null {
+  const candidates = buildWorktreeCandidates(args.worktrees, args.repos)
+  const bySession = new WeakMap<AiVaultSession, AiVaultSessionWorktreeInfo | null>()
+  return (session: AiVaultSession): AiVaultSessionWorktreeInfo | null => {
+    const cached = bySession.get(session)
+    if (cached !== undefined) {
+      return cached
+    }
+    const resolved = resolveWorktreeDisplayFromCandidates(session, candidates)
+    bySession.set(session, resolved)
+    return resolved
+  }
+}
+
 /** Session id to owning workspace, without the active-worktree stamp so workspace switches reuse it. */
 export function buildAiVaultSessionWorktreeMap(args: {
   sessions: readonly AiVaultSession[]
   repos: readonly AiVaultSessionOwnerRepo[]
   worktrees: readonly AiVaultSessionOwnerWorkspace[]
 }): ReadonlyMap<string, AiVaultSessionWorktreeInfo> {
-  // Build session-independent candidates and normalized roots once.
-  const candidates = buildWorktreeCandidates(args.worktrees, args.repos)
+  const resolveWorktree = createAiVaultSessionWorktreeResolver({
+    repos: args.repos,
+    worktrees: args.worktrees
+  })
   return new Map(
     args.sessions.flatMap((session) => {
-      const worktreeInfo = resolveWorktreeDisplayFromCandidates(session, candidates)
+      const worktreeInfo = resolveWorktree(session)
       return worktreeInfo ? [[session.id, worktreeInfo] as const] : []
     })
   )
@@ -219,17 +257,12 @@ function buildWorktreeCandidates(
     const hostId =
       normalizeExecutionHostId(worktree.hostId) ??
       (repo ? getRepoExecutionHostId(repo) : LOCAL_EXECUTION_HOST_ID)
-    if (hasUsablePath(worktree.path)) {
-      candidates.push(...makeWorktreeCandidates(worktree, worktree.path, hostId, 'current-path'))
+    const root = aiVaultWorkspaceScopeRoot(worktree)
+    if (hasUsablePath(root)) {
+      candidates.push(...makeWorktreeCandidates(worktree, root, hostId, 'current-path'))
     }
-    for (const priorWorktreeId of worktree.priorWorktreeIds ?? []) {
-      const parsed = splitWorktreeIdForFilesystem(priorWorktreeId)
-      if (!parsed || parsed.repoId !== worktree.repoId || !hasUsablePath(parsed.worktreePath)) {
-        continue
-      }
-      candidates.push(
-        ...makeWorktreeCandidates(worktree, parsed.worktreePath, hostId, 'prior-path')
-      )
+    for (const priorPath of aiVaultPriorWorktreePaths(worktree)) {
+      candidates.push(...makeWorktreeCandidates(worktree, priorPath, hostId, 'prior-path'))
     }
   }
   return candidates

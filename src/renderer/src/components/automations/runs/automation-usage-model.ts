@@ -1,5 +1,6 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { formatCompactThousandsAndUp } from '@/lib/compact-count-format'
 import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
 import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
 
@@ -12,11 +13,8 @@ export function formatAutomationTokens(
   if (!value) {
     return '0'
   }
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`
-  }
   if (value >= 1_000) {
-    return `${(value / 1_000).toFixed(value >= 10_000 ? 0 : 1)}k`
+    return formatCompactThousandsAndUp(value, 'M')
   }
   return value.toLocaleString(intlLocale)
 }
@@ -26,7 +24,7 @@ export function formatAutomationCost(
   t: Translate = translate
 ): string {
   if (value === null || value === undefined) {
-    return t('auto.components.automations.usage.costUnavailable', 'n/a')
+    return t('auto.components.automations.usage.costUnavailable', '—')
   }
   if (value > 0 && value < 0.01) {
     return `$${value.toFixed(4)}`

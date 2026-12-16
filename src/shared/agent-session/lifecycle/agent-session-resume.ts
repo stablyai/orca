@@ -1,5 +1,6 @@
+import type { SleepingAgentLaunchConfig } from './resume/sleeping-agent-launch-config'
 import { readAgentEffortLevel } from '../../agent-launch/choices/agent-effort-level'
-import { readClaudePermissionMode } from './provider-session-live-settings'
+import { readClaudePermissionMode } from './resume/provider-session-live-settings'
 import type { AgentHookSource } from '../../agent-hook-listener/transport/agent-hook-relay'
 import type {
   AgentStatusCacheIdentity,
@@ -55,12 +56,7 @@ export type AgentProviderSessionMetadata = {
   permissionMode?: string
 }
 
-export type SleepingAgentLaunchConfig = {
-  agentCommand?: string
-  agentArgs: string
-  agentEnv: Record<string, string>
-  ompResumeFilePath?: string
-}
+export type { SleepingAgentLaunchConfig } from './resume/sleeping-agent-launch-config'
 
 export type SleepingAgentSessionRecord = {
   paneKey: string
@@ -84,6 +80,8 @@ export type SleepingAgentSessionRecord = {
   origin?: 'worktree-sleep' | 'quit' | 'live'
   /** Explicit-sleep finished panes resume only when their own tab opens; mobile wake must not mount/respawn every slept tab (#11598). */
   restoreOnTabOpenOnly?: boolean
+  /** The handle main named this pane by when Agent Sleep stopped it; the pane answers to it again after a restart. */
+  terminalHandle?: string
 }
 
 /** A record of a slept pane (worktree sleep, or a legacy record); 'quit'/'live' resume a running agent. */
@@ -91,7 +89,7 @@ export function isPaneSleepRecord(record: Pick<SleepingAgentSessionRecord, 'orig
   return record.origin === undefined || record.origin === 'worktree-sleep'
 }
 
-/** Only host-wake sleep records count: live/quit panes restore themselves, and tab-open-only panes wait for their tab. */
+/** Only host-wake sleep records count: live/quit panes restore themselves, and done or tab-open-only panes wait for their tab. */
 export function hasSleptAgentToWake(
   records: Record<string, SleepingAgentSessionRecord> | undefined,
   worktreeId: string
@@ -100,6 +98,7 @@ export function hasSleptAgentToWake(
     (record) =>
       record.worktreeId === worktreeId &&
       isPaneSleepRecord(record) &&
+      record.state !== 'done' &&
       record.restoreOnTabOpenOnly !== true
   )
 }
@@ -198,23 +197,6 @@ export function normalizeAgentProviderSession(raw: unknown): AgentProviderSessio
   }
 }
 
-/** Compare the provider-owned values that identify the CLI resume target.
- *  Pi-family transcript resumes use file identity; other agents use provider ids. */
-export function agentProviderSessionsEqual(
-  agent: string | undefined,
-  left: AgentProviderSessionMetadata | undefined,
-  right: AgentProviderSessionMetadata | undefined
-): boolean {
-  if (left === undefined || right === undefined) {
-    return left === right
-  }
-  return (
-    left.key === right.key &&
-    left.id === right.id &&
-    ((agent !== 'pi' && agent !== 'prime-agent') || left.transcriptPath === right.transcriptPath)
-  )
-}
-
 export function extractAgentProviderSession(
   source: AgentHookSource,
   payload: Record<string, unknown>
@@ -257,8 +239,8 @@ export function extractAgentProviderSession(
       return id ? { key: 'session_id', id } : null
     }
     case 'antigravity': {
-      const id = readSessionId(payload, ['conversationId'])
-      return id ? { key: 'conversation_id', id } : null
+      const id = readSessionId(payload, ['conversationId', 'conversation_id'])
+      return id ? withTranscriptPath({ key: 'conversation_id', id }, payload) : null
     }
     case 'opencode':
     case 'opencode2':
@@ -316,6 +298,13 @@ export type SavedResumeDecision = {
   verdict: 'admitted' | 'chat-home' | 'chat-writing' | 'unverifiable'
 }
 
+/** Antigravity terminal opened on its current login because the selected account could not be restored. */
+export type AntigravityTerminalAccountNotice = {
+  selectedAccount?: string
+  actualAccount?: string
+  reason: string
+}
+
 /** Effective facts of a terminal launch; a refused shell carries no rejected agent metadata. */
 export type TerminalLaunchResult = {
   savedResumeDecision?: SavedResumeDecision
@@ -326,6 +315,7 @@ export type TerminalLaunchResult = {
   launchAgent?: TuiAgent
   launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
+  antigravityAccountNotice?: AntigravityTerminalAccountNotice
 }
 
 /** Runtime-only source shared by copies of one saved startup. Never persisted or sent to a host. */
@@ -347,6 +337,11 @@ export function terminalLaunchFacts(result: TerminalLaunchResult): TerminalLaunc
     ...(result.launchConfig ? { launchConfig: result.launchConfig } : {}),
     ...(result.launchAgent ? { launchAgent: result.launchAgent } : {}),
     ...(result.launchToken ? { launchToken: result.launchToken } : {}),
-    ...(result.resumeProviderSession ? { resumeProviderSession: result.resumeProviderSession } : {})
+    ...(result.resumeProviderSession
+      ? { resumeProviderSession: result.resumeProviderSession }
+      : {}),
+    ...(result.antigravityAccountNotice
+      ? { antigravityAccountNotice: result.antigravityAccountNotice }
+      : {})
   }
 }

@@ -1,13 +1,18 @@
-import { getDefaultRepoHookSettings } from '../../shared/constants'
-import { resolveHookCommandSourcePolicy } from '../../shared/hook-command-source-policy'
+import { getDefaultRepoHookSettings } from '../../shared/workspace-setup/repo-hook-settings-defaults'
+import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
+import {
+  approvedOrcaHookContentHashes,
+  canUseRepoWideTrust
+} from '../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type {
   HookCommandSourcePolicy,
   OrcaHooks,
+  PersistedTrustedOrcaHooks,
   SetupRunPolicy
-} from '../../shared/orca-yaml-hook-types'
-import type { Repo } from '../../shared/repo-types'
+} from '../../shared/workspace-setup/orca-yaml-hook-types'
+import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { SetupDecision } from '../../shared/worktree/create-types'
-import type { WorktreeDefaultTabsLaunch } from '../../shared/worktree/launch-types'
+import type { WorktreeDefaultTabsLaunch } from '../../shared/worktree/creation/launch-types'
 
 function getEffectiveHookScript(
   yamlScript: string | undefined,
@@ -29,7 +34,7 @@ function getEffectiveHookScript(
 }
 
 export function getEffectiveHooksFromConfig(
-  repo: Repo,
+  repo: WorkspaceHookOwner,
   yamlHooks: OrcaHooks | null
 ): OrcaHooks | null {
   const localSetup = repo.hookSettings?.scripts.setup
@@ -57,11 +62,14 @@ export function getEffectiveHooksFromConfig(
   }
 }
 
-export function getEffectiveSetupRunPolicy(repo: Repo): SetupRunPolicy {
+export function getEffectiveSetupRunPolicy(repo: WorkspaceHookOwner): SetupRunPolicy {
   return repo.hookSettings?.setupRunPolicy ?? getDefaultRepoHookSettings().setupRunPolicy!
 }
 
-export function shouldRunSetupForCreate(repo: Repo, decision: SetupDecision = 'inherit'): boolean {
+export function shouldRunSetupForCreate(
+  repo: WorkspaceHookOwner,
+  decision: SetupDecision = 'inherit'
+): boolean {
   if (decision === 'run') {
     return true
   }
@@ -77,20 +85,97 @@ export function shouldRunSetupForCreate(repo: Repo, decision: SetupDecision = 'i
   return policy === 'run-by-default'
 }
 
-/** Unattended creates (orchestration workers) cannot ask, so only an explicit project skip turns setup off. */
-export function resolveUnattendedSetupDecision(
-  repo: Repo,
-  requested?: SetupDecision
-): Extract<SetupDecision, 'run' | 'skip'> {
+export type UnattendedSetupLaunch = {
+  decision: Extract<SetupDecision, 'run' | 'skip'>
+  approvedSetupHashes?: string[]
+  /** True when shared orca.yaml hooks were skipped solely because this repo has no recorded approval. */
+  skippedUnapprovedSharedHooks?: true
+}
+
+export type UnattendedSetupTrustContext = {
+  trustedOrcaHooks?: PersistedTrustedOrcaHooks
+  repos?: readonly { id: string }[]
+}
+
+/** Unattended creates (orchestration workers) cannot prompt to approve repo-supplied orca.yaml hooks.
+ *  Run shared hooks automatically only when the user already approved them (always-trust or hash-matched),
+ *  and always run user-configured local-only setup scripts when the project policy allows it. */
+export function resolveUnattendedSetupLaunch(
+  repo: WorkspaceHookOwner,
+  requested?: SetupDecision,
+  trust?: UnattendedSetupTrustContext
+): UnattendedSetupLaunch {
   if (requested === 'run' || requested === 'skip') {
-    return requested
+    return { decision: requested }
   }
-  return getEffectiveSetupRunPolicy(repo) === 'skip-by-default' ? 'skip' : 'run'
+  if (getEffectiveSetupRunPolicy(repo) !== 'run-by-default') {
+    return { decision: 'skip' }
+  }
+  const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
+    hasLocalScript: Boolean(repo.hookSettings?.scripts.setup?.trim())
+  })
+  if (policy === 'local-only') {
+    return { decision: 'run' }
+  }
+  const trustedHooks = trust?.trustedOrcaHooks
+  if (trustedHooks) {
+    if (canUseRepoWideTrust(trustedHooks, trust?.repos ?? [repo], repo.id)) {
+      return { decision: 'run' }
+    }
+    const approvedSetupHashes = approvedOrcaHookContentHashes(trustedHooks, repo.id, 'setup')
+    if (approvedSetupHashes.length > 0) {
+      return { decision: 'run', approvedSetupHashes }
+    }
+  }
+  return { decision: 'skip', skippedUnapprovedSharedHooks: true }
+}
+
+export function resolveUnattendedSetupDecision(
+  repo: WorkspaceHookOwner,
+  requested?: SetupDecision,
+  trust?: UnattendedSetupTrustContext
+): Extract<SetupDecision, 'run' | 'skip'> {
+  return resolveUnattendedSetupLaunch(repo, requested, trust).decision
+}
+
+/** Safely read persisted hook trust from a runtime service; fails closed when UI state is unavailable. */
+export function readUnattendedSetupTrustContext(runtime: {
+  getUIState?: () => { trustedOrcaHooks?: PersistedTrustedOrcaHooks }
+  listRepos?: () => readonly { id: string }[]
+}): UnattendedSetupTrustContext | undefined {
+  try {
+    const trustedOrcaHooks = runtime.getUIState?.()?.trustedOrcaHooks
+    if (!trustedOrcaHooks) {
+      return undefined
+    }
+    return { trustedOrcaHooks, repos: runtime.listRepos?.() }
+  } catch {
+    return undefined
+  }
+}
+
+export function formatUnattendedSetupSkipWarning(args: {
+  hookFound?: boolean
+  state?: string
+  setupTrustMismatch?: boolean
+  skippedUnapprovedSharedHooks?: boolean
+}): string | undefined {
+  // Check mismatch first so command-only defaultTabs mismatches warn even without scripts.setup.
+  if (args.setupTrustMismatch) {
+    return 'Project setup hook in orca.yaml was skipped because its content changed since last approval; re-approve it in Orca or pass --setup run.'
+  }
+  if (!args.hookFound || args.state !== 'skipped') {
+    return undefined
+  }
+  if (args.skippedUnapprovedSharedHooks) {
+    return 'Project setup hook in orca.yaml was skipped because it has not been approved for this repository; approve it in Orca or pass --setup run.'
+  }
+  return undefined
 }
 
 export function getDefaultTabsLaunch(
   hooks: OrcaHooks | null,
-  repo: Repo,
+  repo: WorkspaceHookOwner,
   decision: SetupDecision = 'inherit'
 ): WorktreeDefaultTabsLaunch | undefined {
   const tabs = hooks?.defaultTabs ?? []

@@ -1,8 +1,8 @@
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { isFederationEffectUnknown } from './federation-effects'
-import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/worker-topology'
-import type { OrchestrationWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/worker-launch-preferences'
+import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
+import type { OrchestrationWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 
 export function failFederatedAttachmentWithReceipt(args: {
   db: OrchestrationDb
@@ -12,6 +12,7 @@ export function failFederatedAttachmentWithReceipt(args: {
   error: unknown
   setup: WorkerSetupReceipt
   launch: OrchestrationWorkerLaunchReceipt
+  warning?: string
 }): unknown {
   const reason =
     formatTerminalStartFailure(args.error) ??
@@ -32,6 +33,7 @@ export function failFederatedAttachmentWithReceipt(args: {
     lastError: reason,
     setup: args.setup,
     launch: args.launch,
+    ...(args.warning ? { warning: args.warning } : {}),
     effects: JSON.parse(attachment.effects) as unknown[],
     residualResources: JSON.parse(attachment.residual_resources) as unknown[]
   }

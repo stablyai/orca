@@ -1,11 +1,15 @@
 /** Pure listing policy shared by main/SSH relay to keep pruning, exclusions and limits aligned; callers own I/O and path translation
  * (docs/design/share-quick-open-file-listing.md). */
-import { isWindowsAbsolutePathLike, relativePathInsideRoot } from '../cross-platform-path'
+import {
+  isWindowsAbsolutePathLike,
+  relativePathInsideRoot
+} from '../file-access/cross-platform-path'
 
 // Blocklist (not allowlist) keeps novel dotfiles discoverable; entries here are tool-generated
 // caches/state, never hand-edited. Do NOT add user-authored dotdirs (.config, .ssh, .github) — users open files there.
 export const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
   '.git',
+  '.jj',
   '.next',
   '.nuxt',
   '.cache',
@@ -166,8 +170,9 @@ export function buildRgArgsForQuickOpen(opts: RgArgsOptions): RgArgs {
   const excludeGlobs: string[] = []
   for (const prefix of opts.excludePathPrefixes) {
     // Directory-match form so rg prunes the nested worktree's traversal, not just its listed files.
-    excludeGlobs.push('--glob', `!${escapeGlobPath(prefix)}`)
-    excludeGlobs.push('--glob', `!${escapeGlobPath(prefix)}/**`)
+    // Leading `/` anchors at the cwd root; a bare `wt` would also prune `src/wt` (gitignore rules).
+    excludeGlobs.push('--glob', `!/${escapeGlobPath(prefix)}`)
+    excludeGlobs.push('--glob', `!/${escapeGlobPath(prefix)}/**`)
   }
 
   const primary = [

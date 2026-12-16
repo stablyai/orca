@@ -4,16 +4,14 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   toSshExecutionHostId
-} from '../../../../shared/execution-host'
-import type { RuntimeTerminalSummary } from '../../../../shared/runtime-terminal-contracts'
+} from '../../../../shared/execution-host/execution-host'
+import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { RuntimeFederationOperations } from '../../orchestration/federation/runtime-federation-operations'
 
 export abstract class TerminalListHostScope extends RuntimeFederationOperations {
-  protected abstract tryGetWorkspaceSessionHostIdForWorktree(
-    worktreeId: string
-  ): ExecutionHostId | null
+  protected abstract tryGetExecutionHostIdForWorktree(worktreeId: string): ExecutionHostId | null
 
   protected listKnownExecutionHostIds(
     additionalHostIds: Iterable<ExecutionHostId> = [],
@@ -74,7 +72,7 @@ export abstract class TerminalListHostScope extends RuntimeFederationOperations 
       }
     }
     const scoped = targetWorktreeId
-      ? (targetHost ?? this.tryGetWorkspaceSessionHostIdForWorktree(targetWorktreeId))
+      ? (targetHost ?? this.tryGetExecutionHostIdForWorktree(targetWorktreeId))
       : null
     if (scoped) {
       known.add(scoped)

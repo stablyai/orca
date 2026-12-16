@@ -1,18 +1,24 @@
 import React, { useCallback, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
-import { useRepoLabels, useRepoAssignees } from '@/hooks/useGitHubRepoMetadata'
-import { useImmediateMutation } from '@/hooks/useIssueMetadata'
-import { useRepoLabelsBySlug, useRepoAssigneesBySlug } from '@/hooks/useGitHubSlugMetadata'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repository-identity-key'
+import { useRepoLabels, useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
+import { useImmediateMutation } from '@/hooks/useImmediateMutation'
+import {
+  useRepoLabelsBySlug,
+  useRepoAssigneesBySlug
+} from '@/lib/work-items/github/useGitHubSlugMetadata'
+import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import {
   getTaskPageGitHubDuplicateCandidates,
   getTaskPageGitHubDuplicateTargetErrorMessage,
   validateTaskPageGitHubDuplicateTarget,
   type TaskPageGitHubCloseAction
-} from '@/components/task-page/github/task-page-github-status-actions'
-import { parseOwnerRepoFromItemUrl } from '@/components/github/github-work-item-identity'
+} from '@/components/task-page/github/issue-status/task-page-github-status-actions'
+import {
+  parseGitHubItemRepository as parseOwnerRepoFromItemUrl,
+  resolveGitHubItemUrlRepository
+} from '../../../../../shared/github/work-items/work-item-target'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -28,6 +34,7 @@ import {
 import { GHEditSectionTopColumns } from './gh-edit-section-top-columns'
 import { GHEditSectionHorizontal } from './gh-edit-section-horizontal'
 import { useGitHubDuplicateIssueCandidates } from '@/components/github/github-duplicate-issue-candidates'
+import { appStoreActions } from '@/store/actions'
 
 function sameLogins(a: string[] | undefined, b: string[]): boolean {
   const key = (list: string[]) =>
@@ -83,7 +90,7 @@ function GHEditSectionItem({
     acceptedRefresh: number
   } | null>(null)
   const mountedRef = useMountedRef()
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const duplicateIssueCandidates = useGitHubDuplicateIssueCandidates(item, duplicatePickerOpen)
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
@@ -100,7 +107,7 @@ function GHEditSectionItem({
     [projectOrigin, patchProjectRowContent]
   )
 
-  const issueRepo = useMemo(() => parseOwnerRepoFromItemUrl(item.url), [item.url])
+  const issueRepo = useMemo(() => resolveGitHubItemUrlRepository(item), [item])
   const metadataOptions = useMemo(
     () => ({ target: ownerTarget, ownerRepo: issueRepo }),
     [ownerTarget, issueRepo]

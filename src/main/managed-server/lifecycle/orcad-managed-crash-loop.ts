@@ -1,7 +1,7 @@
 // Stop waking a managed orcad that keeps dying; an explicit Connect re-arms automatic starts.
-import { OrcadUnexpectedExitSchema } from '../../../shared/orcad-unexpected-exit'
+import { OrcadUnexpectedExitSchema } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
-import type { OrcadHealth } from '../../orcad/orcad-health'
+import type { OrcadHealth } from '../../orcad/diagnostics/orcad-health'
 import {
   isOrcadLaunchFailure,
   orcadLaunchFailureRanProcess
@@ -13,8 +13,8 @@ import { readOrcadActivationRecord } from '../activation/orcad-activation-record
 import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
 import { withOrcadLogTail } from '../install/orcad-remote-log-tail'
 import { readBoundedOrcadRemoteRecord } from '../install/orcad-remote-record-file'
-import { ORCAD_LOCK_FILE_NAME } from '../../orcad/orcad-instance-lock'
-import { MAX_ORCAD_LOCK_BYTES } from '../../orcad/orcad-instance-lock-reclaim'
+import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { MAX_ORCAD_LOCK_BYTES } from '../../orcad/instance-lock/orcad-instance-lock-reclaim'
 import { ManagedOrcadEventWindow } from './orcad-managed-event-window'
 import { wakeStoppedManagedOrcad } from './orcad-managed-wake'
 
@@ -244,7 +244,7 @@ async function readMachineBoot(slot: ManagedOrcadSlot): Promise<MachineBoot | nu
     return null
   }
   try {
-    const lines = (await execOrcadRemote(slot, MACHINE_BOOT_COMMAND)).trim().split('\n')
+    const lines = (await execOrcadRemote(slot, ORCAD_MACHINE_BOOT_COMMAND)).trim().split('\n')
     const [bootId, hostname, machineId, bootedAt, readAt] = lines.map((line) => line.trim())
     const seconds = (value: string | undefined): number | null =>
       value && /^\d+$/.test(value) ? Number(value) : null
@@ -258,9 +258,12 @@ async function readMachineBoot(slot: ManagedOrcadSlot): Promise<MachineBoot | nu
   }
 }
 
-const MACHINE_BOOT_COMMAND =
+/** Exported for its shell test. */
+export const ORCAD_MACHINE_BOOT_COMMAND =
   '{ cat /proc/sys/kernel/random/boot_id && uname -n && cat /etc/machine-id && ' +
-  "awk '/^btime /{print $2}' /proc/stat && date +%s; } 2>/dev/null || :"
+  // Builtins: minimal distros ship no awk (#65477).
+  'while read -r orcad_key orcad_value; do if [ "$orcad_key" = btime ]; then ' +
+  'printf "%s\\n" "$orcad_value"; break; fi; done < /proc/stat && date +%s; } 2>/dev/null || :'
 
 /**
  * A served run releases orcad.lock on a clean exit. A reboot ends every run, but only a new boot of

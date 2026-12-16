@@ -12,12 +12,13 @@ import {
   hasBoundedCommentBodyText
 } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { addIssueCommentForRepo } from '@/components/github/github-work-item-comment-mutations'
-import type { PRComment } from '../../../../../shared/github/comment-types'
-import type { GitHubOwnerRepo } from '../../../../../shared/github/pull-request-types'
+import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function GHCommentComposer({
   className,
@@ -90,9 +91,8 @@ export function GHCommentComposer({
     } catch (err) {
       if (mountedRef.current) {
         toast.error(
-          err instanceof Error
-            ? err.message
-            : translate('auto.components.GitHubItemDialog.082515176a', 'Failed to add comment')
+          readIpcErrorDetail(err) ??
+            translate('auto.components.GitHubItemDialog.082515176a', 'Failed to add comment')
         )
       }
     } finally {

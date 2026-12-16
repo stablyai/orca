@@ -1,4 +1,4 @@
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import {
   listDefaultIdentityFilePaths,
@@ -58,7 +58,7 @@ export async function requiresSystemSshForSecurityKey(
   const resolvedPaths = resolveIdentityFilePaths(target, resolved)
   // Use ssh -G identity candidates, including built-in defaults; guess defaults only when config resolution failed.
   const identityPaths =
-    resolvedPaths.length === 0 && !resolved && !target.identityFile
+    resolvedPaths.length === 0 && !resolved && !target.identityFile && !target.identityFileNone
       ? listDefaultIdentityFilePaths()
       : resolvedPaths
   for (const keyPath of identityPaths) {

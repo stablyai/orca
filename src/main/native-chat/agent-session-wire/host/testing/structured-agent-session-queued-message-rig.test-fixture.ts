@@ -2,15 +2,18 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from 'vitest'
-import { activeProviderContext } from '../../../../../shared/agent-session/agent-session-provider-context'
+import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/agent-session-mutation-envelope'
+import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuePause } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { openTestAgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import {
+  openTestAgentSessionRecordStore,
+  openTestAgentSessionDatabase
+} from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { AgentSessionRecoveryCapsule } from '../../../../runtime/agent-session/records/agent-session-recovery-capsule'
 import { StructuredAgentSessionHost } from '../structured-agent-session-host'
 
@@ -23,22 +26,17 @@ import {
   hostTestMessage,
   hostTestOperationId,
   resetHostTestOperationIds
-} from './structured-agent-session-host-test-data'
-import {
-  closeTestJournalHostDatabase,
-  openTestJournalHostDatabase
-} from '../../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
+} from './structured-agent-session-host-test-data.test-fixture'
+import { closeTestJournalHostDatabase } from '../../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { seedQueuedRigLegacyJournal } from './structured-agent-session-queued-legacy-journal.test-fixture'
 import { createStructuredAgentSessionLogger } from '../structured-agent-session-logger'
 import {
   createQueuedRigProvider,
-  proveQueuedRigStart,
   eventually,
   type RigSendOptions,
   type QueuedRigProviderOptions
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { claudeAndCodexDeclared } from '../../providers/testing/structured-agent-session-adapter-router-test-support'
-import { createTestParams } from './structured-agent-session-create-test-fixture'
+import { claudeAndCodexDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 
 export const QUEUED_RIG_CALLER = { callerKey: 'client-1' }
 export type QueuedMessageTestRig = Awaited<ReturnType<typeof createQueuedMessageTestRig>>
@@ -46,7 +44,6 @@ export type QueuedMessageTestRig = Awaited<ReturnType<typeof createQueuedMessage
 export async function createQueuedMessageTestRig(
   options: QueuedRigProviderOptions & {
     sessionId?: string
-    atRest?: true
     legacyInputs?: true
     idleSweep?: StructuredAgentSessionHostDeps['idleSweep']
     now?: () => number
@@ -57,21 +54,29 @@ export async function createQueuedMessageTestRig(
     probeOwner?: StructuredAgentSessionHostDeps['probeOwner']
     onRequestFailure?: StructuredAgentSessionHostDeps['onRequestFailure']
     usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
+    /** Other host hooks a case sets, such as its turn context or queued-message gates. */
+    hostDeps?: Partial<StructuredAgentSessionHostDeps>
+    attach?: Parameters<typeof hostTestAttachParams>[1]
   } = {}
 ) {
   const SESSION = options.sessionId ?? DEFAULT_SESSION
   const root = await mkdtemp(join(tmpdir(), 'orca-queued-messages-'))
   resetHostTestOperationIds()
-  let store = await openTestAgentSessionRecordStore(root)
-  const provider = createQueuedRigProvider(store, options, () => host)
-  const { dispatch, compact, cancelTurn, closeSession, setOption } = provider
+  let store = await openTestAgentSessionRecordStore(root, options)
+  const provider = createQueuedRigProvider(
+    () => store,
+    options,
+    () => host
+  )
+  const { adapter, dispatch, proveOpen } = provider
+  const journalDatabase = await openTestAgentSessionDatabase(root)
   const makeHost = () =>
     new StructuredAgentSessionHost({
       agents: claudeAndCodexDeclared(),
       logger: createStructuredAgentSessionLogger(),
       store,
-      adapter: provider.adapter,
-      journalDatabase: openTestJournalHostDatabase(root),
+      adapter,
+      journalDatabase,
       claimKeyId: 'key-1',
       mintSpawnToken: () => 'spawn-1',
       now: options.now ?? (() => NOW),
@@ -79,6 +84,7 @@ export async function createQueuedMessageTestRig(
       usageLimitAutoContinue: options.usageLimitAutoContinue,
       ...(options.probeOwner ? { probeOwner: options.probeOwner } : {}),
       ...(options.idleSweep ? { idleSweep: options.idleSweep } : {}),
+      ...options.hostDeps,
       ...(options.recoveryCapsule ? { recoveryCapsule: new AgentSessionRecoveryCapsule(root) } : {})
     })
   let host = makeHost()
@@ -97,17 +103,12 @@ export async function createQueuedMessageTestRig(
           providerHandle: { kind: 'claude', sessionId: THREAD, leafUuid: null },
           accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' }
         } as const)
-      : {})
+      : {}),
+    ...options.attach
   })
   const pinLegacy = options.legacyInputs && seedQueuedRigLegacyJournal(root, SESSION, options.agent)
-  expect(
-    options.atRest
-      ? await host.create(QUEUED_RIG_CALLER, createTestParams(undefined, firstAttach))
-      : await host.attach(QUEUED_RIG_CALLER, firstAttach)
-  ).toMatchObject({ ok: true })
-  if (pinLegacy) {
-    pinLegacy(host)
-  }
+  expect(await host.attach(QUEUED_RIG_CALLER, firstAttach)).toMatchObject({ ok: true })
+  pinLegacy?.(host)
 
   function envelope(
     fields: Record<string, unknown>,
@@ -131,21 +132,23 @@ export async function createQueuedMessageTestRig(
     const fields = {
       body: agentSessionMessagePayload(body),
       ...(delivery ? { delivery } : {}),
-      ...(options?.carried ? { options: options.carried } : {})
+      ...(options?.carried ? { options: options.carried } : {}),
+      ...(options?.optionsAgent ? { optionsAgent: options.optionsAgent } : {}),
+      ...(options?.targetSelection ? { targetSelection: options.targetSelection } : {})
     }
+    const sent = envelope(fields, 'agentSession.send', clientOperationId, options?.sessionId)
     const result = host.send(QUEUED_RIG_CALLER, {
-      envelope: envelope(fields, 'agentSession.send', clientOperationId),
+      envelope: { ...sent, expectedRuntimeFence: options?.fence ?? 1 },
       ...fields,
       body,
-      ...(options?.internal ? {} : { userSend: true as const })
+      ...(options?.internal ? {} : { userSend: true as const }),
+      ...(options?.personsMessage ? { personsMessage: true as const } : {})
     })
     return { id: clientOperationId, result }
   }
 
   function stop(clientOperationId = hostTestOperationId(), caller = QUEUED_RIG_CALLER) {
-    return host.cancel(caller, {
-      envelope: envelope({}, 'agentSession.cancel', clientOperationId)
-    })
+    return host.cancel(caller, { envelope: envelope({}, 'agentSession.cancel', clientOperationId) })
   }
 
   function sendNow(
@@ -171,16 +174,18 @@ export async function createQueuedMessageTestRig(
     })
   }
 
-  async function submission(id: string): Promise<AgentJournalSubmission | undefined> {
-    return (await host.journalSnapshot(SESSION)).submissions.find(
-      (entry) => entry.clientMessageId === id
-    )
+  /** The open session's journal, which a case seeds rows into as the provider would. */
+  const journal = (id = SESSION) => host.collaboratorsForTests().sessions.get(id)!.journal
+
+  async function submission(id: string, sessionId = SESSION) {
+    await host.history({ sessionId, direction: 'tail' })
+    return journal(sessionId).reads.submission(id)
   }
 
   async function handoff(draftId: string): Promise<AgentJournalSubmission | undefined> {
-    return (await host.journalSnapshot(SESSION)).submissions.findLast(
-      (entry) => entry.queuedMessageId === draftId
-    )
+    await host.history({ sessionId: SESSION, direction: 'tail' })
+    const linked = await journal().reads.input({ kind: 'linked-to', messageId: draftId })
+    return linked.submissions.at(-1)
   }
 
   /** Handoff submission IDs differ from their draft IDs. */
@@ -206,21 +211,21 @@ export async function createQueuedMessageTestRig(
     }))
   }
 
-  /** Wait for startup proof before the first send can hold work. */
-  async function workingSend(carried?: RigSendOptions['carried']): Promise<string> {
-    const { id, result } = send('work on this', undefined, carried ? { carried } : undefined)
+  /** Wait for startup proof and provider dispatch before the first send can hold work. */
+  async function workingSend(options?: RigSendOptions): Promise<string> {
+    const sessionId = options?.sessionId ?? SESSION
+    const { id, result } = send('work on this', undefined, options)
     await result
     await eventually(async () => {
-      if (host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
-        provider.proveOpen()
+      if (host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase === 'starting') {
+        proveOpen()
       }
-      expect((await submission(id))?.handedOverAt).toBeDefined()
+      expect(dispatch.mock.calls.some(([c]) => c.clientMessageId === id)).toBe(true)
     })
     return id
   }
 
   async function settleAccepted(id: string, itemId: string): Promise<void> {
-    await host.history({ sessionId: SESSION, direction: 'tail' })
     await host.settleLateDispatch({
       sessionId: SESSION,
       clientMessageId: id,
@@ -254,7 +259,7 @@ export async function createQueuedMessageTestRig(
   async function crashRestartHostFromDisk(): Promise<void> {
     await host.collaboratorsForTests().runtimeState.stopLeaseRenewal()
     await store.renewLeases([])
-    store = await openTestAgentSessionRecordStore(root)
+    store = await openTestAgentSessionRecordStore(root, options)
     host = makeHost()
   }
 
@@ -281,6 +286,14 @@ export async function createQueuedMessageTestRig(
     })
   }
 
+  async function proveStart(): Promise<void> {
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('starting')
+    )
+    proveOpen()
+    await Promise.resolve()
+  }
+
   async function dispose(): Promise<void> {
     await host.flushAllStreamedEvents()
     await closeTestJournalHostDatabase(root)
@@ -295,21 +308,13 @@ export async function createQueuedMessageTestRig(
     get host() {
       return host
     },
-    dispatch,
-    setOption,
-    cancelTurn,
-    closeSession,
-    compact,
-    starts: provider.starts,
-    holdNextStart: provider.holdNextStart,
-    failNextStart: provider.failNextStart,
-    finishCompact: provider.finishCompact,
-    providerEvents: provider.providerEvents,
+    ...provider,
     envelope,
     send,
     stop,
     sendNow,
     deleteQueued,
+    journal,
     submission,
     handoff,
     handoffId,
@@ -324,7 +329,7 @@ export async function createQueuedMessageTestRig(
     queuePause,
     restartOffers,
     resume,
-    proveStart: () => proveQueuedRigStart(host, SESSION, provider.proveOpen),
+    proveStart,
     dispose
   }
 }

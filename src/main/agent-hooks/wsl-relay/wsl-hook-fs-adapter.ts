@@ -8,7 +8,10 @@ import {
   type ManagedHookDetectionSettings
 } from '../installation/managed-hook-detection-commands'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
-import { WSL_HOOK_FS_METHODS, type WslFsResult } from '../../../shared/wsl-hook-relay-contract'
+import {
+  WSL_HOOK_FS_METHODS,
+  type WslFsResult
+} from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
 export async function installWslGuestHooks(options: {
@@ -63,7 +66,8 @@ export async function installWslGuestHooks(options: {
   const remoteAgents = agents.filter((agent) => agent !== 'codex')
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
-    ...(claudeVersion ? { claudeVersion } : {})
+    ...(claudeVersion ? { claudeVersion } : {}),
+    spoolClaudeToolEvents: true
   })
   const failed = results.filter((r) => r.state === 'error').length
   if (failed > 0) {

@@ -3,7 +3,7 @@ import { LoaderCircle, Pencil } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-request-types'
+import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import { ReviewerPickerRow } from './picker-row'
 
 export function ReviewerPicker({
@@ -171,7 +171,7 @@ export function ReviewerPicker({
               )}
             </>
           ) : (
-            <div className="px-3 py-2 text-[13px] text-muted-foreground">
+            <div className="px-3 py-2 text-[13px] text-muted-foreground wrap-anywhere">
               {reviewerMetadataError ??
                 (hasReviewerMetadata
                   ? t('auto.components.PullRequestPage.5ad00c7a0e', 'No matching reviewers.')

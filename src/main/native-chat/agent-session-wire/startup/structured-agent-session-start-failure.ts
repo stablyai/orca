@@ -2,14 +2,18 @@
 // the host reads only this verdict, never provider error classes.
 
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  isAgentSessionRefusalError,
+  isAgentSessionWireRefusalCode
+} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 import {
   providerExecutableMissing,
   providerLaunchFolderMissing
 } from '../../../provider-process/provider-executable-missing'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
-import { argumentProblemOf } from '../../structured-agent-arguments-error'
-import { agentCliInstallationProblemOf } from '../../agent-cli-installation-error'
+import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
+import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
 import {
   AgentSessionAcquisitionRefusal,
   isAgentSessionPreSpawnError
@@ -37,13 +41,19 @@ export type AgentSessionStartAnswer = (
   cause: Error
 ) => 'final' | 'temporary' | 'exited' | 'reported' | undefined
 
+/** The closed names of start verdicts a send's start may replay once: logged, never free text. */
+export type AgentSessionStartReplayKey = 'claude-no-login'
+
 export class AgentSessionStartFailure extends Error {
   readonly fact: SubmissionRejectionFact
 
+  /** `replayOnce`: a `safe` verdict that a send's start may run again only once, under this key;
+   *  everywhere else, and once spent, the start ends with `fact` as a final answer would. */
   constructor(
     cause: unknown,
     readonly retry: AgentSessionStartRetry,
-    fact?: SubmissionRejectionFact
+    fact?: SubmissionRejectionFact,
+    readonly replayOnce?: AgentSessionStartReplayKey
   ) {
     super(cause instanceof Error ? cause.message : String(cause), { cause })
     this.name = 'AgentSessionStartFailure'
@@ -78,7 +88,10 @@ export function agentSessionStartFailure(
       ? withObservedProviderExit(new Error(error.message, { cause: error }))
       : error
   const retry = readings.every((reading) => reading.retry === 'safe') ? 'safe' : 'never'
-  return new AgentSessionStartFailure(error, retry, providerStartupFailureFact(worded))
+  const fact = providerStartupFailureFact(worded)
+  // The adapter's final answer outlives the exit wording, so mail stops resending into it.
+  const final = retry === 'never' && readings.some((reading) => reading.answers.has('final'))
+  return new AgentSessionStartFailure(error, retry, final ? { ...fact, startFinal: true } : fact)
 }
 
 /** Most specific first: what the user can act on, the request's deadline, the agent's answer,
@@ -193,6 +206,37 @@ export function retryableAgentSessionAcquisition(error: unknown): boolean {
       error instanceof AgentSessionAcquisitionRootExitObservedError) &&
     agentSessionStartRetry(error) === 'safe'
   )
+}
+
+/** Only consecutive acquisition exit proofs can carry the adapter's original verdict. */
+export function provenAgentSessionStartFailure(
+  error: unknown,
+  depth = 0
+): AgentSessionStartFailure | undefined {
+  if (
+    depth >= 5 ||
+    !(
+      error instanceof AgentSessionAcquisitionExitProvenError ||
+      error instanceof AgentSessionAcquisitionRootExitObservedError
+    )
+  ) {
+    return undefined
+  }
+  const { cause } = error
+  if (!(cause instanceof AgentSessionStartFailure)) {
+    return provenAgentSessionStartFailure(cause, depth + 1)
+  }
+  const excluded = findInErrorChain(cause, (inner) =>
+    inner instanceof AggregateError ||
+    inner instanceof AgentSessionAcquisitionExitUnprovenError ||
+    inner instanceof AgentSessionAcquisitionRefusal ||
+    isAgentSessionRefusalError(inner) ||
+    isAgentSessionPreSpawnError(inner) ||
+    isAgentSessionWireRefusalCode(inner.message)
+      ? true
+      : undefined
+  )
+  return excluded ? undefined : cause
 }
 
 /** A final answer anywhere in the chain wins. Cleanup's exit proof alone says nothing about the

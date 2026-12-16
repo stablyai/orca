@@ -1,5 +1,5 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { separateImagePasteFromFollowingText } from '../../../../../../shared/image-paste-following-text'
+import { separateImagePasteFromFollowingText } from '../../../../../../shared/terminal/input/image-paste-following-text'
 import { shellEscapePath } from '../../../../../../shared/shell/launch/shell-path-quoting'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import '../paste/terminal-bracketed-paste'
@@ -8,7 +8,7 @@ import {
   canPasteImageDropPathRaw,
   formatImageDropPasteText,
   isImageDropPath
-} from '../../../../../../shared/image-path-paste'
+} from '../../../../../../shared/terminal/input/image-path-paste'
 import {
   type CapturedTerminalDropTarget,
   getCurrentTerminalDropTransport
@@ -18,6 +18,54 @@ import { TERMINAL_PASTE_OPERATION_TIMEOUT_MS } from '../paste/terminal-paste-lim
 import { runTerminalPasteOperationWithTimeout } from '../paste/terminal-paste-operation-timeout'
 import { writeTerminalPastePtyInput } from '../paste/terminal-pty-paste-writer'
 import type { TerminalDropWriteFailureReason } from './terminal-drop-write-failure'
+
+function isAsciiControlCode(code: number): boolean {
+  return code < 0x20 || code === 0x7f
+}
+
+function hasAsciiControlByte(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (isAsciiControlCode(value.charCodeAt(i))) {
+      return true
+    }
+  }
+  return false
+}
+
+// Never emit raw control bytes (e.g. ^C, CR, LF, ESC) unbracketed to a PTY.
+function formatDroppedPathForShell(path: string, targetShell: TerminalTargetShell): string {
+  if (!hasAsciiControlByte(path)) {
+    return shellEscapePath(path, targetShell)
+  }
+  if (targetShell === 'windows') {
+    let cleaned = ''
+    for (let i = 0; i < path.length; i += 1) {
+      if (!isAsciiControlCode(path.charCodeAt(i))) {
+        cleaned += path[i]
+      }
+    }
+    return shellEscapePath(cleaned, 'windows')
+  }
+  let escaped = "$'"
+  for (let i = 0; i < path.length; i += 1) {
+    const ch = path[i]
+    const code = path.charCodeAt(i)
+    if (ch === '\\' || ch === "'") {
+      escaped += `\\${ch}`
+    } else if (code === 0x09) {
+      escaped += '\\t'
+    } else if (code === 0x0a) {
+      escaped += '\\n'
+    } else if (code === 0x0d) {
+      escaped += '\\r'
+    } else if (isAsciiControlCode(code)) {
+      escaped += `\\x${code.toString(16).padStart(2, '0')}`
+    } else {
+      escaped += ch
+    }
+  }
+  return `${escaped}'`
+}
 
 type TerminalDropPathWriteResult = {
   sentAnyPath: boolean
@@ -68,7 +116,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
             wrapTerminalBracketedPasteText(imagePasteText),
             needsSeparatorAfterImage
           )
-        : `${shellEscapePath(path, targetShell)} `
+        : `${formatDroppedPathForShell(path, targetShell)} `
     const writeResult = await runTerminalPasteOperationWithTimeout(
       (signal) => writeTerminalPastePtyInput(liveTransport, payload, 'driving', signal),
       operationTimeoutMs

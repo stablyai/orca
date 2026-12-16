@@ -2,17 +2,18 @@ import type { GitGraphHistoryView } from './git-graph-history-view'
 import { GitGraphCommitActionsController } from './git-graph-commit-actions-controller'
 import { gitGraphOwnerKey, switchGitGraphWorkspace } from './git-graph-workspace-navigation'
 import { createStore } from 'zustand/vanilla'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { gitGraphScope, gitGraphScopeInputs } from '@/lib/source-control/graph/git-graph-tab'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { translate } from '@/i18n/i18n'
+import { readGitCommandFailureMessage } from '@/components/right-sidebar/source-control/commit/git-command-failure-message'
 import type {
   GitHistoryRefs,
   GitHistoryResult
 } from '../../../../../shared/git/history/git-history-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 const filterFor = (worktreeId: string) =>
   useAppStore.getState().gitGraphFiltersByWorktree?.[worktreeId] ?? 'all'
@@ -261,22 +262,24 @@ export class GitGraphHistoryController {
         } while (current())
       } catch (cause) {
         error =
-          cause instanceof Error
-            ? cause.message
-            : translate('gitGraph.loadFailed', 'Failed to load Git history')
+          readGitCommandFailureMessage(cause) ??
+          translate('gitGraph.loadFailed', 'Failed to load Git history')
       }
       if (!current()) {
         return undefined
       }
-      const result = error !== undefined ? previous : (accumulated ?? previous)
-      const selection = this.view.getState().selectedId
-      const selectedId =
-        result?.items.find((item) => item.id === selection)?.id ?? result?.items[0]?.id
-      const selectionGone = selection !== undefined && selection !== selectedId
+      // A page that added nothing keeps the result identity, so viewport paging can't repeat it.
+      const stalled =
+        append && !recovered && accumulated?.hasMore && items.length === previous?.items.length
+      const result = error !== undefined || stalled ? previous : (accumulated ?? previous)
+      const selected = this.view.getState().selectedId
+      const selectedId = result?.items.find(({ id }) => id === selected)?.id ?? result?.items[0]?.id
+      const selectionGone = selected !== undefined && selected !== selectedId
       if (selectionGone) {
         this.actions.cancel()
         this.scrollOffset = 0
       }
+      this.pending = undefined
       this.view.setState({
         result,
         error,

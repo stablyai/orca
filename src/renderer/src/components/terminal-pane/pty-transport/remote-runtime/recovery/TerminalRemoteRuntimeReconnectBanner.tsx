@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useCalmStatusReveal } from '@/hooks/use-calm-status-reveal'
+import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
 import type { VisiblePtyRecoveryState } from './terminal-remote-runtime-recovery-ui-state'
 import type { WslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
 import { WslHostUnavailableBanner } from '../../recovery/wsl/WslHostUnavailableBanner'
@@ -18,7 +18,7 @@ import {
 import { useAppStore } from '@/store/index'
 
 type BannerProps = {
-  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting'>
+  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting' | 'waitReason'>
   serverName: string
   onReconnect: () => void
   downSince?: number | null
@@ -124,7 +124,8 @@ export function TerminalRemoteRuntimeReconnectBanner({
       />
     )
   }
-  if (recovery.phase === 'disconnected') {
+  // Why not a no-pty park: the cutoff changes nothing for a pane that was already only waiting.
+  if (recovery.phase === 'disconnected' && recovery.waitReason !== 'no-pty') {
     return (
       <RemoteRuntimeRecoveryCard
         icon="stopped"
@@ -153,7 +154,8 @@ export function TerminalRemoteRuntimeReconnectBanner({
       }}
       title={copy.title}
       body={copy.body}
-      downSince={downSince}
+      // Why: a pane that only waits is not counting an outage.
+      downSince={copy.retrying ? downSince : null}
       tailscaleHost={
         cause === 'connection-lost' || cause === 'waiting-for-server' ? tailscaleHost : null
       }

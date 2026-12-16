@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   translateHostAccessLinkError,
   translateRemotePairingEndpointKind
-} from '@/lib/remote-pairing-copy'
+} from '@/lib/remote-pairing/remote-pairing-copy'
 import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import {
   applyParsedSshHostInput,
@@ -237,7 +237,7 @@ export function RemoteServerFields({
               {translateRemotePairingEndpointKind(parsedLink.value.endpointKind, t)}
             </Badge>
           </div>
-          <div className="font-mono text-sm">{parsedLink.value.displayEndpoint}</div>
+          <div className="font-mono text-sm wrap-anywhere">{parsedLink.value.displayEndpoint}</div>
           {parsedLink.value.endpointKind === 'loopback' ? (
             <label className="mt-2 flex items-start gap-2 text-xs">
               <Checkbox

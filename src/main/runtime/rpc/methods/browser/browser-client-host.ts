@@ -1,4 +1,6 @@
-import '../../../../../shared/protocol-version'
+import { requireCommandResultIdentity } from './browser-client-host-command-result-identity'
+import { BROWSER_PAGE_INITIALIZATION_ACTION_METHODS } from './browser-page-initialization-action'
+import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
@@ -10,9 +12,12 @@ import {
 } from '../../../../../shared/browser/client-hosting/browser-client-host-request-protocol'
 import {
   BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE,
+  BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
   BrowserClientHostAttachParams,
+  BrowserClientHostCommandResultChunkParams,
   BrowserClientHostCommandResultParams
 } from '../../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_HOST_COMMAND_RESULT_CHUNK_METHOD } from '../../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { BrowserError } from '../../../../browser/browser-error'
 import { getBrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../../browser/client-pages/runtime-browser-page-registry'
@@ -23,13 +28,23 @@ import { getBrowserHostRequestRegistry } from '../../../browser-host/leases/brow
 import { defineMethod, defineStreamingMethod } from '../../core'
 
 export const BROWSER_CLIENT_HOST_METHODS = [
+  ...BROWSER_PAGE_INITIALIZATION_ACTION_METHODS,
   defineStreamingMethod({
     name: 'browser.clientHost.attach',
     permission: 'workspace',
+    share: 'not-shared',
     params: BrowserClientHostAttachParams,
     handler: async (
       params,
-      { runtime, connectionId, pairedDeviceId, clientKind, clientCapabilities, signal },
+      {
+        runtime,
+        connectionId,
+        pairedDeviceId,
+        clientKind,
+        clientCapabilities,
+        callerScope,
+        signal
+      },
       emit
     ) => {
       if (clientKind !== 'runtime' || !connectionId || !pairedDeviceId) {
@@ -49,21 +64,25 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       // Attach inventory cannot describe pages created or replaced after readiness is published.
       const pagePlacementsAtAttach = new Map(
         getRuntimeBrowserPageRegistry(runtime)
-          .listPages()
+          .everyPage()
           .map((page) => [page.browserPageId, page.placement])
       )
-      const handle = registry.attach({
-        browserHostClientId: params.browserHostClientId,
-        connectionId,
-        pairedDeviceId,
-        hostCapabilities: params.hostCapabilities,
-        pageCommandProtocolVersion: params.pageCommandProtocolVersion,
-        pageInventoryProtocolVersion: params.pageInventoryProtocolVersion,
-        pageInventory: params.pageInventory,
-        pageReconciliationProtocolVersion: params.pageReconciliationProtocolVersion,
-        leaseReconnectProtocolVersion: params.leaseReconnectProtocolVersion,
-        fileChannelProtocolVersion: params.fileChannelProtocolVersion
-      })
+      const handle = registry.attach(
+        {
+          browserHostClientId: params.browserHostClientId,
+          connectionId,
+          pairedDeviceId,
+          hostCapabilities: params.hostCapabilities,
+          pageCommandProtocolVersion: params.pageCommandProtocolVersion,
+          pageInventoryProtocolVersion: params.pageInventoryProtocolVersion,
+          pageInventory: params.pageInventory,
+          pageReconciliationProtocolVersion: params.pageReconciliationProtocolVersion,
+          leaseReconnectProtocolVersion: params.leaseReconnectProtocolVersion,
+          fileChannelProtocolVersion: params.fileChannelProtocolVersion,
+          teammate: callerScope?.kind === 'bot-share'
+        },
+        () => runtime.markClientHostedPagesReconciled(pairedDeviceId)
+      )
       let releaseCommandDelivery = (): void => {}
       let resolveDisconnected = (): void => {}
       const whenDisconnected = new Promise<void>((resolve) => {
@@ -80,6 +99,10 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         resolveDisconnected()
       }
       const subscriptionId = `browser-client-host:${params.browserHostClientId}`
+      const initializationLifetime = new AbortController()
+      const initializationSignal = signal
+        ? AbortSignal.any([signal, initializationLifetime.signal])
+        : initializationLifetime.signal
       try {
         runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
         signal?.addEventListener('abort', cleanup, { once: true })
@@ -123,28 +146,41 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           lease: handle.lease,
           authority: registry,
           pages: getRuntimeBrowserPageRegistry(runtime),
-          notifyWorkspace: (workspaceId) => runtime.notifyMobileSessionTabsChanged(workspaceId),
+          notifyPageList: (page) => runtime.notifyBrowserPageList(page),
           resolveExecutionHostKey: (workspaceId) =>
             runtime.resolveBrowserExecutionHostKeyForWorkspace(workspaceId),
-          ...(signal ? { signal } : {})
+          signal: initializationSignal
         })
-        if (adoption.unadoptedPageIds.length === 0) {
-          // Clear reconciliation hold only after every live guest has a record; otherwise retain it until later attach or window deadline.
-          runtime.markClientHostedPagesReconciled(pairedDeviceId)
+        const modern = handle.lease.hostCapabilities?.includes(
+          BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY
+        )
+        if (!modern) {
+          registry.sealClientPageInitializations(
+            handle.lease,
+            adoption.unadoptedPageIds.length !== 0
+          )
         }
         await recoverUnavailableRuntimeBrowserClientPages({
           lease: handle.lease,
           authority: registry,
           pages: getRuntimeBrowserPageRegistry(runtime),
           pagePlacementsAtAttach,
-          notifyWorkspace: (workspaceId) => runtime.notifyMobileSessionTabsChanged(workspaceId),
+          notifyPageList: (page) => runtime.notifyBrowserPageList(page),
           releaseUnrecoverablePage: (page) =>
             releaseRuntimeBrowserClientPageRecord(runtime, page.browserPageId, page.placement),
           resolveExecutionHostKey: (workspaceId) =>
             runtime.resolveBrowserExecutionHostKeyForWorkspace(workspaceId),
           adoptedPageIds: new Set(adoption.adoptedPageIds),
-          ...(signal ? { signal } : {})
+          claimedPageIds: new Set(adoption.claimedPageIds),
+          signal: initializationSignal
         })
+        if (modern) {
+          const claimed = new Set(adoption.claimedPageIds)
+          registry.sealClientPageInitializations(
+            handle.lease,
+            adoption.unadoptedPageIds.some((id) => !claimed.has(id))
+          )
+        }
         const reason = await Promise.race([
           handle.whenFenced,
           whenDisconnected.then(() => undefined),
@@ -160,6 +196,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           reason: reason === 'replaced' ? 'replaced' : 'released'
         })
       } finally {
+        initializationLifetime.abort()
         signal?.removeEventListener('abort', cleanup)
         cleanup()
       }
@@ -168,39 +205,32 @@ export const BROWSER_CLIENT_HOST_METHODS = [
   defineMethod({
     name: 'browser.clientHost.commandResult',
     permission: 'workspace',
+    share: 'not-shared',
     params: BrowserClientHostCommandResultParams,
-    handler: (
-      params,
-      { runtime, pairedDeviceId, connectionId, clientKind, clientCapabilities }
-    ) => {
-      if (clientKind !== 'runtime' || !pairedDeviceId || !connectionId) {
-        throw new Error('authenticated_browser_client_host_required')
-      }
-      if (!clientCapabilities?.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY)) {
-        throw new Error('browser_client_host_capability_required')
-      }
-      if (params.authorityRuntimeId !== runtime.getRuntimeId()) {
-        throw new BrowserError(
-          BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE,
-          BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE
-        )
-      }
-      const accepted = getBrowserHostLeaseRegistry(runtime).settleClientPageCommand(
-        {
-          authorityEpoch: params.authorityEpoch,
-          browserHostClientId: params.browserHostClientId,
-          browserHostGeneration: params.browserHostGeneration,
-          pairedDeviceId,
-          connectionId
-        },
+    handler: (params, context) => {
+      const accepted = getBrowserHostLeaseRegistry(context.runtime).settleClientPageCommand(
+        requireCommandResultIdentity(params, context),
         params
       )
       return { accepted }
     }
   }),
   defineMethod({
+    name: BROWSER_CLIENT_HOST_COMMAND_RESULT_CHUNK_METHOD,
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BrowserClientHostCommandResultChunkParams,
+    handler: (params, context) => {
+      getBrowserHostLeaseRegistry(context.runtime)
+        .requireCommandResultLedger(requireCommandResultIdentity(params, context))
+        .stageResultChunk(params)
+      return { accepted: true }
+    }
+  }),
+  defineMethod({
     name: 'browser.clientHost.requestResult',
     permission: 'workspace',
+    share: 'not-shared',
     params: BrowserClientHostRequestResultParams,
     handler: (params, { runtime, pairedDeviceId, clientKind, clientCapabilities }) => {
       if (clientKind !== 'runtime' || !pairedDeviceId) {
@@ -217,6 +247,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
   defineMethod({
     name: 'browser.clientHost.pageMetadata',
     permission: 'workspace',
+    share: 'not-shared',
     params: BrowserClientPageMetadataParams,
     handler: (
       params,
@@ -250,7 +281,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       }
       const accepted = pages.updatePageMetadata(params.browserPageId, placement, params)
       if (accepted) {
-        runtime.notifyMobileSessionTabsChanged(page.workspaceId)
+        runtime.notifyBrowserPageList(page)
       }
       return { accepted }
     }

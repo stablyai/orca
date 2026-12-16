@@ -1,4 +1,4 @@
-import type { StatusBarItem } from '../../../../../shared/ui-chrome-types'
+import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
@@ -31,7 +31,7 @@ export function getGrokStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.grokToggleDescription',
-      'Show Grok subscription credit usage when signed in via Grok CLI.'
+      'Weekly credits used through your Grok CLI account.'
     )
   }
 }

@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import { getOpenFilesForExternalFileChange, type EditorPathMutationTarget } from './editor-autosave'
 import {
   resolveEditorModelOwner,
@@ -11,7 +11,7 @@ import {
   editorBufferOwnerPathKey,
   isLocalWindowsEditorOwner
 } from '@/store/slices/editor/buffers/editor-buffer-identity'
-import { parseWslUncPath } from '../../../../../shared/wsl-paths'
+import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 
 // Use host path rules: Windows model-URI normalization would conflate distinct backslash/slash paths on POSIX hosts.
 function physicalFileKey(owner: EditorModelOwner, filePath: string): string | null {
@@ -64,7 +64,7 @@ export function pathMutationHoldKeys(
       },
       state
     ),
-    joinPath(target.worktreePath, target.relativePath)
+    joinGitFilePath(target.worktreePath, target.relativePath)
   )
   // Unknown owners remain private per-tab keys and cannot supply shared holds.
   if (targetKey !== null) {

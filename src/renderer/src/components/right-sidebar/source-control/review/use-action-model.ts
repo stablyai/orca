@@ -4,6 +4,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
+import type { SourceControlRebaseModel } from '../panel/base-rebase-state'
 import { resolveCommitAreaPrimaryAction } from './source-control-primary-action'
 import { resolveCreatePrHeaderAction } from './primary-create-pr-intent-action'
 import { resolveVisibleCreatePrHeaderAction } from './create-pr-intent-state'
@@ -15,7 +16,7 @@ type DropdownInput = Parameters<typeof resolveDropdownItems>[0]
 
 export function useSourceControlActionModel({
   grouped,
-  commitMessage,
+  hasCommitMessage,
   unresolvedConflictCount,
   isCommitting,
   isRemoteOperationActive,
@@ -39,10 +40,13 @@ export function useSourceControlActionModel({
   hostedReviewReviewLabel,
   hasSuppressedGitHubPRState,
   conflictOperation,
-  effectiveBaseRef
+  effectiveBaseRef,
+  rebaseMenu,
+  suppressPullAfterRebase,
+  divergedTwinsNextStep
 }: {
   grouped: SourceControlEntryGroups
-  commitMessage: string
+  hasCommitMessage: boolean
   unresolvedConflictCount: number
   isCommitting: boolean
   isRemoteOperationActive: boolean
@@ -67,6 +71,12 @@ export function useSourceControlActionModel({
   hasSuppressedGitHubPRState: boolean
   conflictOperation: DropdownInput['conflictOperation']
   effectiveBaseRef: string | null
+  rebaseMenu: Pick<
+    SourceControlRebaseModel,
+    'rebaseBehindCount' | 'rebaseBlockedByDirtyTree' | 'rebaseContinueState'
+  >
+  suppressPullAfterRebase: boolean
+  divergedTwinsNextStep: PrimaryInput['divergedTwinsNextStep']
 }) {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
@@ -96,7 +106,7 @@ export function useSourceControlActionModel({
         hasUnstagedChanges,
         hasStageableChanges,
         hasPartiallyStagedChanges,
-        hasMessage: commitMessage.trim().length > 0,
+        hasMessage: hasCommitMessage,
         hasUnresolvedConflicts: unresolvedConflictCount > 0,
         isCommitting,
         isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
@@ -110,10 +120,14 @@ export function useSourceControlActionModel({
           branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined,
         hasCurrentBranch: Boolean(branchName),
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
-        isPrIntentInFlight: isCreatePrIntentInFlight
+        isPrIntentInFlight: isCreatePrIntentInFlight,
+        suppressPullAfterRebase,
+        divergedTwinsNextStep
       }),
     [
-      commitMessage,
+      suppressPullAfterRebase,
+      divergedTwinsNextStep,
+      hasCommitMessage,
       grouped.staged.length,
       hasStageableChanges,
       hasUnstagedChanges,
@@ -146,7 +160,7 @@ export function useSourceControlActionModel({
         hasUnstagedChanges,
         hasStageableChanges,
         hasPartiallyStagedChanges,
-        hasMessage: commitMessage.trim().length > 0,
+        hasMessage: hasCommitMessage,
         hasUnresolvedConflicts: unresolvedConflictCount > 0,
         isCommitting,
         isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
@@ -184,7 +198,7 @@ export function useSourceControlActionModel({
     branchName,
     branchSummary?.commitsAhead,
     branchSummary?.status,
-    commitMessage,
+    hasCommitMessage,
     grouped.staged.length,
     hasPartiallyStagedChanges,
     hasStageableChanges,
@@ -214,6 +228,7 @@ export function useSourceControlActionModel({
       ? createPrHeaderAction
       : null
   const visibleCreatePrHeaderAction = resolveVisibleCreatePrHeaderAction({ createPrHeaderAction })
+  const { rebaseBehindCount, rebaseBlockedByDirtyTree, rebaseContinueState } = rebaseMenu
   const dropdownItems = useMemo(
     () =>
       resolveDropdownItems({
@@ -221,7 +236,7 @@ export function useSourceControlActionModel({
         hasUnstagedChanges,
         hasStageableChanges,
         hasPartiallyStagedChanges,
-        hasMessage: commitMessage.trim().length > 0,
+        hasMessage: hasCommitMessage,
         hasUnresolvedConflicts: unresolvedConflictCount > 0,
         isCommitting,
         isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
@@ -236,10 +251,23 @@ export function useSourceControlActionModel({
           branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined,
         hasCurrentBranch: Boolean(branchName),
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
-        rebaseBaseRef: effectiveBaseRef
+        rebaseBaseRef: effectiveBaseRef,
+        rebaseBehindCount,
+        rebaseBlockedByDirtyTree,
+        rebaseContinueReady: rebaseContinueState === 'ready',
+        suppressPullAfterRebase,
+        divergedTwinsNextStep,
+        primaryActionKind: primaryAction.disabled ? undefined : primaryAction.kind,
+        primaryRequiresForceWithLease: primaryAction.requiresForceWithLease === true
       }),
     [
-      commitMessage,
+      divergedTwinsNextStep,
+      primaryAction,
+      rebaseBehindCount,
+      rebaseContinueState,
+      rebaseBlockedByDirtyTree,
+      suppressPullAfterRebase,
+      hasCommitMessage,
       grouped.staged.length,
       hasStageableChanges,
       hasUnstagedChanges,
@@ -265,6 +293,8 @@ export function useSourceControlActionModel({
     ]
   )
   return {
+    // The eligibility the dropdown's Create item reflects, so its click follows the same blocker.
+    createReviewEligibility,
     hasPartiallyStagedChanges,
     primaryAction,
     createPrHeaderAction,

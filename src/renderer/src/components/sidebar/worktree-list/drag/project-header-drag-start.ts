@@ -14,7 +14,7 @@ import {
   isRepoHeaderActionTarget,
   type ProjectHeaderDragSession
 } from './project-header-drag-contract'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 export function createProjectHeaderDragSession(args: {
   event: PointerEvent<HTMLElement>
@@ -44,7 +44,7 @@ export function createProjectHeaderDragSession(args: {
   const sidebarRepoHeaderIds =
     rootProjectHeaderKeys ?? args.sidebarRepoHeaderIdsByBucket.get(bucketKey) ?? []
   // A lone project cannot move within its bucket; preserve the collapse click instead.
-  if (sidebarRepoHeaderIds.length <= 1) {
+  if (sidebarRepoHeaderIds.length <= 1 && !window.api?.ownership?.dropTarget) {
     return null
   }
   const container = args.getScrollContainer()
@@ -58,6 +58,9 @@ export function createProjectHeaderDragSession(args: {
     bucketKey,
     sidebarRepoHeaderIds,
     pointerId: args.event.pointerId,
+    pointerType: args.event.pointerType,
+    aliasedPointerId: null,
+    ignoredPenPointerIds: new Set(),
     rootProjectHeaderKeys,
     rootProjectHeaderHostId,
     headerRects: rootProjectHeaderKeys

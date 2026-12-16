@@ -1,5 +1,6 @@
+import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { DaemonPtySessionSpawn } from './daemon-pty-session-spawn'
-import { PtyWriteUnavailableError } from '../../../providers/pty-write-unavailable-error'
+import { PtyWriteUnavailableError } from '../../../providers/pty/write-unavailable-error'
 import {
   writeRefused,
   type WriteSettlement
@@ -78,9 +79,9 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
     this.reconnectAfterWriteFailure()
   }
 
-  resize(id: string, cols: number, rows: number): void {
+  resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void {
     this.markSessionDirty(id)
-    this.client.notify('resize', { sessionId: id, cols, rows })
+    this.client.notify('resize', { sessionId: id, cols, rows, cell })
   }
 
   pauseProducer(id: string): void {

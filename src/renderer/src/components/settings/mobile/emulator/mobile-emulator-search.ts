@@ -2,6 +2,13 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
+export const MOBILE_EMULATOR_SETTING_ANCHORS = {
+  availability: 'mobile-emulator-availability',
+  opening: 'mobile-emulator-opening',
+  agentControl: 'mobile-emulator-agent-control',
+  androidClipboard: 'mobile-emulator-android-clipboard'
+} as const
+
 export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
@@ -68,6 +75,7 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.opening,
     title: translate(
       'auto.components.settings.mobile.emulator.search.b8c9f903eb',
       'Default emulator device'
@@ -100,6 +108,7 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.availability,
     title: translate(
       'auto.components.settings.mobile.emulator.search.de556a0911',
       'Emulator availability'
@@ -132,6 +141,7 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.agentControl,
     title: translate(
       'auto.components.settings.mobile.emulator.search.0d6e7dba38',
       'Agent CLI control'
@@ -161,6 +171,19 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
         'auto.components.settings.mobile.emulator.search.2bb2e09225',
         'mobile skill'
       )
+    ]
+  },
+  {
+    targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.androidClipboard,
+    title: translate('emulator.clipboard.label', 'Copy from Android to this computer'),
+    description: translate(
+      'emulator.clipboard.searchDescription',
+      "Put text copied on an Android device on this computer's clipboard."
+    ),
+    keywords: [
+      ...translateSearchKeyword('emulator.clipboard.keywordClipboard', 'clipboard'),
+      ...translateSearchKeyword('emulator.clipboard.keywordCopy', 'copy'),
+      ...translateSearchKeyword('emulator.clipboard.keywordAndroid', 'android')
     ]
   }
 ])

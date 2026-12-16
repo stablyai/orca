@@ -1,10 +1,10 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
-import type { Repo } from '../../../../../shared/repo-types'
-import type { GitHubProjectRow } from '../../../../../shared/github/project-types'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
 import type { GitHubTaskObservation } from '@/lib/work-items/github/github-task-observation'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/links'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repository-identity-key'
+import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
 import type { HostIdentityFence } from '../../../runtime/rpc/environment-revisions/host-identity-fence'
 import { applyTaskChange, type TaskChange, type TaskFacts } from './task-change'
 
@@ -57,13 +57,14 @@ export function sameFacts(a: TaskFacts, b: TaskFacts, unknownAssigneesMatch = tr
   return (
     a.title === b.title &&
     a.state === b.state &&
+    (a.stateReason ?? null) === (b.stateReason ?? null) &&
     sorted(a.labels) === sorted(b.labels) &&
     (left && right ? sorted(left) === sorted(right) : unknownAssigneesMatch || left === right)
   )
 }
 export function facts(item: GitHubWorkItem): Partial<GitHubWorkItem> {
-  const { title, state, labels, assignees } = item
-  return { title, state, labels, ...(assignees === undefined ? {} : { assignees }) }
+  const { title, state, stateReason, labels, assignees } = item
+  return { title, state, stateReason, labels, ...(assignees === undefined ? {} : { assignees }) }
 }
 export function withFacts(row: GitHubWorkItem, visible: GitHubWorkItem): GitHubWorkItem {
   const users = new Map(row.assignees?.map((user) => [login(user.login), user]))

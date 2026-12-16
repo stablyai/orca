@@ -1,6 +1,9 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { toEditorModelUri } from '../../model-lifetime/identity/editor-model-uri'
+import {
+  toEditorModelUriWith,
+  type EditorModelUriFactory
+} from '../../model-lifetime/identity/editor-model-uri-core'
 import { getEditorModelOwnerKey } from '../../model-lifetime/identity/editor-model-owner'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
@@ -16,7 +19,7 @@ import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutatio
 import { writeRuntimeTerminalArtifactFile } from '@/runtime/files/grants/runtime-terminal-artifact-write'
 import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
-import { grantRestoredHostFile } from '../../restored-host-file-grant'
+import { grantRestoredHostFile } from '../../file-ownership/restored-host-file-grant'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
 /** Only overwrite grants disk-conflict consent; convert grants non-UTF-8 conversion consent. Other explicit saves remain guarded. */
@@ -30,12 +33,19 @@ export const EDITOR_STALE_SAVE_MESSAGE =
 
 export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it wasn't saved."
 
-export function editorTabModelUri(state: AppState, file: OpenFile): string {
-  return toEditorModelUri(file.filePath, getEditorModelOwnerKey(file, state))
+export function editorTabModelUri(
+  state: AppState,
+  file: OpenFile,
+  Uri: EditorModelUriFactory
+): string {
+  return toEditorModelUriWith(Uri, file.filePath, getEditorModelOwnerKey(file, state))
 }
 
 /** Exclude rich, notebook, CSV and preview views that do not directly edit the shared model. */
-export function isCodeViewTab(state: AppState, file: OpenFile): boolean {
+export function isCodeViewTab(
+  state: Pick<AppState, 'editorViewMode' | 'markdownViewMode' | 'settings'>,
+  file: OpenFile
+): boolean {
   // Changes uses a separate diff model.
   if (file.mode !== 'edit' || state.editorViewMode?.[file.id] === 'changes') {
     return false

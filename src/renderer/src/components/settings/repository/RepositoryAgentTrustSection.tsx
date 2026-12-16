@@ -1,5 +1,5 @@
-import { useAppStore } from '@/store'
-import type { Repo } from '../../../../../shared/repo-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { AgentWorkspaceTrustDecision } from '../../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
 import { agentWorkspaceTrustDecisionCopy as copy } from '../../agent-workspace-trust/agent-workspace-trust-decision-copy'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -26,11 +26,12 @@ export function RepositoryAgentTrustSection({
   ) => void | Promise<boolean>
   forceVisible?: boolean
 }): React.JSX.Element {
-  const globalTrustEnabled = useAppStore(
-    (state) => state.settings?.agentWorkspaceTrustEnabled !== false
+  const globalTrustEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.agentWorkspaceTrustEnabled !== false
   )
   const entry = getRepositoryAgentTrustSearchEntry()
-  const value = repo.agentWorkspaceTrust ?? 'undecided'
+  const value = repo.agentWorkspaceTrust ?? 'pre-trust'
   return (
     <SearchableSetting
       title={entry.title}
@@ -43,10 +44,10 @@ export function RepositoryAgentTrustSection({
         <div className="text-sm font-semibold">{entry.title}</div>
         <p className="text-xs text-muted-foreground">{entry.description}</p>
       </div>
-      <SettingsSegmentedControl<AgentWorkspaceTrustDecision | 'undecided'>
+      <SettingsSegmentedControl<AgentWorkspaceTrustDecision>
         value={value}
         onChange={(next) => {
-          if (next !== 'undecided' && next !== value) {
+          if (next !== value) {
             void updateRepo(repo.id, { agentWorkspaceTrust: next })
           }
         }}
@@ -59,8 +60,6 @@ export function RepositoryAgentTrustSection({
       />
       {!globalTrustEnabled ? (
         <p className="text-xs text-muted-foreground">{copy.settingGlobalOff()}</p>
-      ) : value === 'undecided' ? (
-        <p className="text-xs text-muted-foreground">{copy.settingUndecided()}</p>
       ) : null}
     </SearchableSetting>
   )

@@ -5,13 +5,19 @@ import {
   GitCommitHorizontal,
   MonitorSmartphone,
   Moon,
+  SquareArrowOutUpRight,
   SquareTerminal
 } from 'lucide-react'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceViewOptionKey } from '../../../../../../shared/workspace-view/workspace-view-options'
 import { FilterToggleRow } from './FilterToggleRow'
+import { setShowSleepingWorkspacesKeepingActiveRow } from './sleeping-workspaces-visibility'
 
 export type WorkspaceFilterOptionKey = Extract<
   WorkspaceViewOptionKey,
@@ -42,7 +48,7 @@ const FILTER_ROWS: Record<WorkspaceFilterOptionKey, FilterRow> = {
         'Hide sleeping'
       ),
     checked: (state) => !state.showSleepingWorkspaces,
-    set: (hide) => useAppStore.getState().setShowSleepingWorkspaces(!hide)
+    set: (hide) => setShowSleepingWorkspacesKeepingActiveRow(!hide)
   },
   alwaysShowDefaultBranchWorkspace: {
     icon: <GitBranch className="size-3.5" />,
@@ -132,6 +138,27 @@ export function WorkspaceFilterOptionRow({
       indented={row.indented}
       checked={checked}
       onChange={row.set}
+    />
+  )
+}
+
+/** Main-window-only filter row for workspaces, folder workspaces, and projects owned by another window. */
+export function HidePoppedOutWorkspacesFilterRow(): React.JSX.Element | null {
+  const t = useTranslate()
+  const hide = useAppStoreKey('hidePoppedOutWorkspaces')
+  const setHide = appStoreActions.setHidePoppedOutWorkspaces
+  if (!canHidePoppedOut()) {
+    return null
+  }
+  return (
+    <FilterToggleRow
+      icon={<SquareArrowOutUpRight className="size-3.5" />}
+      label={t(
+        'auto.components.sidebar.SidebarWorkspaceFilterSection.poppedOut',
+        'Hide popped-out workspaces'
+      )}
+      checked={hide}
+      onChange={setHide}
     />
   )
 }

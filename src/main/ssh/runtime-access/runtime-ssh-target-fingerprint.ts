@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 
 export function fingerprintRuntimeSshTarget(target: SshTarget): string {
   return createHash('sha256')
@@ -10,6 +10,7 @@ export function fingerprintRuntimeSshTarget(target: SshTarget): string {
         username: target.username,
         configHost: target.configHost,
         identityFile: target.identityFile,
+        identityFileNone: target.identityFileNone,
         identityAgent: target.identityAgent,
         identitiesOnly: target.identitiesOnly,
         gssapiAuthentication: target.gssapiAuthentication,

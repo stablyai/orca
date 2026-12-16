@@ -67,6 +67,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://mimo.xiaomi.com/coder'
     },
     {
+      id: 'minimax-code',
+      label: translate('auto.lib.agent.catalog.minimax_code_label', 'MiniMax Code'),
+      cmd: 'mcode',
+      faviconDomain: 'agent.minimax.io',
+      homepageUrl: 'https://agent.minimax.io/download'
+    },
+    {
       id: 'ante',
       label: translate('auto.lib.agent.catalog.da41abbdd4', 'Ante'),
       cmd: 'ante',
@@ -141,7 +148,8 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       id: 'antigravity',
       label: translate('auto.lib.agent.catalog.691dd11789', 'Antigravity'),
       cmd: 'agy',
-      homepageUrl: 'https://antigravity.google/docs/cli-overview'
+      searchAliases: ['agy'],
+      homepageUrl: 'https://antigravity.google/docs/getting-started?tab=cli'
     }
   ]
 }

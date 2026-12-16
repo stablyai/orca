@@ -1,4 +1,7 @@
-import type { WorktreeOccurrencePlan } from '../../../../../../shared/worktree-occurrence-plan'
+import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
+import { isProjectSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { getSidebarRowRevealAncestorKeys } from './reveal-ancestors'
+import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
 import type React from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import type { AppState } from '@/store/types'
@@ -8,14 +11,14 @@ import type {
   PendingSidebarWorktreeReveal
 } from '@/store/slices/ui/ui-slice-contract-core'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/worktree-lineage-projection'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RenderRow } from '../listing/render-row'
-import type { ProjectGroupingModel } from '../../../../../../shared/project-section-grouping'
+import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type {
   PinnedWorktreeDisplayPolicy,
   WorktreeGroupBy
@@ -27,6 +30,11 @@ import {
   rowKeyMatchesRenderRow
 } from './render-row-lookup'
 import { getWorktreeRevealCollapsedGroupKeys } from './worktree-reveal-group-keys'
+import { useAppStore } from '@/store'
+import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import { readSidebarWorkspaceOwner } from '../../sidebar-reveal-target-state'
+import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
 
 export const MAX_REVEAL_RETRIES = 8
 
@@ -107,6 +115,32 @@ export function expandGroupsForWorktreeReveal(
   }
 }
 
+/** A bot's home or worker line is the Bots section's row, never this list's: a reveal of it here
+ *  would open repo groups for nothing and wait forever for a row that never renders. */
+export function isPendingRevealOwnedOutsideProjects(
+  request: PendingSidebarWorktreeReveal
+): boolean {
+  return (
+    !request.rowKey &&
+    readSidebarWorkspaceOwner(request.worktreeId, request.executionHostId).section !== 'projects'
+  )
+}
+
+/** The open workspace's reveal (a notification opening a bot's run) goes to the Bots section, which
+ *  scrolls to the line it already lists there. */
+export function handPendingRevealToBots(request: PendingSidebarWorktreeReveal): void {
+  const state = useAppStore.getState()
+  if (
+    request.rowKey ||
+    getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) !==
+      request.worktreeId ||
+    readSidebarWorkspaceOwner(request.worktreeId, request.executionHostId).section !== 'bots'
+  ) {
+    return
+  }
+  requestScrollToCurrentWorkspaceReveal({ highlight: request.highlight === true })
+}
+
 export function resolvePendingSidebarReveal(args: {
   targetIndex: number
   targetWorktreeStillExists: boolean
@@ -117,13 +151,47 @@ export function resolvePendingSidebarReveal(args: {
   return args.targetWorktreeStillExists ? 'keep-pending' : 'clear'
 }
 
+// A hidden project's rows never render, so waiting for one would hold the request until unhide.
+function isRevealTargetInHiddenProject(
+  worktrees: readonly Worktree[],
+  defaultHostId: ExecutionHostId,
+  request: PendingSidebarWorktreeReveal
+): boolean {
+  const target = worktrees.find(
+    (worktree) =>
+      worktree.id === request.worktreeId &&
+      (!request.executionHostId || !worktree.hostId || worktree.hostId === request.executionHostId)
+  )
+  // The sidebar's own default host, so the reveal and the rows agree on unstamped rows.
+  return (
+    target !== undefined &&
+    indexHiddenProjects(useAppStore.getState().repos, defaultHostId).isRowHidden({
+      repoId: target.repoId,
+      hostId: target.hostId ?? request.executionHostId
+    })
+  )
+}
+
 export function resolvePendingWorktreeRevealTarget(
   args: Pick<
     PendingSidebarRevealArgs,
-    'renderRows' | 'worktrees' | 'folderWorkspaces' | 'pinnedDisplayPolicy'
+    | 'renderRows'
+    | 'worktrees'
+    | 'folderWorkspaces'
+    | 'pinnedDisplayPolicy'
+    | 'defaultHostId'
+    | 'agentSendTargetWorktreeId'
   >,
   request: PendingSidebarWorktreeReveal
-) {
+): { targetIndex: number; outcome: 'scroll-and-clear' | 'clear' | 'keep-pending' } {
+  // Send to agent forces its target into this list, a bot's worker included: that row is revealed
+  // here like any other (the Projects section unfolds for it, the list scrolls to it).
+  if (
+    args.agentSendTargetWorktreeId !== request.worktreeId &&
+    isPendingRevealOwnedOutsideProjects(request)
+  ) {
+    return { targetIndex: -1, outcome: 'clear' }
+  }
   const rowKey = request.rowKey
   const targetIndex = rowKey
     ? args.renderRows.findIndex((row) => rowKeyMatchesRenderRow(row, rowKey))
@@ -144,12 +212,58 @@ export function resolvePendingWorktreeRevealTarget(
       : 'scroll-and-clear'
     : resolvePendingSidebarReveal({
         targetIndex,
-        targetWorktreeStillExists: sidebarWorkspaceStillExists(
-          request.worktreeId,
-          args.worktrees,
-          selectFolderWorkspaces(args),
-          request.executionHostId
-        )
+        targetWorktreeStillExists:
+          sidebarWorkspaceStillExists(
+            request.worktreeId,
+            args.worktrees,
+            selectFolderWorkspaces(args),
+            request.executionHostId
+          ) && !isRevealTargetInHiddenProject(args.worktrees, args.defaultHostId, request)
       })
   return { targetIndex, outcome }
+}
+
+export function preparePendingSidebarRowReveal(
+  args: PendingSidebarRevealArgs,
+  request: PendingSidebarRowReveal
+): boolean {
+  const isProjectHeaderTarget = isProjectSectionGroupKey(request.rowKey)
+  if (isProjectHeaderTarget && args.groupBy !== 'repo') {
+    return false
+  }
+
+  supersedeVirtualizedScrollAnchorRestore(args.scrollRef.current)
+  if (
+    isProjectHeaderTarget &&
+    args.renderRows.some((row) => rowKeyMatchesRenderRow(row, request.rowKey))
+  ) {
+    return true
+  }
+
+  let toggledAncestor = false
+  for (const groupKey of getSidebarRowRevealAncestorKeys({
+    rowKey: request.rowKey,
+    repoMap: args.repoMap,
+    projectGroups: args.projectGroups,
+    projectGrouping: args.projectGrouping
+  })) {
+    if (args.collapsedGroups.has(groupKey)) {
+      args.toggleGroup(groupKey)
+      toggledAncestor = true
+    }
+  }
+  // An ancestor can expose a copy on an open host. Check again before opening another.
+  if (isProjectHeaderTarget && !toggledAncestor) {
+    for (const row of args.renderRows) {
+      if (
+        row.type === 'host-header' &&
+        row.collapsedHeaderKeys?.includes(request.rowKey) &&
+        args.collapsedGroups.has(row.key)
+      ) {
+        args.toggleGroup(row.key)
+        return false
+      }
+    }
+  }
+  return !toggledAncestor
 }

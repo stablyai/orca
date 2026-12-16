@@ -2,13 +2,14 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
 import {
+  hostedReviewBaseMatchesHead,
   normalizeHostedReviewBaseRef as stripBaseRef,
   normalizeHostedReviewHeadRef
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
 import { hostedReviewProviderSupportsDraft } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { ChecksPanelReviewState } from '../use-checks-panel-review-state'
-import type { ChecksPanelControllerState } from '../use-checks-panel-controller-state'
-import type { ChecksPanelComposerState } from '../use-checks-panel-composer-state'
+import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
+import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
+import type { ChecksPanelComposerState } from './use-checks-panel-composer-state'
 import type { ChecksPanelBranchActionsState } from './use-checks-panel-branch-actions'
 import { clearPullRequestGenerationRequiresPushBeforeCreate } from '@/store/slices/hosted-review/generation/pull-request-generation'
 import { translate } from '@/i18n/i18n'
@@ -120,7 +121,8 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
         return
       }
       const fields = generated ?? { base: prBase, title: prTitle, body: prBody, draft: prDraft }
-      const base = stripBaseRef(fields.base).trim()
+      const base = fields.base.trim()
+      const baseBranch = stripBaseRef(base)
       const title = fields.title.trim()
       const worktreePath = activeWorktreePath ?? repo.path
       const invalidFieldsError = !title
@@ -131,7 +133,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
               value0: hostedReviewCreateCopy.reviewLabel
             }
           )
-        : !base || stripBaseRef(base).toLowerCase() === stripBaseRef(branch).toLowerCase()
+        : !baseBranch || hostedReviewBaseMatchesHead(base, branch)
           ? translate(
               'auto.components.right.sidebar.SourceControl.ae743199cd',
               'Choose a different base branch before creating a {{value0}}.',

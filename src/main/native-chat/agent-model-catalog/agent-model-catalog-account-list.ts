@@ -1,6 +1,6 @@
 import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
-import { isNativeLocalLocation } from '../../../shared/execution-host'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/agent-model-catalog-ownership'
+import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
+import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   agentModelCatalogListingKey,
   agentModelCatalogResultFromEntry
@@ -27,13 +27,17 @@ export function seedAccountList(
   const listing = entry.discovered
   // Configured effort may already be folded into rows; only the folder can declare its default.
   const models = listing.models.map(
-    ({ defaultEffort: _effort, declaredDefaultEffort: _declared, ...model }) => ({
+    ({ defaultEffort: _effort, declaredDefaultEffort: _declared, defaultFastMode, ...model }) => ({
       ...model,
+      ...(agent !== 'codex' && defaultFastMode !== undefined ? { defaultFastMode } : {}),
       isDefault: false
     })
   )
   const discovered = { ...listing, models }
   const previous = deps.store.observation(scope.base)
+  if (previous && deps.store.hasActiveFailure(scope.fingerprint)) {
+    return
+  }
   if (
     !previous ||
     agentModelCatalogListingKey(previous) !==
@@ -73,7 +77,10 @@ export function readAccountList(
     ? {
         ...agentModelCatalogResultFromEntry(entry, false, false, false),
         modelsDifferByWorkspace: true,
-        ...(result.listingInProgress ? { listingInProgress: true as const } : {})
+        ...(result.listingInProgress ? { listingInProgress: true as const } : {}),
+        ...(result.unavailable?.reason === 'agentCommandNotRunnable'
+          ? { unavailable: result.unavailable }
+          : {})
       }
     : result
 }

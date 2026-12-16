@@ -1,6 +1,6 @@
 /** Main answers only queries in chunks hidden delivery dropped; capture ownership at ingestion. Record native Windows ConPTY at spawn to install DA1 override before bytes arrive. */
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import { isWslUncPath } from '../../../../shared/wsl-paths'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   isHiddenPtyDeliveryGateEnabled,
   shouldDropHiddenRendererPtyData
@@ -55,6 +55,8 @@ export function isNativeWindowsLocalPtySpawn(opts: {
 
 // Spawn records and emulator creation share this state. Adopted PTYs need no mark: blocking ConPTY DA1 already happened at their spawn.
 const nativeWindowsConptyPtys = new Set<string>()
+// Effective shell resolved when each local PTY started so later global-default edits do not alter running panes.
+const ptyEffectiveShellById = new Map<string, string>()
 
 // Warm reattach data can create the emulator before the spawn response marks it; installers retrofit the idempotent DA1 override.
 type ConptyDa1OverrideInstaller = (ptyId: string) => void
@@ -75,14 +77,26 @@ export function isNativeWindowsConptyPty(id: string): boolean {
   return nativeWindowsConptyPtys.has(id)
 }
 
+export function recordPtyEffectiveShell(id: string, shell: string | undefined): void {
+  if (shell) {
+    ptyEffectiveShellById.set(id, shell)
+  }
+}
+
+export function getPtyEffectiveShell(id: string): string | undefined {
+  return ptyEffectiveShellById.get(id)
+}
+
 /** Wired into clearProviderPtyState so every PTY teardown path releases the
  *  spawn record. */
 export function clearNativeWindowsConptyPty(id: string): void {
   nativeWindowsConptyPtys.delete(id)
+  ptyEffectiveShellById.delete(id)
 }
 
 /** Test seam: reset module state between tests. */
 export function _resetTerminalModelQueryAuthorityForTest(): void {
   nativeWindowsConptyPtys.clear()
+  ptyEffectiveShellById.clear()
   conptyDa1OverrideInstallers.clear()
 }

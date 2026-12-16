@@ -1,3 +1,4 @@
+import { dropWorkspacesOutsideWindow } from './sidebar-window-drop'
 import { getWorktreeReorderDropPoint } from './worktree-lineage-drag-drop'
 import {
   getWorkspaceKanbanSidebarDropGroups,
@@ -45,13 +46,17 @@ function commitStatusOrPinDrop(
     worktreeIds: drag.reorderDraggedIds,
     status: target.status,
     dropIndex,
-    groups: ctx.worktreeDragGroups
+    groups: ctx.getWorktreeDragGroups()
   })
 }
 
 export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
   const { event, drag, ctx } = args
-  if (!ctx.refreshWorktreeDragSession()) {
+  if (
+    dropWorkspacesOutsideWindow(event, drag.pickedCopies) ||
+    drag.windowOnly ||
+    !ctx.refreshWorktreeDragSession()
+  ) {
     ctx.clearWorktreeDrag()
     return
   }
@@ -61,7 +66,12 @@ export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
     x: event.clientX,
     y: event.clientY
   })
-  if (isWorkspaceKanbanSidebarDropPointInBoard(event.clientX, event.clientY)) {
+  // Solidify a drag-opened board only on an in-board release so crossing it to detach restores it.
+  if (
+    isWorkspaceKanbanSidebarDropPointInBoard(event.clientX, event.clientY) ||
+    boardDropTarget.isPinDrop ||
+    Boolean(boardDropTarget.status)
+  ) {
     args.onWorkspaceBoardDragPreviewCommit()
   }
   if (boardDropTarget.isPinDrop) {
@@ -117,12 +127,16 @@ export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
     }
     const drop = ctx.computeWorktreeDrop(event.clientY)
     if (drop) {
+      const rawDropPoint = getWorktreeReorderDropPoint(event, drop, ctx.scrollRef.current)
+      const dropPoint =
+        ctx.captureParentRetention?.(rawDropPoint, drag.pickedCopies, drag.sourceGroupKey) ??
+        rawDropPoint
       ctx.onReorderWorktrees({
-        groups: ctx.worktreeDragGroups,
+        groups: ctx.getWorktreeDragGroups(),
         sourceGroupKey: drag.sourceGroupKey,
         draggedKeys: drag.reorderDraggedKeys,
         dropIndex: getFullDropIndexForWorktreeDragUnit({
-          groups: ctx.worktreeDragUnitGroups,
+          groups: ctx.getWorktreeDragUnitGroups(),
           sourceGroupKey: drag.sourceGroupKey,
           dropIndex: drop.dropIndex
         })
@@ -131,7 +145,7 @@ export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
         draggedIds: drag.draggedIds,
         sourceGroupKey: drag.sourceGroupKey,
         pickedCopies: drag.pickedCopies,
-        dropPoint: getWorktreeReorderDropPoint(event, drop, ctx.scrollRef.current)
+        dropPoint
       })
     } else if (ctx.scrollRef.current) {
       const currentPreview = preferredStatusTarget.status

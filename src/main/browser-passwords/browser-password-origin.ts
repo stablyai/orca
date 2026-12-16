@@ -9,18 +9,24 @@ export type BrowserPasswordMatchable = {
 export type BrowserPasswordMatches<T> = { exact: T[]; sameSite: T[] }
 
 function parseWebUrl(url: string): URL | null {
-  let parsed: URL
-  try {
-    parsed = new URL(url)
-  } catch {
+  // `URL.parse` avoids stack-capturing exceptions on invalid segments during CSV import.
+  const parsed = URL.parse(url)
+  if (!parsed || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) {
     return null
   }
-  return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed : null
+  // WHATWG URL parsing allows commas in hostnames, which lets comma-joined addresses parse as a bogus site.
+  return parsed.hostname.includes(',') ? null : parsed
 }
 
 /** `scheme://host[:port]` of an http(s) URL, as the WHATWG parser serialises it; null otherwise. */
 export function toBrowserPasswordOrigin(url: string): string | null {
   return parseWebUrl(url)?.origin ?? null
+}
+
+const PASSWORD_DOMAIN_OPTIONS = { allowPrivateDomains: true, extractHostname: false } as const
+
+function registrableDomainOfHost(hostname: string): string {
+  return getDomain(hostname, PASSWORD_DOMAIN_OPTIONS) ?? hostname
 }
 
 /** eTLD+1 of the origin's host (private suffixes included); IPs and single labels are their own site. */
@@ -29,7 +35,7 @@ export function registrableDomainOf(origin: string): string | null {
   if (!parsed) {
     return null
   }
-  return getDomain(parsed.hostname, { allowPrivateDomains: true }) ?? parsed.hostname
+  return registrableDomainOfHost(parsed.hostname)
 }
 
 function compareByRecency(a: BrowserPasswordMatchable, b: BrowserPasswordMatchable): number {
@@ -43,12 +49,12 @@ export function matchBrowserPasswordEntries<T extends BrowserPasswordMatchable>(
   pageOrigin: string
 ): BrowserPasswordMatches<T> {
   const page = parseWebUrl(pageOrigin)
-  const pageSite = registrableDomainOf(pageOrigin)
   const exact: T[] = []
   const sameSite: T[] = []
-  if (!page || !pageSite) {
+  if (!page) {
     return { exact, sameSite }
   }
+  const pageSite = registrableDomainOfHost(page.hostname)
   for (const entry of entries) {
     const candidate = parseWebUrl(entry.origin)
     if (!candidate) {
@@ -59,7 +65,7 @@ export function matchBrowserPasswordEntries<T extends BrowserPasswordMatchable>(
     } else if (
       candidate.protocol === page.protocol &&
       candidate.port === page.port &&
-      registrableDomainOf(candidate.origin) === pageSite
+      registrableDomainOfHost(candidate.hostname) === pageSite
     ) {
       sameSite.push(entry)
     }

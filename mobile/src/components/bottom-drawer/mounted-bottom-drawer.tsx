@@ -6,22 +6,22 @@ import {
   ScrollView,
   Keyboard,
   Modal,
-  Platform
+  Platform,
+  type ScrollViewInstance
 } from 'react-native'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { resolveBottomDrawerFillHeight } from './bottom-drawer-fill-height'
 import { resolveBottomDrawerKeyboardInset } from './bottom-drawer-keyboard-inset'
-import { AutoHeight } from '../AutoHeight'
+import { AutoHeight } from '../motion/AutoHeight'
 import {
   bottomDrawerOffset,
   bottomDrawerScrim,
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
-import { bottomDrawerStyles as styles } from './bottom-drawer-styles'
+import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
 import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
@@ -29,10 +29,14 @@ import {
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { currentSoftKeyboardHeight, subscribeSoftKeyboard } from '../../platform/keyboard-occlusion'
+import {
+  currentSoftKeyboardHeight,
+  subscribeSoftKeyboard
+} from '../../platform/keyboard/keyboard-occlusion'
 import { hostOs } from '../../platform/host-os'
 import { hideDrawer, showDrawer, useBottomDrawerDrag } from './use-bottom-drawer-drag'
-import { useDrawerReducedMotion } from './bottom-drawer-constants'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 // The grabber row above the content: its padding plus the 5 pt bar.
 const HANDLE_AREA_HEIGHT = spacing.sm + 5 + spacing.md
@@ -52,6 +56,8 @@ export type MountedBottomDrawerProps = {
   zIndex?: number
   /** When this changes to a non-null value the content scrolls back to its top, e.g. a new page. */
   scrollResetKey?: string | null
+  /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
+  dimsBackground?: boolean
 }
 
 export function MountedBottomDrawer({
@@ -65,17 +71,18 @@ export function MountedBottomDrawer({
   interactive = true,
   dismissible = true,
   zIndex = 1000,
-  scrollResetKey = null
+  scrollResetKey = null,
+  dimsBackground = true
 }: MountedBottomDrawerProps) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(bottomDrawerStylesSheet)
   const t = useMobileTranslation()
   const progress = useSharedValue(0)
   const fade = useSharedValue(0)
-  const reducedMotion = useDrawerReducedMotion()
+  const reducedMotion = useReduceMotion()
   const motion = useMemo(() => ({ progress, fade, reducedMotion }), [progress, fade, reducedMotion])
   const keyboardOffset = useSharedValue(0)
   const scrollOffsetY = useSharedValue(0)
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ScrollViewInstance>(null)
   useEffect(() => {
     if (scrollResetKey !== null) {
       scrollRef.current?.scrollTo({ y: 0, animated: false })
@@ -219,10 +226,12 @@ export function MountedBottomDrawer({
   // Use full-screen native Modal (own/shared) to escape nested ScrollView clipping; progress drives animationType:none so exit finishes before unmount.
   const handle = (
     <GestureDetector gesture={handlePanGesture}>
+      {/* Drag only: the backdrop is the one "Dismiss drawer" button a screen reader meets. */}
       <Animated.View
         style={styles.handleHitArea}
-        accessibilityRole="button"
-        accessibilityLabel={t('components.mountedBottomDrawer.dismissDrawer', 'Dismiss drawer')}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
       >
         <View style={styles.handle} />
       </Animated.View>
@@ -281,11 +290,25 @@ export function MountedBottomDrawer({
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
+      onAccessibilityEscape={interactive ? dismiss : undefined}
     >
       <GestureHandlerRootView style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
-        <Animated.View style={[styles.backdrop, backdropStyle]}>
-          {interactive ? <Pressable style={styles.backdropPressable} onPress={dismiss} /> : null}
+        <Animated.View
+          style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
+        >
+          {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
+          {interactive ? (
+            <Pressable
+              style={styles.backdropPressable}
+              onPress={dismiss}
+              accessibilityRole="button"
+              accessibilityLabel={t(
+                'components.mountedBottomDrawer.dismissDrawer',
+                'Dismiss drawer'
+              )}
+            />
+          ) : null}
         </Animated.View>
 
         <View

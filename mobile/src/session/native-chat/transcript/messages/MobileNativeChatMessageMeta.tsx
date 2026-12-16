@@ -1,0 +1,52 @@
+import { useContext } from 'react'
+import { Pressable, View } from 'react-native'
+import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { nativeChatMessageCopyText } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-copy-text'
+import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+import { MobileNativeChatResponseActions } from '../message-actions/MobileNativeChatResponseActions'
+import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { stylesSheet } from './mobile-native-chat-message-styles'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+
+/** A settled reply's copy and ⋯ (its time, fork and the rest); your own message and interim or live
+ *  replies show nothing (long-press opens their menu), and screen readers get a "More actions" button. */
+export function MobileNativeChatMessageMeta({
+  message,
+  rewindable,
+  screenReaderOnly = false
+}: {
+  message: NativeChatMessage
+  rewindable?: true
+  screenReaderOnly?: boolean
+}): React.JSX.Element | null {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
+  const content = deriveNativeChatRowContent(message.blocks)
+  if (message.role !== 'user' && !content.hasText && !content.hasImages) {
+    // A row of tool work alone says nothing to act on; an image or visual reply still has ⋯.
+    return null
+  }
+  if (message.role === 'user' || screenReaderOnly) {
+    // Nothing shows under your own message; long-press opens its actions sheet. Screen readers get this
+    // invisible "More actions" button after the bubble instead, since grouping the bubble into one element
+    // would hide its own controls (an attached image's button) from them.
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('chat.message.moreActions', 'More actions')}
+        onPress={() => openActions(message, 'press', rewindable ? { rewindable } : undefined)}
+        style={styles.screenReaderOnly}
+      />
+    )
+  }
+  return (
+    <View style={styles.metaActions}>
+      <MobileNativeChatResponseActions
+        message={message}
+        copyText={nativeChatMessageCopyText(message)}
+      />
+    </View>
+  )
+}

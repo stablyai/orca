@@ -1,3 +1,4 @@
+import { isAutomationRunWorkspace } from './automation-run-workspace-match'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
@@ -15,7 +16,7 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import type { AppState } from '@/store/types'
 import {
@@ -24,8 +25,11 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
-import { getAutomationRunViewState } from './automation-run-view-state'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  getAutomationRunViewState,
+  type AutomationRunWorkspaceRecord
+} from './automation-run-view-state'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import { resolveQualifiedFolderWorkspaceResult } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
@@ -56,7 +60,7 @@ export function resolveAutomationRunOpenTarget({
   currentLayout,
   livePtyIds
 }: {
-  run: AutomationRun
+  run: AutomationRunWorkspaceRecord
   terminalTabExists: boolean
   currentLayout: TerminalLayoutSnapshot | null | undefined
   livePtyIds: readonly string[]
@@ -100,7 +104,7 @@ export type AutomationRunTerminalState = {
 
 /** Paired runs name server tab/pane/PTY identities; local mirrors use server terminal handles, so require a PTY from that server instead of comparing its internal PTY ID. */
 export function resolveAutomationRunTerminalTarget(
-  run: AutomationRun,
+  run: AutomationRunWorkspaceRecord,
   terminals: AutomationRunTerminalState,
   ownerEnvironmentId: string | null
 ): AutomationRunPaneTarget | null {
@@ -171,7 +175,7 @@ export function resolveAutomationRunTarget(
     | 'projectGroups'
     | 'settings'
   >,
-  run: AutomationRun,
+  run: AutomationRunWorkspaceRecord,
   authority: AutomationAuthorityRef | null
 ) {
   const environmentId = authority?.kind === 'runtime' ? authority.environmentId : null
@@ -198,7 +202,7 @@ export function resolveAutomationRunTarget(
             : []
         })
       ]
-        .filter((row) => row.id === run.workspaceId)
+        .filter((row) => isAutomationRunWorkspace(row, run.workspaceId))
         .flatMap((row) => {
           const repos = state.repos.filter((repo) => repo.id === row.repoId)
           const hostId =
@@ -297,6 +301,7 @@ export function resolveAutomationRunTarget(
     run.terminalPtyId
   return {
     worktree: target?.worktree ?? null,
+    catalogAuthority: fresh ? authority : null,
     ownerEnvironmentId: target?.ownerEnvironmentId ?? (ownerOnly ? environmentId : null),
     expectedPairingRevision: authority?.kind === 'runtime' ? authority.pairingRevision : undefined,
     terminalTarget: target?.terminalTarget ?? null,

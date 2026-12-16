@@ -1,4 +1,4 @@
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -20,7 +20,8 @@ function getRepositoryGitWorktreeSearchParts(repo: Repo, t: Translate = translat
         repo.displayName,
         ...translateSearchKeyword(
           'auto.components.settings.repository.search.external',
-          'external'
+          'external',
+          { aliases: ['non-Orca'] }
         ),
         ...translateSearchKeyword(
           'auto.components.settings.repository.search.visibility',

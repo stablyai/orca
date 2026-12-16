@@ -1,13 +1,17 @@
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
-import type { BrowserSessionProfile } from '../../../../../../shared/browser-workspace-types'
+import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type {
   BrowserProfileCreateResult,
   BrowserProfileDeleteResult,
   BrowserProfileListResult
 } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../../../shared/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
 import {
   getBrowserProfilesForHost,
   getBrowserSettingsHostId,
@@ -97,14 +101,26 @@ export function createBrowserProfileListActions(
             executorRuntimeId: result.executorRuntimeId
           }
         } catch {
-          if (isLatest()) {
+          // A host removed while its listing was out keeps no empty list behind.
+          if (isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
             set((s) => profileListByHostUpdate(s, [], hostId))
           }
         }
         return
       }
       try {
-        const profiles = (await window.api.browser.sessionListProfiles()) as BrowserSessionProfile[]
+        const localProfiles =
+          (await window.api.browser.sessionListProfiles()) as BrowserSessionProfile[]
+        // An SSH host's pages use this computer's profiles in their own jars; badges describe those jars.
+        const sshSources =
+          parsedHostId?.kind === 'ssh'
+            ? await window.api.browser
+                .sessionClientRouteImportSources({ sshTargetId: parsedHostId.targetId })
+                .catch(() => ({}))
+            : null
+        const profiles = sshSources
+          ? localProfiles.map((profile) => ({ ...profile, source: sshSources[profile.id] ?? null }))
+          : localProfiles
         if (isLatest()) {
           await landListing(hostId, profiles)
         }
@@ -114,9 +130,11 @@ export function createBrowserProfileListActions(
       return undefined
     },
 
-    createBrowserSessionProfile: async (scope, label) => {
-      const hostId = getBrowserSettingsHostId(get())
-      const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(get())
+    createBrowserSessionProfile: async (scope, label, requestedHostId) => {
+      const hostId = requestedHostId ?? getBrowserSettingsHostId(get())
+      const parsedHostId = parseExecutionHostId(hostId)
+      const runtimeEnvironmentId =
+        parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       if (runtimeEnvironmentId) {
         try {
           const result = await callRuntimeRpc<BrowserProfileCreateResult>(

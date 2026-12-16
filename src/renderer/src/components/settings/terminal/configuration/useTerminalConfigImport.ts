@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
 import { useMountedRef } from '../../../../hooks/useMountedRef'
-import {
-  terminalConfigImportSettingsUpdate,
-  type TerminalConfigImportFormat,
-  type TerminalConfigImportPreview,
-  type TerminalConfigImportSource
+import { terminalConfigImportSettingsUpdate } from '../../../../../../shared/terminal/appearance/terminal-config-import-preview'
+import type {
+  TerminalConfigImportFormat,
+  TerminalConfigImportPreview,
+  TerminalConfigImportSource
 } from '../../../../../../shared/terminal/appearance/terminal-config-import-preview'
-import { getSystemPrefersDark } from '@/lib/terminal-theme'
+import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { appStoreActions } from '@/store/actions'
 
 export type UseTerminalConfigImportReturn = {
   format: TerminalConfigImportFormat
@@ -24,10 +27,10 @@ export type UseTerminalConfigImportReturn = {
 }
 
 export function useTerminalConfigImport(
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>,
   // Accept unloaded settings so the parent retains stable hook order; defer applying until settings exist.
   settings: GlobalSettings | null
 ): UseTerminalConfigImportReturn {
+  const t = useTranslate()
   const [format, setFormat] = useState<TerminalConfigImportFormat>('ghostty')
   const [open, setOpen] = useState(false)
   const [preview, setPreview] = useState<TerminalConfigImportPreview | null>(null)
@@ -61,7 +64,8 @@ export function useTerminalConfigImport(
         setApplyError(null)
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error'
+      const message =
+        readIpcErrorDetail(err) ?? t('auto.lib.rateLimits.errors.unknown', 'Unknown error')
       if (isCurrent()) {
         setPreview({ found: false, diff: {}, unsupportedKeys: [], error: message })
       }
@@ -104,13 +108,14 @@ export function useTerminalConfigImport(
     const merged = terminalConfigImportSettingsUpdate(settings, preview, getSystemPrefersDark())
     setApplyError(null)
     try {
-      // Await persistence before marking applied so rejected IPC cannot report success.
-      await updateSettings(merged)
+      await appStoreActions.updateSettingsOrThrow(merged)
       if (mountedRef.current && requestId === requestIdRef.current) {
         setApplied(true)
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to apply settings'
+      const message =
+        readIpcErrorDetail(err) ??
+        t('auto.components.settings.TerminalConfigImport.applyFailed', 'Failed to apply settings')
       if (mountedRef.current) {
         setApplyError(message)
       }

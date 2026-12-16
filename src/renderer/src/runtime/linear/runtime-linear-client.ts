@@ -9,7 +9,7 @@ import type {
 } from '../../../../shared/linear/workspace-types'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../rpc/compatibility/runtime-capability-proof'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   rowLessSourceTarget,
   type RowLessSource as RuntimeLinearSettings
@@ -21,10 +21,16 @@ import {
   isEmptyLinearIssueAttributeFilter
 } from '../../../../shared/linear/issue-attribute-filter'
 import { LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY } from '../../../../shared/work-items/task-source-runtime-capabilities'
+import { translate } from '@/i18n/i18n'
 
 // Stores swallow ordinary read failures; rethrow typed mixed-version refusal so UI offers upgrade instead of falsely empty filtered results.
 export class LinearIssueAttributeFilterUnsupportedError extends Error {
-  constructor(message = 'This remote runtime must be updated to filter Linear issues.') {
+  constructor(
+    message = translate(
+      'auto.runtime.errors.linearFilterUpdateRequired',
+      'This remote runtime must be updated to filter Linear issues.'
+    )
+  ) {
     super(message)
     this.name = 'LinearIssueAttributeFilterUnsupportedError'
   }

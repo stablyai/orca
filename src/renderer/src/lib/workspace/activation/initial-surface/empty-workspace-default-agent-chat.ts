@@ -4,10 +4,10 @@ import { acquireAgentLaunchChoices } from '../../../agent-session/launch/invento
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import {
-  getAgentDetectionTargetKeyForWorktree,
+  getContextualAgentDetectionTargetKeyForWorktree,
   parseAgentDetectionTargetKey
-} from '@/hooks/useAgentDetectionTarget'
-import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
+} from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
+import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import {
   ensureDetectedAgentsForTarget,
   readDetectedAgentsForTarget
@@ -19,8 +19,9 @@ import {
   agentChoiceOpensAsChat
 } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
-import { newAgentLaunchRequestId } from '@/lib/agent-session/launch/routing/agent-launch-request-id'
-import { launchAgentInNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 
@@ -37,7 +38,7 @@ function defaultChatHost(state: AppState, worktreeId: string): DefaultChatHost |
   }
   // Why: an unresolved owner is an unknown host, not the local machine.
   const target = parseAgentDetectionTargetKey(
-    getAgentDetectionTargetKeyForWorktree(state, worktreeId)
+    getContextualAgentDetectionTargetKeyForWorktree(state, worktreeId)
   )
   return target && { target, preferences }
 }
@@ -91,7 +92,7 @@ export function openDefaultAgentChatInEmptyWorkspace(
   }
   // No user gesture: opening this empty workspace is the one action this chat serves.
   const agentSessionLaunchPlan = planAgentSessionLaunch(state, {
-    requestId: newAgentLaunchRequestId(),
+    requestId: createNonSecureContextUuid(),
     agent,
     workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId },
     tuiCustomization: { cwd: initialCwd }
@@ -100,7 +101,7 @@ export function openDefaultAgentChatInEmptyWorkspace(
   if (agentSessionLaunchPlan.route === 'terminal-tui') {
     return null
   }
-  const result = launchAgentInNewTab({
+  const result = launchAgentInNewTabWithOutcome({
     agent,
     worktreeId,
     initialCwd,

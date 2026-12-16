@@ -2,13 +2,14 @@ import type {
   RuntimeTerminalRead,
   RuntimeTerminalRowMetadata,
   RuntimeTerminalState
-} from '../../../../../shared/runtime-terminal-contracts'
+} from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { sliceFromCodeUnitStart } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceTailLines, tailLineAt, type TerminalTailLineSource } from './terminal-tail-state'
 import {
   DEFAULT_TERMINAL_READ_LIMIT,
   MAX_TERMINAL_PREVIEW_CHARS,
   MAX_TERMINAL_READ_LIMIT
 } from './terminal-tail-limits'
-import { buildTailLines } from './terminal-tail-state'
 
 export function terminalReadLimit(limit: number | undefined, defaultLimit: number): number {
   if (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0) {
@@ -38,7 +39,7 @@ function trimTerminalPreviewToCharacterBudget(
 
   let slicedFirstLine = false
   if (tail.length > 0 && totalCharacters > characterBudget) {
-    tail[0] = tail[0].slice(totalCharacters - characterBudget)
+    tail[0] = sliceFromCodeUnitStart(tail[0], totalCharacters - characterBudget)
     slicedFirstLine = true
   }
 
@@ -48,8 +49,8 @@ function trimTerminalPreviewToCharacterBudget(
 export function readTerminalTail(args: {
   handle: string
   status: RuntimeTerminalState
-  previewLines: string[]
-  completedLines: string[]
+  previewLines: TerminalTailLineSource
+  completedLines: TerminalTailLineSource
   partialLine: string
   completedLineCount: number
   bufferTruncated: boolean
@@ -77,15 +78,15 @@ export function readTerminalTail(args: {
     // Why: cursor reads return completed lines only, so a partial isn't delivered once as "hel" then again as "hello" after the newline.
     const startCursor = Math.max(args.cursor, oldestCursor)
     const startIndex = startCursor - oldestCursor
-    const available = args.completedLines.slice(startIndex)
-    const tail = available.slice(0, limit)
+    const availableCount = Math.max(0, args.completedLines.length - startIndex)
+    const tail = sliceTailLines(args.completedLines, startIndex, startIndex + limit)
     const nextCursor = startCursor + tail.length
     return {
       handle: args.handle,
       status: args.status,
       tail,
       truncated: args.cursor < oldestCursor,
-      limited: tail.length < available.length,
+      limited: tail.length < availableCount,
       oldestCursor: String(oldestCursor),
       nextCursor: String(nextCursor),
       latestCursor: String(latestCursor),
@@ -95,13 +96,24 @@ export function readTerminalTail(args: {
 
   // Why: un-cursored reads are preview reads — return the latest bounded view; the larger buffer stays available via cursor reads + --limit.
   const limit = terminalReadLimit(args.limit, DEFAULT_TERMINAL_READ_LIMIT)
-  const allLines = buildTailLines(args.previewLines, args.partialLine)
-  const lineBoundedTail = allLines.slice(-limit)
+  const hasPartial = args.partialLine.length > 0
+  const allLineCount = args.previewLines.length + (hasPartial ? 1 : 0)
+  let lineBoundedTail: string[]
+  if (hasPartial) {
+    if (limit <= 1) {
+      lineBoundedTail = [args.partialLine]
+    } else {
+      lineBoundedTail = sliceTailLines(args.previewLines, -(limit - 1))
+      lineBoundedTail.push(args.partialLine)
+    }
+  } else {
+    lineBoundedTail = sliceTailLines(args.previewLines, -limit)
+  }
   const charBoundedTail = trimTerminalPreviewToCharacterBudget(
     lineBoundedTail,
     MAX_TERMINAL_PREVIEW_CHARS
   )
-  const lineBoundedStartIndex = Math.max(0, allLines.length - lineBoundedTail.length)
+  const lineBoundedStartIndex = Math.max(0, allLineCount - lineBoundedTail.length)
   const charBoundedStartIndex = lineBoundedStartIndex + charBoundedTail.omittedLineCount
   const hasPageableOmittedCompletedLines =
     Math.min(args.completedLineCount, charBoundedStartIndex) > 0 ||
@@ -113,7 +125,7 @@ export function readTerminalTail(args: {
     status: args.status,
     tail: charBoundedTail.tail,
     truncated: args.bufferTruncated || truncatedByNonPageablePartial,
-    limited: lineBoundedTail.length < allLines.length || charBoundedTail.limited,
+    limited: lineBoundedTail.length < allLineCount || charBoundedTail.limited,
     oldestCursor: String(oldestCursor),
     nextCursor: String(latestCursor),
     latestCursor: String(latestCursor),
@@ -175,4 +187,36 @@ export function buildVisibleSnapshotReadFallback(
 
 export function labelTerminalReadSource(read: RuntimeTerminalRead): RuntimeTerminalRead {
   return read.source ? read : { ...read, source: 'stream' }
+}
+
+/** A terminal's last nonblank lines from the tail its record keeps, readable after its process is gone. */
+export function terminalLastOutput(
+  record: { tailBuffer: TerminalTailLineSource; tailPartialLine: string } | undefined,
+  lineCount = 15
+): string | undefined {
+  if (!record || lineCount <= 0) {
+    return undefined
+  }
+  const collected: string[] = []
+  if (record.tailPartialLine.length > 0) {
+    const trimmed = record.tailPartialLine.trimEnd()
+    if (trimmed.trim().length > 0) {
+      collected.push(trimmed)
+    }
+  }
+  for (
+    let index = record.tailBuffer.length - 1;
+    index >= 0 && collected.length < lineCount;
+    index -= 1
+  ) {
+    const trimmed = tailLineAt(record.tailBuffer, index).trimEnd()
+    if (trimmed.trim().length > 0) {
+      collected.push(trimmed)
+    }
+  }
+  if (collected.length === 0) {
+    return undefined
+  }
+  collected.reverse()
+  return collected.join('\n')
 }

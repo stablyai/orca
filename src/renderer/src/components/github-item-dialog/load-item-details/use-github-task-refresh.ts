@@ -18,9 +18,10 @@ import {
   useState
 } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
-import type { GitHubOwnerRepo } from '../../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 
 import { workItemDetailsCache } from './work-item-details-cache'
@@ -46,9 +47,9 @@ export function useGitHubTaskRefresh({
   projectOrigin?: GitHubOwnerRepo
   onAccepted?: (item: GitHubWorkItem) => void
 }) {
-  const registeredRepo = useAppStore((s) =>
+  const registeredRepo = useAppStoreKey('repos', (repos) =>
     workItem
-      ? getWorkItemRepo(s.repos, {
+      ? getWorkItemRepo(repos, {
           ...workItem,
           repoHostId: workItem.repoHostId ?? sourceContext?.hostId
         })
@@ -63,7 +64,7 @@ export function useGitHubTaskRefresh({
         : null,
     [workItem, sourceContext, registeredRepo]
   )
-  const cache = useAppStore((s) => s.githubTaskCache)
+  const cache = useAppStoreKey('githubTaskCache')
   const { binding } = useMemo(
     () => ({
       executionIdentity,

@@ -1,22 +1,26 @@
 import { OrcaRuntimeWithResolveWorktreeRemovalTarget } from '../../workspaces/workspace-removal-target'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { parseWslUncPath } from '../../../../shared/wsl-paths'
-import type {
-  AgentLaunchPreferences,
-  RuntimeAgentSessionRpcCaller,
-  RuntimeEnsureAgentSessionRequest,
-  RuntimeEnsureAgentSessionResult
-} from '../../../../shared/agent-session/agent-session-host-authority'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import {
+  OPENCODE_RESUME_PREFERENCES_REFUSAL,
+  type AgentLaunchPreferences,
+  type RuntimeAgentSessionRpcCaller,
+  type RuntimeEnsureAgentSessionRequest,
+  type RuntimeEnsureAgentSessionResult
+} from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   canonicalizeAgentSessionIdentity,
   type ProviderExecutionNamespace
 } from '../../agent-session/ownership/agent-session-claim-identity'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
-import { agentLaunchQuotingShell } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import {
+  agentLaunchQuotingShell,
+  localAgentHostPlatform
+} from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
-import { withAgentSessionAccountEnv } from '../../agent-session/agent-session-account-env'
+import { withAgentSessionAccountEnv } from '../../agent-session/environment/agent-session-account-env'
 import { resolveWslHostAgentResumeInputs } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -113,7 +117,9 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       providerSession: request.providerSession,
       record: record && worktreeIdsEqual(record.worktreeId, worktreeId) ? record : undefined,
       liveRow: sourcePaneKey
-        ? this.getAgentProviderSessionSnapshotFn?.().find((row) => row.paneKey === sourcePaneKey)
+        ? this.getAgentProviderSessionRowsForPaneFn?.(sourcePaneKey).find(
+            (row) => row.paneKey === sourcePaneKey
+          )
         : undefined
     })
   }
@@ -130,10 +136,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       request.agent === 'opencode' &&
       Object.values(request.launchPreferences ?? {}).some((value) => value !== undefined)
     ) {
-      throw new OrchestrationError(
-        'capability_unsupported',
-        'OpenCode resume preferences are not verified by this execution host.'
-      )
+      throw new OrchestrationError('capability_unsupported', OPENCODE_RESUME_PREFERENCES_REFUSAL)
     }
     if (!this.store) {
       throw new Error('runtime_unavailable')
@@ -184,6 +187,9 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
         sessionOptions: this.toAgentSessionOptions(request.launchPreferences),
         sessionOptionsOverrideAgentArgs: Boolean(request.launchPreferences),
         platform,
+        agentHostPlatform: isRemote
+          ? undefined
+          : localAgentHostPlatform(platform, launchRuntime.pty.shellOverride),
         shell,
         isRemote
       })
@@ -195,6 +201,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       throw new Error('client_disconnected')
     }
     const terminal = await this.createTerminal(`id:${workspace.id}`, {
+      ...(_caller.holder ? { holder: _caller.holder } : {}),
       // Only the agent-session RPC reaches here: the caller's own act.
       wslUserAct: true,
       command: startup.launchCommand,
@@ -208,6 +215,8 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       terminalImageViewerSupported: _caller.terminalImageViewerSupported,
       launchRuntime,
       terminalKittyKeyboardProtocol: request.terminalKittyKeyboardProtocol,
+      terminalColorQueryReplies: request.terminalColorQueryReplies,
+      terminalViewAttributes: request.terminalViewAttributes,
       presentation: request.presentation ?? 'background',
       tabId: request.placement?.tabId,
       leafId: request.placement?.leafId,

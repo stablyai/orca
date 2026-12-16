@@ -2,6 +2,8 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { getTerminalShellHistorySearchEntry } from '../terminal-shell-history-search'
 
 export function getTerminalLimitSearchKeywords(t?: Translate): string[] {
   return [
@@ -60,7 +62,8 @@ export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
       ),
       ...translateSearchKeyword('auto.components.settings.terminal.search.affb14efd4', 'selection')
     ]
-  }
+  },
+  ...(isWebClientLocation() ? [] : [getTerminalShellHistorySearchEntry()])
 ])
 
 export const getTerminalMacOptionSearchEntries = createLocalizedCatalog(() => [
@@ -68,7 +71,7 @@ export const getTerminalMacOptionSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.terminal.search.9bd7229927', 'Option as Alt'),
     description: translate(
       'auto.components.settings.terminal.search.1f8b00f5ce',
-      "Controls whether the macOS Option key sends Alt/Esc sequences or composes characters. Mirrors Ghostty's macos-option-as-alt."
+      'Use Option for Alt/Esc shortcuts or special characters, like Ghostty’s macos-option-as-alt.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
@@ -93,8 +96,11 @@ export const getTerminalMacOptionSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+export const TERMINAL_MAC_YEN_SETTING_ID = 'terminal-mac-jis-yen-to-backslash'
+
 export const getTerminalMacYenSearchEntries = createLocalizedCatalog(() => [
   {
+    targetSectionId: TERMINAL_MAC_YEN_SETTING_ID,
     title: translate(
       'auto.components.settings.terminal.search.694b8764ac',
       'JIS Yen (¥) to Backslash (\\)'

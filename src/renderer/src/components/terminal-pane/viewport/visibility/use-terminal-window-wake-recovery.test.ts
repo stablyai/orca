@@ -1,325 +1,367 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import type { PaneWebglCanvasDprRepairState } from '@/lib/pane-manager/terminal-canvas-dpr-repair'
-
-const {
-  recoverVisibleTerminalWindowWakeMock,
-  repairPaneWebglCanvasDprMock,
-  presentPaneViewportMock
-} = vi.hoisted(() => ({
-  recoverVisibleTerminalWindowWakeMock: vi.fn(),
-  repairPaneWebglCanvasDprMock: vi.fn<() => PaneWebglCanvasDprRepairState>(() => 'current'),
-  presentPaneViewportMock: vi.fn()
-}))
-
-vi.mock('./terminal-visibility-resume', () => ({
-  recoverVisibleTerminalWindowWake: recoverVisibleTerminalWindowWakeMock
-}))
-
-vi.mock('@/lib/pane-manager/terminal-canvas-dpr-repair', () => ({
-  repairPaneWebglCanvasDpr: repairPaneWebglCanvasDprMock
-}))
-
-vi.mock('@/lib/pane-manager/pane-viewport-present', () => ({
-  presentPaneViewport: presentPaneViewportMock
-}))
-
+import { expect, it, vi } from 'vitest'
+import { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { getTerminalFreezeBreadcrumbs } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { shouldWritePtyOutputForeground } from '../../pty-connection/output/foreground-output-visibility'
+import { getWindowParkVisible } from '@/lib/window-activity/window-park-visibility'
+import {
+  clearDocumentVisibilityProvenStale,
+  isDocumentVisibilityProvenStale,
+  registerStaleDocumentVisibilityRecovery
+} from './stale-document-visibility'
 import { useTerminalWindowWakeRecovery } from './use-terminal-window-wake-recovery'
-import { resetTerminalFreezeBreadcrumbsForTesting } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 
-describe('useTerminalWindowWakeRecovery', () => {
-  const manager = {} as PaneManager
-  let systemResumedCallback: (() => void) | null = null
-  const unsubscribeSystemResumed = vi.fn()
-  const onSystemResumed = vi.fn((callback: () => void) => {
-    systemResumedCallback = callback
-    return unsubscribeSystemResumed
-  })
-
-  beforeEach(() => {
-    systemResumedCallback = null
-    recoverVisibleTerminalWindowWakeMock.mockClear()
-    repairPaneWebglCanvasDprMock.mockClear()
-    presentPaneViewportMock.mockClear()
-    repairPaneWebglCanvasDprMock.mockReturnValue('current')
-    unsubscribeSystemResumed.mockClear()
-    onSystemResumed.mockClear()
-    resetTerminalFreezeBreadcrumbsForTesting()
-    // Without requestAnimationFrame, each trigger has exactly one synchronous recovery.
-    vi.stubGlobal('requestAnimationFrame', undefined)
-    ;(window as unknown as { api: unknown }).api = { ui: { onSystemResumed } }
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    delete (window as unknown as { api?: unknown }).api
-  })
-
-  function renderWakeRecoveryHook(
-    isVisible = true,
-    isChatViewMode = false,
-    wakeManager: PaneManager = manager
-  ) {
-    return renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        isVisible,
-        isChatViewMode,
-        managerRef: { current: wakeManager },
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true }
-      })
-    )
-  }
-
-  it('clears the glyph atlas on system resume but not on plain window focus', () => {
-    // Refocus atlas clearing races xterm page merging (#7604); reserve it for OS resume.
-    renderWakeRecoveryHook()
-
-    window.dispatchEvent(new Event('focus'))
-    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenCalledTimes(1)
-    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenNthCalledWith(1, {
-      manager,
-      isActive: true,
-      isChatViewMode: false,
-      clearGlyphAtlases: false
-    })
-
-    expect(systemResumedCallback).toBeTypeOf('function')
-    systemResumedCallback?.()
-
-    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenCalledTimes(2)
-    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenNthCalledWith(2, {
-      manager,
-      isActive: true,
-      isChatViewMode: false,
-      clearGlyphAtlases: true
-    })
-  })
-
-  it('preserves the glyph atlas when a fullscreen Space becomes visible', () => {
-    renderWakeRecoveryHook()
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      value: 'visible'
-    })
-
-    document.dispatchEvent(new Event('visibilitychange'))
-
-    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenLastCalledWith({
-      manager,
-      isActive: true,
-      isChatViewMode: false,
-      clearGlyphAtlases: false
-    })
-  })
-
-  it.each([
-    ['covered chat leaf', true],
-    ['split terminal leaf', false]
-  ])('routes chat coverage into wake recovery only for the %s', (_label, covered) => {
-    const chatManager = {
-      getActivePane: () => ({ container: { querySelector: () => (covered ? {} : null) } }),
-      getPanes: () => []
-    } as unknown as PaneManager
-    renderWakeRecoveryHook(true, true, chatManager)
-
-    window.dispatchEvent(new Event('focus'))
-
-    expect(recoverVisibleTerminalWindowWakeMock).toHaveBeenLastCalledWith({
-      manager: chatManager,
-      isActive: true,
-      isChatViewMode: covered,
-      clearGlyphAtlases: false
-    })
-  })
-
-  it('reasserts pane PTY sizes after the window-focus fit', () => {
-    const reassertPtySizeAfterWindowWake = vi.fn()
-    renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        isVisible: true,
-        isChatViewMode: false,
-        managerRef: { current: manager },
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true },
-        panePtyBindingsRef: {
-          current: new Map([[1, { dispose: vi.fn(), reassertPtySizeAfterWindowWake }]]) as never
-        }
-      })
-    )
-
-    window.dispatchEvent(new Event('focus'))
-
-    expect(reassertPtySizeAfterWindowWake).toHaveBeenCalledTimes(1)
-    expect(recoverVisibleTerminalWindowWakeMock.mock.invocationCallOrder[0]).toBeLessThan(
-      reassertPtySizeAfterWindowWake.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY
-    )
-  })
-
-  it('reasserts once after the settled fit when animation frames are available', () => {
-    const scheduled: { settle: FrameRequestCallback | null } = { settle: null }
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      scheduled.settle = callback
-      return 1
-    })
-    const reassertPtySizeAfterWindowWake = vi.fn()
-    renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        isVisible: true,
-        isChatViewMode: false,
-        managerRef: { current: manager },
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true },
-        panePtyBindingsRef: {
-          current: new Map([[1, { dispose: vi.fn(), reassertPtySizeAfterWindowWake }]]) as never
-        }
-      })
-    )
-
-    window.dispatchEvent(new Event('focus'))
-    expect(reassertPtySizeAfterWindowWake).not.toHaveBeenCalled()
-    expect(scheduled.settle).not.toBeNull()
-
-    scheduled.settle?.(performance.now())
-
-    expect(reassertPtySizeAfterWindowWake).toHaveBeenCalledTimes(1)
-    expect(recoverVisibleTerminalWindowWakeMock.mock.invocationCallOrder.at(-1)).toBeLessThan(
-      reassertPtySizeAfterWindowWake.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY
-    )
-  })
-
-  it('unsubscribes from the system resume event on cleanup', () => {
-    const { unmount } = renderWakeRecoveryHook()
-    expect(onSystemResumed).toHaveBeenCalledTimes(1)
-
-    unmount()
-
-    expect(unsubscribeSystemResumed).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not subscribe while the terminal surface is hidden', () => {
-    renderWakeRecoveryHook(false)
-
-    expect(onSystemResumed).not.toHaveBeenCalled()
-  })
-
-  it('repairs WebGL canvas dpr on window resize without wiping the glyph atlas', () => {
-    // Chromium emits resize when devicePixelRatio changes (undock / monitor
-    // move) even if the CSS box is unchanged.
-    const pane = { id: 1, terminal: {} }
-    const resizeManager = { getPanes: () => [pane] } as unknown as PaneManager
-    repairPaneWebglCanvasDprMock.mockReturnValue('repaired')
-    vi.stubGlobal('devicePixelRatio', 1)
+it('retains one wake timing when cleanup cancels its settled frame', () => {
+  const manager = new PaneManager(document.createElement('div'), { linkOpenHint: () => '' })
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+  try {
+    const before = getTerminalFreezeBreadcrumbs().length
     const { unmount } = renderHook(() =>
       useTerminalWindowWakeRecovery({
         isVisible: true,
-        isChatViewMode: false,
-        managerRef: { current: resizeManager },
-        isActiveRef: { current: true },
+        managerRef: { current: manager },
+        isVisibleRef: { current: true }
+      })
+    )
+    window.dispatchEvent(new Event('focus'))
+    expect(getTerminalFreezeBreadcrumbs()).toHaveLength(before)
+    unmount()
+    vi.advanceTimersToNextFrame()
+    expect(getTerminalFreezeBreadcrumbs().slice(before)).toMatchObject([
+      {
+        kind: 'wake-recovery:focus',
+        detail: {
+          source: 'focus',
+          immediateMs: expect.any(Number),
+          settledMs: null,
+          clearGlyphAtlases: false
+        }
+      }
+    ])
+  } finally {
+    manager.destroy()
+    vi.useRealTimers()
+  }
+})
+
+it('shares verified native wake visibility with stale-visibility subscribers, PTY foreground gating, and viewport recovery when Chromium stays hidden', async () => {
+  const manager = new PaneManager(document.createElement('div'), { linkOpenHint: () => '' })
+  const origVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+  const origApi = window.api
+  const systemResumedListeners = new Set<() => void>()
+  const shownListeners = new Set<(shown: boolean) => void>()
+  const ptyRecoveryEvents: boolean[] = []
+  let visibilityState: DocumentVisibilityState = 'hidden'
+  let nativeShown = true
+
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => visibilityState
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only wake and native shown IPC hooks are read by wake recovery.
+  window.api = {
+    ui: {
+      isWindowShown: () => Promise.resolve(nativeShown),
+      onWindowShownChanged: (cb: (shown: boolean) => void) => {
+        shownListeners.add(cb)
+        return () => shownListeners.delete(cb)
+      },
+      onSystemResumed: (cb: () => void) => {
+        systemResumedListeners.add(cb)
+        return () => systemResumedListeners.delete(cb)
+      }
+    }
+  } as unknown as typeof window.api
+
+  const unsubPty = registerStaleDocumentVisibilityRecovery(() => {
+    ptyRecoveryEvents.push(shouldWritePtyOutputForeground(true))
+  })
+  try {
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    const before = getTerminalFreezeBreadcrumbs().length
+    const { unmount } = renderHook(() =>
+      useTerminalWindowWakeRecovery({
+        isVisible: true,
+        managerRef: { current: manager },
         isVisibleRef: { current: true }
       })
     )
 
-    window.dispatchEvent(new Event('resize'))
-    expect(repairPaneWebglCanvasDprMock).not.toHaveBeenCalled()
+    // Finding #1: DOM-only wake while minimized (isWindowShown=false) keeps PTY gated, then unfocused native restore
+    // while Chromium stays hidden immediately unblocks PTY delivery & runs wake recovery.
+    nativeShown = false
+    systemResumedListeners.forEach((cb) => cb())
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(isDocumentVisibilityProvenStale()).toBe(false)
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
 
-    vi.stubGlobal('devicePixelRatio', 2)
-    window.dispatchEvent(new Event('resize'))
+    shownListeners.forEach((cb) => cb(true))
+    expect(isDocumentVisibilityProvenStale()).toBe(true)
+    expect(shouldWritePtyOutputForeground(true)).toBe(true)
+    expect(ptyRecoveryEvents).toEqual([true])
 
-    expect(repairPaneWebglCanvasDprMock).toHaveBeenCalledWith(pane)
-    expect(presentPaneViewportMock).toHaveBeenCalledWith(pane)
-    expect(recoverVisibleTerminalWindowWakeMock).not.toHaveBeenCalled()
+    // Minimizing after wake immediately re-gates PTY delivery even with zero WebGL canvases.
+    shownListeners.forEach((cb) => cb(false))
+    expect(isDocumentVisibilityProvenStale()).toBe(false)
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    expect(ptyRecoveryEvents).toEqual([true, false])
+
+    // Finding #3: Native minimize while Chromium stays 'visible' notifies subscribers and gates PTY delivery.
+    visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    shownListeners.forEach((cb) => cb(true))
+    expect(shouldWritePtyOutputForeground(true)).toBe(true)
+    shownListeners.forEach((cb) => cb(false))
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    shownListeners.forEach((cb) => cb(true))
+    expect(shouldWritePtyOutputForeground(true)).toBe(true)
+
+    visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    ptyRecoveryEvents.length = 0
+    window.api.ui.isWindowShown = () => Promise.reject(new Error('unavailable'))
+    systemResumedListeners.forEach((cb) => cb())
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    await Promise.resolve()
+    shownListeners.forEach((cb) => cb(true))
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    expect(ptyRecoveryEvents).toEqual([])
+
+    const pendingResolvers: ((shown: boolean) => void)[] = []
+    window.api.ui.isWindowShown = () =>
+      new Promise<boolean>((resolve) => {
+        pendingResolvers.push(resolve)
+      })
+    systemResumedListeners.forEach((cb) => cb())
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    document.dispatchEvent(new Event('keydown'))
+    expect(ptyRecoveryEvents).toEqual([true])
+    pendingResolvers.shift()?.(true)
+    await Promise.resolve()
+    expect(isDocumentVisibilityProvenStale()).toBe(true)
+
+    // A genuine visibility transition invalidates a stale native reply.
+    document.dispatchEvent(new Event('visibilitychange'))
+    systemResumedListeners.forEach((cb) => cb())
+    document.dispatchEvent(new Event('visibilitychange'))
+    pendingResolvers.forEach((resolve) => resolve(true))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(isDocumentVisibilityProvenStale()).toBe(false)
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
 
     unmount()
-    vi.stubGlobal('devicePixelRatio', 3)
-    window.dispatchEvent(new Event('resize'))
-    expect(repairPaneWebglCanvasDprMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('retains a dpr transition until the visible manager is available', () => {
-    const pane = { id: 1, terminal: {} }
-    const managerRef: { current: PaneManager | null } = { current: null }
-    vi.stubGlobal('devicePixelRatio', 1)
-    renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        isVisible: true,
-        isChatViewMode: false,
-        managerRef,
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true }
-      })
-    )
-
-    vi.stubGlobal('devicePixelRatio', 2)
-    window.dispatchEvent(new Event('resize'))
-    expect(repairPaneWebglCanvasDprMock).not.toHaveBeenCalled()
-
-    managerRef.current = { getPanes: () => [pane] } as unknown as PaneManager
-    window.dispatchEvent(new Event('resize'))
-    expect(repairPaneWebglCanvasDprMock).toHaveBeenCalledWith(pane)
-  })
-
-  it('deduplicates a deferred dpr retry and consumes it after repair succeeds', () => {
-    const pane = { id: 1, terminal: {} }
-    const callbacks: FrameRequestCallback[] = []
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      callbacks.push(callback)
-      return callbacks.length
-    })
-    vi.stubGlobal('devicePixelRatio', 1)
-    repairPaneWebglCanvasDprMock.mockReturnValueOnce('deferred').mockReturnValue('repaired')
-    renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        isVisible: true,
-        isChatViewMode: false,
-        managerRef: { current: { getPanes: () => [pane] } as unknown as PaneManager },
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true }
-      })
-    )
-
-    vi.stubGlobal('devicePixelRatio', 2)
-    window.dispatchEvent(new Event('resize'))
-    window.dispatchEvent(new Event('resize'))
-    expect(repairPaneWebglCanvasDprMock).toHaveBeenCalledTimes(1)
-    expect(callbacks).toHaveLength(1)
-
-    callbacks.shift()?.(performance.now())
-    expect(presentPaneViewportMock).toHaveBeenCalledWith(pane)
-    window.dispatchEvent(new Event('resize'))
-    expect(repairPaneWebglCanvasDprMock).toHaveBeenCalledTimes(2)
-  })
-
-  it('caps a deferred dpr transition at sixteen animation-frame retries', () => {
-    const pane = { id: 1, terminal: {} }
-    const callbacks: FrameRequestCallback[] = []
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-      callbacks.push(callback)
-      return callbacks.length
-    })
-    vi.stubGlobal('devicePixelRatio', 1)
-    repairPaneWebglCanvasDprMock.mockReturnValue('deferred')
-    renderHook(() =>
-      useTerminalWindowWakeRecovery({
-        isVisible: true,
-        isChatViewMode: false,
-        managerRef: { current: { getPanes: () => [pane] } as unknown as PaneManager },
-        isActiveRef: { current: true },
-        isVisibleRef: { current: true }
-      })
-    )
-
-    vi.stubGlobal('devicePixelRatio', 2)
-    window.dispatchEvent(new Event('resize'))
-    let callbackCount = 0
-    while (callbacks.length > 0) {
-      callbacks.shift()?.(performance.now())
-      callbackCount += 1
+    expect(
+      getTerminalFreezeBreadcrumbs()
+        .slice(before)
+        .some((crumb) => crumb.kind === 'wake-recovery:system-resumed')
+    ).toBe(true)
+  } finally {
+    unsubPty()
+    clearDocumentVisibilityProvenStale()
+    if (origVisibility) {
+      Object.defineProperty(document, 'visibilityState', origVisibility)
+    } else {
+      Reflect.deleteProperty(document, 'visibilityState')
     }
+    window.api = origApi
+    manager.destroy()
+  }
+})
 
-    expect(callbackCount).toBe(16)
-    expect(repairPaneWebglCanvasDprMock).toHaveBeenCalledTimes(17)
+it('remembers user-proven staleness across native hide/unfocused show and focus-before-show without atlas reset, and deduplicates visible resume & hides before settle', async () => {
+  const manager = new PaneManager(document.createElement('div'), { linkOpenHint: () => '' })
+  const origVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+  const origApi = window.api
+  const systemResumedListeners = new Set<() => void>()
+  const shownListeners = new Set<(shown: boolean) => void>()
+  const pendingQueries: ((shown: boolean) => void)[] = []
+  let visibilityState: DocumentVisibilityState = 'hidden'
+  const reassertPty = vi.fn()
+  const ptyBindings = new Map([
+    [1, { dispose: vi.fn(), reassertPtySizeAfterWindowWake: reassertPty }]
+  ])
+
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => visibilityState
   })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only wake and native shown IPC hooks are read by wake recovery.
+  window.api = {
+    ui: {
+      isWindowShown: () =>
+        new Promise<boolean>((resolve) => {
+          pendingQueries.push(resolve)
+        }),
+      onWindowShownChanged: (cb: (shown: boolean) => void) => {
+        shownListeners.add(cb)
+        return () => shownListeners.delete(cb)
+      },
+      onSystemResumed: (cb: () => void) => {
+        systemResumedListeners.add(cb)
+        return () => systemResumedListeners.delete(cb)
+      }
+    }
+  } as unknown as typeof window.api
+
+  vi.useFakeTimers({
+    toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout']
+  })
+  const { unmount } = renderHook(() =>
+    useTerminalWindowWakeRecovery({
+      isVisible: true,
+      managerRef: { current: manager },
+      isVisibleRef: { current: true },
+      panePtyBindingsRef: { current: ptyBindings }
+    })
+  )
+  try {
+    // Finding #4: keydown proves staleness while Chromium stays hidden; native hide gates it; unfocused native show reinstates WITHOUT atlas reset.
+    const before = getTerminalFreezeBreadcrumbs().length
+    const atlasSweeps = () =>
+      getTerminalFreezeBreadcrumbs()
+        .slice(before)
+        .filter((event) => event.kind === 'webgl-atlas-reset')
+        .reduce((sum, event) => sum + (event.repeats ?? 1), 0)
+    document.dispatchEvent(new Event('keydown'))
+    expect(isDocumentVisibilityProvenStale()).toBe(true)
+    expect(shouldWritePtyOutputForeground(true)).toBe(true)
+    expect(getWindowParkVisible()).toBe(true)
+    vi.advanceTimersToNextFrame()
+    expect(reassertPty).toHaveBeenCalledTimes(1)
+
+    shownListeners.forEach((cb) => cb(false))
+    expect(isDocumentVisibilityProvenStale()).toBe(false)
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    expect(getWindowParkVisible()).toBe(false)
+
+    reassertPty.mockClear()
+    shownListeners.forEach((cb) => cb(true))
+    vi.advanceTimersToNextFrame()
+    expect(isDocumentVisibilityProvenStale()).toBe(true)
+    expect(shouldWritePtyOutputForeground(true)).toBe(true)
+    expect(getWindowParkVisible()).toBe(true)
+    expect(reassertPty).toHaveBeenCalledTimes(1)
+    expect(atlasSweeps()).toBe(0)
+    expect(getTerminalFreezeBreadcrumbs().at(-1)).toMatchObject({
+      kind: 'wake-recovery:visibilitychange',
+      detail: { clearGlyphAtlases: false }
+    })
+
+    // Genuine visibilitychange clears user-proven staleness; focus arriving BEFORE show IPC stays gated until show IPC confirms true.
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(isDocumentVisibilityProvenStale()).toBe(false)
+    shownListeners.forEach((cb) => cb(false))
+    reassertPty.mockClear()
+    window.dispatchEvent(new Event('focus'))
+    expect(isDocumentVisibilityProvenStale()).toBe(false)
+    expect(shouldWritePtyOutputForeground(true)).toBe(false)
+    expect(reassertPty).not.toHaveBeenCalled()
+    shownListeners.forEach((cb) => cb(true))
+    expect(isDocumentVisibilityProvenStale()).toBe(true)
+    expect(shouldWritePtyOutputForeground(true)).toBe(true)
+    vi.advanceTimersToNextFrame()
+    expect(reassertPty).toHaveBeenCalledTimes(1)
+    expect(atlasSweeps()).toBe(0)
+
+    // Two groups share both global sweeps even when focus queued a light pass first.
+    visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    vi.advanceTimersToNextFrame()
+    reassertPty.mockClear()
+    const sibling = new PaneManager(document.createElement('div'), { linkOpenHint: () => '' })
+    const second = renderHook(() =>
+      useTerminalWindowWakeRecovery({
+        isVisible: true,
+        managerRef: { current: sibling },
+        isVisibleRef: { current: true }
+      })
+    )
+    try {
+      window.dispatchEvent(new Event('focus'))
+      systemResumedListeners.forEach((cb) => cb())
+      expect(atlasSweeps()).toBe(1)
+      vi.advanceTimersToNextFrame()
+      expect(atlasSweeps()).toBe(2)
+    } finally {
+      second.unmount()
+      sibling.destroy()
+    }
+    pendingQueries.splice(0).forEach((resolve) => resolve(true))
+    await Promise.resolve()
+    await Promise.resolve()
+    vi.advanceTimersToNextFrame()
+    expect(atlasSweeps()).toBe(2)
+    expect(reassertPty).toHaveBeenCalledTimes(1)
+
+    // Finding #7: hiding natively BEFORE settle cancels the settled pass & PTY reassertion.
+    reassertPty.mockClear()
+    systemResumedListeners.forEach((cb) => cb())
+    expect(atlasSweeps()).toBe(3)
+    shownListeners.forEach((cb) => cb(false))
+    vi.advanceTimersToNextFrame()
+    expect(atlasSweeps()).toBe(3)
+    expect(reassertPty).not.toHaveBeenCalled()
+
+    // A native hide gates the pending generation even when Chromium reveals first.
+    visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    systemResumedListeners.forEach((cb) => cb())
+    visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    pendingQueries.shift()?.(true)
+    await Promise.resolve()
+    vi.advanceTimersByTime(500)
+    expect(atlasSweeps()).toBe(3)
+    expect(reassertPty).not.toHaveBeenCalled()
+    shownListeners.forEach((cb) => cb(true))
+    vi.advanceTimersByTime(500)
+    expect(atlasSweeps()).toBe(5)
+    expect(reassertPty).toHaveBeenCalledTimes(1)
+
+    // When native visibility permits, a genuine reveal consumes the wake and ignores the late reply.
+    visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    systemResumedListeners.forEach((cb) => cb())
+    visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(atlasSweeps()).toBe(6)
+    pendingQueries.shift()?.(false)
+    await Promise.resolve()
+    vi.advanceTimersByTime(500)
+    expect(atlasSweeps()).toBe(7)
+    expect(reassertPty).toHaveBeenCalledTimes(2)
+
+    visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    const frames: FrameRequestCallback[] = []
+    const raf = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((cb) => frames.push(cb))
+    try {
+      systemResumedListeners.forEach((cb) => cb())
+      pendingQueries.shift()?.(true)
+      await Promise.resolve()
+      expect(atlasSweeps()).toBe(8)
+      vi.advanceTimersByTime(500)
+      frames.splice(0).forEach((frame) => frame(performance.now()))
+      expect(atlasSweeps()).toBe(9)
+      expect(reassertPty).toHaveBeenCalledTimes(3)
+    } finally {
+      raf.mockRestore()
+    }
+  } finally {
+    unmount()
+    clearDocumentVisibilityProvenStale()
+    vi.useRealTimers()
+    if (origVisibility) {
+      Object.defineProperty(document, 'visibilityState', origVisibility)
+    } else {
+      Reflect.deleteProperty(document, 'visibilityState')
+    }
+    window.api = origApi
+    manager.destroy()
+  }
 })

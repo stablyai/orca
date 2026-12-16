@@ -2,11 +2,17 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
-import { redactSpan, type RedactableSpan, type SpanEvent, type SpanExit } from './redactor'
+import {
+  redactSpan,
+  type RedactableSpan,
+  type SpanEvent,
+  type SpanExit
+} from '../../shared/observability/redactor'
 
 export type TracerSink = {
   push(record: unknown): void
   flush(): void
+  flushAsync?(): Promise<void>
   close(): void
 }
 
@@ -50,6 +56,7 @@ const noopSpan: ActiveSpan = {
 }
 
 let activeSink: TracerSink | null = null
+let activeDrainSink: TracerSink | null = null
 const contextStorage = new AsyncLocalStorage<SpanContext>()
 
 function genTraceId(): string {
@@ -66,6 +73,9 @@ function nowUnixNano(): bigint {
 
 export function setActiveSink(sink: TracerSink | null): void {
   activeSink = sink
+  if (activeDrainSink !== sink) {
+    activeDrainSink = null
+  }
 }
 
 export function hasActiveTraceSink(): boolean {
@@ -78,6 +88,29 @@ export function flushActiveSink(): void {
     activeSink?.flush()
   } catch {
     // Optional diagnostics must not turn a recoverable crash into a main-process crash.
+  }
+}
+
+/** Start an async drain on the current tick so low-rate periodic spans do not add a deferred timer wakeup. */
+export function drainActiveSinkAsync(): void {
+  const sink = activeSink
+  if (!sink?.flushAsync || activeDrainSink === sink) {
+    return
+  }
+  activeDrainSink = sink
+  try {
+    void sink
+      .flushAsync()
+      .catch(() => {})
+      .finally(() => {
+        if (activeDrainSink === sink) {
+          activeDrainSink = null
+        }
+      })
+  } catch {
+    if (activeDrainSink === sink) {
+      activeDrainSink = null
+    }
   }
 }
 
@@ -204,11 +237,6 @@ export function startSpan(
 function formatError(err: Error): string {
   const head = `${err.name}: ${err.message}`
   return err.stack ? `${head}\n${err.stack}` : head
-}
-
-export function _resetTracerForTests(): void {
-  activeSink = null
-  // Context tests should create their own withSpan scope.
 }
 
 /** Worker spans are already redacted before crossing the internal transport. */

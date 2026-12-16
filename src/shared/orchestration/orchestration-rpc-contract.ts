@@ -28,9 +28,12 @@ const ORCHESTRATION_MUTATION_METHODS = new Set([
   'orchestration.dispatch',
   'orchestration.workerStart',
   'orchestration.workerStop',
+  'orchestration.workerDockStop',
+  'orchestration.workerDockAcknowledge',
   'orchestration.workerAbandon',
   'orchestration.workerRelease',
   'orchestration.workerRetain',
+  'orchestration.approvalAnswer',
   'orchestration.ask',
   'orchestration.gateCreate',
   'orchestration.gateResolve',
@@ -83,7 +86,11 @@ export function isTerminalPromptMutation(method: string, params: unknown): boole
 }
 
 export function isDurableMutation(method: string, params: unknown): boolean {
-  return isOrchestrationMutation(method, params) || isTerminalPromptMutation(method, params)
+  return (
+    method === 'agent.send' ||
+    isOrchestrationMutation(method, params) ||
+    isTerminalPromptMutation(method, params)
+  )
 }
 
 export function orchestrationSkillRecoveryData(): {

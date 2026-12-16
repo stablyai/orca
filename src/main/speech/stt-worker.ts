@@ -1,9 +1,12 @@
 import type { MessagePortMain } from 'electron'
-import type { SpeechAudioPortMessage } from '../../shared/speech-types'
+import type { SpeechAudioPortMessage } from '../../shared/speech/speech-types'
 import type { SttRecognizer, SttRecognizerInit, SttRecognizerPost } from './stt-recognizer'
 import { createTranscribeCppRecognizer } from './stt-transcribe-cpp-recognizer'
 import { connectSttWorkerParentPort } from './stt-worker-parent-port'
 import type { SttWorkerRequest } from './stt-worker-process'
+import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
+
+stripElectronJsFlagsFromExecArgv()
 
 // A desktop renderer's audio for one stream, posted straight here instead of through main.
 type AudioPortInput = {

@@ -4,8 +4,11 @@ import type {
   AutomaticWorkStatus,
   HostPressureLevel
 } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
-import type { ProcessGrowthTrip } from '../../../shared/process-growth-breaker'
-import { AutomaticWorkRunMarker } from './automatic-work-run-marker-store'
+import type { ProcessGrowthTrip } from './process-growth-breaker'
+import {
+  AutomaticWorkRunMarker,
+  automaticWorkMarkerPathFor
+} from './automatic-work-run-marker-store'
 import type { AutomaticWorkRequestType } from './daemon-automatic-work-protocol'
 import { DaemonProcessGrowthMonitor } from './daemon-process-growth-monitor'
 import { HostTerminalLedger, resolveMaxHostTerminals } from './host-terminal-ledger'
@@ -89,6 +92,12 @@ export class DaemonAutomaticWorkGuard {
   /** Record external stop signals before teardown starts. */
   recordStopRequested(): void {
     this.marker.recordStopRequested()
+  }
+
+  async rebindPidPath(pidPath: string): Promise<void> {
+    const nextMarkerPath = automaticWorkMarkerPathFor(pidPath)
+    await this.marker.rebind(nextMarkerPath)
+    await this.legacyRestores.rebind(legacyRestoreRecordsPathFor(nextMarkerPath))
   }
 
   status(): AutomaticWorkStatus {

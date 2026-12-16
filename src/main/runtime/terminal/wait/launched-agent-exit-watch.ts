@@ -1,6 +1,7 @@
-import { FOREGROUND_COMMAND_READS } from '../../../../shared/foreground-command-settle'
+import { FOREGROUND_COMMAND_READS } from '../../../../shared/terminal/pty/foreground/foreground-command-settle'
 import { createOsc133CommandFinishedScanner } from '../../../../shared/terminal/output/terminal-osc133-command-finished'
 import { terminalSafe } from '../../../../shared/terminal/output/terminal-safe-text'
+import { sliceTailAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { applyTerminalLineControls } from '../output/tail/terminal-tail-line-controls'
@@ -39,14 +40,14 @@ export function readLaunchCommandOutput(
   }
   // A launch that printed past the buffer's limit has lost its start, not the end that names the error.
   const started = Math.max(0, recentOutput.lastIndexOf(COMMAND_STARTED_MARK, finished))
-  return recentOutput
+  const output = recentOutput
     .slice(started, finished)
     .replace(ZSH_PROMPT_SP, '')
     .split(/\r*\n/)
     .map((line) => terminalSafe(applyTerminalLineControls(line).text).trim())
     .filter(Boolean)
     .join('\n')
-    .slice(-LAUNCH_OUTPUT_MAX_CHARS)
+  return sliceTailAtCodeUnitLimit(output, LAUNCH_OUTPUT_MAX_CHARS)
 }
 
 export function launchedAgentExitMessage(output: string): string {
@@ -55,8 +56,12 @@ export function launchedAgentExitMessage(output: string): string {
     : "The agent's launch command exited before the agent was ready, without printing anything."
 }
 
+export class LaunchedAgentExitedError extends Error {}
+
 function launchedAgentExitError(recentOutput: string | undefined): Error {
-  return new Error(launchedAgentExitMessage(readLaunchCommandOutput(recentOutput ?? '')))
+  return new LaunchedAgentExitedError(
+    launchedAgentExitMessage(readLaunchCommandOutput(recentOutput ?? ''))
+  )
 }
 
 /** Fails a fresh launch's readiness wait once its launch command has finished and the shell is back in front.

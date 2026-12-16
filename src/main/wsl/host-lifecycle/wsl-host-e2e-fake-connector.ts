@@ -57,7 +57,10 @@ export function readFakeWslHostsConfig(
 export function createFakeWslHostConnector(
   config: FakeWslHostsConfig,
   onChange: NonNullable<WslOrcadConnectionDependencies['onChange']>,
-  options: { isKnownDistro: (distro: string) => boolean; runtime: WslHostRuntimeAccess }
+  options: {
+    isKnownDistro: (distro: string) => boolean | Promise<boolean>
+    runtime: WslHostRuntimeAccess
+  }
 ): WslHostConnector {
   const offer = parsePairingCode(config.pairingCode)
   const port = offer ? Number(new URL(offer.endpoint).port) : 0
@@ -81,7 +84,7 @@ export function createFakeWslHostConnector(
     intent?: WslOrcadConnectIntent
   ): Promise<WslOrcadConnection> => {
     // Same guard as the real connector: nothing starts for a host that is gone.
-    if (!options.isKnownDistro(distro)) {
+    if (!(await options.isKnownDistro(distro))) {
       throw new Error(`${distro} is no longer a WSL host; Orca will not start anything for it.`)
     }
     if (isStopped(distro)) {
@@ -112,6 +115,8 @@ export function createFakeWslHostConnector(
       remotePort: port,
       fullVersion: 'e2e',
       pid: null,
+      linuxUser: null,
+      defaultLinuxUser: null,
       pairingOffer: config.pairingCode,
       deferredUpdate: null,
       close: async () => {
@@ -128,6 +133,7 @@ export function createFakeWslHostConnector(
         ...distro,
         id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
       })),
+    startForAdd: async () => {},
     readOrcadPublicKey: async () => null,
     connect,
     get: (distro) => active.get(key(distro)) ?? null,

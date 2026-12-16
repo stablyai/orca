@@ -5,9 +5,12 @@ import {
   isKeepaliveFrame,
   RuntimeRpcEnvelopeSchema,
   type RuntimeRpcResponse
-} from '../../runtime-rpc-envelope'
-import { parseRemoteRuntimeJsonText } from './remote-runtime-request-frames'
-import type { RuntimeStatus } from '../../runtime-session-contracts'
+} from '../rpc/runtime-rpc-envelope'
+import {
+  parseRemoteRuntimeReplyText,
+  unparsedRemoteRuntimeFrameError
+} from './remote-runtime-request-frames'
+import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import {
   acceptSealedReady,
   openSealedText,
@@ -140,9 +143,9 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
   private handleRpcFrame(plaintext: string): void {
     let raw: unknown
     try {
-      raw = parseRemoteRuntimeJsonText(plaintext)
-    } catch {
-      this.invalidResponse('Remote Orca runtime returned an invalid response frame.')
+      raw = parseRemoteRuntimeReplyText(plaintext)
+    } catch (error) {
+      this.options.finishError(unparsedRemoteRuntimeFrameError(error, { pairingStage: 'runtime' }))
       return
     }
     if (isKeepaliveFrame(raw)) {
@@ -172,6 +175,9 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
       this.awaitingStatus = false
       this.awaitingRequestId = this.options.requestId
       this.options.refreshTimeout()
+      if (parsed.data.ok) {
+        this.options.handshake.observeStatusResult?.(parsed.data.result)
+      }
       this.options.sendRequestedRpc(parsed.data.ok ? parsed.data.result : undefined)
       return
     }

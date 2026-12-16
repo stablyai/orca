@@ -1,0 +1,170 @@
+// A bot chat's Slack thread, read once per chat from the bot home's links, for its composer item and
+// its message rows; rows read their own post from it, so no row subscribes to anything.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useConfirmationDialog,
+  type ConfirmationDialogContextValue
+} from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import { botHostTarget, callBotRpc, isSameBot } from '@/lib/bot-hosts'
+import { readBots } from '@/lib/bot-catalog'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { readFolderFromHost } from '@/store/folder-workspaces/folder-workspace-host-read'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
+import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
+import { slackMirrorAvailable } from '../../../../../shared/connectors/slack-mirror-state'
+import { selectFolderWorkspaceOnHost } from '../../../store/folder-workspaces/folder-workspace-record-index'
+
+export type NativeChatSlackMirror = {
+  /** The bot as the catalog has it now; null once it is gone. */
+  bot: () => Bot | null
+  botName: string
+  sessionId: string
+  link: ExternalConversationLink
+  /** Some message of this chat is in the thread. */
+  anyPosted: boolean
+  setOn: (on: boolean) => Promise<boolean>
+  post: (itemId: string, action: 'retry' | 'dismiss' | 'delete') => Promise<boolean>
+  status: () => Promise<SlackMirrorStatus | null>
+}
+
+export const NativeChatSlackMirrorContext = createContext<NativeChatSlackMirror | null>(null)
+
+export function useNativeChatSlackMirrorContext(): NativeChatSlackMirror | null {
+  return useContext(NativeChatSlackMirrorContext)
+}
+
+/** The chat's Slack thread link, when it is a bot's and can post back; null otherwise. */
+export function useNativeChatSlackMirror(
+  bot: Bot | null,
+  sessionId: string,
+  isVisible: boolean
+): NativeChatSlackMirror | null {
+  const stored = useAppStore((state) =>
+    bot
+      ? mirrorLinkOf(
+          selectFolderWorkspaceOnHost(state, bot.folderWorkspaceId, bot.hostId),
+          sessionId
+        )
+      : null
+  )
+  const botId = bot?.id ?? null
+  const hostId = bot?.hostId ?? null
+  const botName = bot?.name ?? ''
+  // Keyed on what the chat shows, as plain values: a re-read bot or a rewritten workspace record
+  // with the same link facts must not re-render every row of the chat.
+  const linkJson = useLinkReadOnThreadChanges(
+    bot,
+    sessionId,
+    isVisible,
+    stored ? JSON.stringify(stored) : null
+  )
+  return useMemo(() => {
+    if (!linkJson || !botId || !hostId) {
+      return null
+    }
+    const kept: ExternalConversationLink = JSON.parse(linkJson)
+    const ref = { id: botId, hostId }
+    const call = <T>(method: string, params: unknown) => callBotRpc<T>(ref, method, params)
+    const ok = (answer: Promise<{ ok: boolean }>) =>
+      answer.then((value) => value.ok).catch(() => false)
+    return {
+      bot: () => readBots().find((entry) => isSameBot(entry, ref)) ?? null,
+      botName,
+      sessionId,
+      link: kept,
+      anyPosted: Object.values(kept.mirrorPosts ?? {}).some((post) => post.state === 'posted'),
+      setOn: (on) => ok(call('connector.slackMirror.set', { sessionId, on })),
+      post: (itemId, action) =>
+        ok(call('connector.slackMirror.post', { sessionId, itemId, action })),
+      status: () =>
+        call<{ status: SlackMirrorStatus | null }>('connector.slackMirror.status', { sessionId })
+          .then((answer) => answer.status)
+          .catch(() => null)
+    }
+  }, [linkJson, botId, hostId, botName, sessionId])
+}
+
+function mirrorLinkOf(
+  folder: FolderWorkspace | null | undefined,
+  sessionId: string
+): ExternalConversationLink | null {
+  return (
+    folder?.externalConversations?.find(
+      (entry) => entry.sessionId === sessionId && slackMirrorAvailable(entry)
+    ) ?? null
+  )
+}
+
+// The host announces link writes only by a threads notice, so a shown chat reads its own link
+// into local state on show and on that notice; keeping it out of the store spares the folder catalog.
+function useLinkReadOnThreadChanges(
+  bot: Pick<Bot, 'id' | 'hostId' | 'folderWorkspaceId'> | null,
+  sessionId: string,
+  isVisible: boolean,
+  stored: string | null
+): string | null {
+  const botId = bot?.id ?? null
+  const hostId = bot?.hostId ?? null
+  const folderId = bot?.folderWorkspaceId ?? null
+  const [read, setRead] = useState<{ key: string; json: string | null } | null>(null)
+  const key = `${hostId}\0${botId}\0${folderId}\0${sessionId}`
+  const linkJson = read?.key === key ? read.json : stored
+  const latest = useRef(0)
+  const readLink = useCallback((): void => {
+    if (!botId || !hostId || !folderId) {
+      return
+    }
+    const mine = ++latest.current
+    const readIntoChat = async (): Promise<void> => {
+      const folder = await readFolderFromHost(
+        folderId,
+        runtimeTargetEnvironmentId(botHostTarget(hostId))
+      )
+      const link = mirrorLinkOf(folder, sessionId)
+      const json = link ? JSON.stringify(link) : null
+      if (mine === latest.current) {
+        setRead((prev) => (prev?.key === key && prev.json === json ? prev : { key, json }))
+      }
+    }
+    readIntoChat().catch(() => {})
+  }, [key, botId, hostId, folderId, sessionId])
+  // stored is a re-read trigger: a newer catalog list is checked against the host too.
+  useEffect(() => {
+    if (isVisible) {
+      readLink()
+    }
+  }, [readLink, isVisible, stored])
+  useEffect(() => {
+    if (!isVisible || !botId || !hostId) {
+      return
+    }
+    return onBotsChanged(readLink, hostId, { botId, kinds: ['threads'] })
+  }, [readLink, isVisible, botId, hostId])
+  return linkJson
+}
+
+/** The confirm a rewind asks with: in a chat that posted to Slack it says those posts stay. */
+export function useNativeChatRewindConfirm(): ConfirmationDialogContextValue {
+  const confirm = useConfirmationDialog()
+  const anyPosted = useNativeChatSlackMirrorContext()?.anyPosted === true
+  return useCallback(
+    (options) =>
+      confirm(
+        anyPosted
+          ? {
+              ...options,
+              details: translate(
+                'components.native-chat.slackMirror.rewindStays',
+                'Messages already in Slack stay there.'
+              )
+            }
+          : options
+      ),
+    [confirm, anyPosted]
+  )
+}

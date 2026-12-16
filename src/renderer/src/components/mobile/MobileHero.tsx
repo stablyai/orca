@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Copy } from 'lucide-react'
 import { cn } from '../../lib/class-names'
-import type { PairingNetworkInterface } from '../../../../shared/pairing-address-auto-selection'
+import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { AndroidLogo, IosBrandIcon } from './MobileBrandIcons'
 import type { InstallCopy } from './mobile-platform-copy'
 import type { MobilePairingConnectionMode } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
@@ -25,6 +25,7 @@ type HeroFlowProps = {
   pairQrDataUrl: string | null
   pairQrSize?: number | null
   pairingUrl: string | null
+  pairingEndpoint?: string | null
   pairingQrError: boolean
   relayMintFailure: MobileRelayMintFailure | null
   onUseLan: () => void
@@ -63,6 +64,7 @@ export function HeroFlow({
   pairQrDataUrl,
   pairQrSize = null,
   pairingUrl,
+  pairingEndpoint = null,
   pairingQrError,
   relayMintFailure,
   onUseLan,
@@ -197,6 +199,7 @@ export function HeroFlow({
             pairQrDataUrl={pairQrDataUrl}
             pairQrSize={pairQrSize}
             pairingUrl={pairingUrl}
+            pairingEndpoint={pairingEndpoint}
             pairingQrError={pairingQrError}
             relayMintFailure={relayMintFailure}
             onUseLan={onUseLan}

@@ -4,7 +4,7 @@ import {
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { recordYieldedTerminalQueries } from './terminal-multiplex-yielded-queries'
 import { EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
-import { iterateTerminalOutputFrameChunks } from '../../terminal-output-frame-chunks'
+import { iterateTerminalOutputFrameChunks } from '../../terminal/terminal-output-frame-chunks'
 import { TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import { createTerminalOutputBatcher } from './terminal-output-batcher'
 import { appendPendingMultiplexOutput } from './terminal-stream-replay'
@@ -48,6 +48,7 @@ export async function initializeMultiplexStream(
     supportsEndpointLossNotice:
       request.capabilities?.writeUnavailable === 1 && request.capabilities.endpointLossNotice === 1,
     inputSessionId: request.capabilities?.inputAck === 1 ? (request.inputSessionId ?? null) : null,
+    unsequencedInputTail: Promise.resolve(),
     outputPaused: false,
     supportsOutputCadence,
     supportsDesktopViewportClaims: request.capabilities?.desktopViewportClaims === 1,
@@ -127,7 +128,7 @@ export async function initializeMultiplexStream(
     () => stream.outputPaused,
     isMobile ? request.client?.id : undefined,
     stream.supportsOutputPause && request.capabilities?.paneVisibility === 1,
-    state.viewerDeviceId
+    state.viewer
   )
   // Report daemon death now, before the next refused keystroke.
   const unsubscribeEndpointLoss = stream.supportsEndpointLossNotice

@@ -1,9 +1,14 @@
-import type { WorkspacePortProbe, WorkspacePortScanResult } from '../../shared/workspace-ports'
+import type {
+  WorkspacePortProbe,
+  WorkspacePortScanResult
+} from '../../shared/workspace/ports/workspace-ports'
 import { advertisedUrlWatcher, type AdvertisedUrlWatcher } from './advertised-url-watcher'
 import {
   attributePortsToWorkspaces,
   compareWorkspacePorts,
   enrichPort,
+  refreshMissingTrackedWorktreeAliases,
+  resolveCachedWorkspacePortProbes,
   resolveWorkspacePortProbes,
   reconcileAdvertisedUrls
 } from './local-workspace-port-attribution'
@@ -20,8 +25,9 @@ import {
 const MAX_PORTS = 200
 
 export async function scanWorkspacePorts(
-  worktrees: WorkspacePortProbe[],
-  urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup' | 'reconcileWorkspaces'> = advertisedUrlWatcher,
+  worktrees: readonly WorkspacePortProbe[],
+  urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup' | 'reconcileWorkspaces'> &
+    Partial<Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds'>> = advertisedUrlWatcher,
   options: WorkspacePortScanOptions = {}
 ): Promise<WorkspacePortScanResult> {
   const cooldown = getWorkspacePortScanCooldown()
@@ -36,14 +42,48 @@ export async function scanWorkspacePorts(
   try {
     const { ports: rawPorts, metadataAvailable } = await scanPlatformListeningPorts(options)
     recordWorkspacePortScanSuccess()
-    const { probes: normalizedWorktrees, complete } = await resolveWorkspacePortProbes(
-      worktrees,
-      options.requireMetadata
-    )
-    const attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees)
+    let attributedPorts: ReturnType<typeof attributePortsToWorkspaces>
+    let complete: boolean
+    let scannedWorktreeIds: ReadonlySet<string> | undefined
+    let normalizedWorktrees: readonly { worktree: WorkspacePortProbe; normalizedPath: string }[]
+    if (options.probeCache && !options.requireMetadata) {
+      const resolved = await resolveCachedWorkspacePortProbes(options.probeCache)
+      complete = resolved.complete
+      scannedWorktreeIds = resolved.worktreeIds
+      normalizedWorktrees = options.probeCache.normalized
+      attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees, resolved.getIndex)
+      if (
+        metadataAvailable &&
+        complete &&
+        rawPorts.length > 0 &&
+        urlWatcher.getTrackedWorktreeIds
+      ) {
+        const refreshed = await refreshMissingTrackedWorktreeAliases(
+          options.probeCache,
+          urlWatcher.getTrackedWorktreeIds(),
+          attributedPorts,
+          resolved.freshlyResolvedPaths
+        )
+        if (!refreshed.complete) {
+          complete = false
+        }
+        if (refreshed.aliasChanged) {
+          attributedPorts = attributePortsToWorkspaces(
+            rawPorts,
+            normalizedWorktrees,
+            resolved.getIndex
+          )
+        }
+      }
+    } else {
+      const resolved = await resolveWorkspacePortProbes(worktrees, options.requireMetadata)
+      complete = resolved.complete
+      normalizedWorktrees = resolved.probes
+      attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees)
+    }
     // Missing metadata cannot prove listener loss; eviction would discard URLs only PTY output can restore (#11161).
     if (metadataAvailable && complete) {
-      reconcileAdvertisedUrls(attributedPorts, normalizedWorktrees, urlWatcher)
+      reconcileAdvertisedUrls(attributedPorts, normalizedWorktrees, urlWatcher, scannedWorktreeIds)
     }
     const ports = attributedPorts
       .map((port) => enrichPort(port, urlWatcher))

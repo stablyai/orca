@@ -1,24 +1,28 @@
 import { z } from 'zod'
-import { githubReadExecutionScope as workItemSearchScope } from '../../github-read-execution-scope'
-export { githubReadExecutionScope as workItemSearchScope } from '../../github-read-execution-scope'
-import { BoundedMap } from '../../../../shared/bounded-map'
-import { runCoalescedProbe, type CoalescedProbes } from '../../../git/remotes/coalesced-probe'
-import { createGhRateLimitBlockedError } from '../../../git/gh-rate-limit-breaker'
-import { extractExecError, ghExecFileAsync } from '../../gh-utils'
-import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../rate-limit'
-import type { GitHubRepoExecOptions } from '../../github-api-repository'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { codeHostReadExecutionScope as workItemSearchScope } from '../../../source-control/code-host-read-execution-scope'
 
-const envelopeSchema = z.object({
-  data: z.record(z.string(), z.unknown()).nullish(),
-  errors: z
-    .array(
-      z.object({
-        message: z.string().optional(),
-        path: z.array(z.union([z.string(), z.number()])).optional()
-      })
-    )
-    .optional()
-})
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { runCoalescedProbe, type CoalescedProbes } from '../../../git/remotes/coalesced-probe'
+import { createGhRateLimitBlockedError } from '../../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
+import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
+
+const envelopeSchema = lazyZodSchema(() =>
+  z.object({
+    data: z.record(z.string(), z.unknown()).nullish(),
+    errors: z
+      .array(
+        z.object({
+          message: z.string().optional(),
+          path: z.array(z.union([z.string(), z.number()])).optional()
+        })
+      )
+      .optional()
+  })
+)
 type Envelope = z.infer<typeof envelopeSchema>
 export type WorkItemSearchType = 'ISSUE' | 'ISSUE_ADVANCED'
 type SearchRequest = {
@@ -53,6 +57,24 @@ const responses = new BoundedMap<string, { at: number; value: unknown }>({
   maxBytes: 16 * 1024 * 1024,
   sizeOf: (value, key) => Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(value))
 })
+
+let evictExpired: NodeJS.Timeout | undefined
+
+function rememberResponse(key: string, response: SearchResponse<unknown>): void {
+  if (!responses.set(key, response)) {
+    return
+  }
+  // Every response has expired one TTL after the last write.
+  if (evictExpired) {
+    evictExpired.refresh()
+    return
+  }
+  evictExpired = setTimeout(() => {
+    evictExpired = undefined
+    responses.clear()
+  }, WORK_ITEM_SEARCH_CACHE_MS)
+  evictExpired.unref()
+}
 
 function responseKey(
   scope: string,
@@ -95,7 +117,7 @@ function rememberCount(
   })
   const previous = responses.get(key)
   if (!previous || previous.at <= response.at) {
-    responses.set(key, { at: response.at, value: count })
+    rememberResponse(key, { at: response.at, value: count })
   }
 }
 
@@ -124,7 +146,7 @@ export function requestWorkItemSearch<T>(request: SearchRequest): Promise<Search
     const response = { at: Date.now(), value }
     if (!request.noCache && ownsKey()) {
       if (request.cacheResults !== false) {
-        responses.set(key, response)
+        rememberResponse(key, response)
       }
       rememberCount(scope, request, response)
     }
@@ -192,12 +214,13 @@ async function executeSearches(batch: PendingSearch[]): Promise<void> {
     const selections = batch.map(({ request }, index) => searchSelection(request, index))
     const query = `query { ${selections.join('\n')} rateLimit { cost } }`
     // One response cache owns age; a gh cache hit would otherwise renew an older response.
-    const args = ['api', 'graphql', '-f', `query=${query}`]
+    const args = ['api', 'graphql', '-F', 'query=@-']
     let envelope: Envelope
     try {
       const { stdout } = await ghExecFileAsync(args, {
         ...options,
         env: batch[0].environment,
+        stdin: query,
         idempotent: true
       })
       envelope = envelopeSchema.parse(JSON.parse(stdout))

@@ -4,14 +4,14 @@ import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agen
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
 import type { AiVaultSessionTitle } from '../ai-vault/contracts/ai-vault-session-title'
 import type { PersistedClientHostedBrowserPage } from '../workspace-session/client-hosted-browser-page-record'
-import type { ClosedTerminalPanesByPaneKey } from './closed-terminal-panes'
-import type { ClosedTerminalTabTombstone } from './closed-terminal-tab-tombstones'
-import type { ExecutionHostId } from '../execution-host'
-import type { TabContentType, TabGroupLayoutNode } from '../tab-types'
+import type { ClosedTerminalPanesByPaneKey } from './terminal-surfaces/closed-terminal-panes'
+import type { ClosedTerminalTabTombstone } from './terminal-surfaces/closed-terminal-tab-tombstones'
+import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { TabContentType, TabGroupLayoutNode } from './tab-groups/tab-types'
 import type { TerminalGrid, TerminalPaneLayoutNode, TerminalTab } from './terminal-tab-types'
 import type { PersistedOpenFile } from '../workspace-session/workspace-session-state-types'
-import type { BrowserWorkspace } from '../browser-workspace-types'
-import type { LayoutEditorView } from './layout-editor-view'
+import type { BrowserWorkspace } from '../browser/workspaces/browser-workspace-types'
+import type { LayoutEditorView } from './editor-tabs/layout-editor-view'
 
 export type LayoutTerminalPanes = {
   root: TerminalPaneLayoutNode | null
@@ -49,6 +49,13 @@ export type LayoutContentTab = LayoutTabFields & { kind: Exclude<TabContentType,
 
 export type LayoutTab = LayoutTerminalTab | LayoutContentTab
 
+export type TabContentReplacement = {
+  kind: 'browser-page'
+  browserTabId: string
+  pageId: string
+  newPageId: string
+}
+
 export type LayoutGroup = { id: string; tabOrder: string[] }
 
 /** An open editor file minus its unsaved draft (the view's) and what its tab and workspace hold. */
@@ -60,7 +67,7 @@ export type LayoutEditorFile = Omit<
 /** A browser tab minus the live page state its host view reports. */
 export type LayoutBrowserTab = Pick<
   BrowserWorkspace,
-  'id' | 'label' | 'sessionProfileId' | 'sessionPartition' | 'pageIds' | 'createdAt'
+  'id' | 'label' | 'sessionProfileId' | 'sessionPartition' | 'pageIds' | 'createdAt' | 'clientHost'
 >
 
 /** A sleeping agent record minus what its pane key and workspace already say. */

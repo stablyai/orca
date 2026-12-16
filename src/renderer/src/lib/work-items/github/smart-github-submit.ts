@@ -1,12 +1,15 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace-name'
+import {
+  type TaskSourceContext,
+  getTaskSourceCacheScope
+} from '../../../../../shared/work-items/task-source-context'
+
+import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import type { LinkedWorkItemSummary } from '../../workspace/creation/new-workspace'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/links'
+import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repository-identity-key'
+import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
 
 export type SmartGitHubSubmitIntent =
   | {
@@ -189,22 +192,12 @@ export function lookupSmartGitHubSubmitItem({
   return stampedPromise
 }
 
-export function clearSmartGitHubSubmitLookupCacheForTests(): void {
-  smartGitHubSubmitLookupCache.clear()
-}
-
-export function getSmartGitHubSubmitLookupCacheSizeForTests(): number {
-  return smartGitHubSubmitLookupCache.size
-}
-
 export function getSmartGitHubSubmitResolution(
   item: Pick<GitHubWorkItem, 'number' | 'title' | 'type' | 'url'>
 ): SmartGitHubSubmitResolution {
   const identity = resolveGitHubWorkItemIdentity(item)
   const normalizedItem = { ...item, type: identity.type, number: identity.number }
-  const fallbackName = `${identity.type}-${identity.number}`
-  const titleName = getLinkedWorkItemWorkspaceName(normalizedItem)
-  const workspaceName = titleName?.seedName || fallbackName
+  const { seedName: workspaceName, displayName } = getLinkedWorkItemWorkspaceName(normalizedItem)
   const linkedWorkItem: LinkedWorkItemSummary = {
     type: identity.type,
     number: identity.number,
@@ -214,7 +207,7 @@ export function getSmartGitHubSubmitResolution(
 
   return {
     workspaceName,
-    displayName: titleName?.displayName ?? fallbackName,
+    displayName,
     linkedWorkItem,
     linkedIssueNumber: identity.type === 'issue' ? identity.number : null,
     linkedPR: identity.type === 'pr' ? identity.number : null

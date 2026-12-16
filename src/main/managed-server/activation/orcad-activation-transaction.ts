@@ -16,10 +16,12 @@ import {
   type OrcadDecommissionRecoveryPlan,
   type OrcadDecommissionTransaction
 } from '../lifecycle/orcad-decommission-transaction'
-import { errorMessage } from '../../../shared/error-message'
-import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/relay-install-lock-name'
+import { errorMessage } from '../../../shared/errors/error-message'
+import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
+import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
 export const ORCAD_ACTIVATION_TRANSACTION_FILENAME = 'transaction.json'
 export const ORCAD_ACTIVATION_TRANSACTION_DIRNAME = '.orcad-activation-transaction'
@@ -68,6 +70,8 @@ export type OrcadActivateTransaction = {
   recordBefore: OrcadActivationRecord
   recordAfter: OrcadActivationRecord | null
   snapshot: OrcadSnapshotVerdict
+  /** A foreground candidate has no slot PID file; journaled before it may take the profile. */
+  candidateProcess?: OrcadCandidateProcess
 }
 
 export type OrcadRollbackTransaction = {
@@ -87,6 +91,7 @@ export type OrcadRollbackTransaction = {
   recordBefore: OrcadActivationRecord
   recordAfter: OrcadActivationRecord
   rescue: OrcadSnapshotVerdict
+  stopRequest?: OrcadManagedStopRequest
 }
 
 export type OrcadActivationTransaction =

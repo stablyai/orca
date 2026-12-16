@@ -24,9 +24,12 @@ import { parsePtyStartupIngressIntent } from '../../../shared/terminal/pty/ingre
 import {
   isAgentSessionExecutionClaim,
   isAgentSessionSurfaceBinding
-} from '../../../shared/agent-session/agent-session-host-authority'
+} from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
+import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
+import { getLastRustPtyHostLaunchStatus } from '../../pty/rust-pty-host/pty-backend'
+import { sessionExitCauseLogFields } from '../observability/session-exit-log-fields'
 
 type CreateOrAttachRequest = Extract<DaemonRequest, { type: 'createOrAttach' }>
 
@@ -54,6 +57,7 @@ type DaemonTerminalAdmissionOptions = {
   isAcceptingWork: () => boolean
   requestEndpointRetirement: () => void
   reevaluateIdleShutdown: () => void
+  hostTerminalUsage: () => HostTerminalUsage
 }
 
 export class DaemonTerminalAdmission {
@@ -119,6 +123,9 @@ export class DaemonTerminalAdmission {
         env: payload.env,
         envToDelete: payload.envToDelete,
         command: payload.command,
+        ...(typeof payload.startupNotice === 'string'
+          ? { startupNotice: payload.startupNotice }
+          : {}),
         startupCommandDelivery: payload.startupCommandDelivery,
         ...(attachOnly ? { attachOnly: true } : {}),
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
@@ -128,6 +135,9 @@ export class DaemonTerminalAdmission {
         terminalWindowsPowerShellImplementation: payload.terminalWindowsPowerShellImplementation,
         shellReadySupported: payload.shellReadySupported,
         historySeedChunks,
+        ...(process.platform !== 'win32' && payload.historySeedAfterContent === true
+          ? { historySeedAfterContent: true }
+          : {}),
         startupIngress: parsePtyStartupIngressIntent(payload.startupIngress),
         ...(payload.shellReadyTimeoutMs !== undefined
           ? { shellReadyTimeoutMs: payload.shellReadyTimeoutMs }
@@ -176,6 +186,7 @@ export class DaemonTerminalAdmission {
       sessionId: routedSessionId,
       pid: result.pid
     })
+    const rustPtyHostLaunch = getLastRustPtyHostLaunchStatus()
     return {
       isNew: result.isNew,
       snapshot: result.snapshot,
@@ -186,11 +197,22 @@ export class DaemonTerminalAdmission {
       ...(result.launchNote !== undefined ? { launchNote: result.launchNote } : {}),
       wslDistro: result.wslDistro,
       ...(result.historySeeded !== undefined ? { historySeeded: result.historySeeded } : {}),
+      ...(result.historySeedShellPosition
+        ? { historySeedShellPosition: result.historySeedShellPosition }
+        : {}),
       ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
       ...(result.cwdReadableByDaemon !== undefined
         ? { cwdReadableByDaemon: result.cwdReadableByDaemon }
         : {}),
-      ...(result.inputClosed ? { inputClosed: true as const } : {})
+      ...(result.inputClosed ? { inputClosed: true as const } : {}),
+      ...(rustPtyHostLaunch ? { rustPtyHostLaunch } : {}),
+      // The gate's count as this spawn left it, so a start can report it with no request of its own.
+      ...(result.isNew
+        ? {
+            hostTerminalUsage: this.options.hostTerminalUsage(),
+            releaseUsersRecorded: true as const
+          }
+        : {})
     }
   }
 
@@ -230,7 +252,7 @@ export class DaemonTerminalAdmission {
         this.options.log.log('session-exited', {
           sessionId: routedSessionId,
           code,
-          cause: cause?.kind
+          ...sessionExitCauseLogFields(cause)
         })
         this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {
           type: 'event',

@@ -10,7 +10,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   translateHostAccessLinkError,
   translateRemotePairingEndpointKind
-} from '@/lib/remote-pairing-copy'
+} from '@/lib/remote-pairing/remote-pairing-copy'
 import { defaultServerNameForAccessLink } from '../../../../shared/remote-runtime/host-catalog/runtime-host-default-name'
 import {
   RuntimeHostAccessFailureAlert,
@@ -118,7 +118,7 @@ export function RuntimeHostAccessForm({
               {translateRemotePairingEndpointKind(parsed.value.endpointKind, t)}
             </Badge>
           </div>
-          <div className="font-mono text-sm" aria-live="polite">
+          <div className="font-mono text-sm wrap-anywhere" aria-live="polite">
             {parsed.value.displayEndpoint}
           </div>
         </div>
@@ -128,7 +128,7 @@ export function RuntimeHostAccessForm({
         <div
           id="runtime-server-loopback-error"
           role="alert"
-          className="space-y-1 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm"
+          className="space-y-1 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm wrap-anywhere"
         >
           <div className="font-medium text-destructive">
             {t(
@@ -223,7 +223,7 @@ export function RuntimeHostAccessForm({
           {tunnelOverrideEnabled
             ? t(
                 'auto.components.settings.RuntimeHostAccessForm.addServerWithTunnel',
-                'Add server using tunnel'
+                'Add via tunnel'
               )
             : t('auto.components.settings.RuntimeHostAccessForm.addServer', 'Add server')}
         </Button>

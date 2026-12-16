@@ -1,162 +1,171 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import type * as CodexCommand from '../../../codex-cli/command'
-import type * as TrustDerivation from './codex-hook-trust-derivation'
-import { fingerprintCodex } from './codex-hook-trust-derivation'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import type { CodexHookAnswer, CodexHookHashes } from './codex-hook-trust-derivation'
-
-const mocks = vi.hoisted(() => ({
-  codexPath: '',
-  probeCodexVersion: vi.fn(),
-  deriveCodexHookHashes: vi.fn()
-}))
-
-vi.mock('../../../codex-cli/command', async (importOriginal) => ({
-  ...(await importOriginal<typeof CodexCommand>()),
-  resolveCodexCommand: () => mocks.codexPath,
-  resolveCodexCommandForSpawn: async () => mocks.codexPath
-}))
-vi.mock('./codex-hook-trust-derivation', async (importOriginal) => ({
-  ...(await importOriginal<typeof TrustDerivation>()),
-  probeCodexVersion: mocks.probeCodexVersion,
-  deriveCodexHookHashes: mocks.deriveCodexHookHashes
-}))
+import { delimiter, join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   _internals,
-  readKnownCodexHookAnswer,
-  resolveCodexHookAnswerForLaunch,
+  lookupCodexHookAnswer,
+  readKnownCodexHookAnswerAsync,
   resolveCodexHookAnswer,
+  resolveCodexHookAnswerForLaunch,
   startCodexHookHashLookup
 } from './codex-hook-hash-lookup'
+import { getCodexHookTrustMemoPath, memoizeCodexHookAnswer } from './codex-hook-trust-memo'
+import { fingerprintCodexSync } from './codex-hook-trust-derivation'
+import { buildCodexHookCommand } from '../../hooks/definitions/codex-hook-command-form'
 import { getManagedScriptPath } from '../../hooks/definitions/codex-hook-definition'
-import { buildCodexHookCommand as getManagedCommand } from '../../hooks/definitions/codex-hook-command-form'
 
-let userData: string
-const command = (): string => getManagedCommand(getManagedScriptPath())
-const HASHES = { stop: 'sha256:stop' }
-const hashesOf = (answer: CodexHookAnswer | null): CodexHookHashes | null =>
-  answer?.kind === 'hashes' ? answer.hashes : null
+const memoRead = vi.hoisted(
+  (): { hold: { path: string; pause: () => Promise<void> } | undefined } => ({ hold: undefined })
+)
 
-function allowAsking(): void {
-  startCodexHookHashLookup(Promise.resolve())
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof fs>()
+  return {
+    ...original,
+    readFile: async (...args: Parameters<typeof original.readFile>) => {
+      const contents = await original.readFile(...args)
+      const hold = memoRead.hold
+      if (hold && hold.path === args[0]) {
+        memoRead.hold = undefined
+        await hold.pause()
+      }
+      return contents
+    }
+  }
+})
+
+const { mkdtemp, mkdir, readFile, rm, writeFile } = fs
+const hashes = { session_start: 'fixture-session-start' }
+const windows = process.platform === 'win32'
+const noMaintenance = new Promise<void>(() => {})
+let root: string
+let command: string
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'orca-hook-lookup-'))
+  const home = join(root, 'home')
+  const codexHome = join(root, 'codex-home')
+  await Promise.all([mkdir(home), mkdir(codexHome)])
+  vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
+  vi.stubEnv('CODEX_HOME', codexHome)
+  vi.stubEnv('ORCA_USER_DATA_PATH', root)
+  vi.stubEnv('TMPDIR', root)
+  vi.stubEnv('TEMP', root)
+  vi.stubEnv('TMP', root)
+  vi.stubEnv('PATH', [root, process.env.PATH].join(delimiter))
+  command = buildCodexHookCommand(getManagedScriptPath())
+})
+
+afterEach(async () => {
+  _internals.resetForTesting()
+  memoRead.hold = undefined
+  vi.unstubAllEnvs()
+  await rm(root, { recursive: true, force: true })
+})
+
+async function writeProbe(name: string, codexVersion: string): Promise<string> {
+  const path = join(root, windows ? `${name}.cmd` : name)
+  await writeFile(
+    path,
+    windows ? `@echo ${codexVersion}\r\n` : `#!/bin/sh\nprintf '%s\\n' '${codexVersion}'\n`,
+    { mode: 0o700 }
+  )
+  return path
 }
 
-beforeEach(() => {
-  userData = mkdtempSync(join(tmpdir(), 'orca-codex-hash-lookup-'))
-  vi.stubEnv('ORCA_USER_DATA_PATH', userData)
-  mocks.codexPath = join(userData, 'codex')
-  writeFileSync(mocks.codexPath, 'codex 0.150.1')
-  mocks.probeCodexVersion.mockResolvedValue('codex-cli 0.150.1')
-  mocks.deriveCodexHookHashes.mockResolvedValue({
-    kind: 'hashes',
-    codexVersion: 'codex-cli 0.150.1',
-    hashes: HASHES
+it('yields during offline lookup and still returns the persisted answer for zero-wait launch', async () => {
+  const codexVersion = 'codex-cli offline-fixture'
+  const binary = await writeProbe('codex', codexVersion)
+  const answer = { kind: 'hashes', codexVersion, hashes } as const
+  memoizeCodexHookAnswer(binary, fingerprintCodexSync(binary)!, command, answer)
+
+  let completed = false
+  const lookup = lookupCodexHookAnswer(binary, command)
+  void lookup.then(() => {
+    completed = true
   })
-  _internals.resetForTesting()
+  await Promise.resolve()
+  expect(completed).toBe(false)
+  expect(await resolveCodexHookAnswerForLaunch(0)).toEqual(answer)
+  expect(await lookup).toEqual(answer)
+  expect(await readKnownCodexHookAnswerAsync(binary)).toEqual(answer)
 })
 
-afterEach(() => {
-  vi.restoreAllMocks()
-  vi.clearAllMocks()
-  vi.unstubAllEnvs()
-  rmSync(userData, { recursive: true, force: true })
-})
-
-describe('what a lookup may spawn', () => {
-  it('never asks Codex outside the app, reading only what the app learned', async () => {
-    const answer = await resolveCodexHookAnswer()
-
-    expect(answer).toEqual({ kind: 'pending', failure: 'Orca has not asked Codex yet' })
-    expect(mocks.probeCodexVersion).not.toHaveBeenCalled()
-
-    allowAsking()
-    await resolveCodexHookAnswer()
-    // Simulate a CLI process reading the app's saved answer.
-    _internals.resetForTesting()
-    expect(hashesOf(await resolveCodexHookAnswer())).toEqual(HASHES)
-    expect(mocks.probeCodexVersion).toHaveBeenCalledTimes(1)
-  })
-
-  it('re-probes a persisted binary once per process, so a shim retarget gets the new version', async () => {
-    allowAsking()
-    await resolveCodexHookAnswer()
-    await resolveCodexHookAnswer()
-    expect(mocks.probeCodexVersion).toHaveBeenCalledTimes(1)
-    // Simulate a restart with unchanged shim bytes and an updated Codex.
-    _internals.resetForTesting()
-    allowAsking()
-    mocks.probeCodexVersion.mockResolvedValue('codex-cli 0.160.0')
-
-    await resolveCodexHookAnswer()
-
-    expect(mocks.probeCodexVersion).toHaveBeenCalledTimes(2)
-    expect(mocks.deriveCodexHookHashes).toHaveBeenLastCalledWith(
-      mocks.codexPath,
-      command(),
-      'codex-cli 0.160.0'
-    )
-  })
-
-  it("remembers Codex's refusal per version, and asks again for a new one", async () => {
-    allowAsking()
-    mocks.deriveCodexHookHashes.mockResolvedValue({
-      kind: 'refused',
-      codexVersion: 'codex-cli 0.150.1',
-      failure: 'Codex 0.150.1 did not recognize Orca status hook'
-    })
-    await resolveCodexHookAnswer()
-    // Simulate a restart retaining the persisted answer.
-    _internals.resetForTesting()
-    allowAsking()
-
-    expect((await resolveCodexHookAnswer()).kind).toBe('refused')
-    expect(mocks.deriveCodexHookHashes).toHaveBeenCalledTimes(1)
-    mocks.probeCodexVersion.mockResolvedValue('codex-cli 0.160.0')
-    _internals.resetForTesting()
-    allowAsking()
-    await resolveCodexHookAnswer()
-    expect(mocks.deriveCodexHookHashes).toHaveBeenCalledTimes(2)
-  })
-})
-
-describe('the answer status reads', () => {
-  it("does not report a replaced Codex's answer as its own", async () => {
-    const originalFingerprint = fingerprintCodex(mocks.codexPath)
-    expect(originalFingerprint).not.toBeNull()
-    allowAsking()
-    await resolveCodexHookAnswer()
-    // Replace the file itself so equal-size writes cannot reuse its cached identity.
-    writeFileAtomically(mocks.codexPath, 'codex 0.161.0')
-    expect(fingerprintCodex(mocks.codexPath)).not.toBe(originalFingerprint)
-
-    expect(readKnownCodexHookAnswer()).toBeNull()
-  })
-})
-
-describe('when a lookup runs', () => {
-  it('lets a launch go ahead without an answer that is still on its way', async () => {
-    allowAsking()
-    mocks.probeCodexVersion.mockImplementation(() => new Promise(() => {}))
-
-    await expect(resolveCodexHookAnswerForLaunch(10)).resolves.toBeNull()
-  })
-
-  it('makes a launch before PATH hydration wait for it, then ask', async () => {
-    let hydrate: () => void = () => {}
-    startCodexHookHashLookup(
-      new Promise<void>((resolve) => {
-        hydrate = resolve
+it('keeps both concurrent version answers and preserves zero-wait launch before and after PATH hydration', async () => {
+  const first = await writeProbe('codex', 'codex-cli first-fixture')
+  const second = await writeProbe('other-codex', 'codex-cli second-fixture')
+  const hydrated = Promise.withResolvers<void>()
+  startCodexHookHashLookup(hydrated.promise, noMaintenance)
+  const firstResult = resolveCodexHookAnswer()
+  const secondResult = resolveCodexHookAnswer(second)
+  try {
+    expect(await resolveCodexHookAnswerForLaunch(0)).toBeNull()
+    await writeFile(
+      getCodexHookTrustMemoPath(),
+      JSON.stringify({
+        versions: {
+          'codex-cli first-fixture': { command, hashes },
+          'codex-cli second-fixture': { command, hashes }
+        }
       })
     )
-
-    const launch = resolveCodexHookAnswerForLaunch(5_000)
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(mocks.probeCodexVersion).not.toHaveBeenCalled()
-    hydrate()
-
-    expect(hashesOf(await launch)).toEqual(HASHES)
+  } finally {
+    hydrated.resolve()
+    await Promise.allSettled([firstResult, secondResult])
+  }
+  expect(await firstResult).toEqual({
+    kind: 'hashes',
+    codexVersion: 'codex-cli first-fixture',
+    hashes
   })
+  expect(await secondResult).toEqual({
+    kind: 'hashes',
+    codexVersion: 'codex-cli second-fixture',
+    hashes
+  })
+  const memo = JSON.parse(await readFile(getCodexHookTrustMemoPath(), 'utf8'))
+  expect(Object.values(memo.binaries)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ codexVersion: 'codex-cli first-fixture' }),
+      expect.objectContaining({ codexVersion: 'codex-cli second-fixture' })
+    ])
+  )
+  expect(await resolveCodexHookAnswerForLaunch(0)).toEqual(await firstResult)
+  expect(await readKnownCodexHookAnswerAsync(first)).toEqual(await firstResult)
+})
+
+it('uses a newly completed refusal over an older memo snapshot', async () => {
+  const previousVersion = 'codex-cli previous-fixture'
+  const codexVersion = 'codex-cli updated-fixture'
+  const shim = await writeProbe('codex', codexVersion)
+  const other = await writeProbe('other-codex', codexVersion)
+  const refusal = { kind: 'refused', codexVersion, failure: 'fixture refusal' } as const
+  memoizeCodexHookAnswer(shim, fingerprintCodexSync(shim)!, command, {
+    kind: 'hashes',
+    codexVersion: previousVersion,
+    hashes
+  })
+  memoizeCodexHookAnswer(other, fingerprintCodexSync(other)!, command, refusal)
+  startCodexHookHashLookup(Promise.resolve(), noMaintenance)
+
+  const captured = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  memoRead.hold = {
+    path: getCodexHookTrustMemoPath(),
+    pause: () => {
+      captured.resolve()
+      return resume.promise
+    }
+  }
+  const lookup = readKnownCodexHookAnswerAsync(shim)
+  try {
+    await captured.promise
+    expect(await resolveCodexHookAnswer(shim)).toEqual(refusal)
+  } finally {
+    resume.resolve()
+    await lookup.catch(() => undefined)
+  }
+  expect(await lookup).toEqual(refusal)
 })

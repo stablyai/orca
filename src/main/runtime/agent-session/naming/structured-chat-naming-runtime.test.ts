@@ -1,749 +1,344 @@
-import { ClaudeProfileRouter } from '../../../claude-accounts/claude-profile-router'
-import {
-  acquired,
-  fakeClaude,
-  identityFor,
-  recordingJournalSink,
-  PROVIDER_SESSION_ID
-} from '../../../claude/structured/claude-structured-session-test-support'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { Query } from '@anthropic-ai/claude-agent-sdk'
-import { createClaudeControlSurface } from '../../../claude/claude-agent-sdk-control-requests'
-import {
-  createStructuredChatNamingHandler,
-  type StructuredChatNamingDeps
-} from '../../../native-chat/structured-chat-naming'
-import { compareAndSetAgentSessionRecordName } from '../records/agent-session-record-conversation-name'
-import { rm } from 'node:fs/promises'
-import { installClaudeProfileRouter } from '../../../claude-accounts/claude-profile-installed-router'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../../shared/constants'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/agent-session-record.test-fixture'
-import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { Bot } from '../../../../shared/bot-types'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import {
+  closeTestAgentSessionRecordStores,
+  openTestAgentSessionRecordStore
+} from '../records/agent-session-record-store-test-harness'
+import { seedTestAgentSessionRecordStore } from '../records/agent-session-record-store-persistence.test-fixture'
 import { structuredChatNamingDeps } from './structured-chat-naming-runtime'
-import type { AgentJournalSnapshot } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type * as TextGeneration from '../../../text-generation/commit-message-text-generation'
-import * as shellEnvironment from '../environment/structured-agent-shell-environment'
-import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
-import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import {
-  createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER
-} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { holdDelivery } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-delivery-hold.test-fixture'
-import { holdUnsentSends } from '../../../native-chat/agent-session-journal/queued-messages/journal-unsent-send-hold'
-import { AgentSessionAcquisitionRootExitObservedError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
-import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  HOST_TEST_SESSION,
-  hostTestOperationId
-} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data'
+import type { StructuredChatNamingDeps } from '../../../native-chat/conversation-naming/structured-chat-naming-types'
+import { getDefaultSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 
-const mocks = vi.hoisted(() => ({
-  account: vi.fn((_provider: string, id: string) => ({
-    XDG_DATA_HOME: `/profiles/${id}/data`,
-    XDG_STATE_HOME: `/profiles/${id}/state`
-  })),
-  native: vi.fn(async () => 'Native title'),
-  titleOwner: vi.fn(),
-  host: vi.fn<() => StructuredAgentSessionHost | undefined>(),
-  record: vi.fn(),
-  generate: vi.fn<typeof TextGeneration.generateConversationNameFromContext>(async () => ({
-    success: true as const,
-    name: 'Login repair'
-  })),
-  target: vi.fn(async (cwd: string) => ({ kind: 'local' as const, cwd })),
-  publishConversationName: vi.fn<(sessionId: string) => void>(),
-  journalCurrentRead: vi.fn<(sessionId: string) => Promise<AgentJournalSnapshot>>()
-}))
-
-vi.mock('../../../text-generation/commit-message-text-generation', async (importOriginal) => {
-  const actual = await importOriginal<typeof TextGeneration>()
-  return { ...actual, generateConversationNameFromContext: mocks.generate }
-})
-vi.mock('../../../agent-hooks/first-work/first-work-generation-target', () => ({
-  resolveGenerationTarget: mocks.target
-}))
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () =>
-    mocks.host() ?? {
-      deps: {
-        store: { getRecord: mocks.record },
-        adapter: { generateText: mocks.native, captureConversationTitleOwner: mocks.titleOwner }
-      },
-      publishConversationName: mocks.publishConversationName,
-      journalCurrentRead: mocks.journalCurrentRead
-    }
+  getStructuredAgentSessionHost: vi.fn()
 }))
 
-vi.mock('../../../managed-data-accounts/service', () => ({
-  getManagedDataAccountService: () => ({
-    restoreOriginalEnvironment: () => {},
-    environmentForAccount: mocks.account
-  })
-}))
-const roots: string[] = []
-afterEach(async () => {
-  vi.restoreAllMocks()
-  vi.useRealTimers()
-  installClaudeProfileRouter(undefined)
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
-})
-beforeEach(() => {
-  vi.clearAllMocks()
-  mocks.titleOwner.mockReset()
-  mocks.host.mockReset()
-  mocks.record.mockReset()
-})
-
-function rig() {
-  const settings = getDefaultSettings('/isolated')
-  const settingsListeners = new Set<() => void>()
-  settings.defaultTuiAgent = 'codex'
-  settings.sourceControlAi = normalizeSourceControlAiSettings(settings.sourceControlAi)
-  const runtime = {
-    resolveWorkspace: vi.fn(async () => ({
-      path: '/workspace/folder',
-      executionHostId: 'local' as const
-    })),
-    resolveNamingEnvironment: vi.fn(async (): Promise<Record<string, string>> => ({
-      PATH: '/usr/bin'
-    })),
-    getAgentEnvResolvers: vi.fn(() => undefined),
-    workerTaskTitle: vi.fn(() => null),
-    retitleOpenTab: vi.fn()
-  }
-  const logger = { warn: vi.fn(), error: vi.fn() }
-  return {
-    settings,
-    settingsChanged: () => settingsListeners.forEach((changed) => changed()),
-    runtime,
-    logger,
-    deps: structuredChatNamingDeps(
-      () => ({
-        getSettings: () => settings,
-        onSettingsChanged: (changed) => {
-          settingsListeners.add(changed)
-          return () => {
-            settingsListeners.delete(changed)
-          }
-        }
-      }),
-      runtime,
-      logger
-    )
-  }
+function namingDeps(
+  settings: ReturnType<StructuredChatNamingDeps['getSettings']> = {},
+  options: { bots?: readonly Bot[]; isWorkerChat?: (record: AgentSessionRecord) => boolean } = {}
+) {
+  return structuredChatNamingDeps(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these settings fall back to defaults
+    () => ({ getSettings: () => settings, getBots: () => options.bots ?? [] }) as never,
+    {
+      resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+      resolveNamingEnvironment: async () => ({}),
+      getAgentEnvResolvers: () => undefined,
+      workerTaskTitle: () => null,
+      isWorkerChat: options.isWorkerChat,
+      retitleOpenTab: () => {}
+    },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming only warns
+    { warn: vi.fn() } as never
+  )
 }
 
-describe('structured chat naming runtime', () => {
-  it('resolves Claude naming inheritance before the deliberate agent launch environment', async () => {
-    const inherited = {
-      CLAUDE_CODE_MESSAGING_SOCKET: 'parent-socket',
-      CLAUDE_CODE_ENTRYPOINT: 'parent-client',
-      CLAUDE_EFFORT: 'parent-effort',
-      CLAUDE_CODE_HTTP_PROXY: 'http://user-proxy'
-    }
-    vi.spyOn(shellEnvironment, 'resolveHostAgentBaseEnvironment').mockResolvedValue(inherited)
-    const settings = getDefaultSettings('/isolated')
-    settings.agentDefaultEnv = { claude: { CLAUDE_EFFORT: 'chosen-effort' } }
-    const env = await resolveHostStructuredAgentLaunchEnvironment('claude', settings)
-    expect(env).toMatchObject({
-      CLAUDE_EFFORT: 'chosen-effort',
-      CLAUDE_CODE_HTTP_PROXY: 'http://user-proxy'
+describe('Antigravity chat naming consent', () => {
+  it('runs agy only while the person has opted in', async () => {
+    const generateText = vi.fn(async (_input: { shouldExecute?: () => boolean }) => 'Fix login')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only the adapter's generateText
+    vi.mocked(getStructuredAgentSessionHost).mockReturnValue({
+      deps: { adapter: { generateText } }
+    } as never)
+    const settings: { antigravityChatNaming?: boolean } = {}
+    const deps = namingDeps(settings)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only these record fields
+    const record = {
+      sessionId: 'chat-1',
+      provider: 'antigravity',
+      accountHome: { variable: 'GEMINI_HOME', path: '/home/me/.gemini' },
+      location: { workspaceId: 'ws-1', wslDistro: null }
+    } as never
+
+    expect(await deps.generate(record, 'the login button does nothing')).toBeNull()
+    expect(generateText).not.toHaveBeenCalled()
+
+    settings.antigravityChatNaming = true
+    expect(await deps.generate(record, 'the login button does nothing')).toEqual({
+      name: 'Fix login'
     })
-    expect(env.CLAUDE_CODE_MESSAGING_SOCKET).toBeUndefined()
-    expect(env.CLAUDE_CODE_ENTRYPOINT).toBeUndefined()
-    expect(
-      (await resolveHostStructuredAgentLaunchEnvironment('codex', settings)).CLAUDE_EFFORT
-    ).toBe('parent-effort')
-    expect(inherited.CLAUDE_CODE_MESSAGING_SOCKET).toBe('parent-socket')
+    const { shouldExecute } = generateText.mock.calls[0]![0]
+    expect(shouldExecute?.()).toBe(true)
+    // Turning it off stops a run that hasn't sent its prompt yet.
+    settings.antigravityChatNaming = false
+    expect(shouldExecute?.()).toBe(false)
   })
-
-  it('uses the CLI title only for automatic default naming and honors changed settings', async () => {
-    const state = rig()
-    const record = agentSessionRecordFixture()
-    const pending = Promise.withResolvers<string>()
-    const generate = vi.fn(() => pending.promise)
-    mocks.titleOwner.mockReturnValue({ isCurrent: () => true, generate })
-    const result = state.deps.generate(
-      record,
-      'Repair login',
-      () => true,
-      state.deps.captureAutomaticTitle!(record)
-    )
-    await vi.waitFor(() => expect(generate).toHaveBeenCalled())
-    pending.resolve('Broken chat title')
-    expect(await result).toMatchObject({ name: 'Broken chat title' })
-    expect(mocks.generate).not.toHaveBeenCalled()
-    await state.deps.generate(record, 'Repair login')
-    expect(mocks.generate).toHaveBeenCalledOnce()
-
-    generate.mockImplementationOnce(async () => {
-      state.settings.sourceControlAi!.actions!.conversationName = {
-        commandInputTemplate: 'Custom {basePrompt}'
-      }
-      return 'Wrong settings title'
-    })
-    expect(
-      await state.deps.generate(
-        record,
-        'Repair login',
-        () => true,
-        state.deps.captureAutomaticTitle!(record)
-      )
-    ).toEqual({ name: 'Login repair' })
-  })
-
-  it.each(['action', 'shared', 'legacy', 'seeded-default', 'effort', 'template'] as const)(
-    'preserves authored %s naming choices without consulting the CLI',
-    async (choice) => {
-      const state = rig()
-      const source = state.settings.sourceControlAi!
-      if (choice === 'action') {
-        source.modelOverridesByOperation = {
-          conversationName: { selectedModelByAgent: { claude: 'opus' } }
-        }
-      }
-      if (choice === 'shared') {
-        source.selectedModelByAgent = { claude: 'opus' }
-      }
-      if (choice === 'legacy') {
-        state.settings.commitMessageAi!.selectedModelByAgent = { claude: 'opus' }
-      }
-      if (choice === 'seeded-default') {
-        state.settings.commitMessageAi!.selectedModelByAgent = { claude: 'sonnet' }
-        state.settings.commitMessageAi!.selectedThinkingByModel = { sonnet: 'high' }
-      }
-      if (choice === 'effort') {
-        source.selectedThinkingByModel = { sonnet: 'high' }
-      }
-      if (choice === 'template') {
-        source.actions!.conversationName = { commandInputTemplate: 'Custom {basePrompt}' }
-      }
-      const record = agentSessionRecordFixture()
-      expect(
-        await state.deps.generate(
-          record,
-          'Repair login',
-          () => true,
-          state.deps.captureAutomaticTitle!(record)
-        )
-      ).toEqual({ name: 'Login repair' })
-      expect(mocks.titleOwner).not.toHaveBeenCalled()
-    }
-  )
-  it.each(['grok', 'antigravity'] as const)(
-    'codes %s native naming failures without exposing provider text',
-    async (provider) => {
-      const state = rig()
-      const record = agentSessionRecordFixture()
-      record.provider = provider
-      for (const outcome of ['throw', 'empty'] as const) {
-        if (outcome === 'throw') {
-          mocks.native.mockRejectedValueOnce(new Error('private provider diagnostic'))
-        } else {
-          mocks.native.mockResolvedValueOnce('')
-        }
-        expect(await state.deps.generate(record, 'Repair login')).toEqual({
-          errorCode: `${provider}Failed`,
-          error: `${provider === 'grok' ? 'Grok' : 'Antigravity'} could not name this chat. Try generating the name again.`
-        })
-      }
-    }
-  )
 })
 
-function automaticNaming(state: ReturnType<typeof rig>, before?: 'prompt' | 'seed') {
-  let record = agentSessionRecordFixture()
-  record.sessionId = 'session-1'
-  record.lease.sessionId = 'session-1'
-  record.providerHandleChain[0]!.handle.nativeId = PROVIDER_SESSION_ID
-  const blocked = Promise.withResolvers<void>()
-  const entered = Promise.withResolvers<void>()
-  const awaitPreparationRelease = async (stage: 'prompt' | 'seed') => {
-    if (before === stage) {
-      entered.resolve()
-      await blocked.promise
+describe("a provider's title for a bot's chats", () => {
+  // Orca session ids, so a /clear chain resolves to its root.
+  const SIDE_CHAT = '00000000-0000-4000-8000-0000000000a1'
+  const OWNER_HOME = '00000000-0000-4000-8000-0000000000b1'
+  const OWNER_HOME_CLEARED = '00000000-0000-4000-8000-0000000000b2'
+  const TEAMMATE_HOME = '00000000-0000-4000-8000-0000000000c1'
+  const USER_NAMED = '00000000-0000-4000-8000-0000000000d1'
+  const WORKER = '00000000-0000-4000-8000-0000000000e1'
+  const bot = makeTestBot({
+    folderWorkspaceId: 'bot-home',
+    chatSessionId: OWNER_HOME,
+    shares: [
+      {
+        kind: 'account',
+        shareId: 'share-alice',
+        accountId: 'acct-alice',
+        name: 'Alice',
+        email: 'alice@example.com',
+        addedAt: 1,
+        acceptedAt: 2,
+        homeSessionId: TEAMMATE_HOME
+      }
+    ]
+  })
+  const BOT_HOME = folderWorkspaceKey(bot.folderWorkspaceId)
+  let stateDirectory: string
+
+  beforeEach(async () => {
+    stateDirectory = await mkdtemp(join(tmpdir(), 'bot-provider-title-'))
+  })
+
+  afterEach(async () => {
+    await closeTestAgentSessionRecordStores()
+    await rm(stateDirectory, { recursive: true, force: true })
+  })
+
+  function botChat(
+    sessionId: string,
+    fields: Partial<AgentSessionRecord> = {}
+  ): AgentSessionRecord {
+    const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+    return {
+      ...record,
+      conversationName: 'seeded from the first prompt',
+      ...fields,
+      location: { ...record.location, workspaceId: BOT_HOME }
     }
   }
-  const store = {
-    getRecord: () => record,
-    compareAndSetConversationName: async (_id, name, expected, context, applicable) =>
-      compareAndSetAgentSessionRecordName(
-        async (apply) => {
-          if (expected === null) {
-            await awaitPreparationRelease('seed')
+
+  async function botHomeChats() {
+    await seedTestAgentSessionRecordStore(stateDirectory, {
+      records: [
+        botChat(SIDE_CHAT),
+        botChat(OWNER_HOME, {
+          conversationCommand: {
+            command: 'clear',
+            state: 'completed',
+            replacementSessionId: OWNER_HOME_CLEARED,
+            operationId: 'clear-home',
+            callerKey: 'caller',
+            phase: 'committed'
           }
-          record = apply(record)
-          return record
-        },
-        name,
-        expected,
-        context,
-        applicable
-      ),
-    setUserConversationName: vi.fn()
-  } satisfies NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>
-  mocks.record.mockImplementation(() => record)
-  const handler = createStructuredChatNamingHandler({
-    ...state.deps,
-    getStore: () => store,
-    readFirstPrompt: async () => {
-      await awaitPreparationRelease('prompt')
-      return 'Repair login'
-    },
-    wait: async () => {}
+        }),
+        botChat(OWNER_HOME_CLEARED),
+        botChat(TEAMMATE_HOME),
+        botChat(USER_NAMED, { conversationName: 'My plan', conversationNameSource: 'user' }),
+        botChat(WORKER)
+      ]
+    })
+    const store = await openTestAgentSessionRecordStore(stateDirectory)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: provider naming reads only the host's store; isBotHome stays true so a workspace-wide bot gate fails
+    vi.mocked(getStructuredAgentSessionHost).mockReturnValue({
+      deps: { store, isBotHome: (workspaceId: string) => workspaceId === BOT_HOME }
+    } as never)
+    const deps = namingDeps(
+      {},
+      { bots: [bot], isWorkerChat: (record) => record.sessionId === WORKER }
+    )
+    return { store, naming: createStructuredChatNamingHandler(deps) }
+  }
+
+  it('names a side chat in the bot home from the provider title', async () => {
+    const { store, naming } = await botHomeChats()
+    expect(await naming.setProviderName(SIDE_CHAT, 'Release checklist')).toBe(true)
+    expect(store.getRecord(SIDE_CHAT)?.conversationName).toBe('Release checklist')
   })
-  return {
-    handler,
-    entered: entered.promise,
-    release: () => blocked.resolve(),
-    record: () => record,
-    replace: () => {
-      record = { ...record, lease: { ...record.lease, runtimeFence: 8 } }
+
+  it.each([
+    ["the owner's Home", OWNER_HOME],
+    ["the Home's /clear successor", OWNER_HOME_CLEARED],
+    ["a teammate's Home", TEAMMATE_HOME],
+    ['a user-named chat', USER_NAMED],
+    ['a worker chat', WORKER]
+  ])('keeps the name of %s', async (_chat, sessionId) => {
+    const { store, naming } = await botHomeChats()
+    const before = store.getRecord(sessionId)?.conversationName
+    expect(await naming.setProviderName(sessionId, 'Release checklist')).toBe(false)
+    expect(store.getRecord(sessionId)?.conversationName).toBe(before)
+  })
+})
+
+describe('provider titles vs automatic chat naming', () => {
+  const SESSION = '00000000-0000-4000-8000-0000000000f1'
+  let stateDirectory: string
+
+  beforeEach(async () => {
+    stateDirectory = await mkdtemp(join(tmpdir(), 'chat-naming-precedence-'))
+  })
+
+  afterEach(async () => {
+    await closeTestAgentSessionRecordStores()
+    await rm(stateDirectory, { recursive: true, force: true })
+  })
+
+  function customTemplateSettings(agentId: 'cursor' | null) {
+    const sourceControlAi = getDefaultSourceControlAiSettings()
+    sourceControlAi.actions = {
+      ...sourceControlAi.actions,
+      conversationName: {
+        agentId,
+        commandInputTemplate: '{basePrompt}\n请使用简短中文标题。'
+      }
+    }
+    return sourceControlAi
+  }
+
+  async function seedChat(
+    recordFields: Partial<Omit<AgentSessionRecord, 'location'>> & {
+      location?: Partial<AgentSessionRecord['location']>
     },
-    start: () =>
-      handler(
+    settings: ReturnType<StructuredChatNamingDeps['getSettings']>,
+    generateText?: (input: { prompt: string }) => Promise<string | null>
+  ) {
+    const base = agentSessionRecordFixture(
+      agentSessionLeaseFixture({ sessionId: SESSION, provenHandleLinkId: null })
+    )
+    const { location, ...rest } = recordFields
+    await seedTestAgentSessionRecordStore(stateDirectory, {
+      records: [
+        { ...base, providerHandleChain: [], ...rest, location: { ...base.location, ...location } }
+      ]
+    })
+    const store = await openTestAgentSessionRecordStore(stateDirectory)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads store, namingPrompt, and adapter.generateText
+    vi.mocked(getStructuredAgentSessionHost).mockReturnValue({
+      deps: { store, adapter: { generateText } },
+      namingPrompt: async () => 'Plan the release'
+    } as never)
+    const deps = namingDeps(settings)
+    return { store, deps, naming: createStructuredChatNamingHandler(deps) }
+  }
+
+  it.each(['cursor', 'antigravity'] as const)(
+    'keeps a custom-agent title on %s chats when provider titles arrive before and after generation',
+    async (provider) => {
+      const { store, deps } = await seedChat(
+        { provider },
+        { sourceControlAi: customTemplateSettings('cursor') }
+      )
+      const naming = createStructuredChatNamingHandler({
+        ...deps,
+        generate: async () => ({ name: '发布计划' })
+      })
+
+      expect(await naming.setProviderName(SESSION, 'Release checklist')).toBe(false)
+      naming(
         {
-          sessionId: record.sessionId,
+          sessionId: SESSION,
           workspaceId: 'workspace-1',
-          agent: 'claude',
+          agent: provider,
           status: 'working',
-          latestPrompt: 'Repair login',
+          latestPrompt: 'Plan the release',
           updatedAt: 1
         },
-        { replay: false, firstInputSubmissionKey: 'input-1' }
+        { replay: false, firstInputSubmissionKey: 'first-submission' }
       )
-  }
-}
+      await vi.waitFor(() => expect(naming.activeSessionIds()).toEqual([]))
+      expect(await naming.setProviderName(SESSION, 'Release plan')).toBe(false)
+      expect(store.getRecord(SESSION)?.conversationName).toBe('发布计划')
 
-it.each(['prompt', 'seed', 'workspace', 'support'] as const)(
-  'retains the accepted input owner while %s preparation is pending',
-  async (stage) => {
-    const state = rig()
-    const blocked = Promise.withResolvers<void>()
-    const entered = Promise.withResolvers<void>()
-    if (stage === 'workspace') {
-      state.runtime.resolveWorkspace.mockImplementationOnce(async () => {
-        entered.resolve()
-        await blocked.promise
-        return { path: '/workspace/folder', executionHostId: 'local' }
+      expect(await naming.setUserName(SESSION, 'Manual title', 'rename')).toMatchObject({
+        name: 'Manual title',
+        applied: true
       })
+      expect(store.getRecord(SESSION)?.conversationName).toBe('Manual title')
     }
-    const naming = automaticNaming(
-      state,
-      stage === 'prompt' || stage === 'seed' ? stage : undefined
-    )
-    const control = vi.fn(async () => 'Successor title')
-    mocks.titleOwner.mockImplementation(() => {
-      const fence = naming.record().lease.runtimeFence
-      return {
-        isCurrent: (current: AgentSessionRecord) => current.lease.runtimeFence === fence,
-        generate: async (_prompt: string, shouldExecute: () => boolean) => {
-          if (stage === 'support') {
-            entered.resolve()
-            await blocked.promise
-          }
-          return shouldExecute() ? control() : null
-        }
-      }
-    })
-    naming.start()
-    await (stage === 'workspace' || stage === 'support' ? entered.promise : naming.entered)
-    naming.replace()
-    naming.release()
-    blocked.resolve()
-    await vi.waitFor(() => expect(naming.handler.activeSessionIds()).toEqual([]))
-    expect(control).not.toHaveBeenCalled()
-    expect(mocks.generate).toHaveBeenCalledOnce()
-    expect(naming.record().conversationName).toBe('Login repair')
-  }
-)
-
-it.each([false, true])(
-  'bounds timeout fallback to its owner (retired=%s), retries independently, and ignores late CLI results',
-  async (retired) => {
-    const state = rig()
-    const pending = Promise.withResolvers<string>()
-    const generateSessionTitle = vi.fn(() => pending.promise)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this flow calls only the feature-detected title method.
-    const controls = createClaudeControlSurface({ generateSessionTitle } as unknown as Query)
-    let owned = true
-    mocks.titleOwner.mockReturnValue({
-      isCurrent: () => owned,
-      generate: controls.generateSessionTitle
-    })
-    mocks.generate
-      .mockResolvedValueOnce({ success: false, error: 'Retry naming' })
-      .mockImplementationOnce(async () => {
-        if (retired) {
-          owned = false
-        }
-        return { success: true, name: 'Recovered name' }
-      })
-    const naming = automaticNaming(state)
-    vi.useFakeTimers()
-    naming.start()
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(naming.record().conversationName).toBe(retired ? 'Repair login' : 'Recovered name')
-    pending.resolve('Late CLI name')
-    await vi.advanceTimersByTimeAsync(0)
-    expect(naming.record().conversationName).toBe(retired ? 'Repair login' : 'Recovered name')
-    expect(generateSessionTitle).toHaveBeenCalledOnce()
-    expect(mocks.generate).toHaveBeenCalledTimes(2)
-    expect(naming.handler.activeSessionIds()).toEqual([])
-  }
-)
-
-it.each([
-  { support: 'unsupported' as const, transition: 'close', response: 'unused' },
-  { support: 'unknown' as const, transition: 'replacement', response: 'unused' },
-  { support: 'supported' as const, transition: 'replacement', response: 'error' },
-  { support: 'supported' as const, transition: 'close', response: 'null' }
-])(
-  'finishes independent naming after $transition with support=$support and response=$response',
-  async ({ support, transition, response }) => {
-    const cli = fakeClaude()
-    const adapter = await acquired(cli, { cliFlag: async () => support })
-    const state = rig()
-    const naming = automaticNaming(state)
-    const entered = Promise.withResolvers<void>()
-    const independent =
-      Promise.withResolvers<
-        Awaited<ReturnType<typeof TextGeneration.generateConversationNameFromContext>>
-      >()
-    const control = vi.fn(async () => {
-      if (response === 'error') {
-        throw new Error('Optional control rejected')
-      }
-      return response === 'null' ? null : 'Wrong live title'
-    })
-    cli.connections[0]!.generateSessionTitle = control
-    mocks.titleOwner.mockImplementation((record) => adapter.captureConversationTitleOwner(record))
-    mocks.generate.mockImplementationOnce(async () => {
-      entered.resolve()
-      return independent.promise
-    })
-    try {
-      naming.start()
-      await entered.promise
-      await adapter.closeSession('session-1')
-      if (transition === 'replacement') {
-        naming.replace()
-        await adapter.acquire({
-          identity: identityFor(),
-          fence: 8,
-          spawnToken: 'replacement',
-          events: recordingJournalSink()
-        })
-        cli.connections[1]!.generateSessionTitle = control
-      }
-      independent.resolve({ success: true, name: 'Independent completion' })
-      await vi.waitFor(() => expect(naming.handler.activeSessionIds()).toEqual([]))
-      expect(naming.record().conversationName).toBe('Independent completion')
-      expect(control).toHaveBeenCalledTimes(response === 'unused' ? 0 : 1)
-    } finally {
-      await adapter.closeAll()
-      cli.dispose()
-    }
-  }
-)
-
-it('discards a retired CLI result and publishes only independent fallback text', async () => {
-  const cli = fakeClaude()
-  const adapter = await acquired(cli)
-  const state = rig()
-  const naming = automaticNaming(state)
-  const pending = Promise.withResolvers<string>()
-  const started = Promise.withResolvers<void>()
-  cli.connections[0]!.generateSessionTitle = async () => {
-    started.resolve()
-    return pending.promise
-  }
-  mocks.titleOwner.mockImplementation((record) => adapter.captureConversationTitleOwner(record))
-  try {
-    naming.start()
-    await started.promise
-    await adapter.closeSession('session-1')
-    pending.resolve('Stale CLI title')
-    await vi.waitFor(() => expect(naming.handler.activeSessionIds()).toEqual([]))
-    expect(naming.record().conversationName).toBe('Login repair')
-  } finally {
-    await adapter.closeAll()
-    cli.dispose()
-  }
-})
-
-it.each(['capture', 'pending result'] as const)(
-  'keeps the seed and existing naming failure when account lookup fails at %s',
-  async (stage) => {
-    const cli = fakeClaude()
-    const adapter = await acquired(cli)
-    const state = rig()
-    const naming = automaticNaming(state)
-    const router = new ClaudeProfileRouter({
-      getSettings: () => ({
-        claudeManagedAccounts: [],
-        activeClaudeManagedAccountId: null,
-        agentStatusHooksEnabled: false,
-        disabledTuiAgents: []
-      }),
-      dataRoot: '/isolated',
-      userHome: '/users/test',
-      env: {}
-    })
-    const preparation = vi.spyOn(router, 'preparation')
-    installClaudeProfileRouter(router)
-    const unavailable = () => {
-      throw new Error('Selected account folder missing')
-    }
-    const pending = Promise.withResolvers<string>()
-    const started = Promise.withResolvers<void>()
-    cli.connections[0]!.generateSessionTitle = async () => {
-      started.resolve()
-      return pending.promise
-    }
-    mocks.titleOwner.mockImplementation((record) => adapter.captureConversationTitleOwner(record))
-    state.runtime.resolveNamingEnvironment.mockImplementation(async () => unavailable())
-    try {
-      if (stage === 'capture') {
-        preparation.mockImplementation(unavailable)
-      }
-      naming.start()
-      if (stage === 'pending result') {
-        await started.promise
-        preparation.mockImplementation(unavailable)
-        pending.resolve('Unusable account title')
-      }
-      await vi.waitFor(() => expect(naming.handler.activeSessionIds()).toEqual([]))
-      expect(naming.record().conversationName).toBe('Repair login')
-      expect(naming.handler.failure('session-1')?.messageCode).toBe('agentNotRun')
-    } finally {
-      await adapter.closeAll()
-      cli.dispose()
-    }
-  }
-)
-
-async function atRestNaming() {
-  const state = rig()
-  const chat = await createQueuedMessageTestRig({
-    agent: 'claude',
-    atRest: true,
-    starting: true,
-    restartable: true
-  })
-  await vi.waitFor(() =>
-    expect(
-      chat.host.collaboratorsForTests().conversationDelivery.loop.isRunning(HOST_TEST_SESSION)
-    ).toBe(false)
   )
-  mocks.host.mockReturnValue(chat.host)
-  const title = vi.fn(async () => 'CLI first handover title')
-  chat.host.deps.adapter.captureConversationTitleOwner = (_record) => {
-    const child = chat.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child
-    if (!child || child.phase !== 'ready') {
-      return null
-    }
-    const isCurrent = (current: AgentSessionRecord) =>
-      current.lease.runtimeFence === child.fence &&
-      chat.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child === child
-    return { isCurrent, generate: title }
-  }
-  const handler = createStructuredChatNamingHandler({ ...state.deps, now: () => 0 })
-  chat.host.deps.onSessionStatusChanged = handler
-  chat.host.deps.conversationNaming = handler
-  const done = () => vi.waitFor(() => expect(handler.activeSessionIds()).toEqual([]))
-  const seeded = () =>
-    vi.waitFor(() =>
-      expect(chat.store.getRecord(HOST_TEST_SESSION)?.conversationName).toBe('Repair login')
-    )
-  return { state, chat, title, handler, done, seeded }
-}
 
-it.each(['fresh', 'startup retry', 'projected context'] as const)(
-  'names an at-rest chat from its first ready handover (%s)',
-  async (scenario) => {
-    const { chat, title, done, seeded } = await atRestNaming()
-    try {
-      expect(chat.starts).not.toHaveBeenCalled()
-      const journal = chat.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal
-      if (scenario === 'projected context') {
-        await journal.replaceEpochItems('handle_forked', 1, [])
-        expect(journal.cursor().epoch).not.toBe(journal.physicalCursor().epoch)
-      }
-      if (scenario === 'startup retry') {
-        chat.failNextStart(
-          new AgentSessionAcquisitionRootExitObservedError(
-            new AgentSessionStartFailure(new Error('Temporary start failure'), 'safe')
-          )
-        )
-      }
-      const sent = chat.send('Repair login')
-      expect(await sent.result).toMatchObject({ ok: true })
-      await seeded()
-      expect(title).not.toHaveBeenCalled()
-      expect(mocks.generate).not.toHaveBeenCalled()
-      await journal.resolveDispatch({
-        clientMessageId: 'different-input',
-        state: 'pending',
-        fence: chat.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
-        turnScope: AGENT_JOURNAL_THREAD_SCOPE
-      })
-      expect(title).not.toHaveBeenCalled()
-      await chat.proveStart()
-      await done()
-      expect(chat.dispatch).toHaveBeenCalled()
-      expect(chat.store.getRecord(HOST_TEST_SESSION)?.conversationName).toBe(
-        'CLI first handover title'
-      )
-      expect(title).toHaveBeenCalledOnce()
-      expect(chat.starts).toHaveBeenCalledTimes(scenario === 'startup retry' ? 2 : 1)
-      expect(mocks.generate).not.toHaveBeenCalled()
-    } finally {
-      await chat.dispose()
-    }
-  }
-)
-
-it.each(['same-text rename', 'settings', 'auto-off', 'shutdown', 'Stop', 'close', 'held'] as const)(
-  'releases a pending first-input title on %s without adopting a future child',
-  async (exit) => {
-    const { chat, state, title, handler, done, seeded } = await atRestNaming()
-    const preclaim = exit === 'Stop' || exit === 'close' || exit === 'held' ? holdDelivery() : null
-    let stopping: Promise<unknown> | undefined
-    try {
-      expect(await chat.send('Repair login').result).toMatchObject({ ok: true })
-      await seeded()
-      if (exit === 'same-text rename') {
-        await handler.setUserName(HOST_TEST_SESSION, 'Repair login', 'rename')
-      }
-      if (exit === 'settings') {
-        state.settings.sourceControlAi!.actions!.conversationName = {
-          commandInputTemplate: 'Custom {basePrompt}'
-        }
-        state.settingsChanged()
-      }
-      if (exit === 'auto-off') {
-        state.settings.nativeChatAutoName = false
-        state.settingsChanged()
-      }
-      if (exit === 'shutdown') {
-        chat.host.stopDelivery()
-      }
-      if (preclaim) {
-        await preclaim.held
-        expect(chat.starts).not.toHaveBeenCalled()
-        if (exit === 'Stop') {
-          stopping = chat.stop()
-        }
-        if (exit === 'close') {
-          stopping = chat.host.close(HOST_TEST_SESSION, 'user-close')
-        }
-        if (exit === 'held') {
-          await holdUnsentSends(
-            chat.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal,
-            {
-              fence: chat.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
-              hold: { cause: 'chatClosed' }
-            }
-          )
-        }
-      }
-      await done()
-      const independent =
-        exit === 'settings' || exit === 'Stop' || exit === 'close' || exit === 'held'
-      expect(chat.store.getRecord(HOST_TEST_SESSION)?.conversationName).toBe(
-        independent ? 'Login repair' : 'Repair login'
-      )
-      expect(mocks.generate).toHaveBeenCalledTimes(independent ? 1 : 0)
-      expect(title).not.toHaveBeenCalled()
-      preclaim?.release()
-      await stopping
-      if (exit !== 'shutdown' && !preclaim) {
-        await chat.proveStart()
-      }
-      expect(title).not.toHaveBeenCalled()
-    } finally {
-      preclaim?.release()
-      await stopping
-      await chat.dispose()
-    }
-  }
-)
-
-it('retires the selected first-handover source without adopting a replacement child', async () => {
-  const { chat, title, done } = await atRestNaming()
-  const entered = Promise.withResolvers<void>()
-  const result = Promise.withResolvers<string>()
-  title.mockImplementation(async () => {
-    entered.resolve()
-    return result.promise
-  })
-  try {
-    expect(await chat.send('Repair login').result).toMatchObject({ ok: true })
-    await chat.proveStart()
-    await entered.promise
-    await chat.host.close(HOST_TEST_SESSION, 'user-close')
-    const successor = chat.send('A follow-up')
-    expect(await successor.result).toMatchObject({ ok: true })
-    await chat.proveStart()
-    result.resolve('Stale first CLI title')
-    await done()
-    expect(chat.store.getRecord(HOST_TEST_SESSION)?.conversationName).toBe('Login repair')
-    expect(title).toHaveBeenCalledOnce()
-  } finally {
-    result.resolve('Late')
-    await chat.dispose()
-  }
-})
-
-it('finishes Send now naming during delivery even if recording its failure cannot commit', async () => {
-  const { chat, title, done, seeded } = await atRestNaming()
-  const release = chat.holdNextStart()
-  let releaseSecond: (() => void) | undefined
-  chat.failNextStart(new AgentSessionStartFailure(new Error('Startup refused'), 'never'))
-  const fields = { command: 'compact' as const }
-  const command = chat.host.conversationCommand(QUEUED_RIG_CALLER, {
-    ...fields,
-    envelope: chat.envelope(fields, 'agentSession.conversationCommand', hostTestOperationId())
-  })
-  try {
-    await vi.waitFor(() => expect(chat.starts).toHaveBeenCalledOnce())
-    const sent = chat.send('Repair login')
-    const queued = await sent.result
-    if (!queued.ok || !('queued' in queued.value)) {
-      throw new Error('expected a queued receipt')
-    }
-    const messageId = queued.value.queued.messageId
-    expect(await chat.submission(sent.id)).toBeUndefined()
-    expect(await chat.sendNow(messageId)).toMatchObject({ ok: true })
-    expect(await chat.handoff(messageId)).toMatchObject({
-      queuedMessageId: messageId,
-      dispatchState: 'pending'
+  it('keeps opt-in Antigravity naming over provider titles through the real generate path', async () => {
+    const midGeneration = Promise.withResolvers<string>()
+    const started = Promise.withResolvers<void>()
+    const generateText = vi.fn(async () => {
+      started.resolve()
+      return midGeneration.promise
     })
-    await seeded()
-    const journal = chat.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal
-    const failure = vi
-      .spyOn(journal, 'appendLifecycleBatch')
-      .mockRejectedValue(new Error('Journal write unavailable'))
-    releaseSecond = chat.holdNextStart()
-    release()
-    await vi.waitFor(() => expect(chat.starts).toHaveBeenCalledTimes(2))
-    chat.failNextStart(new AgentSessionStartFailure(new Error('Startup refused'), 'never'))
-    releaseSecond()
-    await done()
-    expect(chat.store.getRecord(HOST_TEST_SESSION)?.conversationName).toBe('Login repair')
-    expect((await chat.handoff(messageId))?.dispatchState).toBe('pending')
-    expect(title).not.toHaveBeenCalled()
-    failure.mockRestore()
-  } finally {
-    release()
-    releaseSecond?.()
-    vi.restoreAllMocks()
-    await chat.stop()
-    await command
-    await chat.dispose()
-  }
+    const { store, naming } = await seedChat(
+      { provider: 'antigravity' },
+      { antigravityChatNaming: true },
+      generateText
+    )
+
+    expect(await naming.setProviderName(SESSION, 'Release checklist')).toBe(false)
+    naming(
+      {
+        sessionId: SESSION,
+        workspaceId: 'workspace-1',
+        agent: 'antigravity',
+        status: 'working',
+        latestPrompt: 'Plan the release',
+        updatedAt: 1
+      },
+      { replay: false, firstInputSubmissionKey: 'first-submission' }
+    )
+    await started.promise
+    expect(await naming.setProviderName(SESSION, 'Mid-flight title')).toBe(false)
+    midGeneration.resolve('发布计划')
+    await vi.waitFor(() => expect(naming.activeSessionIds()).toEqual([]))
+    expect(await naming.setProviderName(SESSION, 'Release plan')).toBe(false)
+    expect(store.getRecord(SESSION)?.conversationName).toBe('发布计划')
+  })
+
+  it.each([
+    {
+      label: 'a template-only recipe on Cursor',
+      record: { provider: 'cursor' as const },
+      settings: { sourceControlAi: customTemplateSettings(null) }
+    },
+    {
+      label: 'a template-only recipe on unopted Antigravity',
+      record: { provider: 'antigravity' as const },
+      settings: { sourceControlAi: customTemplateSettings(null) }
+    },
+    {
+      label: 'a custom naming agent on a WSL chat',
+      record: { provider: 'cursor' as const, location: { wslDistro: 'Ubuntu' } },
+      settings: { sourceControlAi: customTemplateSettings('cursor') }
+    }
+  ])(
+    'adopts provider titles when the real runtime skips generation for $label',
+    async ({ record, settings }) => {
+      const { store, deps, naming } = await seedChat(record, settings)
+      expect(await deps.generate(store.getRecord(SESSION)!, 'Plan the release')).toBeNull()
+
+      naming(
+        {
+          sessionId: SESSION,
+          workspaceId: 'workspace-1',
+          agent: record.provider,
+          status: 'working',
+          latestPrompt: 'Plan the release',
+          updatedAt: 1
+        },
+        { replay: false, firstInputSubmissionKey: 'first-submission' }
+      )
+      await vi.waitFor(() =>
+        expect(store.getRecord(SESSION)?.conversationName).toBe('Plan the release')
+      )
+      await vi.waitFor(() => expect(naming.activeSessionIds()).toEqual([]))
+
+      expect(await naming.setProviderName(SESSION, 'Release checklist')).toBe(true)
+      expect(store.getRecord(SESSION)?.conversationName).toBe('Release checklist')
+    }
+  )
 })

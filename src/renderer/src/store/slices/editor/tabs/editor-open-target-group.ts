@@ -1,14 +1,18 @@
-import type { AppState } from '../../../types'
-import type { Tab, TabGroup, WorkspaceVisibleTabType } from '../../../../../../shared/tab-types'
 import { editorTabContentTypeForMode, isEditorTabContentType } from './editor-tab-content-type'
-import type { OpenFile } from '../types/open-file'
 import { ownsGlobalSelection } from '../../../workspaces/selection/global-selection-owner'
-import type { EditorOpenLinkIntent } from '../types/editor-open-link-intent'
 import { pickAdjacentEditorOpenGroupId } from './editor-open-adjacent-group'
-import { captureLinkOpenIntent, isLiveLinkOpenGroup } from '@/lib/link-open-intent'
-import type { LinkPlacementState } from '@/lib/link-open-intent'
-import { collectTabGroupLayoutGroupIds } from '../../../../../../shared/workspace-layout/tab-group-moves'
-import { resolveLinkOpenSidePlacement } from '@/lib/adjacent-link-open-group'
+import { captureLinkOpenIntent, isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
+import type { LinkPlacementState } from '@/lib/links/placement/link-open-intent'
+import { collectTabGroupLayoutGroupIds } from '../../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+import { resolveLinkOpenSidePlacement } from '@/lib/links/placement/adjacent-link-open-group'
+import type { AppState } from '../../../types'
+import type {
+  Tab,
+  TabGroup,
+  WorkspaceVisibleTabType
+} from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { OpenFile } from '../types/open-file'
+import type { EditorOpenLinkIntent } from '../types/editor-open-link-intent'
 import type { TabSplitTarget } from '../../tabs/tabs-slice-contract'
 
 export function captureEditorOpenLinkIntent(
@@ -60,11 +64,11 @@ export function resolveEditorOpenTargetGroupId(
   worktreeId: string,
   explicitTargetGroupId?: string
 ): string | undefined {
-  if (explicitTargetGroupId) {
+  const groups = state.groupsByWorktree?.[worktreeId] ?? []
+  // Why: a target captured before its split closed must route like an untargeted open, not into a dead group.
+  if (explicitTargetGroupId && groups.some((group) => group.id === explicitTargetGroupId)) {
     return explicitTargetGroupId
   }
-
-  const groups = state.groupsByWorktree?.[worktreeId] ?? []
   if (groups.length === 0) {
     return undefined
   }

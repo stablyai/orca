@@ -1,31 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import { pluginListingRepositoryUrl, pluginRepositoryPageUrl } from './plugin-repository-link'
+import { pluginInstallTrustee } from './plugin-repository-link'
 
-describe('pluginRepositoryPageUrl', () => {
-  it('drops credentials, ports, queries and fragments from the URL it was given', () => {
-    expect(pluginRepositoryPageUrl('https://user:token@github.com:443/acme/gleam?x=1#y')).toBe(
-      'https://github.com/acme/gleam'
-    )
+const MIRROR_URL = 'https://github.com/stablyai/orca-community-mirror.git'
+
+describe('pluginInstallTrustee', () => {
+  it('names the publisher of a community plugin mirrored in Orca’s organization (#50922)', () => {
+    expect(
+      pluginInstallTrustee({
+        url: MIRROR_URL,
+        publisher: 'harsh97',
+        catalogUrl: 'https://github.com/stablyai/orca-community-plugins.git'
+      })
+    ).toBe('harsh97')
   })
-})
 
-describe('pluginListingRepositoryUrl', () => {
-  const mirror = { url: 'https://github.com/stablyai/orca-community-mirror.git' }
+  it('names the repository owner for an Orca repository listed by any other catalog', () => {
+    expect(
+      pluginInstallTrustee({
+        url: MIRROR_URL,
+        publisher: 'harsh97',
+        catalogUrl: 'https://github.com/mallory/orca-catalog.git'
+      })
+    ).toBe('stablyai')
+  })
 
-  it("never links a recorded repository outside the publisher's namespace or linkable hosts", () => {
-    for (const repository of [
-      'https://github.com/someone-else/notes',
-      'https://evil.example/acme/notes',
-      'https://github.com/acme/%2e%2e'
-    ]) {
-      expect(
-        pluginListingRepositoryUrl({
-          pluginKey: 'acme.notes',
-          source: mirror,
-          release: { repository }
-        })
-      ).toBe(mirror.url)
-    }
-    expect(pluginListingRepositoryUrl({ pluginKey: 'acme.notes', source: mirror })).toBe(mirror.url)
+  it('names the repository owner elsewhere, whatever publisher a catalog claims', () => {
+    expect(
+      pluginInstallTrustee({
+        url: 'git@github.com:mallory/plugin.git',
+        publisher: 'harsh97',
+        catalogUrl: 'https://github.com/stablyai/orca-community-plugins.git'
+      })
+    ).toBe('mallory')
   })
 })

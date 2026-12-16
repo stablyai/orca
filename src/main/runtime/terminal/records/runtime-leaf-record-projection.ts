@@ -2,18 +2,23 @@
 // Write mutations to fact owners—PTY connection/output/tail or title/status tracker—then reproject.
 
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { RuntimeSyncedTab } from '../../../../shared/runtime-session-contracts'
-import { resolveTerminalTabTitle } from '../../../../shared/tab-title-resolution'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-pane-tree'
-import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-load-types'
+import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  applyPlainShellDisambiguation,
+  disambiguatePlainShellTabTitles,
+  type PlainShellDisambiguatedLabel
+} from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   paneKeyOf,
   tabsInOrder,
   type LayoutTerminalTab
 } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { PaneTerminalFact } from '../../../../shared/workspace-layout/workspace-layout-pane-status'
-import { resolveWorkspaceSelection } from '../../../../shared/workspace-layout/workspace-layout-views'
-import { pickStoredFields } from '../../../../shared/workspace-layout/stored-record-fields'
+import type { PaneTerminalFact } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-status'
+import { resolveWorkspaceSelection } from '../../../../shared/workspace-layout/client-views/workspace-layout-views'
+import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import { getPtyTerminalState } from '../wait/terminal-wait-results'
 
@@ -36,7 +41,7 @@ export const RUNTIME_LEAF_PTY_FACT_FIELDS = [
   'tailRedrawCursor',
   'tailTruncated',
   'tailLinesTotal',
-  'preview',
+  'tailPreview',
   'waitBlockedAt',
   'lastAgentStatus',
   'lastAgentStatusObservedLive',
@@ -54,15 +59,15 @@ const NO_PTY_FACTS: Omit<RuntimeLeafPtyFacts, 'connected'> = {
   lastOutputAt: null,
   lastExitCode: null,
   lastExitCause: null,
-  tailBuffer: [],
-  tailTranscriptBuffer: [],
+  tailBuffer: EMPTY_TAIL_LINE_RING,
+  tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
   tailTranscriptChars: 0,
   tailPartialLine: '',
   tailPendingAnsi: '',
   tailRedrawCursor: null,
   tailTruncated: false,
   tailLinesTotal: 0,
-  preview: '',
+  tailPreview: '',
   waitBlockedAt: null,
   lastAgentStatus: null,
   lastAgentStatusObservedLive: false,
@@ -83,7 +88,7 @@ export type RuntimeLeafProjectionInput = RuntimePtyRegistryView & {
   /** Pane key → the pane's latest neutral title reset. */
   paneTitleResets: (paneKey: string) => PaneTitleReset | null
   /** Each partition the holder loaded, with the desktop's focused panes and the live tab titles. */
-  partitions: readonly Pick<LoadedWorkspaceLayout, 'layout' | 'desktopView' | 'facts'>[]
+  partitions: readonly LoadedWorkspaceLayoutRead[]
   generatedTitlesEnabled: boolean
   /** The last projection: `ptyGeneration` counts a leaf's terminal changes across projections. */
   previous: RuntimeLeafProjection | null
@@ -125,7 +130,13 @@ function latestPaneTitle(
 
 function projectLeaf(
   tab: LayoutTerminalTab,
-  base: { worktreeId: string; leafId: string; ptyId: string | null; liveTitle: string },
+  base: {
+    worktreeId: string
+    leafId: string
+    ptyId: string | null
+    liveTitle: string
+    disambiguatedTitle?: PlainShellDisambiguatedLabel
+  },
   input: RuntimeLeafProjectionInput
 ): RuntimeLeafRecord {
   const { ptyId, leafId } = base
@@ -146,9 +157,17 @@ function projectLeaf(
     // Date title evidence itself, not the sync that relayed it.
     paneTitle: paneTitle.title,
     paneTitleUpdatedAt: paneTitle.at,
-    title: resolveTerminalTabTitle(
-      { ...tab, title: paneLiveTitle },
+    title: applyPlainShellDisambiguation(
+      {
+        ...tab,
+        title: paneLiveTitle,
+        defaultTitle: tab.terminal.defaultTitle,
+        launchAgent: tab.terminal.launchAgent,
+        startupCwd: tab.terminal.startupCwd,
+        worktreeId: base.worktreeId
+      },
       input.generatedTitlesEnabled,
+      base.disambiguatedTitle,
       paneLiveTitle
     ),
     ptyGeneration:
@@ -170,6 +189,7 @@ export type RuntimeSurfacePane = {
   leafId: string
   ptyId: string | null
   liveTitle: string
+  disambiguatedTitle?: PlainShellDisambiguatedLabel
 }
 
 /** The holder's terminal tabs and panes in tab and pane order; the layout half of the projection. */
@@ -182,25 +202,62 @@ export function projectRuntimeSurfaces(
   for (const { layout, desktopView, facts } of partitions) {
     for (const [key, workspace] of Object.entries(layout.workspaces)) {
       const selection = resolveWorkspaceSelection(desktopView, key, workspace)
-      for (const tab of tabsInOrder(workspace)) {
+      const orderedTabs = tabsInOrder(workspace)
+      const disambiguatedTitles = disambiguatePlainShellTabTitles(
+        orderedTabs.flatMap((tab) =>
+          tab.kind === 'terminal'
+            ? [
+                {
+                  ...tab,
+                  id: tab.entityId,
+                  title: facts.terminalRows[tab.entityId]?.title ?? tab.terminal.defaultTitle ?? '',
+                  defaultTitle: tab.terminal.defaultTitle,
+                  launchAgent: tab.terminal.launchAgent,
+                  startupCwd: tab.terminal.startupCwd,
+                  worktreeId: workspace.worktreeId
+                }
+              ]
+            : []
+        ),
+        generatedTitlesEnabled
+      )
+      for (const tab of orderedTabs) {
         if (tab.kind !== 'terminal') {
           continue
         }
         const liveTitle = facts.terminalRows[tab.entityId]?.title ?? tab.terminal.defaultTitle ?? ''
+        const disambiguatedTitle = disambiguatedTitles.get(tab.entityId)
         tabs.set(tab.entityId, {
           tabId: tab.entityId,
           worktreeId: workspace.worktreeId,
-          title: resolveTerminalTabTitle(
-            { ...tab, title: liveTitle },
+          title: applyPlainShellDisambiguation(
+            {
+              ...tab,
+              title: liveTitle,
+              defaultTitle: tab.terminal.defaultTitle,
+              launchAgent: tab.terminal.launchAgent,
+              startupCwd: tab.terminal.startupCwd,
+              worktreeId: workspace.worktreeId
+            },
             generatedTitlesEnabled,
+            disambiguatedTitle,
             liveTitle
           ),
           activeLeafId: selection.panes[tab.entityId]?.activeLeafId ?? null,
           layout: tab.panes.root
         })
-        for (const leafId of collectLayoutLeafIdsInOrder(tab.panes.root)) {
+        const leafIds = collectLayoutLeafIdsInOrder(tab.panes.root)
+        const soleLeaf = leafIds.length === 1
+        for (const leafId of leafIds) {
           const ptyId = workspace.leaves?.[leafId]?.ptyId ?? null
-          panes.push({ tab, worktreeId: workspace.worktreeId, leafId, ptyId, liveTitle })
+          panes.push({
+            tab,
+            worktreeId: workspace.worktreeId,
+            leafId,
+            ptyId,
+            liveTitle,
+            ...(soleLeaf && disambiguatedTitle ? { disambiguatedTitle } : {})
+          })
         }
       }
     }

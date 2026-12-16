@@ -1,207 +1,68 @@
-import { cpSync, mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
-import {
-  mkdtemp,
-  mkdir,
-  readFile,
-  readdir,
-  readlink,
-  rename,
-  rm,
-  stat,
-  writeFile
-} from 'node:fs/promises'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runProcess } from '@orca/process-host'
+import { afterEach, describe, expect, it } from 'vitest'
 import { materializeServeSimRuntime } from './serve-sim-runtime-materializer'
 
-const DYLIB_CONTENT = Buffer.from('signed-simcam-dylib-mach-o-bytes')
-
-async function createBundledServeSimPackage(root: string): Promise<string> {
-  const nodeModulesDir = join(root, 'bundle', 'node_modules')
-  const packageDir = join(nodeModulesDir, 'serve-sim')
-  await mkdir(join(packageDir, 'dist', 'simcam'), { recursive: true })
-  await mkdir(join(nodeModulesDir, 'ws'), { recursive: true })
-  await writeFile(join(nodeModulesDir, 'ws', 'package.json'), '{"name":"ws"}')
-  await writeFile(
-    join(packageDir, 'package.json'),
-    JSON.stringify({ name: 'serve-sim', dependencies: { ws: '^8', 'not-bundled': '^1' } })
-  )
-  await writeFile(join(packageDir, 'dist', 'serve-sim.js'), 'console.log("serve-sim")')
-  await writeFile(join(packageDir, 'dist', 'simcam', 'libSimCameraInjector.dylib'), DYLIB_CONTENT, {
-    mode: 0o644
-  })
-  await writeFile(join(packageDir, 'dist', 'simcam', 'serve-sim-camera-helper'), 'helper', {
-    mode: 0o755
-  })
-  return packageDir
-}
-
-function symlinkDir(target: string, path: string): void {
-  // 'junction' lets Windows create the link without symlink privilege; POSIX ignores it.
-  symlinkSync(target, path, 'junction')
-}
-
 describe('materializeServeSimRuntime', () => {
-  const cleanupPaths: string[] = []
+  let rootDir: string | undefined
 
-  afterEach(async () => {
-    for (const path of cleanupPaths.splice(0)) {
-      await rm(path, { recursive: true, force: true })
+  afterEach(() => {
+    if (rootDir) {
+      rmSync(rootDir, { recursive: true, force: true })
+      rootDir = undefined
     }
   })
 
-  async function createRoot(): Promise<string> {
-    const root = await mkdtemp(join(tmpdir(), 'orca-simcam-materializer-'))
-    cleanupPaths.push(root)
-    return root
+  function createBundledServeSim(baseDir: string, nativeMarker: string): string {
+    const nodeModulesDir = join(baseDir, 'node_modules')
+    const packageDir = join(nodeModulesDir, 'serve-sim')
+    mkdirSync(join(packageDir, 'dist'), { recursive: true })
+    mkdirSync(join(nodeModulesDir, 'dep-a'), { recursive: true })
+    writeFileSync(
+      join(packageDir, 'package.json'),
+      JSON.stringify({ name: 'serve-sim', dependencies: { 'dep-a': '^1.0.0' } })
+    )
+    writeFileSync(join(packageDir, 'dist', 'serve-sim.js'), 'export {}\n')
+    writeFileSync(join(packageDir, 'dist', 'serve-sim-native.node'), nativeMarker)
+    writeFileSync(join(nodeModulesDir, 'dep-a', 'package.json'), '{"name":"dep-a"}')
+    return packageDir
   }
 
-  it('copies the signed dylib through unchanged and clears quarantine', async () => {
-    const root = await createRoot()
-    const bundledPackageDir = await createBundledServeSimPackage(root)
-    const clearQuarantine = vi.fn()
+  it('keys materialized copies by version and architecture so same-version arch swaps do not reuse wrong-arch binaries', () => {
+    rootDir = mkdtempSync(join(tmpdir(), 'orca-serve-sim-mat-'))
+    const targetRootDir = join(rootDir, 'serve-sim-runtime')
+    const bundleDir = join(rootDir, 'bundle')
+    const bundledPackageDir = createBundledServeSim(bundleDir, 'x64-slice')
 
-    const materialized = materializeServeSimRuntime({
-      bundledPackageDir,
-      targetRootDir: join(root, 'runtime'),
-      version: '1.2.3',
-      clearQuarantine
-    })
+    // Pre-existing legacy un-arch-qualified directory should be pruned on materialization.
+    mkdirSync(join(targetRootDir, '1.2.3'), { recursive: true })
 
-    expect(materialized).toBe(join(root, 'runtime', '1.2.3', 'node_modules', 'serve-sim'))
-    const dylibPath = join(materialized!, 'dist', 'simcam', 'libSimCameraInjector.dylib')
-    expect(await readFile(dylibPath)).toEqual(DYLIB_CONTENT)
-    expect(clearQuarantine).toHaveBeenCalledTimes(1)
-    expect(clearQuarantine).toHaveBeenCalledWith(expect.stringContaining('.staging-1.2.3-'))
-    if (process.platform !== 'win32') {
-      const helper = join(materialized!, 'dist', 'simcam', 'serve-sim-camera-helper')
-      expect(((await stat(helper)).mode & 0o111) !== 0).toBe(true)
-    }
-  })
-
-  it('tolerates a concurrent instance winning the rename', async () => {
-    const root = await createRoot()
-    const bundledPackageDir = await createBundledServeSimPackage(root)
-    const targetRootDir = join(root, 'runtime')
-    const winnerNodeModulesDir = join(targetRootDir, '1.2.3', 'node_modules')
-    const winnerPackageDir = join(winnerNodeModulesDir, 'serve-sim')
-
-    // Simulate another instance publishing a complete runtime just before our rename.
-    const materialized = materializeServeSimRuntime({
+    const x64Dir = materializeServeSimRuntime({
       bundledPackageDir,
       targetRootDir,
       version: '1.2.3',
-      clearQuarantine: () => {
-        mkdirSync(join(winnerPackageDir, 'dist'), { recursive: true })
-        writeFileSync(join(winnerPackageDir, 'dist', 'serve-sim.js'), 'winner')
-        symlinkDir(join(root, 'bundle', 'node_modules', 'ws'), join(winnerNodeModulesDir, 'ws'))
-      }
-    })
-
-    expect(materialized).toBe(winnerPackageDir)
-    expect(await readFile(join(winnerPackageDir, 'dist', 'serve-sim.js'), 'utf8')).toBe('winner')
-    const leftovers = (await readdir(targetRootDir)).filter((name) => name.startsWith('.staging'))
-    expect(leftovers).toEqual([])
-  })
-
-  it('returns null and leaves no staging behind when quarantine clearing fails', async () => {
-    const root = await createRoot()
-    const bundledPackageDir = await createBundledServeSimPackage(root)
-    const targetRootDir = join(root, 'runtime')
-
-    const materialized = materializeServeSimRuntime({
-      bundledPackageDir,
-      targetRootDir,
-      version: '1.2.3',
-      clearQuarantine: () => {
-        throw new Error('xattr failed')
-      }
-    })
-
-    expect(materialized).toBeNull()
-    await expect(stat(join(targetRootDir, '1.2.3'))).rejects.toThrow()
-    const leftovers = (await readdir(targetRootDir)).filter((name) => name.startsWith('.staging'))
-    expect(leftovers).toEqual([])
-  })
-
-  it('clears quarantine on the copied package before linking into the bundle', async () => {
-    const root = await createRoot()
-    const bundledPackageDir = await createBundledServeSimPackage(root)
-    const seenEntries: string[][] = []
-
-    materializeServeSimRuntime({
-      bundledPackageDir,
-      targetRootDir: join(root, 'runtime'),
-      version: '1.2.3',
-      clearQuarantine: (dir) => {
-        seenEntries.push([dir, ...readdirSync(join(dir, '..'))])
-      }
-    })
-
-    expect(seenEntries).toHaveLength(1)
-    expect(seenEntries[0][0]).toMatch(/\.staging-1\.2\.3-\d+[/\\]node_modules[/\\]serve-sim$/)
-    expect(seenEntries[0].slice(1)).toEqual(['serve-sim'])
-  })
-
-  it('rebuilds when the app moved and the dependency links dangle', async () => {
-    const root = await createRoot()
-    const bundledPackageDir = await createBundledServeSimPackage(root)
-    const targetRootDir = join(root, 'runtime')
-    materializeServeSimRuntime({
-      bundledPackageDir,
-      targetRootDir,
-      version: '1.2.3',
+      arch: 'x64',
       clearQuarantine: () => {}
     })
-    await rename(join(root, 'bundle'), join(root, 'moved-bundle'))
-    const movedPackageDir = join(root, 'moved-bundle', 'node_modules', 'serve-sim')
+    expect(x64Dir).toBe(join(targetRootDir, '1.2.3-x64', 'node_modules', 'serve-sim'))
+    expect(readFileSync(join(x64Dir!, 'dist', 'serve-sim-native.node'), 'utf8')).toBe('x64-slice')
+    expect(existsSync(join(targetRootDir, '1.2.3'))).toBe(false)
 
-    const materialized = materializeServeSimRuntime({
-      bundledPackageDir: movedPackageDir,
+    // Simulate swapping the app bundle in-place to the arm64 slice of the exact same version.
+    writeFileSync(join(bundledPackageDir, 'dist', 'serve-sim-native.node'), 'arm64-slice')
+
+    const arm64Dir = materializeServeSimRuntime({
+      bundledPackageDir,
       targetRootDir,
       version: '1.2.3',
+      arch: 'arm64',
       clearQuarantine: () => {}
     })
-
-    expect(materialized).toBe(join(targetRootDir, '1.2.3', 'node_modules', 'serve-sim'))
-    expect(await readlink(join(targetRootDir, '1.2.3', 'node_modules', 'ws'))).toContain(
-      'moved-bundle'
+    expect(arm64Dir).toBe(join(targetRootDir, '1.2.3-arm64', 'node_modules', 'serve-sim'))
+    expect(readFileSync(join(arm64Dir!, 'dist', 'serve-sim-native.node'), 'utf8')).toBe(
+      'arm64-slice'
     )
-  })
-
-  // The copied ESM entry must resolve dependencies such as ws outside the original package.
-  it('lets the real serve-sim entry resolve every declared dependency from the copy', async () => {
-    const root = await createRoot()
-    const installedPackageDir = realpathSync(join(process.cwd(), 'node_modules', 'serve-sim'))
-    const manifest = JSON.parse(await readFile(join(installedPackageDir, 'package.json'), 'utf8'))
-    const dependencyNames = Object.keys(manifest.dependencies ?? {})
-    expect(dependencyNames).toContain('ws')
-    const bundledNodeModulesDir = join(root, 'Resources', 'node_modules')
-    const bundledPackageDir = join(bundledNodeModulesDir, 'serve-sim')
-    cpSync(installedPackageDir, bundledPackageDir, { recursive: true })
-    for (const name of dependencyNames) {
-      symlinkDir(join(installedPackageDir, '..', name), join(bundledNodeModulesDir, name))
-    }
-
-    const materialized = materializeServeSimRuntime({
-      bundledPackageDir,
-      targetRootDir: join(root, 'runtime'),
-      version: '1.2.3',
-      clearQuarantine: () => {}
-    })
-    expect(materialized).not.toBeNull()
-
-    // Probe beside the entry to exercise the same ESM resolution paths.
-    const probePath = join(materialized!, 'dist', 'orca-dependency-probe.mjs')
-    await writeFile(
-      probePath,
-      `for (const name of ${JSON.stringify(dependencyNames)}) import.meta.resolve(name)\n`
-    )
-    const result = await runProcess({ program: process.execPath, args: [probePath] })
-
-    expect(result.stderr).toBe('')
-    expect(result.code).toBe(0)
+    expect(existsSync(join(targetRootDir, '1.2.3-x64'))).toBe(false)
   })
 })

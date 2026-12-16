@@ -1,0 +1,286 @@
+import { escapeLiteralHtml } from './markdown-escaping'
+import { renderInline } from './markdown-inline-render'
+import { renderItemInline, renderListItems } from './markdown-list-render'
+import { isThematicBreak, parseListTree } from './markdown-list-parse'
+import { closesFence, openingFence } from './markdown-code-fence'
+import { readIndentedCode } from './markdown-indented-code'
+import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
+import { blockMarkdown } from './html-block-markdown'
+import type { RichMarkdownEditorScope } from '../document/document-scope'
+
+/** Whether this line starts its own block instead of continuing a paragraph or table. */
+export function isBlockStart(line: string): boolean {
+  return (
+    /^( {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
+    openingFence(line) !== null ||
+    isThematicBreak(line)
+  )
+}
+
+// Trailing spaces are ignored: notes saved before wrote a quote's blank line as `> ` rather than `>`.
+const withoutTrailingSpaces = (markdown: string) =>
+  markdown
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .trim()
+const unquote = (markdown: string) => withoutTrailingSpaces(markdown.replace(/^> ?/gm, ''))
+const unindented = (markdown: string) => markdown.replace(/^[> ]+/gm, '')
+
+type QuoteEntry = { start: number; end: number; html: string }
+
+// Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves.
+function quoteMarkup(probe: () => Element, quote: string[], structured: string): string {
+  const literal = `<p>${renderInline(quote.join('\n').trim()).replace(/\n/g, '<br />')}</p>`
+  if (structured === literal) {
+    return structured
+  }
+  const element = probe()
+  element.innerHTML = structured
+  const structuredMarkdown = blockMarkdown(element)
+  const saved = unquote(structuredMarkdown)
+  const source = withoutTrailingSpaces(quote.join('\n'))
+  if (
+    saved === source ||
+    // Only an indent-only difference can be older builds' list indent, so skip that serialization otherwise.
+    (unindented(saved) === unindented(source) && unquote(blockMarkdown(element, true)) === source)
+  ) {
+    return structured
+  }
+  element.innerHTML = literal
+  return blockMarkdown(element) === structuredMarkdown ? structured : literal
+}
+
+// A code block always keeps its <pre> markup (the literal paragraph turns fences into inline code),
+// while contiguous non-<pre> runs around it still go through round-trip preservation.
+function resolveQuoteBlocks(probe: () => Element, quote: string[], entries: QuoteEntry[]): string {
+  if (entries.length === 0) {
+    return '<p><br /></p>'
+  }
+  const resolved: string[] = []
+  let runStart = -1
+  let runEnd = -1
+  let runHtml: string[] = []
+  const flushRun = () => {
+    if (runHtml.length === 0) {
+      return
+    }
+    resolved.push(quoteMarkup(probe, quote.slice(runStart, runEnd), runHtml.join('\n')))
+    runStart = -1
+    runEnd = -1
+    runHtml = []
+  }
+  for (const entry of entries) {
+    if (entry.html.includes('<pre')) {
+      flushRun()
+      resolved.push(entry.html)
+    } else {
+      if (runStart === -1) {
+        runStart = entry.start
+      }
+      runEnd = entry.end
+      runHtml.push(entry.html)
+    }
+  }
+  flushRun()
+  return resolved.join('\n')
+}
+
+// Read fenced/table/list blocks by their own consumed line runs, not flat replacements; empty source still needs paragraph for placeholder.
+// Inside a list item paragraphs read `<br>` tokens, the item writer's spelling of a typed line break.
+export function markdownToHtml(
+  scope: RichMarkdownEditorScope,
+  markdown: string,
+  insideListItem = false
+): string {
+  let lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  // The note's final newline ends its last line; a list item's trailing blank line is content, as in CommonMark.
+  if (!insideListItem && lines.length > 1 && lines.at(-1) === '') {
+    lines.pop()
+  }
+  let html: string[] = []
+  let quoteEntries: QuoteEntry[] | null = null
+  let index = 0
+  const parents: {
+    lines: string[]
+    html: string[]
+    entries: QuoteEntry[] | null
+    start: number
+    index: number
+    listContinues: boolean
+  }[] = []
+  // Indented blocks after a list belong to its items (read here as text), never to an indented code block.
+  let listContinues = false
+  const pushBlock = (start: number, end: number, markup: string) => {
+    html.push(markup)
+    quoteEntries?.push({ start, end, html: markup })
+  }
+  let quoteProbe: Element | null = null
+  // Inert document so probed images and links never load.
+  const probe = () =>
+    (quoteProbe ??= scope
+      .getDocument()
+      .implementation.createHTMLDocument('')
+      .createElement('blockquote'))
+  while (index < lines.length || parents.length > 0) {
+    if (index >= lines.length) {
+      const parent = parents.pop()
+      if (!parent) {
+        break
+      }
+      const markup = resolveQuoteBlocks(probe, lines, quoteEntries ?? [])
+      lines = parent.lines
+      html = parent.html
+      quoteEntries = parent.entries
+      index = parent.index
+      listContinues = parent.listContinues
+      pushBlock(parent.start, index, `<blockquote>${markup}</blockquote>`)
+      continue
+    }
+    const line = lines[index] ?? ''
+    if (!line.trim()) {
+      index += 1
+      continue
+    }
+    const blockStart = index
+    // An item's continuation is indented at least two columns; anything less ends the list.
+    if (!/^(?: {2}| ?\t)/.test(line)) {
+      listContinues = false
+    }
+    const fence = openingFence(line)
+    if (fence) {
+      index += 1
+      const code: string[] = []
+      const fenceIndent = new RegExp(`^ {0,${fence.indent}}`)
+      while (index < lines.length && !closesFence(lines[index] ?? '', fence.fence)) {
+        code.push((lines[index] ?? '').replace(fenceIndent, ''))
+        index += 1
+      }
+      if (index < lines.length) {
+        index += 1
+      }
+      // A final newline draws no line, so code ending in a blank line gets one more; saving drops it.
+      const text = code.at(-1) === '' ? `${code.join('\n')}\n` : code.join('\n')
+      pushBlock(
+        blockStart,
+        index,
+        `<pre data-language="${escapeLiteralHtml(fence.language)}"><code>${escapeLiteralHtml(text)}</code></pre>`
+      )
+      continue
+    }
+    // Indented code can't interrupt a paragraph, a quote's included (its lazy continuation) unless it ended blank.
+    const afterParagraph =
+      /^<(?:p|blockquote)[ >]/.test(html.at(-1) ?? '') &&
+      /[^ \t]/.test((lines[index - 1] ?? '').replace(/^ {0,3}>/, ''))
+    const indentedCode = afterParagraph || listContinues ? null : readIndentedCode(lines, index)
+    if (indentedCode) {
+      index = indentedCode.end
+      pushBlock(
+        blockStart,
+        index,
+        `<pre data-language=""><code>${escapeLiteralHtml(indentedCode.code)}</code></pre>`
+      )
+      continue
+    }
+    if (isThematicBreak(line)) {
+      index += 1
+      pushBlock(blockStart, index, '<hr />')
+      continue
+    }
+    if (
+      index + 1 < lines.length &&
+      !isBlockStart(line) &&
+      isTableSeparator(line, lines[index + 1] ?? '')
+    ) {
+      const headers = splitTableRow(line)
+      const separators = splitTableRow(lines[index + 1] ?? '')
+      index += 2
+      const rows: string[][] = []
+      while (index < lines.length) {
+        const row = lines[index] ?? ''
+        if (!row.includes('|') || isBlockStart(row)) {
+          break
+        }
+        rows.push(splitTableRow(row))
+        index += 1
+      }
+      const head = headers
+        .map((cell, cellIndex) => {
+          const align = separatorAlignment(separators[cellIndex] ?? '')
+          return `<th${align ? ` align="${align}"` : ''}>${renderInline(cell, true)}</th>`
+        })
+        .join('')
+      // Short rows pad to the header width; wider rows keep every cell so none of their text drops on save.
+      const body = rows
+        .map((row) => {
+          const cells =
+            row.length < headers.length ? headers.map((_, cellIndex) => row[cellIndex] ?? '') : row
+          return `<tr>${cells.map((cell) => `<td>${renderInline(cell, true)}</td>`).join('')}</tr>`
+        })
+        .join('')
+      pushBlock(
+        blockStart,
+        index,
+        `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
+      )
+      continue
+    }
+    const heading = line.match(/^ {0,3}(#{1,6})\s+(.+)$/)
+    if (heading) {
+      const level = heading[1]!.length
+      index += 1
+      pushBlock(blockStart, index, `<h${level}>${renderInline(heading[2]!.trim())}</h${level}>`)
+      continue
+    }
+    if (/^ {0,3}>/.test(line)) {
+      const quote: string[] = []
+      while (index < lines.length && /^ {0,3}>/.test(lines[index] ?? '')) {
+        quote.push((lines[index] ?? '').replace(/^ {0,3}>\s?/, ''))
+        index += 1
+      }
+      parents.push({ lines, html, entries: quoteEntries, start: blockStart, index, listContinues })
+      listContinues = false
+      lines = quote
+      html = []
+      quoteEntries = []
+      index = 0
+      continue
+    }
+    if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) {
+      const list = parseListTree(lines, index)
+      // Empty marker produces no list item and no index progress; fall through as text instead of continuing forever.
+      if (list.nextIndex > index) {
+        index = list.nextIndex
+        listContinues = true
+        pushBlock(
+          blockStart,
+          index,
+          renderListItems(scope, list.items, (content) => markdownToHtml(scope, content, true))
+        )
+        continue
+      }
+    }
+    const paragraph: string[] = []
+    while (
+      index < lines.length &&
+      (lines[index] ?? '').trim() &&
+      !isBlockStart(lines[index] ?? '') &&
+      !(index + 1 < lines.length && isTableSeparator(lines[index] ?? '', lines[index + 1] ?? ''))
+    ) {
+      paragraph.push(lines[index] ?? '')
+      index += 1
+    }
+    if (paragraph.length === 0) {
+      // Consume bare markers no reader accepts so the loop still advances.
+      paragraph.push(lines[index] ?? '')
+      index += 1
+    }
+    const text = paragraph.join('\n')
+    pushBlock(
+      blockStart,
+      index,
+      `<p>${insideListItem ? renderItemInline(text) : renderInline(text).replace(/\n/g, '<br />')}</p>`
+    )
+  }
+  return html.join('\n') || '<p class="is-empty"><br /></p>'
+}

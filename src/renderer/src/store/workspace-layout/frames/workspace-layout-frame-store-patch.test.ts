@@ -1,209 +1,289 @@
-import { describe, expect, it, vi } from 'vitest'
-import type * as AgentStatusModule from '@/lib/agent-status/aggregation/worktree-agent-status'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/workspace-layout-minted-ids'
-import { localDesktopSession } from '../../../../../shared/workspace-layout/workspace-layout-profile.test-fixture'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
-  publishWorkspaceLayout,
-  type PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/workspace-layout-published'
-import { GIT_KEY } from '../../../../../shared/workspace-layout/workspace-layout-session.test-fixture'
-import { bootWindowFromPartitions } from '../../../app-shell/startup-window-view.test-fixture'
-import { createStoreSessionMockApi } from '../../testing/app-store-session-api.test-fixture'
-import { createTestStore } from '../../testing/app-store-test-fixture'
-import { makeOpenFile } from '../../slices/editor/types/open-file.test-fixture'
-import { makeUnifiedTab } from '../../slices/tabs/tab-group.test-fixture'
-import type { AppState } from '../../types'
-import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { buildLayoutFrameSlices } from './workspace-layout-frame-slices'
-import { buildLayoutFrameStorePatch } from './workspace-layout-frame-store-patch'
+  buildLayoutFrameStorePatch,
+  type LayoutFrameStoreState
+} from './workspace-layout-frame-store-patch'
+import { buildLayoutFrameSlices, type LayoutFrameSlices } from './workspace-layout-frame-slices'
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
 import {
-  DESKTOP_CREATED_SERVER_TAB_HOLDS,
-  _resetDesktopCreatedServerTabsForTests,
-  noteDesktopCreatedServerTab
-} from '@/lib/desktop-created-server-tabs'
+  readRecordChanges,
+  readTabMapChanges
+} from '../../record-transitions/keyed-record-change-reads'
 
-// Off as the build ships; the desktop-created record exists only with it on.
-const layoutOwner = vi.hoisted(() => ({ on: false }))
-vi.mock('../../../../../shared/layout-owner-switch', () => ({
-  get ORCA_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.on
-  }
-}))
-vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
-vi.mock('@/lib/agent-status/aggregation/worktree-agent-status', async (importOriginal) => {
-  const actual = await importOriginal<typeof AgentStatusModule>()
-  return { ...actual, detectAgentStatusFromTitle: vi.fn().mockReturnValue(null) }
+beforeEach(() => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
-createStoreSessionMockApi()
+const tab = (id: string, worktreeId: string): TerminalTab =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only id and worktreeId are read by the patch's binding retirement.
+  ({ id, worktreeId, ptyId: null, title: id }) as TerminalTab
 
-async function restored(): Promise<{
-  state: AppState
-  session: WorkspaceSessionState
-  frame: PublishedWorkspaceLayout
-}> {
-  const session = localDesktopSession()
-  const state = await bootWindowFromPartitions(createTestStore(), [{ hostId: 'local', session }])
-  const { layout } = loadWorkspaceLayoutWithoutReport('local', session, nameBasedLoadContext())
-  return { state, session, frame: publishWorkspaceLayout(layout.workspaces[GIT_KEY]!, 'local') }
-}
-
-/** The patch that shows `frame` for the git workspace, with the stored session's view and facts. */
-function patchFor(
-  state: AppState,
-  session: WorkspaceSessionState,
-  frame: PublishedWorkspaceLayout,
-  ...windowSide: Parameters<typeof buildLayoutFrameStorePatch> extends [
-    unknown,
-    unknown,
-    unknown,
-    ...infer Rest
-  ]
-    ? Rest
-    : never
-) {
-  const { facts, desktopView } = loadWorkspaceLayoutWithoutReport(
-    'local',
-    session,
-    nameBasedLoadContext()
-  )
-  const built = buildLayoutFrameSlices({ layouts: { [GIT_KEY]: frame }, facts, view: desktopView })
-  return buildLayoutFrameStorePatch(state, built, [GIT_KEY], ...windowSide)
-}
-
-function withoutTab(frame: PublishedWorkspaceLayout, tabId: string): PublishedWorkspaceLayout {
+function storeState(
+  tabsByWorktree: Record<string, TerminalTab[]>
+): LayoutFrameStoreState & DroppedTabRecordsState {
   return {
-    ...frame,
-    groups: frame.groups.map((group) => ({
-      ...group,
-      tabIds: group.tabIds.filter((id) => id !== tabId)
-    })),
-    tabs: frame.tabs.filter((tab) => tab.id !== tabId)
+    tabsByWorktree,
+    unifiedTabsByWorktree: {},
+    groupsByWorktree: {},
+    layoutByWorktree: {},
+    activeGroupIdByWorktree: {},
+    activeTabIdByWorktree: {},
+    activeFileIdByWorktree: {},
+    activeBrowserTabIdByWorktree: {},
+    activeTabTypeByWorktree: {},
+    browserTabsByWorktree: {},
+    terminalLayoutsByTabId: {},
+    ptyIdsByTabId: { closed: ['pty-closed'], kept: ['pty-kept'], moved: ['pty-moved'] },
+    localOnlyScrollbackByTabId: { closed: { leaf: 'old output' } },
+    openFiles: [],
+    browserPagesByWorkspace: {},
+    remoteBrowserPageHandlesByPageId: {}
   }
 }
 
-describe('laying frame slices over the store', () => {
-  it('retains editor content referenced by another workspace or a pending open and drops unreferenced content', async () => {
-    const { state, session, frame } = await restored()
-    const files = [
-      makeOpenFile({ id: 'shared-editor', worktreeId: GIT_KEY, mode: 'diff' }),
-      makeOpenFile({ id: 'pending-editor', worktreeId: GIT_KEY, mode: 'diff' }),
-      makeOpenFile({ id: 'unreferenced-editor', worktreeId: GIT_KEY, mode: 'diff' })
-    ]
-    const input = {
-      ...state,
-      openFiles: files,
-      unifiedTabsByWorktree: {
-        [GIT_KEY]: files.map((file) =>
-          makeUnifiedTab({
-            id: `local-${file.id}`,
-            entityId: file.id,
-            worktreeId: GIT_KEY,
-            groupId: 'local-group',
-            contentType: 'diff'
-          })
-        ),
-        'folder:other': [
-          makeUnifiedTab({
-            id: 'shared-tab',
-            entityId: 'shared-editor',
-            worktreeId: 'folder:other',
-            groupId: 'other-group',
-            contentType: 'diff'
-          })
-        ]
-      }
-    }
-    const finish = beginPendingTab('pending-tab', 'folder:pending', 'pending-editor', {
-      kind: 'open'
+function frame(tabsByWorktree: Record<string, TerminalTab[]>): LayoutFrameSlices {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the patch reads only these slices of a frame with no editors, pages or groups.
+  return {
+    ...storeState(tabsByWorktree),
+    editorDrafts: {},
+    markdownFrontmatterVisible: {}
+  } as unknown as LayoutFrameSlices
+}
+
+describe('buildLayoutFrameStorePatch', () => {
+  it('retires the window binding of a tab main dropped, and only that tab', () => {
+    const state = storeState({
+      a: [tab('closed', 'a'), tab('kept', 'a')],
+      b: [tab('moved', 'b')]
     })
-    try {
-      const patch = patchFor(input, session, {
-        ...frame,
-        tabs: [],
-        groups: [],
-        editorFiles: [],
-        browserTabs: []
-      })
-      expect((patch.openFiles ?? input.openFiles).map((file) => file.id)).toEqual([
-        'shared-editor',
-        'pending-editor'
-      ])
-    } finally {
-      finish(null)
-    }
+    const patch = buildLayoutFrameStorePatch(state, frame({ a: [tab('kept', 'a')] }), ['a'])
+
+    expect(patch.ptyIdsByTabId).toEqual({ kept: ['pty-kept'], moved: ['pty-moved'] })
+    expect(patch.localOnlyScrollbackByTabId).toEqual({})
   })
 
-  it('keeps the pane layout of a tab the window’s own pane command holds, until main drops the tab', async () => {
-    const { state, session, frame } = await restored()
-    const newRatios: PublishedWorkspaceLayout = {
-      ...frame,
-      tabs: frame.tabs.map((tab) =>
-        tab.id === 'tab-shell' && tab.terminal?.root?.type === 'split'
-          ? { ...tab, terminal: { ...tab.terminal, root: { ...tab.terminal.root, ratio: 0.2 } } }
-          : tab
-      )
+  // Order matters: a flush builds the destination ([to], new) before the source ([from], shown).
+  it.each([
+    [
+      'a tab moved into a newly shown workspace',
+      { from: [tab('moved', 'from'), tab('stays', 'from')], to: [tab('moved', 'to')] }
+    ],
+    ['a renamed workspace', { from: [tab('moved', 'from')], to: [tab('moved', 'to')] }]
+  ])('keeps the live state of %s when its old workspace builds last', (_name, tabs) => {
+    const layout = {
+      root: { type: 'leaf' as const, leafId: 'leaf' },
+      activeLeafId: 'leaf',
+      expandedLeafId: null,
+      ptyIdsByLeafId: { leaf: 'pty-moved' }
     }
-    const held = (id: string): boolean => id === 'tab-shell'
+    const page = { id: 'page-1', workspaceId: 'browser-moved', url: 'https://example.com' }
+    const browserTab = { id: 'browser-moved', worktreeId: 'from' }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: browser records with only the ids and fields the patch reads.
+    const state = {
+      ...storeState(tabs),
+      terminalLayoutsByTabId: { moved: layout },
+      browserTabsByWorktree: { from: [browserTab], to: [{ ...browserTab, worktreeId: 'to' }] },
+      browserPagesByWorkspace: { 'browser-moved': [page] }
+    } as unknown as LayoutFrameStoreState & DroppedTabRecordsState
+    const fromNow = tabs.from.filter((row) => row.id !== 'moved')
+    const patch = buildLayoutFrameStorePatch(
+      state,
+      frame(fromNow.length > 0 ? { from: fromNow } : {}),
+      ['from']
+    )
+    const after = { ...state, ...patch }
 
-    expect(patchFor(state, session, newRatios).terminalLayoutsByTabId?.['tab-shell']).toBeDefined()
-    expect(patchFor(state, session, newRatios, held).terminalLayoutsByTabId).toBeUndefined()
-    expect(
-      patchFor(state, session, withoutTab(frame, 'tab-shell'), held).terminalLayoutsByTabId
-    ).not.toHaveProperty('tab-shell')
+    expect(after.terminalLayoutsByTabId.moved).toEqual(layout)
+    expect(after.ptyIdsByTabId.moved).toEqual(['pty-moved'])
+    expect(after.browserPagesByWorkspace['browser-moved']).toEqual([page])
   })
 
-  it('keeps a client-hosted browser tab this desktop created, with its page and handle, at its place (L274)', async () => {
-    const { state, session, frame } = await restored()
-    const page = state.browserPagesByWorkspace['browser-1']![0]!
-    const handle = {
-      environmentId: 'web-env-1',
-      remotePageId: 'server-page-1',
-      placement: {
-        kind: 'client' as const,
-        browserHostClientId: 'this-desktop',
-        browserHostGeneration: 1,
-        pageHostGeneration: 1
+  // Readers update only what a write names; a full resync would rescan every workspace per frame.
+  it('names only the framed workspace and its changed rows in every slice it writes', () => {
+    const others = Object.fromEntries(
+      Array.from({ length: 50 }, (_, i) => [`w${i}`, [tab(`t${i}`, `w${i}`)]])
+    )
+    const layout = (leafId: string) => ({
+      root: { type: 'leaf' as const, leafId },
+      activeLeafId: leafId,
+      expandedLeafId: null
+    })
+    const state = {
+      ...storeState({ ...others, a: [tab('a1', 'a'), tab('a2', 'a')] }),
+      activeTabIdByWorktree: {
+        ...Object.fromEntries(Object.keys(others).map((k) => [k, k])),
+        a: 'a1'
+      },
+      terminalLayoutsByTabId: { a1: layout('l1'), a2: layout('l2'), t0: layout('l0') }
+    }
+    const renamed = { ...tab('a1', 'a'), title: 'renamed' }
+    const built = {
+      ...frame({ a: [renamed, tab('a2', 'a')] }),
+      activeTabIdByWorktree: { a: 'a2' },
+      terminalLayoutsByTabId: { a1: layout('l1'), a2: layout('l2b') }
+    }
+    const patch = buildLayoutFrameStorePatch(state, built, ['a'])
+
+    expect(Object.keys(patch).sort()).toEqual(
+      ['activeTabIdByWorktree', 'tabsByWorktree', 'terminalLayoutsByTabId'].sort()
+    )
+    const tabs = readTabMapChanges(patch.tabsByWorktree!, state.tabsByWorktree)
+    expect(tabs?.kind === 'addressed' && [[...tabs.workspaceIds], [...tabs.tabIds]]).toEqual([
+      ['a'],
+      ['a1']
+    ])
+    const active = readRecordChanges(patch.activeTabIdByWorktree!, state.activeTabIdByWorktree)
+    expect(active?.kind === 'addressed' && [...active.keys]).toEqual(['a'])
+    const layouts = readRecordChanges(patch.terminalLayoutsByTabId!, state.terminalLayoutsByTabId)
+    expect(layouts?.kind === 'addressed' && [...layouts.keys]).toEqual(['a2'])
+  })
+})
+
+describe('buildLayoutFrameSlices group fallback selection', () => {
+  const layoutWithTwoSurvivingTabs = (worktreeId: string): PublishedWorkspaceLayout => ({
+    worktreeId,
+    groups: [
+      { id: 'group-a', tabIds: ['tab-chat', 'tab-term-1'] },
+      { id: 'group-b', tabIds: ['tab-term-2'] }
+    ],
+    groupLayout: {
+      type: 'split',
+      direction: 'horizontal',
+      ratio: 0.5,
+      first: { type: 'leaf', groupId: 'group-a' },
+      second: { type: 'leaf', groupId: 'group-b' }
+    },
+    tabs: [
+      {
+        id: 'tab-chat',
+        kind: 'agent-session',
+        entityId: 'tab-chat',
+        executionHostId: 'local',
+        createdAt: 1,
+        customTitle: null,
+        color: null,
+        isPinned: false,
+        isPreview: false
+      },
+      {
+        id: 'tab-term-1',
+        kind: 'terminal',
+        entityId: 'tab-term-1',
+        executionHostId: 'local',
+        createdAt: 2,
+        customTitle: null,
+        color: null,
+        isPinned: false,
+        isPreview: false,
+        terminal: {
+          root: { type: 'leaf', leafId: '00000000-0000-4000-8000-000000000001' },
+          panes: [{ leafId: '00000000-0000-4000-8000-000000000001' }]
+        }
+      },
+      {
+        id: 'tab-term-2',
+        kind: 'terminal',
+        entityId: 'tab-term-2',
+        executionHostId: 'local',
+        createdAt: 3,
+        customTitle: null,
+        color: null,
+        isPinned: false,
+        isPreview: false,
+        terminal: {
+          root: { type: 'leaf', leafId: '00000000-0000-4000-8000-000000000002' },
+          panes: [{ leafId: '00000000-0000-4000-8000-000000000002' }]
+        }
       }
-    }
-    const hosting = {
-      ...state,
-      remoteBrowserPageHandlesByPageId: {
-        ...state.remoteBrowserPageHandlesByPageId,
-        [page.id]: handle
+    ],
+    editorFiles: [],
+    browserTabs: []
+  })
+
+  it('picks the most recently active surviving tab instead of tabOrder[0] when a group loses its active tab', () => {
+    const wt = 'repo::/wt'
+    const slices = buildLayoutFrameSlices({
+      layouts: { [wt]: layoutWithTwoSurvivingTabs(wt) },
+      facts: {
+        tabLabels: { [wt]: { 'tab-chat': 'Chat' } },
+        terminalRows: {},
+        scrollback: {},
+        browserTabs: {},
+        browserPagesByWorkspace: {},
+        localOnlyScrollbackByTabId: {}
+      },
+      view: {
+        activeRepoId: null,
+        activeWorktreeId: wt,
+        activeTabId: 'tab-term-2',
+        activeTabIdByWorktree: { [wt]: 'tab-term-2' },
+        activeGroupIdByWorktree: { [wt]: 'group-b' },
+        activeFileIdByWorktree: {},
+        activeBrowserTabIdByWorktree: {},
+        activeTabTypeByWorktree: { [wt]: 'terminal' },
+        markdownFrontmatterVisible: {},
+        groups: {
+          [wt]: {
+            'group-a': {
+              activeTabId: 'tab-term-2',
+              recentTabIds: ['tab-chat', 'tab-term-1', 'tab-term-2']
+            },
+            'group-b': {
+              activeTabId: 'tab-term-2',
+              recentTabIds: ['tab-term-2']
+            }
+          }
+        },
+        lastFocusedAt: {},
+        panes: {},
+        editorDrafts: {}
       }
-    }
-    const groupOf = (tabs: AppState['groupsByWorktree']) =>
-      tabs[GIT_KEY]!.find((group) => group.tabOrder.includes('browser-1'))
-    const order = groupOf(state.groupsByWorktree)!.tabOrder
-    // The server's frame lists every tab but the one this desktop hosts.
-    const serverFrame = { ...withoutTab(frame, 'browser-1'), browserTabs: [] }
-    layoutOwner.on = true
-    noteDesktopCreatedServerTab('web-env-1', GIT_KEY, 'browser-1')
-    try {
-      const patch = patchFor(
-        hosting,
-        session,
-        serverFrame,
-        undefined,
-        undefined,
-        DESKTOP_CREATED_SERVER_TAB_HOLDS
-      )
-      const after = { ...hosting, ...patch }
-      expect(after.unifiedTabsByWorktree[GIT_KEY]!.map((tab) => tab.id)).toContain('browser-1')
-      expect(groupOf(after.groupsByWorktree)?.tabOrder).toEqual(order)
-      expect(after.browserTabsByWorktree[GIT_KEY]!.map((tab) => tab.id)).toContain('browser-1')
-      expect(after.browserPagesByWorkspace['browser-1']).toEqual([page])
-      expect(after.remoteBrowserPageHandlesByPageId[page.id]).toEqual(handle)
-    } finally {
-      _resetDesktopCreatedServerTabsForTests()
-      layoutOwner.on = false
-    }
-    // Presence: without the hold, the same frame drops all three.
-    const dropped = patchFor(hosting, session, serverFrame)
-    expect(dropped.browserPagesByWorkspace).not.toHaveProperty('browser-1')
-    expect(dropped.remoteBrowserPageHandlesByPageId).not.toHaveProperty(page.id)
+    })
+    const groupA = slices.groupsByWorktree[wt]?.find((group) => group.id === 'group-a')
+    expect(groupA?.activeTabId).toBe('tab-term-1')
+    expect(groupA?.recentTabIds).toEqual(['tab-chat', 'tab-term-1'])
+  })
+
+  it('falls back to tabOrder[0] when a group has no surviving recentTabIds', () => {
+    const wt = 'repo::/wt'
+    const slices = buildLayoutFrameSlices({
+      layouts: { [wt]: layoutWithTwoSurvivingTabs(wt) },
+      facts: {
+        tabLabels: { [wt]: { 'tab-chat': 'Chat' } },
+        terminalRows: {},
+        scrollback: {},
+        browserTabs: {},
+        browserPagesByWorkspace: {},
+        localOnlyScrollbackByTabId: {}
+      },
+      view: {
+        activeRepoId: null,
+        activeWorktreeId: wt,
+        activeTabId: 'tab-term-2',
+        activeTabIdByWorktree: { [wt]: 'tab-term-2' },
+        activeGroupIdByWorktree: { [wt]: 'group-b' },
+        activeFileIdByWorktree: {},
+        activeBrowserTabIdByWorktree: {},
+        activeTabTypeByWorktree: { [wt]: 'terminal' },
+        markdownFrontmatterVisible: {},
+        groups: {
+          [wt]: {
+            'group-a': { activeTabId: 'tab-term-2', recentTabIds: ['tab-term-2'] },
+            'group-b': { activeTabId: 'tab-term-2', recentTabIds: ['tab-term-2'] }
+          }
+        },
+        lastFocusedAt: {},
+        panes: {},
+        editorDrafts: {}
+      }
+    })
+    const groupA = slices.groupsByWorktree[wt]?.find((group) => group.id === 'group-a')
+    expect(groupA?.activeTabId).toBe('tab-chat')
   })
 })

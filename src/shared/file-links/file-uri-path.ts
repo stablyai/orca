@@ -1,4 +1,28 @@
-export const WINDOWS_DRIVE_PATH_PREFIX = /^\/[A-Za-z]:\//
+import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
+
+const WINDOWS_DRIVE_PATH_PREFIX = /^\/[A-Za-z]:\//
+
+/** A `%` not followed by two hex digits is a literal `%`. */
+export function escapeLiteralPercent(text: string): string {
+  return text.replace(/%(?![0-9A-Fa-f]{2})/g, '%25')
+}
+
+/** URL-style /C:/… names drive C: on any Windows host, including UNC and Git Bash /c/ cwds; `:` cannot be in a Windows file name. */
+export function isWindowsFileLinkHost(cwd: string, worktreePath: string): boolean {
+  return isWindowsAbsolutePathLike(cwd) || isWindowsAbsolutePathLike(worktreePath)
+}
+
+/** Path text as the host reads it: a Windows host opens URL-style /C:/… as C:/…. */
+export function toWindowsHostDrivePath(
+  pathText: string,
+  cwd: string,
+  worktreePath: string
+): string {
+  return WINDOWS_DRIVE_PATH_PREFIX.test(pathText) && isWindowsFileLinkHost(cwd, worktreePath)
+    ? pathText.slice(1)
+    : pathText
+}
+
 const UNC_PATH_PREFIX = /^(?:\\\\|\/\/)([^\\/]+)[\\/]+([^\\/]+)(?:[\\/](.*))?$/
 
 function encodePathSegments(path: string): string {
@@ -27,15 +51,25 @@ export function filesystemPathToFileUri(filePath: string): string {
   return normalizedPath.startsWith('/') ? `file://${encodedPath}` : `file:///${encodedPath}`
 }
 
+function decodeHrefPath(pathHref: string): string {
+  try {
+    return decodeURIComponent(escapeLiteralPercent(pathHref))
+  } catch {
+    return pathHref
+  }
+}
+
 export function filesystemPathHrefToFileUri(filePathHref: string): string {
   const suffixIndex = filePathHref.search(/[?#]/)
+  const pathPart = suffixIndex === -1 ? filePathHref : filePathHref.slice(0, suffixIndex)
+  // Href text is URL text: decode %20 once so it is not re-encoded as a literal %.
+  const fileUri = filesystemPathToFileUri(decodeHrefPath(pathPart))
   if (suffixIndex === -1) {
-    return filesystemPathToFileUri(filePathHref)
+    return fileUri
   }
 
-  const pathPart = filePathHref.slice(0, suffixIndex)
   const suffix = filePathHref.slice(suffixIndex)
-  const url = new URL(filesystemPathToFileUri(pathPart))
+  const url = new URL(fileUri)
   if (suffix.startsWith('#')) {
     // Keep markdown #L10 as a fragment instead of encoding it into a Windows path.
     url.hash = suffix
@@ -57,7 +91,8 @@ export function fileUriToFilesystemPath(url: URL): string | null {
 
   let decodedPath: string
   try {
-    decodedPath = decodeURIComponent(url.pathname)
+    // URL keeps a bare % from hrefs like 100%.md, so read it as itself instead of failing the path.
+    decodedPath = decodeURIComponent(escapeLiteralPercent(url.pathname))
   } catch {
     return null
   }

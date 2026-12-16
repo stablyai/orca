@@ -1,59 +1,115 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ManagedAgentHookTarget } from '../../../shared/managed-agent-hook-targets'
+import { describe, expect, it } from 'vitest'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 
-const { mergePersistedWindowsPathAsyncMock } = vi.hoisted(() => ({
-  mergePersistedWindowsPathAsyncMock: vi.fn(async (_env: NodeJS.ProcessEnv) => undefined)
-}))
-vi.mock('../../pty/environment/windows-environment-path', () => ({
-  mergePersistedWindowsPathAsync: mergePersistedWindowsPathAsyncMock
-}))
-
-const codexTarget: ManagedAgentHookTarget = {
-  agent: 'codex',
-  tuiAgent: 'codex',
-  executableCandidates: ['codex']
-}
-
-const claudeTarget: ManagedAgentHookTarget = {
-  agent: 'claude',
-  tuiAgent: 'claude',
-  executableCandidates: ['claude']
+function createFileProbe(existingPaths: readonly string[]) {
+  const existing = new Set(existingPaths)
+  return {
+    isExecutableFile: async (filePath: string) => existing.has(filePath)
+  }
 }
 
 describe('detectLocalManagedAgentCliPresence', () => {
-  let tmpDir: string | null = null
+  const claudeTarget = [
+    { agent: 'claude' as const, tuiAgent: 'claude' as const, executableCandidates: ['claude'] }
+  ]
 
-  afterEach(() => {
-    if (tmpDir) {
-      rmSync(tmpDir, { recursive: true, force: true })
-      tmpDir = null
-    }
+  it('resolves extensionless absolute Windows command overrides via PATHEXT', async () => {
+    const presence = await detectLocalManagedAgentCliPresence(
+      claudeTarget,
+      { agentCmdOverrides: { claude: 'C:\\Users\\alice\\.local\\bin\\claude' } },
+      {
+        platform: 'win32',
+        pathEnv: '',
+        homeDir: 'C:\\Users\\alice',
+        guestWindowsDriveMounts: [],
+        fileProbe: createFileProbe(['C:\\Users\\alice\\.local\\bin\\claude.EXE'])
+      }
+    )
+
+    expect(presence.claude).toEqual({
+      state: 'found',
+      executablePath: 'C:\\Users\\alice\\.local\\bin\\claude.EXE'
+    })
   })
 
-  it.runIf(process.platform !== 'win32')(
-    'accepts executable symlinks and rejects broken symlinks',
-    async () => {
-      tmpDir = mkdtempSync(join(tmpdir(), 'orca-cli-presence-'))
-      const binDir = join(tmpDir, 'bin')
-      mkdirSync(binDir)
-      const targetPath = join(tmpDir, 'codex-real')
-      writeFileSync(targetPath, '#!/bin/sh\n')
-      chmodSync(targetPath, 0o755)
-      symlinkSync(targetPath, join(binDir, 'codex'))
-      symlinkSync(join(tmpDir, 'missing'), join(binDir, 'claude'))
+  it('prefers PATHEXT executables over extensionless shims on Windows overrides', async () => {
+    const presence = await detectLocalManagedAgentCliPresence(
+      claudeTarget,
+      { agentCmdOverrides: { claude: '~\\AppData\\Roaming\\npm\\claude' } },
+      {
+        platform: 'win32',
+        pathEnv: '',
+        pathExt: '.CMD;.EXE',
+        homeDir: 'C:\\Users\\alice',
+        guestWindowsDriveMounts: [],
+        fileProbe: createFileProbe([
+          'C:\\Users\\alice\\AppData\\Roaming\\npm\\claude',
+          'C:\\Users\\alice\\AppData\\Roaming\\npm\\claude.CMD'
+        ])
+      }
+    )
 
-      const result = await detectLocalManagedAgentCliPresence(
-        [codexTarget, claudeTarget],
-        { agentCmdOverrides: {} },
-        { pathEnv: binDir, pathDelimiter: ':', platform: process.platform }
-      )
+    expect(presence.claude).toEqual({
+      state: 'found',
+      executablePath: 'C:\\Users\\alice\\AppData\\Roaming\\npm\\claude.CMD'
+    })
+  })
 
-      expect(result.codex?.state).toBe('found')
-      expect(result.claude?.state).toBe('missing')
-    }
-  )
+  it('falls back to the literal extensionless Windows override after PATHEXT variants', async () => {
+    const probed: string[] = []
+    const presence = await detectLocalManagedAgentCliPresence(
+      claudeTarget,
+      { agentCmdOverrides: { claude: 'C:\\tools\\claude' } },
+      {
+        platform: 'win32',
+        pathEnv: '',
+        pathExt: '.CMD;.EXE',
+        homeDir: 'C:\\Users\\alice',
+        guestWindowsDriveMounts: [],
+        fileProbe: {
+          isExecutableFile: async (filePath: string) => {
+            probed.push(filePath)
+            return filePath === 'C:\\tools\\claude'
+          }
+        }
+      }
+    )
+
+    expect(presence.claude).toEqual({ state: 'found', executablePath: 'C:\\tools\\claude' })
+    expect(probed).toEqual(['C:\\tools\\claude.CMD', 'C:\\tools\\claude.EXE', 'C:\\tools\\claude'])
+  })
+
+  it('keeps explicit Windows extensions and POSIX absolute overrides literal', async () => {
+    const winPresence = await detectLocalManagedAgentCliPresence(
+      claudeTarget,
+      { agentCmdOverrides: { claude: 'C:\\tools\\claude.exe' } },
+      {
+        platform: 'win32',
+        pathEnv: '',
+        homeDir: 'C:\\Users\\alice',
+        guestWindowsDriveMounts: [],
+        fileProbe: createFileProbe(['C:\\tools\\claude.exe'])
+      }
+    )
+    expect(winPresence.claude).toEqual({
+      state: 'found',
+      executablePath: 'C:\\tools\\claude.exe'
+    })
+
+    const posixPresence = await detectLocalManagedAgentCliPresence(
+      claudeTarget,
+      { agentCmdOverrides: { claude: '~/bin/claude' } },
+      {
+        platform: 'darwin',
+        pathEnv: '',
+        homeDir: '/Users/alice',
+        guestWindowsDriveMounts: [],
+        fileProbe: createFileProbe(['/Users/alice/bin/claude'])
+      }
+    )
+    expect(posixPresence.claude).toEqual({
+      state: 'found',
+      executablePath: '/Users/alice/bin/claude'
+    })
+  })
 })

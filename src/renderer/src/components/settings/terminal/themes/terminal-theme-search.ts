@@ -2,6 +2,9 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
+// Light-mode rows render only after switching Theme mode to Light, so their results land on that switch.
+export const TERMINAL_THEME_MODE_SETTING_ID = 'terminal-theme-mode'
+
 export const getTerminalDarkThemeSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.terminal.search.ee9665265e', 'Dark theme'),
@@ -19,6 +22,8 @@ export const getTerminalDarkThemeSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    // The divider row follows the Theme mode target, so a light-target editor shows only the light one.
+    targetSectionId: TERMINAL_THEME_MODE_SETTING_ID,
     title: translate('auto.components.settings.terminal.search.88f3d1cec0', 'Dark divider color'),
     description: translate(
       'auto.components.settings.terminal.search.9c32726f47',
@@ -56,6 +61,7 @@ export const getTerminalThemeTargetSearchEntries = createLocalizedCatalog(() => 
 
 export const getTerminalLightThemeSearchEntries = createLocalizedCatalog(() => [
   {
+    targetSectionId: TERMINAL_THEME_MODE_SETTING_ID,
     title: translate(
       'auto.components.settings.terminal.search.match_dark_mode_title',
       'Match dark mode'
@@ -101,6 +107,7 @@ export const getTerminalLightThemeSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    targetSectionId: TERMINAL_THEME_MODE_SETTING_ID,
     title: translate('auto.components.settings.terminal.search.18a9f63aff', 'Light divider color'),
     description: translate(
       'auto.components.settings.terminal.search.77d9f9cd55',
@@ -169,7 +176,7 @@ export const getClaudeCodeThemeSyncSearchEntry = createLocalizedCatalog(() => [
     ),
     description: translate(
       'components.settings.terminal.claudeCodeThemeSync.description',
-      'Claude Code on this computer uses your terminal colors and follows theme changes live, including outside Orca. Turning this off restores your previous Claude Code theme. Picking a theme in Claude Code stops the sync.'
+      'Sync Claude Code colors across this computer, even outside Orca. Turn off to restore the previous theme. Choosing a theme in Claude Code stops syncing.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.0ce176909a', 'theme'),

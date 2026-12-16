@@ -1,124 +1,94 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { PreflightStatus } from '../../../../../preload/api/preflight-api'
-import type { Repo } from '../../../../../shared/repo-types'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
 
-import '../../../../../shared/constants'
-import type { AppState } from '../../types'
-import { createTestStore } from '../../testing/app-store-test-fixture'
-import { resetRendererAppPlatformCacheForTests } from '@/app-shell/platform/renderer-app-platform'
+const mocks = vi.hoisted(() => {
+  const focus: {
+    contextKey: string
+    owner: { kind: 'environment'; environmentId: string } | null
+  } = { contextKey: 'ctx-a', owner: null }
+  return { focus, rpc: vi.fn() }
+})
 
-const preflightCheck = vi.fn()
-const callRuntimeRpc = vi.fn()
-const platformGet = vi.fn(() => ({ platform: 'linux' }))
-
-vi.mock('sonner', () => ({
-  toast: { warning: vi.fn(), dismiss: vi.fn() }
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.rpc }))
+vi.mock('@/runtime/hosts/selection/default-creation-host', () => ({
+  defaultScopeHost: () => ({ kind: 'local' })
+}))
+vi.mock('@/lib/workspace/ownership/resolved-worktree-execution-host', () => ({
+  getActiveWorkspaceOwnerTarget: () => mocks.focus.owner
+}))
+vi.mock('@/runtime/hosts/preflight/local-preflight-context', () => ({
+  getLocalPreflightContext: () => ({})
+}))
+vi.mock('@/runtime/hosts/preflight/local-preflight-context-key', () => ({
+  localPreflightContextKey: () => mocks.focus.contextKey
 }))
 
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: (...args: unknown[]) => callRuntimeRpc(...args)
-}))
-vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-cache', () => ({
-  clearRecentRuntimeCompatibilityFailure: vi.fn(),
-  clearRuntimeCompatibilityCache: vi.fn()
-}))
+const STATUS = { bitbucket: { configured: true, authenticated: true, account: 'dev' } }
 
-globalThis.window = {
-  api: {
-    preflight: {
-      check: preflightCheck,
-      detectAgents: vi.fn().mockResolvedValue([]),
-      refreshAgents: vi.fn().mockResolvedValue({
-        agents: [],
-        addedPathSegments: [],
-        shellHydrationOk: false,
-        pathSource: 'sync_seed_only',
-        pathFailureReason: 'spawn_error'
-      }),
-      detectRemoteAgents: vi.fn().mockResolvedValue([])
-    },
-    platform: {
-      get: platformGet
-    }
-  } as unknown as Window['api']
-} as Window & typeof globalThis
-
-function resetPreflightMocks(): void {
-  preflightCheck.mockReset()
-  callRuntimeRpc.mockReset()
-  platformGet.mockReset().mockReturnValue({ platform: 'linux' })
-  resetRendererAppPlatformCacheForTests()
+function createStore(): typeof useAppStore {
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  return useAppStore
 }
 
-function makeStatus(glabInstalled: boolean): PreflightStatus {
-  return {
-    git: { installed: true },
-    gh: { installed: true, authenticated: true },
-    glab: { installed: glabInstalled, authenticated: glabInstalled }
-  }
-}
-
-function makeRepo(overrides: Partial<Repo> & { id: string; path: string }): Repo {
-  return {
-    displayName: 'Repo',
-    badgeColor: '#000000',
-    addedAt: 0,
-    ...overrides
-  }
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
+describe('preflight status host', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.focus.contextKey = 'ctx-a'
+    mocks.focus.owner = null
+    vi.stubGlobal('window', { api: { preflight: { check: vi.fn().mockResolvedValue(STATUS) } } })
   })
-  return { promise, resolve, reject }
-}
 
-describe('createPreflightSlice', () => {
-  it('invalidates an in-flight result when its runtime session ends', async () => {
-    resetPreflightMocks()
-    const stale = deferred<PreflightStatus>()
-    preflightCheck.mockReturnValueOnce(stale.promise)
-    const store = createTestStore()
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
 
-    const request = store.getState().refreshPreflightStatus()
+  it('records the host an answer came from together with its context key', async () => {
+    const wsl = { kind: 'environment' as const, environmentId: 'wsl-host' }
+    mocks.focus.owner = wsl
+    mocks.rpc.mockResolvedValue(STATUS)
+    const store = createStore()
+
+    await store.getState().refreshPreflightStatus()
+
+    expect(mocks.rpc).toHaveBeenCalledWith(wsl, 'preflight.check', {})
+    expect(store.getState().preflightStatusContextKey).toBe('ctx-a')
+    expect(store.getState().preflightStatusHost).toEqual({ target: wsl, followsWorkspace: true })
+  })
+
+  it('drops the old host as soon as the context changes, before the new answer lands', async () => {
+    const store = createStore()
+    await store.getState().refreshPreflightStatus()
+    expect(store.getState().preflightStatusHost).toEqual({
+      target: { kind: 'local' },
+      followsWorkspace: false
+    })
+
+    mocks.focus.contextKey = 'ctx-b'
+    mocks.focus.owner = { kind: 'environment', environmentId: 'wsl-host' }
+    mocks.rpc.mockReturnValue(new Promise(() => {}))
+    void store.getState().refreshPreflightStatus()
+
+    expect(store.getState().preflightStatusHost).toBeNull()
+  })
+
+  it('clears the host when the status is invalidated', async () => {
+    const store = createStore()
+    await store.getState().refreshPreflightStatus()
+
     store.getState().invalidatePreflightStatus()
-    stale.resolve(makeStatus(true))
-    await request
-
-    expect(store.getState().preflightStatus).toBeNull()
-    expect(store.getState().preflightStatusChecked).toBe(false)
-    expect(store.getState().preflightStatusContextKey).toBeNull()
+    expect(store.getState().preflightStatusHost).toBeNull()
   })
 
-  it('clears checked status immediately when refreshing a different local context', async () => {
-    resetPreflightMocks()
-    const host = deferred<PreflightStatus>()
-    const wsl = deferred<PreflightStatus>()
-    preflightCheck.mockReturnValueOnce(host.promise).mockReturnValueOnce(wsl.promise)
-    const store = createTestStore()
+  it('keeps the shown answer while a background re-ask runs; a Re-check shows checking', async () => {
+    const store = createStore()
+    await store.getState().refreshPreflightStatus()
+    vi.stubGlobal('window', { api: { preflight: { check: () => new Promise(() => {}) } } })
 
-    const first = store.getState().refreshPreflightStatus()
-    host.resolve(makeStatus(true))
-    await first
-    expect(store.getState().preflightStatusChecked).toBe(true)
+    void store.getState().refreshPreflightStatus()
+    expect(store.getState().preflightStatusLoading).toBe(false)
+    expect(store.getState().preflightStatus).toEqual(STATUS)
 
-    store.setState({
-      repos: [makeRepo({ id: 'repo-1', path: '\\\\wsl.localhost\\Ubuntu\\home\\alice\\repo' })],
-      activeRepoId: 'repo-1',
-      activeWorktreeId: null
-    } as Partial<AppState>)
-    const second = store.getState().refreshPreflightStatus()
-
-    expect(store.getState().preflightStatus).toBeNull()
-    expect(store.getState().preflightStatusChecked).toBe(false)
+    void store.getState().refreshPreflightStatus({ force: true })
     expect(store.getState().preflightStatusLoading).toBe(true)
-
-    wsl.resolve(makeStatus(false))
-    await second
-    expect(store.getState().preflightStatus?.glab?.installed).toBe(false)
   })
 })
