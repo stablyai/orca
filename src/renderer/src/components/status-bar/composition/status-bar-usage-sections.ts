@@ -27,6 +27,13 @@ export type StatusBarUsageSection = {
 const STATUS_BAR_BUCKET_NAMES = new Set(['Flash', 'Pro', '1.5 Pro'])
 
 function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsageSection[] {
+  // Why: the tightest-only headline hid the 5h window whenever weekly was higher.
+  if (p.provider === 'claude' && p.session && p.weekly) {
+    return [
+      { key: 'session', window: p.session, label: formatWindowLabel(p.session.windowMinutes) },
+      { key: 'weekly', window: p.weekly, label: formatWindowLabel(p.weekly.windowMinutes) }
+    ]
+  }
   // Why 'all': the status bar keeps Claude Fable in its headline, while Cursor/Copilot/Antigravity still pick their primary pool.
   const headline = getUsageHeadlineSection(p, t, 'all')
   if (!headline) {
