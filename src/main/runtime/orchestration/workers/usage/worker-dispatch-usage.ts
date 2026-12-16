@@ -26,19 +26,20 @@ export type WorkerDispatchAwaitingUsage = {
   worktreeId: string | null
   orcaSessionId: string | null
   resumed: boolean
-  /** A later Dispatch continued the worker's session soon enough that a whole-session meter
-   *  would count its turns as this Dispatch's. */
-  continuedSoon: boolean
+  /** When a later Dispatch to the same worker (or a follow-up of this one) was created; its turns
+   *  are not this Dispatch's. Null when none was. */
+  nextStartedAt: number | null
   startedAt: number | null
   completedAt: number | null
 }
 
 type Row = Record<string, unknown>
 
-/** Rows are recorded after settling so the agent's usage log has its last turn (#30337). */
-const SETTLE_DELAY_MS = 20_000
+/** Rows are recorded after settling, so the agent's usage log has its last turn (#30337) and the
+ *  responses after its report are in. */
+const SETTLE_DELAY_MS = 90_000
 /** How long after a Dispatch ends a whole-session meter still takes the session as its. */
-const SESSION_METER_TAIL_MS = 5 * 60_000
+export const SESSION_METER_TAIL_MS = 5 * 60_000
 /** Older Dispatches are left unrecorded: their usage logs may be gone. */
 const WORKER_USAGE_WINDOW_MS = 30 * 24 * 60 * 60_000
 
@@ -91,34 +92,27 @@ function assignee(row: Row): ['assignee_orca_session_id' | 'assignee_handle', st
     : ['assignee_handle', text(row.assignee_handle)]
 }
 
-/** A later Dispatch to the same assignee began before a whole-session meter stops taking the
- *  session as this one's, so the session's totals would include its turns. */
-function continuedSoon({ db }: OrchestrationDbConnection, row: Row): boolean {
+/** The first later Dispatch to the same assignee, or a follow-up of this one. */
+function nextStartedAt({ db }: OrchestrationDbConnection, row: Row): number | null {
   const [column, value] = assignee(row)
-  const completedAt = timestampMs(text(row.completed_at))
-  if (!value || completedAt === null) {
-    return false
-  }
-  return (
-    db
-      .prepare(
-        `SELECT 1 FROM dispatch_contexts
-          WHERE id <> ? AND (${column} = ? OR follow_up_of_dispatch_id = ?)
-            AND (julianday(created_at) > julianday(?)
-              OR (julianday(created_at) = julianday(?) AND rowid > ?))
-            AND julianday(created_at) <= julianday(?)
-          LIMIT 1`
-      )
-      .get(
-        text(row.id),
-        value,
-        text(row.id),
-        text(row.created_at),
-        text(row.created_at),
-        Number(row.row_order),
-        toSqliteUtcTimestamp(completedAt + SESSION_METER_TAIL_MS)
-      ) !== undefined
-  )
+  const next: Row | undefined = db
+    .prepare(
+      `SELECT created_at FROM dispatch_contexts
+        WHERE id <> ? AND (${column} = ? OR follow_up_of_dispatch_id = ?)
+          AND (julianday(created_at) > julianday(?)
+            OR (julianday(created_at) = julianday(?) AND rowid > ?))
+        ORDER BY julianday(created_at), rowid
+        LIMIT 1`
+    )
+    .get(
+      text(row.id),
+      value ?? '',
+      text(row.id),
+      text(row.created_at),
+      text(row.created_at),
+      Number(row.row_order)
+    )
+  return timestampMs(text(next?.created_at))
 }
 
 /** A follow-up continues its worker's session, as does any Dispatch to an assignee an earlier one had. */
@@ -176,7 +170,7 @@ export function readWorkerDispatchesAwaitingUsage(
         worktreeId: start.worktreeId,
         orcaSessionId: text(row.assignee_orca_session_id),
         resumed: continuesEarlierDispatch(connection, row),
-        continuedSoon: continuedSoon(connection, row),
+        nextStartedAt: nextStartedAt(connection, row),
         startedAt: timestampMs(text(row.dispatched_at) ?? text(row.created_at)),
         completedAt: timestampMs(text(row.completed_at))
       }
@@ -228,8 +222,14 @@ export function summarizeWorkerPromptCache(
 ): { agent: string; summary: PromptCacheSummary }[] {
   const byAgent = new Map<string, WorkerDispatchUsage[]>()
   for (const entry of recorded) {
-    if (entry.agent) {
-      byAgent.set(entry.agent, [...(byAgent.get(entry.agent) ?? []), entry])
+    if (!entry.agent) {
+      continue
+    }
+    const runs = byAgent.get(entry.agent)
+    if (runs) {
+      runs.push(entry)
+    } else {
+      byAgent.set(entry.agent, [entry])
     }
   }
   return [...byAgent].map(([agent, runs]) => ({

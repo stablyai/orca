@@ -81,11 +81,19 @@ describe('worker Dispatch usage', () => {
     // Two Dispatches to one terminal created the same second, the later within the meter's tail.
     dispatch('term_d', 30, 29, { agent: 'claude' })
     dispatch('term_d', 30, 20, { agent: 'claude' })
+    // Its first read fails; the next pass reads it again.
+    dispatch('term_e', 12, 10, { agent: 'claude' })
+    const flakyStart = NOW - 12 * MINUTE
+    let flaked = false
 
     const inputs: AutomationUsageInput[] = []
     const client = (provider: 'claude' | 'codex') => ({
       getAutomationRunUsage: async (input: AutomationUsageInput) => {
         inputs.push(input)
+        if (input.startedAt === flakyStart && !flaked) {
+          flaked = true
+          throw new Error('usage scan failed')
+        }
         return known(provider, 60_000)
       }
     })
@@ -93,8 +101,9 @@ describe('worker Dispatch usage', () => {
     await recordSettledWorkerUsage(db, clients, NOW)
     await recordSettledWorkerUsage(db, clients, NOW)
 
-    // Only the first Dispatch and the reuse start had a session to themselves.
-    expect(inputs).toHaveLength(2)
+    // Only the first Dispatch, the reuse start and the retried one had a session to themselves.
+    expect(inputs.filter((input) => input.startedAt === flakyStart)).toHaveLength(2)
+    expect(inputs).toHaveLength(4)
     const byAgent = new Map(
       summarizeWorkerPromptCache(readWorkerDispatchUsage(db, { now: NOW })).map((entry) => [
         entry.agent,
@@ -102,7 +111,7 @@ describe('worker Dispatch usage', () => {
       ])
     )
     expect(byAgent.get('claude')).toMatchObject({
-      first: { runs: 1, cacheReadTokens: 60_000 },
+      first: { runs: 2, cacheReadTokens: 120_000 },
       resumed: { runs: 0 },
       unknownRuns: 3
     })
