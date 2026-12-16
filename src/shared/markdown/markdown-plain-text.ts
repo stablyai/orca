@@ -19,7 +19,7 @@ export function markdownPlainText(markdown: string): string {
     return ''
   }
   const blocks = collectBlockLines(markdown)
-  const tableRows = findTableRows(blocks)
+  const tableRows = markdown.includes('|') ? findTableRows(blocks) : new Set<number>()
   const refDefs = new Set<string>()
   for (let i = 0; i < blocks.length; i += 1) {
     const match = !blocks[i].isCode && !tableRows.has(i) ? LINK_REF_DEF.exec(blocks[i].text) : null
@@ -135,6 +135,7 @@ function findUnescapedPipes(text: string): number[] {
 
 /** Structured session summaries flatten newlines to spaces; recover pipe-delimited table rows before stripping. */
 function expandFlattenedTableLine(trimmed: string): BlockLine[] | null {
+  if(!trimmed.includes('|')) return null
   const pipes = findUnescapedPipes(trimmed)
   const rowBreaks: number[] = []
   for (let p = 0; p + 1 < pipes.length; p += 1) {
