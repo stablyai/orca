@@ -7,9 +7,9 @@ import {
   createHarness
 } from '../execution/browser-client-page-command-executor-test-harness'
 import { BrowserClientPageRendererBridgeRegistry } from '../renderer/browser-client-page-renderer-bridge'
+import { selectPreferredBrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import type { BrowserClientPageRendererReplyEvent } from '../renderer/browser-client-page-renderer-reply-admission'
 import { wakeBrowserClientPage } from './browser-client-page-memory-registry'
-import { selectFreedPageRenderer } from './browser-client-page-relocation'
 
 describe('BrowserClientPageMemorySaver cross-window relocation', () => {
   it('relocates live/reloaded pages across windows, preserves URL/revision/affinity, and avoids close deadlock', async () => {
@@ -89,7 +89,7 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
         faviconUrl: null
       })
     const pick = () =>
-      selectFreedPageRenderer(bridges, { rendererWebContentsId: 22 }).rendererWebContentsId
+      selectPreferredBrowserClientPageRenderer(bridges.selectRenderer, 22).rendererWebContentsId
     const run = (seq: number, command: Parameters<typeof executor.handle>[0]['command'], gen = 7) =>
       executor.handle(
         {
@@ -109,7 +109,8 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
       liveUrl = ORCA_BROWSER_BLANK_URL
       expect(await wakeBrowserClientPage('page-a', 22)).toBe(true)
       expect(events.join(',')).toBe('prepare:11,mount:11:g7,retire:11:g7,prepare:22,mount:22:g7')
-      expect(base.dependencies.routeWebContents.navigateGuest).not.toHaveBeenCalled()
+      const nav = base.dependencies.routeWebContents.navigateGuest
+      expect(nav).not.toHaveBeenCalled()
       meta(7, 5)
       expect(
         await run(2, {
@@ -125,10 +126,7 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
       expect(await wakeBrowserClientPage('page-a', 22)).toBe(true)
       expect(events.slice(-2)).toEqual(['prepare:22', 'mount:22:g8'])
       expect(lastRev).toBe(9)
-      expect(base.dependencies.routeWebContents.navigateGuest).toHaveBeenLastCalledWith(
-        expect.anything(),
-        'https://example.com/docs'
-      )
+      expect(nav).toHaveBeenLastCalledWith(expect.anything(), 'https://example.com/docs')
       expect(await wakeBrowserClientPage('page-a', 11)).toBe(true)
       expect(events.slice(-3)).toEqual(['retire:22:g8', 'prepare:11', 'mount:11:g8'])
       expect(pick()).toBe(22)

@@ -18,7 +18,7 @@ import {
 } from '../execution/browser-client-page-command-failure'
 import { publishBrowserClientRetainedPage } from './browser-client-page-availability'
 import { createReservedBrowserClientPage } from './browser-client-page-creation'
-import { selectFreedPageRenderer } from './browser-client-page-relocation'
+import { selectPreferredBrowserClientPageRenderer as pickRenderer } from '../renderer/browser-client-page-renderer-contract'
 import {
   applyFreedProfileSwitch,
   applyFreedReclaim,
@@ -77,7 +77,8 @@ export async function recreateFreedBrowserClientPage(input: {
       {
         ...dependencies,
         ...input.authority,
-        selectRenderer: () => selectFreedPageRenderer(dependencies, freed, targetId),
+        selectRenderer: () =>
+          pickRenderer(dependencies.selectRenderer, freed.rendererWebContentsId, targetId),
         initialMetadataRevision: freed.metadataRevision,
         retireSupersededExecutionHostPages: input.retireSupersededExecutionHostPages
       },

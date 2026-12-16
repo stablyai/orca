@@ -22,23 +22,6 @@ import type { BrowserClientRetainedPage } from './browser-client-page-retained-s
 
 const MAX_URL = BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
 
-export function selectFreedPageRenderer(
-  deps: Pick<BrowserClientPageMemorySaverHost['dependencies'], 'selectRenderer'>,
-  freed: Pick<FreedPage, 'rendererWebContentsId'>,
-  targetId?: number
-) {
-  if (targetId !== undefined) {
-    return deps.selectRenderer(targetId)
-  }
-  if (freed.rendererWebContentsId !== undefined) {
-    try {
-      return deps.selectRenderer(freed.rendererWebContentsId)
-    } catch {
-      // Previous window closed; fall back to an active window.
-    }
-  }
-  return deps.selectRenderer()
-}
 export class BrowserClientPageExecutionTracker {
   private readonly active = new Map<string, { count: number; waiters: Set<() => void> }>()
   isActive = (pageId: string): boolean => this.active.has(pageId)
@@ -58,6 +41,9 @@ export class BrowserClientPageExecutionTracker {
     const e = this.active.get(pageId)
     if (!e) {
       return Promise.resolve()
+    }
+    if (signal.aborted) {
+      return awaitWithSignal(new Promise<void>(() => {}), signal)
     }
     let notify: (() => void) | undefined
     const done = new Promise<void>((r) => e.waiters.add((notify = r)))
@@ -81,6 +67,7 @@ export type WakePlanContext = {
   execution: BrowserClientPageExecutionTracker
   host: BrowserClientPageMemorySaverHost
   reopening: Map<string, Promise<void>>
+  aborted: boolean
   signal: () => AbortSignal
   remake: (targetId: number | undefined) => Promise<void>
   recreate: (freed: FreedPage, entry: WakeEntry, targetId: number) => Promise<void>
@@ -233,7 +220,7 @@ function startRelocation(ctx: WakePlanContext, targetId: number): Promise<boolea
 export function resolveWakePlan(ctx: WakePlanContext): Promise<boolean> | null {
   const { browserPageId: id, targetRendererWebContentsId: targetId, host } = ctx
   try {
-    if (ctx.signal().aborted) {
+    if (ctx.aborted) {
       return null
     }
     host.assertAvailable()

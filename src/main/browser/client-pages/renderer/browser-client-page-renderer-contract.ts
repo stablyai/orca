@@ -22,6 +22,24 @@ export type BrowserClientPageRenderer = {
   ): void | BrowserClientPageRetiredGuest | Promise<void | BrowserClientPageRetiredGuest>
 }
 
+export function selectPreferredBrowserClientPageRenderer(
+  selectRenderer: (rendererWebContentsId?: number) => BrowserClientPageRenderer,
+  preferredId: number | undefined,
+  targetId?: number
+): BrowserClientPageRenderer {
+  if (targetId !== undefined) {
+    return selectRenderer(targetId)
+  }
+  if (preferredId !== undefined) {
+    try {
+      return selectRenderer(preferredId)
+    } catch {
+      // Previous window closed; fall back to an active window.
+    }
+  }
+  return selectRenderer()
+}
+
 export function browserClientPageIdentity(
   page: Pick<BrowserClientHostCommandEvent, 'browserPageId' | 'pageHostGeneration'>,
   partition: string

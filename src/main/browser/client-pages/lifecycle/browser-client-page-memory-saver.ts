@@ -139,6 +139,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       execution: this.execution,
       host: this.host,
       reopening: this.reopening,
+      aborted: this.lifetime.signal.aborted || this.wakeEpoch.signal.aborted,
       signal: () => AbortSignal.any([this.lifetime.signal, this.wakeEpoch.signal]),
       remake: (targetId) => this.remake(browserPageId, { targetId }).promise,
       recreate: (freed, entry, id) => this.recreate(browserPageId, freed, entry, id),
