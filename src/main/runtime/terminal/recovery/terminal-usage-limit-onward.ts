@@ -207,13 +207,22 @@ export async function moveLimitedTerminalPane(args: {
   deadline: number
   isCurrent?: () => boolean
   canContinue?: () => boolean
+  allowSameAccount?: boolean
+  onBlockedTarget?: () => void
 }): Promise<TerminalLimitSwitchOutcome> {
   const { adapter, pane, account, limit, mover, deps, deadline, isCurrent } = args
   const terminal = adapter.terminal!
   const target = terminal.hostAccount()
-  const cooldowns = deps.readCooldowns(adapter.provider)
-  const now = deps.now()
-  if (target === account || isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)) {
+  const targetBlocked = () => {
+    const now = deps.now()
+    const cooldowns = deps.readCooldowns(adapter.provider)
+    return (
+      isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group) ||
+      adapter.targetHold?.(target, limit.group, now) !== undefined
+    )
+  }
+  if ((target === account && !args.allowSameAccount) || targetBlocked()) {
+    args.onBlockedTarget?.()
     return { outcome: 'unmoved' }
   }
   const moveResult = await mover.movePane(adapter.provider, terminal, pane, {
@@ -221,12 +230,14 @@ export async function moveLimitedTerminalPane(args: {
     deadline,
     now: deps.now,
     canContinue: args.canContinue,
+    allowSameAccount: args.allowSameAccount,
     isCurrent: () =>
-      (isCurrent?.() ?? true) &&
-      terminal.paneAccount(pane) === account &&
-      adapter.targetHold?.(target, limit.group, deps.now()) === undefined
+      (isCurrent?.() ?? true) && terminal.paneAccount(pane) === account && !targetBlocked()
   })
   if (!moveResult.moved) {
+    if (targetBlocked()) {
+      args.onBlockedTarget?.()
+    }
     return { outcome: 'unmoved' }
   }
   const remaining = Math.min(FOLLOWUP_MS, Math.max(1, deadline - deps.now()))

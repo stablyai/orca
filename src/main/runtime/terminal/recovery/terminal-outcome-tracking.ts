@@ -1,4 +1,5 @@
 import type {
+  AutomaticSwitchAdapter,
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
@@ -7,11 +8,21 @@ import {
   isTerminalPaneAccountsWarm,
   warmTerminalPaneAccounts
 } from '../identity/terminal-pane-account-registry'
+import { isAgentPaneIdlePhase } from '../../session-lifecycle/projection/automatic-pane-move'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
-import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { scopeProvider } from './terminal-limit-eligibility'
+import {
+  isTerminalPaneCurrent,
+  type TerminalLimitSwitchOutcome,
+  type TerminalUsageLimitDeps
+} from './terminal-usage-limit-detect'
 import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
+import type { TerminalWaitingQueue, WaitingStop } from './terminal-waiting-queue'
+
 export type TerminalOutcomeEntry = {
+  waiting?: WaitingStop
   onward?: ActiveTerminalOnward | null
   stateStartedAt: number
   turnEndedAt: number
@@ -56,6 +67,98 @@ export const canRetryTerminalWarm = (
   row?.stateStartedAt === retry.stateStartedAt &&
   (phase === 'rest' || phase === 'done')
 
+export function retryAfterTerminalWarm(
+  warm: Promise<boolean> | undefined,
+  retry: (() => void) | undefined
+): void {
+  void warm?.then((ready) => ready === true && retry?.()).catch(() => undefined)
+}
+
+export function matchesTerminalStop(
+  stop: WaitingStop,
+  row: AgentStatusIpcPayload | null
+): row is AgentStatusIpcPayload {
+  return (
+    !!row &&
+    !row.structuredHost &&
+    !row.providerSessionOnly &&
+    row.agentType === stop.row.agentType &&
+    row.providerSession?.id === stop.row.providerSession?.id &&
+    terminalRowTurnEndedAt(row) === stop.entry.turnEndedAt
+  )
+}
+
+export function syncTerminalStopObservation(
+  stop: WaitingStop,
+  deps: TerminalUsageLimitDeps,
+  phase: AgentPhase
+): boolean {
+  const row = deps.readHookRow(stop.row.paneKey)
+  const terminal = deps.adapters().get(scopeProvider(stop.scope))?.terminal
+  const { pane, entry } = stop
+  if (
+    !isAgentPaneIdlePhase(phase) ||
+    !matchesTerminalStop(stop, row) ||
+    !terminal?.resumes ||
+    !pane ||
+    !isTerminalPaneCurrent(deps, terminal, pane, row.stateStartedAt, true)
+  ) {
+    return false
+  }
+  entry.stateStartedAt = Math.max(entry.stateStartedAt, row.stateStartedAt)
+  return true
+}
+
+export function bindTerminalAttemptPane(
+  queue: TerminalWaitingQueue,
+  stop: WaitingStop | undefined,
+  pane: AutomaticSwitchTerminalPane,
+  isCurrent: (pane: AutomaticSwitchTerminalPane) => boolean
+): boolean {
+  if (!stop) {
+    return true
+  }
+  if (
+    stop.pane &&
+    (stop.pane.pty.ptyId !== pane.pty.ptyId ||
+      stop.pane.pty.incarnationId !== pane.pty.incarnationId ||
+      stop.pane.session?.id !== pane.session?.id ||
+      !isCurrent(stop.pane))
+  ) {
+    queue.remove(stop)
+    return false
+  }
+  queue.bindPane(stop, pane)
+  return true
+}
+
+export function matchesTerminalLimitSession(
+  adapter: AutomaticSwitchAdapter,
+  pane: AutomaticSwitchTerminalPane,
+  row: { providerSession?: { id: string } | null }
+): boolean {
+  return (
+    adapter.provider !== 'antigravity' ||
+    (!!pane.session && (!row.providerSession || row.providerSession.id === pane.session.id))
+  )
+}
+
+export function trackTerminalSwitchPreference(
+  deps: Pick<TerminalUsageLimitDeps, 'isSwitchingEnabled' | 'paneMover'>,
+  invalidate: () => void
+): () => boolean {
+  let wasEnabled = false
+  return () => {
+    const enabled = deps.isSwitchingEnabled()
+    if (wasEnabled && !enabled) {
+      invalidate()
+      deps.paneMover()?.clearHolderSnapshots()
+    }
+    wasEnabled = enabled
+    return enabled
+  }
+}
+
 export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: number) => ({
   kind: 'seeded' as const,
   paneKey,
@@ -79,7 +182,8 @@ export function settleTerminalOutcomeKey(
   paneKey: string,
   promise: Promise<TerminalLimitSwitchOutcome>
 ): void {
-  if (outcomeByPane.get(paneKey)?.promise !== promise) {
+  const entry = outcomeByPane.get(paneKey)
+  if (!entry || entry.waiting || entry.promise !== promise) {
     return
   }
   settledOutcomeKeys.delete(paneKey)

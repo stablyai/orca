@@ -5,8 +5,7 @@ import { trackTerminalSwitchContinued } from '../../../telemetry/automatic-accou
 import { canActOnTerminalLimit, noteFreshOffHostLimit } from './terminal-usage-limit-cooldown'
 import type {
   AutomaticAccountSwitchResult,
-  AutomaticSwitchProvider,
-  AutomaticSwitchTerminalAdapter
+  AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import {
   isTerminalAccountSpent,
@@ -23,6 +22,9 @@ import {
   type PendingTerminalOnward
 } from './terminal-usage-limit-onward'
 
+import type { TerminalOutcomeEntry } from './terminal-outcome-tracking'
+import type { TerminalWaitingQueue, WaitingStop } from './terminal-waiting-queue'
+
 export type InFlightTerminalSwitch = {
   account: string | null
   promise: Promise<AutomaticAccountSwitchResult | undefined>
@@ -34,6 +36,7 @@ async function joinOrRunTerminalSwitch(
     resetAt: number
     deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now' | 'hostLaunchHome'>
     deadline: number
+    notifySwitch: () => void
   }
 ) {
   const { inFlightMap, adapter, account, limit, resetAt, onward, deps, isCurrent, deadline } = args
@@ -72,7 +75,14 @@ async function joinOrRunTerminalSwitch(
         shared.delete(provider)
       }
     }
-    void promise.then(release, release)
+    void promise
+      .then((result) => {
+        release()
+        if (result && 'movedTo' in result) {
+          args.notifySwitch()
+        }
+      }, release)
+      .catch(() => undefined)
     const result = await awaitWithinDeadline(promise, deadline, deps.now)
     active = false
     return result
@@ -83,42 +93,54 @@ async function joinOrRunTerminalSwitch(
 export const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
 
 export async function continueLimitedTerminal(
-  args: Omit<Parameters<typeof runTerminalSwitch>[0], 'hostLaunchHome' | 'onward'> & {
+  args: Omit<
+    Parameters<typeof runTerminalSwitch>[0],
+    'hostLaunchHome' | 'onward' | 'paneKey' | 'turnEndedAt'
+  > & {
     onward: ActiveTerminalOnward | null
     inFlightMap: Map<AutomaticSwitchProvider, InFlightTerminalSwitch>
     pendingOnwardByPane: Map<string, PendingTerminalOnward>
-    terminal: AutomaticSwitchTerminalAdapter
-    agy: boolean
+    entry: TerminalOutcomeEntry
     deps: TerminalUsageLimitDeps
     now: number
     deadline: number
-    stateStartedAt: () => number
     canContinue: () => boolean
+    isWake: boolean
+    queue: TerminalWaitingQueue
+    waiting?: WaitingStop
   }
 ): Promise<TerminalLimitSwitchOutcome> {
   const {
     adapter,
-    terminal,
-    agy,
     pane,
-    paneKey,
+    entry,
     row,
     account,
     limit,
-    turnEndedAt,
     onward,
     onwardAccount,
     now,
     deadline,
     isCurrent,
     canContinue,
-    deps
+    deps,
+    queue,
+    waiting
   } = args
+  const { turnEndedAt } = entry
+  const { paneKey } = pane
+  const terminal = adapter.terminal!
+  const agy = adapter.provider === 'antigravity'
   const prediction = limit.cause === 'prediction-denied'
   const resetAt = cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now)
   const fresh = canActOnTerminalLimit(adapter, account, limit, turnEndedAt, resetAt, now, deps)
-  if (!onward && !fresh) {
+  if (!onward && !fresh && !args.isWake) {
     return UNMOVED
+  }
+  const retain = () => {
+    if (waiting && !pane.cannotFollow && isCurrent()) {
+      queue.retain(waiting)
+    }
   }
   const recordOffHost = () =>
     (!onward || onward.cause === 'quota') &&
@@ -141,7 +163,8 @@ export async function continueLimitedTerminal(
     onwardAccount,
     deps,
     isCurrent,
-    deadline
+    deadline,
+    notifySwitch: () => queue.refresh(new Set([adapter.provider]), paneKey)
   })
   if (!switched.ok || !isCurrent()) {
     return UNMOVED
@@ -150,16 +173,21 @@ export async function continueLimitedTerminal(
   const reason = terminalSwitchReasonOutcome(switched.value, adapter.label, denied)
   const freshLimit = recorded || recordOffHost()
   if (reason && !freshLimit) {
+    retain()
     return reason
   }
+  const sameAccount = args.isWake && !onward && !prediction && resetAt <= deps.now()
   const root = automaticSwitchCutIdentity(`terminal:${paneKey}`, originalCut)
   const ack =
     agy &&
     !!account &&
-    (fresh || !!onward) &&
+    (fresh || !!onward || args.isWake) &&
     (adapter.followHostMove?.(root, account, originalCut.turnEndedAt, !!onward, true) ??
       terminal.hostAccount() !== account)
-  if (agy && !ack) {
+  if (agy && !ack && !(sameAccount && terminal.hostAccount() === account)) {
+    if (terminal.hostAccount() === account) {
+      retain()
+    }
     return UNMOVED
   }
   const outcome = await moveLimitedTerminalPane({
@@ -171,20 +199,27 @@ export async function continueLimitedTerminal(
     deps,
     deadline,
     isCurrent,
-    canContinue
+    canContinue,
+    allowSameAccount: sameAccount,
+    onBlockedTarget: retain
   })
-  maybeRememberTerminalOnward(
-    args.pendingOnwardByPane,
-    paneKey,
-    adapter.provider,
-    terminal,
-    pane.pty,
-    account,
-    originalCut,
-    outcome,
-    deps.readHookRow(paneKey)?.stateStartedAt,
-    args.stateStartedAt()
-  )
+  if (outcome.outcome === 'moved') {
+    queue.remove(waiting)
+    if (canContinue()) {
+      maybeRememberTerminalOnward(
+        args.pendingOnwardByPane,
+        paneKey,
+        adapter.provider,
+        terminal,
+        pane.pty,
+        account,
+        originalCut,
+        outcome,
+        deps.readHookRow(paneKey)?.stateStartedAt,
+        entry.stateStartedAt
+      )
+    }
+  }
   trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
   return outcome
 }

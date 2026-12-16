@@ -18,7 +18,8 @@ import type {
 } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticSwitchAdapter,
-  AutomaticSwitchProvider
+  AutomaticSwitchProvider,
+  AutomaticSwitchTerminalAdapter
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
 import { createOtherSavedAccountCheck } from '../../../providers/accounts/other-saved-account'
@@ -74,6 +75,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   onAntigravityAccountSwitched: (
     change: AntigravityHostSwitch
   ) => Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>>
+  ptyAddedVersion?: AutomaticSwitchTerminalAdapter['ptyAddedVersion']
   terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
 }
 
@@ -103,6 +105,9 @@ export function createHostAutomaticSwitchAdapters(
   const claudeTerminal = createClaudeAutomaticTerminalAdapter(terminalRuntime, () => revision)
   const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime)
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
+  for (const terminal of [claudeTerminal, codexTerminal, agyTerminal]) {
+    terminal.ptyAddedVersion = deps.ptyAddedVersion
+  }
 
   const managedAdapter = (
     provider: OrderedAccountProvider,

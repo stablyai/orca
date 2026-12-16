@@ -7,6 +7,7 @@ import {
 
 import { OrderedTerminalCandidates } from './ordered-terminal-candidates'
 import { TerminalIncarnationBindings } from './terminal-incarnation-bindings'
+import { isLocalLivePty } from './terminal-pane-account-match'
 import { TerminalPaneCandidates } from './terminal-pane-candidates'
 import { TerminalHandleTouches } from './terminal-handle-touches'
 import { retireReplacedLaunch } from '../launch/launch-evidence'
@@ -32,6 +33,8 @@ export class TerminalIdentitySource {
   private readonly syntheticHandles = new Set<string>()
   // Weak ownership links preserve detached canonical records without retaining their lifetime.
   private readonly ownedPtys = new WeakMap<object, Mutable<RuntimePtyWorktreeRecord>>()
+  private readonly ptyAdds = new WeakMap<RuntimePtyWorktreeRecord, number>()
+  private ptyAddSequence = 0
   private sequence = 0
   private epoch = 0
   private _revision = 0
@@ -99,10 +102,19 @@ export class TerminalIdentitySource {
     }
   }
 
+  readonly ptyAddedVersion = (ptyId?: string): number | undefined => {
+    if (ptyId === undefined) {
+      return this.ptyAddSequence
+    }
+    const record = this.ptyRecords.get(ptyId)
+    return record && this.ptyAdds.get(record)
+  }
+
   createPty(input: RuntimePtyWorktreeRecord): RuntimePtyWorktreeRecord {
     const record = { ...input }
     this.ownedPtys.set(record, record)
     this.ptyRecords.set(record.ptyId, record)
+    this.ptyAdds.set(record, ++this.ptyAddSequence)
     this.paneCandidates.setPty(record)
     this.leafIdentity.dirtySleptPty(record.ptyId)
     this.changed(true, record.ptyId)
@@ -262,7 +274,15 @@ export class TerminalIdentitySource {
   ): void {
     const owned = this.ownedPtys.get(record)
     if (owned && owned[key] !== value) {
+      const wasLive = isLocalLivePty(owned)
       owned[key] = value
+      if (
+        isLocalLivePty(owned) &&
+        (!wasLive || key === 'incarnationId') &&
+        this.ptyRecords.get(owned.ptyId) === owned
+      ) {
+        this.ptyAdds.set(owned, ++this.ptyAddSequence)
+      }
       this.changed(true, touchedPtyId)
     }
   }

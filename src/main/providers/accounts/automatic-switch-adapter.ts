@@ -172,6 +172,8 @@ export type AutomaticSwitchTerminalAdapter = {
   agents: readonly TuiAgent[]
   panes(): Promise<readonly AutomaticSwitchTerminalPane[]>
   ptyIds?(): Iterable<string>
+  /** The live-PTY addition sequence, or the addition stamped on a particular PTY. */
+  ptyAddedVersion?(ptyId?: string): number | undefined
   sessionRowPaneKeys?(sessionId: string): Iterable<string>
   paneForKey?(paneKey: string): AutomaticSwitchTerminalPane | null
   warm?(): Promise<boolean>
