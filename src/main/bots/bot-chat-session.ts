@@ -13,7 +13,7 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import { botHomeLifecycle } from './bot-home-lifecycle'
+import { botHomeLifecycle, type BotHomeResetSeed } from './bot-home-lifecycle'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 export { requireStructuredHost } from './bot-structured-host'
@@ -150,11 +150,11 @@ export function botChatSessions(deps: BotChatDependencies) {
   /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
    *  in history. Holds the retired Home's session key too, so a send into it can't race the close.
    *  `requestedBy`: the chat whose agent asked, when one did. */
-  const reset = (botId: string, of: BotHomeOf, requestedBy?: string): Promise<string> =>
+  const reset = (botId: string, of: BotHomeOf, ...seed: BotHomeResetSeed): Promise<string> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const replaceHome = () => replace(host, bot, of, requestedBy)
+      const replaceHome = () => replace(host, bot, of, ...seed)
       return shown(host, bot, of, await runKeyedSerializedOperation(queues, key, replaceHome))
     })
 

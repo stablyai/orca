@@ -1,7 +1,7 @@
 // A person's Home Chat over its life: opened as it is while it belongs to the agent, else replaced by a
 // new one that takes over its queued messages and its Home name.
 import { randomUUID } from 'node:crypto'
-import { isBotAgent, type Bot } from '../../shared/bot-types'
+import { isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import {
   botHome,
@@ -12,6 +12,8 @@ import {
   type BotHomeOf
 } from '../../shared/bots/bot-home-of'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { botLaunchFromChoices } from '../../shared/bots/bot-launch'
+import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import { isAgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotHomeSave } from './bot-controller-store'
 import { carryQueuedMessages } from './bot-chat-queued-carry'
@@ -35,6 +37,11 @@ function continuedFollow(
   )
 }
 
+export type BotHomeResetSeed = [
+  requestedBy?: string,
+  canInheritAgent?: (agent: BotAgent) => Promise<boolean>
+]
+
 export function botHomeLifecycle(
   deps: Pick<
     BotChatDependencies,
@@ -56,14 +63,28 @@ export function botHomeLifecycle(
     host: BotChatHost,
     bot: Bot,
     of: BotHomeOf,
-    requestedBy?: string
+    ...[requestedBy, canInheritAgent]: BotHomeResetSeed
   ): Promise<string> => {
     // A removed or declined teammate never gets a chat made for them.
     if (!botHomeOpenable(bot, of)) {
       throw new Error('bot_not_shared')
     }
     const replaced = botHome(bot, of)
-    const hadOld = Boolean(replaced && host.deps.store.getConversation(replaced))
+    const retiring = replaced ? host.deps.store.getConversation(replaced) : null
+    const hadOld = Boolean(retiring)
+    const agent = retiring?.provider
+    const inherit =
+      canInheritAgent &&
+      agent !== undefined &&
+      isBotAgent(agent) &&
+      (agent === bot.agent || (of === 'owner' && (await canInheritAgent(agent))))
+    const latest = inherit && replaced ? host.deps.store.getConversation(replaced) : null
+    const launch =
+      latest?.provider === agent ? botLaunchFromChoices({ options: latest?.options }) : undefined
+    const nextBot =
+      inherit && latest?.provider === agent && (agent !== bot.agent || launch)
+        ? botOnSetup(bot, { agent, launch })
+        : bot
     // Read before the close, which makes another tab its workspace's active one.
     const wasActive =
       hadOld && replaced !== null && of === 'owner' && deps.isTabActive?.(bot, replaced) === true
@@ -82,11 +103,11 @@ export function botHomeLifecycle(
     const sessionId = randomUUID()
     let saved: Bot
     try {
-      await deps.createChat(bot, sessionId, of)
+      await deps.createChat(nextBot, sessionId, of)
       // Saved before anything else can fail, so the agent never loses a Home it made.
       saved = await deps.bots.setHome(bot.id, of, {
         sessionId,
-        agent: bot.agent,
+        agent: nextBot.agent,
         followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
       })
     } catch (error) {
