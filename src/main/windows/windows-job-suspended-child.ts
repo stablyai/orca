@@ -86,7 +86,6 @@ class SuspendedJobChild extends EventEmitter {
   killed = false
   connected = false
   private process: unknown = null
-  private running = false
   private killSignal: NodeJS.Signals | null = null
   private releasedAtMs: number | null = null
   // The exit, stdout's close and stderr's close.
@@ -113,18 +112,22 @@ class SuspendedJobChild extends EventEmitter {
     this.stderr = stderr
     this.stdio = [stdin, stdout, stderr]
     let pending = 3
+    let startupFailed = false
     const failed = (error: Error): void => {
-      if (!this.running) {
-        this.api.terminateSpawned(handle)
-        this.emit('error', error)
+      // All three pipes can fail, but Process Host handles one child error.
+      if (startupFailed || this.killed || this.process === null) {
+        return
       }
+      startupFailed = true
+      this.api.terminateSpawned(handle)
+      this.emit('error', error)
     }
     for (const socket of this.stdio) {
       socket?.once('error', failed)
       socket?.once('connect', () => {
         socket.off('error', failed)
         pending -= 1
-        if (pending === 0) {
+        if (!startupFailed && pending === 0) {
           this.resume()
         }
       })
@@ -151,8 +154,7 @@ class SuspendedJobChild extends EventEmitter {
     if (this.killed || this.exitCode !== null || this.process === null) {
       return
     }
-    this.running = this.api.resumeSpawned(this.process)
-    if (this.running) {
+    if (this.api.resumeSpawned(this.process)) {
       this.emit('spawn')
     } else {
       this.api.terminateSpawned(this.process)
@@ -230,7 +232,7 @@ export function spawnSuspendedChildInJob(
   { requireNestedJob = false }: { requireNestedJob?: boolean } = {}
 ): SuspendedJobSpawn | null {
   const { resumeSpawned, terminateSpawned } = api
-  const spawn = requireNestedJob ? api.spawnSuspendedInNestedJob : api.spawnSuspendedInJob
+  const spawn = requireNestedJob ? api.spawnSuspendedWithJobList : api.spawnSuspendedInJob
   const stdio = spec.stdio ?? ['pipe', 'pipe', 'pipe']
   if (
     typeof spawn !== 'function' ||

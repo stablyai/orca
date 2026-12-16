@@ -54,7 +54,7 @@ index e586cd6..458e087 100644
 +exports.terminateJob = native === undefined ? undefined : native.terminateJob;
 +exports.releaseJob = native === undefined ? undefined : native.releaseJob;
 +exports.spawnSuspendedInJob = native === undefined ? undefined : native.spawnSuspendedInJob;
-+exports.spawnSuspendedInNestedJob = native === undefined ? undefined : native.spawnSuspendedInNestedJob;
++exports.spawnSuspendedWithJobList = native === undefined ? undefined : native.spawnSuspendedWithJobList;
 +exports.resumeSpawned = native === undefined ? undefined : native.resumeSpawned;
 +exports.terminateSpawned = native === undefined ? undefined : native.terminateSpawned;
  var ProcessDataFlag;
@@ -107,7 +107,7 @@ index 7b53aad..10f51c3 100644
 +export const releaseJob: ((job: unknown) => boolean) | undefined = native?.releaseJob;
 +/** Starts a child suspended in a job, outside the caller's jobs where they allow it. */
 +export const spawnSuspendedInJob: ((job: unknown, file: string, commandLine: string, cwd: string, environment: string, searchPath: string, pipePrefix: string, onExit: (code: number, releasedAtMs?: number) => void) => unknown) | undefined = native?.spawnSuspendedInJob;
-+export const spawnSuspendedInNestedJob: typeof spawnSuspendedInJob = native?.spawnSuspendedInNestedJob;
++export const spawnSuspendedWithJobList: typeof spawnSuspendedInJob = native?.spawnSuspendedWithJobList;
 +export const resumeSpawned: ((process: unknown) => boolean) | undefined = native?.resumeSpawned;
 +export const terminateSpawned: ((process: unknown) => boolean) | undefined = native?.terminateSpawned;
  import { IProcessInfo, IProcessTreeNode, IProcessCpuInfo } from '@vscode/windows-process-tree';
@@ -193,7 +193,7 @@ index 5253960..da7acb8 100644
 +  exports.Set("terminateJob", Napi::Function::New(env, TerminateJob));
 +  exports.Set("releaseJob", Napi::Function::New(env, ReleaseJob));
 +  exports.Set("spawnSuspendedInJob", Napi::Function::New(env, SpawnSuspendedInJob));
-+  exports.Set("spawnSuspendedInNestedJob", Napi::Function::New(env, SpawnSuspendedInNestedJob));
++  exports.Set("spawnSuspendedWithJobList", Napi::Function::New(env, SpawnSuspendedWithJobList));
 +  exports.Set("resumeSpawned", Napi::Function::New(env, ResumeSpawned));
 +  exports.Set("terminateSpawned", Napi::Function::New(env, TerminateSpawned));
 +  // Lets a caller prove THIS BINARY understands CREATIONTIME. The JS enum is
@@ -640,7 +640,7 @@ new file mode 100644
 index 0000000..77778b2
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,564 @@
+@@ -0,0 +1,584 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -661,6 +661,11 @@ index 0000000..77778b2
 +#include <windows.h>
 +#include <string>
 +#include <vector>
++
++// Some builds target older headers that hide the Windows 10 job-list attribute.
++#ifndef PROC_THREAD_ATTRIBUTE_JOB_LIST
++#define PROC_THREAD_ATTRIBUTE_JOB_LIST ProcThreadAttributeValue(13, FALSE, TRUE, FALSE)
++#endif
 +
 +namespace {
 +
@@ -849,8 +854,13 @@ index 0000000..77778b2
 +// libuv's search for a child's program: the name as given when it has an
 +// extension, then with .com and .exe, in the cwd and then each PATH entry (the
 +// child's PATH); a name with a directory is looked up there only.
-+std::wstring FindExecutable(const std::wstring& file, const std::wstring& cwd,
++std::wstring FindExecutable(std::wstring file, const std::wstring& cwd,
 +                            const std::wstring& search_path) {
++  // A single leading separator roots the executable on the child's drive.
++  const bool rooted = file.find_first_of(L"\\/") == 0;
++  if (rooted && file.find_first_not_of(L"\\/") == 1 && cwd.size() >= 2 && cwd[1] == L':') {
++    file.insert(0, cwd, 0, 2);
++  }
 +  const size_t slash = file.find_last_of(L"\\/");
 +  const size_t dot = file.find_last_of(L'.');
 +  const bool has_ext = dot != std::wstring::npos &&
@@ -861,7 +871,7 @@ index 0000000..77778b2
 +  }
 +  names.push_back(file + L".com");
 +  names.push_back(file + L".exe");
-+  const bool absolute = file.rfind(L"\\\\", 0) == 0 ||
++  const bool absolute = rooted ||
 +                        (file.size() > 2 && file[1] == L':' && (file[2] == L'\\' || file[2] == L'/'));
 +  std::vector<std::wstring> dirs;
 +  if (absolute) {
@@ -1053,12 +1063,13 @@ index 0000000..77778b2
 +    }
 +  }
 +
++  const DWORD attribute_count = request_breakaway ? 1 : 2;
 +  SIZE_T attribute_size = 0;
-+  InitializeProcThreadAttributeList(nullptr, 1, 0, &attribute_size);
++  InitializeProcThreadAttributeList(nullptr, attribute_count, 0, &attribute_size);
 +  std::vector<unsigned char> attribute_storage(attribute_size);
 +  auto* attribute_list =
 +      reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attribute_storage.data());
-+  if (!InitializeProcThreadAttributeList(attribute_list, 1, 0, &attribute_size)) {
++  if (!InitializeProcThreadAttributeList(attribute_list, attribute_count, 0, &attribute_size)) {
 +    const DWORD code = GetLastError();
 +    close_pipes();
 +    return SpawnFailure(env, "attribute-list", code);
@@ -1070,6 +1081,15 @@ index 0000000..77778b2
 +    DeleteProcThreadAttributeList(attribute_list);
 +    close_pipes();
 +    return SpawnFailure(env, "handle-list", code);
++  }
++  // Enroll the probe at creation so host death cannot strand a suspended root.
++  if (!request_breakaway &&
++      !UpdateProcThreadAttribute(attribute_list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST,
++                                 &job->handle, sizeof(job->handle), nullptr, nullptr)) {
++    const DWORD code = GetLastError();
++    DeleteProcThreadAttributeList(attribute_list);
++    close_pipes();
++    return SpawnFailure(env, "job-list", code);
 +  }
 +  STARTUPINFOEXW startup{};
 +  startup.StartupInfo.cb = sizeof(startup);
@@ -1104,8 +1124,8 @@ index 0000000..77778b2
 +    return SpawnFailure(env, "create-process", create_error);
 +  }
 +
-+  // A root outside its job would be owned by nothing; end it so the caller starts it as before.
-+  if (!AssignToJob(job, info.hProcess)) {
++  // Only relay launches still need assignment after creation.
++  if (request_breakaway && !AssignToJob(job, info.hProcess)) {
 +    const DWORD code = GetLastError();
 +    TerminateProcess(info.hProcess, 1);
 +    CloseHandle(info.hThread);
@@ -1150,7 +1170,7 @@ index 0000000..77778b2
 +  return SpawnSuspended(args, true);
 +}
 +
-+Napi::Value SpawnSuspendedInNestedJob(const Napi::CallbackInfo& args) {
++Napi::Value SpawnSuspendedWithJobList(const Napi::CallbackInfo& args) {
 +  return SpawnSuspended(args, false);
 +}
 +
@@ -1224,7 +1244,7 @@ index 0000000..e93d028
 +Napi::Value TerminateJob(const Napi::CallbackInfo& args);
 +Napi::Value ReleaseJob(const Napi::CallbackInfo& args);
 +Napi::Value SpawnSuspendedInJob(const Napi::CallbackInfo& args);
-+Napi::Value SpawnSuspendedInNestedJob(const Napi::CallbackInfo& args);
++Napi::Value SpawnSuspendedWithJobList(const Napi::CallbackInfo& args);
 +Napi::Value ResumeSpawned(const Napi::CallbackInfo& args);
 +Napi::Value TerminateSpawned(const Napi::CallbackInfo& args);
 +Napi::Value TerminateProcessByIdentity(const Napi::CallbackInfo& args);

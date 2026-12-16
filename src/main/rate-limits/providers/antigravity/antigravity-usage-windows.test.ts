@@ -8,7 +8,7 @@ it('does not retry a quota probe outside its job when Windows refuses assignment
     assignProcessToJob: () => false,
     isProcessInJob: () => false,
     terminateJob: () => true,
-    spawnSuspendedInNestedJob: () => ({ ok: false, step: 'assign', code: 5 }),
+    spawnSuspendedWithJobList: () => ({ ok: false, step: 'job-list', code: 5 }),
     resumeSpawned: () => false,
     terminateSpawned: () => true
   })
@@ -16,7 +16,7 @@ it('does not retry a quota probe outside its job when Windows refuses assignment
     // A fallback to ordinary spawn would run this command successfully.
     await expect(
       runWindowsAntigravityProbe({ program: process.execPath, args: ['-e', 'process.exit(0)'] })
-    ).rejects.toThrow(/assign/)
+    ).rejects.toThrow(/job-list/)
   } finally {
     api.mockRestore()
   }

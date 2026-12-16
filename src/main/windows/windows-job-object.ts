@@ -28,7 +28,7 @@ export type WindowsJobObjectApi = {
     onExit: (code: number, releasedAtMs?: number) => void
   ) => WindowsSuspendedSpawn
   /** Keeps the caller's inherited job limits while adding the private job. */
-  spawnSuspendedInNestedJob?: WindowsJobObjectApi['spawnSuspendedInJob']
+  spawnSuspendedWithJobList?: WindowsJobObjectApi['spawnSuspendedInJob']
   resumeSpawned?: (process: unknown) => boolean
   /** False once it has exited. */
   terminateSpawned?: (process: unknown) => boolean
@@ -56,7 +56,7 @@ export function windowsJobObjectApi(): WindowsJobObjectApi | null {
     ...(typeof addon.resumeSpawned === 'function' && typeof addon.terminateSpawned === 'function'
       ? {
           spawnSuspendedInJob: addon.spawnSuspendedInJob,
-          spawnSuspendedInNestedJob: addon.spawnSuspendedInNestedJob,
+          spawnSuspendedWithJobList: addon.spawnSuspendedWithJobList,
           resumeSpawned: addon.resumeSpawned,
           terminateSpawned: addon.terminateSpawned
         }

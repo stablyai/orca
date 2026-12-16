@@ -44,8 +44,8 @@ const CREATION_TIME_PATCH_MARKERS = [
   ['src/addon.cc', 'exports.Set("getProcessCreationTime"'],
   ['src/addon.cc', `exports.Set("${SNAPSHOT_CREATION_TIME_EXPORT}"`],
   ['src/process_job.cc', 'CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX)'],
-  ['src/addon.cc', 'exports.Set("spawnSuspendedInNestedJob"'],
-  ['lib/index.js', 'exports.spawnSuspendedInNestedJob'],
+  ['src/addon.cc', 'exports.Set("spawnSuspendedWithJobList"'],
+  ['lib/index.js', 'exports.spawnSuspendedWithJobList'],
   ['lib/index.js', '["CreationTime"] = 4'],
   ['lib/index.js', 'exports.getProcessCreationTime'],
   ['lib/index.js', `exports.${SNAPSHOT_CREATION_TIME_EXPORT}`],
@@ -167,7 +167,7 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
     KILL_ON_CLOSE_JOB_EXPORT,
     RELEASE_JOB_EXPORT,
     SPAWN_IN_JOB_EXPORT,
-    'spawnSuspendedInNestedJob'
+    'spawnSuspendedWithJobList'
   ]) {
     if (!binary.includes(name)) {
       return `it does not export ${name}, so it predates the job patch`
