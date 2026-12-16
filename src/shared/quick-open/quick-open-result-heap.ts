@@ -9,6 +9,18 @@ export type QuickOpenRankedResult = QuickOpenSearchResult & {
   inputIndex: number
 }
 
+export function retainScoredPath(
+  heap: QuickOpenRankedResult[],
+  path: string,
+  score: number,
+  inputIndex: number,
+  limit: number
+): void {
+  if (heap.length < limit || score <= heap[0].score) {
+    retainTopResult(heap, { path, score, inputIndex }, limit)
+  }
+}
+
 export function retainTopResult(
   heap: QuickOpenRankedResult[],
   candidate: QuickOpenRankedResult,
