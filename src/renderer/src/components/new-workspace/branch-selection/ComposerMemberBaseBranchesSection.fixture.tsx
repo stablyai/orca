@@ -71,3 +71,37 @@ export const filtered = defineFixture({
     typeFilter(frame, 'B')
   }
 })
+
+function clickButton(frame: HTMLElement, label: string): void {
+  Array.from(frame.querySelectorAll<HTMLButtonElement>('button'))
+    .find((button) => button.textContent?.trim() === label)
+    ?.click()
+}
+
+const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50))
+
+export const clearedAll = defineFixture({
+  ...base,
+  interact: async (frame: HTMLElement) => {
+    expand(frame)
+    await pause()
+    typeFilter(frame, 'B')
+    await pause()
+    clickButton(frame, 'Clear all')
+  }
+})
+
+export const reselectedAll = defineFixture({
+  ...base,
+  interact: async (frame: HTMLElement) => {
+    expand(frame)
+    await pause()
+    clickButton(frame, 'Clear all')
+    await pause()
+    typeFilter(frame, 'B')
+    await pause()
+    clickButton(frame, 'Select all')
+    await pause()
+    typeFilter(frame, '')
+  }
+})
