@@ -1,4 +1,5 @@
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isRuntimeHostContactRevoked } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
@@ -37,6 +38,10 @@ export function useAvailableStatusBarToggles<T extends { id: StatusBarItem }>(
   )
   const effectiveDetectedAgentIds = hasRemoteEnvironments ? null : detectedAgentIds
   return toggles.filter((t) => {
+    // Keep awake controls the desktop's power state, so the paired web client never shows it.
+    if (t.id === 'keep-awake') {
+      return !isPairedWebClientWindow()
+    }
     if (t.id === 'antigravity') {
       return isAntigravityStatusBarItemAvailable(
         effectiveDetectedAgentIds,

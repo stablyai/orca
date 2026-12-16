@@ -173,6 +173,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
   const showGitBlame = statusBarItems.includes('git-blame')
+  const showKeepAwake = statusBarItems.includes('keep-awake')
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
   // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
@@ -300,6 +301,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showFloatingTerminalToggle,
     showFloatingWorkspaceAttentionDot,
     showGitBlame,
+    showKeepAwake,
     showPorts,
     showResourceUsage,
     showSsh,

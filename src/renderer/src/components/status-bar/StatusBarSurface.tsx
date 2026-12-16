@@ -59,6 +59,7 @@ export function StatusBarSurface({
     showFloatingTerminalToggle,
     showFloatingWorkspaceAttentionDot,
     showGitBlame,
+    showKeepAwake,
     showPorts,
     showResourceUsage,
     showSsh
@@ -94,7 +95,7 @@ export function StatusBarSurface({
           {!isPairedWebClientWindow() ? (
             <>
               <PluginStatusBarItems alignment="right" />
-              <CaffeinateStatusSegment />
+              {showKeepAwake ? <CaffeinateStatusSegment /> : null}
             </>
           ) : null}
           {showGitBlame ? <GitBlameStatusSegment /> : null}
