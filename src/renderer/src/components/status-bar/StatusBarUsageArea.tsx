@@ -4,10 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import {
-  preloadUsageRosterMenuPanel,
-  UsageRosterMenuContent
-} from './usage/UsageRosterMenuContent'
+import { preloadUsageRosterMenuPanel, UsageRosterMenuContent } from './usage/UsageRosterMenuContent'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
 import {

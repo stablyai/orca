@@ -73,11 +73,7 @@ export function UsageRosterMenuContent({
       onCloseAutoFocus={onCloseAutoFocus ?? usageMenuFocusHandoff.onCloseAutoFocus}
     >
       {header}
-      <RecoverableRenderErrorBoundary
-        boundaryId="status-bar.usage-menu"
-        surface="overlay"
-        compact
-      >
+      <RecoverableRenderErrorBoundary boundaryId="status-bar.usage-menu" surface="overlay" compact>
         <StatusBarUsageMenuPanel.WithFallback
           recoveryEnabled={false}
           fallback={

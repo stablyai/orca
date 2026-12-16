@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { normalizeUsagePercentageDisplay } from '../../../../shared/agent-usage/display/usage-percentage-display'
 import {
   pickUsageWindow,
@@ -32,13 +32,13 @@ export type UsageIndicatorState = {
 
 /** The status bar's usage providers (same owner, machine pick and visibility), each at the chosen window. */
 export function useUsageIndicatorProviders(): UsageIndicatorState {
-  const local = useAppStore((s) => s.rateLimits)
+  const local = useAppStoreKey('rateLimits')
   const usageMachine = useUsageMachine()
   const { rateLimits, remoteOwner } = useOwnerUsageRateLimits(local, usageMachine.pickedHostId)
-  const settings = useAppStore((s) => s.settings)
-  const statusBarItems = useAppStore((s) => s.statusBarItems)
-  const localDetectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const display = normalizeUsagePercentageDisplay(useAppStore((s) => s.usagePercentageDisplay))
+  const settings = useAppStoreKey('settings')
+  const statusBarItems = useAppStoreKey('statusBarItems')
+  const localDetectedAgentIds = useAppStoreKey('detectedAgentIds')
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const choice = useUsageWindowChoice()
   const thresholds = useUsagePaceColorThresholds()
   const remoteOwned = remoteOwner !== null
