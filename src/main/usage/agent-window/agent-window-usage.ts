@@ -2,10 +2,8 @@ import type { AutomationUsageClient } from '#shared/backend/backend-service-cont
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { CHAT_RESPONSE_LEDGER_STARTED_AT, sumChatResponseUsage } from './chat-response-usage-ledger'
 import {
-  antigravityBrainDirs,
   readAntigravityWindowUsage,
   type AntigravityWindowUsage
 } from './antigravity-transcript-usage'
@@ -117,8 +115,11 @@ function grokWindowUsage(input: AgentWindowUsageInput): AutomationRunUsage {
 /** Antigravity writes each step's tokens to the conversation's transcript. */
 async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<AutomationRunUsage> {
   const ids = chatProviderSessionIds(input.chatSessionId, 'antigravity')
+  const chat = input.chatSessionId
+    ? readAgentSessionRecordStore()?.getRecord(input.chatSessionId)
+    : null
   const { startedAt, completedAt } = input
-  if (ids.length === 0 || startedAt === null || completedAt === null) {
+  if (!chat || ids.length === 0 || startedAt === null || completedAt === null) {
     return unavailableAgentUsage(
       Date.now(),
       'antigravity',
@@ -126,9 +127,8 @@ async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<Aut
       'Antigravity usage is read for Orca chats only; a terminal run names no conversation.'
     )
   }
-  const dirs = antigravityBrainDirs(getProfileUserDataPath())
   const sums = await Promise.all(
-    ids.map((id) => readAntigravityWindowUsage(id, dirs, startedAt, windowEnd(input, completedAt)))
+    ids.map((id) => readAntigravityWindowUsage(chat, id, startedAt, windowEnd(input, completedAt)))
   )
   const found = sums.filter((sum): sum is AntigravityWindowUsage => sum !== null && sum.steps > 0)
   if (found.length === 0) {

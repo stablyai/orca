@@ -2,14 +2,9 @@
 // (uncached), `cache_read_tokens` and `output_tokens`. It has no cache-write meter.
 
 import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import {
-  antigravityTranscriptPath,
-  isSafeAntigravityConversationId
-} from '../../antigravity/antigravity-brain-paths'
-import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
+import { isSafeAntigravityConversationId } from '../../antigravity/antigravity-brain-paths'
+import { findAntigravityTranscriptSource } from '../../antigravity/antigravity-transcript-source-discovery'
+import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 
 export type AntigravityWindowUsage = {
   steps: number
@@ -17,15 +12,6 @@ export type AntigravityWindowUsage = {
   cacheReadTokens: number
   outputTokens: number
   model: string | null
-}
-
-/** Where agy keeps conversations: Orca's managed chat home, then the CLI's own. */
-export function antigravityBrainDirs(stateDirectory: string, home = homedir()): string[] {
-  return [
-    antigravityChatBrainDir(stateDirectory),
-    join(home, '.gemini', 'antigravity-cli', 'brain'),
-    join(home, '.gemini', ANTIGRAVITY_ACP_HOME, 'brain')
-  ]
 }
 
 const count = (value: unknown): number =>
@@ -73,25 +59,30 @@ export function sumAntigravityTranscriptUsage(
   return sum
 }
 
-/** Null when no transcript for the conversation is found. */
+const TRANSCRIPT_READ_TIMEOUT_MS = 30_000
+
+/** Null when no transcript for the conversation is found. Looks where the chat's agy wrote it: the
+ *  chat's own session slot under Orca's data, then its account home, as Orca's chat view does. */
 export async function readAntigravityWindowUsage(
+  chat: StructuredAgentSessionGoneRun['record'],
   conversationId: string,
-  brainDirs: readonly string[],
   from: number,
   to: number
 ): Promise<AntigravityWindowUsage | null> {
   if (!isSafeAntigravityConversationId(conversationId)) {
     return null
   }
-  for (const dir of brainDirs) {
-    const compact = antigravityTranscriptPath(dir, conversationId)
-    // One file per conversation: the full transcript repeats the compact one's steps.
-    for (const path of [compact, join(dirname(compact), 'transcript_full.jsonl')]) {
-      const transcript = await readFile(path, 'utf8').catch(() => null)
-      if (transcript !== null) {
-        return sumAntigravityTranscriptUsage(transcript, from, to)
-      }
-    }
+  const found = await findAntigravityTranscriptSource(
+    chat,
+    conversationId,
+    AbortSignal.timeout(TRANSCRIPT_READ_TIMEOUT_MS)
+  ).catch(() => null)
+  if (found?.kind !== 'found') {
+    return null
   }
-  return null
+  // One source per conversation: a full transcript repeats the compact one's steps.
+  const parts = await Promise.all(found.source.files.map((path) => readFile(path, 'utf8'))).catch(
+    () => null
+  )
+  return parts ? sumAntigravityTranscriptUsage(parts.join('\n'), from, to) : null
 }
