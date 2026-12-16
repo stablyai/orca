@@ -1,13 +1,8 @@
-// Real-wiring tests: CLI bot reply --file -> connector.reply RPC -> sendLocalFiles -> LarkBridge/LarkRestClient -> FakeLarkServer.
+// Real-wiring tests: connector.reply RPC -> sendLocalFiles -> LarkBridge/LarkRestClient -> FakeLarkServer.
 import { mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parseArgs } from '../../cli/arguments/args'
-import { BOT_REPLY_HANDLERS } from '../../cli/bots/bot-reply'
-import { COMMAND_SPECS } from '../../cli/specs'
-import type { HandlerContext } from '../../cli/dispatch/dispatch'
-import { RuntimeClientError } from '../../cli/runtime/connection/types'
+import { basename, join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ConnectorReply } from '../../shared/rpc-contract/connectors/connector-params'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -44,7 +39,7 @@ const replyHandler = CONNECTOR_METHODS.find((m) => m.name === 'connector.reply')
   context: unknown
 ) => Promise<unknown>
 
-describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu REST)', () => {
+describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', () => {
   let dir: string
   let db: Database
   let server: FakeLarkServer
@@ -52,12 +47,13 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
   let stateStore: LarkStateStore
   let bridge: LarkBridge
   let journal: ConnectorReplyJournal
-  let logs: string[]
+  let replySeq: number
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-outbound-files-'))
     db = new Database(join(dir, 'journal.db'))
     migrateJournalDomainSchema(db)
+    replySeq = 0
     journal = {
       read: async () => readJournalConnectorReplies(db),
       readOwed: async (account, after, limit) =>
@@ -102,20 +98,9 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
       getRouter: () => ({}) as LarkRouter,
       replyJournal: () => journal
     })
-
-    logs = []
-    vi.stubEnv('ORCA_AGENT_SESSION_ID', SESSION_ID)
-    vi.stubEnv('ORCA_PANE_KEY', undefined)
-    vi.stubEnv('ORCA_AGENT_PANE', undefined)
-    vi.stubEnv('ORCA_CLI_CWD', undefined)
-    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
-      logs.push(args.map(String).join(' '))
-    })
   })
 
   afterEach(async () => {
-    vi.unstubAllEnvs()
-    vi.restoreAllMocks()
     setStructuredAgentSessionHost(null)
     bridge.stopWatching()
     stateStore.close()
@@ -124,14 +109,10 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
     rmSync(dir, { recursive: true, force: true })
   })
 
-  function makeRpcClient(
+  function makeRpc(
     key: { source: 'lark' | 'telegram' | 'imessage' | 'slack'; externalId: string },
-    options?: {
-      onAct?: (params: unknown) => Promise<unknown>
-      larkHost?: { bridge: LarkBridge; repliesFilled: () => void } | null
-    }
+    options?: { larkHost?: { bridge: LarkBridge; repliesFilled: () => void } | null }
   ) {
-    const calls: { method: string; params: unknown; timeoutMs?: number }[] = []
     const runtime = {
       bots: { enabled: () => true, list: () => [BOT] },
       getExternalConversationSeam: () => ({
@@ -149,40 +130,26 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
           ? options.larkHost
           : { bridge, repliesFilled: () => void bridge.drainReplies(APP_ID) }
     }
-    const call = async (method: string, params: unknown, opts?: { timeoutMs?: number }) => {
-      calls.push({ method, params, timeoutMs: opts?.timeoutMs })
-      if (method === 'connector.act' && options?.onAct) {
-        return {
-          id: 'act-1',
-          ok: true as const,
-          result: await options.onAct(params),
-          _meta: { runtimeId: 'rt-1' }
-        }
-      }
-      if (method !== 'connector.reply') {
-        throw new Error(`Unexpected RPC method ${method}`)
+    return async (input: { text?: string; files: string[] }) => {
+      replySeq += 1
+      const params = {
+        sessionId: SESSION_ID,
+        replyId: `reply-${replySeq}`,
+        ...(input.text ? { text: input.text } : {}),
+        files: input.files.map((p) => ({ path: p, name: basename(p) }))
       }
       try {
-        const parsed = ConnectorReply.parse(params)
-        const result = await replyHandler(parsed, { runtime })
-        return { id: 'rep-1', ok: true as const, result, _meta: { runtimeId: 'rt-1' } }
+        return {
+          ok: true as const,
+          result: await replyHandler(ConnectorReply.parse(params), { runtime })
+        }
       } catch (error: unknown) {
-        const mapped = mapRuntimeError('rep-1', { runtimeId: 'rt-1' }, error)
-        throw new RuntimeClientError(mapped.error.code, mapped.error.message)
+        return {
+          ok: false as const,
+          error: mapRuntimeError('rep-1', { runtimeId: 'rt-1' }, error).error
+        }
       }
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CLI handler only uses client.call.
-    return { client: { call } as unknown as HandlerContext['client'], calls }
-  }
-
-  function runCli(client: HandlerContext['client'], argv: string[]) {
-    const parsed = parseArgs(['bot', 'reply', ...argv], [['bot', 'reply']], COMMAND_SPECS)
-    return BOT_REPLY_HANDLERS['bot reply']!({
-      client,
-      cwd: dir,
-      json: false,
-      flags: parsed.flags
-    })
   }
 
   it('drains earlier queued words before sending image and typed file messages over real Feishu REST', async () => {
@@ -201,20 +168,12 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
     writeFileSync(pdfPath, '%PDF-1.4 fake pdf')
     writeFileSync(txtPath, 'plain notes')
 
-    const { client, calls } = makeRpcClient({ source: 'lark', externalId: extId })
-    await runCli(client, [
-      '--text',
-      'Attached the files.',
-      '--file',
-      imgPath,
-      '--file',
-      pdfPath,
-      '--file',
-      txtPath
-    ])
-
-    expect(calls).toHaveLength(1)
-    expect(calls[0]!.timeoutMs).toBeGreaterThanOrEqual(600_000)
+    const call = makeRpc({ source: 'lark', externalId: extId })
+    const res = await call({ text: 'Attached the files.', files: [imgPath, pdfPath, txtPath] })
+    expect(res).toEqual({
+      ok: true,
+      result: { status: 'posted', place: 'the lark DM', local: true, files: 3, posts: 3 }
+    })
     expect(server.imageUploads).toEqual([{ fileName: 'chart.png', imageKey: 'img_v2_1' }])
     expect(server.uploads).toEqual([
       { fileName: 'report.pdf', fileKey: 'file_v2_1', fileType: 'pdf' },
@@ -236,7 +195,6 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
     const fileUuids = server.ops.slice(2).map((op) => op.uuid!)
     expect(new Set(fileUuids).size).toBe(3)
     expect(fileUuids.every((u) => u.length <= 50)).toBe(true)
-    expect(logs.join('\n')).toContain('3 files, one message each, posted to the lark DM.')
 
     // File-only reply still drains earlier queued words before posting the file.
     await queueLocalReply(journal, {
@@ -246,10 +204,12 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
       text: 'Summary before file',
       turnId: 2
     })
-    await runCli(client, ['--file', pdfPath])
+    expect(await call({ files: [pdfPath] })).toEqual({
+      ok: true,
+      result: { status: 'posted', place: 'the lark DM', local: true, files: 1, posts: 1 }
+    })
     expect(server.ops.slice(5).map((op) => op.msgType)).toEqual(['interactive', 'file'])
     expect(server.ops[5]!.content).toContain('Summary before file')
-    expect(logs.join('\n')).toContain('The file posted to the lark DM.')
   })
 
   it('falls back to file upload when Feishu refuses an image, and sends >10 MB images directly as files', async () => {
@@ -266,9 +226,8 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
     writeFileSync(bigPngPath, PNG_BYTES)
     truncateSync(bigPngPath, 11 * 1024 * 1024)
 
-    const { client } = makeRpcClient({ source: 'lark', externalId: extId })
-    await runCli(client, ['--file', gifPath, '--file', bigPngPath])
-
+    const call = makeRpc({ source: 'lark', externalId: extId })
+    expect((await call({ files: [gifPath, bigPngPath] })).ok).toBe(true)
     expect(server.imageUploads).toEqual([])
     expect(server.uploads).toEqual([
       { fileName: 'huge.gif', fileKey: 'file_v2_1', fileType: 'stream' },
@@ -285,18 +244,20 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
     writeFileSync(hugePath, 'x')
     truncateSync(hugePath, 31 * 1024 * 1024)
 
-    const { client } = makeRpcClient({ source: 'lark', externalId: extId })
-    await expect(runCli(client, ['--file', emptyPath])).rejects.toThrow(
-      /the file is empty\. Nothing was posted\./
-    )
-    await expect(runCli(client, ['--file', hugePath])).rejects.toThrow(
-      /accepts files up to 30 MB\. Nothing was posted\./
-    )
+    const call = makeRpc({ source: 'lark', externalId: extId })
+    const emptyRes = await call({ files: [emptyPath] })
+    expect(emptyRes.ok).toBe(false)
+    if (!emptyRes.ok) {
+      expect(emptyRes.error.message).toMatch(/the file is empty\. Nothing was posted\./)
+    }
+    const hugeRes = await call({ files: [hugePath] })
+    expect(hugeRes.ok).toBe(false)
+    if (!hugeRes.ok) {
+      expect(hugeRes.error.message).toMatch(/accepts files up to 30 MB\. Nothing was posted\./)
+    }
     const okPath = join(dir, 'ok.txt')
     writeFileSync(okPath, 'ok')
-    await expect(
-      runCli(client, Array.from({ length: 11 }, () => ['--file', okPath]).flat())
-    ).rejects.toThrow(/up to 10 files/)
+    expect((await call({ files: Array.from({ length: 11 }, () => okPath) })).ok).toBe(false)
     expect(server.ops).toEqual([])
     expect(server.uploads).toEqual([])
   })
@@ -305,32 +266,35 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
     const extId = larkConversationExternalId(APP_ID, 'oc_dm_wren')
     const docPath = join(dir, 'spec.pdf')
     writeFileSync(docPath, '%PDF-1.4 spec')
-    const { client } = makeRpcClient({ source: 'lark', externalId: extId })
+    const call = makeRpc({ source: 'lark', externalId: extId })
 
     appConfig.fileUploadErrors!.push({
       httpStatus: 403,
       code: 99991672,
       msg: 'missing im:resource'
     })
-    await expect(runCli(client, ['--file', docPath])).rejects.toThrow(
-      /ask your owner to check the app's file permissions in Feishu \/ Lark/
-    )
+    const permRes = await call({ files: [docPath] })
+    expect(permRes.ok).toBe(false)
+    if (!permRes.ok) {
+      expect(permRes.error.message).toMatch(
+        /ask your owner to check the app's file permissions in Feishu \/ Lark/
+      )
+    }
 
-    const { client: offlineClient } = makeRpcClient(
-      { source: 'lark', externalId: extId },
-      { larkHost: null }
-    )
-    await expect(runCli(offlineClient, ['--file', docPath])).rejects.toThrow(
-      /nothing was posted\. Try again in a moment\./
-    )
+    const offlineCall = makeRpc({ source: 'lark', externalId: extId }, { larkHost: null })
+    const offlineRes = await offlineCall({ files: [docPath] })
+    expect(offlineRes.ok).toBe(false)
+    if (!offlineRes.ok) {
+      expect(offlineRes.error.message).toMatch(/nothing was posted\. Try again in a moment\./)
+    }
 
     // Message send 500 -> unknown_outcome; must NOT retry the message send.
     appConfig.sendErrors!.push({ httpStatus: 500, code: 500, msg: 'gateway reset' })
-    const err = await runCli(client, ['--file', docPath]).catch((e: unknown) => e)
-    expect(err).toBeInstanceOf(RuntimeClientError)
-    if (err instanceof RuntimeClientError) {
-      expect(err.code).toBe('connector_post_unknown')
-      expect(err.message).toMatch(/may have been sent/)
+    const unknownRes = await call({ files: [docPath] })
+    expect(unknownRes.ok).toBe(false)
+    if (!unknownRes.ok) {
+      expect(unknownRes.error.code).toBe('connector_post_unknown')
+      expect(unknownRes.error.message).toMatch(/may have been sent/)
     }
     expect(server.ops).toEqual([])
   })
@@ -343,30 +307,27 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
     writeFileSync(imgA, PNG_BYTES)
     writeFileSync(imgB, PNG_BYTES)
     writeFileSync(pdfPath, '%PDF-1.4 c')
-    const { client } = makeRpcClient({ source: 'lark', externalId: extId })
+    const call = makeRpc({ source: 'lark', externalId: extId })
 
     // Text + 1 file that fails: tells bot the text already posted.
     appConfig.fileUploadErrors!.push({ httpStatus: 400, code: 234001, msg: 'bad file' })
-    await expect(runCli(client, ['--text', 'Here is the file', '--file', pdfPath])).rejects.toThrow(
-      /Feishu \/ Lark refused c\.pdf\. Already posted: the text; send only the rest\./
-    )
+    const textOnlyPosted = await call({ text: 'Here is the file', files: [pdfPath] })
+    expect(textOnlyPosted.ok).toBe(false)
+    if (!textOnlyPosted.ok) {
+      expect(textOnlyPosted.error.message).toMatch(
+        /Feishu \/ Lark refused c\.pdf\. Already posted: the text; send only the rest\./
+      )
+    }
 
     // Text + 3 files where 3rd fails: names text and both posted files.
     appConfig.fileUploadErrors!.push({ httpStatus: 400, code: 234001, msg: 'bad file' })
-    await expect(
-      runCli(client, [
-        '--text',
-        'Bundle incoming',
-        '--file',
-        imgA,
-        '--file',
-        imgB,
-        '--file',
-        pdfPath
-      ])
-    ).rejects.toThrow(
-      /Feishu \/ Lark refused c\.pdf\. Already posted: the text and a\.png, b\.png; send only the rest\./
-    )
+    const partial = await call({ text: 'Bundle incoming', files: [imgA, imgB, pdfPath] })
+    expect(partial.ok).toBe(false)
+    if (!partial.ok) {
+      expect(partial.error.message).toMatch(
+        /Feishu \/ Lark refused c\.pdf\. Already posted: the text and a\.png, b\.png; send only the rest\./
+      )
+    }
 
     // 2 files where 2nd hits unknown_outcome: tells bot to check chat and names the 1st file.
     appConfig.sendErrors!.push({
@@ -375,12 +336,16 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
       code: 500,
       msg: 'gateway reset'
     })
-    await expect(runCli(client, ['--file', imgA, '--file', pdfPath])).rejects.toThrow(
-      /may have been sent\. Check the chat before trying again\. Already posted: a\.png\./
-    )
+    const unknown = await call({ files: [imgA, pdfPath] })
+    expect(unknown.ok).toBe(false)
+    if (!unknown.ok) {
+      expect(unknown.error.message).toMatch(
+        /may have been sent\. Check the chat before trying again\. Already posted: a\.png\./
+      )
+    }
   })
 
-  it('keeps refusing --file on Telegram and iMessage without mentioning Discord, and redirects Slack to direct upload', async () => {
+  it('refuses --file on Telegram and iMessage without mentioning Discord, and redirects Slack', async () => {
     const filePath = join(dir, 'report.txt')
     writeFileSync(filePath, 'hello')
 
@@ -388,30 +353,21 @@ describe('local connector outbound files (CLI -> RPC -> shared owner -> Feishu R
       { source: 'telegram' as const, externalId: 'telegram:1001:5001:dm' },
       { source: 'imessage' as const, externalId: 'imessage:gen-1' }
     ]) {
-      const { client } = makeRpcClient(key)
-      const err = await runCli(client, ['--file', filePath]).catch((e: unknown) => e)
-      expect(err).toBeInstanceOf(RuntimeClientError)
-      if (err instanceof RuntimeClientError) {
-        expect(err.code).toBe('local_connector_text_only')
-        expect(err.message).toContain('takes only --text')
-        expect(err.message).not.toContain('Discord')
+      const res = await makeRpc(key)({ files: [filePath] })
+      expect(res.ok).toBe(false)
+      if (!res.ok) {
+        expect(res.error.code).toBe('local_connector_text_only')
+        expect(res.error.message).toContain('takes only --text')
+        expect(res.error.message).not.toContain('Discord')
       }
     }
 
-    // Slack cloud conversation redirects connector.reply -> connector.act direct upload.
-    const actVerbs: unknown[] = []
-    const { client: slackClient } = makeRpcClient(
-      { source: 'slack', externalId: 'T1:C1:1700.0001' },
-      {
-        onAct: async (params) => {
-          actVerbs.push(params)
-          return { ok: false, refusal: 'stopped_in_test', message: 'cloud direct path reached' }
-        }
-      }
-    )
-    await expect(runCli(slackClient, ['--file', filePath])).rejects.toThrow(
-      'cloud direct path reached'
-    )
-    expect(actVerbs).toHaveLength(1)
+    const slackRes = await makeRpc({ source: 'slack', externalId: 'T1:C1:1700.0001' })({
+      files: [filePath]
+    })
+    expect(slackRes.ok).toBe(false)
+    if (!slackRes.ok) {
+      expect(slackRes.error.code).toBe('cloud_files_redirect')
+    }
   })
 })
