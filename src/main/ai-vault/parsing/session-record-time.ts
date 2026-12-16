@@ -1,5 +1,7 @@
 import { asRecord } from './session-record-fields'
 
+const MAX_DATE_MS = 8_640_000_000_000_000
+
 export function timestampMs(value: unknown): number {
   if (typeof value === 'string') {
     const parsed = Date.parse(value)
@@ -8,7 +10,8 @@ export function timestampMs(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
     return Number.NaN
   }
-  return value > 1_000_000_000_000 ? value : value * 1000
+  const ms = value > 1_000_000_000_000 ? value : value * 1000
+  return ms <= MAX_DATE_MS ? ms : Number.NaN
 }
 
 export function timeObjectValue(value: unknown, key: string): string | null {
