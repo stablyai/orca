@@ -726,7 +726,7 @@ it('preserves an inputStamp observed before hydration finishes and marks mismatc
   expect(second.store.get(second.fingerprint)?.inputStamp).toBe('stamp-2')
 })
 
-it.each(['opencode', 'opencode2', 'codex'])(
+it.each(['opencode', 'opencode2', 'codex', 'pi'])(
   'renews an expired %s listing across restart even when its models and config match',
   async (agent) => {
     const dir = await createTempStateDir()
@@ -803,4 +803,64 @@ it('close saves a catalog still waiting for its delayed write', async () => {
   const reloaded = new AgentModelCatalogStore()
   await reloaded.attachPersistence(openTestPersistence(dir))
   expect(reloaded.get('agy-fp')?.models.map((model) => model.id)).toEqual(['a'])
+})
+
+it('relist on a non-independent catalog re-resolves via recover instead of reusing snapshot', async () => {
+  const store = new AgentModelCatalogStore()
+  const lookups: string[] = []
+  let activeModels = ['openai/gpt-6.2-astra']
+  const probe: AgentModelCatalogProbe = Object.assign(
+    async () => ({ origin: 'probe' as const, models: models(activeModels) }),
+    {
+      resolve: async (_home: unknown, _cwd: string, lookup = 'recover') => {
+        lookups.push(lookup)
+        if (lookup === 'recover') {
+          activeModels = ['openai/gpt-6.2-astra', 'openai/gpt-6.3-astra']
+        }
+        const resolvedModels = activeModels
+        return {
+          identity: { command: 'pi' },
+          inputStamp: 'same-shim-stamp',
+          run: async () => ({ origin: 'probe' as const, models: models(resolvedModels) })
+        }
+      }
+    }
+  )
+  const service = createAgentModelCatalogService({
+    store,
+    getConversation: () => undefined,
+    getRecord: () => undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: async () => ({ variable: 'PI_CODING_AGENT_DIR', path: '/pi-home' }),
+    probes: { pi: probe }
+  })
+  onTestFinished(() => service.stop())
+
+  store.observeInputs(
+    agentModelCatalogFingerprint({
+      agent: 'pi',
+      accountHomeVariable: 'PI_CODING_AGENT_DIR',
+      accountHomePath: '/pi-home',
+      wslDistro: null
+    }),
+    'same-shim-stamp'
+  )
+  store.recordSuccess(
+    agentModelCatalogFingerprint({
+      agent: 'pi',
+      accountHomeVariable: 'PI_CODING_AGENT_DIR',
+      accountHomePath: '/pi-home',
+      wslDistro: null
+    }),
+    'pi',
+    { origin: 'probe', models: models(['openai/gpt-6.2-astra']) },
+    'discovery'
+  )
+
+  const refreshed = await service.read({ agent: 'pi', relist: true, waitForListing: true })
+  expect(lookups).toContain('recover')
+  expect(refreshed.origin === 'unknown' ? [] : refreshed.models.map((m) => m.id)).toEqual([
+    'openai/gpt-6.2-astra',
+    'openai/gpt-6.3-astra'
+  ])
 })

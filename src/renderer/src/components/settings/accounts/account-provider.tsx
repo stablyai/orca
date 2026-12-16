@@ -91,7 +91,7 @@ export function AccountProvider({
         )}
       </span>
       {!open && summary && (
-        <span className="col-start-1 row-start-2 min-w-0 @max-[340px]/providers:col-span-2 truncate text-settings-detail font-normal @min-[596px]/providers:col-start-2 @min-[596px]/providers:row-start-1">
+        <span className="col-start-1 row-start-2 min-w-0 @max-[340px]/providers:col-span-2 line-clamp-2 wrap-anywhere text-settings-detail font-normal @min-[596px]/providers:col-start-2 @min-[596px]/providers:row-start-1">
           <span className={usageOnly ? 'text-muted-foreground' : 'font-medium text-foreground'}>
             {summary}
           </span>

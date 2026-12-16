@@ -4,6 +4,7 @@ import type {
   CatalogModel,
   CatalogOptionApply
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { optionCatalogAgent } from '../../../agent-session/options/option-catalog-agent'
 import type { SessionOptionValue } from '../native-chat-session-options'
 import {
   clearNativeChatSessionModel,
@@ -153,12 +154,18 @@ export function recordNativeChatSessionOptionCommand(args: {
     midSession: catalog.modelApply.midSession,
     command,
     // Use hook model matching for aliases/full provider ids. Reject whitespace: multiline/prose inputs may merely begin with /model and cannot prove dispatch.
-    canonicalize: (value) =>
-      /\s/.test(value)
-        ? null
-        : // Fall back to seeded aliases absent from host discovery; withTrackedNativeChatModel restores their row.
-          (matchNativeChatCatalogModelId({ ...catalog, models: [...models] }, value) ??
-          matchNativeChatCatalogModelId(catalog, value)),
+    canonicalize: (value) => {
+      if (/\s/.test(value)) {
+        return null
+      }
+      const allowUnlistedRoute = optionCatalogAgent(record.agent) === 'claude'
+      // Fall back to seeded aliases absent from host discovery; withTrackedNativeChatModel restores their row.
+      return (
+        matchNativeChatCatalogModelId({ ...catalog, models: [...models] }, value, {
+          allowUnlistedRoute
+        }) ?? matchNativeChatCatalogModelId(catalog, value, { allowUnlistedRoute })
+      )
+    },
     effectiveModelId: resolveEffectiveNativeChatModelId(catalog, models, record),
     persist
   })

@@ -2,7 +2,7 @@ import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { runDeferredSessionReattachChoice } from './reattach/deferred-session-reattach-choice'
 import { connectUnservedSshPaneTarget } from './host-ownership/unserved-ssh-pane-connect'
 import { startDeferredSessionReattach } from './reattach/deferred-session-reattach-connect'
-import { mainStartsLocalPane } from './spawn/main-starts-pane'
+import { isPureClientPairedPane, mainStartsLocalPane } from './spawn/main-starts-pane'
 import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import {
   attachMainStartedPane,
@@ -26,10 +26,10 @@ export function runDeferredSessionAttach(session: ConnectPanePtySession): void {
     }
     return
   }
-  // A restored or reloaded pane's Restart: main restarts it from its own facts, as for one it started here.
+  // A restored or reloaded pane's Restart: main (or pure-client paired server) restarts it from its own facts.
   if (
     (session.pendingReplacedPtyId || session.deps.restartsPane) &&
-    mainStartsLocalPane(session, null)
+    (mainStartsLocalPane(session, null) || isPureClientPairedPane(session))
   ) {
     restartMainStartedPane(session, () => {
       settlePaneStartOwner(session.cacheKey, 'window')

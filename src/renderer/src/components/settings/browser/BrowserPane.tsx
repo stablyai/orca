@@ -3,6 +3,7 @@ import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getCachedBrowserPaneSearchEntries } from './browser-pane-search'
 import { getBrowserLinkRoutingDescription } from './routing/browser-link-routing-copy'
@@ -13,10 +14,7 @@ import { BrowserMemorySaverSetting } from './BrowserMemorySaverSetting'
 import { getBrowserMemorySaverSearchEntry } from './browser-memory-saver-search'
 import { BrowserUseSetup } from './use/BrowserUsePane'
 import { BrowserSearchEngineSetting } from './BrowserSearchEngineSetting'
-import { BrowserLinkRoutingSetting } from './routing/BrowserLinkRoutingSetting'
-import { BrowserLinkRoutingModifierSetting } from './routing/BrowserLinkRoutingModifierSetting'
-import { BrowserLinkRoutingBackgroundSetting } from './routing/BrowserLinkRoutingBackgroundSetting'
-import { BrowserLinkPlacementSetting } from './routing/BrowserLinkPlacementSetting'
+import { BrowserLinkRoutingGroup } from './routing/BrowserLinkRoutingGroup'
 import { BrowserTerminalLinkActionsSetting } from './routing/BrowserTerminalLinkActionsSetting'
 import { BrowserLocalhostWorktreeLabelsSetting } from './routing/BrowserLocalhostWorktreeLabelsSetting'
 import { BrowserClientHostedRemoteSetting } from './routing/BrowserClientHostedRemoteSetting'
@@ -69,23 +67,20 @@ export function BrowserPane({
 }: BrowserPaneProps): React.JSX.Element {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const browserDefaultUrl = useAppStore((s) => s.browserDefaultUrl)
-  const setBrowserDefaultUrl = appStoreActions.setBrowserDefaultUrl
-  const browserDefaultSearchEngine = useAppStore((s) => s.browserDefaultSearchEngine)
-  const setBrowserDefaultSearchEngine = appStoreActions.setBrowserDefaultSearchEngine
-  const browserDefaultZoomLevel = useAppStore((s) => s.browserDefaultZoomLevel)
-  const setBrowserDefaultZoomLevel = appStoreActions.setBrowserDefaultZoomLevel
-  const browserSessionProfiles = useAppStore((s) => s.browserSessionProfiles)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const browserDefaultUrl = useAppStoreKey('browserDefaultUrl')
+  const browserDefaultSearchEngine = useAppStoreKey('browserDefaultSearchEngine')
+  const browserDefaultZoomLevel = useAppStoreKey('browserDefaultZoomLevel')
+  const browserSessionProfiles = useAppStoreKey('browserSessionProfiles')
   const repos = useUserManagedRepos()
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
-  const browserSessionHostIdOverride = useAppStore((s) => s.browserSessionHostIdOverride)
+  const browserSessionHostIdOverride = useAppStoreKey('browserSessionHostIdOverride')
   const setBrowserSessionHostId = appStoreActions.setBrowserSessionHostId
-  const detectedBrowsers = useAppStore((s) => s.detectedBrowsers)
-  const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
+  const detectedBrowsers = useAppStoreKey('detectedBrowsers')
+  const browserSessionImportState = useAppStoreKey('browserSessionImportState')
   const setDefaultBrowserSessionProfileId = appStoreActions.setDefaultBrowserSessionProfileId
   const defaultProfile = browserSessionProfiles.find((p) => p.id === 'default')
   const nonDefaultProfiles = browserSessionProfiles.filter((p) => p.scope !== 'default')
@@ -184,7 +179,8 @@ export function BrowserPane({
     'default'
   const activeBrowserSessionProfileLabel = translateBrowserSessionProfileLabel(
     browserSessionProfiles.find((profile) => profile.id === activeBrowserSessionProfileId)?.label,
-    activeBrowserSessionProfileId
+    activeBrowserSessionProfileId,
+    t
   )
   useEffect(() => {
     const requestedHostId = browserSessionHostIdOverride ?? settingsFocusedHostId
@@ -271,7 +267,7 @@ export function BrowserPane({
               value={homePageDraft}
               onChange={setHomePageDraft}
               onSave={(url) => {
-                setBrowserDefaultUrl(url)
+                appStoreActions.setBrowserDefaultUrl(url)
                 setHomePageDraftState(createBrowserHomePageDraftState(url ?? ''))
               }}
             />
@@ -281,7 +277,7 @@ export function BrowserPane({
             <BrowserSearchEngineSetting
               selectedSearchEngine={selectedSearchEngine}
               onSearchEngineChange={(engine) => {
-                setBrowserDefaultSearchEngine(engine === 'google' ? null : engine)
+                appStoreActions.setBrowserDefaultSearchEngine(engine === 'google' ? null : engine)
               }}
             />
           ) : null}
@@ -289,7 +285,7 @@ export function BrowserPane({
           {showDefaultZoom ? (
             <BrowserDefaultZoomSetting
               value={browserDefaultZoomLevel}
-              onChange={setBrowserDefaultZoomLevel}
+              onChange={appStoreActions.setBrowserDefaultZoomLevel}
             />
           ) : null}
 
@@ -301,33 +297,16 @@ export function BrowserPane({
 
           {showSitePermissions ? <BrowserSitePermissionsSetting /> : null}
 
-          {showLinkRouting ? (
-            <BrowserLinkRoutingSetting
-              settings={settings}
-              linkRoutingDescription={linkRoutingDescription}
-              isMac={isMac}
-              updateSettings={updateSettings}
-            />
-          ) : null}
-
-          {showLinkRoutingModifier ? (
-            <BrowserLinkRoutingModifierSetting
-              settings={settings}
-              isMac={isMac}
-              updateSettings={updateSettings}
-            />
-          ) : null}
-
-          {showLinkRoutingBackground ? (
-            <BrowserLinkRoutingBackgroundSetting
-              settings={settings}
-              updateSettings={updateSettings}
-            />
-          ) : null}
-
-          {showLinkPlacement ? (
-            <BrowserLinkPlacementSetting settings={settings} updateSettings={updateSettings} />
-          ) : null}
+          <BrowserLinkRoutingGroup
+            settings={settings}
+            linkRoutingDescription={linkRoutingDescription}
+            isMac={isMac}
+            updateSettings={updateSettings}
+            showLinkRouting={showLinkRouting}
+            showModifier={showLinkRoutingModifier}
+            showBackground={showLinkRoutingBackground}
+            showPlacement={showLinkPlacement}
+          />
         </SettingsGroup>
       ) : null}
 
@@ -359,7 +338,7 @@ export function BrowserPane({
           title={t('settings.browser.remoteBrowsing.heading', 'Remote browsing')}
           description={t(
             'settings.browser.remoteBrowsing.headingDescription',
-            'Where remote workspace pages render, and where their network traffic leaves from.'
+            'Choose where remote workspace pages render.'
           )}
         >
           {showClientHostedRemote ? (

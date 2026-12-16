@@ -1,6 +1,6 @@
 // An empty split group lives in main's memory only, as a placement beside saved groups: a profile an
 // older build reads never holds one, and a held group whose anchor another writer closed goes alone.
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -37,10 +37,6 @@ import {
   loadWholePartition,
   reloadWorkspaces
 } from '../../../runtime/terminal/surface/workspace-layout-partition-reload'
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 
 const leaf = (groupId: string): TabGroupLayoutNode => ({ type: 'leaf', groupId })
 const split = (

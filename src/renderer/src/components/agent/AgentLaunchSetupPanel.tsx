@@ -51,6 +51,7 @@ export type AgentLaunchSetupPanelProps = {
   getDraft: () => AgentPickerDraft | undefined
   mode?: 'launch' | 'select'
   disabled?: boolean
+  optionWriteInFlight?: boolean
   autoFocus?: boolean
   terminalBlocked?: boolean
   onDraftChange: (draft: AgentPickerDraft, edit: AgentPickerEdit['kind']) => void
@@ -121,6 +122,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const state = useAgentLaunchSetupState(entry, draft, disabled, props.effortDefault ?? true)
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
+  const modelPicksDisabled = state.modelDisabled || Boolean(props.optionWriteInFlight)
   useDemandSetupModelEfforts(entry, currentModel)
   const installed = entry.surfaces.length > 0
   const { searching, results, agentResults, choices, choiceResults, startKey } =
@@ -171,7 +173,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         detail={modelRows.details.get(model.id)}
         legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
-        disabled={state.modelDisabled}
+        disabled={modelPicksDisabled}
         onSelect={() =>
           (!browsing && model.unlisted) || pickModel({ kind: 'choice', patch: { model: model.id } })
         }
@@ -186,7 +188,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
       autoFocus={props.autoFocus ?? true}
       searchPlaceholder={props.searchPlaceholder}
       inputRef={props.searchInputRef}
-      disabled={!search && state.modelDisabled}
+      disabled={!search && modelPicksDisabled}
       value={modelQuery}
       onValueChange={updateModelQuery}
       variant={isSwitcher ? 'switcher' : 'pill'}
@@ -299,11 +301,9 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
               <CommandGroup>
                 {searching ? (
                   <AgentPickerSearchResults
-                    agents={agentResults}
-                    results={results}
-                    choices={choiceResults}
+                    {...{ results, agents: agentResults, choices: choiceResults }}
                     current={search?.current}
-                    disabled={disabled}
+                    disabled={disabled || props.optionWriteInFlight}
                     query={modelQuery}
                     showLegacyTag
                     onPick={(setup) => {
@@ -324,9 +324,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                 ) : (
                   <>
                     <AgentLaunchTextModelDefault
-                      entry={entry}
-                      disabled={state.modelDisabled}
-                      modelInArguments={modelInArguments}
+                      {...{ entry, modelInArguments, disabled: modelPicksDisabled }}
                       onSelect={pickModel}
                     />
                     {!hasModels &&
@@ -340,7 +338,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                           agent: entry.label
                         })}
                         current={!browsing && !currentModel}
-                        disabled={state.modelDisabled}
+                        disabled={modelPicksDisabled}
                         onSelect={() => pickModel({ kind: 'choice', patch: {} })}
                       />
                     ) : null}
@@ -370,7 +368,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         <>
           <AgentLaunchSetupSelectFooter
             {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
-            {...{ density, onEdit: editDraft }}
+            {...{ density, onEdit: editDraft, optionWriteInFlight: props.optionWriteInFlight }}
             effortSlot={isSwitcher ? null : props.effortSlot}
           >
             {props.children}

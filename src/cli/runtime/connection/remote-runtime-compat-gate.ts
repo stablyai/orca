@@ -160,8 +160,10 @@ export class RemoteRuntimeCompatGate {
     route: RelayedWslRoute,
     name: string
   ): Promise<RuntimeRpcResponse<TResult>> {
+    // `orca status`/`orca open` probe: tagged so the machine's relay never wakes the host for it.
     const response = await this.sendVetted<TResult>(args, connection, route, name, {
-      method: 'status.get'
+      method: 'status.get',
+      envelope: args.relayedStatusProbe ? { idlePassive: true } : undefined
     })
     if (response.ok) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a status.get reply is the host's RuntimeStatus.

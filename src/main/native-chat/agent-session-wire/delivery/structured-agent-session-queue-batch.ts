@@ -8,11 +8,13 @@ import type {
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { journalRowReceiptResult } from '../operations/structured-agent-session-mutation-plans'
-import { usageLimitRefusal } from './structured-agent-session-queued-gate'
+import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import { mutateQueued } from './structured-agent-session-queued-mutations'
+import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
 function invalid(message: string) {
@@ -49,6 +51,30 @@ export function sendAllQueuedStructuredAgentMessages(
       if (limited) {
         return limited
       }
+      const picksApply =
+        context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      if (picksApply && batch.messageIds.length > 0) {
+        const record = context.deps.store.getRecord(ctx.sessionId)
+        const first = await Promise.resolve(ctx.journal.queuedMessages.get(batch.messageIds[0]!))
+        if (
+          first &&
+          (first.state === 'waiting' || first.state === 'returned') &&
+          queuedPick.queuedCardPicksOtherAgent(context, record, first)
+        ) {
+          const work = await contextStructuredAgentSessionCurrentWork(ctx)
+          if (structuredQueueHold({ record, work }) === null) {
+            const refusal = await queuedPick.queuedSendAllPickRefusal(
+              context,
+              caller,
+              ctx.sessionId,
+              first
+            )
+            if (refusal) {
+              return { ok: false, refusal }
+            }
+          }
+        }
+      }
       await ctx.journal.appendQueueBatch(
         batch,
         clientMessageId,
@@ -60,7 +86,7 @@ export function sendAllQueuedStructuredAgentMessages(
             ctx.journal
           ),
         ctx.operationReceipt,
-        context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+        picksApply
       )
       return { ok: true, value: { clientMessageId } }
     },

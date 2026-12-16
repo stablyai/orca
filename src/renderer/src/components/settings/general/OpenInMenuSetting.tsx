@@ -239,7 +239,7 @@ function OpenInMenuRow({
             <p className="text-[11px] text-muted-foreground">
               {t(
                 'auto.components.settings.OpenInMenuSetting.eb55b87570',
-                'The command you would type in Terminal to open this app.'
+                'Command to open this app from a terminal.'
               )}
             </p>
           </div>
@@ -320,14 +320,14 @@ export function OpenInMenuEditor({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 grow basis-40 space-y-1">
           <Label>
             {t('auto.components.settings.OpenInMenuSetting.d686e15816', 'Open in apps')}
           </Label>
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.OpenInMenuSetting.9d0413817d',
-              "Choose apps available from a workspace's Open in menu."
+              'Choose apps for the workspace’s Open in menu.'
             )}
           </p>
         </div>

@@ -4,7 +4,6 @@ import './diagnostics/react-commits/react-commit-cascade-observer'
 import './assets/renderer.css'
 
 import { StrictMode } from 'react'
-import { useTranslation } from 'react-i18next'
 import App from './App'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { installRendererCrashDiagnostics } from './diagnostics/crash-reporting/crash-diagnostics'
@@ -23,6 +22,7 @@ import { installOwnerNoticeSound } from './attention/owner-notice-sound'
 import { I18nProvider } from './i18n/I18nProvider'
 import { useTranslate } from './i18n/use-translate'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
+import { isBotWindow } from './lib/workspace/ownership/window-ownership-client'
 import { SkillWarningPreviewLauncher } from './components/skills/installation/preview/SkillWarningPreviewLauncher'
 import { installBrowserClientPageRenderer } from './components/browser-pane/host-guest/client-pages/browser-client-page-renderer-installation'
 import { registerBrowserClientPageGuestMessageHandler } from './components/browser-pane/host-guest/client-pages/browser-client-page-retained-elements'
@@ -70,7 +70,6 @@ if (!rootElement) {
 
 function RendererRoot(): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   return (
     <RecoverableRenderErrorBoundary
       boundaryId="app.root"
@@ -97,6 +96,14 @@ getOrCreateRendererRoot(rootElement, import.meta.hot?.data).render(
 recordRendererCrashBreadcrumb('renderer_bootstrap_rendered')
 
 // Defer pane-webgl-renderer and the 243KB WebGL addon until after first render; keeps pane-manager off boot’s import graph (matches web/main.tsx).
-void import('./lib/pane-manager/terminal-rendering/pane-webgl-renderer').then(
-  ({ primeTerminalWebglAddon }) => primeTerminalWebglAddon()
-)
+const primeWebgl = (): void => {
+  void import('./lib/pane-manager/terminal-rendering/pane-webgl-renderer').then(
+    ({ primeTerminalWebglAddon }) => primeTerminalWebglAddon()
+  )
+}
+if (isBotWindow()) {
+  // Bot windows open straight to Home Chat; warm the lazy chat chunk in parallel with IPC hydration before WebGL.
+  void import('./components/native-chat/NativeChatView').catch(() => {}).finally(primeWebgl)
+} else {
+  primeWebgl()
+}

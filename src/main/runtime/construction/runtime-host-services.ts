@@ -113,6 +113,8 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     | HostBindings['retireAgentHookCompatibilityAuthority']
     | null
 
+  protected retireUserClosedPaneResumeFn: HostBindings['retireUserClosedPaneResume'] | null = null
+
   protected readonly checkHookAgentPresenceFn!: HostBindings['checkHookAgentPresence'] | null
 
   protected readonly reconcileAgentStatusForEndedProcessFn!:
@@ -341,7 +343,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly workspaceSessions = new RuntimeWorkspaceSessionController({
     getStore: () => this.store,
-    resolveFolderConnectionId: (workspace) => this.resolveFolderWorkspaceConnectionId(workspace),
     hasRuntimeOwnedPtyCandidate: (...args) =>
       this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(...args),
     collectRecentExpiredSshLeaseTabIdsByWorktree: () =>

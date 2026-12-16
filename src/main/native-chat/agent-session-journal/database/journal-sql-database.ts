@@ -2,7 +2,6 @@ import { JournalSqlForkCopy } from '../journal-sql-fork-copy'
 import type { JournalForkPreparationInput } from '../journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { LoadedAgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { JournalSqlOwner } from '../journal-sql-owner'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
@@ -17,6 +16,7 @@ import type { CommandReceiptScope } from '../writing/command-receipt-schema'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
+import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
 
 type InstalledRecords = LoadedAgentSessionStoreState & Pick<JournalSqlStoredRecords, 'deletedChats'>
@@ -96,22 +96,16 @@ export class JournalSqlDatabase {
   }
 
   /** An invalid acknowledged result cannot become a stale base for another write. */
-  fault(error: Error): void {
-    this.writer.fault(error)
-  }
+  fault = (error: Error): void => this.writer.fault(error)
 
   /** The installed record-store slot owns maintenance, including before chat-host construction. */
   startMaintenance(): Promise<void> {
     return this.readOnly || this.closed ? Promise.resolve() : this.maintenance.start()
   }
 
-  stopMaintenance(): void {
-    this.maintenance.stop()
-  }
+  stopMaintenance = (): void => this.maintenance.stop()
 
-  holdActivity(): () => void {
-    return this.activity.hold()
-  }
+  holdActivity = (): (() => void) => this.activity.hold()
 
   setSessionActive(sessionId: string, active: boolean): void {
     this.activity.setSessionActive(sessionId, active)
@@ -148,9 +142,7 @@ export class JournalSqlDatabase {
     )
   }
 
-  async loadRecords(): Promise<LoadedAgentSessionStoreState> {
-    return this.observeRecords(this.readOnly)
-  }
+  loadRecords = (): Promise<LoadedAgentSessionStoreState> => this.observeRecords(this.readOnly)
 
   /** One installation transaction owns both invalidation and the rows exposed to this host. */
   async installRecords(): Promise<InstalledRecords> {
@@ -178,8 +170,11 @@ export class JournalSqlDatabase {
     return this.restoreRecordTabs(result.records)
   }
 
-  private restoreRecordTabs(stored: JournalSqlStoredRecords): InstalledRecords {
-    const { backgroundSessions, sessionTabs, ...records } = stored
+  private restoreRecordTabs({
+    backgroundSessions,
+    sessionTabs,
+    ...records
+  }: JournalSqlStoredRecords): InstalledRecords {
     return {
       ...records,
       sessionTabs: sessionTabs && agentSessionTabTableFromStored(sessionTabs, backgroundSessions)
@@ -314,6 +309,9 @@ export class JournalSqlDatabase {
     this.sessions.set(sessionId, settled)
     return result
   }
+
+  onSessionCommit: JournalSqlOwner['onSessionCommit'] = (listener) =>
+    this.writer.onSessionCommit(listener)
 
   close(): Promise<void> {
     this.closing ??= this.finishClose().catch((error: unknown) => {

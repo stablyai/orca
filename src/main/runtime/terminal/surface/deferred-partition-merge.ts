@@ -40,15 +40,20 @@ export type PartitionRefs = {
   rank: Map<string, number>
   membership: Map<string, number>
   subsumedByKey: Map<string, ReadonlyMap<string, string>>
+  /** Saved workspaces holding at least one transient content tab (diff/conflict/check-details/git-graph/html-preview). */
+  transientTabKeys: Set<string>
+  /** True when `loaded.layout.workspaces` carries unranked lone-chooser keys after ranked keys. */
+  hasUnrankedWorkspaces: boolean
 }
 
 export type PendingPartitionMerge = {
   baseLoaded: LoadedWorkspaceLayoutRead
   session: WorkspaceSessionState
-  byKey: Map<string, WorkspacePartialSlice>
+  byKey: Map<string, WorkspacePartialSlice | null>
   removedRows: Set<string>
   removedLeaves: Set<string>
   moved: boolean
+  viewDeltaKeys?: Set<string>
 }
 
 export type PartitionLoad = {
@@ -59,7 +64,7 @@ export type PartitionLoad = {
   pending?: PendingPartitionMerge
 }
 
-function assemblePendingSlice(byKey: ReadonlyMap<string, WorkspacePartialSlice>): {
+function assemblePendingSlice(byKey: ReadonlyMap<string, WorkspacePartialSlice | null>): {
   keys: string[]
   slice: PartitionMergeSlice
 } {
@@ -75,6 +80,9 @@ function assemblePendingSlice(byKey: ReadonlyMap<string, WorkspacePartialSlice>)
   const browserTabs: LayoutContentFacts['browserTabs'] = {}
   for (const [key, entry] of byKey) {
     keys.push(key)
+    if (!entry) {
+      continue
+    }
     workspaces[key] = entry.workspace
     if (entry.groups) {
       groups[key] = entry.groups
@@ -123,23 +131,31 @@ export function makeDeferredPartitionLoad(
       if (materialized) {
         return materialized
       }
-      const { keys, slice } = assemblePendingSlice(pending.byKey)
+      const merge = load.pending!
+      const currentRefs = load.refs!
+      const { keys, slice } = assemblePendingSlice(merge.byKey)
       const allSubsumed =
-        refs.subsumedByKey.size === 0 ? null : collectSubsumed(EMPTY_SUBSUMED, refs.subsumedByKey)
+        currentRefs.subsumedByKey.size === 0
+          ? null
+          : collectSubsumed(EMPTY_SUBSUMED, currentRefs.subsumedByKey)
       const merged = mergePartitionSlice(
-        pending.baseLoaded,
+        merge.baseLoaded,
         slice,
-        pending.session,
+        merge.session,
         keys,
-        [...pending.removedRows],
-        [...pending.removedLeaves],
-        pending.moved ? refs.rank : null,
+        [...merge.removedRows],
+        [...merge.removedLeaves],
+        merge.moved ? currentRefs.rank : null,
         allSubsumed
       )
+      const deltaKeys =
+        merge.viewDeltaKeys && merge.viewDeltaKeys.size > 0
+          ? [...new Set([...keys, ...merge.viewDeltaKeys])]
+          : keys
       recordPartialReloadDelta(merged, {
-        previous: pending.baseLoaded,
-        keys,
-        moved: pending.moved
+        previous: merge.baseLoaded,
+        keys: deltaKeys,
+        moved: merge.moved
       })
       materialized = merged
       load.pending = undefined
@@ -196,15 +212,25 @@ export function extractWorkspaceSlice(
 export function buildPendingMerge(
   previous: PartitionLoad,
   session: WorkspaceSessionState,
-  slicesByKey: ReadonlyMap<string, WorkspacePartialSlice>,
+  slicesByKey: ReadonlyMap<string, WorkspacePartialSlice | null>,
   previousRefs: ReverseIndexedMap<string, ReadonlySet<string>, string>,
-  moved: boolean
+  moved: boolean,
+  viewOnlyKeys?: readonly string[]
 ): PendingPartitionMerge {
   const basePending = previous.pending
   const baseLoaded = basePending ? basePending.baseLoaded : previous.loaded
-  const byKey = basePending ? new Map(basePending.byKey) : new Map<string, WorkspacePartialSlice>()
+  const byKey = basePending
+    ? new Map(basePending.byKey)
+    : new Map<string, WorkspacePartialSlice | null>()
   const removedRows = basePending ? new Set(basePending.removedRows) : new Set<string>()
   const removedLeaves = basePending ? new Set(basePending.removedLeaves) : new Set<string>()
+  let viewDeltaKeys = basePending?.viewDeltaKeys ? new Set(basePending.viewDeltaKeys) : undefined
+  if (viewOnlyKeys && viewOnlyKeys.length > 0) {
+    viewDeltaKeys ??= new Set<string>()
+    for (const key of viewOnlyKeys) {
+      viewDeltaKeys.add(key)
+    }
+  }
   for (const [key, slice] of slicesByKey) {
     if (!byKey.has(key)) {
       for (const ref of previousRefs.get(key) ?? []) {
@@ -225,6 +251,33 @@ export function buildPendingMerge(
     byKey,
     removedRows,
     removedLeaves,
-    moved: (basePending?.moved ?? false) || moved
+    moved: (basePending?.moved ?? false) || moved,
+    ...(viewDeltaKeys ? { viewDeltaKeys } : {})
   }
+}
+
+/** Read one workspace's saved editor drafts without materializing pending full-partition map copies. */
+export function editorDraftsFromPartitionLoad(
+  load: PartitionLoad,
+  key: string
+): DesktopLayoutView['editorDrafts'][string] | undefined {
+  if (load.pending) {
+    return load.pending.byKey.has(key)
+      ? load.pending.byKey.get(key)?.editorDrafts
+      : load.pending.baseLoaded.desktopView.editorDrafts[key]
+  }
+  return load.loaded.desktopView.editorDrafts[key]
+}
+
+/** Read one workspace's saved browser tab facts without materializing pending full-partition map copies. */
+export function browserTabsFromPartitionLoad(
+  load: PartitionLoad,
+  key: string
+): LayoutContentFacts['browserTabs'][string] | undefined {
+  if (load.pending) {
+    return load.pending.byKey.has(key)
+      ? load.pending.byKey.get(key)?.browserTabs
+      : load.pending.baseLoaded.facts.browserTabs[key]
+  }
+  return load.loaded.facts.browserTabs[key]
 }

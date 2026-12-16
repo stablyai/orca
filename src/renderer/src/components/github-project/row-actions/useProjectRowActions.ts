@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
@@ -37,7 +37,7 @@ export function useProjectRowActions({
   currentCacheKey: string | null
   selectedRepoIds: ReadonlySet<string>
 }) {
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const rowMutations = useProjectRowMutations(currentCacheKey)
   const { lookupSlug, lookupSlugMatches, ready: slugIndexReady } = useRepoSlugIndex()
   const [dialogRepoItem, setDialogRepoItem] = useState<DialogRepoItem | null>(null)

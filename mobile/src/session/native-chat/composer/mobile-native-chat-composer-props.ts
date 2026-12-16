@@ -23,7 +23,7 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
     locked: boolean
     interactionModeSupported?: boolean
   }
-  onPickSkill?: (skill: { name: string; path: string }) => void
+  onPickSkill?: (skill: { name: string; token: string; path?: string }) => void
   inputRef?: React.RefObject<TextInputInstance | null>
   // Terminal-backed chats keep curated commands and image-only attachment actions.
   structured?: MobileNativeChatStructuredComposer | null

@@ -22,11 +22,14 @@ import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 
 export function MiniMaxAccountsSection({
   host,
+  hostNamed,
   usageSettings,
   miniMaxRateLimits,
   recordFeatureInteraction
 }: {
   host: UsageCredentialHost
+  /** False when host.label is the generic remote fallback, which cannot fill a {{host}} slot. */
+  hostNamed: boolean
   usageSettings: UsageHostSettingsModel
   /** This computer's poll; null for another host, whose usage it does not describe. */
   miniMaxRateLimits: ProviderRateLimits | null
@@ -41,7 +44,7 @@ export function MiniMaxAccountsSection({
       ? 'https://platform.minimaxi.com/console/usage'
       : 'https://platform.minimax.io/console/usage'
   const configured = miniMaxConfigured || miniMaxApiKeyConfigured
-  const accessNotice = usageCredentialAccessNotice(host, credentials.access, t)
+  const accessNotice = usageCredentialAccessNotice(host, credentials.access, t, hostNamed)
   const settingsUnavailable = settings === null
   const handleMiniMaxEndpointChange = (value: string): void => {
     if ((value !== 'overseas' && value !== 'cn') || value === settings?.minimaxEndpoint) {
@@ -92,14 +95,14 @@ export function MiniMaxAccountsSection({
           ) : (
             <p className="text-xs font-medium">
               {configured
-                ? usageCredentialStoredLabel(host, t)
+                ? usageCredentialStoredLabel(host, t, hostNamed)
                 : t(
                     'auto.components.settings.AccountsPane.credentialsNotSet',
                     'Credentials not set'
                   )}
             </p>
           )}
-          <p className="text-xs text-muted-foreground">{miniMaxStorageHelp(host, t)}</p>
+          <p className="text-xs text-muted-foreground">{miniMaxStorageHelp(host, hostNamed, t)}</p>
         </div>
       </div>
 
@@ -107,7 +110,7 @@ export function MiniMaxAccountsSection({
         title={t('auto.components.settings.AccountsPane.f8a4b9d210', 'MiniMax endpoint')}
         description={t(
           'auto.components.settings.AccountsPane.0b3a9f6c2e',
-          'Pick the host that matches your account. Both overseas (platform.minimax.io) and China (platform.minimaxi.com) accept either a session cookie or an API key.'
+          'Choose your region. Both overseas (platform.minimax.io) and China (platform.minimaxi.com) accept cookies or API keys.'
         )}
         keywords={getAccountsMiniMaxRowKeywords().endpoint}
         className="space-y-2 py-3"
@@ -151,6 +154,7 @@ export function MiniMaxAccountsSection({
       <MiniMaxCredentials
         credentials={credentials}
         host={host}
+        hostNamed={hostNamed}
         miniMaxRateLimits={miniMaxRateLimits}
         consoleUrl={consoleUrl}
       />
@@ -164,7 +168,7 @@ export function MiniMaxAccountsSection({
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.AccountsPane.174fb408f9',
-                'Leave these defaults alone unless MiniMax usage refresh points at the wrong workspace or model.'
+                'Change only if MiniMax reports usage for the wrong workspace or model.'
               )}
             </p>
           </div>

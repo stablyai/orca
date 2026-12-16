@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import { Folder } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -45,6 +45,8 @@ export function CloneStep({
   submitDisabled = false
 }: CloneStepProps): React.JSX.Element {
   const t = useTranslate()
+  const urlFieldId = useId()
+  const destinationFieldId = useId()
   const [browsingDestination, setBrowsingDestination] = useState(false)
   const canBrowseRemoteDestination = Boolean(runtimeEnvironmentId)
   const canClone =
@@ -110,10 +112,11 @@ export function CloneStep({
 
       <div className="space-y-3 pt-1">
         <div className="space-y-1">
-          <label className="text-[11px] font-medium text-muted-foreground">
+          <label htmlFor={urlFieldId} className="text-[11px] font-medium text-muted-foreground">
             {t('auto.components.sidebar.AddRepoSteps.3d4acbe693', 'Git URL')}
           </label>
           <Input
+            id={urlFieldId}
             value={cloneUrl}
             onChange={(e) => onUrlChange(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -128,11 +131,15 @@ export function CloneStep({
         </div>
 
         <div className="space-y-1">
-          <label className="text-[11px] font-medium text-muted-foreground">
+          <label
+            htmlFor={destinationFieldId}
+            className="text-[11px] font-medium text-muted-foreground"
+          >
             {t('auto.components.sidebar.AddRepoSteps.cloneParentFolder', 'Parent folder')}
           </label>
           <div className="flex gap-2">
             <Input
+              id={destinationFieldId}
               value={cloneDestination}
               onChange={(e) => onDestChange(e.target.value)}
               onKeyDown={handleKeyDown}
