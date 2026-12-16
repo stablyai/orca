@@ -127,10 +127,11 @@ export function usePromptCacheBreakdown(view: number): Loaded {
           setLoaded({ kind: 'loaded', breakdown: parsePromptCacheBreakdown(result) })
         }
       },
-      // A host that predates the method, or can't be reached, shows none.
+      // A host that predates the method, or can't be reached, shows none; a failed recheck keeps
+      // the last answer, still pending, so the remaining rechecks run.
       () => {
         if (!cancelled) {
-          setLoaded({ kind: 'unavailable' })
+          setLoaded((last) => (last.kind === 'loaded' ? last : { kind: 'unavailable' }))
         }
       }
     )
