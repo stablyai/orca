@@ -37,14 +37,18 @@ export type AutomationUsageSummary = {
 }
 
 /** A run resumed when its collector saw it continue a provider session; otherwise when an earlier
- *  retained run used its session (retention can drop that earlier run, so the collector's word wins). */
+ *  retained run used its session (retention can drop that earlier run, so the collector's word wins).
+ *  A run whose usage is unavailable counts as unknown, never as 0%. */
 function automationPromptCacheRuns(runs: readonly AutomationRun[]): PromptCacheRun[] {
-  const known = runs
-    .filter((run) => run.usage?.status === 'known')
+  const collected = runs
+    .filter((run) => run.usage)
     .sort((a, b) => (a.startedAt ?? a.createdAt) - (b.startedAt ?? b.createdAt))
   const seenSessions = new Set<string>()
-  return known.map((run) => {
+  return collected.map((run) => {
     const usage = run.usage!
+    if (usage.status !== 'known') {
+      return { resumed: false, tokens: null }
+    }
     const sessionId = usage.providerSessionId
     const resumed = usage.continuedSession ?? (sessionId !== null && seenSessions.has(sessionId))
     if (sessionId !== null) {
