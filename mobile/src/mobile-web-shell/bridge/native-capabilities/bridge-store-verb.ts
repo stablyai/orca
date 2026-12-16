@@ -34,7 +34,8 @@ export const storeParamsSchema = z.discriminatedUnion('action', [
         z.strictObject({
           key: keySchema,
           value: z.string().nullable(),
-          expectedValue: z.string().max(256).nullable().optional()
+          expectedValue: z.string().max(256).nullable().optional(),
+          claim: z.enum(['hold', 'settle']).optional()
         })
       )
       .min(1)

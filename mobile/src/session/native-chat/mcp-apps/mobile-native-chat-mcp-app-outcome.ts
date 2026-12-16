@@ -104,7 +104,14 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
           return 'unknown' as const
         }
         const value = encodeDeviceStoreValue(randomV4Uuid())
-        if (!(await store?.write('draft', [{ key, value, expectedValue: null }]))?.written) {
+        const reply = await store
+          ?.write('draft', [{ key, value, expectedValue: null, claim: 'hold' }])
+          .catch(() => undefined)
+        if (!reply?.written) {
+          // A missing reply may have left a claim, but no tool was dispatched.
+          await store
+            ?.write('draft', [{ key, value: null, expectedValue: value, claim: 'settle' }])
+            .catch(() => undefined)
           await restore()
           return pending ? ('unknown' as const) : ('unavailable' as const)
         }
@@ -114,23 +121,34 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
       }),
     finish: (unknown: boolean) =>
       serialize(async () => {
+        if (!active || !marker) {
+          return
+        }
         active = false
+        const expectedValue = marker
+        // A lost reply gets a fresh warning. An acknowledgement made before settlement is stale.
+        const value = unknown ? encodeDeviceStoreValue(randomV4Uuid()) : null
+        const reply = await store
+          ?.write('draft', [{ key, value, expectedValue, claim: 'settle' }])
+          .catch(() => undefined)
+        if (reply?.written) {
+          marker = value
+        } else {
+          await restore().catch(() => false)
+        }
         if (unknown) {
           lostReply = true
+          if (marker === null && value) {
+            const saved = await store
+              ?.write('draft', [{ key, value, expectedValue: null }])
+              .catch(() => undefined)
+            if (saved?.written) {
+              marker = value
+            }
+          }
           publish(Symbol())
-          // Restore a deleted marker without replacing a later call's marker.
-          const value = encodeDeviceStoreValue(randomV4Uuid())
-          const reply = await store
-            ?.write('draft', [{ key, value, expectedValue: null }])
-            .catch(() => undefined)
-          if (reply?.written) {
-            marker = value
-          }
-        } else if (!pending) {
-          const cleared = await clear().catch(() => false)
-          if (!cleared && marker !== null && !pending) {
-            publish(Symbol())
-          }
+        } else if (marker !== null && !pending) {
+          publish(Symbol())
         }
       }),
     acknowledge: (token: symbol) =>

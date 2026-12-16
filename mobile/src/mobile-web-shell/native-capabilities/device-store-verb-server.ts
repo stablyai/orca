@@ -7,14 +7,83 @@ import {
   type BridgeStoreWriteResult
 } from '../bridge/native-capabilities/bridge-store-verb'
 
+type Store = Pick<DeviceStore, 'read' | 'write'>
+type Claim = { value: string; release: () => void }
+const heldRows = new WeakMap<Store, Map<string, Claim>>()
+
+// A document can outlive a bridge rebuild. Closing it leaves its durable warnings intact.
+export function createDeviceStorePage() {
+  const claims = new Set<Claim>()
+  return {
+    claims,
+    close() {
+      for (const claim of claims) {
+        claim.release()
+      }
+    }
+  }
+}
+
 // The host comes from the shell screen, never from params: it is the only fence between hosts' values.
 export async function serveDeviceStoreVerb(
-  store: DeviceStore,
+  store: Store,
   hostId: string,
-  params: unknown
+  params: unknown,
+  page: ReturnType<typeof createDeviceStorePage>
 ): Promise<BridgeStoreReadResult | BridgeStoreWriteResult> {
   const call = storeParamsSchema.parse(params)
   if (call.action === 'write') {
+    const rows = heldRows.get(store) ?? new Map<string, Claim>()
+    const id = (key: string) => JSON.stringify([hostId, call.table, key])
+    const refused = { written: false, refusal: 'unavailable' } as const
+    const op = call.ops[0]!
+    if (call.ops.some((entry) => entry.claim || rows.has(id(entry.key)))) {
+      if (call.ops.length !== 1 || call.table !== 'draft') {
+        return refused
+      }
+      const key = id(op.key)
+      const current = rows.get(key)
+      if (current) {
+        if (
+          op.claim !== 'settle' ||
+          !page.claims.has(current) ||
+          op.expectedValue !== current.value
+        ) {
+          return refused
+        }
+        // The sender has its outcome. Only its conditional write may replace this marker.
+        current.release()
+      } else if (op.claim === 'hold') {
+        if (!op.value || op.value.length > 256 || op.expectedValue !== null) {
+          return refused
+        }
+        const claim: Claim = {
+          value: op.value,
+          release() {
+            if (rows.get(key) === claim) {
+              rows.delete(key)
+            }
+            page.claims.delete(claim)
+          }
+        }
+        heldRows.set(store, rows)
+        rows.set(key, claim)
+        page.claims.add(claim)
+        try {
+          const reply = await store.write(hostId, call.table, call.ops)
+          if (!reply.written || rows.get(key) !== claim) {
+            claim.release()
+            return refused
+          }
+          return reply
+        } catch (error) {
+          claim.release()
+          throw error
+        }
+      } else if (op.claim === 'settle') {
+        return refused
+      }
+    }
     return store.write(hostId, call.table, call.ops)
   }
   // Reads only as many keys as are sure to fit the reply budget, so no value is decrypted and then dropped;

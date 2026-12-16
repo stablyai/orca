@@ -116,6 +116,7 @@ export type MobileWebShellBridgeArgs = {
   readStorage: () => PageStorageForInit
   onStorageWrite: (key: string, value: string | null) => void
   onPageFault: (error: BridgeErrorCapture) => void
+  onPageClose?: () => void
   onPageReady: () => void
   onPagePainted: () => void
   // Document resets explicitly publish false so retired pages cannot retain Back.

@@ -129,6 +129,7 @@ export type BridgeHostOptions = {
   // Required recovery: hash-checked disk bytes will fail again until the shell stops showing the broken generation.
   onPageFault: (error: BridgeErrorCapture) => void
   // Ready is proof the bundle evaluated; the shell uses it to bound startup instead of waiting forever.
+  onPageClose?: () => void
   onPageReady: () => void
   onPagePainted: () => void
   // Required for native interception: only a live claim owns Back. Document-ending paths publish false so callers need not infer staleness.

@@ -15,6 +15,7 @@ export function latestBridgeCallbacks(args: { readonly current: MobileWebShellBr
     onRouteParamClear: (param, value) => args.current.onRouteParamClear(param, value),
     onRouteRefused: (issue) => args.current.onRouteRefused(issue),
     onBinaryFramesDropped: (total) => args.current.onBinaryFramesDropped(total),
+    onPageClose: () => args.current.onPageClose?.(),
     onPageReady: () => args.current.onPageReady(),
     onPagePainted: () => args.current.onPagePainted(),
     onPageBackClaim: (claimed) => args.current.onPageBackClaim(claimed),
