@@ -21,8 +21,13 @@ const ACTIVE_HIDDEN: WindowControlsOverlayState = { active: true, leading: 0, tr
 export function resolveWindowControlsOverlayState(
   overlay: WindowControlsOverlayLike | undefined,
   viewportWidth: number,
-  previous: WindowControlsOverlayState
+  previous: WindowControlsOverlayState,
+  isFullScreen = false
 ): WindowControlsOverlayState {
+  if (isFullScreen) {
+    // Windows Electron hides caption buttons in fullscreen (0 height) while keeping overlay.visible true and a non-zero rect.
+    return previous.active || overlay?.visible ? ACTIVE_HIDDEN : INACTIVE
+  }
   if (!overlay?.visible) {
     // Fullscreen hides the overlay; keep it active so frameless fallback controls do not appear.
     return previous.active ? ACTIVE_HIDDEN : INACTIVE
@@ -38,11 +43,12 @@ export function resolveWindowControlsOverlayState(
 export function resolveInitialWindowControlsOverlayState(
   overlay: WindowControlsOverlayLike | undefined,
   viewportWidth: number,
-  hasNativeTitleBarOverlay: boolean
+  hasNativeTitleBarOverlay: boolean,
+  isFullScreen = false
 ): WindowControlsOverlayState {
   // Fullscreen hides a native overlay on first mount/reload before geometrychange fires.
   const seed = overlay && hasNativeTitleBarOverlay ? ACTIVE_HIDDEN : INACTIVE
-  return resolveWindowControlsOverlayState(overlay, viewportWidth, seed)
+  return resolveWindowControlsOverlayState(overlay, viewportWidth, seed, isFullScreen)
 }
 
 function isWindowControlsOverlay(value: unknown): value is WindowControlsOverlayLike {
@@ -59,12 +65,13 @@ function sameState(a: WindowControlsOverlayState, b: WindowControlsOverlayState)
 }
 
 /** Track where the native window buttons sit; the desktop's button layout decides the side on Linux. */
-export function useWindowControlsOverlay(): WindowControlsOverlayState {
+export function useWindowControlsOverlay(isFullScreen = false): WindowControlsOverlayState {
   const [state, setState] = useState(() =>
     resolveInitialWindowControlsOverlayState(
       readOverlay(),
       window.innerWidth,
-      window.api?.ui?.hasNativeTitleBarOverlay === true
+      window.api?.ui?.hasNativeTitleBarOverlay === true,
+      isFullScreen
     )
   )
   useEffect(() => {
@@ -74,7 +81,12 @@ export function useWindowControlsOverlay(): WindowControlsOverlayState {
     }
     const update = (): void => {
       setState((previous) => {
-        const next = resolveWindowControlsOverlayState(overlay, window.innerWidth, previous)
+        const next = resolveWindowControlsOverlayState(
+          overlay,
+          window.innerWidth,
+          previous,
+          isFullScreen
+        )
         return sameState(previous, next) ? previous : next
       })
     }
@@ -86,6 +98,6 @@ export function useWindowControlsOverlay(): WindowControlsOverlayState {
       overlay.removeEventListener('geometrychange', update)
       window.removeEventListener('resize', update)
     }
-  }, [])
-  return state
+  }, [isFullScreen])
+  return isFullScreen && state.active ? ACTIVE_HIDDEN : state
 }

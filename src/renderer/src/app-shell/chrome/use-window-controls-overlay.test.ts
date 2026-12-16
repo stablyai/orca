@@ -57,11 +57,46 @@ describe('resolveWindowControlsOverlayState', () => {
       trailing: 0
     })
   })
+
+  it('drops insets while fullscreen even when Windows Electron keeps overlay.visible true', () => {
+    const previous = { active: true, leading: 0, trailing: 138 }
+    expect(resolveWindowControlsOverlayState(overlay(true, 0, 862), 1000, previous, true)).toEqual({
+      active: true,
+      leading: 0,
+      trailing: 0
+    })
+    // Leaving fullscreen restores the live overlay inset.
+    expect(
+      resolveWindowControlsOverlayState(
+        overlay(true, 0, 862),
+        1000,
+        { active: true, leading: 0, trailing: 0 },
+        false
+      )
+    ).toEqual({
+      active: true,
+      leading: 0,
+      trailing: 138
+    })
+  })
+
+  it('stays inactive in fullscreen for frameless windows without an overlay', () => {
+    expect(resolveWindowControlsOverlayState(overlay(false, 0, 0), 1000, INACTIVE, true)).toEqual(
+      INACTIVE
+    )
+  })
 })
 
 describe('resolveInitialWindowControlsOverlayState', () => {
   it('keeps controls suppressed when a native-overlay window mounts or reloads in fullscreen', () => {
     expect(resolveInitialWindowControlsOverlayState(overlay(false, 0, 0), 1000, true)).toEqual({
+      active: true,
+      leading: 0,
+      trailing: 0
+    })
+    expect(
+      resolveInitialWindowControlsOverlayState(overlay(true, 0, 862), 1000, true, true)
+    ).toEqual({
       active: true,
       leading: 0,
       trailing: 0
@@ -72,6 +107,9 @@ describe('resolveInitialWindowControlsOverlayState', () => {
     expect(resolveInitialWindowControlsOverlayState(overlay(false, 0, 0), 1000, false)).toEqual(
       INACTIVE
     )
+    expect(
+      resolveInitialWindowControlsOverlayState(overlay(false, 0, 0), 1000, false, true)
+    ).toEqual(INACTIVE)
     expect(resolveInitialWindowControlsOverlayState(undefined, 1000, true)).toEqual(INACTIVE)
   })
 })

@@ -79,10 +79,24 @@ export function registerBrowserStateIpcBridge(
   unsubs: (() => void)[],
   isRuntimeEnvironmentActive: () => boolean
 ): void {
-  unsubs.push(
-    window.api.ui.onFullscreenChanged((isFullScreen) => {
-      useAppStore.getState().setIsFullScreen(isFullScreen)
-    })
+  let disposed = false
+  let receivedLiveFullscreenEvent = false
+  const unsubscribeFullscreen = window.api.ui.onFullscreenChanged((isFullScreen) => {
+    receivedLiveFullscreenEvent = true
+    useAppStore.getState().setIsFullScreen(isFullScreen)
+  })
+  unsubs.push(() => {
+    disposed = true
+    unsubscribeFullscreen()
+  })
+  // Seed fullscreen from main; startup enter-full-screen can fire before mount, and reloads never re-emit it.
+  void window.api.ui.isFullScreen?.().then(
+    (isFullScreen) => {
+      if (!disposed && !receivedLiveFullscreenEvent) {
+        useAppStore.getState().setIsFullScreen(isFullScreen)
+      }
+    },
+    () => {}
   )
   unsubs.push(
     window.api.browser.onGuestLoadFailed(({ browserPageId, loadError }) => {
