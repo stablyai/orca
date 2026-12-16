@@ -6,6 +6,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
   enqueueLocalTurnReply,
+  localFailureText,
   LOCAL_REPORT_DELIVERY_PREFIX,
   localOwnedTurnReplyProse
 } from '../external-conversations/local-connector-replies'
@@ -192,7 +193,10 @@ async function drainAnswer(
             ? Math.max(1, Math.round((p.now() - progress.slot.startedAt) / 1000))
             : undefined
       const prose = fill.prose?.trim()
-      const sentence = prose || outcomeSentence(fill.outcome, botName, fill.toolsRan)
+      const sentence =
+        prose ||
+        localFailureText(fill, botName) ||
+        outcomeSentence(fill.outcome, botName, fill.toolsRan)
       await deliverTelegramAnswer({
         client: p.client,
         stateStore: p.stateStore,

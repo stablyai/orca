@@ -12,7 +12,7 @@ import {
   setSourceControlActionDefault
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
 import { Collapse } from '../../ui/collapse'
@@ -67,7 +67,7 @@ export function AutoRenameBranchFromWorkSetting({
   settingsSearchQuery
 }: AutoRenameBranchFromWorkSettingProps): React.JSX.Element {
   const t = useTranslate()
-  const storeSearchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const config = readSourceControlSettings(settings)
   const [optionsOpen, setOptionsOpen] = useState(false)

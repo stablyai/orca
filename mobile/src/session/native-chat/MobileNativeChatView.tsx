@@ -298,7 +298,8 @@ export function MobileNativeChatView({
     waitingRows: turns.waitingRows,
     renderRow: renderItem
   })
-  const emptyState = mobileNativeChatEmptyState(status, agent, t, error, sessionLive, clearing)
+  const emptyAgent = pickedTargetSelection?.agent ?? agent
+  const emptyState = mobileNativeChatEmptyState(status, emptyAgent, t, error, sessionLive, clearing)
 
   const composerPlaceholder = mobileNativeChatComposerPlaceholder(
     offlineQueue.lockReason,
@@ -319,7 +320,7 @@ export function MobileNativeChatView({
       <MobileNativeChatSendErrorBanner message={banner} onDismiss={onDismissSendError} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown}>
         {trayContent}
-        <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} />
+        <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />
       </MobileNativeChatQueueAbovePromptContext>
       {workerApproval.card}
       <MobileNativeChatPromptCard

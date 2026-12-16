@@ -122,10 +122,12 @@ export type StructuredMobileSession = Omit<
     unresolvedFailureRows: ReadonlySet<string>
     /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
     promptSuggestion: string | null
+    preWorkAgent: string | null
     harnessSwitch: MobileStructuredHarnessSwitch
   }
 
 export type MobileStructuredAgentSessionArgs = {
+  botChat?: boolean
   itemLink?: MobileSessionItemLink
   client: RpcClient | null
   /** The paired host the route opened: its query cache holds the chat's last model lists. */

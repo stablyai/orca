@@ -1,3 +1,4 @@
+import { FileMode } from 'expo-file-system'
 import {
   BRIDGE_MEDIA_NAME_MAX_CHARS,
   BRIDGE_MEDIA_READ_MAX_BYTES,
@@ -23,13 +24,13 @@ import { MobileImageBase64Accumulator } from '../../files/attachments/mobile-ima
 
 export type NativeMediaFileHandle = {
   offset: number | null
-  readBytesSync: (length: number) => Uint8Array
+  readBytes: (length: number) => Promise<Uint8Array>
   close: () => void
 }
 
 export type NativeMediaFile = {
   readonly size: number
-  open: () => NativeMediaFileHandle
+  open: (mode?: FileMode) => NativeMediaFileHandle
 }
 
 type PickedAsset = {
@@ -52,10 +53,10 @@ export type NativeMediaDeps = {
     readonly data: string
     readonly size?: { readonly width: number; readonly height: number }
   } | null>
-  readonly stageBase64: (base64: string) => string
+  readonly stageBase64: (base64: string) => string | Promise<string>
   readonly openFile: (uri: string) => NativeMediaFile
   readonly ownsStagedUri: (uri: string) => boolean
-  readonly copyIntoCache: (uri: string) => string
+  readonly copyIntoCache: (uri: string) => string | Promise<string>
   // Sweep refused picks before minting; no registry handle exists to own their cleanup.
   readonly discard: (uri: string) => void
   // Only return a partial multi-select when the active page can query native.media.skipped.
@@ -82,7 +83,7 @@ export function createNativeMediaVerbServer(
   }
 
   // Read authoritative staged-file sizes: picker metadata can be absent or wrong.
-  function stage(assets: readonly PickedAsset[], multiple: boolean): StageOutcome {
+  async function stage(assets: readonly PickedAsset[], multiple: boolean): Promise<StageOutcome> {
     const staged: StagedMedia[] = []
     let firstFailure: { readonly error: unknown } | null = null
     let skippedCount = 0
@@ -92,7 +93,7 @@ export function createNativeMediaVerbServer(
       // Delete only owned files; provider URIs are never ours to unlink.
       let adoptedUri: string | null = null
       try {
-        const uri = adopt(asset, (ownedUri) => {
+        const uri = await adopt(asset, (ownedUri) => {
           adoptedUri = ownedUri
         })
         const { size } = deps.openFile(uri)
@@ -141,7 +142,7 @@ export function createNativeMediaVerbServer(
   }
 
   // Adopt provider URIs into cache so release/TTL can delete the file without touching the provider’s original.
-  function adopt(asset: PickedAsset, onOwned: (uri: string) => void): string {
+  async function adopt(asset: PickedAsset, onOwned: (uri: string) => void): Promise<string> {
     if (deps.ownsStagedUri(asset.uri)) {
       onOwned(asset.uri)
       return asset.uri
@@ -152,7 +153,7 @@ export function createNativeMediaVerbServer(
       throw new Error(`a picked item could not be weighed before reading it: ${asset.uri}`)
     }
     refuseOverStagingCeiling(weighed)
-    const copy = deps.copyIntoCache(asset.uri)
+    const copy = await deps.copyIntoCache(asset.uri)
     // Reject an unowned copy before recording ownership; neither it nor the provider’s original is ours to unlink.
     if (!deps.ownsStagedUri(copy)) {
       throw new Error(`a picker answered a uri this shell does not own: ${asset.uri}`)
@@ -206,7 +207,7 @@ export function createNativeMediaVerbServer(
         return { staged: [], skipped: NO_SKIPPED }
       }
       const base64 = image.data.replace(DATA_URL_PREFIX_RE, '')
-      const uri = deps.stageBase64(base64)
+      const uri = await deps.stageBase64(base64)
       return stage(
         [
           {
@@ -246,14 +247,14 @@ export function createNativeMediaVerbServer(
   }
 
   // Decode chunks before joining; concatenating independently padded base64 corrupts the file.
-  function readRange(uri: string, start: number, end: number): string {
-    const handle = deps.openFile(uri).open()
+  async function readRange(uri: string, start: number, end: number): Promise<string> {
+    const handle = deps.openFile(uri).open(FileMode.ReadOnly)
     try {
       handle.offset = start
       const accumulator = new MobileImageBase64Accumulator()
       let read = start
       while (read < end) {
-        const bytes = handle.readBytesSync(Math.min(BRIDGE_MEDIA_READ_MAX_BYTES, end - read))
+        const bytes = await handle.readBytes(Math.min(BRIDGE_MEDIA_READ_MAX_BYTES, end - read))
         if (bytes.byteLength === 0) {
           break
         }
@@ -297,7 +298,7 @@ export function createNativeMediaVerbServer(
     if (verb === 'native.media.read') {
       const { handle, offset, length } = mediaReadParamsSchema.parse(params)
       const range = deps.registry.read(handle, offset, length)
-      return { base64: readRange(range.uri, range.start, range.end), eof: range.eof }
+      return { base64: await readRange(range.uri, range.start, range.end), eof: range.eof }
     }
     if (verb === 'native.media.name') {
       const { handle } = mediaNameParamsSchema.parse(params)

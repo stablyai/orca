@@ -64,11 +64,13 @@ const mocks = vi.hoisted(() => {
   const routing: {
     routedOrigin: boolean
     deferApply: boolean
+    noopStartPane: boolean
     pendingApply: (() => void) | null
     flushPendingApply: () => void
   } = {
     routedOrigin: false,
     deferApply: false,
+    noopStartPane: false,
     pendingApply: null,
     flushPendingApply() {
       const fn = this.pendingApply
@@ -126,6 +128,7 @@ vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', () => ({
     mocks.layoutApplyCalls.push({ worktreeId, command })
     const finish = (): void => {
       if (
+        !mocks.routing.noopStartPane &&
         command &&
         typeof command === 'object' &&
         'type' in command &&
@@ -195,7 +198,10 @@ vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => (
 
 import { runDeferredSessionAttach } from '../deferred-session-attach'
 import { restartMainStartedPane, ROUTED_RESTART_BIND_TIMEOUT_MS } from './main-pane-attach'
-import { ROUTED_START_WAIT_TIMEOUT_MS } from '../spawn/main-pane-start-request'
+import {
+  defersToMainPaneStart,
+  ROUTED_START_WAIT_TIMEOUT_MS
+} from '../spawn/main-pane-start-request'
 import { waitsForMainPaneStart } from '../spawn/main-pane-start-wait'
 import { attachToMainResumedSleepPane } from '../spawn/main-resumed-sleep-pane'
 import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
@@ -771,8 +777,81 @@ describe('restored panes and initial activation tabs start in main, never throug
       stopRoute()
       mocks.routing.routedOrigin = false
       mocks.routing.deferApply = false
+      mocks.routing.noopStartPane = false
       mocks.routing.pendingApply = null
       vi.useRealTimers()
+    }
+  })
+
+  it('does not loop startPane when main replies ok without clearing sleeping status (#69268)', async () => {
+    const startPaneCalls = (): unknown[] =>
+      mocks.layoutApplyCalls.filter(
+        (c) =>
+          typeof c.command === 'object' &&
+          c.command !== null &&
+          'type' in c.command &&
+          c.command.type === 'startPane'
+      )
+    mocks.routing.noopStartPane = true
+    try {
+      mocks.storeState.terminalPaneStartsByPaneKey = { [PANE_KEY]: { status: 'sleeping' } }
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: {
+          root: { type: 'leaf', leafId: LEAF_ID },
+          ptyIdsByLeafId: { [LEAF_ID]: 'pty-live' }
+        }
+      }
+      const session = makeSession({
+        deps: {
+          ...makeSession().deps,
+          restoredLeafId: LEAF_ID,
+          restoredPtyIdByLeafId: { [LEAF_ID]: 'pty-live' }
+        }
+      })
+      let connects = 0
+      const connect = (): void => {
+        if (connects > 5) {
+          throw new Error('startPane loop detected')
+        }
+        if (defersToMainPaneStart(session, connect)) {
+          return
+        }
+        connects += 1
+      }
+
+      connect()
+
+      expect(startPaneCalls()).toHaveLength(1)
+      expect(connects).toBe(1)
+
+      // Unbound sleeping pane whose startPane replies ok without leaving sleeping stops and shows failure.
+      mocks.layoutApplyCalls.length = 0
+      mocks.reportedErrors.length = 0
+      mocks.storeState.terminalLayoutsByTabId = {
+        [TAB_ID]: { root: { type: 'leaf', leafId: LEAF_ID }, ptyIdsByLeafId: {} }
+      }
+      const unboundSession = makeSession()
+      let unboundConnects = 0
+      const connectUnbound = (): void => {
+        if (defersToMainPaneStart(unboundSession, connectUnbound)) {
+          return
+        }
+        unboundConnects += 1
+      }
+      connectUnbound()
+      expect(startPaneCalls()).toHaveLength(1)
+      expect(unboundConnects).toBe(0)
+      expect(mocks.reportedErrors).toHaveLength(1)
+
+      // Attach-miss sleeping/unstarted loop guard: a noop startPane never re-sends startPane.
+      mocks.layoutApplyCalls.length = 0
+      const missSession = makeSession()
+      mocks.storeState.terminalPaneStartsByPaneKey = {}
+      runDeferredSessionAttach(missSession)
+      await flushAsync()
+      expect(startPaneCalls()).toHaveLength(1)
+    } finally {
+      mocks.routing.noopStartPane = false
     }
   })
 })

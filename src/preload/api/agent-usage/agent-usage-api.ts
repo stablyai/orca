@@ -3,7 +3,7 @@ import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-lim
 import type {
   BackendConnectionListener,
   BackendConnectionPurpose
-} from '../../../shared/backend/backend-service-contract'
+} from '../../../shared/backend/backend-service-constants'
 import type {
   ClaudeUsageBreakdownKind,
   ClaudeUsageSnapshot

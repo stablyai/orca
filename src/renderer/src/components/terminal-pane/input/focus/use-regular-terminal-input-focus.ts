@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import {
   consumePageFocusLossForTerminalIme,
   getPaneOwnedActiveHelperTextarea,
@@ -18,12 +18,64 @@ import {
 } from '../ime/terminal-ime-input-context-refresh'
 import { runSyncWithFinally } from '@/lib/run-with-finally'
 
+type GlobalFocusObserver = {
+  onPointerDown: (event: PointerEvent) => void
+  onWindowBlur: () => void
+  onWindowFocus: () => void
+}
+
+// Share one document/window listener triplet across all visible terminal panes.
+const activeGlobalFocusObservers = new Set<GlobalFocusObserver>()
+let globalFocusListenersInstalled = false
+
+function handleSharedPointerDown(event: PointerEvent): void {
+  for (const observer of Array.from(activeGlobalFocusObservers)) {
+    observer.onPointerDown(event)
+  }
+}
+
+function handleSharedWindowBlur(): void {
+  for (const observer of Array.from(activeGlobalFocusObservers)) {
+    observer.onWindowBlur()
+  }
+}
+
+function handleSharedWindowFocus(): void {
+  for (const observer of Array.from(activeGlobalFocusObservers)) {
+    observer.onWindowFocus()
+  }
+}
+
+function registerGlobalFocusObserver(observer: GlobalFocusObserver): () => void {
+  activeGlobalFocusObservers.add(observer)
+  if (!globalFocusListenersInstalled) {
+    document.addEventListener('pointerdown', handleSharedPointerDown, true)
+    window.addEventListener('blur', handleSharedWindowBlur)
+    window.addEventListener('focus', handleSharedWindowFocus)
+    globalFocusListenersInstalled = true
+  }
+  return () => {
+    activeGlobalFocusObservers.delete(observer)
+    if (activeGlobalFocusObservers.size === 0 && globalFocusListenersInstalled) {
+      document.removeEventListener('pointerdown', handleSharedPointerDown, true)
+      window.removeEventListener('blur', handleSharedWindowBlur)
+      window.removeEventListener('focus', handleSharedWindowFocus)
+      globalFocusListenersInstalled = false
+    }
+  }
+}
+
 export function useRegularTerminalInputFocus({
-  containerRef
+  containerRef,
+  isVisible = true
 }: {
   containerRef: React.RefObject<HTMLDivElement | null>
+  isVisible?: boolean
 }): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!isVisible) {
+      return
+    }
     const container = containerRef.current
     if (!container) {
       return
@@ -187,9 +239,11 @@ export function useRegularTerminalInputFocus({
     }
     container.addEventListener('focusin', onFocusIn)
     container.addEventListener('focusout', onFocusOut)
-    document.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('blur', onWindowBlur)
-    window.addEventListener('focus', onWindowFocus)
+    const unregisterGlobal = registerGlobalFocusObserver({
+      onPointerDown,
+      onWindowBlur,
+      onWindowFocus
+    })
     return () => {
       windowFocusReclaimGeneration += 1
       pendingReclaimHelper = null
@@ -197,13 +251,15 @@ export function useRegularTerminalInputFocus({
       cancelPendingTerminalImeInputContextRefocusIn(container)
       container.removeEventListener('focusin', onFocusIn)
       container.removeEventListener('focusout', onFocusOut)
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('blur', onWindowBlur)
-      window.removeEventListener('focus', onWindowFocus)
-      if (ownsRegularTerminalFocus && !isXtermHelperTextarea(document.activeElement)) {
+      unregisterGlobal()
+      const active = document.activeElement
+      if (
+        ownsRegularTerminalFocus &&
+        (!isXtermHelperTextarea(active) || container.contains(active))
+      ) {
         syncFocused(false)
       }
       disposed = true
     }
-  }, [containerRef])
+  }, [containerRef, isVisible])
 }

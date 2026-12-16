@@ -141,13 +141,34 @@ export function createClaudeSessionPublication(input: {
     connection: input.connection,
     requestTimeoutMs: input.deps.requestTimeoutMs
   })
+  const kept = keptClaudeAgentRelay(input.connection)
   return {
     acquisition: {
       process: input.process,
       acquisitionGeneration,
-      ...(input.launch.accountRecipe ? { accountRecipe: input.launch.accountRecipe } : {}),
-      accountHome: agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, input.launch.claudeConfigDir),
-      ...(keptClaudeAgentRelay(input.connection) ? { reattached: true as const } : {})
+      launchAccount: kept
+        ? {
+            kind: 'kept',
+            ...(input.launch.accountRecipe
+              ? { accountAcquisitionGeneration: acquisitionGeneration }
+              : {})
+          }
+        : {
+            kind: 'fresh',
+            route: input.launch.accountRecipe?.route ?? 'unknown',
+            accountHome: agentSessionAccountHome(
+              CLAUDE_STRUCTURED_AGENT,
+              input.launch.claudeConfigDir
+            ),
+            ...(input.launch.accountRecipe
+              ? {
+                  accountAcquisition: {
+                    generation: acquisitionGeneration,
+                    recipe: input.launch.accountRecipe
+                  }
+                }
+              : {})
+          }
     },
     session: {
       connection: input.connection,

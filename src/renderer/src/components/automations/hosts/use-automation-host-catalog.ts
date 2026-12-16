@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
@@ -82,10 +82,10 @@ export function useAutomationHostCatalog(
   options: AutomationHostCatalogOptions = {}
 ): AutomationHostCatalogView {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const repos = useAppStore((s) => s.repos)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const automationHostFilter = useAppStore((s) => s.automationHostFilter)
+  const settings = useAppStoreKey('settings')
+  const repos = useAppStoreKey('repos')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const automationHostFilter = useAppStoreKey('automationHostFilter')
   const setAutomationHostFilter = appStoreActions.setAutomationHostFilter
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget

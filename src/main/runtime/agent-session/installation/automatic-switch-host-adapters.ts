@@ -1,3 +1,6 @@
+import { switchTargetHold } from './switch-target-hold'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -40,6 +43,7 @@ import {
   createCodexAutomaticTerminalAdapter,
   type CodexAutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
+import { runAdvanceBlockedCodexSelectionForResume } from '../../../codex/history/resume/codex-resume-account-eligibility'
 
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
@@ -93,6 +97,12 @@ export function createHostAutomaticSwitchAdapters(
     let inFlightSwitch: Promise<void> | null = null
     return {
       provider,
+      targetHold: switchTargetHold(
+        provider,
+        deps.settings,
+        deps.usageRateLimits,
+        terminal.hostAccount
+      ),
       label,
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
@@ -100,6 +110,21 @@ export function createHostAutomaticSwitchAdapters(
       hasOtherAccount: () => otherSavedAccount(deps.settings()),
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
+      ...(provider === 'codex'
+        ? {
+            advanceBlockedSelectionForResume: (input) =>
+              runAdvanceBlockedCodexSelectionForResume(input, {
+                getInFlight: () => inFlightSwitch,
+                setInFlight: (flight) => {
+                  inFlightSwitch = flight
+                },
+                settings: deps.settings,
+                usageRateLimits: deps.usageRateLimits,
+                structuredAgentLaunchEnv: (s) => deps.structuredAgentLaunchEnv('codex', s),
+                selection: () => deps.hostAccountSelection('codex')
+              })
+          }
+        : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
           await withTimeoutResult(inFlightSwitch, 15_000)
@@ -177,6 +202,7 @@ export function createHostAutomaticSwitchAdapters(
   const antigravityAdapter: AutomaticSwitchAdapter = {
     provider: 'antigravity',
     label: 'Antigravity',
+    targetHold: switchTargetHold('antigravity', deps.settings, deps.usageRateLimits),
     after: () =>
       deps.isAgyHost() ? automaticAccountSwitchAfter(deps.settings(), 'antigravity') : Infinity,
     idle: () => true,
@@ -184,6 +210,7 @@ export function createHostAutomaticSwitchAdapters(
       deps.stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
     ...onwardAdapterMethods('antigravity', deps.settings, deps.launchAccountId),
     terminal: agyTerminal,
+    followHostMove: followAgyHostMove(deps, AGY_HOST_SELECTION.target),
     switch: async (input) => {
       const store = deps.requireStore()
       if (

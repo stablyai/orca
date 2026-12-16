@@ -22,7 +22,7 @@ import {
   nextCappedLocalListing,
   type CappedLocalListing
 } from '@/components/file-actions/quick-open/quick-open-capped-local-listing'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useWorktreesForRepo } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -102,8 +102,8 @@ export function useRuntimeFileListForWorktree({
   const connectionId = operationRoute?.connectionId
   const runtimeEnvironmentId =
     operationOwner.kind === 'runtime' ? operationOwner.environmentId : null
-  const activeTargetStatus = useAppStore((state) =>
-    connectionId ? state.sshConnectionStates.get(connectionId)?.status : undefined
+  const activeTargetStatus = useAppStoreKey('sshConnectionStates', (sshConnectionStates) =>
+    connectionId ? sshConnectionStates.get(connectionId)?.status : undefined
   )
   const connectionPending =
     activeTargetStatus === 'connecting' ||
@@ -113,8 +113,14 @@ export function useRuntimeFileListForWorktree({
     (runtimeEnvironmentId !== null || connectionId !== undefined) && query !== undefined
   const remoteQuery = usesRuntimePathSearch ? query.trim() : ''
   const remoteQueryTooLarge = usesRuntimePathSearch && isQuickOpenRemoteQueryTooLarge(remoteQuery)
-  const includeIgnored = useAppStore((state) => state.settings?.showGitIgnoredFiles ?? true)
-  const followSymlinks = useAppStore((state) => state.settings?.followSymlinkedDirectories ?? false)
+  const includeIgnored = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showGitIgnoredFiles ?? true
+  )
+  const followSymlinks = useAppStoreKey(
+    'settings',
+    (settings) => settings?.followSymlinkedDirectories ?? false
+  )
   const recentKey = JSON.stringify(recentPaths ?? [])
   const listingKey = `${worktreePath ?? ''}\n${operationOwnerKey}\n${excludeRequest.key}\n${includeIgnored}\n${followSymlinks}\n${activeTargetStatus ?? ''}`
   // Why: a capped listing can omit matches, so only then pay for a host scan per query.

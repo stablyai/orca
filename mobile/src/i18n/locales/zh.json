@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "{{agent}} 设置将从你的下一条消息开始生效。停止当前回复即可立即应用。",
       "codexModelRerouted": "Codex 已切换模型：{{from}} → {{to}}。",
       "verifyGoogleAccount": "验证 Google 账户",
-      "googleVerificationHelp": "Google 验证帮助"
+      "googleVerificationHelp": "Google 验证帮助",
+      "harnessSwitched": "已从 {{from}} 切换到 {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI 失败:",
@@ -762,7 +763,9 @@
       "permissionsLabel": "权限，{{value}}",
       "settingsLocked": "本轮结束后将解锁模型设置",
       "workingAnnouncement": "智能体正在工作。本轮结束后将解锁模型设置",
-      "title": "聊天选项"
+      "title": "聊天选项",
+      "agent": "代理",
+      "agentLabel": "代理，{{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "默认",
@@ -1614,6 +1617,17 @@
       "runCommandTitle": "运行命令？",
       "approveActionTitle": "批准此操作？",
       "allowToolCallTitle": "允许此工具调用？"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "发送下一条消息时将切换到 {{agent}}",
+      "queuedMessageSwitchesTo": "排队的消息将切换到 {{agent}}",
+      "currentAgent": "当前",
+      "pillLabelWithModel": "下一条消息将切换至 {{agent}}，{{model}}",
+      "hostOutdated": "切换智能体需要 {{host}} 更新到更高版本",
+      "hostUnsupported": "{{host}} 暂不支持切换智能体",
+      "serverUnsupported": "此服务器暂不支持切换智能体",
+      "hostUnreachable": "无法连接到 {{host}}",
+      "loadFailed": "无法加载代理"
     }
   },
   "common": {
@@ -2259,15 +2273,23 @@
         "commandDescription": "从最新回复为此聊天创建分支"
       },
       "usage": {
-        "description": "显示此聊天所用 Codex 账户的用量",
+        "description": "显示此聊天的账号和用量",
         "sharedAccount": "当前共享账户",
-        "failed": "无法加载 Codex 用量，请重试",
+        "failed": "无法加载 {{provider}} 用量。",
         "codexVersion": "此 Codex 版本不报告用量，请更新 Codex",
         "apiKeyAuth": "使用 API 密钥时无法查看 Codex 用量，请使用 ChatGPT 账户登录 Codex 以查看用量",
-        "title": "Codex 用量",
-        "loading": "正在加载 Codex 用量…",
+        "title": "{{provider}} 用量",
+        "loading": "正在加载 {{provider}} 用量…",
         "account": "此聊天使用的账户",
-        "retry": "重试"
+        "retry": "重试",
+        "noQuota": "无法获取此账号的配额。",
+        "claudeAccount": "Claude 账号",
+        "googleAccount": "已保存的 Google 账号",
+        "customAuth": "API 密钥或自定义端点",
+        "geminiKey": "Gemini API 密钥",
+        "signedOut": "未登录",
+        "unknown": "账号不可用",
+        "payPerUse": "按量付费"
       },
       "workerDock": {
         "coordinator": "等待协调者",
@@ -2313,6 +2335,15 @@
         "role": {
           "generalPurpose": "通用"
         }
+      },
+      "botContext": {
+        "soul": "已应用更新后的灵魂",
+        "memory": "记忆已在此聊天之外编辑"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 项更改",
+        "changes_other": "{{count}} 项更改",
+        "tidiedMemory": "已整理记忆"
       }
     },
     "hostOfflineBanner": {
@@ -4252,6 +4283,7 @@
       "chat": "聊天",
       "cli": "CLI",
       "cliOnly": "仅限 CLI",
+      "chatOnly": "仅限聊天",
       "saveChangesTo": "要保存对 {{name}} 的更改吗？",
       "saveChangesToNotes": "要保存对 {{count}} 份笔记的更改吗？",
       "editsOnPhone": "你的编辑仅保存在此手机上",
@@ -7142,7 +7174,8 @@
       "action": "新的主聊天",
       "hint": "重新开始",
       "title": "开始新的主聊天？",
-      "description": "{{name}} 会保留其灵魂与记忆，但不会保留此对话"
+      "description": "{{name}} 会保留其灵魂与记忆，但不会保留此对话",
+      "sheetLabel": "主聊天"
     },
     "sideChatsWith": "与 {{name}} 的支线聊天",
     "newAgentChat": "新的 {{agent}} 聊天",
@@ -7320,7 +7353,8 @@
       "peerNeedsNewerOrca": "将其机器人加入群组需要更新的版本。",
       "memberAgents_one": "{{count}} 个智能体",
       "stoppedBeforeReply": "回复前已停止",
-      "noReply": "已结束，没有回复"
+      "noReply": "已结束，没有回复",
+      "continuedInNextMessage": "已在你的下一条消息中继续"
     },
     "templates": {
       "title": "Bot 模板",
@@ -8451,8 +8485,12 @@
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
       "action": "切换到 {{agent}}",
-      "continueDescription": "{{name}} 的主聊天将在 {{agent}} 上继续。{{agent}} 也会成为自动化、新 Slack 话题、巡视、记忆维护和新支线聊天的默认智能体。",
-      "staysSame": "保持不变：当前对话、记忆、技能、工具和事项。其他聊天和 Slack 话题仍保留各自的智能体。"
+      "changesHeading": "变更内容",
+      "homeChatContinuesOn": "主聊天将继续使用 {{agent}}",
+      "newChatsUse": "新聊天和自动化将使用 {{agent}}",
+      "staysSameHeading": "保持不变",
+      "keptItems": "主聊天记录、记忆、技能和工具",
+      "otherChatsKeep": "其他聊天保留各自原有的智能体"
     },
     "tools": {
       "add": "添加工具",
