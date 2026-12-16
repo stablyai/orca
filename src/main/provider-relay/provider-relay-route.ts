@@ -14,7 +14,7 @@ export { traceProviderRelayLaunchFallback as traceRelayFallback } from './provid
 /** Desktop and POSIX headless hosts install this; Windows headless and WSL hosts launch chats directly. */
 export type ProviderRelayRoute = {
   /** The daemon this app launched or adopted for its own bundle; the only one new chats go to. */
-  current: () => Promise<DaemonClient | null>
+  current: (mode?: 'existing-only') => Promise<DaemonClient | null>
   /** Every daemon generation, so relays kept by an older one are found at launch too. */
   all: () => Promise<DaemonClient[]>
   appVersion: string
@@ -24,8 +24,6 @@ export type ProviderRelayRoute = {
   heldByNewerOrca?: (daemonInstance: string) => boolean
   /** Host compositions opt in when they install their route. */
   admitSpawn?: () => Promise<() => void>
-  /** Begins deferred daemon startup early on chat launch intent so readiness overlaps preflight. */
-  warmUp?: () => void
 }
 
 let route: ProviderRelayRoute | null = null
@@ -56,7 +54,8 @@ export function directProviderSpawnAdmission(): (() => Promise<() => void>) | un
 }
 
 export async function currentRelaySpawnClient(
-  installed: ProviderRelayRoute
+  installed: ProviderRelayRoute,
+  mode?: 'existing-only'
 ): Promise<DaemonClient | null> {
   for (;;) {
     const restart = settledDaemonRestart()
@@ -65,7 +64,7 @@ export async function currentRelaySpawnClient(
       continue
     }
     assertProviderSpawnAllowed()
-    const client = await connectedRelayClient(await installed.current().catch(() => null))
+    const client = await connectedRelayClient(await installed.current(mode).catch(() => null))
     if (!isDaemonRestartInFlight()) {
       return client
     }

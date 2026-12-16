@@ -1,7 +1,12 @@
-import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
+import {
+  inspectProcessLiveness,
+  queryWindowsProcess,
+  readMacosProcessStartedAtMs
+} from '../endpoint/identity/daemon-process-inspection'
+import { readDaemonProcessIncarnation } from '../endpoint/identity/daemon-ready-identity'
+import { authenticateDaemonEndpoint } from '../transport/client/daemon-endpoint-authentication'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import { readDaemonPidRecordAsync } from '../endpoint/identity/daemon-endpoint-incarnation'
-import { getDaemonPidPath } from './daemon-spawner'
+import { getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { daemonRuntimeDirFor, relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { macDaemonJobLabel } from '../executable-host/macos/macos-daemon-job-label'
 import { releaseMacDaemonJob } from '../executable-host/macos/macos-daemon-job-state'
@@ -52,12 +57,35 @@ type DaemonTarget = [
   protocol: number,
   pid: number,
   startedAtMs: number,
-  launchNonce: string
+  launchNonce: string,
+  processStart?: string
 ]
 
+async function processStartKey(pid: number): Promise<string | undefined> {
+  if (process.platform === 'linux') {
+    const incarnation = await readDaemonProcessIncarnation(pid)
+    return incarnation ? `${incarnation.bootId}:${incarnation.linuxStartTicks}` : undefined
+  }
+  if (process.platform === 'win32') {
+    const processInfo = await queryWindowsProcess(pid)
+    return processInfo.status === 'present' ? processInfo.startedAtMs?.toString() : undefined
+  }
+  return process.platform === 'darwin'
+    ? (await readMacosProcessStartedAtMs(pid))?.toString()
+    : undefined
+}
+
+async function approvedProcessExited(pid: number, expectedStart?: string): Promise<boolean> {
+  if (inspectProcessLiveness(pid).status === 'exited') {
+    return true
+  }
+  const current = expectedStart && (await processStartKey(pid))
+  return !!current && current !== expectedStart
+}
+
 function requireDaemonTarget(value: unknown): DaemonTarget {
-  if (Array.isArray(value) && value.length === 5) {
-    const [relay, protocol, pid, startedAtMs, launchNonce]: unknown[] = value
+  if (Array.isArray(value) && (value.length === 5 || value.length === 6)) {
+    const [relay, protocol, pid, startedAtMs, launchNonce, processStart]: unknown[] = value
     if (
       typeof relay === 'boolean' &&
       typeof protocol === 'number' &&
@@ -69,9 +97,14 @@ function requireDaemonTarget(value: unknown): DaemonTarget {
       typeof startedAtMs === 'number' &&
       Number.isFinite(startedAtMs) &&
       typeof launchNonce === 'string' &&
-      launchNonce.length > 0
+      launchNonce.length > 0 &&
+      (processStart === undefined || (typeof processStart === 'string' && processStart.length > 0))
     ) {
-      return [relay, protocol, pid, startedAtMs, launchNonce]
+      const target: DaemonTarget = [relay, protocol, pid, startedAtMs, launchNonce]
+      if (processStart) {
+        target.push(processStart)
+      }
+      return target
     }
   }
   throw new UnverifiedTerminalDaemonError('Missing terminal daemon identity.')
@@ -82,14 +115,22 @@ export async function listLocalTerminalDaemonTargets(userDataPath: string): Prom
   const live = await liveDaemonProtocols(userDataPath)
   return Promise.all(
     live.map(async ({ dir, protocol, relay }) => {
-      const record = await readDaemonPidRecordAsync(getDaemonPidPath(dir, protocol))
+      const owner = await authenticateDaemonEndpoint({
+        socketPath: getDaemonSocketPath(dir, protocol),
+        tokenPath: getDaemonTokenPath(dir, protocol),
+        protocolVersion: protocol
+      }).catch(() => null)
+      if (!owner) {
+        throw new UnverifiedTerminalDaemonError('Could not verify the terminal daemon identity.')
+      }
       return JSON.stringify(
         requireDaemonTarget([
           relay,
           protocol,
-          record?.pid,
-          record?.startedAtMs,
-          record?.launchNonce
+          owner.pid,
+          owner.startedAtMs,
+          owner.launchNonce,
+          await processStartKey(owner.pid)
         ])
       )
     })
@@ -119,17 +160,19 @@ async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
 type PrimaryShutdown = (protocol: number, identity: DaemonEndpointIdentity) => void
 
 /** Finish may carry a still-listed target into a new preview, but cannot forget a draining process. */
-export function reconcileTerminalDaemonExits(
+export async function reconcileTerminalDaemonExits(
   approvedTargets: readonly string[],
   nextTargets: readonly string[],
   onPrimaryShutdown: PrimaryShutdown
-): void {
+): Promise<void> {
   for (const target of approvedTargets) {
     if (nextTargets.includes(target)) {
       continue
     }
-    const [relay, protocol, pid, startedAtMs, launchNonce] = requireDaemonTarget(JSON.parse(target))
-    if (inspectProcessLiveness(pid).status !== 'exited') {
+    const [relay, protocol, pid, startedAtMs, launchNonce, start] = requireDaemonTarget(
+      JSON.parse(target)
+    )
+    if (!(await approvedProcessExited(pid, start))) {
       throw new Error('Could not confirm that the terminal background process stopped.')
     }
     if (!relay) {
@@ -141,24 +184,32 @@ export function reconcileTerminalDaemonExits(
 export async function stopLocalTerminalDaemons(
   userDataPath: string,
   approvedTargets: readonly string[],
-  onPrimaryShutdown?: PrimaryShutdown
+  onPrimaryShutdown?: PrimaryShutdown,
+  pendingExits?: Set<string>
 ): Promise<void> {
   const live = await listLocalTerminalDaemonTargets(userDataPath)
   if (live.some((target) => !approvedTargets.includes(target))) {
     throw new Error('A different terminal daemon started. Review the uninstall plan again.')
   }
   // A timed-out daemon can unlink both files while it is still disposing its PTYs.
-  const approved = approvedTargets.map((target) => requireDaemonTarget(JSON.parse(target)))
   const [primary, relayDir] = profileRuntimeDirs(userDataPath)
-  for (const [relay, protocol, pid, startedAtMs, launchNonce] of approved) {
+  for (const target of approvedTargets) {
+    const [relay, protocol, pid, startedAtMs, launchNonce, start] = requireDaemonTarget(
+      JSON.parse(target)
+    )
     const dir = relay ? relayDir : primary
     const identity = { pid, startedAtMs, launchNonce }
-    const { cleaned } = await cleanupDaemonForProtocol(dir, protocol, identity, {
-      waitForProcessExit: true
-    })
-    if (!cleaned) {
-      throw new Error('Could not confirm that the terminal background process stopped.')
+    if (live.includes(target) || !(await approvedProcessExited(pid, start))) {
+      const { cleaned } = await cleanupDaemonForProtocol(dir, protocol, identity, {
+        waitForProcessExit: true,
+        onShutdownRequested: () => pendingExits?.add(target)
+      })
+      if (!cleaned && !(await approvedProcessExited(pid, start))) {
+        pendingExits?.add(target)
+        throw new Error('Could not confirm that the terminal background process stopped.')
+      }
     }
+    pendingExits?.delete(target)
     if (!relay) {
       onPrimaryShutdown?.(protocol, identity)
     }

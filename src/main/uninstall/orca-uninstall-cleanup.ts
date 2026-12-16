@@ -27,6 +27,7 @@ import {
 import type { OrcaInstallIdentity } from './orca-install-identity'
 import { forgetClaudeAgentViewMarkers } from '../claude/agent-view/agent-view-uninstall'
 import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
+import { approvedAgentHookPaths } from './orca-uninstall-plan-diff'
 import { describeOrcaUninstallPath } from './orca-uninstall-path-display'
 import {
   runBackgroundService,
@@ -75,19 +76,19 @@ function isOrcaOwnedCli(status: CliInstallStatus | null): status is CliInstallSt
 
 /** Read-only: lists what Orca added outside its own folders. */
 export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<OrcaUninstallPlan> {
-  const registryAgents: OrcaUninstallAgentEntry[] = (await getManagedAgentHookStatuses())
-    .filter((status) => status.managedHooksPresent)
-    .map((status) => ({
-      agent: status.agent,
-      paths: getAgentHookConfigPaths(status).map((path) => describeOrcaUninstallPath(path, host)),
-      state: 'present',
-      detail: null
-    }))
-  const pluginAgents: OrcaUninstallAgentEntry[] = (
-    await findPluginHookFiles({ homeDir: host.homeDir })
-  ).map((entry) => ({
-    ...entry,
-    paths: entry.paths.map((path) => describeOrcaUninstallPath(path, host)),
+  const registry = await getManagedAgentHookStatuses(host.launchSettings ?? {})
+  const plugins = await findPluginHookFiles({ homeDir: host.homeDir })
+  const agents: OrcaUninstallAgentEntry[] = [
+    ...registry
+      .filter((status) => status.managedHooksPresent)
+      .map((status) => ({
+        agent: status.agent,
+        paths: getAgentHookConfigPaths(status)
+      })),
+    ...plugins
+  ].map(({ agent, paths }) => ({
+    agent,
+    paths: paths.map((path) => describeOrcaUninstallPath(path, host)),
     state: 'present',
     detail: null
   }))
@@ -96,7 +97,7 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
   const scriptsMissing = await access(scripts).catch(() => true)
   return {
     installKind: host.identity.installKind,
-    agents: [...registryAgents, ...pluginAgents],
+    agents,
     cliCommand: isOrcaOwnedCli(cli)
       ? {
           commandName: cli.commandName,
@@ -130,10 +131,7 @@ function isPending(
 function registryOutcome(
   status: AgentHookInstallStatus | undefined
 ): Pick<OrcaUninstallAgentEntry, 'state' | 'detail'> {
-  if (!status) {
-    return { state: 'removed', detail: null }
-  }
-  if (status.state === 'error' || status.managedHooksPresent) {
+  if (status?.state === 'error' || status?.managedHooksPresent) {
     return { state: 'error', detail: status.detail ?? hooksStillPresentDetail() }
   }
   return { state: 'removed', detail: null }
@@ -162,24 +160,23 @@ async function runAgentHooks(
     const detail = disableHooksFailedDetail(errorText(error))
     return update(() => ({ state: 'error', detail }))
   }
+  const assertApprovedPaths = approvedAgentHookPaths(pending, host.homeDir)
   const pluginRemovals = new Map<string, PluginHookRemoval>(
     (
       await removePluginHookFiles({
         homeDir: host.homeDir,
-        agents: pending.map((entry) => entry.agent)
+        agents: pending.map((entry) => entry.agent),
+        assertApprovedPaths
       })
     ).map((removal) => [removal.agent, removal])
   )
-  const registryAgents = pending.map((entry) => entry.agent).filter(isManagedAgentHookTarget)
+  const removed = await removeManagedAgentHooks({
+    agents: pending.map((entry) => entry.agent).filter(isManagedAgentHookTarget),
+    assertApprovedPaths,
+    launchSettings: host.launchSettings
+  })
   const statuses = new Map<string, AgentHookInstallStatus>(
-    registryAgents.length === 0
-      ? []
-      : (
-          await removeManagedAgentHooks({
-            agents: registryAgents,
-            launchSettings: host.launchSettings
-          })
-        ).map((status) => [status.agent, status])
+    removed.map((status) => [status.agent, status])
   )
   const claude = statuses.get('claude')
   if (claude && registryOutcome(claude).state === 'removed') {

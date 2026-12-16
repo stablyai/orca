@@ -34,6 +34,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+// A held relay can still have a launch nonce even when its record cannot identify a process.
+export function parseDaemonPidOwner(contents: string): ParsedDaemonPid | null {
+  const record = parseDaemonPidFile(contents)
+  return record && Number.isSafeInteger(record.pid) && record.pid > 0 ? record : null
+}
+
 export function parseDaemonPidFile(contents: string): ParsedDaemonPid | null {
   const trimmed = contents.trim()
   try {

@@ -11,6 +11,7 @@ import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-insp
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import * as health from '../health/daemon-health'
+import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { createOutOfProcessLauncher } from './daemon-out-of-process-launcher'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import {
@@ -28,6 +29,37 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
     while (tempDirs.length > 0) {
       const dir = tempDirs.pop()!
       await rm(dir, { recursive: true, force: true }).catch(() => {})
+    }
+  })
+
+  it('never signals an unapproved, unresponsive generation during discovery or relaunch', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-restart-owner-'))
+    tempDirs.push(dir)
+    const socketPath = getDaemonSocketPath(dir)
+    const tokenPath = getDaemonTokenPath(dir)
+    const pidPath = getDaemonPidPath(dir)
+    const child = spawn(
+      process.execPath,
+      ['-e', 'process.stdin.resume()', 'daemon-entry', socketPath, tokenPath],
+      { windowsHide: true }
+    )
+    try {
+      const owner = { pid: child.pid!, startedAtMs: null, launchNonce: 'successor' }
+      const approved = {
+        pid: process.pid,
+        startedAtMs: 1_700_000_000_000,
+        launchNonce: 'predecessor'
+      }
+      publishDaemonPidFile(pidPath, owner)
+      const launch = createOutOfProcessLauncher(dir)
+      for (const approval of [null, approved]) {
+        await expect(
+          launch(socketPath, tokenPath, pidPath, undefined, undefined, approval)
+        ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+        expect(inspectProcessLiveness(owner.pid).status).toBe('live')
+      }
+    } finally {
+      child.kill()
     }
   })
 

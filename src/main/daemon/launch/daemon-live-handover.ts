@@ -1,4 +1,4 @@
-import { dirname, relative } from 'node:path'
+import { dirname } from 'node:path'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
 import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
@@ -7,6 +7,8 @@ import {
   RUST_PTY_HANDOVER_PROTOCOL_VERSION
 } from '../protocol/daemon-protocol-version'
 import {
+  canTransferBetweenProtocols,
+  type CrossProtocolHandoverOptions,
   classifyHandoverFailureDetail,
   confirmHandoverIncumbentExited,
   describeHandoverDeclineReason,
@@ -33,7 +35,6 @@ import type { DaemonProcessHandle } from './daemon-spawner'
 export { liveHandoverDeclineReason, type LiveHandoverAttemptResult }
 
 const timeouts = { connectTimeoutMs: 5_000, rpcTimeoutMs: 15_000 }
-const INCUMBENT_EXIT_DRAIN_WAIT_MS = 2_500
 
 export function createSameProtocolHandoverAttempt(
   params: Omit<
@@ -84,21 +85,13 @@ export async function trySameProtocolDaemonHandover(params: {
   launchStaged: StagedDaemonLaunchFn
 }): Promise<DaemonProcessHandle | null> {
   const { runtimeDir, socketPath, tokenPath, pidPath } = params
-  const confirmIncumbentExited = (): Promise<boolean> =>
-    confirmHandoverIncumbentExited({
-      socketPath,
-      pidPath,
-      incumbentPid: params.incumbentIdentity?.pid,
-      timeoutMs: INCUMBENT_EXIT_DRAIN_WAIT_MS,
-      onExited: params.onIncumbentExitedBeforeConnect
-    })
   const declineReason = await liveHandoverDeclineReason('same-protocol', {
     runtimeDir,
     daemonPidPath: pidPath
   })
   if (declineReason) {
     // On Linux, an idle daemon that already retired unlinks its PID/host files, causing a scope decline before connect.
-    if (!(await confirmIncumbentExited())) {
+    if (!(await confirmHandoverIncumbentExited(params))) {
       logKeepingRunningDaemon(declineReason)
     }
     return null
@@ -181,6 +174,9 @@ export async function trySameProtocolDaemonHandover(params: {
       throw importOutcome.error
     }
     exportedBundlePath = null
+    if (importOutcome.importedCount > 0) {
+      stagedHandle.inheritedSessions = true
+    }
 
     incumbentRetired = true
     await incumbent.request('completeHandoverRetirement', undefined, 5_000).catch(() => {})
@@ -212,11 +208,12 @@ export async function trySameProtocolDaemonHandover(params: {
         }
       }))
     ) {
+      stagedHandle.inheritedSessions = true
       return stagedHandle
     }
     await abortExportedHandover(incumbent, exportedBundlePath, importAmbiguous)
     await abortStaged(!rebound && !incumbentRetired && !importAmbiguous)
-    if (!incumbentConnected && (await confirmIncumbentExited())) {
+    if (!incumbentConnected && (await confirmHandoverIncumbentExited(params))) {
       return null
     }
     logKeepingRunningDaemon(error instanceof Error ? error.message : String(error))
@@ -229,23 +226,15 @@ export async function trySameProtocolDaemonHandover(params: {
  * Transfers all live Rust-backed PTY sessions from an older-protocol daemon (`>= v69`) directly
  * into the already-running current-protocol daemon and retires the legacy daemon cleanly.
  */
-export async function tryCrossProtocolDaemonHandover(params: {
-  onImported?: (launchNonce: string) => void
-  legacy: { protocolVersion: number; socketPath: string; tokenPath: string; pidPath: string }
-  current: { protocolVersion: number; socketPath: string; tokenPath: string }
-}): Promise<'retired' | 'retained' | 'unknown' | 'skipped'> {
+export async function tryCrossProtocolDaemonHandover(
+  params: CrossProtocolHandoverOptions
+): Promise<'retired' | 'retained' | 'unknown' | 'skipped'> {
   const { legacy, current } = params
   const declineReason = await liveHandoverDeclineReason('cross-protocol', {
     runtimeDir: dirname(legacy.tokenPath),
     daemonPidPath: legacy.pidPath
   })
-  if (
-    !Number.isSafeInteger(current.protocolVersion) ||
-    current.protocolVersion <= legacy.protocolVersion ||
-    !relative(current.socketPath, legacy.socketPath) ||
-    !relative(current.tokenPath, legacy.tokenPath) ||
-    legacy.protocolVersion < RUST_PTY_HANDOVER_PROTOCOL_VERSION
-  ) {
+  if (!canTransferBetweenProtocols(legacy, current)) {
     return 'skipped'
   }
   const decline = (reason: string) => (logKeepingRunningDaemon(reason), 'skipped' as const)
@@ -290,6 +279,13 @@ export async function tryCrossProtocolDaemonHandover(params: {
     exportedBundlePath = exported.bundlePath
     stage = 'import'
     const importOutcome = await requestHandoverImport(currentClient, exported, timeouts)
+    // A lost import reply can leave the new daemon serving the transferred PTYs.
+    if (
+      importOutcome.status === 'ambiguous' ||
+      (importOutcome.status === 'imported' && importOutcome.importedCount > 0)
+    ) {
+      current.onInheritedSessions?.()
+    }
     if (importOutcome.status !== 'imported') {
       keepExportedBundle = importOutcome.status === 'ambiguous'
       throw importOutcome.error

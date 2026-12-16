@@ -1,3 +1,4 @@
+import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 
 export class LocalPtyProviderChangedError extends Error {
@@ -15,14 +16,29 @@ export type RestartOptions = {
   endpointMayBeGone?: boolean
 }
 
-export type RestartDaemonResult = {
-  killedCount: number
-  /** Both generations belong to one confirmation, including after the dialog is dismissed. */
-  adopted?: DaemonEndpointIdentity
-  adoptedRelay?: DaemonEndpointIdentity
+export type RestartDaemonResult =
+  | { status: 'restarted' | 'stale' | 'partial'; killedCount: number; adopted?: never }
+  | {
+      status: 'confirmation-required'
+      killedCount: number
+      adopted: DaemonEndpointIdentity
+      adoptedRelay?: DaemonEndpointIdentity
+    }
+
+export class DaemonRestartConflictError extends Error {}
+
+function sameRequest(left: RestartOptions, right: RestartOptions): boolean {
+  const sameOwner = (a?: DaemonEndpointIdentity, b?: DaemonEndpointIdentity) =>
+    a && b ? sameEndpointIdentity(a, b) : a === b
+  return (
+    left.expectedDaemonPid === right.expectedDaemonPid &&
+    !!left.endpointMayBeGone === !!right.endpointMayBeGone &&
+    sameOwner(left.confirmedDaemon, right.confirmedDaemon) &&
+    sameOwner(left.confirmedRelay, right.confirmedRelay)
+  )
 }
 
-let restartInFlight: Promise<RestartDaemonResult> | null = null
+let restartInFlight: { options: RestartOptions; result: Promise<RestartDaemonResult> } | null = null
 
 export function isDaemonRestartInFlight(): boolean {
   return restartInFlight !== null
@@ -30,20 +46,26 @@ export function isDaemonRestartInFlight(): boolean {
 
 /** Wait for the current restart, suppressing its failure; undefined when idle. */
 export function settledDaemonRestart(): Promise<void> | undefined {
-  return restartInFlight?.then(
+  return restartInFlight?.result.then(
     () => undefined,
     () => undefined
   )
 }
 
 export function runCoalescedDaemonRestart(
+  options: RestartOptions,
   run: () => Promise<RestartDaemonResult>
 ): Promise<RestartDaemonResult> {
   if (restartInFlight) {
-    return restartInFlight
+    return sameRequest(restartInFlight.options, options)
+      ? restartInFlight.result
+      : Promise.reject(
+          new DaemonRestartConflictError('A different terminal restart is in progress')
+        )
   }
-  restartInFlight = run().finally(() => {
+  const result = run().finally(() => {
     restartInFlight = null
   })
-  return restartInFlight
+  restartInFlight = { options, result }
+  return result
 }

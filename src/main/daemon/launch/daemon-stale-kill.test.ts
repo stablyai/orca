@@ -35,6 +35,8 @@ describe.skipIf(process.platform === 'win32')('killStaleDaemon over an empty pid
     })
 
   it.each([
+    ['{"pid":0}', 'missing'],
+    ['{"pid":1.5}', 'refused'],
     ['', 'missing'],
     [' \n\t ', 'refused']
   ] as const)(

@@ -14,6 +14,7 @@ import {
   probeDaemonSocket as probeSocket
 } from './daemon-launch-paths'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
+import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
@@ -34,6 +35,7 @@ import type { LiveHandoverAttemptResult } from './daemon-live-handover'
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
 
 export type DaemonLaunchPolicy = {
+  isRestartInFlight?: () => boolean
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number
   spawnAdmission?: 'observe' | 'enforce'
@@ -53,6 +55,8 @@ type ReplacementPreflightOptions = {
   recoveryDeadlineMs: number
   attributedReason: DaemonReplaceReason | null
   initialOwner: DaemonPidOwner | null
+  restartOwner?: DaemonEndpointIdentity | null
+  isRestartInFlight?: () => boolean
   adoptionIdentity: DaemonEndpointIdentity | null
   releaseAdoptionClient: () => void
   takeAdoptionClient: () => DaemonClient | null
@@ -80,7 +84,14 @@ export async function prepareDaemonReplacement(
     tryLiveHandover,
     launchNonce
   } = options
-  const isCanceled = () => options.signal?.aborted === true
+  // A restart can join an ordinary startup while it is probing the incumbent.
+  const mayReplace = () =>
+    options.restartOwner === undefined
+      ? !options.isRestartInFlight?.()
+      : !!options.restartOwner &&
+        !!incumbent &&
+        sameEndpointIdentity(options.restartOwner, incumbent)
+  const isCanceled = () => options.signal?.aborted === true || !mayReplace()
   const pidPath = getDaemonPidPath(runtimeDir)
   const probeHealth = () => checkDaemonHealth(socketPath, tokenPath)
   const reprobeOwner = async (): Promise<DaemonProcessHandle> => {
@@ -91,7 +102,7 @@ export async function prepareDaemonReplacement(
   }
   const retireIdle = async (reason: DaemonReplaceReason): Promise<DaemonProcessHandle | null> => {
     options.signal?.throwIfAborted()
-    if (!incumbent?.launchNonce || incumbent.startedAtMs === null) {
+    if (!mayReplace() || !incumbent?.launchNonce || incumbent.startedAtMs === null) {
       return reprobeOwner()
     }
     const current = await readDaemonPidRecordAsync(pidPath)
@@ -109,7 +120,7 @@ export async function prepareDaemonReplacement(
     })
     if (!cleaned) {
       options.signal?.throwIfAborted()
-      if (reason !== 'different_app_path' && reason !== 'stale_bundle') {
+      if (!mayReplace() || (reason !== 'different_app_path' && reason !== 'stale_bundle')) {
         return reprobeOwner()
       }
       const handover = await tryLiveHandover?.(expected)
@@ -130,6 +141,9 @@ export async function prepareDaemonReplacement(
   }
   const observed = adoptionIdentity ?? pidRecord
   if (observed && (!incumbent || !sameEndpointIdentity(incumbent, observed))) {
+    return reprobeOwner()
+  }
+  if (!mayReplace() && adoptionIdentity) {
     return reprobeOwner()
   }
   let health = await probeHealth()
@@ -229,8 +243,13 @@ export async function prepareDaemonReplacement(
   // Only an unresponsive or rejecting incumbent can need process-level recovery.
   releaseAdoptionClient()
   options.signal?.throwIfAborted()
+  // Discovery may reclaim a dead record, but a PID snapshot is never a new approval.
+  if (!mayReplace() && incumbent && inspectProcessLiveness(incumbent.pid).status !== 'exited') {
+    throw new DaemonEndpointOwnershipError('Terminal daemon recovery requires a new confirmation')
+  }
   const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, undefined, {
-    isCanceled,
+    isCanceled: () => options.signal?.aborted === true,
+    maySignal: mayReplace,
     expectedOwner: incumbent
   })
   if (killOutcome.liveOwnerSurvived) {

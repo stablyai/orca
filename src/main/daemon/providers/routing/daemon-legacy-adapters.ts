@@ -17,6 +17,7 @@ import {
   PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
   RUST_PTY_HANDOVER_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
+import type { CrossProtocolHandoverOptions } from '../../launch/daemon-live-handover-gate'
 import { tryCrossProtocolDaemonHandover } from '../../launch/daemon-live-handover'
 
 export type DiscoveredLegacyDaemonEndpoint = {
@@ -135,7 +136,7 @@ export async function discoverLegacyDaemonEndpoints(
 export async function createLegacyDaemonAdapters(
   runtimeDir: string,
   historyPath = getHistoryDir(),
-  currentEndpoint?: { socketPath: string; tokenPath: string; protocolVersion: number },
+  currentEndpoint?: CrossProtocolHandoverOptions['current'],
   retained = new Set<DaemonClient>()
 ): Promise<DaemonPtyAdapter[]> {
   const endpoints = await discoverLegacyDaemonEndpoints(runtimeDir)

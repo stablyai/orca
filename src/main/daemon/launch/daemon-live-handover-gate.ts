@@ -1,3 +1,5 @@
+import { relative } from 'node:path'
+import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { readFile } from 'node:fs/promises'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
@@ -251,21 +253,22 @@ export async function waitForDaemonEndpointAndProcessDead(
   )
 }
 
+const INCUMBENT_EXIT_DRAIN_WAIT_MS = 2_500
+
 export async function confirmHandoverIncumbentExited(params: {
   socketPath: string
   pidPath: string
-  incumbentPid?: number
-  timeoutMs: number
-  onExited?: () => void
+  incumbentIdentity?: { pid: number }
+  onIncumbentExitedBeforeConnect?: () => void
 }): Promise<boolean> {
   const exited = await waitForDaemonEndpointAndProcessDead(
     params.socketPath,
     params.pidPath,
-    params.incumbentPid,
-    params.timeoutMs
+    params.incumbentIdentity?.pid,
+    INCUMBENT_EXIT_DRAIN_WAIT_MS
   )
   if (exited) {
-    params.onExited?.()
+    params.onIncumbentExitedBeforeConnect?.()
     console.warn('[daemon] Skipping live handover: incumbent daemon already exited')
   }
   return exited
@@ -274,5 +277,29 @@ export async function confirmHandoverIncumbentExited(params: {
 export function logKeepingRunningDaemon(reason: string): void {
   console.warn(
     `[daemon] Keeping the running terminal daemon: cannot take over in place (${reason})`
+  )
+}
+
+export type CrossProtocolHandoverOptions = {
+  onImported?: (launchNonce: string) => void
+  legacy: { protocolVersion: number; socketPath: string; tokenPath: string; pidPath: string }
+  current: {
+    protocolVersion: number
+    socketPath: string
+    tokenPath: string
+    onInheritedSessions?: () => void
+  }
+}
+
+export function canTransferBetweenProtocols(
+  legacy: CrossProtocolHandoverOptions['legacy'],
+  current: CrossProtocolHandoverOptions['current']
+): boolean {
+  return (
+    Number.isSafeInteger(current.protocolVersion) &&
+    current.protocolVersion > legacy.protocolVersion &&
+    !!relative(current.socketPath, legacy.socketPath) &&
+    !!relative(current.tokenPath, legacy.tokenPath) &&
+    legacy.protocolVersion >= RUST_PTY_HANDOVER_PROTOCOL_VERSION
   )
 }

@@ -168,7 +168,10 @@ async function removeFile(path: string): Promise<void> {
 }
 
 export async function removePluginHookFiles(
-  options: Locations & { agents?: readonly string[] } = {}
+  options: Locations & {
+    agents?: readonly string[]
+    assertApprovedPaths?: (agent: string, paths: readonly string[]) => void
+  } = {}
 ): Promise<PluginHookRemoval[]> {
   const allowed = options.agents ? new Set(options.agents) : null
   const found = (await findPluginHookFiles(options)).filter(
@@ -177,6 +180,7 @@ export async function removePluginHookFiles(
   return Promise.all(
     found.map(async (entry) => {
       try {
+        options.assertApprovedPaths?.(entry.agent, entry.paths)
         for (const path of entry.paths) {
           await removeFile(path)
         }

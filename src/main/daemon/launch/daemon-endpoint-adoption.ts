@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
+import { authenticateDaemonEndpoint } from '../transport/client/daemon-endpoint-authentication'
 import { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
@@ -129,7 +130,7 @@ export async function holdDaemonAdoptionLease(
 }
 
 export async function reconcileDaemonPidOwnership(
-  client: DaemonEndpointIdentityReader,
+  client: Pick<DaemonClient, 'getDaemonIdentity' | 'socketPath' | 'tokenPath' | 'protocolVersion'>,
   pidPath?: string
 ): Promise<void> {
   const endpointIdentity = readDaemonEndpointIdentity(client)
@@ -159,9 +160,15 @@ export async function reconcileDaemonPidOwnership(
   // Rebuild freshness, host-pinning and PID-reuse metadata from the authenticated owner.
   const { pid, startedAtMs, launchNonce } = endpointIdentity
   const ownerMetadata = await readDaemonOwnerMetadata(endpointIdentity)
-  // Metadata collection can outlive both this connection and the observed PID record.
+  // The original connection can still reach A after B has published the canonical endpoint.
+  const canonical = await authenticateDaemonEndpoint(client).catch(() => null)
   const authenticated = readDaemonEndpointIdentity(client)
-  if (!authenticated || !sameEndpointIdentity(endpointIdentity, authenticated)) {
+  if (
+    !canonical ||
+    !sameEndpointIdentity(endpointIdentity, canonical) ||
+    !authenticated ||
+    !sameEndpointIdentity(endpointIdentity, authenticated)
+  ) {
     return
   }
   if (

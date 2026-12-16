@@ -387,7 +387,7 @@
 2 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/history/storage/terminal-history-session-writer.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
-5 src/main/daemon/launch/daemon-endpoint-adoption.ts
+3 src/main/daemon/launch/daemon-endpoint-adoption.ts
 5 src/main/daemon/launch/daemon-generation-liveness.ts # update-collection only: listLiveDaemonGenerations reuses the identity and endpoint probes, once per daemon generation; the file's own reads became async; and the path-alias recheck of a mismatched record
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
@@ -432,8 +432,7 @@
 1 src/main/daemon/terminal-host/terminal-host-session-create.ts
 1 src/main/daemon/terminal-host/terminal-host-session-process.ts
 2 src/main/daemon/terminal-host/terminal-host-session-publish.ts
-1 src/main/daemon/transport/client/daemon-client-socket-connect.ts
-3 src/main/daemon/transport/client/daemon-client.ts
+1 src/main/daemon/transport/client/daemon-client.ts
 1 src/main/daemon/transport/stream/daemon-stream-data-batcher.ts
 2 src/main/daemon/transport/stream/daemon-stream-droppable-membership.ts
 1 src/main/daemon/transport/stream/daemon-stream-keep-tail-drop.ts
@@ -514,9 +513,9 @@
 4 src/main/hang-watchdog/renderer-hang-records.ts
 4 src/main/hermes/hermes-acp-launch-spec.ts
 4 src/main/hermes/hermes-default-home.ts
-9 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change)
+4 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change)
 2 src/main/hermes/hermes-transcript-import.ts
-29 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change)
+22 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change)
 2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
 1 src/main/host/secret-protection-report.ts

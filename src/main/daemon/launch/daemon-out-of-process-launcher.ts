@@ -64,7 +64,14 @@ export function createOutOfProcessLauncher(
   policy: DaemonLaunchPolicy = {}
 ): DaemonLauncher {
   const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
-  const launch: DaemonLauncher = async (socketPath, tokenPath, pid, nonce, signal) => {
+  const launch: DaemonLauncher = async (
+    socketPath,
+    tokenPath,
+    pid,
+    nonce,
+    signal,
+    restartOwner
+  ) => {
     signal?.throwIfAborted()
     const entryPath = getDaemonEntryPath(policy.entryFileName)
     // Adoption and preflight share one absolute recovery budget.
@@ -217,6 +224,8 @@ export function createOutOfProcessLauncher(
         recoveryDeadlineMs,
         attributedReason,
         initialOwner,
+        restartOwner,
+        isRestartInFlight: policy.isRestartInFlight,
         adoptionIdentity,
         releaseAdoptionClient,
         takeAdoptionClient,
@@ -297,9 +306,9 @@ export function createOutOfProcessLauncher(
       throw error
     }
   }
-  return (socketPath, tokenPath, pidPath, nonce, signal) =>
+  return (socketPath, tokenPath, pidPath, nonce, signal, restartOwner) =>
     runHostDaemonLaunch(
-      (combined) => launch(socketPath, tokenPath, pidPath, nonce, combined),
+      (combined) => launch(socketPath, tokenPath, pidPath, nonce, combined, restartOwner),
       signal
     )
 }

@@ -26,7 +26,7 @@ export function registerActiveStartupSpawner(spawner: DaemonSpawner): () => void
 /** Retains a daemon spawner from a timed-out/disconnected late startup so full shutdown can still kill it. */
 export function rememberAbandonedDaemonSpawner(spawner: DaemonSpawner): void {
   const handle = spawner.getHandle()
-  if (handle && !handle.adopted) {
+  if (handle && !handle.adopted && !handle.inheritedSessions) {
     abandonedSpawners.add(spawner)
   }
 }

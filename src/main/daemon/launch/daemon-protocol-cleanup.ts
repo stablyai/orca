@@ -69,6 +69,7 @@ export async function cleanupDaemonForProtocol(
   options?: {
     isCanceled?: () => boolean
     waitForProcessExit?: boolean
+    onShutdownRequested?: () => void
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
     /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */ existingClient?: DaemonClient
     /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */ observedPid?: number
@@ -186,6 +187,7 @@ export async function cleanupDaemonForProtocol(
       if (!client.isConnected()) {
         throw new DaemonConnectionLostError('Daemon disconnected before shutdown')
       }
+      options?.onShutdownRequested?.()
       didRequestShutdown = true
       try {
         await client.request('shutdown', { killSessions: true })

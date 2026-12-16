@@ -1,4 +1,3 @@
-import { daemonDiedRespawnMessage } from '../../launch/daemon-exit-record'
 import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { rebindLocalProviderListeners } from '../../../ipc/pty/provider/listener-lifecycle'
 import {
@@ -13,8 +12,7 @@ import {
 import { pruneOldDaemonHosts } from '../../executable-host/windows/daemon-host-prune'
 import {
   cleanupFailedDaemonAdoption,
-  releaseDaemonAdoptionLease,
-  takeDaemonAdoptionLeaseRelease
+  releaseDaemonAdoptionLease
 } from '../../launch/daemon-endpoint-adoption'
 import {
   adoptRetainedRelay,
@@ -32,7 +30,6 @@ import {
   resolveStaleDaemonRecycleVersion
 } from '../../launch/daemon-launch-paths'
 import {
-  attributeNextDaemonReplacement,
   createOutOfProcessLauncher,
   type DaemonLaunchPolicy
 } from '../../launch/daemon-out-of-process-launcher'
@@ -47,10 +44,9 @@ import {
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
-import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
 import { getMacDaemonTccAttributionHealth } from '../../permissions/daemon-tcc-attribution'
-import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
+import { createCurrentDaemonAdapter } from './daemon-current-adapter'
+import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { isDaemonRestartInFlight } from './daemon-restart-state'
 import { requireFreshDaemonLaunch } from './daemon-provider-deferred-restart'
@@ -105,7 +101,10 @@ export async function initDaemonPtyProvider(
 
   const newSpawner = new DaemonSpawner({
     runtimeDir,
-    launcher: createOutOfProcessLauncher(runtimeDir, options),
+    launcher: createOutOfProcessLauncher(runtimeDir, {
+      ...options,
+      isRestartInFlight: isDaemonRestartInFlight
+    }),
     staleDaemonRecycleVersion: resolveStaleDaemonRecycleVersion()
   })
   const unregisterActiveSpawner = registerActiveStartupSpawner(newSpawner)
@@ -116,7 +115,7 @@ export async function initDaemonPtyProvider(
   let routedAdapter: DaemonProvider | undefined
   let committed = false
   try {
-    const info = await newSpawner.ensureRunning(signal)
+    const info = await newSpawner.ensureRunning(signal, options.manualRestart ? null : undefined)
     // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
     void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
       recheckPinnedDaemonVersions(runtimeDir)
@@ -128,31 +127,7 @@ export async function initDaemonPtyProvider(
       return
     }
 
-    newAdapter = new DaemonPtyAdapter({
-      socketPath: info.socketPath,
-      tokenPath: info.tokenPath,
-      pidPath: getDaemonPidPath(runtimeDir),
-      profileScope: runtimeDir,
-      runtimeDir,
-      packagedAppVersion: newSpawner.staleDaemonRecycleVersion,
-      historyPath: getHistoryDir(),
-      respawn: async (reason: DaemonRespawnReason) => {
-        // A wedged daemon can look dead here; launch reports the proven replacement cause after recovery.
-        if (reason === 'daemon_died') {
-          console.warn(daemonDiedRespawnMessage())
-          // Synthetic exits during manual restart must not enter the crash bucket.
-          if (!isDaemonRestartInFlight()) {
-            trackDaemonRetired('died_respawn')
-          }
-        } else {
-          // Must reach the launcher below without an await in between; see the consume site.
-          attributeNextDaemonReplacement(reason)
-        }
-        newSpawner.resetHandle()
-        await newSpawner.ensureRunning()
-        return takeDaemonAdoptionLeaseRelease(newSpawner.getHandle())
-      }
-    })
+    newAdapter = createCurrentDaemonAdapter(newSpawner, info, runtimeDir, getHistoryDir())
     // Overlap temporary and permanent leases so adoption never leaves a gap.
     await newAdapter.establishLifecycleLease()
     releaseDaemonAdoptionLease(newSpawner.getHandle())
@@ -164,7 +139,16 @@ export async function initDaemonPtyProvider(
 
     // Adopt older daemons (handing over v69+ Rust-backed sessions into current); newer protocols only hold their tabs.
     const { socketPath, tokenPath } = info
-    const current = { socketPath, tokenPath, protocolVersion: PROTOCOL_VERSION }
+    const current = {
+      socketPath,
+      tokenPath,
+      protocolVersion: PROTOCOL_VERSION,
+      onInheritedSessions: () => {
+        if (handle) {
+          handle.inheritedSessions = true
+        }
+      }
+    }
     const [legacy, holds] = await Promise.allSettled([
       createLegacyDaemonAdapters(runtimeDir, undefined, current, retained),
       discoverNewerProtocolHolds(runtimeDir)
@@ -213,9 +197,10 @@ export async function initDaemonPtyProvider(
     }
     if (options.manualRestart && !(routedAdapter instanceof DegradedDaemonPtyProvider)) {
       // A healthy incumbent can keep serving its sessions, but cannot satisfy a fresh restart.
-      const nonce = handle?.adopted
-        ? newAdapter.getDaemonIdentity()?.launchNonce
-        : requireFreshDaemonLaunch(handle)
+      const nonce =
+        handle?.adopted || handle?.inheritedSessions
+          ? newAdapter.getDaemonIdentity()?.launchNonce
+          : requireFreshDaemonLaunch(handle)
       if (!nonce) {
         throw new Error('Could not verify the terminal daemon identity')
       }

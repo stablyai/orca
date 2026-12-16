@@ -35,20 +35,28 @@ export async function attachPaneView(
   await deps.getLocalPtyProviderStartupPromise?.()
   const { worktreeId, tabId, leafId, cols, rows, initiallyHidden } = request
   // Waits for any start of the pane in main, so the attach is ordered after it, never a frame.
-  const found = await deps.runtime.settledPaneForAttach({ worktreeId, tabId, leafId })
+  const pane = { worktreeId, tabId, leafId }
+  const mayAttach = (id: string) =>
+    !event ||
+    !deps.ptyWindowHolders ||
+    deps.ptyWindowHolders.isHoldingOrUnheldFullWindowEvent(event, id)
+  const found = await deps.runtime.settledPaneForAttach(pane)
   if (found.ptyId === null) {
     return { state: 'unknown' }
   }
   if (found.ptyId) {
-    if (
-      event &&
-      deps.ptyWindowHolders &&
-      !deps.ptyWindowHolders.isHoldingOrUnheldFullWindowEvent(event, found.ptyId)
-    ) {
+    if (!mayAttach(found.ptyId)) {
       return { state: 'unknown' }
     }
     const sessionId = found.ptyId
-    await deps.getLocalPtyStartupPromise(resolvePtyExecutionHost(sessionId))
+    const ready = deps.getLocalPtyStartupPromise(resolvePtyExecutionHost(sessionId))
+    if (ready) {
+      await ready
+      const current = await deps.runtime.settledPaneForAttach(pane)
+      if (current.ptyId !== sessionId || !mayAttach(sessionId)) {
+        return { state: 'unknown' }
+      }
+    }
     const attach = (): Promise<PtySpawnResult> =>
       runPtyIpcSpawn(deps, {
         cols,

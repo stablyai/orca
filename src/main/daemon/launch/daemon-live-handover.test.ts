@@ -432,7 +432,7 @@ describe.skipIf(process.platform === 'win32')(
         }
       }).finally(() => detachSpy.mockRestore())
       expect(countedAtDetach).toBe(false)
-      expect(handleB).not.toBeNull()
+      expect(handleB?.inheritedSessions).toBe(true)
       expect(launchStagedCalls).toBe(1)
       expect(staged.server?.host.listSessions()).toHaveLength(1)
       expect(daemonA.host.listSessions()).toHaveLength(0)
@@ -442,12 +442,21 @@ describe.skipIf(process.platform === 'win32')(
       const tok70 = join(dir, 'daemon-v70.token')
       const daemonC = await startTestDaemon(sock70, tok70, 70)
 
+      let inherited = false
       const migrated = await tryCrossProtocolDaemonHandover({
         legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
-        current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+        current: {
+          protocolVersion: 70,
+          socketPath: sock70,
+          tokenPath: tok70,
+          onInheritedSessions: () => {
+            inherited = true
+          }
+        }
       })
 
       expect(migrated).toBe('retired')
+      expect(inherited).toBe(true)
       const clientC = new DaemonClient({
         socketPath: sock70,
         tokenPath: tok70,

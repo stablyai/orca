@@ -1,3 +1,4 @@
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import {
@@ -6,12 +7,20 @@ import {
 } from '../../../providers/local-pty/local-pty-provider-state'
 import { cancelAndDrainPendingLocalPtySpawns } from '../../../providers/local-pty/local-pty-spawn-state'
 
+const FALLBACK_SPAWN_DRAIN_MS = 10_000
+
 export async function shutdownDegradedFallbackSessions<T extends IPtyProvider>(
   sessionProviders: Map<string, T>,
   fallback: T,
   isCanceled: () => boolean
 ): Promise<number> {
-  await cancelAndDrainPendingLocalPtySpawns()
+  const drained = await withTimeoutResult(
+    cancelAndDrainPendingLocalPtySpawns(),
+    FALLBACK_SPAWN_DRAIN_MS
+  )
+  if (!drained.ok) {
+    throw new Error('Local terminal startup is still stopping. Try again in a moment.')
+  }
   const processes = await fallback.listProcesses()
   if (isCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')

@@ -1,6 +1,7 @@
-import type {
-  AgentHookInstallStatus,
-  AgentHookTarget
+import {
+  getAgentHookConfigPaths,
+  type AgentHookInstallStatus,
+  type AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   getManagedAgentHookTarget,
@@ -22,6 +23,7 @@ import {
   MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS,
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookInstaller,
+  type ManagedAgentHookRemovalOptions,
   type ManagedAgentHookInstallOptions
 } from './managed-agent-hook-registry'
 
@@ -46,10 +48,8 @@ type ApplyOptions = InstallOptions & {
   keepSharedEntries?: boolean
 }
 
-type RemoveOptions = {
+type RemoveOptions = ManagedAgentHookRemovalOptions & {
   agents?: readonly AgentHookTarget[]
-  /** Removes the copies installs made where these launch settings run an agent, too. */
-  launchSettings?: AgentLaunchProfileSettings
 }
 
 export type StartupManagedHookAction = 'install' | 'skip'
@@ -217,7 +217,15 @@ export async function removeManagedAgentHooks(
       continue
     }
     try {
-      results.push(await remove({ launchSettings: options.launchSettings }))
+      if (options.assertApprovedPaths) {
+        const reader = MANAGED_AGENT_HOOK_STATUS_READERS.find(([target]) => target === agent)
+        const current = await reader?.[1](options.launchSettings ?? {})
+        if (!current || current.state === 'error') {
+          throw new Error(current?.detail ?? 'Could not verify agent hook paths.')
+        }
+        options.assertApprovedPaths(agent, getAgentHookConfigPaths(current))
+      }
+      results.push(await remove(options))
     } catch (error) {
       results.push(errorStatus(agent, error))
     }
@@ -242,11 +250,13 @@ export async function removeManagedAgentHooksAsync(
   )
 }
 
-export async function getManagedAgentHookStatuses(): Promise<AgentHookInstallStatus[]> {
+export async function getManagedAgentHookStatuses(
+  launchSettings?: AgentLaunchProfileSettings
+): Promise<AgentHookInstallStatus[]> {
   return await Promise.all(
     MANAGED_AGENT_HOOK_STATUS_READERS.map(async ([agent, getStatus]) => {
       try {
-        return await getStatus()
+        return await getStatus(launchSettings)
       } catch (error) {
         return errorStatus(agent, error)
       }

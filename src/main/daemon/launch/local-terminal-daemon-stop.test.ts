@@ -50,16 +50,33 @@ it('keeps an unlisted process pending until its exit even when a replacement nee
       exits.push(owner.launchNonce)
     })
   try {
-    expect(reconcile).toThrow('Could not confirm')
+    await expect(reconcile()).rejects.toThrow('Could not confirm')
     expect(exits).toEqual([])
     child.stdin.end()
     await exited
-    reconcile()
+    await reconcile()
     expect(exits).toEqual(['original'])
   } finally {
     child.kill()
   }
 })
+
+it.skipIf(process.platform !== 'linux')(
+  'accepts exit evidence for a recycled PID even after the endpoint files disappear',
+  async () => {
+    const target = JSON.stringify([
+      false,
+      PROTOCOL_VERSION,
+      process.pid,
+      1,
+      'original',
+      'previous-boot:1'
+    ])
+    const exited: string[] = []
+    await reconcileTerminalDaemonExits([target], [], (_, owner) => exited.push(owner.launchNonce))
+    expect(exited).toEqual(['original'])
+  }
+)
 
 it('uninstall refuses an unapproved relay and a replacement behind the approved PID record', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-stop-'))
@@ -85,11 +102,19 @@ it('uninstall refuses an unapproved relay and a replacement behind the approved 
     await publish('original')
     await expect(stopLocalTerminalDaemons(root, [])).rejects.toThrow()
     const targets = await listLocalTerminalDaemonTargets(root)
-    await expect(stopLocalTerminalDaemons(root, targets)).rejects.toThrow()
+    expect(JSON.parse(targets[0]).slice(0, 5)).toEqual([
+      true,
+      PROTOCOL_VERSION,
+      process.pid,
+      startedAtMs,
+      'replacement'
+    ])
+    const stale = JSON.stringify([true, PROTOCOL_VERSION, process.pid, startedAtMs, 'original'])
+    await expect(stopLocalTerminalDaemons(root, [stale])).rejects.toThrow()
     await expect(client.request('listSessions', undefined)).resolves.toMatchObject({ sessions: [] })
 
     await publish('replacement')
-    await stopLocalTerminalDaemons(root, await listLocalTerminalDaemonTargets(root))
+    await stopLocalTerminalDaemons(root, targets)
     expect(await isLocalTerminalDaemonLive(root)).toBe(false)
   } finally {
     client.disconnect()

@@ -1,3 +1,4 @@
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { createHash, randomUUID } from 'node:crypto'
 import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 import {
@@ -43,6 +44,8 @@ export type DaemonProcessHandle = {
   /** Only a fresh child can inherit the launching desktop's elevated token. */
   launchNonce?: string
   adopted?: true
+  /** The process is ours, but a live handover brought work from another generation. */
+  inheritedSessions?: true
   releaseAdoptionLease?: () => void
   shutdown(): Promise<void>
 }
@@ -52,7 +55,9 @@ export type DaemonLauncher = (
   tokenPath: string,
   pidPath?: string,
   launchNonce?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** null permits discovery only. Ordinary startup has no restart approval. */
+  restartOwner?: DaemonEndpointIdentity | null
 ) => Promise<DaemonProcessHandle>
 
 export type DaemonSpawnerOptions = {
@@ -86,7 +91,10 @@ export class DaemonSpawner {
     this.pidPath = getDaemonPidPath(this.runtimeDir)
   }
 
-  async ensureRunning(signal?: AbortSignal): Promise<DaemonConnectionInfo> {
+  async ensureRunning(
+    signal?: AbortSignal,
+    restartOwner?: DaemonEndpointIdentity | null
+  ): Promise<DaemonConnectionInfo> {
     if (this.handle) {
       return { socketPath: this.socketPath, tokenPath: this.tokenPath }
     }
@@ -108,11 +116,13 @@ export class DaemonSpawner {
         this.tokenPath,
         this.pidPath,
         randomUUID(),
-        signal
+        signal,
+        restartOwner
       )
       if (this.shutdownGeneration !== startGeneration) {
         launched.releaseAdoptionLease?.()
-        const lateShutdown = launched.adopted ? Promise.resolve() : launched.shutdown()
+        const lateShutdown =
+          launched.adopted || launched.inheritedSessions ? Promise.resolve() : launched.shutdown()
         this.pendingLateShutdown = lateShutdown
         try {
           await lateShutdown
@@ -161,7 +171,7 @@ export class DaemonSpawner {
       const handle = this.handle
       this.handle = null
       handle?.releaseAdoptionLease?.()
-      if (handle && (!options?.ownedOnly || !handle.adopted)) {
+      if (handle && (!options?.ownedOnly || (!handle.adopted && !handle.inheritedSessions))) {
         await handle.shutdown()
       }
     }

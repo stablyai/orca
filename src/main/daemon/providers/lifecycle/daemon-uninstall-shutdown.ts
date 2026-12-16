@@ -31,14 +31,20 @@ function notifyStoppedDaemonPanes(protocol: number, identity: DaemonEndpointIden
 export function reconcileUninstallDaemonExits(
   approvedTargets: readonly string[],
   nextTargets: readonly string[]
-): void {
-  reconcileTerminalDaemonExits(approvedTargets, nextTargets, notifyStoppedDaemonPanes)
+): Promise<void> {
+  return reconcileTerminalDaemonExits(approvedTargets, nextTargets, notifyStoppedDaemonPanes)
 }
 
 export async function stopTerminalDaemonsForUninstall(
   userDataPath: string,
-  approvedTargets: readonly string[]
+  approvedTargets: readonly string[],
+  pendingExits: Set<string>
 ): Promise<void> {
-  await stopLocalTerminalDaemons(userDataPath, approvedTargets, notifyStoppedDaemonPanes)
+  await stopLocalTerminalDaemons(
+    userDataPath,
+    approvedTargets,
+    notifyStoppedDaemonPanes,
+    pendingExits
+  )
   await shutdownDaemon('release-after-uninstall')
 }

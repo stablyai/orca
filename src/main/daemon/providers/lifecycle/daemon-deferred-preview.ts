@@ -28,6 +28,7 @@ export function bindDeferredDaemonPreview(
   if (
     preview.daemonNonce ||
     handle?.adopted ||
+    handle?.inheritedSessions ||
     handle?.mode ||
     !handle?.launchNonce ||
     getCurrentDaemonAdapter(provider).getDaemonIdentity()?.launchNonce !== handle.launchNonce

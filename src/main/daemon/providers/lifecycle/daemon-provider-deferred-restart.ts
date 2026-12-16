@@ -65,7 +65,7 @@ export async function cleanupCurrentProtocolRelayDaemon(
   runtimeDir: string,
   isCanceled: () => boolean,
   approved: RestartRelay
-): Promise<number> {
+): Promise<{ killedCount: number; failure?: 'stale' | 'partial' }> {
   const relayCleanup = await cleanupDaemonForProtocol(
     relayRuntimeDirFor(runtimeDir),
     PROTOCOL_VERSION,
@@ -75,20 +75,37 @@ export async function cleanupCurrentProtocolRelayDaemon(
     console.warn(
       `[daemon] Provider-relay daemon cleanup failed during restart: ${error instanceof Error ? error.message : String(error)}`
     )
-    return null
+    return error instanceof DaemonEndpointOwnershipError ? ('stale' as const) : ('partial' as const)
   })
-  if (relayCleanup?.cleaned && approved) {
+  if (typeof relayCleanup === 'string') {
+    return approved ? { killedCount: 0, failure: relayCleanup } : { killedCount: 0 }
+  }
+  const killedCount = relayCleanup.killedRelayCount ?? 0
+  if (approved) {
     const connected = approved.client.getDaemonIdentity()
-    if (!connected || sameEndpointIdentity(connected, approved.identity)) {
-      releaseCurrentLazyRelayClient(approved.client)
-      endProviderRelaysOfStoppedHost(approved.client)
+    const current = currentRestartRelay()
+    if (
+      !relayCleanup.cleaned ||
+      (connected && !sameEndpointIdentity(connected, approved.identity))
+    ) {
+      return { killedCount: 0, failure: 'stale' }
+    }
+    releaseCurrentLazyRelayClient(approved.client)
+    endProviderRelaysOfStoppedHost(approved.client)
+    if (current && !sameEndpointIdentity(current.identity, approved.identity)) {
+      return { killedCount, failure: 'stale' }
     }
   }
-  return relayCleanup?.killedRelayCount ?? 0
+  return { killedCount }
 }
 
 export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): string {
-  if (!handle?.launchNonce || handle.adopted || handle.mode) {
+  if (handle?.adopted || handle?.inheritedSessions) {
+    throw new DaemonEndpointOwnershipError(
+      'A different terminal daemon was discovered during restart'
+    )
+  }
+  if (!handle?.launchNonce || handle.mode) {
     throw new Error('Terminal daemon restart failed to launch a fresh daemon')
   }
   return handle.launchNonce
@@ -133,7 +150,7 @@ export async function restartDeferredOrRetryableDaemon(
     throw new Error('Failed to start terminal daemon')
   }
   const handle = getDaemonSpawner()?.getHandle() ?? null
-  if (!handle?.adopted) {
+  if (!handle?.adopted && !handle?.inheritedSessions) {
     if (provider instanceof DegradedDaemonPtyProvider) {
       throw new Error('The terminal daemon is still in degraded mode')
     }

@@ -39,10 +39,14 @@ export type ManagedAgentHookInstaller = readonly [
   ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
 export type ManagedAgentHookScriptRefresher = readonly [HookInstallAgent, () => Promise<void>]
+export type ManagedAgentHookRemovalOptions = {
+  launchSettings?: AgentLaunchProfileSettings
+  assertApprovedPaths?: (agent: string, paths: readonly string[]) => void
+}
 export type ManagedAgentHookRemover = readonly [
   HookInstallAgent,
   (
-    options?: Pick<ManagedAgentHookInstallOptions, 'launchSettings'>
+    options?: ManagedAgentHookRemovalOptions
   ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
 export type ManagedAgentHookAsyncRemover = readonly [
@@ -51,7 +55,9 @@ export type ManagedAgentHookAsyncRemover = readonly [
 ]
 export type ManagedAgentHookStatusReader = readonly [
   HookInstallAgent,
-  () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
+  (
+    launchSettings?: AgentLaunchProfileSettings
+  ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
@@ -151,7 +157,11 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['grok', () => grokHookService.getStatus()],
   ['command-code', () => commandCodeHookService.getStatus()],
   ['copilot', () => copilotHookService.getStatus()],
-  ['hermes', () => hermesHookService.getStatus()],
+  [
+    'hermes',
+    (settings) =>
+      settings ? hermesHookService.getRemovalStatus(settings) : hermesHookService.getStatus()
+  ],
   ['devin', () => devinHookService.getStatus()],
   ['kimi', () => kimiHookService.getStatus()],
   ['muse', () => museHookService.getStatus()],

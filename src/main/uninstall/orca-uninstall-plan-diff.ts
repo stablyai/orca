@@ -1,3 +1,4 @@
+import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
 import { isDeepStrictEqual } from 'node:util'
 import type { OrcaUninstallPlan } from '../../shared/uninstall/orca-uninstall-types'
 
@@ -20,4 +21,19 @@ export function hasChangedUninstallDestructiveTargets(
   latest: OrcaUninstallPlan
 ): boolean {
   return !isDeepStrictEqual(targets(approved), targets(latest))
+}
+
+/** A partial removal can leave a subset for retry. Additions need new approval. */
+export function approvedAgentHookPaths(agents: OrcaUninstallPlan['agents'], homeDir: string) {
+  const approved = new Map(
+    agents.map(({ agent, paths }) => [agent, new Set(paths.map((entry) => entry.path))])
+  )
+  return (agent: string, paths: readonly string[]): void => {
+    const allowed = approved.get(agent)
+    if (!allowed || paths.some((path) => !allowed.has(collapseHomePath(path, homeDir)))) {
+      throw new Error(
+        'Agent hook files changed since confirmation. Review the uninstall plan again.'
+      )
+    }
+  }
 }

@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { type ConfigParseResult, type HermesConfig, parseHermesConfig } from './hermes-config-yaml'
-import { getHermesHome } from './hermes-default-home'
 import { resolveHooksJsonWritePath } from '../agent-hooks/installation/configuration/hook-config-write-path'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import {
@@ -12,11 +12,11 @@ import {
   getPluginManifest
 } from './hermes-managed-plugin-source'
 
-export function getConfigPath(home = getHermesHome()): string {
+export function getConfigPath(home: string): string {
   return join(home, 'config.yaml')
 }
 
-export function getPluginDir(home = getHermesHome()): string {
+export function getPluginDir(home: string): string {
   return join(home, 'plugins', HERMES_PLUGIN_NAME)
 }
 
@@ -42,6 +42,25 @@ export function listManagedProfileHomes(
     const files = getPluginFilesState(getPluginDir(home))
     return files.managed || (wanted.has(home) && !files.present && existsSync(home))
   })
+}
+
+export async function listManagedHermesRemovalPaths(roots: readonly string[]): Promise<string[]> {
+  const paths: string[] = []
+  for (const root of roots) {
+    const profiles = join(root, 'profiles')
+    const names = await readdir(profiles).catch(() => [])
+    for (const home of [root, ...names.map((name) => join(profiles, name))]) {
+      const dir = getPluginDir(home)
+      const files = [getManifestPath(dir), getInitPath(dir)]
+      const contents = await Promise.all(
+        files.map((path) => readFile(path, 'utf8').catch(() => ''))
+      )
+      if (contents.every((text) => text.includes(HERMES_PLUGIN_MARKER))) {
+        paths.push(getConfigPath(home), dir)
+      }
+    }
+  }
+  return paths
 }
 
 function getManifestPath(pluginDir: string): string {
@@ -74,7 +93,7 @@ function isNoEntryError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
-export function getPluginFilesState(pluginDir = getPluginDir()): {
+export function getPluginFilesState(pluginDir: string): {
   present: boolean
   managed: boolean
   unmanaged: boolean
@@ -124,7 +143,7 @@ export function getPluginFilesState(pluginDir = getPluginDir()): {
   }
 }
 
-export function writePluginFiles(pluginDir = getPluginDir()): void {
+export function writePluginFiles(pluginDir: string): void {
   const state = getPluginFilesState(pluginDir)
   if (state.unmanaged || state.error) {
     throw new Error(state.detail ?? UNMANAGED_HERMES_PLUGIN_DETAIL)

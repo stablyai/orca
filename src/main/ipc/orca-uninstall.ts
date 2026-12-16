@@ -58,7 +58,7 @@ import { readLocalCliInstallStatus, removeLocalCliRegistration } from './cli'
 
 const UNINSTALL_LAUNCH_DRAIN_MS = 10_000
 
-async function createHost(store: Store): Promise<OrcaUninstallHost> {
+async function createHost(store: Store, pendingExits: Set<string>): Promise<OrcaUninstallHost> {
   const userDataPath = app.getPath('userData')
   return {
     platform: process.platform,
@@ -87,7 +87,8 @@ async function createHost(store: Store): Promise<OrcaUninstallHost> {
     listHosts: () => listOrcaUninstallSshHosts(userDataPath),
     removeHostHooks: (hostId) => removeOrcaUninstallSshHostHooks(userDataPath, hostId),
     listTerminalDaemonTargets: () => listLocalTerminalDaemonTargets(userDataPath),
-    stopTerminalDaemon: (targets) => stopTerminalDaemonsForUninstall(userDataPath, targets)
+    stopTerminalDaemon: (targets) =>
+      stopTerminalDaemonsForUninstall(userDataPath, targets, pendingExits)
   }
 }
 
@@ -112,23 +113,16 @@ export function registerOrcaUninstallHandlers(
   const serialize = <T>(operation: () => Promise<T>) =>
     runKeyedSerializedOperation(queue, 'uninstall', operation)
   let committed: OrcaUninstallPlan | null = null
-  // Approval survives preview eviction and reconfirmation until each process has really exited.
+  // Track draining processes across plans, never a shutdown refused for an ownership mismatch.
   const pendingExits = new Set<string>()
   const recordCommit = (plan: OrcaUninstallPlan): OrcaUninstallPlan => {
     committed = plan
-    for (const target of plan.terminalDaemon?.targets ?? []) {
-      if (plan.terminalDaemon?.state === 'removed') {
-        pendingExits.delete(target)
-      } else {
-        pendingExits.add(target)
-      }
-    }
     return plan
   }
-  const reconcileExits = (listed: readonly string[]): void => {
+  const reconcileExits = async (listed: readonly string[]): Promise<void> => {
     for (const target of pendingExits) {
       if (!listed.includes(target)) {
-        reconcileUninstallDaemonExits([target], listed)
+        await reconcileUninstallDaemonExits([target], listed)
         pendingExits.delete(target)
       }
     }
@@ -149,9 +143,9 @@ export function registerOrcaUninstallHandlers(
     return committed
   }
   const buildPlan = async () => {
-    const host = await createHost(store)
+    const host = await createHost(store, pendingExits)
     const plan = await buildOrcaUninstallPlan(host)
-    reconcileExits(plan.terminalDaemon?.targets ?? [])
+    await reconcileExits(plan.terminalDaemon?.targets ?? [])
     return { host, plan }
   }
   const preview = async () => rememberPlan((await buildPlan()).plan)
@@ -226,7 +220,7 @@ export function registerOrcaUninstallHandlers(
           ? args.only.filter((id): id is string => typeof id === 'string')
           : undefined
         return recordCommit(
-          await runOrcaUninstallStep(plan, args.step, await createHost(store), only)
+          await runOrcaUninstallStep(plan, args.step, await createHost(store, pendingExits), only)
         )
       })
   )
@@ -249,7 +243,7 @@ export function registerOrcaUninstallHandlers(
           committed = null
           return rememberPlan(next)
         }
-        reconcileExits([])
+        await reconcileExits([])
         if (action === 'open-windows-uninstaller') {
           await openWindowsUninstaller(plan.appPath)
         }

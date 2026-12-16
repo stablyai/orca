@@ -198,8 +198,6 @@ export async function launchRelayedProviderProcess(
   launch: ProviderProcessLaunch,
   relay: ProviderRelayLaunch
 ): Promise<RelayedProviderProcess | null> {
-  // Start any deferred daemon launch immediately so it overlaps preflight and run-gate checks.
-  providerRelayRoute()?.warmUp?.()
   // Before anything below changes: a refused open retires nothing.
   await refuseUnprovenUnroutedRun(relay.chatKey)
   handedBack.delete(relay.chatKey)
@@ -244,13 +242,13 @@ async function launchRelayed(
   return (
     kept ??
     withRelaySpawnAdmission(installed, async () => {
-      const current = () => currentRelaySpawnClient(installed)
+      const current = (mode?: 'existing-only') => currentRelaySpawnClient(installed, mode)
       // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.
       await settleUnansweredSpawn(
-        () => current().then((c) => c && providerRelayChannel(c)),
+        () => current('existing-only').then((c) => c && providerRelayChannel(c)),
         chatKey
       )
-      if (relay.only === 'reattach') {
+      if (relay.only === 'reattach' || !launch.cwd) {
         return null
       }
       const client = await current()

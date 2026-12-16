@@ -176,3 +176,43 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it('requires confirmation when a restart joins startup after a live session import', async () => {
+  const fallback = getLocalPtyProvider()
+  const servers: DaemonServer[] = []
+  const launch = vi
+    .spyOn(launcher, 'createOutOfProcessLauncher')
+    .mockImplementation((dir) => async (socketPath, tokenPath, pidPath, launchNonce) => {
+      const server = new DaemonServer({
+        socketPath,
+        tokenPath,
+        pidPath,
+        launchNonce,
+        hostTerminalLedgerDir: join(dir, 'terminals'),
+        spawnSubprocess: () => {
+          throw new Error('Unexpected session')
+        },
+        ptySpawnHealthCheck: async () => {}
+      })
+      servers.push(server)
+      await server.start()
+      return { launchNonce, inheritedSessions: true, shutdown: () => server.shutdown() }
+    })
+  try {
+    registerDeferredDaemonProviderInitializer((ctx) => initDaemonPtyProvider(ctx.signal, ctx))
+    const startup = ensureDaemonPtyProviderInitialized()
+    const restart = restartDaemon()
+    await startup
+    const result = await restart
+    expect(result.status).toBe('confirmation-required')
+    await expect(restartDaemon()).resolves.toMatchObject({
+      status: 'confirmation-required',
+      adopted: result.adopted
+    })
+  } finally {
+    launch.mockRestore()
+    await shutdownDaemon()
+    setLocalPtyProvider(fallback)
+    await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})

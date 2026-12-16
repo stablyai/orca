@@ -3,6 +3,7 @@ import type { DaemonRestartResult } from '../../../../shared/terminal/daemon/dae
 import { DaemonEndpointOwnershipError } from '../../../daemon/launch/daemon-endpoint-adoption'
 import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hello-protocol'
 import { getDaemonLifecycleEpoch } from '../../../daemon/providers/lifecycle/daemon-provider-state'
+import { DaemonRestartConflictError } from '../../../daemon/providers/lifecycle/daemon-restart-state'
 import { restartDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-restart'
 
 export function createDaemonRestartHandler() {
@@ -24,20 +25,25 @@ export function createDaemonRestartHandler() {
       return { success: false, reason: 'stale' }
     }
     try {
-      const { adopted, adoptedRelay } = await restartDaemon(confirmation)
-      if (adopted) {
+      const result = await restartDaemon(confirmation)
+      if (result.status === 'confirmation-required') {
         pending = {
           token: randomUUID(),
           epoch: getDaemonLifecycleEpoch(),
-          confirmedDaemon: adopted,
-          confirmedRelay: adoptedRelay
+          confirmedDaemon: result.adopted,
+          confirmedRelay: result.adoptedRelay
         }
         return { success: false, reason: 'confirmation-required', adoptedNonce: pending.token }
       }
       pending = undefined
-      return { success: true }
+      return result.status === 'restarted'
+        ? { success: true }
+        : { success: false, reason: result.status === 'stale' ? 'stale' : 'failed' }
     } catch (err) {
-      if (err instanceof DaemonEndpointOwnershipError) {
+      if (
+        err instanceof DaemonEndpointOwnershipError ||
+        err instanceof DaemonRestartConflictError
+      ) {
         pending = undefined
         return { success: false, reason: 'stale' }
       }

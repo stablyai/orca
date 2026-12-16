@@ -11,7 +11,7 @@ import {
   sameEndpointIdentity,
   type DaemonPidOwner
 } from '../endpoint/identity/daemon-endpoint-incarnation'
-import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
+import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
 import {
   inspectDaemonProcessIdentity,
   isNoSuchProcessError
@@ -44,6 +44,7 @@ export type StaleDaemonKillOptions = {
   /** null means the caller observed no owner before probing. */
   expectedOwner?: DaemonPidOwner | null
   isCanceled?: () => boolean
+  maySignal?: () => boolean
   probeEndpoint?: (socketPath: string) => Promise<SocketProbeOutcome>
 }
 
@@ -71,10 +72,7 @@ export async function killStaleDaemon(
   let malformedRecord = false
   try {
     record = await readFile(pidPath, 'utf8')
-    const parsedPid = parseDaemonPidFile(record)
-    if (parsedPid && (!Number.isSafeInteger(parsedPid.pid) || parsedPid.pid <= 0)) {
-      return { killed: false, liveOwnerSurvived: true }
-    }
+    const parsedPid = parseDaemonPidOwner(record)
     const expected = options?.expectedOwner
     if (
       parsedPid &&
@@ -110,7 +108,7 @@ export async function killStaleDaemon(
         const current = await readDaemonPidRecordAsync(pidPath)
         return current !== null && sameEndpointIdentity(parsedPid, current)
       }
-      if (!(await stillOwned()) || isCanceled?.()) {
+      if (!(await stillOwned()) || isCanceled?.() || options?.maySignal?.() === false) {
         return { killed: false, liveOwnerSurvived: true }
       }
       const { pid, startedAtMs } = parsedPid
@@ -148,7 +146,7 @@ export async function killStaleDaemon(
             liveOwnerSurvived = true
           }
         } else {
-          if (!(await stillOwned()) || isCanceled?.()) {
+          if (!(await stillOwned()) || isCanceled?.() || options?.maySignal?.() === false) {
             return { killed: false, liveOwnerSurvived: true }
           }
           try {

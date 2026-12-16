@@ -26,6 +26,7 @@ import {
   getPluginDir,
   getPluginFilesState,
   listManagedProfileHomes,
+  listManagedHermesRemovalPaths,
   readConfigFile,
   writeConfigFile,
   writePluginFiles
@@ -37,12 +38,15 @@ import {
   getPluginManifest
 } from './hermes-managed-plugin-source'
 import { installHermesHooksRemote } from './hermes-remote-hook-install'
-import type { ManagedAgentHookInstallOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
+import type {
+  ManagedAgentHookInstallOptions,
+  ManagedAgentHookRemovalOptions
+} from '../agent-hooks/installation/managed-agent-hook-registry'
 import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { hermesProfileRoot } from '../../shared/agent-launch/startup/hermes-profile'
 
 function buildStatus(configPath: string, config: HermesConfig): AgentHookInstallStatus {
-  const pluginFiles = getPluginFilesState()
+  const pluginFiles = getPluginFilesState(getPluginDir(dirname(configPath)))
   const enablement = getConfigEnablement(config)
   const details = [
     pluginFiles.detail,
@@ -96,7 +100,11 @@ function hermesHomesForSettings(
 function updateManagedProfiles(
   homes: HermesHomes,
   update: (content: string | null, wanted: boolean) => { content: string | null },
-  plugin: { beforeConfig?: (pluginDir: string) => void; afterConfig?: (pluginDir: string) => void },
+  plugin: {
+    beforeConfig?: (pluginDir: string) => void
+    afterConfig?: (pluginDir: string) => void
+    assertApprovedPaths?: ManagedAgentHookRemovalOptions['assertApprovedPaths']
+  },
   wanted: ReadonlySet<string> = new Set()
 ): void {
   for (const home of listManagedProfileHomes(homes.roots, wanted)) {
@@ -104,14 +112,15 @@ function updateManagedProfiles(
     if (resolve(home) === resolve(homes.processHome)) {
       continue
     }
+    const configPath = getConfigPath(home)
+    const pluginDir = getPluginDir(home)
+    plugin.assertApprovedPaths?.('hermes', [configPath, pluginDir])
     try {
-      const configPath = getConfigPath(home)
       const parsed = readConfigFile(configPath)
       const next = parsed.ok ? update(parsed.content, wanted.has(home)) : { content: null }
       if (!parsed.ok || next.content === null) {
         continue
       }
-      const pluginDir = getPluginDir(home)
       plugin.beforeConfig?.(pluginDir)
       if (next.content !== parsed.content) {
         writeConfigFile(configPath, next.content)
@@ -137,18 +146,29 @@ function reloadStaleGateway(home: string): void {
 
 export class HermesHookService {
   getStatus(): AgentHookInstallStatus {
-    const configPath = getConfigPath()
+    const configPath = getConfigPath(getHermesHome())
     const parsed = readConfigFile(configPath)
     if (!parsed.ok) {
       return {
         agent: 'hermes',
         state: 'error',
         configPath,
-        managedHooksPresent: getPluginFilesState().managed,
+        managedHooksPresent: getPluginFilesState(getPluginDir(dirname(configPath))).managed,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
     return buildStatus(configPath, parsed.config)
+  }
+
+  async getRemovalStatus(settings: AgentLaunchProfileSettings): Promise<AgentHookInstallStatus> {
+    const status = this.getStatus()
+    const homes = hermesHomesForSettings(settings, dirname(status.configPath))
+    const paths = await listManagedHermesRemovalPaths(homes.roots)
+    return {
+      ...status,
+      managedHooksPresent: status.managedHooksPresent || paths.length > 0,
+      additionalConfigPaths: paths.filter((path) => path !== status.configPath)
+    }
   }
 
   async install(options?: ManagedAgentHookInstallOptions): Promise<AgentHookInstallStatus> {
@@ -164,7 +184,7 @@ export class HermesHookService {
       return this.getStatus()
     }
     const configPath = getConfigPath(homes.processHome)
-    const pluginFiles = getPluginFilesState()
+    const pluginFiles = getPluginFilesState(getPluginDir(homes.processHome))
     const parsed = readConfigFile(configPath)
     if (!parsed.ok) {
       return {
@@ -199,7 +219,7 @@ export class HermesHookService {
         detail: `Could not update Hermes config.yaml: ${next.detail ?? 'unknown error'}`
       }
     }
-    writePluginFiles()
+    writePluginFiles(getPluginDir(homes.processHome))
     if (next.content !== parsed.content) {
       writeConfigFile(configPath, next.content)
     }
@@ -221,15 +241,19 @@ export class HermesHookService {
     return installHermesHooksRemote(sftp, remoteHome)
   }
 
-  remove(options?: Pick<ManagedAgentHookInstallOptions, 'launchSettings'>): AgentHookInstallStatus {
-    const configPath = getConfigPath()
+  remove(options?: ManagedAgentHookRemovalOptions): AgentHookInstallStatus {
+    const home = getHermesHome()
+    const configPath = getConfigPath(home)
+    const pluginDir = getPluginDir(home)
+    const managed = getPluginFilesState(pluginDir).managed
+    options?.assertApprovedPaths?.('hermes', managed ? [configPath, pluginDir] : [configPath])
     const parsed = readConfigFile(configPath)
     if (!parsed.ok) {
       return {
         agent: 'hermes',
         state: 'error',
         configPath,
-        managedHooksPresent: getPluginFilesState().managed,
+        managedHooksPresent: managed,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
@@ -239,21 +263,21 @@ export class HermesHookService {
         agent: 'hermes',
         state: 'error',
         configPath,
-        managedHooksPresent: getPluginFilesState().managed,
+        managedHooksPresent: managed,
         detail: `Could not update Hermes config.yaml: ${next.detail ?? 'unknown error'}`
       }
     }
     if (next.content !== parsed.content) {
       writeConfigFile(configPath, next.content)
     }
-    const pluginDir = getPluginDir()
-    if (getPluginFilesState(pluginDir).managed) {
+    if (managed) {
       rmSync(pluginDir, { recursive: true, force: true })
     }
     updateManagedProfiles(
-      hermesHomesForSettings(options?.launchSettings ?? {}, getHermesHome()),
+      hermesHomesForSettings(options?.launchSettings ?? {}, home),
       removeOrcaStatusContent,
       {
+        assertApprovedPaths: options?.assertApprovedPaths,
         afterConfig: (dir) => rmSync(dir, { recursive: true, force: true })
       }
     )

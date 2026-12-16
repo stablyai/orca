@@ -3,7 +3,6 @@ import {
   hasPendingElevatedTerminalRestart
 } from '../../../windows/windows-terminal-restart-request'
 import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
-import { daemonDiedRespawnMessage } from '../../launch/daemon-exit-record'
 import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   rebindLocalProviderListeners,
@@ -15,15 +14,12 @@ import {
   assertDaemonEndpointOwner,
   DaemonEndpointOwnershipError,
   cleanupFailedDaemonAdoption,
-  releaseDaemonAdoptionLease,
-  takeDaemonAdoptionLeaseRelease
+  releaseDaemonAdoptionLease
 } from '../../launch/daemon-endpoint-adoption'
 import {
   getDaemonHistoryDir as getHistoryDir,
   getDaemonRuntimeDir as getRuntimeDir
 } from '../../launch/daemon-launch-paths'
-import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
-import { attributeNextDaemonReplacement } from '../../launch/daemon-out-of-process-launcher'
 import {
   disposeProviderSubscriptionsOnly,
   getCurrentDaemonAdapter,
@@ -52,26 +48,24 @@ import {
   restartDeferredOrRetryableDaemon
 } from './daemon-provider-deferred-restart'
 import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
-import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
+import { createCurrentDaemonAdapter } from './daemon-current-adapter'
+import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import {
-  isDaemonRestartInFlight,
   runCoalescedDaemonRestart,
   type RestartOptions,
   type RestartDaemonResult
 } from './daemon-restart-state'
-import { getDaemonPidPath } from '../../launch/daemon-spawner'
-import { clearSeveredDaemon } from './daemon-host-image-state'
+import { clearSeveredDaemon, getSeveredDaemon } from './daemon-host-image-state'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 
 export async function restartDaemon(options: RestartOptions = {}): Promise<RestartDaemonResult> {
-  return runCoalescedDaemonRestart(async () => {
+  return runCoalescedDaemonRestart(options, async () => {
     const result = await runRestartDaemon(options)
-    if (options.expectedDaemonPid === undefined && !result.adopted) {
+    if (options.expectedDaemonPid === undefined && result.status === 'restarted') {
       clearElevatedTerminalRestart()
     }
     return result
@@ -90,6 +84,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       throw new Error('Daemon restart canceled during shutdown')
     }
   }
+  const quarantine = getSeveredDaemon()
   const targeted = options.expectedDaemonPid !== undefined
   const elevated = !targeted && hasPendingElevatedTerminalRestart()
   const initial = getDaemonProvider()
@@ -144,8 +139,17 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   const relay = targeted ? null : (knownRelay ?? (await discoverRestartRelay(runtimeDir)))
   assertActive()
   const adopted = handle?.adopted || handle?.launchNonce !== expectedOwner.launchNonce
-  if (!targeted && !options.confirmedDaemon && !elevated && (adopted || relay)) {
-    return { killedCount: deferredKills, adopted: expectedOwner, adoptedRelay: relay?.identity }
+  if (
+    !targeted &&
+    !options.confirmedDaemon &&
+    (handle?.inheritedSessions || (!elevated && (adopted || relay)))
+  ) {
+    return {
+      status: 'confirmation-required',
+      killedCount: deferredKills,
+      adopted: expectedOwner,
+      adoptedRelay: relay?.identity
+    }
   }
   if (options.confirmedRelay || relay) {
     await verifyRestartRelay(runtimeDir, relay, options.confirmedRelay)
@@ -153,7 +157,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   if (started && !adopted) {
     await cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled, null)
     assertActive()
-    return { killedCount: deferredKills }
+    return { status: 'restarted', killedCount: deferredKills }
   }
   if (!targeted && !started) {
     // A wedged retired service must not prevent restarting the current daemon.
@@ -208,52 +212,24 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       expectedOwner,
       { isCanceled: isRestartCanceled }
     )
-    let killedRelayCount = primaryCleanup.killedRelayCount ?? 0
     if (primaryCleanup.cleaned) {
       // A shutdown reply alone does not prove the endpoint retired.
       endCurrentSessions()
       endProviderRelaysOfStoppedHost(primaryRelayHost)
     }
     assertActive()
-    if (!targeted) {
-      killedRelayCount += await cleanupCurrentProtocolRelayDaemon(
-        runtimeDir,
-        isRestartCanceled,
-        relay
-      )
-    }
+    // Even if the approved relay changed or failed to stop, restore the primary before reporting it.
+    const relayCleanup = targeted
+      ? { killedCount: 0, failure: undefined }
+      : await cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled, relay)
 
     assertActive()
     currentSpawner.resetHandle()
-    const info = await currentSpawner.ensureRunning()
+    const info = await currentSpawner.ensureRunning(undefined, expectedOwner)
     launched = true
     assertActive()
     const launchNonce = requireFreshDaemonLaunch(currentSpawner.getHandle())
-    newCurrent = new DaemonPtyAdapter({
-      socketPath: info.socketPath,
-      tokenPath: info.tokenPath,
-      pidPath: getDaemonPidPath(runtimeDir),
-      profileScope: runtimeDir,
-      runtimeDir,
-      packagedAppVersion: currentSpawner.staleDaemonRecycleVersion,
-      historyPath: getHistoryDir(),
-      respawn: async (reason: DaemonRespawnReason) => {
-        // A wedged daemon can look dead here; launch reports the proven replacement cause after recovery.
-        if (reason === 'daemon_died') {
-          console.warn(daemonDiedRespawnMessage())
-          // Synthetic exits during manual restart must not enter the crash bucket.
-          if (!isDaemonRestartInFlight()) {
-            trackDaemonRetired('died_respawn')
-          }
-        } else {
-          // Must reach the launcher below without an await in between; see the consume site.
-          attributeNextDaemonReplacement(reason)
-        }
-        currentSpawner.resetHandle()
-        await currentSpawner.ensureRunning()
-        return takeDaemonAdoptionLeaseRelease(currentSpawner.getHandle())
-      }
-    })
+    newCurrent = createCurrentDaemonAdapter(currentSpawner, info, runtimeDir, getHistoryDir())
 
     // Overlap launcher and adapter leases to prevent a gap during restart adoption.
     await newCurrent.establishLifecycleLease()
@@ -273,8 +249,13 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     replaceDaemonProvider(newProvider)
     committed = true
     rebindLocalProviderListeners()
-    clearSeveredDaemon()
-    return { killedCount: killedCount + killedRelayCount }
+    if (!targeted && !relayCleanup.failure && getSeveredDaemon() === quarantine) {
+      clearSeveredDaemon()
+    }
+    return {
+      status: relayCleanup.failure ?? 'restarted',
+      killedCount: killedCount + (primaryCleanup.killedRelayCount ?? 0) + relayCleanup.killedCount
+    }
   } finally {
     if (!committed) {
       try {
@@ -288,7 +269,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
         }
       } finally {
         if (getFullDaemonShutdownSeq() !== startShutdownSeq) {
-          await currentSpawner.shutdown().catch(() => {})
+          await currentSpawner.shutdown({ ownedOnly: true }).catch(() => {})
         }
       }
     }

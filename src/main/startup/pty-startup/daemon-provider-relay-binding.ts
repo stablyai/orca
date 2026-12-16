@@ -6,6 +6,7 @@ import { reportDaemonPtyCwdVerdict } from '../../daemon/observability/daemon-ado
 import { wrapProviderOwnerInTerminalScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import {
   adoptExistingLazyRelayClients,
+  currentLazyRelayClient,
   ensureLazyRelayClient
 } from '../../daemon/provider-relay/lazy-relay-daemon-host'
 import {
@@ -90,8 +91,12 @@ export function installDesktopDaemonProviderRoutes(): void {
   // Chat agents run under the terminal daemon so they outlive a restart.
   if (!state.isServeMode) {
     installProviderRelayRoute({
-      current: async () => {
+      current: async (mode) => {
         await state.localPtyProviderStartupReady
+        if (mode === 'existing-only') {
+          await getInFlightDaemonProviderInit()
+          return currentLazyRelayClient() ?? getProviderRelayHostClient()
+        }
         await ensureDaemonPtyProviderInitialized()
         const primary = getProviderRelayHostClient()
         if (!primary) {
@@ -126,12 +131,7 @@ export function installDesktopDaemonProviderRoutes(): void {
       },
       appVersion: app.getVersion(),
       idleStopMs: () => nativeChatIdleStopMs(state.store?.getSettings()),
-      heldByNewerOrca: (instance) => newerDaemonUnreachable(instance),
-      warmUp: () => {
-        if (!getDaemonProvider() && isDeferredDaemonInitPending()) {
-          void ensureDaemonPtyProviderInitialized()
-        }
-      }
+      heldByNewerOrca: (instance) => newerDaemonUnreachable(instance)
     })
     // Bots' tool grants kept by the daemon for agents that outlive the app; deleted bots' are dropped.
     configureKeptToolGrants({ bots: () => state.store?.getBots() ?? null })
