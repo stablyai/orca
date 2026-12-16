@@ -22,7 +22,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { Elapsed } from '../messages/MobileNativeChatSubagentGroup'
+import { MobileNativeChatElapsed } from '../messages/MobileNativeChatElapsed'
 import { mobileNativeChatSubagentGroupSay } from '../messages/native-chat-subagent-group-copy'
 
 // Desktop's menu indents a child by 0.875rem a level; the phone's menu keeps to its spacing scale.
@@ -171,7 +171,7 @@ export function MobileNativeChatSubagentSheetHeader({
             {entry?.startedAt !== undefined ? (
               <>
                 {' · '}
-                <Elapsed
+                <MobileNativeChatElapsed
                   startedAt={subagentWorkStartedAt(entry) ?? entry.startedAt}
                   settledAt={entry.settledAt ?? null}
                   counting={counting}

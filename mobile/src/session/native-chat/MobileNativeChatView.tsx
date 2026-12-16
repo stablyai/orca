@@ -275,6 +275,7 @@ export function MobileNativeChatView({
   const footer = mobileNativeChatListFooter({
     awaitingInput,
     liveLine: turns.liveLine,
+    gapAbove: turns.footerGap,
     agent,
     onToggleReasoning: turns.onToggleReasoning,
     fontScale,
