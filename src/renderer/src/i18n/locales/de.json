@@ -16937,6 +16937,7 @@
             "markingReady": "Wird als bereit markiert…",
             "markReady": "Als bereit für das Review markieren",
             "readyToast": "{{value0}} als bereit für das Review markiert",
+            "closeReview": "{{review}} schließen",
             "closeReviewConfirmTitle": "{{review}} schließen?",
             "reopenReviewConfirmTitle": "{{review}} erneut öffnen?",
             "closeConfirm": "Schließen",

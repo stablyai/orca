@@ -16955,6 +16955,7 @@
             "markingReady": "Marking ready...",
             "markReady": "Mark ready for review",
             "readyToast": "{{value0}} marked ready for review",
+            "closeReview": "Close {{review}}",
             "closeReviewConfirmTitle": "Close {{review}}?",
             "reopenReviewConfirmTitle": "Reopen {{review}}?",
             "closeConfirm": "Close",
@@ -35552,7 +35553,6 @@
     "statusDraft": "Draft",
     "statusClosed": "Closed",
     "statusMerged": "Merged",
-    "closeReview": "Close {{review}}",
     "reopenReview": "Reopen {{review}}",
     "statusChangeFailed": "Couldn't change status",
     "statusRefreshFailed": "Couldn't refresh status"

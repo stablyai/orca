@@ -15878,6 +15878,7 @@
             "markingReady": "검토 준비 완료로 표시하는 중...",
             "markReady": "검토 준비 완료로 표시",
             "readyToast": "{{value0}}을 검토 준비 완료로 표시했습니다.",
+            "closeReview": "{{review}} 닫기",
             "closeReviewConfirmTitle": "{{review}}을(를) 닫을까요?",
             "reopenReviewConfirmTitle": "{{review}}을(를) 다시 열까요?",
             "closeConfirm": "닫기",

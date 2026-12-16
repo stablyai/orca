@@ -16940,6 +16940,7 @@
             "markingReady": "正在標記為可供審查...",
             "markReady": "標記為可供審查",
             "readyToast": "{{value0}} 已標記為可供審查",
+            "closeReview": "關閉 {{review}}",
             "closeReviewConfirmTitle": "關閉 {{review}}？",
             "reopenReviewConfirmTitle": "重新開啟 {{review}}？",
             "closeConfirm": "關閉",

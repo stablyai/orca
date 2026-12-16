@@ -73,7 +73,9 @@ export function PullRequestStatusRow({
   const reviewLabel = actions?.reviewLabel ?? ''
   const itemLabel = (item: PullRequestStatusMenuItem) =>
     item === 'close'
-      ? t('pullRequestSidebar.closeReview', 'Close {{review}}', { review: reviewLabel })
+      ? t('auto.components.right.sidebar.HostedReviewActions.closeReview', 'Close {{review}}', {
+          review: reviewLabel
+        })
       : item === 'reopen'
         ? t('pullRequestSidebar.reopenReview', 'Reopen {{review}}', { review: reviewLabel })
         : statusWord(item === 'draft' ? 'draft' : 'open', t)

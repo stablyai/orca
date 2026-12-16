@@ -15878,6 +15878,7 @@
             "markingReady": "正在标记为可供评审…",
             "markReady": "标记为可供评审",
             "readyToast": "{{value0}}已标记为可供评审",
+            "closeReview": "关闭 {{review}}",
             "closeReviewConfirmTitle": "关闭 {{review}}？",
             "reopenReviewConfirmTitle": "重新打开 {{review}}？",
             "closeConfirm": "关闭",

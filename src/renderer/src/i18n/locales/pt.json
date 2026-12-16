@@ -14501,6 +14501,7 @@
             "markingReady": "Marcando como pronto...",
             "markReady": "Marcar como pronto para review",
             "readyToast": "{{value0}} marcado como pronto para review",
+            "closeReview": "Fechar {{review}}",
             "closeReviewConfirmTitle": "Fechar {{review}}?",
             "reopenReviewConfirmTitle": "Reabrir {{review}}?",
             "closeConfirm": "Fechar",
