@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only: seeds the cache with a fixture so the surfaces can be shown without a phone. -->
+        <receiver
+            android:name="dev.orca.wear.DebugSeedReceiver"
+            android:exported="true" />
+    </application>
+</manifest>

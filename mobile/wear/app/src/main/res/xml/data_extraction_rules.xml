@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- allowBackup="false" covers cloud backup; Android 12+ device transfer needs its own exclusion. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="orca_snapshot.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="orca_snapshot.xml" />
+    </device-transfer>
+</data-extraction-rules>

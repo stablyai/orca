@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">Orca</string>
+    <string name="tile_label">Orca fleet</string>
+    <string name="complication_label">Orca needs you</string>
+    <string name="complication_title">needs you</string>
+    <string name="loading">Loading</string>
+    <string name="waiting_title">Waiting for phone</string>
+    <string name="waiting_body">Open Orca on your phone to sync.</string>
+    <string name="unreachable_title">Phone unreachable</string>
+    <string name="unreachable_body">Open Orca on your phone, then check Bluetooth.</string>
+    <string name="empty_title">No agents running</string>
+    <string name="as_of">as of %1$s</string>
+    <string name="notice_phone">Phone unreachable, as of %1$s</string>
+    <string name="notice_stale">Out of date, as of %1$s</string>
+    <string name="notice_hosts">Computer offline, as of %1$s</string>
+    <string name="status_needs_input">needs you</string>
+    <string name="status_working">working</string>
+    <string name="status_done">done</string>
+    <string name="status_idle">idle</string>
+    <string name="refresh">Refresh</string>
+    <string name="tile_open">Open Orca</string>
+    <string name="tile_on_phone">on your phone</string>
+    <string name="tile_working">%1$d working</string>
+    <plurals name="needs_you_count">
+        <item quantity="one">%1$d needs you</item>
+        <item quantity="other">%1$d need you</item>
+    </plurals>
+    <plurals name="needs_you_description">
+        <item quantity="one">%1$d agent needs you</item>
+        <item quantity="other">%1$d agents need you</item>
+    </plurals>
+    <string-array name="android_wear_capabilities">
+        <item>orca_watch</item>
+    </string-array>
+</resources>

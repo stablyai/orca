@@ -6,7 +6,7 @@ import {
   setNotificationViewingWorkspace
 } from '../src/notifications/delivery-policy/notification-viewing-policy'
 import { useCallback, useEffect, useRef } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import {
   Stack,
   ThemeProvider,
@@ -33,6 +33,13 @@ import {
 } from '../src/notifications/foreground-delivery/push-receive'
 import { startPushTokenSync } from '../src/notifications/push-registration'
 import { ensureDesktopNotificationChannel } from '../src/notifications/foreground-delivery/desktop-notification-channel'
+import { WatchGatewayHost } from '../src/watch/watch-gateway-host'
+import { OrcaWatchConnectivity } from '../modules/orca-watch-connectivity/src'
+import { watchGatewayEnabled } from '../src/watch/watch-gateway-availability'
+import {
+  dispatchWatchPromptResponse,
+  ensureWatchPromptCategory
+} from '../src/watch/watch-prompt-actions'
 import { loadHostCatalog } from '../src/host-catalog/host-store'
 import { usePairingLinks } from '../src/navigation/use-pairing-links'
 import { readWorkspaceRouteExecutionHost } from '../src/navigation/route-param-reader'
@@ -74,10 +81,20 @@ const appearanceReady = startMobileAppearance(
 const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = null]) => language))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
+function registerWatchPromptCategory(): void {
+  // Builds without the watch module never mount a prompt handler, so they must not offer the actions.
+  if (!watchGatewayEnabled(Platform.OS, OrcaWatchConnectivity)) {
+    return
+  }
+  void ensureWatchPromptCategory().catch(() => {})
+}
+
 void ensureDesktopNotificationChannel().catch(() => {})
-// Channel names show in Android settings; rename them in the active language.
+registerWatchPromptCategory()
+// Channel names and watch action titles show in system UI; rename them in the active language.
 subscribeMobileUiLanguage(() => {
   void ensureDesktopNotificationChannel().catch(() => {})
+  registerWatchPromptCategory()
 })
 void registerPushDismissalTask().catch(() => {})
 
@@ -171,6 +188,7 @@ export default function RootLayout() {
 
     async function handleNotificationResponse(response: Notifications.NotificationResponse) {
       if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) {
+        dispatchWatchPromptResponse(response)
         clearLastNotificationResponse()
         return
       }
@@ -235,6 +253,7 @@ export default function RootLayout() {
 
   return (
     <RpcClientProvider>
+      <WatchGatewayHost />
       <OrcaQueryProvider>
         <NotificationViewingTracker />
         <View style={styles.root} onLayout={onNavigatorLayout}>
