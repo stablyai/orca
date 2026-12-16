@@ -16,6 +16,9 @@ export function getFolderWorkspacePathStatusScopeKey(
     return `project-group:${request.projectGroupId}`
   }
   if (request.scope === 'path') {
+    if (request.onSelectedHost) {
+      return `selected-host:${request.path}`
+    }
     return `path:${request.connectionId ?? ''}:${request.path}`
   }
   return `folder-workspace:${request.folderWorkspaceId}`
