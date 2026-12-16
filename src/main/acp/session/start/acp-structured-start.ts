@@ -49,6 +49,7 @@ export async function startAcpStructuredSession(
     await deps.spec.launchAccount?.atLaunch()
     let accountKey: string | undefined
     let launchedAccountId: string | undefined
+    let savedManagedAccount = false
     const { acquisition, session } = await acquireAcpStructuredSession({
       acquire: input,
       deps: deps,
@@ -62,11 +63,20 @@ export async function startAcpStructuredSession(
         // A launch on another home or store, which no saved account names, records none.
         const foreign = prepared !== undefined && 'foreign' in prepared
         const login = prepared && !('foreign' in prepared) ? prepared : undefined
-        accountKey =
-          account?.usedBy?.(launch) === false || foreign
-            ? undefined
-            : (login?.key ?? account?.current() ?? undefined)
-        launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
+        if (!connection.kept) {
+          accountKey =
+            account?.usedBy?.(launch) === false || foreign
+              ? undefined
+              : (login?.key ?? account?.current() ?? undefined)
+          launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
+          // Only a personal saved subscription (not direct login, API key, enterprise or foreign)
+          // is a managed billing route; special auth routes stay `unknown` while keeping their ID.
+          savedManagedAccount =
+            !foreign &&
+            typeof accountKey === 'string' &&
+            accountKey.length > 0 &&
+            launchedAccountId === accountKey
+        }
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()
@@ -127,10 +137,22 @@ export async function startAcpStructuredSession(
     } else {
       children.endedBeforeAcquire.delete(sessionId)
     }
+    let launchAccount = acquisition.launchAccount
+    if (launchAccount.kind !== 'kept' && (launchedAccountId !== undefined || savedManagedAccount)) {
+      const movedAccountHome = launchAccount.movedAccountHome
+      const accountHome = launchAccount.kind === 'fresh' ? launchAccount.accountHome : undefined
+      launchAccount = {
+        kind: 'fresh',
+        route: savedManagedAccount ? 'managed' : 'unknown',
+        ...(accountHome ? { accountHome } : {}),
+        ...(launchedAccountId !== undefined ? { accountId: launchedAccountId } : {}),
+        ...(movedAccountHome ? { movedAccountHome } : {})
+      }
+    }
     return {
       ...acquisition,
-      ...(accountKey === undefined ? {} : { accountKey }),
-      ...(launchedAccountId === undefined ? {} : { launchedAccountId })
+      launchAccount,
+      ...(accountKey === undefined ? {} : { accountKey })
     }
   } catch (error) {
     children.endings.retire(sessionId, generation)
