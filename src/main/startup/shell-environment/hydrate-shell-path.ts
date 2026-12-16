@@ -1,4 +1,5 @@
 import { delimiter, win32 as pathWin32 } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import {
   pendingShellConfiguration,
   windowsDiscovery
@@ -130,6 +131,7 @@ const workerFailure: HydrationResult = { segments: [], ok: false, failureReason:
 function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
   return new Promise<HydrationResult>((resolve) => {
     const probe = shellPathProbe(shell)
+    const decoder = new StringDecoder('utf8')
     let stdout = ''
 
     let child: ReturnType<typeof spawnShellProbe>
@@ -164,8 +166,8 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
       )
     }, SPAWN_TIMEOUT_MS)
 
-    const onStdoutData = (chunk: string): void => {
-      stdout += chunk
+    const onStdoutData = (chunk: Buffer): void => {
+      stdout += decoder.write(chunk)
     }
 
     const onError = (error: Error): void => {
@@ -173,6 +175,7 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
     }
 
     const onClose = (): void => {
+      stdout += decoder.end()
       const segments = parseCapturedPath(stdout, probe.pathDelimiter)
       if (segments.length === 0) {
         finish({ segments: [], ok: false, failureReason: 'empty_path' })
@@ -181,7 +184,7 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
       finish({ segments, ok: true, failureReason: 'none' })
     }
 
-    child.stdout?.setEncoding('utf8').on('data', onStdoutData)
+    child.stdout?.on('data', onStdoutData)
     child.on('error', onError)
     child.on('close', onClose)
   })

@@ -34255,7 +34255,7 @@
       },
       "manual": {
         "devConsole": "{{service}} Developer Console'u aç",
-        "step1Tail": "ve <strong>{{name}}</strong> adıyla <strong>Create Custom App</strong> seçeneğine tıklayın.",
+        "step1Tail": "ve <strong>{{name}}</strong> adıyla <strong>Create Custom App</strong> seçeneğine tıklayın veya mevcut bir uygulamayı kullanın.",
         "step2": "<strong>Add Features</strong> bölümünde <strong>Bot</strong> özelliğini etkinleştirin. <strong>Permissions & Scopes</strong> bölümünde bu izinler JSON'unu toplu olarak içe aktarın:",
         "copyPermissions": "İzinler JSON'unu kopyala",
         "step3": "<strong>Credentials & Basic Info</strong> bölümünden <strong>App ID</strong> ve <strong>App Secret</strong> değerlerini aşağıya yapıştırın, ardından <strong>Connect</strong> düğmesine tıklayın.",

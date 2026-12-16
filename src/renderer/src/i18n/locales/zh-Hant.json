@@ -34461,7 +34461,7 @@
       },
       "manual": {
         "devConsole": "開啟 {{service}} 開發者後台",
-        "step1Tail": "並點選 <strong>Create Custom App</strong>，命名為 <strong>{{name}}</strong>。",
+        "step1Tail": "並點選 <strong>Create Custom App</strong>，命名為 <strong>{{name}}</strong>，或使用現有的應用程式。",
         "step2": "在 <strong>Add Features</strong> 中啟用 <strong>Bot</strong>。在 <strong>Permissions & Scopes</strong> 中批次匯入這份權限 JSON：",
         "copyPermissions": "複製權限 JSON",
         "step3": "在 <strong>Credentials & Basic Info</strong> 中，將 <strong>App ID</strong> 與 <strong>App Secret</strong> 貼到下方，然後點選「<strong>連線</strong>」。",
