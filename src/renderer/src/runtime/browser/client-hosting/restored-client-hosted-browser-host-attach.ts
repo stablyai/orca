@@ -87,7 +87,10 @@ async function reclaimBrowserClientHost(environmentId: string, lost = false): Pr
     return
   }
   if (pending?.hosted) {
-    retryReclaimAfterFailure(environmentId, undefined)
+    // Only a loss this soon after coming back needs the backoff; any other ask was just answered.
+    if (lost) {
+      retryReclaimAfterFailure(environmentId, undefined)
+    }
     return
   }
   const state = source.readState()
@@ -206,7 +209,9 @@ async function prepareBrowserClientHost(
     // Registry reuses live leases and reserves no page state; this only claims hosting duty.
     const placement = await window.api.runtimeEnvironments.prepareBrowserClientHostPlacement({
       selector: environmentId,
-      preference
+      preference,
+      // While recovering, an unanswered probe is a failure to retry, not a server placement.
+      ...(reclaimRetries.has(environmentId) ? { requireStatus: true } : {})
     })
     if (placement.kind !== 'client') {
       // Unanswered probes no longer throw; log failed relaunch recovery explicitly.

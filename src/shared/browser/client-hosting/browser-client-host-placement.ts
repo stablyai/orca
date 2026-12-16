@@ -28,7 +28,9 @@ export const BrowserClientHostPlacementPreparationRequest = lazyZodSchema(() =>
   z.object({
     selector: z.string().min(1),
     expectedPairingRevision: z.number().finite().optional(),
-    preference: BrowserClientHostPlacementPreference.default('auto')
+    preference: BrowserClientHostPlacementPreference.default('auto'),
+    /** Fail on an unanswered status probe; without it that answers server placement. */
+    requireStatus: z.boolean().optional()
   })
 )
 
