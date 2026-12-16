@@ -1,8 +1,10 @@
 import {
   getRepoExecutionHostId,
+  getRepoSshConnectionId,
   getSshTargetIdForExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
   normalizeHostPart,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -15,6 +17,26 @@ export function getStoredRepoExecutionHostId(
 ): ExecutionHostId {
   const hostId = getRepoExecutionHostId(repo)
   return getSshTargetIdForExecutionHost(hostId) ? hostId : LOCAL_EXECUTION_HOST_ID
+}
+
+/** Store rows: a runtime stamp without SSH names files here; nested/explicit SSH stays unavailable. */
+export function getStoredRepoRoutingExecutionHostId(
+  repo: Pick<Repo, 'connectionId' | 'executionHostId'>
+): ExecutionHostId {
+  const hostId = getRepoExecutionHostId(repo)
+  return parseExecutionHostId(hostId)?.kind === 'runtime' && !getRepoSshConnectionId(repo)
+    ? LOCAL_EXECUTION_HOST_ID
+    : hostId
+}
+
+/** Store rows measured by this host's scan: catalog-local rows plus runtime stamps with no SSH. */
+export function isStoredRepoHostOwnedForSpaceScan(
+  repo: Pick<Repo, 'connectionId' | 'executionHostId'>
+): boolean {
+  return (
+    normalizeHostPart(repo.connectionId) === null &&
+    getStoredRepoRoutingExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+  )
 }
 
 /** Store rows may carry runtime stamps for local files; connectionIds still require SSH. */

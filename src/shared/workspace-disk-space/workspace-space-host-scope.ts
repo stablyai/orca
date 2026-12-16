@@ -1,4 +1,7 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseRoutableExecutionHostId
+} from '../execution-host/execution-host'
 import type { WorkspaceSpaceAnalysis } from './workspace-space-types'
 
 export function isHostOwnedWorkspaceSpaceRow(row: {
@@ -8,7 +11,12 @@ export function isHostOwnedWorkspaceSpaceRow(row: {
   if (row.isRemote === true) {
     return false
   }
-  return row.executionHostId === undefined || row.executionHostId === LOCAL_EXECUTION_HOST_ID
+  if (row.executionHostId === undefined || row.executionHostId === LOCAL_EXECUTION_HOST_ID) {
+    return true
+  }
+  return (
+    row.isRemote === false && parseRoutableExecutionHostId(row.executionHostId)?.kind === 'runtime'
+  )
 }
 
 export function filterHostOwnedWorkspaceSpaceAnalysis(

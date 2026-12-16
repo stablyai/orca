@@ -15,6 +15,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
+import { getStoredRepoRoutingExecutionHostId } from '../execution-host/repo-execution-host'
 import { getRepoOwnedWorktreeMeta } from '../catalog/worktree-metadata-ownership'
 import {
   resolveFilesystemRouteForHost,
@@ -93,7 +94,8 @@ async function listWorktreesForSpaceScan(
       return { ok: true, worktrees: [createFolderWorktree(repo)] }
     }
     // Resolve executionHostId too, or SSH-only rows can size a same-named local path.
-    const route = resolveGitRouteForHost(getRepoExecutionHostId(repo))
+    const routingHostId = getStoredRepoRoutingExecutionHostId(repo)
+    const route = resolveGitRouteForHost(routingHostId)
     if (route.kind === 'runtime') {
       return {
         ok: false,
@@ -108,7 +110,11 @@ async function listWorktreesForSpaceScan(
         error: `SSH connection "${route.connectionId}" is not connected.`
       }
     }
-    const worktrees = await listRepoWorktrees(repo, {
+    const scanRepo: Repo =
+      routingHostId === LOCAL_EXECUTION_HOST_ID
+        ? { ...repo, connectionId: null, executionHostId: LOCAL_EXECUTION_HOST_ID }
+        : repo
+    const worktrees = await listRepoWorktrees(scanRepo, {
       ...getLocalProjectWorktreeGitOptions(store, repo),
       signal
     })
@@ -165,6 +171,8 @@ export async function scanWorkspaceSpaceRepo(args: {
 }): Promise<WorkspaceSpaceRepoScanResult> {
   const { repo, scannedAt, store, limiters, progress, options } = args
   throwIfWorkspaceSpaceScanAborted(options.signal)
+  const routingHostId = getStoredRepoRoutingExecutionHostId(repo)
+  const isRemote = routingHostId !== LOCAL_EXECUTION_HOST_ID
   reportProgress(
     progress,
     { currentRepoDisplayName: repo.displayName, currentWorktreeDisplayName: null },
@@ -184,7 +192,7 @@ export async function scanWorkspaceSpaceRepo(args: {
         executionHostId: getRepoExecutionHostId(repo),
         displayName: repo.displayName,
         path: repo.path,
-        isRemote: getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID,
+        isRemote,
         worktreeCount: 0,
         scannedWorktreeCount: 0,
         unavailableWorktreeCount: 1,
@@ -202,7 +210,7 @@ export async function scanWorkspaceSpaceRepo(args: {
     { totalWorktreeCount: progress.totalWorktreeCount + worktrees.length },
     options.onProgress
   )
-  const filesystemRoute = resolveFilesystemRouteForHost(getRepoExecutionHostId(repo))
+  const filesystemRoute = resolveFilesystemRouteForHost(routingHostId)
   const rows = await mapWithConcurrency(worktrees, WORKTREE_SCAN_CONCURRENCY, async (worktree) => {
     throwIfWorkspaceSpaceScanAborted(options.signal)
     reportProgress(
@@ -292,7 +300,7 @@ export async function scanWorkspaceSpaceRepo(args: {
       executionHostId: getRepoExecutionHostId(repo),
       displayName: repo.displayName,
       path: repo.path,
-      isRemote: getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID,
+      isRemote,
       worktreeCount: rows.length,
       ...summary,
       error: null

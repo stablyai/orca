@@ -1,6 +1,6 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { spawnProcessOnWorkerThread } from '../../worker-thread-child-process/worker-thread-child-process'
-import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
+import { isStoredRepoHostOwnedForSpaceScan } from '../execution-host/repo-execution-host'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceScanProgress
@@ -98,7 +98,9 @@ export async function analyzeWorkspaceSpace(
   throwIfWorkspaceSpaceScanAborted(options.signal)
   const scannedAt = Date.now()
   const allRepos = store.getRepos()
-  const reposToScan = options.hostOwnedOnly ? allRepos.filter(isRepoOnCatalogHost) : allRepos
+  const reposToScan = options.hostOwnedOnly
+    ? allRepos.filter(isStoredRepoHostOwnedForSpaceScan)
+    : allRepos
   const progress: WorkspaceSpaceScanProgress = {
     scanId: options.scanId ?? String(scannedAt),
     state: 'running',
