@@ -12,8 +12,7 @@ export function SheetSecondaryButton({
   disabled = false,
   busy = false,
   icon: Icon,
-  accessibilityLabel,
-  accessibilityHint
+  accessibilityLabel
 }: {
   label: string
   onPress: () => void
@@ -21,10 +20,9 @@ export function SheetSecondaryButton({
   busy?: boolean
   icon?: LucideIcon
   accessibilityLabel?: string
-  accessibilityHint?: string
 }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(sheetSecondaryButtonStylesSheet)
   const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   return (
     <MobilePendingButton
@@ -37,12 +35,11 @@ export function SheetSecondaryButton({
       disabled={disabled}
       onPress={onPress}
       accessibilityLabel={accessibilityLabel}
-      accessibilityHint={accessibilityHint}
     />
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+export const sheetSecondaryButtonStylesSheet = themedStyleSheet((colors) => ({
   button: { height: 44, backgroundColor: 'transparent' },
   label: { ...type.button, color: colors.textSecondary }
 }))

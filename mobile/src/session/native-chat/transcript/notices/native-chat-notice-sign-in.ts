@@ -32,6 +32,18 @@ export function nativeChatNoticeSignIn(input: {
     isAgentSessionSetupFailureKind(input.failure?.kind) &&
     rowId !== undefined &&
     names.unresolvedFailureRows?.has(rowId) === false
+  if (resolved && restartFailureId) {
+    return {
+      signIn: null,
+      shownText: t(
+        'chat.restartNote.resolved',
+        "Orca couldn't continue this chat after the restart."
+      ),
+      detail: undefined,
+      resolved,
+      signedIn: false
+    }
+  }
   const failure = !resolved && input.failure?.kind === 'notSignedIn' ? input.failure : null
   const managedAgent =
     failure?.account === 'managed' ? agentSessionSetupFor(names.agentName)?.agent : undefined
@@ -68,7 +80,7 @@ export function nativeChatNoticeSignIn(input: {
             }
           : null,
       shownText: lineText,
-      detail: resolved && restartFailureId ? undefined : failureWords,
+      detail: failureWords,
       resolved,
       signedIn: false
     }

@@ -59,7 +59,7 @@ describe('noticeLineText', () => {
 })
 
 it('settles a folded managed sign-in by its failure id while retaining the restart outcome until then', () => {
-  const notice = (signedInRow: string | null) =>
+  const notice = (signedInRow: string | null, unresolvedFailureRows?: Set<string>) =>
     nativeChatNoticeSignIn({
       failure: agentSessionFailureFact('notSignedIn', { account: 'managed' }),
       rowId: 'first-attempt',
@@ -67,6 +67,7 @@ it('settles a folded managed sign-in by its failure id while retaining the resta
       names: {
         hostName: null,
         agentName: 'Claude',
+        unresolvedFailureRows,
         accountSignIn: { signedInRow, signIn: () => {} }
       },
       lineText: 'Restart outcome',
@@ -80,6 +81,12 @@ it('settles a folded managed sign-in by its failure id while retaining the resta
   })
   expect(notice('failed-retry')).toMatchObject({
     signedIn: true,
+    signIn: null,
+    detail: undefined
+  })
+  expect(notice(null, new Set())).toMatchObject({
+    resolved: true,
+    shownText: '[chat.restartNote.resolved]',
     signIn: null,
     detail: undefined
   })
