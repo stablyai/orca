@@ -1,5 +1,6 @@
+// Match Markdown attribute syntax so comparisons such as x<y and [docs] > 0 stay prose.
 const INLINE_HTML_PATTERN =
-  /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?\/?>/
+  /^<!--[\s\S]*?-->|^<\/[A-Za-z][\w.:-]*\s*>|^<[A-Za-z][\w.:-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/
 
 export function matchMarkdownInlineHtmlEnd(
   source: string,
