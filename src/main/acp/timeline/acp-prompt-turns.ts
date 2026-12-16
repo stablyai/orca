@@ -9,7 +9,7 @@ import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
-import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
 export type AcpPromptTurn = {
@@ -17,6 +17,7 @@ export type AcpPromptTurn = {
   turn: string
   requestedAt: number
   opened: boolean
+  queueText?: string
   durationMs?: number
   compaction?: AcpCompaction
 }
@@ -87,6 +88,53 @@ export class AcpPromptTurns {
     this.current = { clientMessageId, turn, requestedAt: at, opened: adopted }
     const injected = this.dialect.injectedPromptIdentity === true
     return { promptId: turn, events: injected || adopted ? [] : this.start(turn, at) }
+  }
+
+  scopeMessageIds(notification: SessionNotification | undefined): SessionNotification | undefined {
+    const turn = this.current?.turn
+    if (!this.dialect.promptScopedMessageIds || !notification || !turn) {
+      return notification
+    }
+    const { update } = notification
+    if (
+      (update.sessionUpdate !== 'agent_message_chunk' &&
+        update.sessionUpdate !== 'agent_thought_chunk') ||
+      !update.messageId
+    ) {
+      return notification
+    }
+    return {
+      ...notification,
+      update: { ...update, messageId: JSON.stringify([turn, update.messageId]) }
+    }
+  }
+
+  queueActivity(
+    turn: string | undefined,
+    update: SessionUpdate | undefined,
+    advanced: boolean
+  ): ProviderTimelineEvent[] {
+    const prompt = this.current
+    if (
+      !this.dialect.queueActivity ||
+      !update ||
+      !prompt ||
+      prompt.turn !== turn ||
+      !prompt.opened
+    ) {
+      return []
+    }
+    const status =
+      update.sessionUpdate === 'session_info_update'
+        ? this.dialect.queueActivity(update._meta)
+        : advanced && update.sessionUpdate !== 'user_message_chunk'
+          ? null
+          : undefined
+    if (status === undefined || status === (prompt.queueText ?? null)) {
+      return []
+    }
+    prompt.queueText = status ?? undefined
+    return [{ type: 'activity', text: status }]
   }
 
   /** Start the active prompt turn if `turn` is it, otherwise open a provider/agent turn. */

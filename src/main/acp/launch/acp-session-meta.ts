@@ -1,3 +1,5 @@
+import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import type { AcpInstructionsLaunch } from './acp-instructions'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -42,6 +44,17 @@ function withoutAntigravitySystemPrompt(
   return Object.keys(rest).length > 0 ? rest : undefined
 }
 
+export function refusesSessionInstructions(
+  launch: AcpInstructionsLaunch,
+  initialized: InitializeResponse
+): boolean {
+  return Boolean(
+    (launch.sessionMeta && launch.takesSessionMeta && !launch.takesSessionMeta(initialized)) ||
+    (launch.appendSystemPrompt &&
+      !record(initialized.agentCapabilities?.sessionCapabilities?.systemPrompt))
+  )
+}
+
 /** Session-open `_meta` and `additionalDirectories` for `session/new`, `load`, and `resume`. */
 export function acpSessionOpenFields(
   launch: {
@@ -49,12 +62,17 @@ export function acpSessionOpenFields(
     sessionMeta?: Readonly<Record<string, unknown>>
     resumeSessionMeta?: Readonly<Record<string, unknown>>
     sessionMetaOptional?: true
+    appendSystemPrompt?: string
     additionalDirectories?: readonly string[]
   },
   resolvedMeta: Readonly<Record<string, unknown>> | undefined,
   sessionMetaRefused: boolean,
   resume: boolean
-): { _meta?: Record<string, unknown>; additionalDirectories?: string[] } {
+): {
+  _meta?: Record<string, unknown>
+  additionalDirectories?: string[]
+  systemPrompt?: { mode: 'append'; content: { type: 'text'; text: string }[] }
+} {
   const launchMeta = sessionMetaRefused
     ? undefined
     : resume
@@ -63,6 +81,14 @@ export function acpSessionOpenFields(
   const openResolvedMeta = resume ? withoutAntigravitySystemPrompt(resolvedMeta) : resolvedMeta
   return {
     ...acpSessionStartMeta(launch.spec, openResolvedMeta, launchMeta),
+    ...(!resume && !sessionMetaRefused && launch.appendSystemPrompt
+      ? {
+          systemPrompt: {
+            mode: 'append' as const,
+            content: [{ type: 'text' as const, text: launch.appendSystemPrompt }]
+          }
+        }
+      : {}),
     ...(!sessionMetaRefused && launch.additionalDirectories?.length
       ? { additionalDirectories: [...launch.additionalDirectories] }
       : {})

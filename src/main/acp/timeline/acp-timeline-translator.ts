@@ -213,7 +213,8 @@ export class AcpTimelineTranslator {
     }
     const envelope = acpNotificationEnvelopeSchema.safeParse(params)
     const read = method === 'session/update' ? readAcpSessionEvent(params) : null
-    const standard = read?.kind === 'known' ? read.notification : undefined
+    const notification = read?.kind === 'known' ? read.notification : undefined
+    const standard = this.prompts.scopeMessageIds(notification)
     const update = standard?.update
     const markedReplay =
       (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
@@ -249,6 +250,7 @@ export class AcpTimelineTranslator {
     if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
       return events
     }
+    events.push(...this.prompts.queueActivity(turn, update, opens))
     const failure = this.failures.resolveNotification(
       { turn, at, standard, update, extension, join },
       this.emitStandardUpdate

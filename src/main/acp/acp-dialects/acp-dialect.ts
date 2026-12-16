@@ -230,6 +230,10 @@ export type AcpDialect = {
   sessionSteering?: (initialized: InitializeResponse) => boolean
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
   permissionConfig?: { readonly category: string; readonly defaultId: string }
+  /** Providers that reset their message counter after resume need prompt-scoped identities. */
+  promptScopedMessageIds?: boolean
+  /** null leaves the queue, undefined means the notification does not mention it. */
+  queueActivity?(meta: unknown): string | null | undefined
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
   /** The reported model can differ from execution until a native setter confirms it. */
