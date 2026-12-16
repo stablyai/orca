@@ -106,6 +106,12 @@ function matchPositivePattern(uriPath: string, positivePattern: string): number 
   return tier * 10_000 + literalChars
 }
 
+/** True for a pattern that is only a file name, such as `manifest.json`, so it matches in any folder. */
+function isBareFileNamePattern(pattern: string): boolean {
+  const cleaned = normalizeCatalogPattern(pattern)
+  return cleaned !== null && !/[/*]/.test(cleaned)
+}
+
 // Zero-regex matcher for common SchemaStore fileMatch patterns (exact names, recursive prefixes, path suffixes, and `*` segment globs).
 export function matchesSchemaStorePattern(uriPath: string, rawPattern: string): boolean {
   const trimmed = rawPattern.trim()
@@ -115,13 +121,18 @@ export function matchesSchemaStorePattern(uriPath: string, rawPattern: string): 
   return matchPositivePattern(uriPath, trimmed) !== null
 }
 
-/** Selects the highest-specificity SchemaStore URL for `uriPath`, honoring `!` exclusions. */
+/**
+ * Selects the highest-specificity SchemaStore URL for `uriPath`, honoring `!` exclusions, or none
+ * when several schemas claim the file's name.
+ */
 export function matchCatalogSchemaUrl(catalog: JsonSchemaCatalog, uriPath: string): string | null {
   let bestUrl: string | null = null
   let bestScore = -1
+  const nameClaims = new Set<string>()
   for (const schema of catalog.schemas) {
     let excluded = false
     let schemaBest = -1
+    let claimsName = false
     for (const raw of schema.fileMatch) {
       const trimmed = raw.trim()
       if (!trimmed) {
@@ -138,13 +149,21 @@ export function matchCatalogSchemaUrl(catalog: JsonSchemaCatalog, uriPath: strin
       if (score !== null && score > schemaBest) {
         schemaBest = score
       }
+      if (score !== null && isBareFileNamePattern(trimmed)) {
+        claimsName = true
+      }
+    }
+    if (!excluded && claimsName) {
+      nameClaims.add(schema.url)
     }
     if (!excluded && schemaBest > bestScore) {
       bestScore = schemaBest
       bestUrl = schema.url
     }
   }
-  return bestUrl
+  // Why: unrelated formats share some names (manifest.json: browser extension, web app, Foxx,
+  // Home Assistant, SAP UI5). Any pick shows another format's errors, so only `$schema` applies.
+  return nameClaims.size > 1 ? null : bestUrl
 }
 
 /** Formats a model URI for vscode-json-languageservice's unencoded glob matcher using `\xNN` escapes that bypass `glob.js`'s special characters. */
