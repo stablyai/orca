@@ -22,6 +22,10 @@ import type {
 } from '../visibility-resume/visibility-resume-types'
 import { isSessionTabsStreamEnd, WEB_SESSION_TABS_VISIBILITY_RESUME_STAGGER_MS } from '../state'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
+import {
+  registerSessionMirrorAttentionWaker,
+  SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS
+} from './session-mirror-attention-wake'
 
 type Ref<T> = { current: T }
 
@@ -203,8 +207,16 @@ export function installGlobalSessionTabsSubscriptions({
     onVisibilityResume: ({ visibilityGeneration, restartingSpecIndexes }) =>
       coordinator.beginVisibilityResume(visibilityGeneration, restartingSpecIndexes)
   })
+  // Why: a remote agent's finish reaches this window only through these streams, so a hidden window
+  // that parked them would hold the notification until it is shown again (#70636).
+  const unregisterAttentionWaker = registerSessionMirrorAttentionWaker((environmentId) => {
+    if (environmentIdBySpec.includes(environmentId)) {
+      dispose.wakeWhileHidden(SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS)
+    }
+  })
   return Object.assign(
     () => {
+      unregisterAttentionWaker()
       refs.snapshotReceipt.current = () => {}
       refs.snapshotApply.current = () => true
       refs.snapshotAccepted.current = () => {}

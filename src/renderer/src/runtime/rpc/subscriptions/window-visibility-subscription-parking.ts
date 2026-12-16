@@ -7,6 +7,7 @@ import {
   createWindowVisibilitySubscriptionEntry,
   type SubscriptionEntry
 } from './window-visibility-subscription-entry'
+import { createWindowVisibilityWakeHold } from './window-visibility-wake-hold'
 
 // Why: resuming re-enumerates every host, so repeated short hides must widen the park delay instead of paying that cost each cycle.
 export const WINDOW_VISIBILITY_SUBSCRIPTION_PARK_DELAY_BACKOFF_LIMIT = 8
@@ -44,10 +45,15 @@ export type WindowVisibilitySubscriptionParking = (() => void) & {
   restartEnded: () => void
 }
 
+/** `wakeWhileHidden` runs parked streams as if the window were shown for `holdMs`, then parks them again. */
+export type WakeableWindowVisibilitySubscriptionParking = WindowVisibilitySubscriptionParking & {
+  wakeWhileHidden: (holdMs: number) => void
+}
+
 export function installWindowVisibilitySubscriptionParking(
   specs: readonly WindowVisibilitySubscriptionSpec[],
   options: WindowVisibilitySubscriptionParkingOptions = {}
-): WindowVisibilitySubscriptionParking {
+): WakeableWindowVisibilitySubscriptionParking {
   const parkDelayMs = options.parkDelayMs ?? WINDOW_HIDE_PARK_GRACE_MS
   const maxParkDelayMs = parkDelayMs * WINDOW_VISIBILITY_SUBSCRIPTION_PARK_DELAY_BACKOFF_LIMIT
   let disposed = false
@@ -56,6 +62,9 @@ export function installWindowVisibilitySubscriptionParking(
   let parkTimer: ReturnType<typeof setTimeout> | null = null
   let currentParkDelayMs = parkDelayMs
   let hiddenSinceMs: number | null = null
+  // A wake hold counts as shown, so a wake is exactly a reveal followed by a hide and reuses their resume and park paths.
+  const wakeHold = createWindowVisibilityWakeHold(() => reconcileVisibility())
+  const isParkVisible = (): boolean => wakeHold.active() || getWindowParkVisible()
   const entries = specs.map(createWindowVisibilitySubscriptionEntry)
 
   const clearRetry = (entry: SubscriptionEntry): void => {
@@ -250,13 +259,14 @@ export function installWindowVisibilitySubscriptionParking(
     }
   }
   const reconcileVisibility = (): void => {
-    if (getWindowParkVisible()) {
+    if (isParkVisible()) {
       cancelPark()
       const hiddenMs = hiddenSinceMs === null ? null : Date.now() - hiddenSinceMs
       hiddenSinceMs = null
       if (!effectiveVisible) {
         effectiveVisible = true
-        if (hiddenMs !== null) {
+        // A wake is not the user coming back, so it must not widen the user's park delay.
+        if (hiddenMs !== null && getWindowParkVisible()) {
           // Why: a park that the user undoes quickly costs more than it saves, so back off until one hide outlasts the ceiling.
           currentParkDelayMs =
             hiddenMs >= maxParkDelayMs
@@ -273,7 +283,7 @@ export function installWindowVisibilitySubscriptionParking(
     hiddenSinceMs = Date.now()
     parkTimer = setTimeout(() => {
       parkTimer = null
-      if (getWindowParkVisible()) {
+      if (isParkVisible()) {
         reconcileVisibility()
         return
       }
@@ -296,12 +306,20 @@ export function installWindowVisibilitySubscriptionParking(
         startEntry(entry, specs[index])
       }
     })
+  const wakeWhileHidden = (holdMs: number): void => {
+    // A shown window's streams are live and park on their own grace once it hides.
+    if (!disposed && (wakeHold.active() || !getWindowParkVisible())) {
+      wakeHold.extend(holdMs)
+      reconcileVisibility()
+    }
+  }
   const dispose = (): void => {
     disposed = true
     cancelPark()
+    wakeHold.cancel()
     unsubscribeVisibility()
     effectiveVisible = false
     stopAll()
   }
-  return Object.assign(dispose, { restartEnded })
+  return Object.assign(dispose, { restartEnded, wakeWhileHidden })
 }
