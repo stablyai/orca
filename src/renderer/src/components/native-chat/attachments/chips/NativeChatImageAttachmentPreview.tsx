@@ -5,6 +5,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { useLocalImageSrcResult } from '@/components/editor/document-images/useLocalImageSrc'
 import { localImagePathToSrc } from '@/components/editor/document-images/local-image-src-path'
+import type { NativeChatImageRuntimeContext } from '../../media/images/native-chat-image-runtime-context'
 import { useNativeChatImageOriginal } from '../../media/images/native-chat-image-original'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
@@ -42,6 +43,7 @@ type Props = {
   number?: number
   /** The paired server the chat runs on; a file stored there is read back through it. */
   hostEnvironmentId?: string
+  terminalHost?: NativeChatImageRuntimeContext
   /** The message box draft holding this chip. Set, Annotate puts a marked copy and its notes there;
    *  outside a chat's message box (an item comment, the browser's annotation strip) it only views. */
   notesScopeKey?: string
@@ -52,6 +54,7 @@ type Props = {
 export function NativeChatImageAttachmentPreview({
   attachment,
   hostEnvironmentId,
+  terminalHost,
   notesScopeKey,
   number,
   onRemove
@@ -70,6 +73,7 @@ export function NativeChatImageAttachmentPreview({
     <NativeChatImageThumbnail
       attachment={attachment}
       hostEnvironmentId={hostEnvironmentId}
+      terminalHost={terminalHost}
       notesScopeKey={notesScopeKey}
       number={number}
       onRemove={onRemove}
@@ -166,6 +170,7 @@ function NativeChatUnavailableImageChip({
 function NativeChatImageThumbnail({
   attachment,
   hostEnvironmentId,
+  terminalHost,
   notesScopeKey,
   number,
   onRemove
@@ -224,21 +229,28 @@ function NativeChatImageThumbnail({
         : undefined,
     [expectedEnvironmentPairingRevision, readEnvironmentId]
   )
+  // A terminal paste lives in its host's temp directory, outside the structured chat store.
+  const terminalPaste =
+    terminalHost !== undefined &&
+    !attachment.connectionId &&
+    (attachment.previewUrl !== undefined || isNativeChatPastedImagePath(attachment.path))
   const local = useLocalImageSrcResult(
     !isPending && (isNearViewport || isOpen) ? localImagePathToSrc(attachment.path) : undefined,
     attachment.path,
     attachment.connectionId,
-    hostReadContext,
+    terminalPaste ? terminalHost : hostReadContext,
     // Why chat-image: a draft handed off from the host queue may carry paths a paired client chose.
     chatImageAccess()
   )
   const preview = useNativeChatImageOriginal(attachment.previewUrl)
   const file = useNativeChatImageOriginal(local.status === 'ready' ? local.src : undefined)
-  const thumbnailSrc = preview.src ?? file.src
-  const viewer = isPending ? preview : file
+  const [rejectedSrc, setRejectedSrc] = useState<string>()
+  const decodeFailed = file.src !== undefined && file.src === rejectedSrc
+  const fileSrc = decodeFailed ? undefined : file.src
+  const thumbnailSrc = preview.src ?? fileSrc
   const fileKey = isPending ? null : (local.cacheKey ?? attachment.path)
-  const readFailed = !isPending && local.status === 'failed'
-  const imageFailed = viewer.blocked || readFailed
+  const readFailed = !isPending && (local.status === 'failed' || decodeFailed)
+  const imageFailed = isPending ? preview.blocked : file.blocked || readFailed
   const canRetryRead = readFailed && local.cacheKey !== null
   const canRetryUpload = uploadFailedState && uploadCtx === null
   const filename = attachmentLabel(attachment.path, t)
@@ -265,7 +277,7 @@ function NativeChatImageThumbnail({
     !isAgentInlineImagePath(attachment.pendingName)
   const KindIcon = isFile ? FileText : ImageIcon
   // The thumbnail may be the downscaled clipboard preview; copy only the file.
-  const copySrc = copyableNativeChatImageSrc(file.src)
+  const copySrc = copyableNativeChatImageSrc(fileSrc)
 
   return (
     <>
@@ -284,7 +296,7 @@ function NativeChatImageThumbnail({
             t
           )}
           aria-busy={isPending}
-          disabled={!canRetryUpload && !viewer.src && !canRetryRead}
+          disabled={!canRetryUpload && !thumbnailSrc && !canRetryRead}
           title={
             uploadFailedState && uploadCtx === null
               ? uploadFailedState.reason
@@ -327,11 +339,12 @@ function NativeChatImageThumbnail({
       <NativeChatMediaViewer
         open={isOpen}
         onOpenChange={setIsOpen}
-        src={viewer.src ?? null}
-        validatedSrc={viewer.src}
-        canExport={!isPending}
+        src={fileSrc ?? null}
+        validatedSrc={fileSrc}
+        validatedPreviewSrc={preview.src}
         imageKey={JSON.stringify([attachment.id, notesScopeKey, fileKey])}
         imageFailed={imageFailed}
+        onImageRejected={fileSrc && preview.src ? () => setRejectedSrc(fileSrc) : undefined}
         onRetryImage={local.cacheKey ? local.retry : undefined}
         title={label}
         source={{

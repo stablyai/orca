@@ -6,7 +6,8 @@ export type NativeChatMediaViewerProps = {
   onOpenChange: (open: boolean) => void
   src: string | null
   validatedSrc?: string
-  canExport?: boolean
+  /** View-only while the saved original is unavailable or still decoding. */
+  validatedPreviewSrc?: string
   /** Stable across rereads, distinct across image owners. */
   imageKey?: string
   imageFailed?: boolean
