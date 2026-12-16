@@ -38,8 +38,6 @@ export type FinishInstalledWindowGraphArgs<
   previousLeaves: ReadonlyMap<string, RuntimeLeafRecord>
   settledLeaves?: Iterable<RuntimeLeafRecord>
   graphWasReady: boolean
-  /** Authoritative graph was rebuilding after a renderer reload when this install began. */
-  graphWasReloading?: boolean
   invalidateOrchestrationReply: boolean
 }
 

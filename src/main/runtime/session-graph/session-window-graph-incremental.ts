@@ -57,10 +57,7 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
     >
   ): void {
     this.markGraphReady(args.windowId)
-    if (args.graphWasReloading) {
-      // Remote clients may discard repo snapshots while the graph is unavailable.
-      this.notifyReposChangedForRemoteClients()
-    }
+    this.flushPendingRemoteReposRepublishAfterReload()
     if (
       args.isAuthoritativeGraphPublisher &&
       (args.windowId === HEADLESS_RUNTIME_WINDOW_ID || args.graph.mobileSessionTabs !== undefined)

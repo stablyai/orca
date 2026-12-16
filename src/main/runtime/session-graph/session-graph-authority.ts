@@ -133,6 +133,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     // The window's view no longer leads: every workspace falls back to clients or the saved view.
     surfaces?.refreshOwnedRows()
     surfaces?.republish({ force: true })
+    this.flushPendingRemoteReposRepublishAfterReload()
   }
 
   /** A reloading graph keeps main-created tabs; only an unavailable one cannot hold a run terminal. */

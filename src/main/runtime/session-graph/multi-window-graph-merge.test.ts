@@ -361,4 +361,27 @@ describe('multi-window graph merge (M1)', () => {
     })
     expect(events).toEqual([{ type: 'reposChanged' }])
   })
+
+  it('notifies remote clients when an authoritative renderer reload is cancelled back to ready', async () => {
+    const { runtime } = setupTwoWorkspaces()
+    runtime.attachWindow(1)
+
+    await runtime.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      rendererGeneration: 'gen-1',
+      mountedLeaves: [{ tabId: TAB_A, leafId: LEAF_A, paneRuntimeId: 10, paneTitle: 'Shell A' }]
+    })
+
+    const events: unknown[] = []
+    runtime.onClientEvent((event) => {
+      if (event.type === 'reposChanged') events.push(event)
+    })
+
+    const fence = runtime.markRendererReloading(1)
+    expect(fence).not.toBeNull()
+    expect(runtime.markRendererReloadCancelled(1, fence!)).toBe(true)
+    expect(runtime.getStatus().graphStatus).toBe('ready')
+    expect(events).toEqual([{ type: 'reposChanged' }])
+  })
 })

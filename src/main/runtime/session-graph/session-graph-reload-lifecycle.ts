@@ -109,11 +109,21 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
     return { revision: this.beginGraphReload(windowId), recovery: 'renderer' }
   }
 
+  /** Paired clients may drop project snapshots while the authoritative graph is gone. */
+  protected flushPendingRemoteReposRepublishAfterReload(): void {
+    if (!this.pendingRemoteReposRepublishAfterReload) {
+      return
+    }
+    this.pendingRemoteReposRepublishAfterReload = false
+    this.emitClientEvent({ type: 'reposChanged' })
+  }
+
   protected beginGraphReload(windowId: number): number {
     const titleAuthority = this.captureSessionTitleAuthority()
     // Compare incarnations against the rebuilt graph before staling proven process identities.
     this.terminalIdentity.advanceRendererEpoch()
     this.graphStatus = 'reloading'
+    this.pendingRemoteReposRepublishAfterReload = true
     const revision = this.graphReloadLifecycle.begin(windowId)
     this.windowPublishers.markReloading(windowId, revision)
     this.setTerminalSideEffectConsumerAvailable(false)
@@ -164,6 +174,7 @@ export abstract class OrcaRuntimeWithHasTerminalsForWorktree extends OrcaRuntime
         this.markSessionTabsInventoryPublished()
       }
       this.republishSessionTitleAuthorityChanges(titleAuthority)
+      this.flushPendingRemoteReposRepublishAfterReload()
       return true
     }
     this.graphReloadLifecycle.begin(windowId)

@@ -90,7 +90,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
         this.beginFullWindowGraphInstall()
         const { tabs: previousTabs, leaves: previousLeaves } = this
         const graphWasReady = this.graphStatus === 'ready'
-        const graphWasReloading = this.graphStatus === 'reloading'
         this.terminalIdentity.replaceTabs(graph.tabs)
         const lifecycleLeaves = this.reconcileMobileSessionRetirementFences(graph.leaves)
         const isAuthoritativeGraphPublisher = windowId === this.authoritativeWindowId
@@ -279,7 +278,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
           rendererBindings,
           previousLeaves,
           graphWasReady,
-          graphWasReloading,
           invalidateOrchestrationReply:
             !graphWasReady ||
             (leavesChanged && haveOrchestrationRelevantLeavesChanged(previousLeaves, this.leaves))

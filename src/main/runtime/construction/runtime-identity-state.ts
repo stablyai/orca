@@ -106,6 +106,9 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected graphStatus: RuntimeGraphStatus = 'unavailable'
 
+  /** Set when an authoritative renderer reload begins; cleared after reposChanged for remotes. */
+  protected pendingRemoteReposRepublishAfterReload = false
+
   protected authoritativeWindowId: number | null = null
 
   protected readonly windowPublishers = new AttachedWindowPublishers()
