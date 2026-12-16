@@ -9,14 +9,24 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 // The members dialog's roster across computers: which hosts a room here can hold, and how a
 // group's saved remote members map to and from the catalog's bots.
 
-/** A room here can hold this computer's bots and paired computers' bots, never an SSH host's. */
+/** A room here can hold this computer's bots and paired computers' bots, never an SSH host's, nor
+ *  one on a paired computer's WSL host: agent mail has no identity through that computer's relay. */
 export function mixable(hostId: ExecutionHostId): boolean {
   const parsed = parseRoutableExecutionHostId(hostId)
-  return parsed?.kind === 'local' || parsed?.kind === 'runtime'
+  return parsed?.kind === 'local' || (parsed?.kind === 'runtime' && !isRelayedWslBotHost(hostId))
+}
+
+/** Whether this bot host is a paired computer's own WSL host, reached through that computer. */
+export function isRelayedWslBotHost(hostId: ExecutionHostId): boolean {
+  const parsed = parseRoutableExecutionHostId(hostId)
+  return (
+    parsed?.kind === 'runtime' && parseRelayedWslHostEnvironmentId(parsed.environmentId) !== null
+  )
 }
 
 /** The catalog's bots, and any remote member of `group` it doesn't list (its computer is offline or

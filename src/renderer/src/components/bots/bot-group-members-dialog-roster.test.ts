@@ -9,8 +9,11 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   groupMemberKeys,
+  isRelayedWslBotHost,
+  mixable,
   remoteRoster,
   withUnlistedMembers
 } from './bot-group-members-dialog-roster'
@@ -50,5 +53,23 @@ describe('bot group members roster', () => {
     const offline = withUnlistedMembers([local], group)
     expect(offline.map(botRefKey)).toEqual([botRefKey(local), botRefKey(wsl)])
     expect(remoteRoster(groupMemberKeys(group), offline, group)).toEqual(remoteBots)
+  })
+
+  it('keeps bots on a paired computer’s WSL host out of a room here', () => {
+    const relayed = toRuntimeExecutionHostId(
+      toRelayedWslHostEnvironmentId({
+        pairedEnvironmentId: 'paired-env',
+        hostEnvironmentId: WSL_ENVIRONMENT_ID
+      })
+    )
+    const paired = toRuntimeExecutionHostId('paired-env')
+
+    expect(isRelayedWslBotHost(relayed)).toBe(true)
+    expect(mixable(relayed)).toBe(false)
+    // This computer's own WSL host and a directly paired computer still mix.
+    expect(isRelayedWslBotHost(toRuntimeExecutionHostId(WSL_ENVIRONMENT_ID))).toBe(false)
+    expect(mixable(toRuntimeExecutionHostId(WSL_ENVIRONMENT_ID))).toBe(true)
+    expect(mixable(paired)).toBe(true)
+    expect(mixable(LOCAL_EXECUTION_HOST_ID)).toBe(true)
   })
 })
