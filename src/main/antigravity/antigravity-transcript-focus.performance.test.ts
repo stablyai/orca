@@ -1,0 +1,271 @@
+// #70635: focus used to read journal boundaries and list unchanged chunks before checking for advance.
+import { randomUUID } from 'node:crypto'
+import type * as Fs from 'node:fs'
+import type * as Promises from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { ReaderSlot } from '../native-chat/agent-session-journal/journal-sql-reader-slot'
+import { scheduleOpenStructuredAgentSessionAtRestHistory } from '../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-refresh'
+import { StructuredAgentSessionTaskQueue } from '../native-chat/agent-session-wire/host/structured-agent-session-task-queue'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
+import { antigravitySessionSlotDir } from './antigravity-session-store'
+import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import {
+  cleanupAntigravityReconcileHarnesses,
+  seedCompletedNativeTurn,
+  setupAntigravityReconcileHarness,
+  TEST_NOW,
+  TEST_PROVIDER_SESSION_ID as provider
+} from './antigravity-transcript-reconcile.test-fixture'
+
+const { calls, count } = vi.hoisted(() => {
+  const calls: string[] = []
+  const count =
+    (name: string, fn: (...args: never[]) => unknown) =>
+    (...args: never[]) => {
+      calls.push(name)
+      return fn(...args)
+    }
+  return { calls, count }
+})
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof Promises>()
+  return {
+    ...fs,
+    stat: count('stat', fs.stat),
+    open: count('open', fs.open),
+    readFile: count('readFile', fs.readFile),
+    readdir: count('readdir', fs.readdir),
+    opendir: count('opendir', fs.opendir)
+  }
+})
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof Fs>()
+  return {
+    ...fs,
+    readdirSync: count('readdirSync', fs.readdirSync),
+    opendirSync: count('opendirSync', fs.opendirSync)
+  }
+})
+afterEach(async () => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  await cleanupAntigravityReconcileHarnesses()
+})
+
+const prompt = (step_index: number, content: string) =>
+  JSON.stringify({
+    step_index,
+    source: 'USER_EXPLICIT',
+    type: 'USER_INPUT',
+    status: 'DONE',
+    content: `<USER_REQUEST>${content}</USER_REQUEST>`
+  })
+const reply = (step_index: number, content: string, status = 'DONE') =>
+  JSON.stringify({ step_index, source: 'MODEL', type: 'PLANNER_RESPONSE', status, content })
+const base = [prompt(0, 'Start'), reply(1, 'Answer')]
+const outside = [prompt(2, 'Outside'), reply(3, 'Terminal')]
+
+async function setup(name: string, warm: boolean) {
+  const sessionId = name + randomUUID()
+  const h = await setupAntigravityReconcileHarness(sessionId)
+  const opened = await h.openAtRest()
+  ANTIGRAVITY_LAUNCH_SPEC.forgetAtRestHistory?.(sessionId)
+  const { journal } = opened
+  const { turnItem, userItem } = await seedCompletedNativeTurn(journal, {
+    sessionId,
+    clientMessageId: 'first',
+    prompt: 'Start',
+    reply: 'Answer',
+    turnIndex: 1
+  })
+  const logs = join(
+    antigravitySessionSlotDir(getProfileUserDataPath(), sessionId),
+    'brain',
+    provider,
+    '.system_generated',
+    'logs'
+  )
+  const chunks = join(logs, 'chunks', 'transcript_full')
+  await mkdir(chunks, { recursive: true })
+  const write = (path: string, rows: string[]) =>
+    writeFile(join(logs, path), `${rows.join('\n')}\n`)
+  const view = { ...h.view, ownerObservation: { ...h.view.ownerObservation } }
+  if (warm) {
+    view.ownerObservation.claimStatus = 'live'
+    opened.child = { generation: 'one', fence: 1, phase: 'ready' }
+    opened.lastProviderTurnCommit = {
+      generation: 'one',
+      fence: 1,
+      epoch: journal.cursor().epoch,
+      committedAt: TEST_NOW,
+      turns: [
+        {
+          turnId: `p:${provider}:prompt:first`,
+          itemId: turnItem.itemId,
+          userItemId: userItem.itemId
+        }
+      ]
+    }
+  }
+  const registration = h.agents.registration('antigravity')!
+  let flight = Promise.withResolvers<void>()
+  const adapter = {
+    ...registration.adapter,
+    proveExternalHistoryAdvance: async (
+      input: Parameters<NonNullable<typeof ANTIGRAVITY_LAUNCH_SPEC.proveExternalHistoryAdvance>>[0]
+    ) => {
+      try {
+        return await ANTIGRAVITY_LAUNCH_SPEC.proveExternalHistoryAdvance!(input)
+      } finally {
+        flight.resolve()
+      }
+    },
+    reconcileAtRestHistory: async (
+      input: Parameters<NonNullable<typeof ANTIGRAVITY_LAUNCH_SPEC.reconcileAtRestHistory>>[0]
+    ) => {
+      try {
+        await ANTIGRAVITY_LAUNCH_SPEC.reconcileAtRestHistory!(input)
+      } finally {
+        flight.resolve()
+      }
+    }
+  }
+  const sessions = Object.assign(new Map([[sessionId, opened]]), {
+    observeConversationPublications: () => () => {}
+  })
+  const tasks = new StructuredAgentSessionTaskQueue()
+  const scheduler = scheduleOpenStructuredAgentSessionAtRestHistory(() => ({
+    sessions,
+    tasks,
+    runtimeState: { startFlights: new Set<string>() },
+    deps: {
+      logger: h.logger,
+      agents: { registration: () => ({ ...registration, adapter }) },
+      store: { ...h.store, getConversation: () => view }
+    },
+    retireIdleChild: async () => {
+      calls.push('retire')
+      return false
+    }
+  }))
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  let shown!: (visible: boolean) => void
+  const close = await scheduler.subscribe(
+    {
+      id: 'viewer',
+      sessionId,
+      liveTextViewer: 'viewer',
+      liveTextShown: false,
+      emit: () => {},
+      onLiveTextShown: (set) => {
+        shown = set
+      }
+    },
+    async (input) => {
+      input.onLiveTextShown?.(() => {})
+      return () => {}
+    }
+  )
+  const request = ReaderSlot.prototype.request
+  vi.spyOn(ReaderSlot.prototype, 'request').mockImplementation(function (
+    this: ReaderSlot,
+    ...args
+  ) {
+    calls.push('journal')
+    return request.apply(this, args)
+  })
+  const focus = async (reveal = false) => {
+    flight = Promise.withResolvers<void>()
+    await vi.advanceTimersByTimeAsync(31000)
+    calls.length = 0
+    if (reveal) {
+      shown(false)
+    }
+    shown(true)
+    await vi.advanceTimersByTimeAsync(350)
+    await flight.promise
+    await vi.advanceTimersByTimeAsync(0)
+    return [...calls]
+  }
+  return { focus, write, journal, close, turnItem }
+}
+
+const mono = 'transcript_full.jsonl'
+const chunk = (n: number) =>
+  join('chunks', 'transcript_full', `${String(n).padStart(5, '0')}.jsonl`)
+
+it.each([300, 3000, 30000])(
+  'only stats an unchanged %i-row transcript on shown and focus demand',
+  async (rows) => {
+    for (const warm of [true, false]) {
+      const { write, focus, close, journal } = await setup(`focus-${rows}-${warm}`, warm)
+      try {
+        const body = [
+          base[0]!,
+          ...Array.from({ length: rows - 2 }, (_, i) =>
+            JSON.stringify({ step_index: i + 2, type: 'GENERIC', source: 'MODEL', status: 'DONE' })
+          ),
+          base[1]!
+        ]
+        await write(mono, body)
+        const first = await focus()
+        expect(first[0]).toBe('stat')
+        expect(first).toContain('open')
+        await journal.appendItem(
+          { provider: 'orca', clientMessageId: 'noise' },
+          { kind: 'status', text: 'Updated' },
+          { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+        for (const reveal of [true, false]) {
+          for (let i = 0; i < 100; i++) {
+            expect(await focus(reveal)).toEqual(['stat'])
+          }
+        }
+      } finally {
+        close()
+        vi.restoreAllMocks()
+        vi.useRealTimers()
+      }
+    }
+  }
+)
+
+it('checks chunk membership, earlier file edits and full transcript promotion before idle work', async () => {
+  const { write, focus, close, journal, turnItem } = await setup('focus-chunks', true)
+  try {
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: 'steer' },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Try again' }] },
+      { fence: 1, turnScope: { kind: 'turn', turnItemId: turnItem.itemId } }
+    )
+    await write('transcript.jsonl', base)
+    expect(await focus()).toContain('open')
+    const compact = await focus()
+    expect(compact.every((call) => call === 'stat')).toBe(true)
+    await write(chunk(1), base)
+    expect(await focus()).toContain('readdir')
+    expect(await focus()).toEqual(['stat', 'stat', 'stat'])
+    await write(chunk(2), [outside[0]!, reply(3, 'Partial', 'RUNNING')])
+    expect(await focus()).not.toContain('retire')
+    expect(await focus()).toEqual(['stat', 'stat', 'stat', 'stat'])
+    await write(chunk(2), [prompt(2, 'Start'), reply(3, 'Answer')])
+    expect(await focus()).not.toContain('retire')
+    await write(chunk(1), [base[0]!, reply(1, 'Correction')])
+    await write(chunk(2), outside)
+    expect(await focus()).not.toContain('retire')
+    await write(chunk(1), base)
+    const changed = await focus()
+    expect(changed[0]).toBe('stat')
+    expect(changed.indexOf('open')).toBeGreaterThan(0)
+    expect(changed.indexOf('journal')).toBeGreaterThan(changed.indexOf('open'))
+    expect(changed.at(-1)).toBe('retire')
+    await write(mono, base)
+    expect(await focus()).not.toContain('retire')
+    expect(await focus()).toEqual(['stat'])
+  } finally {
+    close()
+  }
+})
