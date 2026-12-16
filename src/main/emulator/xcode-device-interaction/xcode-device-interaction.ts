@@ -119,13 +119,6 @@ export class XcodeDeviceInteraction {
     }
   }
 
-  async dispose(): Promise<void> {
-    await Promise.all([...this.sessions.keys()].map((udid) => this.endSession(udid)))
-    const client = this.client
-    this.client = null
-    await client?.then((c) => c.close()).catch(() => {})
-  }
-
   private session(udid: string): Promise<DeviceSession> {
     let pending = this.sessions.get(udid)
     if (!pending) {
