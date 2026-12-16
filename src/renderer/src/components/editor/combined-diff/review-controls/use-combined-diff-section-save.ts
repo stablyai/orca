@@ -1,3 +1,4 @@
+import { afterEmptyDiffSave } from '../../diff/sections/diff-section-bom-history'
 import { useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import type React from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
@@ -145,11 +146,7 @@ export function useCombinedDiffSectionSave({
             }
             const saved =
               content === '' && diffSectionHasBom(s)
-                ? {
-                    ...s,
-                    modelHasBom: false,
-                    clearedBom: s.clearedBom && { ...s.clearedBom, saved: true as const }
-                  }
+                ? { ...s, bom: afterEmptyDiffSave(s.bom ?? { present: true }) }
                 : s
             if (!written) {
               return { ...saved, dirty: false, saveConflict: undefined }

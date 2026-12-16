@@ -1,3 +1,4 @@
+import type { DiffSectionBom } from './diff-section-bom-history'
 import { hasByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
 import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -14,10 +15,7 @@ export type DiffSection = {
   removed?: number
   originalContent: string
   modifiedContent: string
-  /** A saved leading U+FEFF typed into a plain model must stay editable through undo. */
-  modelHasBom?: boolean
-  /** Undo across a successful empty save should restore the old marker. Subsequent typing starts plain. */
-  clearedBom?: { modelId: string; version: number; saved?: true }
+  bom?: DiffSectionBom
   collapsed: boolean
   loading: boolean
   loadOnDemand?: boolean
@@ -36,7 +34,7 @@ export type DiffSection = {
 }
 
 export function diffSectionHasBom(section: DiffSection): boolean {
-  return section.modelHasBom ?? hasByteOrderMark(diffSectionSavedContent(section))
+  return section.bom?.present ?? hasByteOrderMark(diffSectionSavedContent(section))
 }
 
 export function diffSectionSavedContent(section: DiffSection): string {
