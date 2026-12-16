@@ -60,10 +60,14 @@ export function useBotItemRevealAtBottom({
     }
   }, [itemKey])
 
-  // Reset scroll observation on each item or ask change, and auto-reveal immediately if an already-measured
-  // item fits in the viewport without scrolling.
+  // Reset scroll observation and cached content height on each item or ask change so a new ask cannot
+  // auto-reveal from the previous ask's height before its own content is measured. When the same scope
+  // toggles enabled on, auto-reveal immediately if the already-measured content fits without scrolling.
   useLayoutEffect(() => {
-    scopeKeyRef.current = scopeKey
+    if (scopeKeyRef.current !== scopeKey) {
+      scopeKeyRef.current = scopeKey
+      contentHeightRef.current = 0
+    }
     enabledRef.current = enabled
     sawAboveBottomRef.current = false
     if (

@@ -145,7 +145,7 @@ it('resets reveal state and cached dimensions when switching items', () => {
   expect(reveal!.deferred).toBe(true)
 })
 
-it('resets on a new ask for the same item, while still auto-revealing an already-measured short item', () => {
+it('resets cached content height on a new ask for the same item so a taller new ask stays deferred', () => {
   mount()
   act(() => {
     reveal!.recordLayout(600)
@@ -153,16 +153,35 @@ it('resets on a new ask for the same item, while still auto-revealing an already
   })
   expect(reveal!.deferred).toBe(false)
 
-  // A new ask on the same short item auto-reveals immediately using the known dimensions.
+  // A new ask on the same item must not auto-reveal from the previous short ask's cached height.
   askId = 'e2'
   rerender()
-  expect(reveal!.deferred).toBe(false)
+  expect(reveal!.deferred).toBe(true)
 
-  // On a long item, a new ask resets back to deferred.
+  // Once the taller content for the new ask is measured, choices stay collapsed until bottom scroll.
   act(() => reveal!.recordContentSize(2000))
+  expect(reveal!.deferred).toBe(true)
+
+  // Another new ask whose fresh measurement still fits auto-reveals without waiting for onLayout again.
   askId = 'e3'
   rerender()
   expect(reveal!.deferred).toBe(true)
+  act(() => reveal!.recordContentSize(450))
+  expect(reveal!.deferred).toBe(false)
+})
+
+it('auto-reveals immediately when the preference is toggled on for an already-measured short ask', () => {
+  enabled = false
+  mount()
+  act(() => {
+    reveal!.recordLayout(600)
+    reveal!.recordContentSize(400)
+  })
+  expect(reveal!.deferred).toBe(false)
+
+  enabled = true
+  rerender()
+  expect(reveal!.deferred).toBe(false)
 })
 
 it('immediately stops deferring if the preference is toggled off while open', () => {
