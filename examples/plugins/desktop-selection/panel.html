@@ -29,6 +29,11 @@
         background: var(--orca-secondary, ButtonFace);
         color: var(--orca-secondary-foreground, ButtonText);
       }
+      #discard {
+        background: transparent;
+        border-color: transparent;
+        color: inherit;
+      }
       img {
         max-width: 100%;
         max-height: 160px;
@@ -46,6 +51,7 @@
       placeholder="Describe what went wrong"
     ></textarea>
     <button id="send">Send to demo worker</button>
+    <button id="discard">Discard draft</button>
     <button hidden id="load">Load selection</button>
     <output>Local demo. Nothing leaves this Mac.</output>
     <script>
@@ -54,19 +60,30 @@
       const statusLine = document.querySelector('output')
       const load = document.querySelector('#load')
       const send = document.querySelector('#send')
+      const discard = document.querySelector('#discard')
       let offer
       let checking = 0
       let hasDraft = false
 
-      async function checkOffers() {
+      function clearDraft() {
+        report.value = ''
+        preview.removeAttribute('src')
+        preview.hidden = true
+        hasDraft = false
+      }
+
+      async function checkOffers(autoLoad = true) {
+        if (hasDraft || send.disabled) return
         const request = ++checking
         try {
           const next = await orca.plugin.request('draft.offer')
           if (request !== checking || hasDraft || send.disabled) return
           offer = next
           load.hidden = !offer
-          if (offer?.targeted && !report.value) await read()
+          if (autoLoad && offer?.targeted && !report.value) await read()
         } catch {
+          if (request !== checking) return
+          offer = null
           statusLine.textContent = 'Could not check for a selection. Try again.'
           load.hidden = false
         }
@@ -75,12 +92,12 @@
       async function read() {
         if (!offer) return checkOffers()
         if (hasDraft || report.value) {
-          statusLine.textContent = 'Send or clear your current report before loading a selection.'
+          statusLine.textContent = 'Send or discard your draft before loading a selection.'
           return
         }
         const { id } = offer
         checking++
-        report.disabled = send.disabled = load.disabled = true
+        report.disabled = send.disabled = load.disabled = discard.disabled = true
         try {
           const draft = await orca.plugin.request('draft.read', { id })
           if (!draft) {
@@ -96,6 +113,7 @@
             report.value = draft.text
           }
           hasDraft = true
+          statusLine.textContent = 'Selection loaded. Only the report text will be sent.'
           load.hidden = true
           offer = null
           await orca.plugin.request('draft.ack', { id })
@@ -104,12 +122,18 @@
             ? 'Preview loaded. Its temporary copy expires automatically.'
             : 'Could not load the selection. Try Load selection again.'
         } finally {
-          report.disabled = send.disabled = load.disabled = false
+          report.disabled = send.disabled = load.disabled = discard.disabled = false
+          if (!hasDraft && !offer) void checkOffers(false)
         }
       }
 
       load.onclick = read
-      orca.plugin.on('draft.available', checkOffers)
+      discard.onclick = () => {
+        clearDraft()
+        statusLine.textContent = 'Draft discarded.'
+        void checkOffers(false)
+      }
+      orca.plugin.on('draft.available', () => checkOffers())
       void checkOffers()
       send.onclick = async () => {
         const question = report.value
@@ -118,22 +142,17 @@
           return
         }
         checking++
-        send.disabled = load.disabled = true
+        send.disabled = load.disabled = discard.disabled = true
         try {
           const result = await orca.plugin.request('draft.send', { question })
           if (!result.received) throw new Error()
-          if (report.value === question) {
-            report.value = ''
-            preview.removeAttribute('src')
-            preview.hidden = true
-            hasDraft = false
-          }
-          statusLine.textContent = 'Report text received locally. The image stayed in the preview.'
+          if (report.value === question) clearDraft()
+          statusLine.textContent = 'Report text received locally.'
         } catch {
           statusLine.textContent = 'Send failed. Your report is still here.'
         } finally {
-          send.disabled = load.disabled = false
-          if (!hasDraft) void checkOffers()
+          send.disabled = load.disabled = discard.disabled = false
+          if (!hasDraft) void checkOffers(false)
         }
       }
     </script>
