@@ -40,20 +40,17 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
       currentCount = Number(header[3])
       continue
     }
-    const space = line.indexOf(' ')
-    const key = space === -1 ? line : line.slice(0, space)
-    const value = space === -1 ? '' : line.slice(space + 1)
-    if (key === 'author') {
-      current.author = value
-    } else if (key === 'author-mail') {
-      current.authorEmail = value.replace(/^<|>$/g, '')
-    } else if (key === 'author-time') {
-      current.authorTime = Number(value) * 1000
-    } else if (key === 'summary') {
-      current.summary = value
-    } else if (key === 'filename') {
+    if (line.startsWith('filename ') || line === 'filename') {
       records.push([currentStart, currentCount, currentIndex])
       current = undefined
+    } else if (line.startsWith('author ') || line === 'author') {
+      current.author = line.slice('author '.length)
+    } else if (line.startsWith('author-mail ') || line === 'author-mail') {
+      current.authorEmail = line.slice('author-mail '.length).replace(/^<|>$/g, '')
+    } else if (line.startsWith('author-time ') || line === 'author-time') {
+      current.authorTime = Number(line.slice('author-time '.length)) * 1000
+    } else if (line.startsWith('summary ') || line === 'summary') {
+      current.summary = line.slice('summary '.length)
     }
   }
 
