@@ -22,7 +22,7 @@ import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
-import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
+import { type BotRosterEntry, botOwnerRosterFields, soulSpecialty } from '../../shared/bot-roster'
 import {
   applyBotUpdates,
   type BotCreateParams,
@@ -160,7 +160,7 @@ export class BotController {
       this.deps.filesystem.readText(join(botHomeFolder(bot, this.deps.botsRoot()), 'SOUL.md'))
     return Promise.all(
       this.list().map(async (bot) => ({
-        ...botRosterFields(bot),
+        ...botOwnerRosterFields(bot),
         specialty: soulSpecialty(await soul(bot))
       }))
     )

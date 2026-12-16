@@ -5,9 +5,12 @@ import {
   botDiscordServers,
   botLinearWorkspaces,
   botSlackApps,
+  tidyUpSupported,
   type Bot,
   type BotAgent
 } from './bot-types'
+import { botLookAround, lookAroundSupported, type LookAroundEvery } from './bots/bot-look-around'
+import { botTidyUp, type TidyUpEvery } from './bots/bot-tidy-up'
 import { soulDescription } from './bot-soul'
 import {
   quotePosixDoubleQuotedUnlessPlain,
@@ -19,6 +22,18 @@ export const BOT_ADDRESS_PREFIX = 'bot:'
 
 export const BOT_SPECIALTY_MAX_LENGTH = 120
 
+export type BotRosterLookAround = {
+  on: boolean
+  every: LookAroundEvery
+  weekdaysOnly: boolean
+}
+
+export type BotRosterMemoryUpkeep = {
+  on: boolean
+  every: TidyUpEvery
+  at: string
+}
+
 export type BotRosterEntry = {
   id: string
   name: string
@@ -28,6 +43,10 @@ export type BotRosterEntry = {
   specialty: string | null
   /** The places its connectors are linked to; linked is not proof the app is installed there. */
   linked: string[]
+  /** Look around schedule on the owner's roster; null when `agent` never runs it, absent from older hosts or share views. */
+  lookAround?: BotRosterLookAround | null
+  /** Memory upkeep schedule on the owner's roster; null when `agent` never runs it, absent from older hosts or share views. */
+  memoryUpkeep?: BotRosterMemoryUpkeep | null
   /** True for the bot whose chat asked. */
   self?: true
   /** Its chats that take mail; `current` is the asking chat, on the caller's own entry. */
@@ -108,6 +127,37 @@ export function botRosterFields(
     agent: bot.agent,
     paused: bot.paused,
     linked: botLinkedPlaces(bot)
+  }
+}
+
+/** A bot's line on its owner's `bot list`: `botRosterFields` plus read-only routine switches, without focus text or watermarks. */
+export function botOwnerRosterFields(
+  bot: Pick<
+    Bot,
+    | 'id'
+    | 'name'
+    | 'agent'
+    | 'paused'
+    | 'slack'
+    | 'slackApps'
+    | 'linear'
+    | 'linearWorkspaces'
+    | 'github'
+    | 'discordServers'
+    | 'lookAround'
+    | 'tidyUp'
+  >
+): Omit<BotRosterEntry, 'specialty'> {
+  const look = botLookAround(bot)
+  const upkeep = botTidyUp(bot)
+  return {
+    ...botRosterFields(bot),
+    lookAround: lookAroundSupported(bot.agent)
+      ? { on: look.on, every: look.every, weekdaysOnly: look.weekdaysOnly }
+      : null,
+    memoryUpkeep: tidyUpSupported(bot.agent)
+      ? { on: upkeep.on, every: upkeep.every, at: upkeep.at }
+      : null
   }
 }
 
