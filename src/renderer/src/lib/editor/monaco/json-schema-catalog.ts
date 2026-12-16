@@ -1,6 +1,6 @@
 import type * as Monaco from 'monaco-editor'
 
-export type JsonSchemaCatalog = { schemas: { url: string; fileMatch: string[] }[] }
+export type JsonSchemaCatalog = { schemas: { url: string; fileMatch: string[]; name?: string }[] }
 
 export function parseJsonSchemaCatalog(text: string): JsonSchemaCatalog {
   const parsed: unknown = JSON.parse(text)
@@ -28,7 +28,11 @@ export function parseJsonSchemaCatalog(text: string): JsonSchemaCatalog {
     ) {
       continue
     }
-    schemas.push({ url: entry.url, fileMatch: entry.fileMatch })
+    schemas.push({
+      url: entry.url,
+      fileMatch: entry.fileMatch,
+      ...(typeof entry.name === 'string' ? { name: entry.name } : {})
+    })
   }
   return { schemas }
 }
@@ -115,8 +119,47 @@ export function matchesSchemaStorePattern(uriPath: string, rawPattern: string): 
   return matchPositivePattern(uriPath, trimmed) !== null
 }
 
+/** Prefer a manifest format only among catalog entries that actually match this path. */
+export function manifestSchemaName(text: string, previous?: string): string | undefined {
+  let doc: unknown
+  try {
+    doc = JSON.parse(text)
+  } catch {
+    // Keep the current schema while an edit leaves the JSON incomplete.
+    return previous
+  }
+  if (!doc || typeof doc !== 'object' || 'sap.app' in doc || 'sap.ui' in doc || 'engines' in doc) {
+    return undefined
+  }
+  if ('manifest_version' in doc && typeof doc.manifest_version === 'number') {
+    return 'WebExtensions'
+  }
+  if ('domain' in doc && typeof doc.domain === 'string') {
+    return 'Home Assistant Integration Manifest'
+  }
+  if (
+    'start_url' in doc &&
+    typeof doc.start_url === 'string' &&
+    ('short_name' in doc || 'display' in doc)
+  ) {
+    return 'Web App Manifest'
+  }
+  return undefined
+}
+
 /** Selects the highest-specificity SchemaStore URL for `uriPath`, honoring `!` exclusions. */
-export function matchCatalogSchemaUrl(catalog: JsonSchemaCatalog, uriPath: string): string | null {
+export function matchCatalogSchemaUrl(
+  catalog: JsonSchemaCatalog,
+  uriPath: string,
+  preferredName?: string
+): string | null {
+  // The core Home Assistant schema forbids custom versions and requires home-assistant.io docs.
+  if (
+    preferredName === 'Home Assistant Integration Manifest' &&
+    matchesSchemaStorePattern(uriPath, 'custom_components/*/manifest.json')
+  ) {
+    return null
+  }
   let bestUrl: string | null = null
   let bestScore = -1
   for (const schema of catalog.schemas) {
@@ -138,6 +181,9 @@ export function matchCatalogSchemaUrl(catalog: JsonSchemaCatalog, uriPath: strin
       if (score !== null && score > schemaBest) {
         schemaBest = score
       }
+    }
+    if (!excluded && schemaBest >= 0 && preferredName && schema.name === preferredName) {
+      return schema.url
     }
     if (!excluded && schemaBest > bestScore) {
       bestScore = schemaBest
