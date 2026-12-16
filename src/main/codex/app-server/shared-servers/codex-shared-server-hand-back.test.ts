@@ -5,6 +5,11 @@ import {
   installProviderRelayRunGate,
   setProviderRelayRunPlacement
 } from '../../../provider-relay/app-provider-relays'
+import {
+  forgetListedProviderRelayChat,
+  rememberKeptProviderRelay
+} from '../../../provider-relay/provider-relay-launch-inventory'
+import { relay as relayInfo } from '../../../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
 import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { HOST_TEST_SESSION as SESSION } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -16,6 +21,7 @@ import {
   leaseOf,
   relayedPool,
   resetScriptedRelays,
+  scriptedRelays,
   settleTurns,
   type LeavingChat
 } from './codex-shared-server-relayed.test-fixture'
@@ -36,6 +42,7 @@ afterEach(async () => {
   installProviderRelayRoute(null)
   installProviderRelayRunGate(null)
   installProviderRelayRecords(null)
+  forgetListedProviderRelayChat(SESSION)
   resetScriptedRelays()
   await Promise.all(chats.splice(0).map((leaving) => leaving.dispose()))
 })
@@ -283,23 +290,7 @@ it.skipIf(process.platform === 'win32')(
   'retries a failed retirement across an aborted delete and hand-back until the relay is gone',
   async () => {
     const { pool, server, run, lease, records, endPooledRunPart } = await pooledProofFixture()
-    records.set(
-      SESSION,
-      agentSessionRecordFixture({
-        sessionId: SESSION,
-        lastRunPlacement: {
-          ...run,
-          kind: 'relayed',
-          fence: 1,
-          agent: {
-            hostId: 'local',
-            pid: process.pid,
-            spawnToken: 'spawn-token',
-            processStartTimeMs: 1
-          }
-        }
-      })
-    )
+    records.set(SESSION, pooledRecord(run))
     expect(await lease.close()).toBe(true)
     await vi.waitFor(() => expect(endPooledRunPart).toHaveBeenCalledTimes(1))
     expect(server.keep.endedChats.has(SESSION)).toBe(true)
@@ -315,5 +306,69 @@ it.skipIf(process.platform === 'win32')(
     expect(await pool.stopKeptChat(deletion)).toBe(true)
     expect(await pool.kept.barrier(SESSION, false)).toEqual(run)
     expect(endPooledRunPart).toHaveBeenCalledTimes(2)
+  }
+)
+
+function pooledRecord(run: Awaited<ReturnType<typeof pooledProofFixture>>['run']) {
+  return agentSessionRecordFixture({
+    sessionId: SESSION,
+    lastRunPlacement: {
+      ...run,
+      kind: 'relayed',
+      fence: 1,
+      agent: {
+        hostId: 'local',
+        pid: process.pid,
+        spawnToken: 'spawn-token',
+        processStartTimeMs: 1
+      }
+    }
+  })
+}
+
+it.skipIf(process.platform === 'win32')(
+  'refuses delete when the pending relay query finds a replacement placement',
+  async () => {
+    const { pool, server, run, lease, records } = await pooledProofFixture()
+    records.set(SESSION, pooledRecord(run))
+    expect(await lease.close()).toBe(true)
+    expect(await handBack(server)).toBe(true)
+    installProviderRelayRunGate(async () => {
+      records.set(SESSION, pooledRecord({ ...run, relayId: 'replacement-relay' }))
+      rememberKeptProviderRelay(SESSION, {
+        channel: scriptedRelays()[0].channel.channel,
+        info: relayInfo('replacement-relay'),
+        daemonInstance: run.daemon.instance
+      })
+      return 'kept'
+    })
+    await expect(pool.kept.serverForDelete(SESSION, run)).resolves.toEqual({ kind: 'unreachable' })
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'reopens after hand-back and failed retirement only when the relay is proven gone',
+  async () => {
+    const { pool, server, run, lease, records, endPooledRunPart } = await pooledProofFixture()
+    records.set(SESSION, pooledRecord(run))
+    const open = () =>
+      pool.open(launch(), chatHandlers().handlers, {
+        sessionId: SESSION,
+        skillRoots: [],
+        start: { startedFor: undefined, passive: false, current: () => true }
+      })
+    expect(await lease.close()).toBe(true)
+    await vi.waitFor(() => expect(endPooledRunPart).toHaveBeenCalledTimes(1))
+    await expect(open()).rejects.toMatchObject({ code: 'held-by-other' })
+    expect(await handBack(server)).toBe(true)
+    for (const verdict of ['kept', 'unknown'] as const) {
+      installProviderRelayRunGate(async () => verdict)
+      await expect(open()).rejects.toMatchObject({ code: 'held-by-other' })
+    }
+    installProviderRelayRunGate(async () => 'gone')
+    const fresh = leaseOf(await open())
+    expect(fresh.host).not.toBe(server)
+    expect(pool.kept['ends'].size).toBe(0)
+    await fresh.close()
   }
 )

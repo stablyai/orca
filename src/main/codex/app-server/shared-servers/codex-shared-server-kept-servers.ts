@@ -7,6 +7,7 @@ import {
   type KeptProviderRelay
 } from '../../../provider-relay/app-provider-relays'
 import { PooledRelayServers } from '../../../provider-relay/provider-relay-pooled-servers'
+import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
 import { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
 import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-workload'
@@ -100,6 +101,22 @@ export class CodexKeptServers {
     }
     if (this.ends.get(sessionId) === end) {
       await (end.pending ?? this.writeEnd(sessionId, end))
+    }
+    // A locally ended chat can be on a live relay, so only ask after losing that relay.
+    const locallyLive = () => this.servers.find(run.relayId)?.exited === false
+    if (
+      !passive &&
+      this.ends.get(sessionId) === end &&
+      sameCodexRun(run, codexPooledRunOf(sessionId)) &&
+      !locallyLive() &&
+      (await providerRelayRunGate(sessionId, 'unknown', { requireTreeCloseProof: true })) ===
+        'gone' &&
+      !locallyLive()
+    ) {
+      const current = codexPooledRunOf(sessionId)
+      if (this.ends.get(sessionId) === end && (!current || sameCodexRun(run, current))) {
+        this.discard(sessionId, run)
+      }
     }
     const after = codexPooledRunOf(sessionId)
     if (passive && !after) {
@@ -210,13 +227,20 @@ export class CodexKeptServers {
       if (!relay) {
         return { kind: this.servers.holds(sessionId, run.relayId) ? 'gone' : 'ended' }
       }
-      server =
-        this.servers.find(run.relayId) ??
-        this.reattachServer(
-          { key: '', launch: { command: '', args: [], cwd: '' }, chatEnv: {} },
-          relay,
-          run
-        )
+      try {
+        server =
+          this.servers.find(run.relayId) ??
+          this.reattachServer(
+            { key: '', launch: { command: '', args: [], cwd: '' }, chatEnv: {} },
+            relay,
+            run
+          )
+      } catch (error) {
+        if (error instanceof KeptProviderRelayUnreachableError) {
+          return { kind: 'unreachable' }
+        }
+        throw error
+      }
     }
     try {
       await server.ready
