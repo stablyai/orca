@@ -1,4 +1,5 @@
 import type { ClaudeUsageParseResumeState, ClaudeUsagePersistedFile } from './types'
+import { usageDailyAggregateKey } from '../usage/rollups/usage-rollup-records'
 import {
   CLAUDE_USAGE_VALIDATION_BATCH_ROWS,
   iterateClaudeUsageProjectionIntegrity
@@ -61,7 +62,7 @@ export function* iterateClaudeUsageResumeProjection(
   }
   const dailyKeys = new Set<string>()
   for (const day of previous.dailyAggregates) {
-    dailyKeys.add([day.day, day.model ?? 'unknown', day.projectKey].join('::'))
+    dailyKeys.add(usageDailyAggregateKey(day))
     if (++checked % CLAUDE_USAGE_VALIDATION_BATCH_ROWS === 0) {
       yield
     }
@@ -105,7 +106,11 @@ export function* iterateClaudeUsageResumeProjection(
       (projection.model !== null && typeof projection.model !== 'string') ||
       !sessionLocations.get(projection.sessionId)?.has(projection.projectKey) ||
       !dailyKeys.has(
-        [projection.day, projection.model ?? 'unknown', projection.projectKey].join('::')
+        usageDailyAggregateKey(
+          (previous.projectionVersion ?? 0) >= 3
+            ? projection
+            : { ...projection, sessionId: undefined }
+        )
       )
     ) {
       return false

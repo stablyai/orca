@@ -97,6 +97,7 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'claude',
+        sessionDaily: result.sessionDaily,
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }
@@ -112,6 +113,7 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'codex',
+        sessionDaily: result.sessionDaily,
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }
