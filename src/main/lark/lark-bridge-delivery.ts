@@ -1,6 +1,7 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { externalConversationTitle } from '../../shared/external-conversation-title'
 import { localConnectorContextItem } from '../external-conversations/local-connector-admission'
 import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import { LarkApiError } from './lark-http-transport'
@@ -48,30 +49,45 @@ export function resolveLarkDeliveryTarget(
     : { appId, botName, chatId: parsed.containerId, isGroup: false }
 }
 
-export async function larkTitleContext(
+export async function newLarkConversationTitle(
   routed: LarkRoutedMessage,
-  client: LarkRestClient
-): Promise<string | undefined> {
+  client: LarkRestClient,
+  text: string,
+  locale: string
+): Promise<string> {
+  const chinese = /^zh(?:-|$)/i.test(locale.split('/').at(-1) ?? '')
+  const { chatId, messageId, senderOpenId } = routed.event
+  const opener = externalConversationTitle('lark', text)
+  const join = (...parts: (string | undefined)[]) =>
+    parts
+      .map((part) => part?.replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+      .join('•')
+  // Names are optional: failures in the lookup must not stop an inbound message.
+  const lookup = (read: () => Promise<string | undefined>) =>
+    withTimeout(
+      Promise.resolve()
+        .then(read)
+        .catch(() => undefined),
+      400,
+      undefined
+    )
   if (routed.isGroup) {
-    return routed.existingThreadId
-      ? undefined
-      : withTimeout(
-          client.getChatName(routed.event.chatId).catch(() => undefined),
-          400,
-          undefined
-        )
+    const name = await lookup(() => client.getChatName(chatId, chinese ? 'zh_cn' : 'en_us'))
+    return join(chinese ? '群聊' : 'Group chat', name, opener)
   }
-  return (
-    routed.senderName ??
-    (routed.app.ownerOpenId === routed.event.senderOpenId ? routed.app.ownerName : undefined) ??
+  const name = await lookup(() => client.getMessageSenderName(messageId, senderOpenId))
+  const fallback = [
+    routed.senderName,
+    routed.app.ownerOpenId === senderOpenId ? routed.app.ownerName : undefined,
     routed.bot.members.find(
       (member) =>
         member.source === 'lark' &&
         member.workspaceId === routed.app.appId &&
-        member.id === routed.event.senderOpenId &&
-        member.name !== member.id
+        member.id === senderOpenId
     )?.name
-  )
+  ].find((candidate) => candidate?.trim() && candidate.trim() !== senderOpenId)
+  return join(chinese ? '单聊' : 'DM', name ?? fallback ?? opener)
 }
 
 export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {

@@ -47,7 +47,8 @@ export async function deliverLocalMessage(
   key: ConversationKey,
   id: string,
   input: ConnectorStartInput,
-  newThread = false
+  newThread = false,
+  initialTitle?: () => Promise<string>
 ): Promise<Delivery> {
   const existing = !newThread ? seam.linkedChat?.(key, input.target.botId) : null
   // A DM link still bound to the bot's Chat moves to its own chat via seam.start (botChatFor).
@@ -68,7 +69,14 @@ export async function deliverLocalMessage(
       }
     }
   }
-  return (await seam.start(host, key, id, input)).initial
+  return (
+    await seam.start(
+      host,
+      key,
+      id,
+      initialTitle ? { ...input, initialTitle: await initialTitle() } : input
+    )
+  ).initial
 }
 
 // Matches Slack/Discord (owner-controls.ts): owner or invited Who-can-ask members may answer prompts or stop turns.

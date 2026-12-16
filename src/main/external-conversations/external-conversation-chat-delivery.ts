@@ -5,7 +5,6 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { externalConversationTitle } from '../../shared/external-conversation-title'
 import type {
   ExternalConversationBot,
   ExternalConversationLink,
@@ -265,13 +264,12 @@ export class ChatDeliveries {
     } else {
       // Marked first, so a turn the link joins is the delivery's.
       this.delivered.add(chat.sessionId)
-      const text = delivery.asker?.text ?? delivery.text
-      const context =
-        key.source === 'lark' ? delivery.titleContext?.replace(/\s+/g, ' ').trim() : ''
-      const titleText = context
-        ? [context, externalConversationTitle(key.source, text)].filter(Boolean).join('•')
-        : text
-      this.link(key, target, titleText, delivery.asker)
+      this.link(
+        key,
+        target,
+        delivery.initialTitle ?? delivery.asker?.text ?? delivery.text,
+        delivery.asker
+      )
     }
     return outcome
   }

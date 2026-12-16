@@ -10,6 +10,8 @@ import { browserManager } from '../../browser/guest-lifecycle/manager/browser-ma
 import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { onSystemResume } from '../../power/system-power-lifecycle'
+import { getMainSystemLocale } from '../../i18n/main-i18n'
+import { resolveUiLocale } from '../../../shared/i18n/ui-locale'
 import { mainProcessState as state } from '../main-process-state'
 import {
   isMainProcessCloudFenced,
@@ -27,12 +29,14 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     return
   }
   const runtime = state.core.runtime
+  const store = state.store
   const userDataPath = getProfileUserDataPath()
   const host = installConnectorHost({
     runtime,
-    store: state.store,
+    store,
     userDataPath,
     kind: serve ? 'serve' : 'desktop',
+    getUiLocale: () => resolveUiLocale(store.getSettings().uiLanguage, getMainSystemLocale()),
     isFenced: isMainProcessCloudFenced
   })
   // `orca serve` runs agents too, with its own offscreen browser or a paired desktop's.
@@ -55,7 +59,6 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
     )
     return
   }
-  const store = state.store
   const sharedBotHosts = registerSharedBotHostsHandlers({
     userDataPath,
     cloud: () => runtime.getConnectorCloud(),

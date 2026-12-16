@@ -10,7 +10,7 @@ import { deliverLocalMessage } from '../external-conversations/local-connector-a
 import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import {
   buildConnectorAsker,
-  larkTitleContext,
+  newLarkConversationTitle,
   notifyLarkDispatchFailed,
   openLarkGroupThread,
   type ActiveLarkTurnUi
@@ -42,6 +42,7 @@ export type LarkBridgeDeps = {
   getClient: (appId: string) => LarkRestClient | null
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
+  getUiLocale?: () => string
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
   replyJournal?: () => ConnectorReplyJournal | null
@@ -198,10 +199,11 @@ export class LarkBridge {
         target: { kind: 'bot', botId: routed.bot.id },
         prompt: text,
         asker: buildConnectorAsker({ ...routed, text }),
-        titleContext: await larkTitleContext(routed, client),
         reply: { account: larkReplyAccount(routed.app.appId) },
         ...(images.length > 0 ? { images } : {})
-      }
+      },
+      false,
+      () => newLarkConversationTitle(routed, client, text, this.deps.getUiLocale?.() ?? 'en')
     )
     let delivery
     try {

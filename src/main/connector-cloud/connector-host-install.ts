@@ -34,6 +34,7 @@ export type ConnectorHostOptions = {
   userDataPath: string
   /** From the caller: a server never says it is a desktop. */
   kind: ConnectorRuntimeKind
+  getUiLocale?: () => string
   /** Quitting or relaunching: nothing new starts. */
   isFenced: () => boolean
 }
@@ -55,6 +56,7 @@ export function installConnectorHost({
   store,
   userDataPath,
   kind,
+  getUiLocale,
   isFenced
 }: ConnectorHostOptions): ConnectorHost {
   const account = () => connectorAccount(userDataPath)
@@ -242,6 +244,7 @@ export function installConnectorHost({
   const larkInstall = installLarkHost({
     deps: {
       userDataPath,
+      getUiLocale: getUiLocale ?? (() => store.getSettings().uiLanguage),
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),

@@ -50,6 +50,7 @@ export class LarkHostService {
     this.bridge = new LarkBridge({
       seam: deps.seam,
       host: deps.host,
+      getUiLocale: deps.getUiLocale,
       stateStore: this.stateStore,
       getClient: (appId) => this.clients.get(appId) ?? null,
       listConnectedAppIds: () => [...this.clients.keys()],
