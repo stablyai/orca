@@ -8,22 +8,26 @@ import { mirroredRuntimeEnvironmentIdForWorkspace } from '@/runtime/web-session-
 
 /**
  * A paired server's frames show a desktop-only tab in the profile this desktop saved for it, never
- * one the server names. So a switch the user makes is saved here first; the server's echo of the
- * switch then matches it. Sent before the layout command, so main has it before the echo arrives.
+ * one the server names. So a switch the user makes is saved first, and the layout command goes out
+ * only once main has applied it (main may still be loading its overlay); the server's echo then
+ * matches it. Null when the tab is not a paired server's desktop-only tab.
  */
 function saveDesktopOnlyProfileChoice(
   state: ReturnType<BrowserSliceGet>,
-  worktreeId: string,
+  tab: { readonly worktreeId: string; readonly clientHost?: { readonly desktopOnly?: boolean } },
   browserTabId: string,
   meta: PureClientDesktopBrowserTabMeta
-): void {
-  const environmentId = mirroredRuntimeEnvironmentIdForWorkspace(state, worktreeId)
-  if (!environmentId) {
-    return
-  }
-  void window.api?.session
-    ?.savePureClientDesktopOverlay?.(environmentId, { browserTabMetaSet: { [browserTabId]: meta } })
-    ?.catch?.(() => {})
+): Promise<unknown> | null {
+  const environmentId =
+    tab.clientHost?.desktopOnly === true
+      ? mirroredRuntimeEnvironmentIdForWorkspace(state, tab.worktreeId)
+      : null
+  const saved = environmentId
+    ? window.api?.session?.savePureClientDesktopOverlay?.(environmentId, {
+        browserTabMetaSet: { [browserTabId]: meta }
+      })
+    : undefined
+  return saved ? saved.catch(() => {}) : null
 }
 
 export function createBrowserProfileSwitchActions(
@@ -57,14 +61,8 @@ export function createBrowserProfileSwitchActions(
       }
       // Main switches the tab's profile; its frame shows the change.
       const tab = findWorkspace(get().browserTabsByWorktree, workspaceId)
-      if (tab?.clientHost?.desktopOnly === true) {
-        saveDesktopOnlyProfileChoice(get(), tab.worktreeId, workspaceId, {
-          sessionProfileId: profileId,
-          sessionPartition: sessionPartition ?? null
-        })
-      }
-      if (
-        tab &&
+      const switchThroughLayout = (): boolean =>
+        !!tab &&
         sendBrowserLayoutCommand(
           get,
           tab.worktreeId,
@@ -76,7 +74,21 @@ export function createBrowserProfileSwitchActions(
           },
           { here: switchHere, shown: () => reconcileBrowserProfileGuests(get, workspaceId) }
         )
-      ) {
+      const saved = tab
+        ? saveDesktopOnlyProfileChoice(get(), tab, workspaceId, {
+            sessionProfileId: profileId,
+            sessionPartition: sessionPartition ?? null
+          })
+        : null
+      if (saved) {
+        void saved.then(() => {
+          if (!switchThroughLayout()) {
+            switchHere()
+          }
+        })
+        return
+      }
+      if (switchThroughLayout()) {
         return
       }
       switchHere()

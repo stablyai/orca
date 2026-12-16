@@ -1,4 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
+
+const sent = vi.hoisted(() => ({ commands: [] as unknown[] }))
+vi.mock('../tabs/browser-layout-owner-commands', () => ({
+  sendBrowserLayoutCommand: (_get: unknown, _worktreeId: string, command: unknown) => {
+    sent.commands.push(command)
+    return true
+  }
+}))
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import { makeBrowserTab } from '../browser-tab.test-fixture'
@@ -9,10 +17,14 @@ const WORKTREE_ID = `${REPO_ID}::/srv/ws-1`
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  sent.commands.length = 0
 })
 
-it('saves the profile picked for a desktop-only tab on a paired server before the server echoes it', () => {
-  const savePureClientDesktopOverlay = vi.fn(() => Promise.resolve())
+it('sends a desktop-only tab’s profile switch to the server only once main has saved it', async () => {
+  let finishSave: () => void = () => {}
+  const savePureClientDesktopOverlay = vi.fn(
+    () => new Promise<void>((resolve) => (finishSave = resolve))
+  )
   vi.stubGlobal('window', { api: { session: { savePureClientDesktopOverlay } } })
   useAppStore.setState({
     repos: [
@@ -45,9 +57,15 @@ it('saves the profile picked for a desktop-only tab on a paired server before th
       mine: { sessionProfileId: 'personal', sessionPartition: 'persist:personal' }
     }
   })
+  // Main may still be loading its overlay: the server must not echo the switch before it is saved.
+  expect(sent.commands).toEqual([])
+  finishSave()
+  await vi.waitFor(() => expect(sent.commands).toHaveLength(1))
+  expect(sent.commands[0]).toMatchObject({ type: 'setBrowserTabProfile', profileId: 'personal' })
 
-  // A tab the server runs keeps the server's say over its profile.
+  // A tab the server runs keeps the server's say over its profile, and switches at once.
   savePureClientDesktopOverlay.mockClear()
   useAppStore.getState().switchBrowserTabProfile('server', 'personal', 'persist:personal')
   expect(savePureClientDesktopOverlay).not.toHaveBeenCalled()
+  expect(sent.commands).toHaveLength(2)
 })
