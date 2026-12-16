@@ -1,3 +1,5 @@
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { assertAgentPromptRequestActive } from './agent-prompt-signals'
 import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { OrcaRuntimeWithPluginHookedTerminalInput } from './terminal-plugin-hooked-input'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -14,6 +16,7 @@ export function promptQueueKey(ptyId: string, generation: number): string {
 }
 
 export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends OrcaRuntimeWithPluginHookedTerminalInput {
+  protected readonly agentPromptSubmissionQueues = new Map<string, PrioritySemaphore>()
   protected readonly agentPromptCorrelation = new AgentPromptRequestCorrelation()
 
   protected abstract getPaneKeyForTerminalHandle(handle: string): string | null
@@ -21,22 +24,26 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
   protected async serializeAgentPromptSubmission<T>(
     ptyId: string,
     generation: number,
+    signal: AbortSignal | undefined,
     submit: () => Promise<T>
   ): Promise<T> {
+    assertAgentPromptRequestActive(signal)
     const queueKey = promptQueueKey(ptyId, generation)
-    const previous = this.agentPromptSubmissionTailByPtyId.get(queueKey) ?? Promise.resolve()
-    const submission = previous.catch(() => undefined).then(submit)
-    const tail = submission.then(
-      () => undefined,
-      () => undefined
-    )
-    this.agentPromptSubmissionTailByPtyId.set(queueKey, tail)
+    const queue = this.agentPromptSubmissionQueues.get(queueKey) ?? new PrioritySemaphore(1)
+    this.agentPromptSubmissionQueues.set(queueKey, queue)
+    const release = await queue.acquire(0, signal).catch((error: unknown) => {
+      assertAgentPromptRequestActive(signal)
+      throw error
+    })
     try {
-      return await submission
+      // A disconnect can withdraw a waiter, but must never release an in-flight paste.
+      assertAgentPromptRequestActive(signal)
+      return await submit()
     } finally {
-      if (this.agentPromptSubmissionTailByPtyId.get(queueKey) === tail) {
-        this.agentPromptSubmissionTailByPtyId.delete(queueKey)
+      if (queue.pendingCount === 0) {
+        this.agentPromptSubmissionQueues.delete(queueKey)
       }
+      release()
     }
   }
 

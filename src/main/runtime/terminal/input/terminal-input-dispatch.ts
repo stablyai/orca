@@ -36,6 +36,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
   protected abstract serializeAgentPromptSubmission<T>(
     ptyId: string,
     generation: number,
+    signal: AbortSignal | undefined,
     submit: () => Promise<T>
   ): Promise<T>
   protected abstract assertAgentPromptGeneration(ptyId: string, expected: number): void
@@ -266,59 +267,42 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
       signal: agentPromptObservationSignal(options)
     })
     const pty = this.getLivePtyForHandle(handle)
+    let ptyId: string
     if (pty) {
       if (!pty.pty.connected) {
         throw new Error('terminal_not_writable')
       }
-      const payload = payloadFor(pty.pty.ptyId)
-      await assertTerminalInputWithinLimitWithYield(payload)
-      // Only opted-in calls take the extra layer, so every default caller's timing is untouched.
-      if (agentPromptWriteOptsIn(options)) {
-        return await this.submitTerminalAgentPrompt(handle, pty.pty.ptyId, prompt, payload, options)
+      ptyId = pty.pty.ptyId
+    } else {
+      const { leaf } = this.getLiveLeafForHandle(handle)
+      if (!leaf.writable || !leaf.ptyId) {
+        throw new Error('terminal_not_writable')
       }
-      const generation = this.getPtyLifecycleGeneration(pty.pty.ptyId)
-      const delivery = await this.serializeAgentPromptSubmission(
-        pty.pty.ptyId,
-        generation,
-        async () => {
-          this.assertLiveTerminalHandleTargetsPty(handle, pty.pty.ptyId)
-          this.assertAgentPromptGeneration(pty.pty.ptyId, generation)
-          return await this.writeTerminalAgentPrompt(handle, pty.pty.ptyId, generation, payload, {
-            ...options,
-            promptForSchedule: prompt
-          })
-        }
-      )
-      return {
-        handle,
-        accepted: true,
-        bytesWritten: delivery.bytesWritten,
-        ...(delivery.prompt ? { prompt: delivery.prompt } : {})
-      }
+      ptyId = leaf.ptyId
     }
-
-    const { leaf } = this.getLiveLeafForHandle(handle)
-    if (!leaf.writable || !leaf.ptyId) {
-      throw new Error('terminal_not_writable')
-    }
-    const payload = payloadFor(leaf.ptyId)
+    const payload = payloadFor(ptyId)
     await assertTerminalInputWithinLimitWithYield(payload)
     // Use the same absence gate as sendTerminal; unknown liveness still permits the prompt.
-    if (await this.isLeafPtyProvenAbsent(leaf.ptyId)) {
+    if (!pty && (await this.isLeafPtyProvenAbsent(ptyId))) {
       throw new Error('terminal_not_writable')
     }
     if (agentPromptWriteOptsIn(options)) {
-      return await this.submitTerminalAgentPrompt(handle, leaf.ptyId, prompt, payload, options)
+      return await this.submitTerminalAgentPrompt(handle, ptyId, prompt, payload, options)
     }
-    const generation = this.getPtyLifecycleGeneration(leaf.ptyId)
-    const delivery = await this.serializeAgentPromptSubmission(leaf.ptyId, generation, async () => {
-      this.assertLiveTerminalHandleTargetsPty(handle, leaf.ptyId!)
-      this.assertAgentPromptGeneration(leaf.ptyId!, generation)
-      return await this.writeTerminalAgentPrompt(handle, leaf.ptyId!, generation, payload, {
-        ...options,
-        promptForSchedule: prompt
-      })
-    })
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    const delivery = await this.serializeAgentPromptSubmission(
+      ptyId,
+      generation,
+      agentPromptObservationSignal(options),
+      async () => {
+        this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
+        this.assertAgentPromptGeneration(ptyId, generation)
+        return await this.writeTerminalAgentPrompt(handle, ptyId, generation, payload, {
+          ...options,
+          promptForSchedule: prompt
+        })
+      }
+    )
     return {
       handle,
       accepted: true,

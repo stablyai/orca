@@ -30,7 +30,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
         change.kind === 'observed' &&
         change.phase === 'working' &&
         (this.agentPromptCorrelation.needsHookStart() ||
-          this.agentPromptSubmissionTailByPtyId.size > 0) &&
+          this.agentPromptSubmissionQueues.size > 0) &&
         !transitions.latestRow(change.paneKey)?.structuredHost
       ) {
         this.observePromptHookStart(change.paneKey)
@@ -48,7 +48,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     if (
       generation === undefined ||
       (!this.agentPromptCorrelation.needsHookStart(ptyId) &&
-        !this.agentPromptSubmissionTailByPtyId.has(promptQueueKey(ptyId, generation)))
+        !this.agentPromptSubmissionQueues.has(promptQueueKey(ptyId, generation)))
     ) {
       return
     }
