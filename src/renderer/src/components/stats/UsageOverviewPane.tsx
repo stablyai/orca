@@ -10,11 +10,17 @@ import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
 import { formatSharePercent, formatTokens, formatUpdatedAt } from './usage-formatters'
+import { PromptCacheOverviewCard } from './PromptCacheOverviewCard'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
-export function UsageOverviewPane(): React.JSX.Element {
+export function UsageOverviewPane({
+  onViewPromptCache
+}: {
+  /** Switches the analytics picker to the Prompt cache view. */
+  onViewPromptCache: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const claudeFailure = useAppStoreKey('claudeUsageFailure')
@@ -263,6 +269,9 @@ export function UsageOverviewPane(): React.JSX.Element {
                 value={formatSharePercent(overview.cacheShare)}
                 icon={<DatabaseZap className="size-4" />}
               />
+            </div>
+            <div className="mt-4">
+              <PromptCacheOverviewCard onViewBreakdown={onViewPromptCache} />
             </div>
 
             {!overview.hasAnyData && allProvidersKnown ? (

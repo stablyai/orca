@@ -28,12 +28,12 @@ import { formatAutomationTokens } from '../automations/runs/automation-usage-mod
 const RECHECK_DELAY_MS = 30_000
 const MAX_RECHECKS = 4
 
-type Loaded =
+export type Loaded =
   | { kind: 'loading' }
   | { kind: 'unavailable' }
   | { kind: 'loaded'; breakdown: PromptCacheBreakdown }
 
-function providerLabel(agent: string): string {
+export function providerLabel(agent: string): string {
   return isTuiAgent(agent) ? getAgentLabel(agent) : agent
 }
 
@@ -104,7 +104,8 @@ function SummaryCells({
   )
 }
 
-function usePromptCacheBreakdown(view: number): Loaded {
+/** This host's prompt cache breakdown, asked again while it is still recording. */
+export function usePromptCacheBreakdown(view: number): Loaded {
   const target = useAppStoreKey('statsHost')
   const [loaded, setLoaded] = React.useState<Loaded>({ kind: 'loading' })
   const [rechecks, setRechecks] = React.useState(0)
