@@ -8,18 +8,18 @@ import {
 import type { Components, Options as MarkdownOptions } from 'react-markdown'
 import {
   commentMarkdownSanitizeSchema,
-  commentMarkdownAllowedTagNames,
-  commentMarkdownUrlTransform
-} from './comment-markdown-sanitize'
+  commentMarkdownAllowedTagNames
+} from '../../../../shared/markdown/comment-markdown-sanitize-schema'
+import { commentMarkdownUrlTransform } from './comment-markdown-sanitize'
 import {
   commentMarkdownRemarkPlugins as remarkPlugins,
   doubleTildeStrikethrough
-} from './comment-markdown-remark-plugins'
-import { remarkChatMath } from './chat-markdown-math'
+} from '../../../../shared/markdown/comment-markdown-remark-plugins'
+import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
+import { remarkPlainParagraph } from './remark-plain-paragraph'
 import rehypeSanitize, { type Options as SanitizeSchema } from 'rehype-sanitize'
-import remend from 'remend'
 import { cn } from '@/lib/class-names'
 import {
   selectCommentMarkdownComponents,
@@ -31,8 +31,14 @@ import {
   type FileLinkExists
 } from '../../../../shared/native-chat/file-access/native-chat-file-link-tree'
 import { CommentMarkdownBlockLineContext } from './comment-markdown-code-renderers'
-import { htmlRendersAsText, remarkUnknownHtmlAsText } from './comment-markdown-unknown-html-as-text'
+import { MARKDOWN_CLOSING_FENCE, remarkMarkdownClosingFence } from './comment-markdown-code-fence'
+import { htmlRendersAsText } from '../../../../shared/markdown/comment-markdown-unknown-html-as-text'
+import {
+  commentMarkdownRehypePlugins,
+  unknownHtmlAsTextRemarkPlugins
+} from '../../../../shared/markdown/chat-markdown-pipeline'
 import { CommentMarkdownWords } from './CommentMarkdownWords'
+import { rehypeTaskCheckboxGap } from './markdown-text-direction'
 import {
   MemoizedMarkdown,
   useMarkdownBlocks,
@@ -55,27 +61,23 @@ const commentMarkdownFileUriUrlTransform: UrlTransform = (value, key, node) => {
 }
 
 function remarkNativeChatFileLinks(
-  exists: FileLinkExists
+  exists: FileLinkExists,
+  windowsHost: boolean,
+  rootName: string | undefined
 ): () => (tree: Parameters<typeof linkNativeChatFilePaths>[0]) => void {
-  return () => (tree) => linkNativeChatFilePaths(tree, exists)
+  return () => (tree) => linkNativeChatFilePaths(tree, exists, windowsHost, rootName)
 }
 
 export function remarkGitHubReferences(
-  defaultRepo: GitHubRepoReference
+  defaultRepo: GitHubRepoReference | null
 ): () => (tree: Parameters<typeof linkGitHubReferences>[0]) => void {
   return () => (tree) => linkGitHubReferences(tree, defaultRepo)
 }
 
-// Escape HTML before remark-breaks so newlines inside it still break.
-const unknownHtmlAsTextRemarkPlugins = [
-  remarkUnknownHtmlAsText(commentMarkdownAllowedTagNames),
-  ...remarkPlugins
-]
 const unknownHtmlRendersAsText = (html: string): boolean =>
   htmlRendersAsText(html, commentMarkdownAllowedTagNames)
 
-// GitHub comments use raw HTML; parse it then sanitize before rendering.
-const rehypePlugins: MarkdownPlugins = [rehypeRaw, [rehypeSanitize, commentMarkdownSanitizeSchema]]
+const rehypePlugins: MarkdownPlugins = [...commentMarkdownRehypePlugins, rehypeTaskCheckboxGap]
 
 /** Keep extensions stable per surface; new objects rebuild components and remount their contents. */
 export type CommentMarkdownExtension = {
@@ -86,14 +88,24 @@ export type CommentMarkdownExtension = {
   components: Components
 }
 
-function extensionRehypePlugins(extension: CommentMarkdownExtension): MarkdownPlugins {
+function extensionRehypePlugins(
+  extension: CommentMarkdownExtension | undefined,
+  trackCodeFences: boolean
+): MarkdownPlugins {
   const attributes: NonNullable<SanitizeSchema['attributes']> = {
     ...commentMarkdownSanitizeSchema.attributes
   }
-  for (const [tagName, names] of Object.entries(extension.sanitizeAttributes)) {
+  for (const [tagName, names] of Object.entries(extension?.sanitizeAttributes ?? {})) {
     attributes[tagName] = [...(attributes[tagName] ?? []), ...names]
   }
-  return [rehypeRaw, [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }]]
+  if (trackCodeFences) {
+    attributes.code = [...(attributes.code ?? []), MARKDOWN_CLOSING_FENCE]
+  }
+  return [
+    rehypeRaw,
+    [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
+    rehypeTaskCheckboxGap
+  ]
 }
 
 type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
@@ -102,10 +114,15 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   math?: boolean
   variant?: 'compact' | 'document'
   githubRepo?: GitHubRepoReference | null
+  linkQualifiedGitHubReferences?: boolean
   onLinkClick?: CommentMarkdownLinkClickHandler
   allowFileUriLinks?: boolean
   /** Turns detected file paths into links, keeping only those this confirms exist. */
   fileLinkExists?: FileLinkExists
+  /** Detected file paths are read as Windows paths; POSIX when unset. */
+  fileLinkWindowsHost?: boolean
+  /** The folder name detected relative paths resolve from. */
+  fileLinkRootName?: string
   expandImages?: boolean
   renderCodeBlock?: DocumentCodeBlockRenderer
   renderMermaid?: boolean
@@ -138,9 +155,12 @@ const CommentMarkdown = React.memo(
       className,
       variant = 'compact',
       githubRepo,
+      linkQualifiedGitHubReferences,
       onLinkClick,
       allowFileUriLinks = false,
       fileLinkExists,
+      fileLinkWindowsHost = false,
+      fileLinkRootName,
       expandImages = false,
       renderCodeBlock,
       renderMermaid = true,
@@ -170,27 +190,69 @@ const CommentMarkdown = React.memo(
       () => (extension ? { ...baseComponents, ...extension.components } : baseComponents),
       [baseComponents, extension]
     )
-    const fadingComponents = React.useMemo(
-      () => ({ ...components, span: CommentMarkdownWords }),
-      [components]
-    )
+    const fadingComponents = React.useMemo<Components>(() => {
+      const Span = components.span
+      if (Span === undefined || typeof Span === 'string') {
+        return { ...components, span: CommentMarkdownWords }
+      }
+      return {
+        ...components,
+        // Fade draws only its own word groups; an extension's span renderer draws every other span.
+        span: function FadingSpan(props) {
+          return typeof props.node?.properties.dataFadeFrom === 'number' ? (
+            CommentMarkdownWords(props)
+          ) : (
+            <Span {...props} />
+          )
+        }
+      }
+    }, [components])
+    const trackCodeFences = renderCodeBlock !== undefined && variant === 'document'
     const activeRehypePlugins = React.useMemo<MarkdownPlugins>(
-      () => (extension ? extensionRehypePlugins(extension) : rehypePlugins),
-      [extension]
+      () =>
+        extension || trackCodeFences
+          ? extensionRehypePlugins(extension, trackCodeFences)
+          : rehypePlugins,
+      [extension, trackCodeFences]
     )
-    const activeRemarkPlugins = React.useMemo(() => {
+    const activeRemarkPlugins = React.useMemo<RemarkPlugins>(() => {
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
       const basePlugins = singleTildeStrikethrough
         ? htmlPlugins
         : [...htmlPlugins, doubleTildeStrikethrough]
       const plugins = fileLinkExists
-        ? [...basePlugins, remarkNativeChatFileLinks(fileLinkExists)]
+        ? [
+            ...basePlugins,
+            remarkNativeChatFileLinks(fileLinkExists, fileLinkWindowsHost, fileLinkRootName)
+          ]
         : basePlugins
       const withMath: RemarkPlugins = math ? [...plugins, remarkChatMath] : plugins
-      const withExtension = extension ? [...withMath, ...extension.remarkPlugins] : withMath
-      return githubRepo ? [...withExtension, remarkGitHubReferences(githubRepo)] : withExtension
-    }, [extension, fileLinkExists, githubRepo, math, singleTildeStrikethrough, unknownHtmlAsText])
-    const blocks = useMarkdownBlocks(
+      const withFences = trackCodeFences ? [...withMath, remarkMarkdownClosingFence] : withMath
+      const withExtension = extension ? [...withFences, ...extension.remarkPlugins] : withFences
+      const withReferences =
+        githubRepo || linkQualifiedGitHubReferences
+          ? [...withExtension, remarkGitHubReferences(githubRepo ?? null)]
+          : withExtension
+      if (extension?.remarkPlugins.length && !extension.extraFlowSyntaxMarkers) {
+        return withReferences
+      }
+      return [
+        ...withReferences,
+        [remarkPlainParagraph, { markers: extension?.extraFlowSyntaxMarkers }]
+      ]
+    }, [
+      extension,
+      fileLinkExists,
+      fileLinkRootName,
+      fileLinkWindowsHost,
+      githubRepo,
+      linkQualifiedGitHubReferences,
+      math,
+      trackCodeFences,
+      singleTildeStrikethrough,
+      unknownHtmlAsText
+    ])
+    const { blocks, repaired } = useMarkdownBlocks(
       content,
       growing,
       math,
@@ -237,16 +299,18 @@ const CommentMarkdown = React.memo(
                   fadeFrom !== undefined && (fadeFrom < blockEnd || held)
                     ? Math.min(block.text.length, Math.max(0, fadeFrom - block.start))
                     : undefined
+                const displayed = repaired && index === blocks.length - 1 ? repaired : block
                 return (
                   <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
                     <MemoizedMarkdown
-                      block={block.tree ? block : undefined}
+                      block={displayed.tree ? displayed : undefined}
                       remarkPlugins={activeRemarkPlugins}
                       rehypePlugins={activeRehypePlugins}
                       math={math}
                       fadeFrom={blockFadeFrom}
                       fadeSettled={!held && index < blocks.length - 1}
                       fadeBase={block.start}
+                      authoredCodeFenceSource={trackCodeFences ? block.text : undefined}
                       {...(held
                         ? {
                             fadeHoldFrom: fadeHold.from - block.start,
@@ -260,12 +324,7 @@ const CommentMarkdown = React.memo(
                           : commentMarkdownUrlTransform
                       }
                     >
-                      {growing && index === blocks.length - 1 && !block.literalMath
-                        ? remend(markdownBlockContent(block), {
-                            linkMode: 'text-only',
-                            ...(math ? { katex: false, inlineKatex: false } : {})
-                          })
-                        : markdownBlockContent(block)}
+                      {markdownBlockContent(displayed)}
                     </MemoizedMarkdown>
                   </CommentMarkdownBlockLineContext.Provider>
                 )

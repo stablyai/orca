@@ -1,3 +1,4 @@
+import type { GitLabMergeMRResult } from '../../../shared/gitlab/gitlab-types'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { glabHostEnvOptions, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
@@ -31,7 +32,7 @@ export async function closeMR(
       try {
         await glabExecFileAsync(['mr', 'close', String(iid), '-R', repoFlag], {
           ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-          ...glabHostEnvOptions(projectRef, connectionId)
+          ...glabHostEnvOptions(projectRef)
         })
         return { ok: true }
       } catch (err) {
@@ -69,7 +70,7 @@ export async function reopenMR(
       try {
         await glabExecFileAsync(['mr', 'reopen', String(iid), '-R', repoFlag], {
           ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-          ...glabHostEnvOptions(projectRef, connectionId)
+          ...glabHostEnvOptions(projectRef)
         })
         return { ok: true }
       } catch (err) {
@@ -89,6 +90,10 @@ export async function reopenMR(
   )
 }
 
+// Why: while a pipeline runs, glab exits 0 after only enabling auto-merge; its wording differs by version.
+const GLAB_MR_AUTO_MERGE_SET =
+  /will merge when pipeline succeeds|will auto-merge|auto-merge enabled/i
+
 export async function mergeMR(
   repoPath: string,
   iid: number,
@@ -97,8 +102,8 @@ export async function mergeMR(
   connectionId?: string | null,
   projectRef?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  return withProjectRef<{ ok: true } | { ok: false; error: string }>(
+): Promise<GitLabMergeMRResult> {
+  return withProjectRef<GitLabMergeMRResult>(
     repoPath,
     preference,
     connectionId,
@@ -108,14 +113,14 @@ export async function mergeMR(
       try {
         const methodFlag =
           method === 'squash' ? ['--squash'] : method === 'rebase' ? ['--rebase'] : []
-        await glabExecFileAsync(
+        const { stdout } = await glabExecFileAsync(
           ['mr', 'merge', String(iid), '-R', repoFlag, '--yes', ...methodFlag],
           {
             ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-            ...glabHostEnvOptions(projectRef, connectionId)
+            ...glabHostEnvOptions(projectRef)
           }
         )
-        return { ok: true }
+        return GLAB_MR_AUTO_MERGE_SET.test(stdout) ? { ok: true, autoMerge: true } : { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
       } finally {

@@ -46,8 +46,8 @@ export function fileExplorerWorktreeSnapshotKey(
   ])
 }
 
-/** The workspace a tree's listings were read for. */
-export type FileExplorerTreeOwner = { key: string; rootPath: string }
+/** The workspace a tree's listings were read for; `key` adds the folder-link policy to `workspaceKey`. */
+export type FileExplorerTreeOwner = { key: string; rootPath: string; workspaceKey: string }
 
 const treeSnapshots = createFileExplorerWorktreeSnapshots<Record<string, DirCache>>()
 
@@ -60,12 +60,11 @@ export function fileExplorerTreeOwner(
   }
   // Followed folder links survive rereads, so a tree listed under the other setting is not reused.
   const followSymlinks = useAppStore.getState().settings?.followSymlinkedDirectories ?? false
+  const workspaceKey = fileExplorerWorktreeSnapshotKey(worktreeId, worktreePath)
   return {
-    key: JSON.stringify([
-      fileExplorerWorktreeSnapshotKey(worktreeId, worktreePath),
-      followSymlinks
-    ]),
-    rootPath: worktreePath
+    key: JSON.stringify([workspaceKey, followSymlinks]),
+    rootPath: worktreePath,
+    workspaceKey
   }
 }
 
@@ -100,11 +99,22 @@ export function foldersToRecheck(
   rootPath: string,
   dirCache: Readonly<Record<string, DirCache>>,
   options: FileExplorerTreeRefreshOptions | undefined
-): string[] {
+): { dirs: string[]; skipped: boolean } {
   // On a restore the expansion effect reads unlisted and empty folders (decideExpandedDirLoad).
-  return Array.from(expanded).filter(
-    (dirPath) =>
-      dirPath !== rootPath &&
-      (!options?.restoredSnapshot || Boolean(dirCache[dirPath]?.children.length))
-  )
+  const dirs: string[] = []
+  let skipped = false
+  for (const dirPath of expanded) {
+    if (
+      dirPath === rootPath ||
+      (options?.restoredSnapshot && !dirCache[dirPath]?.children.length)
+    ) {
+      continue
+    }
+    if (options?.skipDir?.(dirPath)) {
+      skipped = true
+    } else {
+      dirs.push(dirPath)
+    }
+  }
+  return { dirs, skipped }
 }

@@ -65,7 +65,12 @@ const OFFER_PIECES: Pieces<keyof typeof OFFER> = {
   reports: (t) => t('chat.botCards.offer.reports', OFFER.reports),
   willPropose: (t) => t('chat.botCards.offer.willPropose', OFFER.willPropose),
   takesOver: (t) => t('chat.botCards.offer.takesOver', OFFER.takesOver),
-  template: (t) => t('chat.botCards.offer.template', OFFER.template)
+  template: (t) => t('chat.botCards.offer.template', OFFER.template),
+  runsOn: (t, values) => t('chat.botCards.offer.runsOn', OFFER.runsOn, values),
+  runsOnLike: (t, values) => t('chat.botCards.offer.runsOnLike', OFFER.runsOnLike, values),
+  asksFor: (t, values) => t('chat.botCards.offer.asksFor', OFFER.asksFor, values),
+  agentUnavailable: (t, values) =>
+    t('chat.botCards.offer.agentUnavailable', OFFER.agentUnavailable, values)
 }
 
 export function mobileBotCreateOfferSay(t: Translate): BotCreateOfferSay {

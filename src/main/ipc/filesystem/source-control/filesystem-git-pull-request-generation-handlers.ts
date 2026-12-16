@@ -3,6 +3,7 @@ import {
   textGenerationFailureCodeFields
 } from '../../../../shared/text-generation/text-generation-failure-copy'
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import type { HostedReviewProvider } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
@@ -31,10 +32,11 @@ import {
 } from './filesystem-source-control-ai-targets'
 
 export function registerFilesystemGitPullRequestGenerationHandlers(
-  context: FilesystemHandlerContext
+  context: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   const { store, commitMessageAgentEnv } = context
-  ipcMain.handle(
+  ipc.handle(
     'git:generatePullRequestFields',
     async (
       _event,
@@ -144,7 +146,11 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
         getLocalAgentRuntimeTarget(gitOptions)
       )
       if (!localEnv.ok) {
-        return { success: false, error: localEnv.error }
+        return {
+          success: false,
+          error: localEnv.error,
+          ...textGenerationFailureCodeFields(localEnv)
+        }
       }
       return generatePullRequestFieldsFromContext(
         context,
@@ -154,7 +160,7 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:cancelGeneratePullRequestFields',
     async (_event, args: { worktreePath: string; connectionId?: string }): Promise<void> => {
       if (args.connectionId) {

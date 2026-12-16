@@ -2,7 +2,7 @@
 
 // NSIS repack recopies cached elevate.exe over signed resource; replace toolset cache first. Old <cache>/nsis search missed actual layouts and shipped unsigned helpers.
 
-import { copyFileSync, readdirSync, statSync } from 'node:fs'
+import { copyFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir, platform as osPlatform, tmpdir } from 'node:os'
 import { join, parse, resolve } from 'node:path'
@@ -190,15 +190,104 @@ export function summarizeSwap({ replaced, cacheDir, toolsetPath, toolsetError, t
   return { annotations: [], exitCode: 0 }
 }
 
+// Dry-run preflight check: verify the authoritative NSIS toolset elevate.exe exists before SignPath submission.
+export async function checkCachedElevateHelpers({
+  cacheDir = resolveElectronBuilderCacheDir(),
+  projectDir = process.cwd(),
+  env = process.env,
+  probe = resolveToolsetElevatePath
+} = {}) {
+  const found = new Set(findCachedElevatePaths(cacheDir, { env }))
+  const { path: toolsetPath, error: toolsetError } = await probe(projectDir)
+  const toolsetAvailable = toolsetPath != null && isFile(toolsetPath)
+  if (toolsetAvailable) {
+    found.add(toolsetPath)
+  }
+  return {
+    found: [...found],
+    cacheDir,
+    toolsetPath,
+    toolsetError,
+    toolsetAvailable
+  }
+}
+
+export function summarizeCheck({ found, cacheDir, toolsetPath, toolsetError, toolsetAvailable }) {
+  if (toolsetPath != null && !toolsetAvailable) {
+    return {
+      annotations: [
+        {
+          level: 'error',
+          message:
+            `app-builder-lib resolved elevate.exe to ${toolsetPath}, but that file does not exist; ` +
+            'aborting before SignPath submission.'
+        }
+      ],
+      exitCode: 1
+    }
+  }
+  if (found.length === 0) {
+    return {
+      annotations: [
+        {
+          level: 'error',
+          message:
+            `No cached elevate.exe found under ${cacheDir} (toolset probe error: ${toolsetError ?? 'none'}); ` +
+            'aborting before SignPath submission.'
+        }
+      ],
+      exitCode: 1
+    }
+  }
+  if (toolsetPath == null) {
+    return {
+      annotations: [
+        {
+          level: 'error',
+          message:
+            `Could not verify the authoritative NSIS toolset elevate.exe path via app-builder-lib (${toolsetError}); ` +
+            'aborting before SignPath submission.'
+        }
+      ],
+      exitCode: 1
+    }
+  }
+  return { annotations: [], exitCode: 0 }
+}
+
+const isCliInvocation =
+  Boolean(process.argv[1]) &&
+  realpathSync(import.meta.filename) === realpathSync(resolve(process.argv[1]))
+
 // Exit nonzero before repack can restore unsigned helper. Workflow continue-on-error preserves release progress while surfacing the missed swap.
-if (import.meta.filename === process.argv[1]) {
-  const signedPath = process.argv[2]
-  if (!signedPath) {
-    process.stderr.write('Usage: replace-cached-nsis-elevate.mjs <signed-elevate.exe>\n')
+if (isCliInvocation) {
+  const arg = process.argv[2]
+  if (!arg) {
+    process.stderr.write(
+      'Usage: replace-cached-nsis-elevate.mjs [--check | <signed-elevate.exe>]\n'
+    )
     process.exit(2)
   }
+  if (arg === '--check') {
+    try {
+      const result = await checkCachedElevateHelpers()
+      const { annotations, exitCode } = summarizeCheck(result)
+      for (const { level, message } of annotations) {
+        process.stdout.write(`::${level}::${message}\n`)
+      }
+      if (exitCode === 0) {
+        process.stdout.write(
+          `Preflight OK: found ${result.found.length} cached elevate.exe copy/copies (authoritative: ${result.toolsetPath}).\n`
+        )
+      }
+      process.exit(exitCode)
+    } catch (error) {
+      process.stdout.write(`::error::elevate.exe preflight check failed: ${error.message}\n`)
+      process.exit(1)
+    }
+  }
   try {
-    const result = await replaceCachedElevateHelpers({ signedPath })
+    const result = await replaceCachedElevateHelpers({ signedPath: arg })
     const { annotations, exitCode } = summarizeSwap(result)
     for (const { level, message } of annotations) {
       process.stdout.write(`::${level}::${message}\n`)

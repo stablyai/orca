@@ -9,24 +9,29 @@ export type BotListWait = { label: string; by?: number }
 /** Bot id to its waits, soonest deadline first. Older hosts send none. */
 export type BotListWaits = Record<string, BotListWait[]>
 
-type WaitRun = Pick<AutomationRun, 'automationId' | 'status' | 'trigger'>
+type WaitRun = Pick<AutomationRun, 'status' | 'trigger'>
 
 /** Each automation's runs, read in one go. */
 type WaitRunsOf = (automationIds: string[]) => ReadonlyMap<string, readonly WaitRun[]>
 
-function waitRuns(waiting: readonly Automation[], runsOf: WaitRunsOf): WaitRun[] {
+function waitRuns(automationIds: string[], runsOf: WaitRunsOf): ReturnType<WaitRunsOf> {
   // Unreadable run history must not hide the waits.
   try {
-    const runsByAutomation = runsOf(waiting.map((automation) => automation.id))
-    return waiting.flatMap((automation) => runsByAutomation.get(automation.id) ?? [])
+    return runsOf(automationIds)
   } catch {
-    return []
+    return new Map()
   }
 }
 
-export function listBotWaits(automations: readonly Automation[], runsOf: WaitRunsOf): BotListWaits {
+export function listBotWaits(
+  automations: readonly Pick<Automation, 'id' | 'name' | 'once' | 'bot'>[],
+  runsOf: WaitRunsOf
+): BotListWaits {
   const waiting = automations.filter((automation) => automation.once && automation.bot?.botId)
-  const runs = waitRuns(waiting, runsOf)
+  const runs = waitRuns(
+    waiting.map((automation) => automation.id),
+    runsOf
+  )
   const byBot: BotListWaits = {}
   for (const automation of pendingWaits(waiting, runs)) {
     const botId = automation.bot?.botId

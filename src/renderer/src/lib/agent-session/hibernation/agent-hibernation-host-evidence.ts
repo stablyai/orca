@@ -5,8 +5,8 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import type {
   RuntimeTerminalAttention,
-  RuntimeTerminalListResult,
-  RuntimeTerminalSummary
+  RuntimeTerminalListResultWithoutPreview,
+  RuntimeTerminalSummaryWithoutPreview
 } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { resolveTerminalPtyOwner } from '../../workspace/ownership/terminal-worktree-route'
 import {
@@ -14,6 +14,7 @@ import {
   type AgentHibernationRuntimeOwner
 } from './agent-hibernation-runtime-owner'
 import { getEntryTabId } from './agent-hibernation-pane-eligibility'
+import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 
 export type HostPtyEvidence = {
   runtimeLivePtyIdsByWorktreeId: Record<string, string[]>
@@ -71,7 +72,7 @@ export function getRuntimeLivenessTargetWorktrees(
     ? Object.hasOwn(state.tabsByWorktree, targetWorktreeId)
       ? [targetWorktreeId]
       : []
-    : Object.keys(state.tabsByWorktree)
+    : ownWorkspaceKeys(state.tabsByWorktree)
   for (const worktreeId of worktreeIds) {
     const owner = targetOwner ?? resolveAgentHibernationRuntimeOwner(state, worktreeId)
     if (owner.kind !== 'non-runtime') {
@@ -81,7 +82,7 @@ export function getRuntimeLivenessTargetWorktrees(
   return targets
 }
 
-function getTypedRuntimePtyId(terminal: RuntimeTerminalSummary): string | null {
+function getTypedRuntimePtyId(terminal: RuntimeTerminalSummaryWithoutPreview): string | null {
   if (terminal.ptyId) {
     return terminal.ptyId
   }
@@ -91,12 +92,16 @@ function getTypedRuntimePtyId(terminal: RuntimeTerminalSummary): string | null {
   return null
 }
 
-/** `onlyPaneKey` narrows the completed-agent evidence to that pane, for a one-pane re-check. */
+/**
+ * `onlyPaneKey` narrows the completed-agent evidence to that pane, for a one-pane re-check.
+ * `askRuntimeHosts: false` lists no runtime host, so runtime workspaces fail closed.
+ */
 export async function collectHostPtyEvidence(
   state: AppState,
   targetWorktreeId?: string,
   onlyPaneKey?: string,
-  targetOwner?: AgentHibernationRuntimeOwner
+  targetOwner?: AgentHibernationRuntimeOwner,
+  askRuntimeHosts = true
 ): Promise<HostPtyEvidence> {
   const targets = getRuntimeLivenessTargetWorktrees(state, targetWorktreeId, targetOwner)
   const runtimeLivePtyIdsByWorktreeId: Record<string, string[]> = {}
@@ -131,6 +136,7 @@ export async function collectHostPtyEvidence(
       // A one-pane check's completed tab is its own, in this workspace: no walk of the workspace's tabs.
       if (
         !runtimeEnvironmentId ||
+        !askRuntimeHosts ||
         (onlyPaneKey === undefined &&
           !state.tabsByWorktree[worktreeId]?.some((tab) => completedTabIds.has(tab.id)))
       ) {
@@ -138,7 +144,7 @@ export async function collectHostPtyEvidence(
         return
       }
       try {
-        const result = await callRuntimeRpc<RuntimeTerminalListResult>(
+        const result = await callRuntimeRpc<RuntimeTerminalListResultWithoutPreview>(
           { kind: 'environment', environmentId: runtimeEnvironmentId },
           'terminal.list',
           {
@@ -146,6 +152,7 @@ export async function collectHostPtyEvidence(
             limit: 10_000,
             requireFreshPtyLiveness: true,
             includeVisualLayouts: false,
+            includePreview: false,
             includeAttention: true
           },
           // A periodic evidence pass: no use of an idle WSL host (#46567).
@@ -188,7 +195,7 @@ function collectLocalCompletedPtyIds(
   completedTabIds: Set<string>,
   targetWorktreeId?: string
 ): Map<string, string[]> {
-  const worktreeIds = targetWorktreeId ? [targetWorktreeId] : Object.keys(state.tabsByWorktree)
+  const worktreeIds = targetWorktreeId ? [targetWorktreeId] : ownWorkspaceKeys(state.tabsByWorktree)
   const ptyIdsByWorktreeId = new Map<string, string[]>()
   for (const worktreeId of worktreeIds) {
     const ptyIds = runtimeTargets.has(worktreeId)

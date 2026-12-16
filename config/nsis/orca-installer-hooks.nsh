@@ -4,6 +4,32 @@
 !include "${__FILEDIR__}\orca-user-path-cleanup.nsh"
 !include "${__FILEDIR__}\orca-other-install-check.nsh"
 
+!ifndef BUILD_UNINSTALLER
+  Var /GLOBAL orcaPreviousDisplayVersion
+
+  ; Capture the installed DisplayVersion before uninstallOldVersion removes the key so a bridge
+  ; build can detect first launch right after updating from a pre-bridge release (< 1.4.307).
+  !macro customInit
+    StrCpy $orcaPreviousDisplayVersion ""
+    ReadRegStr $orcaPreviousDisplayVersion SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
+    !ifdef UNINSTALL_REGISTRY_KEY_2
+      ${if} $orcaPreviousDisplayVersion == ""
+        ReadRegStr $orcaPreviousDisplayVersion SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY_2}" "DisplayVersion"
+      ${endIf}
+    !endif
+    ${if} $orcaPreviousDisplayVersion == ""
+    ${andIf} $installMode == "all"
+      ReadRegStr $orcaPreviousDisplayVersion HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
+      !ifdef UNINSTALL_REGISTRY_KEY_2
+        ${if} $orcaPreviousDisplayVersion == ""
+          ReadRegStr $orcaPreviousDisplayVersion HKCU "${UNINSTALL_REGISTRY_KEY_2}" "DisplayVersion"
+        ${endIf}
+      !endif
+    ${endIf}
+    ClearErrors
+  !macroend
+!endif
+
 ; #10138/#23225: electron-builder’s APP_ASSOCIATE overwrites the extension’s default without backup,
 ; and APP_UNASSOCIATE never restores it. Register only additive ProgID/OpenWithProgids/SupportedTypes
 ; entries; never write the extension’s default handler. Sync extensions with isOsOpenedDocumentName().
@@ -29,14 +55,13 @@
 
 ; keepShortcuts leaves the first install's .lnk untouched on update. If the shell resolved it while the
 ; old uninstaller had moved Orca.exe to $PLUGINSDIR\old-install, link tracking retargeted it there.
-; Rewrite only shortcuts that still exist (a deleted one stays deleted), with the same args and AUMI
-; as electron-builder's addStartMenuLink/addDesktopLink, so pins and taskbar grouping are kept.
+; Rewrite only a shortcut whose stored target is that moved copy, with the same args and AUMI as
+; electron-builder's addStartMenuLink/addDesktopLink, so pins, taskbar grouping and any user
+; customization (args, icon, hotkey, working dir) on a healthy shortcut are kept.
 !macro ORCA_REWRITE_SHORTCUT LINK
-  ${if} ${FileExists} "${LINK}"
-    CreateShortCut "${LINK}" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
-    ClearErrors
-    WinShell::SetLnkAUMI "${LINK}" "${APP_ID}"
-  ${endIf}
+  CreateShortCut "${LINK}" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+  ClearErrors
+  WinShell::SetLnkAUMI "${LINK}" "${APP_ID}"
 !macroend
 
 !define ORCA_CLSID_SHELL_LINK "{00021401-0000-0000-C000-000000000046}"
@@ -64,24 +89,23 @@
   ${endIf}
 !macroend
 
-; The taskbar pin is shared by every Orca install for this user (per-user and per-machine use the
-; same name). Retarget it only if it starts this install or a moved old-install copy of it.
-!macro ORCA_REWRITE_TASKBAR_PIN
+; A shortcut that starts another install (the taskbar pin is shared by per-user and per-machine
+; installs), this install, or an unreadable target is left alone.
+!macro ORCA_REPAIR_MOVED_SHORTCUT LINK
   Push $R0
   Push $R1
   Push $R2
   Push $R3
   Push $R4
   Push $R5
-  StrCpy $R5 "$QUICKLAUNCH\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
+  StrCpy $R5 "${LINK}"
   ${if} ${FileExists} $R5
     !insertmacro ORCA_READ_SHORTCUT_TARGET $R5 $R4
     StrCpy $R1 "\old-install\${APP_EXECUTABLE_FILENAME}"
     StrLen $R2 $R1
     IntOp $R2 0 - $R2
     StrCpy $R0 $R4 "" $R2
-    ${if} $R4 == $appExe
-    ${orIf} $R0 == $R1
+    ${if} $R0 == $R1
       !insertmacro ORCA_REWRITE_SHORTCUT $R5
     ${endIf}
   ${endIf}
@@ -101,11 +125,29 @@
   !insertmacro ORCA_REGISTER_DOCUMENT_OPEN_WITH ".mdx" "${MARKDOWN_PROGID}"
   !insertmacro ORCA_REGISTER_DOCUMENT_OPEN_WITH ".csv" "${TABULAR_PROGID}"
   !insertmacro ORCA_REGISTER_DOCUMENT_OPEN_WITH ".tsv" "${TABULAR_PROGID}"
-  !insertmacro ORCA_REWRITE_SHORTCUT "$newStartMenuLink"
-  !insertmacro ORCA_REWRITE_SHORTCUT "$newDesktopLink"
-  !insertmacro ORCA_REWRITE_TASKBAR_PIN
+  !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$newStartMenuLink"
+  !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$newDesktopLink"
+  !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$QUICKLAUNCH\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
   ; Why: Explorer caches the association list until told otherwise.
   System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
+  !ifndef BUILD_UNINSTALLER
+    ; COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
+    ; Sync filename with WINDOWS_UPDATE_ORIGIN_FILENAME in src/main/updater/windows-bridge-onehop/config.ts.
+    Delete "$INSTDIR\resources\windows-update-origin.txt"
+    ${if} ${isUpdated}
+    ${andIf} $orcaPreviousDisplayVersion != ""
+      Push $R0
+      ClearErrors
+      FileOpen $R0 "$INSTDIR\resources\windows-update-origin.txt" w
+      ${ifNot} ${Errors}
+        FileWrite $R0 "$orcaPreviousDisplayVersion"
+        FileClose $R0
+      ${endIf}
+      ClearErrors
+      Pop $R0
+    ${endIf}
+  !endif
+  !insertmacro ORCA_REMOVE_INSTALL_LOCK
 !macroend
 
 ; Relocated hosts escape $INSTDIR’s process/file sweep, surviving updates but requiring real-uninstall cleanup.
@@ -191,13 +233,24 @@
     ${endIf}
     ; The `orca` command's PATH entry (Settings → Command line) would otherwise outlive the app.
     !insertmacro ORCA_REMOVE_USER_PATH_ENTRY "$INSTDIR\resources\bin"
+    ; Remove relocated daemon-host mirrors only when no other install remains for this user.
+    ; Under per-machine ($installMode == "all"), switch to current so $LOCALAPPDATA resolves to
+    ; AppData\Local instead of C:\ProgramData.
+    ${if} $1 == "none"
+      ; Give the OS a moment to release the image lock before removing the tree.
+      Sleep 500
+      ${if} $installMode == "all"
+        SetShellVarContext current
+      ${endIf}
+      RMDir /r "$LOCALAPPDATA\Orca\daemon-host"
+      RMDir /r "$LOCALAPPDATA\Orca\daemon-host-profiles"
+      ${if} $installMode == "all"
+        SetShellVarContext all
+      ${endIf}
+    ${endIf}
     Pop $2
     Pop $1
     Pop $0
-    ; Give the OS a moment to release the image lock before removing the tree.
-    Sleep 500
-    RMDir /r "$LOCALAPPDATA\Orca\daemon-host"
-    RMDir /r "$LOCALAPPDATA\Orca\daemon-host-profiles"
   ${endIf}
   ; customInstall rewrites associations on every update, so remove them during uninstallOldVersion too.
   DeleteRegKey SHELL_CONTEXT "Software\Classes\${MARKDOWN_PROGID}"

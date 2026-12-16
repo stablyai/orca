@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { flushSync } from 'react-dom'
 
 // Hidden windows may never run animation frames; results must still arrive there.
 const HIDDEN_WINDOW_FALLBACK_MS = 100
@@ -37,9 +36,6 @@ export function useResultsReadyAfterOpeningPaint(visible: boolean): {
       window.clearTimeout(fallbackTimer)
     }
   }, [visible, ready])
-  // An Enter or arrow key before the results land must act on them, as it did when opening blocked.
-  const revealResultsNow = useCallback(() => {
-    flushSync(() => setReady(true))
-  }, [])
+  const revealResultsNow = useCallback(() => setReady(true), [])
   return { resultsReady: ready, revealResultsNow }
 }

@@ -23,11 +23,38 @@ export type ProviderTimelineStream = {
   /** Only the committed envelope is retained alongside the coalescer's one text buffer. */
   committed: { epoch: string; placement: Omit<AgentJournalRenderItem, 'body'> } | null
   queuedLength: number
+  /** True once a non-final save ran while tail writes were enabled and may need a closing fold. */
+  mayHaveTail: boolean
   savedAt: number
   pending: number
   closing: boolean
   /** Once a write finds a settled turn, later text cannot land. */
   stoppedIn: string | null
+}
+
+/** Whether a stream's text is live (unsaved) in `epoch`, given whether it has buffered text. */
+export function providerTimelineTextIsLive(
+  stream: ProviderTimelineStream,
+  epoch: string,
+  buffered: boolean
+): boolean {
+  return (
+    stream.committed?.epoch === epoch && buffered && !stream.closing && stream.stoppedIn === null
+  )
+}
+
+/** Whether any of `streams` has live text, without joining any stream's buffered text. */
+export function providerTimelineHasLiveText(
+  streams: Iterable<ProviderTimelineStream>,
+  epoch: string,
+  buffered: (id: string) => boolean
+): boolean {
+  for (const stream of streams) {
+    if (providerTimelineTextIsLive(stream, epoch, buffered(stream.id))) {
+      return true
+    }
+  }
+  return false
 }
 
 export function providerTimelineLiveText(
@@ -77,7 +104,7 @@ export function providerTimelineTextBody(
   }
 }
 
-/** One save of a stream's text; `final` is its last, which folds any appended tail. */
+/** One save of a stream's text; `final` (or disabled tail writes) folds any appended tail. */
 export function providerTimelineTextResolution(
   stream: ProviderTimelineStream,
   text: string,
@@ -88,11 +115,56 @@ export function providerTimelineTextResolution(
     identity: stream.row.identity,
     body: providerTimelineTextBody(stream, text),
     scopeItemIds: stream.scopeItemIds,
-    ...(final ? { final: true as const } : {})
+    ...(final || !JOURNAL_TEXT_TAIL_WRITES ? { final: true as const } : {})
   }
 }
 
-/** Close saves owed text; with tails on, also one last whole save that folds the saved tail. */
+/** Close saves owed text; when tails are enabled or were written for this stream, also one last fold save. */
 export function providerTimelineCloseSaves(stream: ProviderTimelineStream, owed: number): boolean {
-  return owed !== stream.queuedLength || (JOURNAL_TEXT_TAIL_WRITES && stream.queuedLength > 0)
+  return (
+    owed !== stream.queuedLength ||
+    ((stream.mayHaveTail || JOURNAL_TEXT_TAIL_WRITES) && stream.queuedLength > 0)
+  )
+}
+
+/** Flush saves owed text, plus a final fold save when the stream is closing. */
+export function providerTimelineFlushSaves(
+  stream: ProviderTimelineStream,
+  owed: number,
+  final: boolean
+): boolean {
+  return final ? providerTimelineCloseSaves(stream, owed) : owed !== stream.queuedLength
+}
+
+/** Record an admitted save and latch whether a non-final write may have appended a tail. */
+export function noteProviderTimelineQueued(
+  stream: ProviderTimelineStream,
+  length: number,
+  final: boolean
+): void {
+  if (final || !JOURNAL_TEXT_TAIL_WRITES) {
+    stream.mayHaveTail = false
+  } else if (stream.queuedLength > 0 || stream.named) {
+    stream.mayHaveTail = true
+  }
+  stream.queuedLength = length
+  stream.pending += 1
+}
+
+export function createProviderTimelineStream(
+  init: Pick<
+    ProviderTimelineStream,
+    'id' | 'key' | 'row' | 'scope' | 'scopeItemIds' | 'named' | 'channel' | 'producer'
+  >
+): ProviderTimelineStream {
+  return {
+    ...init,
+    committed: null,
+    queuedLength: 0,
+    mayHaveTail: false,
+    savedAt: 0,
+    pending: 0,
+    closing: false,
+    stoppedIn: null
+  }
 }

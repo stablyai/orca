@@ -11,9 +11,14 @@ type TerminalSendAction = { text?: string; enter?: boolean; interrupt?: boolean 
  */
 export function terminalSendHookApplies(
   action: TerminalSendAction,
-  options: { inputKind: TerminalInputKind; inputSource?: TerminalInputSource }
+  options: {
+    inputKind: TerminalInputKind
+    inputSource?: TerminalInputSource
+    bypassPluginHooks?: true
+  }
 ): boolean {
   return (
+    !options.bypassPluginHooks &&
     options.inputKind !== 'query-reply' &&
     (options.inputSource === undefined || options.inputSource === 'programmatic') &&
     typeof action.text === 'string' &&
