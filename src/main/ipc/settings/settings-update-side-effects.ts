@@ -72,7 +72,8 @@ export async function applySettingsUpdateSideEffects(args: {
     }
   }
   if ('keepScreenOn' in sanitizedArgs) {
-    agentAwakeService?.setKeepScreenOn(result.keepScreenOn === true)
+    // The proxy wait above can let a later write finish first, so read the saved value, not this one's.
+    agentAwakeService?.setKeepScreenOn(store.getSettings().keepScreenOn === true)
   }
   if ('computerAwakeMode' in sanitizedArgs || 'keepComputerAwakeWhileAgentsRun' in sanitizedArgs) {
     agentAwakeService?.setMode(
