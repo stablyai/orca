@@ -1,4 +1,3 @@
-import { stat } from 'node:fs/promises'
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import {
@@ -10,19 +9,10 @@ import type {
   BrowserHistorySqliteReadResult
 } from './browser-history-result'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
-import {
-  codexGoalsAbsent,
-  isMissingPath,
-  sqliteCompanionsAbsent,
-  sqliteDatabaseAbsent
-} from './foreign-sqlite-presence'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
-import {
-  openCodeGoStoredCredentialUnreadable,
-  type OpenCodeGoStoredCredentialRead
-} from './opencode-go-credential-result'
+import type { OpenCodeGoStoredCredentialRead } from './opencode-go-credential-result'
 import type {
   OpenCodePromptFailureQuery,
   OpenCodePromptFailureResult
@@ -44,98 +34,11 @@ const sharedClient = new ForeignSqliteReaderClient({
   workerFactory: defaultWorkerFactory
 })
 
-const lastCursorProfileByPath = new Map<
-  string,
-  {
-    stamp: string
-    result: Extract<CursorDesktopProfileReadResult, { status: 'ok' }>
-  }
->()
-const lastEmptyOpenCodeBinderStampByPath = new Map<string, string>()
-// A write landing in the same coarse mtime tick as the stat (WAL reset rewriting in
-// place at the same size, journal-mode page overwrites, FAT's 2s resolution, or
-// ino === 0 platforms) can leave an identical stamp, so a stamp is only trusted once
-// every file has been quiet for longer than the coarsest timestamp granularity.
-const STAMP_SETTLE_MS = 3_000
-
-type StatStamp = { token: string; newestMs: number } | 'missing' | null
-type SqliteTripletStamp =
-  | { missing: true }
-  | { missing: false; token: string | null; settled: boolean }
-
-async function statStamp(path: string): Promise<StatStamp> {
-  try {
-    const info = await stat(path)
-    return {
-      token: `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`,
-      newestMs: Math.max(info.mtimeMs, info.ctimeMs)
-    }
-  } catch (error) {
-    if (isMissingPath(error)) {
-      return 'missing'
-    }
-    return null
-  }
+export function readCursorDesktopProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
+  return sharedClient.readCursorProfile(dbPath)
 }
 
-async function readSqliteTripletStamp(dbPath: string): Promise<SqliteTripletStamp> {
-  const settledBeforeMs = Date.now() - STAMP_SETTLE_MS
-  const dbStamp = await statStamp(dbPath)
-  if (dbStamp === 'missing') {
-    return (await sqliteCompanionsAbsent(dbPath))
-      ? { missing: true }
-      : { missing: false, token: null, settled: false }
-  }
-  if (dbStamp === null) {
-    return { missing: false, token: null, settled: false }
-  }
-  const [walStamp, journalStamp] = await Promise.all([
-    statStamp(`${dbPath}-wal`),
-    statStamp(`${dbPath}-journal`)
-  ])
-  if (walStamp === null || journalStamp === null) {
-    return { missing: false, token: null, settled: false }
-  }
-  const stamps = [dbStamp, walStamp, journalStamp]
-  const tokens = stamps.map((entry) => (entry === 'missing' ? 'missing' : entry.token))
-  return {
-    missing: false,
-    token: tokens.join('|'),
-    settled: stamps.every((entry) => entry === 'missing' || entry.newestMs < settledBeforeMs)
-  }
-}
-
-export async function readCursorDesktopProfile(
-  dbPath: string
-): Promise<CursorDesktopProfileReadResult> {
-  // Skip absent or unchanged Cursor DBs before waking a worker on every rate-limit poll.
-  const triplet = await readSqliteTripletStamp(dbPath)
-  if (triplet.missing) {
-    lastCursorProfileByPath.delete(dbPath)
-    return { status: 'missing' }
-  }
-  if (triplet.token !== null) {
-    const cached = lastCursorProfileByPath.get(dbPath)
-    if (cached && cached.stamp === triplet.token) {
-      return cached.result
-    }
-  }
-  const result = await sharedClient.readCursorProfile(dbPath)
-  if (result.status === 'ok' && triplet.token !== null && triplet.settled) {
-    lastCursorProfileByPath.set(dbPath, { stamp: triplet.token, result })
-  } else {
-    lastCursorProfileByPath.delete(dbPath)
-  }
-  return result
-}
-
-export async function readOpenCodeGoCredential(
-  dbPath: string
-): Promise<OpenCodeGoStoredCredentialRead> {
-  if (await sqliteDatabaseAbsent(dbPath)) {
-    // A listed credential DB disappearing is a failed read and must still withhold the env key.
-    return openCodeGoStoredCredentialUnreadable()
-  }
+export function readOpenCodeGoCredential(dbPath: string): Promise<OpenCodeGoStoredCredentialRead> {
   return sharedClient.readOpenCodeGoCredential(dbPath)
 }
 
@@ -146,24 +49,18 @@ export function readOpenCodePromptFailure(
   return sharedClient.readOpenCodePromptFailure(query)
 }
 
-export async function readCodexStateThreadInfoFromWorker(
+export function readCodexStateThreadInfoFromWorker(
   dbPath: string,
   threadId: string
 ): Promise<CodexStateThreadInfo> {
-  if (await sqliteDatabaseAbsent(dbPath)) {
-    return { ok: true, rolloutPath: null, children: [] }
-  }
   return sharedClient.readCodexStateThreadInfo(dbPath, threadId)
 }
 
-export async function readCodexThreadGoalStatusFromWorker(
+export function readCodexThreadGoalStatusFromWorker(
   codexHomePath: string,
   sqliteHomeEnv: string | null,
   threadId: string
 ): Promise<string | null> {
-  if (await codexGoalsAbsent(codexHomePath, sqliteHomeEnv)) {
-    return null
-  }
   return sharedClient.readCodexThreadGoalStatus(codexHomePath, sqliteHomeEnv, threadId)
 }
 
@@ -183,13 +80,10 @@ export function readCodexStateDbIndexedThreadsFromWorker(request: {
   return sharedClient.readCodexStateDbIndexedThreads(request)
 }
 
-export async function readForeignBrowserHistory(
+export function readForeignBrowserHistory(
   dbPath: string,
   format: BrowserHistorySqliteFormat
 ): Promise<BrowserHistorySqliteReadResult> {
-  if (await sqliteDatabaseAbsent(dbPath)) {
-    return { status: 'missing' }
-  }
   return sharedClient.readBrowserHistory(dbPath, format)
 }
 
@@ -202,25 +96,9 @@ export function readForeignBrowserSiteCookieSource(
 }
 
 /** Return oldest-first rows after cursor; unreadable or unavailable readers answer []. */
-export async function readOpenCodeBinderSessions(
+export function readOpenCodeBinderSessions(
   dbPath: string,
   cursor: OpenCodeSessionCursor
 ): Promise<BinderSessionRow[]> {
-  // Skip absent or unchanged stores before waking a worker on every binder poll.
-  const triplet = await readSqliteTripletStamp(dbPath)
-  if (triplet.missing) {
-    lastEmptyOpenCodeBinderStampByPath.delete(dbPath)
-    return []
-  }
-  const stamp = triplet.token !== null ? `${triplet.token}|${cursor.ms}|${cursor.id}` : null
-  if (stamp !== null && lastEmptyOpenCodeBinderStampByPath.get(dbPath) === stamp) {
-    return []
-  }
-  const result = await sharedClient.readOpenCodeBinderSessionsWithStatus(dbPath, cursor)
-  if (result.ok && result.value.length === 0 && stamp !== null && triplet.settled) {
-    lastEmptyOpenCodeBinderStampByPath.set(dbPath, stamp)
-  } else {
-    lastEmptyOpenCodeBinderStampByPath.delete(dbPath)
-  }
-  return result.value
+  return sharedClient.readOpenCodeBinderSessions(dbPath, cursor)
 }

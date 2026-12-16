@@ -24,14 +24,14 @@ import {
 } from './local-workspace-port-scan-state'
 const MAX_PORTS = 200
 
-export async function scanWorkspacePorts(
+type ScanUrlWatcher = Pick<AdvertisedUrlWatcher, 'lookup' | 'reconcileWorkspaces'> &
+  Partial<Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds' | 'hasTrackedPtys'>>
+
+export function skippedWorkspacePortScan(
   worktrees: readonly WorkspacePortProbe[],
-  urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup' | 'reconcileWorkspaces'> &
-    Partial<
-      Pick<AdvertisedUrlWatcher, 'getTrackedWorktreeIds' | 'hasTrackedPtys'>
-    > = advertisedUrlWatcher,
-  options: WorkspacePortScanOptions = {}
-): Promise<WorkspacePortScanResult> {
+  options: WorkspacePortScanOptions,
+  urlWatcher: ScanUrlWatcher = advertisedUrlWatcher
+): WorkspacePortScanResult | undefined {
   if (
     options.background === true &&
     !options.requireMetadata &&
@@ -41,6 +41,18 @@ export async function scanWorkspacePorts(
     !urlWatcher.getTrackedWorktreeIds?.().size
   ) {
     return { platform: process.platform, scannedAt: Date.now(), ports: [], skipped: true }
+  }
+  return undefined
+}
+
+export async function scanWorkspacePorts(
+  worktrees: readonly WorkspacePortProbe[],
+  urlWatcher: ScanUrlWatcher = advertisedUrlWatcher,
+  options: WorkspacePortScanOptions = {}
+): Promise<WorkspacePortScanResult> {
+  const skipped = skippedWorkspacePortScan(worktrees, options, urlWatcher)
+  if (skipped) {
+    return skipped
   }
 
   const cooldown = getWorkspacePortScanCooldown()

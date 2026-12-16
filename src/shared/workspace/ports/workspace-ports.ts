@@ -78,7 +78,7 @@ export type WorkspacePortScanResult = {
   platform: NodeJS.Platform | 'unknown'
   scannedAt: number
   ports: WorkspacePort[]
-  /** No listeners were queried, so the last observed result still applies. */
+  /** No workspace probes remain and listeners were not queried. Preserve only non-workspace rows. */
   skipped?: boolean
   unavailableReason?: string
 }

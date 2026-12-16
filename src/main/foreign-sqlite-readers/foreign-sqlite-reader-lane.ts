@@ -1,4 +1,5 @@
 import { aborted } from 'node:util'
+import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
 import type {
@@ -7,10 +8,58 @@ import type {
   ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
 
+export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
+  // Allow margin beyond observed 4–6s WAL-index rebuilds.
+  cursorProfile: 10_000,
+  openCodeBinderSessions: 60_000,
+  openCodePromptFailure: 2_000,
+  // Same WAL-rebuild margin as Cursor; the usage poll waits on this read.
+  openCodeGoCredential: 10_000,
+  codexStateThreadInfo: 10_000,
+  codexThreadGoalStatus: 2_000,
+  // Lists the home and sessions/ besides the SQLite open; a WSL home crosses a busy 9P.
+  codexStateDbBackfill: 20_000,
+  codexStateDbIndexedThreads: 20_000,
+  // Browser History DBs can be large; allow extra time for WAL snapshot + query.
+  browserHistory: 20_000,
+  // Detects every browser profile and snapshots each cookie database.
+  browserSiteCookieSource: 20_000
+}
+// Keep workers alive across nearby reads without pinning an idle isolate permanently.
+export const DEFAULT_IDLE_TEARDOWN_MS = 30_000
+
 const MAX_CONSECUTIVE_DEATHS = 2
 const MAX_QUEUED_READS = 8
 
-type PresenceCheck<T> = { isAbsent: () => Promise<boolean>; missing: T }
+type ProbeResult<T> = { value: T } | { cache: (value: T) => void } | undefined
+type PresenceCheck<T> = () => Promise<ProbeResult<T>>
+
+// Probes issue one filesystem call at a time. Leave half of libuv's default pool free.
+const presencePermits = new PrioritySemaphore(2)
+const activeProbes = new Set<AbortSignal>()
+
+async function checkPresence<T>(
+  probe: PresenceCheck<T>,
+  signal: AbortSignal
+): Promise<ProbeResult<T>> {
+  // Fall through to the isolated worker if a mount has stalled or the queue is full.
+  if (
+    presencePermits.pendingCount >= MAX_QUEUED_READS ||
+    [...activeProbes].some((s) => s.aborted)
+  ) {
+    return undefined
+  }
+  const release = await presencePermits.acquire(0, signal)
+  activeProbes.add(signal)
+  try {
+    signal.throwIfAborted()
+    return await probe()
+  } finally {
+    // Only the actual I/O settling can release the permit, even after the caller timed out.
+    activeProbes.delete(signal)
+    release()
+  }
+}
 
 export type ForeignSqliteReaderLaneSettings = {
   workerFactory: WorkerThreadFactory
@@ -54,8 +103,12 @@ export class ForeignSqliteReaderLane<T> {
   }
 
   /** Concurrent reads share a key, so it must encode every input that can change the result. */
-  read(key: string, buildRequest: (id: number) => ForeignSqliteReaderRequest): Promise<T> {
-    return this.readWithStatus(key, buildRequest).then((result) => result.value)
+  read(
+    key: string,
+    buildRequest: (id: number) => ForeignSqliteReaderRequest,
+    presence?: PresenceCheck<T>
+  ): Promise<T> {
+    return this.readWithStatus(key, buildRequest, presence).then((result) => result.value)
   }
 
   readWithStatus(
@@ -89,12 +142,17 @@ export class ForeignSqliteReaderLane<T> {
     timer?.unref()
     try {
       // A mounted directory can stall before dispatch. Share one budget with queueing and SQLite.
+      let cache: ((value: T) => void) | undefined
       if (presence && deadline) {
-        const absent = await Promise.race([presence.isAbsent(), aborted(deadline.signal, deadline)])
+        const probe = await Promise.race([
+          checkPresence(presence, deadline.signal),
+          aborted(deadline.signal, deadline)
+        ])
         deadline.signal.throwIfAborted()
-        if (absent) {
-          return { ok: true, value: presence.missing }
+        if (probe && 'value' in probe) {
+          return { ok: true, value: probe.value }
         }
+        cache = probe?.cache
       }
       const response = await this.queue.dispatch(buildRequest, settings.timeoutMs, deadline?.signal)
       if (!response.ok) {
@@ -106,6 +164,7 @@ export class ForeignSqliteReaderLane<T> {
         settings.log(`Foreign SQLite reader ${kind} returned a malformed result.`)
         return { ok: false, value: this.failure() }
       }
+      cache?.(value)
       return { ok: true, value }
     } catch (err) {
       // A failed worker read must never fall back to blocking the main thread.

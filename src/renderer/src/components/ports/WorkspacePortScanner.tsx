@@ -3,7 +3,10 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
-import { selectWorkspacePortHosts } from '@/lib/workspace-ports/workspace-port-hosts'
+import {
+  selectWorkspacePortHosts,
+  workspacePortScanTargets
+} from '@/lib/workspace-ports/workspace-port-hosts'
 import { isPortScanVisible } from '@/lib/workspace-ports/use-quiet-port-scan'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -12,10 +15,7 @@ import {
   scanWorkspacePortsForTarget,
   workspacePortScanKeyForTarget
 } from '@/lib/workspace-ports/workspace-port-actions'
-import {
-  getRuntimeTargetHostId,
-  runtimeRpcTargetForAuthorityKey
-} from '@/runtime/rpc/targets/runtime-client-target'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   installWindowVisibilityInterval,
   isWindowVisible
@@ -25,7 +25,6 @@ import {
   type PortScanDebounceState
 } from '@/lib/workspace-ports/workspace-port-scan-debounce'
 import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
-import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
 import { appStoreActions } from '@/store/actions'
 
 const WORKSPACE_PORT_SCAN_INTERVAL_MS = 30_000
@@ -68,11 +67,8 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
   const portScanDebounceRef = useRef<PortScanDebounceState>(new Map())
 
   const scanTargets = useMemo(
-    () =>
-      buildExecutionHostRegistry({ repos, settings })
-        .map((host) => runtimeRpcTargetForAuthorityKey(host.id))
-        .filter((target): target is NonNullable<typeof target> => target !== null),
-    [repos, settings]
+    () => workspacePortScanTargets({ repos, settings }, workspaceHosts),
+    [repos, settings, workspaceHosts]
   )
   const scanTargetsSignature = useMemo(
     () =>
@@ -154,9 +150,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
           const publishedScans = useAppStore.getState().workspacePortScansByKey
           // A targeted refresh can finish while an older poll is still waiting for another host.
           const reconciled = reconcileTransientPortScanFailures(
-            results.filter(
-              ({ key, result }) => !result.skipped && lastRefreshByKeyRef.current.get(key) === batch
-            ),
+            results.filter(({ key }) => lastRefreshByKeyRef.current.get(key) === batch),
             publishedScans,
             portScanDebounceRef.current,
             WORKSPACE_PORT_SCAN_FAILURE_THRESHOLD,

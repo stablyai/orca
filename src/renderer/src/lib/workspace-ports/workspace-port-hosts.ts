@@ -1,3 +1,5 @@
+import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
+import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import type { AppState } from '@/store/types'
 import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -39,4 +41,18 @@ export function selectWorkspacePortHosts(
     }
   }
   return hosts
+}
+
+export function workspacePortScanTargets(
+  registry: Pick<AppState, 'repos' | 'settings'>,
+  workspaceHosts: ReadonlySet<ExecutionHostId | null>
+) {
+  const hosts = new Set(buildExecutionHostRegistry(registry).map((host) => host.id))
+  // Folder-only runtimes can be absent from both the repo catalog and the focused host.
+  for (const host of workspaceHosts) {
+    if (host) {
+      hosts.add(host)
+    }
+  }
+  return [...hosts].map(runtimeRpcTargetForAuthorityKey).filter((target) => target !== null)
 }

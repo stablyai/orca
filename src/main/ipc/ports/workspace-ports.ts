@@ -17,6 +17,7 @@ import {
   killWorkspacePort,
   scanWorkspacePortProbes
 } from '../../ports/workspace-port-ownership'
+import { skippedWorkspacePortScan } from '../../ports/local-workspace-port-scanner'
 import { probeWorkspacePortPage } from '../../ports/workspace-port-page-probe'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
@@ -38,16 +39,18 @@ export function registerWorkspacePortIpcHandlers(
     (_event, rawArgs?: unknown): Promise<WorkspacePortScanResult> => {
       const args = parseScanRequest(rawArgs)
       const probeCache = getCachedStoreWorkspacePortProbes(store, args?.repoId)
-      const key = args?.background ? `poll:${probeCache.cacheKey}` : probeCache.cacheKey
+      // Only real scans observe listeners. PTY activation must share a poll's observation.
+      const skipped = skippedWorkspacePortScan(probeCache.probes, { background: args?.background })
+      if (skipped) {
+        return Promise.resolve(skipped)
+      }
+      const key = probeCache.cacheKey
       const existing = inFlightScans.get(key)
       if (existing) {
         return existing
       }
 
-      const promise = scanWorkspacePortProbes(probeCache.probes, {
-        probeCache,
-        background: args?.background
-      }).finally(() => {
+      const promise = scanWorkspacePortProbes(probeCache.probes, { probeCache }).finally(() => {
         if (inFlightScans.get(key) === promise) {
           inFlightScans.delete(key)
         }
