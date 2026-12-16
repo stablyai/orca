@@ -1,6 +1,8 @@
 /** Limit ps to the pane's terminal so launch paste avoids whole-machine scans that take seconds on loaded hosts. */
 
 import { runProcess } from '@orca/process-host'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { hasNativeReadSlot } from '../../../shared/process-observation/darwin/libproc-native-reads'
 import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
 import {
   inProcessSliceMs,
@@ -11,39 +13,36 @@ import {
   type ProcessTableRow
 } from '../../../shared/process-observation/tables/process-table-snapshot'
 import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
-import { launchPlainProcessSpecOnPosixWorker } from '../../git/command-runner/process-capture/process-spec-worker-launch'
-import {
-  whenSpawnWorkerReady,
-  WorkerThreadChildProcessHost
-} from '../../worker-thread-child-process/worker-thread-child-process'
 
-let groupProbeHost: WorkerThreadChildProcessHost | undefined
 const PS_TIMEOUT_MS = 3_000
 const PS_MAX_OUTPUT_BYTES = 256 * 1024
 export async function readTerminalPs(
   args: readonly string[],
   timeoutMs = PS_TIMEOUT_MS,
-  shutdown?: { deadline: number; maxOutputBytes: number }
+  shutdown?: {
+    deadline: number
+    maxOutputBytes: number
+    prepareLaunch: (deadline: number) => Promise<ProcessSpec['launch'] | null>
+  }
 ): Promise<string | null> {
   try {
     const env = psLocaleEnvironment()
     const maxOutputBytes = shutdown?.maxOutputBytes ?? PS_MAX_OUTPUT_BYTES
-    // Shutdown cannot queue behind the interactive ps budget if the native pool stalls.
-    let result = await runPsInProcess(args, {
-      env,
-      freshArgv: true,
-      timeoutMs: shutdown ? inProcessSliceMs(timeoutMs) : timeoutMs,
-      callerRunsPs: !!shutdown,
-      maxOutputBytes
-    })
+    // A short shutdown deadline must not start a pool-wide cooldown during a burst.
+    let result =
+      shutdown && !hasNativeReadSlot()
+        ? null
+        : await runPsInProcess(args, {
+            env,
+            freshArgv: true,
+            timeoutMs: shutdown ? inProcessSliceMs(timeoutMs) : timeoutMs,
+            callerRunsPs: !!shutdown,
+            maxOutputBytes
+          })
     if (!result || (shutdown && result.timedOut)) {
-      // The shared worker may itself be blocked launching an unrelated process.
-      const host = shutdown ? (groupProbeHost ??= new WorkerThreadChildProcessHost()) : undefined
-      if (host) {
-        await whenSpawnWorkerReady(host)
-      }
+      const launch = shutdown ? await shutdown.prepareLaunch(shutdown.deadline) : undefined
       const remaining = shutdown ? Math.ceil(shutdown.deadline - monotonicNow()) : timeoutMs
-      if (shutdown && remaining <= 0) {
+      if (launch === null || (shutdown && remaining <= 0)) {
         return null
       }
       result = await runProcess({
@@ -51,9 +50,7 @@ export async function readTerminalPs(
         args,
         env,
         timeoutMs: remaining,
-        launch: host
-          ? (spec, capture) => launchPlainProcessSpecOnPosixWorker(spec, capture, host)
-          : undefined,
+        launch,
         maxOutputBytes
       })
     }
