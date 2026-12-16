@@ -23503,7 +23503,10 @@
         "mentionChecking": "正在檢查機器人的聊天…",
         "clearingHold": "正在清除此聊天…",
         "sendingPreviousMessage": "正在傳送你的上一則訊息…",
-        "sendTemporarilyBlocked": "暫時無法傳送，請等目前的操作完成"
+        "sendTemporarilyBlocked": "暫時無法傳送，請等目前的操作完成",
+        "uploadNotSent": "未傳送：無法連線至 {{host}}。",
+        "uploadHostUnreachable": "無法連線至 {{host}}。",
+        "uploadIncomplete": "{{name}} 未完成上傳。{{reason}}"
       },
       "tool": {
         "exitCode": "結束碼 {{value0}}",

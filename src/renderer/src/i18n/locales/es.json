@@ -22589,7 +22589,10 @@
         "mentionChecking": "Comprobando el chat del bot…",
         "clearingHold": "Vaciando este chat…",
         "sendingPreviousMessage": "Enviando tu mensaje anterior…",
-        "sendTemporarilyBlocked": "No se puede enviar ahora: espera a que termine la acción en curso"
+        "sendTemporarilyBlocked": "No se puede enviar ahora: espera a que termine la acción en curso",
+        "uploadNotSent": "No se envió: no se puede conectar con {{host}}.",
+        "uploadHostUnreachable": "No se puede conectar con {{host}}.",
+        "uploadIncomplete": "{{name}} no terminó de subirse. {{reason}}"
       },
       "tool": {
         "result": "Resultado",

@@ -22355,7 +22355,10 @@
         "mentionChecking": "ボットのチャットを確認中…",
         "clearingHold": "このチャットを消去中…",
         "sendingPreviousMessage": "前のメッセージを送信中…",
-        "sendTemporarilyBlocked": "現在は送信できません。現在の処理が終わるまでお待ちください"
+        "sendTemporarilyBlocked": "現在は送信できません。現在の処理が終わるまでお待ちください",
+        "uploadNotSent": "送信されませんでした: {{host}} に接続できません。",
+        "uploadHostUnreachable": "{{host}} に接続できません。",
+        "uploadIncomplete": "{{name}} のアップロードが完了しませんでした。{{reason}}"
       },
       "tool": {
         "result": "結果",

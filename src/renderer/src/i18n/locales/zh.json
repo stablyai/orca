@@ -22236,7 +22236,10 @@
         "mentionChecking": "正在检查 bot 的聊天…",
         "clearingHold": "正在清空此聊天…",
         "sendingPreviousMessage": "正在发送上一条消息…",
-        "sendTemporarilyBlocked": "暂时无法发送，请等待当前操作完成"
+        "sendTemporarilyBlocked": "暂时无法发送，请等待当前操作完成",
+        "uploadNotSent": "未发送：无法连接到 {{host}}。",
+        "uploadHostUnreachable": "无法连接到 {{host}}。",
+        "uploadIncomplete": "{{name}} 未完成上传。{{reason}}"
       },
       "tool": {
         "result": "结果",
