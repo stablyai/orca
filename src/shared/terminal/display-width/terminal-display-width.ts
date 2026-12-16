@@ -14,7 +14,10 @@ export function terminalDisplayWidth(text: string): number {
   let width = 0
   let joinsNext = false
   for (const codePoint of text) {
-    if (codePoint === ZERO_WIDTH_JOINER) {
+    if(codePoint.charCodeAt(0)<128){
+      if(!joinsNext) width++
+      joinsNext=false
+    } else if (codePoint === ZERO_WIDTH_JOINER) {
       joinsNext = width > 0
     } else if (!ZERO_WIDTH_CODE_POINT.test(codePoint)) {
       width += joinsNext ? 0 : WIDE_CODE_POINT.test(codePoint) ? 2 : 1
