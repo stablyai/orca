@@ -4,6 +4,8 @@
 export type LookAroundRun = {
   sessionId: string
   startedAt: number
+  /** The upkeep slot this run served, even if the host woke the following day. */
+  scheduledAt?: number
   endedAt?: number
   error?: string
   /** Its failure reached the owner as a notification; only a failed turn can. */
@@ -33,13 +35,9 @@ export function withBackgroundRun<S extends BackgroundRuns>(
   sessionId: string,
   now: number,
   max: number,
-  ephemeral = false
+  details: Pick<LookAroundRun, 'ephemeral' | 'scheduledAt'> = {}
 ): S {
-  const entry: LookAroundRun = {
-    sessionId,
-    startedAt: now,
-    ...(ephemeral ? { ephemeral: true as const } : {})
-  }
+  const entry: LookAroundRun = { sessionId, startedAt: now, ...details }
   const all: LookAroundRun[] = [...state.runs, entry]
   // Runs a sleeping host cut short go first, so retries never push out what really happened.
   const over = all.length - max
