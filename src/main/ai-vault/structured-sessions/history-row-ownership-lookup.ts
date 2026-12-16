@@ -65,8 +65,10 @@ export function historyRowOwnershipLookup():
     const owners = historyRowOwners(row.agent)
     const found = owners.flatMap((owner) => {
       const key = ownershipKey({ provider: owner, providerSessionId: row.sessionId })
+      // Only this host's chats own its history rows.
       const owned = store
         .conversationsKeyedBy(ownershipKeys, key)
+        .filter((view) => view.location.executionHostId === LOCAL_EXECUTION_HOST_ID)
         .flatMap((view) => ownedBy(view).get(key) ?? [])
       return owned.find((ownership) => ownership.role === 'head') ?? owned[0] ?? []
     })

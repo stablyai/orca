@@ -15,14 +15,9 @@ import { useAiVaultSessionHostRefreshEvents } from '../scope/ai-vault-host-refre
 import { isAiVaultScopeListAskedByPerson } from '../scope/ai-vault-host-scope-choice'
 import { AiVaultPendingRefresh, type AiVaultRefreshArgs } from './ai-vault-pending-refresh'
 import { aiVaultSessionResultCacheKey } from './ai-vault-session-result-cache'
-import {
-  refreshAiVaultSessionList,
-  type AiVaultConditionalSnapshot,
-  cacheAiVaultSessionList,
-  readCachedAiVaultSessionList,
-  readLastAiVaultSessionList
-} from './ai-vault-session-list-request'
+import * as listRequest from './ai-vault-session-list-request'
 import { useAiVaultNewSessionRescan } from './ai-vault-new-session-rescan'
+import { useAiVaultConversationRefresh } from './ai-vault-conversation-refresh'
 import { saveAiVaultSessionList } from './ai-vault-saved-session-lists'
 import { useAiVaultAssociationObservation } from './ai-vault-association-observation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
@@ -39,7 +34,8 @@ export function useAiVaultSessionRefresh(
   scopePaths: readonly string[],
   executionHostScope: ExecutionHostScope,
   sessionLimit: AiVaultSessionLimit,
-  scopeOnly = false
+  scopeOnly = false,
+  includeStructuredSessions = false
 ): {
   error: string | null
   loading: boolean
@@ -50,12 +46,13 @@ export function useAiVaultSessionRefresh(
   /** The depth the sessions on screen came from, which trails the selected one during a rescan. */
   loadedSessionLimit: AiVaultSessionLimit | null
 } {
-  const scanScopeKey = `${aiVaultSessionResultCacheKey(executionHostScope, scopePaths, scopeOnly)}\n${sessionLimit}`
+  const scanScopeKey = `${aiVaultSessionResultCacheKey(executionHostScope, scopePaths, scopeOnly, includeStructuredSessions)}\n${sessionLimit}`
   // A return to the panel opens on the list this scope already holds instead of a skeleton.
   const { scan, applyScan } = useAppliedAiVaultScan(() => {
-    const result = readCachedAiVaultSessionList({
+    const result = listRequest.readCachedAiVaultSessionList({
       scopePaths,
       scopeOnly,
+      includeStructuredSessions,
       executionHostScope,
       sessionLimit
     })
@@ -72,21 +69,23 @@ export function useAiVaultSessionRefresh(
   const refreshInFlightRef = useRef(false)
   // One queue per mount; created once, never replaced.
   const [pending] = useState(() => new AiVaultPendingRefresh())
-  const conditionalSnapshotRef = useRef<(AiVaultConditionalSnapshot & { scopeKey: string }) | null>(
-    null
-  )
+  const conditionalSnapshotRef = useRef<
+    (listRequest.AiVaultConditionalSnapshot & { scopeKey: string }) | null
+  >(null)
   const mountedRef = useRef(true)
   const publicationGateRef = useRef<AiVaultSessionPublicationGate>(undefined!)
   publicationGateRef.current ??= new AiVaultSessionPublicationGate()
   const partialStateRef = useRef<PartialSessionsState | null>(null)
   // Workspace or Project rows would pass for All's list while it loads or after it fails; the filter narrows the rest.
-  const shown = scan?.scopeOnly && !scopeOnly ? null : scan
+  const isolatedScan = includeStructuredSessions && scan?.scopeKey !== scanScopeKey ? null : scan
+  const shown = isolatedScan?.scopeOnly && !scopeOnly ? null : isolatedScan
   const shownRef = useRef(shown)
   // Kept through rescans so a repeat failure doesn't blink; shown only for the scope that failed.
   const error = failure?.scopeKey === scanScopeKey ? aiVaultScanErrorText(failure.cause) : null
   const scopePathsRef = useRef<readonly string[]>(scopePaths)
   scopePathsRef.current = scopePaths
   const scopeOnlyRef = useRef(scopeOnly)
+  const includeStructuredSessionsRef = useRef(includeStructuredSessions)
   const executionHostScopeRef = useRef<ExecutionHostScope>(executionHostScope)
   executionHostScopeRef.current = executionHostScope
   const sessionLimitRef = useRef(sessionLimit)
@@ -94,15 +93,17 @@ export function useAiVaultSessionRefresh(
   useLayoutEffect(() => {
     sessionLimitRef.current = sessionLimit
     scopeOnlyRef.current = scopeOnly
+    includeStructuredSessionsRef.current = includeStructuredSessions
     associationsRef.current = associations
     shownRef.current = shown
-  }, [associations, scopeOnly, sessionLimit, shown])
+  }, [associations, includeStructuredSessions, scopeOnly, sessionLimit, shown])
   const currentScanScopeKey = useCallback(
     () =>
       `${aiVaultSessionResultCacheKey(
         executionHostScopeRef.current,
         scopePathsRef.current,
-        scopeOnlyRef.current
+        scopeOnlyRef.current,
+        includeStructuredSessionsRef.current
       )}\n${sessionLimitRef.current}`,
     []
   )
@@ -128,11 +129,17 @@ export function useAiVaultSessionRefresh(
       const request = {
         scopePaths: scopePathsRef.current,
         scopeOnly: scopeOnlyRef.current,
+        includeStructuredSessions: includeStructuredSessionsRef.current,
         executionHostScope: hostScope,
         sessionLimit: selectedLimit
       }
       const { scopeOnly } = request
-      const baseKey = aiVaultSessionResultCacheKey(hostScope, request.scopePaths, scopeOnly)
+      const baseKey = aiVaultSessionResultCacheKey(
+        hostScope,
+        request.scopePaths,
+        scopeOnly,
+        request.includeStructuredSessions
+      )
       const scanKey = `${baseKey}\n${selectedLimit}`
       // Contact regained with a host after this point rescans it once.
       const toAppliedScan = createAiVaultAppliedScanBuilder(scanKey, request)
@@ -147,7 +154,7 @@ export function useAiVaultSessionRefresh(
           }
         })
       const cachedResult =
-        args.reuseLoadedDepth === true ? readCachedAiVaultSessionList(request) : null
+        args.reuseLoadedDepth === true ? listRequest.readCachedAiVaultSessionList(request) : null
       if (cachedResult) {
         setFailure(null)
         setTerminalScopeKey(null)
@@ -159,7 +166,7 @@ export function useAiVaultSessionRefresh(
         setLoading(false)
       } else if (args.reuseLoadedDepth === true) {
         publicationGateRef.current.showUntilPublished(
-          readLastAiVaultSessionList(request),
+          listRequest.readLastAiVaultSessionList(request),
           // Chat links only change which rows are linked; the stale list is replaced by the rescan anyway.
           ({ result, limit }) => {
             if (mountedRef.current && scanKey === currentScanScopeKey()) {
@@ -198,7 +205,7 @@ export function useAiVaultSessionRefresh(
         associationCurrent()
       try {
         const previous = conditionalSnapshotRef.current
-        const result = await refreshAiVaultSessionList(
+        const result = await listRequest.refreshAiVaultSessionList(
           request,
           { force: args.force, poll: args.poll === true, requestToken: requestTokenRef.current },
           previous?.scopeKey === scanKey ? previous : undefined
@@ -213,7 +220,9 @@ export function useAiVaultSessionRefresh(
         }
         setFailure(null)
         partialStateRef.current = null
-        cacheAiVaultSessionList(request, result, { replaceHostEntries: args.force === true })
+        listRequest.cacheAiVaultSessionList(request, result, {
+          replaceHostEntries: args.force === true
+        })
         publicationGateRef.current.publish(result, (published) => {
           if (requestCurrent()) {
             applyListed(published, true)
@@ -305,7 +314,8 @@ export function useAiVaultSessionRefresh(
   // Retry relay-readiness errors and unreachable runtime hosts on host events; otherwise startup/reconnect failures persist.
   useAiVaultSessionHostRefreshEvents(error, refresh, shown?.runtimeHostIssueContacts)
 
-  useAiVaultNewSessionRescan(refresh)
+  useAiVaultConversationRefresh(includeStructuredSessions, executionHostScope, refresh)
+  useAiVaultNewSessionRescan(refresh, includeStructuredSessions)
 
   // A stale list keeps the scope pending, so it shows as refreshing until the rescan answers.
   const scopePending =

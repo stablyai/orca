@@ -40,6 +40,7 @@ import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/Stal
 import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
+import { SidebarConversationsList } from './SidebarConversationsList'
 import {
   SidebarSectionDragOverlay,
   sidebarSectionDragModifiers,
@@ -196,7 +197,7 @@ function Sidebar({
   const drawerCoversSeam =
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
-  useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
+  useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody !== 'workspaces')
   const projectsFirst = useAppStoreKey('sidebarProjectsFirst')
   const setProjectsFirst = appStoreActions.setSidebarProjectsFirst
   const sidebarSectionDragSensors = useSidebarSectionDragSensors()
@@ -246,30 +247,35 @@ function Sidebar({
           <StalledTerminalDaemonBanner />
         </>
       )}
-      {projectScoped ? null : (
-        <React.Suspense
-          fallback={sidebarBody === 'agents' ? <div className="min-h-0 flex-1" /> : null}
-        >
-          <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
-            <SidebarActivityBody
-              inbox={activityInbox}
-              active={sidebarBody === 'agents'}
-              readFilter={agentReadFilter}
-              setReadFilter={setAgentReadFilter}
-              groupBy={agentGroupBy}
-              setGroupBy={setAgentGroupBy}
-              query={agentQuery}
-              setQuery={setAgentQuery}
-              optionsTarget={agentOptionsTarget}
-              countTarget={activityCountTarget}
-              badgeTarget={agentBadgeTarget}
-              badgeTooltipTarget={agentBadgeTooltipTarget}
-              scrollTopRef={agentsScrollTopRef}
-            />
-          </ActivityThreadCollapseContext.Provider>
-        </React.Suspense>
+      {sidebarBody === 'conversations' && (
+        <SidebarConversationsList
+          botsShown={botsShown}
+          collapsed={projectsCollapsed}
+          onOpen={closeWorkspaceBoard}
+        />
       )}
-      {sidebarBody !== 'agents' && (
+      <React.Suspense
+        fallback={sidebarBody === 'agents' ? <div className="min-h-0 flex-1" /> : null}
+      >
+        <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
+          <SidebarActivityBody
+            inbox={activityInbox}
+            active={sidebarBody === 'agents'}
+            readFilter={agentReadFilter}
+            setReadFilter={setAgentReadFilter}
+            groupBy={agentGroupBy}
+            setGroupBy={setAgentGroupBy}
+            query={agentQuery}
+            setQuery={setAgentQuery}
+            optionsTarget={agentOptionsTarget}
+            countTarget={activityCountTarget}
+            badgeTarget={agentBadgeTarget}
+            badgeTooltipTarget={agentBadgeTooltipTarget}
+            scrollTopRef={agentsScrollTopRef}
+          />
+        </ActivityThreadCollapseContext.Provider>
+      </React.Suspense>
+      {sidebarBody === 'workspaces' && (
         <>
           {projectsCollapsed ? null : (
             <>

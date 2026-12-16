@@ -1,3 +1,13 @@
+import type {
+  TranscriptSessionEnrichment,
+  TranscriptReadStats,
+  ResumableTranscriptRead
+} from './session-transcript-read-contract'
+export type {
+  TranscriptReadStats,
+  ResumableTranscriptRead
+} from './session-transcript-read-contract'
+const NEWLINE_BYTE = 0x0a
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
@@ -30,27 +40,6 @@ import {
   mergeSkippedTranscriptRecords,
   type SkippedTranscriptRecord
 } from './session-transcript-record-budget'
-
-type TranscriptSessionEnrichment = {
-  /** Complete consumer metadata before committing; the returned fold stays unmodified. */
-  indexing?: boolean
-  sessionForConsumers?: (session: AiVaultSession | null) => Promise<AiVaultSession | null>
-}
-
-const NEWLINE_BYTE = 0x0a
-
-export type TranscriptReadStats = {
-  incremental: number
-  fullParses: number
-  // Count excluded transcripts separately from incremental reads; no bytes were consumed.
-  earlyStopped: number
-  bytesRead: number
-}
-
-export type ResumableTranscriptRead = {
-  session: AiVaultSession | null
-  resume: SessionParseResumePoint | null
-}
 
 /** Drop the reader-owned resume point so lagging consumers can receive a full replacement stream. */
 export function requestWholeTranscriptRead(path: string): void {
@@ -162,8 +151,15 @@ export async function readResumableTranscript(
       channel.mute(() => displayState.consumeLine(partialLine))
     }
 
+    const skippedRecords = mergeSkippedTranscriptRecords(
+      canResume ? resume.skippedRecords : [],
+      readResult.skippedRecords
+    )
     throwIfAiVaultScanCancelled(args.signal)
-    const session = await displayState.finalize(args.platform, { signal: args.signal })
+    let session = await displayState.finalize(args.platform, { signal: args.signal })
+    if (session?.conversationContent === 'empty' && skippedRecords.length > 0) {
+      session = { ...session, conversationContent: 'unknown' }
+    }
     const consumerSession = args.sessionForConsumers
       ? await waitForAiVaultScan(args.sessionForConsumers(session), args.signal)
       : session
@@ -182,11 +178,7 @@ export async function readResumableTranscript(
         mtimeMs: file.mtimeMs,
         sizeBytes: file.sizeBytes,
         channel,
-        // Retain earlier skips only for append reads; replacements revisit those records.
-        skippedRecords: mergeSkippedTranscriptRecords(
-          canResume ? resume.skippedRecords : [],
-          readResult.skippedRecords
-        ),
+        skippedRecords,
         prefixHash: readResult.prefixHash ?? null
       }
     }

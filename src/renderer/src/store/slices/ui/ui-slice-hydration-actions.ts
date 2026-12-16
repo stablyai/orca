@@ -45,7 +45,7 @@ import {
 import {
   hydrateTrustedOrcaHooks,
   hydrateUnexpectedSignoutDismissal,
-  sanitizeHydratedActiveView,
+  hydrateStartupViews,
   sanitizePersistedRepoIds,
   sanitizeWorkspaceCleanupDismissals,
   sanitizePersistedSidebarWidth,
@@ -242,7 +242,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             ui.workspaceCleanup?.dismissals
           ),
           // Why: restore only on startup; on 'sync' broadcasts it would clobber the window's current per-window view.
-          activeView: source === 'sync' ? s.activeView : sanitizeHydratedActiveView(ui.activeView),
+          ...hydrateStartupViews(ui, source === 'startup', s),
           persistedUIReady: true
         }
         keepUnchangedHydratedFields(s, hydrated as Partial<UISlice>)

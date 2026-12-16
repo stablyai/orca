@@ -1,100 +1,96 @@
-import { createNormalizedAiVaultScopeCwdMatcher } from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
-import { resolveActiveProjectKey } from './ai-vault-project-key'
+import { aiVaultWorkspaceScopeRoot } from '../../../../../../shared/ai-vault/scanning/ai-vault-workspace-scope-root'
+import type { AiVaultProjectContext, ProjectResolverArgs } from './ai-vault-project-context'
+export type { AiVaultProjectContext } from './ai-vault-project-context'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '../../../../../../shared/repository/repo-host-identity'
+
+import { managedWorktreeDirectories } from '../../../../../../shared/worktree/visibility/ownership'
 import { aiVaultPriorWorktreePaths } from '../../../../../../shared/ai-vault/scanning/ai-vault-prior-worktree-paths'
 import {
-  compareAliasedProjectCandidates,
   compareProjectCandidates,
-  type AiVaultProjectCandidateSource
+  compareAliasedProjectCandidates
 } from './ai-vault-project-candidate-order'
+import { resolveActiveProjectKey } from './ai-vault-project-key'
 import { toAiVaultProjectKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-project-key'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { ProjectHostSetupProjection } from '../../../../../../shared/project/host-setup/project-host-setup-projection'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
+import { getProjectHostSetupLookup } from '../../../../../../shared/project/host-setup/project-host-setup-lookup'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { aiVaultWorkspaceScopeRoot } from '../../../../../../shared/ai-vault/scanning/ai-vault-workspace-scope-root'
 import {
+  folderProject,
+  canonicalAiVaultSessionProject,
   aiVaultSessionProjectCwdKey,
-  matchAiVaultSessionCwdCandidates
-} from '../../../../../../shared/ai-vault/scanning/ai-vault-session-cwd-candidates'
+  matchAiVaultProjectCandidates,
+  makeProjectCandidate,
+  resolveCandidateHostId,
+  hasCandidatePath,
+  type SessionProjectCandidate
+} from './ai-vault-session-project-candidates'
+import type { AiVaultSessionProject } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import {
-  folderGroupKey,
-  folderLabel,
-  type AiVaultSessionProject
-} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+  aiVaultCandidateProject,
+  aiVaultFolderProject,
+  resolveStructuredAiVaultSessionProject
+} from './ai-vault-structured-session-project'
 
-export type AiVaultProjectContext = {
-  activeProjectKey: string | null
-  activeRepoId: string | null
-  projectLabelByKey: Map<string, string>
-  sessionProjectById: Map<string, AiVaultSessionProject>
-}
-
-type SessionProjectCandidate = {
-  source: AiVaultProjectCandidateSource
-  normalizedPath: string
-  hostKey: ExecutionHostId
-  projectId: string | null
-  repoId: string | null
-  // Precomputed so a 500-session pass doesn't re-normalize every root per session.
-  ownsNormalizedCwd: ReturnType<typeof createNormalizedAiVaultScopeCwdMatcher>
-}
-
-type ProjectResolverArgs = {
-  repos: readonly Repo[]
-  worktrees: readonly Worktree[]
-  projectHostSetupProjection: ProjectHostSetupProjection
-  activeRepo: Repo | null
-  activeWorktree: Worktree | null
-  sessions: readonly AiVaultSession[]
-}
+export type { AiVaultSessionProject } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 
 export function buildAiVaultProjectContext({
+  folderWorkspaces,
   repos,
   worktrees,
   projectHostSetupProjection,
   activeRepo,
   activeWorktree,
-  sessions
+  sessions,
+  settings
 }: ProjectResolverArgs): AiVaultProjectContext {
-  const setupByRepoId = buildSetupByRepoId(projectHostSetupProjection.setups)
+  const owners = getProjectHostSetupLookup(projectHostSetupProjection.setups)
 
   return {
-    activeProjectKey: resolveActiveProjectKey(activeRepo, activeWorktree, setupByRepoId),
+    activeProjectKey: resolveActiveProjectKey(activeRepo, activeWorktree, owners),
     activeRepoId: activeRepo?.id ?? activeWorktree?.repoId ?? null,
     projectLabelByKey: buildProjectLabelByKey(repos, projectHostSetupProjection),
     sessionProjectById: buildAiVaultSessionProjectById({
+      folderWorkspaces,
       repos,
       worktrees,
       projectHostSetupProjection,
-      sessions
+      sessions,
+      settings
     })
   }
 }
 
 /** Build a session-independent project resolver that caches attributions across streaming batches. */
 export function createAiVaultSessionProjectResolver({
+  folderWorkspaces = [],
   repos,
   worktrees,
-  projectHostSetupProjection
+  projectHostSetupProjection,
+  settings
 }: Omit<ProjectResolverArgs, 'activeRepo' | 'activeWorktree' | 'sessions'>): {
   buildMap: (sessions: readonly AiVaultSession[]) => Map<string, AiVaultSessionProject>
 } {
-  const repoById = new Map(repos.map((repo) => [repo.id, repo]))
-  const setupByRepoId = buildSetupByRepoId(projectHostSetupProjection.setups)
+  const repoById = new Map(repos.map((repo) => [getRepoHostIdentity(repo), repo]))
+  const owners = getProjectHostSetupLookup(projectHostSetupProjection.setups)
   const projectLabelByKey = buildProjectLabelByKey(repos, projectHostSetupProjection)
   const candidates = buildProjectCandidates(
     worktrees,
     projectHostSetupProjection,
     repoById,
-    setupByRepoId
+    owners,
+    settings
   )
   const projectsByHostAndCwd = new Map<
     ExecutionHostId | null,
@@ -105,6 +101,18 @@ export function createAiVaultSessionProjectResolver({
     const cached = bySession.get(session)
     if (cached) {
       return cached
+    }
+    const owned =
+      canonicalAiVaultSessionProject(session, projectLabelByKey) ??
+      resolveStructuredAiVaultSessionProject(
+        session,
+        candidates,
+        folderWorkspaces,
+        projectLabelByKey
+      )
+    if (owned) {
+      bySession.set(session, owned)
+      return owned
     }
     const host = normalizeExecutionHostId(session.executionHostId)
     const projectsByCwd =
@@ -123,23 +131,10 @@ export function createAiVaultSessionProjectResolver({
   }
 }
 
-/** Separate attribution from active workspace state so memoized maps survive workspace switches. */
 export function buildAiVaultSessionProjectById(
   args: Omit<ProjectResolverArgs, 'activeRepo' | 'activeWorktree'>
 ): Map<string, AiVaultSessionProject> {
   return createAiVaultSessionProjectResolver(args).buildMap(args.sessions)
-}
-
-function buildSetupByRepoId(
-  setups: readonly ProjectHostSetup[]
-): ReadonlyMap<string, ProjectHostSetup> {
-  const setupByRepoId = new Map<string, ProjectHostSetup>()
-  for (const setup of setups) {
-    if (setup.repoId && !setupByRepoId.has(setup.repoId)) {
-      setupByRepoId.set(setup.repoId, setup)
-    }
-  }
-  return setupByRepoId
 }
 
 function buildProjectLabelByKey(
@@ -176,38 +171,50 @@ function buildProjectCandidates(
   worktrees: readonly Worktree[],
   projection: ProjectHostSetupProjection,
   repoById: ReadonlyMap<string, Repo>,
-  setupByRepoId: ReadonlyMap<string, ProjectHostSetup>
+  owners: ReturnType<typeof getProjectHostSetupLookup>,
+  settings?: ProjectResolverArgs['settings']
 ): SessionProjectCandidate[] {
   const candidates: SessionProjectCandidate[] = []
   const setupRepoIds = new Set<string>()
+  const pathKey = (host: string, path: string) =>
+    JSON.stringify([host, normalizeRuntimePathForComparison(path)])
+  const occupied = new Set([
+    ...worktrees.map((row) => pathKey(row.hostId ?? 'local', row.path)),
+    ...projection.setups.map((row) => pathKey(row.executionHostId ?? row.hostId, row.path))
+  ])
 
   for (const worktree of worktrees) {
     const root = aiVaultWorkspaceScopeRoot(worktree)
     if (!hasCandidatePath(root)) {
       continue
     }
-    const repo = repoById.get(worktree.repoId)
-    const setup = setupByRepoId.get(worktree.repoId)
-    const owner = {
+    const repo = repoById.get(
+      getRepoHostIdentityForParts(worktree.repoId, worktree.hostId ?? 'local')
+    )
+    const setup = owners.forWorkspace(worktree)
+    const candidate = makeProjectCandidate({
+      workspaceId: worktree.id,
+      source: 'worktree',
+      path: root,
       hostKey: resolveCandidateHostId(
         worktree.hostId,
         setup?.hostId,
         repo ? getRepoExecutionHostId(repo) : null
       ),
-      projectId: worktree.projectId ?? setup?.projectId ?? null,
+      projectId: owners.projectId(worktree) ?? null,
       repoId: worktree.repoId
-    }
-    candidates.push(makeProjectCandidate({ ...owner, source: 'worktree', path: root }))
-    // Sessions recorded before a folder move still belong to the project.
+    })
+    candidates.push(candidate)
     for (const path of aiVaultPriorWorktreePaths(worktree)) {
-      candidates.push(makeProjectCandidate({ ...owner, source: 'prior', path }))
+      if (!occupied.has(pathKey(candidate.hostKey, path))) {
+        candidates.push(makeProjectCandidate({ ...candidate, source: 'prior', path }))
+      }
     }
   }
-
   for (const setup of projection.setups) {
     if (setup.repoId) {
       if (hasCandidatePath(setup.path)) {
-        setupRepoIds.add(setup.repoId)
+        setupRepoIds.add(getRepoHostIdentityForParts(setup.repoId, getRepoExecutionHostId(setup)))
       }
     }
     if (!hasCandidatePath(setup.path)) {
@@ -225,7 +232,21 @@ function buildProjectCandidates(
   }
 
   for (const repo of repoById.values()) {
-    if (setupRepoIds.has(repo.id)) {
+    if (settings) {
+      const hostKey = getRepoExecutionHostId(repo)
+      for (const path of managedWorktreeDirectories(repo, settings)) {
+        candidates.push(
+          makeProjectCandidate({
+            source: 'setup',
+            path,
+            hostKey,
+            repoId: repo.id,
+            projectId: owners.projectId({ repoId: repo.id, hostId: hostKey }) ?? null
+          })
+        )
+      }
+    }
+    if (setupRepoIds.has(getRepoHostIdentity(repo))) {
       continue
     }
     if (!hasCandidatePath(repo.path)) {
@@ -245,34 +266,6 @@ function buildProjectCandidates(
   return candidates
 }
 
-function makeProjectCandidate(
-  fields: Omit<SessionProjectCandidate, 'normalizedPath' | 'ownsNormalizedCwd'> & { path: string }
-): SessionProjectCandidate {
-  const { path, ...rest } = fields
-  const normalizedPath = normalizeRuntimePathForComparison(path)
-  return {
-    ...rest,
-    normalizedPath,
-    ownsNormalizedCwd: createNormalizedAiVaultScopeCwdMatcher([path])
-  }
-}
-
-function resolveCandidateHostId(
-  ...values: readonly (string | null | undefined)[]
-): ExecutionHostId {
-  for (const value of values) {
-    const hostId = normalizeExecutionHostId(value)
-    if (hostId) {
-      return hostId
-    }
-  }
-  return LOCAL_EXECUTION_HOST_ID
-}
-
-function hasCandidatePath(pathValue: string): boolean {
-  return pathValue.trim().length > 0
-}
-
 function resolveSessionProject(
   session: AiVaultSession,
   candidates: readonly SessionProjectCandidate[],
@@ -286,45 +279,34 @@ function resolveSessionProject(
   const compare = session.cwdAliases?.length
     ? compareAliasedProjectCandidates
     : compareProjectCandidates
-  const matches = matchAiVaultSessionCwdCandidates(session, cwd, candidates, compare)
+  const matches = matchAiVaultProjectCandidates(session, cwd, candidates, compare)
   const sessionHostId = normalizeExecutionHostId(session.executionHostId)
   const hostMatches = sessionHostId
     ? matches.filter((candidate) => candidate.hostKey === sessionHostId)
     : matches
   if (sessionHostId && matches.length > 0 && hostMatches.length === 0) {
-    // Identical paths can belong to different hosts; never attribute a tagged transcript to another machine.
-    return folderProject(cwd)
+    // Why: same-path projects can exist on several hosts; a tagged transcript
+    // should never be attributed to a project on a different machine.
+    return aiVaultFolderProject(cwd)
   }
 
   const hostBuckets = new Set(hostMatches.map((candidate) => candidate.hostKey))
   if (!sessionHostId && hostBuckets.size > 1) {
-    return folderProject(cwd)
+    return aiVaultFolderProject(cwd)
   }
 
   const bestCandidate = hostMatches[0]
-  if (!bestCandidate) {
+  if (
+    !bestCandidate ||
+    hostMatches.some(
+      (candidate) =>
+        compare(candidate, bestCandidate) === 0 &&
+        toAiVaultProjectKey(candidate.projectId, candidate.repoId) !==
+          toAiVaultProjectKey(bestCandidate.projectId, bestCandidate.repoId)
+    )
+  ) {
     return folderProject(cwd)
   }
 
-  const key = toAiVaultProjectKey(bestCandidate.projectId, bestCandidate.repoId)
-  if (!key) {
-    return folderProject(cwd)
-  }
-
-  return {
-    kind: 'repo',
-    key,
-    label: projectLabelByKey.get(key) ?? key,
-    ...(bestCandidate.projectId ? { projectId: bestCandidate.projectId } : {}),
-    ...(bestCandidate.repoId ? { repoId: bestCandidate.repoId } : {}),
-    hostKey: bestCandidate.hostKey
-  }
-}
-
-function folderProject(cwd: string): AiVaultSessionProject {
-  return {
-    kind: 'folder',
-    key: folderGroupKey(cwd),
-    label: folderLabel(cwd)
-  }
+  return aiVaultCandidateProject(bestCandidate, projectLabelByKey)
 }

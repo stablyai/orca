@@ -17,6 +17,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'uiZoomLevel',
   // Secondary-window native chat text size override; old hosts reject unknown keys on ui.set.
   'nativeChatFontSize',
+  // The sidebar view is a per-window choice like sidebarOpen; older hosts reject the new key.
+  'sidebarView',
   // Activity bar placement is a per-viewport layout choice like sidebarOpen; older hosts reject the new key.
   'activityBarPosition',
   'activityBarOrder',

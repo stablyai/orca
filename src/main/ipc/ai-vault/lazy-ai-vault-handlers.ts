@@ -25,7 +25,10 @@ export const AI_VAULT_IPC_CHANNELS = [
   'aiVault:getScanProgress'
 ] as const
 
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+
 export type LazyAiVaultHandlerOptions = {
+  getExistingOrchestrationDb?: () => OrchestrationDb | null
   ensureStructuredSessionOwnership: () => Promise<void>
   getAdditionalCodexHomePaths?: () => readonly string[]
   getFolderWorkspacePathsById?: () => Readonly<Record<string, string>>
@@ -61,13 +64,15 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
         resolveRuntimeAiVaultSessionTitles,
         scanRuntimeAiVaultSessions
       },
-      { callRuntimeSessionSearch }
+      { callRuntimeSessionSearch },
+      { aiVaultOrchestrationChildSessionIds }
     ] = await Promise.all([
       import('./ai-vault'),
       import('./ai-vault-search'),
       import('./ai-vault-delete'),
       import('../../ai-vault/runtime-hosts/runtime-session-scanner'),
-      import('../../ai-vault/runtime-hosts/runtime-session-search-call')
+      import('../../ai-vault/runtime-hosts/runtime-session-search-call'),
+      import('../../ai-vault/structured-conversation-navigation')
     ])
 
     registerAiVaultSearchHandlers(
@@ -101,6 +106,8 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
             }
           }
         },
+        getOrchestrationChildSessionIds: () =>
+          aiVaultOrchestrationChildSessionIds(options.getExistingOrchestrationDb ?? null),
         ensureStructuredSessionOwnership: options.ensureStructuredSessionOwnership,
         getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById: options.getFolderWorkspacePathsById,

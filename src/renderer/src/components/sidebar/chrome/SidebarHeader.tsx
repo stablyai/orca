@@ -1,5 +1,6 @@
 import React, { Suspense, useId } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarHeaderActions } from './sidebar-header-actions'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
@@ -7,7 +8,14 @@ import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/s
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Bell } from 'lucide-react'
+import { Bell, ChevronDown, FolderTree, MessagesSquare, Activity } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { useSidebarBodyTitles } from './sidebar-view-titles'
 import { cn } from '@/lib/class-names'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
@@ -66,6 +74,9 @@ const SidebarHeader = React.memo(function SidebarHeader({
   const groupBy = useAppStoreKey('groupBy')
   const setSidebarBody = appStoreActions.setSidebarBody
   const updateSettings = appStoreActions.updateSettings
+  const sidebarView = useAppStoreKey('sidebarView')
+  const chooseSidebarView = appStoreActions.chooseSidebarView
+  const titles = useSidebarBodyTitles()
   const agentsViewActive = sidebarBody === 'agents'
   const activityBadgeId = useId()
   const agentsSidebarIntroShown = useAppStoreKey(
@@ -89,13 +100,10 @@ const SidebarHeader = React.memo(function SidebarHeader({
     'collapsedGroups',
     (collapsedGroups) => collapsible && collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
   )
-  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
-  const sidebarTitle = inboxShowing
-    ? t('appRail.activity', 'Activity')
-    : groupBy === 'repo'
-      ? t('dashboard.sidebar.projects', 'Projects')
-      : t('dashboard.sidebar.workspaces', 'Workspaces')
+  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const sectionId = groupBy === 'repo' ? 'projects' : 'workspaces'
+  const inboxShowing = activityInbox && agentsViewActive
+  const sidebarTitle = inboxShowing ? t('appRail.activity', 'Activity') : titles[sidebarBody]
   const activityLabel = t(
     agentsViewActive ? 'dashboard.sidebar.closeActivity' : 'dashboard.sidebar.openActivity',
     agentsViewActive ? 'Turn off activity view' : 'View activity'
@@ -116,10 +124,51 @@ const SidebarHeader = React.memo(function SidebarHeader({
   return (
     <SidebarSectionHeader
       title={sidebarTitle}
-      sectionId={inboxShowing ? 'activity' : groupBy === 'repo' ? 'projects' : 'workspaces'}
+      sectionId={inboxShowing ? 'activity' : sectionId}
       reorderable={reorderable ?? collapsible}
       flushTop={flushTop}
       fold={fold}
+      titleControl={
+        inboxShowing ? undefined : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="xs"
+                // relative lifts the trigger above the header's full-width fold button.
+                className="relative min-w-0"
+                data-sidebar-section-title={
+                  sidebarBody === 'conversations'
+                    ? 'sessions'
+                    : sidebarBody === 'agents'
+                      ? 'activity'
+                      : sectionId
+                }
+              >
+                {/* Truncate localized titles because fixed-width actions cannot shrink inside the short header row. */}
+                <span className="truncate font-semibold text-muted-foreground/80">
+                  {sidebarTitle}
+                </span>
+                <ChevronDown aria-hidden="true" className="size-3 text-muted-foreground/80" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onSelect={() => chooseSidebarView('workspaces')}>
+                <FolderTree />
+                {titles.workspaces}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => chooseSidebarView('conversations')}>
+                <MessagesSquare />
+                {titles.conversations}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setSidebarBody('agents')}>
+                <Activity />
+                {titles.agents}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )
+      }
       tourTarget={groupBy === 'repo' && !inboxShowing ? 'projects-collapse-all' : undefined}
       // WorktreeList portals the collapse-all toggle here; it owns the rendered project rows.
       titleAccessory={
@@ -136,7 +185,8 @@ const SidebarHeader = React.memo(function SidebarHeader({
       actions={
         <SidebarHeaderActions
           onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
-          agentsViewActive={agentsViewActive}
+          conversationNavigation={sidebarBody === 'conversations'}
+          agentsViewActive={sidebarBody !== 'workspaces'}
           inboxShowing={inboxShowing}
           activityOptionsTarget={activityOptionsTarget}
           projectScoped={projectScoped}
@@ -167,9 +217,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
                           aria-label={activityLabel}
                           aria-pressed={agentsViewActive}
                           aria-describedby={activityBadgeId}
-                          onClick={() =>
-                            setSidebarBody?.(agentsViewActive ? 'workspaces' : 'agents')
-                          }
+                          onClick={() => setSidebarBody(agentsViewActive ? sidebarView : 'agents')}
                         >
                           <Bell className="size-3.5" />
                           <span

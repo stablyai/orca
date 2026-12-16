@@ -132,6 +132,7 @@ export function useAiVaultPanelSearchSessions(
     : 'browse'
   return {
     listMode,
+    searchSessions,
     stale: showHits && waitingForHits && search.hits.length > 0,
     sessions: showHits ? searchSessions : history,
     titleFallback: titlesToo ? history : null,
