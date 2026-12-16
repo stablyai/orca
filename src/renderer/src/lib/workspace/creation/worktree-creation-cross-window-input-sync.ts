@@ -69,7 +69,10 @@ export function resolveStructuredSessionHandoffSource(
   pending: PendingWorktreeCreation | undefined
 ) {
   if (!handoff) {
-    return { sourceScope: pendingCreationChatDraftScopeKey(creationId), queuedSource: pending }
+    return {
+      sourceScope: pendingCreationChatDraftScopeKey(creationId),
+      queuedSource: pending ? { ...pending, request: { ...pending.request, agent } } : undefined
+    }
   }
   const sourceScope = crossWindowHandoffStagingScopeKey(creationId)
   for (const stagedPath of handoff.stagedAttachmentPaths ?? []) {

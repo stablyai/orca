@@ -16,10 +16,16 @@ import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent
 import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { createAccountSwitchController } from './structured-agent-session-account-switch-controller'
+import {
+  createUnopenedRootRecovery,
+  type UnopenedRootRecovery
+} from './structured-agent-session-unopened-root-recovery'
 export type { AccountSwitchVerdict } from './structured-agent-session-switch-verdicts'
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   accountSwitch?: ReturnType<typeof createAccountSwitchController>
+  unopenedRoots?: UnopenedRootRecovery
+  stopRootCommits?: () => void
 }
 
 export type UsageLimitDeliveryHooks = {
@@ -32,7 +38,9 @@ export type UsageLimitDeliveryHooks = {
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Parameters<typeof usageLimitContinueHostCalls>[0],
+  host: Parameters<typeof usageLimitContinueHostCalls>[0] & {
+    reconcileRestartLeases?: () => Promise<void>
+  },
   {
     conversationDelivery,
     clientDelivery: delivery,
@@ -48,7 +56,20 @@ export function start(
 ): StructuredAgentSessionUsageLimitContinue {
   const { journalDatabase: db } = context.deps
   const readLoaded = (id: string) => delivery.readUsageLimitCut(id, true)
-  const limit = new StructuredAgentSessionUsageLimitContinue({
+  let limit: StructuredAgentSessionUsageLimitContinue | undefined
+  const unopenedRoots = createUnopenedRootRecovery({
+    openDeps: context.deps,
+    store: context.deps.store,
+    sessions: context.sessions,
+    serialize: context.serialize,
+    reconcileLeases: async () => {
+      await host.reconcileRestartLeases?.()
+      return !context.deps.store.listLeaseHolders().some((r) => r.lease.unreconciled)
+    },
+    onRecovered: (id) => limit?.recovered(id),
+    logger: context.deps.logger
+  })
+  limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
     sessions: context.sessions,
     readLoadedCut: readLoaded,
@@ -61,7 +82,12 @@ export function start(
         return false
       }
       const work = retainedStructuredAgentSessionWork(context, id)
-      return structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
+      // Only non-agent background work holds auto-continue when moving away from a spent account.
+      const openNonAgent = () => (work.nonAgentChildWorkOpen ?? work.childWorkOpen)()
+      return structuredAgentSessionChildHasOpenWork(
+        { ...work, childWorkOpen: openNonAgent },
+        await work.currentWork()
+      )
     },
     ...usageLimitContinueHostCalls(host, context.now),
     publish: delivery.publishStatus,
@@ -71,23 +97,20 @@ export function start(
       readLoaded,
       delivery.reobserveTurnEnd
     ),
-    liveAgentCount: () => {
-      let count = 0
-      for (const [id, session] of context.sessions) {
-        if (
-          conversationDelivery.hasPendingWake(id) ||
-          runtimeState.hasDeliveryWork(id) ||
-          (session.child !== null &&
-            (session.child.phase === 'starting' ||
-              context.childWorkOpen(id) ||
-              context.deps.journalDatabase.isSessionActive(id)))
-        ) {
-          count += 1
-        }
-      }
-      return count
+    agentBusy: (id) => {
+      const child = context.sessions.get(id)?.child
+      return (
+        conversationDelivery.hasPendingWake(id) ||
+        runtimeState.hasDeliveryWork(id) ||
+        (child != null &&
+          (child.phase === 'starting' ||
+            context.childWorkOpen(id) ||
+            context.deps.journalDatabase.isSessionActive(id)))
+      )
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
+    unopenedRoots,
+    stopRootCommits: db.onSessionCommit(unopenedRoots.committed),
     now: context.now
   })
   limit.start()
@@ -101,6 +124,16 @@ export function opened(
 ): void {
   limit?.forget(id)
   queued.onOpened(id)
+}
+
+export function closeStatus(
+  limit: () => Pick<StructuredAgentSessionUsageLimitContinue, 'evicted'>,
+  delivery: Pick<StructuredAgentSessionClientDelivery, 'closeSession'>
+): StructuredAgentSessionClientDelivery['closeSession'] {
+  return (id, options) => {
+    limit().evicted(id)
+    delivery.closeSession(id, options)
+  }
 }
 
 type PublishedHost = Pick<StructuredAgentSessionHost, 'deps'> & {

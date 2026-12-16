@@ -33,6 +33,7 @@ import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
+import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
 
 export abstract class RateLimitServiceState {
@@ -112,7 +113,7 @@ export abstract class RateLimitServiceState {
   protected deepseekOnlyFetchQueued = false
   protected isAntigravityFetching = false
   protected isAntigravityCycleRunning = false
-  protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
+  protected antigravityFetchQueued: AntigravityQueuedFetch | null = null
   protected antigravityFetchStartedAt = 0
   protected antigravityFetchIdleResolvers: (() => void)[] = []
   protected activeFetchAbortControllers = new Set<AbortController>()

@@ -118,6 +118,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     meta = timing.timeSync('persist_metadata', () =>
       store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
         instanceId: randomUUID(),
+        replaceExisting: true,
         ...getProjectHostSetupWorktreeMeta(store.getProjectHostSetups?.() ?? [], repo),
         ...(materializedTaskFolder
           ? {
@@ -182,6 +183,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
           : {}),
         automationProvenance: request.automationProvenance,
         cliProvenance: request.cliProvenance,
+        orchestrationProvenance: request.orchestrationProvenance,
         botOwner: request.botOwner,
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
         ...(request.comment !== undefined ? { comment: request.comment } : {}),
