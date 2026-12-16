@@ -23,7 +23,8 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
     ['federation_relay_items', ['answer_sender_report']],
     ['message_dispatch_provenance', ['sender_snapshot']],
     ['peer_mail_messages', ['teammate_asker']],
-    ['dispatch_contexts', ['creator_answer_delivery_id', 'handoff_message_id']]
+    // usage: the worker's tokens over this Dispatch as JSON, once collected after it settled.
+    ['dispatch_contexts', ['creator_answer_delivery_id', 'handoff_message_id', 'usage']]
   ] as const) {
     const existing = new Set(
       db

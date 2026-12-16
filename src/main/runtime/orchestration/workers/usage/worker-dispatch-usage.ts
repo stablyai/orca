@@ -1,0 +1,195 @@
+// Worker token usage per Dispatch, kept on its dispatch_contexts row for prompt cache hit rates (#50919).
+// Electron-free: the reads run on the orchestration reader thread (or in place for in-memory test DBs).
+
+import type { OrchestrationDbConnection } from '../../db/orchestration-db'
+import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
+import {
+  promptCacheTokens,
+  summarizePromptCache,
+  type PromptCacheSummary
+} from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
+import { WORKER_DISPATCH_WORKTREE_EXPR } from '../../db/worker-dispatch/worker-created-worktrees'
+import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../../db/utc-timestamp'
+
+/** What one settled Dispatch cost, as its row stores it. */
+export type WorkerDispatchUsage = {
+  /** The agent the worker started with; null when the Dispatch was not a local worker's. */
+  agent: string | null
+  /** The worker's session had served an earlier Dispatch, so this one continued it. */
+  resumed: boolean
+  usage: AutomationRunUsage
+}
+
+export type WorkerDispatchAwaitingUsage = {
+  id: string
+  agent: string | null
+  worktreeId: string | null
+  orcaSessionId: string | null
+  resumed: boolean
+  startedAt: number | null
+  completedAt: number | null
+}
+
+type Row = Record<string, unknown>
+
+/** Rows are recorded after settling so the agent's usage log has its last turn (#30337). */
+const SETTLE_DELAY_MS = 20_000
+/** Older Dispatches are left unrecorded: their usage logs may be gone. */
+const WORKER_USAGE_WINDOW_MS = 30 * 24 * 60 * 60_000
+
+const isRow = (value: unknown): value is Row => typeof value === 'object' && value !== null
+
+const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+
+function timestampMs(value: string | null): number | null {
+  const ms = value ? Date.parse(exposeUtcTimestamp(value) ?? value) : Number.NaN
+  return Number.isFinite(ms) ? ms : null
+}
+
+/** The worker row for this Dispatch, or for the Dispatch it follows up. */
+function workerStart(
+  { db }: OrchestrationDbConnection,
+  dispatchId: string
+): { agent: string | null; worktreeId: string | null } | null {
+  const start = db.prepare(
+    `SELECT CASE WHEN json_valid(start_options) THEN json_extract(start_options, '$.agent') END AS agent,
+            ${WORKER_DISPATCH_WORKTREE_EXPR} AS worktree_id
+       FROM worker_dispatches WHERE dispatch_id = ?`
+  )
+  const followed = db.prepare('SELECT follow_up_of_dispatch_id FROM dispatch_contexts WHERE id = ?')
+  const seen = new Set<string>()
+  for (let id: string | null = dispatchId; id && !seen.has(id);) {
+    seen.add(id)
+    const row: Row | undefined = start.get(id)
+    if (row) {
+      return { agent: text(row.agent), worktreeId: text(row.worktree_id) }
+    }
+    const prior: Row | undefined = followed.get(id)
+    id = text(prior?.follow_up_of_dispatch_id)
+  }
+  return null
+}
+
+/** A follow-up continues its worker's session, as does any Dispatch to an assignee an earlier one had. */
+function continuesEarlierDispatch({ db }: OrchestrationDbConnection, row: Row): boolean {
+  if (text(row.follow_up_of_dispatch_id)) {
+    return true
+  }
+  const session = text(row.assignee_orca_session_id)
+  const [column, value] = session
+    ? ['assignee_orca_session_id', session]
+    : ['assignee_handle', text(row.assignee_handle)]
+  if (!value) {
+    return false
+  }
+  // Rows created within one second tie on created_at; insertion order breaks the tie.
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM dispatch_contexts
+          WHERE ${column} = ? AND (julianday(created_at) < julianday(?)
+            OR (julianday(created_at) = julianday(?) AND rowid < ?))
+          LIMIT 1`
+      )
+      .get(value, text(row.created_at), text(row.created_at), Number(row.row_order)) !== undefined
+  )
+}
+
+/** Settled Dispatches with no usage yet, newest first. */
+export function readWorkerDispatchesAwaitingUsage(
+  connection: OrchestrationDbConnection,
+  { now, limit }: { now: number; limit: number }
+): WorkerDispatchAwaitingUsage[] {
+  const rows: Row[] = connection.db
+    .prepare(
+      `SELECT id, rowid AS row_order, follow_up_of_dispatch_id, dispatched_at, created_at,
+              completed_at, assignee_handle, assignee_orca_session_id
+         FROM dispatch_contexts
+        WHERE usage IS NULL AND status NOT IN ('pending', 'dispatched')
+          AND julianday(completed_at) BETWEEN julianday(?) AND julianday(?)
+        ORDER BY julianday(completed_at) DESC
+        LIMIT ?`
+    )
+    .all(
+      toSqliteUtcTimestamp(now - WORKER_USAGE_WINDOW_MS),
+      toSqliteUtcTimestamp(now - SETTLE_DELAY_MS),
+      limit
+    )
+  return rows.flatMap((row) => {
+    const id = text(row.id)
+    if (!id) {
+      return []
+    }
+    const start = workerStart(connection, id)
+    return [
+      {
+        id,
+        agent: start?.agent ?? null,
+        worktreeId: start?.worktreeId ?? null,
+        orcaSessionId: text(row.assignee_orca_session_id),
+        resumed: continuesEarlierDispatch(connection, row),
+        startedAt: timestampMs(text(row.dispatched_at) ?? text(row.created_at)),
+        completedAt: timestampMs(text(row.completed_at))
+      }
+    ]
+  })
+}
+
+function parseUsage(value: string | null): WorkerDispatchUsage | null {
+  if (!value) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(value)
+    if (!isRow(parsed)) {
+      return null
+    }
+    const { agent, resumed, usage } = parsed
+    return typeof resumed === 'boolean' && typeof usage === 'object' && usage !== null
+      ? {
+          agent: text(agent),
+          resumed,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this module writes the column, from an AutomationRunUsage.
+          usage: usage as AutomationRunUsage
+        }
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** The recorded usage of recent worker Dispatches. */
+export function readWorkerDispatchUsage(
+  connection: OrchestrationDbConnection,
+  { now }: { now: number }
+): WorkerDispatchUsage[] {
+  const rows: Row[] = connection.db
+    .prepare(
+      `SELECT usage FROM dispatch_contexts
+        WHERE usage IS NOT NULL AND status NOT IN ('pending', 'dispatched')
+          AND julianday(completed_at) >= julianday(?)`
+    )
+    .all(toSqliteUtcTimestamp(now - WORKER_USAGE_WINDOW_MS))
+  return rows.flatMap((row) => parseUsage(text(row.usage)) ?? [])
+}
+
+/** Hit rates per agent; Dispatches of no local worker are left out. */
+export function summarizeWorkerPromptCache(
+  recorded: readonly WorkerDispatchUsage[]
+): { agent: string; summary: PromptCacheSummary }[] {
+  const byAgent = new Map<string, WorkerDispatchUsage[]>()
+  for (const entry of recorded) {
+    if (entry.agent) {
+      byAgent.set(entry.agent, [...(byAgent.get(entry.agent) ?? []), entry])
+    }
+  }
+  return [...byAgent].map(([agent, runs]) => ({
+    agent,
+    summary: summarizePromptCache(
+      runs.map(({ resumed, usage }) => ({
+        resumed,
+        tokens: usage.status === 'known' ? promptCacheTokens(usage) : null
+      }))
+    )
+  }))
+}

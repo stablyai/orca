@@ -48,6 +48,7 @@ import {
 import { manualRunOccurrence } from './automation-rerun'
 import { runDueAutomations } from './automation-due-runs'
 import type { AutomationServiceOptions } from './automation-service-options'
+import type { AgentUsageClients } from '../usage/agent-window/agent-window-usage'
 
 export class AutomationService {
   private readonly tickMs: number
@@ -94,6 +95,11 @@ export class AutomationService {
         })
       : null
     this.runTerminalRetention = opts.runTerminalRetention?.(this) ?? null
+  }
+
+  /** The usage stores this host reads agent tokens from; workers' usage reads them too. */
+  get agentUsageClients(): AgentUsageClients {
+    return { claudeUsage: this.opts.claudeUsage ?? null, codexUsage: this.opts.codexUsage ?? null }
   }
 
   publishAutomationsChanged(payload: AutomationsChangedPayload = {}): void {
