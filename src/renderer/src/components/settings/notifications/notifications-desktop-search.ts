@@ -11,7 +11,7 @@ const getDisplayedConversationCompletionCatalog = createLocalizedCatalog(() => [
     ),
     description: translate(
       'settings.notifications.displayedConversationCompletion.description',
-      'Having a chat on screen no longer silences its finished alert and sound. Suppress while focused still applies; marking the chat read cancels a pending alert. Off by default.'
+      'Having a chat on screen no longer silences its finished alert and sound. Mute while focused still applies; marking the chat read cancels a pending alert. Off by default.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -39,7 +39,7 @@ const getDockBadgeCatalog = createLocalizedCatalog(() => [
     title: translate('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon'),
     description: translate(
       'settings.notifications.dockUnreadBadge.description',
-      'Show how many workspaces have unread activity on the Dock icon. Off by default.'
+      'Count workspaces with unread activity. Off by default.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.dock', 'dock'),

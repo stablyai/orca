@@ -38,10 +38,12 @@ function WindowMarkerPill({
 export const WindowMarkerBadge = React.memo(function WindowMarkerBadge({
   windowKey,
   variant = 'pill',
+  focusable = true,
   className
 }: {
   readonly windowKey: string
   readonly variant?: 'pill' | 'icon'
+  readonly focusable?: boolean
   readonly className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -53,10 +55,13 @@ export const WindowMarkerBadge = React.memo(function WindowMarkerBadge({
         <TooltipTrigger asChild>
           <span
             data-window-marker-badge={windowKey}
+            // Keeps a parent row's hover card from opening while this icon's tooltip is shown.
+            data-activity-thread-control=""
             role="img"
             aria-label={label}
+            tabIndex={focusable ? 0 : undefined}
             className={cn(
-              'inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground',
+              'inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring',
               className
             )}
           >
