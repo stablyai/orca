@@ -76,16 +76,19 @@ function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): R
       error={failed?.output || t('agentCliUpdate.noOutput', 'The command printed nothing.')}
       detailsFinishedAt={failed?.finishedAt ?? null}
       action={
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => {
-            closeModal()
-            void request.tryAgain()
-          }}
-        >
-          {t('agentCliUpdate.tryAgain', 'Try again')}
-        </Button>
+        // An install Orca can only explain has nothing to try again.
+        update?.message ? undefined : (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              closeModal()
+              void request.tryAgain()
+            }}
+          >
+            {t('agentCliUpdate.tryAgain', 'Try again')}
+          </Button>
+        )
       }
     />
   )

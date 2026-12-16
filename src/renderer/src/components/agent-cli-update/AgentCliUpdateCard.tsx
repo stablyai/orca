@@ -194,7 +194,8 @@ export function AgentCliUpdateCard({
   }
   const retry = (target: RunTarget): void => {
     const row = rowFor(target, rowsByKey)
-    if (row) {
+    // A target whose install turned unwritable since it started has nothing to retry.
+    if (row && !row.update?.message) {
       runAgentCliUpdateRow(row)
     }
   }
