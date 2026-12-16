@@ -3,8 +3,12 @@ import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/ra
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 import {
   readAntigravityUsageSnapshot,
-  recordAntigravityUsageReading
+  recordAntigravityUsageReading,
+  sanitizeStoredAntigravityUsage,
+  seedAntigravityCachedUsage
 } from './native-account-usage-reading'
+import { recordInactiveAntigravityUsageReadings } from './native-account-inactive-usage'
+import { storedAntigravityReading } from './native-account-usage-schema'
 
 const target = { runtime: 'host' as const, wslDistro: null }
 const signedOut: ProviderRateLimits = {
@@ -180,4 +184,62 @@ it('uses id_token_email in usage snapshots only when identity is absent and pres
     recordAntigravityUsageReading(deps, target, before, signedOut)
   )
   expect(recorded?.account).toEqual({ id: null, email: null })
+})
+
+it('preserves reading source and ignores untrusted pre-fix or inactive host readings on macOS (#68348)', async () => {
+  const h = harness(credential('a', 1))
+  const accountId = (await h.service.addCurrentAccount()).activeAccountId!
+  const okAt = (usedPercent: number, updatedAt: number): ProviderRateLimits => ({
+    provider: 'antigravity',
+    session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt,
+    error: null,
+    status: 'ok',
+    usageMetadata: {}
+  })
+
+  // Inactive recordings stamp source='inactive' and stay hidden on darwin host while remaining valid on linux.
+  const storedCred = h.getVault().accounts[0]!.credentials
+  await h.service.runPromptFreeUsageOp((deps) =>
+    recordInactiveAntigravityUsageReadings(deps, target, [
+      { accountId, originalCredentials: storedCred, limits: okAt(77, 200) }
+    ])
+  )
+  const inactiveEntry = sanitizeStoredAntigravityUsage(h.getVault().accounts[0]?.usage)
+  expect(inactiveEntry?.[0]?.source).toBe('inactive')
+  expect(storedAntigravityReading(h.getVault().accounts[0]!, target, 'darwin')).toBeNull()
+  expect(
+    storedAntigravityReading(h.getVault().accounts[0]!, target, 'linux')?.session?.usedPercent
+  ).toBe(77)
+
+  // Untagged legacy host readings are also ignored on darwin host, but preserved on linux/win32/wsl.
+  const untagged = {
+    ...h.getVault().accounts[0]!,
+    usage: [{ target, rateLimits: okAt(58, 300) }]
+  }
+  expect(storedAntigravityReading(untagged, target, 'darwin')).toBeNull()
+  expect(storedAntigravityReading(untagged, target, 'linux')?.session?.usedPercent).toBe(58)
+  expect(storedAntigravityReading(untagged, target, 'win32')?.session?.usedPercent).toBe(58)
+  const wslTarget = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+  const untaggedWsl = {
+    ...h.getVault().accounts[0]!,
+    usage: [{ target: wslTarget, rateLimits: okAt(41, 300) }]
+  }
+  expect(storedAntigravityReading(untaggedWsl, wslTarget, 'darwin')?.session?.usedPercent).toBe(41)
+
+  // Seeding or recording an active reading stamps source='active' and replaces an untrusted darwin reading.
+  const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  try {
+    await h.service.runPromptFreeUsageOp((deps) =>
+      seedAntigravityCachedUsage(deps, target, accountId, okAt(19, 150))
+    )
+    const activeEntry = sanitizeStoredAntigravityUsage(h.getVault().accounts[0]?.usage)
+    expect(activeEntry?.[0]?.source).toBe('active')
+    expect(
+      storedAntigravityReading(h.getVault().accounts[0]!, target, 'darwin')?.session?.usedPercent
+    ).toBe(19)
+  } finally {
+    platformSpy.mockRestore()
+  }
 })

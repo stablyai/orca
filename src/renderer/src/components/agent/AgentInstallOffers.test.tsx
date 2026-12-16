@@ -268,6 +268,7 @@ it('omits New Home Chat and shows AgentInstallOffers in bot + menu when 0 offere
           bot={bot}
           offers={{
             agents: [{ agent: 'claude' }],
+            searchAgents: [{ agent: 'claude' }],
             workspaceTabs: 'all'
           }}
           model={{
@@ -453,6 +454,7 @@ it('omits install offers for teammate shared bots even when model has a chat set
           bot={bot}
           offers={{
             agents: [],
+            searchAgents: [],
             workspaceTabs: 'teammate'
           }}
           model={{

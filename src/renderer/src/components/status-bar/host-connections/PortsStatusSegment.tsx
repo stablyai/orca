@@ -4,6 +4,7 @@ import { Plug, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useQuietPortScan } from '@/lib/workspace-ports/use-quiet-port-scan'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
@@ -24,13 +25,18 @@ import { appStoreActions } from '@/store/actions'
 
 export const PortsStatusSegment = React.memo(function PortsStatusSegment(): React.JSX.Element {
   const t = useTranslate()
-  const scan = useAppStore((s) => s.workspacePortScan?.result ?? null)
-  const refreshing = useAppStore((s) => s.workspacePortScanRefreshing)
+  const scan = useAppStoreKey(
+    'workspacePortScan',
+    (workspacePortScan) => workspacePortScan?.result ?? null
+  )
+  const refreshing = useAppStoreKey('workspacePortScanRefreshing')
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
-  const activeWorktreeId = useAppStore((s) => (hasOpened ? s.activeWorktreeId : null))
-  const scansByKey = useAppStore((s) => s.workspacePortScansByKey)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
+    hasOpened ? activeWorktreeId : null
+  )
+  const scansByKey = useAppStoreKey('workspacePortScansByKey')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [externalOpen, setExternalOpen] = useState(false)
   const { pending: openScanPending, scan: scanOnOpen } = useQuietPortScan()
@@ -109,9 +115,9 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
               )}
             >
               {refreshing ? (
-                <LoaderCircle className="size-3 animate-spin text-muted-foreground" />
+                <LoaderCircle className="-mx-0.5 size-3 animate-spin text-muted-foreground" />
               ) : (
-                <Plug className="size-3 text-muted-foreground" />
+                <Plug className="-mx-0.5 size-3 text-muted-foreground" />
               )}
               <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
                 {workspacePortCount}

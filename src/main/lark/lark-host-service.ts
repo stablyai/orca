@@ -81,10 +81,10 @@ export class LarkHostService {
         })
         return this.bridge.dispatchInbound(routed)
       },
-      sendNotice: (app, event, text, kind) =>
-        kind === 'unsupported'
-          ? replyLarkNote(this.clients.get(app.appId), event.messageId, text)
-          : replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNotice: (app, event, text) =>
+        replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNote: (app, event, text) =>
+        replyLarkNote(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
       onPromptAnswer: (prompt, optionId, actorOpenId) =>
@@ -147,8 +147,11 @@ export class LarkHostService {
     const apps = await this.credentialStore.listApps()
     const validBotIds = new Set(this.deps.getBots().map((b) => b.id))
     for (const app of apps) {
-      if (validBotIds.has(app.botId)) {
-        await this.connectAppWithRetry(app)
+      if (validBotIds.has(app.botId) && (await this.connectAppWithRetry(app))) {
+        void recheckLarkApproval(this, app, {
+          lastCheckedAt: this.approvalRecheckAt,
+          now: this.deps.now?.()
+        })
       }
     }
   }
@@ -184,7 +187,7 @@ export class LarkHostService {
       appId,
       new LarkRestClient({ appId, appSecret, region, ...(baseUrl ? { baseUrl } : {}) })
     )
-    this.bridge.startWatching()
+    this.bridge.startWatching(true)
     const started = await this.wsManager.connectApp({
       appId,
       appSecret,

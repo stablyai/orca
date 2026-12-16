@@ -7,6 +7,15 @@ import {
   prepareFileNameFilterPaths,
   splitFileNameFilterTokens
 } from '../../../../../../shared/file-listing/file-name-filter-tokens'
+import {
+  mapNormalizedRange,
+  normalizePaletteText,
+  type NormalizedText
+} from '../../../../../../shared/palette-match/normalized-text'
+import {
+  composeQuickOpenText,
+  NON_ASCII
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 import { isDotfileRelativePath } from '../tree/file-explorer-entries'
 
 export const NAME_MATCH_PREVIEW_LIMIT = 5
@@ -44,8 +53,6 @@ export type NameMatch = {
   relativePath: string
   name: string
   dir: string
-  /** Basename ranges to highlight, sorted and non-overlapping. */
-  ranges: readonly (readonly [number, number])[]
   /** Git-ignored; set only after the rendered rows are checked. */
   ignored?: boolean
 }
@@ -71,6 +78,7 @@ function getBasenameStart(relativePath: string): number {
   return relativePath.lastIndexOf('/') + 1
 }
 
+/** Basename ranges to highlight, sorted and non-overlapping; rendered rows compute their own. */
 export function getNameMatchRanges(
   name: string,
   tokens: readonly string[]
@@ -80,11 +88,22 @@ export function getNameMatchRanges(
   if (lower.length !== name.length) {
     return []
   }
+  let folded: NormalizedText | undefined
   const ranges: [number, number][] = []
   for (const token of tokens) {
     const start = lower.indexOf(token)
     if (start !== -1 && token.length > 0) {
       ranges.push([start, start + token.length])
+    } else if (NON_ASCII.test(token)) {
+      // Like the matcher, retry composed for decomposed (NFD) names, then map back onto `name`.
+      const composed = composeQuickOpenText(token)
+      // Fold `lower` so case rules that read context (final sigma) agree with the matcher.
+      folded ??= normalizePaletteText(lower)
+      const at = folded.normalized.indexOf(composed)
+      if (at !== -1) {
+        const range = mapNormalizedRange(folded, at, at + composed.length)
+        ranges.push([range.start, range.end])
+      }
     }
   }
   ranges.sort((a, b) => a[0] - b[0])
@@ -168,14 +187,10 @@ export function findNameMatches({
   }
   return {
     total,
-    matches: kept.map(({ relativePath, nameStart }) => {
-      const name = relativePath.slice(nameStart)
-      return {
-        relativePath,
-        name,
-        dir: nameStart > 0 ? relativePath.slice(0, nameStart - 1) : '',
-        ranges: getNameMatchRanges(name, tokens)
-      }
-    })
+    matches: kept.map(({ relativePath, nameStart }) => ({
+      relativePath,
+      name: relativePath.slice(nameStart),
+      dir: nameStart > 0 ? relativePath.slice(0, nameStart - 1) : ''
+    }))
   }
 }

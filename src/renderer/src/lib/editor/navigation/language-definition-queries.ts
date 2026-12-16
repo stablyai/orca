@@ -19,6 +19,12 @@ export const TS_COMMON_DEFINITIONS = `
   (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
   (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
   (ambient_declaration (function_signature name: (identifier) @name))
+  (ambient_declaration (statement_block (function_signature name: (identifier) @name)))
+  (ambient_declaration (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
+  (internal_module body: (statement_block (function_signature name: (identifier) @name)))
+  (internal_module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
+  (module body: (statement_block (function_signature name: (identifier) @name)))
+  (module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
   (import_statement) @import
 `
 
@@ -56,6 +62,7 @@ export const GO_DEFINITIONS = `
   (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
 `
 
+// Macro invocation and macro_rules! bodies are opaque token trees, so their `use crate::y::Z;` imports are read from the macro text.
 export const RUST_DEFINITIONS = `
   (function_item name: (identifier) @name)
   (function_signature_item name: (identifier) @name)
@@ -68,6 +75,10 @@ export const RUST_DEFINITIONS = `
   (const_item name: (identifier) @name)
   (static_item name: (identifier) @name)
   (macro_definition name: (identifier) @name)
+  (use_declaration) @import
+  (mod_item !body) @import
+  (macro_invocation) @import
+  (macro_definition) @import
 `
 
 export const JAVA_DEFINITIONS = `
@@ -123,8 +134,8 @@ export const CSHARP_DEFINITIONS = `
 `
 
 export const RUBY_DEFINITIONS = `
-  (method name: (identifier) @name)
-  (singleton_method name: (identifier) @name)
+  (method name: [(identifier) (operator) (setter)] @name)
+  (singleton_method name: [(identifier) (operator) (setter)] @name)
   (class name: (constant) @name)
   (class name: (scope_resolution name: (constant) @name))
   (module name: (constant) @name)
@@ -142,8 +153,12 @@ export const PHP_DEFINITIONS = `
   (const_element (name) @name)
   (namespace_definition name: (namespace_name) @outline_name)
   (property_declaration (property_element (variable_name) @outline_name))
+  (namespace_use_declaration) @import
+  (use_declaration) @import
 `
 
 export const BASH_DEFINITIONS = `
   (function_definition name: (word) @name)
+  (program (variable_assignment name: (variable_name) @outline_name))
+  (program (declaration_command (variable_assignment name: (variable_name) @outline_name)))
 `
