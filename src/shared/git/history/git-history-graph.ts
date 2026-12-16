@@ -181,7 +181,9 @@ export function appendGitHistoryViewModels(
         }
         return { ...ref, color }
       })
-      .sort((ref1, ref2) => compareGitHistoryRefs(ref1, ref2, currentRef, remoteRef, baseRef))
+    if (references.length > 1) {
+      references.sort((ref1, ref2) => compareGitHistoryRefs(ref1, ref2, currentRef, remoteRef, baseRef))
+    }
 
     state.frontier = outputSwimlanes
     viewModels.push({
