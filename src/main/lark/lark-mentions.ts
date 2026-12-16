@@ -25,13 +25,8 @@ type MentionCandidate = {
   endsWithAsciiWord: boolean
 }
 
-const XML_ESCAPE: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;'
-}
-
+const XML_ESCAPE: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
+const BLOCKQUOTE_PREFIX_RE = /^(?: {0,3}> ?)*/
 const escapeXml = (value: string): string => value.replace(/[&<>"]/g, (ch) => XML_ESCAPE[ch] ?? ch)
 
 function buildMentionCandidates(
@@ -40,10 +35,11 @@ function buildMentionCandidates(
 ): MentionCandidate[] {
   const byLowerName = new Map<string, { openId: string | null; name: string }>()
   for (const actor of actors) {
-    if (!actor.openId || actor.openId === options.selfOpenId) {
-      continue
-    }
-    if (options.selfAppId && actor.appId === options.selfAppId) {
+    if (
+      !actor.openId ||
+      actor.openId === options.selfOpenId ||
+      (options.selfAppId && actor.appId === options.selfAppId)
+    ) {
       continue
     }
     const name = actor.name.trim()
@@ -59,17 +55,14 @@ function buildMentionCandidates(
       byLowerName.set(key, { openId: null, name: existing.name })
     }
   }
-  const candidates: MentionCandidate[] = []
-  for (const [lowerName, entry] of byLowerName) {
-    candidates.push({
+  return [...byLowerName.entries()]
+    .map(([lowerName, entry]) => ({
       openId: entry.openId,
       name: entry.name,
       lowerName,
       endsWithAsciiWord: ASCII_WORD_RE.test(entry.name.at(-1) ?? '')
-    })
-  }
-  candidates.sort((a, b) => b.name.length - a.name.length)
-  return candidates
+    }))
+    .sort((a, b) => b.name.length - a.name.length)
 }
 
 function countRun(text: string, start: number, ch: string, limit: number = text.length): number {
@@ -80,27 +73,32 @@ function countRun(text: string, start: number, ch: string, limit: number = text.
   return n
 }
 
-/** Returns end index of a fenced code block starting at `start`, or -1 if not a fence opener. */
+const lineContentStart = (text: string, start: number, limit: number): number => {
+  const quoted = start + (BLOCKQUOTE_PREFIX_RE.exec(text.slice(start, limit))?.[0].length ?? 0)
+  return quoted + Math.min(3, countRun(text, quoted, ' ', limit))
+}
+
+/** Returns end index of a fenced code block (including inside blockquotes) at `start`, or -1. */
 function findFencedCodeBlockEnd(text: string, start: number): number {
   if (start > 0 && text[start - 1] !== '\n') {
     return -1
   }
-  const pos = start + Math.min(3, countRun(text, start, ' '))
+  const firstLineEnd = text.indexOf('\n', start)
+  const firstLimit = firstLineEnd === -1 ? text.length : firstLineEnd
+  const pos = lineContentStart(text, start, firstLimit)
   const fenceChar = text[pos]
   if (fenceChar !== '`' && fenceChar !== '~') {
     return -1
   }
-  const fenceLen = countRun(text, pos, fenceChar)
-  const lineEnd = text.indexOf('\n', pos + fenceLen)
-  const info = lineEnd === -1 ? text.slice(pos + fenceLen) : text.slice(pos + fenceLen, lineEnd)
-  if (fenceLen < 3 || (fenceChar === '`' && info.includes('`'))) {
+  const fenceLen = countRun(text, pos, fenceChar, firstLimit)
+  if (fenceLen < 3 || (fenceChar === '`' && text.slice(pos + fenceLen, firstLimit).includes('`'))) {
     return -1
   }
-  let cursor = lineEnd === -1 ? text.length : lineEnd + 1
+  let cursor = firstLineEnd === -1 ? text.length : firstLineEnd + 1
   while (cursor < text.length) {
     const nextLineEnd = text.indexOf('\n', cursor)
     const endOfLine = nextLineEnd === -1 ? text.length : nextLineEnd
-    const closePos = cursor + Math.min(3, countRun(text, cursor, ' ', endOfLine))
+    const closePos = lineContentStart(text, cursor, endOfLine)
     const closeLen = countRun(text, closePos, fenceChar, endOfLine)
     if (closeLen >= fenceLen && /^[ \t\r]*$/.test(text.slice(closePos + closeLen, endOfLine))) {
       return nextLineEnd === -1 ? text.length : nextLineEnd + 1
@@ -128,18 +126,6 @@ function findInlineCodeSpanEnd(text: string, start: number): number {
   return start + ticks
 }
 
-function findExistingAtTagEnd(text: string, start: number): number {
-  if (!text.startsWith('<at ', start)) {
-    return -1
-  }
-  const openEnd = text.indexOf('>', start + 4)
-  if (openEnd === -1 || text.slice(start + 4, openEnd).includes('\n')) {
-    return -1
-  }
-  const closeIdx = text.indexOf('</at>', openEnd + 1)
-  return closeIdx === -1 ? -1 : closeIdx + 5
-}
-
 /** Rewrites unambiguous `@Name` tokens outside code spans into Feishu/Lark native `<at>` tags. */
 export function formatLarkNativeMentions(
   text: string,
@@ -156,6 +142,7 @@ export function formatLarkNativeMentions(
   const mentioned = new Set<string>()
   const resolvedTags = new Set<string>()
   const out: string[] = []
+  let nextCloseAt = text.indexOf('</at>')
   let segmentStart = 0
   let i = 0
 
@@ -169,10 +156,23 @@ export function formatLarkNativeMentions(
       i = findInlineCodeSpanEnd(text, i)
       continue
     }
-    const existingTagEnd = findExistingAtTagEnd(text, i)
-    if (existingTagEnd !== -1) {
-      i = existingTagEnd
+    if (text.startsWith('http://', i) || text.startsWith('https://', i)) {
+      while (i < text.length && !/[\s<>"'()[\]]/.test(text[i]!)) {
+        i += 1
+      }
       continue
+    }
+    if (nextCloseAt !== -1 && text.startsWith('<at ', i)) {
+      const openEnd = text.indexOf('>', i + 4)
+      if (openEnd !== -1 && !text.slice(i + 4, openEnd).includes('\n')) {
+        if (nextCloseAt <= openEnd) {
+          nextCloseAt = text.indexOf('</at>', openEnd + 1)
+        }
+        if (nextCloseAt !== -1) {
+          i = nextCloseAt + 5
+          continue
+        }
+      }
     }
     if (text[i] !== '@') {
       i += 1

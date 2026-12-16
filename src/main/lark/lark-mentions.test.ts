@@ -30,16 +30,17 @@ describe('formatLarkNativeMentions', () => {
     )
   })
 
-  it('skips code blocks, inline code, emails, word-prefix collisions, and existing <at> tags', () => {
+  it('skips code blocks, blockquoted fences, inline code, URLs, emails, word-prefix collisions, and existing <at> tags', () => {
     const input = [
       'Email foo@Pip.com and @Samantha should stay plain.',
+      'See [docs](https://example.test/@Pip) and https://example.test/@Sam/path.',
       'Inline `@Pip` and ``@Sam`` stay plain.',
       '```ts',
       '// @Pip do not trigger inside fenced code',
       '```',
-      '~~~',
-      '@Sam inside tilde fence',
-      '~~~',
+      '> ~~~',
+      '> @Pip inside blockquoted fence',
+      '> ~~~',
       'Existing <at user_id="ou_bot_pip">Pip</at> stays untouched.',
       'Real ping: @Sam.'
     ].join('\n')
@@ -47,9 +48,12 @@ describe('formatLarkNativeMentions', () => {
     expect(res.hasMentions).toBe(true)
     expect(res.mentionedOpenIds).toEqual(['ou_user_sam'])
     expect(res.text).toContain('Email foo@Pip.com and @Samantha should stay plain.')
+    expect(res.text).toContain(
+      'See [docs](https://example.test/@Pip) and https://example.test/@Sam/path.'
+    )
     expect(res.text).toContain('Inline `@Pip` and ``@Sam`` stay plain.')
     expect(res.text).toContain('// @Pip do not trigger inside fenced code')
-    expect(res.text).toContain('@Sam inside tilde fence')
+    expect(res.text).toContain('> @Pip inside blockquoted fence')
     expect(res.text).toContain('Existing <at user_id="ou_bot_pip">Pip</at> stays untouched.')
     expect(res.text).toContain('Real ping: <at user_id="ou_user_sam">Sam</at>.')
   })

@@ -219,7 +219,7 @@ export async function tryDeliverLarkGroupMentions(params: {
     uuid &&
     stateStore
       .listPendingStatusCards(target.appId, externalId)
-      .some((card) => card.patchConfirmed && card.patchedAnswerDeliveryId === uuid)
+      .some((card) => card.patchedAnswerDeliveryId === uuid)
   ) {
     return false
   }
