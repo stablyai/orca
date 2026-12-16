@@ -49,7 +49,7 @@ export async function catchUpClaudeGoneRun(
   ) {
     return
   }
-  const runningItem = (await journal.reads.runningTurn())?.item
+  const runningItem = input.runningItem ?? (await journal.reads.runningTurn({ root: true }))?.item
   const running = readAgentJournalTurn(runningItem?.body)
   if (running && isStructuredAgentSessionCommandTurnId(running.turnId)) {
     return

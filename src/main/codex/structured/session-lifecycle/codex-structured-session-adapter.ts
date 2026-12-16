@@ -1,3 +1,4 @@
+import { catchUpCodexGoneRun } from '../threads/codex-gone-run-catch-up'
 import { createCodexMcpApps } from '../mcp-apps/codex-mcp-apps'
 import { copyCodexConversation } from '../../codex-conversation-copy'
 import { readCodexSessionAccountUsage } from './codex-session-account-usage'
@@ -91,6 +92,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   readonly mcpApps = createCodexMcpApps(this.sessions)
 
   supportsLocation = supportsCodexStructuredLocation
+  catchUpGoneRun = catchUpCodexGoneRun
 
   readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
     this.sessions.get(sessionId)?.skillReport?.read()
