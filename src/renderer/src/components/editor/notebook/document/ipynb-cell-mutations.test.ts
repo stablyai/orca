@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   deleteIpynbCell,
   insertIpynbCell,
+  moveIpynbCell,
   updateIpynbCellKind,
   updateIpynbCellSource
 } from './ipynb-cell-mutations'
@@ -36,6 +37,49 @@ describe('new notebook cells', () => {
     expect(cellAt(insertIpynbCell(notebook(4), 1, 'code'), 1)).not.toHaveProperty('id')
     expect(cellAt(deleteIpynbCell(notebook(4), 0), 0)).not.toHaveProperty('id')
     expect(cellAt(insertIpynbCell(notebook(5), 1, 'code'), 1)).toHaveProperty('id')
+  })
+})
+
+describe('a notebook that is not formatted the way Jupyter writes it', () => {
+  const root = {
+    nbformat: 4,
+    nbformat_minor: 5,
+    metadata: {},
+    cells: [
+      { cell_type: 'markdown', id: 'a', metadata: {}, source: ['old'] },
+      { cell_type: 'markdown', id: 'b', metadata: { title: '<é & 😀>' }, source: ['a\n', 'b'] }
+    ]
+  }
+  const jupyter = `${JSON.stringify(root, null, 1)}\n`
+  const rawAndEscaped = {
+    ...root,
+    cells: [root.cells[0], { ...root.cells[1], source: ['<b>'] }]
+  }
+  it.each([
+    ['Jupyter, the control', jupyter],
+    ['Colab', JSON.stringify(root, null, 2)],
+    ['four spaces', `${JSON.stringify(root, null, 4)}\n`],
+    ['tabs', `${JSON.stringify(root, null, '\t')}\n`],
+    // Wider than the ten characters JSON.stringify keeps.
+    ['twelve spaces', `${JSON.stringify(root, null, '\t').replace(/\t/g, ' '.repeat(12))}\n`],
+    ['line breaks without an indent', jupyter.replace(/\n +/g, '\n')],
+    ['one line', JSON.stringify(root)],
+    ['CRLF', jupyter.replace(/\n/g, '\r\n')],
+    [
+      'escaped markup',
+      jupyter.replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
+    ],
+    ['escaped angle brackets only', jupyter.replace('<', '\\u003c').replace('>', '\\u003e')],
+    ['escaped non-ASCII', jupyter.replace('é', '\\u00e9').replace('😀', '\\ud83d\\ude00')],
+    ['a literal \\u003c in text', jupyter.replace('<é & 😀>', '\\\\u003c')],
+    [
+      'an escaped < in one string and a raw < in another',
+      `${JSON.stringify(rawAndEscaped, null, 1)}\n`.replace('<', '\\u003c')
+    ]
+  ])('keeps its format when cells change: %s', (_, content) => {
+    expect(updateIpynbCellSource(content, 0, 'new')).toBe(content.replace('old', 'new'))
+    expect(moveIpynbCell(moveIpynbCell(content, 0, 1), 1, -1)).toBe(content)
+    expect(deleteIpynbCell(insertIpynbCell(content, 1, 'code'), 1)).toBe(content)
   })
 })
 

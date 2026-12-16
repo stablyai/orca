@@ -3,6 +3,7 @@ import {
   parseJsonWithoutByteOrderMark,
   withByteOrderMarkOf
 } from '../../../../../../shared/text/byte-order-mark'
+import { detectDominantEol, restoreEol } from '../../markdown/source-scanning/markdown-line-endings'
 import { isRecord, type IpynbCellKind } from './ipynb-parse'
 
 function splitIpynbSource(source: string): string[] {
@@ -43,8 +44,60 @@ function ensureCell(root: Record<string, unknown>, index: number): Record<string
   return cells[index]
 }
 
+// Why: Colab can write `<`, `>` and `&` as `\u003c`, and Python's json.dump every non-ASCII character.
+const ESCAPED_CHARACTERS = [
+  { raw: /</g, escape: /(?<!\\)(?:\\\\)*\\u003c/ },
+  { raw: />/g, escape: /(?<!\\)(?:\\\\)*\\u003e/ },
+  { raw: /&/g, escape: /(?<!\\)(?:\\\\)*\\u0026/ },
+  { raw: /[\u0080-\uffff]/g, escape: /(?<!\\)(?:\\\\)*\\u(?!00[0-7])[\da-f]{4}/ }
+]
+
+const JSON_STRING = /"(?:[^"\\]|\\.)*"/g
+
+/** Gives each string the spelling it had in `body`, so a file that mixes escaped and raw forms keeps both. */
+function restoreStringSpellings(body: string, text: string): string {
+  const spellings = new Map<string, string>()
+  for (const token of body.match(JSON_STRING) ?? []) {
+    if (token.includes('\\')) {
+      const value: string = JSON.parse(token)
+      // Only spellings JSON.stringify would not write itself need restoring.
+      if (token !== JSON.stringify(value) && !spellings.has(value)) {
+        spellings.set(value, token)
+      }
+    }
+  }
+  if (spellings.size === 0) {
+    return text
+  }
+  return text.replace(JSON_STRING, (token) => {
+    const value: string = token.includes('\\') ? JSON.parse(token) : token.slice(1, -1)
+    return spellings.get(value) ?? token
+  })
+}
+
+/** Writes `root` the way `content` is formatted, so a diff of the file shows only what changed. */
 function serializeNotebook(content: string, root: Record<string, unknown>): string {
-  return withByteOrderMarkOf(content, `${JSON.stringify(root, null, 1)}\n`)
+  const body = content.trim()
+  const indent = /\n([ \t]*)\S/.exec(body)?.[1]
+  // JSON.stringify cuts an indent to ten characters; write one tab per level (JSON escapes tabs in text) and widen it.
+  const wide = indent !== undefined && indent.length > 10
+  let text = JSON.stringify(root, null, indent === '' ? 1 : wide ? '\t' : indent)
+  if (indent === '') {
+    text = text.replace(/\n +/g, '\n')
+  } else if (wide) {
+    text = text.replace(/\n\t+/g, (tabs) => `\n${indent.repeat(tabs.length - 1)}`)
+  }
+  for (const { raw, escape } of ESCAPED_CHARACTERS) {
+    if (escape.test(body) && body.search(raw) === -1) {
+      text = text.replace(
+        raw,
+        (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
+      )
+    }
+  }
+  text = restoreStringSpellings(body, text)
+  const trailing = content.slice(content.trimEnd().length)
+  return withByteOrderMarkOf(content, restoreEol(text, detectDominantEol(content)) + trailing)
 }
 
 export function updateIpynbCellSource(content: string, index: number, source: string): string {
