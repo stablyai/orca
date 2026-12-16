@@ -16,7 +16,7 @@ import type {
   SessionAccumulator
 } from '../session-scanner-types'
 import { extractString } from '../../../shared/text/trimmed-string'
-import { dateTimestampMs } from './session-record-time'
+import { timestampMs } from './session-record-time'
 import {
   NO_TRANSCRIPT_MESSAGES,
   type TranscriptMessageSink,
@@ -171,7 +171,7 @@ export function generatedSessionTitle(agent: AiVaultAgent, sessionId: string): s
 }
 
 export function updateTimeline(accumulator: SessionAccumulator, timestamp: unknown): string | null {
-  const parsed = dateTimestampMs(timestamp)
+  const parsed = timestampMs(timestamp)
   if (!Number.isFinite(parsed)) {
     return null
   }
@@ -189,7 +189,7 @@ export function updateTimeline(accumulator: SessionAccumulator, timestamp: unkno
 }
 
 export function timestampIso(value: unknown): string | null {
-  const parsed = dateTimestampMs(value)
+  const parsed = timestampMs(value)
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null
 }
 

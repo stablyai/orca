@@ -22,7 +22,7 @@ import { museSessionIdFromFilePath } from './session-scanner-muse-paths'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { readJsonObjectMembers } from '../../parsing/session-json-object'
-import { timestampMs } from '../../parsing/session-record-time'
+import { isDateTimestamp, timestampMs } from '../../parsing/session-record-time'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { numberValue } from '../../parsing/session-scanner-token-values'
 
@@ -41,7 +41,8 @@ const MUSE_EVENT_FIELDS = new Set(['kind', 'prompt', 'text', 'usage', 'model'])
 // Convert microsecond recorded_at values to milliseconds; preserve shared parsing for smaller values and ISO strings.
 function museTimestampMs(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value) && value >= 1e14) {
-    return Math.floor(value / 1000)
+    const ms = Math.floor(value / 1000)
+    return isDateTimestamp(ms) ? ms : null
   }
   const parsed = timestampMs(value)
   return Number.isFinite(parsed) ? parsed : null
