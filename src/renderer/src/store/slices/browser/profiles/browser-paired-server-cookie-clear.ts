@@ -1,3 +1,5 @@
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { BrowserProfileClearDefaultCookiesResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -18,7 +20,12 @@ export async function clearPairedServerProfileCookies(
   /** False for an older server, which clears only Default (browser.profileClearDefaultCookies). */
   anyProfile: boolean
 ): Promise<boolean | 'server-only' | 'desktop-only'> {
-  if (pairingRevision === undefined || (!anyProfile && profileId !== 'default')) {
+  const currentRevision = () => getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId))
+  if (
+    pairingRevision === undefined ||
+    pairingRevision !== currentRevision() ||
+    (!anyProfile && profileId !== 'default')
+  ) {
     return false
   }
   const rpcOptions = {
@@ -41,6 +48,7 @@ export async function clearPairedServerProfileCookies(
     if (
       !listing?.executorRuntimeId ||
       listing.pairingRevision !== pairingRevision ||
+      pairingRevision !== currentRevision() ||
       !listing.profiles.some((profile) => profile.id === profileId)
     ) {
       return false

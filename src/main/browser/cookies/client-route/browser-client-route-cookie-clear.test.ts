@@ -165,10 +165,20 @@ it('rejects a stale refresh even when the new pairing has its own record or perm
   })
   const old = { environmentId: server.id, profileId: profile.id, profile, pairingRevision: 1 }
   const current = { ...old, pairingRevision: 2 }
-  expect(await browserCookieRefreshSource(current)).toMatchObject({ profileName: 'Work' })
+  const displayed = (await browserCookieRefreshSource(current))!
+  expect(displayed.profileName).toBe('Work')
   expect(await browserCookieRefreshSource(old)).toBeNull()
-  const refresh = () => refreshBrowserCookies(old, true, async () => false)
+  const refresh = () => refreshBrowserCookies(old, displayed, async () => false)
   expect(await refresh()).toMatchObject({ ok: false, reasonCode: 'serverRepaired' })
+  await recordCookieImport(partition, {
+    source: { browserFamily: 'missing-browser', profileDirectory: 'Other', profileName: 'Work' },
+    full: true,
+    at: 123,
+    sites: { 'other.org': { importedAt: 123, cookies: [] } }
+  })
+  expect(await refreshBrowserCookies(current, displayed, async () => false)).toMatchObject({
+    reasonCode: 'noRefreshSource'
+  })
   forgetClientHostRouteIdentity(server.id)
   expect(await refresh()).toMatchObject({ ok: false, reasonCode: 'serverRepaired' })
   expect(await browserCookieRefreshSource(current)).toBeUndefined()
@@ -233,4 +243,36 @@ it('revokes only the disconnected host’s existing recovery notices', () => {
   forgetClientHostRouteIdentity(server.id)
   expect(notice(server.id)).not.toBe(previous)
   expect(notice('other')).toBe(other)
+})
+
+it('rejects a page profile switch before import or during the file picker even if the partition is reused', async () => {
+  const { routeIdentity } = pairedBrowserRouteIdentity('local', server, 'runtime')
+  setClientHostRouteIdentity(server.id, routeIdentity)
+  const target = {
+    environmentId: server.id,
+    pairingRevision: 2,
+    browserPageId: 'page',
+    browserProfileId: profile.id
+  }
+  let browserProfileId = 'other'
+  const release = registerBrowserClientPageCookieJars(server.id, () => ({
+    partition: 'persist:shared',
+    browserProfileId
+  }))
+  try {
+    expect(
+      await importCookiesIntoClientRoutePartition({
+        ...target,
+        browserFamily: 'missing-browser'
+      })
+    ).toMatchObject({ reasonCode: 'pageChanged' })
+    browserProfileId = profile.id
+    const result = await importCookieFileIntoClientRoutePartition(target, async () => {
+      browserProfileId = 'other'
+      return 'ignored.json'
+    })
+    expect(result).toMatchObject({ reasonCode: 'pageChanged' })
+  } finally {
+    release()
+  }
 })

@@ -195,6 +195,7 @@ export type BrowserCookieImportSummary = {
   domains: string[]
   /** Set by a refresh: which recorded sites changed, were already current, or were kept. */
   refresh?: {
+    recordRevision: string
     refreshedSites: string[]
     upToDateSites: string[]
     /** Changed in Orca since the import (a sign-out, another account); left alone. */

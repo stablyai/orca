@@ -138,7 +138,7 @@ export function BrowserProfileRow({
               variant="ghost-muted"
               size="xs"
               disabled={isImporting || isRefreshing || clearingCookies}
-              onClick={() => handleRefresh(false)}
+              onClick={handleRefresh}
             >
               {isRefreshing ? (
                 <Loader2 className="size-3 animate-spin" />

@@ -18,6 +18,13 @@ export type BrowserCookieImportHost = {
   | { machine: 'remote'; pairingRevision: number }
 )
 
+export type BrowserCookieFileImportTarget = {
+  hostId: ExecutionHostId
+  profileId: string
+  pairingRevision: number | null
+  pageRoute?: BrowserPageCookieImportRoute
+}
+
 export type BrowserDetection = Pick<
   BrowserProfileSlice,
   'detectedBrowsers' | 'detectedBrowsersHost'
@@ -59,8 +66,7 @@ export type BrowserProfileSlice = {
   /** Managed profiles main has not finished creating; their pages must not mount on any other partition. */
   managedBrowserProfileStatusById: Record<string, 'pending' | 'failed'>
   importCookiesToProfile: (
-    profileId: string,
-    pageRoute?: BrowserPageCookieImportRoute | null
+    target: BrowserCookieFileImportTarget
   ) => Promise<BrowserCookieImportExecutionResult>
   clearBrowserSessionImportState: () => void
   detectedBrowsers: {

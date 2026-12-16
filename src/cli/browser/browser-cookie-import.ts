@@ -138,15 +138,29 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
   'cookie refresh': async ({ flags, client, cwd, json }) => {
     const includeChanged = flags.get('include-changed') === true
     const { profileId, browserPageId } = await resolveCookieProfileTarget(flags, cwd, client)
-    const sourceResp = await client
-      .call<{ source: BrowserCookieRefreshSource | null }>('browser.profileCookieRefreshSource', {
-        profileId
-      })
-      .catch(() => null)
+    const {
+      result: { source }
+    } = await client.call<{ source: BrowserCookieRefreshSource | null }>(
+      'browser.profileCookieRefreshSource',
+      { profileId }
+    )
+    if (!source) {
+      throw new RuntimeClientError(
+        'runtime_error',
+        'There is no browser import to refresh for this profile.'
+      )
+    }
+    if (!source.recordRevision) {
+      throw new RuntimeClientError(
+        'runtime_error',
+        'Update Orca on this server to refresh imported cookies.'
+      )
+    }
     const result = await client.call<BrowserProfileImportFromBrowserResult>(
       'browser.profileRefreshCookies',
       {
         profileId,
+        recordRevision: source.recordRevision,
         ...(browserPageId ? { browserPageId } : {}),
         ...(includeChanged ? { includeChanged: true } : {})
       },
@@ -156,8 +170,6 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('runtime_error', result.result.reason)
     }
     const okResult = result.result
-    printResult(result, json, () =>
-      formatCookieRefreshOutput(okResult, sourceResp?.result.source ?? null)
-    )
+    printResult(result, json, () => formatCookieRefreshOutput(okResult, source))
   }
 }

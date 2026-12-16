@@ -28,6 +28,15 @@ export type CookieImportRecord = {
   sites: Record<string, CookieImportSiteRecord>
 }
 
+export function recordedRefreshSites(
+  record: CookieImportRecord,
+  changedSites?: readonly string[]
+): string[] {
+  return changedSites
+    ? [...new Set(changedSites)].filter((site) => Object.hasOwn(record.sites, site))
+    : Object.keys(record.sites)
+}
+
 function sameSource(a: CookieImportSourceRecord, b: CookieImportSourceRecord): boolean {
   return a.browserFamily === b.browserFamily && a.profileDirectory === b.profileDirectory
 }

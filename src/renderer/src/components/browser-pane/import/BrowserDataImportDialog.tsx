@@ -10,6 +10,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import type { BrowserCookieFileImportTarget } from '@/store/slices/browser/profiles/browser-profile-slice-contract'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
   BrowserDataImportCategoryResults,
@@ -38,7 +39,7 @@ export type BrowserDataImportDialogProps = {
   readPageSite?: () => string | null
   destinationRoute?: BrowserImportDestinationRoute
   initialCategories?: Partial<BrowserDataImportSelection>
-  onImportCookieFile?: () => Promise<void> | void
+  onImportCookieFile?: (target: BrowserCookieFileImportTarget) => Promise<void> | void
   onCompleted?: (results: BrowserDataImportCategoryResults) => void
   /** Explicit connected element to focus when the dialog closes (for menu-item openers that unmount). */
   returnFocusRef?: React.RefObject<HTMLElement | null>
@@ -72,6 +73,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
     supportsChromium,
     cookiesOnlyRemote,
     remoteHostLabel,
+    destinationProfile,
     effectiveSelection,
     activeCategories,
     setSelection,
@@ -136,14 +138,40 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React
           <>
             <DialogHeader>
               <DialogTitle>{t('browser.import.title', 'Import from your browser')}</DialogTitle>
-              <DialogDescription>
-                {t('browser.import.subtitle', 'Choose data to bring over to the built-in browser')}
+              <DialogDescription className="wrap-anywhere">
+                {remoteHostLabel && destinationProfile
+                  ? t(
+                      'browser.import.destinationHost',
+                      'Import into the {{profile}} profile for {{host}}.',
+                      {
+                        profile: destinationProfile,
+                        host: remoteHostLabel
+                      }
+                    )
+                  : remoteHostLabel
+                    ? t('browser.import.cookiesHost', 'Imports into {{host}}', {
+                        host: remoteHostLabel
+                      })
+                    : destinationProfile
+                      ? t(
+                          'browser.import.destinationLocal',
+                          'Import into the {{profile}} profile on this computer.',
+                          {
+                            profile: destinationProfile
+                          }
+                        )
+                      : t(
+                          'browser.import.subtitle',
+                          'Choose data to bring over to the built-in browser'
+                        )}
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-3">
               <BrowserDataImportSourceSelect
                 options={options}
+                sourceHost={detectedHost?.machine === 'remote' ? detectedHost.hostLabel : null}
+                detectorUnavailable={cookiesOnlyRemote && !detectedHost}
                 selectedOption={selectedOption}
                 detectedBrowsersLoaded={detectedBrowsersLoaded}
                 disabled={phase === 'importing'}

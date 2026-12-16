@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import { openCookieClearStore } from '../browser-cookie-clear-store'
@@ -13,10 +13,10 @@ import {
   recordCookieImport
 } from './browser-cookie-import-record'
 import {
+  recordedRefreshSites,
   siteChangedSinceImport,
   siteValuesDiffer,
   type CookieFingerprint,
-  type CookieImportRecord,
   type CookieImportSiteRecord
 } from './cookie-import-record-model'
 
@@ -81,11 +81,12 @@ export type CookieRefreshPlan = Awaited<ReturnType<typeof buildPlan>>
 async function buildPlan(
   browser: DetectedBrowser,
   partition: string,
-  includeChanged: boolean,
-  record: CookieImportRecord,
+  refresh: NonNullable<CookieImportOptions['refresh']>,
   generation: number
 ) {
-  const recordedSites = Object.keys(record.sites)
+  const { record, changedSites } = refresh
+  const includeChanged = changedSites !== undefined || refresh.includeChanged === true
+  const recordedSites = recordedRefreshSites(record, changedSites)
   const before = await readJarSiteFingerprints(partition, new Set(recordedSites))
   const now = Date.now()
   const changed = recordedSites.filter((s) =>
@@ -186,7 +187,7 @@ export async function prepareCookieRefresh(
   ) {
     return { result: browserCookieImportFailure('noRefreshSource') }
   }
-  return buildPlan(browser, partition, refresh.includeChanged, record, generation)
+  return buildPlan(browser, partition, refresh, generation)
 }
 
 /** Import records are replaced, never mutated, so identity pins the exact approved sites and source. */
@@ -241,8 +242,10 @@ export async function finishCookieRefresh(
       siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [], true)
   )
   const refreshed = new Set(refreshedSites)
+  const recordRevision = randomUUID()
   stage(() =>
     recordCookieImport(partition, {
+      recordRevision,
       source: plan.source,
       full: false,
       at: plan.now,
@@ -264,6 +267,7 @@ export async function finishCookieRefresh(
     summary: {
       ...summary,
       refresh: {
+        recordRevision,
         refreshedSites,
         upToDateSites: plan.targets.filter((s) => !refreshed.has(s)),
         keptChangedSites: plan.keptChangedSites

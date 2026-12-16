@@ -1,3 +1,4 @@
+import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
@@ -76,7 +77,9 @@ export function useProfileCookieClear(
     const token = lifetime.current
     // The dialog names this host and profile; a later host switch must not redirect the clear.
     const target = { hostId: host.id, profileId, serverClearsAnyProfile: clearsAnyProfile }
-    const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
+    const pairingRevision = environmentId
+      ? getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId))
+      : undefined
     running.current = true
     setBusy(true)
     await confirmAndClearProfileCookies({
@@ -149,7 +152,8 @@ async function confirmAndClearProfileCookies({
   }
   // Re-paired while the dialog was open: the confirmed server is gone, so nothing is cleared.
   const repaired =
-    environmentId !== null && getRuntimeEnvironmentRevision(environmentId) !== pairingRevision
+    environmentId !== null &&
+    getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId)) !== pairingRevision
   const outcome = recovery
     ? await window.api.browser
         .sessionRecoverRouteCookies?.({ ...recovery, profileId: target.profileId })

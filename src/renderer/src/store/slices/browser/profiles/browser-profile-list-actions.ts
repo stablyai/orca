@@ -1,3 +1,4 @@
+import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -74,7 +75,9 @@ export function createBrowserProfileListActions(
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
       if (runtimeEnvironmentId) {
         try {
-          const pairingRevision = captureRuntimeEnvironmentRequestRevision(runtimeEnvironmentId)
+          const pairingRevision = captureRuntimeEnvironmentRequestRevision(
+            pairingEnvironmentId(runtimeEnvironmentId)
+          )
           const result = await callRuntimeRpc<BrowserProfileListResult>(
             { kind: 'environment', environmentId: runtimeEnvironmentId },
             'browser.profileList',

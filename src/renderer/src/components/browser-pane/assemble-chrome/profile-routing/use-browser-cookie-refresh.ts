@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { BrowserCookieRefreshOptions } from '../../../../../../shared/browser/cookies/browser-cookie-refresh'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
   cookieRefreshRouteKey,
@@ -77,23 +78,33 @@ export function useBrowserCookieRefresh({
 
   const snapshot = loaded.key === routeKey ? loaded.snapshot : null
 
-  const runRefresh = (displayed: CookieRefreshSnapshot, includeChanged: boolean): void => {
+  const runRefresh = (
+    displayed: CookieRefreshSnapshot,
+    options: BrowserCookieRefreshOptions
+  ): void => {
     if (!tryStartCookieRefresh(routeKey)) {
       return
     }
-    void runBrowserCookieRefresh(displayed, includeChanged)
-      .then((result) =>
+    void runBrowserCookieRefresh(displayed, options)
+      .then((result) => {
+        const refresh = result.ok ? result.summary.refresh : null
         emitBrowserCookieRefreshToast({
           result,
           source: displayed.source,
-          onIncludeChanged: () => runRefresh(displayed, true),
+          onIncludeChanged: refresh?.recordRevision
+            ? () =>
+                runRefresh(displayed, {
+                  recordRevision: refresh.recordRevision,
+                  changedSites: refresh.keptChangedSites
+                })
+            : undefined,
           onChooseSource: () => {
             if (mountedRef.current) {
               onChooseSourceRef.current()
             }
           }
         })
-      )
+      })
       .finally(() => finishCookieRefreshActive(routeKey))
   }
 
@@ -101,9 +112,9 @@ export function useBrowserCookieRefresh({
     source: snapshot?.source ?? null,
     loadedAt: loaded.key === routeKey ? loaded.loadedAt : 0,
     refreshing,
-    refresh: (includeChanged = false) => {
+    refresh: () => {
       if (snapshot) {
-        runRefresh(snapshot, includeChanged)
+        runRefresh(snapshot, { recordRevision: snapshot.source.recordRevision })
       }
     }
   }

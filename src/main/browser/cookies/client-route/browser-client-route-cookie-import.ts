@@ -104,6 +104,7 @@ async function importIntoClientRoutePartition(
           routeIdentity,
           target.environmentId,
           target.browserPageId,
+          target.browserProfileId,
           expectedGeneration
         )
   if ('reason' in destination) {
@@ -124,11 +125,15 @@ async function importIntoClientRoutePartition(
     )
   }
   destination.isTargetLive = pairingValid
-  const imported = await importIntoRoutePartition(destination, async () =>
-    (await pairingValid()) && destination.isEpochCurrent?.()
-      ? resolveSource()
-      : browserCookieImportFailure('serverRepaired')
-  )
+  const imported = await importIntoRoutePartition(destination, async () => {
+    if (!(await pairingValid()) || !destination.isEpochCurrent?.()) {
+      return browserCookieImportFailure('serverRepaired')
+    }
+    if (destination.pageOwned && !destination.currentPartition()) {
+      return browserCookieImportFailure('pageChanged')
+    }
+    return resolveSource()
+  })
   if (!imported.ok) {
     return imported
   }
@@ -221,26 +226,30 @@ function pageJarDestination(
   routeIdentity: ClientRouteIdentity,
   environmentId: string,
   browserPageId: string,
+  profileId: string,
   expectedGeneration?: number
 ): ClientRouteJarDestination | BrowserCookieImportFailure {
   const jar = browserClientPageCookieJar(environmentId, browserPageId)
-  if (!jar) {
+  if (jar?.browserProfileId !== profileId) {
     return browserCookieImportFailure('pageChanged')
   }
-  const currentPartition = (): string | null =>
-    browserClientPageCookieJar(environmentId, browserPageId)?.partition ?? null
+  const currentPartition = (): string | null => {
+    const live = browserClientPageCookieJar(environmentId, browserPageId)
+    return live?.browserProfileId === profileId && live.partition === jar.partition
+      ? live.partition
+      : null
+  }
   return {
     pageOwned: true,
-    peekPartition: () => (currentPartition() === jar.partition ? jar.partition : null),
+    peekPartition: currentPartition,
     expectedGeneration,
-    // Pinned to the jar the request saw: a switch while the picker is open must not redirect it.
-    bindPartition: () => (currentPartition() === jar.partition ? jar.partition : null),
+    bindPartition: currentPartition,
     currentPartition,
     // A closed page or a profile switch would make success describe another jar.
     routeChanged: () => browserCookieImportFailure('pageChanged'),
-    profileId: jar.browserProfileId,
+    profileId,
     isProfileJar: (partition) =>
-      deriveRoutePartition(routeIdentity, jar.browserProfileId).partition === partition,
+      deriveRoutePartition(routeIdentity, profileId).partition === partition,
     label: null
   }
 }

@@ -1,3 +1,4 @@
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { BrowserDataImportDialog } from './BrowserDataImportDialog'
 import type { DetectedImportBrowser } from './browser-data-import-model'
@@ -32,22 +33,32 @@ export const configure = defineFixture({
   )
 })
 
-export const configureRemoteHost = defineFixture({
-  width: 560,
-  render: () => (
-    <BrowserDataImportDialog
-      open
-      onOpenChange={() => {}}
-      profileId="default"
-      detectedBrowsers={SEEDED_BROWSERS}
-      destinationRoute={{
-        kind: 'remote-runtime',
-        hostLabel: 'build-server',
-        environmentId: 'fixture-environment'
-      }}
-    />
-  )
-})
+function remoteFixture(machine: 'client' | 'remote', detectedBrowsers: DetectedImportBrowser[]) {
+  const environmentId = 'fixture-environment'
+  const hostLabel = 'build-server'
+  return defineFixture({
+    width: 560,
+    setup: () => replaceRuntimeEnvironmentRevisions([{ id: environmentId, createdAt: 1 }]),
+    store: {
+      fetchDetectedBrowsers: async () => ({
+        detectedBrowsers,
+        detectedBrowsersHost: { machine, hostLabel, environmentId, pairingRevision: 1 }
+      })
+    },
+    render: () => (
+      <BrowserDataImportDialog
+        open
+        onOpenChange={() => {}}
+        profileId="default"
+        destinationRoute={{ kind: 'remote-runtime', hostLabel, environmentId }}
+      />
+    )
+  })
+}
+
+export const configureRemoteHost = remoteFixture('remote', SEEDED_BROWSERS)
+export const configureClientHost = remoteFixture('client', SEEDED_BROWSERS)
+export const emptyRemoteHost = remoteFixture('remote', [])
 
 export const completeWithErrors = defineFixture({
   width: 560,

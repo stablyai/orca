@@ -26,7 +26,12 @@ export type CookieImportOptions = {
   /** Sites (registrable domains, from parseCookieImportSites) to import; undefined imports all. */
   sites?: readonly string[]
   /** Re-import the jar's recorded sites from their recorded source instead of a normal import. */
-  refresh?: { includeChanged: boolean; record: CookieImportRecord }
+  refresh?: {
+    record: CookieImportRecord
+    changedSites?: readonly string[]
+    /** The CLI's explicit --include-changed applies to all recorded sites. */
+    includeChanged?: boolean
+  }
   /** Recheck the approved record and live sign-ins under the mutation lock. */
   canRefresh?: () => Promise<boolean>
   /** Record the jar before releasing the writer's lock to another import. */

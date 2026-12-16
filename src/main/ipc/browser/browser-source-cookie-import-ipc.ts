@@ -14,9 +14,10 @@ import { readCookieImportPartitionGeneration } from '../../browser/cookies/refre
 import { browserCookieImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookiesIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
 import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
-import type {
-  BrowserCookieRefreshSource,
-  BrowserCookieRefreshTarget
+import {
+  BrowserCookieRefreshOptions,
+  type BrowserCookieRefreshSource,
+  type BrowserCookieRefreshTarget
 } from '../../../shared/browser/cookies/browser-cookie-refresh'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
@@ -196,11 +197,11 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
       if (!target) {
         return browserCookieImportFailure('profileNotFound')
       }
-      const includeChanged =
-        typeof args === 'object' && args !== null && 'includeChanged' in args
-          ? args.includeChanged === true
-          : false
-      return refreshBrowserCookies(target, includeChanged, isRegisteredSshTarget)
+      const options = BrowserCookieRefreshOptions.safeParse(args)
+      if (!options.success) {
+        return browserCookieImportFailure('noRefreshSource')
+      }
+      return refreshBrowserCookies(target, options.data, isRegisteredSshTarget)
     }
   )
 }

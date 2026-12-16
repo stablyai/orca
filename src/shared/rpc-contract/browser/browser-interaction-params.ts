@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BrowserCookieRefreshOptions } from '../../browser/cookies/browser-cookie-refresh'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   BrowserTarget,
@@ -165,7 +166,7 @@ export const ProfileCookieRefreshSource = lazyZodSchema(() =>
 )
 
 export const ProfileRefreshCookies = lazyZodSchema(() =>
-  z.object({
+  BrowserCookieRefreshOptions.extend({
     profileId: requiredString('Missing required --profile'),
     includeChanged: z.boolean().optional(),
     browserPageId: OptionalString,

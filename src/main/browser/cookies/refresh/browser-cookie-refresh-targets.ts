@@ -10,12 +10,14 @@ import { browserClientPageCookieJar } from '../../client-pages/lifecycle/browser
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
+  BrowserCookieRefreshOptions,
   BrowserCookieRefreshSource,
   BrowserCookieRefreshTarget
 } from '../../../../shared/browser/cookies/browser-cookie-refresh'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import {
+  cookieImportRecordRevision,
   isCookiePartitionClearing,
   readCookieImportPartitionGeneration,
   readCookieImportRecord
@@ -69,6 +71,7 @@ function refreshSource(record: CookieImportRecord): BrowserCookieRefreshSource |
   const base = Math.max(record.fullImportAt ?? 0, record.lastRefreshedAt ?? 0)
   return {
     ...record.source,
+    recordRevision: cookieImportRecordRevision(record),
     siteCount: sites.length,
     allSites: record.fullImportAt !== null,
     lastImportAt: sites.reduce((max, s) => (s.importedAt > max ? s.importedAt : max), base),
@@ -95,7 +98,7 @@ export async function browserCookieRefreshSource(
 /** Re-imports a jar's recorded sites through its import route; null when hosted on the paired server. */
 export async function refreshBrowserCookies(
   target: BrowserCookieRefreshTarget,
-  includeChanged: boolean,
+  options: BrowserCookieRefreshOptions & { includeChanged?: boolean },
   isRegisteredSshTarget: (targetId: string) => Promise<boolean>,
   captured?: { partition: string; generation: number; approvedRecord?: CookieImportRecord }
 ): Promise<BrowserCookieImportResult | null> {
@@ -129,6 +132,7 @@ export async function refreshBrowserCookies(
   const record = await readCookieImportRecord(jar.partition)
   if (
     !record ||
+    cookieImportRecordRevision(record) !== options.recordRevision ||
     (captured?.approvedRecord && captured.approvedRecord !== record) ||
     !refreshSource(record) ||
     !stillCurrent()
@@ -138,7 +142,14 @@ export async function refreshBrowserCookies(
   const request = {
     browserFamily: record.source.browserFamily,
     browserProfile: record.source.profileDirectory,
-    cookieImportOptions: { refresh: { includeChanged, record }, expectedGeneration }
+    cookieImportOptions: {
+      refresh: {
+        record,
+        changedSites: options.changedSites,
+        includeChanged: options.includeChanged
+      },
+      expectedGeneration
+    }
   }
   if (target.environmentId) {
     return importCookiesIntoClientRoutePartition({

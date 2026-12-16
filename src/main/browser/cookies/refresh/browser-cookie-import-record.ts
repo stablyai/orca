@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   dismissHostCookieNotices,
   dismissRouteCookieNotices
@@ -215,6 +216,15 @@ export function snapshotCookieImportPartitionGenerations(): (partition: string) 
   return (partition) => generations.get(partition) ?? 0
 }
 
+// Record identity changes on every replacement, even two imports within one millisecond.
+const recordRevisions = new WeakMap<CookieImportRecord, string>()
+
+export function cookieImportRecordRevision(record: CookieImportRecord): string {
+  const revision = recordRevisions.get(record) ?? randomUUID()
+  recordRevisions.set(record, revision)
+  return revision
+}
+
 export const readCookieImportRecord = async (
   partition: string
 ): Promise<CookieImportRecord | null> => (await load())?.get(partition) ?? null
@@ -223,6 +233,7 @@ export const recordCookieImport = (
   partition: string,
   next: Parameters<typeof mergeCookieImportRecord>[1] & {
     expectedGeneration?: number
+    recordRevision?: string
     expectedRecord?: CookieImportRecord | null
     isAuthorized?: () => boolean
   }
@@ -238,9 +249,14 @@ export const recordCookieImport = (
       return null
     }
     const existing = records.get(partition) ?? null
-    return next.expectedRecord !== undefined && existing !== next.expectedRecord
-      ? null
-      : new Map(records).set(partition, mergeCookieImportRecord(existing, next))
+    if (next.expectedRecord !== undefined && existing !== next.expectedRecord) {
+      return null
+    }
+    const record = mergeCookieImportRecord(existing, next)
+    if (next.recordRevision) {
+      recordRevisions.set(record, next.recordRevision)
+    }
+    return new Map(records).set(partition, record)
   })
 
 export function invalidateCookieImportPartitionGeneration(partition: string): void {

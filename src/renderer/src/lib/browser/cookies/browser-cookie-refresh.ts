@@ -15,6 +15,7 @@ import type { BrowserImportDestinationRoute } from '@/components/browser-pane/im
 import { BROWSER_FAMILY_LABELS } from '../../../../../shared/browser/browser-family-labels'
 import { browserCookieImportFailure } from '../../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
+  BrowserCookieRefreshOptions,
   BrowserCookieRefreshSource,
   BrowserCookieRefreshTarget
 } from '../../../../../shared/browser/cookies/browser-cookie-refresh'
@@ -142,9 +143,19 @@ export async function readBrowserCookieRefreshSource(
   }
 }
 
+function serverCantRefresh() {
+  return {
+    ok: false as const,
+    reason: translate(
+      'browser.cookieRefresh.errors.serverCantRefresh',
+      'Update Orca on this server to refresh imported cookies.'
+    )
+  }
+}
+
 export async function runBrowserCookieRefresh(
   { target, hostId, hostLabel, machine }: CookieRefreshSnapshot,
-  includeChanged: boolean
+  options: BrowserCookieRefreshOptions
 ): Promise<BrowserCookieImportExecutionResult> {
   const finish = (res: BrowserCookieImportResult) =>
     retainCookieImportExecutionHost(res, hostId, hostLabel, machine)
@@ -156,29 +167,27 @@ export async function runBrowserCookieRefresh(
   ) {
     return finish(browserCookieImportFailure('serverRepaired'))
   }
+  // Older servers would ignore a revision and refresh whichever record is current.
+  if (!options.recordRevision) {
+    return finish(serverCantRefresh())
+  }
   try {
     let result: BrowserCookieImportResult
     if (machine === 'client') {
       result =
-        (await window.api.browser.sessionRefreshCookies({ ...target, includeChanged })) ??
+        (await window.api.browser.sessionRefreshCookies({ ...target, ...options })) ??
         browserCookieImportFailure('connectionEnded')
     } else if (environmentId && !target.browserPageId && pairingRevision != null) {
       result = await callRuntimeRpc<BrowserCookieImportResult>(
         { kind: 'environment', environmentId },
         'browser.profileRefreshCookies',
-        { profileId: target.profileId, includeChanged },
+        { profileId: target.profileId, ...options },
         { timeoutMs: 30_000, expectedEnvironmentPairingRevision: pairingRevision }
       ).catch((error: unknown) => {
         if (!hasRuntimeRpcErrorCode(error, 'method_not_found')) {
           throw error
         }
-        return {
-          ok: false as const,
-          reason: translate(
-            'browser.cookieRefresh.errors.serverCantRefresh',
-            'Update Orca on this server to refresh imported cookies.'
-          )
-        }
+        return serverCantRefresh()
       })
     } else {
       return finish(browserCookieImportFailure('noRefreshSource'))
@@ -188,6 +197,8 @@ export async function runBrowserCookieRefresh(
         appStoreActions.recordFeatureInteraction('cookie-import')
       }
       await appStoreActions.fetchBrowserSessionProfiles(hostId).catch(() => {})
+    }
+    if (result.ok || result.reasonCode === 'noRefreshSource') {
       notifyCookieRefreshSourcesChanged()
     }
     return finish(result)

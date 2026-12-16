@@ -1,5 +1,6 @@
 import type { BrowserRouteCookieFailure } from '../../../shared/browser/cookies/browser-route-cookie-recovery'
 import type {
+  BrowserCookieRefreshOptions,
   BrowserCookieRefreshSource,
   BrowserCookieRefreshTarget
 } from '../../../shared/browser/cookies/browser-cookie-refresh'
@@ -52,6 +53,6 @@ export type BrowserSessionCookieApi = {
   ) => Promise<{ source: BrowserCookieRefreshSource | null } | null>
   /** Null when a paired server's jar is the server's own. */
   sessionRefreshCookies: (
-    target: BrowserCookieRefreshTarget & { includeChanged?: boolean }
+    target: BrowserCookieRefreshTarget & BrowserCookieRefreshOptions
   ) => Promise<BrowserCookieImportResult | null>
 }

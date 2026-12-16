@@ -1,4 +1,8 @@
-import type { CookieImportRecord } from '../../../browser/cookies/refresh/cookie-import-record-model'
+import type { BrowserCookieRefreshOptions } from '../../../../shared/browser/cookies/browser-cookie-refresh'
+import {
+  recordedRefreshSites,
+  type CookieImportRecord
+} from '../../../browser/cookies/refresh/cookie-import-record-model'
 import { isBrowserCookieShuttingDown } from '../../../browser/cookies/session-restore/browser-cookie-shutdown-signal'
 import { BROWSER_FAMILY_LABELS } from '../../../../shared/browser/browser-family-labels'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
@@ -9,6 +13,7 @@ import {
 import type { BrowserProfileImportFromBrowserResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { requestAgentCookieApproval } from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
 import {
+  cookieImportRecordRevision,
   isCookiePartitionClearing,
   readCookieImportPartitionGeneration
 } from '../../../browser/cookies/refresh/browser-cookie-import-record'
@@ -125,14 +130,16 @@ const formatSourceLabel = (family: string, profileName: string | undefined, fall
   return profileName ? `${label} (${profileName})` : label
 }
 
+export type RuntimeProfileCookieRefreshParams = BrowserCookieRefreshOptions & {
+  profileId: string
+  includeChanged?: boolean
+  browserPageId?: string
+  agentApproval?: true
+}
+
 /** A host's own refresh: re-reads previously imported sites, with page approval for agents. */
 export async function refreshCookiesInRuntimeProfile(
-  params: {
-    profileId: string
-    includeChanged?: boolean
-    browserPageId?: string
-    agentApproval?: true
-  },
+  params: RuntimeProfileCookieRefreshParams,
   runtimeId: string
 ): Promise<BrowserProfileImportFromBrowserResult> {
   const profile = browserSessionRegistry.getProfile(params.profileId)
@@ -148,11 +155,11 @@ export async function refreshCookiesInRuntimeProfile(
     const { readCookieImportRecord } =
       await import('../../../browser/cookies/refresh/browser-cookie-import-record')
     const record = await readCookieImportRecord(profile.partition)
-    if (!record) {
+    if (!record || cookieImportRecordRevision(record) !== params.recordRevision) {
       return browserCookieImportFailure('noRefreshSource')
     }
     approvedRecord = record
-    const sites = Object.keys(record.sites)
+    const sites = recordedRefreshSites(record, params.changedSites)
     if (sites.length > 0) {
       const approval = await requestAgentCookieApproval({
         action: 'refresh',
@@ -179,7 +186,7 @@ export async function refreshCookiesInRuntimeProfile(
     await import('../../../browser/cookies/refresh/browser-cookie-refresh-targets')
   const result = await refreshBrowserCookies(
     { profileId: params.profileId },
-    params.includeChanged === true,
+    params,
     async () => false,
     { partition: profile.partition, generation: expectedGeneration, approvedRecord }
   )

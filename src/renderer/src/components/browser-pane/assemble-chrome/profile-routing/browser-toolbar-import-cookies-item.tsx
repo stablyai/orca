@@ -2,6 +2,7 @@ import { Import, Loader2, RefreshCw } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatCookieRefreshSourceLabel } from '@/lib/browser/cookies/browser-cookie-refresh'
+import type { BrowserCookieFileImportTarget } from '@/store/slices/browser/profiles/browser-profile-slice-contract'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type { BrowserCookieRefreshSource } from '../../../../../../shared/browser/cookies/browser-cookie-refresh'
 
@@ -28,7 +29,7 @@ export type BrowserToolbarImportCookiesProps = {
   pickerOpen: boolean
   onPickerOpenChange: (open: boolean) => void
   onImportFromBrowser: (browserFamily: string, browserProfile?: string) => void
-  onImportFromFile: () => void
+  onImportFromFile: (target: BrowserCookieFileImportTarget) => Promise<void> | void
   refreshSource?: BrowserCookieRefreshSource | null
   isRefreshingCookies?: boolean
   onRefreshCookies?: () => void
