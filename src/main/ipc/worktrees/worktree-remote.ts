@@ -89,6 +89,7 @@ import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-se
 import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
+  resolveSetupScriptRunner,
   resolveSetupRunnerShell
 } from '../../workspace-hooks/worktree-runner-script'
 import {
@@ -2134,11 +2135,22 @@ async function performLocalWorktreeCreate(
     if (companionSetup.untrustedMismatch && !setupTrustMismatch) {
       setupTrustMismatch = companionSetup.untrustedMismatch
     }
+    const setupShell =
+      anchorSetupScript || companionSetup.steps.length > 0
+        ? resolveSetupRunnerShell(settings)
+        : undefined
     const setupScript = setupTrustMismatch
       ? undefined
       : buildChainedTaskFolderSetupScript({
           anchorScript: anchorSetupScript,
-          companionSteps: companionSetup.steps
+          companionSteps: companionSetup.steps,
+          resolveRunner: (script) =>
+            resolveSetupScriptRunner(
+              worktreePath,
+              script,
+              localWorktreeGitOptionArgs[0],
+              setupShell
+            )
         })
     let shouldLaunchSetup = false
     if (setupScript) {
@@ -2157,7 +2169,7 @@ async function performLocalWorktreeCreate(
           worktreePath,
           setupScript,
           localWorktreeGitOptionArgs[0],
-          resolveSetupRunnerShell(settings),
+          setupShell,
           createdYamlHooks?.setupAgentStartupPolicy
         )
       } catch (error) {
