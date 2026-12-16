@@ -43,12 +43,13 @@ export type WslMoveBrowserCookieCopyDependencies = {
   ) => WslHostBrowserRouteStorageResult
   bindHostPartition: (storage: WslHostBrowserRouteStorage, browserProfileId: string) => string
   captureHostEpoch: (environmentId: string) => () => boolean
+  readProfileEpoch: (environmentId: string, profileId: string) => number
   snapshotPartitionGenerations: () => (partition: string) => number
   readPartitionGeneration: (partition: string) => number
   copyCookies: (
     sourcePartition: string,
     destinationPartition: string,
-    isHostCurrent: () => boolean,
+    isRouteCurrent: () => boolean,
     generations: CookieCopyGenerations
   ) => Promise<WslMoveBrowserCookieCopyCounts>
   flushCookies: (partition: string) => Promise<void>
@@ -174,45 +175,59 @@ export async function runWslMoveBrowserCookieCopy(
   const { alreadyCopied, skippedProfileIds } = readCopyLedger(dependencies.userDataPath, cutover)
   const written: string[] = []
   const results: Extract<WslMoveBrowserCookieCopy, { outcome: 'copied' }>['profiles'] = []
-  for (const { profile, destinationPartition, generations } of copies) {
-    // A previous move or a clear while another profile copied must win, including on ledger retries.
-    const copiedBefore = alreadyCopied.has(destinationPartition)
-    if (
-      copiedBefore ||
-      skippedProfileIds.has(profile.id) ||
+  const readProfileEpoch = (id: string) =>
+    dependencies.readProfileEpoch(cutover.destinationEnvironmentId, id)
+  const copyState = ({ profile, destinationPartition, generations }: (typeof copies)[number]) => {
+    const epoch = readProfileEpoch(profile.id)
+    // Only a clear advances the profile epoch, even before the route has a partition.
+    const cleared =
+      epoch !== 0 ||
       dependencies.readPartitionGeneration(profile.partition) !== generations.source ||
       dependencies.readPartitionGeneration(destinationPartition) !== generations.destination
-    ) {
-      skippedProfileIds.add(profile.id)
+    return { epoch, cleared }
+  }
+  try {
+    for (const copy of copies) {
+      const { profile, destinationPartition, generations } = copy
+      const { epoch, cleared } = copyState(copy)
+      const copiedBefore = alreadyCopied.has(destinationPartition)
+      let counts: WslMoveBrowserCookieCopyCounts
+      if (copiedBefore || skippedProfileIds.has(profile.id) || cleared) {
+        skippedProfileIds.add(profile.id)
+        counts = emptyWslMoveBrowserCookieCopyCounts()
+      } else {
+        counts = await dependencies.copyCookies(
+          profile.partition,
+          destinationPartition,
+          () => isHostCurrent() && readProfileEpoch(profile.id) === epoch,
+          generations
+        )
+        written.push(destinationPartition)
+      }
       results.push({
         browserProfileId: profile.id,
         destinationPartition,
         alreadyCopied: copiedBefore,
-        counts: emptyWslMoveBrowserCookieCopyCounts()
+        counts
       })
-      continue
     }
-    const counts = await dependencies.copyCookies(
-      profile.partition,
-      destinationPartition,
-      isHostCurrent,
-      generations
-    )
-    written.push(destinationPartition)
-    results.push({
-      browserProfileId: profile.id,
-      destinationPartition,
-      alreadyCopied: false,
-      counts
-    })
+    return written
+  } finally {
+    // A retry takes a fresh snapshot, so journal clears even if a copy threw or another jar was busy.
+    for (const copy of copies) {
+      if (copyState(copy).cleared) {
+        skippedProfileIds.add(copy.profile.id)
+      }
+    }
+    if (results.length === copies.length || skippedProfileIds.size > 0) {
+      recordOutcome(dependencies.userDataPath, cutover.migrationId, {
+        outcome: 'copied',
+        ...(skippedProfileIds.size > 0 ? { skippedProfileIds: [...skippedProfileIds] } : {}),
+        // Within the journal's bound, so a huge profile list never blocks the ledger entry.
+        profiles: results.slice(0, WSL_MOVE_BROWSER_COOKIE_COPY_MAX_PROFILES)
+      })
+    }
   }
-  recordOutcome(dependencies.userDataPath, cutover.migrationId, {
-    outcome: 'copied',
-    ...(skippedProfileIds.size > 0 ? { skippedProfileIds: [...skippedProfileIds] } : {}),
-    // Within the journal's bound, so a huge profile list never blocks the ledger entry.
-    profiles: results.slice(0, WSL_MOVE_BROWSER_COOKIE_COPY_MAX_PROFILES)
-  })
-  return written
 }
 
 /** A failed flush retries writes, but a clear or retirement has already settled the skipped profiles. */

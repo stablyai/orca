@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'
 import {
   _resetSecretStoreForTests,
+  getSecretStore,
   setSecretStore
 } from '../../../../shared/secure-storage/secret-store'
 import type { CdpCookie } from '../browser-cdp-cookie'
@@ -195,11 +196,13 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-it('requires a keychain only when a durable save has session cookies to seal', async () => {
+it('saves new session cookies after the keychain recovers without another change', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const { jars } = await launchProfiles()
   const jar = jars.get('a')!
   const { saveSessionCookiesDurablyOrThrow } = await import('./browser-session-cookie-save-now')
   const cookie = { url: 'https://example.com/', name: 'sid', value: 'login' }
+  const keychain = getSecretStore()
   _resetSecretStoreForTests()
   await jar.cookies.set({ ...cookie, expirationDate: 4_102_444_800 })
   await saveSessionCookiesDurablyOrThrow(PART_A)
@@ -209,6 +212,10 @@ it('requires a keychain only when a durable save has session cookies to seal', a
   await expect(saveSessionCookiesDurablyOrThrow(PART_A)).rejects.toThrow(
     'browser_session_cookie_seal_unavailable'
   )
+  await elapse(30_000)
+  setSecretStore(keychain)
+  await elapse(30_000)
+  expect(storedCookies('a')).toMatchObject([{ name: 'sid', value: 'login' }])
 })
 
 describe('clear ownership, revocation and receipts (C5.4)', () => {

@@ -53,11 +53,15 @@ function scopedPendingPath(entry: PendingBrowserCookieImport): string | null {
     : null
 }
 
-function partitionCookiesPath(partition: string): string {
+function partitionCookiesPath(partition: string) {
   const partitionName = partition.replace('persist:', '')
   const partitionDir = join(app.getPath('userData'), 'Partitions', partitionName)
   // Replay into the partition's existing modern or legacy DB location.
-  return resolveChromiumCookiesPath(partitionDir) ?? join(partitionDir, 'Cookies')
+  const existing = resolveChromiumCookiesPath(partitionDir)
+  return {
+    liveCookiesPath: existing ?? join(partitionDir, 'Cookies'),
+    liveCookiesExist: existing !== null
+  }
 }
 
 const CONSUMED_FORMAT = 'consumed'
@@ -89,7 +93,13 @@ function openPendingImports({ resolveMetadataPath, defaultPartition }: PendingCo
     try {
       unlinkStagedCookieDb(path)
     } catch (error) {
-      if (deferBusyCleanup && error instanceof Error && 'code' in error && error.code === 'EBUSY') {
+      if (
+        deferBusyCleanup &&
+        error instanceof Error &&
+        'code' in error &&
+        (error.code === 'EBUSY' ||
+          (process.platform === 'win32' && (error.code === 'EPERM' || error.code === 'EACCES')))
+      ) {
         return
       }
       throw error
@@ -152,13 +162,12 @@ export function applyPendingBrowserCookieImports({
         continue
       }
 
-      const liveCookiesPath = partitionCookiesPath(partition)
+      const { liveCookiesPath, liveCookiesExist } = partitionCookiesPath(partition)
       let applied = false
       const expired = Date.now() - modifiedAt >= 14 * 24 * 60 * 60 * 1_000
       try {
         mkdirSync(join(liveCookiesPath, '..'), { recursive: true })
         // A scoped stage is a complete image; copy it if no live DB exists to merge into.
-        const liveCookiesExist = existsSync(liveCookiesPath)
         const markedScopedImage = isScopedStagedCookieImport(stagedPath)
         if (!markedScopedImage) {
           if (scopedPath) {
@@ -173,31 +182,39 @@ export function applyPendingBrowserCookieImports({
           discardEntry(partition, stagedPath)
           continue
         }
-        invalidate(partition, stagedPath)
-        applied = liveCookiesExist && applyScopedStagedCookieImport(liveCookiesPath, stagedPath)
-        if (!applied) {
-          // Only a validated scoped image may initialize an absent live database.
-          copyFileSync(stagedPath, liveCookiesPath)
-          applied = true
-          // Stale WAL/SHM sidecars would corrupt the replaced cookie DB.
-          let sidecarCopyFailed = false
+        if (liveCookiesExist) {
+          invalidate(partition, stagedPath)
+          applied = applyScopedStagedCookieImport(liveCookiesPath, stagedPath)
+        } else {
+          // Prepare the WAL before consuming the stage. SQLite rebuilds the shared-memory index.
           for (const suffix of ['-wal', '-shm']) {
             try {
               unlinkSync(liveCookiesPath + suffix)
-            } catch {}
-            const stagingSidecar = stagedPath + suffix
-            if (!existsSync(stagingSidecar)) {
+            } catch (error) {
+              if (!isMissingFileError(error)) {
+                throw error
+              }
+            }
+          }
+          const stagedWal = `${stagedPath}-wal`
+          const liveWal = `${liveCookiesPath}-wal`
+          if (existsSync(stagedWal)) {
+            try {
+              copyFileSync(stagedWal, liveWal)
+            } catch {
               continue
             }
+          }
+          try {
+            invalidate(partition, stagedPath)
+            copyFileSync(stagedPath, liveCookiesPath)
+          } catch (error) {
             try {
-              copyFileSync(stagingSidecar, liveCookiesPath + suffix)
-            } catch {
-              sidecarCopyFailed = true
-            }
+              unlinkSync(liveWal)
+            } catch {}
+            throw error
           }
-          if (sidecarCopyFailed) {
-            throw new Error('Could not copy scoped cookie import sidecars')
-          }
+          applied = true
           removeCookieImportScopeMarker(liveCookiesPath)
         }
         discardEntry(partition, stagedPath)

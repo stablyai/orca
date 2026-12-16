@@ -1,5 +1,6 @@
 /** Main's on-demand move registration without pulling startup recovery modules. */
 import {
+  clientCookieTargetKey,
   clientHostCookieTargetKey,
   readCookieImportPartitionGeneration,
   readCookieTargetEpoch,
@@ -37,6 +38,8 @@ export function productionWslMoveBrowserCookieCopyDependencies(
       const epoch = readCookieTargetEpoch(key)
       return () => readCookieTargetEpoch(key) === epoch
     },
+    readProfileEpoch: (environmentId, profileId) =>
+      readCookieTargetEpoch(clientCookieTargetKey(environmentId, profileId)),
     snapshotPartitionGenerations: snapshotCookieImportPartitionGenerations,
     readPartitionGeneration: readCookieImportPartitionGeneration,
     copyCookies: async (...args) =>

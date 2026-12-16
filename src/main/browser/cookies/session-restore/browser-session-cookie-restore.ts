@@ -169,13 +169,17 @@ export async function saveSessionCookies(
     )
   }
   // Quit or a retirement may have started during that removal: neither may wait on the lock below.
-  // Durable saves must check whether the jar actually has anything to seal.
-  if (!isCurrentTracker(tracker) || (mode === 'scheduled' && !canSealSessionCookies())) {
+  if (!isCurrentTracker(tracker)) {
     return
   }
   const changedDuringSave = new Map<string, ScopeChange>()
   tracker.changedDuringSave = changedDuringSave
   try {
+    // Durable saves must check whether the jar actually has anything to seal.
+    if (mode === 'scheduled' && !canSealSessionCookies()) {
+      tracker.captureFailures += 1
+      return
+    }
     const read = await readTrackedSessionCookies({
       tracker,
       isCurrent: () => isCurrentTracker(tracker),
@@ -192,6 +196,7 @@ export async function saveSessionCookies(
       // Sites often re-set a session cookie to the value it already had; skip the sealed write.
       if ((forced && tracker.savedFile === 'stale') || !sameSavedCookies(tracker.saved, saved)) {
         if (cookies.length > 0 && !canSealSessionCookies()) {
+          tracker.captureFailures += 1
           return 'seal-unavailable'
         }
         await writeTrackedSnapshot(tracker, cookies)
@@ -208,7 +213,14 @@ export async function saveSessionCookies(
     console.warn('[browser-session-cookies] Save failed:', error)
   } finally {
     tracker.changedDuringSave = null
+    scheduleNextSave(tracker, changedDuringSave)
   }
+}
+
+function scheduleNextSave(
+  tracker: SessionCookieTracker,
+  changedDuringSave: Map<string, ScopeChange>
+): void {
   // A deleted profile's or a quitting app's leftover changes must not reopen a CDP target every 30 s.
   if (!isCurrentTracker(tracker)) {
     return

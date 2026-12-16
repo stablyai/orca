@@ -32,6 +32,7 @@ export function backendWslMoveBrowserCookies(
     resolveHostStorage: sessionsNotReady,
     bindHostPartition: sessionsNotReady,
     captureHostEpoch: sessionsNotReady,
+    readProfileEpoch: sessionsNotReady,
     snapshotPartitionGenerations: sessionsNotReady,
     readPartitionGeneration: sessionsNotReady,
     copyCookies: sessionsNotReady,
