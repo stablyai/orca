@@ -4,6 +4,7 @@ import {
   openFileIndex
 } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '@/store/types'
+import { forgetDiffViewerTab } from '../../diff/monaco-view/diff-monaco-model-disposal'
 import { unpinEditorViewStateOwner, type EditorViewStateOwner } from './editor-view-state-cache'
 
 export type ViewStateStore = Pick<AppState, 'openFiles' | 'unifiedTabsByWorktree'>
@@ -34,15 +35,15 @@ export function liveViewOwnerKey(
     : undefined
 }
 
-export function unpinClosedTabViews(
+export function releaseClosedTabViews(
   before: ViewStateStore['unifiedTabsByWorktree'],
-  after: ViewStateStore['unifiedTabsByWorktree']
+  { unifiedTabsByWorktree: after, openFiles }: ViewStateStore
 ): void {
   if (before === after) {
     return
   }
   const worktrees = changedRecordKeys(before, after)
-  // Compare all changed workspaces together so moving a tab preserves its pin.
+  // Compare all changed workspaces together so moving a tab preserves its state.
   const removed = new Map<string, string>()
   for (const id of worktrees) {
     for (const tab of before[id] ?? []) {
@@ -56,7 +57,11 @@ export function unpinClosedTabViews(
       }
     }
   }
-  for (const tabId of removed.keys()) {
+  for (const [tabId, fileId] of removed) {
     unpinEditorViewStateOwner(tabOwnerKey(tabId))
+    // Whole-file closure goes through the kept-buffer and reopen checks.
+    if (openFileIndex(openFiles).has(fileId)) {
+      forgetDiffViewerTab(fileId, tabId)
+    }
   }
 }

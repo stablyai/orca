@@ -27,6 +27,10 @@ export type MonacoModelRegistry<TModel extends DisposableMonacoModel = Disposabl
   }
 }
 
+export function getDiffViewerModelKey(fileId: string, tabId: string): string {
+  return tabId === fileId ? fileId : `${fileId}::${tabId}`
+}
+
 function encodeDiffViewerModelKey(modelKey: string): string {
   return encodeURIComponent(modelKey).replace(/~/g, '~7E').replace(/%/g, '~')
 }
@@ -85,6 +89,16 @@ export function rememberDiffViewerModelPaths(
 
 export function hasDiffViewerModelPaths(ownerKey: string): boolean {
   return lastDiffViewerModelPathsByOwner.has(ownerKey)
+}
+
+export function forgetDiffViewerTab(ownerKey: string, tabId: string): void {
+  const modelKey = getDiffViewerModelKey(ownerKey, tabId)
+  // An empty path map still tells the file's park and close sweeps to include Changes models.
+  lastDiffViewerModelPathsByOwner.get(ownerKey)?.delete(modelKey)
+  const generations = largeDiffGenerationByOwner.get(ownerKey)
+  if (generations?.delete(modelKey) && generations.size === 0) {
+    largeDiffGenerationByOwner.delete(ownerKey)
+  }
 }
 
 export function forgetDiffViewerModelPaths(ownerKey: string): void {

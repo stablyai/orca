@@ -7,7 +7,7 @@ import type { StoreApi } from 'zustand'
 import type { editor } from 'monaco-editor'
 import {
   liveViewOwnerKey,
-  unpinClosedTabViews,
+  releaseClosedTabViews,
   type ViewStateStore
 } from './editor-view-state-owners'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -247,7 +247,7 @@ export function attachClosedEditorTabCleanup(
     const openFiles = currentState.openFiles
     const closedState = previousState
     previousState = currentState
-    unpinClosedTabViews(closedState.unifiedTabsByWorktree, currentState.unifiedTabsByWorktree)
+    releaseClosedTabViews(closedState.unifiedTabsByWorktree, currentState)
     if (
       openFiles === closedState.openFiles &&
       currentState.editorBufferKept === closedState.editorBufferKept &&
