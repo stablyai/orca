@@ -73,8 +73,7 @@ function wholeDocument(source: string, literalMath = false, hasBom?: boolean): M
 function canParseLastBlock(previous: MarkdownBlockSplit, source: string): boolean {
   const before = previous.blocks.at(-UNSETTLED_BLOCKS)
   const last = previous.blocks.at(-1)
-  // A sliced, indented opener must retain the original discovery context.
-  if (!before || !last || source[last.start - 1] !== '\n') {
+  if (!before || !last) {
     return false
   }
   if (before.closedFence) {
@@ -227,7 +226,9 @@ export function splitMarkdownTopLevelBlocks(
   const points = tree.children.map((child) =>
     'position' in child ? child.position?.start : undefined
   )
-  const starts = points.map((point) => point?.offset ?? 0)
+  // Cut at the line start: parsed without its indentation, an opener can nest list items or keep
+  // spaces in code, unlike in the whole reply.
+  const starts = points.map((point) => (point?.offset ?? 0) - ((point?.column ?? 1) - 1))
   starts[0] = 0
   const blocks = starts.map((start, index): MarkdownBlock => {
     const child = tree.children[index]
@@ -256,11 +257,8 @@ export function splitMarkdownTopLevelBlocks(
     }
     if (parse && child) {
       block.closedFence = isClosedFence(child, text, start)
-      // Slicing an indented opener changes its standalone parse, so preserve that parse.
-      if (index === 0 || points[index]?.column === 1) {
-        block.tree = { type: 'root', children: [child] }
-        shiftMarkdownPositions(block.tree, start, line - 1)
-      }
+      block.tree = { type: 'root', children: [child] }
+      shiftMarkdownPositions(block.tree, start, line - 1)
     }
     return block
   })
