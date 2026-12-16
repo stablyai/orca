@@ -36,7 +36,7 @@ export class AcpStructuredChildren {
   /** Per chat, its acquisition that reattached a kept agent which had already ended. */
   readonly endedBeforeAcquire = new Map<string, string>()
   readonly starts = new ProviderAcquisitionStarts<AcpStructuredConnection>()
-  // Resumed provider sessions the dialect proves unresumable are replaced on next start.
+  // Provider sessions the dialect proves unusable are replaced on next start.
   private readonly poisonedProviderSessions = new BoundedMap<string, true>({ maxEntries: 2_048 })
   private readonly staleModelRetried = new BoundedMap<string, true>({ maxEntries: 2_048 })
   readonly pendingBackgroundWrites = new Set<Promise<void>>()
@@ -317,7 +317,7 @@ export class AcpStructuredChildren {
       session.journalClosed = error.message || error.name
       return
     }
-    if (session.resumed && session.spec.dialect.replacesPoisonedSession?.(error)) {
+    if (session.spec.dialect.replacesPoisonedSession?.(error, session.resumed === true)) {
       const providerSessionId = session.lane.translator.providerSessionId
       this.poisonedProviderSessions.set(providerSessionId, true)
       session.lane.apply([acpPoisonedSessionRow(providerSessionId)])

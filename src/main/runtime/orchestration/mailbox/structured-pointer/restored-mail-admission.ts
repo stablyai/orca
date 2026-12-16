@@ -28,7 +28,8 @@ export function allowBotChatRestartWake(outsideCut: ((sessionId: string) => bool
   botChatOutsideLastRunCut = outsideCut
 }
 
-/** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake. */
+/** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake
+ *  and still exists: a removed workspace's chat can never start again. */
 function releasedOpenAwakeRecord(
   host: Pick<StructuredAgentSessionHost, 'deps'>,
   sessionId: string
@@ -39,7 +40,8 @@ function releasedOpenAwakeRecord(
     !host.deps.usageLimitAutoContinue?.isWorkspaceAsleep(
       rec.location.workspaceId,
       rec.location.executionHostId
-    )
+    ) &&
+    !host.deps.isWorkspaceGone?.(rec.location.workspaceId, rec.location.executionHostId)
     ? rec
     : null
 }
@@ -54,6 +56,23 @@ export function canResumeEvictedIdleChat(
     return false
   }
   return releasedOpenAwakeRecord(host, sessionId)?.lease.deathEvidence?.evictedIdle === true
+}
+
+/** A removed workspace blocks any cold start. Restored mail can wake an idle-evicted chat. */
+export function mailStartBlock(
+  host: Pick<StructuredAgentSessionHost, 'deps'>,
+  sessionId: string,
+  mailboxHandle?: string
+): 'launchFolderMissing' | 'restoredMail' | null {
+  const rec = host.deps.store.getRecord(sessionId)
+  if (rec && host.deps.isWorkspaceGone?.(rec.location.workspaceId, rec.location.executionHostId)) {
+    return 'launchFolderMissing'
+  }
+  return mailboxHandle &&
+    restoredMailNeedsRunningAgent(mailboxHandle) &&
+    !canResumeEvictedIdleChat(host, sessionId, mailboxHandle)
+    ? 'restoredMail'
+    : null
 }
 
 /** An open, awake bot chat the last run did not cut may be started for the agent mail a restart

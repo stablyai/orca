@@ -9,8 +9,6 @@ import type {
   GetRateLimitResult,
   GitHubRateLimitSnapshot
 } from '../../../../shared/github/api/rate-limit-types'
-import { useProviderRateLimitScope } from '@/components/provider-accounts/use-provider-host-scope'
-import { ProviderHostScopeControl } from '@/components/provider-accounts/ProviderHostScopeControl'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiNarrowDurationFromSeconds } from '@/i18n/relative-time-format'
@@ -192,7 +190,6 @@ export function GitHubRateLimitPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const { snapshot, hasError, isFetching, refresh } = useGitHubRateLimitSnapshot(target)
-  const budgetScope = useProviderRateLimitScope(target, 'GitHub')
 
   return (
     <div className={cn('space-y-3 rounded-md border border-border/60 p-3', className)}>
@@ -208,14 +205,6 @@ export function GitHubRateLimitPanel({
               'Orca uses REST, Search, and GraphQL through the GitHub CLI.'
             )}
           </p>
-          <ProviderHostScopeControl
-            labelPrefix={t(
-              'auto.components.github.github.rate.limit.display.budget_scope_prefix',
-              'Budget scope'
-            )}
-            scope={budgetScope}
-            className="text-xs"
-          />
         </div>
         <button
           type="button"
