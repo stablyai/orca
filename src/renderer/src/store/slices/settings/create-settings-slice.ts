@@ -163,13 +163,18 @@ async function persistSettingsUpdates(
     set
   })
   if (updates.experimentalAppRail === true && updates.experimentalActivityCenter === true) {
-    return write.finally(async () => {
-      if (!shouldPublish()) {
+    let published = false
+    try {
+      await write
+      published = shouldPublish()
+    } finally {
+      if (!published) {
         // An older host snapshot must publish before we reconcile the durable rail values.
         await ownerHydration.awaitOwnerWorktreeVisibilityDefaultsHydration(get)
         await refreshAppRailSettings(set, get().settings)
       }
-    })
+    }
+    return
   }
   return appRailPreview ? trackAppRailSettingsWrite(set, appRailPreview, updates, write) : write
 }
