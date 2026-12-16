@@ -33,6 +33,11 @@ export type WslOrcadHostTransport = OrcadHostTransport & {
   getTarget(): WslOrcadHostTarget
   /** Ends the idle command loops now instead of after their idle timeout. */
   dispose(): void
+  /**
+   * Runs `check` right before every wsl.exe this transport (or one derived from it) starts; a throw
+   * refuses the spawn. Returns the unregister.
+   */
+  gateSpawns(check: () => void): () => void
 }
 
 type WslOrcadHostTransportOptions = {
@@ -51,8 +56,16 @@ type WslOrcadHostTransportOptions = {
   signal?: AbortSignal
 }
 
-/** Reads the whole command from stdin, then runs it with stdin closed like a loop command. */
-export const WSL_STDIN_COMMAND_SCRIPT = 'c=$(cat) || exit 99; exec sh -c "$c" </dev/null'
+/**
+ * Reads the whole command from stdin, then runs it with stdin closed like a loop command. `$1` is
+ * its byte count: a payload cut short (wsl.exe or the relay died mid-write) exits 99 unrun.
+ * Why the trailing `.`: `$(...)` would strip trailing newlines and skew the count.
+ */
+export const WSL_STDIN_COMMAND_SCRIPT =
+  'c=$(cat; printf .) || exit 99; c=${c%.}; ' +
+  '[ "$(printf %s "$c" | wc -c | tr -d \' \')" = "$1" ] || exit 99; ' +
+  'exec sh -c "$c" </dev/null'
+export const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
 
 /** Reuse loops for stdin-free probes; stdin consumers get dedicated wsl.exe children. WSL is a Linux host without SFTP, so transfers use exec. */
 export function createWslOrcadHostTransport(
@@ -72,7 +85,16 @@ export function createWslOrcadHostTransport(
     const { program, args } = wslCommandLine(shellArgs)
     return commandLineLength([program, ...args]) <= MAX_COMMAND_LINE_CHARS
   }
+  const spawnGates = new Set<() => void>()
   const spawnWsl = (shellArgs: string[]) => {
+    // Checked at the spawn itself: a command can wait (e.g. on a loop self-test) after its caller's
+    // own check, and a stop heard meanwhile must not let this wsl.exe boot the distro again.
+    if (options.signal?.aborted) {
+      throw createSshOperationAbortError()
+    }
+    for (const check of spawnGates) {
+      check()
+    }
     const { program, args } = wslCommandLine(shellArgs)
     if (commandLineLength([program, ...args]) > MAX_COMMAND_LINE_CHARS) {
       throw new Error('WSL command exceeds the Windows command-line limit')
@@ -107,7 +129,8 @@ export function createWslOrcadHostTransport(
     const child = spawnWsl(shellArgs)
     const channel = wrapWslCommandProcess(child)
     if (stdinPayload !== undefined) {
-      child.stdin.end(stdinPayload)
+      // Through the channel, so a caller's later end() is the usual no-op, not a second stdin end.
+      channel.end(stdinPayload)
     }
     const endOnAbort = (): void => {
       channel.destroy(createSshOperationAbortError())
@@ -142,11 +165,27 @@ export function createWslOrcadHostTransport(
         // argv; its stdin is unused, so it carries the script instead.
         return fitsCommandLine(['sh', '-c', line])
           ? open(['sh', '-c', line], execOptions)
-          : open(['sh', '-c', WSL_STDIN_COMMAND_SCRIPT], execOptions, line)
+          : open(
+              [
+                'sh',
+                '-c',
+                WSL_STDIN_COMMAND_SCRIPT,
+                WSL_STDIN_COMMAND_ARGV0,
+                String(Buffer.byteLength(line))
+              ],
+              execOptions,
+              line
+            )
       },
       // The base transport owns the loops; a fenced one shares them.
       dispose: () => (fence ? undefined : loops?.dispose()),
       withCommandFence: (next) => build(next),
+      gateSpawns: (check) => {
+        spawnGates.add(check)
+        return () => {
+          spawnGates.delete(check)
+        }
+      },
       // Without systemd, nohup children die with wsl.exe; launch orcad in a new session.
       orcadLaunchDetach: 'setsid',
       // D1b-2: bind launches to the registration the guest cannot read itself.
