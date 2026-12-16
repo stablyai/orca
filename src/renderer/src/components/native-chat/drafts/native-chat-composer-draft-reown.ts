@@ -9,6 +9,7 @@ import { sameDraftOwner } from './native-chat-composer-draft-comparison'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
 import { reownSavedNativeChatComposerDraft } from './native-chat-composer-draft-saved-owner'
 import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
+import { reownNativeChatPendingAttachments } from '../attachments/chips/native-chat-pending-attachment-cache'
 
 /** A moved chat's draft is owned by its new workspace, so removing the old one keeps it. */
 export function reownNativeChatComposerDraft(
@@ -16,6 +17,8 @@ export function reownNativeChatComposerDraft(
   owner: NativeChatComposerDraftOwner
 ): void {
   scopeKey = currentDraftScope(scopeKey)
+  // An image still saving appends under its own owner, which may come before any draft exists.
+  reownNativeChatPendingAttachments(scopeKey, owner)
   if (!load.hydrated) {
     // The saved draft isn't in memory yet: the load applies the new owner when it lands.
     load.reownsBeforeLoad.set(scopeKey, owner)
