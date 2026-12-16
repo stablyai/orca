@@ -14,6 +14,14 @@ import type { ChecksPanelControllerState } from '../panel/use-checks-panel-contr
 import type { ChecksPanelComposerState } from '../review-actions/use-checks-panel-composer-state'
 import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
 
+function readCachedCommentsEntry(cacheKey: string) {
+  return useAppStore.getState().commentsCache[cacheKey]
+}
+
+function readCachedComments(cacheKey: string) {
+  return useAppStore.getState().commentsCache[cacheKey]?.data
+}
+
 type ChecksPanelReviewDataInput = Pick<
   ChecksPanelContextState,
   'activeGitLabReview' | 'pr' | 'prCacheKey' | 'prNumber'
@@ -65,12 +73,14 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
         checksPanelAsyncResultKey(prCacheKey, branch, prNumber, pr?.prRepo)
       ])
   const commentsLoadedRef = useRef(commentsLoaded)
-  commentsLoadedRef.current = commentsLoaded
   const commentsCacheKeyRef = useRef(commentsCacheKey)
-  commentsCacheKeyRef.current = commentsCacheKey
   const commentsReadIdentityRef = useRef(commentsReadIdentity)
-  commentsReadIdentityRef.current = commentsReadIdentity
   const commentsLoadingGenerationRef = useRef(0)
+  useEffect(() => {
+    commentsLoadedRef.current = commentsLoaded
+    commentsCacheKeyRef.current = commentsCacheKey
+    commentsReadIdentityRef.current = commentsReadIdentity
+  })
   useEffect(() => {
     commentsLoadingGenerationRef.current += 1
   }, [commentsReadIdentity])
@@ -95,7 +105,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       const readIdentityAtStart = commentsReadIdentityRef.current
       const cached =
         prNumberOverride == null && prRepoOverride == null && commentsCacheKeyRef.current
-          ? useAppStore.getState().commentsCache[commentsCacheKeyRef.current]
+          ? readCachedCommentsEntry(commentsCacheKeyRef.current)
           : undefined
       const willHitFreshCache = !force && !userRefresh && isFresh(cached)
       const startedLoading = !commentsLoadedRef.current || !willHitFreshCache
@@ -194,9 +204,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
     const initialMount = readCommentsIdentity === null
     setReadCommentsIdentity(commentsReadIdentity)
     if (!activeGitLabReview) {
-      const seededComments = commentsCacheKey
-        ? useAppStore.getState().commentsCache[commentsCacheKey]?.data
-        : undefined
+      const seededComments = commentsCacheKey ? readCachedComments(commentsCacheKey) : undefined
       if (!initialMount || seededComments !== undefined) {
         setComments(seededComments)
       }
@@ -231,7 +239,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       pr?.headSha
     )
     const cached = commentsCacheKeyRef.current
-      ? useAppStore.getState().commentsCache[commentsCacheKeyRef.current]
+      ? readCachedCommentsEntry(commentsCacheKeyRef.current)
       : undefined
     const startedLoading = !commentsLoadedRef.current || !isFresh(cached)
     let loadingGeneration: number | null = null

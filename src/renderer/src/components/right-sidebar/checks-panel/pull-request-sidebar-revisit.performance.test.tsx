@@ -240,13 +240,11 @@ type Observation = {
 function PanelProbe({
   worktree,
   visible,
-  observation,
-  onModel
+  observation
 }: {
   worktree: Worktree
   visible: boolean
   observation: Observation
-  onModel?: (model: ChecksPanelModel) => void
 }): null {
   const model = useChecksPanelModel({
     rightSidebarOpen: visible,
@@ -256,7 +254,6 @@ function PanelProbe({
     activeWorktreeId: worktree.id
   })
   observation.latestModel = model
-  onModel?.(model)
   const coldChecks = visible && Boolean(model.prNumber) && !model.checksLoaded && !model.checksError
   const coldComments =
     visible && Boolean(model.prNumber) && !model.commentsLoaded && !model.commentsError

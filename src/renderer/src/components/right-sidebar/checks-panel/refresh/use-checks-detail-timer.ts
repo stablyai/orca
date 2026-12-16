@@ -14,6 +14,14 @@ import type { ChecksPanelPollingInput, ChecksPanelPollingState } from './use-che
 import { runWithFinally } from '@/lib/run-with-finally'
 import { isBridgeReviewRepo } from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
 
+function readCachedChecks(cacheKey: string) {
+  return useAppStore.getState().checksCache[cacheKey]?.data ?? null
+}
+
+function readCachedChecksFetchedAt(cacheKey: string) {
+  return useAppStore.getState().checksCache[cacheKey]?.fetchedAt
+}
+
 export function useChecksDetailTimer({
   model,
   modelRef,
@@ -49,10 +57,7 @@ export function useChecksDetailTimer({
   if (readIdentity !== requestIdentity) {
     const initialMount = readIdentity === null
     setReadIdentity(requestIdentity)
-    const seededChecks =
-      !isGitLabReview && checksCacheKey
-        ? (useAppStore.getState().checksCache[checksCacheKey]?.data ?? null)
-        : null
+    const seededChecks = !isGitLabReview && checksCacheKey ? readCachedChecks(checksCacheKey) : null
     if (!initialMount || seededChecks !== null) {
       setChecks(seededChecks)
     }
@@ -146,7 +151,7 @@ export function useChecksDetailTimer({
         const shown = wakeNextReadRef.current
         const currentChecksCacheKey = modelRef.current.checksCacheKey
         const currentChecksFetchedAt = currentChecksCacheKey
-          ? useAppStore.getState().checksCache[currentChecksCacheKey]?.fetchedAt
+          ? readCachedChecksFetchedAt(currentChecksCacheKey)
           : modelRef.current.checksFetchedAt
         const checksEntryStale =
           !isGitLabReview &&
