@@ -282,6 +282,5 @@ export function useSharedBotHosts(): readonly SharedBotHostView[] {
 
 /** `sharedBotHostOf`, followed for its changes. */
 export function useSharedBotHostOf(hostId: ExecutionHostId): SharedBotHostView | null {
-  useSharedBotHosts()
-  return sharedBotHostOf(hostId)
+  return useSyncExternalStore(subscribeSharedBotHosts, () => sharedBotHostOf(hostId))
 }
