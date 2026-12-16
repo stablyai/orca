@@ -16412,15 +16412,11 @@
           "notFromCatalog": "非目錄來源",
           "allInstalledTitle": "目錄中的外掛已全部安裝",
           "showInstalled": "顯示已安裝的外掛",
-          "verified": "已驗證",
-          "unverified": "未驗證",
           "catalogLoading": "目錄",
           "catalogFailedTitle": "無法載入外掛目錄。",
           "catalogFailedBody": "已安裝的外掛仍可正常運作。",
-          "sourceFailedTitle": "無法載入此目錄。",
           "sourceFailedBody": "已安裝的外掛仍可正常運作。",
           "sources": "來源…",
-          "sourceStaleTitle": "無法重新整理此目錄。",
           "sourceStaleBody": "顯示的是 {{value0}} 的副本。",
           "shownOf": "{{value0}} / {{value1}}"
         },
@@ -22104,10 +22100,7 @@
         "PluginListRow": {
           "official": "官方"
         },
-        "PluginListGroup": {
-          "showAll": "再顯示 {{value0}} 個",
-          "showAllTotal": "顯示全部 {{value0}} 個外掛"
-        }
+        "PluginListGroup": {}
       },
       "terminalPane": {
         "useManualTerminalWorktreeParking": {
@@ -22560,11 +22553,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "剛剛",
-          "added": "{{value0}}新增",
-          "featured": "精選",
-          "featuredDetail": "安裝次數最多，每個類別一個",
-          "newlyAdded": "最新加入",
-          "newlyAddedDetail": "來自你的所有外掛目錄"
+          "added": "{{value0}}新增"
         },
         "PluginsPage": {
           "close": "關閉外掛"
@@ -28925,7 +28914,8 @@
     },
     "chart": {
       "folderSizes": "資料夾大小",
-      "clickToZoom": "點選工作區以放大檢視"
+      "clickToZoom": "點選工作區以放大檢視",
+      "moreItems": "另有 {{value0}} 項"
     },
     "window": {
       "errorTitle": "Space 發生錯誤。",

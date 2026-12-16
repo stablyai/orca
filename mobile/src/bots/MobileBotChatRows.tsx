@@ -229,6 +229,7 @@ function WorkerLineComponent({
   view,
   facts,
   status,
+  sleeping,
   isReadOnly,
   treeDepth = 0,
   onPress,
@@ -238,6 +239,7 @@ function WorkerLineComponent({
   view: WorktreeRowView
   facts: MobileBotChatLineFacts
   status: WorktreeStatus | null
+  sleeping: boolean
   isReadOnly: boolean
   treeDepth?: number
   onPress: (item: Worktree) => void
@@ -282,7 +284,11 @@ function WorkerLineComponent({
           ]}
         >
           <View style={styles.slot}>
-            <AgentSpinner status={status ?? 'inactive'} workingMode={item.workingMode} />
+            <AgentSpinner
+              status={status ?? 'inactive'}
+              workingMode={item.workingMode}
+              sleeping={sleeping}
+            />
           </View>
           {agent ? (
             <BotLineAgentLogos
@@ -297,7 +303,11 @@ function WorkerLineComponent({
             <BotLineAgentMore others={agent.others} needsYou={agent.othersNeedYou} />
           ) : null}
           <Text
-            style={[styles.title, item.unread && styles.unread, view.dimmed && styles.titleDimmed]}
+            style={[
+              styles.title,
+              item.unread && styles.unread,
+              (view.dimmed || (sleeping && !item.unread)) && styles.titleDimmed
+            ]}
             numberOfLines={1}
           >
             {item.displayName || item.repo}
