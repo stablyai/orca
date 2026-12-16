@@ -295,3 +295,50 @@ it.each(['switch', 'recover', 'unverifiable'] as const)(
     expect(vaultWrite).toHaveBeenCalledTimes(1)
   }
 )
+
+it('does not republish a removed saved account when unverifiable WSL usage finishes', async () => {
+  const { service, account, path, controls, guest, usage, vaultWrite, published } =
+    await setupWslUsage('empty')
+  vaultWrite.mockImplementation(async (value) => {
+    writeFileSync(path, JSON.stringify(value))
+  })
+  const added = await account.addCurrentAccount()
+  const savedId = added.accounts[0]!.id
+  controls.login = 'bob'
+  await service.syncAntigravityAccountsSnapshot()
+  expect(service.cachedAntigravityAccounts()).toEqual([
+    expect.objectContaining({ accountId: savedId, email: email('alice'), active: false })
+  ])
+
+  controls.identityEnvironmentResolved = false
+  let removed = false
+  const accountsAfterRemoval: string[][] = []
+  service.onStateChange(({ rateLimits }) => {
+    if (removed) {
+      accountsAfterRemoval.push((rateLimits.antigravityAccounts ?? []).map((a) => a.accountId))
+    }
+  })
+
+  const baseGuest = guest.getMockImplementation()!
+  guest.mockImplementation(async (spec) => {
+    const result = await baseGuest(spec)
+    if (!removed && spec.args?.includes('usage')) {
+      await account.removeAccount(savedId)
+      service.deleteAccountReadings('antigravity', savedId)
+      await service.syncAntigravityAccountsSnapshot()
+      expect(service.cachedAntigravityAccounts()).toEqual([])
+      removed = true
+    }
+    return result
+  })
+
+  const result = await service.refreshAntigravity()
+
+  expect.soft(removed).toBe(true)
+  expect.soft(accountsAfterRemoval.length).toBeGreaterThan(0)
+  expect.soft(accountsAfterRemoval).toEqual(accountsAfterRemoval.map(() => []))
+  expect.soft(result.antigravityAccounts).toEqual([])
+  expect.soft(result.antigravity?.weekly).toBeNull()
+  expect.soft(published).toEqual([])
+  expect(usage).toHaveBeenCalledTimes(2)
+})

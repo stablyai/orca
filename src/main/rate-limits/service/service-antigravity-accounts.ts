@@ -46,14 +46,17 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     nameGeneration = this.displayNames.capture(),
     readGeneration?: number
   ): void {
+    if (readGeneration !== undefined && readGeneration !== this.antigravitySnapshotGeneration) {
+      return
+    }
     const push = readGeneration === undefined
     const next = this.displayNames.reconcile(accounts, targetKey, nameGeneration)
-    const changed = push && !readingFetch.sameAntigravityAccountList(this.antigravityAccounts, next)
-    if (!push || changed) {
-      this.antigravityAccounts = next
-      this.recordAntigravityReadings(next, readGeneration)
+    if (push && readingFetch.sameAntigravityAccountList(this.antigravityAccounts, next)) {
+      return
     }
-    if (changed) {
+    this.antigravityAccounts = next
+    this.recordAntigravityReadings(next, readGeneration)
+    if (push) {
       this.pushToRenderer()
     }
   }
@@ -285,12 +288,9 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     }
     const { signal, isStillValid, targetKey, snapshotGen } = read
     const nameGeneration = this.displayNames.capture()
-    let finish
-    try {
-      finish = await readingFetch.finishAccountRead(read, read.target, limits, signal)
-    } catch {
-      return isStillValid() ? limits : null
-    }
+    const finish = await readingFetch
+      .finishAccountRead(read, read.target, limits, signal)
+      .catch(() => null)
     if (!isStillValid()) {
       return null
     }
