@@ -1,3 +1,4 @@
+import { trackPtyCellSize } from './pty-cell-size'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
@@ -29,7 +30,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     return false
   }
 
-  session.forwardPtyResize = (cols: number, rows: number): void => {
+  session.forwardPtyResize = (cols: number, rows: number, { claim } = { claim: true }): void => {
     if (!session.isRendererPtyResizeAuthoritative()) {
       return
     }
@@ -40,7 +41,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     if (queuePanePtyResizeIfHeld(session.pane.container, cols, rows)) {
       return
     }
-    session.transport.resize(cols, rows, { claim: true })
+    session.transport.resize(cols, rows, { claim })
   }
 
   session.onHeldPtyResizeFlush = (event: Event): void => {
@@ -56,7 +57,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     session.onHeldPtyResizeFlush
   )
 
-  session.onResizeDisposable = session.pane.terminal.onResize(({ cols, rows }) => {
+  const gridResize = session.pane.terminal.onResize(({ cols, rows }) => {
     session.foregroundGridDriftProbeSettled = false
     session.predictiveEcho?.onResize()
     if (session.suppressStructuralReplayPtyResize || session.suppressViewportClaimTerminalResize) {
@@ -64,6 +65,19 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     }
     session.forwardPtyResize(cols, rows)
   })
+
+  const stopTracking =
+    !session.runtimeEnvironmentId &&
+    !session.transportOptions?.connectionId &&
+    !(typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows'))
+      ? trackPtyCellSize(session)
+      : undefined
+  session.onResizeDisposable = {
+    dispose() {
+      stopTracking?.()
+      gridResize.dispose()
+    }
+  }
 
   // Resize is fire-and-forget; fit, then verify applied PTY size and repair drift so Codex cannot keep composing at stale columns.
   session.ptySizeReassertion = createPtySizeReassertion({

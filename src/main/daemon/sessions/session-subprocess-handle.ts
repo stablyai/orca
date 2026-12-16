@@ -27,6 +27,7 @@ export type RustPtySubprocessMeta = {
   readonly shellPathEnv?: string
   readonly reportsChildExitStatus: boolean
   readonly startupCommandDeliveredInShellArgs: boolean
+  readonly getCellSize?: () => PtyCellSize | undefined
   readonly getUtf8Carry: () => Buffer
   readonly getForegroundProcessGroup: () => number | null | undefined
   readonly detachLocally: () => void

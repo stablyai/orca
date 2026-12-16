@@ -7,6 +7,21 @@ type ResizablePty = {
 // Internal redraw nudges carry only the grid. Keep the last measurement for that PTY.
 const measuredCells = new WeakMap<ResizablePty, PtyCellSize>()
 
+export function getPtyCellSize(proc: ResizablePty): PtyCellSize | undefined {
+  return measuredCells.get(proc)
+}
+
+export function rememberPtyCellSize(proc: ResizablePty, cell: PtyCellSize): void {
+  if (
+    Number.isFinite(cell.width) &&
+    Number.isFinite(cell.height) &&
+    cell.width > 0 &&
+    cell.height > 0
+  ) {
+    measuredCells.set(proc, { width: cell.width, height: cell.height })
+  }
+}
+
 export function resizeNativePty(
   proc: ResizablePty,
   cols: number,
@@ -17,21 +32,15 @@ export function resizeNativePty(
     proc.resize(cols, rows)
     return
   }
-  if (
-    cell &&
-    Number.isInteger(cell.width) &&
-    Number.isInteger(cell.height) &&
-    cell.width > 0 &&
-    cell.height > 0
-  ) {
-    measuredCells.set(proc, cell)
+  if (cell) {
+    rememberPtyCellSize(proc, cell)
   }
   const measured = measuredCells.get(proc)
   if (measured) {
-    const width = cols * measured.width
-    const height = rows * measured.height
+    const width = Math.round(cols * measured.width)
+    const height = Math.round(rows * measured.height)
     // Both pixel fields in struct winsize are unsigned shorts.
-    if (width <= 65535 && height <= 65535) {
+    if (width > 0 && height > 0 && width <= 65535 && height <= 65535) {
       proc.resize(cols, rows, [width, height])
       return
     }
