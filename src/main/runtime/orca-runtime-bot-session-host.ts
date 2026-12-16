@@ -1,3 +1,5 @@
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { commitBotGroupProvider } from '../bots/bot-group-membership-revocation'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { BotAgent } from '../../shared/bot-types'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -14,7 +16,11 @@ import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
-import { botGroupRoomOfSession, loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
+import {
+  botGroupRoomOfSession,
+  loadedBotGroupHomeFolderIds,
+  runtimeBotGroups
+} from '../bots/bot-group-runtime'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -83,6 +89,10 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         noteBotHomePermissionPicked(this.bots, sessionId, callerKey),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
         this.teammateListsChat(sessionId, workspaceId),
+      commitDefaultProviderSwitch: <T>(sessionId: string, write: () => Promise<T>) =>
+        isBotGroupMemberSession(sessionId)
+          ? commitBotGroupProvider(runtimeBotGroups(runtime), sessionId, write)
+          : write(),
       // The read gate's group membership, so published command availability follows it.
       sessionMembershipCurrent: (sessionId: string) =>
         botGroupSessionMembershipCurrent(runtime, sessionId)

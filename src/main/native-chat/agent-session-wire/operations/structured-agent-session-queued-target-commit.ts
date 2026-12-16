@@ -122,6 +122,13 @@ export function createHostSwitchHandoverHooks(
           ? input.deps.resolveDefaultTargetSelection?.(record)
           : undefined)
       if (!candidate || candidate.agent === record.provider) {
+        if (
+          lookups.get(sessionId)?.clientMessageId === submission.clientMessageId &&
+          input.deps.sessionMembershipCurrent?.(sessionId) === false
+        ) {
+          lookups.delete(sessionId)
+          return 'stop'
+        }
         return 'ready'
       }
       const derived = explicitTarget === undefined
@@ -245,7 +252,7 @@ export function createHostSwitchHandoverHooks(
         return failSwitch(ctx, sessionId, session, latest, submission, target.agent, latestRefusal)
       }
       lookups.delete(sessionId)
-      await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
+      const switched = await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
         accountHome: existing.accountHome,
         options: filterSupportedSwitchOptions(ctx.deps.agents, target.agent, target.options),
@@ -257,6 +264,9 @@ export function createHostSwitchHandoverHooks(
         clientMessageId: submission.clientMessageId,
         ...(derived ? { source: 'default-follow' as const } : {})
       })
+      if (!switched || (derived && ctx.deps.sessionMembershipCurrent?.(sessionId) === false)) {
+        return 'stop'
+      }
       return 'ready'
     },
     clearSession: (sessionId: string) => void lookups.delete(sessionId),

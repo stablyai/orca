@@ -16,7 +16,7 @@ import { requireStructuredHost, startBotSession } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
-import { publishMembershipRevocation } from './bot-group-membership-revocation'
+import { commitBotGroupDeletion, commitBotGroupRetirement } from './bot-group-membership-revocation'
 import { removeBotGroupHome } from './bot-home-workspace'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
@@ -191,9 +191,7 @@ export function createBotGroupThread(
 export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promise<void> {
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const group = groups.store.get(groupId)
-    groups.store.deleteGroup(groupId)
-    groups.untrackHomeFolderId?.(group.folderWorkspaceId)
-    publishMembershipRevocation(botGroupRoomMembers(group).flat())
+    await commitBotGroupDeletion(groups, group)
     groups.changed()
     await closeSessions(groups, botGroupRoomMembers(group).flat())
     await removeBotGroupHome(groups.runtime, group)
@@ -239,32 +237,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     ).operationWindow({ operationIds })
     frozen.set(sessionId, indexFrozenBotGroupJournal(snapshot, groupTakesOver(groups, group.id)))
   }
-  groups.store.transaction(() => {
-    groups.store.put(group)
-    for (const message of groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)) {
-      const retired = message.turns.filter((turn) => frozen.has(turn.sessionId))
-      if (retired.length === 0) {
-        continue
-      }
-      // A retired turn is owed nothing more, so its pending send goes with it.
-      groups.store.delivered(retired.map((turn) => turn.operationId))
-      groups.store.update({
-        ...message,
-        turns: message.turns.map((turn) => {
-          const read = frozen.get(turn.sessionId)
-          if (!read) {
-            return turn
-          }
-          const { items: frozenItems, ...continuation } = read(
-            turn.operationId,
-            turn.workerDispatchIds
-          )
-          return { ...turn, ...continuation, revoked: true, frozenItems }
-        })
-      })
-    }
-  })
-  publishMembershipRevocation(leaving)
+  await commitBotGroupRetirement(groups, group, leaving, frozen)
   await closeSessions(groups, leaving)
   groups.changed()
   return group

@@ -37,6 +37,16 @@ afterEach(async () => {
   }
 })
 
+function makeClaudeHomeBot(): Bot {
+  return makeTestBot({
+    id: 'bot-1',
+    agent: 'claude',
+    folderWorkspaceId: 'home-bot-1',
+    chatSessionId: 'owner-home',
+    chatAgent: 'claude'
+  })
+}
+
 async function createBotHarness(
   initial: Bot,
   groupMemberBotId?: (sessionId: string) => string | undefined
@@ -171,13 +181,7 @@ function trackDispatchedProviders(rig: QueuedMessageTestRig): string[] {
 
 describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => {
   it('follows saved default on callback-first worker_done and ORCA:ITEMS mail with zero old-provider turns', async () => {
-    const initial = makeTestBot({
-      id: 'bot-1',
-      agent: 'claude',
-      folderWorkspaceId: 'home-bot-1',
-      chatSessionId: 'owner-home',
-      chatAgent: 'claude'
-    })
+    const initial = makeClaudeHomeBot()
     const env = await createBotHarness(initial)
     const rig = await createQueuedMessageTestRig({
       agent: 'claude',
@@ -245,13 +249,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
   })
 
   it('does not cut off an active or paused turn, and switches prequeued mail before starting the next turn', async () => {
-    const initial = makeTestBot({
-      id: 'bot-1',
-      agent: 'claude',
-      folderWorkspaceId: 'home-bot-1',
-      chatSessionId: 'owner-home',
-      chatAgent: 'claude'
-    })
+    const initial = makeClaudeHomeBot()
     const env = await createBotHarness(initial)
     const rig = await createQueuedMessageTestRig({
       agent: 'claude',
@@ -298,13 +296,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
   })
 
   it('follows saved default on /clear descendant of owner Home Chat', async () => {
-    const initial = makeTestBot({
-      id: 'bot-1',
-      agent: 'claude',
-      folderWorkspaceId: 'home-bot-1',
-      chatSessionId: 'owner-home',
-      chatAgent: 'claude'
-    })
+    const initial = makeClaudeHomeBot()
     const env = await createBotHarness(initial)
     env.rootBySession.set('owner-home-cleared', 'owner-home')
     const rig = await createQueuedMessageTestRig({
@@ -337,13 +329,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
   })
 
   it('lets explicit/staged picks win and resumes default follow once a staged pick is canceled', async () => {
-    const initial = makeTestBot({
-      id: 'bot-1',
-      agent: 'claude',
-      folderWorkspaceId: 'home-bot-1',
-      chatSessionId: 'owner-home',
-      chatAgent: 'claude'
-    })
+    const initial = makeClaudeHomeBot()
     const env = await createBotHarness(initial)
     const rig = await createQueuedMessageTestRig({
       agent: 'claude',
@@ -413,13 +399,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
   })
 
   it('fails closed on account lookup failure, unavailable target, and unreadable record without charging the old provider', async () => {
-    const initial = makeTestBot({
-      id: 'bot-1',
-      agent: 'claude',
-      folderWorkspaceId: 'home-bot-1',
-      chatSessionId: 'owner-home',
-      chatAgent: 'claude'
-    })
+    const initial = makeClaudeHomeBot()
     const env = await createBotHarness(initial)
     let unreadable = false
     const rig = await createQueuedMessageTestRig({
@@ -490,13 +470,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
   })
 
   it('does not write stale defaults back through #64993 and does not repoint a replaced Home', async () => {
-    const initial = makeTestBot({
-      id: 'bot-1',
-      agent: 'claude',
-      folderWorkspaceId: 'home-bot-1',
-      chatSessionId: 'owner-home',
-      chatAgent: 'claude'
-    })
+    const initial = makeClaudeHomeBot()
     const env = await createBotHarness(initial)
 
     // Simulate a derived follow-switch committing codex while bot.agent has concurrently moved to gemini.
@@ -630,13 +604,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
   })
 
   it('does not reinterpret internal continuation turns as default-follow switches', async () => {
-    const initial = makeTestBot({
-      id: 'bot-1',
-      agent: 'claude',
-      folderWorkspaceId: 'home-bot-1',
-      chatSessionId: 'owner-home',
-      chatAgent: 'claude'
-    })
+    const initial = makeClaudeHomeBot()
     const env = await createBotHarness(initial)
     const rig = await createQueuedMessageTestRig({
       agent: 'claude',
@@ -678,13 +646,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
   })
 
   it('follows saved default on a restarted/reopened owner Home Chat with zero old-provider turns', async () => {
-    const initial = makeTestBot({
-      id: 'bot-1',
-      agent: 'claude',
-      folderWorkspaceId: 'home-bot-1',
-      chatSessionId: 'owner-home',
-      chatAgent: 'claude'
-    })
+    const initial = makeClaudeHomeBot()
     const env = await createBotHarness(initial)
     const rig = await createQueuedMessageTestRig({
       agent: 'claude',
@@ -722,13 +684,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
   })
 
   it('does not trigger default-follow on empty-turn connector retry or /compact, flushes chatAgent durably, and skips rootOfSession when in sync', async () => {
-    const initial = makeTestBot({
-      id: 'bot-1',
-      agent: 'claude',
-      folderWorkspaceId: 'home-bot-1',
-      chatSessionId: 'owner-home',
-      chatAgent: 'claude'
-    })
+    const initial = makeClaudeHomeBot()
     const env = await createBotHarness(initial)
     const workspaceId = folderWorkspaceKey(initial.folderWorkspaceId)
 
@@ -823,13 +779,22 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
 
 it('keeps the active turn and switches the next queued room post without changing Home', async () => {
   const sessionId = 'bot-group-member-reviewer'
-  const bot = makeTestBot({ agent: 'claude', chatSessionId: 'owner-home', chatAgent: 'claude' })
+  const bot = makeClaudeHomeBot()
   const env = await createBotHarness(bot, (id) => (id === sessionId ? bot.id : undefined))
   const rig = await createQueuedMessageTestRig({
     sessionId,
     agent: 'claude',
     location: botLocation(bot.folderWorkspaceId),
     restartable: true,
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      acquire: (input) => {
+        if (input.identity.agent === 'codex' && input.options?.model !== 'gpt-5.4') {
+          return Promise.reject(new Error('Cannot start Codex with the previous provider’s model'))
+        }
+        return adapter.acquire(input)
+      }
+    }),
     hostDeps: {
       resolveSwitchAccountHome: async () => codexHome,
       onProviderSwitched: env.wiring.onProviderSwitched,
@@ -840,21 +805,38 @@ it('keeps the active turn and switches the next queued room post without changin
     const active = await rig.workingSend()
     const post = await rig.send('Review the next change', 'queue-if-active', {
       internal: true,
-      personsMessage: true
+      personsMessage: true,
+      carried: { model: 'claude-sonnet-4-6' },
+      optionsAgent: 'claude'
     }).result
-    expect(post.ok && 'queued' in post.value).toBe(true)
+    if (!post.ok || !('queued' in post.value)) {
+      throw new Error('Expected the group post to queue behind the active turn')
+    }
+    const messageId = post.value.queued.messageId
     await env.bots.update(bot.id, { agent: 'codex', launch: { model: 'gpt-5.4' } })
     expect(rig.store.getRecord(sessionId)?.provider).toBe('claude')
     await rig.settleAccepted(active, 'turn-1')
-    await eventually(() => {
+    let deliveredId = ''
+    await eventually(async () => {
+      const card = await rig.journal().queuedMessages.get(messageId)
+      const sent =
+        card?.state === 'dispatched' && card.consumedAs
+          ? await rig.journal().reads.submission(card.consumedAs)
+          : undefined
+      if (sent?.handedOverAt === undefined) {
+        throw new Error('Expected the queue card to reach the provider')
+      }
+      deliveredId = sent.clientMessageId
       expect(rig.store.getRecord(sessionId)).toMatchObject({
         provider: 'codex',
         options: { model: 'gpt-5.4' }
       })
-      expect(rig.host.collaboratorsForTests().conversationDelivery.loop.isRunning(sessionId)).toBe(
-        false
-      )
     })
+    await rig.settleAccepted(deliveredId, 'turn-2')
+    const delivery = rig.host.collaboratorsForTests().conversationDelivery
+    await eventually(() =>
+      expect(delivery.hasPendingWake(sessionId) || delivery.loop.isRunning(sessionId)).toBe(false)
+    )
     expect(env.bot()).toMatchObject({ chatSessionId: 'owner-home', chatAgent: 'claude' })
   } finally {
     await rig.dispose()
