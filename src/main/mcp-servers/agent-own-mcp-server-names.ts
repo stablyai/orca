@@ -12,6 +12,7 @@ import {
   readAgentMcpServerNames,
   type AgentMcpConfigName
 } from './agent-configs/agent-mcp-config-read'
+import { codexParentServerNames } from './agent-configs/codex-parent-server-names'
 import { mcpHostServerNameOfEntry } from './agent-files/mcp-agent-file-entry'
 import { MCP_CONFIG_AGENTS, type McpConfigAgent } from './agent-configs/agent-mcp-config-locations'
 
@@ -61,7 +62,8 @@ export async function agentOwnMcpServerNames(
 export async function agentOwnMcpConfig(
   agent: string,
   env: NodeJS.ProcessEnv,
-  cwd: string | null
+  cwd: string | null,
+  codexCheckout?: string
 ): Promise<AgentOwnMcpConfig> {
   const configAgent = configAgentOf(agent)
   if (!configAgent) {
@@ -80,7 +82,11 @@ export async function agentOwnMcpConfig(
   // Claude's user file holds a block per folder it ever opened; only this one's is read.
   const { names, bridges, folderDisabled } = await readAgentMcpServerNames(configAgent, context, {
     ...(cwd === null ? {} : { projectPath: cwd }),
-    skipProject: (projectPath) => !inFolder({ projectPath })
+    skipProject: (projectPath) => !inFolder({ projectPath }),
+    inherited:
+      configAgent === 'codex' && codexCheckout && cwd
+        ? (user) => codexParentServerNames(user, codexCheckout, cwd).catch(() => [])
+        : undefined
   })
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : null
   const bridged: string[] = []

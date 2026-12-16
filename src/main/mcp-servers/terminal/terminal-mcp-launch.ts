@@ -2,6 +2,7 @@
 // launch that starts no agent of a known CLI afresh, nothing changes.
 import { createHash } from 'node:crypto'
 import type { BotToolServer } from '../../../shared/bot-tools'
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
 import {
@@ -21,7 +22,7 @@ import { readBotToolsSnapshot } from '../../bots/bot-tools-file'
 import type { McpHostListRead } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'
-import { codexArgsMcpServerNames } from '../../codex/structured/launch/codex-structured-launch-args'
+import { codexMcpLaunchConfig } from '../../codex/structured/launch/codex-structured-launch-args'
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../session-mcp-tools'
 import { noteTerminalMcpDelivery } from '../mcp-agent-problems'
 import {
@@ -221,17 +222,22 @@ export async function withTerminalMcpServers(
   if (!resolvedCwd.ok) {
     return { command: input.command, pane: pane(null) }
   }
-  const ownConfig = !wsl
-    ? await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null)
-    : null
   // Codex also takes servers from `-c mcp_servers.*` on the user's own command line.
   const parsed =
     adapter.agent === 'codex'
       ? tokenizeStartupCommand(command.slice(commandSlice.start, commandSlice.end), input.shell)
       : null
+  const codex = parsed?.ok ? codexMcpLaunchConfig(parsed.tokens) : null
+  const checkout =
+    codex?.defaultProjectLayers && workspaceId
+      ? splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+      : undefined
+  const ownConfig = !wsl
+    ? await agentOwnMcpConfig(adapter.agent, ownEnv, resolvedCwd.cwd ?? null, checkout)
+    : null
   const { tools, skipped } = offered.tools.beside([
     ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
-    ...(parsed?.ok ? codexArgsMcpServerNames(parsed.tokens) : [])
+    ...(codex?.names ?? [])
   ])
   if (skipped.length > 0) {
     console.warn(

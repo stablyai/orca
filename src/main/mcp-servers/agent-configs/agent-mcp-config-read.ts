@@ -242,7 +242,11 @@ export async function readAgentMcpServers(
 export async function readAgentMcpServerNames(
   agent: McpConfigAgent,
   context: AgentMcpConfigContext,
-  options: { projectPath?: string; skipProject?: (projectPath: string) => boolean } = {}
+  options: {
+    projectPath?: string
+    skipProject?: (projectPath: string) => boolean
+    inherited?: (userConfig: Record<string, unknown>) => Promise<AgentMcpConfigName[]>
+  } = {}
 ): Promise<{
   names: AgentMcpConfigName[]
   bridges: AgentMcpBridgeEntry[]
@@ -261,18 +265,22 @@ export async function readAgentMcpServerNames(
         return { names: [], bridges: [], folderDisabled: [] }
       }
       const blocks = agentMcpServerBlocks(location, parsed, options.skipProject ?? (() => false))
+      const inherited =
+        location.scope === 'user' && options.inherited ? await options.inherited(parsed) : []
       return {
-        names: blocks.flatMap((block) =>
-          Object.entries(record(valueAtKeyPath(parsed, block.path)) ?? {}).map(([name, raw]) => ({
-            name,
-            scope: location.scope,
-            ...(block.projectPath ? { projectPath: block.projectPath } : {}),
-            // Parsed config is plain data, so its own flags are read in place.
-            disabled:
-              (block.disabledNames?.has(name) ?? false) ||
-              (isRecord(raw) && agentMcpConfigEntryDisabled(raw, block.dialect))
-          }))
-        ),
+        names: blocks
+          .flatMap((block) =>
+            Object.entries(record(valueAtKeyPath(parsed, block.path)) ?? {}).map(([name, raw]) => ({
+              name,
+              scope: location.scope,
+              ...(block.projectPath ? { projectPath: block.projectPath } : {}),
+              // Parsed config is plain data, so its own flags are read in place.
+              disabled:
+                (block.disabledNames?.has(name) ?? false) ||
+                (isRecord(raw) && agentMcpConfigEntryDisabled(raw, block.dialect))
+            }))
+          )
+          .concat(inherited),
         bridges: blocks.flatMap((block) =>
           Object.entries(record(valueAtKeyPath(parsed, block.path)) ?? {}).flatMap(
             ([name, raw]): AgentMcpBridgeEntry[] => {

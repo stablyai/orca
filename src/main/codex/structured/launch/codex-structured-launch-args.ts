@@ -118,6 +118,14 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
  * into one of them.
  */
 export function codexArgsMcpServerNames(tokens: readonly string[]): string[] {
+  return codexMcpLaunchConfig(tokens).names
+}
+
+export function codexMcpLaunchConfig(tokens: readonly string[]): {
+  names: string[]
+  defaultProjectLayers: boolean
+} {
+  let defaultProjectLayers = true
   let names = new Set<string>()
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]!
@@ -125,10 +133,24 @@ export function codexArgsMcpServerNames(tokens: readonly string[]): string[] {
       break
     }
     const option = optionName(token)
+    if (
+      option === '-C' ||
+      option === '--cd' ||
+      option === '-p' ||
+      option === '--profile' ||
+      option === '--worktree' ||
+      option === '--remote'
+    ) {
+      defaultProjectLayers = false
+    }
     if (option !== '-c' && option !== '--config') {
       continue
     }
     const value = inlineValue(token, option) ?? tokens[++index] ?? ''
+    const root = parseTomlKeyPath(value)?.segments[0]
+    if (root === 'project_root_markers' || root === 'projects') {
+      defaultProjectLayers = false
+    }
     const set = configMcpServerNames(value)
     if (set.table) {
       names = new Set()
@@ -137,7 +159,7 @@ export function codexArgsMcpServerNames(tokens: readonly string[]): string[] {
       names.add(name)
     }
   }
-  return [...names]
+  return { names: [...names], defaultProjectLayers }
 }
 
 function configMcpServerNames(override: string): { names: string[]; table: boolean } {
