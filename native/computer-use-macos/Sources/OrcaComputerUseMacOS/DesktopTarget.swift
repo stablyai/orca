@@ -5,7 +5,8 @@ import OrcaComputerUseMacOSCore
 struct DesktopSelection: Sendable {
     let id = UUID()
     let rect: CGRect
-    let clicked: Bool
+    let clickPoint: CGPoint?
+    var clicked: Bool { clickPoint != nil }
     let windowID: CGWindowID
     let pid: pid_t
     let bounds: CGRect
@@ -30,7 +31,7 @@ actor DesktopTargets {
               !rect.isEmpty, display.contains(rect),
               let target = DesktopTarget.hit(point, covering: rect),
               region != nil || target.highlight == rect, Self.permitted() else { return nil }
-        let selection = DesktopSelection(rect: rect, clicked: region == nil, windowID: target.windowID,
+        let selection = DesktopSelection(rect: rect, clickPoint: region == nil ? point : nil, windowID: target.windowID,
                                          pid: target.pid, bounds: target.bounds)
         selected = (selection.id, target)
         return selection
@@ -43,8 +44,9 @@ actor DesktopTargets {
 
     func verify(_ selection: DesktopSelection, readLabel: Bool = false) -> Verification {
         let rect = selection.rect
+        let point = selection.clickPoint ?? CGPoint(x: rect.midX, y: rect.midY)
         guard Self.permitted(), let (id, target) = selected, id == selection.id,
-              let fresh = DesktopTarget.hit(CGPoint(x: rect.midX, y: rect.midY), covering: rect),
+              let fresh = DesktopTarget.hit(point, covering: rect),
               fresh.windowID == target.windowID, fresh.pid == target.pid, fresh.bounds == target.bounds,
               CFEqual(fresh.window, target.window), fresh.allows(rect),
               !selection.clicked || (CFEqual(fresh.element, target.element) && fresh.highlight == rect),
