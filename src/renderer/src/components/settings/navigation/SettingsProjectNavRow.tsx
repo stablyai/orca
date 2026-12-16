@@ -6,7 +6,6 @@ import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repo
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepoHostIdentityForParts } from '../../../../../shared/repository/repo-host-identity'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSettingsCheckoutLabels } from './use-settings-checkout-labels'
@@ -123,7 +122,7 @@ export function SettingsProjectNavRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const project = section.project
-  const expandable = project && !isFolderRepo(project.project) && project.setups.length > 1
+  const expandable = project && project.setups.length > 1
   const selected = active && expandable ? (activeCheckout ?? section.activeCheckout) : undefined
   const revealKey = selected
     ? `${revealRequestTick}:${getSettingsSetupCheckoutKey(selected)}`

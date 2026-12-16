@@ -19,9 +19,11 @@ const knownEmpty = () => isBotHostListingHydrated() && readKnownNoBot()
 const NOTICE_TOAST_ID = 'bot-follow-ups-change-notice'
 
 function useBotPageShown(enabled: boolean): boolean {
-  const bots = useBots(enabled)
+  // Why: bots turned off (here or in another window) make the bot page a plain folder.
+  const active = useBotsEnabled() && enabled
+  const bots = useBots(active)
   return useAppStoreFieldsWhen(
-    enabled,
+    active,
     [
       'activeView',
       'activeWorktreeId',
