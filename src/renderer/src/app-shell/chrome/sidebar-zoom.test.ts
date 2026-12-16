@@ -9,7 +9,7 @@ Object.assign(window, {
     ui: {
       getZoomLevel: () => pageLevel,
       setZoomLevel: (level: number) => (pageLevel = level),
-      syncTrafficLights: vi.fn()
+      syncWindowChrome: vi.fn()
     }
   }
 })
