@@ -140,6 +140,7 @@ import {
 } from './accounts/accounts-params'
 import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
 import {
+  AntigravityAccountListParams,
   AntigravityAccountMutationParams,
   AntigravityAccountRenameParams,
   AntigravityAccountReorderParams,
@@ -1421,7 +1422,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityChatSignInComplete': AntigravityChatSignInCompleteParams,
   'accounts.antigravityChatSignInStart': AntigravityChatSignInStartParams,
   'accounts.antigravityChatSignInSubscribe': null,
-  'accounts.antigravityList': AntigravityAccountTargetParams,
+  'accounts.antigravityList': AntigravityAccountListParams,
   'accounts.antigravityLoginSubscribe': null,
   'accounts.antigravityLoginUnsubscribe': AntigravityLoginUnsubscribeParams,
   'accounts.antigravityMoveUnheldTerminals': AntigravityUnheldTerminalsParams,

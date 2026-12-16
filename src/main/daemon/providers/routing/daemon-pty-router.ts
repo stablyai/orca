@@ -7,7 +7,6 @@ import { DaemonPtyAdapterSubscriptionFanout } from './daemon-pty-adapter-subscri
 import type {
   IPtyProvider,
   PtyProviderBufferSnapshotOptions,
-  PtySignalDelivery,
   PtySpawnOptions
 } from '../../../providers/pty/provider-contract'
 import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
@@ -39,7 +38,11 @@ export class DaemonPtyRouter implements IPtyProvider {
   readonly retirement = new DaemonRouterRetirement(() => this.allAdapters())
   private readonly drainedLegacy: DaemonDrainedLegacyRetirement
 
-  constructor(opts: { current: DaemonPtyAdapter; legacy: DaemonPtyAdapter[] }) {
+  constructor(opts: {
+    current: DaemonPtyAdapter
+    legacy: DaemonPtyAdapter[]
+    onLegacyRetainedForChats?: (adapter: DaemonPtyAdapter) => void
+  }) {
     this.current = opts.current
     // Drop generations that finished retiring during an async restart handoff before mounting them.
     this.legacy = opts.legacy.filter((adapter) => adapter.hasRetiredForIdle?.() !== true)
@@ -74,7 +77,8 @@ export class DaemonPtyRouter implements IPtyProvider {
       this.sessionAdapters,
       this.retirement,
       this.subscriptions,
-      this.ownerResolver
+      this.ownerResolver,
+      opts.onLegacyRetainedForChats
     )
     this.legacyExitProof.record(this.legacy)
   }
@@ -190,7 +194,7 @@ export class DaemonPtyRouter implements IPtyProvider {
       this.sessionAdapters,
       this.ownerResolver
     )
-  sendSignal = async (id: string, signal: string): Promise<PtySignalDelivery> =>
+  sendSignal = (id: string, signal: string): ReturnType<IPtyProvider['sendSignal']> =>
     this.adapterFor(id).sendSignal(id, signal)
   getCwd = (id: string): Promise<string> => this.adapterFor(id).getCwd(id)
   getInitialCwd = (id: string): Promise<string> => this.adapterFor(id).getInitialCwd(id)
@@ -264,20 +268,18 @@ export class DaemonPtyRouter implements IPtyProvider {
 
   private retireExitedLegacy(adapter: DaemonPtyAdapter, error: unknown): ExitedLegacyVerdict {
     const { current, legacy, legacyExitProof: exitProof, subscriptions } = this
-    return retireExitedLegacyAdapter({ adapter, error, current, legacy, exitProof, subscriptions })
+    const args = { adapter, error, current, legacy, exitProof, subscriptions }
+    const verdict = retireExitedLegacyAdapter(args)
+    if (verdict === 'retired') {
+      this.drainedLegacy.forget(adapter)
+    }
+    return verdict
   }
 
-  async getDefaultShell(): Promise<string> {
-    return this.current.getDefaultShell()
-  }
-
-  async getProfiles(): Promise<{ name: string; path: string }[]> {
-    return this.current.getProfiles()
-  }
-
-  onData(callback: (payload: DaemonPtyRouterDataEvent) => void): () => void {
-    return this.subscriptions.onData(callback)
-  }
+  getDefaultShell = (): Promise<string> => this.current.getDefaultShell()
+  getProfiles = (): Promise<{ name: string; path: string }[]> => this.current.getProfiles()
+  onData = (cb: (payload: DaemonPtyRouterDataEvent) => void): (() => void) =>
+    this.subscriptions.onData(cb)
 
   onBackgroundStreamEvent(callback: (payload: PtyBackgroundStreamEvent) => void): () => void {
     return this.subscriptions.onBackgroundStreamEvent(callback)
@@ -316,8 +318,7 @@ export class DaemonPtyRouter implements IPtyProvider {
   }
 
   dispose(): void {
-    this.drainedLegacy.dispose()
-    this.subscriptions.dispose()
+    this.disposeRouterOnly()
     for (const adapter of this.allAdapters()) {
       adapter.dispose()
     }
@@ -330,14 +331,11 @@ export class DaemonPtyRouter implements IPtyProvider {
   }
 
   async disconnectOnly(): Promise<void> {
-    this.drainedLegacy.dispose()
-    this.subscriptions.dispose()
+    this.disposeRouterOnly()
     await Promise.all([...this.allAdapters()].map((adapter) => adapter.disconnectOnly()))
   }
 
-  getCurrentAdapter(): DaemonPtyAdapter {
-    return this.current
-  }
+  getCurrentAdapter = (): DaemonPtyAdapter => this.current
 
   // Preserve array identity while removing exited legacy adapters in place.
   getLegacyAdapters(): readonly DaemonPtyAdapter[] {

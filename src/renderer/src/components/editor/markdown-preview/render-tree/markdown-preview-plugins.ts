@@ -14,11 +14,12 @@ import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-g
 import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
 import { rehypePierreHighlight } from '@/lib/markdown/markdown-code-highlight'
+import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import {
   escapeLiteralPercent,
   filesystemPathToFileUri
 } from '../../../../../../shared/file-links/file-uri-path'
-import { isBareFileLinkLocation } from '../../../../../../shared/file-links/file-link-location'
+import { toSameFolderFileLinkHref } from '../../../../../../shared/file-links/file-link-location'
 
 const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:[\\/]/
 
@@ -74,8 +75,8 @@ function remarkLocalFileLinks() {
           } catch {
             node.url = ''
           }
-        } else if (node.type !== 'image' && isBareFileLinkLocation(url.replace(/[?#].*/s, ''))) {
-          node.url = `./${url}`
+        } else if (node.type !== 'image') {
+          node.url = toSameFolderFileLinkHref(url)
         }
       }
       if (Array.isArray(node.children)) {
@@ -154,7 +155,7 @@ export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
 ]
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
   rehypePierreHighlight,
-  rehypeKatex
+  [rehypeKatex, MARKDOWN_MATH_KATEX_SETTINGS]
 ]
 
 // Sanitize raw HTML before math and syntax expansion.

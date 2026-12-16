@@ -54,7 +54,7 @@ export function workerTunnelConnectOptions(endpoint: string): {
  *  endpoint names one. */
 export function remoteRuntimeSocketOptions(
   endpoint: string,
-  options?: { perMessageDeflate?: false },
+  options?: { perMessageDeflate?: boolean },
   connectTimeoutMs?: number
 ) {
   return remoteRuntimeConnectOptions(

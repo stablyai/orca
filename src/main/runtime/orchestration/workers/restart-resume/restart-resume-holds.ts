@@ -1,99 +1,28 @@
 // The workers a restart resume holds: each reopens or binds once, and ends bound or given up.
 
-import type { WorkerAccountGrantRefValue } from '../../../../../shared/orchestration/worker-accounts/worker-account-grant'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalPromptSubmitHold } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import { continueResumedWorker } from './resumed-worker-continue'
-import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   isWorkerRestartResumeOpen,
-  rebindRestartedWorkerTerminal,
-  type WorkerRestartResumeClaim
+  rebindRestartedWorkerTerminal
 } from '../../db/worker-dispatch/worker-restart-resume'
-import type { WorkerResumeSession } from '../../db/dispatch-context/worker-follow-up-lineage'
+import type { HeldWorker, TerminalWorkerRestartResumeDeps } from './restart-resume-holds-types'
 
 /** A reopen that never answers is a lost worker, not a coordinator left waiting. */
 export const RESTART_RESUME_REOPEN_WAIT_MS = 90_000
 /** Conversations reopened at once; a restart that took many workers starts them a few at a time. */
 const RESTART_RESUME_REOPEN_CONCURRENCY = 3
 
-/** The home's answer to a held restart, and how to release its hold once acted on. */
-export type HomeAnswer = { verdict: 'go' | 'superseded'; settle: () => void }
-
-export type TerminalWorkerRestartResumeDeps = {
-  getDb: () => OrchestrationDb | null
-  resumeWorkOnRestart: () => boolean
-  /** Resumes the conversation in a new terminal of the workspace; null when it cannot. */
-  reopen: (
-    worktreeId: string,
-    session: WorkerResumeSession,
-    mutationId: string,
-    dispatchId?: string,
-    switchTo?: WorkerAccountGrantRefValue
-  ) => Promise<{ handle: string } | null>
-  /** Ends the agent in this terminal and resolves once it is gone; false when it would not end. */
-  stopAgent?: (handle: string) => Promise<boolean>
-  terminalAuthority: (
-    handle: string
-  ) => { paneKey: string; processIncarnation: string; hostScope?: string } | null
-  handleForPane: (paneKey: string) => string | null
-  /** What this pane's live agent runs, as far as its hooks have said. */
-  paneConversation: (paneKey: string, sessionId: string) => 'own' | 'other' | 'unknown'
-  /** The conversations this pane's live agent reported. */
-  paneSessions: (paneKey: string) => readonly string[]
-  /** Resolves once the resumed agent's composer takes input; false when it never does. */
-  waitForAgentReady: (handle: string, agent: TuiAgent) => Promise<boolean>
-  /** False when the agent provably did not start the turn; the hold when Orca left it unsubmitted. */
-  sendPrompt: (
-    handle: string,
-    prompt: string,
-    operationId: string
-  ) => Promise<boolean | { withheldFor: RuntimeTerminalPromptSubmitHold }>
-  /** The continue prompt waits unsent behind a dialog or typing: its coordinator is told once. */
-  reportContinueWithheld: (
-    dispatchId: string,
-    handle: string,
-    hold: RuntimeTerminalPromptSubmitHold
-  ) => Promise<void>
-  /** A terminal this resume opened for a Dispatch that settled meanwhile; nobody owns its agent. */
-  closeTerminal: (handle: string) => Promise<unknown>
-  /** Decides again a rest the worker's report was held back for; no wait outlives its lost terminal. */
-  decideHeldRest: (dispatchId: string) => void
-  /** The resumed worker is up but could not be asked to continue: its coordinator hears it rests. */
-  reportResting: (paneKey: string) => Promise<void>
-  /** A resume now waits on a person: the restart offer is read again where it is shown. */
-  offersChanged: () => void
-  setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
-  /** For work another Orca placed here: waits for that Orca's go before resuming; null when this
-   *  host's own work resumes at once. */
-  homeAnswer?: (dispatchId: string) => Promise<HomeAnswer> | null
-}
-
-export type HeldWorker = {
-  claim: WorkerRestartResumeClaim
-  /** Today's outcome for this worker: its Dispatch fails and its coordinator hears it was lost. */
-  fail: () => void
-  /** The pane being started again in place, and the process it lost. */
-  skipContinue?: boolean
-  inPlace?: { paneKey: string; lostIncarnation: string | null; timer: { cancel: () => void } }
-  /** Offered to a person: its pane's new process takes the Dispatch, but nothing asks it to go on. */
-  offered?: true
-  /** Replaced in place (account switch, MCP restart): does not enter startup-recovery's `resumed` set. */
-  replaced?: true
-  /** A person's Resume waiting on this worker: told whether its agent came back. */
-  settled?: (resumed: boolean) => void
-  /** That Resume's answer, which a repeat Resume shares. */
-  answer?: Promise<boolean>
-  /** Waiting on its home's answer before the pane that came back takes the Dispatch. */
-  awaitingHome?: true
-  /** An account switch: the grant it reopens on, and its own reopen key per switch. */
-  switchTo?: WorkerAccountGrantRefValue
-  mutationId?: string
-}
+export type {
+  HeldWorker,
+  HomeAnswer,
+  TerminalWorkerRestartResumeDeps
+} from './restart-resume-holds-types'
 
 export abstract class RestartResumeHolds {
   protected readonly held = new Map<string, HeldWorker>()
   protected readonly heldByPaneKey = new Map<string, Set<string>>()
+  /** Each in-place hold's lost processes, so a process's exit finds its holds without visiting the rest. */
+  protected readonly heldByLostProcess = new Map<string, Set<string>>()
   private readonly reopening = new Set<string>()
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
@@ -115,13 +44,23 @@ export abstract class RestartResumeHolds {
 
   constructor(protected readonly deps: TerminalWorkerRestartResumeDeps) {}
 
-  protected indexInPlaceHold(dispatchId: string, paneKey: string): void {
-    let ids = this.heldByPaneKey.get(paneKey)
-    if (!ids) {
-      ids = new Set()
-      this.heldByPaneKey.set(paneKey, ids)
+  protected indexInPlaceHold(dispatchId: string, worker: HeldWorker): void {
+    if (!worker.inPlace) {
+      return
     }
-    ids.add(dispatchId)
+    addIndexed(this.heldByPaneKey, worker.inPlace.paneKey, dispatchId)
+    for (const lostProcess of lostProcesses(worker)) {
+      addIndexed(this.heldByLostProcess, lostProcess, dispatchId)
+    }
+  }
+
+  /** A held worker's restart stopped `lostProcess` too. */
+  protected indexLostProcess(dispatchId: string, lostProcess: string): void {
+    addIndexed(this.heldByLostProcess, lostProcess, dispatchId)
+  }
+
+  protected unindexLostProcess(dispatchId: string, lostProcess: string): void {
+    deleteIndexed(this.heldByLostProcess, lostProcess, dispatchId)
   }
 
   protected removeHeld(dispatchId: string): HeldWorker | undefined {
@@ -130,15 +69,11 @@ export abstract class RestartResumeHolds {
       return undefined
     }
     this.held.delete(dispatchId)
-    const paneKey = worker.inPlace?.paneKey
-    if (paneKey) {
-      const ids = this.heldByPaneKey.get(paneKey)
-      if (ids) {
-        ids.delete(dispatchId)
-        if (ids.size === 0) {
-          this.heldByPaneKey.delete(paneKey)
-        }
-      }
+    if (worker.inPlace) {
+      deleteIndexed(this.heldByPaneKey, worker.inPlace.paneKey, dispatchId)
+    }
+    for (const lostProcess of lostProcesses(worker)) {
+      deleteIndexed(this.heldByLostProcess, lostProcess, dispatchId)
     }
     return worker
   }
@@ -340,5 +275,30 @@ export abstract class RestartResumeHolds {
       dispatchId
     })
     worker.fail()
+  }
+}
+
+/** The processes an in-place hold lost: the one its pane lost, and each one a restart stopped. */
+function lostProcesses(worker: HeldWorker): Iterable<string> {
+  const lost = new Set(worker.restart?.stopped)
+  if (worker.inPlace?.lostIncarnation) {
+    lost.add(worker.inPlace.lostIncarnation)
+  }
+  return lost
+}
+
+function addIndexed(index: Map<string, Set<string>>, key: string, dispatchId: string): void {
+  const ids = index.get(key)
+  if (ids) {
+    ids.add(dispatchId)
+  } else {
+    index.set(key, new Set([dispatchId]))
+  }
+}
+
+function deleteIndexed(index: Map<string, Set<string>>, key: string, dispatchId: string): void {
+  const ids = index.get(key)
+  if (ids?.delete(dispatchId) && ids.size === 0) {
+    index.delete(key)
   }
 }

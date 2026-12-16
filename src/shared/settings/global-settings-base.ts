@@ -5,6 +5,7 @@ import type { ProjectGroupingClientSettings } from '../project/grouping/project-
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { FleetDashboardSettings } from '../orchestration/fleet-dashboard/fleet-dashboard-settings'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
+import type { EmulatorClipboardSettings } from '../emulator/emulator-clipboard-settings'
 import type { BrowserExtensionGlobalSettings } from '../browser/extensions/browser-extension-settings'
 import type { ClaudeAgentViewSettings } from '../agent-hook-listener/providers/claude/view/claude-agent-view'
 import type { WorktreeCardDisplaySettings } from '../worktree/card-display-settings-types'
@@ -83,6 +84,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WorkspaceChatHistorySettings &
   ProjectGroupingClientSettings &
   EmulatorOpeningSettings &
+  EmulatorClipboardSettings &
   SshRemoteControlSettings &
   ClaudeAgentViewSettings &
   NativeChatGlobalSettings &

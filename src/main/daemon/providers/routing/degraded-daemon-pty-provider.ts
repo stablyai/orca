@@ -10,7 +10,6 @@ import type {
   IPtyProvider,
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions,
-  PtySignalDelivery,
   PtySpawnOptions
 } from '../../../providers/pty/provider-contract'
 import type { PtyBackgroundStreamEvent, PtyDataEvent } from '../../../providers/pty/events'
@@ -42,12 +41,13 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   constructor(opts: {
     current: DaemonPtyAdapter
     legacy: DaemonPtyAdapter[]
+    onLegacyRetainedForChats?: (adapter: DaemonPtyAdapter) => void
     fallback: IPtyProvider
     probeCurrentDaemonSpawn?: () => Promise<boolean>
     historyPath?: string
   }) {
     this.current = opts.current
-    this.legacy = opts.legacy
+    this.legacy = opts.legacy.slice()
     this.fallback = opts.fallback
     this.freshSpawns = new DegradedDaemonFreshSpawnRouter(opts, this.sessionProviders)
     this.ownerRecovery = new DegradedDaemonOwnerRecovery(
@@ -57,17 +57,19 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       (spawnOpts) => this.freshSpawns.spawn(spawnOpts)
     )
 
-    for (const provider of this.allProviders()) {
-      this.unsubscribers.push(
-        provider.onData((payload) => this.listeners.emitData(payload)),
-        provider.onExit((payload) => {
+    this.unsubscribers.push(
+      this.ownerRecovery.subscribe(
+        this.allProviders(),
+        this.legacy,
+        opts.onLegacyRetainedForChats,
+        (payload) => this.listeners.emitData(payload),
+        (payload) => {
           this.freshSpawns.clearFallbackColdRestore(payload.id)
           this.ownerRecovery.forgetRoute(payload.id)
           this.listeners.emitExit(payload)
-        })
+        }
       )
-    }
-    this.unsubscribers.push(...this.ownerRecovery.subscribeIdentityChanges())
+    )
   }
 
   async discoverDaemonSessions(): Promise<void> {
@@ -147,7 +149,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   shutdown = (id: string, opts: Parameters<IPtyProvider['shutdown']>[1]) =>
     this.freshSpawns.shutdown(id, opts, this.providerFor(id))
 
-  sendSignal(id: string, signal: string): Promise<PtySignalDelivery> {
+  sendSignal(id: string, signal: string): ReturnType<IPtyProvider['sendSignal']> {
     return this.providerFor(id).sendSignal(id, signal)
   }
 
@@ -345,9 +347,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     return this.current
   }
 
-  getLegacyAdapters(): readonly DaemonPtyAdapter[] {
-    return this.legacy
-  }
+  getLegacyAdapters = (): readonly DaemonPtyAdapter[] => this.legacy
 
   getAllAdapters(): readonly DaemonPtyAdapter[] {
     return this.allDaemonAdapters()
