@@ -21,12 +21,15 @@ export type OrcaProfilesSlice = OrcaProfilesAuthActions & {
   activeOrcaProfileId: string | null
   orcaProfileAuthStatus: OrcaProfileAuthStatus | null
   orcaProfileAuthStatusError: string | null
+  orcaProfileAuthStatusLoading: boolean
   orcaProfileSignInProgress: OrcaCloudSignInProgress | null
   orcaProfilesMultiProfileUi: boolean
   orcaProfilesLoading: boolean
   orcaProfileSwitching: boolean
   fetchOrcaProfiles: () => Promise<void>
-  fetchOrcaProfileAuthStatus: () => Promise<OrcaProfileAuthStatus | null>
+  fetchOrcaProfileAuthStatus: (
+    reason?: 'initial' | 'retry' | 'refresh' | 'mount'
+  ) => Promise<OrcaProfileAuthStatus | null>
   createLocalOrcaProfile: (name?: string) => Promise<OrcaProfileSummary | null>
   switchOrcaProfile: (profileId: string) => Promise<SwitchOrcaProfileResult | null>
   transferOrcaProfileProject: (
@@ -44,6 +47,63 @@ function formatAuthStatusError(err: unknown): string {
   )
 }
 
+// Main pushes session and team-policy changes as forced reads, so a surface mount just after a good read reuses it.
+const MOUNT_READ_FRESH_MS = 60_000
+
+const createAuthStatusReader: StateCreator<
+  AppState,
+  [],
+  [],
+  OrcaProfilesSlice['fetchOrcaProfileAuthStatus']
+> = (set, get) => {
+  let pending: Promise<OrcaProfileAuthStatus | null> | null = null
+  let readAt = Number.NEGATIVE_INFINITY
+
+  return (reason = 'refresh') => {
+    const { orcaProfileAuthStatus, orcaProfileAuthStatusError } = get()
+    if (reason === 'initial' && (orcaProfileAuthStatus || orcaProfileAuthStatusError)) {
+      return Promise.resolve(orcaProfileAuthStatus)
+    }
+    if (
+      reason === 'mount' &&
+      orcaProfileAuthStatus &&
+      !orcaProfileAuthStatusError &&
+      Date.now() - readAt < MOUNT_READ_FRESH_MS
+    ) {
+      return Promise.resolve(orcaProfileAuthStatus)
+    }
+    // Gate mounts and retries share a read. An auth-change notification needs a fresh snapshot.
+    if (pending && reason !== 'refresh') {
+      return pending
+    }
+    const request = Promise.resolve()
+      .then(() => window.api.orcaProfiles.authStatus())
+      .then((status) => {
+        if (pending === request) {
+          readAt = Date.now()
+          set({ orcaProfileAuthStatus: status, orcaProfileAuthStatusError: null })
+        }
+        return status
+      })
+      .catch((err: unknown) => {
+        if (pending === request) {
+          console.error('Failed to fetch Orca profile auth status:', err)
+          set({ orcaProfileAuthStatusError: formatAuthStatusError(err) })
+        }
+        return null
+      })
+      .finally(() => {
+        if (pending === request) {
+          pending = null
+          set({ orcaProfileAuthStatusLoading: false })
+        }
+      })
+    pending = request
+    set({ orcaProfileAuthStatusLoading: true })
+    return request
+  }
+}
+
 export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfilesSlice> = (
   set,
   get,
@@ -53,6 +113,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   activeOrcaProfileId: null,
   orcaProfileAuthStatus: null,
   orcaProfileAuthStatusError: null,
+  orcaProfileAuthStatusLoading: false,
   orcaProfileSignInProgress: null,
   orcaProfilesMultiProfileUi: false,
   orcaProfilesLoading: false,
@@ -61,40 +122,23 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
   fetchOrcaProfiles: async () => {
     set({ orcaProfilesLoading: true })
     try {
-      const [state, authStatus] = await Promise.all([
+      const [state] = await Promise.all([
         window.api.orcaProfiles.list(),
-        window.api.orcaProfiles.authStatus()
+        get().fetchOrcaProfileAuthStatus('initial')
       ])
       set({
         activeOrcaProfileId: state.activeProfileId,
         orcaProfiles: state.profiles,
-        orcaProfilesMultiProfileUi: state.multiProfileUi,
-        orcaProfileAuthStatus: authStatus,
-        orcaProfileAuthStatusError: null,
-        orcaProfilesLoading: false
+        orcaProfilesMultiProfileUi: state.multiProfileUi
       })
     } catch (err) {
       console.error('Failed to fetch Orca profiles:', err)
-      set({
-        orcaProfilesLoading: false,
-        ...(get().orcaProfileAuthStatus === null
-          ? { orcaProfileAuthStatusError: formatAuthStatusError(err) }
-          : {})
-      })
+    } finally {
+      set({ orcaProfilesLoading: false })
     }
   },
 
-  fetchOrcaProfileAuthStatus: async () => {
-    try {
-      const authStatus = await window.api.orcaProfiles.authStatus()
-      set({ orcaProfileAuthStatus: authStatus, orcaProfileAuthStatusError: null })
-      return authStatus
-    } catch (err) {
-      console.error('Failed to fetch Orca profile auth status:', err)
-      set({ orcaProfileAuthStatusError: formatAuthStatusError(err) })
-      return null
-    }
-  },
+  fetchOrcaProfileAuthStatus: createAuthStatusReader(set, get, api),
 
   createLocalOrcaProfile: async (name) => {
     try {

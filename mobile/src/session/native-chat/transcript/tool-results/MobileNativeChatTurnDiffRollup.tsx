@@ -148,7 +148,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
-    marginBottom: spacing.md,
     marginHorizontal: spacing.lg
   },
   // The 44 pt target reaches down only: a turn's status line can sit right above it.

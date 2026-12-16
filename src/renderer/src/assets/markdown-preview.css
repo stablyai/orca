@@ -110,17 +110,15 @@
   color: var(--foreground);
 }
 
-/* Electron inherits find colors from the root. Firefox needs a match on each descendant. */
+/* A positive web selector lets Electron skip the descendant rules Firefox needs. */
 :where(html.native-shell) .markdown-preview::highlight(markdown-preview-search-match),
-:where(html:not(.native-shell)) .markdown-preview ::highlight(markdown-preview-search-match) {
+:where(html.web-shell) .markdown-preview ::highlight(markdown-preview-search-match) {
   background-color: color-mix(in srgb, var(--markdown-search-match) 50%, transparent);
   color: inherit;
 }
 
 :where(html.native-shell) .markdown-preview::highlight(markdown-preview-search-active-match),
-:where(html:not(.native-shell))
-  .markdown-preview
-  ::highlight(markdown-preview-search-active-match) {
+:where(html.web-shell) .markdown-preview ::highlight(markdown-preview-search-active-match) {
   background-color: color-mix(in srgb, var(--markdown-search-match-active) 60%, transparent);
   color: inherit;
 }

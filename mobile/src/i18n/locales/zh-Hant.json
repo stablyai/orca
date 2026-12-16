@@ -500,7 +500,9 @@
       "photosAccessDenied": "請在「設定」中允許 Orca 加入照片",
       "imageTooLarge": "影像過大",
       "previousImage": "上一張圖片",
-      "nextImage": "下一張圖片"
+      "nextImage": "下一張圖片",
+      "imageLoading": "正在載入圖片",
+      "imageLoadFailed": "無法載入圖片"
     },
     "nativeChatProse": {
       "attachedImage": "附加的圖片",
@@ -1646,7 +1648,8 @@
     },
     "agentSpinner": {
       "monitoring": "監控背景任務",
-      "unconfirmed": "無法確認"
+      "unconfirmed": "無法確認",
+      "sleeping": "休眠中"
     },
     "agentStateDot": {
       "monitoring": "監控背景任務",
@@ -9281,7 +9284,10 @@
         "moved": "此連結已在其他地方更新。請重新開啟「分享機器人」檢視。",
         "unavailable": "Orca Cloud 暫不支援分享機器人。",
         "avatarRefused": "Orca Cloud 拒絕了此機器人的頭像。請換一張圖片後重試。",
-        "tooLarge": "此機器人太大，無法分享。請去掉部分記憶或技能後重試。"
+        "tooLarge": "此機器人太大，無法分享。請去掉部分記憶或技能後重試。",
+        "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
+        "newerSchema": "請更新 Orca 以開啟這個分享的機器人。",
+        "packageInvalid": "無法開啟這個分享的機器人。請向分享者索取新連結。"
       },
       "reconnect": "請重新登入 Orca 以分享。",
       "flag": {

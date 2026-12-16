@@ -17,7 +17,8 @@ import {
   chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
   TRANSCRIPT_TEXT_INDENT,
-  TRANSCRIPT_CHEVRON_SIZE
+  TRANSCRIPT_CHEVRON_SIZE,
+  TURN_LINE_HEIGHT
 } from './mobile-native-chat-message-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 
@@ -227,15 +228,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    // Pinched-small text keeps the toggle at 44 pt.
-    minHeight: spacing.lgx,
+    // Every one-line row is 32 pt, so rows that stack keep one pitch.
+    minHeight: TURN_LINE_HEIGHT,
     gap: spacing.xsm
   },
   // 44 pt to tap; the pressed fill keeps to the row.
   toggle: {
     position: 'absolute',
-    top: -spacing.md,
-    bottom: -spacing.md,
+    top: -spacing.xsm,
+    bottom: -spacing.xsm,
     left: -spacing.xs,
     right: -spacing.xs,
     paddingVertical: spacing.xsm
@@ -261,9 +262,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   action: { flexShrink: 0, justifyContent: 'center' },
   spacer: { flex: 1, minWidth: spacing.sm },
   time: { flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  // Its words sit on the transcript's text column; the fill bleeds past it.
+  // What a row opens starts under its words, as a tool run's lines and a thought's body do.
   details: {
-    marginLeft: TRANSCRIPT_TEXT_INDENT - spacing.md,
+    marginLeft: TRANSCRIPT_TEXT_INDENT,
     marginTop: spacing.xxs,
     marginBottom: spacing.xs,
     paddingHorizontal: spacing.md,

@@ -154,11 +154,6 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
 }
 
 function listenForBotNotices(bot: BotRef, liveBot: LiveBot): () => void {
-  const refreshTrackedLegacy = (uid: string): void => {
-    if (hasTrackedLegacyRead(bot, uid)) {
-      void readLiveItem(ensureLiveItem(liveItemKey(bot, uid)), bot, uid)
-    }
-  }
   return onBotsChanged(
     (_host, scope) => {
       const named = botItemsNoticeParts(scope, bot.id)
@@ -166,9 +161,10 @@ function listenForBotNotices(bot: BotRef, liveBot: LiveBot): () => void {
         for (const [uid, entry] of liveBot.shown) {
           void readLiveItem(entry, bot, uid)
         }
+        // Defer unshown legacy reads until shown again so reconnects do not burst all session items.
         for (const uid of liveBot.legacy.keys()) {
           if (!liveBot.shown.has(uid)) {
-            refreshTrackedLegacy(uid)
+            markStale(bot, uid)
           }
         }
         return
@@ -177,8 +173,8 @@ function listenForBotNotices(bot: BotRef, liveBot: LiveBot): () => void {
         const entry = liveBot.shown.get(uid)
         if (entry) {
           void readLiveItem(entry, bot, uid)
-        } else if (liveBot.legacy.has(uid)) {
-          refreshTrackedLegacy(uid)
+        } else if (liveBot.legacy.has(uid) && hasTrackedLegacyRead(bot, uid)) {
+          void readLiveItem(ensureLiveItem(liveItemKey(bot, uid)), bot, uid)
         }
       }
     },

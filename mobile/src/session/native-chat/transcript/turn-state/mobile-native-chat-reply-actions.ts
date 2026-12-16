@@ -39,3 +39,22 @@ export function mobileNativeChatReplyHasActions(
   }
   return true
 }
+
+/** The one reply that draws copy and ⋯: the chat's newest words once its turn settles, with nothing you
+ *  sent after them. Every other reply opens the same actions on long-press. */
+export function mobileNativeChatLatestReplyIndex(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  inLiveWorkingTurn: (index: number) => boolean
+): number {
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const row = rows[index]!
+    if (row.role === 'user' && row.from === undefined) {
+      return -1
+    }
+    if (speaks(row)) {
+      return mobileNativeChatReplyHasActions(rows, turnKeys, index, inLiveWorkingTurn) ? index : -1
+    }
+  }
+  return -1
+}

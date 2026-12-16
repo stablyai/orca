@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
-import { Activity, useLayoutEffect } from 'react'
+import { Activity, useLayoutEffect, useRef } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { render } from '@testing-library/react'
-import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
+import { act, render } from '@testing-library/react'
+import { useVirtualizer, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual'
 import { bumpMermaidViewEpoch } from '@/components/editor/diagrams/mermaid-view-epoch'
 import {
   measureNativeChatRowElement,
@@ -13,6 +13,10 @@ import {
   useNativeChatKeptRowSizesEffects,
   type KeptRowSizes
 } from './use-native-chat-kept-row-sizes'
+import {
+  measureExactRowElementHeight,
+  useBoundedVirtualizerRowMeasure
+} from './use-native-chat-row-measure'
 import {
   MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS,
   useNativeChatRetiredMeasurements
@@ -535,5 +539,182 @@ describe('use-native-chat-kept-row-sizes invariants', () => {
     returning.dataset.index = '0'
     measureNativeChatRowElement(returning, makeResizeEntry(120, 800), handle)
     expect(rowWidthChanged(handle, 'keep-0')).toBe(true)
+  })
+
+  it('keeps fractional CSS pixel height on ref-mount reads without ResizeObserver entry (Windows fractional DPI)', () => {
+    const virtualizer = createFakeVirtualizer([])
+    const handle = asVirtualizer(virtualizer)
+    const el = document.createElement('div')
+    el.setAttribute('data-index', '0')
+    Object.defineProperty(el, 'offsetHeight', { value: 52, configurable: true })
+    el.getBoundingClientRect = () => ({
+      height: 52.4,
+      width: 800,
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 52.4,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    })
+    expect(measureExactRowElementHeight(el, undefined, handle)).toBe(52.4)
+    expect(measureNativeChatRowElement(el, undefined, handle)).toBe(52.4)
+
+    // Ancestor zoom-in-[0.985] scale transform is undone so ref-mount matches ResizeObserver borderBoxSize.
+    const scroller = document.createElement('div')
+    Object.defineProperty(scroller, 'offsetHeight', { value: 400, configurable: true })
+    scroller.getBoundingClientRect = () => ({
+      height: 394,
+      width: 800,
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 394,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    })
+    const scaledVirtualizer = { ...createFakeVirtualizer([]), scrollElement: scroller }
+    el.getBoundingClientRect = () => ({
+      height: 52.4 * 0.985,
+      width: 800,
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 52.4 * 0.985,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    })
+    expect(
+      measureExactRowElementHeight(el, undefined, asVirtualizer(scaledVirtualizer))
+    ).toBeCloseTo(52.4, 5)
+  })
+
+  it('keeps nested sibling virtualizers synchronous on Commit #1 while bounding multi-commit cascades against React #185', async () => {
+    vi.useFakeTimers()
+    try {
+      // Nested child virtualizers in Commit #1 must not prematurely trip the 16-commit cap.
+      let childSyncMeasured = 0
+      let outerSyncMeasured = 0
+      function ChildRow() {
+        const scrollRef = useRef<HTMLDivElement | null>(null)
+        const v = useVirtualizer({
+          count: 1,
+          getScrollElement: () => scrollRef.current,
+          estimateSize: () => 26,
+          measureElement: () => {
+            childSyncMeasured += 1
+            return 26
+          },
+          observeElementRect: (_inst, cb) => {
+            cb({ width: 400, height: 26 })
+            return () => {}
+          },
+          observeElementOffset: (_inst, cb) => {
+            cb(0, false)
+            return () => {}
+          }
+        })
+        const measureChild = useBoundedVirtualizerRowMeasure(v)
+        return (
+          <div ref={scrollRef}>
+            {v.getVirtualItems().map((item) => (
+              <div key={item.key} data-index={item.index} ref={measureChild} />
+            ))}
+          </div>
+        )
+      }
+      function OuterWithNestedChildren() {
+        const scrollRef = useRef<HTMLDivElement | null>(null)
+        const v = useVirtualizer({
+          count: 20,
+          getScrollElement: () => scrollRef.current,
+          estimateSize: () => 26,
+          measureElement: () => {
+            outerSyncMeasured += 1
+            return 26
+          },
+          observeElementRect: (_inst, cb) => {
+            cb({ width: 800, height: 1200 })
+            return () => {}
+          },
+          observeElementOffset: (_inst, cb) => {
+            cb(0, false)
+            return () => {}
+          }
+        })
+        const measureOuter = useBoundedVirtualizerRowMeasure(v)
+        return (
+          <div ref={scrollRef}>
+            {v.getVirtualItems().map((item) => (
+              <div key={item.key} data-index={item.index} ref={measureOuter}>
+                <ChildRow />
+              </div>
+            ))}
+          </div>
+        )
+      }
+      const nested = render(<OuterWithNestedChildren />)
+      expect(outerSyncMeasured).toBe(20)
+      expect(childSyncMeasured).toBe(20)
+      expect(vi.getTimerCount()).toBe(0)
+      nested.unmount()
+
+      // Clear microtask burst reset before cascade assertion.
+      await act(async () => {
+        await Promise.resolve()
+      })
+
+      let measuredCount = 0
+      function CascadeList() {
+        const scrollRef = useRef<HTMLDivElement | null>(null)
+        const virtualizer = useVirtualizer({
+          count: 160,
+          getScrollElement: () => scrollRef.current,
+          estimateSize: () => 1500,
+          overscan: 0,
+          anchorTo: 'end',
+          measureElement: () => 2,
+          observeElementRect: (_inst, cb) => {
+            cb({ width: 800, height: 1200 })
+            return () => {}
+          },
+          observeElementOffset: (_inst, cb) => {
+            cb(0, false)
+            return () => {}
+          }
+        })
+        const measureRow = useBoundedVirtualizerRowMeasure(virtualizer)
+        measuredCount = virtualizer.itemSizeCache.size
+        return (
+          <div ref={scrollRef} style={{ height: 1200, overflow: 'auto' }}>
+            <div style={{ height: virtualizer.getTotalSize() }}>
+              {virtualizer.getVirtualItems().map((item) => (
+                <div key={item.key} data-index={item.index} ref={measureRow}>
+                  {item.index}
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      }
+      const { rerender, unmount } = render(<CascadeList />)
+      rerender(<CascadeList />)
+      let waves = 0
+      while (vi.getTimerCount() > 0 && waves < 25) {
+        waves += 1
+        await act(async () => {
+          vi.runOnlyPendingTimers()
+        })
+      }
+      expect(waves).toBeGreaterThan(0)
+      expect(vi.getTimerCount()).toBe(0)
+      expect(measuredCount).toBe(160)
+      unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

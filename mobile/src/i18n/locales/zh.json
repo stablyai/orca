@@ -500,7 +500,9 @@
       "photosAccessDenied": "请在“设置”中允许 Orca 添加照片",
       "imageTooLarge": "图片过大",
       "previousImage": "上一张图片",
-      "nextImage": "下一张图片"
+      "nextImage": "下一张图片",
+      "imageLoading": "正在载入图片",
+      "imageLoadFailed": "无法载入图片"
     },
     "nativeChatProse": {
       "attachedImage": "附件图片",
@@ -1646,7 +1648,8 @@
     },
     "agentSpinner": {
       "monitoring": "监控后台任务",
-      "unconfirmed": "无法确认"
+      "unconfirmed": "无法确认",
+      "sleeping": "休眠中"
     },
     "agentStateDot": {
       "monitoring": "监控后台任务",
@@ -9092,7 +9095,10 @@
         "moved": "此链接已在其他地方更新。请重新打开“分享 bot”查看",
         "unavailable": "Orca Cloud 暂不支持分享 bot",
         "avatarRefused": "Orca Cloud 拒绝了此 bot 的头像。请换一张图片后重试",
-        "tooLarge": "此 bot 太大，无法分享。请去掉部分记忆或技能后重试"
+        "tooLarge": "此 bot 太大，无法分享。请去掉部分记忆或技能后重试",
+        "unreachable": "无法连接到 Orca Cloud。请检查网络连接后重试。",
+        "newerSchema": "请更新 Orca 以打开这个共享 bot。",
+        "packageInvalid": "无法打开这个共享 bot。请向分享者索取新链接。"
       },
       "reconnect": "请重新登录 Orca 以分享",
       "flag": {

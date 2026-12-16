@@ -7,23 +7,23 @@ import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
-import { readOperationWindowItems } from './journal-operation-window-rows'
+import { readOperationWindowItems, readWindowSubmissions } from './journal-operation-window-rows'
 import { marginBefore } from './journal-operation-window-turn-ahead'
 import { marginAfter } from './journal-operation-window-end'
 import {
   type Send,
   newestTurnsOnly,
-  RECENT_FAMILY_CAP,
+  NEWEST_TURN_LIMITS,
+  SINGLE_ANCHOR_LIMITS,
   boundedSends,
   placedSends,
-  readSend,
-  seedSends,
   wholeSends,
-  windowSends,
   withSends
 } from './journal-operation-window-sends'
 import {
+  hasWindowRows,
   keptSends,
+  seedSends,
   reachesBefore,
   recentSends,
   unanswered
@@ -105,8 +105,7 @@ export function readJournalDomainOperationWindow(
     throw new Error('an indexed-only window is anchored by its newest turns alone')
   }
   const seeded = seedSends(scope, anchors, newestOnly)
-  const recent = newestOnly && seeded !== null
-  let indexed = bounded || recent
+  let indexed = seeded !== null
   let sends = seeded ?? wholeSends(scope, anchors)
   const operations = resolveOperations(scope, sends, anchors)
   // Where each anchored send's own turn may reach: past the first turn after it when it names its
@@ -133,13 +132,12 @@ export function readJournalDomainOperationWindow(
     ...anchorAt
   ]
   const earliest = anchored.length > 0 ? Math.min(...anchored) : null
-  const fresh = recent
-    ? recentSends(scope, sends, operations, earliest, Math.min(...anchorAt), !!anchors.anchorsOnly)
-    : sends
-  if (fresh === null) {
-    indexed = false
+  if (newestOnly && indexed) {
+    const newest = Math.min(...anchorAt)
+    const recent = recentSends(scope, sends, operations, earliest, newest, !!anchors.anchorsOnly)
+    indexed = recent !== null
+    sends = recent ?? wholeSends(scope, anchors)
   }
-  sends = fresh ?? wholeSends(scope, anchors)
   let start =
     earliest === null
       ? null
@@ -147,25 +145,22 @@ export function readJournalDomainOperationWindow(
         ? earliest
         : marginBefore(scope, earliest, anchors.indexedOnly)
   const end = earliest !== null && bounded ? windowEnd(scope, reaches) : null
-  if (indexed && start !== null) {
-    // A newest-turns window takes the whole read once a family runs older than it, or past the cap.
-    const placed = placedSends(
-      scope,
-      start,
-      end ?? Number.MAX_SAFE_INTEGER,
-      recent ? RECENT_FAMILY_CAP + 1 : undefined
-    )
-    const older = (send: Send) => reachesBefore([send], null, start ?? Infinity)
-    const walked = !recent
-      ? withSends(scope, sends, placed ?? [])
-      : placed && boundedSends(scope, sends, placed, { cap: RECENT_FAMILY_CAP, older })
-    indexed = walked !== null
-    sends = walked ?? wholeSends(scope, anchors)
-  }
+  const limits = bounded ? undefined : newestOnly ? NEWEST_TURN_LIMITS : SINGLE_ANCHOR_LIMITS
+  let previousStart: number | null = null
   let kept: Send[] = []
   // A held send's own rows, and the head it was sent at, are held too: a turn may claim a send by
   // that position. No margin here, so the window never walks back a turn per held send.
   for (;;) {
+    if (indexed && start !== null) {
+      const until = previousStart ?? end ?? Number.MAX_SAFE_INTEGER
+      const placed = placedSends(scope, start, until, limits)
+      const older = (send: Send) => newestOnly && reachesBefore([send], null, start ?? Infinity)
+      const walked = !limits
+        ? withSends(scope, sends, placed ?? [])
+        : placed && boundedSends(scope, sends, placed, { cap: limits.family, older })
+      indexed = walked !== null
+      sends = walked ?? wholeSends(scope, anchors)
+    }
     kept = keptSends(sends, operations, start, end, anchors.anchorsOnly === true)
     const reach = kept.flatMap((send) => [
       ...send.positions,
@@ -175,14 +170,17 @@ export function readJournalDomainOperationWindow(
     if (next === null || (start !== null && next >= start)) {
       break
     }
-    if (recent && indexed) {
-      // Widening a newest-turns window means a long stretch: one whole read is cheaper.
-      indexed = false
-      sends = wholeSends(scope, anchors)
-    } else if (indexed && start !== null) {
-      // The sends placed in the stretch the window just took on.
-      sends = withSends(scope, sends, windowSends(scope, next, start))
+    if (indexed && !bounded) {
+      // A handover can move a prompt past its submission. Check that gap once for other sends.
+      if (newestOnly || previousStart !== null) {
+        indexed = false
+        sends = wholeSends(scope, anchors)
+      } else if (start !== null && !hasWindowRows(scope, next, start)) {
+        start = next
+        break
+      }
     }
+    previousStart = start
     start = next
   }
   const items =
@@ -206,7 +204,7 @@ export function readJournalDomainOperationWindow(
       sessionId: scope.sessionId,
       cursor: journalDomainContextHead(scope.db, scope),
       items,
-      submissions: kept.map((send) => readSend(scope, send.messageId))
+      submissions: readWindowSubmissions(scope, kept)
     },
     complete:
       end === null &&
