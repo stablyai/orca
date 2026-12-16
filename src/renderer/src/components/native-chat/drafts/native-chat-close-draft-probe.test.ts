@@ -15,6 +15,7 @@ afterEach(() => {
   dirtyScopes.clear()
   refusedScopes.clear()
   load.hydrated = false
+  load.gaveUp = false
 })
 
 describe('probeNativeChatCloseDraft', () => {
@@ -23,8 +24,8 @@ describe('probeNativeChatCloseDraft', () => {
     expect(probeNativeChatCloseDraft(SESSION, ['tab-1'])).toBe('unavailable')
     // A load that exhausted its retries is hydrated for waiting writers, but it read nothing.
     load.hydrated = true
+    load.gaveUp = true
     expect(probeNativeChatCloseDraft(SESSION, ['tab-1'])).toBe('unavailable')
-    load.hydrated = false
   })
 
   it('reports clean only for a loaded store with no input for the chat', () => {
