@@ -85,9 +85,12 @@ it('reads a working reply between saves with no viewer attached, without flushin
   const { chat, stream, events } = await streamingReply('The saved opening.')
   stream(text)
   expect(chat.host.collaboratorsForTests().subscribers.subscriberCount(SESSION)).toBe(0)
-  expect(await chat.host.reads.agentReadPage(SESSION, 1)).toEqual({
+  expect(
+    await chat.host.reads.agentReadPage(SESSION, { orcaSessionId: SESSION, limit: 1 })
+  ).toEqual({
     entries: [{ kind: 'message', role: 'assistant', text }],
     limited: true,
+    nextCursor: expect.any(String),
     state: 'working'
   })
   expect((await chat.journal().reads.item(agentJournalItemKey(identity)))?.body).toEqual(
@@ -98,9 +101,9 @@ it('reads a working reply between saves with no viewer attached, without flushin
   expect(await events.written!()).toEqual({ ok: true })
   live?.dispose()
   live = undefined
-  expect((await chat.host.reads.agentReadPage(SESSION, 1)).entries).toEqual([
-    { kind: 'message', role: 'assistant', text }
-  ])
+  expect(
+    (await chat.host.reads.agentReadPage(SESSION, { orcaSessionId: SESSION, limit: 1 })).entries
+  ).toEqual([{ kind: 'message', role: 'assistant', text }])
 })
 
 it('reads live growth when the history window is nearly full of earlier output', async () => {
@@ -109,7 +112,7 @@ it('reads live growth when the history window is nearly full of earlier output',
   const { chat, stream } = await streamingReply('Opening.', 'o'.repeat(1800 * 1024))
   const text = `Opening. ${'n'.repeat(200 * 1024)}`
   stream(text)
-  expect((await chat.host.reads.agentReadPage(SESSION, 1)).entries).toEqual([
-    { kind: 'message', role: 'assistant', text }
-  ])
+  expect(
+    (await chat.host.reads.agentReadPage(SESSION, { orcaSessionId: SESSION, limit: 1 })).entries
+  ).toEqual([{ kind: 'message', role: 'assistant', text }])
 })
