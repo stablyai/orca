@@ -297,6 +297,24 @@ it('handles workspace Space analysis with shared join, progress, cancel, cached 
   }
 })
 
+it('rejects a pending first Space invoke when disposed before the lazy import settles', async () => {
+  const fixture = await createBackendFixture('backend-space-dispose-race-')
+  const analyzeSpy = vi.spyOn(spaceAnalysis, 'analyzeWorkspaceSpace')
+  try {
+    const pending = fixture.host.invoke(
+      { channel: 'workspaceSpace:analyze', args: [], senderId: 33 },
+      new AbortController().signal
+    )
+    const disposed = fixture.dispose()
+    await expect(pending).rejects.toThrow('disposed')
+    await disposed
+    expect(analyzeSpy).not.toHaveBeenCalled()
+  } finally {
+    analyzeSpy.mockRestore()
+    await fixture.close()
+  }
+})
+
 it('scales with O(1) DB lookups, broadcasts, shared Space scans, and zero leaked senders at N=10 and 10N=100', async () => {
   // Default-on switch remains off so existing users incur zero extra backend work.
   expect(ORCA_DESKTOP_CORE_OWNER_IS_BACKEND).toBe(false)

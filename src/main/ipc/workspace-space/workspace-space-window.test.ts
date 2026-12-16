@@ -174,6 +174,7 @@ it('routes workspaceCleanup:runFinished to all full windows and keeps cleanup/Sp
   })
 
   // Null senderId must never broadcast sender-scoped progress to all windows.
+  const senderWindowCallsBeforeNullSender = mocks.sendToSenderWindow.mock.calls.length
   await forwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
     op: 'send',
     senderId: null,
@@ -186,5 +187,6 @@ it('routes workspaceCleanup:runFinished to all full windows and keeps cleanup/Sp
     channel: 'workspaceSpace:progress',
     args: [{ scanId: 'orphan' }]
   })
+  expect(mocks.sendToSenderWindow).toHaveBeenCalledTimes(senderWindowCallsBeforeNullSender)
   expect(mocks.browserWinSend).not.toHaveBeenCalled()
 })

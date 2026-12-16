@@ -157,7 +157,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     const dispose = registerWorkspaceSpaceHandlers(store, ipc)
     if (disposed) {
       dispose()
-      return
+      throw new Error('Backend catalog IPC handlers disposed while loading workspace Space')
     }
     disposeWorkspaceSpace = dispose
   })
