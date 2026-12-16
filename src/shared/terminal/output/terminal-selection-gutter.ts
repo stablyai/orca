@@ -25,7 +25,8 @@ function measureGutter(selection:string):number {
     const end=newline<0 ? selection.length : newline
     const stop=end>start && selection.charCodeAt(end-1)===13 ? end-1 : end
     let pos=start
-    while(pos<stop && selection.charCodeAt(pos)===32) pos++
+    const limit=Math.min(stop,start+gutter)
+    while(pos<limit && selection.charCodeAt(pos)===32) pos++
     if(pos<stop){
       gutter=Math.min(gutter,pos-start)
       if(!gutter) return 0
