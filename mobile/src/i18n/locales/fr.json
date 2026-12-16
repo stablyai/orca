@@ -3093,6 +3093,7 @@
     },
     "activeAgents": {
       "heading": "Actifs",
+      "nothingRunning": "Rien en cours",
       "seeAll": "Voir tous les agents"
     },
     "bots": {
