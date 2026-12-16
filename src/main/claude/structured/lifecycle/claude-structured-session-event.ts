@@ -26,7 +26,7 @@ export type ClaudeStructuredSessionEvent =
       startedSend?: ClaudeStartedSend
       /** The user's new title from Claude's rename command, read when the frame arrived. */
       renamedTo?: string
-      /** Host clock at receipt; stamped on turn boundaries only. */
+      /** Host clock at receipt for turn boundaries and possible tool-call/result envelopes. */
       observedAt?: number
     }
   | { type: 'provider-frame'; sessionId: string; kind: string; payload: unknown }

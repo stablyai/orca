@@ -49,10 +49,12 @@ import { journalClaudeCompaction } from './claude-journal-compactions'
 import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
 import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import { writeClaudeUnseenToolResult } from './claude-unseen-tool-result'
+import { writeClaudeToolRow } from './claude-tool-row-write'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
   tools: Map<string, ClaudeToolUse>
+  observesToolTimings: () => boolean
   streamedBlocks: ReturnType<typeof createClaudeStreamedBlockRegistry>
   streamedText: ReturnType<typeof createClaudeStreamedTextCheckpoints>
   streamedThinking: ClaudeStreamedThinking
@@ -211,8 +213,15 @@ export function journalClaudeMessage(
     })
     changed = true
   }
-  for (const tool of claudeToolUses(outputEnvelope)) {
+  for (const call of claudeToolUses(outputEnvelope)) {
     ctx.turn.ensureOpen(message, source, observedAt)
+    const previous = ctx.tools.get(call.id)
+    const startedAt = previous
+      ? previous.observedStartedAt
+      : ctx.observesToolTimings()
+        ? observedAt
+        : undefined
+    const tool = { ...call, ...(startedAt === undefined ? {} : { observedStartedAt: startedAt }) }
     ctx.tools.set(tool.id, tool)
     // Record child-owned calls here: grandchild frames name their tool IDs, absent from the root transcript.
     if (envelope.parentToolUseId) {
@@ -227,21 +236,23 @@ export function journalClaudeMessage(
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })
-    ctx.sink.appendItem(toolIdentity, toolBody, {
-      ...stamp(toolIdentity, toolBody),
-      lifecycle: true
-    })
+    const options = { ...stamp(toolIdentity, toolBody), lifecycle: true }
+    writeClaudeToolRow(ctx.sink, toolIdentity, toolBody, options, !ctx.observesToolTimings())
     changed = true
   }
   for (const result of results) {
     const seen = ctx.tools.get(result.toolUseId)
     const tool = seen ?? { id: result.toolUseId, name: 'tool', input: null }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
-    const resultBody = claudeToolBody({ tool, result })
+    const resultBody = claudeToolBody({
+      tool,
+      result,
+      ...(ctx.observesToolTimings() ? { completedAt: observedAt } : {})
+    })
     const resultOptions = stamp(resultIdentity, resultBody)
     const written = { ...resultOptions, lifecycle: true }
     if (seen) {
-      ctx.sink.appendItem(resultIdentity, resultBody, written)
+      writeClaudeToolRow(ctx.sink, resultIdentity, resultBody, written, !ctx.observesToolTimings())
     } else {
       writeClaudeUnseenToolResult(ctx.sink, resultIdentity, resultBody, written)
     }
@@ -254,7 +265,7 @@ export function journalClaudeMessage(
       const withApp = { ...resultBody, mcpApp }
       // Stamped again: a subagent's attribution may have settled, or still be pending, since then.
       const options = stamp(resultIdentity, withApp, resultOptions.turnScope)
-      writeMcpAppRow(ctx.sink, resultIdentity, withApp, options)
+      writeMcpAppRow(ctx.sink, resultIdentity, withApp, options, { keepsSavedToolTiming: true })
     })
     if (
       results.length === 1 &&

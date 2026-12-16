@@ -4,7 +4,10 @@ import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionItemAppendOptions
 } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { estimateStructuredAgentSessionItemBytes } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
+import {
+  estimateStructuredAgentSessionItemBytes,
+  estimateToolTimingRevisionBytes
+} from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 
 /** A snapshot finishes after its tool row was written, so it lands only on that row, never on one
  *  a rewind removed meanwhile. A refused write leaves the plain row. */
@@ -12,12 +15,15 @@ export function writeMcpAppRow(
   sink: StructuredAgentSessionEventSink,
   identity: AgentJournalItemIdentity,
   body: AgentJournalItemBody,
-  options: StructuredAgentSessionItemAppendOptions
+  options: StructuredAgentSessionItemAppendOptions,
+  preservation: { keepsSavedToolTiming?: true } = {}
 ): void {
   if (sink.tryReviseResolvedItemAndPublish) {
     sink.tryReviseResolvedItemAndPublish(
-      estimateStructuredAgentSessionItemBytes(identity, body),
-      { kind: 'literal-if-present', identity, body },
+      preservation.keepsSavedToolTiming
+        ? estimateToolTimingRevisionBytes(identity, body)
+        : estimateStructuredAgentSessionItemBytes(identity, body),
+      { kind: 'literal-if-present', identity, body, ...preservation },
       options
     )
     return

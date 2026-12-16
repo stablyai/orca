@@ -32,6 +32,7 @@ export function createClaudeSessionJournalTranslator(
   return sink
     ? createClaudeJournalTranslator({
         sink,
+        observeToolTimings: true,
         delivery: attempt.delivery,
         account: () => attempt.launch?.account,
         externalAuth: () => currentSession()?.usesExternalAuth === true,

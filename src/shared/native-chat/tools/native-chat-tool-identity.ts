@@ -10,6 +10,8 @@ export type NativeChatToolMetadata = {
   mcpIdentity?: NativeChatMcpIdentity
   exitCode?: number
   durationMs?: number
+  /** Host receipt times for a live call and result; distinct from provider execution time. */
+  observedTiming?: { startedAt: number; completedAt?: number }
   webSearchResults?: NativeChatWebSearchResult[]
   /** Host attachment-store paths of images the tool returned; the bytes never ride the journal. */
   outputImagePaths?: string[]

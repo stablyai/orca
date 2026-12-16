@@ -24,7 +24,12 @@ export type ClaudeMessageEnvelope = {
   isInjectedUserTurn?: boolean
 }
 
-export type ClaudeToolUse = { id: string; name: string; input: unknown }
+export type ClaudeToolUse = {
+  id: string
+  name: string
+  input: unknown
+  observedStartedAt?: number
+}
 export type ClaudeToolResult = { toolUseId: string; output: string; failed: boolean }
 
 export function claudeRecord(value: unknown): Record<string, unknown> | null {
@@ -185,14 +190,25 @@ export function claudeThinkingText(envelope: ClaudeMessageEnvelope): string | nu
 export function claudeToolBody(input: {
   tool: ClaudeToolUse
   result?: ClaudeToolResult
+  completedAt?: number
 }): AgentJournalToolCallItem {
+  const startedAt = input.tool.observedStartedAt
+  const completedAt = input.completedAt
   return {
     kind: 'tool-call',
     name: input.tool.name,
     input: input.tool.input,
     callId: input.tool.id,
     state: input.result ? (input.result.failed ? 'failed' : 'completed') : 'running',
-    ...(input.result ? { output: journalPayload(input.result.output) } : {})
+    ...(input.result ? { output: journalPayload(input.result.output) } : {}),
+    ...(startedAt === undefined
+      ? {}
+      : {
+          observedTiming: {
+            startedAt,
+            ...(completedAt !== undefined && completedAt >= startedAt ? { completedAt } : {})
+          }
+        })
   }
 }
 
