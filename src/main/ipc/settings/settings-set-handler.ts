@@ -153,17 +153,27 @@ export async function handleSettingsSet(
     result = await saveConsent(event.sender.id)
   } else if (enablingRailAndInbox) {
     // A native menu edit can land while this write waits for an earlier profile save.
-    let superseded = false
-    result = await store.updateSettingsAndFlush(sanitizedArgs, {
-      ...updateOptions,
-      shouldUpdate: (current) => {
-        superseded = Object.entries(sanitizedArgs).some(([key, requested]) => {
-          const value = Reflect.get(current, key)
-          return !Object.is(value, requested) && !Object.is(value, Reflect.get(before, key))
-        })
-        return !superseded
+    const edited = new Set<string>()
+    const unsubscribe = store.onSettingsChanged((updates) => {
+      for (const key of Object.keys(updates)) {
+        edited.add(key)
       }
     })
+    let superseded = false
+    try {
+      result = await store.updateSettingsAndFlush(sanitizedArgs, {
+        ...updateOptions,
+        shouldUpdate: (current) => {
+          superseded = Object.entries(sanitizedArgs).some(([key, requested]) => {
+            const value = Reflect.get(current, key)
+            return !Object.is(value, requested) && (edited.has(key) || !Object.is(value, Reflect.get(before, key)))
+          })
+          return !superseded
+        }
+      })
+    } finally {
+      unsubscribe()
+    }
     if (superseded) {
       throw new Error('App rail preferences changed while saving')
     }

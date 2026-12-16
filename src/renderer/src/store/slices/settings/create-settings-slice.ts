@@ -158,7 +158,9 @@ async function persistSettingsUpdates(
     onAcknowledged,
     set
   })
-  return appRailPreview && !appRailPreview.saving
+  const keepingPreview = appRailPreview?.saving && updates.experimentalAppRail === true &&
+    updates.experimentalActivityCenter === true
+  return appRailPreview && !keepingPreview
     ? trackAppRailSettingsWrite(set, appRailPreview, updates, write)
     : write
 }

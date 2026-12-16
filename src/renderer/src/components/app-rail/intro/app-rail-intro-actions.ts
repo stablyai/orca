@@ -125,6 +125,10 @@ export async function keepAppRail(): Promise<void> {
       }
     }
   } catch {
+    // Another settings response may have exposed the in-memory values before rollback.
+    if (useAppStore.getState().settings?.experimentalAppRail) {
+      await appStoreActions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+    }
     useAppStore.setState((s) =>
       s.appRailPreview ? { appRailPreview: { ...s.appRailPreview, saving: false } } : s
     )
