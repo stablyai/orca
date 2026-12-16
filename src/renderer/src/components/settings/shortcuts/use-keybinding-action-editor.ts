@@ -63,7 +63,7 @@ export function useKeybindingActionEditor() {
   const setKeybindingOverride = appStoreActions.setKeybindingOverride
   const resetKeybindingOverride = appStoreActions.resetKeybindingOverride
   const pluginCommands = useEditableRunnablePluginCommands()
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const mountedRef = useMountedRef()
   const [errors, setErrors] = useState<KeybindingActionErrors>({})
   const macCapturedDigitChords = useMacCapturedDigitChords({ enabled: isMac })
