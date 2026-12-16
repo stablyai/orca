@@ -25,12 +25,17 @@ export function terminalHandleRecovery(
 
   const command = resolveInvokedCliCommand()
   const nextSteps: string[] = []
-  const terminalHandle = selector && escapeTerminalControlCharacters(selector.value, true)
-  if (terminalHandle && selector) {
+  // worker-start validates both the target and the coordinator, even when --from is implicit.
+  const workerStart =
+    context.commandPath?.[0] === 'orchestration' && context.commandPath[1] === 'worker-start'
+  const terminalHandle =
+    selector && !workerStart ? escapeTerminalControlCharacters(selector.value, true) : undefined
+  if (selector && (workerStart || terminalHandle)) {
     const server = terminalListServerFlag(selector.serverFlag, selector.environmentId)
-    nextSteps.push(
-      `No live terminal matches --terminal ${JSON.stringify(terminalHandle)} on this server. Run \`${command} terminal list${server}\` to see the current handles.`
-    )
+    const check = terminalHandle
+      ? `No live terminal matches --terminal ${JSON.stringify(terminalHandle)} on this server.`
+      : 'Check both the worker and coordinator terminal handles.'
+    nextSteps.push(`${check} Run \`${command} terminal list${server}\` to see the current handles.`)
   }
   if (context.remoteServerSelected === false) {
     nextSteps.push(
