@@ -65,9 +65,8 @@ export function agyRecordQuotaGroup(
   return group
 }
 
-export function agyCooldownKey(accountId: string, group: AgyQuotaGroup): string {
-  return `${accountId}:${group}`
-}
+export const agyCooldownKey = (accountId: string, group: AgyQuotaGroup): string =>
+  `${accountId}:${group}`
 
 export function agyGroupSpentUntil(
   reading: ProviderRateLimits | null | undefined,
@@ -189,6 +188,7 @@ export function readAgySwitchBackups(
     selectedAccountId: vault.selectedAccountId,
     selected: source,
     accountCount: vault.accounts.length,
+    accountIds: new Set(vault.accounts.map((account) => account.id)),
     backups,
     noBackupReason: pickAutomaticSwitchSkipReason(flags)
   }

@@ -1,3 +1,4 @@
+import type * as React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import {
@@ -30,7 +31,8 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('react', () => ({
+vi.mock('react', async (importOriginal) => ({
+  ...(await importOriginal<typeof React>()),
   useCallback: <T extends (...args: never[]) => unknown>(fn: T): T => fn
 }))
 
@@ -297,6 +299,20 @@ describe('main-started pane attach and in-place restart', () => {
       listener()
     }
     expect(reattach).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers Restart and Close for a pane whose main-started terminal ended, never re-attaching it (#70790)', () => {
+    const session = makeSession()
+    session.deps.onPaneProcessDied = vi.fn()
+    const reattach = vi.fn(() => Promise.resolve(false))
+
+    onPaneAttachMiss(session, { state: 'exited' }, reattach)
+
+    expect(session.deps.onPaneProcessDied).toHaveBeenCalledWith(
+      expect.objectContaining({ paneId: 1, reason: 'ended' })
+    )
+    expect(reattach).not.toHaveBeenCalled()
+    expect(mocks.reportedErrors).toEqual([])
   })
 
   it('shows the newer-daemon Reopen card for a held miss instead of a raw error toast', () => {

@@ -3275,8 +3275,10 @@ html.native-shell .app-layout {
   border-color: transparent;
 }
 
+/* Bot rows and their compact lines opt into this paint only; they keep their own hover. */
 [data-worktree-family-segment='primary'][data-worktree-card-v2],
-[data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'] {
+[data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'],
+[data-worktree-card-surface][data-worktree-card-v2-active-paint][data-worktree-card-active='primary'] {
   border-color: var(--worktree-sidebar-active-border, transparent);
   background: var(
     --worktree-sidebar-active,
@@ -3286,7 +3288,9 @@ html.native-shell .app-layout {
 }
 
 .dark [data-worktree-family-segment='primary'][data-worktree-card-v2],
-.dark [data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'] {
+.dark [data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'],
+.dark
+  [data-worktree-card-surface][data-worktree-card-v2-active-paint][data-worktree-card-active='primary'] {
   border-color: var(--worktree-sidebar-active-border, transparent);
   background: var(
     --worktree-sidebar-active,
@@ -6146,20 +6150,25 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   opacity: 0;
 }
 
-/* While an agent drives the page, a soft inner glow breathes at its edge. */
-.browser-agent-cursor-layer::before {
+/* While an agent drives the page, a soft inner glow breathes at its edge. Fade and breathe stay separate so deactivation never snaps to zero. */
+.browser-agent-cursor-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+
+.browser-agent-cursor-layer[data-agent-active] > .browser-agent-cursor-glow {
+  opacity: 1;
+}
+
+.browser-agent-cursor-glow::before {
   content: '';
   position: absolute;
   inset: 0;
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--ai-action-accent) 35%, transparent),
     inset 0 0 32px color-mix(in srgb, var(--ai-action-accent) 30%, transparent);
-  opacity: 0;
-  transition: opacity 0.3s ease-out;
-}
-
-.browser-agent-cursor-layer[data-agent-active]::before {
-  opacity: 1;
   animation: browser-agent-glow-breathe 2.4s ease-in-out infinite;
 }
 
@@ -6174,17 +6183,17 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 }
 
 /* The descendant pause above doesn't reach pseudo-elements. */
-[data-animation-offscreen] .browser-agent-cursor-layer::before {
+[data-animation-offscreen] .browser-agent-cursor-glow::before {
   animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .browser-agent-cursor-glyph,
-  .browser-agent-cursor-layer::before {
+  .browser-agent-cursor-glow {
     transition: none;
   }
 
-  .browser-agent-cursor-layer[data-agent-active]::before {
+  .browser-agent-cursor-glow::before {
     animation: none;
   }
 }

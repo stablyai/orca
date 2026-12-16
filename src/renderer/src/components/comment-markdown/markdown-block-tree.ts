@@ -12,17 +12,25 @@ export function hasLiteralMath(node: Nodes | undefined): boolean {
   )
 }
 
-export function shiftMarkdownPositions(node: Nodes, offset: number, lines: number): void {
+export function shiftMarkdownPositions(
+  node: Nodes,
+  offset: number,
+  lines: number,
+  columns = 0
+): void {
   if (node.position) {
     for (const point of [node.position.start, node.position.end]) {
       if (point.offset !== undefined) {
         point.offset -= offset
       }
       point.line -= lines
+      if (columns) {
+        point.column -= columns
+      }
     }
   }
   if ('children' in node) {
-    node.children.forEach((child) => shiftMarkdownPositions(child, offset, lines))
+    node.children.forEach((child) => shiftMarkdownPositions(child, offset, lines, columns))
   }
 }
 
@@ -30,7 +38,7 @@ export function shiftMarkdownPositions(node: Nodes, offset: number, lines: numbe
 export function rereadMarkdownNode<T extends Nodes>(
   node: T,
   text: string,
-  allowLinks = true
+  mode: 'inline' | 'flatList' | 'list' = 'inline'
 ): T | undefined {
   if (node.data && node.type !== 'listItem') {
     return
@@ -43,10 +51,23 @@ export function rereadMarkdownNode<T extends Nodes>(
     }
     const pad = node.type === 'inlineCode' ? 1 : 0
     const value = text.slice(from + pad, to - pad)
-    return value === node.value ? { ...node, value } : undefined
+    if (value === node.value) {
+      return { ...node, value }
+    }
+    // The parser strips list indentation after a line break.
+    if (
+      node.type === 'text' &&
+      mode === 'list' &&
+      node.value.includes('\n') &&
+      value.replace(/\n +/g, '\n') === node.value
+    ) {
+      return { ...node, value: ownRetainedString(node.value) }
+    }
+    return
   }
   if (
-    (node.type !== 'link' || !allowLinks) &&
+    (node.type !== 'link' || mode === 'flatList') &&
+    (node.type !== 'list' || mode !== 'list') &&
     node.type !== 'listItem' &&
     node.type !== 'tableCell' &&
     node.type !== 'paragraph' &&
@@ -58,7 +79,7 @@ export function rereadMarkdownNode<T extends Nodes>(
   }
   const children: Nodes[] = []
   for (const child of node.children) {
-    const updated = rereadMarkdownNode(child, text, allowLinks)
+    const updated = rereadMarkdownNode(child, text, mode)
     if (!updated) {
       return
     }

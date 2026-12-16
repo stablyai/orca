@@ -11,7 +11,7 @@ import {
 import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
-import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
+import { showPaneStartFailure, showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
 import { startPaneThroughMain } from '../spawn/main-pane-start-request'
 import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -51,6 +51,7 @@ export function onPaneAttachMiss(
       break
     case 'exited':
       // Main's start ran and its terminal is gone; nothing runs it again but a user act.
+      showPaneTerminalEnded(session)
       break
     case 'unstarted':
     case 'unknown': {
