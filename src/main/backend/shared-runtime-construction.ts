@@ -8,6 +8,7 @@ import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/c
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
   AgentStatusObservedPaneIdentities,
   type AgentStatusObservedPaneIdentityCapture
@@ -116,6 +117,9 @@ export function createSharedOrcaRuntime(
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
   if (options.ptyHost?.awaitLocalPtyProviderStartup) {
     runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
+  }
+  if (options.ptyHost?.areFreshLocalPtysPersistent) {
+    setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
   }
   return { runtime, observedPaneIdentities }
 }
