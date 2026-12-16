@@ -1,5 +1,8 @@
 import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+import {
+  githubRepoIdentityKey,
+  isDefaultGitHubHost
+} from '../../../../shared/github/repositories/repository-identity-key'
 import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import type { GhExecOptions } from '../github-exec-scope'
 import {
@@ -76,7 +79,7 @@ export async function readBatchedPullRequestSidebarQuery(
   executionScope: string,
   checkPageLimit?: number
 ) {
-  if (repository.host?.toLowerCase() === 'github.com' && !options.signal) {
+  if (isDefaultGitHubHost(repository.host) && !options.signal) {
     const response = await requestFirstPage(repository, number, options, executionScope)
     if (response) {
       const review = await parsePullRequestSidebarResponse(

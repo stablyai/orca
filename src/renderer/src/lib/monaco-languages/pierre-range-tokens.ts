@@ -1,65 +1,83 @@
 import type * as Monaco from 'monaco-editor'
-import type { LiveTokenizer } from '@pierre/highlights/core'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { PIERRE_TOKEN_PREFIX } from '../editor/appearance/plugin-monaco-token-rules'
-import { PIERRE_TOKEN_TO_SCOPE, ensurePierreThemes } from './markdown-monaco-theme-rules'
+import { ensurePierreThemes } from './markdown-monaco-theme-rules'
 import {
-  forEachPierreToken,
-  loadPierreRuntime,
-  MAX_TOKENIZED_LINE_LENGTH,
-  MINIMAL_THEME
-} from './pierre-token-provider'
-import {
+  PLUGIN_GRAMMAR_DOCUMENT_DEADLINE_MS,
   PLUGIN_GRAMMAR_MODEL_CHARACTER_LIMIT,
   PLUGIN_GRAMMAR_MODEL_LINE_LIMIT
 } from './plugin-grammar-protocol'
 
 type Model = Monaco.editor.ITextModel
-type Session = { lang: string; tokenizer: LiveTokenizer; events: Monaco.IDisposable[] }
+type Session = { id: number; ext: string; events: Monaco.IDisposable[] }
+export type PierreCommand =
+  | {
+      type: 'range'
+      session: number
+      id: number
+      ext: string
+      code?: string
+      startLine: number
+      endLine: number
+    }
+  | { type: 'edit'; session: number; changes: readonly Monaco.editor.IModelContentChange[] }
+  | { type: 'close'; session: number }
+export type PierreReply = { session: number; id?: number; data: Uint32Array | null }
+
+let worker: Worker | undefined
+let nextId = 0
+let idleTimer: ReturnType<typeof setTimeout> | undefined
+// This LRU also bounds the worker’s live tokenizers via FIFO close messages.
 const sessions = new BoundedMap<Model, Session>({ maxEntries: 8, onEvict: disposeSession })
+const pending = new Map<number, (data: Uint32Array | null) => void>()
 
-const scopes = new Map(PIERRE_TOKEN_TO_SCOPE)
-scopes.set('keyword.import', 'keyword.control.import')
-scopes.set('tag.component.jsx', 'entity.name.tag.component')
-scopes.set('property', 'variable.other.property')
-scopes.set('variable', 'variable.other.readwrite')
-scopes.set('boolean', 'constant.language.boolean')
-scopes.set('type.builtin', 'support.type.primitive')
-
-const specialScopes = new Map([
-  ['export', 'keyword.control.export'],
-  ['from', 'keyword.control.from'],
-  ['as', 'keyword.control.as'],
-  ['default', 'keyword.control.default'],
-  ['satisfies', 'keyword.control.satisfies'],
-  ['function', 'storage.type.function'],
-  ['class', 'storage.type.class'],
-  ['type', 'storage.type.type'],
-  ['enum', 'storage.type.enum'],
-  ['interface', 'storage.type.interface'],
-  ['namespace', 'storage.type.namespace'],
-  ['=>', 'storage.type.function.arrow']
-])
-for (const [group, words] of Object.entries({
-  flow: ['return', 'break', 'continue', 'yield', 'await'],
-  conditional: ['if', 'else'],
-  loop: ['for', 'do', 'while'],
-  switch: ['switch', 'case'],
-  trycatch: ['try', 'catch', 'finally', 'throw']
-})) {
-  for (const word of words) {
-    specialScopes.set(word, `keyword.control.${group}`)
+function stopWorker(): void {
+  clearTimeout(idleTimer)
+  worker?.terminate()
+  worker = undefined
+  for (const session of sessions.values()) {
+    disposeSession(session)
+  }
+  sessions.clear()
+  for (const finish of pending.values()) {
+    finish(null)
   }
 }
 
-const allScopes = new Set([...scopes.values(), ...specialScopes.values()])
-export const PIERRE_RANGE_TOKEN_TYPES = [...allScopes].flatMap((scope) =>
-  ['ts', 'tsx', 'js', 'jsx', 'html'].map((ext) => `${PIERRE_TOKEN_PREFIX}${scope}.${ext}`)
-)
+function send(message: PierreCommand): void {
+  try {
+    worker?.postMessage(message)
+  } catch {
+    stopWorker()
+  }
+}
+
+function startWorker(): Worker {
+  const instance = new Worker(new URL('./pierre-range-tokens.worker.ts', import.meta.url), {
+    type: 'module'
+  })
+  instance.onmessage = ({ data }: MessageEvent<PierreReply>) => {
+    if (data.data === null) {
+      for (const [model, session] of sessions.entries()) {
+        if (session.id === data.session) {
+          close(model)
+        }
+      }
+    }
+    if (data.id !== undefined) {
+      pending.get(data.id)?.(data.data)
+    }
+  }
+  instance.onerror = instance.onmessageerror = () => {
+    if (worker === instance) {
+      stopWorker()
+    }
+  }
+  return instance
+}
 
 function disposeSession(session: Session): void {
   session.events.forEach((event) => event.dispose())
-  session.tokenizer.dispose()
+  send({ type: 'close', session: session.id })
 }
 
 function close(model: Model): void {
@@ -77,22 +95,9 @@ function withinLimit(model: Model): boolean {
   )
 }
 
-function acquire(model: Model, lang: string, Tokenizer: typeof LiveTokenizer): LiveTokenizer {
-  const existing = sessions.get(model)
-  if (existing?.lang === lang) {
-    return existing.tokenizer
-  }
+function openSession(model: Model, ext: string): Session {
   close(model)
-
-  // Keep edits cheap. Only flush as far as the requested viewport, including multiline state above it.
-  const deferred = { renderRange: [0, 0] } as const
-  const tokenizer = new Tokenizer({
-    code: model.getValue(),
-    lang,
-    theme: MINIMAL_THEME,
-    tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH,
-    ...deferred
-  })
+  const id = ++nextId
   const events = [
     model.onWillDispose(() => close(model)),
     model.onDidChangeLanguage(() => close(model)),
@@ -101,25 +106,12 @@ function acquire(model: Model, lang: string, Tokenizer: typeof LiveTokenizer): L
         close(model)
         return
       }
-      try {
-        tokenizer.applyEdits(
-          event.changes.map(({ range, text }) => ({
-            range: {
-              start: { line: range.startLineNumber - 1, character: range.startColumn - 1 },
-              end: { line: range.endLineNumber - 1, character: range.endColumn - 1 }
-            },
-            newText: text
-          })),
-          deferred
-        )
-        tokenizer.pause()
-      } catch {
-        close(model)
-      }
+      send({ type: 'edit', session: id, changes: event.changes })
     })
   ]
-  sessions.set(model, { lang, tokenizer, events })
-  return tokenizer
+  const session = { id, ext, events }
+  sessions.set(model, session)
+  return session
 }
 
 function syntaxExtension(language: string, path: string): string | null {
@@ -140,56 +132,52 @@ export async function pierreRangeTokens(
   model: Model,
   path: string,
   range: Monaco.Range,
-  token: Monaco.CancellationToken,
-  legend: ReadonlyMap<string, number>
+  token: Monaco.CancellationToken
 ): Promise<Uint32Array | null> {
   const ext = syntaxExtension(model.getLanguageId(), path)
   if (!ext || !withinLimit(model)) {
     return null
   }
-
+  const version = model.getVersionId()
+  const stale = (): boolean =>
+    token.isCancellationRequested ||
+    model.isDisposed() ||
+    model.getVersionId() !== version ||
+    syntaxExtension(model.getLanguageId(), path) !== ext
   try {
-    const [runtime] = await Promise.all([loadPierreRuntime(), ensurePierreThemes(monaco)])
-    if (token.isCancellationRequested || model.isDisposed()) {
+    await ensurePierreThemes(monaco)
+    if (stale()) {
       return null
     }
-    const tokenizer = acquire(model, ext === 'html' ? 'angular-html' : ext, runtime.LiveTokenizer)
-    tokenizer.flush(range.endLineNumber)
-    tokenizer.pause()
-    const data: number[] = []
-    for (let line = range.startLineNumber - 1; line < range.endLineNumber; line++) {
-      if (model.getLineLength(line + 1) >= MAX_TOKENIZED_LINE_LENGTH) {
-        continue
-      }
-      const text = model.getLineContent(line + 1)
-      const add = (scope: string, start: number, length: number): void => {
-        const index = legend.get(`${PIERRE_TOKEN_PREFIX}${scope}.${ext}`)
-        if (index !== undefined) {
-          data.push(line, start, length, index)
-        }
-      }
-      forEachPierreToken(tokenizer, line, runtime.tokenNames, (start, end, name) => {
-        const scope = scopes.get(name)
-        if (!scope) {
-          return
-        }
-        if (name.startsWith('keyword') || name === 'operator') {
-          // Pierre can merge adjacent keywords or operators with different TextMate scopes.
-          for (const word of text.slice(start, end).matchAll(/=>|[^\s=]+|=/g)) {
-            add(specialScopes.get(word[0]) ?? scope, start + word.index, word[0].length)
-          }
-        } else {
-          const run = text.slice(start, end)
-          const value = run.trim()
-          if (value) {
-            add(scope, start + run.indexOf(value), value.length)
-          }
-        }
+    worker ??= startWorker()
+    clearTimeout(idleTimer)
+    idleTimer = setTimeout(stopWorker, 60_000)
+    const existing = sessions.get(model)
+    const session = existing?.ext === ext ? existing : openSession(model, ext)
+    const code = existing === session ? undefined : model.getValue()
+    const id = ++nextId
+    const data = await new Promise<Uint32Array | null>((resolve) => {
+      const timeout = setTimeout(stopWorker, PLUGIN_GRAMMAR_DOCUMENT_DEADLINE_MS)
+      const cancellation = token.onCancellationRequested(() => pending.get(id)?.(null))
+      pending.set(id, (result) => {
+        pending.delete(id)
+        cancellation.dispose()
+        clearTimeout(timeout)
+        resolve(result)
       })
-    }
-    return new Uint32Array(data)
+      send({
+        type: 'range',
+        id,
+        session: session.id,
+        ext,
+        code,
+        startLine: range.startLineNumber - 1,
+        endLine: range.endLineNumber
+      })
+    })
+    return stale() ? null : data
   } catch {
-    // Monaco's lexical colors stay available even if the WASM chunk fails.
+    // Keep Monaco's lexical colors if the theme or worker chunk fails.
     close(model)
     return null
   }

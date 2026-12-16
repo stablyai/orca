@@ -19,6 +19,7 @@ export type BrowserCommandTargetParams = {
 
 export type ResolvedBrowserCommandTarget = {
   worktreeId?: string
+  hostId?: ExecutionHostId
   browserPageId?: string
 }
 
@@ -29,6 +30,19 @@ export type BrowserAnswerAdmission = (
 export type ResolvedBrowserPageWebContents = {
   browserPageId: string
   webContents: Electron.WebContents
+}
+
+type BrowserWorkspace = { id: string; hostId?: ExecutionHostId }
+export type ReadBrowserWorkspace = () =>
+  | BrowserWorkspace
+  | undefined
+  | Promise<BrowserWorkspace | undefined>
+
+export type BrowserOwnerWindowTarget = {
+  worktreeId?: string
+  hostId?: ExecutionHostId
+  tabId?: string
+  browserPageId?: string
 }
 
 export type RuntimeBrowserCommandHost = {
@@ -52,11 +66,15 @@ export type RuntimeBrowserCommandHost = {
   }): BrowserNetworkExecutionHost | Promise<BrowserNetworkExecutionHost>
   getBrowserHostLeaseRegistry(): BrowserHostLeaseRegistry
   getBrowserHostRequestRegistry(): BrowserHostRequestRegistry
+  /** True when the workspace is shared with teammates so agent tabs must stream from the host. */
+  isSharedBrowserWorkspace?(readWorkspace: ReadBrowserWorkspace): Promise<boolean>
   /** The name a paired desktop registered with, for errors that must say which one. */
   getPairedDeviceName?(pairedDeviceId: string): string | null
   getRuntimeBrowserPageRegistry(): RuntimeBrowserPageRegistry
   getAuthoritativeWindowId(): number
   getAvailableAuthoritativeWindowId(): number | null
+  /** The window key that owns this workspace, tab, or browser page; null if unknown or headless. */
+  ownerWindowKeyForBrowserTarget?(target: BrowserOwnerWindowTarget): string | null
   /** Headless offscreen backend, or null where unsupported. */
   getOffscreenBrowserBackend(): BrowserBackend | null
   // Update snapshot focus or paired clients snap back to a terminal.
@@ -86,5 +104,6 @@ export type RuntimeBrowserCommandHost = {
     | 'profileChanged'
     | 'pagesInProfile'
     | 'savedProfileIds'
-  >
+  > &
+    Partial<Pick<ServeBrowserTabs, 'canWriteClientPageTab'>>
 }

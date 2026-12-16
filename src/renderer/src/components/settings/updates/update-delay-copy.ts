@@ -18,10 +18,7 @@ export function getUpdateDelayTitle(t: Translate = translate): string {
 }
 
 export function getUpdateDelayDescription(t: Translate = translate): string {
-  return t(
-    'settings.updateDelay.description',
-    'Wait this many days after a release is published before Orca offers it.'
-  )
+  return t('settings.updateDelay.description', 'Days to wait before offering a new release.')
 }
 
 export function formatUpdateDelayDate(

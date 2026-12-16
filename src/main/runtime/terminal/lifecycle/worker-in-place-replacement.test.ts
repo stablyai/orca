@@ -14,6 +14,8 @@ import {
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
+import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
@@ -77,7 +79,7 @@ async function replacePaneWithNewProcess(
   nextPtyId: string,
   nextIncarnationId: string
 ): Promise<void> {
-  runtime.registerPty(nextPtyId, WORKTREE_ID, null, {
+  registerBoundPty(runtime, nextPtyId, WORKTREE_ID, null, {
     tabId: TAB_ID,
     leafId: LEAF_ID,
     incarnationId: nextIncarnationId,
@@ -110,6 +112,57 @@ async function replacePaneWithNewProcess(
 
 function reportResumedAgent(runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']): void {
   runtime.restartResume.observePaneAgents([{ paneKey: PANE_KEY, sessionId: SESSION_ID }])
+}
+
+/** Main stops the pane's terminal for a window's restartPane (an account switch's Restart); its kill
+ *  is not awaited, so the old terminal's exit may come before or after the replacement binds. */
+function stopForMainRestart(
+  runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']
+): ReturnType<typeof vi.fn> {
+  vi.mocked(runtime['ptyController']!.kill).mockReturnValue(true)
+  const deps = runtime.restartResume['deps']
+  vi.spyOn(deps, 'waitForAgentReady').mockResolvedValue(true)
+  const sendPrompt = vi.fn(async () => true)
+  vi.spyOn(deps, 'sendPrompt').mockImplementation(sendPrompt)
+  expect(mainRestartRun(runtime)?.stopBeforeWrite?.([PTY_ID])).toBe(true)
+  return sendPrompt
+}
+
+function mainRestartRun(runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']) {
+  return runtime['layoutCommandRun']({
+    type: 'restartPane',
+    workspace: WORKTREE_ID,
+    tabId: TAB_ID,
+    paneKey: PANE_KEY
+  })
+}
+
+function takeOverPaneHandle(runtime: OrcaRuntimeService): void {
+  runtime.registerPreAllocatedHandleForPty('pty-restarted', TERMINAL_HANDLE)
+  registerBoundPty(runtime, 'pty-restarted', WORKTREE_ID, null, {
+    tabId: TAB_ID,
+    leafId: LEAF_ID,
+    incarnationId: 'incarnation-restarted',
+    terminalHandle: TERMINAL_HANDLE,
+    agentLaunchAuthority: { launchToken: 'launch-restarted', launchAgent: 'claude' }
+  })
+}
+
+async function expectContinuedInNewProcess(
+  db: OrchestrationDb,
+  dispatchId: string,
+  sendPrompt: ReturnType<typeof vi.fn>
+): Promise<void> {
+  await vi.waitFor(() =>
+    expect(sendPrompt).toHaveBeenCalledWith(
+      expect.any(String),
+      AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+      `${dispatchId}:restart-continue`
+    )
+  )
+  const dispatch = db.getDispatchContextById(dispatchId)
+  expect(dispatch?.status).toBe('dispatched')
+  expect(dispatch?.process_incarnation).toBe('pty-restarted:incarnation-restarted')
 }
 
 describe('terminal worker Dispatch across in-place pane replacement', () => {
@@ -181,6 +234,274 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('retained')
       // In-place replacements must not accumulate in startup-recovery's resumed set.
       expect(runtime.restartResume.isResumingThisStart(dispatchId)).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
+
+  it("keeps a working worker across main's restartPane when the old exit comes first", async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+      const dispatchId = seedReadyWorker(db, { presence: 'working' })
+      const sendPrompt = stopForMainRestart(runtime)
+      // The killed Claude's end hook, then the kill's unconfirmed exit.
+      runtime.observeWorkerAgentExit(PANE_KEY)
+      await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
+      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+
+      await replacePaneWithNewProcess(runtime, 'pty-restarted', 'incarnation-restarted')
+      reportResumedAgent(runtime)
+      await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
+    } finally {
+      db.close()
+    }
+  })
+
+  it.each([
+    { order: 'before its resumed agent reports', bindFirst: false },
+    { order: 'after its resumed agent took the Dispatch', bindFirst: true }
+  ])(
+    "keeps a working worker across main's restartPane when the old exit comes after the replacement starts, $order",
+    async ({ bindFirst }) => {
+      const db = new OrchestrationDb(':memory:')
+      try {
+        const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+        const dispatchId = seedReadyWorker(db, { presence: 'working' })
+        const sendPrompt = stopForMainRestart(runtime)
+        await replacePaneWithNewProcess(runtime, 'pty-restarted', 'incarnation-restarted')
+        if (bindFirst) {
+          reportResumedAgent(runtime)
+          await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
+        }
+        await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
+        expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+
+        reportResumedAgent(runtime)
+        await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
+        expect(sendPrompt).toHaveBeenCalledTimes(1)
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it("keeps a working worker across main's restartPane when the replacement takes over the pane's handle", async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+      const dispatchId = seedReadyWorker(db, { presence: 'working' })
+      const sendPrompt = stopForMainRestart(runtime)
+      await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
+      // The old terminal ended before the start named its replacement: the pane's handle carries over.
+      takeOverPaneHandle(runtime)
+      reportResumedAgent(runtime)
+      await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
+
+      // The old terminal's provider exit, after the synthetic one.
+      await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+    } finally {
+      db.close()
+    }
+  })
+
+  it.each([
+    { exit: 'its incarnation', incarnationId: 'mailbox-incarnation', movedTo: null },
+    // An older relay reports none.
+    { exit: 'no incarnation', incarnationId: null, movedTo: null },
+    // Only a Dispatch on the live terminal that took the handle is that terminal's.
+    {
+      exit: 'its incarnation, the Dispatch on neither terminal',
+      incarnationId: 'mailbox-incarnation',
+      movedTo: 'pty-elsewhere:incarnation-elsewhere'
+    }
+  ])(
+    'still fails a Dispatch the old process kept when a replacement takes over its handle, exit with $exit',
+    async ({ incarnationId, movedTo }) => {
+      const db = new OrchestrationDb(':memory:')
+      try {
+        const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+        const dispatchId = seedReadyWorker(db, { presence: 'working' })
+        if (movedTo) {
+          db.db
+            .prepare('UPDATE dispatch_contexts SET process_incarnation = ? WHERE id = ?')
+            .run(movedTo, dispatchId)
+        }
+        runtime['terminalIdentity'].setPtyIncarnationId(
+          runtime['ptysById'].get(PTY_ID)!,
+          incarnationId
+        )
+        takeOverPaneHandle(runtime)
+        await runtime.onPtyExit(PTY_ID, 0, incarnationId ?? undefined, { hostExitConfirmed: true })
+        expect(db.getDispatchContextById(dispatchId)?.status).toBe('failed')
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it("keeps a worker whose terminal had no handle issued yet across main's restartPane", async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+      const dispatchId = seedReadyWorker(db, { presence: 'working' })
+      runtime['terminalIdentity'].unbindPty(PTY_ID)
+      const sendPrompt = stopForMainRestart(runtime)
+      runtime.observeWorkerAgentExit(PANE_KEY)
+      await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
+      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+
+      await replacePaneWithNewProcess(runtime, 'pty-restarted', 'incarnation-restarted')
+      reportResumedAgent(runtime)
+      await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
+    } finally {
+      db.close()
+    }
+  })
+
+  it("keeps the worker when main's start after restartPane resumes its conversation", async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+      const dispatchId = seedReadyWorker(db, { presence: 'working' })
+      const sendPrompt = stopForMainRestart(runtime)
+      await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
+      const resumeClaim = { bind: vi.fn(), settleFailure: vi.fn() }
+      Object.assign(runtime, {
+        resolvePaneOwnedResumeStartup: async () => ({
+          command: `claude --resume ${SESSION_ID}`,
+          launchAgent: 'claude',
+          resumeProviderSession: { key: 'session_id', id: SESSION_ID },
+          resumeClaim
+        }),
+        createRuntimeOwnedMobileSessionTerminal: async (
+          _worktreeId: string,
+          _targetsHost: boolean,
+          _surface: unknown,
+          opts: { onPtyCreated?: (ptyId: string, result: object) => void }
+        ) => {
+          await replacePaneWithNewProcess(runtime, 'pty-restarted', 'incarnation-restarted')
+          opts.onPtyCreated?.('pty-restarted', {})
+          return { tab: { ptyId: 'pty-restarted' } }
+        }
+      })
+
+      await runtime['materializePendingMobileSessionTerminal'](
+        WORKTREE_ID,
+        {
+          type: 'terminal',
+          id: 'tab',
+          title: 'Claude',
+          parentTabId: TAB_ID,
+          leafId: LEAF_ID,
+          isActive: false
+        },
+        {}
+      )
+      expect(resumeClaim.bind).toHaveBeenCalledWith('pty-restarted')
+      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+      reportResumedAgent(runtime)
+      await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
+    } finally {
+      db.close()
+    }
+  })
+
+  it("keeps a working worker across main's restartPane when the old agent had reported its conversation", async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+      const dispatchId = seedReadyWorker(db, { presence: 'working' })
+      // The old agent's hook rows still name the conversation when the hold begins and when the replacement registers.
+      vi.spyOn(runtime.restartResume['deps'], 'paneSessions').mockReturnValue([SESSION_ID])
+      const sendPrompt = stopForMainRestart(runtime)
+      expect(runtime.restartResume.isHeld(dispatchId)).toBe(true)
+      expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe(
+        `${PTY_ID}:mailbox-incarnation`
+      )
+      await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
+      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+
+      await replacePaneWithNewProcess(runtime, 'pty-restarted', 'incarnation-restarted')
+      await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
+      reportResumedAgent(runtime)
+      expect(sendPrompt).toHaveBeenCalledTimes(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps a working worker restarted again before its resumed agent reported', async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+      const dispatchId = seedReadyWorker(db, { presence: 'working' })
+      const sendPrompt = stopForMainRestart(runtime)
+      await replacePaneWithNewProcess(runtime, 'pty-first-restart', 'incarnation-first')
+      expect(mainRestartRun(runtime)?.stopBeforeWrite?.(['pty-first-restart'])).toBe(true)
+      await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
+      await runtime.onPtyExit('pty-first-restart', -1, 'incarnation-first')
+      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+
+      await replacePaneWithNewProcess(runtime, 'pty-restarted', 'incarnation-restarted')
+      reportResumedAgent(runtime)
+      await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
+      expect(sendPrompt).toHaveBeenCalledTimes(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it.each([
+    { start: 'refuses before its terminal starts', refused: true },
+    { start: 'finds the pane gone', refused: false }
+  ])(
+    "reports the worker lost at once when main's start after restartPane $start",
+    async ({ refused }) => {
+      const db = new OrchestrationDb(':memory:')
+      try {
+        const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+        const dispatchId = seedReadyWorker(db, { presence: 'working' })
+        stopForMainRestart(runtime)
+        await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
+        if (refused) {
+          runtime.startRestoredPane = async () => {
+            throw new Error('tab_not_found')
+          }
+        } else {
+          Object.assign(runtime, { storedPaneBinding: () => null })
+        }
+        await runtime['startLayoutCommandPane'](
+          { type: 'restartPane', workspace: WORKTREE_ID, tabId: TAB_ID, paneKey: PANE_KEY },
+          { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID }
+        ).catch(() => null)
+        expect(db.getDispatchContextById(dispatchId)?.status).toBe('failed')
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it("reports the worker lost at once when main's start after restartPane fails", async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+      const dispatchId = seedReadyWorker(db, { presence: 'working' })
+      stopForMainRestart(runtime)
+      await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
+      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+      const create = vi.fn(async () => {
+        throw new Error('spawn_failed')
+      })
+      Object.assign(runtime, { createRuntimeOwnedMobileSessionTerminal: create })
+
+      await runtime['startLayoutCommandPane'](
+        { type: 'restartPane', workspace: WORKTREE_ID, tabId: TAB_ID, paneKey: PANE_KEY },
+        { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID }
+      ).catch(() => null)
+      expect(create).toHaveBeenCalled()
+      expect(db.getDispatchContextById(dispatchId)?.status).toBe('failed')
     } finally {
       db.close()
     }

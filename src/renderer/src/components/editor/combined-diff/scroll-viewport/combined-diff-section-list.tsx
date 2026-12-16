@@ -1,3 +1,5 @@
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import { countPathSpellings } from '../../../../../../shared/git/status/git-path-decoration'
 import { combinedDiffViewportAttributes, combinedDiffRowAttributes } from './combined-diff-viewport'
 import type React from 'react'
 import { useCallback, useMemo } from 'react'
@@ -79,13 +81,14 @@ export function CombinedDiffSectionList({
   const hasEditableSection = useMemo(() => sections.some(isEditableDiffSection), [sections])
   const newModelLineEnding = useOpenFileNewModelLineEnding(hasEditableSection ? file.id : undefined)
   // Index comments once by file instead of rescanning all worktree comments per visible row.
-  const commentCountByFilePath = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const comment of diffCommentsForWorktree) {
-      counts.set(comment.filePath, (counts.get(comment.filePath) ?? 0) + 1)
-    }
-    return counts
-  }, [diffCommentsForWorktree])
+  const getCommentCount = useMemo(
+    () =>
+      countPathSpellings(
+        diffCommentsForWorktree.map((comment) => comment.filePath),
+        lazyWorktreeHostFoldsUnicodeSpellings(file.worktreeId)
+      ),
+    [diffCommentsForWorktree, file.worktreeId]
+  )
   const previewTarget = useCallback(
     (section: DiffSection) =>
       diffSectionPreviewTarget({
@@ -100,7 +103,7 @@ export function CombinedDiffSectionList({
   )
   const renderHeaderTrailingContent = useCallback(
     (section: DiffSection) => {
-      const fileNoteCount = commentCountByFilePath.get(section.path) ?? 0
+      const fileNoteCount = getCommentCount(section.path)
       return fileNoteCount > 0 ? (
         <DiffNotesSendMenu
           owner={commentOwner}
@@ -113,7 +116,7 @@ export function CombinedDiffSectionList({
         />
       ) : null
     },
-    [activeGroupId, commentCountByFilePath, commentOwner, diffCommentsForWorktree, file.worktreeId]
+    [activeGroupId, commentOwner, diffCommentsForWorktree, file.worktreeId, getCommentCount]
   )
 
   return (

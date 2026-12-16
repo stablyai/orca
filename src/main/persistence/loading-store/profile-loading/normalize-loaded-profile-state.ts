@@ -10,7 +10,8 @@ import { normalizeOrcadMigrationStagedCatalogs } from '../../../../shared/orcad-
 import { normalizeWorkspaceLineageByChildKey } from '../../applying-settings/ui-interaction-merge'
 import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folder-parent-lineage-persistence'
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
-import { normalizePersistedBots } from '../../../../shared/bot-types'
+import { partitionPersistedBots } from '../../../../shared/bot-types'
+import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
 import {
   moveRecordSharesToStore,
@@ -62,17 +63,28 @@ export function normalizeLoadedProfileState(
   const parsedBotOrder = Array.isArray(parsed.botOrder)
     ? parsed.botOrder.filter((id): id is string => typeof id === 'string')
     : undefined
+  // Retry unreadable records last so a repaired record cannot override a current bot with the same id.
+  const previousUnreadable = Array.isArray(parsed.botsUnreadable) ? parsed.botsUnreadable : []
   const savedBots = [
     ...(Array.isArray(parsed.bots) ? parsed.bots : []),
     ...(Array.isArray(parsed.botsNewerAgents) ? parsed.botsNewerAgents : [])
   ]
+  const partitioned = partitionPersistedBots(savedBots, previousUnreadable)
+  const { bots: validBots, shareRecords } = partitioned
+  let unreadable = partitioned.unreadable
+  if (
+    unreadable.length !== previousUnreadable.length ||
+    unreadable.some((record, index) => record !== previousUnreadable[index])
+  ) {
+    markNeedsSave()
+  }
   const normalizedBots =
-    parsed.bots === undefined && parsed.botsNewerAgents === undefined
+    parsed.bots === undefined && parsed.botsNewerAgents === undefined && !previousUnreadable.length
       ? undefined
-      : normalizePersistedBots(savedBots)
+      : validBots
   // Shares an earlier preview kept on records move to the share store; the move is saved with the
   // records in one write, so a failed save leaves them on the records to move again.
-  const sharesMove = moveRecordSharesToStore(savedBots, parsed.botShares)
+  const sharesMove = moveRecordSharesToStore(shareRecords, parsed.botShares)
   if (sharesMove.moved) {
     markNeedsSave()
   }
@@ -104,6 +116,14 @@ export function normalizeLoadedProfileState(
         delete bot.permissionMode
       }
     }
+    // A quarantined legacy bot recovered after this one-time pass must follow Settings too.
+    unreadable = unreadable.map((record) => {
+      if (!isRecord(record) || record.permissionMode !== 'ask') {
+        return record
+      }
+      const { permissionMode: _legacyAsk, ...rest } = record
+      return rest
+    })
     markNeedsSave()
   }
   const workspaceLineageByChildKey = normalizeWorkspaceLineageByChildKey(
@@ -133,6 +153,7 @@ export function normalizeLoadedProfileState(
 
   const {
     botsNewerAgents: _parsedBotsNewerAgents,
+    botsUnreadable: _parsedBotsUnreadable,
     botOrder: _parsedBotOrder,
     botShares: _parsedBotShares,
     ...restParsed
@@ -211,6 +232,7 @@ export function normalizeLoadedProfileState(
     ),
     automationRuns: normalizeLoadedAutomationRuns(parsed, markNeedsSave),
     ...(botShares !== undefined ? { botShares } : {}),
+    ...(unreadable.length > 0 ? { botsUnreadable: unreadable } : {}),
     ...(bots === undefined
       ? {}
       : {

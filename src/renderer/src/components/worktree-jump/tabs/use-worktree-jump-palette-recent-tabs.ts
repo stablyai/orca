@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import {
   buildExplicitEntriesByTabId,
   type TabPaneInputSources
@@ -14,6 +14,7 @@ import {
   type PaletteItem
 } from '../worktree-jump-palette-model'
 import { shouldIncludeOpenTabInRecentSection } from './worktree-jump-palette-recent-inclusion'
+import type { WorktreeJumpPaletteFilter } from '../results/use-worktree-jump-palette-filter'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteOpenTabs } from './use-worktree-jump-palette-open-tabs'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
@@ -26,20 +27,23 @@ import { encodePaletteIdentity } from '../../../../../shared/palette-match/palet
 
 type WorktreeJumpPaletteRecentTabsInput = WorktreeJumpPaletteStoreState &
   WorktreeJumpPaletteOpenTabs &
-  Pick<WorktreeJumpPaletteWorktrees, 'resolveWorktree' | 'hasQuery'> &
+  Pick<WorktreeJumpPaletteWorktrees, 'resolveWorktree'> &
+  Pick<WorktreeJumpPaletteFilter, 'filter'> &
   Pick<
     WorktreeJumpPaletteLocalState,
-    'query' | 'filter' | 'autoSelectedItemIdRef' | 'setSelectedItemId'
+    | 'openSession'
+    | 'showingRecents'
+    | 'explicitSelectionRef'
+    | 'autoSelectedItemIdRef'
+    | 'setSelectedItemId'
   >
 
 type RecentTabOrderSnapshot = {
+  session: object
+  filter: WorktreeJumpPaletteFilter['filter']
+  otherWindowOverview: WorktreeJumpPaletteOpenTabs['otherWindowOverview']
   order: readonly string[]
   attentionReady: boolean
-}
-
-const EMPTY_RECENT_TAB_SNAPSHOT: RecentTabOrderSnapshot = {
-  order: EMPTY_RECENT_TAB_ORDER,
-  attentionReady: false
 }
 
 export function useWorktreeJumpPaletteRecentTabs({
@@ -53,12 +57,14 @@ export function useWorktreeJumpPaletteRecentTabs({
   workspaceTabEntries,
   simulatorTabEntries,
   browserPageEntries,
+  otherWindowOverview,
   resolveWorktree,
   unreadTerminalTabs,
   unreadAgentCompletionPanes,
-  visible,
-  hasQuery,
-  query,
+  openSession,
+  resultsReady,
+  showingRecents,
+  explicitSelectionRef,
   filter,
   autoSelectedItemIdRef,
   setSelectedItemId
@@ -156,14 +162,16 @@ export function useWorktreeJumpPaletteRecentTabs({
     () => new Map(openTabRecentRows.map(({ item, row }) => [item, row])),
     [openTabRecentRows]
   )
-  const [recentTabSnapshot, setRecentTabSnapshot] = useState(EMPTY_RECENT_TAB_SNAPSHOT)
-  // Filter changes must refresh frozen recent order or newly included rows stay hidden.
-  const capturedFilterRef = useRef(filter)
+  const [snapshot, setSnapshot] = useState<RecentTabOrderSnapshot | null>(null)
+  const recentTabSnapshot =
+    snapshot?.session === openSession && snapshot.filter === filter ? snapshot : null
+  const orderCurrent = recentTabSnapshot?.otherWindowOverview === otherWindowOverview
   const recentOrderAttentionIncomplete = useMemo(() => {
     for (const { item, worktree, row } of openTabRecentRows) {
       if (
         item.type !== 'workspace-tab' ||
         item.result.contentType !== 'terminal' ||
+        item.result.ownerWindowKey ||
         row.terminalTab ||
         worktree.isArchived
       ) {
@@ -174,20 +182,16 @@ export function useWorktreeJumpPaletteRecentTabs({
     return false
   }, [openTabRecentRows])
   useLayoutEffect(() => {
-    if (!visible) {
+    if (!openSession) {
       autoSelectedItemIdRef.current = null
-      setRecentTabSnapshot(EMPTY_RECENT_TAB_SNAPSHOT)
       return
     }
-    if (hasQuery || query.length > 0) {
+    if (!resultsReady || !showingRecents) {
       return
-    }
-    const filterChanged = capturedFilterRef.current !== filter
-    if (filterChanged) {
-      capturedFilterRef.current = filter
     }
     if (
-      !filterChanged &&
+      recentTabSnapshot &&
+      (orderCurrent || otherWindowOverview === null) &&
       recentTabSnapshot.order.length > 0 &&
       (recentTabSnapshot.attentionReady || recentOrderAttentionIncomplete)
     ) {
@@ -212,38 +216,55 @@ export function useWorktreeJumpPaletteRecentTabs({
       }
     }
     const order = orderRecentWorkspaceTabs({ rows })
-    if (order.length === 0) {
-      setRecentTabSnapshot(EMPTY_RECENT_TAB_SNAPSHOT)
+    if (orderCurrent && order.length === 0 && recentTabSnapshot?.order.length === 0) {
       return
     }
-    setRecentTabSnapshot({ order, attentionReady: !recentOrderAttentionIncomplete })
+    setSnapshot({
+      session: openSession,
+      filter,
+      order,
+      otherWindowOverview,
+      attentionReady: !recentOrderAttentionIncomplete
+    })
+    if (!order.length || explicitSelectionRef.current) {
+      return
+    }
     setSelectedItemId((current) =>
       current === '' || current === autoSelectedItemIdRef.current ? '' : current
     )
   }, [
     autoSelectedItemIdRef,
     filter,
-    hasQuery,
+    showingRecents,
+    explicitSelectionRef,
+    openSession,
     openTabRecentRows,
-    query.length,
+    otherWindowOverview,
+    orderCurrent,
     recentOrderAttentionIncomplete,
     recentTabSnapshot,
     recentTabPaneSources,
+    resultsReady,
     setSelectedItemId,
     unreadAgentCompletionPanes,
-    unreadTerminalTabs,
-    visible
+    unreadTerminalTabs
   ])
+  const recentOrder = recentTabSnapshot?.order ?? EMPTY_RECENT_TAB_ORDER
   const recentTabItems = useMemo<PaletteItem[]>(() => {
     const itemByOccurrenceId = new Map(
       openTabRecentRows.map(({ occurrenceId, item }) => [occurrenceId, item])
     )
-    return recentTabSnapshot.order.flatMap(
-      (occurrenceId) => itemByOccurrenceId.get(occurrenceId) ?? []
-    )
-  }, [openTabRecentRows, recentTabSnapshot.order])
+    return recentOrder.flatMap((occurrenceId) => itemByOccurrenceId.get(occurrenceId) ?? [])
+  }, [openTabRecentRows, recentOrder])
 
-  return { recentTabPaneSources, recentTabRowByItem, recentTabItems, openTabRecentRows }
+  return {
+    recentTabPaneSources,
+    recentTabRowByItem,
+    recentTabItems,
+    openTabRecentRows,
+    // null means the overview is in flight. An empty response still settles the digit.
+    recentTabsReady: showingRecents && resultsReady && otherWindowOverview !== null && orderCurrent
+  }
 }
 
 export type WorktreeJumpPaletteRecentTabs = ReturnType<typeof useWorktreeJumpPaletteRecentTabs>

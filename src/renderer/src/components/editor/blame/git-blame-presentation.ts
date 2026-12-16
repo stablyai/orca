@@ -1,4 +1,4 @@
-import { formatUiCoarseRelativeTime } from '@/i18n/relative-time-format'
+import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { translate } from '@/i18n/i18n'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { IMarkdownString } from 'monaco-editor'
@@ -13,7 +13,7 @@ export function formatLineBlameSummary(line: LineBlame, now = Date.now()): strin
     return translate('editor.gitBlame.uncommitted', 'Uncommitted changes')
   }
   const { author, authorTime } = line.commit
-  return `${author}, ${formatUiCoarseRelativeTime(authorTime - now)}`
+  return `${author}, ${formatUiRelativeTime(authorTime - now)}`
 }
 
 export function formatBlameCommitDetails(commit: GitBlameCommit): {
