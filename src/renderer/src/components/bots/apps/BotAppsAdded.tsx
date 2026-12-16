@@ -135,7 +135,7 @@ export function AppsAddedButton({
       onClick={onToggle}
       className="h-7.5"
     >
-      <span aria-hidden className="flex">
+      <span aria-hidden className="hidden @min-[26rem]/catalog-title:flex">
         {faces.slice(0, FACES).map((face) => (
           <span
             key={face.key}

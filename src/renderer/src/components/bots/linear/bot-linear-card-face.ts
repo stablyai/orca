@@ -7,6 +7,7 @@ import { signedOutConnectorFace } from '../orca-cloud-sign-in'
 import { botLinearErrorMessage, linearWorkspaceLabel } from './bot-linear-copy'
 
 export type LinearCardFace = {
+  urlKey: string | undefined
   description: string
   status: { label: string; tone: IntegrationCardStatusTone } | null
   /** The owner's Linear account is linked in the bot's workspace, so its people can be searched. */
@@ -29,6 +30,7 @@ export function linearCardFace(
   const description = urlKey ? `linear.app/${urlKey}` : linear.workspaceName
   if (view.status === 'loading') {
     return {
+      urlKey,
       description,
       status: {
         label: translate('settings.bots.linearStatus.checking', 'Checking'),
@@ -38,10 +40,11 @@ export function linearCardFace(
     }
   }
   if (view.status === 'failed' && view.error === BOT_SLACK_DESKTOP_ERRORS.signedOut) {
-    return { ...signedOutConnectorFace(), linked: false }
+    return { ...signedOutConnectorFace(), urlKey, linked: false }
   }
   if (view.status !== 'ready') {
     return {
+      urlKey,
       description: botLinearErrorMessage(
         view.status === 'off' ? 'linear_off' : view.error,
         hostName
@@ -56,6 +59,7 @@ export function linearCardFace(
   const workspace = live
   if (!workspace) {
     return {
+      urlKey,
       description: translate(
         'bots.linear.connection.unlinked',
         'Finish setup to link your Linear account in {{workspace}}.',
@@ -69,6 +73,7 @@ export function linearCardFace(
     }
   }
   return {
+    urlKey,
     description,
     status: workspace.installed
       ? null

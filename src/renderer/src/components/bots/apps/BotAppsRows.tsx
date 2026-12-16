@@ -12,13 +12,9 @@ import type { LocalConnectorHostFailureReason } from '../../../../../shared/conn
 import type { BotConnector } from '../bot-connectors'
 import { RemovedGitHubOrgs } from '../github/RemovedGitHubOrgs'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
+import type { BotAppsView } from './BotAppsChips'
 import { BotAppLogo, BotAppRow, BotAppRowButton } from './BotAppRow'
-import {
-  botAppCategoryName,
-  directAppLine,
-  type BotAppCategory,
-  type BotDirectApp
-} from './bot-app-catalog'
+import { botAppCategoryName, directAppLine, type BotDirectApp } from './bot-app-catalog'
 
 /** A direct app as the dialog lists it, under the name it shows, and whether the bot has it. */
 export type DirectRow = { name: string; added: boolean } & (
@@ -260,7 +256,7 @@ export function BotAppsNoMatch({
   onSearchAll,
   onAddByUrl
 }: {
-  where: 'all' | 'mine' | BotAppCategory
+  where: BotAppsView
   query: string
   botName: string
   onClear: () => void
@@ -270,7 +266,10 @@ export function BotAppsNoMatch({
   const t = useTranslate()
   const shown = query.trim()
   return (
-    <div className="flex flex-col items-center gap-3.5 px-3 pt-12 pb-3 text-center text-sm text-muted-foreground">
+    <div
+      role="status"
+      className="flex flex-col items-center gap-3.5 px-3 pt-12 pb-3 text-center text-sm text-muted-foreground [overflow-wrap:anywhere]"
+    >
       {where === 'all'
         ? t('bots.apps.noMatch', 'No app matches “{{query}}”.', { query: shown })
         : where === 'mine'
@@ -279,11 +278,16 @@ export function BotAppsNoMatch({
               query: shown
             })
           : t('bots.apps.noMatchCategory', 'Nothing in {{category}} matches “{{query}}”.', {
-              category: botAppCategoryName(where),
+              category:
+                where === 'custom'
+                  ? t('bots.apps.custom.name', 'Custom')
+                  : where === 'composio' || where === 'catalog'
+                    ? t('bots.apps.chip.composio', 'Composio')
+                    : botAppCategoryName(where),
               query: shown
             })}
       {where === 'all' ? (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <Button variant="outline" size="sm" onClick={onClear}>
             {t('bots.connectors.clearSearch', 'Clear search')}
           </Button>

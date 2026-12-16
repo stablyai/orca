@@ -28,7 +28,9 @@ export function RemovedGitHubOrgs({ bot }: { bot: Bot }): React.JSX.Element | nu
           data-github-recovery
           className="col-span-full flex items-center gap-3 rounded-md py-1.5 pr-2 pl-15 text-foreground"
         >
-          <span className="min-w-0 flex-1 truncate text-sm">{org.accountLogin}</span>
+          <span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
+            {org.accountLogin}
+          </span>
           <BotAppRowButton
             aria-label={t('bots.connectors.addBackNamed', 'Add {{name}} back', {
               name: org.accountLogin

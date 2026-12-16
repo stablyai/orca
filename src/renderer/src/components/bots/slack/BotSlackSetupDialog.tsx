@@ -45,12 +45,7 @@ import {
   type SlackSetupDialogProps,
   type SlackSetupFlowProps
 } from './SlackSetupDialogSurface'
-import {
-  SlackOneLineIntro,
-  SlackReconnectStep,
-  slackReconnectOffer,
-  slackReconnectTitle
-} from './SlackReconnectStep'
+import { SlackReconnectStep, slackReconnectOffer, slackReconnectTitle } from './SlackReconnectStep'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
 
 const SLACK = { id: 'slack', Icon: SlackIcon } as const
@@ -179,13 +174,11 @@ function BotSlackSetupFlow({
       }
       intro={intro}
       line={
-        installerName ? (
-          t('bots.slack.connection.installedBy', 'installed by {{installer}}', {
-            installer: installerName
-          })
-        ) : reconnecting ? (
-          <SlackOneLineIntro text={intro} />
-        ) : undefined
+        installerName
+          ? t('bots.slack.connection.installedBy', 'installed by {{installer}}', {
+              installer: installerName
+            })
+          : undefined
       }
       done={installed}
     />

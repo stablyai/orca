@@ -163,9 +163,7 @@ export function connectorSetupFor(bot: { name: string }, hostName: string | null
     : translate('bots.setup.for', 'for {{name}}', { name: bot.name, ...HOW_TO_ASK_ESCAPED })
 }
 
-/** An escaped intro (see HOW_TO_ASK_ESCAPED) as the plain text it reads as: entities decoded, inline
- *  markup dropped, a line break or paragraph edge read as a space. The compact header shows and titles
- *  this same string. */
+/** The compact header reads the escaped intro as plain text, with line breaks reduced to spaces. */
 function plainIntro(intro: string): string {
   // An inert parse: nothing in it runs or loads.
   const body = new DOMParser().parseFromString(intro, 'text/html').body
@@ -224,9 +222,7 @@ export function ConnectorSetupHeader({
           <div className="flex min-w-0 items-center gap-2">
             <div className="min-w-0 flex-1">
               <DialogTitle>
-                <span className="block truncate" title={title}>
-                  {title}
-                </span>
+                <span className="block [overflow-wrap:anywhere]">{title}</span>
               </DialogTitle>
             </div>
             {corner}
@@ -234,10 +230,7 @@ export function ConnectorSetupHeader({
           {hasSubtitle ? (
             <DialogDescription asChild size={bare ? 'compact' : 'default'}>
               {compactIntro !== null ? (
-                // Compact: one line of plain text; a long one ends in … with all of it as the tooltip.
-                <div className="min-w-0 truncate" title={compactIntro}>
-                  {compactIntro}
-                </div>
+                <div className="min-w-0 [overflow-wrap:anywhere]">{compactIntro}</div>
               ) : (
                 <div className={bare ? 'min-w-0' : 'break-words'}>
                   {line ?? (intro ? <BotHowToAsk text={intro} /> : null)}

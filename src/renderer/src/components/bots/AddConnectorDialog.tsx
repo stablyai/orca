@@ -28,6 +28,7 @@ export function AddConnectorDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const [step, setStep] = useState<BotAppsStep | null>(null)
+  const [saving, setSaving] = useState(false)
   // Google signed in on the bot's host: its Add continues here, on which accounts the bot may use.
   const [googleStep, setGoogleStep] = useState(false)
   const googleSignedIn = useGoogleSignedInFor(bot, open)
@@ -45,10 +46,14 @@ export function AddConnectorDialog({
     >
       <DialogContent
         size="flush"
+        busy={saving}
+        surface={
+          step?.kind === 'custom' || step?.kind === 'composio-account' ? 'security' : 'opaque-panel'
+        }
         showCloseButton={false}
         aria-describedby={undefined}
         data-step={step !== null || googleStep}
-        className="flex h-175 max-h-[calc(100vh-4rem)] flex-col overflow-hidden sm:max-w-[min(57.5rem,calc(100vw-4rem))] data-[step=true]:h-auto data-[step=true]:sm:max-w-115"
+        className="flex h-175 max-h-[calc(100dvh-4rem)] flex-col overflow-hidden sm:max-w-[min(57.5rem,calc(100vw-4rem))] data-[step=true]:h-auto data-[step=true]:sm:max-w-115"
       >
         {step !== null || googleStep ? (
           <DialogTitle className="sr-only">{title}</DialogTitle>
@@ -66,6 +71,7 @@ export function AddConnectorDialog({
           <BotAppsCatalog
             bot={bot}
             title={title}
+            onSavingChange={setSaving}
             onOpenChange={(next) => {
               onOpenChange(next)
               if (!next) {

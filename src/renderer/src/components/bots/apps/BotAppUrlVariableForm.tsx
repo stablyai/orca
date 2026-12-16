@@ -38,6 +38,7 @@ export function BotAppUrlVariableForm({
   const t = useTranslate()
   const fieldId = useId()
   const hintId = useId()
+  const advancedId = useId()
   const choices = 'choices' in variable ? variable.choices : null
   const [value, setValue] = useState(choices ? variable.default : '')
   const [expanded, setExpanded] = useState(false)
@@ -76,7 +77,7 @@ export function BotAppUrlVariableForm({
             variant="disclosure"
             size="sm"
             aria-expanded={expanded}
-            aria-controls={hintId}
+            aria-controls={expanded ? advancedId : undefined}
             onClick={() => setExpanded(!expanded)}
             className="-ml-2"
           >
@@ -84,13 +85,12 @@ export function BotAppUrlVariableForm({
             <ChevronDown className={cn('size-4 transition-transform', expanded && 'rotate-180')} />
           </Button>
           {expanded ? (
-            <div className="mt-3">
+            <div id={advancedId} className="mt-3">
               <Label htmlFor={fieldId} className="mb-1.5">
                 {urlVariableLabel(t, app.name, variable)}
               </Label>
               <Input
                 id={fieldId}
-                className="w-64"
                 autoFocus
                 autoComplete="off"
                 spellCheck={false}
@@ -151,7 +151,7 @@ function SitePicker({
         {label}
       </Label>
       <Select value={value} onValueChange={onValue}>
-        <SelectTrigger id={id} className="w-48">
+        <SelectTrigger id={id} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper">

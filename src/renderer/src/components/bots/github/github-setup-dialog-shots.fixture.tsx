@@ -19,13 +19,17 @@ import {
   stubGitHub
 } from './github-setup-dialog.test-fixture'
 
-// The redesign's review shots: the dialog alone at a fixed width, pinned into the frame.
-const SHOT_STYLE = `
-html[data-github-dialog-shot] [data-slot='dialog-overlay'] { display: none; }
-html[data-github-dialog-shot] [data-slot='dialog-content'] {
+// Keep the pinned dialog styles mounted only for this fixture, even in a shared renderer.
+function PinnedDialog({ width }: { width: number }): React.JSX.Element {
+  return (
+    <style>{`
+html body [data-slot='dialog-overlay'] { display: none; }
+html body [data-slot='dialog-content'] {
   top: 16px; left: 16px; translate: none; transform: none; animation: none;
-  width: var(--github-dialog-shot-width); max-width: var(--github-dialog-shot-width);
-}`
+  width: ${width}px; max-width: ${width}px;
+}`}</style>
+  )
+}
 
 const org = (id: string, login: string, names: string[]): ConnectorGitHubInstallation => ({
   installationId: id,
@@ -65,18 +69,6 @@ const WORST: Partial<Bot> = {
   members: [{ id: 'long', name: 'someone-with-a-really-long-github-login-name', source: 'github' }]
 }
 
-/** The dialog alone at `width`, pinned into the frame. */
-function pinShot(width: number): void {
-  if (!document.getElementById('github-dialog-shot')) {
-    const style = document.createElement('style')
-    style.id = 'github-dialog-shot'
-    style.textContent = SHOT_STYLE
-    document.head.append(style)
-  }
-  document.documentElement.dataset.githubDialogShot = ''
-  document.documentElement.style.setProperty('--github-dialog-shot-width', `${width}px`)
-}
-
 function dialogShot(options: {
   width: 440 | 340
   repos: keyof typeof SHOT_REPOS
@@ -112,9 +104,13 @@ function dialogShot(options: {
       if (options.cloudSignedOut) {
         signOutOfOrcaCloud()
       }
-      pinShot(options.width)
     },
-    render: () => <Setup />,
+    render: () => (
+      <>
+        <PinnedDialog width={options.width} />
+        <Setup />
+      </>
+    ),
     interact: async (frame) => {
       await settle(400)
       if (options.expand) {
@@ -205,9 +201,9 @@ const PAIRED_BOT = { name: 'R&D <Ops> "Escalations" & Release-Notes-Writer/Bot' 
 const PAIRED_HOST = 'build&deploy <eu-west-1> / long-paired-server-name-02'
 export const shotHeaderPairedNarrow = defineFixture({
   width: 372,
-  setup: () => pinShot(340),
   render: () => (
     <Dialog open>
+      <PinnedDialog width={340} />
       <DialogContent surface="security" size="form" showCloseButton={false}>
         <ConnectorSetupHeader
           connector={{ id: 'github', Icon: GitHubIcon }}

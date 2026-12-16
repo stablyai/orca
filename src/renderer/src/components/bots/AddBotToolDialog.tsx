@@ -1,5 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useEffect, useState } from 'react'
+import { DialogError } from '@/components/ui/dialog-parts'
 import {
   Dialog,
   DialogContent,
@@ -16,6 +17,7 @@ import {
   saveBotTool
 } from './bot-tools-client'
 import { useBotTools } from './bot-tool-checks'
+import { retryBotToolCheck } from './bot-tools-revision'
 import { BotToolEditor } from './BotToolEditor'
 import { useBotHostLabel } from './use-bot-host-label'
 
@@ -23,12 +25,14 @@ import { useBotHostLabel } from './use-bot-host-label'
 export function LoadedEditor({
   bot,
   name,
+  heading,
   close,
   onSaved,
   onSavingChange
 }: {
   bot: Bot
   name?: string
+  heading?: React.ReactNode
   close: () => void
   /** After a save, with the tool as the host keeps it; defaults to close. */
   onSaved?: (tool: BotOwnTool) => void
@@ -41,6 +45,7 @@ export function LoadedEditor({
     null
   )
   const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const { hostId, id: botId } = bot
   const host = useBotHostLabel(hostId)
   useEffect(() => {
@@ -63,15 +68,32 @@ export function LoadedEditor({
     return () => {
       live = false
     }
-  }, [hostId, botId, name])
-  if (!loaded || view.status !== 'ready') {
+  }, [hostId, botId, name, attempt])
+  const failure = error ?? (view.status === 'error' ? view.message : null)
+  if (failure || !loaded || view.status !== 'ready') {
     return (
-      <p className="text-xs text-muted-foreground" role="status">
-        {error ??
-          (view.status === 'error'
-            ? view.message
-            : t('settings.bots.tools.details.reading', 'Reading tool details…'))}
-      </p>
+      <div className="scrollbar-sleek min-h-0 overflow-y-auto [overflow-wrap:anywhere]">
+        {heading}
+        {failure ? (
+          <DialogError
+            onRetry={() => {
+              if (view.status === 'error') {
+                retryBotToolCheck()
+              }
+              if (error) {
+                setError(null)
+                setAttempt((value) => value + 1)
+              }
+            }}
+          >
+            {failure}
+          </DialogError>
+        ) : (
+          <p className="text-xs text-muted-foreground" role="status">
+            {t('settings.bots.tools.details.reading', 'Reading tool details…')}
+          </p>
+        )}
+      </div>
     )
   }
   const taken = new Set(
@@ -85,6 +107,7 @@ export function LoadedEditor({
   return (
     <BotToolEditor
       {...loaded}
+      heading={heading}
       host={host}
       taken={taken}
       onCancel={close}
@@ -127,7 +150,12 @@ export function AddBotToolDialog({
         }
       }}
     >
-      <DialogContent surface="security" scrollable className="sm:max-w-lg">
+      <DialogContent
+        surface="security"
+        busy={saving}
+        scrollable
+        className="flex flex-col sm:max-w-lg"
+      >
         <DialogHeader>
           <DialogTitle>
             {name

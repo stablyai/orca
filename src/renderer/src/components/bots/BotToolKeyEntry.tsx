@@ -1,12 +1,16 @@
 // A tool whose saved key is missing on its computer: its row says so, and Enter key opens the
 // Headers rows Add by URL uses, saved through the tool's own Edit save.
 import React, { useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { DialogError } from '@/components/ui/dialog-parts'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
-import type { BotOwnTool, BotToolDetails } from '../../../../shared/bot-tools'
+import {
+  BOT_TOOL_HEADER_NAME_PATTERN,
+  type BotOwnTool,
+  type BotToolDetails
+} from '../../../../shared/bot-tools'
 import {
   botToolDraftInput,
   draftFromServer,
@@ -61,6 +65,8 @@ export function BotToolKeyEntry({
   const [details, setDetails] = useState<BotToolDetails | null>(null)
   const [rows, setRows] = useState<SecretDraft[]>(() => [emptyRow()])
   const [saving, setSaving] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [error, setError] = useState<string | null>(null)
   const { hostId, id: botId } = bot
   useEffect(() => {
     let live = true
@@ -72,40 +78,78 @@ export function BotToolKeyEntry({
       },
       (error: unknown) => {
         if (live) {
-          toast.error(botToolErrorMessage(error))
+          setError(botToolErrorMessage(error))
         }
       }
     )
     return () => {
       live = false
     }
-  }, [hostId, botId, name])
-  const complete = rows.length > 0 && rows.every((row) => row.key.trim() !== '' && row.value !== '')
-  const save = (): void => {
-    if (!details) {
+  }, [hostId, botId, name, attempt])
+  const complete =
+    rows.length > 0 &&
+    rows.every((row) => BOT_TOOL_HEADER_NAME_PATTERN.test(row.key) && row.value !== '')
+  const save = (event: React.FormEvent<HTMLFormElement>): void => {
+    event.preventDefault()
+    if (saving || !details || !complete) {
       return
     }
     setSaving(true)
+    setError(null)
     const input = botToolDraftInput({ ...draftFromServer(details.server), headers: rows })
     void saveBotTool(bot, input, { name, version: details.version })
       .then(onClose)
-      .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
+      .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
       .finally(() => setSaving(false))
   }
   return (
-    <div className="mt-3 space-y-2">
-      <Label>{t('settings.bots.tools.details.headers', 'Headers')}</Label>
-      <BotToolSecretRows kind="header" rows={rows} onChange={setRows} locked />
-      <div className="flex justify-end gap-2 border-t border-border pt-3">
+    <form className="mt-3 space-y-2" onSubmit={save}>
+      <fieldset disabled={saving} className="min-w-0 space-y-2">
+        <Label asChild>
+          <legend>{t('settings.bots.tools.details.headers', 'Headers')}</legend>
+        </Label>
+        <BotToolSecretRows
+          kind="header"
+          rows={rows}
+          onChange={(next) => {
+            setRows(next)
+            if (details) {
+              setError(null)
+            }
+          }}
+          locked
+          autoFocus
+        />
+      </fieldset>
+      {error ? (
+        <DialogError
+          className="[overflow-wrap:anywhere]"
+          onRetry={
+            !details
+              ? () => {
+                  setError(null)
+                  setAttempt((value) => value + 1)
+                }
+              : undefined
+          }
+        >
+          {error}
+        </DialogError>
+      ) : !details ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t('settings.bots.tools.details.reading', 'Reading tool details…')}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
         <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={onClose}>
           {t('settings.bots.tools.details.cancel', 'Cancel')}
         </Button>
-        <Button type="button" size="sm" disabled={saving || !details || !complete} onClick={save}>
+        <Button type="submit" size="sm" disabled={saving || !details || !complete}>
           {saving
             ? t('settings.bots.tools.details.saving', 'Saving…')
             : t('settings.bots.save', 'Save')}
         </Button>
       </div>
-    </div>
+    </form>
   )
 }

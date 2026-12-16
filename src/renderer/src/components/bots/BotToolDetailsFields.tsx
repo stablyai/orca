@@ -99,7 +99,7 @@ export function BotToolDetailsFields({
               kind="header"
               rows={draft.headers}
               onChange={(headers) => patch({ headers })}
-              locked={!forBot}
+              locked
             />
           </div>
           <p hidden={!forBot} className="text-xs text-muted-foreground">
@@ -183,7 +183,7 @@ export function BotToolDetailsFields({
               kind="variable"
               rows={draft.env}
               onChange={(env) => patch({ env })}
-              locked={!forBot}
+              locked
             />
           </div>
         </>

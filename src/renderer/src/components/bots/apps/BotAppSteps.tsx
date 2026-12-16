@@ -6,6 +6,7 @@ import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { ExternalLink, Webhook } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useDialogLayout } from '@/components/ui/dialog-layout-context'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,9 +17,7 @@ import { openComposioPage, saveComposioKey } from '../composio/composio-client'
 import { useComposioKey, type ComposioKeyScope } from '../composio/composio-key-client'
 import { BotAppLogo } from './BotAppRow'
 import { useBotHostLabel } from '../use-bot-host-label'
-import { BotAppStepHeader, BotAppStepHeading } from './BotAppStepParts'
-
-const FORM_BODY = 'px-6 pt-1 pb-6'
+import { APP_FORM_BODY, BotAppStepHeader, BotAppStepHeading } from './BotAppStepParts'
 
 export function WebhooksStep({
   bot,
@@ -35,7 +34,7 @@ export function WebhooksStep({
   return (
     <>
       <BotAppStepHeader onBack={onBack} onClose={onClose} />
-      <div className={FORM_BODY}>
+      <div className={APP_FORM_BODY}>
         <BotAppStepHeading
           logo={<BotAppLogo icon={<Webhook className="size-6.5" />} size="lg" />}
           title={t('bots.apps.webhooks.title', 'Add Webhooks')}
@@ -63,6 +62,7 @@ export function ComposioAccountStep({
   bot,
   appName,
   replacing,
+  onSavingChange,
   onBack,
   onClose,
   onSaved
@@ -72,6 +72,7 @@ export function ComposioAccountStep({
   appName?: string
   /** A new key in place of the saved one, which lacks this permission. */
   replacing?: ComposioKeyScope
+  onSavingChange: (saving: boolean) => void
   onBack: () => void
   onClose: () => void
   /** A failure here shows on the form, so the step never stays on Checking…. */
@@ -82,7 +83,7 @@ export function ComposioAccountStep({
   const inputId = useId()
   const errorId = useId()
   const [key, setKey] = useState('')
-  const [busy, setBusy] = useState(false)
+  const { busy } = useDialogLayout()
   const [error, setError] = useState<string | null>(null)
   const trimmed = key.trim()
   const savedHint = useComposioKey(bot.hostId)?.hint
@@ -90,19 +91,19 @@ export function ComposioAccountStep({
     <>
       <BotAppStepHeader onBack={onBack} onClose={onClose} />
       <form
-        className={FORM_BODY}
+        className={APP_FORM_BODY}
         onSubmit={(event) => {
           event.preventDefault()
           if (!trimmed || busy) {
             return
           }
-          setBusy(true)
+          onSavingChange(true)
           setError(null)
           void saveComposioKey(trimmed, { hostId: bot.hostId })
             .then(onSaved)
             .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
             // Some continuations keep this form open (an app set up in Composio's own page).
-            .finally(() => setBusy(false))
+            .finally(() => onSavingChange(false))
         }}
       >
         <BotAppStepHeading
@@ -133,7 +134,7 @@ export function ComposioAccountStep({
                   )
           }
         />
-        <div className="mb-1.5 flex items-center">
+        <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
           <Label htmlFor={inputId}>{t('bots.composio.key.label', 'Composio API key')}</Label>
           <span className="flex-1" />
           <Button
@@ -149,6 +150,7 @@ export function ComposioAccountStep({
         <Input
           id={inputId}
           type="password"
+          disabled={busy}
           autoFocus
           autoComplete="off"
           spellCheck={false}
@@ -156,7 +158,10 @@ export function ComposioAccountStep({
           value={key}
           aria-invalid={error !== null}
           aria-describedby={error ? errorId : undefined}
-          onChange={(event) => setKey(event.target.value)}
+          onChange={(event) => {
+            setKey(event.target.value)
+            setError(null)
+          }}
         />
         {replacing?.permission ? (
           <p className="mt-1.5 text-xs text-muted-foreground">

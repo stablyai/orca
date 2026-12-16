@@ -4,6 +4,7 @@ import React from 'react'
 import type { BotRef } from '@/lib/bot-hosts'
 import { ArrowRight, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DialogError } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ComposioApp } from '../../../../../shared/composio/composio-apps'
 import {
@@ -157,6 +158,26 @@ const fromCatalog =
     signIn: app.signIn
   })
 
+function CatalogError({
+  message,
+  retry
+}: {
+  message: string
+  retry: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <DialogError
+      role="status"
+      className="mx-2 my-3 [overflow-wrap:anywhere]"
+      onRetry={retry}
+      retryLabel={t('bots.composio.checkAgain', 'Check again')}
+    >
+      {t('bots.composio.unread', 'Couldn’t load Composio’s apps. {{error}}', { error: message })}
+    </DialogError>
+  )
+}
+
 /** Every Composio app, a page at a time, searched on Composio's side; needs the owner's key. */
 export function ComposioCatalogList({
   bot,
@@ -184,18 +205,7 @@ export function ComposioCatalogList({
     )
   }
   if (listing.status === 'error') {
-    return (
-      <div className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
-        <span>
-          {t('bots.composio.unread', 'Couldn’t load Composio’s apps. {{error}}', {
-            error: listing.message
-          })}
-        </span>
-        <Button size="xs" variant="ghost" onClick={() => setAttempt((value) => value + 1)}>
-          {t('bots.composio.checkAgain', 'Check again')}
-        </Button>
-      </div>
-    )
+    return <CatalogError message={listing.message} retry={() => setAttempt((value) => value + 1)} />
   }
   const apps = listing.page.apps.map(fromCatalog(t))
   if (apps.length === 0) {
@@ -291,7 +301,8 @@ function ComposioSearchWithCatalog({
   empty: React.ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { listing } = useComposioApps(bot, query.trim(), 0)
+  const [attempt, setAttempt] = React.useState(0)
+  const { listing } = useComposioApps(bot, query.trim(), attempt)
   const found = listing.status === 'ready' ? listing.page.apps.map(fromCatalog(t)) : []
   const seen = new Set(curated.map((app) => app.slug))
   const apps = [...curated, ...found.filter((app) => !seen.has(app.slug))]
@@ -300,6 +311,9 @@ function ComposioSearchWithCatalog({
   }
   if (divided) {
     return null
+  }
+  if (listing.status === 'error') {
+    return <CatalogError message={listing.message} retry={() => setAttempt((value) => value + 1)} />
   }
   return listing.status === 'loading' ? (
     <p role="status" className="px-2 py-3 text-xs text-muted-foreground">

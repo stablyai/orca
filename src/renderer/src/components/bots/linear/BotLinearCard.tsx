@@ -12,6 +12,7 @@ import {
   type BotLinear
 } from '../../../../../shared/bot-types'
 import { connectorAddAccessLabel } from '../bot-connectors'
+import { BotConnectorPageShown } from '../bot-connector-page'
 import { useConnectorSetup } from '../ConnectorSetupDialogs'
 import { BotConnectorRow } from '../BotConnectorRow'
 import type { BotConnectorTitle } from '../bot-connector-titles'
@@ -33,7 +34,7 @@ export function useLinearCard(
   const view = useBotLinear(bot.hostId)
   const hostName = useBotHostLabel(bot.hostId)
   const face = linearCardFace(linear, view, hostName)
-  const people = useLinearWhoCanAsk(bot.hostId, linear, face.linked)
+  const people = useLinearWhoCanAsk(bot.hostId, { ...linear, urlKey: face.urlKey }, face.linked)
   return { view, face, people }
 }
 
@@ -53,6 +54,23 @@ export function BotLinearCard({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const { view, face, people } = useLinearCard(bot, linear)
+  const onList = React.useContext(BotConnectorPageShown) === null
+  const sameName = botLinearWorkspaces(bot).some(
+    (entry) =>
+      entry.workspaceId !== linear.workspaceId &&
+      entry.workspaceName.toLocaleLowerCase() === linear.workspaceName.toLocaleLowerCase()
+  )
+  const pageHasAddress = face.urlKey && (view.status === 'ready' || view.status === 'loading')
+  const identifier =
+    sameName && (onList || !pageHasAddress)
+      ? face.urlKey
+        ? `linear.app/${face.urlKey}`
+        : linear.workspaceId
+      : undefined
+  const workspaceLabel =
+    sameName && !face.urlKey
+      ? `${linear.workspaceName} (${linear.workspaceId})`
+      : linearWorkspaceLabel(linear.workspaceName, face.urlKey)
   const [setupOpen, setSetupOpen] = useState(false)
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
@@ -66,7 +84,7 @@ export function BotLinearCard({
       description: t(
         'bots.linear.connection.removeNote',
         'People in {{workspace}} can no longer hand it issues, and its Linear people are cleared. Orca stays installed there.',
-        { workspace: linearWorkspaceLabel(linear.workspaceName, linear.urlKey) }
+        { workspace: workspaceLabel }
       ),
       confirmLabel: t('bots.linear.connection.removeConfirm', 'Remove'),
       confirmVariant: 'destructive'
@@ -87,7 +105,11 @@ export function BotLinearCard({
   return (
     <BotConnectorRow
       connector={{ id: 'linear', Icon: LinearIcon }}
-      name={title ?? 'Linear'}
+      name={
+        identifier
+          ? { service: 'Linear', name: linear.workspaceName, identifier }
+          : (title ?? 'Linear')
+      }
       description={face.description}
       status={face.status}
       checking={view.status === 'loading'}

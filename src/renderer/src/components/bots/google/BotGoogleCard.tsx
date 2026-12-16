@@ -191,9 +191,9 @@ export function BotGoogleCard({
                       : t('bots.google.bot.account', 'Account'),
                   value: accounts.map((account) => (
                     <span key={account.email} className="block">
-                      <span className="block truncate">{account.email}</span>
+                      <span className="block [overflow-wrap:anywhere]">{account.email}</span>
                       {account.status !== 'connected' ? (
-                        <span className="flex items-center gap-1.5 text-muted-foreground">
+                        <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
                           <span className={STATUS_DOT_CLASSES.attention} aria-hidden />
                           {t('bots.google.row.signedOut', 'Signed out by Google')}
                           {' · '}

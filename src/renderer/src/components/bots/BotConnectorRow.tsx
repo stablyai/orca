@@ -117,14 +117,18 @@ export function BotConnectorDetails({
 }): React.JSX.Element {
   return (
     <BotConnectorSection>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-xs leading-5">
-        {rows.map((row) => (
-          <React.Fragment key={row.label}>
-            <dt className="text-muted-foreground">{row.label}</dt>
-            <dd className="min-w-0 text-foreground">{row.value}</dd>
-          </React.Fragment>
-        ))}
-      </dl>
+      <div className="@container/details">
+        <dl className="grid grid-cols-1 gap-x-4 text-xs leading-5 [overflow-wrap:anywhere] @min-[16rem]/details:grid-cols-[fit-content(40%)_minmax(0,1fr)] @min-[16rem]/details:gap-y-1.5">
+          {rows.map((row) => (
+            <React.Fragment key={row.label}>
+              <dt className="text-muted-foreground not-first:mt-2 @min-[16rem]/details:not-first:mt-0">
+                {row.label}
+              </dt>
+              <dd className="min-w-0 text-foreground">{row.value}</dd>
+            </React.Fragment>
+          ))}
+        </dl>
+      </div>
     </BotConnectorSection>
   )
 }

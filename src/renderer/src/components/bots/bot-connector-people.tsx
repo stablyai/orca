@@ -21,8 +21,8 @@ export function BotConnectorCaption(props: {
   action?: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="mb-0.5 flex h-6 items-center justify-between gap-2">
-      <p className="text-2xs font-semibold text-muted-foreground">
+    <div className="mb-0.5 flex min-h-6 items-center justify-between gap-2">
+      <p className="min-w-0 text-2xs font-semibold text-muted-foreground [overflow-wrap:anywhere]">
         {props.title}
         {props.count === undefined ? null : <span className="ml-1 font-medium">{props.count}</span>}
       </p>

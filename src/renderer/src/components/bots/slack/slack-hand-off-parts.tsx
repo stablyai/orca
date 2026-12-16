@@ -54,20 +54,19 @@ export function SlackHandOffOfferStep({
   const t = useTranslate()
   const device = useDeviceSignInLabel()
   return (
-    <div className="space-y-4">
+    <div className="@container/offer space-y-4 [overflow-wrap:anywhere]">
       <p className="text-sm">{device.firstQuestion}</p>
-      <DialogFooter>
+      <DialogFooter className="sm:flex-wrap @max-[23rem]/offer:sm:flex-col-reverse">
         <Button type="button" variant="outline" onClick={onAnotherWay}>
           {t('bots.slack.handOff.anotherWay', 'Set up another way')}
         </Button>
         {/* Not focused first: a stray Enter would spend this computer's sign-in. */}
         <Button
           type="button"
-          className="min-w-0 shrink"
-          title={device.use}
+          className="h-auto min-h-9 max-w-full whitespace-normal [overflow-wrap:anywhere]"
           onClick={() => onUse(teamId)}
         >
-          <span className="truncate">{device.use}</span>
+          {device.use}
         </Button>
       </DialogFooter>
     </div>
