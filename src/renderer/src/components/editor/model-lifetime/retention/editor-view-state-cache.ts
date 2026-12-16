@@ -4,7 +4,7 @@ import type {
   PanZoomView
 } from '../../../../../../shared/document-preview/pan-zoom-view'
 
-// Sixty-four closed-view entries preserve scroll/cursor/selection/fold state across sessions; open views are pinned and never evicted.
+// Open views are never evicted.
 const CACHE_MAX_ENTRIES = 64
 
 type MapPinState = {
@@ -21,32 +21,33 @@ type PinnedCacheEntry = {
 
 const mapPinStateByMap = new WeakMap<object, MapPinState>()
 const pinnedEntriesByOwner = new Map<string, PinnedCacheEntry[]>()
-const liveOwnerChecks = new Set<(ownerId: string) => boolean>()
+export type EditorViewStateOwner = string | { fileId: string; tabId: string }
+type OwnerResolver = (owner: EditorViewStateOwner) => string | undefined
+const liveOwnerResolvers = new Set<OwnerResolver>()
 
-/** Registers a live open-tab verifier so transient/synthetic IDs stay in bounded LRU and never pin forever. */
-export function registerLiveEditorViewStateOwnerCheck(
-  check: (ownerId: string) => boolean
-): () => void {
-  liveOwnerChecks.add(check)
+export function registerEditorViewStateOwnerResolver(resolve: OwnerResolver): () => void {
+  liveOwnerResolvers.add(resolve)
   return () => {
-    liveOwnerChecks.delete(check)
+    liveOwnerResolvers.delete(resolve)
   }
 }
 
-function isVerifiedLiveOwner(ownerId: string): boolean {
-  if (liveOwnerChecks.size === 0) {
-    return true
+function liveOwnerKey(owner: EditorViewStateOwner): string | undefined {
+  if (liveOwnerResolvers.size === 0 && typeof owner === 'string') {
+    return owner
   }
-  for (const check of liveOwnerChecks) {
-    if (check(ownerId)) {
-      return true
+  for (const resolve of liveOwnerResolvers) {
+    const key = resolve(owner)
+    if (key !== undefined) {
+      return key
     }
   }
-  return false
+  return undefined
 }
 
 function evictOverflowUnpinned(state: MapPinState): void {
-  while (state.unpinnedKeys.size > state.maxEntries) {
+  const entries = monacoSnapshotCaches.has(state.map) ? state.map : state.unpinnedKeys
+  while (state.unpinnedKeys.size > 0 && entries.size > state.maxEntries) {
     const oldest = state.unpinnedKeys.values().next().value
     state.unpinnedKeys.delete(oldest)
     state.map.delete(oldest)
@@ -100,11 +101,11 @@ export function setWithLRU<K, V>(
   key: K,
   value: V,
   maxEntries: number = CACHE_MAX_ENTRIES,
-  ownerId?: string
+  owner?: EditorViewStateOwner
 ): void {
   map.delete(key)
   map.set(key, value)
-  const pin = ownerId && isVerifiedLiveOwner(ownerId)
+  const pin = owner && liveOwnerKey(owner)
   const limit = Math.max(0, maxEntries)
   let state = mapPinStateByMap.get(map)
   if (!state) {
@@ -124,7 +125,7 @@ export function setWithLRU<K, V>(
   }
   state.maxEntries = limit
   if (pin) {
-    pinCacheKey(state, key, ownerId)
+    pinCacheKey(state, key, pin)
   } else if (!state.ownersByKey.has(key)) {
     state.unpinnedKeys.delete(key)
     state.unpinnedKeys.add(key)
@@ -169,6 +170,13 @@ export const diffViewStateCache = new EditorViewStateCache<editor.IDiffEditorVie
 
 // Full Monaco view state carries folds and horizontal scroll that scrollTop/selection caches miss.
 export const editorViewStateCache = new EditorViewStateCache<editor.ICodeEditorViewState>()
+
+// Monaco counts live snapshots toward the budget, evicting only closed views.
+const monacoSnapshotCaches = new Set<Map<unknown, unknown>>([
+  editorViewStateCache,
+  scrollTopCache,
+  editorSelectionCache
+])
 
 // Preserve per-pane image pan/zoom transforms across parking remounts until the tab closes.
 export type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }

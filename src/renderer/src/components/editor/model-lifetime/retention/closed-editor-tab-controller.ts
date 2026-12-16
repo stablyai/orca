@@ -1,11 +1,15 @@
 import { dropRenamedBufferLineEnding } from '../identity/editor-model-rename-handoff'
 import {
-  registerLiveEditorViewStateOwnerCheck,
+  registerEditorViewStateOwnerResolver,
   unpinEditorViewStateOwner
 } from './editor-view-state-cache'
 import type { StoreApi } from 'zustand'
 import type { editor } from 'monaco-editor'
-import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import {
+  liveViewOwnerKey,
+  unpinClosedTabViews,
+  type ViewStateStore
+} from './editor-view-state-owners'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import {
@@ -29,8 +33,8 @@ import type { EditorBufferKeptRecords } from '@/store/slices/editor/buffers/edit
 import type { EditorBufferRouteState } from '@/store/slices/editor/buffers/editor-buffer-identity-cache'
 
 type EditorStoreState = EditorBufferRouteState &
-  Partial<EditorBufferViewIndex> & {
-    openFiles: OpenFile[]
+  Partial<EditorBufferViewIndex> &
+  ViewStateStore & {
     editorBufferKept?: EditorBufferKeptRecords
   }
 type EditorStore = Pick<StoreApi<EditorStoreState>, 'getState' | 'subscribe'>
@@ -42,7 +46,6 @@ export function attachClosedEditorTabCleanup(
 ): () => void {
   let registry = bridge.get()
   let previousState = store.getState()
-  let previousFiles = previousState.openFiles
   const pendingFiles = new Map<string, ClosedEditorTab>()
   const candidateModels = new Set<editor.ITextModel>()
   let active = true
@@ -242,12 +245,11 @@ export function attachClosedEditorTabCleanup(
 
   const handleStateChange = (currentState: EditorStoreState): void => {
     const openFiles = currentState.openFiles
-    const previous = previousFiles
     const closedState = previousState
-    previousFiles = openFiles
     previousState = currentState
+    unpinClosedTabViews(closedState.unifiedTabsByWorktree, currentState.unifiedTabsByWorktree)
     if (
-      openFiles === previous &&
+      openFiles === closedState.openFiles &&
       currentState.editorBufferKept === closedState.editorBufferKept &&
       ownerInputsEqual(currentState, closedState)
     ) {
@@ -257,7 +259,7 @@ export function attachClosedEditorTabCleanup(
     const liveFiles = new Map(openFiles.map((file) => [file.id, file]))
     let removed = false
     let removedDiffOwner = false
-    for (const file of previous) {
+    for (const file of closedState.openFiles) {
       const liveFile = liveFiles.get(file.id)
       if (
         liveFile &&
@@ -283,8 +285,8 @@ export function attachClosedEditorTabCleanup(
     }
   }
 
-  const unregisterLiveOwnerCheck = registerLiveEditorViewStateOwnerCheck((ownerId) =>
-    openFileIndex(store.getState().openFiles).has(ownerId)
+  const unregisterOwnerResolver = registerEditorViewStateOwnerResolver((owner) =>
+    liveViewOwnerKey(store.getState(), owner)
   )
   const unsubscribe = store.subscribe(() => handleStateChange(store.getState()))
   if (bootstrapClosedTabs?.length) {
@@ -305,7 +307,7 @@ export function attachClosedEditorTabCleanup(
   })
   return () => {
     active = false
-    unregisterLiveOwnerCheck()
+    unregisterOwnerResolver()
     unsubscribe()
     unsubscribeRegistry()
     clearPending()

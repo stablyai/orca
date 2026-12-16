@@ -221,13 +221,20 @@ export default function MonacoEditor({
         clearTimeout(scrollThrottleTimerRef.current)
         scrollThrottleTimerRef.current = null
       }
-      snapshotMonacoViewState(editorRef, viewStateKey, fileId)
+      snapshotMonacoViewState(editorRef, viewStateKey, fileId, viewStateId)
       cancelScheduledReveal()
       clearTransientRevealHighlight()
       unregisterFileSearchSelectionRef.current?.()
       unregisterFileSearchSelectionRef.current = null
     }
-  }, [cancelScheduledReveal, clearTransientRevealHighlight, fileId, modelUri, viewStateKey])
+  }, [
+    cancelScheduledReveal,
+    clearTransientRevealHighlight,
+    fileId,
+    modelUri,
+    viewStateId,
+    viewStateKey
+  ])
 
   useMonacoGitBlame({
     mountedEditor,

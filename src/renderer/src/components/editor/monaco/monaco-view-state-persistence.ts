@@ -119,19 +119,21 @@ export function restoreMonacoViewState(
 export function snapshotMonacoViewState(
   editorRef: MutableRefObject<editor.IStandaloneCodeEditor | null>,
   viewStateKey: string,
-  ownerId?: string
+  fileId: string,
+  tabId?: string
 ): void {
   const ed = editorRef.current
   if (ed) {
+    const owner = tabId ? { fileId, tabId } : fileId
     const cacheKey = editorViewStateKey(ed, viewStateKey)
     const viewState = ed.saveViewState()
     if (cacheKey !== null && viewState) {
-      setWithLRU(editorViewStateCache, cacheKey, viewState, undefined, ownerId)
+      setWithLRU(editorViewStateCache, cacheKey, viewState, undefined, owner)
     }
-    setWithLRU(scrollTopCache, viewStateKey, ed.getScrollTop(), undefined, ownerId)
+    setWithLRU(scrollTopCache, viewStateKey, ed.getScrollTop(), undefined, owner)
     const selections = ed.getSelections()
     if (selections) {
-      setWithLRU(editorSelectionCache, viewStateKey, selections, undefined, ownerId)
+      setWithLRU(editorSelectionCache, viewStateKey, selections, undefined, owner)
     }
   }
 }
