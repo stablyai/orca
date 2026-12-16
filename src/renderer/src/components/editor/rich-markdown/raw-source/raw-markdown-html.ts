@@ -1,4 +1,6 @@
+import { markdownColumnWidth } from '../../markdown/source-scanning/markdown-column-width'
 import { createNestedCodeEndCursor } from './nested-markdown-code-lines'
+import { findLineEnd, findLineContentEnd, matchBlockHtml } from './raw-markdown-html-line'
 import { createDetailsMatcher, isEditableDetailsHtmlBlock } from '../details/details-markdown-html'
 import { parseMarkdownDocLink } from '../../markdown/documents/markdown-doc-links'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
@@ -22,30 +24,6 @@ function isEscaped(content: string, index: number): boolean {
     backslashCount += 1
   }
   return backslashCount % 2 === 1
-}
-
-function findLineEnd(content: string, start: number): number {
-  const newlineIndex = content.indexOf('\n', start)
-  return newlineIndex === -1 ? content.length : newlineIndex
-}
-
-// The line's content without a CRLF's trailing \r.
-function findLineContentEnd(content: string, start: number): number {
-  const lineEnd = findLineEnd(content, start)
-  return content[lineEnd - 1] === '\r' ? lineEnd - 1 : lineEnd
-}
-
-function matchBlockHtml(content: string, start: number): string | null {
-  // Keep a CRLF's CR outside the envelope so CRLF and LF sources parse to the same node.
-  const line = content.slice(start, findLineContentEnd(content, start))
-  const trimmed = line.trim()
-  if (!trimmed.startsWith('<')) {
-    return null
-  }
-  const match = trimmed.startsWith('<!--')
-    ? trimmed.includes('-->')
-    : /^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>$/.test(trimmed)
-  return match ? line : null
 }
 
 type RawMarkdownHtmlEncodeOptions = { htmlSuperscriptLinks?: boolean }
@@ -177,6 +155,8 @@ function encodeMarkdownSource(
   let index = 0
   let activeFence: '`' | '~' | null = null
   let activeFenceLength = 0
+  let openingColumn = 0
+  let crossedIndentedFence = false
   let result = ''
   const nonWhitespace = /\S/g
   const fencePrefix = /(?:(?:[*+-]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/y
@@ -213,6 +193,8 @@ function encodeMarkdownSource(
           if (fenceChar === '~' || !hasBacktick(source, infoStart, lineContentEnd)) {
             activeFence = fenceChar
             activeFenceLength = fenceLength
+            openingColumn = markdownColumnWidth(source.slice(index, infoStart - fenceLength))
+            crossedIndentedFence = false
             isFenceLine = true
           }
         } else if (
@@ -222,9 +204,21 @@ function encodeMarkdownSource(
           fenceLength >= activeFenceLength &&
           hasClosingFenceSuffix(source, infoStart, lineContentEnd)
         ) {
+          // Lists strip at most the opener's indent. Four more columns are code.
+          if (markdownColumnWidth(source.slice(index, fenceProbe)) > openingColumn + 3) {
+            crossedIndentedFence = true
+          } else {
+            activeFence = null
+            activeFenceLength = 0
+            isFenceLine = true
+          }
+        }
+      }
+      // An unclosed example in a list must not hide markup after the list.
+      if (activeFence && crossedIndentedFence && fenceProbe - index < openingColumn) {
+        const prefix = source.slice(index, fenceProbe)
+        if (!prefix.includes('\n') && markdownColumnWidth(prefix) < openingColumn) {
           activeFence = null
-          activeFenceLength = 0
-          isFenceLine = true
         }
       }
     }

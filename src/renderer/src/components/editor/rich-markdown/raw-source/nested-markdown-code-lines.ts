@@ -24,13 +24,24 @@ function collectCodeLines(
       line++
     }
     if (token.type === 'code') {
-      ranges.push([start, line + Number(!raw.endsWith('\n'))])
+      // A single indented HTML line can be the editor's own serialization of a raw block.
+      if (token.codeBlockStyle !== 'indented' || token.text.includes('\n')) {
+        ranges.push([start, line + Number(!raw.endsWith('\n'))])
+      }
     } else if (token.type === 'list') {
+      // Tiptap always parses an ordered item's first line as a paragraph.
+      if (token.ordered) {
+        continue
+      }
       const items: Tokens.ListItem[] = token.items
       if (!items || !collectCodeLines(raw, items, start, ranges)) {
         return false
       }
     } else if (token.type === 'blockquote' || token.type === 'list_item') {
+      // Marked adds checkbox tokens outside item.text. Tiptap tokenizes tasks separately.
+      if (token.type === 'list_item' && token.task) {
+        continue
+      }
       if (!token.tokens || !collectCodeLines(token.text, token.tokens, start, ranges)) {
         return false
       }

@@ -1,3 +1,4 @@
+import { markdownColumnWidth } from '../../markdown/source-scanning/markdown-column-width'
 import {
   createMarkdownTokenizerStartCursor,
   getMarkdownTokenizerStartMarker
@@ -23,18 +24,10 @@ import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundar
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
 const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
 
-function expandColumns(text: string, startColumn = 0): number {
-  let column = startColumn
-  for (const char of text) {
-    column = char === '\t' ? column + 4 - (column % 4) : column + 1
-  }
-  return column
-}
-
 // Marked's rule: tabs expand to 4-column stops; a gap wider than 4 means marker + 1.
 function getItemContentIndent(item: RegExpExecArray): number {
-  const markerEnd = expandColumns(item[1])
-  const contentStart = expandColumns(item[2], markerEnd)
+  const markerEnd = markdownColumnWidth(item[1])
+  const contentStart = markdownColumnWidth(item[2], markerEnd)
   return contentStart - markerEnd > 4 ? markerEnd + 1 : contentStart
 }
 
@@ -45,7 +38,7 @@ function sliceBeforeOuterQuote(source: string): string {
   let outerQuoteLine = /^>/
   for (const [index, line] of lines.entries()) {
     const item = TIPTAP_LIST_ITEM.exec(line)
-    const lineIndent = expandColumns(/^\s*/.exec(line)?.[0] ?? '')
+    const lineIndent = markdownColumnWidth(/^\s*/.exec(line)?.[0] ?? '')
     if (item && (index === 0 || lineIndent < contentIndent)) {
       contentIndent = getItemContentIndent(item)
       outerQuoteLine = new RegExp(`^ {0,${Math.max(0, Math.min(3, contentIndent - 1))}}>`)
