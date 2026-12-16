@@ -1,4 +1,8 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
+import {
+  isHostClassificationPending,
+  useListedDomainParserReady
+} from '@/components/tab-bar/create-entry/tab-create-entry-url-classification'
 import { consumeCmdJRowIndex } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { CREATE_WORKTREE_ITEM_ID } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
@@ -27,8 +31,15 @@ export function usePalettePendingEnter({
   taskItems,
   handleSelectTask
 }: WorktreeJumpPaletteController) {
+  const parserStatus = useListedDomainParserReady()
+  const waitingForHost =
+    includesSettings &&
+    query === deferredQuery &&
+    (parserStatus === 'idle' || parserStatus === 'loading') &&
+    isHostClassificationPending(query.trim(), { requireListedDomain: true })
+  const waitingForDefault = waitingForSettings || waitingForHost
   const rankingReady =
-    resultsReady && !waitingForSettings && otherWindowOverview !== null && query === deferredQuery
+    resultsReady && !waitingForDefault && otherWindowOverview !== null && query === deferredQuery
   const pending = useRef<PendingEnter>(null)
   const droppedNavigation = useRef(false)
   const cancel = useCallback(() => {
@@ -55,13 +66,16 @@ export function usePalettePendingEnter({
     }
   }, [cancel, visible])
 
+  // Cancel on failure, leaving later Enter presses free to use the remaining results.
+  useLayoutEffect(() => {
+    if (includesSettings && settingsUnavailable) {
+      cancel()
+    }
+  }, [cancel, includesSettings, settingsUnavailable])
+
   useLayoutEffect(() => {
     if (rankingReady) {
       droppedNavigation.current = false
-    }
-    if (includesSettings && settingsUnavailable) {
-      cancel()
-      return
     }
     const intent = pending.current
     if (!intent || !rankingReady) {
@@ -86,15 +100,7 @@ export function usePalettePendingEnter({
         row.click()
       }
     })
-  }, [
-    cancel,
-    handleSelectTask,
-    includesSettings,
-    listRef,
-    rankingReady,
-    settingsUnavailable,
-    taskItems
-  ])
+  }, [cancel, handleSelectTask, listRef, rankingReady, taskItems])
 
   const selectedTask = resultsReady && taskItems.find((item) => item.id === commandSelectedItemId)
   return {
@@ -121,7 +127,7 @@ export function usePalettePendingEnter({
         deferredQuery,
         openInComposer,
         // The composer shortcut targets the highlighted task even during a retry.
-        waitingForSettings: waitingForSettings && !taskToCompose,
+        waitingForSettings: waitingForDefault && !taskToCompose,
         selectedItemId:
           resultsReady && selectedItemId === commandSelectedItemId ? selectedItemId : null,
         explicitSelection: explicitSelectionRef.current,
