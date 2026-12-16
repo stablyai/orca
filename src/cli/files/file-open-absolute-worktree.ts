@@ -57,7 +57,21 @@ export async function resolveFileOpenTarget(
   // the cwd worktree also contains the path (parent + nested registrations).
   if (isRuntimePathAbsolute(path)) {
     const absolute = isRuntimePathAbsolute(resolved) ? resolved : path
-    return listContainingFileOpenTarget(ctx, absolute)
+    try {
+      return await listContainingFileOpenTarget(ctx, absolute)
+    } catch (error) {
+      // folderWorkspace rows are selected via cwd catalog but omitted from worktree.list.
+      // Keep the already-resolved selected workspace when the absolute path is inside it.
+      if (
+        !isRuntimePathAbsolute(resolved) &&
+        error instanceof RuntimeClientError &&
+        error.code === 'invalid_argument' &&
+        error.message === 'That absolute path is outside every registered worktree.'
+      ) {
+        return { worktree, relativePath: resolved }
+      }
+      throw error
+    }
   }
   if (!isRuntimePathAbsolute(resolved)) {
     return { worktree, relativePath: resolved }

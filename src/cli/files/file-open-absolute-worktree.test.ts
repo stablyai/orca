@@ -148,4 +148,60 @@ describe('file open absolute worktree selection follow-ups', () => {
       ]
     ])
   })
+
+  it('keeps a folder workspace when worktree.list has no matching row', async () => {
+    selectorMocks.resolveCurrentWorktreeSelector.mockResolvedValue('folder:group')
+    const call = vi.fn(async (method: string, params: Record<string, unknown>) => {
+      if (method === 'worktree.show') {
+        expect(params.worktree).toBe('folder:group')
+        return { result: { worktree: { id: 'group', path: '/projects/group' } } }
+      }
+      if (method === 'worktree.list') {
+        return {
+          result: {
+            worktrees: [{ id: 'repoA::/repos/current', path: '/repos/current' }],
+            totalCount: 1,
+            truncated: false
+          }
+        }
+      }
+      if (method === 'files.open') {
+        return {
+          result: {
+            opened: true,
+            relativePath: params.relativePath,
+            kind: 'text',
+            worktree: params.worktree
+          }
+        }
+      }
+      throw new Error(`unexpected ${method}`)
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: file open only reads client.call and client.isRemote.
+    const client = { call, isRemote: false } as unknown as RuntimeClient
+    const paths = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
+    const parsed = normalizeCommandPositionals(
+      COMMAND_SPECS,
+      parseArgs(['file', 'open', '/projects/group/sub/a.ts', '--json'], paths, COMMAND_SPECS)
+    )
+    const ctx: HandlerContext = {
+      flags: parsed.flags,
+      client,
+      cwd: '/projects/group/sub',
+      json: true,
+      rawArgs: ['file', 'open', '/projects/group/sub/a.ts', '--json']
+    }
+    await FILE_HANDLERS['file open'](ctx)
+    expect(call.mock.calls.filter((entry) => entry[0] === 'files.open')).toEqual([
+      [
+        'files.open',
+        {
+          worktree: 'folder:group',
+          relativePath: 'sub/a.ts',
+          navigation: 'caller',
+          allowTaskFolderMembers: true
+        }
+      ]
+    ])
+  })
 })
