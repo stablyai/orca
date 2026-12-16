@@ -53,7 +53,8 @@ export function subscribeTurnContextFeeds(
     body: AgentJournalPlainStatusItem
   ) => Promise<void>,
   writer?: TurnReceiptWriter
-): void {
+): { drainPendingWrites: () => Promise<void> } {
+  const receipts = new Set<Promise<void>>()
   const turnItemsReader = (sessionId: string, turnId: string) => async (since: number | null) =>
     readTurnEndedItems(await host.journalReads(sessionId), turnId, since)
   const turnEnded = turnContext?.turnEnded
@@ -71,7 +72,9 @@ export function subscribeTurnContextFeeds(
             { outcome, awaitingUser }
           )
           if (pending && writer) {
-            void recordTurnEdits(writer, sessionId, pending)
+            const receipt = recordTurnEdits(writer, sessionId, pending)
+            receipts.add(receipt)
+            void receipt.finally(() => receipts.delete(receipt))
           }
         }
       }
@@ -90,5 +93,12 @@ export function subscribeTurnContextFeeds(
         }
       }
     })
+  }
+  return {
+    drainPendingWrites: async () => {
+      while (receipts.size > 0) {
+        await Promise.allSettled(receipts)
+      }
+    }
   }
 }

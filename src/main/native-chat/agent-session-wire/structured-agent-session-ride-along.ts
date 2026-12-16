@@ -175,6 +175,17 @@ export function structuredAgentSessionRideAlong(
       if (!plan) {
         return
       }
+      // Never mark a file change seen across restarts before its notice reaches the journal.
+      if (plan.note) {
+        await ctx.journal.appendItem(
+          {
+            provider: 'orca',
+            clientMessageId: `turn-context:${submission.clientMessageId}`
+          },
+          plan.note,
+          { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+      }
       const key = plan.instructionsKey
       const home =
         plan.botHomeDigests &&
@@ -187,17 +198,6 @@ export function structuredAgentSessionRideAlong(
           ? await writeReceipt(key, context, home)
           : false
       plan.given({ instructionsRecorded })
-      if (!plan.note) {
-        return
-      }
-      await ctx.journal.appendItem(
-        {
-          provider: 'orca',
-          clientMessageId: `turn-context:${submission.clientMessageId}`
-        },
-        plan.note,
-        { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-      )
     }
   }
 }

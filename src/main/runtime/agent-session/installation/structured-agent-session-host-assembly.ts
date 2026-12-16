@@ -189,7 +189,7 @@ export async function installOnJournal(
     })
   }
   const turnContextHost = host
-  subscribeTurnContextFeeds(
+  const turnContextFeeds = subscribeTurnContextFeeds(
     turnContextHost,
     deps.turnContext,
     (sessionId, clientMessageId, body) =>
@@ -267,7 +267,7 @@ export async function installOnJournal(
     journalDatabase,
     waitForRecovery: lifecycle.drain,
     drainPendingWrites: createPendingWritesDrainer(
-      registrations.map(({ adapter }) => adapter),
+      [...registrations.map(({ adapter }) => adapter), turnContextFeeds],
       store,
       deps.logger
     ),
