@@ -8,9 +8,16 @@ import {
 import type { Repo } from '../../shared/repository/repo-types'
 import type { Store } from '../persistence/loading-store/store'
 import { detectIndexedRepoIcon } from '../repository-icons/repo-icon-index'
+import { readProjectIdentity } from '../runtime/repositories/removed-project-ledger'
 
 type Catalog = Pick<Store, 'getRepos' | 'updateRepo'>
-type Target = { id: string; host: string; path: string; root: string }
+type Target = {
+  id: string
+  host: string
+  path: string
+  root: string
+  identity: Promise<string | null>
+}
 
 export class NestedRepoIconRepairs {
   private readonly targets: Target[] = []
@@ -30,7 +37,13 @@ export class NestedRepoIconRepairs {
 
   consider(repo: Repo, root: string | null): void {
     if (root && this.eligible(repo)) {
-      this.targets.push({ id: repo.id, host: getRepoExecutionHostId(repo), path: repo.path, root })
+      this.targets.push({
+        id: repo.id,
+        host: getRepoExecutionHostId(repo),
+        path: repo.path,
+        root,
+        identity: readProjectIdentity({ path: root, kind: 'git' })
+      })
     }
   }
 
@@ -45,14 +58,19 @@ export class NestedRepoIconRepairs {
 
   private async apply(store: Catalog, notify: () => void): Promise<void> {
     let changed = false
-    for (const { id, host, path, root } of this.targets) {
+    for (const { id, host, path, root, identity } of this.targets) {
       try {
         // Normalized catalog keys can match different folders on case-sensitive volumes.
-        if ((await realpath(path)) !== root) {
+        const checkout = await identity
+        if (!checkout || (await realpath(path)) !== root) {
           continue
         }
         const icon = await detectIndexedRepoIcon(root)
-        if (!icon || (await realpath(path)) !== root) {
+        if (
+          !icon ||
+          (await realpath(path)) !== root ||
+          (await readProjectIdentity({ path: root, kind: 'git' })) !== checkout
+        ) {
           continue
         }
         const current = store

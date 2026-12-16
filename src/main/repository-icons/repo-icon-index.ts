@@ -8,7 +8,7 @@ import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../git/command-runner/git-runtime-options'
 import { gitBlobObjectId } from '../git/objects/git-blob-object-id'
 import { literalPathspec } from '../git/source-control/git-pathspec'
-import { hasRelocatingGitEnv } from '../git/source-control/resolve-git-dir'
+import { hasRelocatingGitIndexEnv } from '../git/source-control/resolve-git-dir'
 import { joinWorktreeRelativePath } from '../runtime/files/paths/runtime-relative-paths'
 import { detectImageIconFromFiles } from './repo-icon-file-detection'
 
@@ -23,11 +23,11 @@ async function readIndexedFile(
   if (!info.isFile() || info.size > maxBytes || (await realpath(file)) !== file) {
     return null
   }
-  if (hasRelocatingGitEnv()) {
+  if (hasRelocatingGitIndexEnv()) {
     return null
   }
   const { stdout } = await gitExecFileAsync(
-    ['ls-files', '--stage', '-z', '--', literalPathspec(relativePath, root, {})],
+    ['ls-files', '--full-name', '--stage', '-z', '--', literalPathspec(relativePath, root, {})],
     { ...gitReadOptionsForWorktree(root), maxBuffer: 16 * 1024 }
   )
   const entry = /^100(?:644|755) ([a-f0-9]{40}(?:[a-f0-9]{24})?) 0\t([^\0]+)\0$/.exec(stdout)
