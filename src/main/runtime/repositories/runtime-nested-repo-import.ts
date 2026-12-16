@@ -66,13 +66,15 @@ export class RuntimeNestedRepoImport {
       { createNestedProjectGroupResolver, resolveNestedRepoSelection },
       { createNestedRepoImportTargetResolver },
       { inspectGitRepoAccessAsync },
-      { detectRepoLocalMetadata, detectRepoLocalIcon }
+      { detectRepoLocalMetadata },
+      { detectLocalImageIcon }
     ] = await Promise.all([
       import('../../project-groups/nested-repo-discovery'),
       import('../../project-groups/nested-repo-import'),
       import('../../project-groups/nested-repo-import-target'),
       import('../../git/repositories/discovery/repo-detection'),
-      import('../../repository-icons/repo-icon-autodetect')
+      import('../../repository-icons/repo-icon-autodetect'),
+      import('../../repository-icons/repo-icon-file-detection')
     ])
     const scan = await scanNestedRepos({ path: args.parentPath, options: { timeoutMs: 15_000 } })
     const selection = resolveNestedRepoSelection({ scan, projectPaths: args.projectPaths })
@@ -185,12 +187,11 @@ export class RuntimeNestedRepoImport {
           // Older imports skipped icon detection. A cleared icon is null and must stay cleared.
           if (existing.kind !== 'folder' && existing.repoIcon === undefined) {
             const host = getRepoExecutionHostId(existing)
-            const icon = detected
-              ? detected.repoIcon
-              : await detectRepoLocalIcon(importRepoPath, LOCAL_EXECUTION_HOST_ID)
+            const icon = detected ? detected.repoIcon : await detectLocalImageIcon(importRepoPath)
             const current = icon ? findExisting() : undefined
             if (
-              icon &&
+              icon?.type === 'image' &&
+              icon.source === 'file' &&
               current?.id === existing.id &&
               getRepoExecutionHostId(current) === host &&
               current.kind !== 'folder' &&

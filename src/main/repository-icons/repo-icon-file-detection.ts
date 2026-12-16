@@ -1,4 +1,10 @@
-import { readFile, stat } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { lstat, open, realpath } from 'node:fs/promises'
+import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
+import {
+  LOCAL_READ_OPEN_FLAGS,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
 import { buildImageDataUri } from '../../shared/file-preview/image-data-uri'
 import {
   MAX_REPO_ICON_UPLOAD_BYTES,
@@ -79,17 +85,40 @@ function repoIconFromImageBuffer(buffer: Buffer, relativePath: string): RepoIcon
   }
 }
 
-async function readLocalImageIcon(
-  repoPath: string,
-  relativePath: string
-): Promise<RepoIcon | null> {
-  const filePath = joinWorktreeRelativePath(repoPath, relativePath)
-  const info = await stat(filePath)
-  if (!info.isFile() || info.size > MAX_REPO_ICON_UPLOAD_BYTES) {
+// Both entrypoints and the images they name can be checkout-controlled symlinks.
+async function readIconFile(
+  root: string,
+  relativePath: string,
+  maxBytes: number
+): Promise<Buffer | null> {
+  const file = await realpath(joinWorktreeRelativePath(root, relativePath))
+  if (!isDescendantOrEqualExact(file, root)) {
     return null
   }
-  const buffer = await readFile(filePath)
-  return repoIconFromImageBuffer(buffer, relativePath)
+  const before = await lstat(file)
+  if (!before.isFile() || before.size > maxBytes) {
+    return null
+  }
+  const handle = await open(file, LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0))
+  try {
+    const info = await handle.stat()
+    if (
+      !info.isFile() ||
+      info.ino !== before.ino ||
+      info.dev !== before.dev ||
+      (await realpath(file)) !== file
+    ) {
+      return null
+    }
+    return await readLocalFileBounded(handle, maxBytes, info.size)
+  } finally {
+    await handle.close()
+  }
+}
+
+async function readLocalImageIcon(root: string, relativePath: string): Promise<RepoIcon | null> {
+  const buffer = await readIconFile(root, relativePath, MAX_REPO_ICON_UPLOAD_BYTES)
+  return buffer && repoIconFromImageBuffer(buffer, relativePath)
 }
 
 async function detectConventionalImageIcon(
@@ -119,28 +148,30 @@ async function detectConventionalImageIcon(
   return null
 }
 
-async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon | null> {
+export async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon | null> {
+  const root = await realpath(repoPath).catch(() => null)
+  if (!root) {
+    return null
+  }
   const conventionalIcon = await detectConventionalImageIcon((relativePath) =>
-    readLocalImageIcon(repoPath, relativePath)
+    readLocalImageIcon(root, relativePath)
   )
   if (conventionalIcon) {
     return conventionalIcon
   }
   for (const sourceFile of REPO_ICON_SOURCE_FILE_CANDIDATES) {
     try {
-      const sourcePath = joinWorktreeRelativePath(repoPath, sourceFile)
-      const sourceInfo = await stat(sourcePath)
-      if (!sourceInfo.isFile() || sourceInfo.size > MAX_REPO_ICON_SOURCE_BYTES) {
+      const source = await readIconFile(root, sourceFile, MAX_REPO_ICON_SOURCE_BYTES)
+      if (!source) {
         continue
       }
-      const source = await readFile(sourcePath, 'utf8')
-      const href = extractIconHref(source)
+      const href = extractIconHref(source.toString('utf8'))
       if (!href) {
         continue
       }
       for (const relativePath of iconHrefCandidates(href, sourceFile)) {
         try {
-          const icon = await readLocalImageIcon(repoPath, relativePath)
+          const icon = await readLocalImageIcon(root, relativePath)
           if (icon) {
             return icon
           }
