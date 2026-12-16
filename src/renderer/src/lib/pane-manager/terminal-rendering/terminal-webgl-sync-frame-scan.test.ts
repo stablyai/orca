@@ -257,10 +257,14 @@ describe('O(1) DEC-2026 protection, deferred collapse, and post-collapse restore
     await write(' up\x1b[?2026l')
     expect(frames).toEqual(['waking up'])
 
+    // The loss budget blocks WebGL retries even after xterm has installed its DOM fallback.
+    pane.webglDisabledAfterContextLoss = true
+    pane.webglAddon = null
     await write('\x1b[?2026h\x1b[2J\x1b[Hwatchdog')
     presentPaneViewport(pane, true)
     await vi.advanceTimersByTimeAsync(1_100)
     expect(frames.at(-1)).toBe('watchdog')
+    expect(pane.webglDisabledAfterContextLoss).toBe(true)
   })
 
   it('keeps the full refresh owed if a restored pane hides before DEC close', async () => {
@@ -326,10 +330,14 @@ describe('O(1) DEC-2026 protection, deferred collapse, and post-collapse restore
     expect(canvas.height).toBe(600)
     expect(renderRowsCalls).toEqual([])
 
-    Object.assign(origRenderer.dimensions?.device?.canvas ?? {}, { width: 800, height: 600 })
-    origRenderer._devicePixelRatio = window.devicePixelRatio + 1
-    expect(repairPaneWebglCanvasDpr(pane)).toBe('repaired')
-    origRenderer._devicePixelRatio = window.devicePixelRatio
+    const repairDpr = (mode: 'resize' | 'wake'): void => {
+      // happy-dom has no cell metrics, so xterm resets these dimensions on every resize.
+      Object.assign(origRenderer.dimensions?.device?.canvas ?? {}, { width: 800, height: 600 })
+      origRenderer._devicePixelRatio = window.devicePixelRatio + 1
+      expect(repairPaneWebglCanvasDpr(pane, mode)).toBe('repaired')
+      origRenderer._devicePixelRatio = window.devicePixelRatio
+    }
+    repairDpr('resize')
     expect(renderRowsCalls).toEqual([])
 
     // 450ms later, close Frame A and immediately open+erase Frame B in one write.
@@ -343,9 +351,13 @@ describe('O(1) DEC-2026 protection, deferred collapse, and post-collapse restore
     await vi.advanceTimersByTimeAsync(700)
     expect(renderRowsCalls).toHaveLength(1)
 
+    // Wake can repair DPR mid-frame before the first atlas sweep registers a close callback.
+    repairDpr('wake')
+    expect(renderRowsCalls).toHaveLength(1)
     const closeB = writeAndWait(terminal, 'coherent frame B\x1b[?2026l')
     await vi.advanceTimersByTimeAsync(20)
     await closeB
+    expect(renderRowsCalls.at(-1)).toEqual({ syncActive: false, firstLine: 'coherent frame B' })
 
     // Watchdog fallback: if a post-collapse frame never closes while rAF is withheld, xterm's 1000ms
     // watchdog clears synchronizedOutput and the non-forcing check presents synchronously.

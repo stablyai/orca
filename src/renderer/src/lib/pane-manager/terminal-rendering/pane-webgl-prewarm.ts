@@ -9,6 +9,7 @@ import { restoreDomRendererIfMissing } from './terminal-hidden-dom-renderer'
 import { subscribeTerminalWebglAddonSettled } from './terminal-webgl-addon-loader'
 import { setWebglPaneSuspended } from './terminal-webgl-hidden-canvas-release'
 import {
+  releasePendingWebglPrewarm,
   reserveHiddenWebglPrewarm,
   type PrewarmCandidate,
   type PrewarmManager
@@ -30,7 +31,11 @@ function tryPrewarm(pane: ManagedPaneInternal): boolean {
   return false
 }
 
-function prewarmHiddenPaneRendering(managers: PrewarmManager[], focusedPending: boolean): boolean {
+function prewarmHiddenPaneRendering(
+  managers: PrewarmManager[],
+  lease: symbol,
+  focusedPending: boolean
+): boolean {
   const active: PrewarmCandidate[] = []
   const siblings: PrewarmCandidate[] = []
   for (const owner of managers) {
@@ -53,17 +58,24 @@ function prewarmHiddenPaneRendering(managers: PrewarmManager[], focusedPending: 
     })
   }
   const candidates = [...active, ...siblings]
-  reserveHiddenWebglPrewarm(candidates, tryPrewarm, focusedPending)
+  reserveHiddenWebglPrewarm(candidates, tryPrewarm, lease, focusedPending)
   return candidates.some(({ pane }) => isPaneAwaitingWebglAddon(pane))
 }
 
 // Collect all group effects in this commit before spending the worktree's spare slots.
-export function createWorktreePanePrewarm(focusedTabId: string | null): SchedulePanePrewarm {
+export function createWorktreePanePrewarm(
+  focusedTabId: string | null,
+  onFocusedReady?: () => void
+): SchedulePanePrewarm {
   const managers = new Map<string, PrewarmManager>()
+  const lease = Symbol()
   let scheduled = false
   let unsubscribe: (() => void) | undefined
   const flush = (): void => {
     scheduled = false
+    if (!managers.size) {
+      return
+    }
     const ordered: PrewarmManager[] = []
     for (const [tabId, manager] of managers) {
       if (tabId === focusedTabId) {
@@ -72,13 +84,14 @@ export function createWorktreePanePrewarm(focusedTabId: string | null): Schedule
         ordered.push(manager)
       }
     }
-    // Scrollback hydration can register the focused manager in a later commit.
     const focusedPending = focusedTabId !== null && !managers.has(focusedTabId)
-    if (prewarmHiddenPaneRendering(ordered, focusedPending)) {
+    if (prewarmHiddenPaneRendering(ordered, lease, focusedPending)) {
       unsubscribe ??= subscribeTerminalWebglAddonSettled(() => {
         unsubscribe = undefined
         flush()
       })
+    } else if (!focusedPending) {
+      onFocusedReady?.()
     }
   }
   return (tabId, manager) => {
@@ -90,6 +103,7 @@ export function createWorktreePanePrewarm(focusedTabId: string | null): Schedule
     return () => {
       managers.delete(tabId)
       if (managers.size === 0) {
+        releasePendingWebglPrewarm(lease)
         unsubscribe?.()
         unsubscribe = undefined
       }

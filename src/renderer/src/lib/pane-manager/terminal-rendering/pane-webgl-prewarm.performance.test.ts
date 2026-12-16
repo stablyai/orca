@@ -129,6 +129,9 @@ it('holds the last spare for late focus and requires a new reservation after a p
   const schedule = createWorktreePanePrewarm('focused')
   const stopOther = schedule('other', otherGroup)
   await Promise.resolve()
+  const competing = group([createPane()])
+  const stopCompeting = createWorktreePanePrewarm('neighbor')('neighbor', competing)
+  await Promise.resolve()
   let stopFocused = schedule('focused', activeGroup)
   try {
     await Promise.resolve()
@@ -152,6 +155,8 @@ it('holds the last spare for late focus and requires a new reservation after a p
   } finally {
     stopOther()
     stopFocused()
+    stopCompeting()
+    releaseHiddenWebglRetention(competing)
     releaseHiddenWebglRetention(activeGroup)
     releaseHiddenWebglRetention(otherGroup)
   }

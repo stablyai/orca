@@ -58,16 +58,29 @@ function liveSubset(
 
 export type PrewarmCandidate = { owner: PrewarmManager; pane: ManagedPaneInternal }
 
+// A late focused manager needs a slot even if another worktree warms in the meantime.
+const pendingFocus = new Set<symbol>()
+
+export function releasePendingWebglPrewarm(lease: symbol): void {
+  pendingFocus.delete(lease)
+}
+
 export function reserveHiddenWebglPrewarm(
   candidates: PrewarmCandidate[],
   tryAttach: (pane: ManagedPaneInternal) => boolean,
+  lease: symbol,
   focusedPending: boolean
 ): void {
   let spare =
     maxRetainedHiddenWebglContexts('tab') -
     retainedEntries.reduce((sum, entry) => sum + liveContextCount(entry), 0)
+  if (!focusedPending) {
+    pendingFocus.delete(lease)
+  } else if (spare > pendingFocus.size) {
+    pendingFocus.add(lease)
+  }
   for (const { owner, pane } of candidates) {
-    if (spare <= (focusedPending ? 1 : 0)) {
+    if (spare <= pendingFocus.size) {
       break
     }
     if (tryAttach(pane)) {

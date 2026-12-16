@@ -30,7 +30,10 @@ function getXtermRenderer(pane: ManagedPane): XtermRendererInternals | undefined
   )._core?._renderService?._renderer?.value
 }
 
-export function repairPaneWebglCanvasDpr(pane: ManagedPane): PaneWebglCanvasDprRepairState {
+export function repairPaneWebglCanvasDpr(
+  pane: ManagedPane,
+  mode: 'resize' | 'wake' = 'resize'
+): PaneWebglCanvasDprRepairState {
   const renderer = getXtermRenderer(pane)
   const canvas = renderer?._canvas ?? renderer?._gl?.canvas
   if (!renderer || !canvas) {
@@ -67,7 +70,10 @@ export function repairPaneWebglCanvasDpr(pane: ManagedPane): PaneWebglCanvasDprR
     // Refresh cached DPR/dimensions before resize rebuilds backing and layer sizes.
     renderer.handleDevicePixelRatioChange?.()
     renderer.handleResize?.(pane.terminal.cols, pane.terminal.rows)
-    if (!presentEmptiedCanvas(pane.terminal)) {
+    if (mode === 'wake') {
+      // The first DPR repair can precede the wake sweep that waits for DEC 2026 to close.
+      presentPaneViewport(pane, true)
+    } else if (!presentEmptiedCanvas(pane.terminal)) {
       pane.terminal.refresh(0, pane.terminal.rows - 1)
     }
   } catch {
@@ -82,10 +88,6 @@ export function repairPaneWebglCanvasDpr(pane: ManagedPane): PaneWebglCanvasDprR
     devicePixelRatio: view.devicePixelRatio
   })
   return 'repaired'
-}
-
-export function repairPaneWebglCanvasDprMismatch(pane: ManagedPane): boolean {
-  return repairPaneWebglCanvasDpr(pane) === 'repaired'
 }
 
 /** Reveal of a released canvas: reallocate and draw past xterm's still-paused renderer so the first painted frame has content. Reuses the cached layout and atlas unless the DPR changed while hidden. */

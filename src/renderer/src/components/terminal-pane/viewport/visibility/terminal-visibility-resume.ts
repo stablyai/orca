@@ -17,7 +17,7 @@ import { focusActivePane } from '../../input/focus/mounted-pane-focus'
 import { useAppStore } from '@/store/index'
 import { auditPaneWeightParity } from '../../render-health/terminal-render-desync-weight-probe'
 import { flushDeferredPaneMetricOptionsIfMeasurable } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
-import { repairPaneWebglCanvasDprMismatch } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
+import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { getWindowVisibilityState } from './stale-document-visibility-state'
 
@@ -82,7 +82,7 @@ export function resumeTerminalVisibility({
           cellMetricsChanged = true
         }
         // Light reveal otherwise has no renderer/fit repair for hidden-time DPR changes.
-        if (repairPaneWebglCanvasDprMismatch(pane)) {
+        if (repairPaneWebglCanvasDpr(pane) === 'repaired') {
           cellMetricsChanged = true
         }
       }
@@ -170,9 +170,7 @@ export function recoverVisibleTerminalWindowWake({
   syncTerminalViewportIntents(manager)
   for (const pane of manager.getPanes()) {
     // Undock/monitor moves can change DPR without box changes the addon detects; repair on wake/refocus too.
-    if (repairPaneWebglCanvasDprMismatch(pane)) {
-      presentPaneViewport(pane)
-    }
+    repairPaneWebglCanvasDpr(pane, 'wake')
     requestTerminalBacklogRecovery(pane.terminal)
     flushTerminalOutput(pane.terminal, { maxChars: WINDOW_WAKE_FLUSH_CHARS })
     // Blur leaves stale hover-cell cache; reset on refocus unless a hovered link would flicker.
@@ -213,7 +211,7 @@ function resumeTerminalVisibilityHeavy(manager: PaneManager, shouldFocus: boolea
   // Unchanged grid can still have stale backing-store DPR; repair before final shared-atlas presentation.
   let repairedDpr = false
   for (const pane of manager.getPanes()) {
-    if (repairPaneWebglCanvasDprMismatch(pane)) {
+    if (repairPaneWebglCanvasDpr(pane) === 'repaired') {
       repairedDpr = true
     }
   }

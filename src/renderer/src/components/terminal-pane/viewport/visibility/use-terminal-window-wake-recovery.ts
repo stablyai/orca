@@ -3,7 +3,6 @@ import { getWindowVisibilityState } from './stale-document-visibility-state'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { recoverVisibleTerminalWindowWake } from './terminal-visibility-resume'
 import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
-import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { requestStablePaneFit } from '@/lib/pane-manager/terminal-fit/pane-fit-resize-observer'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 import type { IDisposable } from '@xterm/xterm'
@@ -185,12 +184,9 @@ export function useTerminalWindowWakeRecovery({
       let deferred = false
       let repaired = false
       for (const pane of manager.getPanes?.() ?? []) {
-        const state = repairPaneWebglCanvasDpr(pane)
+        const state = repairPaneWebglCanvasDpr(pane, 'wake')
         deferred = deferred || state === 'deferred'
-        if (state === 'repaired') {
-          repaired = true
-          presentPaneViewport(pane)
-        }
+        repaired = repaired || state === 'repaired'
       }
       if (repaired || devicePixelRatio !== fittedDevicePixelRatio) {
         // DPR changes cells without a box change (no ResizeObserver fit); one stable fit per DPR coalesces with zoom's observer fit.

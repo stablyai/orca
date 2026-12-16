@@ -134,12 +134,17 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     return null
   }, [activeGroupId, assignments])
 
+  const focusedPrewarmTabId =
+    activeTerminalTabId &&
+    shouldMountBackgroundWorktreeTab(backgroundMountTabIds, activeTerminalTabId)
+      ? activeTerminalTabId
+      : null
   const prewarm = useMemo(
     () =>
-      hiddenTerminalPrewarm === 'warm'
-        ? createWorktreePanePrewarm(activeTerminalTabId)
+      hiddenTerminalPrewarm && hiddenTerminalPrewarm !== 'layout'
+        ? createWorktreePanePrewarm(focusedPrewarmTabId, hiddenTerminalPrewarm.onFocusedReady)
         : hiddenTerminalPrewarm,
-    [activeTerminalTabId, hiddenTerminalPrewarm]
+    [focusedPrewarmTabId, hiddenTerminalPrewarm]
   )
 
   const parkedEquivalentMountTabIds = useMemo(

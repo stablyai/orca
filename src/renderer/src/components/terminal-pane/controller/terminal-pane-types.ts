@@ -1,8 +1,8 @@
 import type { SchedulePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
+import type { TerminalPrewarmStage } from '../../terminal/worktree-prewarm/terminal-worktree-prewarm'
 import type { TerminalTabCloseIntent } from '../../terminal/tab-lifecycle/terminal-tab-close-intent'
 
-/** 'layout' fits the hidden pane at real size; 'warm' also keeps its renderer live. */
-export type HiddenTerminalPrewarm = 'layout' | 'warm'
+export type HiddenTerminalPrewarm = Exclude<TerminalPrewarmStage, 'mount'>
 
 export type TerminalPaneProps = {
   tabId: string

@@ -79,7 +79,7 @@ function schedulePresentWhenDisplayed(pane: ManagedPaneInternal): void {
 /** Retain the coherent canvas during DEC 2026: mid-frame forced painting exposes erase/repaint flashes (#32198). Reveal/atlas recovery waits, bounded by xterm’s synchronized-output safety timeout. */
 export function presentPaneViewport(pane: ManagedPane, synchronous = false): void {
   const internal = pane as ManagedPaneInternal
-  if (internal.webglDisabledAfterContextLoss) {
+  if (internal.webglDisabledAfterContextLoss && internal.webglAddon != null) {
     return
   }
   try {
