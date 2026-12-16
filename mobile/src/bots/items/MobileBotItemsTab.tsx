@@ -344,6 +344,7 @@ export function ItemGroup({
         await onMoreClosed()
       } catch {
         setRead('failed')
+        setShown(Math.max(shown, Math.min(next.shown, items.length)))
         return
       }
     }
