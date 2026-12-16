@@ -1,0 +1,63 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { readBotTurnPromptCache } from '../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-store'
+import { recordChatResponseUsage } from '../usage/agent-window/chat-response-usage-ledger'
+import { recordBotTurnUsage } from './bot-turn-usage-recorder'
+
+vi.mock('../runtime/orchestration/addressing/session-lineage/structured-session-lineage', () => ({
+  readAgentSessionRecordStore: vi.fn()
+}))
+vi.mock('./bot-session-tabs', () => ({ botOfSession: () => ({ id: 'bot-1' }) }))
+
+const dbs: OrchestrationDb[] = []
+afterEach(() => {
+  vi.useRealTimers()
+  for (const db of dbs.splice(0)) {
+    db.close()
+  }
+})
+
+describe('bot chat turn usage', () => {
+  it("counts a chat's first turn, and each later response in its own turn only", async () => {
+    // After the ledger's start, whenever the suite runs.
+    const start = Date.parse('2099-01-01T00:00:00Z')
+    vi.useFakeTimers({ now: start, toFake: ['Date'] })
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only these.
+    const runtime = {
+      bots: { list: () => [] },
+      listAutomationRuns: () => [],
+      getOrchestrationDb: () => db
+    } as unknown as OrcaRuntimeService
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only getRecord.
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+      getRecord: () => ({
+        sessionId: 'chat-1',
+        provider: 'claude',
+        createdAt: start,
+        providerHandleChain: [{ handle: { nativeId: 'claude-session' }, observedAt: start + 10 }]
+      })
+    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+    const response = (read: number) => ({
+      inputTokens: 5_000,
+      cacheReadInputTokens: read,
+      cacheCreationInputTokens: 45_000 - read,
+      outputTokens: 10
+    })
+
+    recordChatResponseUsage('claude-session', start + 100, response(0))
+    vi.setSystemTime(start + 1_000)
+    await recordBotTurnUsage(runtime, 'chat-1', 'turn-1')
+    recordChatResponseUsage('claude-session', start + 2_000, response(40_000))
+    vi.setSystemTime(start + 3_000)
+    await recordBotTurnUsage(runtime, 'chat-1', 'turn-2')
+
+    const [bot] = readBotTurnPromptCache(db, { now: start + 3_000 })
+    expect(bot.summary.first).toMatchObject({ runs: 1, cacheReadTokens: 0 })
+    expect(bot.summary.resumed).toMatchObject({ runs: 1, cacheReadTokens: 40_000 })
+    expect(bot.summary.unknownRuns).toBe(0)
+  })
+})
