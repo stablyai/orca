@@ -166,8 +166,9 @@ export function buildRgArgsForQuickOpen(opts: RgArgsOptions): RgArgs {
   for (const prefix of opts.excludePathPrefixes) {
     // Directory-match form so rg prunes the nested worktree's traversal, not just its listed files.
     // Leading `/` anchors at the cwd root; a bare `wt` would also prune `src/wt` (gitignore rules).
-    excludeGlobs.push('--glob', `!/${escapeGlobPath(prefix)}`)
-    excludeGlobs.push('--glob', `!/${escapeGlobPath(prefix)}/**`)
+    const escaped = escapeGlobPath(prefix)
+    excludeGlobs.push('--glob', `!/${escaped}`)
+    excludeGlobs.push('--glob', `!/${escaped}/**`)
   }
 
   const primary = [
@@ -250,8 +251,9 @@ export function buildGitLsFilesArgsForQuickOpen(
 ): GitLsFilesArgs {
   const excludeSpecs: string[] = []
   for (const prefix of excludePathPrefixes) {
-    excludeSpecs.push(`:(exclude,glob)${escapeGlobPath(prefix)}`)
-    excludeSpecs.push(`:(exclude,glob)${escapeGlobPath(prefix)}/**`)
+    const escaped = escapeGlobPath(prefix)
+    excludeSpecs.push(`:(exclude,glob)${escaped}`)
+    excludeSpecs.push(`:(exclude,glob)${escaped}/**`)
   }
   const trailingPathspecs = excludeSpecs.length > 0 ? ['--', '.', ...excludeSpecs] : []
   // Why: collapse untracked trees so callers expand only allowed dir placeholders via the bounded walker.
