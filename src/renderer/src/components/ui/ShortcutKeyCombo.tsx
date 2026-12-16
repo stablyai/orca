@@ -72,7 +72,13 @@ export function ShortcutKeyCombo({
           />
           {/* Mac uses adjacent glyphs; Windows/Linux use +. Double taps use a space. */}
           {!isMac && !doubleTap && index < keys.length - 1 ? (
-            <span className={separatorClassName ?? 'mx-0.5 text-xs text-muted-foreground'}>+</span>
+            <span
+              className={
+                separatorClassName ?? cn('mx-0.5 text-xs', !onFill && 'text-muted-foreground')
+              }
+            >
+              +
+            </span>
           ) : null}
         </React.Fragment>
       ))}
