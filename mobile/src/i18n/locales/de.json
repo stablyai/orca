@@ -588,7 +588,8 @@
       "permissionOwnNextMessage": "Die Einstellungen von {{agent}} gelten ab deiner nächsten Nachricht. Stoppe diese Antwort, um sie sofort anzuwenden.",
       "codexModelRerouted": "Codex hat das Modell gewechselt: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Google-Konto bestätigen",
-      "googleVerificationHelp": "Hilfe zur Google-Bestätigung"
+      "googleVerificationHelp": "Hilfe zur Google-Bestätigung",
+      "harnessSwitched": "Von {{from}} zu {{to}} gewechselt"
     },
     "ciResultLine": {
       "failingLead": "CI fehlgeschlagen bei",
@@ -761,7 +762,9 @@
       "permissionsLabel": "Berechtigungen, {{value}}",
       "settingsLocked": "Die Modelleinstellungen werden nach diesem Durchgang freigegeben.",
       "workingAnnouncement": "Der Agent arbeitet. Die Modelleinstellungen werden nach diesem Durchgang freigegeben.",
-      "title": "Chat-Optionen"
+      "title": "Chat-Optionen",
+      "agent": "Agent",
+      "agentLabel": "Agent, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Standard",
@@ -1583,6 +1586,17 @@
       "runCommandTitle": "Befehl ausführen?",
       "approveActionTitle": "Diese Aktion genehmigen?",
       "allowToolCallTitle": "Diesen Tool-Aufruf zulassen?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Wechselt für deine nächste Nachricht zu {{agent}}",
+      "queuedMessageSwitchesTo": "Die Nachricht in der Warteschlange wechselt zu {{agent}}",
+      "currentAgent": "Aktuell",
+      "pillLabelWithModel": "Wechselt bei der nächsten Nachricht zu {{agent}}, {{model}}",
+      "hostOutdated": "Zum Wechseln ist eine neuere Version auf {{host}} erforderlich",
+      "hostUnsupported": "Auf {{host}} kann der Agent noch nicht gewechselt werden",
+      "serverUnsupported": "Auf diesem Server kann der Agent noch nicht gewechselt werden",
+      "hostUnreachable": "{{host}} nicht erreichbar",
+      "loadFailed": "Agenten konnten nicht geladen werden"
     }
   },
   "common": {
@@ -2185,7 +2199,13 @@
         "permissionFromAgentSettings": "{{mode}}, aus den {{agent}}-Einstellungen",
         "mcpSkillConnecting": "Verbindung wird hergestellt… Skills erscheinen, sobald der Server bereit ist.",
         "mcpSkillNeedsSignIn": "Anmeldung erforderlich. Melde dich über /mcp an, um diese Skills zu nutzen.",
-        "mcpSkillSignInNotShared": "Der Chat kann diesen Server nicht nach Skills durchsuchen: Die Anmeldung liegt bei Claude Code."
+        "mcpSkillSignInNotShared": "Der Chat kann diesen Server nicht nach Skills durchsuchen: Die Anmeldung liegt bei Claude Code.",
+        "commands": "Befehle",
+        "skills": "Skills",
+        "agents": "Agenten",
+        "recent": "Zuletzt verwendet",
+        "bots": "Bots",
+        "files": "Dateien"
       },
       "goal": {
         "sentAsGoal": "Als Ziel gesendet"
@@ -2222,15 +2242,23 @@
         "commandDescription": "Diesen Chat ab der letzten Antwort abzweigen"
       },
       "usage": {
-        "description": "Nutzung für das Codex-Konto dieses Chats anzeigen",
+        "description": "Konto und Nutzung für diesen Chat anzeigen",
         "sharedAccount": "Aktuell geteiltes Konto",
-        "failed": "Die Codex-Nutzung konnte nicht geladen werden. Erneut versuchen.",
+        "failed": "Die {{provider}}-Nutzung konnte nicht geladen werden.",
         "codexVersion": "Diese Codex-Version meldet keine Nutzung. Codex aktualisieren.",
         "apiKeyAuth": "Die Codex-Nutzung ist mit einem API-Schlüssel nicht verfügbar. Zum Anzeigen der Nutzung bei Codex mit einem ChatGPT-Konto anmelden.",
-        "title": "Codex-Nutzung",
-        "loading": "Codex-Nutzung wird geladen…",
+        "title": "{{provider}}-Nutzung",
+        "loading": "{{provider}}-Nutzung wird geladen…",
         "account": "Von diesem Chat verwendetes Konto",
-        "retry": "Erneut versuchen"
+        "retry": "Erneut versuchen",
+        "noQuota": "Für dieses Konto ist kein Kontingent verfügbar.",
+        "claudeAccount": "Claude-Konto",
+        "googleAccount": "Gespeichertes Google-Konto",
+        "customAuth": "API-Schlüssel oder benutzerdefinierter Endpunkt",
+        "geminiKey": "Gemini-API-Schlüssel",
+        "signedOut": "Nicht angemeldet",
+        "unknown": "Konto nicht verfügbar",
+        "payPerUse": "Nutzungsabhängige Abrechnung"
       },
       "workerDock": {
         "coordinator": "Wartet auf den Koordinator",
@@ -2253,7 +2281,7 @@
       "steer": {
         "notAnswered": "Nicht beantwortet",
         "notAnsweredStop": "Vor dem Stoppen nicht beantwortet",
-        "unread": "Steuern · noch ungelesen"
+        "unread": "Noch ungelesen"
       },
       "duration": {
         "hoursMinutesSeconds": "{{hours}} Std. {{minutes}} Min. {{seconds}} Sek.",
@@ -2276,6 +2304,15 @@
         "role": {
           "generalPurpose": "Allgemeiner Zweck"
         }
+      },
+      "botContext": {
+        "soul": "Aktualisierte Seele angewendet",
+        "memory": "Gedächtnis außerhalb dieses Chats bearbeitet"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} Änderung",
+        "changes_other": "{{count}} Änderungen",
+        "tidiedMemory": "Gedächtnis aufgeräumt"
       }
     },
     "hostOfflineBanner": {
@@ -2970,7 +3007,8 @@
       "couldNotSave": "Host konnte nicht gespeichert werden.",
       "save": "Speichern",
       "removeComputer": "Host entfernen",
-      "updateStepsDesktop": "Auf dem Computer Orca öffnen und nach Updates suchen."
+      "updateStepsDesktop": "Auf dem Computer Orca öffnen und nach Updates suchen.",
+      "updateStepsServerOld": "Auf diesem Server läuft eine ältere Version, die keine geräteübergreifenden Updates unterstützt. Aktualisiere ihn einmal direkt auf dem Server, danach kannst du ihn von hier aus aktualisieren."
     },
     "updates": {
       "cliFailedTitle": "{{product}}: Update fehlgeschlagen",
@@ -3958,6 +3996,7 @@
       "notSignedIn": "{{agent}} ist nicht angemeldet.",
       "previousExitUnverifiable": "{{agent}}: Die vorherige Instanz konnte nicht gestoppt werden.",
       "sessionBackendChanged": "Die Anmeldung bei Antigravity hat sich geändert. Daher wird dieser Chat in einer neuen Unterhaltung fortgesetzt, die die früheren Nachrichten enthält.",
+      "sessionReplacedForMcpServers": "Die MCP-Serverkonfiguration der gespeicherten Unterhaltung ist möglicherweise veraltet, daher wird dieser Chat mit den bisherigen Nachrichten in einer neuen Unterhaltung fortgesetzt.",
       "sessionRestoredWithHistory": "{{agent}} konnte die frühere Sitzung nicht wieder öffnen, daher wird dieser Chat in einer neuen Unterhaltung fortgesetzt, die die früheren Nachrichten enthält.",
       "providerExitedAnswer": "{{agent}} wurde gestoppt, daher wurde die Antwort nicht gesendet. Zum Fortfahren eine Nachricht senden.",
       "providerExitedRejection": "{{agent}} wurde gestoppt, bevor diese Nachricht gesendet wurde.",
@@ -4017,7 +4056,8 @@
       "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
       "codexSystemHomeMissing": "Der System-Standardordner von Codex fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
       "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
-      "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren."
+      "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
+      "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen."
     },
     "fileReader": {
       "copyReviewNotes": "Review-Notizen kopieren",
@@ -4212,6 +4252,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "Nur CLI",
+      "chatOnly": "Nur Chat",
       "saveChangesTo": "Änderungen an {{name}} speichern?",
       "saveChangesToNotes": "Änderungen an {{count}} Notizen speichern?",
       "editsOnPhone": "Deine Änderungen sind nur auf diesem Smartphone vorhanden.",
@@ -6978,7 +7019,6 @@
   },
   "agents": {
     "list": {
-      "idleCount": "{{count}} inaktiv",
       "offlineTitle": "{{desktop}} ist offline",
       "offlineMessage": "Erneut verbinden, um diesen Agenten zu öffnen.",
       "actions": "Aktionen für {{title}}",
@@ -6993,7 +7033,17 @@
       "pairComputer": "Einen Computer koppeln, um seine Agenten hier zu sehen.",
       "noComputerTitle": "Kein Computer verbunden",
       "noComputerBody": "Agenten erscheinen hier, sobald ein Computer verbunden ist.",
-      "loading": "Agenten werden geladen…"
+      "loading": "Agenten werden geladen…",
+      "showMore": "{{shown}} weitere anzeigen",
+      "remaining": "{{left}} verbleibend",
+      "showMoreWorkspaces_one": "{{count}} weiteren Arbeitsbereich anzeigen",
+      "showMoreWorkspaces_other": "{{count}} weitere Arbeitsbereiche anzeigen",
+      "showMoreProjects_one": "{{count}} weiteres Projekt anzeigen",
+      "showMoreProjects_other": "{{count}} weitere Projekte anzeigen",
+      "showMoreAgents_one": "{{count}} weiteren Agenten anzeigen",
+      "showMoreAgents_other": "{{count}} weitere Agenten anzeigen",
+      "showMoreComputers_one": "{{count}} weiteren Computer anzeigen",
+      "showMoreComputers_other": "{{count}} weitere Computer anzeigen"
     },
     "actions": {
       "offlineHint": "Der zugehörige Desktop ist offline.",
@@ -7034,7 +7084,11 @@
       "offlineSeenJustNow": "Offline · gerade eben gesehen",
       "seenAgo": "Zuletzt vor {{ago}} gesehen",
       "seenJustNow": "Gerade eben gesehen",
-      "clear": "Leeren"
+      "clear": "Leeren",
+      "idle": "Inaktiv",
+      "results": "Ergebnisse",
+      "needYouCount_one": "{{count}} benötigt dich",
+      "needYouCount_other": "{{count}} benötigen dich"
     },
     "swipe": {
       "read": "Gelesen",
@@ -7170,7 +7224,8 @@
       "action": "Neuer Home-Chat",
       "hint": "beginnt neu",
       "title": "Neuen Home-Chat starten?",
-      "description": "{{name}} behält Seele und Gedächtnis, aber nicht diese Unterhaltung."
+      "description": "{{name}} behält Seele und Gedächtnis, aber nicht diese Unterhaltung.",
+      "sheetLabel": "Home-Chat"
     },
     "sideChatsWith": "Neben-Chats mit {{name}}",
     "newAgentChat": "Neuer {{agent}}-Chat",
@@ -7314,7 +7369,8 @@
       "stopValue": "{{value0}} stoppen",
       "peerNeedsNewerOrca": "Um seine Bots einer Gruppe hinzuzufügen, ist eine neuere Version nötig.",
       "stoppedBeforeReply": "Vor der Antwort gestoppt",
-      "noReply": "Ohne Antwort beendet"
+      "noReply": "Ohne Antwort beendet",
+      "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt"
     },
     "templates": {
       "title": "Bot-Vorlagen",
@@ -8379,11 +8435,13 @@
     },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
-      "kept": "Bleibt erhalten: Seele, Gedächtnis, Automatisierungen, Konnektoren",
-      "notKept": "Bleibt nicht erhalten: die aktuelle Unterhaltung",
-      "threads": "Bereits laufende Slack-Threads bleiben bis zu ihrem Ende bei {{agent}}",
       "action": "Zu {{agent}} wechseln",
-      "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf."
+      "changesHeading": "Änderungen",
+      "homeChatContinuesOn": "Home-Chat läuft mit {{agent}} weiter",
+      "newChatsUse": "Neue Chats und Automatisierungen nutzen {{agent}}",
+      "staysSameHeading": "Bleibt gleich",
+      "keptItems": "Home-Chat-Verlauf, Gedächtnis, Skills und Tools",
+      "otherChatsKeep": "Andere Chats behalten ihren Agenten"
     },
     "tools": {
       "add": "Werkzeug hinzufügen",

@@ -1,6 +1,16 @@
-import { useLayoutEffect, useState } from 'react'
+import { useContext, useLayoutEffect, useMemo, useState } from 'react'
 import { measureElement, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual'
-import { useNativeChatViewMemory } from '../../pane/ownership/native-chat-view-memory'
+import {
+  nativeChatPinnedRowIndexes,
+  nativeChatTranscriptRange,
+  type NativeChatWindowRange
+} from './native-chat-pinned-rows'
+import { hasNativeChatReadingPosition } from '../navigation/use-native-chat-reading-position'
+import {
+  NativeChatViewTabContext,
+  useNativeChatViewMemory,
+  type NativeChatViewTab
+} from '../../pane/ownership/native-chat-view-memory'
 import {
   createMermaidRowSizeTracker,
   type MermaidRowSizeTracker
@@ -88,6 +98,7 @@ export function useNativeChatKeptRowSizesState(
 ): {
   kept: KeptRowSizes | undefined
   keepRows: (value: KeptRowSizes | undefined) => void
+  swapping: boolean
   initialMeasurementsCache: VirtualItem[]
 } {
   const keptRows = useNativeChatViewMemory<KeptRowSizes>(
@@ -98,13 +109,14 @@ export function useNativeChatKeptRowSizesState(
     key: transcriptKey,
     kept: keptRows.saved
   }))
+  const swapping = keptState.key !== transcriptKey
   let kept = keptState.kept
-  if (keptState.key !== transcriptKey) {
+  if (swapping) {
     kept = keptRows.saved
     setKeptState({ key: transcriptKey, kept })
   }
   const [initialMeasurementsCache] = useState(() => kept?.rows.slice() ?? [])
-  return { kept, keepRows: keptRows.write, initialMeasurementsCache }
+  return { kept, keepRows: keptRows.write, initialMeasurementsCache, swapping }
 }
 
 /**
@@ -177,6 +189,64 @@ export function syncVirtualizerKeptRowSizesOnSwap(
     pendingSeededWidths.set(virtualizer, seeded)
   } else {
     pendingSeededWidths.delete(virtualizer)
+  }
+}
+
+export function useNativeChatWindowRange(
+  count: number,
+  revealIndex: number,
+  newRowsMarkerIndex: number | undefined,
+  transcriptKey: string | undefined
+) {
+  const tab = useContext(NativeChatViewTabContext)
+  // Invalidate the mounted range on swaps or pin changes without invalidating measurements.
+  return useMemo(
+    () =>
+      createWindowRange(
+        nativeChatPinnedRowIndexes({ count, revealIndex, newRowsMarkerIndex }),
+        tab,
+        transcriptKey
+      ),
+    [count, revealIndex, newRowsMarkerIndex, tab, transcriptKey]
+  )
+}
+
+function createWindowRange(
+  pinned: ReadonlySet<number>,
+  tab: NativeChatViewTab | null,
+  transcriptKey: string | undefined
+) {
+  let firstAtEnd: number | undefined
+  return {
+    rangeExtractor: (range: NativeChatWindowRange) =>
+      nativeChatTranscriptRange(
+        firstAtEnd === undefined
+          ? range
+          : { ...range, startIndex: firstAtEnd, endIndex: range.count - 1 },
+        pinned
+      ),
+    // A visible swap follows the end in layout. Skip mounting rows for the outgoing offset first.
+    items(virtualizer: VirtualizerHandle, followEnd: boolean): VirtualItem[] {
+      if (
+        !followEnd ||
+        !outgoingSwapRows.has(virtualizer) ||
+        checkedTranscriptKey.has(virtualizer) ||
+        !tab ||
+        !transcriptKey ||
+        !virtualizer.scrollRect?.height ||
+        virtualizer.isScrolling ||
+        hasNativeChatReadingPosition(tab, transcriptKey)
+      ) {
+        return virtualizer.getVirtualItems()
+      }
+      const end = virtualizer.getTotalSize() + virtualizer.options.scrollMargin
+      firstAtEnd = virtualizer.getVirtualItemForOffset(end - virtualizer.scrollRect.height)?.index
+      try {
+        return virtualizer.getVirtualItems()
+      } finally {
+        firstAtEnd = undefined
+      }
+    }
   }
 }
 

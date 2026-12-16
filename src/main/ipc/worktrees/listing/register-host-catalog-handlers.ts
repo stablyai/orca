@@ -2,7 +2,6 @@ import {
   getRepoDialableSshTargetId,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   ListKnownWorktreesForExecutionHostArgs,
@@ -39,7 +38,7 @@ import {
 
 export function registerHostCatalogHandlers(
   context: Pick<WorktreeIpcContext, 'store'>,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
 

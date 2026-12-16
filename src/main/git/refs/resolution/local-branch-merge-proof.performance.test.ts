@@ -63,7 +63,7 @@ describe('local branch merge proof memo', () => {
     const original = gitRunner.gitExecFileAsync
     const spawned: string[] = []
     vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
-      spawned.push(args[0] ?? '')
+      spawned.push(args[1] ?? '')
       return original(args, options)
     })
     await expect(prove()).resolves.toBe(false)
@@ -76,7 +76,7 @@ describe('local branch merge proof memo', () => {
     const original = gitRunner.gitExecFileAsync
     const deadlines: (number | undefined)[] = []
     vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
-      if (args[0] === 'merge-tree') {
+      if (args.includes('merge-tree')) {
         deadlines.push(options.timeout)
         throw new GitCommandTimeoutError(options.timeout ?? 0)
       }
