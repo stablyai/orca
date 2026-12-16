@@ -1,9 +1,12 @@
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { fitTranscriptMessage } from './worker-transcript-message-fit'
 import {
   boundMessage,
+  markShownTextCut,
   MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES,
   WIRE_SIZE_CLIPPED_WARNING,
-  type TranscriptBoundState
+  type TranscriptBoundState,
+  type TranscriptTextForm
 } from './worker-transcript-payload'
 
 /** Apply message bounds newest-first for archives; forward-page head bounds would lose the worker's final answer. */
@@ -18,7 +21,8 @@ export function boundWorkerTranscriptTail(
 /** A first page is the transcript's newest messages, so the byte budget drops its oldest, never the latest work. */
 export function boundWorkerTranscriptNewest(
   messages: readonly NativeChatMessage[],
-  transcriptPath?: string
+  transcriptPath?: string,
+  textForm: TranscriptTextForm = 'clipped'
 ): {
   messages: NativeChatMessage[]
   limited: boolean
@@ -26,7 +30,12 @@ export function boundWorkerTranscriptNewest(
   /** Indexes of kept messages whose blocks or text were cut. */
   shortened: number[]
 } {
-  const tail = boundNewestFirst(messages, MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES, transcriptPath)
+  const tail = boundNewestFirst(
+    messages,
+    MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES,
+    transcriptPath,
+    textForm
+  )
   return {
     messages: tail.messages,
     limited: tail.cut || tail.clipped,
@@ -40,7 +49,8 @@ export function boundWorkerTranscriptNewest(
 function boundNewestFirst(
   messages: readonly NativeChatMessage[],
   maxBytes: number,
-  transcriptPath: string | undefined
+  transcriptPath: string | undefined,
+  textForm: TranscriptTextForm = 'clipped'
 ): {
   messages: NativeChatMessage[]
   cut: boolean
@@ -55,11 +65,18 @@ function boundNewestFirst(
   let cut = false
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     state.shownContentCut = false
-    const next = boundMessage(messages[index]!, transcriptPath, state)
-    const serializedBytes = Buffer.byteLength(JSON.stringify(next), 'utf8') + 1
+    let next = boundMessage(messages[index]!, transcriptPath, state, textForm)
+    let serializedBytes = listedBytes(next)
     if (keptReversed.length > 0 && bytes + serializedBytes > maxBytes) {
       cut = true
       break
+    }
+    // A page's newest message is kept even alone over the bound; whole text is then cut to fit.
+    // It holds only blocks its entry reads, so the cut always loses some of those.
+    if (textForm === 'whole' && bytes + serializedBytes > maxBytes) {
+      next = fitTranscriptMessage(next, maxBytes - bytes - 1)
+      markShownTextCut(state)
+      serializedBytes = listedBytes(next)
     }
     keptReversed.push(next)
     shortenedReversed.push(state.shownContentCut)
@@ -77,3 +94,7 @@ function boundNewestFirst(
     shortened
   }
 }
+
+/** A message's JSON size with its separator in the response's message list. */
+const listedBytes = (message: NativeChatMessage) =>
+  Buffer.byteLength(JSON.stringify(message), 'utf8') + 1

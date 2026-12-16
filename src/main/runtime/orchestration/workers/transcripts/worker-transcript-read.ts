@@ -143,6 +143,8 @@ async function readResolvedWorkerTranscript(
   >
 ): Promise<BackwardTranscriptReadResult> {
   try {
+    // `agent read` shows text whole, as a chat's entries; worker reads keep it compact.
+    const textForm = args.backward ? 'whole' : 'clipped'
     // The bound that decided where a page stops is the page's own: computed once.
     let forwardBound: ReturnType<typeof boundWorkerTranscriptMessages> | undefined
     let newestBound: ReturnType<typeof boundWorkerTranscriptNewest> | undefined
@@ -155,7 +157,8 @@ async function readResolvedWorkerTranscript(
               ? null
               : nativeChatTurnEvidenceObserverForAgent(args.agent),
             keep: (messages) =>
-              (newestBound = boundWorkerTranscriptNewest(messages, filePath)).messages.length,
+              (newestBound = boundWorkerTranscriptNewest(messages, filePath, textForm)).messages
+                .length,
             ...(args.backward ? { backward: args.backward } : {})
           })
         : await readForwardLocalWorkerTranscriptPage(
@@ -178,7 +181,7 @@ async function readResolvedWorkerTranscript(
     }
     const newest =
       args.offset === undefined
-        ? (newestBound ?? boundWorkerTranscriptNewest(page.messages, filePath))
+        ? (newestBound ?? boundWorkerTranscriptNewest(page.messages, filePath, textForm))
         : undefined
     const bounded = newest ?? forwardBound ?? boundWorkerTranscriptMessages(page.messages, filePath)
     // A newest-first bound drops the page's oldest messages, which shifts the reply's index.

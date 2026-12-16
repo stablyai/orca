@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import type {
   NativeChatBlock,
-  NativeChatMessage
+  NativeChatMessage,
+  NativeChatTextBlock,
+  NativeChatToolCallBlock
 } from '../../../../../shared/native-chat/native-chat-types'
 import { boundSubagentEntryId } from '../../../../native-chat/subagent-entry-id-bounds'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
@@ -17,8 +19,24 @@ const MAX_WORKER_TRANSCRIPT_INPUT_NODES = 100
 // Bound all metadata independently of roster limits so roster tuning cannot silently widen other fields.
 const MAX_WORKER_TRANSCRIPT_METADATA_CHARS = 512
 export const MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES = 512 * 1024
-const TRUNCATION_MARKER = '\n… (truncated)'
+export const TRUNCATION_MARKER = '\n… (truncated)'
 export const WIRE_SIZE_CLIPPED_WARNING = 'Transcript response was clipped to the wire-size limit.'
+
+/** `whole`: only what a message's `agent read` entry shows, like a chat's entries: its text,
+ *  whole, and its tool calls' names and states; `clipped`: the compact form worker reads keep. */
+export type TranscriptTextForm = 'clipped' | 'whole'
+
+/** The blocks a transcript message's `agent read` entry reads. */
+export function transcriptEntryBlocks(
+  message: NativeChatMessage
+): (NativeChatTextBlock | NativeChatToolCallBlock)[] {
+  return message.role === 'reasoning' || message.role === 'tool'
+    ? []
+    : message.blocks.filter(
+        (block): block is NativeChatTextBlock | NativeChatToolCallBlock =>
+          block.type === 'text' || block.type === 'tool-call'
+      )
+}
 
 export type TranscriptBoundState = {
   warnings: Set<string>
@@ -64,10 +82,16 @@ export function boundWorkerTranscriptMessages(
 export function boundMessage(
   message: NativeChatMessage,
   transcriptPath: string | undefined,
-  state: TranscriptBoundState
+  state: TranscriptBoundState,
+  textForm: TranscriptTextForm = 'clipped'
 ): NativeChatMessage {
+  // `whole` keeps only what an entry reads, so the page budget measures what the reader gets.
+  const entryBlocks =
+    textForm === 'whole'
+      ? transcriptEntryBlocks(message).map((block) => entryBlock(block, state.warnings))
+      : null
   const blocks = message.blocks.slice(0, MAX_WORKER_TRANSCRIPT_BLOCKS)
-  if (blocks.length < message.blocks.length) {
+  if (!entryBlocks && blocks.length < message.blocks.length) {
     markClipped(state, 'Some transcript blocks were omitted from oversized messages.')
     state.shownContentCut = true
   }
@@ -80,7 +104,23 @@ export function boundMessage(
     ...(message.parentId
       ? { parentId: boundIdentifier(message.parentId, transcriptPath, state) }
       : {}),
-    blocks: blocks.map((block) => boundBlock(block, state))
+    blocks: entryBlocks ?? blocks.map((block) => boundBlock(block, state))
+  }
+}
+
+/** A block as its entry reads it: text whole, a tool call as its name and state. */
+function entryBlock(
+  block: NativeChatTextBlock | NativeChatToolCallBlock,
+  warnings: Set<string>
+): NativeChatBlock {
+  if (block.type === 'text') {
+    return { ...block, text: redactSensitiveText(block.text, warnings) }
+  }
+  return {
+    type: 'tool-call',
+    name: redactSensitiveText(block.name, warnings),
+    input: null,
+    ...(block.state ? { state: block.state } : {})
   }
 }
 
@@ -235,6 +275,12 @@ function boundToolInput(
     count++
   }
   return result
+}
+
+/** The message being bounded lost text a reader would show. */
+export function markShownTextCut(state: TranscriptBoundState): void {
+  markClipped(state, 'Oversized transcript text was clipped.')
+  state.shownContentCut = true
 }
 
 function markClipped(state: TranscriptBoundState, warning: string): void {
