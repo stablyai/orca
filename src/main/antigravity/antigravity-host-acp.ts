@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { agentModelCatalogFingerprint } from '../native-chat/agent-model-catalog/agent-model-catalog-fingerprint'
 import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
+import { ACP_AUTH_REQUIRED_CODE } from '../acp/launch/acp-auth-error-classifier'
 import { AcpAgentError, AcpConnectionClosedError } from '../acp/transport/acp-errors'
 import {
   isLegacyAgentSessionAccountHome,
@@ -54,8 +55,6 @@ const PROBE_TIMEOUT_MS = process.platform === 'win32' ? 15_000 : 5_000
 const RECHECK_MS = 5 * 60_000
 const NETWORK_ERROR_RECHECK_MS = 30_000
 const MAX_LOGIN_CHECKS = 32
-// ACP's "authentication required" error.
-const ACP_AUTH_REQUIRED_CODE = -32000
 
 export function isCompatibleAntigravityHostAcp(initialized: InitializeResponse): boolean {
   const capabilities = initialized.agentCapabilities
@@ -169,8 +168,9 @@ export async function checkAntigravityHostAcp(
   const identity = `${stats.size}:${stats.mtimeMs}`
   const mayWrap = prefixArgs.length > 0 || (await isScriptWrapperCommand(command, process.platform))
   const invocationKey = antigravityHostAcpInvocationKey(command, prefixArgs, defaultEnv)
+  const childEnv = sessions ? resolveProviderChildEnv({ env, envToDelete }, process.env) : undefined
   const key = sessions
-    ? `${invocationKey}\u0000${homePath}\u0000${includeUserGatewayConfig ? '1' : '0'}\u0000${await agyAuthProbeConfigFingerprint(homePath, resolveProviderChildEnv({ env, envToDelete }, process.env))}`
+    ? `${invocationKey}\u0000${homePath}\u0000${includeUserGatewayConfig ? '1' : '0'}\u0000${await agyAuthProbeConfigFingerprint(homePath, childEnv!)}`
     : invocationKey
   const checks = sessions ? loginChecks : compatibilityChecks
   const cached = checks.get(key)
@@ -209,19 +209,24 @@ export async function checkAntigravityHostAcp(
         // answer "Authentication required" until it has. Unlike session/new, listing writes no
         // conversation into agy's history.
         if (sessions) {
-          await listAntigravityProbeSessionsWithStartupRetry(connection, folder, async () => {
-            if (!launchContext) {
-              return null
-            }
-            const network = await readAntigravityOAuthNetworkError({
-              args: launchContext.args,
-              cwd: folder,
-              env: resolveProviderChildEnv({ env, envToDelete }, process.env),
-              pid: connection.pid,
-              launchedAtMs: launchContext.launchedAtMs
-            })
-            return network ? new AntigravityOAuthNetworkError(network.detail) : null
-          })
+          await listAntigravityProbeSessionsWithStartupRetry(
+            connection,
+            folder,
+            async () => {
+              if (!launchContext) {
+                return null
+              }
+              const network = await readAntigravityOAuthNetworkError({
+                args: launchContext.args,
+                cwd: folder,
+                env: childEnv!,
+                pid: connection.pid,
+                launchedAtMs: launchContext.launchedAtMs
+              })
+              return network ? new AntigravityOAuthNetworkError(network.detail) : null
+            },
+            launchContext?.signal
+          )
         }
       }
     ).then(
