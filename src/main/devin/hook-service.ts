@@ -27,6 +27,7 @@ import {
   getDevinPosixManagedScriptFileName,
   getDevinRemoteConfigPath,
   getDevinRemoteManagedCommand,
+  getDevinWindowsPowerShellCommand,
   removeDevinManagedHooks
 } from './hook-settings'
 import {
@@ -103,6 +104,8 @@ export class DevinHookService {
     }
 
     const command = getDevinManagedCommand(scriptPath)
+    const windowsPowerShell =
+      process.platform === 'win32' ? getDevinWindowsPowerShellCommand(scriptPath) : undefined
     const missing: string[] = []
     let presentCount = 0
     for (const event of DEVIN_EVENTS) {
@@ -110,7 +113,11 @@ export class DevinHookService {
         ? config.hooks![event.eventName]!
         : []
       const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
+        (definition.hooks ?? []).some(
+          (hook) =>
+            hook.command === command &&
+            (windowsPowerShell === undefined || hook.powershell === windowsPowerShell)
+        )
       )
       if (hasCommand) {
         presentCount += 1
@@ -158,7 +165,8 @@ export class DevinHookService {
     const nextConfig = applyDevinManagedHooks(
       source.config,
       command,
-      getDevinManagedScriptFileName()
+      getDevinManagedScriptFileName(),
+      process.platform === 'win32' ? getDevinWindowsPowerShellCommand(scriptPath) : undefined
     )
     writeManagedScript(scriptPath, getManagedScript())
     writeHooksJson(configPath, nextConfig, {
