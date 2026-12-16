@@ -122,6 +122,7 @@ describe('file link split open layout invariants', () => {
     _resetLayoutFramePositionForTests()
     _resetPendingTabsForTests()
     await layoutApplyTestTransport.settle()
+    await new Promise((resolve) => setTimeout(resolve, 0))
   })
 
   async function bootWorkspace(mode: 'paired' | 'local' | 'twin') {
@@ -422,4 +423,46 @@ describe('file link split open layout invariants', () => {
     ])
     expect(emptyGroups).toEqual([])
   })
+
+  it.each(['file', 'markdown-preview'] as const)(
+    'refuses a delayed twin asToday %s split open when its source group vanishes before the reply',
+    async (kind) => {
+      const { openLink, openMarkdownLink } = await bootWorkspace('twin')
+      expect(refusalActsAsToday(store.getState(), LOCAL_WT, 'host_not_owned')).toBe(true)
+      layoutApplyTestTransport.answerWith('pending')
+      const shown: (EditorOpenResult | null)[] = []
+
+      if (kind === 'file') {
+        openLink('src/app.ts', (result) => shown.push(result))
+      } else {
+        expect(openMarkdownLink('docs/guide.md')).toBe(true)
+      }
+      const sent = layoutApplyTestTransport.sentOfType('openEditorTab')
+      expect(sent).toHaveLength(1)
+      expect(sent[0]!.split).toEqual({ besideGroupId: GROUP_1, direction: 'right' })
+
+      const groupH = store.getState().createEmptySplitGroup(LOCAL_WT, GROUP_1, 'right')!
+      expect(store.getState().dropUnifiedTab(TAB_1, { groupId: groupH })).toBe(true)
+      expect(store.getState().groupsByWorktree[LOCAL_WT]?.map((g) => g.id)).toEqual([groupH])
+      expect(store.getState().layoutByWorktree[LOCAL_WT]).toEqual({ type: 'leaf', groupId: groupH })
+
+      const groupsBefore = store.getState().groupsByWorktree[LOCAL_WT]
+      const layoutBefore = store.getState().layoutByWorktree[LOCAL_WT]
+      const activeGroupBefore = store.getState().activeGroupIdByWorktree[LOCAL_WT]
+      const tabsBefore = store.getState().unifiedTabsByWorktree[LOCAL_WT]
+
+      layoutApplyTestTransport.answerWith({ refuse: 'host_not_owned' })
+      layoutApplyTestTransport.answerPending()
+      await layoutApplyTestTransport.settle()
+
+      expect(store.getState().unifiedTabsByWorktree[LOCAL_WT]).toEqual(tabsBefore)
+      expect(store.getState().groupsByWorktree[LOCAL_WT]).toEqual(groupsBefore)
+      expect(store.getState().layoutByWorktree[LOCAL_WT]).toEqual(layoutBefore)
+      expect(store.getState().activeGroupIdByWorktree[LOCAL_WT]).toBe(activeGroupBefore)
+      expect(store.getState().openFiles).toEqual([])
+      if (kind === 'file') {
+        expect(shown).toEqual([null])
+      }
+    }
+  )
 })

@@ -63,21 +63,24 @@ export function createOpenFileAction(
       intent.finish(null)
       return { fileId: scratch.editorItemFileId, result: null }
     }
-    const editorItemViewStateId =
-      intent.finish(() =>
-        openWorkspaceEditorItem(
-          get(),
-          scratch.editorItemFileId,
-          editorItemWorktreeId,
-          scratch.editorItemRelativePath ?? file.relativePath,
-          editorTabContentTypeForMode(file.mode),
-          scratch.editorItemIsPreview,
-          scratch.editorItemTargetGroupId,
-          options?.selection,
-          options?.groupIndex,
-          scratch.editorItemSplit
-        )
-      ) ?? scratch.editorItemFileId
+    const editorItemViewStateId = intent.finish(() =>
+      openWorkspaceEditorItem(
+        get(),
+        scratch.editorItemFileId,
+        editorItemWorktreeId,
+        scratch.editorItemRelativePath ?? file.relativePath,
+        editorTabContentTypeForMode(file.mode),
+        scratch.editorItemIsPreview,
+        scratch.editorItemTargetGroupId,
+        options?.selection,
+        options?.groupIndex,
+        scratch.editorItemSplit
+      )
+    )
+    if (!editorItemViewStateId) {
+      onShown?.(null)
+      return { fileId: scratch.editorItemFileId, result: null }
+    }
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }
     // Why after: a layout-owner build draws a new tab only with main's frame; today's is drawn already.
     afterPendingTab(editorItemViewStateId, (shownId) => {

@@ -25,7 +25,7 @@ export function openWorkspaceEditorItem(
   /** Where in its group a reopened tab goes back to. */
   index?: number,
   split?: TabSplitTarget
-): string {
+): string | null {
   // A worktree shows one graph or PR tab; another workspace (a folder's repo cards) shows one per worktree.
   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
   const crossWorkspace =
@@ -113,7 +113,11 @@ export function openWorkspaceEditorItem(
     return sent
   }
 
-  return drawHere(fixedTabId)?.id ?? fileId
+  const drawn = drawHere(fixedTabId)
+  if (drawn) {
+    return drawn.id
+  }
+  return typeof state.createUnifiedTab === 'function' && split ? null : fileId
 }
 export function getReplaceablePreviewFileId(
   state: Pick<AppState, 'openFiles' | 'unifiedTabsByWorktree' | 'settings'>,

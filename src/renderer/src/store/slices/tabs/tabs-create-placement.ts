@@ -1,7 +1,15 @@
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type {
+  Tab,
+  TabContentType,
+  TabGroup,
+  TabGroupLayoutNode
+} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { holdsGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { isExecutionHostAliasForWorktree } from '@/lib/workspace/ownership/worktree-execution-host-alias'
+import { createdTabPreviewFlag } from './tab-preview-flag'
+import type { CreateUnifiedTabInit } from './tabs-slice-contract'
 
 type WorktreeHostAliases = Pick<Worktree, 'hostId' | 'runtimeOwnerEnvironmentId'>
 
@@ -53,6 +61,65 @@ function resolveAnchor(input: UnifiedTabCreatePlacementInput): Tab | undefined {
     return undefined
   }
   return isAnchorHostCompatible(anchor.executionHostId, input) ? anchor : undefined
+}
+
+function isLiveWorktreeGroup(
+  groups: readonly TabGroup[] | undefined,
+  layout: TabGroupLayoutNode | undefined,
+  groupId: string
+): boolean {
+  return Boolean(
+    groups?.some((group) => group.id === groupId) && (!layout || holdsGroup(layout, groupId))
+  )
+}
+
+/** Reuse a live destination group, create one beside a live source, or refuse if the source is gone. */
+export function resolveTabCreateSplitAction(
+  groups: readonly TabGroup[] | undefined,
+  layout: TabGroupLayoutNode | undefined,
+  sourceGroupId: string,
+  splitGroupId: string
+): 'reuse' | 'create' | 'refused' {
+  if (groups?.some((group) => group.id === splitGroupId)) {
+    return isLiveWorktreeGroup(groups, layout, splitGroupId) ? 'reuse' : 'refused'
+  }
+  return isLiveWorktreeGroup(groups, layout, sourceGroupId) ? 'create' : 'refused'
+}
+
+export function buildCreatedTab(args: {
+  id: string
+  groupId: string
+  worktreeId: string
+  contentType: TabContentType
+  executionHostId?: Tab['executionHostId']
+  existingTabCount: number
+  sortOrder: number
+  createdAt: number
+  recordsFocus: boolean
+  init?: CreateUnifiedTabInit
+}): Tab {
+  const { id, contentType, executionHostId, init, createdAt } = args
+  return {
+    id,
+    entityId: init?.entityId ?? id,
+    groupId: args.groupId,
+    worktreeId: args.worktreeId,
+    ...(executionHostId ? { executionHostId } : {}),
+    contentType,
+    ...(init?.agentSessionAgent ? { agentSessionAgent: init.agentSessionAgent } : {}),
+    label:
+      init?.label ?? (contentType === 'terminal' ? `Terminal ${args.existingTabCount + 1}` : id),
+    ...(init?.generatedLabel !== undefined ? { generatedLabel: init.generatedLabel } : {}),
+    ...(init?.quickCommandLabel !== undefined ? { quickCommandLabel: init.quickCommandLabel } : {}),
+    customLabel: init?.customLabel ?? null,
+    color: init?.color ?? null,
+    sortOrder: args.sortOrder,
+    createdAt,
+    // Why: creating an active tab is a focus event; Cmd+J recency reads lastFocusedAt.
+    ...(args.recordsFocus ? { lastFocusedAt: createdAt } : {}),
+    ...createdTabPreviewFlag(init?.isPreview),
+    isPinned: init?.isPinned
+  }
 }
 
 /** Resolve a new tab's destination group and the live anchor it should follow there. */

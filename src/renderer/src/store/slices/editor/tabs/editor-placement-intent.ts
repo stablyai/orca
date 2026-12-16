@@ -25,7 +25,7 @@ export function editorPlacementIntent(get: () => AppState, workspaceId: string) 
         afterPendingTab(requestId, onSettled)
       }
     },
-    finish(open: (() => string) | null) {
+    finish(open: (() => string | null) | null) {
       if (!isPendingTab(requestId)) {
         return
       }
