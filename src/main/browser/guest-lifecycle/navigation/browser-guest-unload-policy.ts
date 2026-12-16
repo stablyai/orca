@@ -90,6 +90,7 @@ type UnloadOptions = {
   prepare?: (signal: AbortSignal) => Promise<boolean>
   canClose?: () => boolean
   onDestroyed?: () => void
+  onRetryableAbort?: () => void
   signal?: AbortSignal
   timeoutMs?: number
 }
@@ -107,12 +108,14 @@ export async function attemptBrowserGuestUnload(
   const signal = options.signal
     ? AbortSignal.any([navigation.signal, options.signal])
     : navigation.signal
-  const check: UnloadCheck = {}
+  const check: UnloadCheck = { onInterrupted: options.onRetryableAbort }
+  let interrupted = false
   checks.set(signal, check)
   const interrupt = (): void => {
     if (signal.aborted) {
       return
     }
+    interrupted = true
     abort()
     const attempt = attempts.get(guest)
     if (!attempt) {
@@ -127,13 +130,16 @@ export async function attemptBrowserGuestUnload(
   guest.on('did-navigate-in-page', interrupt)
   guest.on('unresponsive', interrupt)
   try {
-    if (options.prepare && !(await options.prepare(signal))) {
-      return 'aborted'
+    const prepared = !options.prepare || (await options.prepare(signal))
+    const outcome =
+      prepared && !signal.aborted && canAttemptBrowserGuestUnload(guest)
+        ? await closeBrowserGuest(guest, { ...options, signal }, check)
+        : 'aborted'
+    // An interruption owns the retry until the native reply rules out a refusal.
+    if (outcome === 'aborted' && !interrupted) {
+      options.onRetryableAbort?.()
     }
-    if (signal.aborted || !canAttemptBrowserGuestUnload(guest)) {
-      return 'aborted'
-    }
-    return await closeBrowserGuest(guest, { ...options, signal }, check)
+    return outcome
   } catch {
     return 'failed'
   } finally {

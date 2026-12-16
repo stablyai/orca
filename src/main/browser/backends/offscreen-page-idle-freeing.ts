@@ -209,8 +209,14 @@ export function probeOffscreenPageIdleFree(input: {
   const controller = new AbortController()
   input.unloadProbes.set(browserPageId, controller)
   let committed = false
+  const restart = (): void => {
+    if (input.isCurrent() && !win.isDestroyed()) {
+      input.idleClock.restart(browserPageId, guest, onIdle)
+    }
+  }
   void attemptBrowserGuestUnload(guest, {
     signal: controller.signal,
+    onRetryableAbort: restart,
     prepare: (signal) => {
       const history = guest.navigationHistory
       entries = redactBrowserHistorySnapshot(history.getAllEntries())
@@ -240,12 +246,8 @@ export function probeOffscreenPageIdleFree(input: {
     if (outcome === 'destroyed' && committed) {
       noteBrowserPageGuestEvicted(browserPageId)
     }
-    if (
-      (outcome === 'failed' || outcome === 'aborted') &&
-      input.isCurrent() &&
-      !win.isDestroyed()
-    ) {
-      input.idleClock.restart(browserPageId, win.webContents, onIdle)
+    if (outcome === 'failed') {
+      restart()
     }
   })
 }
