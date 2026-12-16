@@ -5,7 +5,9 @@ describe('agentPickerBlankTerminalMatches', () => {
   it('matches word prefixes of the shown label as well as the English terms', () => {
     expect(agentPickerBlankTerminalMatches('leeres', 'Leeres Terminal')).toBe(true)
     expect(agentPickerBlankTerminalMatches('пуст', 'Пустой терминал')).toBe(true)
-    expect(agentPickerBlankTerminalMatches('空白', '空白终端')).toBe(true)
+    expect(agentPickerBlankTerminalMatches('终端', '空白终端')).toBe(true)
+    expect(agentPickerBlankTerminalMatches('空白终端', '空白终端')).toBe(true)
+    expect(agentPickerBlankTerminalMatches('ターミナル', 'ブランクターミナル')).toBe(true)
     expect(agentPickerBlankTerminalMatches('blank', 'Leeres Terminal')).toBe(true)
   })
 

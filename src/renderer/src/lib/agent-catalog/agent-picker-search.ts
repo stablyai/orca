@@ -69,6 +69,8 @@ export function searchAgentPickerEntries(
 
 const BLANK_TERMINAL_TERMS = ['blank', 'terminal', 'shell'] as const
 const BLANK_TERMINAL_ACRONYM = 'bt'
+// Why: CJK labels have no spaces, so split them into words by dictionary.
+const LABEL_WORDS = new Intl.Segmenter(undefined, { granularity: 'word' })
 
 /** Word-prefix match on the English terms and the words of the row's shown (translated) label. */
 export function agentPickerBlankTerminalMatches(rawQuery: string, shownLabel: string): boolean {
@@ -83,7 +85,9 @@ export function agentPickerBlankTerminalMatches(rawQuery: string, shownLabel: st
     return true
   }
 
-  const terms = [...BLANK_TERMINAL_TERMS, ...normalizeSearchText(shownLabel).split(' ')]
+  const label = normalizeSearchText(shownLabel)
+  const words = [...LABEL_WORDS.segment(label)].filter((s) => s.isWordLike).map((s) => s.segment)
+  const terms = [...BLANK_TERMINAL_TERMS, label, ...words]
   return query.split(' ').every((word) => terms.some((term) => term.startsWith(word)))
 }
 
