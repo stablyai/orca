@@ -9,15 +9,11 @@ import {
   createStructuredAttentionMobileDelivery,
   readStructuredAttentionWorkspaceLabels
 } from '../lifecycle/structured-agent-session-mobile-attention'
-import {
-  createStructuredAgentSessionLogger,
-  neverThrowingStructuredAgentSessionLogger
-} from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { maybeAutoRenameWorkspaceOnFirstStructuredTurn } from '../../../agent-hooks/first-work/first-work-structured-session-rename'
 import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-rename-runtime'
 import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
 import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runtime'
-import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
@@ -30,8 +26,7 @@ import { structuredAgentSettingGates } from '../launch/structured-agent-setting-
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
-import { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
-import { startPRWatchRuntime } from '../lifecycle/pr-watch-runtime'
+import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
 import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-source'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
@@ -53,31 +48,6 @@ type FirstWorkRenameRuntime = Parameters<typeof firstWorkRenameDeps>[1]
 type NamingStore = ReturnType<Parameters<typeof structuredChatNamingDeps>[0]>
 type NamingRuntime = Parameters<typeof structuredChatNamingDeps>[1]
 type PrWatchSourcesRuntime = Parameters<typeof prWatchWorkspaceSources>[0]
-
-export type RuntimePullRequestWatchBootstrapContext = PrWatchSourcesRuntime & {
-  legacySessionTabIds: readonly string[]
-  teammateHomeBots: StructuredHostDeps['teammateHomeBots']
-}
-
-export function startRuntimePullRequestWatches(
-  context: RuntimePullRequestWatchBootstrapContext,
-  options: { admit?: boolean } = {}
-): Promise<void> {
-  return startPRWatchRuntime(
-    {
-      stateDirectory: getProfileUserDataPath(),
-      legacySessionTabIds: context.legacySessionTabIds,
-      teammateHomeBots: context.teammateHomeBots,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      logger: neverThrowingStructuredAgentSessionLogger(createStructuredAgentSessionLogger()),
-      ...prWatchWorkspaceSources({
-        resolveRuntimeFileTarget: context.resolveRuntimeFileTarget,
-        store: context.store
-      })
-    },
-    options
-  )
-}
 
 export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   legacySessionTabIds: StructuredHostDeps['legacySessionTabIds']
