@@ -29,7 +29,7 @@ it('fills a settled Claude agent’s missing model only from its own spawn resul
   send({ ...task, subtype: 'task_started', task_type: 'local_agent' }, 100)
   const ended = send({ ...task, subtype: 'task_notification', status: 'completed' }, 200)
   expect(ended).toMatchObject({ membership: 'settled', settledAt: 200, outcome: 'succeeded' })
-  function result(id: string) {
+  function result(id: string, resolvedModel = 'claude-haiku-5-5') {
     return {
       type: 'user',
       session_id: 'session-1',
@@ -37,7 +37,7 @@ it('fills a settled Claude agent’s missing model only from its own spawn resul
       message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id }] },
       tool_use_result: {
         agentId: 'agent-1',
-        resolvedModel: 'claude-haiku-5-5',
+        resolvedModel,
         status: 'completed'
       }
     }
@@ -45,4 +45,16 @@ it('fills a settled Claude agent’s missing model only from its own spawn resul
   expect(send(result('another-spawn'), 300)).toEqual(ended)
   const updated = send(result('spawn'), 400)
   expect(updated).toEqual({ ...ended, model: 'claude-haiku-5-5', revision: updated.revision })
+
+  const next = { ...task, tool_use_id: 'new-spawn' }
+  const restarted = send({ ...next, subtype: 'task_started', task_type: 'local_agent' }, 500)
+  expect(restarted.membership).toBe('live')
+  expect(restarted.model).toBeUndefined()
+  expect(send(result('spawn'), 600)).toEqual(restarted)
+  const finished = send({ ...next, subtype: 'task_notification', status: 'completed' }, 700)
+  expect(send(result('new-spawn', 'claude-sonnet-5-5'), 800)).toMatchObject({
+    ...finished,
+    model: 'claude-sonnet-5-5',
+    revision: expect.any(Number)
+  })
 })
