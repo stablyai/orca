@@ -24,8 +24,8 @@ type Props = {
   onReloadDetails: () => void
   statusRow?: React.ReactNode
 }
-// Branch, arrow and base share one face, size and color.
-const BRANCH_TEXT = 'text-xs text-foreground'
+// The whole branch line, stats included, is one face, size and color; its icons stay muted.
+const BRANCH_TEXT = 'font-mono text-xs text-foreground tabular-nums'
 
 function BranchRow({ model, details, detailsLoading }: Props) {
   const t = useTranslate()
@@ -62,7 +62,7 @@ function BranchRow({ model, details, detailsLoading }: Props) {
               <span
                 className={`inline-flex max-w-[45%] shrink-0 items-center gap-1 whitespace-nowrap ${BRANCH_TEXT}`}
               >
-                <ArrowRight className="size-3 shrink-0" />
+                <ArrowRight className="size-3 shrink-0 text-muted-foreground" />
                 <span className="truncate">{base}</span>
               </span>
             </TooltipTrigger>
@@ -72,9 +72,11 @@ function BranchRow({ model, details, detailsLoading }: Props) {
           </Tooltip>
         )}
         {changedFiles != null ? (
-          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs tabular-nums">
-            <span className="inline-flex items-center gap-1 text-muted-foreground">
-              <FileText className="size-3" />
+          <span
+            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap ${BRANCH_TEXT}`}
+          >
+            <span className="inline-flex items-center gap-1">
+              <FileText className="size-3 text-muted-foreground" />
               {changedFiles}
             </span>
             <span className="text-[color:var(--git-decoration-added)]">+{additions ?? 0}</span>
