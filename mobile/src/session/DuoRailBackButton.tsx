@@ -1,11 +1,12 @@
 import { ChevronLeft } from 'lucide-react-native'
-import { View, useWindowDimensions } from 'react-native'
+import { useWindowDimensions } from 'react-native'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { duoRailBackFrame } from '../layout/duo-status-row'
 import { useReservedRegions } from '../layout/reserved-regions'
 import { getSideRailStrip } from '../layout/side-rail-strip'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
+import { DuoRailBackQuickSwitcher } from './back-switcher/DuoRailBackQuickSwitcher'
 import { duoRailBackVisible } from './duo-rail-back'
 import { useDuoChatExpanded } from './duo-chat-width'
 import { useDuoRailBackShown } from './use-duo-rail-back-shown'
@@ -47,22 +48,22 @@ export function DuoRailBackButton({
     occlusions
   })
   return (
-    <View
-      pointerEvents="box-none"
-      style={{
-        position: 'absolute',
-        top: frame.top,
-        left: frame.left,
-        width: frame.size,
-        height: frame.size
-      }}
+    <DuoRailBackQuickSwitcher
+      frame={frame}
+      strip={strip}
+      windowWidth={width}
+      windowHeight={height}
+      insets={insets}
+      onBack={onBack}
     >
-      <NavBarButton
-        accessibilityLabel={t('session.header.backToWorktrees', 'Back to worktrees')}
-        icon={ChevronLeft}
-        onPress={onBack}
-        size={frame.size}
-      />
-    </View>
+      {({ onPress }) => (
+        <NavBarButton
+          accessibilityLabel={t('session.header.backToWorktrees', 'Back to worktrees')}
+          icon={ChevronLeft}
+          onPress={onPress}
+          size={frame.size}
+        />
+      )}
+    </DuoRailBackQuickSwitcher>
   )
 }

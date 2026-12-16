@@ -47,6 +47,40 @@ vi.mock('../transport/connection/client-context.web', () => ({
   usePageBridgeClientIfPresent: () =>
     scene.pressBack === null ? null : { pressBack: scene.pressBack }
 }))
+vi.mock('react-native-gesture-handler', () => {
+  const chain = () => {
+    const api = {
+      activateAfterLongPress: () => api,
+      shouldCancelWhenOutside: () => api,
+      runOnJS: () => api,
+      onStart: () => api,
+      onUpdate: () => api,
+      onFinalize: () => api
+    }
+    return api
+  }
+  return {
+    Gesture: { Pan: chain },
+    GestureDetector: ({ children }: { children: unknown }) => children
+  }
+})
+vi.mock('../platform/haptics/haptics', () => ({
+  triggerEdgeBump: vi.fn(),
+  triggerSelection: vi.fn()
+}))
+vi.mock('../bots/MobileBotAvatar', () => ({ MobileBotAvatar: 'MobileBotAvatar' }))
+vi.mock('../bots/use-open-bot-home', () => ({ useOpenBotHome: () => vi.fn() }))
+vi.mock('./use-open-mobile-session', () => ({ useOpenMobileSession: () => vi.fn() }))
+vi.mock('./back-switcher/use-back-switcher-data', () => ({
+  useBackSwitcherData: () => ({
+    hostId: 'h1',
+    currentWorktreeId: undefined,
+    currentExecutionHost: undefined,
+    sections: [],
+    layout: { entries: [], contentHeight: 84 },
+    loading: false
+  })
+}))
 
 const RIGHT_RAIL = {
   windowWidth: 951,
