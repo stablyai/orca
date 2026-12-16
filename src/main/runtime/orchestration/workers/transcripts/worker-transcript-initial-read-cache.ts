@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
-import type { WorkerTranscriptReadResult } from './worker-transcript-read'
+import type { BackwardTranscriptReadResult } from './worker-transcript-read'
 import type { NativeChatLineDecoder } from '../../../../native-chat/transcript-tail-reader'
+import { transcriptVersionStamp } from './worker-transcript-source-identity'
 
 type Settled = { path: string; stamp: string; json: Buffer; charge: number }
 
@@ -8,7 +9,7 @@ type Settled = { path: string; stamp: string; json: Buffer; charge: number }
  *  new generation; work begun under an older one can finish for its caller but never publish. */
 type Resource = { stamp: string | null; generation: object; refs: number }
 
-type Active = { generation: object; token: object; promise: Promise<WorkerTranscriptReadResult> }
+type Active = { generation: object; token: object; promise: Promise<BackwardTranscriptReadResult> }
 
 const MAX_SETTLED = 16
 const MAX_SETTLED_BYTES = 512 * 1024
@@ -26,21 +27,17 @@ let settledBytes = 0
 const variantIds = new WeakMap<NativeChatLineDecoder, number>()
 let nextVariantId = 0
 
-/** Device, inode, size and nanosecond mtime and ctime: a rewrite restoring size and mtime
- *  still moves ctime. Null when the file system gives no stable identity to stamp. */
+/** Null when the file can't be stamped, which leaves the read uncached. */
 async function versionStamp(filePath: string): Promise<string | null> {
   const stats = await stat(filePath, { bigint: true }).catch(() => null)
-  if (!stats?.isFile() || (stats.dev === 0n && stats.ino === 0n)) {
-    return null
-  }
-  return [stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs].join(':')
+  return stats ? transcriptVersionStamp(stats) : null
 }
 
 export async function readInitialWorkerTranscriptReusing(
   filePath: string,
   variant: readonly (number | string | NativeChatLineDecoder)[],
-  read: () => Promise<WorkerTranscriptReadResult>
-): Promise<WorkerTranscriptReadResult> {
+  read: () => Promise<BackwardTranscriptReadResult>
+): Promise<BackwardTranscriptReadResult> {
   const key = JSON.stringify([
     filePath,
     ...variant.map((part) => (typeof part === 'function' ? variantId(part) : part))
@@ -67,7 +64,7 @@ export async function readInitialWorkerTranscriptReusing(
   }
 }
 
-type Admission = { kind: 'hit' | 'join' | 'start'; result: Promise<WorkerTranscriptReadResult> }
+type Admission = { kind: 'hit' | 'join' | 'start'; result: Promise<BackwardTranscriptReadResult> }
 
 /** Synchronous: a settled hit, the exact operation in flight, or new owned work. */
 function admit(
@@ -75,14 +72,14 @@ function admit(
   filePath: string,
   stamp: string,
   resource: Resource,
-  read: () => Promise<WorkerTranscriptReadResult>
+  read: () => Promise<BackwardTranscriptReadResult>
 ): Admission {
   const hit = settled.get(key)
   if (hit?.stamp === stamp) {
     settled.delete(key)
     settled.set(key, hit)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only successful read results are serialized into the cache.
-    const result = JSON.parse(hit.json.toString('utf8')) as WorkerTranscriptReadResult
+    const result = JSON.parse(hit.json.toString('utf8')) as BackwardTranscriptReadResult
     return { kind: 'hit', result: Promise.resolve(result) }
   }
   const operation = `${key}\0${stamp}`
@@ -138,7 +135,7 @@ function settle(
   key: string,
   path: string,
   stamp: string,
-  result: WorkerTranscriptReadResult
+  result: BackwardTranscriptReadResult
 ): void {
   drop(key)
   const json = Buffer.from(JSON.stringify(result), 'utf8')

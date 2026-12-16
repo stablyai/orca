@@ -7,7 +7,7 @@ import { resolveSessionFilePath } from '../session-file-resolver'
 import { nativeChatLineDecoderForAgent } from '../transcript-decoding/transcript-line-decoder-for-agent'
 import { readZstdNativeChatTranscriptTailFile } from '../transcript-streaming/transcript-zstd-tail-reader'
 import { ZstdTranscriptSizeLimitError } from '../transcript-streaming/transcript-zstd-decompression'
-import { readNativeChatTranscriptTail } from '../transcript-tail-reader'
+import { readNativeChatTranscriptTail } from '../transcript-session-tail-read'
 import { toHostReadableTranscriptPath } from './host-readable-transcript-path'
 
 const ID = '019b1234-5678-7abc-def0-123456789abc'

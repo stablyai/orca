@@ -10,7 +10,7 @@ import {
 } from '../../../../../shared/native-chat/native-chat-agent-support'
 import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { subscribeNativeChatTranscript } from '../../../../native-chat/transcript-watch'
-import { readNativeChatTranscriptTail } from '../../../../native-chat/transcript-tail-reader'
+import { readNativeChatTranscriptTail } from '../../../../native-chat/transcript-session-tail-read'
 import type {
   NativeChatTranscriptSubscription,
   SubscribeNativeChatTranscriptArgs
