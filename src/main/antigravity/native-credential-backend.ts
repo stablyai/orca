@@ -74,6 +74,13 @@ function hostKeyring(slot: AntigravityCredentialSlot): {
 
 // agy keeps to its token file this long after a keyring timeout, then removes the marker and retries.
 export const KEYRING_FALLBACK_MS = 60 * 60_000
+// Tolerates float mtimeMs vs integer Date.now() and brief NTP jitter without pinning future-dated markers.
+const KEYRING_FALLBACK_FUTURE_SKEW_MS = 5_000
+
+export function isKeyringFallbackActiveAt(mtimeMs: number, now = Date.now()): boolean {
+  const age = now - mtimeMs
+  return age >= -KEYRING_FALLBACK_FUTURE_SKEW_MS && age < KEYRING_FALLBACK_MS
+}
 
 /** agy writes this after a keyring timeout and reads only its file store until it expires. */
 export function antigravityKeyringFallbackMarker(home: string): string {
@@ -88,8 +95,7 @@ export async function readAntigravityKeyringFallback(
   if (!marker?.isFile()) {
     return null
   }
-  const age = Date.now() - marker.mtimeMs
-  return age >= 0 && age < KEYRING_FALLBACK_MS ? 'active' : 'expired'
+  return isKeyringFallbackActiveAt(marker.mtimeMs) ? 'active' : 'expired'
 }
 
 export function createAntigravityHostCredentialBackend(home: string): AntigravityCredentialBackend {

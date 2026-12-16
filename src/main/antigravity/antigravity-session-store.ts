@@ -100,7 +100,7 @@ async function syncCopy(
   plat: NodeJS.Platform,
   keepTime = false
 ): Promise<void> {
-  const st = await statSafe(fs.stat(src))
+  const st = await statSafe(keepTime ? fs.lstat(src) : fs.stat(src))
   if (!st?.isFile()) {
     return fs.rm(dst, { force: true })
   }

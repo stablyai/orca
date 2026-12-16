@@ -3,7 +3,10 @@
 
 import { lstat, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { KEYRING_FALLBACK_MS, readAntigravityKeyringFallback } from './native-credential-backend'
+import {
+  isKeyringFallbackActiveAt,
+  readAntigravityKeyringFallback
+} from './native-credential-backend'
 import {
   antigravityUsesFileStoreAsync,
   reconcileAbandonedAntigravityCredentialSwitch
@@ -128,21 +131,17 @@ export async function keepAgySessionKeyringFallback(
     return false
   }
   const now = Date.now()
-  const age = now - marker.mtimeMs
   if (
-    age < 0 ||
-    age >= KEYRING_FALLBACK_MS ||
+    !isKeyringFallbackActiveAt(marker.mtimeMs, now) ||
     (await antigravityUsesFileStoreAsync(env, platform))
   ) {
     return false
   }
   const canonical = await lstat(join(canonicalAppDataDir, KEYRING_MARKER)).catch(() => null)
-  const canonicalAge = canonical?.isFile() ? now - canonical.mtimeMs : -1
   if (
     canonical?.isFile() &&
-    canonicalAge >= 0 &&
-    canonicalAge < KEYRING_FALLBACK_MS &&
-    canonical.mtimeMs >= marker.mtimeMs
+    isKeyringFallbackActiveAt(canonical.mtimeMs, now) &&
+    Math.round(canonical.mtimeMs) >= Math.round(marker.mtimeMs)
   ) {
     return false
   }
