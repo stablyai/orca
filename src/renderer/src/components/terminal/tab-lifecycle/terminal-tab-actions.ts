@@ -111,7 +111,8 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
         isPinned: true,
         tabLabel: resolvePinnedTabLabel(state, owningWorktreeId, terminalTabId),
         onClose: () => closeTerminalTab(tabId, { ...options, force: true }),
-        ...(options?.onCancel ? { onCancel: options.onCancel } : {})
+        ...(options?.onCancel ? { onCancel: options.onCancel } : {}),
+        terminalTab: { worktreeId: owningWorktreeId, tabId: terminalTabId }
       })
       return
     }
@@ -130,7 +131,8 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
       interactiveUnpinned: true,
       tabLabel: resolvePinnedTabLabel(state, owningWorktreeId, terminalTabId),
       onClose: () => closeTerminalTab(tabId, { ...options, skipRunningProcessConfirm: true }),
-      ...(options?.onCancel ? { onCancel: options.onCancel } : {})
+      ...(options?.onCancel ? { onCancel: options.onCancel } : {}),
+      terminalTab: { worktreeId: owningWorktreeId, tabId: terminalTabId }
     })
     return
   }

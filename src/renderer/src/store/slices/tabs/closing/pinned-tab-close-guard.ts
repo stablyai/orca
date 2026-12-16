@@ -59,8 +59,11 @@ export function guardPinnedTabClose(params: {
   unsentNotes?: boolean
   /** A user's own close of an unpinned tab, which asks when the unpinned prompt is turned on. */
   interactiveUnpinned?: boolean
+  /** The terminal tab being closed, so its prompt is withdrawn if the tab exits first. */
+  terminalTab?: { worktreeId: string; tabId: string }
 }): (() => void) | undefined {
-  const { isPinned, tabLabel, onClose, onCancel, unsentNotes, interactiveUnpinned } = params
+  const { isPinned, tabLabel, onClose, onCancel, unsentNotes, interactiveUnpinned, terminalTab } =
+    params
   const state = useAppStore.getState()
   const asksUnpinned =
     !isPinned && interactiveUnpinned === true && shouldConfirmUnpinnedTabClose(state)
@@ -73,6 +76,7 @@ export function guardPinnedTabClose(params: {
     tabLabel,
     onConfirm: onClose,
     ...(onCancel ? { onCancel } : {}),
+    ...(terminalTab ? { terminalTab } : {}),
     ...(unsentNotes
       ? { unsentNotes: true as const }
       : asksUnpinned
