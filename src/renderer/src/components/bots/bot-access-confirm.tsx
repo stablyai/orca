@@ -119,6 +119,11 @@ function connectorRow(
         text: t('bots.access.reachTelegram', BOT_ACCESS_COPY.reachTelegram, { name }),
         Icon: MessageSquare
       }
+    case 'dingtalk':
+      return {
+        text: t('bots.access.reachDingTalk', BOT_ACCESS_COPY.reachDingTalk, { name }),
+        Icon: MessageSquare
+      }
     case 'lark':
       return {
         text: t('bots.access.reachLark', BOT_ACCESS_COPY.reachLark, { name }),
