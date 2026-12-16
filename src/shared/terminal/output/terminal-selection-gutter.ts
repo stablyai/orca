@@ -36,6 +36,9 @@ export function stripTerminalSelectionGutter(selection: string): string {
       ? selection
       : selection.slice(first)
   }
+  if (!/[^ \r\n]|\r(?!\n|$)/.test(selection)) {
+    return selection
+  }
   const gutter = measureGutter(selection)
   if (gutter === 0) {
     return selection
