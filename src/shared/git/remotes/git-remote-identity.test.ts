@@ -35,4 +35,12 @@ describe('normalizeGitRemoteUrl', () => {
       gitRemoteIdentity: httpsFolder.gitRemoteIdentity
     })
   })
+
+  it('keeps a remote-keyed GitHub Enterprise project id stable when its web port changes', () => {
+    const first = repoWithOrigin('first', 'https://ghe.example:8080/owner/repo.git')
+    const refreshed = repoWithOrigin('first', 'https://ghe.example:8090/owner/repo.git')
+
+    expect(refreshed.gitRemoteIdentity?.canonicalKey).toBe(first.gitRemoteIdentity?.canonicalKey)
+    expect(getProjectIdentityKey(refreshed)).toBe(getProjectIdentityKey(first))
+  })
 })

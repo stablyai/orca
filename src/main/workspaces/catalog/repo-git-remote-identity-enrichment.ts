@@ -79,6 +79,17 @@ function isSameProbedRepo(snapshot: Repo, current: Repo | undefined): current is
   )
 }
 
+export function hasSameGitRemoteIdentity(snapshot: Repo, current: Repo): boolean {
+  const before = snapshot.gitRemoteIdentity
+  const after = current.gitRemoteIdentity
+  return (
+    before?.canonicalKey === after?.canonicalKey &&
+    before?.remoteName === after?.remoteName &&
+    before?.remoteUrl === after?.remoteUrl &&
+    (before === null) === (after === null)
+  )
+}
+
 function shouldWriteProbedIdentity(current: Repo, probed: Repo['gitRemoteIdentity']): boolean {
   const existing = current.gitRemoteIdentity
   if (!existing) {
@@ -188,6 +199,14 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
       return false
     }
     if (isWslMoveRepoBlocked(repo)) {
+      probeRetryAfterByLocation.delete(locationKey)
+      return false
+    }
+    const current = getCurrentRepo(store, repo)
+    if (!isSameProbedRepo(repo, current)) {
+      return false
+    }
+    if (!hasSameGitRemoteIdentity(repo, current)) {
       probeRetryAfterByLocation.delete(locationKey)
       return false
     }
