@@ -11,14 +11,14 @@ export type StagedCursorPoint = {
 
 type CursorStaging = {
   pending?: StagedCursorPoint
-  hasStopped: boolean
+  stoppedAt?: number
   retired: Set<string>
 }
 
 const stagingByPage = new Map<string, CursorStaging>()
 
 function writableStaging(pageId: string): CursorStaging {
-  const staging = stagingByPage.get(pageId) ?? { hasStopped: false, retired: new Set<string>() }
+  const staging = stagingByPage.get(pageId) ?? { retired: new Set<string>() }
   stagingByPage.delete(pageId)
   stagingByPage.set(pageId, staging)
   if (stagingByPage.size > MAX_TRACKED_PAGES) {
@@ -34,10 +34,21 @@ export function isRetiredActivityId(pageId: string, activityId: string): boolean
   return stagingByPage.get(pageId)?.retired.has(activityId) === true
 }
 
-export function retireBrowserAgentActivity(pageId: string, activityId: string | undefined): void {
+export function reaffirmBrowserAgentActivity(pageId: string, activityId: string): void {
+  stagingByPage.get(pageId)?.retired.delete(activityId)
+}
+
+export function retireBrowserAgentActivity(
+  pageId: string,
+  activityId: string | undefined,
+  at: number
+): void {
   const staging = writableStaging(pageId)
-  staging.pending = undefined
-  staging.hasStopped = true
+  const pendingId = staging.pending?.event.activityId
+  if (!pendingId || pendingId === activityId) {
+    staging.pending = undefined
+  }
+  staging.stoppedAt = at
   if (activityId === undefined) {
     return
   }
@@ -57,8 +68,10 @@ export function stageActivityCursor(event: BrowserAgentCursorEvent, at: number):
     return
   }
   // After a stop, an untagged press may still belong to the previous command.
+  const recentlyStopped =
+    staging.stoppedAt !== undefined && at - staging.stoppedAt <= PENDING_CURSOR_MAX_AGE_MS
   const point =
-    staging.hasStopped && !event.activityId && event.press ? { ...event, press: false } : event
+    recentlyStopped && !event.activityId && event.press ? { ...event, press: false } : event
   staging.pending = { event: point, at }
 }
 
@@ -80,7 +93,7 @@ export function takeStagedActivityCursor(
 
 export function clearStagedCursor(pageId: string): void {
   const staging = stagingByPage.get(pageId)
-  if (staging?.hasStopped) {
+  if (staging?.stoppedAt !== undefined) {
     staging.pending = undefined
   } else {
     stagingByPage.delete(pageId)

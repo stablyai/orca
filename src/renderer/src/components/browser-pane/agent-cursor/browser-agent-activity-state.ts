@@ -8,6 +8,7 @@ import {
   clearStagedCursor,
   forgetStagedBrowserAgentPage,
   isRetiredActivityId,
+  reaffirmBrowserAgentActivity,
   retireBrowserAgentActivity,
   stageActivityCursor,
   takeStagedActivityCursor,
@@ -76,6 +77,9 @@ export function setBrowserAgentPageActive(
   if (!active && previous?.streamed) {
     return
   }
+  if (active) {
+    clearStagedCursor(browserPageId)
+  }
   updateBrowserAgentPage(
     browserPageId,
     active ? { streamed: false, controllerHostLabel } : null,
@@ -112,15 +116,19 @@ function updateBrowserAgentPage(
   const starting =
     activity !== null &&
     (previous?.streamed !== activity.streamed || previous.activityId !== activity.activityId)
+  const now = nowMs()
   const pending =
     starting && activity.streamed
-      ? takeStagedActivityCursor(browserPageId, nowMs(), activity.activityId)
+      ? takeStagedActivityCursor(browserPageId, now, activity.activityId)
       : undefined
   if (previous && (!activity || starting)) {
     const previousId = previous.activityId ?? previous.cursor?.event.activityId
-    retireBrowserAgentActivity(browserPageId, previousId)
+    retireBrowserAgentActivity(browserPageId, previousId, now)
   }
   if (activity) {
+    if (activity.activityId) {
+      reaffirmBrowserAgentActivity(browserPageId, activity.activityId)
+    }
     activity.cursor = starting ? pending : previous?.cursor
     activeByPage.set(browserPageId, activity)
     if (agentSessionId) {
