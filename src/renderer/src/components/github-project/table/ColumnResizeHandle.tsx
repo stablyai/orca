@@ -15,11 +15,23 @@ type Props = {
 export default function ColumnResizeHandle(props: Props): React.JSX.Element {
   const { fieldName, currentWidth, nextWidth, fieldId, nextFieldId, columnIndex, onResize } = props
   const t = useTranslate()
-  const [dragging, setDragging] = useState(false)
+  const [drag, setDrag] = useState<
+    (ColumnPair & { startX: number; onResize: ResizeColumnPair }) | null
+  >(null)
+  const dragging = drag !== null
   const [split, setSplit] = useState<number>()
   const handleRef = useRef<HTMLDivElement | null>(null)
-  const dragRef = useRef<(ColumnPair & { startX: number }) | null>(null)
   const header = fieldName !== undefined
+
+  if (
+    drag &&
+    (drag.fieldId !== fieldId ||
+      drag.nextFieldId !== nextFieldId ||
+      drag.columnIndex !== columnIndex ||
+      drag.onResize !== onResize)
+  ) {
+    setDrag(null)
+  }
 
   function measurePair(): ColumnPair | null {
     const cell = handleRef.current?.parentElement
@@ -61,18 +73,14 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
   }, [header, nextFieldId])
 
   useEffect(() => {
-    if (!dragging) {
+    if (!drag) {
       return
     }
     const onMove = (e: MouseEvent): void => {
-      const drag = dragRef.current
-      if (drag) {
-        onResize(drag, e.clientX - drag.startX)
-      }
+      drag.onResize(drag, e.clientX - drag.startX)
     }
     const onUp = (): void => {
-      dragRef.current = null
-      setDragging(false)
+      setDrag(null)
     }
     document.addEventListener('mousemove', onMove)
     document.addEventListener('mouseup', onUp)
@@ -86,7 +94,7 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
       document.body.style.cursor = prevCursor
       document.body.style.userSelect = prevSelect
     }
-  }, [dragging, onResize])
+  }, [drag])
 
   return (
     <div
@@ -122,8 +130,7 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
         if (pair) {
           e.preventDefault()
           e.stopPropagation()
-          dragRef.current = { ...pair, startX: e.clientX }
-          setDragging(true)
+          setDrag({ ...pair, startX: e.clientX, onResize })
         }
       }}
       onClick={(e) => e.stopPropagation()}
