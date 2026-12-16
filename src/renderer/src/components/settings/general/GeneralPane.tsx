@@ -19,6 +19,7 @@ import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import {
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
+  getTabsAcrossWorkspacesSearchEntry,
   getGeneralPreviewTabsSearchEntry,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
@@ -185,6 +186,7 @@ function GeneralRootSettings({
   const nestWorkspaces = useNestWorkspacesSetting(hostScope, settings, updateSettings)
   const workspaceDir = useWorkspaceDirSetting(hostScope, settings, updateSettings)
   const tabsEntries = getGeneralNavigationSearchEntries()
+  const workspaceTabs = getTabsAcrossWorkspacesSearchEntry()
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
   const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
   const hasDefaultWorktreeHostChoice = useAppStore(selectHasDefaultWorktreeHostChoice)
@@ -273,6 +275,16 @@ function GeneralRootSettings({
       ) : null}
       {matchesSettingsSearch(query, tabsEntries) ? (
         <SettingsGroup title={t('settings.general.tabs.title', 'Tabs')}>
+          <SearchableSetting {...workspaceTabs}>
+            <SettingsSwitchRow
+              label={workspaceTabs.title}
+              description={workspaceTabs.description}
+              checked={settings.showTabsAcrossWorkspaces ?? false}
+              onChange={() =>
+                updateSettings({ showTabsAcrossWorkspaces: !settings.showTabsAcrossWorkspaces })
+              }
+            />
+          </SearchableSetting>
           <RecentTabOrderControl
             ctrlTabOrderMode={settings.ctrlTabOrderMode ?? 'mru'}
             keywords={getTabOrderControlSearchKeywords(tabsEntries)}

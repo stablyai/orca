@@ -2,6 +2,7 @@ import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import EditorAutosaveController from '../../editor/autosave/EditorAutosaveController'
 import { useAnyBrowserGuestNeedsPaint } from '../../browser-pane/host-guest/retention/browser-guest-paint-retention'
+import { WorkspaceTabsStrip } from '../../tab-bar/across-workspaces/WorkspaceTabsStrip'
 import { TerminalTitlebarTabs } from './TerminalTitlebarTabs'
 import { TerminalSplitWorkspaceSurfaces } from './TerminalSplitWorkspaceSurfaces'
 import { TerminalWorkspaceDialogs } from './TerminalWorkspaceDialogs'
@@ -45,6 +46,7 @@ export function TerminalSurface({
       data-rendered-active-worktree-id={renderedActiveWorktreeId ?? undefined}
     >
       <EditorAutosaveController />
+      {renderedActiveWorktreeId ? <WorkspaceTabsStrip /> : null}
       <TerminalTitlebarTabs controller={controller} />
       <TerminalSplitWorkspaceSurfaces controller={controller} />
       {(legacyEverActive || legacyActiveNow) && legacyLayoutFree ? (

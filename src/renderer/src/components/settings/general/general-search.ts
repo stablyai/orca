@@ -131,6 +131,19 @@ export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): Setti
   ]
 }))
 
+export const getTabsAcrossWorkspacesSearchEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.general.workspaceTabs.title', 'Show tabs across workspaces'),
+  description: translate(
+    'settings.general.workspaceTabs.description',
+    'Keep open tabs from multiple workspaces in a separate tab strip.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('settings.general.search.keywords.tabs', 'tabs'),
+    ...translateSearchKeyword('settings.general.workspaceTabs.keyword.project', 'project'),
+    ...translateSearchKeyword('settings.general.workspaceTabs.keyword.global', 'global')
+  ]
+}))
+
 export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.general.search.b180c1041b', 'Tab order'),
@@ -153,7 +166,8 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.fb84767421', 'switch')
     ]
   },
-  getGeneralPreviewTabsSearchEntry()
+  getGeneralPreviewTabsSearchEntry(),
+  getTabsAcrossWorkspacesSearchEntry()
 ])
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [

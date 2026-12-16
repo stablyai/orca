@@ -2018,6 +2018,14 @@
         "keywordRunOn": "run on",
         "keywordSsh": "ssh",
         "keywordServer": "server"
+      },
+      "workspaceTabs": {
+        "title": "Show tabs across workspaces",
+        "description": "Keep open tabs from multiple workspaces in a separate tab strip.",
+        "keyword": {
+          "project": "project",
+          "global": "global"
+        }
       }
     },
     "openInApp": {
@@ -35641,5 +35649,10 @@
   "rightSidebar": {
     "loadingNamedPanel": "Loading {{panel}}…",
     "loadingPanel": "Loading panel…"
+  },
+  "workbench": {
+    "workspaceTabs": {
+      "label": "Tabs across workspaces"
+    }
   }
 }

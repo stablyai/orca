@@ -12,6 +12,20 @@ import { activateWorkspaceTabPaletteResult } from '@/lib/workspace/search/tabs/w
 import { useAppStore } from '@/store/index'
 import type { OpenTabSearchResult } from './open-tab-search'
 
+type OpenTabSelectionTarget =
+  | Pick<
+      Extract<OpenTabSearchResult, { source: 'workspace' }>,
+      'source' | 'executionHostId' | 'worktreeId' | 'contentType' | 'entityId' | 'groupId' | 'tabId'
+    >
+  | Pick<
+      Extract<OpenTabSearchResult, { source: 'browser' }>,
+      'source' | 'executionHostId' | 'worktreeId' | 'workspaceId' | 'pageId'
+    >
+  | Pick<
+      Extract<OpenTabSearchResult, { source: 'simulator' }>,
+      'source' | 'executionHostId' | 'worktreeId' | 'tabId'
+    >
+
 export type OpenTabSelectionOutcome =
   | { status: 'activated'; focus: (() => void) | null }
   | { status: 'blocked' }
@@ -44,7 +58,9 @@ export function browserPageActivationFailureMessage(
   )
 }
 
-export function activateOpenTabSearchResult(result: OpenTabSearchResult): OpenTabSelectionOutcome {
+export function activateOpenTabSearchResult(
+  result: OpenTabSelectionTarget
+): OpenTabSelectionOutcome {
   if (result.source === 'browser') {
     const activation = activateBrowserPagePaletteResult({
       executionHostId: result.executionHostId,
