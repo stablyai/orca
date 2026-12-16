@@ -4,12 +4,14 @@ import { journalDomainDatabasePath } from '../../../agent-session-journal/databa
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
+  hostTestSendParams,
   HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 
@@ -75,4 +77,16 @@ describe('why a queue was reopened', () => {
     expect(holds.reopened).toBeGreaterThan(0)
     expect(holds.held).toBe(holds.reopened)
   })
+})
+
+it('a late send cannot reopen a journal on a retired host', async () => {
+  rig = await createQueuedMessageTestRig({ restartable: true })
+  const previous = rig.host
+  await rig.restartHostProcess()
+  await rig.queuePause()
+  const params = hostTestSendParams('late message')
+  params.envelope.expectedRuntimeFence = rig.store.getConversation(SESSION)!.currentFence
+  const result = await previous.send(QUEUED_RIG_CALLER, params)
+  expect(result).toMatchObject({ ok: false, refusal: { code: 'agent_session_ownership_unknown' } })
+  expect(await rig.submission(params.envelope.clientOperationId)).toBeUndefined()
 })
