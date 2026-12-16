@@ -87,7 +87,7 @@ A chat keeps its ID across `/clear`; a terminal agent gets a new one, and its ol
 
 Send another agent a message with Orca mail, never by typing into its terminal:
 
-Use single quotes around the values of --body and --subject to keep backticks and $() literal. Write an apostrophe as `'\''` in Bash, zsh or fish and `''` in PowerShell. In cmd.exe use double quotes.
+Single-quote `--body`, `--subject`, `--question` and `--note` to keep backticks and `$()` literal. In fish, double literal backslashes first. Write an apostrophe as `'\''` in Bash, zsh or fish and `''` in PowerShell. In Windows PowerShell 5.1, pass `\"` for an embedded double quote to `orca.exe`. In cmd.exe use outer double quotes, as in `--subject "Blocked" --body "Need access"`, `--question "Which host?"` or `--note "In progress"`.
 Write multiline text to a file with your file tool, then pass that file: --body-file, --spec-file, git commit -F, gh ... --body-file.
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
