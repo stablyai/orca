@@ -78,17 +78,11 @@ export function isLatinShortcutKey(key: string): boolean {
   return (upper >= 'A' && upper <= 'Z') || (key >= '0' && key <= '9')
 }
 
-type ImeFlaggedInput = KeybindingInput & {
-  isComposing?: boolean
-  keyCode?: number
-  nativeEvent?: { isComposing?: boolean; keyCode?: number }
-}
-
 // Letters and marks of non-Latin scripts (ㅡ, м, Thai ่, لا); accented Latin (ü, é) keeps its own key.
 const NON_LATIN_LETTERS = /^(?:(?![\p{Script=Latin}\p{Script=Inherited}])[\p{L}\p{M}])+$/u
 const PHYSICAL_LETTER_CODE = /^Key[A-Z]$/
 
-function isMacNonLatinControlLetter(input: ImeFlaggedInput): boolean {
+function isMacNonLatinControlLetter(input: KeybindingInput): boolean {
   // macOS Ctrl keeps the input source's letter (Korean Ctrl+M -> ㅡ); Cmd reports Latin and Option composes text.
   const key = input.key ?? ''
   return (
