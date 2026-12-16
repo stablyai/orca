@@ -5,7 +5,8 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 export const MOBILE_EMULATOR_SETTING_ANCHORS = {
   availability: 'mobile-emulator-availability',
   opening: 'mobile-emulator-opening',
-  agentControl: 'mobile-emulator-agent-control'
+  agentControl: 'mobile-emulator-agent-control',
+  androidClipboard: 'mobile-emulator-android-clipboard'
 } as const
 
 export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
@@ -170,6 +171,19 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
         'auto.components.settings.mobile.emulator.search.2bb2e09225',
         'mobile skill'
       )
+    ]
+  },
+  {
+    targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.androidClipboard,
+    title: translate('emulator.clipboard.label', 'Copy from Android to this computer'),
+    description: translate(
+      'emulator.clipboard.searchDescription',
+      "Put text copied on an Android device on this computer's clipboard."
+    ),
+    keywords: [
+      ...translateSearchKeyword('emulator.clipboard.keywordClipboard', 'clipboard'),
+      ...translateSearchKeyword('emulator.clipboard.keywordCopy', 'copy'),
+      ...translateSearchKeyword('emulator.clipboard.keywordAndroid', 'android')
     ]
   }
 ])

@@ -152,18 +152,15 @@ export function NativeChatNoticeRow({
   }
   if (block.botContext) {
     const { botId, changed } = block.botContext
+    const text = changed.map((change) => BOT_CONTEXT_WORDS[change]()).join(' · ')
     return (
       <NativeChatEventRow
         icon={<Notebook aria-hidden className="size-3.5" />}
+        label={text}
         timestamp={timestamp}
+        onOpen={() => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)}
       >
-        <button
-          type="button"
-          onClick={() => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)}
-          className="truncate rounded-sm text-left hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {changed.map((change) => BOT_CONTEXT_WORDS[change]()).join(' · ')}
-        </button>
+        {text}
       </NativeChatEventRow>
     )
   }
