@@ -32,12 +32,12 @@ export function clampSidebarResizeWidth(width: number, minWidth: number, maxWidt
   return Math.min(maxWidth, Math.max(minWidth, width))
 }
 
-export function getRenderedSidebarWidthCssValue(
+export function getRenderedSidebarSizeCssValue(
   isOpen: boolean,
-  width: number,
-  renderedExtraWidth: number
+  size: number,
+  extraSize: number
 ): string {
-  return isOpen ? `${width + renderedExtraWidth}px` : '0px'
+  return isOpen ? `${size + extraSize}px` : '0px'
 }
 
 export function getNextSidebarResizeWidth({
@@ -110,7 +110,7 @@ export function useSidebarResize<T extends HTMLElement>({
         return
       }
       // Keep live drag width out of React props so unrelated renders cannot reset it to the persisted width.
-      container.style.width = getRenderedSidebarWidthCssValue(isOpen, nextWidth, renderedExtraWidth)
+      container.style.width = getRenderedSidebarSizeCssValue(isOpen, nextWidth, renderedExtraWidth)
     },
     [applyRenderedSize, isOpen, renderedExtraWidth]
   )

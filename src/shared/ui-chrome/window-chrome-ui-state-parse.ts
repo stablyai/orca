@@ -14,20 +14,14 @@ import {
   type RightSidebarTab
 } from './ui-chrome-types'
 import type { WindowChromeUIState } from './window-chrome-ui-state'
-
-export const MIN_SIDEBAR_WIDTH = 220
-export const MAX_LEFT_SIDEBAR_WIDTH = 500
-export const MAX_RIGHT_SIDEBAR_WIDTH = 4000
+import {
+  LEFT_SIDEBAR_WIDTH_LIMITS,
+  RIGHT_SIDEBAR_SIZE_LIMITS,
+  clampPersistedSidebarSize
+} from './sidebar-size'
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-export function clampSidebarWidth(value: unknown, maxWidth: number): number | undefined {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return undefined
-  }
-  return Math.min(maxWidth, Math.max(MIN_SIDEBAR_WIDTH, value))
 }
 
 export function parseRightSidebarTab(value: unknown): RightSidebarTab | undefined {
@@ -106,11 +100,17 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   if (typeof raw.rightSidebarOpen === 'boolean') {
     out.rightSidebarOpen = raw.rightSidebarOpen
   }
-  const rightSidebarWidth = clampSidebarWidth(raw.rightSidebarWidth, MAX_RIGHT_SIDEBAR_WIDTH)
+  const rightSidebarWidth = clampPersistedSidebarSize(
+    raw.rightSidebarWidth,
+    RIGHT_SIDEBAR_SIZE_LIMITS.right
+  )
   if (rightSidebarWidth !== undefined) {
     out.rightSidebarWidth = rightSidebarWidth
   }
-  const rightSidebarHeight = clampSidebarWidth(raw.rightSidebarHeight, MAX_RIGHT_SIDEBAR_WIDTH)
+  const rightSidebarHeight = clampPersistedSidebarSize(
+    raw.rightSidebarHeight,
+    RIGHT_SIDEBAR_SIZE_LIMITS.bottom
+  )
   if (rightSidebarHeight !== undefined) {
     out.rightSidebarHeight = rightSidebarHeight
   }
@@ -131,7 +131,7 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   if (typeof raw.sidebarOpen === 'boolean') {
     out.sidebarOpen = raw.sidebarOpen
   }
-  const sidebarWidth = clampSidebarWidth(raw.sidebarWidth, MAX_LEFT_SIDEBAR_WIDTH)
+  const sidebarWidth = clampPersistedSidebarSize(raw.sidebarWidth, LEFT_SIDEBAR_WIDTH_LIMITS)
   if (sidebarWidth !== undefined) {
     out.sidebarWidth = sidebarWidth
   }

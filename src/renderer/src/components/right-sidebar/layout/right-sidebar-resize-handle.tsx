@@ -4,7 +4,6 @@ import { useCallback } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { PanelDragHandleBand } from '../../pane-resize/PaneSplitResizeHandle'
-import { RIGHT_SIDEBAR_MIN_WIDTH } from './right-sidebar-width'
 
 const KEY_STEP_PX = 16
 const KEY_BIG_STEP_PX = 64
@@ -49,6 +48,7 @@ export function RightSidebarResizeHandle({
   handleRef,
   isResizing,
   size,
+  minSize,
   maxSize,
   onResizeStart,
   onSizeChange
@@ -57,6 +57,7 @@ export function RightSidebarResizeHandle({
   bottom: boolean
   isResizing: boolean
   size: number
+  minSize: number
   maxSize: number
   onResizeStart: (event: React.MouseEvent) => void
   onSizeChange: (size: number) => void
@@ -77,7 +78,7 @@ export function RightSidebarResizeHandle({
       tabIndex={0}
       aria-orientation={bottom ? 'horizontal' : 'vertical'}
       aria-label={t('components.paneResize.resizeSidebar', 'Resize sidebar')}
-      aria-valuemin={RIGHT_SIDEBAR_MIN_WIDTH}
+      aria-valuemin={minSize}
       aria-valuemax={Math.round(maxSize)}
       aria-valuenow={Math.round(size)}
       aria-valuetext={`${Math.round(size)}px`}
@@ -92,7 +93,7 @@ export function RightSidebarResizeHandle({
         if (isResizing || event.metaKey || event.ctrlKey || event.altKey) {
           return
         }
-        const next = rightSidebarKeyboardSize(event, size, RIGHT_SIDEBAR_MIN_WIDTH, maxSize, bottom)
+        const next = rightSidebarKeyboardSize(event, size, minSize, maxSize, bottom)
         if (next === null) {
           return
         }

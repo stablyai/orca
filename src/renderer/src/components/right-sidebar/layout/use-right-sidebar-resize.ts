@@ -1,14 +1,12 @@
 import { useCallback, useRef } from 'react'
-import { getRenderedSidebarWidthCssValue, useSidebarResize } from '@/hooks/useSidebarResize'
+import { getRenderedSidebarSizeCssValue, useSidebarResize } from '@/hooks/useSidebarResize'
 import { appStoreActions } from '@/store/actions'
 import { useSizeReadout } from './right-sidebar-resize-handle'
 import { useBottomSidebar } from './use-bottom-sidebar'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
+import { resolveRightSidebarSize } from '../../../../../shared/ui-chrome/sidebar-size'
 import {
-  RIGHT_SIDEBAR_MIN_WIDTH,
-  clampRightSidebarPanelWidth,
-  computeMaxRightSidebarPanelWidth,
   selectRightSidebarActivityBarWidth,
   selectRightSidebarOccupiedWidth
 } from './right-sidebar-width'
@@ -22,14 +20,18 @@ export function useRightSidebarResize(isOpen: boolean, onResizeEnd?: () => void)
   const activityWidth = useAppStoreKey('activityBarPosition', (activityBarPosition) =>
     selectRightSidebarActivityBarWidth({ activityBarPosition })
   )
-  const reserved = useAppStoreFieldsWhen(
+  const occupiedWidth = useAppStoreFieldsWhen(
     !bottom && captureWidth === null,
     ['activityBarPosition', 'activeView', 'settings', 'sidebarOpen', 'sidebarWidth'],
     selectRightSidebarOccupiedWidth,
-    bottom ? 0 : activityWidth
+    activityWidth
   )
-  const maxWidth = computeMaxRightSidebarPanelWidth(viewport, reserved)
-  const size = clampRightSidebarPanelWidth(captureWidth ?? savedSize, viewport, reserved)
+  const { minSize, maxSize, size } = resolveRightSidebarSize({
+    position: bottom ? 'bottom' : 'right',
+    savedSize: captureWidth ?? savedSize,
+    viewportSize: viewport,
+    occupiedWidth
+  })
   const setSize = bottom
     ? appStoreActions.setRightSidebarHeight
     : appStoreActions.setRightSidebarWidth
@@ -39,16 +41,16 @@ export function useRightSidebarResize(isOpen: boolean, onResizeEnd?: () => void)
     (container: HTMLDivElement, draft: number) => {
       container.style.width = bottom
         ? ''
-        : getRenderedSidebarWidthCssValue(isOpen, draft, activityWidth)
-      container.style.height = bottom ? getRenderedSidebarWidthCssValue(isOpen, draft, 0) : ''
+        : getRenderedSidebarSizeCssValue(isOpen, draft, activityWidth)
+      container.style.height = bottom ? getRenderedSidebarSizeCssValue(isOpen, draft, 0) : ''
     },
     [activityWidth, bottom, isOpen]
   )
   const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
     isOpen,
     width: size,
-    minWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-    maxWidth,
+    minWidth: minSize,
+    maxWidth: maxSize,
     axis: bottom ? 'y' : 'x',
     deltaSign: -1,
     setWidth: setSize,
@@ -66,7 +68,8 @@ export function useRightSidebarResize(isOpen: boolean, onResizeEnd?: () => void)
       handleRef,
       isResizing,
       size,
-      maxSize: maxWidth,
+      minSize,
+      maxSize,
       onResizeStart,
       onSizeChange: setSize
     }

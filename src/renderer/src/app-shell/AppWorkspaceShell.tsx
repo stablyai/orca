@@ -186,6 +186,7 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
+        data-shell-card-inset-left={insetCardLeft ? '' : undefined}
         data-bottom-sidebar={layout.bottomSidebar && shouldMountRightSidebar ? '' : undefined}
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
@@ -195,7 +196,7 @@ export function AppWorkspaceShell(props: {
         <div data-shell-main="" className="flex flex-col flex-1 min-w-0 min-h-0">
           {/* Workspace tab groups reach the top; other pages retain the titlebar. */}
           {!layout.leftTitlebarChromeLayout.shouldMount ? (
-            <div className="titlebar">
+            <div data-shell-titlebar="" className="titlebar">
               <div
                 className="flex items-center shrink-0 mr-2"
                 // Why: a rail page lays the left segment out as Workspaces does for the saved state, so Back/Forward
@@ -230,7 +231,6 @@ export function AppWorkspaceShell(props: {
             <div
               className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
               data-workspace-shell-content=""
-              data-shell-card-inset-left={insetCardLeft ? '' : undefined}
               data-shell-card-below-header={cardBelowHeader ? '' : undefined}
               data-shell-card-right-connected={connectedToRightSidebar ? '' : undefined}
               data-shell-card-settings={layout.activeView === 'settings' ? '' : undefined}

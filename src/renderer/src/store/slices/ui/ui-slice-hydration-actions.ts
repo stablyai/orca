@@ -48,7 +48,6 @@ import {
   sanitizeHydratedActiveView,
   sanitizePersistedRepoIds,
   sanitizeWorkspaceCleanupDismissals,
-  sanitizePersistedSidebarWidth,
   keepUnchangedHydratedFields,
   hydratedFieldsAreState,
   clampPetSize
@@ -68,9 +67,10 @@ import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity
 import { hydrateChatReadMarks } from './hydrate-chat-read-marks'
 import { rebaseWebReadMarks, rebaseWindowActivityMarks } from './activity-mark-write-rebase'
 import {
-  MAX_LEFT_SIDEBAR_WIDTH,
-  MAX_RIGHT_SIDEBAR_WIDTH
-} from '../../../../../shared/ui-chrome/window-chrome-ui-state'
+  LEFT_SIDEBAR_WIDTH_LIMITS,
+  RIGHT_SIDEBAR_SIZE_LIMITS,
+  clampPersistedSidebarSize
+} from '../../../../../shared/ui-chrome/sidebar-size'
 /** Builds hydration actions that reconcile authoritative UI state without discarding pending local edits. */
 export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
   return {
@@ -102,22 +102,14 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         const rightSidebarPosition: 'bottom' | 'right' =
           ui.rightSidebarPosition === 'bottom' ? 'bottom' : 'right'
         const hydrated = {
-          // Why: persisted widths may be stale/corrupt/hand-edited; clamp during hydration so invalid values can't break layout.
-          sidebarWidth: sanitizePersistedSidebarWidth(
-            ui.sidebarWidth,
-            s.sidebarWidth,
-            MAX_LEFT_SIDEBAR_WIDTH
-          ),
-          rightSidebarWidth: sanitizePersistedSidebarWidth(
-            ui.rightSidebarWidth,
+          sidebarWidth:
+            clampPersistedSidebarSize(ui.sidebarWidth, LEFT_SIDEBAR_WIDTH_LIMITS) ?? s.sidebarWidth,
+          rightSidebarWidth:
+            clampPersistedSidebarSize(ui.rightSidebarWidth, RIGHT_SIDEBAR_SIZE_LIMITS.right) ??
             s.rightSidebarWidth,
-            MAX_RIGHT_SIDEBAR_WIDTH
-          ),
-          rightSidebarHeight: sanitizePersistedSidebarWidth(
-            ui.rightSidebarHeight,
+          rightSidebarHeight:
+            clampPersistedSidebarSize(ui.rightSidebarHeight, RIGHT_SIDEBAR_SIZE_LIMITS.bottom) ??
             s.rightSidebarHeight,
-            MAX_RIGHT_SIDEBAR_WIDTH
-          ),
           rightSidebarPosition,
           markdownTocPanelWidth: clampMarkdownTocPanelWidth(
             ui.markdownTocPanelWidth,

@@ -6,10 +6,8 @@ import type {
 import { useAppStore } from '@/store'
 import { usePluginShotReplayStore } from '@/store/plugins/capture/plugin-shot-replay'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
-import {
-  clampRightSidebarPanelWidth,
-  selectRightSidebarOccupiedWidth
-} from '../../right-sidebar/layout/right-sidebar-width'
+import { resolveRightSidebarSize } from '../../../../../shared/ui-chrome/sidebar-size'
+import { selectRightSidebarOccupiedWidth } from '../../right-sidebar/layout/right-sidebar-width'
 import { nextPaintedFrames, waitForColorScheme } from './plugin-view-panel-settle'
 
 let replays = 0
@@ -50,11 +48,12 @@ function currentPanelWidth(): number {
       Math.max(0, window.innerWidth - selectRightSidebarOccupiedWidth(state))
     )
   }
-  return clampRightSidebarPanelWidth(
-    state.rightSidebarWidth,
-    window.innerWidth,
-    selectRightSidebarOccupiedWidth(state)
-  )
+  return resolveRightSidebarSize({
+    position: 'right',
+    savedSize: state.rightSidebarWidth,
+    viewportSize: window.innerWidth,
+    occupiedWidth: selectRightSidebarOccupiedWidth(state)
+  }).size
 }
 
 async function waitForSurface(timeoutMs: number): Promise<boolean> {

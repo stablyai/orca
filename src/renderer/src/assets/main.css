@@ -1851,29 +1851,31 @@ body[data-modal-overlay-open]
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'titlebar titlebar'
+    'projects workspace'
+    'projects panel';
 }
 
 [data-bottom-sidebar] :is([data-shell-main], [data-shell-body]) {
   display: contents;
 }
 
-[data-bottom-sidebar] > [data-shell-main] > .titlebar {
-  grid-area: 1 / 1 / 2 / -1;
+[data-bottom-sidebar] [data-shell-titlebar] {
+  grid-area: titlebar;
 }
 
-[data-bottom-sidebar]
-  > [data-shell-main]
-  > [data-shell-body]
-  > :not([data-workspace-shell-content]) {
-  grid-area: 2 / 1 / -1 / 2;
+/* Without the rail or left titlebar, the workspace list itself is the grid item. */
+[data-bottom-sidebar] :is([data-app-left-column], [data-worktree-sidebar]) {
+  grid-area: projects;
 }
 
 [data-bottom-sidebar] [data-workspace-shell-content] {
-  grid-area: 2 / 2;
+  grid-area: workspace;
 }
 
-[data-bottom-sidebar] > [data-right-sidebar] {
-  grid-area: 3 / 2;
+[data-bottom-sidebar] [data-right-sidebar] {
+  grid-area: panel;
   min-width: 0;
   --window-controls-width: 0px;
   --window-controls-height: 0px;
@@ -1902,7 +1904,8 @@ body[data-modal-overlay-open]
   border-radius: var(--shell-card-radius);
 }
 
-[data-shell-card] [data-workspace-shell-content][data-shell-card-inset-left] {
+[data-shell-card][data-shell-card-inset-left] [data-workspace-shell-content],
+[data-bottom-sidebar][data-shell-card-inset-left] [data-right-sidebar] {
   margin-left: var(--shell-card-inset);
 }
 
