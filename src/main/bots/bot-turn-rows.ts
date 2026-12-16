@@ -147,14 +147,14 @@ export function besideTurn(
   let listed: readonly BotTurnBeside[] | undefined
   const others = () => (listed ??= conversations())
   let source: Promise<string | null> | undefined
-  let concurrent: Promise<string[]> | undefined
+  let concurrent: Promise<BotTurnBeside[]> | undefined
   // An unreadable conversation may have run beside this one.
   const alongside = () =>
     (concurrent ??= Promise.all(
-      others().map(async ({ sessionId }) =>
-        (await chats.turnRanSince(sessionId, opened).catch(() => true)) ? [sessionId] : []
+      others().map(async (other) =>
+        (await chats.turnRanSince(other.sessionId, opened).catch(() => true)) ? [other] : []
       )
-    ).then((ids) => ids.flat()))
+    ).then((peers) => peers.flat()))
   const turnSources = (): BotMemorySources => botMemorySourcesOf(own.turn.map(({ body }) => body))
   return {
     label: () =>

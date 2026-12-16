@@ -115,3 +115,67 @@ it.each([
       : null
   expect((files ?? []).map((file) => file.path)).toEqual(paths)
 })
+
+it.each([
+  [
+    'a stored landed patch',
+    `Wall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\n${'M notes.md\n'.repeat(80)}M MEMORY.md\n`,
+    ['MEMORY.md']
+  ],
+  [
+    'a stored failed patch',
+    `Exit code: 1\nOutput:\n${'apply_patch verification failed\n'.repeat(40)}`,
+    []
+  ],
+  [
+    'a stored quoted success line',
+    `${'log: Success. Updated the following files:\n'.repeat(30)}`,
+    []
+  ]
+])(
+  'keeps the proof of %s (>= 512 bytes in output_blob) without decompressing the blob',
+  (_, head, paths) => {
+    const db = new Database(':memory:')
+    databases.push(db)
+    migrateJournalDomainSchema(db)
+    db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+    VALUES('chat','workspace','epoch',10,1)`).run()
+    const item: AgentJournalRenderItem = {
+      itemId: 'tool-stored',
+      revision: 1,
+      sequence: 10,
+      observedAt: 1,
+      body: {
+        kind: 'tool-call',
+        name: 'exec_command',
+        callId: 'tool-stored',
+        input: { cmd: PATCH },
+        state: 'completed',
+        output: { head, byteLength: Buffer.byteLength(head, 'utf8'), digest: 'd', truncated: false }
+      }
+    }
+    runJournalTransaction(db, () =>
+      writeJournalDomainCurrentItem(db, target, { item, hidden: false, ownerFence: 1 })
+    )
+    expect(
+      db.prepare('SELECT octet_length(output_blob) IS NOT NULL AS stored FROM journal_items').get()!
+        .stored
+    ).toBe(1)
+    const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
+    const [read] = readOperationWindowItems(scope, 0, { withoutToolOutput: true })
+    expect(scope.work.decodedBytes).toBeLessThan(head.length / 2)
+    const body = read?.body
+    const files =
+      body?.kind === 'tool-call'
+        ? editFilesFromToolPair({
+            name: body.name,
+            input: body.input,
+            state: body.state,
+            result: { output: body.output?.head }
+          })
+        : null
+    expect((files ?? []).map((file) => file.path)).toEqual(paths)
+    const [full] = readOperationWindowItems(scope, 0, {})
+    expect(full?.body.kind === 'tool-call' && full.body.output?.head).toBe(head)
+  }
+)

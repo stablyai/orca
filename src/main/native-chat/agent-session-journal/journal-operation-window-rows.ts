@@ -17,13 +17,15 @@ const HEAD = `json_extract(payload_json,'$.body.output.head')`
 const SUCCESS = `'${APPLY_PATCH_SUCCESS_LINE}'`
 const AFTER_OUTPUT = `char(10)||'Output:'||char(10)||${SUCCESS}`
 // A command's patch landed only if apply_patch's success line opens its output or follows Codex's
-// `Output:` header, as editFilesFromToolPair reads it; that line alone is kept as the proof.
+// `Output:` header, as editFilesFromToolPair reads it (or its stored marker recorded that proof);
+// that line alone is kept as the proof.
 const LANDED_PATCH_HEAD = `CASE WHEN json_extract(payload_json,'$.body.name') IN (${[
   ...LANDED_PATCH_OUTPUT_TOOLS
 ]
   .map((name) => `'${name}'`)
   .join(',')})
-  AND (${HEAD}=${SUCCESS} OR substr(${HEAD},1,${APPLY_PATCH_SUCCESS_LINE.length + 1})=${SUCCESS}||char(10)
+  AND (json_extract(payload_json,'$.body.output.stored.landedPatch')=1
+    OR ${HEAD}=${SUCCESS} OR substr(${HEAD},1,${APPLY_PATCH_SUCCESS_LINE.length + 1})=${SUCCESS}||char(10)
     OR instr(${HEAD},${AFTER_OUTPUT}||char(10))>0
     OR substr(${HEAD},-${APPLY_PATCH_SUCCESS_LINE.length + 9})=${AFTER_OUTPUT})
   THEN ${SUCCESS} ELSE '' END`

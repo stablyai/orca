@@ -2,8 +2,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseBotMemoryFacts } from '../../shared/bot-memory-lines'
+import { botMemoryChange, parseBotMemoryFacts } from '../../shared/bot-memory-lines'
 import { localBotHomeFilesystem } from './bot-home'
+import { writesHomeFile, wroteMemoryFacts } from './bot-turn-source'
 import { MEMORY, asker, bot, edits, said } from './bot-memory-provenance.test-fixture'
 
 const DANA = 'Slack, Dana <https://app.slack.com/client/T1/C1>'
@@ -208,9 +209,9 @@ describe('where memories came from', () => {
       }
       await chat.ended()
       expect(sources(read())).toEqual([['X', DANA]])
-      expect
-        .soft((await history()).map((row) => row.by))
-        .toEqual([{ kind: 'chat', sessionId: 'slack', source: DANA }])
+      expect((await history()).map((row) => row.by)).toEqual([
+        { kind: 'chat', sessionId: 'slack', source: DANA }
+      ])
       await slack.ended()
       expect(await slack.started()).toBeNull()
       expect(await chat.started()).toContain('X')
@@ -255,6 +256,148 @@ describe('where memories came from', () => {
     expect((await history()).map((row) => row.by)).toEqual([
       { kind: 'chat', sessionId: '', source: null }
     ])
+  })
+
+  it('credits a running chat that edited MEMORY.md via a diff item (Codex/ACP) and rejects whole-file diff rewrites', async () => {
+    const { conversation, history, write } = bot('# Memory\n- old\n')
+    const writer = conversation('writer')
+    const reader = conversation('reader')
+    await writer.started()
+    await reader.started()
+    const patch = '--- MEMORY.md\n+++ MEMORY.md\n@@ -1,2 +1,3 @@\n # Memory\n - old\n+- from diff\n'
+    writer.running([
+      { kind: 'turn', turnId: 'tw', state: 'running' },
+      {
+        kind: 'diff',
+        path: MEMORY,
+        patch: { head: patch, byteLength: patch.length, digest: 'd', truncated: false }
+      }
+    ])
+    write('# Memory\n- old\n- from diff\n')
+    await reader.ended({ kind: 'turn', turnId: 'tr', state: 'completed' }, said('hi'))
+    expect((await history()).map((row) => row.by)).toEqual([
+      { kind: 'chat', sessionId: 'writer', source: null }
+    ])
+    await writer.ended()
+    expect(await writer.started()).toBeNull()
+    expect(await reader.started()).toContain('from diff')
+
+    // Whole-file diff rewrite without before-image (all '+' lines, no context/del) must not claim kept facts.
+    const whole = bot('')
+    const first = whole.conversation('first')
+    const second = whole.conversation('second')
+    await first.started()
+    await second.started()
+    first.running([{ kind: 'turn', turnId: 't1', state: 'running' }, edits('- first')])
+    whole.write('- first\n- second\n')
+    const rewritePatch = '--- MEMORY.md\n+++ MEMORY.md\n@@ -0,0 +1,2 @@\n+- first\n+- second\n'
+    await second.ended(
+      { kind: 'turn', turnId: 't2', state: 'completed' },
+      {
+        kind: 'diff',
+        path: MEMORY,
+        patch: {
+          head: rewritePatch,
+          byteLength: rewritePatch.length,
+          digest: 'd2',
+          truncated: false
+        }
+      }
+    )
+    expect((await whole.history()).map((row) => row.by)).toEqual([
+      { kind: 'chat', sessionId: '', source: null }
+    ])
+  })
+
+  it('credits the writer even when it already finished behind the reader, spawned a subagent, or a third chat overlapped', async () => {
+    const { conversation, history, write } = bot('')
+    const writer = conversation('writer')
+    const reader = conversation('reader')
+    const idle = conversation('idle')
+    await writer.started()
+    await reader.started()
+    await idle.started()
+    writer.running([
+      { kind: 'turn', turnId: 'tw', state: 'running', requestedAt: 100 },
+      edits('- X')
+    ])
+    // A completed subagent turn inside writer's running root turn must not hide writer's edit.
+    writer.runningSubagent('sub-1', { kind: 'turn', turnId: 'sub-t1', state: 'completed' })
+    idle.running([{ kind: 'turn', turnId: 'ti', state: 'completed', completedAt: 105 }, said('ok')])
+    write('- X\n')
+    await reader.ended(
+      { kind: 'turn', turnId: 'tr', state: 'completed', requestedAt: 102, completedAt: 106 },
+      said('hi')
+    )
+    expect((await history()).map((row) => row.by)).toEqual([
+      { kind: 'chat', sessionId: 'writer', source: null }
+    ])
+    await writer.ended()
+    expect(await writer.started()).toBeNull()
+
+    // Writer completed just before reader's turnEnded ran, with writer's turnEnded still queued behind it.
+    const raced = bot('')
+    const w = raced.conversation('w')
+    const r = raced.conversation('r')
+    await w.started()
+    await r.started()
+    w.running([
+      { kind: 'turn', turnId: 'tw', state: 'completed', requestedAt: 100, completedAt: 104 },
+      edits('- raced')
+    ])
+    raced.write('- raced\n')
+    await r.ended(
+      { kind: 'turn', turnId: 'tr', state: 'completed', requestedAt: 101, completedAt: 103 },
+      said('hi')
+    )
+    expect((await raced.history()).map((row) => row.by)).toEqual([
+      { kind: 'chat', sessionId: 'w', source: null }
+    ])
+    await w.ended()
+    expect(await w.started()).toBeNull()
+  })
+
+  it('keeps external manual user edits unnamed and still flags them on the next turn', async () => {
+    const { conversation, history, write } = bot('- base\n')
+    const solo = conversation('solo')
+    await solo.started()
+    write('- base\n- external user edit\n')
+    await solo.ended(said('hello'))
+    expect((await history()).map((row) => row.by)).toEqual([
+      { kind: 'chat', sessionId: '', source: null }
+    ])
+    expect(await solo.started()).toContain('external user edit')
+  })
+
+  it('matches Windows bot home paths regardless of drive letter or filename case and slash style', () => {
+    const folder = 'C:\\Users\\alice\\.orca\\bots\\scout'
+    const body = {
+      kind: 'tool-call' as const,
+      name: 'Edit',
+      input: {
+        file_path: 'c:/Users/alice/.orca/bots/scout/memory.md',
+        new_string: '- win fact'
+      },
+      state: 'completed' as const
+    }
+    expect(writesHomeFile(body, folder, 'MEMORY.md')).toBe(true)
+    expect(
+      wroteMemoryFacts(
+        [{ itemId: '1', revision: 1, sequence: 1, observedAt: 1, body }],
+        folder,
+        botMemoryChange('', '- win fact\n')
+      )
+    ).toBe(true)
+    expect(
+      writesHomeFile(
+        {
+          ...body,
+          input: { file_path: 'C:\\Users\\alice\\other\\MEMORY.md', new_string: '- x' }
+        },
+        folder,
+        'MEMORY.md'
+      )
+    ).toBe(false)
   })
 
   it("a missing or unreadable file keeps the record, so its facts come back when it's written again", async () => {

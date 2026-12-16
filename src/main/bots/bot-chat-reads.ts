@@ -50,7 +50,8 @@ export function botChatJournal(
         latestTurns: 1,
         anchorsOnly: true,
         withoutTurnAhead: true,
-        withoutToolOutput: true
+        withoutToolOutput: true,
+        withoutReasoning: true
       })
       return snapshot.items
     },

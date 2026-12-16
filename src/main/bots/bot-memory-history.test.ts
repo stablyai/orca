@@ -103,18 +103,32 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
     later: (ms: number) => (now += ms),
     /** A chat turn that wrote MEMORY.md, ended; `memorySource` names who outside asked. */
     turnEnded: async (memorySource?: string) => {
-      journal.push({
-        itemId: `i${journal.length}`,
-        revision: 1,
-        sequence: journal.length + 1,
-        observedAt: 1,
-        body: {
-          kind: 'message',
-          role: 'user',
-          blocks: [{ type: 'text', text: 'remember' }],
-          ...(memorySource ? { memorySource } : {})
+      journal.push(
+        {
+          itemId: `i${journal.length}`,
+          revision: 1,
+          sequence: journal.length + 1,
+          observedAt: 1,
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: 'remember' }],
+            ...(memorySource ? { memorySource } : {})
+          }
+        },
+        {
+          itemId: `i${journal.length + 1}`,
+          revision: 1,
+          sequence: journal.length + 2,
+          observedAt: 1,
+          body: {
+            kind: 'tool-call',
+            name: 'Edit',
+            input: { file_path: MEMORY, new_string: '' },
+            state: 'completed'
+          }
         }
-      })
+      )
       context.turnEnded?.('chat', `t${journal.length}`, async () => ({
         items: journal,
         openerIds: new Map()

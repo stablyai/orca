@@ -216,6 +216,10 @@ function codexChangeFiles(changes: unknown[]): NativeChatEditFile[] {
   })
 }
 
+export function isLandedPatchToolOutput(toolName: string, output: string): boolean {
+  return LANDED_PATCH_OUTPUT_TOOLS.has(toolName) && APPLY_PATCH_SUCCESS.test(output)
+}
+
 function patchLanded(toolName: string, output: string | undefined): boolean {
   return !LANDED_PATCH_OUTPUT_TOOLS.has(toolName) || APPLY_PATCH_SUCCESS.test(output ?? '')
 }

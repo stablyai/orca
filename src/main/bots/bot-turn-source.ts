@@ -1,6 +1,6 @@
 // Labels a bot's automation runs carry, and which of its home files a turn's edits wrote.
 
-import { relative, resolve } from 'node:path'
+import { resolve, win32 } from 'node:path'
 import { botMemoryLineKey, type BotMemoryChange } from '../../shared/bot-memory-lines'
 import type {
   AgentJournalItemBody,
@@ -12,7 +12,22 @@ import {
   withBotMemoryLink as withLink
 } from '../../shared/bots/bot-memory-source'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
+import { comparableLocalPath } from '../filesystem/comparable-local-path'
 import { editFilesFromToolPair } from '../../shared/native-chat/tools/native-chat-edit-normalize'
+import { editFilesFromPatchText } from '../../shared/native-chat/tools/native-chat-edit-patch-files'
+
+const WINDOWS_PATH = /^[a-zA-Z]:[\\/]|^\\\\/
+
+function sameHomeFile(folder: string, filePath: string, name: 'SOUL.md' | 'MEMORY.md'): boolean {
+  if (process.platform === 'win32' || WINDOWS_PATH.test(folder)) {
+    return (
+      win32.resolve(folder, filePath).toLowerCase() === win32.resolve(folder, name).toLowerCase()
+    )
+  }
+  return (
+    comparableLocalPath(resolve(folder, filePath)) === comparableLocalPath(resolve(folder, name))
+  )
+}
 
 /** An automation run's label, as its message carries it: the event that started it, else itself. */
 export function automationRunMemoryLabel(
@@ -34,17 +49,29 @@ function editedPaths(body: AgentJournalItemBody): string[] {
   if (body.kind !== 'tool-call') {
     return []
   }
-  const files = landedFiles(body)
+  const files = landedToolFiles(body)
   return (files ?? []).flatMap((file) => (file.oldPath ? [file.path, file.oldPath] : [file.path]))
 }
 
-function landedFiles(body: Extract<AgentJournalItemBody, { kind: 'tool-call' }>) {
+function landedToolFiles(body: Extract<AgentJournalItemBody, { kind: 'tool-call' }>) {
   return editFilesFromToolPair({
     name: body.name,
     input: body.input,
     state: body.state,
     ...(body.output ? { result: { output: body.output.head } } : {})
   })
+}
+
+function landedEditFiles(body: AgentJournalItemBody) {
+  if (body.kind === 'diff') {
+    return body.patch.truncated
+      ? null
+      : editFilesFromPatchText(body.patch.head, body.path, false, body.paths)
+  }
+  if (body.kind !== 'tool-call' || body.state !== 'completed') {
+    return null
+  }
+  return landedToolFiles(body)
 }
 
 /** A whole-file write lists every line it kept as added: with no before image, only a file it
@@ -61,6 +88,18 @@ function wholeFileRewrite(input: unknown, changeKind: string): boolean {
   )
 }
 
+/** A replacement diff with no context or deletions lacks a before image unless it created the file. */
+function wholeFileDiffRewrite(file: {
+  changeKind: string
+  lines: readonly { kind: string }[]
+}): boolean {
+  return (
+    file.changeKind !== 'added' &&
+    file.lines.length > 0 &&
+    !file.lines.some((line) => line.kind === 'context' || line.kind === 'del')
+  )
+}
+
 /** An overlapping turn can claim only facts its completed edits actually added to this bot's file. */
 export function wroteMemoryFacts(
   turn: readonly AgentJournalRenderItem[],
@@ -70,17 +109,16 @@ export function wroteMemoryFacts(
   if (change.removed.length || !change.added.length) {
     return false
   }
-  const path = resolve(folder, 'MEMORY.md')
   const added = new Set<string>()
   for (const { body } of turn) {
-    if (body.kind !== 'tool-call' || body.state !== 'completed') {
-      continue
-    }
-    for (const file of landedFiles(body) ?? []) {
+    const isDiff = body.kind === 'diff' || (body.kind === 'tool-call' && body.name === 'Diff')
+    for (const file of landedEditFiles(body) ?? []) {
       if (
         file.truncated ||
-        resolve(folder, file.path) !== path ||
-        wholeFileRewrite(body.input, file.changeKind)
+        !sameHomeFile(folder, file.path, 'MEMORY.md') ||
+        (isDiff
+          ? wholeFileDiffRewrite(file)
+          : body.kind === 'tool-call' && wholeFileRewrite(body.input, file.changeKind))
       ) {
         continue
       }
@@ -103,5 +141,5 @@ export function writesHomeFile(
   folder: string,
   name: 'SOUL.md' | 'MEMORY.md'
 ): boolean {
-  return editedPaths(body).some((path) => relative(folder, resolve(folder, path)) === name)
+  return editedPaths(body).some((path) => sameHomeFile(folder, path, name))
 }

@@ -179,6 +179,19 @@ export function bot(memory: string, turnEndWaitMs?: number) {
       },
       /** Rows of a turn still running. */
       running: show,
+      /** A subagent row inside a running turn (non-root producer). */
+      runningSubagent: (agentId: string, ...bodies: AgentJournalItemBody[]) => {
+        for (const body of bodies) {
+          journal.push({
+            itemId: `${sessionId}-${journal.length}`,
+            revision: 1,
+            sequence: journal.length + 1,
+            observedAt: 1,
+            agentId,
+            body
+          })
+        }
+      },
       /** Starts `turnEnded` whose `readItems` waits on `gate` before returning. */
       beginEnded: (gate: Promise<void>, ...bodies: AgentJournalItemBody[]) => {
         show(bodies)
