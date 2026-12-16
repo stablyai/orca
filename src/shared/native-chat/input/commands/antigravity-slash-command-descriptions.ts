@@ -5,9 +5,7 @@ type AntigravitySlashCommandDescriptionCopy = Record<
   Record<string, (t: SlashCommandTranslator) => string>
 >
 
-// Built-in commands reported by `agy` over ACP (`available_commands_update`).
-// Match by both command name and exact English text so user-defined commands or
-// updated upstream prose pass through unchanged.
+// Match agy ACP built-ins by name and exact English so custom or reworded commands pass through.
 const ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS: AntigravitySlashCommandDescriptionCopy = {
   goal: {
     'Run until the specified goal is completely finished.': (t) =>
@@ -70,6 +68,13 @@ const ANTIGRAVITY_SLASH_COMMAND_DESCRIPTIONS: AntigravitySlashCommandDescription
       t(
         'components.native-chat.slashCommandDescriptions.antigravityBoost',
         'Invoke the Boost multi-agent orchestrator for complex tasks.'
+      )
+  },
+  usage: {
+    'Show session token usage and account quota': (t) =>
+      t(
+        'components.native-chat.slashCommandDescriptions.antigravityUsage',
+        'Show session token usage and account quota'
       )
   }
 }

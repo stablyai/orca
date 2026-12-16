@@ -53,7 +53,7 @@ export function localizeMobileStructuredSlashCommands(
   commands: readonly SlashCommandSuggestion[],
   t: Translate,
   conversationCommands: readonly AgentSessionConversationCommand[],
-  agent?: string
+  agent: string
 ): readonly SlashCommandSuggestion[] {
   // Rows keep their identity unless translated; an untouched list is returned as is.
   let localized: SlashCommandSuggestion[] | null = null

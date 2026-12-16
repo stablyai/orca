@@ -2215,7 +2215,8 @@
         "antigravityLearn": "回顾近期的成功或纠正以沉淀可复用技能或规则",
         "antigravityPlan": "执行任务前先仔细规划",
         "antigravitySchedule": "按定期计划或一次性计时器执行指令",
-        "antigravityTeamwork": "调用多智能体团队自主处理大型项目"
+        "antigravityTeamwork": "调用多智能体团队自主处理大型项目",
+        "antigravityUsage": "显示会话 Token 用量与账户配额"
       },
       "turnDiff": {
         "partial": "部分差异",

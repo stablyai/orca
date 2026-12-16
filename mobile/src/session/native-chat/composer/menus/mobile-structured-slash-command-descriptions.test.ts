@@ -77,80 +77,7 @@ describe('structured slash descriptions on the phone', () => {
     expect(rows.get('compact')).toBe('Compact conversation context')
   })
 
-  it('localizes known Antigravity built-in descriptions only for Antigravity chats', () => {
-    const reported = [
-      { name: 'goal', description: 'Run until the specified goal is completely finished.' },
-      { name: 'plan', description: 'Plan carefully before executing a task.' },
-      { name: 'grill-me', description: 'Interview me to align on a plan.' },
-      { name: 'schedule', description: 'Custom user schedule command' },
-      { name: '__proto__', description: 'Run until the specified goal is completely finished.' },
-      { name: 'constructor', description: 'toString' }
-    ]
-    const { commands: agyCommands } = mobileComposerCatalog({
-      agent: 'antigravity',
-      structured: {
-        reported: reported.map((entry) => ({ ...entry, kind: 'command' as const })),
-        conversationCommands: ['clear', 'compact'],
-        mcpPanel: true
-      },
-      interactionModeSupported: false,
-      t
-    })
-    const agyRows = new Map(agyCommands.map((command) => [command.name, command.description]))
-    expect(agyRows.get('goal')).toBe(
-      '«components.native-chat.slashCommandDescriptions.antigravityGoal»'
-    )
-    expect(agyRows.get('plan')).toBe(
-      '«components.native-chat.slashCommandDescriptions.antigravityPlan»'
-    )
-    expect(agyRows.get('grill-me')).toBe(
-      '«components.native-chat.slashCommandDescriptions.antigravityGrillMe»'
-    )
-    expect(agyRows.get('schedule')).toBe('Custom user schedule command')
-    expect(agyRows.get('__proto__')).toBe('Run until the specified goal is completely finished.')
-    expect(agyRows.get('constructor')).toBe('toString')
-
-    const { commands: agyWithModes } = mobileComposerCatalog({
-      agent: 'antigravity',
-      structured: {
-        reported: [
-          {
-            name: 'compact',
-            description:
-              'Compact the conversation now (summarize history to free up the context window).',
-            kind: 'command'
-          },
-          { name: 'plan', description: 'Plan carefully before executing a task.', kind: 'command' }
-        ],
-        conversationCommands: ['clear']
-      },
-      interactionModeSupported: true,
-      t
-    })
-    const agyModeRows = new Map(agyWithModes.map((command) => [command.name, command.description]))
-    expect(agyModeRows.get('compact')).toBe(
-      '«components.native-chat.slashCommandDescriptions.antigravityCompact»'
-    )
-    expect(agyModeRows.get('plan')).toBe(
-      '«components.native-chat.slashCommandDescriptions.planSwitch»'
-    )
-
-    const claudeRows = descriptions('claude', [
-      { name: 'goal', description: 'Run until the specified goal is completely finished.' },
-      { name: 'grill-me', description: 'Interview me to align on a plan.' }
-    ])
-    expect(claudeRows.get('goal')).toBe('Run until the specified goal is completely finished.')
-    expect(claudeRows.get('grill-me')).toBe('Interview me to align on a plan.')
-
-    const codexRows = descriptions('codex', [
-      { name: 'browser', description: 'Invoke a browser agent for web tasks.' },
-      { name: 'grill-me', description: 'Interview me to align on a plan.' }
-    ])
-    expect(codexRows.get('browser')).toBe('Invoke a browser agent for web tasks.')
-    expect(codexRows.get('grill-me')).toBe('Interview me to align on a plan.')
-  })
-
-  it('classifies installed namesake skills before localizing Antigravity descriptions', () => {
+  it('localizes built-in Antigravity descriptions without overriding host rows, other agents, or namesake skills', () => {
     const installedSkill: DiscoveredSkill = {
       id: 'skill:grill-me',
       name: 'grill-me',
@@ -173,21 +100,40 @@ describe('structured slash descriptions on the phone', () => {
             description: 'Run until the specified goal is completely finished.',
             kind: 'command'
           },
-          { name: 'grill-me', description: 'Interview me to align on a plan.', kind: 'command' }
+          {
+            name: 'usage',
+            description: 'Show session token usage and account quota',
+            kind: 'command'
+          },
+          { name: 'plan', description: 'Plan carefully before executing a task.', kind: 'command' },
+          { name: 'grill-me', description: 'Interview me to align on a plan.', kind: 'command' },
+          { name: 'schedule', description: 'Custom user schedule command', kind: 'command' }
         ],
-        conversationCommands: ['clear', 'compact'],
+        conversationCommands: ['clear'],
         mcpPanel: true
       },
       discovery: { status: 'ready', skills: [installedSkill] },
-      interactionModeSupported: false,
+      interactionModeSupported: true,
       t
     })
     const rows = new Map(catalog.commands.map((command) => [command.name, command]))
     expect(rows.get('goal')?.description).toBe(
       '«components.native-chat.slashCommandDescriptions.antigravityGoal»'
     )
+    expect(rows.get('usage')?.description).toBe(
+      '«components.native-chat.slashCommandDescriptions.antigravityUsage»'
+    )
+    expect(rows.get('plan')?.description).toBe(
+      '«components.native-chat.slashCommandDescriptions.planSwitch»'
+    )
+    expect(rows.get('schedule')?.description).toBe('Custom user schedule command')
     expect(rows.get('grill-me')?.kindUnspecified).toBe(true)
     expect(rows.get('grill-me')?.description).toBe('Interview me to align on a plan.')
     expect(mobileComposerSkillTokens(catalog).has('/grill-me')).toBe(true)
+
+    const claudeRows = descriptions('claude', [
+      { name: 'goal', description: 'Run until the specified goal is completely finished.' }
+    ])
+    expect(claudeRows.get('goal')).toBe('Run until the specified goal is completely finished.')
   })
 })

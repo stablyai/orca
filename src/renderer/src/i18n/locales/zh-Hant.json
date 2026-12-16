@@ -24311,7 +24311,8 @@
         "antigravityLearn": "回顧近期的成功或修正以整理成可重複使用的技能或規則",
         "antigravityPlan": "執行任務前先仔細規劃",
         "antigravitySchedule": "依定期排程或一次性計時器執行指令",
-        "antigravityTeamwork": "呼叫多代理程式團隊自主處理大型專案"
+        "antigravityTeamwork": "呼叫多代理程式團隊自主處理大型專案",
+        "antigravityUsage": "顯示工作階段 token 用量與帳戶配額"
       },
       "transcript": {
         "imageFallback": "圖片"
