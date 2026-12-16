@@ -1,10 +1,11 @@
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { keepsAutomaticGeneration } from './structured-chat-automatic-generation'
 import type { StructuredChatNamingDeps } from './structured-chat-naming-types'
 
 export function createStructuredChatProviderNamer(
   deps: Pick<
     StructuredChatNamingDeps,
-    'getStore' | 'getSettings' | 'workerTaskTitle' | 'isWorkerChat' | 'isBotHome'
+    'getStore' | 'getSettings' | 'workerTaskTitle' | 'isWorkerChat' | 'isBotHomeChat'
   >,
   forget: (sessionId: string) => void,
   refresh: (workspaceId: string, sessionId: string) => void
@@ -13,13 +14,16 @@ export function createStructuredChatProviderNamer(
     const normalized = normalizeAgentSessionConversationName(name)
     const store = deps.getStore()
     const record = normalized === null ? null : store?.getRecord(sessionId)
+    if (!store || !record || normalized === null) {
+      return false
+    }
+    const settings = deps.getSettings()
     if (
-      !store ||
-      !record ||
-      normalized === null ||
-      deps.getSettings().nativeChatAutoName === false ||
+      settings.nativeChatAutoName === false ||
+      // An early provider title would also prevent eligible automatic generation from starting.
+      keepsAutomaticGeneration(settings, record) ||
       record.conversationNameSource === 'user' ||
-      deps.isBotHome?.(record.location.workspaceId) === true ||
+      deps.isBotHomeChat?.(record) === true ||
       deps.isWorkerChat?.(record) === true ||
       (!record.providerContextBoundary && deps.workerTaskTitle(record))
     ) {

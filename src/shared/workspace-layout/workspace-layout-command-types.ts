@@ -15,7 +15,8 @@ import type {
 } from './terminal-tab-types'
 import type { PaneSide } from './terminal-topology/terminal-pane-tree'
 import type { SplitRatioIntent } from './tab-groups/split-ratio-intents'
-import type { PaneOutcomeChanges } from './commands/workspace-layout-pane-outcomes'
+import type { LayoutEffects, PaneOutcomeChanges } from './commands/workspace-layout-pane-outcomes'
+export type { LayoutEffects, LayoutStoppedPty } from './commands/workspace-layout-pane-outcomes'
 import type { LayoutEditorView } from './editor-tabs/layout-editor-view'
 import type * as LayoutModel from './workspace-layout-model'
 
@@ -99,11 +100,7 @@ export type LayoutCommand =
   | (On & { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit })
   | (On & { type: 'closeEmptyGroup'; groupId: string })
   /** `ratios`, or from a window older than them, `groupLayout`: exactly one. */
-  | (On & {
-      type: 'setGroupRatios'
-      groupLayout?: TabGroupLayoutNode
-      ratios?: SplitRatioIntent[]
-    })
+  | (On & { type: 'setGroupRatios'; groupLayout?: TabGroupLayoutNode; ratios?: SplitRatioIntent[] })
   /** `ratios`, or from a window older than them, `root`: exactly one. */
   | (On & {
       type: 'setPaneRatios'
@@ -163,6 +160,7 @@ export type LayoutCommand =
       split?: NewGroupSplit
     })
   | (On & { type: 'promotePreviewTab'; tabId: string })
+  | (On & { type: 'clearEditorFileUntitled'; fileId: string })
   | (On & {
       type: 'openSimulatorTab'
       /** The window's id for the tab it drew; also the tab's entity. */
@@ -327,9 +325,6 @@ export type LayoutRefusalCode =
   /** A generated title without `replaceExisting` for a tab that has one: main keeps the first. */
   | 'generated_title_kept'
 
-/** What the runtime does after applying: stop or start terminals. The reply never waits on them. */
-export type LayoutEffects = { stopPtyIds: string[]; startPaneKeys: string[] }
-
 export type LayoutCommandResult = {
   tabId?: string
   leafId?: string
@@ -344,6 +339,8 @@ export type LayoutCommandResult = {
   refused?: { tabId: string; code: 'tab_pinned' | 'editor_tab_has_unsaved_draft' }[]
   slept?: string[]
   woken?: string[]
+  /** `startPane`: the pane's start ran its course and its terminal ended; nothing started. */
+  exited?: true
   /** Old tab-bar id → new, for tabs a file rename re-ided; views move their selection with it. */
   renamedTabIds?: Record<string, string>
   /** `renameTabs`: the titles main did not give; every other tab has its title. */
@@ -361,7 +358,10 @@ export type LayoutApplyOutcome =
  * Optional frameSeq identifies the stream position holding the effect; older hosts omit it. */
 export type LayoutApplyReply = (
   | LayoutApplyOutcome
-  | { ok: false; code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' }
+  | {
+      ok: false
+      code: 'host_not_owned' | 'other_partition' | 'wsl_move_in_progress' | 'window_not_owned'
+    }
 ) & { frameSeq?: number }
 
 export type LayoutContext = {
@@ -381,6 +381,8 @@ export type LayoutContext = {
   retiresBinding?: (paneKey: string, ptyId: string) => boolean
   /** The pane's start ran its course on this terminal (it ended on its own): only restartPane or a resume record runs it again. */
   isStartConsumed?: (paneKey: string, ptyId: string | undefined) => boolean
+  /** The chat that leads its group in a workspace (a bot's Home); a pin change keeps it first. */
+  leadChatOf?: (workspace: string) => string | null
 }
 
 export type DroppedLeafReason = 'live-edit'

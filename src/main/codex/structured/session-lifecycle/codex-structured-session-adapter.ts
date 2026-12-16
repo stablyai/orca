@@ -18,6 +18,7 @@ import { isCodexTurnOptionKey } from '../turns/codex-turn-option-keys'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
 import * as opt from '../catalog/codex-structured-session-options'
+import { CODEX_SKILLS_CHANGED_METHOD } from '../catalog/codex-skill-list'
 import * as messageOptions from '../turns/codex-structured-message-options'
 import {
   CodexAcquisitionRegistry,
@@ -32,10 +33,7 @@ import { createCodexStructuredNotificationRetry } from './codex-structured-notif
 import { acquireCodexStructuredSession } from '../acquisition/codex-structured-session-acquire'
 import * as requestEndWait from '../turns/codex-request-end-wait'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
-import {
-  settleCodexUnprovenCommands,
-  startCodexTerminalStopProbe
-} from '../background-work/codex-background-terminals'
+import { runCodexBackgroundWorkProbes } from '../background-work/codex-background-terminals'
 import * as backgroundStops from '../background-work/codex-background-task-stops'
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
@@ -47,6 +45,7 @@ import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-st
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
+import * as cliFreshness from '../launch/codex-launched-cli-freshness'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -162,9 +161,10 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   ): CodexJournalTranslationAdmission {
     if (event.type === 'notification') {
       turnEnd.noteCodexTurnOpened(session, event.method, event.params)
-      if (event.method === 'skills/changed') {
+      if (event.method === CODEX_SKILLS_CHANGED_METHOD) {
         session.skillReport?.refresh(true)
       }
+      cliFreshness.observeCodexNotificationModelNotFound(session, event.method, event.params)
     }
     const admission = session.translator?.handle(event) ?? { accepted: true }
     if (!admission.accepted) {
@@ -178,8 +178,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       session.backgroundTasks.observe(event, session.prompts.takeAbandonedCommands())
       // After the journal and the parent's republished row, never ahead of either.
       session.backgroundTasks.publishChildWork()
-      startCodexTerminalStopProbe(this.sessions, event.sessionId, session, this.deps)
-      settleCodexUnprovenCommands(this.sessions, event.sessionId, session, this.deps)
+      runCodexBackgroundWorkProbes(this.sessions, event.sessionId, session, this.deps)
       this.predictions.observe(session, event)
     }
     requestEndWait.settleCodexRequestEndWaiters(session)
@@ -199,6 +198,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   heldSends = (id: string) => this.sessions.get(id)?.dispatchEchoes.heldSends()
 
   holdsLiveProviderProcess = codexHoldsLiveProviderProcess(this.sessions, this.acquisitions)
+  requiresCliUpgradeRestart = cliFreshness.codexCliUpgradeRestart(this.sessions)
 
   backgroundTaskStops: NonNullable<SessionAdapter['backgroundTaskStops']> = (sessionId) =>
     backgroundStops.codexBackgroundTaskStops(this.sessions.get(sessionId))
@@ -285,11 +285,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.acquisitions.endings.retire(id, generation)
 
   compact: NonNullable<SessionAdapter['compact']> = (input) =>
-    prompts.compactCodexStructuredSession(
-      this.session(input.sessionId),
-      input,
-      this.deps.requestTimeoutMs
-    )
+    prompts.compactCodexStructuredSession(this.sessions, input, this.deps.requestTimeoutMs)
 
   changeThreadGoal: NonNullable<SessionAdapter['changeThreadGoal']> = (input) => {
     const session = this.session(input.sessionId)

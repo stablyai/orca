@@ -1,3 +1,5 @@
+import { preloadWorktreeViewport } from '@/components/sidebar/worktree-list/viewport/WorktreeViewport'
+import { FileExplorer } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { restoreStructuredLaunchSurfaces } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import { useEffect, useRef } from 'react'
 import { restoreLocalStructuredChatsAtStartup } from '@/runtime/native-chat/local-sessions/local-structured-chats'
@@ -5,7 +7,7 @@ import { syncZoomCSSVar } from '@/app-shell/chrome/ui-zoom'
 import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 import { installCodexDetachedPaneRestartExecutor } from '@/components/terminal-pane/account-restart/detached/codex-detached-pane-restart-scheduler'
 import { useAppStore } from '../../store/index'
-import { reconcileHydratedWorkspaceTabModels } from './reconcile-hydrated-workspace-tab-models'
+import { startHydratedWorkspaceLayoutStreams } from './reconcile-hydrated-workspace-tab-models'
 import { useStartupActions } from './use-app-startup-actions'
 import { waitForNativeChatDraftsAtStartup } from '../../components/native-chat/drafts/native-chat-draft-startup'
 import { WORKTREE_REFRESH_CONCURRENCY } from '../../store/slices/worktrees/listing/worktree-slice-constants'
@@ -35,6 +37,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { seedHydratedMainOwnedSessionBaselines } from '../../lib/workspace/persistence/window-layout-copy-state'
 import { listRuntimeSessionHostsForStartup } from './startup-runtime-session-hosts'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { collectWslMovedWorkspaceKeysFromSession } from '../../store/repos/wsl-moved-projects'
@@ -119,6 +122,10 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         await timeRendererStartupStep('fetch-repos-local', () =>
           actions.fetchReposForAllHosts({ remoteHosts: 'skip' })
         )
+        // Warm visible rows while project groups and workspace sessions are still loading.
+        if (!cancelled && persistedUI.sidebarOpen && useAppStore.getState().repos.length > 0) {
+          preloadWorktreeViewport()
+        }
         await timeRendererStartupStep('repo-catalog-settlement', () =>
           actions.awaitLocalRepoCatalogSettlement()
         )
@@ -153,6 +160,11 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         )
         gitEnvironmentPromise.catch(() => {})
         const hydrationSessionChain = sessionReadPromise.then(async (sessionRead) => {
+          const restoreExplorer =
+            persistedUI.rightSidebarOpen && persistedUI.rightSidebarTab === 'explorer'
+          if (!cancelled && restoreExplorer && sessionRead.session.activeWorktreeId) {
+            FileExplorer.preload()
+          }
           const hydrationRepoIds = collectWorktreeHydrationRepoIdsFromSession(
             sessionRead.session,
             sessionRead.runtimeHostIdByWorkspaceSessionKey
@@ -209,10 +221,8 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
             actions.hydrateTabsSession(sessionRead.session, sessionHydrationOptions)
             actions.hydrateEditorSession(sessionRead.session, sessionHydrationOptions)
             actions.hydrateBrowserSession(sessionRead.session, sessionHydrationOptions)
-            reconcileHydratedWorkspaceTabModels(
-              sessionRead.session,
-              useAppStore.getState().reconcileWorktreeTabModels
-            )
+            seedHydratedMainOwnedSessionBaselines(sessionRead.hydratedMainOwnedSessionsByHost)
+            startHydratedWorkspaceLayoutStreams()
           })
           restoreStructuredLaunchSurfaces()
           recoverStrandedEditorDrafts()

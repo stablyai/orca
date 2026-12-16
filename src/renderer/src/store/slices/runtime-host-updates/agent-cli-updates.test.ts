@@ -1,3 +1,4 @@
+import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AGENT_CLI_UPDATE_AGENTS,
@@ -9,6 +10,7 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/run
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { agentCliUpdateHostTarget } from './agent-cli-updates'
+import { AGENT_CLI_UPDATE_RUN_TIMEOUT_MS } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 
 const { callRuntimeRpc } = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
@@ -42,6 +44,39 @@ describe('checkAgentCliUpdatesOnOpen', () => {
     vi.setSystemTime(Date.now() + hour * 60 * 60_000)
   })
   afterEach(() => vi.useRealTimers())
+
+  it('keeps remote answers and checks when local consent is off', async () => {
+    const store = createTestStore()
+    store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'other' })])
+    store.setState({
+      settings: createGlobalSettingsFixture({ agentCliUpdateMode: 'off' }),
+      runtimeStatusByEnvironmentId: new Map([['other', hostStatus()]]),
+      agentCliUpdates: new Map([
+        ['', listed],
+        ['other', listed]
+      ])
+    })
+    store.getState().clearAgentCliUpdates()
+    expect([...store.getState().agentCliUpdates.keys()]).toEqual(['other'])
+    callRuntimeRpc.mockResolvedValue({ updates: [{ ...stale, latestVersion: '3.0.0' }] })
+    await store.getState().checkAgentCliUpdates(LOCAL)
+    await store.getState().checkAgentCliUpdates(agentCliUpdateHostTarget('other'))
+    expect(callRuntimeRpc).toHaveBeenCalledOnce()
+    expect(store.getState().agentCliUpdates.get('other')?.updates[0]?.latestVersion).toBe('3.0.0')
+  })
+
+  it('only signals a fresh check for a successful scheduled request', async () => {
+    const store = createTestStore()
+    const fresh = vi.fn()
+    callRuntimeRpc
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValue({ updates: [stale] })
+    await store.getState().checkAgentCliUpdates(LOCAL, fresh)
+    expect(fresh).not.toHaveBeenCalled()
+    await store.getState().checkAgentCliUpdates(LOCAL, fresh)
+    await store.getState().checkAgentCliUpdates(LOCAL, fresh)
+    expect(fresh).toHaveBeenCalledTimes(1)
+  })
 
   it('asks again within the periodic interval, at most once in ten seconds', async () => {
     callRuntimeRpc.mockResolvedValueOnce({ updates: [stale] })
@@ -110,7 +145,7 @@ describe('checkAgentCliUpdatesOnOpen', () => {
       .mockResolvedValueOnce({ ok: true })
     const store = createTestStore()
     await store.getState().checkAgentCliUpdates(LOCAL)
-    vi.setSystemTime(Date.now() + 1_000)
+    vi.setSystemTime(Date.now() + 11_000)
     await store
       .getState()
       .checkAgentCliUpdatesOnOpen(LOCAL, { agents: ['codex'], refreshModelList: true })
@@ -138,6 +173,54 @@ describe('checkAgentCliUpdatesOnOpen', () => {
       runs: {},
       updated: { codex: true }
     })
+  })
+
+  it('lets a full check inside the open interval answer a scoped picker check', async () => {
+    let answer = (): void => {}
+    callRuntimeRpc.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ updates: [stale] })
+        })
+    )
+    const store = createTestStore()
+    const scoped = { agents: ['claude'], refreshModelList: true } as const
+    const full = store.getState().checkAgentCliUpdates(LOCAL)
+    vi.setSystemTime(Date.now() + 1_000)
+    let joined = false
+    const open = store
+      .getState()
+      .checkAgentCliUpdatesOnOpen(LOCAL, scoped)
+      .then(() => {
+        joined = true
+      })
+    await Promise.resolve()
+    expect(joined).toBe(false)
+    answer()
+    await Promise.all([full, open])
+    await store.getState().checkAgentCliUpdatesOnOpen(LOCAL, scoped)
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(1)
+
+    // Past the open interval the picker asks for its own agent again.
+    callRuntimeRpc.mockResolvedValue({ updates: [] })
+    vi.setSystemTime(Date.now() + 10_000)
+    await store.getState().checkAgentCliUpdatesOnOpen(LOCAL, scoped)
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
+    expect(callRuntimeRpc).toHaveBeenLastCalledWith(
+      LOCAL,
+      'agentCliUpdate.check',
+      { agents: ['claude'], refreshModelList: true },
+      expect.anything()
+    )
+
+    // A full check that failed answers for no one.
+    callRuntimeRpc
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValue({ updates: [] })
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    await store.getState().checkAgentCliUpdates(LOCAL)
+    await store.getState().checkAgentCliUpdatesOnOpen(LOCAL, scoped)
+    expect(callRuntimeRpc).toHaveBeenCalledTimes(4)
   })
 })
 
@@ -177,6 +260,33 @@ describe('forgetAgentCliUpdateHosts', () => {
     expect([...store.getState().agentCliUpdates.keys()]).toEqual(['', 'kept'])
 
     store.getState().setRuntimeEnvironments([])
+    expect([...store.getState().agentCliUpdates.keys()]).toEqual([''])
+  })
+
+  it("drops a removed machine's relayed WSL host's late answer and run result", async () => {
+    // The machine's own WSL host reaches this window only through it, so it went with it.
+    const relayed = 'relayed-wsl:left:wsl%3AUbuntu'
+    const answers: ((value: unknown) => void)[] = []
+    callRuntimeRpc.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const store = createTestStore()
+    store
+      .getState()
+      .setRuntimeEnvironments([
+        publicRuntimeEnvironment({ id: 'kept' }),
+        publicRuntimeEnvironment({ id: 'left' })
+      ])
+    store.setState({
+      agentCliUpdates: new Map([['', listed]]),
+      runtimeStatusByEnvironmentId: new Map([[relayed, hostStatus()]])
+    })
+    const late = store.getState().checkAgentCliUpdates(agentCliUpdateHostTarget(relayed))
+    const run = store.getState().runAgentCliUpdate(agentCliUpdateHostTarget(relayed), 'claude')
+    await vi.waitFor(() => expect(callRuntimeRpc).toHaveBeenCalledTimes(2))
+    store.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'kept' })])
+    answers[0]({ updates: [stale] })
+    answers[1]({ ok: false, output: 'failed' })
+    await late
+    await run
     expect([...store.getState().agentCliUpdates.keys()]).toEqual([''])
   })
 
@@ -222,7 +332,7 @@ describe('runAgentCliUpdate', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(store.getState().agentCliUpdates.get('')?.runs.claude?.phase).toBe('running')
 
-    await vi.advanceTimersByTimeAsync(12 * 60_000)
+    await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
 
     expect(await run).toBe(false)
     expect(store.getState().agentCliUpdates.get('')?.runs.claude?.phase).toBe('failed')
@@ -240,7 +350,7 @@ describe('runAgentCliUpdate', () => {
     const store = createTestStore()
     store.setState({ agentCliUpdates: new Map([['', listed]]) })
     const run = store.getState().runAgentCliUpdate(LOCAL, 'claude')
-    await vi.advanceTimersByTimeAsync(12 * 60_000)
+    await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
     expect(await run).toBe(false)
 
     answer()
@@ -305,6 +415,7 @@ describe('runAgentCliUpdate', () => {
 
   it('filters atLatest by eligible agents so an older full check cannot clear a superseded agent failed run', async () => {
     callRuntimeRpc.mockReset()
+    vi.useFakeTimers({ toFake: ['Date'] })
     let settleFull!: (value: unknown) => void
     callRuntimeRpc
       .mockImplementationOnce(() => new Promise((r) => (settleFull = r)))
@@ -320,6 +431,8 @@ describe('runAgentCliUpdate', () => {
       ])
     })
     const oldFull = store.getState().checkAgentCliUpdates(target)
+    // Past the open interval, so the picker asks on its own while the full check is still out.
+    vi.setSystemTime(Date.now() + 11_000)
     await store
       .getState()
       .checkAgentCliUpdatesOnOpen(target, { agents: ['claude'], refreshModelList: true })

@@ -29,8 +29,9 @@ it('measures a payload without decoding it', () => {
 })
 
 it('refuses only an image that pinned images leave no room for', () => {
-  cacheLocalImageBlob('shown', 'blob:shown', 100 * MIB)
   pinLocalImageCacheKey('shown')
+  cacheLocalImageBlob('shown', 'blob:shown', 100 * MIB)
+  pinLocalImageCacheKey('next')
   expect(localImageBlobFits('next', 40 * MIB)).toBe(false)
   expect(localImageBlobFits('next', 20 * MIB)).toBe(true)
   expect(localImageBlobFits('other', 129 * MIB)).toBe(false)

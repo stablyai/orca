@@ -2,6 +2,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { SshTargetList } from './targets/SshTargetList'
@@ -48,7 +49,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   const t = useTranslate()
   const [targets, setTargets] = useState<SshTarget[]>([])
   // Reuse globally hydrated SSH state instead of duplicate listeners and per-target IPC reads.
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)

@@ -4,6 +4,7 @@ import type { PtySpawnTiming } from './pty-spawn-timing'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 
 export type PtySpawnOperationState = Pick<
   RuntimePtySpawnState,
@@ -55,6 +56,7 @@ export type PtySpawnOperationState = Pick<
   replacedPaneOwner?: ReplacedPaneOwner | null
   paneSpawnOperation?: PaneSpawnOperation
   spawnTiming?: PtySpawnTiming
+  validateCodexResumeDispatch?: () => void
 }
 
 export type PtySpawnExecutionFacts = {
@@ -65,6 +67,8 @@ export type PtySpawnExecutionFacts = {
   attachOnlyView?: true
   savedResumePaneKey?: string | null
   launchConfig?: SleepingAgentLaunchConfig
+  /** Options on the launch command, recorded for the process once it commits. */
+  launchSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   suppressRefusedLaunch?: () => void
   validateDispatch?: () => void
   beforeProviderSpawn?: () => void

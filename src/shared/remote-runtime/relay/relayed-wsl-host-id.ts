@@ -37,6 +37,11 @@ export function parseRelayedWslHostEnvironmentId(
   }
 }
 
+/** The local pairing and transport used to reach this host. */
+export function pairingEnvironmentId(environmentId: string): string {
+  return parseRelayedWslHostEnvironmentId(environmentId)?.pairedEnvironmentId ?? environmentId
+}
+
 /** The envelope's executionHost the paired machine relays on: its own id for the WSL host. */
 export function relayedWslExecutionHost(target: RelayedWslHostTarget): `runtime:${string}` {
   return `runtime:${encodeURIComponent(target.hostEnvironmentId)}`

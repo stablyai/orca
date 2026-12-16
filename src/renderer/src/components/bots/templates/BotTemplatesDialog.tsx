@@ -26,7 +26,7 @@ import { cn } from '@/lib/class-names'
 import { bindHorizontalWheelScroll } from '@/lib/horizontal-wheel-scroll'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { NewBotDialog } from '../NewBotDialog'
 import { openBotShareLink } from '../sharing/bot-share-receive-open'
 import { templateProposal } from '../../../../../shared/bots/bot-proposal'
@@ -70,10 +70,10 @@ type Creating = { template: BotTemplate | null; purpose?: string }
 
 function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.JSX.Element {
   const t = useTranslate()
-  const asked = useAppStore((state) =>
-    typeof state.modalData.templateId === 'string' ? state.modalData.templateId : null
+  const asked = useAppStoreKey('modalData', (modalData) =>
+    typeof modalData.templateId === 'string' ? modalData.templateId : null
   )
-  const lastSelected = useAppStore((state) => state.botTemplateSelected)
+  const lastSelected = useAppStoreKey('botTemplateSelected')
   const remember = appStoreActions.selectBotTemplate
   const botNames = useBots().map((bot) => bot.name)
   const [picked, setPicked] = useState<string | null>(null)
