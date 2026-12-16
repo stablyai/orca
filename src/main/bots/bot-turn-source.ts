@@ -1,6 +1,6 @@
 // Labels a bot's automation runs carry, and which of its home files a turn's edits wrote.
 
-import { basename, resolve } from 'node:path'
+import { relative, resolve } from 'node:path'
 import { botMemoryLineKey, type BotMemoryChange } from '../../shared/bot-memory-lines'
 import type {
   AgentJournalItemBody,
@@ -98,6 +98,10 @@ export function wroteMemoryFacts(
 }
 
 /** Whether an edit in the bot's own turn changed this home file. */
-export function writesHomeFile(body: AgentJournalItemBody, name: 'SOUL.md' | 'MEMORY.md'): boolean {
-  return editedPaths(body).some((path) => basename(path) === name)
+export function writesHomeFile(
+  body: AgentJournalItemBody,
+  folder: string,
+  name: 'SOUL.md' | 'MEMORY.md'
+): boolean {
+  return editedPaths(body).some((path) => relative(folder, resolve(folder, path)) === name)
 }

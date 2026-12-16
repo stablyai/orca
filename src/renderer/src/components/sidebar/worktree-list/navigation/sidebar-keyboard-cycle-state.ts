@@ -2,6 +2,7 @@
 // a step starts from, whether Bots is in the sidebar, and a held key's preview.
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
@@ -83,7 +84,10 @@ export function useRowKeyboardPreview(
 
 function usePreviewSelection<T>(select: (preview: SidebarKeyboardPreview | null) => T): T {
   const worktreeId = useAppStore(selectSidebarCycleOrigin)
-  const executionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const executionHostId = useAppStoreKey(
+    'activeWorkspaceExecutionHostId',
+    (activeWorkspaceExecutionHostId) => activeWorkspaceExecutionHostId ?? null
+  )
   const read = (): T =>
     select(
       keyboardPreview &&

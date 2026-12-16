@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRowKeyboardPreview } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -100,7 +101,10 @@ export function useBotsActiveHome(
   const keyboardPreview = useRowKeyboardPreview((preview) =>
     homes.has(composeWorktreeHostIdentity(preview.executionHostId, preview.worktreeId))
   )
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const activeHostId = useAppStoreKey(
+    'activeWorkspaceExecutionHostId',
+    (activeWorkspaceExecutionHostId) => activeWorkspaceExecutionHostId ?? null
+  )
   const isActiveHome = (bot: Bot, homeId: string): boolean => {
     const key = folderWorkspaceKey(homeId)
     // The same home id on two computers is two rows, and only the open one's computer lights. An

@@ -151,9 +151,11 @@ export function rejectAcpPreOpenSend(
   const detail = acpPromptErrorDetail(dialect, error)
   const signedOut = deps.lane.translator.authenticationRequired(error)
   const noModel = deps.modelRefusal?.(error)
+  const predictionDenied =
+    !signedOut && !noModel && dialect.promptFailure?.(error, 0)?.predictionPermissionDenied === true
   sink.reject(
     clientMessageId,
-    acpPromptRejection(detail, signedOut, noModel, dialect.signInAccount)
+    acpPromptRejection(detail, signedOut, noModel, dialect.signInAccount, predictionDenied)
   )
 }
 

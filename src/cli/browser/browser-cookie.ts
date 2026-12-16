@@ -76,9 +76,14 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
     }
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
     const result = await client.call<BrowserCookieSetResult>('browser.cookie.set', params)
-    printResult(result, json, (v) =>
-      v.success ? `Cookie "${name}" set` : `Failed to set cookie "${name}"`
+    const set = result.result.set === true
+    printResult(result, json, () =>
+      set ? `Cookie "${name}" set` : `Failed to set cookie "${name}"`
     )
+    // A reported failure should stop shell chains like `orca cookie set ... && next`.
+    if (!set) {
+      process.exitCode = 1
+    }
   },
   'cookie delete': async ({ flags, client, cwd, json }) => {
     const name = getRequiredStringFlag(flags, 'name')

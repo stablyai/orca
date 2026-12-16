@@ -156,8 +156,8 @@ export function endBotTurnMemory(
       // Read through the head: an empty window (a refused send's end names no turn row) must
       // not leave the mark at 0, which would make the next end's window the whole chat.
       const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
-      const botWrote = (name: 'SOUL.md' | 'MEMORY.md'): boolean =>
-        since !== null && turn.some((item) => writesHomeFile(item.body, name))
+      const wroteSoul =
+        since !== null && ended.some(({ body }) => writesHomeFile(body, entry.folder, 'SOUL.md'))
       const memory = fingerprint(tagged.text)
       // Only a file the turn changed has anything to take; an unchanged one is already had.
       const changed =
@@ -188,7 +188,7 @@ export function endBotTurnMemory(
         !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
       update(sessionId, {
         scannedThrough: scanned,
-        ...(botWrote('SOUL.md') ? { soul: fingerprint(soul) } : {}),
+        ...(wroteSoul ? { soul: fingerprint(soul) } : {}),
         ...(ownMemory
           ? {
               memory,

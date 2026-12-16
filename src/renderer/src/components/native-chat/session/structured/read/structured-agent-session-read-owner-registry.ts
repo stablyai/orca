@@ -4,7 +4,9 @@ import type { StructuredAgentSessionReadOwner } from './structured-agent-session
 const owners = new Map<string, StructuredAgentSessionReadOwner>()
 // Why: reopening a chat soon after its view was released paints this kept transcript at once and resumes from its
 // cursor, instead of re-reading history behind a spinner. Only the newest few are kept, so memory stays bounded.
-export const KEPT_RELEASED_READ_OWNERS = 16
+export const KEPT_RELEASED_READ_OWNERS = 6
+// Only the most-recent released scrolled-up chats keep deep parked history; older kept ones trim to the first page.
+export const KEPT_PARKED_RELEASED_READ_OWNERS = 2
 const released = new Map<string, StructuredAgentSessionReadOwner>()
 export function structuredReadOwnerKey(
   sessionId: string,
@@ -45,22 +47,114 @@ export function getOrCreateStructuredReadOwner(
 ): StructuredAgentSessionReadOwner {
   const existing = owners.get(key)
   if (existing) {
+    // Refresh MRU position without leaving `released`, so aborted renders never leak owners.
+    if (released.get(key) === existing) {
+      released.delete(key)
+      released.set(key, existing)
+    }
     return existing
   }
   const owner = create()
   owners.set(key, owner)
   return owner
 }
-/** A held owner names its key again once its last holders released it, never over a live one. */
+/** Returns the canonical live owner for `key`, adopting `owner` if no live owner currently holds `key`. */
 export function adoptStructuredReadOwner(
   key: string,
   owner: StructuredAgentSessionReadOwner
-): void {
-  if (!owners.has(key)) {
+): StructuredAgentSessionReadOwner {
+  const current = owners.get(key)
+  if (!current) {
     owners.set(key, owner)
-  }
-  if (owners.get(key) === owner) {
     released.delete(key)
+    return owner
+  }
+  if (current === owner) {
+    released.delete(key)
+  }
+  return current
+}
+/** Tracks whether another live owner has superseded `getOwner()` for `key` and delegates or adopts cleanly. */
+export function createStructuredReadOwnerForwarder(
+  key: string,
+  getOwner: () => StructuredAgentSessionReadOwner,
+  isDisposed: () => boolean
+) {
+  let replacedBy: StructuredAgentSessionReadOwner | null = null
+  const replacement = (): StructuredAgentSessionReadOwner | undefined => {
+    if (isDisposed()) {
+      return undefined
+    }
+    const canonical = owners.get(key)
+    const self = getOwner()
+    if (canonical && canonical !== self) {
+      replacedBy = canonical
+      return canonical
+    }
+    return replacedBy ?? undefined
+  }
+  const whenActive = <T>(
+    fallback: () => T,
+    forwarded: (canonical: StructuredAgentSessionReadOwner) => T,
+    local: () => T
+  ): T => {
+    if (isDisposed()) {
+      return fallback()
+    }
+    const existing = replacement()
+    return existing ? forwarded(existing) : local()
+  }
+  const onLive = <T>(
+    fallback: () => T,
+    forwarded: (canonical: StructuredAgentSessionReadOwner) => T,
+    local: () => T
+  ): T => {
+    if (isDisposed()) {
+      return fallback()
+    }
+    const existing = replacement()
+    if (existing) {
+      return forwarded(existing)
+    }
+    const self = getOwner()
+    const canonical = adoptStructuredReadOwner(key, self)
+    if (canonical !== self) {
+      replacedBy = canonical
+      return forwarded(canonical)
+    }
+    return local()
+  }
+  const noop = (): void => {}
+  return {
+    replacement,
+    reset: (): void => {
+      replacedBy = null
+    },
+    whenActive,
+    whenActiveVoid: (
+      forwarded: (canonical: StructuredAgentSessionReadOwner) => void,
+      local: () => void
+    ): void => whenActive(noop, forwarded, local),
+    onLive,
+    onLiveCleanup: (
+      forwarded: (canonical: StructuredAgentSessionReadOwner) => () => void,
+      local: () => () => void
+    ): (() => void) => onLive(() => noop, forwarded, local)
+  }
+}
+/** Trims older parked released owners back to the initial window so scrolled-up chats stay bounded. */
+export function enforceParkedReleasedReadOwnerLimit(): void {
+  let keptParked = 0
+  const entries = [...released.values()]
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const candidate = entries[index]!
+    if (!candidate.isParked?.()) {
+      continue
+    }
+    keptParked += 1
+    if (keptParked > KEPT_PARKED_RELEASED_READ_OWNERS) {
+      candidate.trimReleasedHistory?.()
+    }
   }
 }
 /** An owner nothing holds any more: kept among the newest released ones when it has a transcript to show. */
@@ -85,8 +179,18 @@ export function forgetStructuredReadOwner(
     released.delete(oldKey)
     if (owners.get(oldKey) === oldOwner) {
       owners.delete(oldKey)
+      try {
+        if (oldOwner.evict) {
+          oldOwner.evict()
+        } else {
+          oldOwner.dispose()
+        }
+      } catch (error) {
+        console.warn('[native-chat] evicting a released conversation reader failed', error)
+      }
     }
   }
+  enforceParkedReleasedReadOwnerLimit()
 }
 /** Forgets a conversation's owner no view, send or admission holds, such as one a never-shown chat created. */
 export function releaseUnusedStructuredReadOwner(

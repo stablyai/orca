@@ -107,7 +107,8 @@ export function toConnectorEvent(
             ...(event.resumes && cloudFeatures.has(CONNECTOR_REPLIES_PAUSED_FEATURE)
               ? { resumes: true }
               : {}),
-            ...(event.turnFor ? { turnFor: event.turnFor } : {})
+            ...(event.turnFor ? { turnFor: event.turnFor } : {}),
+            ...(event.answerDeliveryId ? { answerDeliveryId: event.answerDeliveryId } : {})
           }
     case 'workers':
       if (cloudFeatures.has(CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE)) {
