@@ -1,21 +1,26 @@
-// The row Orca leaves in the owner's chat when its bot asks or hands work to another bot: who it went
+// The row Orca leaves in the chat that asked or handed work to a bot: who it went
 // to, how it stands and its answer, read from the host as that bot's row changes. One sent to an agent
 // on a computer paired to the chat's host names that computer and rereads with the host's changes.
 import { useEffect, useState } from 'react'
 import { Pressable, Text } from 'react-native'
-import { ArrowUpRight, Send } from 'lucide-react-native'
-import { botRequestCardView } from '../../../../../../src/shared/bots/bot-request-card-view'
+import { Send } from 'lucide-react-native'
+import {
+  botRequestCardView,
+  sentRequestHeading
+} from '../../../../../../src/shared/bots/bot-request-card-view'
+import type { SentSessionRequest } from '../../../../../../src/shared/native-chat/transcript/events/sent-session-request'
 import type {
   BotRequestCard,
   BotRequestCardReading
 } from '../../../../../../src/shared/bots/bot-request-card'
 import { useHostBotById, useHostBotStatus } from '../../../../bots/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { subscribeSharedClientEvents } from '../../../../transport/connection/shared-client-events'
 import {
+  EVENT_GLYPH_SIZE,
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
@@ -92,10 +97,35 @@ function useRequestReading(
 
 function SendIcon(): React.JSX.Element {
   const colors = useMobileColors()
-  return <Send size={14} color={colors.textMuted} strokeWidth={2} />
+  return <Send size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
 }
 
 const SEND_ICON = <SendIcon />
+
+export function MobileSentSessionRequest({
+  card,
+  timestamp,
+  fontScale
+}: {
+  card: SentSessionRequest
+  timestamp: number | null
+  fontScale: number
+}): React.JSX.Element {
+  const t = useMobileTranslation()
+  const { recipient, subject, purpose } = card
+  const heading = mobileBotRequestSay(t)(sentRequestHeading(purpose))
+  return (
+    <MobileNativeChatEventRow
+      icon={SEND_ICON}
+      label={[`${heading} ${recipient}`, subject].filter(Boolean).join(' · ')}
+      timestamp={timestamp}
+      fontScale={fontScale}
+      preview={subject}
+    >
+      <MobileNativeChatEventName>{`${heading} ${recipient}`}</MobileNativeChatEventName>
+    </MobileNativeChatEventRow>
+  )
+}
 
 type RequestRowProps = {
   card: BotRequestCard
@@ -147,6 +177,7 @@ function ClientAskRequestRow({
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
       fontScale={fontScale}
+      preview={[computer, card.subject, state].filter(Boolean).join(' · ')}
       details={
         view.answer ? (
           <Text selectable style={[styles.answer, text]}>
@@ -157,10 +188,7 @@ function ClientAskRequestRow({
         ) : null
       }
     >
-      {view.heading} <MobileNativeChatEventName>{card.toBotName}</MobileNativeChatEventName>
-      {` · ${computer}`}
-      {card.subject ? ` · ${card.subject}` : null}
-      {state ? ` · ${state}` : null}
+      <MobileNativeChatEventName>{`${view.heading} ${card.toBotName}`}</MobileNativeChatEventName>
     </MobileNativeChatEventRow>
   )
 }
@@ -187,7 +215,6 @@ function HostBotRequestRow({
   fallback,
   fontScale
 }: RequestRowProps & { fallback: string }): React.JSX.Element {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
@@ -227,28 +254,31 @@ function HostBotRequestRow({
       icon={SEND_ICON}
       badge={view.badge}
       label={[`${view.heading} ${bot.name}`, subject].filter(Boolean).join(' · ')}
-      action={
-        view.sent && openChat ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('chat.agentMessage.open', 'Open {{name}}', { name: bot.name })}
-            hitSlop={12}
-            onPress={openChat}
-            style={({ pressed }) => pressed && pressedStyle}
-          >
-            <ArrowUpRight size={14} color={colors.textMuted} />
-          </Pressable>
-        ) : null
-      }
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
       fontScale={fontScale}
+      preview={subject}
       details={
         view.sent ? (
-          view.answer ? (
-            <Text selectable style={[styles.answer, answer]}>
-              {view.answer}
-            </Text>
+          view.answer || openChat ? (
+            <>
+              {view.answer ? (
+                <Text selectable style={[styles.answer, answer]}>
+                  {view.answer}
+                </Text>
+              ) : null}
+              {openChat ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={openChat}
+                  style={({ pressed }) => [styles.open, pressed && pressedStyle]}
+                >
+                  <Text style={[styles.openText, answer]}>
+                    {t('chat.agentMessage.open', 'Open {{name}}', { name: bot.name })}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </>
           ) : null
         ) : (
           <>
@@ -258,13 +288,21 @@ function HostBotRequestRow({
         )
       }
     >
-      {view.heading} <MobileNativeChatEventName>{bot.name}</MobileNativeChatEventName>
-      {subject ? ` · ${subject}` : null}
+      <MobileNativeChatEventName>{`${view.heading} ${bot.name}`}</MobileNativeChatEventName>
     </MobileNativeChatEventRow>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
   answer: { color: colors.textPrimary },
-  subject: { color: colors.textMuted }
+  subject: { color: colors.textMuted },
+  open: {
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    minWidth: 44,
+    minHeight: 44,
+    paddingVertical: spacing.md,
+    marginVertical: -spacing.xs
+  },
+  openText: { color: colors.textPrimary, textDecorationLine: 'underline' }
 }))

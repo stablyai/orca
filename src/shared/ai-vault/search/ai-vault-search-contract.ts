@@ -8,6 +8,7 @@ import {
   AI_VAULT_SEARCH_SORTS
 } from '../contracts/ai-vault-types'
 import { AiVaultSearchScopeIdentitySchema } from './ai-vault-search-scope'
+import { AI_VAULT_SEARCH_NAMED_SESSIONS_MAX } from './ai-vault-search-title-match'
 
 // Hosts compare `since` as text against UTC `toISOString()` timestamps, which keep
 // milliseconds only; a dropped sub-millisecond remainder rounds up so no earlier session gets in.
@@ -41,6 +42,15 @@ export const AiVaultSearchRequestSchema = lazyZodSchema(() =>
       supportsJcodeHistory: z.boolean().optional(),
       /** Scope by identity, resolved into paths by whichever host answers. */
       within: AiVaultSearchScopeIdentitySchema.optional(),
+      /** Sessions the caller knows by a matching name the index cannot see; older hosts ignore it. */
+      namedSessions: z
+        .array(
+          z.object({ agent: z.string().min(1).max(64), sessionId: z.string().min(1).max(512) })
+        )
+        .max(AI_VAULT_SEARCH_NAMED_SESSIONS_MAX)
+        .optional(),
+      /** False searches message text only; a caller that matches names itself sends it. */
+      titles: z.boolean().optional(),
       debug: z.boolean().optional()
     })
     // Refuse intersecting scopes instead of guessing and widening; neither scope still means all sessions.

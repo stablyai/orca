@@ -25,8 +25,11 @@ import {
   commitBotToolOAuth,
   newBotToolCredentialId,
   botToolCredentialsReader,
-  type BotToolCredential
+  type BotToolCredential,
+  type BotToolCredentialsReader
 } from './bot-tool-credentials'
+import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
+import { knownLostBotToolLogins, type BotToolLostLoginFix } from './tool-oauth/bot-tool-lost-login'
 
 /** A credential saved with a tools change: saved or sourced headers, or a new Orca sign-in. */
 export type BotToolNewCredential = BotToolCredential | { url: string; signIn: true }
@@ -50,9 +53,15 @@ function writeServers(
   {
     rename,
     credentials = new Map(),
-    file = snapshot.file
-  }: Pick<ChangeOptions, 'rename' | 'credentials'> & { file?: BotToolsSnapshot['file'] } = {}
-): boolean {
+    file = snapshot.file,
+    replaceSignInWithHeaders = false,
+    committed
+  }: Pick<ChangeOptions, 'rename' | 'credentials' | 'replaceSignInWithHeaders'> & {
+    file?: BotToolsSnapshot['file']
+    /** Runs once the file is written, before the dropped values are cleaned up. */
+    committed?: () => void
+  } = {}
+): void {
   const added = new Map<string, BotToolCredential>()
   // New sign-ins start signed out, created with the file write and rolled back with it.
   const signIns = new Map<string, string>()
@@ -89,9 +98,14 @@ function writeServers(
       return { ...unknown, ...rest, credential: id }
     }
     if (headers && Object.keys(headers).length > 0) {
-      // The same id across edits keeps a running chat's relay address working with the new values.
+      // The same id across edits keeps a running chat's relay address working with the new values;
+      // host MCP edits can replace an OAuth sign-in with headers while bot edits keep refusing it.
       const previousId = typeof previous?.credential === 'string' ? previous.credential : undefined
-      const id = credential ?? previousId ?? newBotToolCredentialId()
+      const reusablePreviousId =
+        previousId && !(replaceSignInWithHeaders && saved.oauth(previousId))
+          ? previousId
+          : undefined
+      const id = credential ?? reusablePreviousId ?? newBotToolCredentialId()
       added.set(id, { url: server.url, headers })
       return { ...unknown, ...rest, credential: id }
     }
@@ -104,7 +118,7 @@ function writeServers(
   const text = `${JSON.stringify({ ...file, servers: stored }, null, 2)}\n`
   // A change that changes nothing (a switch already where it's set) writes nothing.
   if (text === snapshot.text && added.size === 0 && signIns.size === 0 && removed.size === 0) {
-    return false
+    return
   }
   const replaced = new Map(
     [...added.keys()].flatMap((id) => {
@@ -153,8 +167,8 @@ function writeServers(
     rollBack()
     throw stale()
   }
+  committed?.()
   revokeBotToolSignIns(changeBotToolCredentials(folder, new Map(), removed))
-  return true
 }
 
 /** The file as it stands; header values an older Orca left inline move to the credential store first. */
@@ -201,6 +215,7 @@ type ChangeOptions = {
   rename?: { from: string; to: string }
   credentials?: ReadonlyMap<string, BotToolNewCredential>
   topLevel?: (file: Readonly<Record<string, unknown>>) => Record<string, unknown>
+  replaceSignInWithHeaders?: boolean
 }
 
 /** As `changeBotToolServers`; the change can also set each server's extra keys, and `topLevel`
@@ -216,7 +231,7 @@ export function changeBotToolEntries(
 function changeSnapshot(
   folder: string,
   change: (snapshot: BotToolsSnapshot) => BotToolChange[],
-  { expectedVersion, rename, credentials, topLevel }: ChangeOptions
+  { expectedVersion, rename, credentials, topLevel, replaceSignInWithHeaders }: ChangeOptions
 ): Promise<void> {
   return botToolCredentialsTransaction(folder, async () => {
     const snapshot = await readMigratedSnapshot(folder)
@@ -228,9 +243,13 @@ function changeSnapshot(
       ? { ...topLevel(snapshot.file), servers: snapshot.file.servers }
       : undefined
     await mkdir(dirname(botToolsPath(folder)), { recursive: true })
-    if (writeServers(folder, snapshot, entries, { rename, credentials, file })) {
-      advanceBotToolsEpoch(folder)
-    }
+    writeServers(folder, snapshot, entries, {
+      rename,
+      credentials,
+      file,
+      replaceSignInWithHeaders,
+      committed: () => advanceBotToolsEpoch(folder)
+    })
   })
 }
 
@@ -274,24 +293,45 @@ export function botOwnTools(
   return servers.map((server) => ownTool(server, reader, unreadable))
 }
 
+/**
+ * `botOwnTools` for a tools list: a tool whose saved login is lost says how to replace it, as its
+ * server last answered; the list never waits on a server. `unreadable` as in `botOwnTools`, so an
+ * entry that doesn't open here reads as lost whatever the server answered (a key server is also
+ * `keyMissing`), and Sign out and re-entering its values don't wait on that answer.
+ */
+export async function listedBotOwnTools(
+  servers: readonly BotToolServer[],
+  folder: string,
+  { unreadable = false }: { unreadable?: boolean } = {}
+): Promise<BotOwnTool[]> {
+  const reader = await readBotToolCredentialsReader(folder, servers)
+  const lost = knownLostBotToolLogins(reader, servers, folder)
+  return servers.map((server) => ownTool(server, reader, unreadable, lost))
+}
+
 function ownTool(
   server: BotToolServer,
-  reader: ReturnType<typeof botToolCredentialsReader>,
-  unreadable: boolean
+  reader: BotToolCredentialsReader,
+  unreadable: boolean,
+  lost: ReadonlyMap<string, BotToolLostLoginFix> = new Map()
 ): BotOwnTool {
   const credential = 'url' in server ? server.credential : undefined
+  const fix = credential ? lost.get(credential) : undefined
   const signIn = credential
     ? (botToolSignInStatusOf(reader.oauth(credential)) ??
       (unreadable && reader.unreadable(credential)
         ? ({ state: 'lost', unreadable: true } as const)
-        : null))
+        : fix === 'sign-in'
+          ? ({ state: 'lost' } as const)
+          : null))
     : null
   return {
     name: server.name,
     detail: botToolDetail(server),
     // A tool with saved values or Orca's own sign-in goes through Orca's relay; its CLI never signs in.
     remote: 'url' in server && !server.credential,
-    ...(signIn ? { signIn } : {})
+    ...(signIn ? { signIn } : {}),
+    ...(fix === 'key' ? { keyMissing: true as const } : {})
   }
 }
 

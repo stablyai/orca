@@ -137,6 +137,10 @@ export const ConnectorBotSlackPostAsResponse = lazyZodSchema(() =>
 )
 export type ConnectorBotSlackPostAsResponse = z.infer<typeof ConnectorBotSlackPostAsResponse>
 
+// GET `…/slack/members` with this also lists the workspace's other Orca bots (never this one) as app
+// entries; the cloud ignores it before it knew the flag. Who can ask pickers leave it off.
+export const slackMembersIncludeBots = (on?: boolean): string => (on ? '&includeBots=1' : '')
+
 // complete is false when the workspace is too large to read whole, so someone may be missing.
 export const ConnectorBotSlackMembersResponse = lazyZodSchema(() =>
   z.object({
@@ -146,7 +150,8 @@ export const ConnectorBotSlackMembersResponse = lazyZodSchema(() =>
         name: z.string(),
         // Left out when they have none, or by a cloud that predates it.
         avatarUrl: optionalConnectorAvatarUrl,
-        // Another Slack app's bot user, not a person; its name already says "(app)".
+        // Another Slack app's bot user, not a person; its name already says "(app)". Another Orca bot
+        // only with includeBots.
         app: z.literal(true).optional().catch(undefined)
       })
     ),
@@ -155,8 +160,90 @@ export const ConnectorBotSlackMembersResponse = lazyZodSchema(() =>
 )
 export type ConnectorBotSlackMembersResponse = z.infer<typeof ConnectorBotSlackMembersResponse>
 
-/** A bot-Slack call's answer as the renderer sees it: the cloud's error code, or one of the desktop's. */
-export type BotSlackResult<T> = { ok: true; value: T } | { ok: false; error: string }
+// Same cap and token redaction as the cloud; control and bidi chars become spaces.
+const MAX_SLACK_REFUSAL_DETAIL = 500
+const SLACK_TOKEN_PATTERN = /\b(?:xox[a-z]|xapp|xwfp)[a-z0-9.]*-[A-Za-z0-9_-]+/gi
+
+/** Sanitizes Slack's refusal reason before the UI shows it: control/bidi chars collapsed,
+ *  Slack tokens redacted, capped at 500 chars; blank text becomes undefined. */
+export function sanitizeSlackRefusalDetail(detail: string | undefined): string | undefined {
+  if (!detail) {
+    return undefined
+  }
+  const clean = detail
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029\s]+/gu, ' ')
+    .trim()
+    .replace(SLACK_TOKEN_PATTERN, '[token]')
+    .slice(0, MAX_SLACK_REFUSAL_DETAIL)
+    .trim()
+  return clean || undefined
+}
+
+/** A Slack call's answer as the renderer sees it: the cloud's error code, or one of the desktop's.
+ *  `detail`: Slack's own reason, only on slack_refused. */
+export type BotSlackResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: string; detail?: string }
+
+/** Either an error code, a failed Slack call result, or a failed setup step. */
+export type SlackErrorSource =
+  | string
+  | { readonly error: string; readonly detail?: string }
+  | { readonly code: string; readonly detail?: string }
+
+/** Unpacks a Slack error code and sanitized refusal reason from a code, failed result, or failed step. */
+export function slackErrorParts(
+  source: SlackErrorSource,
+  detail?: string
+): { code: string; detail?: string } {
+  if (typeof source === 'string') {
+    return { code: source, detail: sanitizeSlackRefusalDetail(detail) }
+  }
+  const code = 'error' in source ? source.error : source.code
+  return { code, detail: sanitizeSlackRefusalDetail(source.detail ?? detail) }
+}
+
+// Codes whose own desktop/mobile copy already explains the failure, so any server message is ignored.
+const FIXED_COPY_SLACK_ERRORS: ReadonlySet<string> = new Set([
+  'invalid_request',
+  'grant_expired',
+  'rate_limited',
+  'slack_unavailable',
+  'unknown_bot',
+  'wrong_workspace',
+  'handoff_expired',
+  'not_installed',
+  'signed_out',
+  'account_changed',
+  'cloud_unreachable',
+  'cloud_error'
+])
+
+/** Whether a Slack failure carries a sanitized cloud or Slack reason in `detail`. */
+export function slackFailureCarriesDetail(code: string): boolean {
+  return code.length > 0 && !FIXED_COPY_SLACK_ERRORS.has(code)
+}
+
+/** A failed cloud call: its code, else the desktop's; `message` is kept for slack_refused and
+ *  unmapped cloud refusals such as other_host. */
+export function slackCloudFailure(failure: {
+  status: number | null
+  error: string | null
+  message?: string
+}): Extract<BotSlackResult<never>, { ok: false }> {
+  const error =
+    failure.error ??
+    (failure.status === null
+      ? BOT_SLACK_DESKTOP_ERRORS.unreachable
+      : BOT_SLACK_DESKTOP_ERRORS.failed)
+  const detail = slackFailureCarriesDetail(error)
+    ? sanitizeSlackRefusalDetail(failure.message)
+    : undefined
+  return detail ? { ok: false, error, detail } : { ok: false, error }
+}
+
+// Older services can take one request to check the workspace and one to remove it.
+export const BOT_SLACK_REMOVE_TIMEOUT_MS = 45_000
 
 /** A bare 404 on `${slack}/connect`: a cloud from before Sign in with Slack. */
 export const BOT_SLACK_SIGN_IN_OFF = 'slack_sign_in_off'

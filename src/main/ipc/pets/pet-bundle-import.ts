@@ -1,9 +1,11 @@
+import { focusedWindow } from '../../window/app-window-registry'
+import { resolveSenderWindow } from '../../window/app-window-routing'
 import { translateMain } from '../../i18n/main-i18n'
 import {
   PET_BUNDLE_DEFAULT_LABEL,
   PetImportError
 } from '../../../shared/pets/pet-import-failure-copy'
-import { BrowserWindow, dialog } from 'electron'
+import { dialog } from 'electron'
 import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
@@ -12,15 +14,14 @@ import { applyCodexPetDefaults, type ResolvedPetManifest } from './pet-bundle'
 import { PetManifestSchema, type PetManifest } from './pet-bundle-manifest-schema'
 import { buildBundleSprite } from './pet-bundle-sprite-metadata'
 import { resolveBundleSpritesheetSource } from './pet-bundle-spritesheet-source'
-import { MAX_MANIFEST_BYTES } from './pet-import-size-limits'
+import { capPetLabel, MAX_MANIFEST_BYTES } from './pet-import-size-limits'
 import { getPetsDir } from './pet-storage-paths'
 import { copyFileNoFollow, isSymlink } from './pet-symlink-safe-copy'
 
 export async function importPetBundle(
   event: Electron.IpcMainInvokeEvent
 ): Promise<CustomPet | null> {
-  const senderWindow =
-    BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow()
+  const senderWindow = resolveSenderWindow(event.sender) ?? focusedWindow()?.window ?? null
   // Finder may select pet.json inside the bundle; accept it and use its parent.
   const options: Electron.OpenDialogOptions = {
     title: translateMain('native.dialog.importPetBundle', 'Pick a .codex-pet bundle'),
@@ -95,8 +96,10 @@ export async function importPetBundle(
     throw new PetImportError('bundleSaveFailed')
   }
 
-  const rawLabel = (manifest.displayName ?? manifest.id ?? basename(bundleDir)).trim()
-  const label = rawLabel.length > 0 ? rawLabel.slice(0, 40) : PET_BUNDLE_DEFAULT_LABEL
+  const label = capPetLabel(
+    manifest.displayName ?? manifest.id ?? basename(bundleDir),
+    PET_BUNDLE_DEFAULT_LABEL
+  )
   return {
     id,
     label,

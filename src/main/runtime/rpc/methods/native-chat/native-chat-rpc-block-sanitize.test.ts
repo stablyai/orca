@@ -19,7 +19,7 @@ describe('sanitizeNativeChatRpcBlock', () => {
         multiSelect: false,
         options: [
           expect.objectContaining({ label: 'Ann' }),
-          expect.objectContaining({ label: 'Bob' })
+          expect.objectContaining({ label: 'Bob', recommended: true })
         ]
       })
     ])

@@ -47,6 +47,9 @@ function captureVisibleTabDenial(
   if (extensionPage && extensionPage.extensionId !== extensionId) {
     return 'Cannot access a chrome-extension:// URL of different extension'
   }
+  if (/^file:/i.test(url)) {
+    return 'Cannot capture a file:// page without file access.'
+  }
   if (isChromeWebStoreUrl(url)) {
     return 'The extensions gallery cannot be scripted.'
   }

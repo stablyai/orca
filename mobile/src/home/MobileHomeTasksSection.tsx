@@ -1,6 +1,7 @@
 import { memo } from 'react'
-import { ChevronRight, ListTodo, type LucideIcon } from 'lucide-react-native'
-import { Pressable, Text, View } from 'react-native'
+import { ListTodo, type LucideIcon } from 'lucide-react-native'
+import { View } from 'react-native'
+import { ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { useConnectedHostPicker } from '../host-catalog/selection/use-connected-host-picker'
@@ -54,23 +55,13 @@ function HomeSection(
     <>
       {/* The row already says Tasks, so it needs no heading of its own. */}
       <View style={[styles.group, styles.headinglessGroup]}>
-        <Pressable
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+        <ListRow
+          title={props.title}
+          leading={<Icon size={18} color={colors.textSecondary} />}
+          navigates={props.connectedHosts.length === 1}
+          picker={props.connectedHosts.length > 1}
           onPress={() => hostPicker.pickHost(props.onOpen)}
-        >
-          <View style={[styles.status, styles.singleLineStatus]}>
-            <Icon size={17} strokeWidth={1.8} color={colors.textSecondary} />
-          </View>
-          <View style={[styles.text, styles.singleLineText]}>
-            <Text style={styles.title} numberOfLines={1}>
-              {props.title}
-            </Text>
-          </View>
-          <View style={styles.trailing}>
-            <ChevronRight size={16} color={colors.textMuted} />
-          </View>
-        </Pressable>
+        />
       </View>
       <PickerModal title={props.pickerTitle} {...hostPicker.pickerProps} />
     </>

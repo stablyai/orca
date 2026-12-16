@@ -9,8 +9,10 @@
 //! contract replaces the Electron-as-Node reader that src/main/antigravity/hook-script.ts
 //! falls back to; that script prints agy's reply and discards this program's stdout.
 
+mod agent_process;
 mod bounded_stdin;
 
+use agent_process::AgentImages;
 use bounded_stdin::{read_json_payload, Limits};
 use std::env;
 use std::fs::File;
@@ -50,7 +52,16 @@ struct Agent {
     event_var: Option<&'static str>,
     /// Seen only by the calling script; agent hosts that run the exe directly get 0.
     exit_code: i32,
+    /// How the agent's own process is recognized; anything else first above the shells yields no identity.
+    images: AgentImages,
+    /// Refill pane identity from the aliases, as the agent's managed script does (#33286).
+    restores_scrubbed_identity: bool,
 }
+
+/// Canonical pane identity names and the aliases CLAUDE_CODE_SUBPROCESS_ENV_SCRUB keeps; see
+/// src/shared/agent-hook-listener/transport/agent-hook-scrub-safe-env.ts.
+const PANE_KEY: [&str; 2] = ["ORCA_PANE_KEY", "ORCA_AGENT_PANE"];
+const LAUNCH_TOKEN: [&str; 2] = ["ORCA_AGENT_LAUNCH_TOKEN", "ORCA_AGENT_LAUNCH"];
 
 // Why first: Claude-compatible permission hooks fail closed on empty stdout (#14818).
 const CLAUDE_REPLY: &[u8] = b"{}\r\n";
@@ -66,6 +77,13 @@ fn agent(name: &str) -> Option<Agent> {
             stdin_limits: None,
             event_var: None,
             exit_code: 0,
+            // Native installs run claude.exe; npm and bun installs run Claude Code's package script.
+            images: AgentImages {
+                native: &["claude.exe"],
+                runtimes: &["node.exe", "bun.exe"],
+                entrypoints: &["\\@anthropic-ai\\claude-code"],
+            },
+            restores_scrubbed_identity: true,
         }),
         "antigravity" => Some(Agent {
             source: "antigravity",
@@ -74,6 +92,13 @@ fn agent(name: &str) -> Option<Agent> {
             stdin_limits: Some(&ANTIGRAVITY_STDIN_LIMITS),
             event_var: Some("ORCA_ANTIGRAVITY_EVENT"),
             exit_code: ANTIGRAVITY_HANDLED_EXIT_CODE,
+            images: AgentImages {
+                native: &["agy.exe"],
+                runtimes: &[],
+                entrypoints: &[],
+            },
+            // Like its script: a nested agy must not claim a scrubbed Claude pane.
+            restores_scrubbed_identity: false,
         }),
         _ => None,
     }
@@ -102,9 +127,11 @@ fn run(agent: &Agent) {
     let coordinate = |key: &str| endpoint_value(&endpoint, key).unwrap_or_else(|| var(key));
     let port = coordinate("ORCA_AGENT_HOOK_PORT");
     let token = coordinate("ORCA_AGENT_HOOK_TOKEN");
+    let identity_var = |names| identity_value(names, agent.restores_scrubbed_identity, var);
+    let pane_key = identity_var(PANE_KEY);
     // Why (#11549): without Orca's env the hook ran outside an Orca pane, where the caller
     // may abandon stdin; exit before reading it.
-    if port.is_empty() || token.is_empty() || var("ORCA_PANE_KEY").is_empty() {
+    if port.is_empty() || token.is_empty() || pane_key.is_empty() {
         return;
     }
     let is_set = |name: &&str| !var(name).is_empty();
@@ -125,9 +152,9 @@ fn run(agent: &Agent) {
         }
     };
     let mut form = vec![
-        ("paneKey", var("ORCA_PANE_KEY")),
+        ("paneKey", pane_key),
         ("tabId", var("ORCA_TAB_ID")),
-        ("launchToken", var("ORCA_AGENT_LAUNCH_TOKEN")),
+        ("launchToken", identity_var(LAUNCH_TOKEN)),
         ("worktreeId", var("ORCA_WORKTREE_ID")),
         ("env", coordinate("ORCA_AGENT_HOOK_ENV")),
         ("version", coordinate("ORCA_AGENT_HOOK_VERSION")),
@@ -135,13 +162,29 @@ fn run(agent: &Agent) {
     if let Some(event_var) = agent.event_var {
         form.push(("hook_event_name", var(event_var)));
     }
-    post(agent.source, &port, &token, &form, &payload);
+    // Lets the host tell this agent's exit, or a process that reused its PID, from a live owner.
+    let identity = agent_process::capture(&agent.images);
+    post(agent.source, &port, &token, &form, &payload, identity.as_deref());
 }
 
 fn var(name: &str) -> String {
     env::var_os(name)
         .map(|value| value.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+/// The canonical value, else (when restoring) its alias, as the script prologue does.
+fn identity_value(
+    [name, alias]: [&str; 2],
+    restores_scrubbed: bool,
+    lookup: impl Fn(&str) -> String,
+) -> String {
+    let value = lookup(name);
+    if value.is_empty() && restores_scrubbed {
+        lookup(alias)
+    } else {
+        value
+    }
 }
 
 /// The file src/shared/agent-hook-listener/endpoint-publication.ts writes, or "" if unreadable.
@@ -169,7 +212,14 @@ fn endpoint_value(text: &str, key: &str) -> Option<String> {
     })
 }
 
-fn post(source: &str, port: &str, token: &str, form: &[(&str, String)], payload: &[u8]) {
+fn post(
+    source: &str,
+    port: &str,
+    token: &str,
+    form: &[(&str, String)],
+    payload: &[u8],
+    identity: Option<&str>,
+) {
     let Ok(port) = port.parse::<u16>() else {
         return;
     };
@@ -183,6 +233,16 @@ fn post(source: &str, port: &str, token: &str, form: &[(&str, String)], payload:
         body.push(b'&');
     }
     append_form_field(&mut body, "payload", payload);
+    // Not `agentProcess`: an older Orca that can't check a Windows identity must not record one.
+    // Optional, so an event near the size cap still reports without it.
+    if let Some(identity) = identity {
+        let mut field = Vec::with_capacity(160);
+        field.push(b'&');
+        append_form_field(&mut field, "windowsAgentProcess", identity.as_bytes());
+        if body.len() + field.len() <= REQUEST_BYTE_LIMIT {
+            body.extend_from_slice(&field);
+        }
+    }
     // The listener rejects a larger body, so skip the connection and the wait.
     if body.len() > REQUEST_BYTE_LIMIT {
         return;
@@ -238,7 +298,19 @@ fn append_form_field(body: &mut Vec<u8>, name: &str, value: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{append_form_field, REQUEST_BYTE_LIMIT};
+    use super::{agent, append_form_field, identity_value, PANE_KEY, REQUEST_BYTE_LIMIT};
+
+    #[test]
+    fn only_claude_restores_a_scrubbed_pane_key_from_its_alias() {
+        let scrubbed = |name: &str| if name == "ORCA_AGENT_PANE" { "pane" } else { "" }.into();
+        let resolve = |name| {
+            identity_value(PANE_KEY, agent(name).unwrap().restores_scrubbed_identity, scrubbed)
+        };
+        assert_eq!(resolve("claude"), "pane");
+        assert_eq!(resolve("antigravity"), "");
+        let both = |name: &str| if name == "ORCA_PANE_KEY" { "live" } else { "alias" }.into();
+        assert_eq!(identity_value(PANE_KEY, true, both), "live");
+    }
 
     #[test]
     fn encodes_spaces_as_plus_and_percent_encodes_plus() {

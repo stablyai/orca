@@ -191,8 +191,12 @@ export class DnrEngine {
     const headersContext = commit.responseHeaders
       ? this.context(request, commit.responseHeaders)
       : null
-    for (const extension of headersContext ? this.ordered : []) {
-      extension.collectFrameAllow(headersContext ?? context, 'headersReceived', state)
+    if (headersContext !== null) {
+      // Same document: keep the committed-origin third-party verdict.
+      headersContext.isThirdParty = context.isThirdParty
+      for (const extension of this.ordered) {
+        extension.collectFrameAllow(headersContext, 'headersReceived', state)
+      }
     }
     for (const extension of this.ordered) {
       extension.inheritFrameAllow(commit.parentState, state)

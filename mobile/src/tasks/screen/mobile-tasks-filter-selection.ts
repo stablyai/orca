@@ -14,7 +14,10 @@ import {
 } from '../../../../src/shared/work-items/task-github-search'
 import { normalizeJiraFilter } from '../providers/jira/mobile-jira-issue-filters'
 import { linearWorkspaceSelect } from '../screen-state/mobile-task-runtime-operations'
-import { trackerAccountClient } from '../task-list/tracker-account-host'
+import {
+  TrackerAccountDestinationError,
+  trackerAccountWriteClient
+} from '../task-list/tracker-account-host'
 import type {
   GitHubMode,
   GitHubPreset,
@@ -131,6 +134,16 @@ export function selectMobileTasksGitLabView(model: ConnectionPresentationModel, 
   }
 }
 
+export function selectMobileTasksGitLabInboxSource(
+  model: ConnectionPresentationModel,
+  repoId: string | null
+): void {
+  if (model.selectedGitLabTodoRepoId !== repoId) {
+    model.setSelectedGitLabTodoRepoId(repoId)
+    model.setItems([])
+  }
+}
+
 export function selectMobileTasksLinearFilter(
   model: ConnectionPresentationModel,
   filter: LinearFilter
@@ -155,16 +168,47 @@ export function selectMobileTasksLinearWorkspace(
   model: ConnectionPresentationModel,
   workspaceId: string
 ) {
-  const { client, linearAccountBindingRef, loadLinearContext, setError } = model
+  const {
+    client,
+    clientRef,
+    hostCapabilities,
+    hostId,
+    linearAccountBindingRef,
+    loadLinearContext,
+    setError
+  } = model
   model.setSelectedLinearWorkspaceId(workspaceId)
   model.setSelectedLinearTeamIds(new Set())
   if (!client) {
     return
   }
-  void trackerAccountClient(linearAccountBindingRef.current, client)
-    .then((target) => linearWorkspaceSelect.request(target, { workspaceId }))
-    .then(() => loadLinearContext())
+  const binding = linearAccountBindingRef.current
+  const isCurrent = () =>
+    linearAccountBindingRef.current === binding && (!clientRef || clientRef.current === client)
+  void trackerAccountWriteClient(linearAccountBindingRef, client, {
+    pairedHostId: hostId,
+    hostCapabilities
+  })
+    .then((target) => {
+      if (!isCurrent()) {
+        return
+      }
+      return linearWorkspaceSelect.request(target, { workspaceId }).then(() => {
+        if (isCurrent()) {
+          return loadLinearContext()
+        }
+      })
+    })
     .catch((err) => {
+      if (!isCurrent()) {
+        return
+      }
+      if (err instanceof TrackerAccountDestinationError && err.requiresReopen) {
+        linearAccountBindingRef.current = null
+        model.setShowFilterSheet?.(false)
+      }
+      // Show the workspace the desktop kept, not the one picked here.
+      void loadLinearContext().catch(() => {})
       setError(
         err instanceof Error
           ? err.message
@@ -196,11 +240,9 @@ export function mobileTasksFilterCount(model: ConnectionPresentationModel): numb
     return count(reposNarrowed(model), !githubPresetIsDefault(model), model.taskSort !== 'updated')
   }
   if (provider === 'gitlab') {
-    return count(
-      reposNarrowed(model),
-      model.gitlabView === 'project' && model.gitlabFilter !== 'opened',
-      model.taskSort !== 'updated'
-    )
+    return model.gitlabView === 'todos'
+      ? count(model.selectedGitLabTodoRepoId !== null, model.taskSort !== 'updated')
+      : count(reposNarrowed(model), model.gitlabFilter !== 'opened', model.taskSort !== 'updated')
   }
   if (provider === 'linear') {
     const teams = model.selectedLinearTeamIds.size
@@ -226,6 +268,11 @@ export function resetMobileTasksFilters(model: ConnectionPresentationModel): voi
   const { provider } = model
   if (provider === 'github' && model.githubMode === 'project') {
     model.setGithubProjectSortOverride(null)
+    return
+  }
+  if (provider === 'gitlab' && model.gitlabView === 'todos') {
+    selectMobileTasksGitLabInboxSource(model, null)
+    model.setTaskSort('updated')
     return
   }
   if (provider === 'github' || provider === 'gitlab') {

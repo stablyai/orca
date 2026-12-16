@@ -1,6 +1,7 @@
-import { isCommittedChatAttachmentCandidate } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isChatAttachmentStorePath } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import { useCallback, useLayoutEffect, useRef, type MutableRefObject } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
 import { hostStackRouteHref } from '../../navigation/host-stack-navigation'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
@@ -21,7 +22,6 @@ type MobileFileTapHandlerOptions<T extends FileTapSessionTab> = {
   nativeChatSessionId: string | null
   activeHandleRef: MutableRefObject<string | null>
   terminalCwdRef: MutableRefObject<Map<string, string>>
-  openBrowser: (url: string) => void
   fetchSessionTabs: () => Promise<void>
   getSessionTabs: () => readonly T[]
   getActiveSessionTabId: () => string | null
@@ -50,7 +50,6 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
     hostId,
     nativeChatSessionId,
     structuredAttachments,
-    openBrowser,
     scheduleDelayedAction,
     reportChatTapFailure,
     switchSessionTab,
@@ -79,7 +78,6 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
       hostId,
       nativeChatSessionId,
       structuredAttachments,
-      openBrowser,
       scheduleDelayedAction,
       reportChatTapFailure,
       switchSessionTab,
@@ -99,7 +97,6 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
     hostId,
     nativeChatSessionId,
     structuredAttachments,
-    openBrowser,
     router,
     scheduleDelayedAction,
     reportChatTapFailure,
@@ -131,7 +128,6 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
         cwd: current.terminalCwdRef.current.get(handle) ?? null,
         candidates,
         pushPreviewRoute: (href) => routerRef.current.push(href),
-        openBrowser: current.openBrowser,
         triggerOpenFeedback: triggerSelection,
         fetchSessionTabs: current.fetchSessionTabs,
         getSessionTabs: current.getSessionTabs,
@@ -151,7 +147,12 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
         scheduleDelayedAction: current.scheduleDelayedAction,
         onOpenFailed: ({ kind, message, pathText }) => {
           if (kind === 'failed') {
-            current.reportChatTapFailure(message?.trim() || `Couldn't open ${pathText}`)
+            current.reportChatTapFailure(
+              message?.trim() ||
+                translate('files.markdownFileLink.openFailed', "Couldn't open {{path}}", {
+                  path: pathText
+                })
+            )
           }
         }
       })
@@ -161,7 +162,7 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
 
   const handleNativeChatFileTap = useCallback((pathText: string, cwd?: string) => {
     const current = optionsRef.current
-    if (current.structuredAttachments && isCommittedChatAttachmentCandidate(pathText)) {
+    if (current.structuredAttachments && isChatAttachmentStorePath(pathText)) {
       ++activationSeqRef.current
       routerRef.current.push(
         createMobileFilePreviewHref({
@@ -201,7 +202,6 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
             mobileSessionRouteTarget({ hostId: current.hostId, worktreeId: linkedWorktreeId })
           )
         ),
-      openBrowser: current.openBrowser,
       triggerOpenFeedback: triggerSelection,
       fetchSessionTabs: current.fetchSessionTabs,
       getSessionTabs: current.getSessionTabs,
@@ -222,7 +222,12 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
       switchSessionTab: current.switchSessionTab,
       scheduleDelayedAction: current.scheduleDelayedAction,
       onOpenFailed: ({ message }) =>
-        current.reportChatTapFailure(message?.trim() || `Couldn't open ${pathText}`)
+        current.reportChatTapFailure(
+          message?.trim() ||
+            translate('files.markdownFileLink.openFailed', "Couldn't open {{path}}", {
+              path: pathText
+            })
+        )
     })
   }, [])
 

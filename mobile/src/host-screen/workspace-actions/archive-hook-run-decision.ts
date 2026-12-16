@@ -1,6 +1,7 @@
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import { projectGroupHookTrustKey } from '../../../../src/shared/workspace-setup/hooks/workspace-hook-owner'
+import { isFolderWorkspaceInstanceId } from '../../../../src/shared/worktree/id'
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { newWorkspaceUiStateRead } from '../../new-workspace/creation/runtime/new-workspace-operations'
 import {
@@ -54,9 +55,17 @@ export async function decideArchiveHookRun(
       return { kind: 'skip' }
     }
     const trust = ui.value?.trustedOrcaHooks ?? {}
+    const { sharedFolder } = archiveTrust
+    // Folder workspaces share their project's folder; hosts too old to name it still mark the row.
+    const sharedFolderArchive =
+      sharedFolder !== undefined ||
+      groupId !== null ||
+      isFolderWorkspaceInstanceId(args.item.worktreeId)
     if (
       archiveTrust.contentHash === args.approvedArchiveHash ||
-      isOrcaHookTrusted(trust, args.repos, trustRepoId, 'archive', archiveTrust.contentHash)
+      isOrcaHookTrusted(trust, args.repos, trustRepoId, 'archive', archiveTrust.contentHash, {
+        sharedFolderArchive
+      })
     ) {
       return { kind: 'run' }
     }
@@ -71,7 +80,8 @@ export async function decideArchiveHookRun(
         scriptContent: archiveTrust.scriptContent,
         contentHash: archiveTrust.contentHash,
         previouslyApproved: wasOrcaHookPreviouslyApproved(trust, trustRepoId, 'archive'),
-        versionOnly: usesVersionedOrcaHookTrust(args.repos, trustRepoId)
+        versionOnly: usesVersionedOrcaHookTrust(args.repos, trustRepoId),
+        ...(sharedFolderArchive ? { sharedFolder: sharedFolder ?? null } : {})
       }
     }
   } catch {

@@ -80,19 +80,14 @@ export function createCloseWithBulkActions(
   closeSessionTab: (tab: MobileSessionTab) => Promise<unknown>,
   bulkActions: ReturnType<typeof createBulkCloseSheetActions>
 ) {
-  return (target: MobileSessionTab | null, dismiss: () => void): ActionSheetAction[] => [
+  return (target: MobileSessionTab): ActionSheetAction[] => [
     {
       id: 'close',
       label: translate('session.tabMenu.closeTab', 'Close tab'),
       icon: X,
       destructive: true,
-      onPress: () => {
-        dismiss()
-        if (target) {
-          void closeSessionTab(target)
-        }
-      }
+      onPress: () => void closeSessionTab(target)
     },
-    ...bulkActions(target?.id)
+    ...bulkActions(target.id)
   ]
 }

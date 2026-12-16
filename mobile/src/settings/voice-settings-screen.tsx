@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { View } from 'react-native'
 import type { VoiceSettingsOperations } from './voice-settings-operations'
 import { MobileStateView } from '../components/feedback/MobileStateView'
@@ -13,6 +14,8 @@ import { ListRow } from '../components/list/ListGroup'
 import { VoiceModelList } from '../dictation/setup/VoiceModelList'
 import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller'
 import {
+  DictationHostUpdateError,
+  dictationModelLabel,
   isModelInFlight,
   type MobileSpeechModel,
   type MobileSpeechSetup
@@ -60,12 +63,15 @@ function voiceSettingsErrorMessage(t: Translate, error: VoiceSettingsError | nul
 
 export default function VoiceSettingsScreen({
   operations,
+  hostId,
   hostName,
   connecting = false,
   focused,
   onBack
 }: {
   operations: VoiceSettingsOperations | null
+  /** The computer whose dictation this edits, for the update notice when its Orca is too old. */
+  hostId?: string
   /** The computer whose dictation this edits; shown so it's never changed silently. */
   hostName?: string
   /** A paired desktop is still dialing, so the screen is loading rather than unpaired. */
@@ -79,6 +85,8 @@ export default function VoiceSettingsScreen({
   const [loading, setLoading] = useState(true)
   // A read clears only its own failure, so a background re-read cannot hide why a change failed.
   const [loadError, setLoadError] = useState<VoiceSettingsError | null>(null)
+  // The computer's Orca predates voice settings from a phone: the shared update notice says so.
+  const [hostTooOld, setHostTooOld] = useState(false)
   const [error, setError] = useState<VoiceSettingsError | null>(null)
   const [busyAction, setBusyAction] = useState<ModelBusyAction | null>(null)
   const requestEpoch = useRef(0)
@@ -104,10 +112,12 @@ export default function VoiceSettingsScreen({
       }
       setSetup(next)
       setLoadError(null)
+      setHostTooOld(false)
       return next.models.some(isModelInFlight)
     } catch (err) {
       if (epoch === requestEpoch.current) {
         setLoadError(err instanceof Error ? { message: err.message } : 'loadFailed')
+        setHostTooOld(err instanceof DictationHostUpdateError)
       }
       return undefined
     } finally {
@@ -251,8 +261,9 @@ export default function VoiceSettingsScreen({
   const enabled = setup?.enabled ?? false
   const offersAuto = setup?.dictationHoldToRecord !== undefined
   const selectedModel = setup?.models.find((m) => m.id === setup.selectedModelId)
-  const selectedModelLabel =
-    selectedModel?.label ?? t('settings.voiceSettingsScreen.noneSelected', 'None selected')
+  const selectedModelLabel = selectedModel
+    ? dictationModelLabel(selectedModel, t)
+    : t('settings.voiceSettingsScreen.noneSelected', 'None selected')
   const loadErrorMessage = voiceSettingsErrorMessage(t, loadError)
   const errorMessage = voiceSettingsErrorMessage(t, error)
 
@@ -323,6 +334,18 @@ export default function VoiceSettingsScreen({
             'Connect to a desktop to manage voice settings.'
           )}
         </SettingsNote>
+      ) : setup === null && hostTooOld ? (
+        <SettingsSection first>
+          <HostUpdateNotice
+            variant="row"
+            {...(hostId ? { hostId } : {})}
+            {...(hostName ? { hostName } : {})}
+            feature={t(
+              'settings.voiceSettingsScreen.hostUpdateFeature',
+              'Voice settings need a newer version.'
+            )}
+          />
+        </SettingsSection>
       ) : setup === null ? (
         <SettingsNote error>
           {loadErrorMessage ??
@@ -370,7 +393,7 @@ export default function VoiceSettingsScreen({
                 key="mode"
                 title={t('settings.voiceSettingsScreen.mode', 'Mode')}
                 value={modes.find((option) => option.value === mode)?.label}
-                navigates
+                picker
                 testID="voice-mode"
                 onPress={() => setModePickerOpen(true)}
               />
@@ -378,7 +401,7 @@ export default function VoiceSettingsScreen({
                 key="model"
                 title={t('settings.voiceSettingsScreen.model', 'Model')}
                 value={selectedModelLabel}
-                navigates
+                picker
                 testID="voice-model-picker"
                 onPress={() => setModelDrawerOpen(true)}
               />

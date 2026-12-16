@@ -27,8 +27,10 @@ export type MobileBotCardHost = {
 
 export type MobileBotCardOfferEdit = {
   proposal: BotProposal
-  /** Absent when the proposer's agent is one this build doesn't know. */
+  /** The agent the card asks for, else the proposer's; absent when that is one this build doesn't know. */
   agent?: BotAgent
+  /** The proposer, when its card asked for `agent`. */
+  askedBy?: string
   fromOffer: { botId: string; offerId: string }
   origin: string
   templatePackages: boolean

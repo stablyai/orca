@@ -21,6 +21,7 @@ import type { PluginUpdateReviewNotices } from '../plugins/catalog/plugin-update
 import type { PluginMarketplaceService } from '../plugins/catalog/plugin-marketplace-service'
 import type { PluginMarketplaceInstaller } from '../plugins/catalog/plugin-marketplace-installer'
 import type { KeybindingService } from '../keybindings/keybinding-service'
+import type { DesktopPairingNotification } from '../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { MobileRelayStatusDetail } from '../../shared/remote-runtime/relay/mobile-relay-status'
 import type { EmulatorBridge } from '../emulator/emulator-bridge'
 import type { createCodexSessionMigrationScheduler } from '../codex/history/backfill/codex-session-migration-scheduler'
@@ -45,11 +46,13 @@ export class DesktopCore {
   runtime: OrcaRuntimeService | null = null
   rateLimits: RateLimitService | null = null
   runtimeRpc: OrcaRuntimeRpcServer | null = null
+  installRemoteManagedAgentHooks?: () => void
   readonly serveReadinessPublisher = new ServeReadinessPublisher()
   relayHost: RelayHost | null = null
   desktopPushService: DesktopPushService | null = null
   desktopRelayStatus: MobileRelayStatusDetail = { status: 'offline' }
   pendingUnpairedDeviceAuthFailure = false
+  pendingDesktopPairingNotifications: DesktopPairingNotification[] = []
   starNag: StarNagService | null = null
   uninstallRepoMaintenanceIdleGate: (() => Promise<void>) | null = null
   uninstallHookStatusRepublish: (() => void) | null = null
@@ -57,6 +60,16 @@ export class DesktopCore {
   watcherShutdownDone = false
   automations: AutomationService | null = null
   pluginService: PluginService | null = null
+  ensurePluginsInitialized:
+    | ((options?: {
+        activatedAtRuntime?: boolean
+        reconcileTeamPolicyImmediately?: boolean
+      }) => Promise<PluginService | null>)
+    | null = null
+  stopLazyPluginWatchers: (() => void) | null = null
+  pendingPluginInitialization: Promise<void> | null = null
+  pendingDisabledPluginAutomationPersistence: Promise<void> | null = null
+  onPluginsInitialized: (() => void) | null = null
   stopTeamPluginPolicy: (() => void) | null = null
   pluginKillListService: PluginKillListService | null = null
   pluginInstallStatsService: PluginInstallStatsService | null = null

@@ -31,9 +31,9 @@ export const DISPATCH_LINK_COLUMNS = `d.id, d.status, d.last_failure, d.creator_
   COALESCE(d.completed_at, d.created_at) AS at, d.completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
   NULL AS server_environment_id, NULL AS server_agent`
-export const DISPATCH_LINK_JOINS = `LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
-  LEFT JOIN worker_terminal_resources r ON r.owner_dispatch_id = d.id
-  LEFT JOIN tasks t ON t.id = d.task_id`
+export const DISPATCH_LINK_JOINS = `LEFT JOIN worker_dispatches w INDEXED BY idx_worker_dispatches_dispatch_worktree ON w.dispatch_id = d.id
+  LEFT JOIN worker_terminal_resources r INDEXED BY idx_worker_terminal_resources_owner_worktree ON r.owner_dispatch_id = d.id
+  LEFT JOIN tasks t INDEXED BY idx_tasks_id_title ON t.id = d.task_id`
 
 /** A Dispatch a paired server runs as its own, in DISPATCH_LINK_COLUMNS' shape. It stops running here
  *  once it is terminal there (`isRemoteDispatchTerminal`), abandoned here, or its server's link closed
@@ -56,7 +56,7 @@ export const REMOTE_DISPATCH_LINK_COLUMNS = `rd.dispatch_id AS id,
   CASE WHEN ${REMOTE_LIVE} THEN NULL ELSE rd.updated_at END AS completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
   rd.environment_id AS server_environment_id, rd.agent AS server_agent`
-export const REMOTE_DISPATCH_LINK_JOINS = `LEFT JOIN tasks t ON t.id = rd.task_id
+export const REMOTE_DISPATCH_LINK_JOINS = `LEFT JOIN tasks t INDEXED BY idx_tasks_id_title ON t.id = rd.task_id
   LEFT JOIN remote_run_links rl ON rl.conversation_id = rd.conversation_id`
 
 function sqliteUtcMs(value: unknown): number {
@@ -104,6 +104,20 @@ const DISPATCH_LINKS_BY_IDS_SQL = `
   UNION ALL
   SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
   WHERE rd.dispatch_id IN (SELECT value FROM json_each(?1))`
+
+export const DISPATCH_LINKS_CREATED_BY_SESSIONS_SQL = `
+  SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}
+  WHERE d.creator_orca_session_id IN (SELECT value FROM json_each(?1))
+  UNION ALL
+  SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
+  WHERE rd.creator_orca_session_id IN (SELECT value FROM json_each(?1))`
+
+export const DISPATCH_LINKS_CREATED_BY_PANES_SQL = `
+  SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}
+  WHERE d.creator_pane_key IN (SELECT value FROM json_each(?1))
+  UNION ALL
+  SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
+  WHERE rd.creator_pane_key IN (SELECT value FROM json_each(?1))`
 
 /** These Dispatches, as `listDispatchLinksCreatedByAny` reads them; an unknown id is left out. */
 export function listDispatchLinksByIds(

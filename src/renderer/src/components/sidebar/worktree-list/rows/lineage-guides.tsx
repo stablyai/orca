@@ -4,7 +4,9 @@ import type { LineageRail, LineageRowGuides } from '../listing/lineage-row-proje
 // Why: the card's title row center; single-line cards override it in CSS via :has().
 const TITLE_CENTER = 'var(--worktree-lineage-title-center, 16px)'
 // Why: starts the stem just under the parent's status-lane icon instead of crossing it.
-const STEM_TOP_BELOW_TITLE = 12
+const STEM_TOP_BELOW_TITLE = 'var(--worktree-lineage-stem-clearance, 12px)'
+// Why: rows that draw their own status glyph stop the tick short of it; the virtual list ends at the card border.
+const tickWidth = (px: number) => `max(0px, calc(${px}px - var(--worktree-lineage-tick-trim, 0px)))`
 
 function railXs(rail: LineageRail | null): number[] {
   const xs: number[] = []
@@ -14,17 +16,19 @@ function railXs(rail: LineageRail | null): number[] {
   return xs
 }
 
-/** Tree connectors for one virtual row; each row paints only its own slice so lines survive virtualization. */
+/** Tree connectors for one row; virtual rows paint only their own slice. */
 export function LineageGuides({
   guides,
   before,
   height,
-  hidden
+  hidden,
+  rowLeft = 0
 }: {
   guides: LineageRowGuides
   before: number
   height?: number
   hidden: boolean
+  rowLeft?: number
 }): React.JSX.Element | null {
   if (hidden) {
     return null
@@ -39,7 +43,7 @@ export function LineageGuides({
       className={
         height !== undefined
           ? 'pointer-events-none absolute inset-x-0 top-0 overflow-hidden'
-          : 'pointer-events-none absolute inset-0 overflow-hidden'
+          : 'pointer-events-none absolute inset-0'
       }
       style={height !== undefined ? { height } : undefined}
     >
@@ -48,7 +52,7 @@ export function LineageGuides({
           key={x}
           data-worktree-lineage-guide="rail"
           className="absolute top-0 bottom-0 w-px"
-          style={{ left: x }}
+          style={{ left: x - rowLeft }}
         />
       ))}
       {branch && !branch.last && (
@@ -56,15 +60,15 @@ export function LineageGuides({
           <span
             data-worktree-lineage-guide="rail"
             className="absolute top-0 bottom-0 w-px"
-            style={{ left: branch.x }}
+            style={{ left: branch.x - rowLeft }}
           />
           {/* Why: a tee, not an elbow, so translucent strokes never overlap and double up. */}
           <span
             data-worktree-lineage-guide="rail"
             className="absolute h-px"
             style={{
-              left: branch.x + 1,
-              width: Math.max(0, branch.to - branch.x - 1),
+              left: branch.x - rowLeft + 1,
+              width: tickWidth(branch.to - branch.x - 1),
               top: titleCenter
             }}
           />
@@ -75,8 +79,8 @@ export function LineageGuides({
           data-worktree-lineage-guide="branch"
           className="absolute top-0 rounded-bl-[6px] border-b border-l"
           style={{
-            left: branch.x,
-            width: Math.max(0, branch.to - branch.x),
+            left: branch.x - rowLeft,
+            width: tickWidth(branch.to - branch.x),
             height: `calc(${titleCenter} + 1px)`
           }}
         />
@@ -86,8 +90,8 @@ export function LineageGuides({
           data-worktree-lineage-guide="stem"
           className="absolute bottom-0 w-px"
           style={{
-            left: guides.stem,
-            top: `calc(${titleCenter} + ${STEM_TOP_BELOW_TITLE}px)`
+            left: guides.stem - rowLeft,
+            top: `calc(${titleCenter} + ${STEM_TOP_BELOW_TITLE})`
           }}
         />
       )}

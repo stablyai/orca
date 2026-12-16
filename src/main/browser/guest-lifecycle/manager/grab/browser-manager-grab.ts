@@ -6,14 +6,16 @@ import { GrabNativeKeySession } from '../../../element-grab/grab-native-key-sess
 import { isPickedElementPresent } from '../../../element-grab/grab-picked-element'
 import { webContents } from 'electron'
 import {
-  executeGrabScript,
   requestGrabExecution,
   grabDocumentScope,
   retireGrabOverlay,
   whenGrabScriptLaneIdle,
   type GrabDocumentScope
 } from '../../../element-grab/grab-guest-execution'
-import { GRAB_GUEST_ARM_SCRIPT } from '../../../element-grab/grab-guest-script'
+import {
+  runGrabOverlayScript,
+  sendGrabLabelAvoidArea
+} from '../../../element-grab/grab-overlay-commands'
 import { clampGrabPayload } from '../../../element-grab/browser-grab-payload'
 import { captureSelectionScreenshot as captureGrabSelectionScreenshot } from '../../../element-grab/browser-grab-screenshot'
 import { captureCleanDocumentPage } from '../../../element-grab/grab-clean-page-capture'
@@ -22,6 +24,7 @@ import {
   getWorkspaceDocPageGuest,
   readDocPreviewGuestDocumentUrl
 } from '../../../document-preview/doc-preview-guest-policy'
+import type { BrowserDomNavDirection } from '../../../../../shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserGrabCancelReason,
   BrowserGrabResult,
@@ -31,38 +34,6 @@ import type {
   BrowserGrabLabelAvoidArea
 } from '../../../../../shared/browser/element-grab/browser-grab-types'
 import { BrowserManagerViewport } from '../viewport/browser-manager-viewport'
-
-function runOverlayScript(
-  guest: Electron.WebContents,
-  mode: 'arm' | 'teardown',
-  signal?: AbortSignal,
-  scope = grabDocumentScope(guest)
-): Promise<boolean | null> {
-  return executeGrabScript(guest, mode === 'arm' ? GRAB_GUEST_ARM_SCRIPT : '', {
-    signal,
-    scope,
-    overlayControl: mode === 'arm',
-    clean: mode === 'teardown'
-  })
-}
-
-// Fire-and-forget: a page that is gone or mid-navigation simply has no picker to tell.
-async function sendLabelAvoidArea(
-  guest: Electron.WebContents,
-  area: BrowserGrabLabelAvoidArea | null,
-  scope?: GrabDocumentScope
-): Promise<boolean> {
-  if (guest.isDestroyed()) {
-    return false
-  }
-  return (
-    (await executeGrabScript(guest, '', {
-      background: true,
-      scope,
-      overlayAction: { action: 'setLabelAvoidArea', argument: area }
-    })) === true
-  )
-}
 
 const LABEL_SYNC_ATTEMPTS = 4
 
@@ -134,7 +105,7 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
       for (let attempt = 0; sync.dirty && attempt < LABEL_SYNC_ATTEMPTS && isCurrent(); attempt++) {
         sync.dirty = false
         const area = this.grabLabelAvoidAreaByTabId.get(browserTabId)?.area ?? null
-        applied = await sendLabelAvoidArea(guest, area, scope)
+        applied = await sendGrabLabelAvoidArea(guest, area, scope)
         if (!applied && !guest.isDestroyed() && scope.current) {
           sync.dirty = true
           await whenGrabScriptLaneIdle(guest)
@@ -198,14 +169,14 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
       this.cancelGrabOp(browserTabId, 'user')
       retireGrabOverlay(scope)
       return (
-        (await runOverlayScript(guest, 'teardown', signal, scope)) === true &&
+        (await runGrabOverlayScript(guest, 'teardown', signal, scope)) === true &&
         scope.current &&
         canDeliver?.() !== false &&
         !signal?.aborted
       )
     }
     // Arm eagerly so hover feedback appears before selection starts.
-    const armed = await runOverlayScript(guest, 'arm', signal, scope)
+    const armed = await runGrabOverlayScript(guest, 'arm', signal, scope)
     if (signal?.aborted || canDeliver?.() === false || !scope.current) {
       if (armed) {
         retireGrabOverlay(scope)
@@ -271,13 +242,19 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     return result
   }
 
-  cancelGrabOp(browserTabId: string, reason: BrowserGrabCancelReason): void {
-    this.nativeKeysByTabId.get(browserTabId)?.stop()
-    this.nativeKeysByTabId.delete(browserTabId)
-    if (reason === 'evicted' || reason === 'navigation') {
-      this.grabLabelAvoidAreaByTabId.delete(browserTabId)
+  /**
+   * With `opId`, only that op is cancelled: a newer op or a re-armed picker's keys on the page are
+   * left alone, and the op's own wait stops its keys only if a re-arm has not replaced them.
+   */
+  cancelGrabOp(browserTabId: string, reason: BrowserGrabCancelReason, opId?: string): void {
+    if (opId === undefined) {
+      this.nativeKeysByTabId.get(browserTabId)?.stop()
+      this.nativeKeysByTabId.delete(browserTabId)
+      if (reason === 'evicted' || reason === 'navigation') {
+        this.grabLabelAvoidAreaByTabId.delete(browserTabId)
+      }
     }
-    this.grabSessionController.cancelGrabOp(browserTabId, reason)
+    this.grabSessionController.cancelGrabOp(browserTabId, reason, opId)
   }
 
   async captureSelectionScreenshot(
@@ -302,26 +279,40 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
     return captureCleanDocumentPage(guest, signal, hold, sameDocument)
   }
 
-  /** Preserve the active selection overlay and awaitClick listener. */
-  async extractHoverPayload(
-    _browserTabId: string,
-    guest: Electron.WebContents
+  private async readHoverOverlayPayload(
+    guest: Electron.WebContents,
+    overlayAction:
+      | { action: 'extractHover' }
+      | { action: 'navigateDom'; argument: BrowserDomNavDirection }
   ): Promise<BrowserGrabPayload | null> {
     try {
       const execution = await requestGrabExecution(guest, '', {
         capturePick: 'hover',
-        overlayAction: { action: 'extractHover' }
+        overlayAction
       })
-      if (!execution.ok) {
+      if (!execution.ok || !execution.value || typeof execution.value !== 'object') {
         return null
       }
-      const rawPayload = execution.value
-      if (!rawPayload || typeof rawPayload !== 'object') {
-        return null
-      }
-      return clampGrabPayload(rawPayload, readDocPreviewGuestDocumentUrl(guest))
+      return clampGrabPayload(execution.value, readDocPreviewGuestDocumentUrl(guest))
     } catch {
       return null
     }
+  }
+
+  /** Preserve the active selection overlay and awaitClick listener. */
+  extractHoverPayload(
+    _browserTabId: string,
+    guest: Electron.WebContents
+  ): Promise<BrowserGrabPayload | null> {
+    return this.readHoverOverlayPayload(guest, { action: 'extractHover' })
+  }
+
+  /** Walks the highlighted or frozen grab target through the DOM hierarchy. */
+  navigateGrabSelection(
+    _browserTabId: string,
+    direction: BrowserDomNavDirection,
+    guest: Electron.WebContents
+  ): Promise<BrowserGrabPayload | null> {
+    return this.readHoverOverlayPayload(guest, { action: 'navigateDom', argument: direction })
   }
 }

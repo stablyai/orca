@@ -1,12 +1,13 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitLabIssueUpdate, GitLabWorkItem } from '../../../shared/gitlab/gitlab-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
 import {
+  gitLabIssueSearchQueryError,
   normalizeGitLabIssueAssignee,
   normalizeGitLabIssueListState,
-  normalizeGitLabPositiveInteger
+  normalizeGitLabPositiveInteger,
+  normalizeGitLabSearchQuery
 } from '../../gitlab/requests/gitlab-preload-args'
 import {
   addIssueComment,
@@ -27,7 +28,7 @@ import {
   repoConnectionId
 } from './gitlab-repo-access'
 
-export function registerGitLabIssueHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerGitLabIssueHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle('gitlab:issue', async (_event, args: GitLabRepoSelectorArgs & { number: number }) => {
     const repo = assertRegisteredRepo(args, store)
     return getIssue(
@@ -50,9 +51,14 @@ export function registerGitLabIssueHandlers(store: Store, ipc: IpcHandleRegistra
         assignee?: string
         limit?: number
         page?: number
+        query?: string
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
+      const queryError = gitLabIssueSearchQueryError(args.query)
+      if (queryError) {
+        return { items: [], totalPages: 0, error: queryError }
+      }
       const limit = normalizeGitLabPositiveInteger(args.limit, 20, 100)
       const page = normalizeGitLabPositiveInteger(args.page, 1, 10_000)
       const state = normalizeGitLabIssueListState(args.state)
@@ -65,7 +71,8 @@ export function registerGitLabIssueHandlers(store: Store, ipc: IpcHandleRegistra
         assignee,
         repoConnectionId(repo),
         localGitOptionArgs(store, repo)[0] ?? {},
-        page
+        page,
+        normalizeGitLabSearchQuery(args.query)
       )
       // Tasks shares MR/issue row rendering through the WorkItem shape.
       const workItems: GitLabWorkItem[] = result.items.map((issue) => ({

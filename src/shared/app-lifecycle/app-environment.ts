@@ -16,6 +16,8 @@ export type AppEnvironment = {
   exit(code?: number): void
   /** Return no Chromium metrics on Node. Keep this on the port because its sole consumer, memory/collector.ts, reads at module scope. */
   getAppMetrics(): AppProcessMetric[]
+  /** OS PIDs of Chromium renderers hosting embedded browser pages, so memory/collector.ts stays Electron-free. */
+  getBrowserRendererPids?(): ReadonlySet<number>
 }
 
 /** Loose structural mirror of electron's ProcessMetric, so shared code stays Electron-free. */

@@ -1,4 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { commandDetailTupleOf } from '../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import { workerDockKindLabel } from './dock/worker-dock-labels'
 import { useMemo } from 'react'
 import type { AgentSessionBackgroundTask } from '../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
@@ -18,6 +19,7 @@ import { useWorkerDockStructuralValue } from './dock/NativeChatWorkerDockFrame'
 import { WorkerDockRoster } from './dock/WorkerDockRoster'
 import type { WorkerDockElsewhereEntry } from '../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
+import type { WorkerDockExpandedDetail } from './dock/worker-dock-open'
 
 /** A provider row's dock state, one projection for its row and the chip's count alike. */
 function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
@@ -84,6 +86,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   }[]
   sessionId?: string
   onOpenWorker?: (row: WorkerDockRowView, opener: HTMLElement) => void
+  expandedWorkerDetail?: WorkerDockExpandedDetail | null
   onWorkerAction?: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   onClearAll?: () => void
   loadWindow?: (anchor: string) => Promise<void>
@@ -172,6 +175,9 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             resultId: null,
             stoppable: backgroundTaskRowStopId(row, props.supportsTaskStop) !== null,
             providerId: row.providerId,
+            ...(view && row.kind === 'command'
+              ? { commandDetail: commandDetailTupleOf(view) }
+              : {}),
             // Stopped through this chat's own session, which a remote chat reaches too; only
             // orchestration workers carry the desktop-local owner gate.
             ownerActionsAvailable: true
@@ -205,6 +211,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       // the toggle always reads and sets the live value.
       expanded={liveProps.expanded}
       onExpandedChange={liveProps.onExpandedChange}
+      expandedDetail={liveProps.expandedWorkerDetail}
       pending={
         new Set([
           ...props.stoppingTaskIds,

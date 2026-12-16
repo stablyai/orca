@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
+import { isOrcaWorkerStartTool } from '../../../../shared/cli/orca-cli-invocations'
 import type { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import {
   claudeRecord,
@@ -44,6 +45,9 @@ import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
 import type { ClaudeThreadGoal } from './claude-thread-goal'
 import { journalClaudeCompaction } from './claude-journal-compactions'
+import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
+import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
+import { writeClaudeUnseenToolResult } from './claude-unseen-tool-result'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
@@ -53,6 +57,8 @@ export type ClaudeMessageJournalContext = {
   streamedThinking: ClaudeStreamedThinking
   subagents: ClaudeSubagentIdentities
   toolOrigins: ClaudeToolOriginRegistry
+  /** True for a forwarded top-level Monitor tool call. */
+  isMonitorCall: (toolUseId: string) => boolean
   backgroundTasks: ClaudeBackgroundTaskRows
   providerFallback: ClaudeProviderFrameFallback
   /** Stamp producer identity and retain rows needing later identity corrections. */
@@ -61,6 +67,7 @@ export type ClaudeMessageJournalContext = {
   assistantFailures: ClaudeAssistantFailures
   usageLimits: ClaudeUsageLimits
   threadGoal: ClaudeThreadGoal
+  mcpApps?: ClaudeMcpAppCapture
 }
 
 export function journalClaudeStream(
@@ -137,7 +144,7 @@ export function journalClaudeMessage(
   ) {
     openOutputTurn()
   }
-  const usageLimit = ctx.usageLimits.assistant(message, ctx.turn)
+  const usageLimit = ctx.usageLimits.assistant(message, observedAt, ctx.turn)
   const body =
     ctx.assistantFailures.assistant(message, ctx.turn.id) ??
     usageLimit ??
@@ -165,6 +172,9 @@ export function journalClaudeMessage(
       writeClaudeTerminalFailure(ctx.sink, terminalIdentity, body)
     } else {
       ctx.sink.appendItem(identity, body, { ...stamp(identity, body), lifecycle: true })
+      if (producerRef === null) {
+        ctx.assistantFailures.noteRootWritten(ctx.turn.id, identity, body)
+      }
       if (!streamed && envelope.messageId && message[CLAUDE_RELAY_CONTINUATION_KEY]) {
         ctx.streamedBlocks.holdUnplaced({ ...envelope, messageId: envelope.messageId }, (row) => {
           ctx.sink.appendItem(row, body, { ...stamp(row, body), lifecycle: true })
@@ -202,7 +212,12 @@ export function journalClaudeMessage(
     if (envelope.parentToolUseId) {
       ctx.toolOrigins.recordChildOwned(tool.id, envelope.parentToolUseId)
     } else {
-      ctx.toolOrigins.recordTopLevel(tool.id)
+      ctx.toolOrigins.recordTopLevel(
+        tool.id,
+        ctx.turn.identity && !isOrcaWorkerStartTool(tool.name, tool.input)
+          ? agentJournalItemKey(ctx.turn.identity)
+          : undefined
+      )
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })
@@ -213,22 +228,32 @@ export function journalClaudeMessage(
     changed = true
   }
   for (const result of results) {
-    const tool = ctx.tools.get(result.toolUseId) ?? {
-      id: result.toolUseId,
-      name: 'tool',
-      input: null
-    }
+    const seen = ctx.tools.get(result.toolUseId)
+    const tool = seen ?? { id: result.toolUseId, name: 'tool', input: null }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const resultBody = claudeToolBody({ tool, result })
-    ctx.sink.appendItem(resultIdentity, resultBody, {
-      ...stamp(resultIdentity, resultBody),
-      lifecycle: true
+    const resultOptions = stamp(resultIdentity, resultBody)
+    const written = { ...resultOptions, lifecycle: true }
+    if (seen) {
+      ctx.sink.appendItem(resultIdentity, resultBody, written)
+    } else {
+      writeClaudeUnseenToolResult(ctx.sink, resultIdentity, resultBody, written)
+    }
+    // One result per frame names its own `tool_use_result`; otherwise the row's text stands in.
+    const toolUseResult =
+      results.length === 1 && message.tool_use_result !== undefined
+        ? message.tool_use_result
+        : result.output
+    ctx.mcpApps?.observe(tool, toolUseResult, result.failed, (mcpApp) => {
+      const withApp = { ...resultBody, mcpApp }
+      // Stamped again: a subagent's attribution may have settled, or still be pending, since then.
+      const options = stamp(resultIdentity, withApp, resultOptions.turnScope)
+      writeMcpAppRow(ctx.sink, resultIdentity, withApp, options)
     })
     if (
       results.length === 1 &&
       envelope.parentToolUseId === null &&
-      tool.name === 'Monitor' &&
-      ctx.toolOrigins.has(result.toolUseId)
+      ctx.isMonitorCall(result.toolUseId)
     ) {
       ctx.backgroundTasks.observeMonitorToolResult(
         claudeRecord(message.tool_use_result)?.taskId,

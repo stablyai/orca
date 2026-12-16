@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
-import { ChevronDown, MessageSquare } from 'lucide-react-native'
+import { Check, ChevronDown, MessageSquare, Search } from 'lucide-react-native'
 import {
   buildSourceControlTree,
   compactSourceControlTree,
@@ -8,18 +8,24 @@ import {
   type SourceControlTreeNode
 } from '../../../../../src/shared/source-control/listing/source-control-tree'
 import { STATUS_LABELS } from '../../../../../src/shared/git/status/git-status-labels'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../src/shared/quick-open/quick-open-path-search'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import {
   mobileDiffReviewItemSubtitle,
   type MobileDiffReviewQueueItem
 } from '../diff-state/mobile-diff-review-queue'
 import { statusColor } from '../../changes/mobile-git-status'
-import { pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
+import { pressedStyle, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { DisclosureChevron } from '../../../components/list/DisclosureChevron'
 import { MobileSearchField } from '../../../components/controls/MobileSearchField'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { MobileStateView } from '../../../components/feedback/MobileStateView'
+import { MiddleCutFileName } from '../../../components/text/MiddleCutFileName'
 import {
   canMarkMobileDiffReviewItemViewed,
   MobileDiffLineStats,
@@ -55,9 +61,13 @@ export function MobileDiffReviewFilesSheet({
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(() => {
-    const needle = query.trim().toLowerCase()
+    const composedQuery = toComposedSearchQuery(query.trim())
     const entries: TreeEntry[] = queue
-      .filter((item) => !needle || item.filePath.toLowerCase().includes(needle))
+      .filter(
+        (item) =>
+          !composedQuery.lower ||
+          includesComposedSearchText(item.filePath.toLowerCase(), composedQuery)
+      )
       .map((item) => ({ path: item.filePath, item }))
     // Folders come first, as on desktop; files inside a folder keep the queue's next/previous order.
     const order = new Map(queue.map((item, index) => [item.key, index]))
@@ -66,7 +76,10 @@ export function MobileDiffReviewFilesSheet({
       entries,
       (a, b) => (order.get(a.item.key) ?? 0) - (order.get(b.item.key) ?? 0)
     )
-    return flattenSourceControlTree(compactSourceControlTree(tree), needle ? new Set() : collapsed)
+    return flattenSourceControlTree(
+      compactSourceControlTree(tree),
+      composedQuery.lower ? new Set() : collapsed
+    )
   }, [collapsed, query, queue])
 
   const toggleFolder = (key: string) =>
@@ -117,9 +130,10 @@ export function MobileDiffReviewFilesSheet({
           )
         }
         ListEmptyComponent={
-          <Text style={styles.empty}>
-            {t('components.diffReviewFilesSheet.noMatches', 'No files match')}
-          </Text>
+          <MobileStateView
+            icon={Search}
+            title={t('components.diffReviewFilesSheet.noMatches', 'No files match')}
+          />
         }
       />
     </View>
@@ -191,14 +205,12 @@ function FileRow({
         <Text style={[styles.status, { color: statusColor(item.status, colors) }]}>
           {STATUS_LABELS[item.status]}
         </Text>
-        <Text style={[styles.fileName, deleted && styles.deletedName]} numberOfLines={1}>
-          {name}
-        </Text>
-        {current ? (
-          <Text style={styles.currentPill}>
-            {t('components.diffReviewFilesSheet.current', 'current')}
-          </Text>
-        ) : null}
+        <View style={styles.fileName}>
+          <MiddleCutFileName
+            name={name}
+            style={[styles.fileNameText, deleted && styles.deletedName]}
+          />
+        </View>
         {item.noteCount > 0 ? (
           <View style={styles.notes}>
             <MessageSquare size={12} color={colors.textMuted} strokeWidth={2} />
@@ -206,6 +218,8 @@ function FileRow({
           </View>
         ) : null}
         <MobileDiffLineStats added={item.added} removed={item.removed} />
+        {/* The file on screen, marked as a pick is everywhere else. */}
+        {current ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
       </Pressable>
       {canMarkMobileDiffReviewItemViewed(item) ? (
         <ViewedCheckbox
@@ -225,8 +239,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minHeight: 0
   },
+  // On the sheet's own edge, where the rows' hairlines start and end.
   search: {
-    marginHorizontal: spacing.lg,
     marginBottom: spacing.sm
   },
   folderRow: {
@@ -271,7 +285,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   fileName: {
     flex: 1,
-    minWidth: 0,
+    minWidth: 0
+  },
+  fileNameText: {
     color: colors.textPrimary,
     fontSize: typography.bodySize
   },
@@ -279,24 +295,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     textDecorationLine: 'line-through'
   },
-  currentPill: {
-    overflow: 'hidden',
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.pill,
-    color: colors.accentBlue,
-    // The same blue tint the composer gives a picked skill.
-    backgroundColor: colors.skillTokenSurface,
-    fontSize: typography.metaSize
-  },
   notes: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2
-  },
-  empty: {
-    padding: spacing.xl,
-    textAlign: 'center',
-    color: colors.textMuted,
-    fontSize: typography.bodySize
   }
 }))

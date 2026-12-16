@@ -7,6 +7,9 @@ export const AI_VAULT_SCAN_ISSUE_COPY = {
   openCodeScannerUnavailable:
     'OpenCode history was skipped because its background scanner could not start; the app remains responsive.',
   openCodeScanIncomplete: 'OpenCode history scan did not complete: {{detail}}',
+  orcaJournalScannerUnavailable:
+    'Orca chat history was skipped because its scanner could not start.',
+  orcaJournalScanIncomplete: 'Orca chat history scan incomplete: {{detail}}',
   openCodeWslReaderPreparing:
     'Preparing the WSL SQLite reader. Refresh Vault after setup finishes.',
   openCodeWslReaderNotPrepared: 'The WSL SQLite reader is not prepared. Refresh Vault to retry.',

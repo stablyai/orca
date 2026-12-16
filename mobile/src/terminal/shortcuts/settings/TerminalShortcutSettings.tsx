@@ -2,8 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppState, Text, View, type AppStateStatus } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { CircleMinus, Trash2 } from 'lucide-react-native'
-import type Animated from 'react-native-reanimated'
-import type { AnimatedRef, SharedValue } from 'react-native-reanimated'
 import { useDirectionPadAvailable } from '../../../layout/use-shell-side-rail'
 import { CustomKeyModal } from './CustomKeyModal'
 import { ListRow } from '../../../components/list/ListGroup'
@@ -32,33 +30,25 @@ import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import { customKeyBytes, keyName, withVisibleOrder } from './terminal-key-row-entries'
 import { SmartRailRow } from '../../../components/list/SmartRailRow'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import type { TerminalKeySettingsProps } from './terminal-key-settings-props'
+import {
+  TerminalToolbarSettingsSection,
+  useTerminalToolbarShown
+} from './TerminalToolbarSettingsSection'
 
 // Absolutely positioned DragReorderList rows require one fixed height per list.
 const KEY_ROW_HEIGHT = 48
 const CUSTOM_KEY_ROW_HEIGHT = 60
 const NEW_KEY = '\u0000new'
 
-type Props = {
-  /** Rows show grips and drag instead of swiping. */
-  editing: boolean
-  scrollRef: AnimatedRef<Animated.ScrollView>
-  scrollOffsetY: SharedValue<number>
-  scrollContentHeight: SharedValue<number>
-  onDragActiveChange: (active: boolean) => void
-}
-
-/** The Key row page: the keys under ⋯ and your own keys, then the row's switches. */
-export function TerminalShortcutSettings({
-  editing,
-  scrollRef,
-  scrollOffsetY,
-  scrollContentHeight,
-  onDragActiveChange
-}: Props): React.JSX.Element {
+/** The Key row page: the phone toolbar, the keys under ⋯ and your own keys, then the row's switches. */
+export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React.JSX.Element {
+  const { editing, scrollRef, scrollOffsetY, scrollContentHeight, onDragActiveChange } = props
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const hasPad = useDirectionPadAvailable()
+  const showToolbar = useTerminalToolbarShown()
   const defaultLayout = useCallback(() => getDefaultTerminalAccessoryLayout(hasPad), [hasPad])
   const loadShortcutLayout = useCallback(() => loadTerminalAccessoryLayout(hasPad), [hasPad])
   const {
@@ -202,8 +192,15 @@ export function TerminalShortcutSettings({
 
   return (
     <>
+      <TerminalToolbarSettingsSection
+        {...props}
+        toolbarItemIds={shortcutLayout.toolbarItemIds}
+        customKeys={customKeys}
+        updateLayout={updateLayout}
+        adoptStoredCustomKeys={adoptStoredCustomKeys}
+      />
       <SettingsSection
-        first
+        first={!showToolbar}
         title={t('components.terminalShortcutSettings.moreKeys', 'More keys')}
         footer={
           editing

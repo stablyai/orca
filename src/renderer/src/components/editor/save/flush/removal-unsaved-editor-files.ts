@@ -10,6 +10,7 @@ import { canAutoSaveOpenFile } from '../../autosave/editor-autosave'
 import { flushClosingEditorBuffers } from './editor-pending-flush'
 import { editorTabModelUri, isCodeViewTab } from '../queue/editor-save-disk-precondition'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
+import { getModelText } from '../../model-lifetime/buffer-text/monaco-model-file-text'
 
 /** Prompt once per writable dirty record only when every view of it is closing. */
 export function lastViewUnsavedFiles(state: AppState, closedIds: ReadonlySet<string>): OpenFile[] {
@@ -37,15 +38,17 @@ export function unsavedTextViewIds(state: AppState, file: OpenFile): string[] {
 /** The freshest text of `file`: its mounted code model, else a draft a sharing view holds. */
 export function currentUnsavedText(state: AppState, file: OpenFile): string | undefined {
   const registry = isCodeViewTab(state, file) ? editorModelRegistry.get() : null
-  const model = registry?.editor.getModel(registry.Uri.parse(editorTabModelUri(state, file)))
+  const model = registry
+    ? registry.editor.getModel(registry.Uri.parse(editorTabModelUri(state, file, registry.Uri)))
+    : undefined
   // Why attached only: a retained model can hold older text than a restored draft.
   if (model?.isAttachedToEditor()) {
-    return model.getValue()
+    return getModelText(model)
   }
   return (
     unsavedTextViewIds(state, file)
       .map((id) => state.editorDrafts?.[id])
-      .find((draft) => draft !== undefined) ?? model?.getValue()
+      .find((draft) => draft !== undefined) ?? (model ? getModelText(model) : undefined)
   )
 }
 

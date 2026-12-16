@@ -1,7 +1,6 @@
 import { ChevronLeft, ChevronRight, CircleDashed } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
-import { unreadAlertDotClassName } from '@/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotPreviewSignal } from '../../../../shared/bots/bot-collapsed-preview'
@@ -52,7 +51,7 @@ export function BotPreviewEdge({
           onClick={(event) => onPage(direction, event.detail === 0)}
         >
           <Chevron aria-hidden className="size-2.5" />
-          <BotPreviewPip signal={signal} onEdge />
+          <BotPreviewEdgePip signal={signal} />
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom">{accessibleLabel}</TooltipContent>
@@ -60,38 +59,23 @@ export function BotPreviewEdge({
   )
 }
 
-export function BotPreviewPip({
-  signal,
-  onEdge = false
-}: {
-  signal: BotPreviewSignal
-  onEdge?: boolean
-}) {
-  // Needing you shows as the face's ring and the edge's label, never a glyph.
-  if (signal === null || signal === 'attention') {
+/** Spinning outer border around a working folded bot face, matching the attention ring's geometry. */
+export function BotPreviewWorkingRing() {
+  return (
+    <AgentWorkingSpinner className="pointer-events-none absolute -inset-[1.5px] border-[1.5px] motion-reduce:border-dashed" />
+  )
+}
+
+function BotPreviewEdgePip({ signal }: { signal: BotPreviewSignal }) {
+  if (signal !== 'working') {
     return null
-  }
-  if (signal === 'unread') {
-    return (
-      <span
-        className={cn(unreadAlertDotClassName, 'z-10', onEdge && 'right-0.5 -bottom-0.5')}
-        aria-hidden="true"
-      />
-    )
   }
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        'pointer-events-none absolute z-10 flex size-3 items-center justify-center rounded-full',
-        onEdge ? 'right-0 -bottom-1 bg-worktree-sidebar' : '-right-1 -bottom-1 bg-sidebar'
-      )}
+      className="pointer-events-none absolute right-0 -bottom-1 z-10 flex size-3 items-center justify-center rounded-full bg-worktree-sidebar"
     >
-      {onEdge ? (
-        <CircleDashed aria-hidden className="size-2.5 text-agent-working" />
-      ) : (
-        <AgentWorkingSpinner className="size-2.5" />
-      )}
+      <CircleDashed aria-hidden className="size-2.5 text-agent-working" />
     </span>
   )
 }

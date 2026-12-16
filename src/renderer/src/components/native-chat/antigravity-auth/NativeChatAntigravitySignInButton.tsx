@@ -1,4 +1,4 @@
-import { ChevronDown, Cloud, KeyRound, LogIn, SlidersHorizontal } from 'lucide-react'
+import { ChevronDown, Cloud, Globe, KeyRound, LogIn, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -71,7 +71,8 @@ export function NativeChatAntigravitySignInButton({
       </div>
       <DropdownMenuContent align="end" className="w-64">
         {alternatives.map((option) => {
-          const Icon = ICONS[option.method]
+          const Icon =
+            option.method === 'oauth-personal' && option.gateway ? Globe : ICONS[option.method]
           return (
             <DropdownMenuItem
               key={option.method}

@@ -16,7 +16,9 @@ ${BASH_FEATURE_CHANNEL_BLOCK}
 ${SHELL_STARTUP_IDENTITY_MARKER_BLOCK}
 # Consume the feature channel before profiles so child processes cannot inherit the selection.
 __orca_ready_marker=""
+__orca_want_markers=""
 __orca_has_feature ready && __orca_ready_marker=1
+__orca_has_feature markers && __orca_want_markers=1
 unset _orca_shell_features
 unset -f __orca_has_feature
 # A system bashrc may already run ble.sh; it never exports this state, so exported copies are inherited.
@@ -52,12 +54,17 @@ ${getPosixOmpShellWrapper()}
 # Preserve the managed CODEX_HOME after user profiles.
 [[ -n "\${ORCA_CODEX_HOME:-}" ]] && export CODEX_HOME="\${ORCA_CODEX_HOME}"
 ${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}
+if [[ -n "$__orca_want_markers" || -n "$__orca_ready_marker" ]]; then
 ${BASH_CWD_REPORT_BLOCK}
 # OSC 133 C/D clears stale agent status when a CLI exits without a stop hook.
 __orca_initializing_wrapper=1
 __orca_osc133_precmd() {
   local exit_code=$?
   __orca_in_prompt_command=1
+  if [[ -n "\${__orca_restore_ready_ps1:-}" ]]; then
+    PS1="\${PS1%'\\[\\e]777;orca-shell-ready\\a\\]'}"
+    unset __orca_restore_ready_ps1
+  fi
   __orca_osc133_cwd_report
   if [[ -n "\${__orca_in_command:-}" ]]; then
     printf "\\033]133;D;%s\\007" "$exit_code"
@@ -130,6 +137,7 @@ __orca_osc133_epilogue() {
       fi
     else
       PS1="\${PS1-}"'\\[\\e]777;orca-shell-ready\\a\\]'
+      __orca_restore_ready_ps1=1
       __orca_ready_marker=""
     fi
   fi
@@ -152,8 +160,12 @@ unset __orca_debug_trap_spec __orca_debug_trap_command __orca_had_functrace
 unset -f __orca_normalize_prompt_command_part __orca_normalize_prompt_command __orca_prepend_prompt_command __orca_append_prompt_command
 unset __orca_prompt_command_normalized
 # Arm DEBUG after setup so rcfile commands cannot emit a fake lifecycle before the first prompt.
+unset __orca_want_markers
 __orca_initial_prompt=1
 trap '__orca_osc133_preexec' DEBUG
 unset __orca_initializing_wrapper
+else
+unset __orca_want_markers
+fi
 `
 }

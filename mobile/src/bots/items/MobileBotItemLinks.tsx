@@ -62,7 +62,7 @@ export function useMobileBotItemLinks({
   const section =
     rows.length > 0 ? (
       <>
-        <SectionHeader title={`${t('bots.items.view.links', 'Links')} ${rows.length}`} />
+        <SectionHeader title={t('bots.items.view.links', 'Links')} count={rows.length} />
         <LinksPreview rows={rows} {...targets} onLongPress={setPressed} onAll={open} />
       </>
     ) : null
@@ -133,6 +133,8 @@ function LinksPreview({
       ))}
       {rows.length > preview.length ? (
         <ListRow
+          emphasis="content"
+          compactText
           title={t('pullRequest.screens.allCount', 'All {{count}}', { count: rows.length })}
           leading={<View />}
           accent

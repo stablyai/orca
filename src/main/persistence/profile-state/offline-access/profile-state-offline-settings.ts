@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import { normalizeDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -14,15 +15,19 @@ import {
   readProfileStateDomains,
   readProfileStateDomainsWithRevisionFromDatabase
 } from '../documents/profile-state-domain-reader'
-import { writeProfileStateDomain } from '../documents/profile-state-domain-writes'
+import { writeProfileStateDomains } from '../documents/profile-state-domain-writes'
 import { assertProfileStateCanInitialize } from '../recovery/profile-state-recovery-required'
 import { classifyProfileStateStorage } from '../database/profile-state-storage-classification'
 import { migrateProfileStateToSqlite } from '../startup/profile-state-migration'
 import { ensureProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
 import {
+  isTelemetryOnlyProfile,
+  NEW_OFFLINE_PROFILE_NOTICES,
   NEW_PROFILE_COHORT_SEEDS,
   newProfileSeededState,
-  seedTelemetryOnlyProfileJson
+  ONE_SHOT_MIGRATION_MARKERS,
+  seedTelemetryOnlyProfileJson,
+  TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
 } from '../../loading-store/profile-loading/new-profile-cohort-seeds'
 
 export type ProfileStateOfflineLocation = {
@@ -68,7 +73,34 @@ export function readAgentHookSettingsFromProfileState(
   return readAgentHookSettingsFromSettingsValue(result.values.get('settings'))
 }
 
-/** Fence the snapshot revision under BEGIN IMMEDIATE so intervening runtime writes conflict. */
+/** Caller retains maintenance ownership through import and fenced update. */
+export function updateAgentHookSettingsFromProfileState(
+  location: ProfileStateOfflineLocation,
+  enabled: boolean
+): AgentHookSettingsUpdate {
+  const classification = classifyProfileStateStorage(location.dataFile, location.databaseFile)
+  if (classification === 'json-only' || classification === 'neither') {
+    assertProfileStateCanInitialize(location)
+    assertOfflineProfileStateMutationRuntime()
+    const rawJson =
+      classification === 'json-only' ? readFileSync(location.dataFile, 'utf8') : undefined
+    const migrated = migrateProfileStateToSqlite({
+      ...location,
+      expectedLegacyJson: rawJson,
+      serializedState:
+        rawJson === undefined
+          ? JSON.stringify({
+              ...newProfileSeededState(),
+              chatUiLaunchTipAudience: NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
+            })
+          : seedTelemetryOnlyProfileJson(rawJson)
+    })
+    migrated.authority.close()
+  }
+  return updateAgentHookSettingsInProfileState(location, enabled)
+}
+
+/** Update established SQLite state without initializing a missing profile. */
 export function updateAgentHookSettingsInProfileState(
   location: ProfileStateOfflineLocation,
   enabled: boolean
@@ -83,11 +115,22 @@ export function updateAgentHookSettingsInProfileState(
   const opened = openProfileStateDatabase(location.databaseFile, location.profileId)
   try {
     ensureProfileStateAuthorityMarker(location.databaseFile)
-    const domains = readProfileStateDomainsWithRevisionFromDatabase(opened.db, ['settings'])
+    // Only settings is parsed; other saved domains are counted by name, never read, so an
+    // established profile's update cannot depend on (or scale with) the rest of its history.
+    const domains = readProfileStateDomainsWithRevisionFromDatabase(opened.db, ['settings'], {
+      storedDomainLimit: 2
+    })
     if (domains.kind === 'unreadable') {
       throw domains.error
     }
+    const { revision, storedDomains = [] } = domains
     const persistedSettings = domains.values.get('settings')
+    // Any other saved domain distinguishes an existing profile from a sparse import.
+    const freshProfile =
+      revision === 0
+        ? storedDomains.length === 0
+        : storedDomains.length === 1 && isTelemetryOnlyProfile({ settings: persistedSettings })
+    const defaults = getDefaultPersistedState(homedir())
     const {
       uiLanguagePortugueseMigrationApplied: _migrationApplied,
       nestedWorkerMaxDepthDefaultedToFour: _depthMigrated,
@@ -96,23 +139,49 @@ export function updateAgentHookSettingsInProfileState(
       artifactSharingEnabled: _artifactSharingEnabled,
       floatingTerminalEnabled: _floatingTerminalEnabled,
       floatingTerminalDefaultedForAllUsers: _floatingTerminalDefaulted,
+      // A missing choice must stay missing so the loader keeps an existing profile's Mobile item shown.
+      showMobileButton: _showMobileButton,
+      // Same for App rail and Activity Center: the loader keeps them off for an existing profile without a choice.
+      experimentalAppRail: _experimentalAppRail,
+      experimentalActivityCenter: _experimentalActivityCenter,
+      // Same for card v2: the loader keeps an existing profile on its saved style without a choice.
+      experimentalWorktreeCardV2: _experimentalWorktreeCardV2,
       ...settingsDefaults
-    } = getDefaultPersistedState(homedir()).settings
+    } = defaults.settings
     // Every commit bumps the revision, so revision 0 is a never-written profile; the
     // expectedRevision fence below rejects a racing first save, whose retry then sees it written.
+    // An imported telemetry-only profile takes the cohorts its JSON import would have seeded.
     const cohortSeeds =
-      domains.revision === 0 && persistedSettings === undefined ? NEW_PROFILE_COHORT_SEEDS : {}
+      revision === 0 && persistedSettings === undefined
+        ? { ...NEW_PROFILE_COHORT_SEEDS, ...ONE_SHOT_MIGRATION_MARKERS.settings }
+        : freshProfile
+          ? TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
+          : {}
     const settings = {
       ...settingsDefaults,
       ...cohortSeeds,
       ...(isRecord(persistedSettings) ? persistedSettings : {}),
       agentStatusHooksEnabled: enabled
     }
-    writeProfileStateDomain(opened.db, {
-      domain: 'settings',
-      payload: JSON.stringify(settings),
-      expectedRevision: domains.revision
-    })
+    const replacements = [{ domain: 'settings', payload: JSON.stringify(settings) }]
+    if (freshProfile) {
+      replacements.push(
+        {
+          domain: 'ui',
+          // A never-written profile saves the full default UI, as its first load would.
+          payload: JSON.stringify(
+            revision === 0
+              ? { ...defaults.ui, ...NEW_OFFLINE_PROFILE_NOTICES, ...ONE_SHOT_MIGRATION_MARKERS.ui }
+              : NEW_OFFLINE_PROFILE_NOTICES
+          )
+        },
+        {
+          domain: 'chatUiLaunchTipAudience',
+          payload: JSON.stringify(NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE)
+        }
+      )
+    }
+    writeProfileStateDomains(opened.db, { expectedRevision: revision, replacements })
     return {
       settingsPath: location.databaseFile,
       settings: projectAgentHookSettings(settings)
@@ -120,31 +189,6 @@ export function updateAgentHookSettingsInProfileState(
   } finally {
     opened.db.close()
   }
-}
-
-/** Caller retains maintenance ownership through import and fenced update. */
-export function updateAgentHookSettingsFromProfileState(
-  location: ProfileStateOfflineLocation,
-  enabled: boolean
-): AgentHookSettingsUpdate {
-  const classification = classifyProfileStateStorage(location.dataFile, location.databaseFile)
-  if (classification === 'json-only' || classification === 'neither') {
-    assertProfileStateCanInitialize(location)
-    assertOfflineProfileStateMutationRuntime()
-    const rawJson = existsSync(location.dataFile)
-      ? readFileSync(location.dataFile, 'utf8')
-      : undefined
-    const migrated = migrateProfileStateToSqlite({
-      ...location,
-      expectedLegacyJson: rawJson,
-      serializedState:
-        rawJson === undefined
-          ? JSON.stringify(newProfileSeededState())
-          : seedTelemetryOnlyProfileJson(rawJson)
-    })
-    migrated.authority.close()
-  }
-  return updateAgentHookSettingsInProfileState(location, enabled)
 }
 
 export function assertOfflineProfileStateMutationRuntime(): void {

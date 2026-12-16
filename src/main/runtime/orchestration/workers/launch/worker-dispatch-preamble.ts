@@ -1,9 +1,13 @@
+import type { WorkerSelection } from '../../../../../shared/orchestration/workers/worker-settings'
 import type { OrchestrationCliCommand } from './orchestration-cli-command'
+import { AGENT_MAIL_ANSWER_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
 
 export type PreambleParams = {
+  configured?: WorkerSelection
   taskId: string
   // Dispatch ids fence completion authority across retries of one Task.
   dispatchId: string
@@ -14,10 +18,12 @@ export type PreambleParams = {
   coordinatedFrom?: string
   workerHandle: string
   devMode?: boolean
-  // Packaged WSL uses orca-ide; other hosts retain their existing launcher.
+  // Packaged Linux desktops and WSL use orca-ide; other hosts retain their existing launcher.
   cliCommand?: OrchestrationCliCommand
   // Codex's Windows sandbox account cannot read Orca's install there (#49301).
   runsOnNativeWindows?: boolean
+  // Antigravity's terminal sandbox blocks Orca runtime metadata/socket access (#55341).
+  runsInAntigravity?: boolean
   // Supply actual preflight drift only; spurious warnings train workers to ignore stale-base evidence.
   baseDrift?: {
     base: string
@@ -41,6 +47,9 @@ function isSessionHandle(handle: string): boolean {
 
 /** A terminal coordinator's handle is not printed: workers splice a second term_ UUID into their own --from (#14570). */
 function dispatchIdentityLines(params: PreambleParams): string {
+  const configured = Object.entries(params.configured ?? {})
+    .map(([key, value]) => `${key}=${value}`)
+    .join(' ')
   return [
     params.coordinatedFrom
       ? `You are coordinated from ${params.coordinatedFrom}. Your coordinator's address here is: ${params.coordinatorHandle}`
@@ -50,17 +59,32 @@ function dispatchIdentityLines(params: PreambleParams): string {
     `Your task ID is: ${params.taskId}`,
     ...(isSessionHandle(params.workerHandle)
       ? [`Your Orca session ID is: ${params.workerHandle}`]
+      : []),
+    ...(configured
+      ? [`Configured ${configured}. If asked, quote these settings without guessing.`]
       : [])
   ].join('\n')
 }
 
-function windowsSandboxLine(cli: string, runsOnNativeWindows: boolean | undefined): string {
-  if (!runsOnNativeWindows) {
+function windowsSandboxLine(
+  cli: string,
+  runsOnNativeWindows: boolean | undefined,
+  runsInAntigravity: boolean | undefined
+): string {
+  // Antigravity gets its own closed-list BypassSandbox instruction below; avoid a second blanket escalation rule.
+  return runsOnNativeWindows && !runsInAntigravity
+    ? `${windowsSandboxCliEscalationRule(cli, 'worker_done')}\n`
+    : ''
+}
+
+// Antigravity tries commands sandboxed first "unless mentioned otherwise"; stating the bypass up front avoids a failing turn per call.
+function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefined): string {
+  if (!runsInAntigravity) {
     return ''
   }
-  return `On Windows, if a sandboxed shell reports \`${cli}\` as not recognized or access denied before
-Orca itself runs, the sandbox cannot read Orca's install: re-run that command, and later
-\`${cli}\` commands including worker_done, with escalated permissions.
+  return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`)
+with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
+
 `
 }
 
@@ -109,14 +133,16 @@ export function buildDispatchPreamble(params: PreambleParams): string {
 ${dispatchIdentityLines(params)}
 
 The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands
-below, and message it only to ask, report a blocker, or finish; it needs no progress updates
-unless the task asks (send = always wakes the recipient; task-update --note = passive, never wakes).
-${windowsSandboxLine(cli, params.runsOnNativeWindows)}Do only this task, yourself: no subagents or helper workers unless the task asks.
+below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
+the task asks. An unthreaded status to your own coordinator is recorded passively and does not wake it when sent without --item.
+Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}
+If your work is waiting on CI or a review, send worker_done now and say what is still pending.
+${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself: no subagents or helper workers unless the task asks.
 Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
 
 === CLI COMMANDS ===
 
-\`\`\`sh
+${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
 ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # Ask the coordinator, then end your turn; Orca wakes you with the answer.
   # Never use a local question prompt such as AskUserQuestion; the
   # coordinator cannot see or answer it.

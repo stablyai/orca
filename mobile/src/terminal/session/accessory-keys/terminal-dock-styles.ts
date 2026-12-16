@@ -1,10 +1,15 @@
 import { StyleSheet } from 'react-native'
 import { feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
+import {
+  COMPOSER_CONTROL_SIZE,
+  composerInputStylesSheet
+} from '../../../components/composer-input/composer-input-styles'
 
 const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
 const KEY_GAP = spacing.sm
+const TERMINAL_KEY_FONT_SIZE = 13
 // One key holds all four arrows, so they fit on screen next to Esc, Tab, Ctrl and Alt.
 const ARROW_SEGMENT_WIDTH = 28
 const KEY_RADIUS = radii.control
@@ -36,35 +41,49 @@ const key = {
   gap: 5
 } as const
 
-export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
+// The chat composer's bottom on the session ground: the keys sit above the same pill, with no bar.
+export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
   dock: {
     zIndex: 20,
-    backgroundColor: colors.bgPanel
+    paddingTop: spacing.xsm,
+    backgroundColor: colors.chatCanvas
   },
   inputBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm
+    ...composerInputStylesSheet.resolve(scheme).pillBox,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.sm
   },
-  liveField: {
-    flex: 1,
-    minWidth: 0
+  // The phone toolbar's mic and keyboard, pinned at the pill's end.
+  toolbarTrailing: {
+    flexDirection: 'row',
+    alignItems: 'center'
+  },
+  // The phone's live field takes keystrokes unseen: still focusable, so never display none.
+  // Keep full width and unclipped height: Android WebView resets the caret to 0 when width or height clips the input.
+  hiddenLiveField: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: COMPOSER_CONTROL_SIZE,
+    opacity: 0
   },
   keyRow: {
     height: KEY_ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: KEY_GAP,
-    paddingHorizontal: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.xs
   },
   keyScroll: {
     flex: 1,
     minWidth: 0
+  },
+  // The scrolling row inside ⋯ on the phone keeps the sheet's inset, without the dock's gap above the pill.
+  sheetKeyRow: {
+    paddingHorizontal: spacing.sm,
+    marginBottom: 0
   },
   keyScrollContent: {
     alignItems: 'center',
@@ -102,7 +121,7 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   },
   keyText: {
     color: colors.textPrimary,
-    fontSize: 13,
+    fontSize: TERMINAL_KEY_FONT_SIZE,
     fontWeight: '500',
     fontFamily: typography.monoFamily
   },
@@ -170,6 +189,12 @@ export const terminalDockStylesSheet = themedStyleSheet((colors) => ({
   },
   disabled: {
     opacity: feedback.disabledOpacity
+  },
+  phoneDockKeyFocused: {
+    outlineColor: colors.accentBlue,
+    outlineStyle: 'solid',
+    outlineWidth: 2,
+    outlineOffset: -2
   },
   sheetContent: {
     paddingBottom: spacing.lg

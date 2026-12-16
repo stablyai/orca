@@ -4,6 +4,7 @@
 import type { Bot } from '../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../shared/bots/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/bot-item-note-runs'
+import { nativeChatBotNoteAskedItems } from '../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
 import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
@@ -20,6 +21,7 @@ import {
   agentSessionAttachmentReferences
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { BotItemNoteBy } from '../../../../shared/bots/bot-item-note'
+import { normalizeBotItemOwner } from '../../../../shared/bots/bot-item-owner'
 import { appendBotItemNote, botItemNote } from '../../../bots/bot-item-chat-notes'
 import {
   botItemChangeMail,
@@ -27,6 +29,8 @@ import {
   botItemMailWithoutExpiredImages
 } from '../../../bots/bot-items-mail-text'
 import type { BotItemMail } from '../../../bots/bot-items-schema'
+import { isBotItemChatQuestion, type BotItemChatQuestion } from '../../../bots/bot-items-input'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 /** A message id from the first item event it carries. */
@@ -71,6 +75,19 @@ function answerAskedIn(owed: BotItemMail): string | null {
   return null
 }
 
+/** The chats' async questions the owner's answers in this write settle (bot-items-owner.ts). */
+function answeredChatQuestions(changes: BotItemMail['changes']): BotItemChatQuestion[] {
+  return changes.flatMap(({ event }) => {
+    const questions = event.data.chatQuestions
+    return event.kind === 'commented' &&
+      event.actor.kind === 'owner' &&
+      typeof event.data.answers === 'string' &&
+      Array.isArray(questions)
+      ? questions.filter(isBotItemChatQuestion)
+      : []
+  })
+}
+
 async function claimItemMailUploads(
   claim: AgentSessionAttachmentClaimer,
   root: string,
@@ -107,7 +124,10 @@ const notedSelfEchoes = new WeakMap<object, Set<number>>()
 function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']): boolean {
   return (
     changes.length > 0 &&
-    changes.every(({ event }) => event.actor.kind === 'bot' && event.actor.botId === botId)
+    changes.every(
+      ({ event }) =>
+        event.kind !== 'reassigned' && event.actor.kind === 'bot' && event.actor.botId === botId
+    )
   )
 }
 
@@ -137,6 +157,16 @@ export async function sendBotItemMail(
     return true
   }
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
+  // Before the recipient is chosen: a retried send settles again (skips only move forward), and no
+  // await falls between the recipient check and the insert.
+  for (const question of answeredChatQuestions(owed.changes)) {
+    try {
+      await runtime.ensureStructuredAgentSessionHost()
+      await getStructuredAgentSessionHost()?.skipAsyncQuestions(question.sessionId, question.itemId)
+    } catch (error) {
+      console.warn('[bots] could not settle an answered chat question', error)
+    }
+  }
   let sessionId = await botMailSession(runtime, bot, owed.chatId)
   if (!selfEcho) {
     const expired = new Set<string>()
@@ -183,6 +213,7 @@ export async function sendBotItemMail(
     const images = botItemMailImages(deliveredChanges)
     const delivered = expired.size ? (botItemChangeMail(deliveredChanges) ?? mail) : mail
     const asker = answerAskedIn(owed)
+    const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
     const payload = JSON.stringify({
       botItems: owed.changes.map(({ event, item }) => ({
         uid: item.uid,
@@ -190,6 +221,7 @@ export async function sendBotItemMail(
         eventId: botItemEventId(event.id),
         kind: event.kind
       })),
+      ...(itemOwner ? { itemOwner } : {}),
       // Delivered as the chat's image blocks, as chat sends a pasted image.
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
@@ -211,29 +243,22 @@ export async function sendBotItemMail(
     })
     runtime.notifyMessageArrived(to, 'status')
   }
-  // The chat shows the change itself, naming who made it; the mail row stays hidden there. A change
-  // made in the chat the mail lands in (Home, when the item's chat takes no mail) has its own row there.
-  const by = noteBy(runtime, bot, leadActor(bot.id, owed.changes))
-  if (typeof by !== 'object' || by.chatId !== runtime.botItems.chatRootOf(sessionId)) {
-    // A link is named against the item's links; unread, the chat line still shows, PRs as #n.
-    const linked = owed.changes
-      .filter(({ event }) => event.kind === 'linked')
-      .map(({ item }) => item)
-    const read =
-      linked.length > 0
-        ? await runtime.botItems.views(linked).catch((error: unknown) => {
-            console.warn('[bots] items: reading links for a chat note failed', error)
-            return []
-          })
-        : []
-    const views = new Map(read.map((view) => [view.uid, view]))
-    const changes = owed.changes.map((change) => ({
-      ...change,
-      links: views.get(change.item.uid)?.links
-    }))
-    const noted = await appendBotItemNote(sessionId, botItemNote(`m${owed.id}`, by, changes))
-    if (!noted && selfEcho) {
-      return false
+  // Only mailed asks show in the chat; comments and status moves stay in the item's Activity, and
+  // Orca's own automated mail (e.g. 3-day check-backs) wakes the bot without an extra chat note card.
+  const actor = leadActor(bot.id, owed.changes)
+  const by = actor?.kind === 'orca' ? null : noteBy(runtime, bot, actor)
+  if (
+    by !== null &&
+    by !== 'owner' &&
+    (typeof by !== 'object' || by.chatId !== runtime.botItems.chatRootOf(sessionId))
+  ) {
+    const owner = selfEcho ? null : normalizeBotItemOwner(bot.id, bot.name)
+    const note = botItemNote(`m${owed.id}`, by, owed.changes, owner)
+    if (note && nativeChatBotNoteAskedItems(note).length > 0) {
+      const noted = await appendBotItemNote(sessionId, note)
+      if (!noted && selfEcho) {
+        return false
+      }
     }
   }
   if (selfEcho) {

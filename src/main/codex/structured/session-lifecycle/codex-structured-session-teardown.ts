@@ -60,37 +60,60 @@ export class CodexStructuredSessionTeardown {
       }
       return closed
     } finally {
-      const result = connection?.closeResult
+      const activeConnection =
+        connection ??
+        this.deps.sessions.get(sessionId)?.connection ??
+        this.deps.acquisitions.get(sessionId)?.window.connection
+      const result = activeConnection?.closeResult
+      const outcomeLost = activeConnection?.relay?.outcomeLost?.() === true
       observeClose?.(
-        result ? { root: result.root, workload: result.tree ?? 'unverifiable' } : undefined
+        result || outcomeLost
+          ? {
+              ...(result ? { root: result.root, workload: result.tree ?? 'unverifiable' } : {}),
+              ...(outcomeLost ? { outcomeLost: true as const } : {})
+            }
+          : undefined
       )
     }
   }
 
-  forceClose = async (sessionId: string): Promise<boolean> => {
+  forceClose = async (
+    sessionId: string,
+    observeClose?: AgentSessionCloseObserver
+  ): Promise<boolean> => {
     const connection =
       this.deps.sessions.get(sessionId)?.connection ??
       this.deps.acquisitions.get(sessionId)?.window.connection
-    const closed = await closeCodexSession(
-      sessionId,
-      this.deps.sessions,
-      this.deps.acquisitions,
-      this.deps.onEvent,
-      this.deps.logger,
-      false
-    )
-    this.settled(sessionId, closed)
-    if (
-      closed &&
-      connection?.closeResult?.killDelivered &&
-      connection.closeResult.root !== 'exited'
-    ) {
-      throw new AgentSessionAcquisitionRootExitObservedError(
-        new Error('codex writer killed'),
-        'kill-delivered'
+    try {
+      const closed = await closeCodexSession(
+        sessionId,
+        this.deps.sessions,
+        this.deps.acquisitions,
+        this.deps.onEvent,
+        this.deps.logger,
+        false
       )
+      this.settled(sessionId, closed)
+      if (
+        closed &&
+        connection?.closeResult?.killDelivered &&
+        connection.closeResult.root !== 'exited'
+      ) {
+        throw new AgentSessionAcquisitionRootExitObservedError(
+          new Error('codex writer killed'),
+          'kill-delivered'
+        )
+      }
+      return closed
+    } finally {
+      const activeConnection =
+        connection ??
+        this.deps.sessions.get(sessionId)?.connection ??
+        this.deps.acquisitions.get(sessionId)?.window.connection
+      if (activeConnection?.relay?.outcomeLost?.() === true) {
+        observeClose?.({ outcomeLost: true })
+      }
     }
-    return closed
   }
 
   /** Ownership checks prevent stale callers from killing replacement children. */

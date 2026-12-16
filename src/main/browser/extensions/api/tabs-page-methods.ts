@@ -89,7 +89,8 @@ export const tabsPageMethods: Record<string, BrowserExtensionMethod> = {
     (caller, tabIds) => {
       const describe = (id: number): chrome.tabs.Tab =>
         describeBrowserExtensionTab(caller.extension, requireCallerTab(caller, id))
-      return Array.isArray(tabIds) ? tabIds.map(describe) : describe(tabIds)
+      const tabs = (Array.isArray(tabIds) ? tabIds : [tabIds]).map(describe)
+      return tabs.length === 1 ? tabs[0] : tabs
     }
   ),
   // Why a loaded tab stays loaded: Orca cannot unload a shown page; an unloaded one already is.

@@ -53,7 +53,8 @@ type CodexLogin = { authorizationUrl: string }
  *  a short-lived one launched as the chat is, without resuming the thread. */
 export function manageCodexSessionMcp(
   sessions: Map<string, CodexSession>,
-  readInvocation: () => CodexProviderInvocationDeps | undefined
+  readInvocation: () => CodexProviderInvocationDeps | undefined,
+  isStarting: (sessionId: string) => boolean = () => false
 ): CodexSessionMcpManager {
   const signIns = new Map<string, PendingSignIn>()
   const clearSignIn = (sessionId: string): void => {
@@ -131,6 +132,10 @@ export function manageCodexSessionMcp(
   ) => {
     const live = liveSession(sessions, record.sessionId)
     if (operation.action === 'status') {
+      // Avoid spawning a redundant cold app-server while the session's own start is in flight.
+      if (!live && isStarting(record.sessionId)) {
+        return { status: 'not-running' }
+      }
       return ok(await list(record, live))
     }
     if (!SERVER_NAME.test(operation.server)) {

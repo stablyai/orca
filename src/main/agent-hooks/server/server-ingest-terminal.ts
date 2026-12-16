@@ -60,8 +60,12 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     fromProgramStatus?: true
     /** The program left no records: a row only OSC wrote is removed instead. */
     removesProgramStatusRow?: true
+    /** Projected at a program end, or written before a finish mark in its chunk: not a running program's report. */
+    fromEndedProgram?: true
     /** A repeat that renews a live program row's freshness; the window must see it too. */
     renewsProgramStatusLease?: true
+    /** The lease tick settled a child hold no child refreshed; see programStatusHookYieldEndsAt. */
+    lapsesProgramStatusChildHold?: true
   }): void {
     const physicalPaneKey = event.paneKey.trim()
     let paneKey = this.resolvePaneKeyAlias(physicalPaneKey)
@@ -88,26 +92,49 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       return
     }
     const tabId = paneKey !== physicalPaneKey ? parsedPaneKey?.tabId : reportedTabId
-    const worktreeId = event.worktreeId?.trim() || undefined
     const connectionId =
       typeof event.connectionId === 'string' && event.connectionId.trim().length > 0
         ? event.connectionId.trim()
         : null
+    const worktreeId = this.filedHookWorkspace(
+      paneKey,
+      event.worktreeId?.trim() || undefined,
+      connectionId
+    )
+    if (worktreeId === null) {
+      return
+    }
     const retainedLaunchTokenHash = this.retainedOwnerLaunchTokenHash(paneKey, {
       worktreeId,
       connectionId
     })
     const newRun = event.origin === 'process' && event.payload.state === 'working'
+    const allowRetainedOwner =
+      this.restartedStatusLaunchTokenHashByPaneKey.get(paneKey)?.allowRetainedOwner === true
     // Process-lifetime working proves a new run, like a hook turn boundary.
     const disposition = this.getAgentStatusDisposition(
       paneKey,
       newRun
-        ? { processNewTurn: true }
-        : this.restartedStatusLaunchTokenHashByPaneKey.get(paneKey)?.allowRetainedOwner
+        ? { processNewTurn: true, ...(allowRetainedOwner ? { retainedLaunchTokenHash } : {}) }
+        : allowRetainedOwner
           ? { retainedLaunchTokenHash }
           : undefined
     )
-    if (disposition === 'suppress') {
+    // A running program's own report names its root at work or at rest; a done/error result alone
+    // may be the ended program's kept record.
+    const programSpeaks =
+      event.fromProgramStatus === true &&
+      event.removesProgramStatusRow !== true &&
+      event.fromEndedProgram !== true &&
+      event.renewsProgramStatusLease !== true &&
+      event.lapsesProgramStatusChildHold !== true &&
+      ((event.payload.mainAgent?.state ?? 'done') !== 'done' ||
+        event.payload.sessionBoundary === true)
+    const hearsProgram =
+      disposition === 'suppress' &&
+      event.fromProgramStatus === true &&
+      this.admitProgramToRetiredPane(paneKey, programSpeaks)
+    if (disposition === 'suppress' && !hearsProgram) {
       return
     }
     if (event.origin === 'process' && event.payload.state === 'working') {
@@ -141,14 +168,17 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         paneKey = this.resolvePaneKeyAlias(paneKey)
       }
     }
-    const previous = this.state.lastStatusByPaneKey.get(paneKey) as
+    const recorded = this.state.lastStatusByPaneKey.get(paneKey) as
       | EnrichedAgentHookEventPayload
       | undefined
+    const replacesEndedAgent = programSpeaks && this.takesOverEndedAgentRow(paneKey, hearsProgram)
+    const previous = replacesEndedAgent ? undefined : recorded
+    mutationBefore ??= replacesEndedAgent ? recorded : undefined
     // OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation.
     const payload: ParsedAgentStatusPayload =
       event.fromProgramStatus === true &&
       event.payload.agentType === 'opencode' &&
-      previous?.payload.agentType === 'opencode2'
+      recorded?.payload.agentType === 'opencode2'
         ? { ...event.payload, agentType: 'opencode2' }
         : event.payload
     // OpenCode 1 run loads hooks in-process; a hook during the command owns its status.
@@ -180,7 +210,13 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     const helpersIdleAt = this.state.antigravityChildWorkByPaneKey.get(paneKey)?.helpersIdleAt
     const yieldEndsAt =
       event.fromProgramStatus === true
-        ? programStatusHookYieldEndsAt(previous, payload, workingSince, helpersIdleAt)
+        ? programStatusHookYieldEndsAt(
+            previous,
+            payload,
+            workingSince,
+            helpersIdleAt,
+            event.lapsesProgramStatusChildHold
+          )
         : undefined
     const hookOwnsAgent = yieldEndsAt !== undefined && now < yieldEndsAt
     if (event.fromProgramStatus === true) {
@@ -277,8 +313,9 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       event.origin ?? 'osc',
       undefined,
       mutationBefore,
-      newRun,
-      !preservedProviderSession
+      newRun || replacesEndedAgent,
+      !preservedProviderSession,
+      replacesEndedAgent
     )
   }
 }
