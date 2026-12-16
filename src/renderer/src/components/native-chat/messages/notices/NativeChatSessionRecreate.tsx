@@ -13,6 +13,7 @@ import type { AgentJournalRenderItem } from '../../../../../../shared/agent-sess
 import { agentSessionLatestFailureLine } from '../../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
+  AGENT_SESSION_PROVIDER_RECREATED_PRESENTATION,
   AGENT_SESSION_RECREATE_PROVIDER_SESSION_RUNTIME_CAPABILITY,
   agentSessionProviderSessionRecreatable,
   isAgentSessionRecreateFailureKind,
@@ -26,10 +27,20 @@ export type NativeChatSessionRecreate = {
   recreate: () => void
 }
 
-/** The newest failure since the last successful turn, when it left the saved session unreachable. */
+/** The newest failure since the last successful turn, when it left the saved session unreachable
+ *  and no recreate has answered it yet. */
 function recreatableFailureRowId(items: readonly AgentJournalRenderItem[]): string | null {
   const { line } = agentSessionLatestFailureLine(items)
   if (!line || !isAgentSessionRecreateFailureKind(line.fact.kind)) {
+    return null
+  }
+  const recreated = items.some(
+    (item) =>
+      item.sequence > line.sequence &&
+      item.body.kind === 'status' &&
+      item.body.presentation === AGENT_SESSION_PROVIDER_RECREATED_PRESENTATION
+  )
+  if (recreated) {
     return null
   }
   return items.find((item) => item.sequence === line.sequence)?.itemId ?? null
@@ -69,7 +80,7 @@ export function useNativeChatSessionRecreate(input: {
   const rows = rowsBesideStreamedText(input.journalItems)
   const failureRowId = useMemo(() => recreatableFailureRowId(rows), [rows])
   const [pending, setPending] = useState(false)
-  // The row a recreate already answered stops offering it; a later failure offers it again.
+  // Hides the button until the host's recreate row reaches this journal view.
   const [recreatedRowId, setRecreatedRowId] = useState<string | null>(null)
   const offered =
     capability === 'supported' &&

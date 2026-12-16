@@ -3,6 +3,7 @@
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
+  AGENT_SESSION_PROVIDER_RECREATED_PRESENTATION,
   agentSessionProviderSessionRecreatable,
   type AgentSessionRecreateProviderSessionResult
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-recreate'
@@ -110,6 +111,7 @@ export async function recreateStructuredAgentSessionProviderSession(
     { provider: 'orca', clientMessageId: `provider-recreated:fence-${updated.lease.runtimeFence}` },
     {
       kind: 'status',
+      presentation: AGENT_SESSION_PROVIDER_RECREATED_PRESENTATION,
       text: carryContext
         ? `Started a new ${agent} session with the current sign-in. Your next message sends the earlier conversation as context.`
         : `Started a new ${agent} session with the current sign-in.`
