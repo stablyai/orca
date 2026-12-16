@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as NodeOs from 'node:os'
+import type * as NodeFsPromises from 'node:fs/promises'
 import {
+  type PathLike,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -12,7 +16,23 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
+const { homedirMock, beforeRename, afterRename } = vi.hoisted(() => ({
+  homedirMock: vi.fn<() => string>(),
+  beforeRename: vi.fn<(path: PathLike) => void>(),
+  afterRename: vi.fn<(path: PathLike) => void>()
+}))
+
+vi.mock('node:fs/promises', async () => {
+  const actual = await vi.importActual<typeof NodeFsPromises>('node:fs/promises')
+  return {
+    ...actual,
+    async rename(...args: Parameters<typeof actual.rename>) {
+      beforeRename(args[0])
+      await actual.rename(...args)
+      afterRename(args[0])
+    }
+  }
+})
 
 vi.mock('node:os', async () => {
   const actual = await vi.importActual<typeof NodeOs>('node:os')
@@ -34,6 +54,8 @@ beforeEach(() => {
   mkdirSync(join(root, 'managed'), { recursive: true })
 })
 afterEach(() => {
+  beforeRename.mockReset()
+  afterRename.mockReset()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -94,6 +116,49 @@ it.skipIf(process.platform === 'win32')(
     rmSync(source)
     await syncManagedCodexProfiles(join(root, 'managed'))
     expect(readFileSync(target, 'utf8')).toBe('mine')
+  }
+)
+
+it.skipIf(process.platform === 'win32').each(['copy', 'symlink'])(
+  'preserves a user replacement installed as a stale %s is retired',
+  async (kind) => {
+    const home = join(root, 'managed')
+    const name = 'work.config.toml'
+    const target = join(home, name)
+    const source = join(root, 'user', '.codex', name)
+    if (kind === 'copy') {
+      writeFileSync(source, 'old')
+      await publishProfileCopy(source, target)
+      writeFileSync(source, 'new')
+    } else {
+      symlinkSync(source, target)
+    }
+
+    beforeRename.mockImplementationOnce((path) => {
+      if (path === target) {
+        const replacement = join(root, 'replacement')
+        writeFileSync(replacement, 'user replacement')
+        renameSync(replacement, target)
+      }
+    })
+    if (kind === 'symlink') {
+      afterRename.mockImplementationOnce((path) => {
+        if (path === target) {
+          writeFileSync(target, 'newer user replacement', { flag: 'wx' })
+        }
+      })
+    }
+
+    await syncManagedCodexProfiles(home)
+
+    if (kind === 'copy') {
+      expect(readFileSync(target, 'utf8')).toBe('user replacement')
+    } else {
+      expect(readFileSync(target, 'utf8')).toBe('newer user replacement')
+      const backup = readdirSync(home).find((entry) => entry.startsWith('.orca-profile-retired-'))
+      expect(backup).toBeDefined()
+      expect(readFileSync(join(home, backup!, name), 'utf8')).toBe('user replacement')
+    }
   }
 )
 

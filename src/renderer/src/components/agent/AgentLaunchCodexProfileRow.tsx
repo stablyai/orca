@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import {
+  readOwnerAccounts,
+  subscribeOwnerAccounts
+} from '@/runtime/provider-accounts/observations/owner-accounts-stream'
+import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -10,32 +15,69 @@ import type {
   AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import { getWslSelectionKey } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { isCodexProfileName } from '../../../../shared/agent-launch/startup/codex-profile'
 
 // Not a valid profile name, so it can never collide with one.
 const NO_PROFILE = '-'
 
-/** The Codex profiles the launch's host lists; none while unread, or from a host too old to list them. */
-function useCodexProfiles(entry: AgentPickerEntry): readonly string[] {
-  const [profiles, setProfiles] = useState<readonly string[]>([])
+type CodexProfileCatalog = { accountId: string | null | undefined; profiles: readonly string[] }
+
+/** The Codex profiles the launch's host lists for its current account. */
+export function useCodexProfiles(entry: AgentPickerEntry): CodexProfileCatalog {
   const executionHostId = entry.draftTarget?.executionHostId
   const worktreeId = entry.draftTarget?.worktreeId
   // A project without a worktree yet still names its runtime, such as WSL, through its repo.
   const repoId = entry.draftTarget?.repoId
   const offered = entry.agent === 'codex' && entry.surfaces.includes('terminal')
-  const accountId = useAppStoreKey(
-    'settings',
-    (settings) =>
-      settings?.activeCodexManagedAccountIdsByRuntime?.host ??
-      settings?.activeCodexManagedAccountId ??
-      null
+  const host = offered ? parseRoutableExecutionHostId(executionHostId) : null
+  const hostId = host?.id
+  const sshHostId = host?.kind === 'ssh' ? host.id : undefined
+  const target = ipcOrRuntimeTargetForHostId(hostId)
+  const wslDistro = useAppStoreKeyWhen(
+    target?.kind === 'environment',
+    'runtimeEnvironments',
+    (environments) => (target ? wslHostDistroForTarget(target, environments) : null),
+    null
   )
+  const environmentId = target?.kind === 'environment' && !wslDistro ? target.environmentId : null
+  const localAccountId = useAppStoreKeyWhen(
+    target !== null && environmentId === null,
+    'settings',
+    (settings) => {
+      const selection = settings?.activeCodexManagedAccountIdsByRuntime
+      return wslDistro
+        ? (selection?.wsl[getWslSelectionKey(wslDistro)] ?? null)
+        : (selection?.host ?? settings?.activeCodexManagedAccountId ?? null)
+    },
+    null
+  )
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      environmentId ? subscribeOwnerAccounts(environmentId, listener) : () => undefined,
+    [environmentId]
+  )
+  const readAccountId = useCallback(() => {
+    const accounts = environmentId && readOwnerAccounts(environmentId)?.snapshot?.codex
+    return accounts
+      ? (accounts.activeAccountIdsByRuntime?.host ?? accounts.activeAccountId)
+      : undefined
+  }, [environmentId])
+  const pairedAccountId = useSyncExternalStore(subscribe, readAccountId, readAccountId)
+  const accountId = environmentId === null ? localAccountId : pairedAccountId
+  const request = useMemo(
+    () => ({ hostId, sshHostId, worktreeId, repoId, environmentId, accountId }),
+    [hostId, sshHostId, worktreeId, repoId, environmentId, accountId]
+  )
+  const [listed, setListed] = useState<{
+    request: typeof request
+    profiles: readonly string[]
+  }>()
   useEffect(() => {
-    setProfiles([])
-    const host = offered ? parseRoutableExecutionHostId(executionHostId) : null
-    const target = ipcOrRuntimeTargetForHostId(host?.id)
+    const { hostId, sshHostId, worktreeId, repoId, accountId } = request
+    const target = ipcOrRuntimeTargetForHostId(hostId)
     // Only a qualified workspace lets local preflight forward the read to a managed SSH host.
-    if (!target || (host?.kind === 'ssh' && !worktreeId)) {
+    if (!target || accountId === undefined || (sshHostId && !worktreeId)) {
       return
     }
     let current = true
@@ -43,7 +85,7 @@ function useCodexProfiles(entry: AgentPickerEntry): readonly string[] {
       target,
       'preflight.codexProfiles',
       worktreeId
-        ? { worktreeId, ...(host?.kind === 'ssh' ? { worktreeHostId: host.id } : {}) }
+        ? { worktreeId, ...(sshHostId ? { worktreeHostId: sshHostId } : {}) }
         : repoId
           ? { repoId }
           : {},
@@ -51,7 +93,7 @@ function useCodexProfiles(entry: AgentPickerEntry): readonly string[] {
     ).then(
       (listed) => {
         if (current) {
-          setProfiles(listed.profiles.filter(isCodexProfileName))
+          setListed({ request, profiles: listed.profiles.filter(isCodexProfileName) })
         }
       },
       // An older host lacks the read; the row stays hidden there.
@@ -60,40 +102,56 @@ function useCodexProfiles(entry: AgentPickerEntry): readonly string[] {
     return () => {
       current = false
     }
-  }, [offered, executionHostId, worktreeId, repoId, accountId])
-  return profiles
+  }, [request])
+  return { accountId, profiles: listed?.request === request ? listed.profiles : [] }
 }
 
 /** Starts this one Codex launch with `--profile <name>`; a profile opens Codex as a terminal. */
 export function AgentLaunchCodexProfileRow({
-  entry,
+  catalog,
   draft,
+  needsReselection,
   onEdit
 }: {
-  entry: AgentPickerEntry
+  catalog: CodexProfileCatalog
   draft: AgentPickerDraft
+  needsReselection: boolean
   onEdit: (edit: AgentPickerEdit) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const listed = useCodexProfiles(entry)
-  // A kept choice stays shown when the host does not list it, so the user can still clear it.
+  const { accountId, profiles: listed } = catalog
   const selected = draft.codexProfile
-  const profiles = selected && !listed.includes(selected) ? [...listed, selected] : listed
-  if (!profiles.length) {
+  const profiles =
+    selected && !needsReselection && !listed.includes(selected) ? [...listed, selected] : listed
+  if (!selected && !profiles.length) {
     return null
   }
   return (
-    <AgentChoiceMenu
-      label={t('agentPicker.codexProfile', 'Profile')}
-      row
-      value={selected ?? NO_PROFILE}
-      choices={[
-        { value: NO_PROFILE, label: t('agentPicker.codexNoProfile', 'No profile') },
-        ...profiles.map((name) => ({ value: name, label: name }))
-      ]}
-      onChange={(value) =>
-        onEdit({ kind: 'codex-profile', value: value === NO_PROFILE ? undefined : value })
-      }
-    />
+    <>
+      <AgentChoiceMenu
+        label={t('agentPicker.codexProfile', 'Profile')}
+        row
+        value={selected ?? NO_PROFILE}
+        choices={[
+          { value: NO_PROFILE, label: t('agentPicker.codexNoProfile', 'No profile') },
+          ...profiles.map((name) => ({ value: name, label: name }))
+        ]}
+        onChange={(value) => {
+          if (value === NO_PROFILE) {
+            onEdit({ kind: 'codex-profile', value: undefined })
+          } else if (accountId !== undefined && profiles.includes(value)) {
+            onEdit({ kind: 'codex-profile', value, accountId })
+          }
+        }}
+      />
+      {needsReselection ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t(
+            'agentPicker.codexProfileAccountChanged',
+            'Choose a profile for the current Codex account or select No profile.'
+          )}
+        </p>
+      ) : null}
+    </>
   )
 }

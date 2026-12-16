@@ -42,21 +42,14 @@ export function codexProfileFileName(name: string): string {
 }
 
 /** Every profile argv tokens name, in order, up to the first `--`. */
-export function codexProfilesInArgs(
-  tokens: readonly string[],
-  expanded?: readonly boolean[]
-): string[] {
+export function codexProfilesInArgs(tokens: readonly string[]): string[] {
   const profiles: string[] = []
   for (let index = 0; index < tokens.length && tokens[index] !== '--'; index += 1) {
     const token = tokens[index]
     const joined = CODEX_PROFILE_FLAGS.find((flag) => token.startsWith(`${flag}=`))
     if (CODEX_PROFILE_FLAGS.includes(token)) {
       index += 1
-      if (!expanded?.[index]) {
-        profiles.push(tokens[index] ?? '')
-      }
-    } else if (expanded?.[index]) {
-      continue
+      profiles.push(tokens[index] ?? '')
     } else if (joined) {
       profiles.push(token.slice(joined.length + 1))
     } else if (/^-p[^-]/.test(token)) {
@@ -74,7 +67,6 @@ export function isCodexExecutable(token: string | undefined): boolean {
 
 export type CodexCommand = {
   args: string[]
-  expanded: boolean[]
   home?: string | null
   cwdChanged: boolean
   /** A leading `CODEX_HOME=` assignment: its literal value, or null when the shell would change it. */
@@ -83,7 +75,11 @@ export type CodexCommand = {
 
 /** The arguments of each Codex command in a launch line. Another program's words, such as
  *  `nix-shell -p codex`, are not Codex's, so they never name a profile. */
-export function codexCommandArgs(command: string, shell: AgentStartupShell): CodexCommand[] {
+export function codexCommandArgs(
+  command: string,
+  shell: AgentStartupShell,
+  inheritedCodexHome?: string
+): CodexCommand[] {
   const line = tokenizeStartupCommand(command, shell, true)
   // shortcut: a line Orca cannot tokenize names no profile it built; check it once such lines carry one.
   if (!line.ok) {
@@ -91,8 +87,9 @@ export function codexCommandArgs(command: string, shell: AgentStartupShell): Cod
   }
   const commands: CodexCommand[] = []
   let exportedHome: string | null | undefined
-  let codexHomeExported = false
-  let exportedCodexHome: string | null | undefined
+  let codexHomeExported = inheritedCodexHome !== undefined
+  let exportedCodexHome: string | null | undefined = inheritedCodexHome
+  let localCodexHome: string | null | undefined = inheritedCodexHome
   let cwdChanged = false
   let words: { text: string; expanded: boolean }[] = []
   let previous = ''
@@ -119,24 +116,31 @@ export function codexCommandArgs(command: string, shell: AgentStartupShell): Cod
       head += 1
     }
     const unsetting = words[0].text === 'unset'
+    const functionOnly = unsetting && words[1]?.text === '-f'
     if (shell === 'posix' && (exporting || unsetting || head === words.length)) {
       // Only a foreground command changes the parent. A conditional may never run.
-      if (!isolated) {
+      if (!isolated && !functionOnly) {
         for (const { text } of words.slice(exporting || unsetting ? 1 : 0)) {
           const key = text.split('=', 1)[0]
           if (key === 'HOME') {
             exportedHome = conditional || unsetting ? null : home
           } else if (key === 'CODEX_HOME') {
-            // A bare assignment only reaches the child if the variable was exported.
-            if (exporting || unsetting || conditional) {
-              codexHomeExported = exporting && !conditional
-            }
             if (conditional) {
-              exportedCodexHome = null
+              exportedCodexHome = localCodexHome = null
             } else if (unsetting) {
+              codexHomeExported = false
+              localCodexHome = undefined
               exportedCodexHome = ''
             } else {
-              exportedCodexHome = codexHomeExported ? codexHome : null
+              if (text.includes('=')) {
+                localCodexHome = codexHome
+              }
+              if (exporting) {
+                codexHomeExported = true
+              }
+              if (codexHomeExported) {
+                exportedCodexHome = localCodexHome === undefined ? '' : localCodexHome
+              }
             }
           }
         }
@@ -145,7 +149,6 @@ export function codexCommandArgs(command: string, shell: AgentStartupShell): Cod
       const args = words.slice(head + 1)
       commands.push({
         args: args.map((word) => word.text),
-        expanded: args.map((word) => word.expanded),
         cwdChanged,
         home,
         ...(codexHome === undefined ? {} : { codexHome })

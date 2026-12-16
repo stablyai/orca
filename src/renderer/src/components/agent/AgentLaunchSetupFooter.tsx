@@ -1,10 +1,11 @@
 import { terminalPendingLabel } from './launch-menu/new-tab-agent-menu-model'
 import { createPortal } from 'react-dom'
-import { Suspense, useCallback, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
+import { Suspense, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
 import { CornerDownLeft, MessageSquare, SquareTerminal } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
@@ -15,7 +16,7 @@ import type {
 } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { AgentLaunchSetupPermission } from './AgentLaunchSetupPermission'
-import { AgentLaunchCodexProfileRow } from './AgentLaunchCodexProfileRow'
+import { AgentLaunchCodexProfileRow, useCodexProfiles } from './AgentLaunchCodexProfileRow'
 import { AgentLaunchEffortColumn } from './AgentLaunchEffortColumn'
 import {
   agentPickerButtonOrder,
@@ -120,6 +121,12 @@ export function AgentLaunchSetupFooter({
   onLaunch: (surface: AgentPickerSurface, prompt?: string) => boolean | void | Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
+  const catalog = useCodexProfiles(pickedEntry)
+  const needsReselection = Boolean(
+    draft?.codexProfile &&
+    (catalog.accountId === undefined || draft.codexProfileAccountId !== catalog.accountId)
+  )
+  const launchDisabled = disabled || needsReselection
   // A Codex profile applies only to a terminal, so this launch offers only that.
   const entry: AgentPickerEntry =
     draft?.codexProfile && pickedEntry.surfaces.includes('terminal')
@@ -128,18 +135,20 @@ export function AgentLaunchSetupFooter({
   const composer = useRef<NativeChatComposerHandle>(null)
   // A launch asked for while the lazy composer is still loading; it submits on mount.
   const pendingLaunch = useRef(false)
-  const attachComposer = useCallback((handle: NativeChatComposerHandle | null): void => {
+  const attachComposer = useLatestHandler((handle: NativeChatComposerHandle | null): void => {
     composer.current = handle
     if (handle?.submit && pendingLaunch.current) {
       pendingLaunch.current = false
-      handle.submit()
+      if (!launchDisabled) {
+        handle.submit()
+      }
     }
-  }, [])
+  })
   // Enter launches the default way; a Launch button names its own before it submits the prompt.
   const surface = useRef(entry.defaultSurface)
   const launch = (requested: AgentPickerSurface): void => {
     const next = entry.surfaces.includes(requested) ? requested : entry.defaultSurface
-    if (disabled || (next === 'terminal' && terminalBlocked)) {
+    if (launchDisabled || (next === 'terminal' && terminalBlocked)) {
       return
     }
     // The composer resolves pastes and pending files, then hands the text to onLaunch.
@@ -151,12 +160,19 @@ export function AgentLaunchSetupFooter({
       pendingLaunch.current = true
     }
   }
+  const submit = useLatestHandler((prompt: string) => {
+    // The composer may finish pending paste or file work after an account switch.
+    const next = entry.surfaces.includes(surface.current) ? surface.current : entry.defaultSurface
+    return launchDisabled || (next === 'terminal' && terminalBlocked)
+      ? false
+      : onLaunch(next, prompt)
+  })
   useImperativeHandle(ref, () => ({ launch }))
   return (
     <>
       {draft && onEdit ? (
         <div className="shrink-0 px-2.5 py-1.5 empty:hidden">
-          <AgentLaunchCodexProfileRow entry={pickedEntry} draft={draft} onEdit={onEdit} />
+          <AgentLaunchCodexProfileRow {...{ catalog, draft, needsReselection, onEdit }} />
         </div>
       ) : null}
       <div
@@ -171,14 +187,8 @@ export function AgentLaunchSetupFooter({
           <AgentLaunchPromptComposer
             entry={entry}
             composerRef={attachComposer}
-            disabled={disabled}
-            onLaunch={(prompt) => {
-              // A profile chosen while the composer loaded can drop the surface launch() kept.
-              const next = entry.surfaces.includes(surface.current)
-                ? surface.current
-                : entry.defaultSurface
-              return next === 'terminal' && terminalBlocked ? false : onLaunch(next, prompt)
-            }}
+            disabled={launchDisabled}
+            onLaunch={submit}
           />
         </Suspense>
       </div>
@@ -186,7 +196,7 @@ export function AgentLaunchSetupFooter({
       <div className="flex items-center px-3 pb-3">
         <AgentLaunchSurfaceButtons
           entry={entry}
-          disabled={disabled}
+          disabled={launchDisabled}
           verb="launch"
           primary={entry.defaultSurface}
           unavailable={terminalBlocked ? { terminal: terminalPendingLabel(t) } : undefined}

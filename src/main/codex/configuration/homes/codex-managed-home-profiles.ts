@@ -1,5 +1,17 @@
-import { constants } from 'node:fs'
-import { lstat, open, readdir, readlink, stat, symlink, unlink } from 'node:fs/promises'
+import { constants, type BigIntStats } from 'node:fs'
+import {
+  link,
+  lstat,
+  mkdtemp,
+  open,
+  readdir,
+  readlink,
+  rename,
+  rmdir,
+  stat,
+  symlink,
+  unlink
+} from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { homedir } from 'node:os'
 import {
@@ -21,17 +33,57 @@ function absent(error: unknown): null {
   return null
 }
 
+async function retireProfile(
+  file: string,
+  target: BigIntStats,
+  linkSource?: string
+): Promise<boolean> {
+  if (target.ino === 0n) {
+    return false
+  }
+  // Move first so the inode check and deletion only touch Orca's private path.
+  const directory = await mkdtemp(join(dirname(file), '.orca-profile-retired-'))
+  const retired = join(directory, basename(file))
+  try {
+    await rename(file, retired)
+    const entry = await lstat(retired, { bigint: true })
+    const owned =
+      entry.dev === target.dev &&
+      entry.ino === target.ino &&
+      entry.birthtimeNs === target.birthtimeNs &&
+      (linkSource === undefined
+        ? entry.isFile()
+        : entry.isSymbolicLink() && (await readlink(retired)) === linkSource)
+    if (!owned) {
+      try {
+        // Windows hard links on a symlink can resolve to its target.
+        if (process.platform === 'win32' && entry.isSymbolicLink()) {
+          throw new Error('Cannot safely restore the symbolic link')
+        }
+        await link(retired, file)
+      } catch (error) {
+        throw new Error(`Profile replacement preserved at ${retired}`, { cause: error })
+      }
+    }
+    await unlink(retired)
+    return owned
+  } finally {
+    // A replacement that could not be restored remains available in this directory.
+    await rmdir(directory).catch(() => undefined)
+  }
+}
+
 async function mirrorProfile(source: string, file: string): Promise<void> {
   const valid = (await stat(source).catch(absent))?.isFile()
-  const target = await lstat(file).catch(absent)
+  const target = await lstat(file, { bigint: true }).catch(absent)
   if (target?.isSymbolicLink()) {
     if (!valid && (await readlink(file)) === source) {
-      await unlink(file)
+      await retireProfile(file, target, source)
     }
     return
   }
   if (target) {
-    if (!target.isFile() || !(await isMirroredProfile(file))) {
+    if (!target.isFile() || !(await isMirroredProfile(file, target))) {
       return
     }
     if (valid) {
@@ -43,11 +95,9 @@ async function mirrorProfile(source: string, file: string): Promise<void> {
         return
       }
     }
-    // The comparison awaited I/O. Preserve a replacement installed while it ran.
-    if (!(await isMirroredProfile(file))) {
+    if (!(await retireProfile(file, target))) {
       return
     }
-    await unlink(file)
   }
   await removeProfileMarker(file)
   if (!valid) {
