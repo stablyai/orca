@@ -17,17 +17,15 @@ import { buildOtherWindowPaletteEntries } from './other-window-palette-entries'
 const EMPTY_OVERVIEW: readonly OtherWindowTabOverview[] = []
 
 type OverviewState = {
+  readonly session: object
   readonly snapshotKey: string
   readonly entries: readonly OtherWindowTabOverview[]
 }
 
-const INITIAL_STATE: OverviewState = { snapshotKey: '', entries: EMPTY_OVERVIEW }
-
 /** Fetch cross-window tab overview for split workspaces and other bot windows while Cmd+J is open; zero IPC otherwise. */
-export function useOtherWindowTabsOverview(active: boolean): {
-  readonly entries: readonly OtherWindowTabOverview[]
-  readonly ready: boolean
-} {
+export function useOtherWindowTabsOverview(
+  session: object | null
+): readonly OtherWindowTabOverview[] | null {
   const snapshot = useWindowOwnershipSnapshot()
   const split = snapshot.splitByWorkspace
   const hasSplitWorkspaces = split !== undefined && Object.keys(split).length > 0
@@ -41,14 +39,14 @@ export function useOtherWindowTabsOverview(active: boolean): {
   const listOtherWindowTabs =
     typeof window !== 'undefined' ? window.api?.ownership?.listOtherWindowTabs : undefined
   const shouldFetch =
-    active &&
+    session !== null &&
     (hasSplitWorkspaces || otherBotWindowKeys.length > 0) &&
     typeof listOtherWindowTabs === 'function'
   // Keyed on split + bot-window ownership so a stale response from a prior open never sticks.
   const requestKey = shouldFetch
     ? JSON.stringify({ split: split ?? null, bots: otherBotWindowKeys })
     : ''
-  const [state, setState] = useState<OverviewState>(INITIAL_STATE)
+  const [state, setState] = useState<OverviewState | null>(null)
 
   useEffect(() => {
     if (!shouldFetch || !listOtherWindowTabs) {
@@ -58,28 +56,31 @@ export function useOtherWindowTabsOverview(active: boolean): {
     void listOtherWindowTabs()
       .then((entries) => {
         if (!cancelled) {
-          setState({ snapshotKey: requestKey, entries: Array.isArray(entries) ? entries : [] })
+          setState({
+            session,
+            snapshotKey: requestKey,
+            entries: Array.isArray(entries) ? entries : []
+          })
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setState({ snapshotKey: requestKey, entries: EMPTY_OVERVIEW })
+          setState({ session, snapshotKey: requestKey, entries: EMPTY_OVERVIEW })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [listOtherWindowTabs, requestKey, shouldFetch])
+  }, [listOtherWindowTabs, requestKey, session, shouldFetch])
 
   if (!shouldFetch) {
-    return { entries: EMPTY_OVERVIEW, ready: true }
+    return EMPTY_OVERVIEW
   }
-  const ready = state.snapshotKey === requestKey
-  return { entries: ready ? state.entries : EMPTY_OVERVIEW, ready }
+  return state?.session === session && state.snapshotKey === requestKey ? state.entries : null
 }
 
 type MergeOtherWindowEntriesArgs = {
-  readonly active: boolean
+  readonly session: object | null
   readonly localBrowserPageEntries: SearchableBrowserPage[]
   readonly localSimulatorTabEntries: SearchableSimulatorTab[]
   readonly localWorkspaceTabEntries: SearchableWorkspaceTab[]
@@ -96,7 +97,7 @@ type MergeOtherWindowEntriesArgs = {
 
 /** Merge tabs held by other windows of split workspaces into Cmd+J's local searchable lists. */
 export function useOtherWindowMergedPaletteEntries({
-  active,
+  session,
   localBrowserPageEntries,
   localSimulatorTabEntries,
   localWorkspaceTabEntries,
@@ -110,11 +111,11 @@ export function useOtherWindowMergedPaletteEntries({
   readonly browserPageEntries: SearchableBrowserPage[]
   readonly simulatorTabEntries: SearchableSimulatorTab[]
   readonly workspaceTabEntries: SearchableWorkspaceTab[]
-  readonly otherWindowTabsReady: boolean
+  readonly otherWindowOverview: readonly OtherWindowTabOverview[] | null
 } {
-  const otherWindowOverview = useOtherWindowTabsOverview(active)
+  const otherWindowOverview = useOtherWindowTabsOverview(session)
   const otherWindowPaletteEntries = useMemo(() => {
-    if (otherWindowOverview.entries.length === 0) {
+    if (!otherWindowOverview?.length) {
       return null
     }
     const localWorkspaceTabIds = new Set(
@@ -136,7 +137,7 @@ export function useOtherWindowMergedPaletteEntries({
       )
     )
     return buildOtherWindowPaletteEntries({
-      overview: otherWindowOverview.entries,
+      overview: otherWindowOverview,
       resolveWorktree,
       repoMap,
       repoMapByHostIdentity,
@@ -153,7 +154,7 @@ export function useOtherWindowMergedPaletteEntries({
     localBrowserPageEntries,
     localSimulatorTabEntries,
     localWorkspaceTabEntries,
-    otherWindowOverview.entries,
+    otherWindowOverview,
     repoMap,
     repoMapByHostIdentity,
     resolveWorktree,
@@ -184,6 +185,6 @@ export function useOtherWindowMergedPaletteEntries({
     browserPageEntries,
     simulatorTabEntries,
     workspaceTabEntries,
-    otherWindowTabsReady: otherWindowOverview.ready
+    otherWindowOverview
   }
 }

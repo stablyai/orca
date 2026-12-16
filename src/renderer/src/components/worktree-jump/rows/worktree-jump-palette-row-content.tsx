@@ -1,3 +1,4 @@
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -382,11 +383,7 @@ export function PaletteRetryButton({
           ? t('worktreeJumpPalette.retrySettings', 'Retry settings')
           : t('worktreeJumpPalette.retryTasks', 'Retry tasks')
       }
-      onKeyDown={(event) => {
-        if (event.key !== 'Tab') {
-          event.stopPropagation()
-        }
-      }}
+      onKeyDown={handlePaletteButtonKeyDown}
       onClick={onRetry}
     >
       {source === 'settings'

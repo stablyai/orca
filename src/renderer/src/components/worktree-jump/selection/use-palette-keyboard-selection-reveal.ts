@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent } from 'react'
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
 
@@ -7,14 +8,19 @@ const MOVE_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End'])
 const VIM_MOVE_KEYS = new Set(['n', 'j', 'p', 'k'])
 
 export function isPaletteNavigationKey(event: React.KeyboardEvent): boolean {
-  return MOVE_KEYS.has(event.key) || (event.ctrlKey && VIM_MOVE_KEYS.has(event.key))
+  return (
+    (MOVE_KEYS.has(event.key) && !isCommandInputCaretKey(event)) ||
+    (event.ctrlKey && VIM_MOVE_KEYS.has(event.key))
+  )
 }
 
 /** cmdk scrolls before the controlled selection lands. A rerank can also move the same row. */
 export function usePaletteKeyboardSelectionReveal(
   {
+    dialogElement,
     listRef,
     inputRef,
+    setSelectedItemId,
     resultsReady,
     visible,
     commandSelectedItemId: selectedItemId,
@@ -30,7 +36,7 @@ export function usePaletteKeyboardSelectionReveal(
     const list = listRef.current
     // cmdk updates the active descendant on its own moves, but not on controlled reranks.
     const selected =
-      visible && resultsReady && selectedItemId
+      dialogElement && visible && resultsReady && selectedItemId
         ? list?.querySelector(`[cmdk-item][data-value="${CSS.escape(selectedItemId)}"]`)
         : null
     for (const element of [inputRef.current, list]) {
@@ -43,7 +49,7 @@ export function usePaletteKeyboardSelectionReveal(
         element.removeAttribute('aria-activedescendant')
       }
     }
-  }, [inputRef, listRef, resultsReady, selectedItemId, selectedIndex, visible])
+  }, [dialogElement, inputRef, listRef, resultsReady, selectedItemId, selectedIndex, visible])
   useLayoutEffect(() => {
     const list = listRef.current
     const retained = previousId.current === selectedItemId && selectionMovedByUserRef.current
@@ -74,9 +80,14 @@ export function usePaletteKeyboardSelectionReveal(
     },
     onPointerSelection: (event: MouseEvent) => {
       keyboardMoveRef.current = false
-      if (event.target instanceof Element && event.target.closest(ENABLED_ITEM)) {
+      const id =
+        event.target instanceof Element &&
+        event.target.closest<HTMLElement>(ENABLED_ITEM)?.dataset.value
+      if (id) {
         cancelPendingEnter()
         selectionMovedByUserRef.current = true
+        // cmdk skips onValueChange when the pointer confirms an implicit highlight.
+        setSelectedItemId(id)
       }
     }
   }

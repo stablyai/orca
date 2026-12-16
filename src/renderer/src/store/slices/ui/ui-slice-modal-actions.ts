@@ -12,7 +12,8 @@ export function createUiModalActions(set: UISliceSet, get: UISliceGet): Partial<
       const evicted = get().modalData
       set({
         activeModal: modal,
-        modalData: data
+        // Each palette opening owns its selection and buffered shortcuts, even with a reused seed.
+        modalData: modal === 'worktree-palette' ? { ...data } : data
       })
       settleEvictedModalData(evicted)
     },

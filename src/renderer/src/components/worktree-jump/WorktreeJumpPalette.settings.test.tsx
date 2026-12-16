@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 import type * as DialogModule from 'radix-ui/dialog'
 import type * as LazyModule from '@/app-shell/startup/lazy-with-retry'
+import { flushSync } from 'react-dom'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as botGroups from '@/lib/bot-group-list'
 import * as pluginCommands from '@/lib/plugins/commands/plugin-command-board-alias'
 import { emitCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import type { OtherWindowTabOverview } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { useAppStore } from '@/store'
 import WorktreeJumpPalette from './WorktreeJumpPalette'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
@@ -73,6 +77,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
   useAppStore.setState(initialState, true)
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -126,6 +132,32 @@ it('waits for the ranked Settings result instead of opening a new terminal', asy
     repoId: null,
     sectionId: 'agents-default-surface'
   })
+})
+
+it('clearing a stalled search immediately activates the first recent, never a deferred action', async () => {
+  const input = openRecents()
+  fireEvent.change(input, { target: { value: 'terminal' } })
+  await advance(200)
+  act(() => {
+    // Dispatch Enter in the urgent commit, before React runs deferred work.
+    flushSync(() => fireEvent.change(input, { target: { value: '' } }))
+    expect(document.querySelector('[data-value="__create_worktree__"]')).toBeNull()
+    fireEvent.keyDown(input, { key: 'Enter' })
+  })
+  expect(useAppStore.getState().activeTabId).toBe('term-alpha')
+})
+
+it('waits only for queries the Settings ranker accepts', async () => {
+  const input = search('a')
+  await advance(200)
+  expect(screen.getAllByRole('option').some((row) => row.textContent?.includes('Alpha'))).toBe(true)
+  for (const value of [' Ａ ', '界'.repeat(683), 'a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q']) {
+    fireEvent.change(input, { target: { value } })
+    expect(screen.queryByText('Loading settings…')).toBeNull()
+  }
+  fireEvent.change(input, { target: { value: '设' } })
+  expect(screen.getByText('Loading settings…')).toBeTruthy()
+  expect(screen.queryByRole('option')).toBeNull()
 })
 
 it('leaves navigation and the active descendant to cmdk on the complete list', async () => {
@@ -196,6 +228,42 @@ it.each(['edit', 'reopen', 'same-batch reopen', 'composition', 'blur', 'window b
     }
   }
 )
+
+it('resets the explicit choice and seed when close and reopen share a commit', async () => {
+  const seed = { query: 'terminal' }
+  useAppStore.getState().openModal('worktree-palette', seed)
+  const input = search('browser')
+  await failSettings()
+  retrySettings()
+  fireEvent.keyDown(input, { key: 'ArrowUp' })
+  expect(selected()).toBe('__create_worktree__')
+  act(() => {
+    useAppStore.getState().closeModal()
+    useAppStore.getState().openModal('worktree-palette', seed)
+  })
+  expect(screen.getByDisplayValue('terminal')).toBeTruthy()
+  expect(selected()).toBe('quick-action:new-terminal-tab')
+  fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+  expect(useAppStore.getState().activeModal).toBe('worktree-palette')
+  await resolveSettings()
+  expect(useAppStore.getState().settingsNavigationTarget?.sectionId).toBe('agents-default-surface')
+})
+
+it('synchronizes the active descendant on the remounted dialog during the close linger', async () => {
+  const input = search('theme')
+  await advance(100)
+  await resolveSettings()
+  act(() => useAppStore.getState().closeModal())
+  await advance(220)
+  act(() => useAppStore.getState().openModal('worktree-palette', { query: 'theme' }))
+  const reopened = screen.getByRole('combobox')
+  expect(reopened).not.toBe(input)
+  const row = document.querySelector('[cmdk-item][aria-selected="true"]')!
+  expect(row.getAttribute('data-value')).toBe('settings:appearance')
+  for (const element of [reopened, screen.getByRole('listbox')]) {
+    expect(element.getAttribute('aria-activedescendant')).toBe(row.id)
+  }
+})
 
 it('ignores a key on the still-mounted closing dialog even on an immediate reopen', async () => {
   linger = true
@@ -274,6 +342,31 @@ function seedTask() {
   })
 }
 
+it('retains the hovered implicit task when Settings retries after a late response', async () => {
+  seedTask()
+  const fetchWorkItems = useAppStore.getState().fetchWorkItems
+  const gate = Promise.withResolvers<void>()
+  useAppStore.setState({
+    fetchWorkItems: async (...args) => {
+      await gate.promise
+      return fetchWorkItems(...args)
+    }
+  })
+  const input = search('xyzzynavigation')
+  await failSettings()
+  await act(async () => gate.resolve())
+  const task = document.querySelector('[cmdk-item][aria-selected="true"]')!
+  expect(task.getAttribute('data-value')).toMatch(/^task:.*issues\/42$/)
+  fireEvent.pointerMove(task)
+  retrySettings()
+  await resolveSettings()
+  expect(selected()).toBe(task.getAttribute('data-value'))
+  await act(async () => {
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true, metaKey: true })
+  })
+  expect(useAppStore.getState().modalData.linkedWorkItem).toMatchObject({ number: 42 })
+})
+
 it('preserves an explicitly selected task when Retry inserts Settings above it', async () => {
   seedTask()
   const input = search('terminal')
@@ -346,13 +439,52 @@ it.each(['ArrowDown', 'Home', 'End', 'PageDown', 'PageUp', 'j'])(
   async (key) => {
     const input = search('terminal')
     fireEvent.keyDown(input, { key: 'Enter' })
-    fireEvent.keyDown(input, { key, ctrlKey: key === 'j' })
+    fireEvent.keyDown(input, { key, ctrlKey: ['j', 'Home', 'End'].includes(key) })
     fireEvent.keyDown(input, { key: 'Enter' })
     await resolveSettings()
     expect(useAppStore.getState().activeModal).toBe('worktree-palette')
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(useAppStore.getState().settingsNavigationTarget?.sectionId).toBe('agents-installed')
+  }
+)
+
+it.each(['blur', 'window blur', 'composition'])(
+  'retains dropped navigation across %s',
+  async (reason) => {
+    const input = search('terminal')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    if (reason === 'blur') {
+      fireEvent.blur(input)
+      fireEvent.focus(input)
+    } else if (reason === 'window blur') {
+      window.dispatchEvent(new Event('blur'))
+    } else {
+      fireEvent.compositionStart(input)
+      fireEvent.compositionEnd(input)
+    }
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await resolveSettings()
+    expect(useAppStore.getState().activeModal).toBe('worktree-palette')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(useAppStore.getState().settingsNavigationTarget?.sectionId).toBe(
+      'agents-default-surface'
+    )
+  }
+)
+
+it.each(['Linux', 'Windows'])(
+  'keeps Enter after %s caret movement while loading',
+  async (platform) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(platform)
+    const input = search('terminal')
+    fireEvent.keyDown(input, { key: 'Home' })
+    fireEvent.keyDown(input, { key: 'End' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await resolveSettings()
+    expect(useAppStore.getState().settingsNavigationTarget?.sectionId).toBe(
+      'agents-default-surface'
+    )
   }
 )
 
@@ -413,13 +545,40 @@ it.each(['Macintosh', 'Linux'])(
   }
 )
 
+it('keeps Filter and chip activation out of the implicit Retry selection', async () => {
+  useAppStore.setState({
+    repos: [makeRepo(), { ...makeRepo(), id: 'repo-2', displayName: 'Other', path: '/tmp/other' }]
+  })
+  search('terminal')
+  await failSettings()
+  retrySettings()
+  const trigger = screen.getByRole('button', { name: 'Filter results' })
+  trigger.focus()
+  expect(fireEvent.keyDown(trigger, { key: 'Enter' })).toBe(true)
+  fireEvent.click(trigger)
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+  fireEvent.click(trigger)
+  const chips = document.querySelectorAll('[data-slot="palette-filter-chips"] button')
+  expect(chips.length).toBe(2)
+  for (const chip of chips) {
+    expect(fireEvent.keyDown(chip, { key: 'Enter' })).toBe(true)
+  }
+  expect(useAppStore.getState().activeModal).toBe('worktree-palette')
+  expect(selected()).toBe('quick-action:new-terminal-tab')
+  act(() => {
+    useAppStore.getState().closeModal()
+    useAppStore.getState().openModal('worktree-palette')
+  })
+  expect(document.querySelector('[data-slot="palette-filter-chips"]')).toBeNull()
+})
+
 it('keeps both retry shortcuts out of the selected terminal when both searches fail', async () => {
   useAppStore.setState({
     fetchWorkItems: async () => {
       throw new Error('offline')
     }
   })
-  search('terminal')
+  const input = search('terminal')
   await failSettings()
   for (const name of ['Retry tasks', 'Retry settings']) {
     const button = screen.getByRole('button', { name })
@@ -429,6 +588,10 @@ it('keeps both retry shortcuts out of the selected terminal when both searches f
     expect(useAppStore.getState().activeModal).toBe('worktree-palette')
     expect(selected()).toBe('quick-action:new-terminal-tab')
   }
+  const retryTasks = screen.getByRole('button', { name: 'Retry tasks' })
+  retryTasks.focus()
+  fireEvent.click(retryTasks)
+  expect(document.activeElement).toBe(input)
 })
 
 it('announces the committed Browser row after a controlled rerank', async () => {
@@ -446,7 +609,7 @@ it('announces the committed Browser row after a controlled rerank', async () => 
   }
 })
 
-function openRecents() {
+function seedRecents() {
   useAppStore.setState(
     makeRecentTabState({
       activeWorktreeId: null,
@@ -464,6 +627,10 @@ function openRecents() {
       }
     })
   )
+}
+
+function openRecents() {
+  seedRecents()
   return search('')
 }
 
@@ -485,6 +652,85 @@ it.each([0, 100])(
     expect(useAppStore.getState().activeTabId).toBe('term-beta')
   }
 )
+
+it.each([false, true])(
+  'buffers a pre-mount digit only for its opening (reopen=%s)',
+  async (reopen) => {
+    seedRecents()
+    const seed = {}
+    const { openModal, closeModal } = useAppStore.getState()
+    openModal('worktree-palette', seed)
+    emitCmdJRowIndexJump(1)
+    if (reopen) {
+      closeModal()
+      openModal('worktree-palette', seed)
+    }
+    render(<WorktreeJumpPalette />)
+    await advance(100)
+    expect(useAppStore.getState().activeTabId).toBe(reopen ? null : 'term-beta')
+  }
+)
+
+it('discards a pre-mount digit when the opening is seeded with a search', async () => {
+  seedRecents()
+  useAppStore.getState().openModal('worktree-palette', { query: 'terminal' })
+  emitCmdJRowIndexJump(1)
+  render(<WorktreeJumpPalette />)
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: '' } })
+  await advance(100)
+  expect(useAppStore.getState().activeModal).toBe('worktree-palette')
+  expect(useAppStore.getState().activeTabId).toBeNull()
+})
+
+it('applies a digit to the committed cross-window order, even with local recents', async () => {
+  const overview = Promise.withResolvers<OtherWindowTabOverview[]>()
+  const selectedTabs: string[] = []
+  vi.stubGlobal('api', {
+    ...window.api,
+    ownership: {
+      listOtherWindowTabs: () => overview.promise,
+      select: async (_ref: unknown, options: { tabId: string }) => selectedTabs.push(options.tabId)
+    }
+  })
+  setWindowOwnershipSnapshot({
+    claims: [],
+    ownerByWorkspace: {},
+    splitByWorkspace: {
+      [workspaceIdentityOf('local', 'wt-alpha')]: [{ windowKey: 'popout', tabIds: ['remote-tab'] }]
+    }
+  })
+  openRecents()
+  await advance(100)
+  act(() => emitCmdJRowIndexJump(1))
+  expect(useAppStore.getState().activeModal).toBe('worktree-palette')
+  await act(async () => {
+    overview.resolve([
+      {
+        windowKey: 'popout',
+        hostId: 'local',
+        workspaceKey: 'wt-alpha',
+        tabId: 'remote-tab',
+        entityId: 'remote-terminal',
+        groupId: 'other-group',
+        contentType: 'terminal',
+        title: 'Other window',
+        lastFocusedAt: 1.5,
+        createdAt: 0
+      }
+    ])
+  })
+  expect(selectedTabs).toEqual(['remote-tab'])
+  expect(useAppStore.getState().activeModal).toBe('none')
+})
+
+it('consumes an out-of-range digit when the final snapshot is empty', async () => {
+  search('')
+  act(() => emitCmdJRowIndexJump(1))
+  act(() => seedRecents())
+  await advance(100)
+  expect(useAppStore.getState().activeModal).toBe('worktree-palette')
+  expect(useAppStore.getState().activeTabId).toBeNull()
+})
 
 it('allows bot-scope Enter despite an unresolved Settings import', async () => {
   useAppStore.setState({ settings: { ...getDefaultSettings('/tmp'), botsEnabled: true } })

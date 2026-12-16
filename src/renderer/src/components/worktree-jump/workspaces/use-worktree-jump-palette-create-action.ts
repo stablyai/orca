@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { subscribeCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
+import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react'
+import {
+  consumeCmdJRowIndex,
+  pendingCmdJRowIndex,
+  subscribeCmdJRowIndexJump
+} from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import type { WorktreeJumpPaletteFilter } from '../results/use-worktree-jump-palette-filter'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteQuickActions } from './use-worktree-jump-palette-quick-actions'
@@ -25,9 +29,8 @@ type WorktreeJumpPaletteCreateActionInput = WorktreeJumpPaletteStoreState &
   }
 
 export function useWorktreeJumpPaletteCreateAction({
-  digitShortcutItemsRef,
+  openSession,
   paletteSections,
-  visible,
   hasQuery,
   query,
   scope,
@@ -38,59 +41,32 @@ export function useWorktreeJumpPaletteCreateAction({
   revealResultsNow,
   ...createWorktreeInput
 }: WorktreeJumpPaletteCreateActionInput) {
-  // A digit shortcut that lands before the rows exist waits for them instead of being dropped.
-  const pendingRowJumpRef = useRef<number | null>(null)
+  const index = useSyncExternalStore(subscribeCmdJRowIndexJump, () =>
+    pendingCmdJRowIndex(openSession)
+  )
+  const showingRecents = !hasQuery && !query && scope === 'all'
   useLayoutEffect(() => {
-    digitShortcutItemsRef.current = paletteSections.visibleOpenTabItems
-  }, [digitShortcutItemsRef, paletteSections])
-  useEffect(() => {
-    if (!visible || hasQuery || query.length > 0 || scope === 'bots') {
-      pendingRowJumpRef.current = null
+    if (!openSession || index === undefined) {
       return
     }
-    return subscribeCmdJRowIndexJump((index) => {
-      if (!recentTabsReady) {
-        pendingRowJumpRef.current = index
-        revealResultsNow()
-        return
-      }
-      const item = digitShortcutItemsRef.current[index]
+    if (showingRecents && !recentTabsReady) {
+      revealResultsNow()
+      return
+    }
+    if (consumeCmdJRowIndex(openSession) && showingRecents) {
+      const item = paletteSections.visibleOpenTabItems[index]
       if (item) {
         handleSelectItem(item)
       }
-    })
+    }
   }, [
-    digitShortcutItemsRef,
     handleSelectItem,
-    hasQuery,
-    query.length,
+    index,
+    openSession,
+    paletteSections,
     recentTabsReady,
     revealResultsNow,
-    scope,
-    visible
-  ])
-  useEffect(() => {
-    if (!visible || hasQuery || query.length > 0 || scope === 'bots') {
-      pendingRowJumpRef.current = null
-      return
-    }
-    const index = pendingRowJumpRef.current
-    if (!recentTabsReady || index === null) {
-      return
-    }
-    pendingRowJumpRef.current = null
-    const item = digitShortcutItemsRef.current[index]
-    if (item) {
-      handleSelectItem(item)
-    }
-  }, [
-    digitShortcutItemsRef,
-    handleSelectItem,
-    hasQuery,
-    query.length,
-    recentTabsReady,
-    scope,
-    visible
+    showingRecents
   ])
 
   const handleCreateWorktree = createWorktreeJumpPaletteWorktreeHandler(createWorktreeInput)

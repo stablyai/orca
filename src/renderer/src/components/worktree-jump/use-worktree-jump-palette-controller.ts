@@ -34,14 +34,14 @@ export function useWorktreeJumpPaletteController({
   revealResultsNow: () => void
   createLookupGuard: WorktreePaletteRequestGuard
 }) {
-  const localState = useWorktreeJumpPaletteLocalState({ createLookupGuard, visible })
+  const localState = useWorktreeJumpPaletteLocalState({ createLookupGuard })
   // Showing only bots, every other section keeps the inputs it had, so none of its work reruns.
   const scoped = localState.scope === 'bots'
   const storeState = useWorktreeJumpPaletteStoreState({
     visible,
     lingering,
     paintReady,
-    includesSettings: !scoped && !localState.taskSourceUrl && localState.query.trim().length > 0
+    includesSettings: localState.includesSettings
   })
   const othersLocal = scoped
     ? {

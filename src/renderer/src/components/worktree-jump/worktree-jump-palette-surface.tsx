@@ -1,6 +1,8 @@
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
 import { ShortcutKeyCombo } from '../ui/ShortcutKeyCombo'
 import { WorktreeJumpPaletteTaskSearchStatus } from './tasks/worktree-jump-palette-task-search-status'
 import { useRef } from 'react'
+import { flushSync } from 'react-dom'
 import type React from 'react'
 import { X } from 'lucide-react'
 import { CommandDialog, CommandEmpty, CommandInput, CommandList } from '@/components/ui/command'
@@ -106,7 +108,7 @@ export function WorktreeJumpPaletteSurface({
           }
           // Ctrl/Cmd chords include cmdk's Ctrl+N/J/P/K list navigation.
           if (!resultsReady && (RESULT_KEYS.has(event.key) || event.ctrlKey || event.metaKey)) {
-            revealResultsNow()
+            flushSync(revealResultsNow)
           }
         }
       }}
@@ -162,6 +164,7 @@ export function WorktreeJumpPaletteSurface({
               type="button"
               // Backspace is the keyboard path; Tab doesn't stop here.
               tabIndex={-1}
+              onKeyDown={handlePaletteButtonKeyDown}
               aria-label={t('bots.palette.chipLabel', 'Bots, show everything')}
               className="mr-2 inline-flex shrink-0 items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 text-[12px] font-medium text-foreground hover:bg-accent/80"
               onMouseDown={(event) => event.preventDefault()}
@@ -254,7 +257,10 @@ export function WorktreeJumpPaletteSurface({
           <WorktreeJumpPaletteTaskSearchStatus
             loading={controller.taskSearchLoading || awaitingTaskResults}
             failures={controller.taskSearchFailures}
-            onRetry={controller.retryTaskSearch}
+            onRetry={() => {
+              controller.retryTaskSearch()
+              controller.focusPaletteInput()
+            }}
           />
         )}
       </CommandList>

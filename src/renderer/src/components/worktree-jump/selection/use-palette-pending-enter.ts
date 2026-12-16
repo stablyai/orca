@@ -4,10 +4,11 @@ import { CREATE_WORKTREE_ITEM_ID } from '@/lib/workspace/search/worktrees/worktr
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
 import { isPaletteNavigationKey } from './use-palette-keyboard-selection-reveal'
 
-type PendingEnter = { openInComposer: boolean } | 'dropped-navigation' | null
+type PendingEnter = { openInComposer: boolean } | null
 
 export function usePalettePendingEnter({
   visible,
+  openSession,
   query,
   deferredQuery,
   scope,
@@ -24,11 +25,15 @@ export function usePalettePendingEnter({
   handleSelectTask
 }: WorktreeJumpPaletteController) {
   const pending = useRef<PendingEnter>(null)
+  const droppedNavigation = useRef(false)
   const cancel = useCallback(() => {
     pending.current = null
   }, [])
 
-  useLayoutEffect(() => cancel, [cancel, visible, query, scope, filterSelection])
+  useLayoutEffect(() => {
+    droppedNavigation.current = false
+    return cancel
+  }, [cancel, openSession, query, scope, filterSelection])
   useLayoutEffect(() => {
     if (!visible) {
       return
@@ -43,18 +48,15 @@ export function usePalettePendingEnter({
   }, [cancel, visible])
 
   useLayoutEffect(() => {
+    if (resultsReady) {
+      droppedNavigation.current = false
+    }
     if (includesSettings && settingsStatus === 'failed') {
       cancel()
       return
     }
     const intent = pending.current
-    if (
-      !intent ||
-      intent === 'dropped-navigation' ||
-      !resultsReady ||
-      waitingForSettings ||
-      query !== deferredQuery
-    ) {
+    if (!intent || !resultsReady || waitingForSettings || query !== deferredQuery) {
       return
     }
     // Let cmdk commit the ranked default before activating it.
@@ -93,7 +95,8 @@ export function usePalettePendingEnter({
     cancel,
     onKeyDown: (event: React.KeyboardEvent, skeleton: boolean, openInComposer: boolean) => {
       if (isPaletteNavigationKey(event) || event.key === 'PageUp' || event.key === 'PageDown') {
-        pending.current = skeleton ? 'dropped-navigation' : null
+        cancel()
+        droppedNavigation.current = skeleton
         if (skeleton) {
           event.stopPropagation()
         }
@@ -110,7 +113,7 @@ export function usePalettePendingEnter({
       }
       event.preventDefault()
       event.stopPropagation()
-      if (pending.current !== 'dropped-navigation') {
+      if (!droppedNavigation.current) {
         pending.current = { openInComposer }
       }
     }

@@ -1,3 +1,4 @@
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
 import React, { useMemo } from 'react'
 import { ListFilter, X } from 'lucide-react'
 import { syncCommandPaletteGutterTarget } from '@/components/ui/command-palette-gutter'
@@ -67,6 +68,7 @@ export default function PaletteFilterChips({
             ) : null}
             <button
               type="button"
+              onKeyDown={handlePaletteButtonKeyDown}
               onClick={() => onFilterChange(togglePaletteFilterValue(filter, chip.field, chip.id))}
               aria-label={t('worktreeJumpPalette.filter.removeChip', 'Remove filter {{value0}}', {
                 value0: chip.label
@@ -85,6 +87,7 @@ export default function PaletteFilterChips({
       </div>
       <button
         type="button"
+        onKeyDown={handlePaletteButtonKeyDown}
         onClick={() => onFilterChange(EMPTY_PALETTE_FILTER)}
         className="ml-1 -mr-1.5 shrink-0 rounded-md px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
       >

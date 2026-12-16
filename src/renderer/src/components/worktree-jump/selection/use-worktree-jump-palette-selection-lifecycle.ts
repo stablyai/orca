@@ -42,7 +42,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   middleItems,
   taskItems,
   visible,
-  wasVisibleRef,
+  openSession,
   recordFeatureInteraction,
   createLookupGuard,
   activeGroupSnapshotRef,
@@ -84,8 +84,9 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     simulatorTabEntries.length > 0 ||
     workspaceTabEntries.length > 0
   const hasAnyMiddleResults = middleItems.length > 0
+  const previousSession = useRef<typeof openSession>(null)
   useEffect(() => {
-    if (visible && !wasVisibleRef.current) {
+    if (openSession && previousSession.current !== openSession) {
       recordFeatureInteraction('cmd-j')
       createLookupGuard.invalidate()
       const appState = useAppStore.getState()
@@ -110,9 +111,8 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
           : null
       skipRestoreFocusRef.current = false
       latestQueryRef.current = liveQueryRef.current
-      selectionMovedByUserRef.current = false
     }
-    if (!visible && wasVisibleRef.current) {
+    if (!openSession && previousSession.current) {
       setExpandedSectionCaps({})
       if (preserveCreateLookupOnCloseRef.current) {
         preserveCreateLookupOnCloseRef.current = false
@@ -121,7 +121,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
       }
       activeGroupSnapshotRef.current = null
     }
-    wasVisibleRef.current = visible
+    previousSession.current = openSession
   }, [
     activeBrowserTabId,
     activeGroupSnapshotRef,
@@ -138,18 +138,17 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     previousFocusElementRef,
     previousWorktreeIdRef,
     recordFeatureInteraction,
-    selectionMovedByUserRef,
     setExpandedSectionCaps,
     skipRestoreFocusRef,
-    visible,
-    wasVisibleRef
+    openSession
   ])
   // Before paint, so a reopen never flashes the list where it was left.
   useLayoutEffect(() => {
-    if (visible) {
+    if (openSession) {
+      selectionMovedByUserRef.current = false
       listRef.current?.scrollTo(0, 0)
     }
-  }, [listRef, visible])
+  }, [listRef, openSession, selectionMovedByUserRef])
   const commandSelectedItemId =
     selectedItemId === CREATE_WORKTREE_ITEM_ID &&
     !selectionMovedByUserRef.current &&
@@ -198,7 +197,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
       })
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- reset only for a new query or newly available result sources.
-  }, [deferredQuery, listedDomainParserStatus, resultsReady, settingsReady])
+  }, [deferredQuery, listedDomainParserStatus, openSession, resultsReady, settingsReady])
   useEffect(() => {
     const isCreateWorkspaceHighlighted =
       commandSelectedItemId === CREATE_WORKTREE_ITEM_ID ||
