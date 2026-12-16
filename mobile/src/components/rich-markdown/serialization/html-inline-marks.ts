@@ -311,8 +311,6 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell
   if (ws && !prevBlock) {
     pushChunk(ws, PART_PLAIN)
   }
-  if (marks) {
-    finalizeMarks(parts, kinds, marks, hasPreservedUnder)
-  }
+  finalizeMarks(parts, kinds, marks, hasPreservedUnder)
   return parts.join('')
 }

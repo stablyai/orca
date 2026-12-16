@@ -1,6 +1,7 @@
 import { isPunctAt, isWordAt } from './markdown-emphasis-boundaries'
 import { edgeRun, encodeEdge, nonEmpty, oddBsAt, resolveUnder } from './html-emphasis-delimiter'
 import { readsAsLinkLabel } from './html-inline-elements'
+import { encodeCodeBacktickEdges } from './markdown-code-span-boundaries'
 import { bareUrlLinkEnd } from './markdown-inline-scanners'
 
 // Local numeric constants allow esbuild to constant-fold offsets in the mobile web eager bundle.
@@ -27,10 +28,14 @@ function explicitLink(url: string): string {
 export function finalizeMarks(
   parts: string[],
   partKinds: number[],
-  marks: number[],
+  marks: number[] | null,
   hasPreservedUnder: boolean
 ): void {
   const n = parts.length
+  encodeCodeBacktickEdges(parts, partKinds)
+  if (!marks) {
+    return
+  }
   const markCount = marks.length
   const markAt = new Int32Array(n).fill(-1)
   for (let b = 0; b < markCount; b += MARK_STRIDE) {
