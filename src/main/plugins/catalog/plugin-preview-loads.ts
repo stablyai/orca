@@ -3,12 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
+import {
+  InFlightPromiseDedupe,
+  stableInFlightKey
+} from '../../../shared/concurrency/in-flight-promise-dedupe'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import { parsePluginImageUrl } from '../../../shared/plugins/images/plugin-image-url'
 import type { PluginMarketplaceListing } from './plugin-marketplace-service'
 import type { PluginMarketplaceInstallPreview } from './plugin-marketplace-installer-types'
 
-// Shorter than the image cache's grace window for preview-only images.
 const MAX_AGE_MS = 5 * 60 * 1000
 
 type PreviewFiles = Pick<
@@ -28,26 +31,44 @@ export class PluginPreviewLoads {
     maxEntries: 16
   })
 
+  constructor(private readonly imageCache?: PluginImageCache) {}
+
+  // Size-based pruning can evict preview images before the preview expires.
+  private async imagesAvailable(images: PreviewFiles['images']): Promise<boolean> {
+    if (!images) {
+      return true
+    }
+    for (const image of [images.icon, images.cover, ...(images.screenshots ?? [])]) {
+      if (image) {
+        const ref = parsePluginImageUrl(image.url)
+        if (ref?.kind !== 'sha' || !(await this.imageCache?.has(ref.sha256))) {
+          return false
+        }
+      }
+    }
+    return true
+  }
+
   load(
     listing: PluginMarketplaceListing,
     inspect: () => Promise<PreviewFiles>
   ): Promise<PreviewFiles> {
     const { marketplaceSourceId, marketplaceCommit, pluginKey, source, release } = listing
-    const key = JSON.stringify([
+    // Two releases can pin the same bytes but require different manifest metadata.
+    const key = stableInFlightKey([
       marketplaceSourceId,
       marketplaceCommit,
       pluginKey,
       source.url,
       source.path,
       source.ref,
-      release?.commit,
-      release?.contentHash
+      release
     ])
-    const hit = this.cached.get(key)
-    if (hit && hit.expiresAt > Date.now()) {
-      return Promise.resolve(hit.files)
-    }
     return this.pending.run(key, async () => {
+      const hit = this.cached.get(key)
+      if (hit && hit.expiresAt > Date.now() && (await this.imagesAvailable(hit.files.images))) {
+        return hit.files
+      }
       const free = await this.slots.acquire(0)
       try {
         const files = await inspect()

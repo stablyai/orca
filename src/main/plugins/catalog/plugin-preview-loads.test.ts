@@ -37,7 +37,11 @@ it('shares concurrent inspections but rechecks moving refs and changed release p
   await expect(loads.load(listing, unavailable)).resolves.toBe(await first)
   await expect(loads.load(listing, unavailable)).rejects.toThrow('offline')
   await expect(loads.load(pinned, unavailable)).rejects.toThrow('offline')
-  await loads.load(pinned, () => Promise.resolve(files))
+  const otherVersion = { ...pinned, release: { ...pinned.release, version: '2.0.0' } }
+  const loading = loads.load(pinned, () => Promise.resolve(files))
+  await expect(loads.load(otherVersion, unavailable)).rejects.toThrow('offline')
+  await loading
+  await expect(loads.load(otherVersion, unavailable)).rejects.toThrow('offline')
   await expect(loads.load(pinned, unavailable)).resolves.toBe(files)
   const changed = { ...pinned, release: { ...pinned.release, contentHash: 'e'.repeat(64) } }
   await expect(loads.load(changed, unavailable)).rejects.toThrow('offline')

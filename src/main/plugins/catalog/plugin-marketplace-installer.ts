@@ -35,7 +35,7 @@ export type {
 } from './plugin-marketplace-installer-types'
 
 export class PluginMarketplaceInstaller {
-  private readonly previewLoads = new PluginPreviewLoads()
+  private readonly previewLoads: PluginPreviewLoads
   private readonly marketplace: PluginMarketplaceService
   private readonly userDataPath: string
   private readonly hostVersion: string
@@ -53,6 +53,7 @@ export class PluginMarketplaceInstaller {
     revokeConsent: (pluginKey: string) => () => Promise<void>
   }) {
     this.imageCache = options.imageCache ?? null
+    this.previewLoads = new PluginPreviewLoads(options.imageCache)
     this.revokeConsent = options.revokeConsent
     this.marketplace = options.marketplace
     this.userDataPath = options.userDataPath
