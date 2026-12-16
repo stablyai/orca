@@ -225,6 +225,8 @@ export async function unloadPluginDevFolder(input: {
   writes: Pick<PluginDevFolderWrites, 'setDevPluginPaths'>
   target: PluginDevFolderTarget
 }): Promise<{ path: string; pluginKey: string | null }> {
+  // Why: unload skips the plugins-on check, but safe mode must leave saved dev folders alone.
+  assertNotPluginSafeModeForCli()
   const { service } = input
   const stored = service.options.getDevPluginPaths()
   const path = await findLoadedDevFolder(service, input.target)
