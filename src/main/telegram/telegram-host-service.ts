@@ -18,7 +18,7 @@ import {
   TelegramCredentialStore,
   type TelegramBotCredential
 } from './telegram-credential-store'
-import { disableTelegramGroupPrivacy } from './telegram-group-privacy'
+import { dispatchTelegramHostUpdate, TelegramBotSettingsQueue } from './telegram-bot-settings'
 import { TelegramPollerManager, type TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
 import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
@@ -55,6 +55,7 @@ export class TelegramHostService {
   private readonly isEnabled: () => boolean
   private readonly botsCache = new Map<string, TelegramBotCredential>()
   private readonly clients = new Map<string, TelegramBotApiClient>()
+  private readonly settingsCoordinator = new TelegramBotSettingsQueue()
   private started = false
 
   constructor(private readonly deps: TelegramHostServiceDeps) {
@@ -98,33 +99,20 @@ export class TelegramHostService {
         if (!cred) {
           return
         }
-        try {
-          const d = await this.router.routeUpdate(cred, update)
-          if (d.kind === 'message') {
-            await this.bridge.dispatchInbound(d)
-          } else if (d.kind === 'callback') {
-            await this.bridge.handleCallback(d)
-          } else if (d.kind === 'notice') {
-            const sent = await this.clients
+        await dispatchTelegramHostUpdate({
+          cred,
+          update,
+          router: this.router,
+          bridge: this.bridge,
+          sendNotice: (d) =>
+            this.clients
               .get(cred.telegramBotId)
               ?.sendMessage(d)
               .then(
                 () => true,
                 () => false
               )
-            if (!sent) {
-              d.unsent?.()
-            }
-          }
-        } catch (error) {
-          const msg = redactTelegramTokenFromText(
-            error instanceof Error ? error.message : String(error)
-          )
-          console.warn('[telegram-host] update handling failed:', msg)
-          // Released and rethrown so the poller's bounded retry sees the update again.
-          await this.router.release(cred.telegramBotId, update).catch(() => undefined)
-          throw error
-        }
+        })
       }
     })
   }
@@ -170,18 +158,16 @@ export class TelegramHostService {
   }
 
   disableGroupPrivacy(telegramBotId: string): void {
-    const client = this.clients.get(telegramBotId)
-    if (!client || !this.started) {
-      return
-    }
-    disableTelegramGroupPrivacy({
-      client,
-      isActive: () => this.started && this.botsCache.has(telegramBotId),
-      needsMetadataUpdate: () =>
-        this.botsCache.get(telegramBotId)?.canReadAllGroupMessages !== true,
-      markDisabled: () => this.updateBotMetadata(telegramBotId, { canReadAllGroupMessages: true }),
-      recordError: (err) => this.poller.recordApiError(telegramBotId, err)
-    })
+    this.settingsCoordinator.disableGroupPrivacy(
+      {
+        getClient: this.getClient,
+        getCredential: this.getCredential,
+        updateBotMetadata: this.updateBotMetadata.bind(this),
+        poller: this.poller,
+        isStarted: () => this.started
+      },
+      telegramBotId
+    )
   }
 
   private startPoller(c: TelegramBotCredential): boolean {
@@ -213,10 +199,19 @@ export class TelegramHostService {
     return this.started && this.isEnabled()
   }
 
+  getLinkGeneration(telegramBotId: string): number {
+    return this.settingsCoordinator.getGeneration(telegramBotId)
+  }
+
+  enqueueBotSettings<T>(telegramBotId: string, fn: () => Promise<T>): Promise<T> {
+    return this.settingsCoordinator.enqueue(telegramBotId, fn)
+  }
+
   async attachBot(cred: TelegramBotCredential): Promise<ConnectorTelegramBotStatus> {
     if (!this.isLive()) {
       throw new Error(BOT_TELEGRAM_OFF)
     }
+    this.settingsCoordinator.bumpGeneration(cred.telegramBotId)
     await this.stateStore.load()
     if (!this.isLive()) {
       throw new Error(BOT_TELEGRAM_OFF)
@@ -237,15 +232,24 @@ export class TelegramHostService {
 
   async updateBotMetadata(
     telegramBotId: string,
-    patch: Partial<Omit<TelegramBotCredential, 'telegramBotId' | 'botToken'>>
+    patch: Partial<Omit<TelegramBotCredential, 'telegramBotId' | 'botToken'>>,
+    opts?: { expectedGeneration?: number }
   ): Promise<TelegramBotCredential | null> {
+    const matchesLink = (): boolean =>
+      this.botsCache.has(telegramBotId) &&
+      (opts?.expectedGeneration === undefined ||
+        this.getLinkGeneration(telegramBotId) === opts.expectedGeneration)
+    if (!matchesLink()) {
+      return null
+    }
     const updated = await this.credentialStore.updateBot(telegramBotId, patch)
-    // A Disconnect that started meanwhile already dropped it from the cache; do not bring it back.
-    if (updated && this.botsCache.has(telegramBotId)) {
+    // A Disconnect or Reconnect that started meanwhile changed the link; do not bring it back or overwrite it.
+    if (updated && matchesLink()) {
       this.botsCache.set(telegramBotId, updated)
       this.deps.onStateChanged?.()
+      return updated
     }
-    return updated
+    return null
   }
 
   /** The first DM with the current pair code makes its sender the owner, here and on the record. */
@@ -275,6 +279,7 @@ export class TelegramHostService {
   }
 
   async detachBot(telegramBotId: string): Promise<void> {
+    this.settingsCoordinator.bumpGeneration(telegramBotId)
     this.claimCodes.clear(telegramBotId)
     this.bridge.clearBot(telegramBotId)
     this.clients.delete(telegramBotId)

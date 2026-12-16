@@ -34359,7 +34359,9 @@
         "privateTopics": "Private chat topics",
         "privateTopicsDetail": "Separate 1:1 chats with {{handle}} into topic threads in Telegram.",
         "topicSidebar": "Topic sidebar",
-        "topicSidebarDetail": "Show private chat topics in a sidebar in Telegram."
+        "topicSidebarDetail": "Show private chat topics in a sidebar in Telegram.",
+        "saveSettingsFailed": "Telegram updated the setting, but Orca could not save it locally. Use Refresh settings to sync.",
+        "settingsNotConnected": "This Telegram bot is no longer connected."
       },
       "whoCanAsk": {
         "loadFailed": "Could not load people from Telegram. Try again.",

@@ -406,6 +406,9 @@ describe('bots.telegram.* RPCs', () => {
       )
     ).toBe(false)
 
+    const setSettingsCalls = () =>
+      fake.recordedCalls.filter((c) => c.token === TOKEN && c.method === 'setMySettings')
+
     // Enabling private chat topics sends only has_topics_enabled and persists on success.
     const enableTopics = await method('bots.telegram.setSettings').handler(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
@@ -416,7 +419,7 @@ describe('bots.telegram.* RPCs', () => {
       ok: true,
       value: { status: 'ok', hasTopicsEnabled: true, hasTopicSidebar: false }
     })
-    expect(fake.recordedCalls.at(-1)).toEqual({
+    expect(setSettingsCalls().at(-1)).toEqual({
       token: TOKEN,
       method: 'setMySettings',
       body: { has_topics_enabled: true }
@@ -434,7 +437,7 @@ describe('bots.telegram.* RPCs', () => {
       ok: true,
       value: { status: 'ok', hasTopicsEnabled: true, hasTopicSidebar: true }
     })
-    expect(fake.recordedCalls.at(-1)).toEqual({
+    expect(setSettingsCalls().at(-1)).toEqual({
       token: TOKEN,
       method: 'setMySettings',
       body: { has_topic_sidebar: true }
@@ -493,5 +496,219 @@ describe('bots.telegram.* RPCs', () => {
     })
     expect(host.getCredential('777001')?.hasTopicsEnabled).toBe(false)
     expect(host.getCredential('777001')?.hasTopicSidebar).toBe(false)
+  })
+
+  it('serializes overlapping checkPrivacy and setSettings per bot so stale getMe cannot overwrite newer settings', async () => {
+    const ctx = makeCtx(host)
+    fake.setCanReadAllGroupMessages(TOKEN, true)
+    await host.attachBot({
+      telegramBotId: '777001',
+      botToken: TOKEN,
+      botUsername: 'scout_a8f29c10fe_bot',
+      botName: 'Scout',
+      botId: bot.id,
+      ownerUserId: '5001',
+      ownerName: 'Maya Lin',
+      canReadAllGroupMessages: true,
+      canJoinGroups: true,
+      hasTopicsEnabled: false,
+      hasTopicSidebar: false,
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    })
+
+    const client = host.getClient('777001')!
+    const origGetMe = client.getMe.bind(client)
+    let releaseGetMe!: () => void
+    const getMeGate = new Promise<void>((resolve) => {
+      releaseGetMe = resolve
+    })
+    vi.spyOn(client, 'getMe').mockImplementationOnce(async (signal) => {
+      await getMeGate
+      return origGetMe(signal)
+    })
+
+    // Start slow checkPrivacy first, then fire setSettings while getMe is pending.
+    const checkPromise = method('bots.telegram.checkPrivacy').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001' } as never,
+      ctx
+    )
+    const setPromise = method('bots.telegram.setSettings').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001', hasTopicsEnabled: true, hasTopicSidebar: true } as never,
+      ctx
+    )
+
+    releaseGetMe()
+    const [checkRes, setRes] = await Promise.all([checkPromise, setPromise])
+    expect(checkRes).toMatchObject({ ok: true, value: { status: 'ok', hasTopicsEnabled: false } })
+    expect(setRes).toEqual({
+      ok: true,
+      value: { status: 'ok', hasTopicsEnabled: true, hasTopicSidebar: true }
+    })
+    expect(host.getCredential('777001')?.hasTopicsEnabled).toBe(true)
+    expect(host.getCredential('777001')?.hasTopicSidebar).toBe(true)
+
+    // Reverse order: slow setSettings first, then checkPrivacy; checkPrivacy observes the updated Telegram state.
+    const origSetMySettings = client.setMySettings.bind(client)
+    let releaseSet!: () => void
+    const setGate = new Promise<void>((resolve) => {
+      releaseSet = resolve
+    })
+    vi.spyOn(client, 'setMySettings').mockImplementationOnce(async (params) => {
+      await setGate
+      return origSetMySettings(params)
+    })
+
+    const disablePromise = method('bots.telegram.setSettings').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001', hasTopicsEnabled: false } as never,
+      ctx
+    )
+    const refreshPromise = method('bots.telegram.checkPrivacy').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001' } as never,
+      ctx
+    )
+
+    releaseSet()
+    const [disableRes, refreshRes] = await Promise.all([disablePromise, refreshPromise])
+    expect(disableRes).toEqual({
+      ok: true,
+      value: { status: 'ok', hasTopicsEnabled: false, hasTopicSidebar: true }
+    })
+    expect(refreshRes).toEqual({
+      ok: true,
+      value: {
+        status: 'ok',
+        canReadAllGroupMessages: true,
+        canJoinGroups: true,
+        hasTopicsEnabled: false,
+        hasTopicSidebar: true
+      }
+    })
+    expect(host.getCredential('777001')?.hasTopicsEnabled).toBe(false)
+    expect(host.getCredential('777001')?.hasTopicSidebar).toBe(true)
+  })
+
+  it('guards local metadata persistence against mid-flight disconnect, relink, and credential store write failure', async () => {
+    const ctx = makeCtx(host)
+    await host.attachBot({
+      telegramBotId: '777001',
+      botToken: TOKEN,
+      botUsername: 'scout_a8f29c10fe_bot',
+      botName: 'Scout',
+      botId: bot.id,
+      ownerUserId: '5001',
+      ownerName: 'Maya Lin',
+      canReadAllGroupMessages: true,
+      canJoinGroups: true,
+      hasTopicsEnabled: false,
+      hasTopicSidebar: false,
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    })
+
+    // 1) Disconnect mid-flight: deleted credential must not be recreated or patched.
+    const client1 = host.getClient('777001')!
+    const origSet1 = client1.setMySettings.bind(client1)
+    let inSet1!: () => void
+    const enteredSet1 = new Promise<void>((resolve) => {
+      inSet1 = resolve
+    })
+    let releaseSet1!: () => void
+    const setGate1 = new Promise<void>((resolve) => {
+      releaseSet1 = resolve
+    })
+    vi.spyOn(client1, 'setMySettings').mockImplementationOnce(async (params) => {
+      inSet1()
+      await setGate1
+      return origSet1(params)
+    })
+
+    const pendingDisconnectSet = method('bots.telegram.setSettings').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001', hasTopicsEnabled: true } as never,
+      ctx
+    )
+    await enteredSet1
+    await host.detachBot('777001')
+    releaseSet1()
+    expect(await pendingDisconnectSet).toEqual({
+      ok: true,
+      value: { status: 'error', error: 'not_connected' }
+    })
+    expect(host.getCredential('777001')).toBeNull()
+    expect(await credStore.getBot('777001')).toBeNull()
+
+    // 2) Relink mid-flight: old setMySettings must not overwrite the newly attached link.
+    await host.attachBot({
+      telegramBotId: '777001',
+      botToken: TOKEN,
+      botUsername: 'scout_a8f29c10fe_bot',
+      botName: 'Scout',
+      botId: bot.id,
+      ownerUserId: '5001',
+      ownerName: 'Maya Lin',
+      canReadAllGroupMessages: true,
+      canJoinGroups: true,
+      hasTopicsEnabled: false,
+      hasTopicSidebar: false,
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    })
+    const client2 = host.getClient('777001')!
+    const origSet2 = client2.setMySettings.bind(client2)
+    let inSet2!: () => void
+    const enteredSet2 = new Promise<void>((resolve) => {
+      inSet2 = resolve
+    })
+    let releaseSet2!: () => void
+    const setGate2 = new Promise<void>((resolve) => {
+      releaseSet2 = resolve
+    })
+    vi.spyOn(client2, 'setMySettings').mockImplementationOnce(async (params) => {
+      inSet2()
+      await setGate2
+      return origSet2(params)
+    })
+
+    const pendingRelinkSet = method('bots.telegram.setSettings').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001', hasTopicsEnabled: true } as never,
+      ctx
+    )
+    await enteredSet2
+    await host.attachBot({
+      telegramBotId: '777001',
+      botToken: TOKEN,
+      botUsername: 'scout_a8f29c10fe_bot',
+      botName: 'Scout',
+      botId: 'bot-other',
+      ownerUserId: '5002',
+      ownerName: 'Alex Kim',
+      canReadAllGroupMessages: true,
+      canJoinGroups: true,
+      hasTopicsEnabled: false,
+      hasTopicSidebar: false,
+      updatedAt: '2026-01-02T00:00:00.000Z'
+    })
+    releaseSet2()
+    expect(await pendingRelinkSet).toEqual({
+      ok: true,
+      value: { status: 'error', error: 'not_connected' }
+    })
+    expect(host.getCredential('777001')).toMatchObject({
+      botId: 'bot-other',
+      hasTopicsEnabled: false
+    })
+
+    // 3) Remote setMySettings succeeds but local credential store write throws -> distinct save_failed error.
+    vi.spyOn(credStore, 'updateBot').mockRejectedValueOnce(new Error('disk full'))
+    const saveFailed = await method('bots.telegram.setSettings').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001', hasTopicsEnabled: true } as never,
+      ctx
+    )
+    expect(saveFailed).toEqual({ ok: true, value: { status: 'error', error: 'save_failed' } })
+    expect(host.getCredential('777001')?.hasTopicsEnabled).toBe(false)
   })
 })

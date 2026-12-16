@@ -22,7 +22,10 @@ import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { telegramCardFace } from './bot-telegram-card-face'
 import { telegramBotOpenUrl } from './telegram-setup-step'
-import { TelegramPrivateChatSection } from './TelegramPrivateChatSection'
+import {
+  applyTelegramTopicSettings,
+  TelegramPrivateChatSection
+} from './TelegramPrivateChatSection'
 import { openTelegramClaim, openTelegramSetup } from './TelegramSetupMount'
 
 const TELEGRAM = { id: 'telegram', Icon: TelegramIcon } as const
@@ -119,6 +122,9 @@ export function BotTelegramCard({
   ])
 
   const checkPrivacy = (): void => {
+    if (busy || savingSetting !== null) {
+      return
+    }
     void runCardAction(setBusy, async () => {
       const res = await botTelegramCalls(bot.hostId).checkPrivacy({
         telegramBotId: link.telegramBotId
@@ -141,33 +147,13 @@ export function BotTelegramCard({
       return
     }
     setSavingSetting(which)
-    void botTelegramCalls(bot.hostId)
-      .setSettings({ telegramBotId: link.telegramBotId, ...patch })
-      .then(
-        (res) => {
-          if (!res.ok || res.value.status !== 'ok') {
-            toast.error(
-              t(
-                'bots.telegram.card.updateSettingsFailed',
-                'Could not update Telegram bot settings. You can change them in @BotFather instead.'
-              )
-            )
-            return
-          }
-          void refreshBotTelegram(bot.hostId)
-        },
-        () => {
-          toast.error(
-            t(
-              'bots.telegram.card.updateSettingsFailed',
-              'Could not update Telegram bot settings. You can change them in @BotFather instead.'
-            )
-          )
-        }
-      )
-      .finally(() => {
-        setSavingSetting(null)
-      })
+    void applyTelegramTopicSettings({
+      hostId: bot.hostId,
+      telegramBotId: link.telegramBotId,
+      patch
+    }).finally(() => {
+      setSavingSetting(null)
+    })
   }
 
   const retryPolling = (): void => {
@@ -233,11 +219,13 @@ export function BotTelegramCard({
     { handle: face.handle, ...HOW_TO_ASK_ESCAPED }
   )
 
+  const actionsBusy = busy || savingSetting !== null
+
   const lead =
     face.kind === 'credentials-unreadable' ? (
       <BotConnectorNotice
         actionLabel={t('bots.telegram.card.setUpAgain', 'Set up again')}
-        disabled={busy}
+        disabled={actionsBusy}
         onAction={reconnectBot}
       >
         {t(
@@ -257,7 +245,7 @@ export function BotTelegramCard({
     ) : face.kind === 'privacy-on' ? (
       <BotConnectorNotice
         actionLabel={t('bots.telegram.card.check', 'Check')}
-        disabled={busy}
+        disabled={actionsBusy}
         onAction={checkPrivacy}
       >
         <BotHowToAsk
@@ -271,7 +259,7 @@ export function BotTelegramCard({
     ) : face.kind === 'conflict' ? (
       <BotConnectorNotice
         actionLabel={t('bots.telegram.card.retry', 'Retry')}
-        disabled={busy}
+        disabled={actionsBusy}
         onAction={retryPolling}
       >
         {t(
@@ -283,7 +271,7 @@ export function BotTelegramCard({
     ) : face.kind === 'unclaimed' ? (
       <BotConnectorNotice
         actionLabel={t('bots.telegram.card.finishSetup', 'Finish setup')}
-        disabled={busy}
+        disabled={actionsBusy}
         onAction={finishSetup}
       >
         {t('bots.telegram.card.waitingForPairCode', 'Waiting for the pair code')}
@@ -291,7 +279,7 @@ export function BotTelegramCard({
     ) : face.kind === 'auth-error' ? (
       <BotConnectorNotice
         actionLabel={t('bots.telegram.card.reconnect', 'Reconnect')}
-        disabled={busy}
+        disabled={actionsBusy}
         onAction={reconnectBot}
       >
         {t(

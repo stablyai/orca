@@ -253,30 +253,38 @@ export async function clearWebhookAndFinishPairing(p: {
   return res
 }
 
-export async function checkTelegramPrivacy(
+export function checkTelegramPrivacy(
   host: TelegramHostService,
   telegramBotId: string
 ): Promise<ConnectorTelegramCheckPrivacyResult> {
-  const client = host.getClient(telegramBotId)
-  if (!client) {
-    return { status: 'auth_error', error: 'not_connected' }
-  }
-  try {
-    const me = await client.getMe()
-    const next = {
-      canReadAllGroupMessages: Boolean(me.can_read_all_group_messages),
-      canJoinGroups: me.can_join_groups !== false,
-      hasTopicsEnabled: Boolean(me.has_topics_enabled),
-      hasTopicSidebar: Boolean(me.has_topic_sidebar)
+  return host.enqueueBotSettings(telegramBotId, async () => {
+    const client = host.getClient(telegramBotId)
+    const generation = host.getLinkGeneration(telegramBotId)
+    if (!client) {
+      return { status: 'auth_error', error: 'not_connected' }
     }
-    await host.updateBotMetadata(telegramBotId, next)
-    return { status: 'ok', ...next }
-  } catch (error) {
-    return {
-      status: 'auth_error',
-      error: error instanceof TelegramApiError ? error.kind : 'check_failed'
+    try {
+      const me = await client.getMe()
+      const next = {
+        canReadAllGroupMessages: Boolean(me.can_read_all_group_messages),
+        canJoinGroups: me.can_join_groups !== false,
+        hasTopicsEnabled: Boolean(me.has_topics_enabled),
+        hasTopicSidebar: Boolean(me.has_topic_sidebar)
+      }
+      const updated = await host.updateBotMetadata(telegramBotId, next, {
+        expectedGeneration: generation
+      })
+      if (!updated) {
+        return { status: 'auth_error', error: 'not_connected' }
+      }
+      return { status: 'ok', ...next }
+    } catch (error) {
+      return {
+        status: 'auth_error',
+        error: error instanceof TelegramApiError ? error.kind : 'check_failed'
+      }
     }
-  }
+  })
 }
 
 export async function disconnectTelegramBot(

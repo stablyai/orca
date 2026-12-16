@@ -8,6 +8,7 @@ export function disableTelegramGroupPrivacy(params: {
   needsMetadataUpdate: () => boolean
   markDisabled: () => Promise<unknown>
   recordError: (error: TelegramApiError) => void
+  onSettled?: () => void
 }): void {
   void params.client
     .setMySettings({
@@ -15,9 +16,9 @@ export function disableTelegramGroupPrivacy(params: {
       timeoutMs: TELEGRAM_SET_MY_SETTINGS_TIMEOUT_MS
     })
     .then(
-      (ok) => {
+      async (ok) => {
         if (ok && params.isActive() && params.needsMetadataUpdate()) {
-          void params.markDisabled().catch(() => undefined)
+          await params.markDisabled().catch(() => undefined)
         }
       },
       (err: unknown) => {
@@ -26,4 +27,7 @@ export function disableTelegramGroupPrivacy(params: {
         }
       }
     )
+    .finally(() => {
+      params.onSettled?.()
+    })
 }
