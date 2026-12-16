@@ -16,10 +16,12 @@ it('never activates the previous query, even if its selection could otherwise ru
     droppedNavigation: false
   }
   expect(getPaletteEnterAction(search)).toBe('discard')
+  const loading = { ...search, waitingForSettings: true }
+  expect(getPaletteEnterAction(loading)).toBe('defer')
+  expect(getPaletteEnterAction({ ...loading, droppedNavigation: true })).toBe('discard')
   expect(
     getPaletteEnterAction({
-      ...search,
-      waitingForSettings: true,
+      ...loading,
       explicitSelection: { query: 'terminal', itemId: 'new-terminal' }
     })
   ).toBe('discard')

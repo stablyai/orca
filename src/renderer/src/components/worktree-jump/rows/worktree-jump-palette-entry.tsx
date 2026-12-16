@@ -66,20 +66,21 @@ export function WorktreeJumpPaletteEntry({
             )
           const previousRows = rows()
           const hintIndex = previousRows.findIndex((row) => row.dataset.value === renderKey)
+          if (hintIndex === -1) {
+            return
+          }
           const nextRowId = previousRows[hintIndex + 1]?.dataset.value
           flushSync(() => entry.onSeeMore?.())
           const expandedRows = rows()
-          for (let index = hintIndex; expandedRows[index]; index++) {
-            const row = expandedRows[index]
-            const id = row.dataset.value
-            if (id === renderKey || id === nextRowId) {
-              break
-            }
-            if (id && row.ariaDisabled !== 'true') {
-              controller.selectExplicitly(id)
-              row.scrollIntoView({ block: 'nearest' })
-              break
-            }
+          const nextIndex = expandedRows.findIndex((row) => row.dataset.value === nextRowId)
+          const enabled = (row: HTMLElement) => row.ariaDisabled !== 'true'
+          // Keep a remaining hint selectable. A final disabled-only page falls back one enabled row.
+          const target =
+            expandedRows.slice(hintIndex, nextIndex === -1 ? undefined : nextIndex).find(enabled) ??
+            expandedRows.slice(0, hintIndex).findLast(enabled)
+          if (target?.dataset.value) {
+            controller.selectExplicitly(target.dataset.value)
+            target.scrollIntoView({ block: 'nearest' })
           }
           controller.inputRef.current?.focus()
         }}

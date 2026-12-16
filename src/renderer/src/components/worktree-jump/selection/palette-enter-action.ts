@@ -16,7 +16,7 @@ export function getPaletteEnterAction({
   droppedNavigation: boolean
 }): 'activate' | 'defer' | 'discard' {
   if (query !== deferredQuery) {
-    return 'discard'
+    return waitingForSettings && !explicitSelection && !droppedNavigation ? 'defer' : 'discard'
   }
   if (
     !waitingForSettings ||

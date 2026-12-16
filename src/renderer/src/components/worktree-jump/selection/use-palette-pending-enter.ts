@@ -116,6 +116,15 @@ export function usePalettePendingEnter({
         return
       }
       const openInComposer = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
+      cancel()
+      if (openInComposer && selectedTask) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (query === deferredQuery) {
+          handleSelectTask(selectedTask.result, true)
+        }
+        return
+      }
       const action = getPaletteEnterAction({
         query,
         deferredQuery,
@@ -125,13 +134,7 @@ export function usePalettePendingEnter({
         explicitSelection: explicitSelectionRef.current,
         droppedNavigation: droppedNavigation.current
       })
-      cancel()
       if (action === 'activate') {
-        if (openInComposer && selectedTask) {
-          event.preventDefault()
-          event.stopPropagation()
-          handleSelectTask(selectedTask.result, true)
-        }
         return
       }
       event.preventDefault()
