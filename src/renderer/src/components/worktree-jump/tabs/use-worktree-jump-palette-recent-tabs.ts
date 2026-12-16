@@ -57,6 +57,7 @@ export function useWorktreeJumpPaletteRecentTabs({
   unreadTerminalTabs,
   unreadAgentCompletionPanes,
   visible,
+  resultsReady,
   hasQuery,
   query,
   filter,
@@ -156,7 +157,10 @@ export function useWorktreeJumpPaletteRecentTabs({
     () => new Map(openTabRecentRows.map(({ item, row }) => [item, row])),
     [openTabRecentRows]
   )
-  const [recentTabSnapshot, setRecentTabSnapshot] = useState(EMPTY_RECENT_TAB_SNAPSHOT)
+  const [recentTabSnapshot, setRecentTabSnapshot] = useState<RecentTabOrderSnapshot | null>(null)
+  if (!visible && recentTabSnapshot !== null) {
+    setRecentTabSnapshot(null)
+  }
   // Filter changes must refresh frozen recent order or newly included rows stay hidden.
   const capturedFilterRef = useRef(filter)
   const recentOrderAttentionIncomplete = useMemo(() => {
@@ -180,10 +184,9 @@ export function useWorktreeJumpPaletteRecentTabs({
   useLayoutEffect(() => {
     if (!visible) {
       autoSelectedItemIdRef.current = null
-      setRecentTabSnapshot(EMPTY_RECENT_TAB_SNAPSHOT)
       return
     }
-    if (hasQuery || query.length > 0) {
+    if (!resultsReady || hasQuery || query.length > 0) {
       return
     }
     const filterChanged = capturedFilterRef.current !== filter
@@ -192,6 +195,7 @@ export function useWorktreeJumpPaletteRecentTabs({
     }
     if (
       !filterChanged &&
+      recentTabSnapshot &&
       recentTabSnapshot.order.length > 0 &&
       (recentTabSnapshot.attentionReady || recentOrderAttentionIncomplete)
     ) {
@@ -233,21 +237,27 @@ export function useWorktreeJumpPaletteRecentTabs({
     recentOrderAttentionIncomplete,
     recentTabSnapshot,
     recentTabPaneSources,
+    resultsReady,
     setSelectedItemId,
     unreadAgentCompletionPanes,
     unreadTerminalTabs,
     visible
   ])
+  const recentOrder = recentTabSnapshot?.order ?? EMPTY_RECENT_TAB_ORDER
   const recentTabItems = useMemo<PaletteItem[]>(() => {
     const itemByOccurrenceId = new Map(
       openTabRecentRows.map(({ occurrenceId, item }) => [occurrenceId, item])
     )
-    return recentTabSnapshot.order.flatMap(
-      (occurrenceId) => itemByOccurrenceId.get(occurrenceId) ?? []
-    )
-  }, [openTabRecentRows, recentTabSnapshot.order])
+    return recentOrder.flatMap((occurrenceId) => itemByOccurrenceId.get(occurrenceId) ?? [])
+  }, [openTabRecentRows, recentOrder])
 
-  return { recentTabPaneSources, recentTabRowByItem, recentTabItems, openTabRecentRows }
+  return {
+    recentTabPaneSources,
+    recentTabRowByItem,
+    recentTabItems,
+    openTabRecentRows,
+    recentTabsReady: resultsReady && recentTabSnapshot !== null
+  }
 }
 
 export type WorktreeJumpPaletteRecentTabs = ReturnType<typeof useWorktreeJumpPaletteRecentTabs>

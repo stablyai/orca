@@ -1,93 +1,117 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
-import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { CREATE_WORKTREE_ITEM_ID } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
+import { isPaletteNavigationKey } from './use-palette-keyboard-selection-reveal'
+
+type PendingEnter = { openInComposer: boolean } | 'dropped-navigation' | null
 
 export function usePalettePendingEnter({
   visible,
   query,
   deferredQuery,
   scope,
-  taskSourceUrl,
-  taskItems,
-  handleSelectTask,
+  filterSelection,
+  includesSettings,
+  waitingForSettings,
   settingsStatus,
   resultsReady,
-  inputRef,
-  listRef
+  selectionMovedByUserRef,
+  selectedItemId,
+  commandSelectedItemId,
+  listRef,
+  taskItems,
+  handleSelectTask
 }: WorktreeJumpPaletteController) {
-  const pendingEnter = useRef<'select' | 'createWorkspace' | null>(null)
+  const pending = useRef<PendingEnter>(null)
   const cancel = useCallback(() => {
-    pendingEnter.current = null
+    pending.current = null
   }, [])
 
-  // A close and reopen can share the same mounted input and query.
-  useLayoutEffect(() => cancel, [cancel, visible, query, scope])
+  useLayoutEffect(() => cancel, [cancel, visible, query, scope, filterSelection])
   useLayoutEffect(() => {
-    if (!visible || settingsStatus === 'failed') {
+    if (!visible) {
+      return
+    }
+    // React can batch close + reopen into a single visible commit.
+    const unsubscribe = subscribeAppStoreKeys(['activeModal', 'modalData'], cancel)
+    window.addEventListener('blur', cancel)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('blur', cancel)
+    }
+  }, [cancel, visible])
+
+  useLayoutEffect(() => {
+    if (includesSettings && settingsStatus === 'failed') {
       cancel()
       return
     }
-    window.addEventListener('blur', cancel)
-    return () => window.removeEventListener('blur', cancel)
-  }, [cancel, visible, settingsStatus])
-
-  useLayoutEffect(() => {
+    const intent = pending.current
     if (
-      !pendingEnter.current ||
+      !intent ||
+      intent === 'dropped-navigation' ||
       !resultsReady ||
-      settingsStatus !== 'ready' ||
+      waitingForSettings ||
       query !== deferredQuery
     ) {
       return
     }
     // Let cmdk commit the ranked default before activating it.
     queueMicrotask(() => {
-      if (!pendingEnter.current) {
+      if (pending.current !== intent) {
         return
       }
-      const action = pendingEnter.current
       cancel()
       const row = listRef.current?.querySelector<HTMLElement>(
         '[cmdk-item][aria-selected="true"]:not([aria-disabled="true"])'
       )
-      if (!row || (!taskSourceUrl && row.dataset.value === CREATE_WORKTREE_ITEM_ID)) {
+      if (!row || row.dataset.value === CREATE_WORKTREE_ITEM_ID) {
         return
       }
-      if (action === 'createWorkspace') {
-        const task = taskItems.find((item) => item.id === row.dataset.value)
-        if (task) {
-          handleSelectTask(task.result, true)
-          return
-        }
+      const task = intent.openInComposer && taskItems.find((item) => item.id === row.dataset.value)
+      if (task) {
+        handleSelectTask(task.result, true)
+      } else {
+        row.click()
       }
-      row.click()
     })
   }, [
     cancel,
     deferredQuery,
     handleSelectTask,
+    includesSettings,
     listRef,
     query,
     resultsReady,
     settingsStatus,
     taskItems,
-    taskSourceUrl
+    waitingForSettings
   ])
 
   return {
     cancel,
-    onKeyDown: (event: React.KeyboardEvent) => {
-      if (
-        event.key === 'Enter' &&
-        event.target === inputRef.current &&
-        !event.defaultPrevented &&
-        !isImeCompositionKeyDown(event)
-      ) {
-        event.preventDefault()
-        event.stopPropagation()
-        const createWorkspace = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
-        pendingEnter.current = createWorkspace ? 'createWorkspace' : 'select'
+    onKeyDown: (event: React.KeyboardEvent, skeleton: boolean, openInComposer: boolean) => {
+      if (isPaletteNavigationKey(event) || event.key === 'PageUp' || event.key === 'PageDown') {
+        pending.current = skeleton ? 'dropped-navigation' : null
+        if (skeleton) {
+          event.stopPropagation()
+        }
+        return
+      }
+      if (event.key !== 'Enter' || event.defaultPrevented) {
+        return
+      }
+      const explicitSelection =
+        resultsReady && selectionMovedByUserRef.current && selectedItemId === commandSelectedItemId
+      if (!waitingForSettings || explicitSelection) {
+        cancel()
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      if (pending.current !== 'dropped-navigation') {
+        pending.current = { openInComposer }
       }
     }
   }

@@ -1,27 +1,28 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { loadLazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createWorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { PALETTE_CLOSE_LINGER_MS } from './worktree-jump-palette-model'
 import { WorktreeJumpPaletteSurface } from './worktree-jump-palette-surface'
 import { useWorktreeJumpPaletteController } from './use-worktree-jump-palette-controller'
 import { useResultsReadyAfterOpeningPaint } from './state/use-results-ready-after-opening-paint'
+import type WorktreeJumpPaletteSettings from './state/WorktreeJumpPaletteSettings'
 import type { WorktreeJumpPaletteStoreState } from './state/use-worktree-jump-palette-store-state'
 
 const SETTINGS_PENDING_MS = 150
 const SETTINGS_TIMEOUT_MS = 2000
 
-const PaletteSettings = lazyWithPreload(() => import('./state/WorktreeJumpPaletteSettings'), {
-  // Optional search results must never reload the window.
-  canRecover: () => false
-})
+const importPaletteSettings = () => import('./state/WorktreeJumpPaletteSettings')
 
 const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
   visible,
+  paintReady,
   settingsStatus,
   setSettingsState
-}: Pick<WorktreeJumpPaletteStoreState, 'visible' | 'settingsStatus' | 'setSettingsState'>) {
-  const [loaded, setLoaded] = useState(PaletteSettings.isLoaded)
+}: Pick<WorktreeJumpPaletteStoreState, 'visible' | 'settingsStatus' | 'setSettingsState'> & {
+  paintReady: boolean
+}) {
+  const [PaletteSettings, setPaletteSettings] = useState<typeof WorktreeJumpPaletteSettings>()
   const failed = settingsStatus === 'failed'
   const retrying = settingsStatus === 'retrying'
   const ready = settingsStatus === 'ready'
@@ -32,7 +33,7 @@ const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
       }
       return
     }
-    if (failed || ready) {
+    if (failed || ready || PaletteSettings) {
       return
     }
     let active = true
@@ -48,9 +49,13 @@ const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
         setSettingsState('slow')
       }
     }, SETTINGS_PENDING_MS)
-    void PaletteSettings.load().then(() => {
+    // Each attempt owns its import so a timed-out promise cannot capture a later Retry.
+    void loadLazyWithRetry(importPaletteSettings, {
+      canRecover: () => false
+    }).then((module) => {
       if (active) {
-        setLoaded(true)
+        active = false
+        setPaletteSettings(() => module.default)
       }
     }, fail)
     return () => {
@@ -58,8 +63,10 @@ const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
       window.clearTimeout(timeout)
       window.clearTimeout(pending)
     }
-  }, [visible, failed, ready, retrying, setSettingsState])
-  return visible && loaded && !failed ? <PaletteSettings onSections={setSettingsState} /> : null
+  }, [visible, failed, ready, retrying, setSettingsState, PaletteSettings])
+  return visible && paintReady && PaletteSettings ? (
+    <PaletteSettings onSections={setSettingsState} />
+  ) : null
 })
 
 export default function WorktreeJumpPalette(): React.JSX.Element | null {
@@ -109,6 +116,7 @@ function WorktreeJumpPaletteContent({
     <>
       <PaletteSettingsLoader
         visible={visible}
+        paintReady={paintReady}
         settingsStatus={controller.settingsStatus}
         setSettingsState={controller.setSettingsState}
       />
