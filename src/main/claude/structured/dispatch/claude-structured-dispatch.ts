@@ -1,4 +1,4 @@
-import { withClaudeMcpAppContext } from '../mcp-apps/claude-mcp-apps'
+import { claudeDispatchUserMessage } from './claude-dispatch-user-message'
 import { reserveMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import { randomUUID } from 'node:crypto'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -170,7 +170,6 @@ export async function dispatchClaudeTurn(
   // A command keeps its own words; the apps' context waits for the next prompt, as it does for a
   // send that never reached Claude.
   using appContext = acceptsResult ? null : reserveMcpAppModelContext(input.sessionId)
-  let writtenContent: unknown[] | undefined
   const sentUuid =
     input.sentUuid ??
     (input.sessionId && input.clientMessageId
@@ -199,20 +198,7 @@ export async function dispatchClaudeTurn(
   const message: Record<string, unknown> = {
     type: 'user',
     uuid: sentUuid,
-    message: {
-      role: 'user',
-      // Admission can still yield. Bind replay to the exact frame the transport first reads.
-      get content() {
-        if (!appContext || !pending.replay) {
-          return content
-        }
-        if (!writtenContent) {
-          writtenContent = withClaudeMcpAppContext(content, appContext.text)
-          pending.replay.waiter.replayContentKey = claudeDispatchContentKey(writtenContent)
-        }
-        return writtenContent
-      }
-    },
+    message: claudeDispatchUserMessage(content, appContext, () => pending.replay?.waiter),
     parent_tool_use_id: null,
     session_id: session.providerSessionId,
     ...(clientComposed ? { client_composed: true } : {})
