@@ -114,13 +114,14 @@ port.on('message', (request: JournalSqlRequest) => {
   }
   if (request.command.type === 'text-tail-writes') {
     setJournalTextTailWrites(request.command.enabled)
-    if (!request.command.enabled && !closing && !readOnly && db) {
+    // A latched malformed page must not be rewritten by folding tails (#71313).
+    if (!request.command.enabled && !closing && !readOnly && db && fault === undefined) {
       tryFoldJournalTextTails(db)
     }
     return
   }
   if (request.command.type === 'start-deferred-indexes') {
-    if (!closing) {
+    if (!closing && fault === undefined) {
       deferredIndexes.start(
         db,
         readOnly,
@@ -198,18 +199,26 @@ async function drain(): Promise<void> {
     if (batch.fault) {
       fault ??= batch.fault
       discardLegacyCustody()
+      deferredIndexes.stop()
     }
     let { responses } = writeResult
     const { rolledBack } = writeResult
+    // The file is already malformed. These writes rolled back; retrying them cannot commit.
+    const knownRollback = fault !== undefined && rolledBack
     // A whole-transaction failure (a full disk) sends each write back alone, so only its cause fails.
     const runMs = performance.now() - startedAt
-    if (rolledBack && writes.length > 1) {
+    if (rolledBack && writes.length > 1 && !knownRollback) {
       for (const request of writes) {
         clock.retried(request.id, runMs)
       }
       queue.retryAlone(writes)
       retried = true
       responses = []
+    }
+    if (knownRollback) {
+      responses = responses.map((response) =>
+        response.type === 'failed' ? { ...response, fatal: false } : response
+      )
     }
     const walFrames = checkpoint?.log ?? 0
     // A transfer failure after COMMIT must surface as a lost acknowledgement, never a rollback.
@@ -225,13 +234,23 @@ async function drain(): Promise<void> {
         }
       })
     }
+    // After every request has its rollback. A fatal flag on the first one would
+    // mark the rest as lost acknowledgements and make listeners recheck a commit.
+    if (knownRollback) {
+      reply({
+        type: 'failed',
+        fatal: true,
+        outcome: 'rolled-back',
+        error: journalSqlFailure(fault)
+      })
+    }
   }
   for (const request of retried ? [] : pending) {
     clock.forget(request.id)
   }
   if (close) {
     try {
-      if (!readOnly && db) {
+      if (!readOnly && db && fault === undefined) {
         tryFoldJournalTextTails(db)
       }
       await (checkpointClosing ?? checkpoint?.close())
