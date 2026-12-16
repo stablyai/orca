@@ -36,12 +36,10 @@ export async function createWorktreeOnRuntimeHost(
   )
   // Older hosts strip hookSettings and simply warn when an explicit setup run finds no script there.
   const shipsHookSettings = clientHookSettings !== undefined || onHookSettingsAccepted !== undefined
-  let hostAcceptsHookSettings =
-    shipsHookSettings &&
-    (await hostSupportsCapability(
-      environmentId,
-      WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
-    ))
+  let hostSupportsHookSettings = await hostSupportsCapability(
+    environmentId,
+    WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
+  )
   const call = async (): Promise<CreatedWorktreeResult> => {
     const created = await callRuntimeRpc<RpcResultByMethod['worktree.create']>(
       { kind: 'environment', environmentId },
@@ -51,7 +49,7 @@ export async function createWorktreeOnRuntimeHost(
       { timeoutMs: 10 * 60_000, wake: true, ...(unanswered ? byOwnCheck : {}) }
     )
     // Why: only a host that took the settings and created the workspace can have left a script behind.
-    if (hostAcceptsHookSettings) {
+    if (shipsHookSettings && hostSupportsHookSettings) {
       onHookSettingsAccepted?.()
     }
     return {
@@ -73,8 +71,8 @@ export async function createWorktreeOnRuntimeHost(
   let legacyRequest: WorktreeCreateRequest | undefined
   const withLegacy = (): WorktreeCreateRequest => (legacyRequest ??= withLegacyStartup(request))
   const params = (): Record<string, unknown> => {
-    assertLegacyHostSetupApproved(request, hostAcceptsHookSettings === true)
-    const hookSettings = hostAcceptsHookSettings ? clientHookSettings : undefined
+    assertLegacyHostSetupApproved(request, hostSupportsHookSettings === true)
+    const hookSettings = hostSupportsHookSettings ? clientHookSettings : undefined
     const planned = hostPlansLaunch && !agentRefused
     return {
       ...(planned && creationLaunch
@@ -98,7 +96,7 @@ export async function createWorktreeOnRuntimeHost(
   }
   const unanswered =
     hostOwnsCreateSettings === null ||
-    hostAcceptsHookSettings === null ||
+    hostSupportsHookSettings === null ||
     (launchCapability !== null && hostPlansLaunch === null)
   // Without an answer the create's own check decides its form, under one pairing; lost once more, nothing is sent.
   const byOwnCheck = {
@@ -109,8 +107,7 @@ export async function createWorktreeOnRuntimeHost(
         status?.capabilities?.includes(capability) === true
       hostOwnsCreateSettings = answered(WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY)
       hostPlansLaunch = launchCapability !== null && answered(launchCapability)
-      hostAcceptsHookSettings =
-        shipsHookSettings && answered(WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY)
+      hostSupportsHookSettings = answered(WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY)
       return params()
     }
   }
@@ -127,17 +124,14 @@ export async function createWorktreeOnRuntimeHost(
 }
 
 export function assertLegacyHostSetupApproved(
-  request: Pick<
-    WorktreeCreateRequest,
-    'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes'
-  >,
-  hostAcceptsHookSettings: boolean
+  request: Pick<WorktreeCreateRequest, 'setupDecision' | 'options'>,
+  hostSupportsHookSettings: boolean
 ): void {
   if (
-    !hostAcceptsHookSettings &&
+    !hostSupportsHookSettings &&
     request.setupDecision !== 'skip' &&
-    !request.approvedSetupHash &&
-    !request.approvedSetupHashes?.length
+    !request.options?.approvedSetupHash &&
+    !request.options?.approvedSetupHashes?.length
   ) {
     throw new Error(
       'This workspace host cannot verify setup approval. Update Orca on the host or skip setup and retry.'
