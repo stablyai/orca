@@ -12,17 +12,19 @@ import { writeBotTurnUsage } from '../runtime/orchestration/db/bot-turn-usage/bo
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { botOfSession } from './bot-session-tabs'
 
-// Where each chat's last counted turn ended; a chat dropped from here reads it back from its rows.
+// Where each chat's last counted turn ended, and the provider session link it ended on; a chat
+// dropped from here reads its end back from its rows.
 const MAX_CHATS = 4_096
-const lastTurnEndedAt = new Map<string, number>()
+type LastTurn = { endedAt: number; linkId: string | null }
+const lastTurns = new Map<string, LastTurn>()
 
-function rememberTurnEnd(sessionId: string, endedAt: number): void {
-  lastTurnEndedAt.delete(sessionId)
-  lastTurnEndedAt.set(sessionId, endedAt)
-  if (lastTurnEndedAt.size > MAX_CHATS) {
-    const oldest = lastTurnEndedAt.keys().next().value
+function rememberTurn(sessionId: string, turn: LastTurn): void {
+  lastTurns.delete(sessionId)
+  lastTurns.set(sessionId, turn)
+  if (lastTurns.size > MAX_CHATS) {
+    const oldest = lastTurns.keys().next().value
     if (oldest !== undefined) {
-      lastTurnEndedAt.delete(oldest)
+      lastTurns.delete(oldest)
     }
   }
 }
@@ -107,10 +109,11 @@ export async function recordBotTurnUsage(
     return
   }
   const endedAt = Date.now()
+  const session = record.providerHandleChain.at(-1)
   // Read before this turn's end replaces it, then set before awaiting, so the next turn starts here.
-  const remembered = lastTurnEndedAt.get(sessionId)
-  rememberTurnEnd(sessionId, endedAt)
-  const start = await turnStart(runtime, sessionId, remembered, endedAt)
+  const previous = lastTurns.get(sessionId)
+  rememberTurn(sessionId, { endedAt, linkId: session?.linkId ?? null })
+  const start = await turnStart(runtime, sessionId, previous?.endedAt, endedAt)
   const from = start ?? CHAT_RESPONSE_LEDGER_STARTED_AT
   if (runOwnsChat(runtime, record, from)) {
     return
@@ -125,13 +128,15 @@ export async function recordBotTurnUsage(
         )
       : await collectChatTurnUsage(sessionId, start, endedAt)
   // The provider session this turn ran on was known before the turn, so its prompt may be cached;
-  // a session the provider made fresh in this turn (a new chat, or a replacement) is a first turn.
-  const session = record.providerHandleChain.at(-1)
+  // a session the provider made fresh in this turn (a new chat, or a replacement) is a first turn. A
+  // link keeps its id when its resume point moves, which also moves observedAt.
   writeTurn(runtime, {
     sessionId,
     turnId,
     botId: bot.id,
-    resumed: session !== undefined && session.observedAt < from,
+    resumed:
+      session !== undefined &&
+      (previous ? previous.linkId === session.linkId : session.observedAt < from),
     usage,
     endedAt
   })
