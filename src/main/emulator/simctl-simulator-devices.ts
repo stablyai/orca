@@ -131,7 +131,7 @@ export async function resolveSimulatorUdid(
   return deviceOrName
 }
 
-/** False only when the simulator was already Booted; any other state counts as booted by Orca. */
+/** True only when this call starts the boot, never for a simulator already Booted or Booting. */
 export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
   if (platform() !== 'darwin') {
     throw new EmulatorError('emulator_not_macos', emulatorFailureText('requiresMacosXcode'))
@@ -147,6 +147,9 @@ export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
   if (device.state === 'Booted') {
     return false
   }
+  // A boot already under way isn't this call's to claim: the user, Xcode or an agent started it,
+  // or an overlapping attach did, and that attach claims it.
+  const startsBoot = device.state !== 'Booting'
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -173,13 +176,13 @@ export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
     try {
       const fresh = await listSimulatorDevices()
       if (fresh.find((candidate) => candidate.udid === udid)?.state === 'Booted') {
-        return true
+        return startsBoot
       }
     } catch {
       // Ignore transient simctl failures while CoreSimulator is booting.
     }
   }
-  return true
+  return startsBoot
 }
 
 export async function shutdownSimulatorDevice(udid: string): Promise<void> {
