@@ -47,6 +47,11 @@ import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/wo
 import { selectWorkspaceStatusesForHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import { createSleepingSweepHiddenCheck } from './sleeping-sweep-visibility'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+
+// Mirrors WorktreeList's model choice: desktop windows list main's feed (plan-sidebar-feed-rows.ts).
+const SIDEBAR_LISTS_MAIN_FEED = ORCA_SIDEBAR_INPUTS_IS_MAIN && !isPairedWebClientWindow()
 
 export type SidebarWorktreeFilters = ReturnType<typeof useSidebarWorktreeFilters>
 
@@ -105,12 +110,14 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
       state.setShowSleepingWorkspaces(true)
     }
   },
-  hideWorkspacesByStatus: ({ state, worktree, targetHostId }) => {
-    // Folders resolve as their visibility does (visible-folder-workspaces.ts), even before host columns load.
+  hideWorkspacesByStatus: ({ state, worktree, repo, targetHostId }) => {
+    // Resolve as the list hiding the row does: folders and main's feed keep a runtime row's own id.
     const status =
       parseWorkspaceKey(worktree.id)?.type === 'folder'
         ? getWorkspaceStatusOnHost(worktree, targetHostId, state.workspaceStatuses)
-        : getWorkspaceStatus(worktree, selectWorkspaceStatusesForHost(state, worktree))
+        : SIDEBAR_LISTS_MAIN_FEED
+          ? getWorkspaceStatusOnHost(worktree, repo ? targetHostId : null, state.workspaceStatuses)
+          : getWorkspaceStatus(worktree, selectWorkspaceStatusesForHost(state, worktree))
     if (state.hiddenWorkspaceStatusIds.includes(status)) {
       state.setHiddenWorkspaceStatusIds(
         state.hiddenWorkspaceStatusIds.filter((id) => id !== status)

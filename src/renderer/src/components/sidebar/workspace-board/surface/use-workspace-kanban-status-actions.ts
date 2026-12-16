@@ -109,6 +109,15 @@ export function useWorkspaceKanbanStatusActions(args: {
       args.setWorkspaceStatuses(next)
       recordInteraction()
       const state = useAppStore.getState()
+      // A later column can reuse this id; it must not inherit this one's hide choice.
+      if (
+        state.hiddenWorkspaceStatusIds.includes(statusId) &&
+        !selectAllKnownWorkspaceStatuses(state).some((status) => status.id === statusId)
+      ) {
+        state.setHiddenWorkspaceStatusIds(
+          state.hiddenWorkspaceStatusIds.filter((id) => id !== statusId)
+        )
+      }
       for (const worktree of args.allWorktrees) {
         // A host that still defines this id owns the card's column; rewriting it would change host data.
         if (ownerHostDefinesStatus(state, worktree, statusId)) {
