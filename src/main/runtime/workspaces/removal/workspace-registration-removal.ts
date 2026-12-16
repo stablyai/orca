@@ -33,6 +33,7 @@ import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-removal-target'
 import { teardownStops } from './owned-session-teardown-policy'
 import type { BeforeCallerStop } from './reply-before-caller-stop'
+import { assertWorktreeRemovalProjectStillOrphaned } from '../../../workspaces/removal/worktree-removal-repo-owner'
 
 type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
   Pick<
@@ -73,6 +74,7 @@ export async function removeOrphanOrFolderWorktree({
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
   if (!repo) {
     await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
+    assertWorktreeRemovalProjectStillOrphaned(store, removalTarget.repoId)
     const orphanHost = parseExecutionHostId(store.getWorktreeMeta(removalTarget.id)?.hostId)
     if (cleanupHostId && orphanHost?.id !== cleanupHostId) {
       throw new Error(
@@ -81,6 +83,7 @@ export async function removeOrphanOrFolderWorktree({
     }
     const forgotten = `Project ${removalTarget.repoId} is no longer tracked, so ${removalTarget.path} was forgotten without deleting the directory or its Git worktree registration.`
     await beforeCallerStop?.({ warning: forgotten })
+    assertWorktreeRemovalProjectStillOrphaned(store, removalTarget.repoId)
     const ptyProvider = runtime.getLocalProvider()
     const externalOrphanHost = orphanHost?.kind === 'ssh' || orphanHost?.kind === 'runtime'
     if (ptyProvider) {
@@ -116,6 +119,7 @@ export async function removeOrphanOrFolderWorktree({
         .then((gate) => gate.finish(false))
         .catch(() => {})
     }
+    assertWorktreeRemovalProjectStillOrphaned(store, removalTarget.repoId)
     runtime.clearOptimisticReconcileToken(removalTarget.id)
     await runtime.removeWorktreeMetadataAndHistory(
       store,
