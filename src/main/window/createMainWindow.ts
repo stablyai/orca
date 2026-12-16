@@ -124,6 +124,7 @@ export function createMainWindow(
     process.platform,
     linuxTilingWindowMode
   )
+  const initiallyShown = false
   const mainWindow = new BrowserWindow({
     width: savedBounds?.width ?? defaultBounds.width,
     height: savedBounds?.height ?? defaultBounds.height,
@@ -131,7 +132,7 @@ export function createMainWindow(
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
     title: opts?.title ?? 'Orca',
-    show: false,
+    show: initiallyShown,
     // Save menu-bar space on Windows/Linux; Alt reveals it and macOS uses the system menu.
     autoHideMenuBar: true,
     ...fullWindowChromeOptions(
@@ -227,7 +228,7 @@ export function createMainWindow(
   })
   installMainWindowWebviewSecurity(mainWindow)
   installNativeUnloadCoordinator(mainWindow, opts?.onBeforeReload)
-  const activity = installMainWindowActivityRelay(mainWindow)
+  const activity = installMainWindowActivityRelay(mainWindow, initiallyShown)
   if (pumpHiddenFrames) {
     stopHiddenWindowFramePumpOnShow(mainWindow)
   }

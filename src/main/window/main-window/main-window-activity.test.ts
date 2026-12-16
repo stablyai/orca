@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActivityWindow } from './main-window-activity'
 
 const handlers = new Map<string, (event?: unknown) => unknown>()
@@ -69,9 +69,49 @@ function createFakeActivityWindow(opts?: {
 
 describe('main-window-activity per-window first-show tracking', () => {
   beforeEach(() => {
+    vi.stubEnv('ORCA_BACKGROUND_LAUNCH', '')
+    vi.stubEnv('ORCA_ORCAD_SIDECAR', '')
+    vi.stubEnv('ORCA_E2E_HEADLESS', '')
     vi.resetModules()
     handlers.clear()
     fromWebContents.mockReset()
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('keeps windowless renderers live without focus until native visibility takes over', async () => {
+    vi.stubEnv('ORCA_BACKGROUND_LAUNCH', '1')
+    const { attachWindowActivityRelay } = await import('./main-window-activity')
+    const win = createFakeActivityWindow({ visible: false })
+    attachWindowActivityRelay(win, false)
+    const isShown = handlers.get('window:isShown')!
+    expect(isShown()).toBe(true)
+    expect(handlers.get('window:isActive')!()).toBe(false)
+
+    win.state.minimized = true
+    win.emit('minimize')
+    expect(isShown()).toBe(false)
+    win.state.minimized = false
+    win.state.visible = true
+    win.emit('restore')
+    expect(isShown()).toBe(true)
+    win.state.visible = false
+    win.emit('hide')
+    expect(isShown()).toBe(false)
+    win.state.visible = true
+    win.emit('show')
+    expect(isShown()).toBe(true)
+    win.emit('closed')
+  })
+
+  it('uses native visibility when the window was created shown', async () => {
+    const { attachWindowActivityRelay } = await import('./main-window-activity')
+    const win = createFakeActivityWindow()
+    attachWindowActivityRelay(win, true)
+    expect(handlers.get('window:isShown')!()).toBe(true)
+    win.emit('closed')
   })
 
   it('classifies never-shown primary and secondary windows as hidden even when Windows reports isVisible() true', async () => {
@@ -86,8 +126,8 @@ describe('main-window-activity per-window first-show tracking', () => {
       sender === primarySender ? primary : sender === secondarySender ? secondary : null
     )
 
-    const primaryRelay = installMainWindowActivityRelay(primary)
-    attachWindowActivityRelay(secondary)
+    const primaryRelay = installMainWindowActivityRelay(primary, false)
+    attachWindowActivityRelay(secondary, false)
 
     const isShownHandler = handlers.get('window:isShown')!
     const isActiveHandler = handlers.get('window:isActive')!
