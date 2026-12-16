@@ -166,16 +166,18 @@ export function appendGitHistoryViewModels(
       })
     }
 
+    let fallbackColor: GitHistoryGraphColorId | undefined
     const references = (historyItem.references ?? [])
       .map((ref) => {
         let color = colorMap.get(ref.id)
         if (colorMap.has(ref.id) && color === undefined) {
-          color = resolveNodeColor(
+          fallbackColor ??= resolveNodeColor(
             historyItemId,
             firstParentId !== undefined,
             inputSwimlanes,
             outputSwimlanes
           )
+          color = fallbackColor
         }
         return { ...ref, color }
       })
