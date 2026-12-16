@@ -66,11 +66,12 @@ function getFocusedBotsHeaderSelector(): string | null {
   if (!header) {
     return null
   }
-  if (active.hasAttribute('aria-expanded')) {
-    return '[data-sidebar-section-header="bots"] button[aria-expanded]'
-  }
+  // Check aria-haspopup first because Radix menu triggers also carry aria-expanded.
   if (active.hasAttribute('aria-haspopup')) {
     return '[data-sidebar-section-header="bots"] button[aria-haspopup="menu"]'
+  }
+  if (active.hasAttribute('aria-expanded')) {
+    return '[data-sidebar-section-header="bots"] button[aria-expanded]:not([aria-haspopup])'
   }
   return null
 }
@@ -96,8 +97,10 @@ export function SidebarBotsSectionGate({
   )
   const [full, setFull] = useState(!startedEmpty)
   const [creation, setCreation] = useState<'new' | 'import' | null>(null)
+  const [newMenuOpen, setNewMenuOpen] = useState(false)
   const mountedRef = useRef(true)
   const sidebarOpenRef = useRef(sidebarOpen)
+  const foldPendingRef = useRef(false)
   const restoreFocusSelectorRef = useRef<string | null>(null)
 
   useEffect(() => {
@@ -117,6 +120,11 @@ export function SidebarBotsSectionGate({
 
   useEffect(() => {
     if (full || (!listed && !collapsed)) {
+      return
+    }
+    // Keep the light section mounted while its + menu is open so an async arrival never tears it down.
+    if (newMenuOpen) {
+      Full.preload()
       return
     }
     if (Full.isLoaded()) {
@@ -141,7 +149,7 @@ export function SidebarBotsSectionGate({
     return () => {
       cancelled = true
     }
-  }, [collapsed, full, listed])
+  }, [collapsed, full, listed, newMenuOpen])
 
   useLayoutEffect(() => {
     if (!full) {
@@ -172,8 +180,13 @@ export function SidebarBotsSectionGate({
       appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
       return
     }
+    if (foldPendingRef.current) {
+      return
+    }
+    foldPendingRef.current = true
     void Full.load(() => mountedRef.current && sidebarOpenRef.current).then(
       () => {
+        foldPendingRef.current = false
         if (!mountedRef.current) {
           return
         }
@@ -182,6 +195,7 @@ export function SidebarBotsSectionGate({
         appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
       },
       () => {
+        foldPendingRef.current = false
         if (mountedRef.current) {
           setFull(true)
         }
@@ -191,6 +205,8 @@ export function SidebarBotsSectionGate({
   const empty = (
     <SidebarBotsEmptySection
       reorderable={props.reorderable ?? false}
+      newMenuOpen={newMenuOpen}
+      onNewMenuOpenChange={setNewMenuOpen}
       onToggleFold={toggleFold}
       onNewBot={() => setCreation('new')}
       onImport={() => setCreation('import')}

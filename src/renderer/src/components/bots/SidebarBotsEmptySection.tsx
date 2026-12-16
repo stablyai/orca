@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -14,12 +14,16 @@ const noop = (): void => {}
  */
 export function SidebarBotsEmptySection({
   reorderable,
+  newMenuOpen,
+  onNewMenuOpenChange,
   onToggleFold,
   onNewBot,
   onImport,
   onIntent
 }: {
   reorderable: boolean
+  newMenuOpen: boolean
+  onNewMenuOpenChange: (open: boolean) => void
   onToggleFold: () => void
   onNewBot: () => void
   onImport: () => void
@@ -27,10 +31,9 @@ export function SidebarBotsEmptySection({
   onIntent: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [newMenuOpen, setNewMenuOpen] = useState(false)
   const knownNoBot = useKnownNoBot(true)
   const openNewBot = (): void => {
-    setNewMenuOpen(false)
+    onNewMenuOpenChange(false)
     onNewBot()
   }
   const collapseLabel = t('bots.section.collapse', 'Collapse Bots')
@@ -61,7 +64,7 @@ export function SidebarBotsEmptySection({
           // A group needs two bots, so its menu row stays disabled here.
           <BotSidebarNewMenu
             open={newMenuOpen}
-            onOpenChange={setNewMenuOpen}
+            onOpenChange={onNewMenuOpenChange}
             canCreateGroup={false}
             onNewBot={openNewBot}
             onImport={onImport}
