@@ -83,16 +83,17 @@ export function mergeOverlayPatches(older: Patch | null, newer: Patch | null): P
 export function createOverlayPatchSender(environmentId: string, save: SavePatch) {
   let queued: Patch | null = null
   let inFlight: Promise<void> | null = null
-  let inFlightPatch: Patch | null = null
-  // A `sendWaitingNow` save still out.
-  let outOfBand: Promise<void> | null = null
+  // `sendWaitingNow` saves still out.
+  const outOfBand = new Set<Promise<void>>()
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let retryMs = FIRST_RETRY_MS
   // Off after `stopRetrying` until the window sends or settles again.
   let retrying = true
-  // Each save gets a number; a taken save covers every earlier one it carried.
+  // Each save gets a number. Saves sent while an earlier one is still out are kept here, so a
+  // late failure of that earlier save is retried with them on top and cannot undo newer values.
   let lastSent = 0
-  let covered = 0
+  const unsettled = new Set<number>()
+  const sentSince = new Map<number, Patch>()
 
   const clearRetry = (): void => {
     if (retryTimer !== null) {
@@ -121,33 +122,47 @@ export function createOverlayPatchSender(environmentId: string, save: SavePatch)
       () => false
     )
   }
-  // Main did not take it: keep it under anything newer (unless a later save already carried it).
-  const keep = (seq: number, sending: Patch): void => {
-    if (seq <= covered) {
-      return
+  const start = (sending: Patch): number => {
+    const seq = ++lastSent
+    unsettled.add(seq)
+    sentSince.set(seq, sending)
+    return seq
+  }
+  const finish = (seq: number, sending: Patch, taken: boolean): void => {
+    unsettled.delete(seq)
+    if (!taken) {
+      // Main did not take it: keep it under everything sent or made after it, and try again later.
+      let kept: Patch | null = sending
+      for (const [later, patch] of sentSince) {
+        if (later > seq) {
+          kept = mergeOverlayPatches(kept, patch)
+        }
+      }
+      queued = mergeOverlayPatches(kept, queued)
+      scheduleRetry()
     }
-    queued = mergeOverlayPatches(sending, queued)
-    scheduleRetry()
+    const oldest = Math.min(...unsettled)
+    for (const sent of sentSince.keys()) {
+      if (sent < oldest) {
+        sentSince.delete(sent)
+      }
+    }
   }
   const pump = (): void => {
     if (inFlight || !queued) {
       return
     }
     const sending = queued
-    const seq = ++lastSent
+    const seq = start(sending)
     queued = null
-    inFlightPatch = sending
     // Called now, not on a later tick, so patches reach main in the order this window made them.
     inFlight = call(sending).then((taken) => {
       inFlight = null
-      inFlightPatch = null
+      finish(seq, sending, taken)
       if (taken) {
-        covered = Math.max(covered, seq)
         retryMs = FIRST_RETRY_MS
         pump()
-        return
       }
-      keep(seq, sending)
     })
   }
 
@@ -159,37 +174,30 @@ export function createOverlayPatchSender(environmentId: string, save: SavePatch)
     },
     /**
      * Sends whatever waits now, even while an earlier save is still out: the window may be closing,
-     * so a later save might never come. Main takes a window's saves in the order it sent them. The
-     * save also carries the one still out, so a late failure there cannot resend older values over
-     * it. If main refuses it (close was canceled, say), it is kept and retried like any other.
+     * so a later save might never come. Main takes a window's saves in the order it sent them. If
+     * main refuses it (close was canceled, say), it is kept and retried like any other.
      */
     sendWaitingNow: (): void => {
       if (!queued) {
         return
       }
-      const sending = mergeOverlayPatches(inFlightPatch, queued) ?? queued
-      const seq = ++lastSent
+      const sending = queued
+      const seq = start(sending)
       queued = null
       const out: Promise<void> = call(sending).then((taken) => {
-        if (outOfBand === out) {
-          outOfBand = null
-        }
-        if (taken) {
-          covered = Math.max(covered, seq)
-          return
-        }
-        keep(seq, sending)
+        outOfBand.delete(out)
+        finish(seq, sending, taken)
         pump()
       })
-      outOfBand = out
+      outOfBand.add(out)
     },
     /** Tries anything waiting now; true once main took every patch sent so far. */
     settled: async (): Promise<boolean> => {
       retrying = true
       clearRetry()
       pump()
-      while (inFlight || outOfBand) {
-        await (inFlight ?? outOfBand)
+      while (inFlight || outOfBand.size > 0) {
+        await (inFlight ?? outOfBand.values().next().value)
       }
       return queued === null
     },
