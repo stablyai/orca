@@ -26,14 +26,17 @@ export type NpmRunLogs = { dir?: string; env?: Record<string, string> }
 
 /**
  * The updater's `env`, with the npm (8.19 and later) it runs logging to an empty folder of this
- * agent's. The folder is kept until the agent's next update runs, so the log npm points at stays
- * readable. Without a folder, npm logs where it did.
+ * agent's. The folder is kept until the agent's next manual update runs, so the log npm points at
+ * stays readable. With no `logs` to fill, or no folder, npm logs where it did.
  */
 export async function watchNpmRuns(
-  logs: NpmRunLogs,
+  logs: NpmRunLogs | null,
   agent: AgentCliUpdateAgent,
   env: Record<string, string>
 ): Promise<Record<string, string>> {
+  if (!logs) {
+    return env
+  }
   try {
     const dir = join(getProfileUserDataPath(), 'agent-cli-update-npm-logs', agent)
     await rm(dir, { recursive: true, force: true })
@@ -152,7 +155,7 @@ const blockedByAge = (failure: NpmFailure): boolean =>
  */
 export async function npmFailureReason(update: {
   agent: AgentCliUpdateAgent
-  npm: NpmRunLogs
+  npm: NpmRunLogs | null
   realPath: string
   /** The failure view's text so far. */
   output: string
@@ -163,7 +166,7 @@ export async function npmFailureReason(update: {
   endedOnItsOwn: boolean
 }): Promise<string> {
   const { installed, latest } = update
-  const { dir, env } = update.npm
+  const { dir, env } = update.npm ?? {}
   if (!dir || !env) {
     return ''
   }

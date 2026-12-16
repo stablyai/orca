@@ -241,8 +241,8 @@ async function updateAgentCli(
     return { ok: false, output: `Run this to update:\n${plan.command}` }
   }
   const command = planCommand(cli, plan)
-  // Where the updater's npm runs log, for a failure to read what npm reported.
-  const npm: NpmRunLogs = {}
+  // Where a manual update's npm runs log, for its failure to read what npm reported.
+  const npm: NpmRunLogs | null = run.auto ? null : {}
   let result: UpdaterRun
   const release = await installers.acquire(() => (run.manual ? 0 : 1), run.auto?.signal)
   try {
