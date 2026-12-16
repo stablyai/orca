@@ -33297,7 +33297,7 @@
       "startAConversationWithThisGroupMentionBots": "Démarrez une conversation avec ce groupe. Mentionnez des bots avec @Nom ou @everyone.",
       "repliesValue": "Réponses : {{value0}}",
       "repliesPrefix": "Réponses :",
-      "whoAnswers": "Qui répond à vos messages",
+      "whoAnswers": "Qui répond par défaut",
       "peerAsked": "{{from}} a sollicité {{to}}",
       "peerTold": "{{from}} a informé {{to}}",
       "peerFollowedUp": "{{bot}} a relancé",

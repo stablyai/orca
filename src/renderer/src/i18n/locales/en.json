@@ -31861,7 +31861,7 @@
       "startAConversationWithThisGroupMentionBots": "Start a conversation with this group. Mention bots with @Name or @everyone.",
       "repliesValue": "Replies: {{value0}}",
       "repliesPrefix": "Replies:",
-      "whoAnswers": "Who answers your messages",
+      "whoAnswers": "Who replies by default",
       "peerAsked": "{{from}} asked {{to}}",
       "peerTold": "{{from}} told {{to}}",
       "peerFollowedUp": "{{bot}} followed up",

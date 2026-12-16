@@ -1,5 +1,11 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useState } from 'react'
+import { cn } from '@/lib/class-names'
+import { approvalCardFrameClasses } from '../native-chat/prompts/native-chat-approval-card-frame'
+import {
+  isPlanApprovalSubject,
+  isUrlApprovalSubject
+} from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { NativeChatApprovalCard } from '../native-chat/prompts/NativeChatApprovalCard'
 import { NativeChatStructuredQuestionCard } from '../native-chat/prompts/NativeChatStructuredQuestionCard'
 import { chatApprovalFromJournal } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
@@ -39,6 +45,15 @@ export function BotGroupApprovalDock({
   if (!member || !session || !prompt) {
     return null
   }
+  const body = prompt.body
+  const frame = approvalCardFrameClasses({
+    stacked: true,
+    joined: false,
+    quiet:
+      body.kind === 'approval' &&
+      !isUrlApprovalSubject(body.subject) &&
+      !isPlanApprovalSubject(body.subject)
+  })
   const name = memberName(member.botId)
   const needsYou = t('bots.groups.needsYou', '· Needs you')
   const label = (
@@ -53,33 +68,35 @@ export function BotGroupApprovalDock({
   const promptKey = `${scope}:${prompt.itemId}:${prompt.revision}`
   return (
     <div className="flex min-h-0 shrink flex-col">
-      <div className="mx-auto w-full max-w-3xl shrink-0 px-4">
-        {waiting.length > 1 ? (
-          <Select value={member.botId} onValueChange={setSelected}>
-            <SelectTrigger size="sm" className="max-w-full">
-              <SelectValue>{label}</SelectValue>
-            </SelectTrigger>
-            <SelectContent
-              position="popper"
-              align="start"
-              className="max-w-[min(20rem,calc(100vw-2rem))]"
-            >
-              {waiting.map((member) => (
-                <SelectItem
-                  key={member.botId}
-                  value={member.botId}
-                  className="[overflow-wrap:anywhere]"
-                >
-                  {memberName(member.botId)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : (
-          <div className="flex min-w-0 items-center gap-1 text-xs text-chat-foreground">
-            {label}
-          </div>
-        )}
+      <div className={cn(frame.gutter, 'shrink-0 pb-0')}>
+        <div className={frame.column}>
+          {waiting.length > 1 ? (
+            <Select value={member.botId} onValueChange={setSelected}>
+              <SelectTrigger size="xs" className="max-w-full">
+                <SelectValue>{label}</SelectValue>
+              </SelectTrigger>
+              <SelectContent
+                position="popper"
+                align="start"
+                className="max-w-[min(20rem,calc(100vw-2rem))]"
+              >
+                {waiting.map((member) => (
+                  <SelectItem
+                    key={member.botId}
+                    value={member.botId}
+                    className="[overflow-wrap:anywhere]"
+                  >
+                    {memberName(member.botId)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <div className="flex min-w-0 items-center gap-1 text-xs text-chat-foreground">
+              {label}
+            </div>
+          )}
+        </div>
       </div>
       <Request
         key={promptKey}

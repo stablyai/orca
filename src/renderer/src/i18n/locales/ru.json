@@ -33273,7 +33273,7 @@
       "startAConversationWithThisGroupMentionBots": "Начните разговор с этой группой. Упоминайте ботов через @Имя или @everyone.",
       "repliesValue": "Ответы: {{value0}}",
       "repliesPrefix": "Ответы:",
-      "whoAnswers": "Кто отвечает на ваши сообщения",
+      "whoAnswers": "Кто отвечает по умолчанию",
       "peerAsked": "{{from}} спросил(а) {{to}}",
       "peerTold": "{{from}} сообщил(а) {{to}}",
       "peerFollowedUp": "{{bot}} уточнил(а)",

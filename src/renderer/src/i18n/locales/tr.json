@@ -32044,7 +32044,7 @@
       "startAConversationWithThisGroupMentionBots": "Bu grupla bir konuşma başlatın. Botları @Ad veya @everyone ile anın.",
       "repliesValue": "Yanıtlar: {{value0}}",
       "repliesPrefix": "Yanıtlar:",
-      "whoAnswers": "Mesajlarınızı kim yanıtlar?",
+      "whoAnswers": "Varsayılan olarak kim yanıtlar?",
       "peerAsked": "{{from}}, {{to}} botuna sordu",
       "peerTold": "{{from}}, {{to}} botuna bildirdi",
       "peerFollowedUp": "{{bot}} takip mesajı gönderdi",

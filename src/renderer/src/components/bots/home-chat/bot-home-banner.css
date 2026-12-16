@@ -24,9 +24,9 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 12px 0 4px;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px 0 4px;
   border: 0;
   border-radius: 9999px;
   background: var(--notice-surface);
@@ -46,6 +46,11 @@
 
 button[data-bot-home-banner] {
   cursor: pointer;
+}
+
+button[data-bot-home-banner]:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
 
 [data-bot-home-banner]:focus-visible {

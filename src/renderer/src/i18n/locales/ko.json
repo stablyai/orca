@@ -33147,7 +33147,7 @@
       "startAConversationWithThisGroupMentionBots": "이 그룹과 대화를 시작하세요. @이름 또는 @everyone으로 봇을 멘션하세요.",
       "repliesValue": "답장: {{value0}}",
       "repliesPrefix": "답장:",
-      "whoAnswers": "내 메시지에 답장할 봇",
+      "whoAnswers": "기본으로 답장할 봇",
       "peerAsked": "{{from}}이(가) {{to}}에게 요청함",
       "peerTold": "{{from}}이(가) {{to}}에게 알림",
       "peerFollowedUp": "{{bot}}이(가) 후속 메시지를 보냄",
