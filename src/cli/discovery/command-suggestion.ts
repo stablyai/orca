@@ -132,7 +132,10 @@ function suggestFlags(flag: string, validFlags: string[]): string[] {
   const scored: { label: string; distance: number }[] = []
   for (const candidate of validFlags) {
     if (Math.abs(flag.length - candidate.length) <= SUGGESTION_THRESHOLD) {
-      scored.push({ label: candidate, distance: levenshtein(flag, candidate, SUGGESTION_THRESHOLD) })
+      scored.push({
+        label: candidate,
+        distance: levenshtein(flag, candidate, SUGGESTION_THRESHOLD)
+      })
     }
   }
   const ranked = rankByDistance(scored)

@@ -73,12 +73,16 @@ export function createNearMissMatcher<T>(
       }
       // Sounding the same and spelled close ("Versal" for "Vercel"), with fewer edits than the consonants
       // that agree, since a term of few consonants ("Sonar") sounds like many words ("Sonner").
-      const distance = levenshtein(key, candidate.key)
       const allowed = Math.min(
         Math.floor(Math.max(key.length, candidate.key.length) / 3),
-        candidate.consonants - 1
+        candidate.consonants - 1,
+        best ? best.distance - 1 : Infinity
       )
-      if (distance <= allowed && (!best || distance < best.distance)) {
+      if (allowed < 0) {
+        continue
+      }
+      const distance = levenshtein(key, candidate.key, allowed)
+      if (distance <= allowed) {
         best = { term: candidate.term, distance }
       }
     }
