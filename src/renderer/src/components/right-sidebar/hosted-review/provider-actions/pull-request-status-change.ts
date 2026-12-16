@@ -7,7 +7,7 @@ export type PullRequestStatusAccess =
   // Older servers can't report access or mark drafts; their existing close, reopen and ready writes still work.
   | 'legacy'
 export type PullRequestStatusMenuItem = 'draft' | 'ready' | 'close' | 'reopen'
-type WriteResult = { ok: true } | { ok: false; error: string }
+type WriteResult = { ok: true } | { ok: false; error: string; errorCode?: string }
 
 export function pullRequestStatusMenuItems(
   state: HostedReviewState,
@@ -37,7 +37,7 @@ export async function runPullRequestStatusChange(deps: {
   write: () => Promise<WriteResult>
   refresh: () => Promise<boolean>
   setPending: (target: PullRequestStatusTarget | null) => void
-  onWriteFailed: (message: string | null) => void
+  onWriteFailed: (failure: { message: string | null; errorCode?: string }) => void
   onReadFailed: () => void
 }): Promise<'confirmed' | 'write-failed' | 'read-failed'> {
   deps.setPending(deps.target)
@@ -49,7 +49,7 @@ export async function runPullRequestStatusChange(deps: {
   }
   if (!result.ok) {
     deps.setPending(null)
-    deps.onWriteFailed(result.error || null)
+    deps.onWriteFailed({ message: result.error || null, errorCode: result.errorCode })
     // The write may have landed before failing, so confirmed state is read either way.
     await deps.refresh().catch(() => false)
     return 'write-failed'

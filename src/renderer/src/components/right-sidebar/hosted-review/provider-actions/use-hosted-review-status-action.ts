@@ -19,6 +19,10 @@ import {
 } from './pull-request-status-change'
 import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 import type { HostedReviewWriteLock } from './use-hosted-review-write-lock'
+import {
+  classifyHostedReviewWriteFailure,
+  toastHostedReviewWriteFailure
+} from './hosted-review-write-failure'
 
 type StatusWriteArgs = {
   review: HostedReviewActionInfo
@@ -55,7 +59,7 @@ export function writeHostedReviewState(
 async function writeHostedReviewStatus(
   args: StatusWriteArgs,
   target: PullRequestStatusTarget
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | { ok: false; error: string; errorCode?: string }> {
   const { review, githubPR, repo, isGitLab } = args
   const prRepo = githubPR?.prRepo ?? review.githubRepository
   const result =
@@ -91,7 +95,15 @@ async function writeHostedReviewStatus(
                 prRepo: { ...prRepo, host: githubProjectHost(prRepo.host) }
               })
             : { ok: false as const, error: '' }
-  return result.ok ? { ok: true } : { ok: false, error: codeHostErrorText(result) ?? '' }
+  if (result.ok) {
+    return { ok: true }
+  }
+  const errorCode = 'errorCode' in result ? result.errorCode : undefined
+  return {
+    ok: false,
+    error: codeHostErrorText(result) ?? '',
+    ...(typeof errorCode === 'string' ? { errorCode } : {})
+  }
 }
 
 /** The Status row's single command: no confirmation, a pending target until the confirmed read lands. */
@@ -102,9 +114,11 @@ export function useHostedReviewStatusAction({
   isGitLab,
   blocked,
   lock,
+  reviewLabel,
   onRefreshReview,
   setActionError
 }: StatusWriteArgs & {
+  reviewLabel: string
   blocked: boolean
   lock: HostedReviewWriteLock
   onRefreshReview: () => Promise<boolean | void>
@@ -140,14 +154,15 @@ export function useHostedReviewStatusAction({
         write: () => writeHostedReviewStatus({ review, githubPR, repo, isGitLab }, target),
         refresh,
         setPending: (next) => live.current.mounted && setStatusPending(next),
-        onWriteFailed: (message) =>
-          toast.error(
+        onWriteFailed: (failure) =>
+          toastHostedReviewWriteFailure(
             translate('pullRequestSidebar.statusChangeFailed', "Couldn't change status"),
-            {
-              description: message ?? undefined,
-              // A switched page has nothing to retry against, so its toast offers no dead button.
-              action: live.current.mounted ? { label: retryLabel, onClick: retryWrite } : undefined
-            }
+            classifyHostedReviewWriteFailure(failure, {
+              reviewLabel,
+              hostName: isGitLab ? 'GitLab' : 'GitHub'
+            }),
+            // A switched page has nothing to retry against, so its toast offers no dead button.
+            live.current.mounted ? retryWrite : null
           ),
         onReadFailed: () =>
           toast.error(
@@ -158,7 +173,7 @@ export function useHostedReviewStatusAction({
           )
       }).finally(lock.release)
     },
-    [blocked, githubPR, isGitLab, onRefreshReview, repo, review, setActionError, lock]
+    [blocked, githubPR, isGitLab, onRefreshReview, repo, review, reviewLabel, setActionError, lock]
   )
   useEffect(() => {
     live.current.handleSetStatus = handleSetStatus
