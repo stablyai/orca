@@ -2,7 +2,10 @@
 
 import type { LiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { TerminalTabTitleUpdate } from '@/store/terminals/tabs/presentation/terminal-tab-title-batch'
-import { shownLiveTitle } from '@/store/workspace-layout/frames/frame-slice-live-titles'
+import {
+  shownLiveTitle,
+  type FrameTitleState
+} from '@/store/workspace-layout/frames/frame-slice-live-titles'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { PublishedTab } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
@@ -22,13 +25,14 @@ export function frameTabTitleChange(
   titles: FrameTitleChanges,
   tab: PublishedTab,
   row: TerminalTab,
-  focus: string | null | undefined
+  focus: string | null | undefined,
+  state: FrameTitleState
 ): TerminalTabTitleUpdate | 'dropped' | null {
   if (!tab.terminal?.panes.some((pane) => pane.liveTitle !== undefined)) {
     return null
   }
   const liveTitle = titles.liveTitleOf(tab.entityId)
-  const title = shownLiveTitle(tab, focus)
+  const title = shownLiveTitle(tab, focus, state)
   if (title === undefined) {
     return liveTitle !== undefined ? 'dropped' : null
   }

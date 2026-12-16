@@ -7,7 +7,10 @@ import {
 } from '../../../components/terminal-pane/layout/ownership/terminal-layout-active-leaf'
 import type { AppState } from '@/store/types'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
-import { shownLiveTitle } from '@/store/workspace-layout/frames/frame-slice-live-titles'
+import {
+  shownLiveTitle,
+  type FrameTitleState
+} from '@/store/workspace-layout/frames/frame-slice-live-titles'
 import { frameTabTitleChange, type FrameTitleChanges } from './frame-title-changes'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
@@ -69,7 +72,8 @@ function sharesATerminal(layout: PublishedWorkspaceLayout): boolean {
 function projectTabTerminalLayout(
   tab: PublishedTab,
   current: TerminalLayoutSnapshot,
-  row: TerminalTab
+  row: TerminalTab,
+  state: FrameTitleState
 ): TerminalLayoutSnapshot | null {
   const terminal = tab.terminal
   if (!terminal?.root || !current.root || current.lastGridsByLeafId) {
@@ -186,7 +190,7 @@ function projectTabTerminalLayout(
   const { drawn } = drawnTerminalTabLayout(
     saved,
     (focused) => {
-      const liveTitle = shownLiveTitle(tab, focused)
+      const liveTitle = shownLiveTitle(tab, focused, state)
       return liveTitle !== undefined ? { ...row, title: liveTitle } : row
     },
     isLeafPending
@@ -198,7 +202,7 @@ function projectTabTerminalLayout(
  *  directly, or loses the live title it showed, and so requires a workspace build. A tab whose
  *  frames title any pane shows its focused pane's: closing or unbinding the focused pane moves it. */
 export function terminalLayoutsWithFrameBindings(
-  state: Pick<AppState, 'tabsByWorktree'>,
+  state: Pick<AppState, 'tabsByWorktree'> & FrameTitleState,
   layouts: TerminalLayouts,
   workspace: string,
   frame: PublishedWorkspaceLayout,
@@ -235,7 +239,7 @@ export function terminalLayoutsWithFrameBindings(
       if (!current || !row) {
         return null
       }
-      const projected = projectTabTerminalLayout(tab, current, row)
+      const projected = projectTabTerminalLayout(tab, current, row, state)
       if (!projected) {
         return null
       }
@@ -245,7 +249,8 @@ export function terminalLayoutsWithFrameBindings(
       drawn = projected
     }
     const row = rowById?.get(tab.entityId)
-    const change = titles && row ? frameTabTitleChange(titles, tab, row, drawn?.activeLeafId) : null
+    const change =
+      titles && row ? frameTabTitleChange(titles, tab, row, drawn?.activeLeafId, state) : null
     if (change === 'dropped') {
       dropped.push(tab)
     } else if (change) {
