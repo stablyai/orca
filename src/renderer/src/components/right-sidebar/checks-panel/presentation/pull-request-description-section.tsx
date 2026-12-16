@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
+import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
+import { documentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -48,6 +50,13 @@ function writeDescriptionOpen(open: boolean): void {
   } catch {
     // Ignore storage errors in restricted contexts.
   }
+}
+
+// Text takes the chat's styles; images and links keep the document renderer's signed URLs and links.
+const DESCRIPTION_MEDIA: CommentMarkdownExtension = {
+  remarkPlugins: [],
+  sanitizeAttributes: {},
+  components: { img: documentCommentMarkdownComponents.img, a: documentCommentMarkdownComponents.a }
 }
 
 export function PullRequestDescriptionSection(props: {
@@ -198,6 +207,7 @@ export function PullRequestDescriptionSection(props: {
                   bodyImageUrls={bodyImageUrls}
                   variant="document"
                   className="text-sm"
+                  extension={DESCRIPTION_MEDIA}
                 />
               </div>
               {overflow || expanded ? (
