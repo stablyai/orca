@@ -1,6 +1,7 @@
+import { antigravityExecutionMatches } from './antigravity-transcript-execution'
 import {
   antigravityRewindIsConfirmed,
-  antigravityTurnsMatch,
+  antigravityShiftedTurnsMatch,
   findAntigravityReconcileMatchedPrefix,
   type AntigravityJournalTurn,
   type AntigravityTranscriptTurn
@@ -60,9 +61,14 @@ export function matchAntigravityTranscript(
     index++
   }
   const turns = kept ?? journalTurns
-  if (isFullTranscript && matchedPrefix > 0 && matchedPrefix < turns.length) {
+  if (isFullTranscript && matchedPrefix > 0) {
     const aligned = alignRecordedRetries(turns, transcriptTurns, matchedPrefix)
-    if (aligned && antigravityRewindIsConfirmed(turns, transcriptTurns, matchedPrefix)) {
+    // An omitted steer could be the apparent external append.
+    if (
+      aligned &&
+      (aligned.length >= matchedPrefix || turns.length === journalTurns.length) &&
+      antigravityRewindIsConfirmed(turns, transcriptTurns, matchedPrefix)
+    ) {
       return { journalTurns: aligned, matchedPrefix: aligned.length }
     }
   }
@@ -71,7 +77,7 @@ export function matchAntigravityTranscript(
 
 function unansweredFailure(turn: AntigravityJournalTurn): boolean {
   return (
-    turn.nativeOutcome === 'failure' &&
+    turn.nativeCompletion?.outcome === 'failure' &&
     !turn.hasAssistText &&
     !turn.hasNonText &&
     !turn.userTextEmpty
@@ -88,14 +94,22 @@ function alignRecordedRetries(
   let firstChange = turns.length
   for (let i = 1; i < turns.length; i++) {
     const turn = turns[i]!
-    if (turn.nativeOutcome === 'success' && turn.assistTextDigest !== null) {
+    if (
+      turns[i - 1]!.nativeCompletion?.outcome === 'failure' &&
+      turn.nativeCompletion?.outcome === 'success' &&
+      turn.assistTextDigest !== null
+    ) {
       const priorTurns = aligned ?? turns
       for (let slot = (aligned?.length ?? i) - 1; slot >= 0; slot--) {
         const prior = priorTurns[slot]!
         if (!unansweredFailure(prior) || !samePrompt(prior, turn)) {
           break
         }
-        if (transcript[slot]?.fullAssistDigest === turn.assistTextDigest) {
+        const recorded = transcript[slot]
+        if (
+          recorded?.fullAssistDigest === turn.assistTextDigest &&
+          antigravityExecutionMatches(turn, recorded)
+        ) {
           aligned ??= turns.slice(0, slot)
           aligned.length = slot
           firstChange = Math.min(firstChange, slot)
@@ -105,16 +119,20 @@ function alignRecordedRetries(
     }
     aligned?.push(turn)
   }
-  if (
-    !aligned ||
-    firstChange >= matchedPrefix ||
-    aligned.length < matchedPrefix ||
-    aligned.length > transcript.length
-  ) {
+  if (!aligned || firstChange >= matchedPrefix || aligned.length > transcript.length) {
     return undefined
   }
+  // A later external repeat can make the original prompt-only prefix look complete.
+  if (aligned.length < matchedPrefix) {
+    const end = aligned.findLast((turn) => !turn.importedOnly)?.nativeCompletion?.completedAt
+    const next = transcript[aligned.length]?.user?.observedAt
+    if (end === undefined || next === undefined || next <= end) {
+      return undefined
+    }
+  }
   for (let i = firstChange; i < aligned.length; i++) {
-    if (!antigravityTurnsMatch(aligned[i]!, transcript[i]!)) {
+    const promptMatched = i < matchedPrefix && samePrompt(turns[i]!, aligned[i]!)
+    if (!antigravityShiftedTurnsMatch(aligned[i]!, transcript[i]!, promptMatched)) {
       return undefined
     }
   }

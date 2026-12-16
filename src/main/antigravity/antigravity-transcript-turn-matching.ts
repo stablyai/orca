@@ -11,6 +11,7 @@ import type {
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import { antigravityExecutionMatches } from './antigravity-transcript-execution'
 import {
   matchesAntigravityAttachmentPromptText,
   matchesAntigravityPromptText
@@ -70,7 +71,11 @@ export type AntigravityJournalTurn = {
   userTextEmpty: boolean
   hasNonText: boolean
   importedOnly: boolean
-  nativeOutcome?: AgentJournalTurnOutcome | null
+  nativeCompletion?: {
+    outcome: AgentJournalTurnOutcome | null
+    sentAt?: number
+    completedAt?: number
+  }
   hasAssistText: boolean
   assistTextDigest: string | null
   startPosition: PositionedJournalItem
@@ -136,12 +141,14 @@ function antigravityAssistantsMatch(
   return true
 }
 
-export function antigravityTurnsMatch(
+export function antigravityShiftedTurnsMatch(
   journal: AntigravityJournalTurn,
-  transcript: AntigravityTranscriptTurn
+  transcript: AntigravityTranscriptTurn,
+  promptMatched: boolean
 ): boolean {
   return (
-    antigravityUserPromptsMatch(journal, transcript) &&
+    antigravityExecutionMatches(journal, transcript) &&
+    (promptMatched || antigravityUserPromptsMatch(journal, transcript)) &&
     antigravityAssistantsMatch(journal, transcript)
   )
 }

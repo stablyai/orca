@@ -25,7 +25,7 @@ export type CompactRootJournalItem =
       sequenceIndex: number
       turnId: string
       userItemId?: string
-      outcome?: AntigravityJournalTurn['nativeOutcome']
+      completion?: AntigravityJournalTurn['nativeCompletion']
       commandTurn: boolean
       importedTurn?: true
       ownership: 'own' | 'foreign' | 'minted'
@@ -52,7 +52,7 @@ type JournalTurnBuilder = {
   userText: string
   hasNonText: boolean
   importedOnly: boolean
-  nativeOutcome?: AntigravityJournalTurn['nativeOutcome']
+  nativeCompletion?: AntigravityJournalTurn['nativeCompletion']
   ignoredCompact: boolean
   assistantTexts: string[]
   startPosition: PositionedJournalItem
@@ -212,8 +212,8 @@ export async function buildAntigravityJournalTurns(input: {
         userText: item.text,
         hasNonText: item.hasNonText,
         importedOnly: item.ownLegacyStep && !nativeTurn,
-        nativeOutcome:
-          nativeTurn && associated.userItemId === item.itemId ? associated.outcome : undefined,
+        nativeCompletion:
+          nativeTurn && associated.userItemId === item.itemId ? associated.completion : undefined,
         ignoredCompact,
         assistantTexts: [],
         startPosition: associated
@@ -297,7 +297,7 @@ export async function buildAntigravityJournalTurns(input: {
           userTextEmpty: normalizedUser.length === 0,
           hasNonText: entry.hasNonText,
           importedOnly: entry.importedOnly,
-          nativeOutcome: entry.nativeOutcome,
+          nativeCompletion: entry.nativeCompletion,
           hasAssistText,
           assistTextDigest: hasAssistText ? digestAntigravityText(joinedAssist) : null,
           startPosition: entry.startPosition,

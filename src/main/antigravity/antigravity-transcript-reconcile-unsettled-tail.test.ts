@@ -273,14 +273,15 @@ it('preserves a stopped final native turn with tool, diff, approval, and folded 
 
 async function seedFailedMigration(
   live: Parameters<typeof seedCompletedNativeTurn>[0],
-  sessionId: string
+  sessionId: string,
+  clientMessageId = 'msg-failed'
 ) {
   const failedUser = await live.appendItem(
-    { provider: 'orca', clientMessageId: 'msg-failed' },
+    { provider: 'orca', clientMessageId },
     { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Apply migration' }] },
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
-  const failedTurnKey = `p:${PROVIDER_SESSION_ID}:prompt:msg-failed`
+  const failedTurnKey = `p:${PROVIDER_SESSION_ID}:prompt:${clientMessageId}`
   return live.appendItem(
     {
       provider: 'legacy',
@@ -301,11 +302,12 @@ async function seedFailedMigration(
   )
 }
 
-it('retains a successful identical retry and its native tool when agy only recorded the retry', async () => {
+it('retains repeated identical replies and native tools when agy omitted the failed attempts', async () => {
   const sessionId = 'session-failed-first-attempt'
   const harness = await setupHarness(sessionId)
   const live = await harness.openForWrite()
   await seedFailedMigration(live, sessionId)
+  await seedFailedMigration(live, sessionId, 'msg-failed-again')
   await seedCompletedNativeTurn(live, {
     sessionId,
     clientMessageId: 'retry',
@@ -314,19 +316,49 @@ it('retains a successful identical retry and its native tool when agy only recor
     toolCall: { id: 'native-migration', name: 'run_command' },
     turnIndex: 3
   })
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'again',
+    prompt: 'Apply migration',
+    reply: 'Migration complete.',
+    toolCall: { id: 'native-verify', name: 'verify' },
+    turnIndex: 6
+  })
   await live.close()
-  await harness.writeTranscript(
-    [agyUserLine(0, 'Apply migration', 3), agyReplyLine(1, 'Migration complete.', 4)],
-    10
-  )
+  const recorded = [
+    agyUserLine(0, 'Apply migration', 3),
+    agyReplyLine(1, 'Migration complete.', 3.4),
+    agyUserLine(2, 'Apply migration', 6),
+    agyReplyLine(3, 'Migration complete.', 6.4)
+  ]
+  await harness.writeTranscript(recorded, 10)
   const reopened = await harness.openAtRest()
-  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
+  const retained = [
+    'user:Apply migration',
+    'turn:failure',
     'user:Apply migration',
     'turn:failure',
     'user:Apply migration',
     'turn:success',
     'tool:run_command',
+    'assistant:Migration complete.',
+    'user:Apply migration',
+    'turn:success',
+    'tool:verify',
     'assistant:Migration complete.'
+  ]
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual(retained)
+  await harness.writeTranscript(
+    [...recorded, agyUserLine(4, 'Apply migration', 12), agyReplyLine(5, 'External reply.', 13)],
+    20
+  )
+  await harness.refreshAtRest(reopened)
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
+    ...retained,
+    'status:continued-outside',
+    'user:Apply migration',
+    'turn:',
+    'assistant:External reply.'
   ])
 })
 
