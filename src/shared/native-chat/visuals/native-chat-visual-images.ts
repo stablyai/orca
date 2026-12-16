@@ -1,5 +1,7 @@
 // Local images a visual names by path: where the page names them, and the page with them filled in.
 
+import { nativeChatVisualScriptStrings } from './native-chat-visual-script-strings'
+
 /** Apart from the 512 KiB page: per image, per page, and distinct images per page. */
 export const NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES = 8 * 1024 * 1024
 export const NATIVE_CHAT_VISUAL_IMAGES_MAX_BYTES = 16 * 1024 * 1024
@@ -17,8 +19,6 @@ const NON_IMAGE_HREF_TAGS = new Set(['a', 'link', 'area'])
 const TAG_NAME = /^<([A-Za-z][A-Za-z0-9:-]*)/
 const ATTRIBUTE = /\s([^\s"'<>/=]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
 const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"'()\s]*))\s*\)/gi
-// Whole comment and string tokens, escapes included, so a `don't` in a comment or an empty string never shifts which quotes pair up.
-const SCRIPT_TOKEN = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|(["'`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/g
 // Quoted values inside a string that holds markup, such as a template building `<img src="…">`.
 const INNER_QUOTED = /(["'])([^"'\\\r\n<>]*)\1/g
 const CSS_COMMENT = /\/\*[\s\S]*?(?:\*\/|$)/g
@@ -140,12 +140,11 @@ function collectAttributes(refs: NativeChatVisualImageRef[], tag: string, offset
 const isFileUrl = (value: string): boolean => /^file:\/\//i.test(value)
 
 function collectScript(refs: NativeChatVisualImageRef[], script: string, offset: number): void {
-  for (const match of script.matchAll(SCRIPT_TOKEN)) {
-    const value = match[2]
-    if (value === undefined) {
-      continue
+  for (const { value, start } of nativeChatVisualScriptStrings(script)) {
+    if (refs.length >= MAX_REFS) {
+      break
     }
-    const valueStart = offset + match.index + 1
+    const valueStart = offset + start
     if (isFileUrl(value) && isNativeChatVisualImageSrc(value)) {
       refs.push({ start: valueStart, end: valueStart + value.length, src: value })
     } else {
