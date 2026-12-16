@@ -115,7 +115,8 @@ export function ManageSessionsTable({
           {t('auto.components.settings.ManageSessionsSection.e26a60d9eb', 'No sessions.')}
         </div>
       ) : (
-        <div className="max-h-[360px] overflow-y-auto scrollbar-sleek">
+        // Caps at about five and a half rows, like other Settings lists.
+        <div className="max-h-[12.75rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain">
           <table className="w-full table-fixed text-xs">
             <tbody>
               {sessions.map((session) => {

@@ -89,7 +89,8 @@ export class UsageLimitAccountHolds {
     const record = host.store.getRecord(id)
     const hit = usageLimitCutLaunch(
       record?.launchedAccount,
-      signedOutCutFence(record?.launchedAccount?.fence, limited)
+      signedOutCutFence(record?.launchedAccount?.fence, limited),
+      limited.signedOut ? undefined : limited.launchAccount
     )
     const auto = host.usageLimitAutoContinue
     const binding = {
@@ -102,20 +103,16 @@ export class UsageLimitAccountHolds {
     let movedTo: AgentSessionAccountHome | null = null
     let savedMove: UsageLimitSavedAccountMove | null = null
     let relaunchedOn: AgentSessionAccountHome | null = null
-    const normalizedHitAccountId =
+    const hitAccountId =
       record && hit.accountId !== undefined
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
         : hit.accountId
-    const savedGroup = this.savedAccounts.groupFor(id, record)
+    const group = this.savedAccounts.groupFor(id, record)
     const quota = limited.signedOut ? limited.signedOut.cause === 'quota' : !limited.switchOnly
-    if (record && quota) {
-      this.savedAccounts.note(
-        record.provider,
-        normalizedHitAccountId,
-        limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt,
-        savedGroup,
-        now
-      )
+    const attributable = limited.signedOut || hit.route === 'managed' || hit.route === 'system'
+    if (record && quota && attributable) {
+      const resetsAt = limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt
+      this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now)
     }
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
@@ -130,14 +127,14 @@ export class UsageLimitAccountHolds {
         movedTo = hit.home && !sameAccountHome(home, hit.home) ? home : null
         // In the same home, the selected account or sign-in method may differ from the cut's.
         const hitAccount =
-          normalizedHitAccountId ??
+          hitAccountId ??
           (hit.relaunched
             ? undefined
             : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
         selected = auto?.launchAccountId?.(record)
         savedMove =
           !movedTo && (hit.home || hitAccount !== undefined)
-            ? this.savedAccounts.move(record.provider, hitAccount, selected, now, savedGroup)
+            ? this.savedAccounts.move(record.provider, hitAccount, selected, now, group)
             : null
         movedTo =
           savedMove ||
@@ -178,7 +175,7 @@ export class UsageLimitAccountHolds {
       now: Math.max(now, limited.turnEndedAt ?? now),
       savedMove,
       selected,
-      group: savedGroup,
+      group,
       targetHold:
         record && !scope?.nonSubscription
           ? auto?.automaticSwitchAdapters?.get(record.provider)?.targetHold

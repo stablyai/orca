@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- Why: the ACP session runtime keeps every protocol write and its shared timeout/reply-settlement behavior in one class. */
-import type { AcpSessionRuntimeOptions } from './acp-session-runtime-options'
+import { acpInitializeRequest, type AcpSessionRuntimeOptions } from './acp-session-runtime-options'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -28,7 +28,6 @@ import {
   SetSessionModelResponseSchema,
   SetSessionConfigOptionResponseSchema,
   SessionIdSchema,
-  type InitializeRequest,
   type InitializeResponse,
   type AuthenticateResponse,
   type CancelNotification,
@@ -96,15 +95,7 @@ export class AcpSessionRuntime {
   initialize(): Promise<InitializeResponse> {
     this.initialized ??= this.call(
       'initialize',
-      {
-        protocolVersion: ACP_PROTOCOL_VERSION,
-        clientCapabilities: {
-          fs: { readTextFile: false, writeTextFile: false },
-          terminal: false,
-          ...this.options.clientCapabilities
-        },
-        ...(this.options.clientInfo === undefined ? {} : { clientInfo: this.options.clientInfo })
-      } satisfies InitializeRequest,
+      acpInitializeRequest(this.options),
       InitializeResponseSchema
     )
       .then((response) => {
@@ -215,6 +206,12 @@ export class AcpSessionRuntime {
     return this.call('session/prompt', params, PromptResponseSchema, settled, 30_000, {
       rejected: settled
     })
+  }
+
+  /** CodeBuddy's own method adds input to the running turn instead of starting another. */
+  steerSession(contentBlocks: PromptRequest['prompt'], clientUserMessageId: string) {
+    const params = { sessionId: this.sessionId(), contentBlocks, clientUserMessageId }
+    return this.call('session/steer', params, z.unknown(), undefined, 30_000)
   }
 
   /** Stop and steering share this notification; the adapter owns their completion policy. */

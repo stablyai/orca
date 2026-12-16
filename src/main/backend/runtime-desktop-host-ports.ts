@@ -39,4 +39,7 @@ export type RuntimePtyHostPort = Pick<
   | 'onPtyStopped'
   | 'canRecoverPersistentLocalPtys'
   | 'headlessTerminalScrollbackRows'
->
+> & {
+  awaitLocalPtyProviderStartup?: () => Promise<void>
+  areFreshLocalPtysPersistent?: () => boolean
+}
