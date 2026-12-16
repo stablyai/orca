@@ -52,6 +52,10 @@ export type NativeChatPickerState = {
   completeMention: (path: string, token?: Parameters<typeof applyMention>[4], from?: number) => void
   dismiss: (triggerKey: string) => void
   handleDraftOrCaretChange: (value: string, caret: number) => void
+  /** This agent has a `/` menu to list: commands, or skills it reads or reports. */
+  slashMenu: boolean
+  /** The menu a draft would open with the caret at `caret`, read as typing it would. */
+  menuAt: (value: string, caret: number) => ComposerAutocomplete['mode']
   /** Arrow-key highlight moves; a catalog refresh keeps the row they land on until the next edit. */
   navigateSuggestion: Dispatch<SetStateAction<number>>
 }
@@ -274,6 +278,26 @@ export function useNativeChatPickerState(args: {
     (value: string) => skillOriginRef.current === (value.split(/\s/, 1)[0] ?? ''),
     []
   )
+  const slashMenu =
+    pickerCommands.length > 0 || profile !== null || (sessionSkills?.length ?? 0) > 0
+  const menuAt = useCallback(
+    (value: string, nextCaret: number): ComposerAutocomplete['mode'] =>
+      disabledRef.current
+        ? 'none'
+        : deriveComposerAutocomplete(
+            value,
+            nextCaret,
+            pickerCommands,
+            discovery.skills,
+            profile,
+            discovery,
+            null,
+            sessionSkills,
+            commandAvailable,
+            mentionNameMatches
+          ).mode,
+    [commandAvailable, discovery, mentionNameMatches, pickerCommands, profile, sessionSkills]
+  )
   return {
     autocomplete,
     listboxId,
@@ -286,6 +310,8 @@ export function useNativeChatPickerState(args: {
     completeMention,
     dismiss,
     handleDraftOrCaretChange,
+    slashMenu,
+    menuAt,
     navigateSuggestion
   }
 }

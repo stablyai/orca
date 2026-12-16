@@ -12,6 +12,10 @@ import {
 } from './use-native-chat-resume-command'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import { useNativeChatSideChatCommand } from './use-native-chat-side-chat-command'
+import {
+  useNativeChatPickerTriggers,
+  type NativeChatPickerTriggers
+} from './use-native-chat-picker-triggers'
 import { useNativeChatMentionNameMatches } from '../../native-chat-composer-room'
 import type { NativeChatComposerRoom } from '../native-chat-composer-types'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
@@ -48,6 +52,7 @@ export function useNativeChatComposerCommandPicker(
   sideChatOpening: (draft: string) => boolean
   /** The draft is the side question whose Send is opening that fork. */
   sideChatSent: (draft: string) => boolean
+  pickerTriggers: NativeChatPickerTriggers
 } {
   const { structuredTransport, editor, setNotice, mode, room, ...pickerArgs } = args
   const { agent, terminalTabId } = pickerArgs
@@ -116,6 +121,13 @@ export function useNativeChatComposerCommandPicker(
     [complete, textareaRef]
   )
   const picker = { ...listed, completeItem }
+  const pickerTriggers = useNativeChatPickerTriggers({
+    textareaRef,
+    picker: listed,
+    room,
+    disabled: pickerArgs.disabled,
+    isComposing: pickerArgs.isComposing
+  })
   const resume = useNativeChatResumeCommand({
     structuredTransport,
     agent,
@@ -145,6 +157,7 @@ export function useNativeChatComposerCommandPicker(
     orcaCommands,
     sideChat: mode === undefined && structuredTransport?.sideChat !== undefined,
     sideChatOpening: side.opening,
-    sideChatSent: side.sent
+    sideChatSent: side.sent,
+    pickerTriggers
   }
 }
