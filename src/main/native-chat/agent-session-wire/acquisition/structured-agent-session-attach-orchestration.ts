@@ -1,8 +1,5 @@
 import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
-import {
-  restoreKeptChatAfterRefusal,
-  withAttachAbort
-} from './structured-agent-session-acquisition'
+import { withAttachAbort } from './structured-agent-session-acquisition'
 import { readAttachTelemetryCaller } from './structured-agent-session-attach-telemetry'
 import {
   keptProviderRelaySpawnToken,
@@ -217,8 +214,7 @@ async function runAttachUnderAbort(
       assertNoTerminalWriter: async (record) => {
         await lock.wait(Promise.resolve(context.deps.assertNoTerminalWriter?.(record)))
       },
-      onAcquisitionFailed: (error) =>
-        restoreKeptChatAfterRefusal(context, sessionId, options, lock.signal, error),
+      onAcquisitionFailed: (error) => options.onAcquisitionFailed?.(error),
       openConversation: async (record) => {
         const conversation = await context.openConversation(record.sessionId, { acquisition: true })
         if (!conversation) {
