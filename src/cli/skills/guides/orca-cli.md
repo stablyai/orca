@@ -87,7 +87,7 @@ A chat keeps its ID across `/clear`; a terminal agent gets a new one, and its ol
 
 Send another agent a message with Orca mail, never by typing into its terminal:
 
-Single-quote `--body`, `--subject`, `--question` and `--note` to keep backticks and `$()` literal. In fish, double literal backslashes first. Write an apostrophe as `'\''` in Bash, zsh or fish and `''` in PowerShell. In cmd.exe use double quotes for simple values, as in `--subject "Blocked" --body "Need access"`, `--question "Which host?"` or `--note "In progress"`. For embedded quotes or trailing backslashes in Windows PowerShell 5.1 or cmd.exe, or `%` or `!` in cmd.exe, put the text in a file and pass `--body-file <path>` or `--note-file <path>`. Keep subjects and questions simple.
+Single-quote `--body`, `--subject`, `--question` and `--note` to keep backticks and `$()` literal. In fish, double literal backslashes first. Write an apostrophe as `'\''` in Bash, zsh or fish. In PowerShell double each apostrophe, including curly ones (`'I''m ready'` or `'I’’m ready'`). In cmd.exe use double quotes for simple values, as in `--subject "Blocked" --body "Need access"`, `--question "Which host?"` or `--note "In progress"`. For embedded quotes or trailing backslashes in Windows PowerShell 5.1 or cmd.exe, or `%` or `!` in cmd.exe, put the text in a file and pass `--body-file <path>` or `--note-file <path>`. Keep subjects and questions simple.
 Write multiline text to a file with your file tool, then pass that file: --body-file, --spec-file, git commit -F, gh ... --body-file.
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
