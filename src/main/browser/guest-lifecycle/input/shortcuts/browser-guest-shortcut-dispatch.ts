@@ -17,7 +17,10 @@ import {
   matchesGuestTabShortcut,
   matchesGuestReboundWorktreeChord
 } from './browser-guest-tab-shortcut'
-import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import {
+  nativeChatPromptClaimsShortcut,
+  textInputOwnsComposition
+} from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
 const RIGHT_SIDEBAR_PANEL_ACTIONS: readonly KeybindingActionId[] = [
   'sidebar.explorer.toggle',
@@ -102,8 +105,10 @@ export function forwardGuestShortcutInput(
   const matchesRightSidebarPanel =
     !page &&
     !textInputOwnsComposition(input) &&
-    RIGHT_SIDEBAR_PANEL_ACTIONS.some((id) =>
-      keybindingMatchesAction(id, input, process.platform, keybindings)
+    RIGHT_SIDEBAR_PANEL_ACTIONS.some(
+      (id) =>
+        keybindingMatchesAction(id, input, process.platform, keybindings) &&
+        !nativeChatPromptClaimsShortcut(input, process.platform, id)
     )
   if (action?.type === 'zoom') {
     if (!page && !ctx.ownsPageZoom) {
