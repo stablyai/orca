@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useBottomSidebar } from '@/components/right-sidebar/layout/use-bottom-sidebar'
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import { useShallow } from '@/store/shallow'
 import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
@@ -38,6 +39,7 @@ export function useAppChromeLayout() {
   const listHiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   const sidebarOpen = savedSidebarOpen && !listHiddenByRailPage
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const bottomSidebar = useBottomSidebar()
   const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const isFullScreen = useAppStoreKey('isFullScreen')
@@ -133,7 +135,7 @@ export function useAppChromeLayout() {
   // Fit terminals before paint in the width-change frame to avoid transient wrong sizes.
   useLayoutEffect(() => {
     window.dispatchEvent(new CustomEvent(SYNC_FIT_PANES_EVENT))
-  }, [sidebarOpen, rightSidebarOpen, appRailWidth])
+  }, [sidebarOpen, rightSidebarOpen, bottomSidebar, appRailWidth])
 
   const titlebarLeftControlsRef = useRef<HTMLDivElement | null>(null)
   const [collapsedSidebarHeaderWidth, setCollapsedSidebarHeaderWidth] = useState(0)
@@ -186,6 +188,7 @@ export function useAppChromeLayout() {
       leftTitlebarChromeLayout,
       rightSidebarExplorerView,
       rightSidebarOpen,
+      bottomSidebar,
       rightSidebarTab,
       shouldMountTerminalWorkbench,
       showSidebar,
@@ -223,6 +226,7 @@ export function useAppChromeLayout() {
       listHiddenByRailPage,
       rightSidebarExplorerView,
       rightSidebarOpen,
+      bottomSidebar,
       rightSidebarTab,
       savedSidebarOpen,
       shouldMountTerminalWorkbench,

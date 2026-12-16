@@ -5,7 +5,7 @@ export function SidebarToggleIcon({
   size = 16,
   className
 }: {
-  side: 'left' | 'right'
+  side: 'left' | 'right' | 'bottom'
   size?: number
   className?: string
 }): React.JSX.Element {
@@ -27,7 +27,12 @@ export function SidebarToggleIcon({
         stroke="currentColor"
         strokeWidth="1.4"
       />
-      {side === 'left' ? (
+      {side === 'bottom' ? (
+        <path
+          d="M1.5 9H14.5V10.3A2.2 2.2 0 0 1 12.3 12.5H3.7A2.2 2.2 0 0 1 1.5 10.3Z"
+          fill="currentColor"
+        />
+      ) : side === 'left' ? (
         <path
           d="M3.7 3.5H6V12.5H3.7A2.2 2.2 0 0 1 1.5 10.3V5.7A2.2 2.2 0 0 1 3.7 3.5Z"
           fill="currentColor"

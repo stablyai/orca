@@ -110,6 +110,13 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   if (rightSidebarWidth !== undefined) {
     out.rightSidebarWidth = rightSidebarWidth
   }
+  const rightSidebarHeight = clampSidebarWidth(raw.rightSidebarHeight, MAX_RIGHT_SIDEBAR_WIDTH)
+  if (rightSidebarHeight !== undefined) {
+    out.rightSidebarHeight = rightSidebarHeight
+  }
+  if (raw.rightSidebarPosition === 'right' || raw.rightSidebarPosition === 'bottom') {
+    out.rightSidebarPosition = raw.rightSidebarPosition
+  }
   const rightSidebarTab = parseRightSidebarTab(raw.rightSidebarTab)
   if (rightSidebarTab !== undefined) {
     out.rightSidebarTab = rightSidebarTab

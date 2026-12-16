@@ -1845,6 +1845,44 @@ body[data-modal-overlay-open]
   background-color: var(--shell-frame);
 }
 
+/* Keep both surfaces mounted while moving the panel. The left column spans both rows so its
+   live drag width also sets the bottom panel's left edge. */
+.app-shell-frame[data-bottom-sidebar] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+[data-bottom-sidebar] :is([data-shell-main], [data-shell-body]) {
+  display: contents;
+}
+
+[data-bottom-sidebar] > [data-shell-main] > .titlebar {
+  grid-area: 1 / 1 / 2 / -1;
+}
+
+[data-bottom-sidebar]
+  > [data-shell-main]
+  > [data-shell-body]
+  > :not([data-workspace-shell-content]) {
+  grid-area: 2 / 1 / -1 / 2;
+}
+
+[data-bottom-sidebar] [data-workspace-shell-content] {
+  grid-area: 2 / 2;
+}
+
+[data-bottom-sidebar] > [data-right-sidebar] {
+  grid-area: 3 / 2;
+  min-width: 0;
+  --window-controls-width: 0px;
+  --window-controls-height: 0px;
+}
+
+[data-bottom-sidebar] .right-sidebar-header-drag {
+  -webkit-app-region: no-drag;
+}
+
 /* The card paints its own fill so pane overlays stay above body-mounted client-hosted webviews. */
 [data-shell-card] [data-workspace-shell-content] {
   position: relative;
@@ -2060,7 +2098,7 @@ body[data-modal-overlay-open]
 }
 
 /* The open sidebar reaches the window's right edge instead of sitting inside the frame's right inset. */
-[data-shell-card] [data-right-sidebar-open] {
+[data-shell-card]:not([data-bottom-sidebar]) [data-right-sidebar-open] {
   margin-right: calc(-1 * var(--shell-card-inset));
 }
 
@@ -2426,7 +2464,7 @@ html.native-shell .app-layout {
 
 /* The open right sidebar draws a 1px seam on its panel column's left edge (the container's first child). It uses the
    section-divider color: --sidebar-border (7% white in dark) disappears against the frame. */
-[data-shell-card] [data-right-sidebar-open] > :first-child {
+[data-shell-card]:not([data-bottom-sidebar]) [data-right-sidebar-open] > :first-child {
   border-left: 1px solid var(--worktree-sidebar-section-divider);
 }
 

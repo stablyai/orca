@@ -1,3 +1,4 @@
+import { useBottomSidebar } from '@/components/right-sidebar/layout/use-bottom-sidebar'
 import { memo } from 'react'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
@@ -17,6 +18,7 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
   const rightSidebarShortcutLabel = useShortcutLabel('sidebar.right.toggle')
   const open = useAppStoreKey('rightSidebarOpen')
+  const bottom = useBottomSidebar()
   const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
   // A bot page's closed panel badges what needs the owner (the open panel's Activity tab counts it); it never opens by itself.
   const shown = open ? null : bot
@@ -39,7 +41,7 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
           {...keepPaneFocusPressProps}
           aria-label={needsYouLabel ?? t('auto.App.9e0b441a91', 'Toggle right sidebar')}
         >
-          <SidebarToggleIcon side="right" size={16} />
+          <SidebarToggleIcon side={bottom ? 'bottom' : 'right'} size={16} />
           {needsYouLabel ? (
             <span
               aria-hidden

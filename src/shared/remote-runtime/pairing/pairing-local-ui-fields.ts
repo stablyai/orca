@@ -19,6 +19,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'nativeChatFontSize',
   // Activity bar placement is a per-viewport layout choice like sidebarOpen; older hosts reject the new key.
   'activityBarPosition',
+  'rightSidebarHeight',
+  'rightSidebarPosition',
   'activityBarOrder',
   'activityBarBotOrder',
   'activityBarHidden',

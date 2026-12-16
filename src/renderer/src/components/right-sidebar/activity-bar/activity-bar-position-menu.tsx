@@ -58,6 +58,7 @@ export function ActivityBarPositionMenu({
 }: ActivityBarPositionMenuProps): React.JSX.Element {
   const t = useTranslate()
   const hidden = useAppStoreKey('activityBarHidden')
+  const position = useAppStoreKey('rightSidebarPosition')
   const setHidden = appStoreActions.setActivityBarHidden
   const order = useAppStoreKey('activityBarOrder')
   const botOrder = useAppStoreKey('activityBarBotOrder')
@@ -181,6 +182,21 @@ export function ActivityBarPositionMenu({
         </ContextMenuRadioItem>
         <ContextMenuRadioItem value="side">
           {t('auto.components.right.sidebar.index.70893f017b', 'Side')}
+        </ContextMenuRadioItem>
+      </ContextMenuRadioGroup>
+      <ContextMenuSeparator />
+      <ContextMenuLabel>
+        {t('activityBar.sidebarPosition', 'Right Sidebar Position')}
+      </ContextMenuLabel>
+      <ContextMenuRadioGroup
+        value={position}
+        onValueChange={(value) =>
+          appStoreActions.setRightSidebarPosition(value === 'bottom' ? 'bottom' : 'right')
+        }
+      >
+        <ContextMenuRadioItem value="right">{t('activityBar.right', 'Right')}</ContextMenuRadioItem>
+        <ContextMenuRadioItem value="bottom">
+          {t('activityBar.bottom', 'Bottom')}
         </ContextMenuRadioItem>
       </ContextMenuRadioGroup>
     </ContextMenuContent>

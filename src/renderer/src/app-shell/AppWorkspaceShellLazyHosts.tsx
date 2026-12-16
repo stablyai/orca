@@ -1,4 +1,4 @@
-import { memo, Suspense, useEffect, useRef, useState } from 'react'
+import { memo, Suspense, useEffect, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
@@ -11,7 +11,7 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
-import { useSidebarResize } from '@/hooks/useSidebarResize'
+import { useRightSidebarResize } from '@/components/right-sidebar/layout/use-right-sidebar-resize'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useBotShareReceiveRequest } from '@/components/bots/sharing/bot-share-receive-open'
@@ -20,17 +20,8 @@ import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
-import {
-  clampRightSidebarPanelWidth,
-  computeMaxRightSidebarPanelWidth,
-  RIGHT_SIDEBAR_MIN_WIDTH,
-  selectRightSidebarActivityBarWidth
-} from '@/components/right-sidebar/layout/right-sidebar-width'
 import { RightSidebarPanelCard } from '@/components/right-sidebar/layout/right-sidebar-panel-card'
-import {
-  RightSidebarResizeHandle,
-  useWidthReadout
-} from '@/components/right-sidebar/layout/right-sidebar-resize-handle'
+import { RightSidebarResizeHandle } from '@/components/right-sidebar/layout/right-sidebar-resize-handle'
 import {
   getRightSidebarTabLabel,
   RightSidebarPanelLoadingState
@@ -91,16 +82,13 @@ export function SharedBotPendingPageHost(): React.JSX.Element | null {
  * keeps header drag region, close button, resize handle, and panel-specific loading state interactive.
  */
 export function RightSidebarLoadingFallback({
-  layout,
   onResizingChange,
   onRetry
 }: {
-  layout: Pick<AppChromeLayout, 'appRailWidth' | 'showSidebar' | 'sidebarOpen' | 'sidebarWidth'>
   onResizingChange?: (resizing: boolean) => void
   onRetry?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const savedWidth = useAppStoreKey('rightSidebarWidth')
   const items = useRightSidebarActivityItems({ rightSidebarOpen: true })
   const { effectiveTab } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
@@ -116,28 +104,10 @@ export function RightSidebarLoadingFallback({
     }
   }, [isFolderWorkspace, onRetry, panel])
   const activityBarPosition = useAppStoreKey('activityBarPosition')
-  const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
-  const activityBarWidth = selectRightSidebarActivityBarWidth({ activityBarPosition })
-  const leftColumnWidth =
-    layout.appRailWidth + (layout.showSidebar && layout.sidebarOpen ? layout.sidebarWidth : 0)
-  const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : null
-  const reservedWidth = activityBarWidth + leftColumnWidth
-  const maxWidth = computeMaxRightSidebarPanelWidth(viewportWidth, reservedWidth)
-  const panelWidth = clampRightSidebarPanelWidth(savedWidth, viewportWidth, reservedWidth)
-  const resizeHandleRef = useRef<HTMLDivElement | null>(null)
-  const announceDraftWidth = useWidthReadout(resizeHandleRef)
-  const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
-    isOpen: true,
-    width: panelWidth,
-    minWidth: RIGHT_SIDEBAR_MIN_WIDTH,
-    maxWidth,
-    deltaSign: -1,
-    renderedExtraWidth: activityBarWidth,
-    setWidth: setRightSidebarWidth,
-    onDraftWidthChange: announceDraftWidth,
-    onResizeEnd: () => onResizingChange?.(false)
-  })
+  const { bottom, containerRef, handleProps, onResizeStart } = useRightSidebarResize(true, () =>
+    onResizingChange?.(false)
+  )
   useEffect(() => () => onResizingChange?.(false), [onResizingChange])
   const tabTitle = panel
     ? (items.visibleItems.find((item) => item.id === panel)?.title ??
@@ -152,7 +122,7 @@ export function RightSidebarLoadingFallback({
       {...keepPaneFocusPressProps}
       aria-label={t('auto.components.right.sidebar.index.e8e2e4ce74', 'Toggle right sidebar')}
     >
-      <SidebarToggleIcon side="right" size={16} />
+      <SidebarToggleIcon side={bottom ? 'bottom' : 'right'} size={16} />
     </button>
   )
 
@@ -160,6 +130,7 @@ export function RightSidebarLoadingFallback({
     <div
       ref={containerRef}
       data-right-sidebar-open=""
+      data-right-sidebar=""
       className="relative flex-shrink-0 flex flex-row overflow-visible"
     >
       <div
@@ -207,15 +178,11 @@ export function RightSidebarLoadingFallback({
         </RightSidebarPanelCard>
       </div>
       <RightSidebarResizeHandle
-        handleRef={resizeHandleRef}
-        isResizing={isResizing}
-        width={panelWidth}
-        maxWidth={maxWidth}
+        {...handleProps}
         onResizeStart={(event) => {
           onResizingChange?.(true)
           onResizeStart(event)
         }}
-        onWidthChange={setRightSidebarWidth}
       />
       {activityBarPosition === 'side' ? (
         <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset" />
@@ -229,10 +196,7 @@ export function RightSidebarLazyHost({
   layout,
   children
 }: {
-  layout: Pick<
-    AppChromeLayout,
-    'appRailWidth' | 'showSidebar' | 'sidebarOpen' | 'sidebarWidth' | 'rightSidebarOpen'
-  >
+  layout: Pick<AppChromeLayout, 'rightSidebarOpen'>
   children: React.ReactNode
 }): React.JSX.Element | null {
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(() =>
@@ -265,7 +229,6 @@ export function RightSidebarLazyHost({
   if (status !== 'ready' || isFallbackResizing) {
     return layout.rightSidebarOpen ? (
       <RightSidebarLoadingFallback
-        layout={layout}
         onResizingChange={setIsFallbackResizing}
         onRetry={status === 'failed' ? () => setStatus('loading') : undefined}
       />
@@ -273,9 +236,7 @@ export function RightSidebarLazyHost({
   }
 
   return (
-    <Suspense
-      fallback={layout.rightSidebarOpen ? <RightSidebarLoadingFallback layout={layout} /> : null}
-    >
+    <Suspense fallback={layout.rightSidebarOpen ? <RightSidebarLoadingFallback /> : null}>
       {children}
     </Suspense>
   )

@@ -1,3 +1,4 @@
+import { useBottomSidebar } from '@/components/right-sidebar/layout/use-bottom-sidebar'
 import { useCallback } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
@@ -57,6 +58,7 @@ export function TabGroupHeaderStrip({
   hoveredTabInsertion
 }: TabGroupHeaderStripProps): React.JSX.Element {
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const bottom = useBottomSidebar()
   const sidebarOpen = useAppStoreKey('sidebarOpen')
   const reserveRightTitlebarSpace = reserveClosedExplorerToggleSpace && !rightSidebarOpen
   const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
@@ -238,6 +240,8 @@ export function TabGroupHeaderStrip({
           />
         ) : reserveRightTitlebarSpace ? (
           <div className="shrink-0" style={RIGHT_TITLEBAR_SPACER_STYLE} />
+        ) : reserveClosedExplorerToggleSpace && bottom ? (
+          <div className="window-controls-titlebar-spacer" />
         ) : null}
       </div>
       {trailing}

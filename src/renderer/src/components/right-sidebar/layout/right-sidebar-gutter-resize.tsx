@@ -25,7 +25,7 @@ export function RightSidebarGutterResizeProvider({
   value,
   children
 }: {
-  value: GutterResize
+  value: GutterResize | null
   children: ReactNode
 }): React.JSX.Element {
   return <GutterResizeContext.Provider value={value}>{children}</GutterResizeContext.Provider>

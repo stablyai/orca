@@ -99,6 +99,8 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         const sortBy = ui.sortBy
         const statusBarItemsWithGrok = hydrateStatusBarItems(ui)
         const web = isWebClientLocation()
+        const rightSidebarPosition: 'bottom' | 'right' =
+          ui.rightSidebarPosition === 'bottom' ? 'bottom' : 'right'
         const hydrated = {
           // Why: persisted widths may be stale/corrupt/hand-edited; clamp during hydration so invalid values can't break layout.
           sidebarWidth: sanitizePersistedSidebarWidth(
@@ -111,6 +113,12 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             s.rightSidebarWidth,
             MAX_RIGHT_SIDEBAR_WIDTH
           ),
+          rightSidebarHeight: sanitizePersistedSidebarWidth(
+            ui.rightSidebarHeight,
+            s.rightSidebarHeight,
+            MAX_RIGHT_SIDEBAR_WIDTH
+          ),
+          rightSidebarPosition,
           markdownTocPanelWidth: clampMarkdownTocPanelWidth(
             ui.markdownTocPanelWidth,
             undefined,

@@ -35026,6 +35026,9 @@
     }
   },
   "activityBar": {
+    "sidebarPosition": "오른쪽 사이드바 위치",
+    "right": "오른쪽",
+    "bottom": "하단",
     "moveUp": "위로 이동",
     "moveDown": "아래로 이동",
     "hide": "숨기기",

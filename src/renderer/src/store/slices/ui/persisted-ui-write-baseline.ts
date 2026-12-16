@@ -1,5 +1,8 @@
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type {
+  ActivityBarPosition,
+  RightSidebarPosition
+} from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
 
 /** Capture hydrated baseline and persist only locally changed fields: shared desktop/web/mobile UI snapshots otherwise overwrite peers’ disjoint updates (STA-5781). */
@@ -11,6 +14,8 @@ export type PersistedUIWriteBaseline = {
   rightSidebarTab: PersistedUIState['rightSidebarTab']
   rightSidebarExplorerView: PersistedUIState['rightSidebarExplorerView']
   rightSidebarWidth: number
+  rightSidebarHeight: number
+  rightSidebarPosition: RightSidebarPosition
   activityBarOrder: string[]
   activityBarBotOrder: string[]
   activityBarHidden: string[]
@@ -48,6 +53,8 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   rightSidebarTab: true,
   rightSidebarExplorerView: true,
   rightSidebarWidth: true,
+  rightSidebarHeight: true,
+  rightSidebarPosition: true,
   activityBarPosition: true,
   activityBarOrder: true,
   activityBarBotOrder: true,

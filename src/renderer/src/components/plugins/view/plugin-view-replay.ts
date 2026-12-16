@@ -41,6 +41,15 @@ export function measurePluginShotReplay(): {
 /** What the right sidebar draws its panel at now, so a replay matches the person's own width. */
 function currentPanelWidth(): number {
   const state = useAppStore.getState()
+  if (state.rightSidebarPosition === 'bottom') {
+    const panel = document.querySelector(
+      '[data-right-sidebar-open] [data-right-sidebar-panel-card]'
+    )
+    return (
+      panel?.getBoundingClientRect().width ??
+      Math.max(0, window.innerWidth - selectRightSidebarOccupiedWidth(state))
+    )
+  }
   return clampRightSidebarPanelWidth(
     state.rightSidebarWidth,
     window.innerWidth,

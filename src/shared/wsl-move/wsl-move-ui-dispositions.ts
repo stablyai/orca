@@ -90,6 +90,8 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'rightSidebarTab',
   'rightSidebarExplorerView',
   'rightSidebarWidth',
+  'rightSidebarHeight',
+  'rightSidebarPosition',
   'activityBarPosition',
   'activityBarOrder',
   'activityBarBotOrder',
