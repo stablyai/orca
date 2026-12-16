@@ -108,15 +108,17 @@ function SummaryCells({
 export function usePromptCacheBreakdown(view: number): Loaded {
   const target = useAppStoreKey('statsHost')
   const [loaded, setLoaded] = React.useState<Loaded>({ kind: 'loading' })
-  const [rechecks, setRechecks] = React.useState(0)
+  // The recheck budget restarts with each new view or refresh.
+  const [recheck, setRecheck] = React.useState({ view, count: 0 })
+  const rechecks = recheck.view === view ? recheck.count : 0
   const pending = loaded.kind === 'loaded' && loaded.breakdown.pending
   React.useEffect(() => {
     if (!pending || rechecks >= MAX_RECHECKS) {
       return
     }
-    const timer = setTimeout(() => setRechecks((count) => count + 1), RECHECK_DELAY_MS)
+    const timer = setTimeout(() => setRecheck({ view, count: rechecks + 1 }), RECHECK_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [pending, rechecks])
+  }, [pending, rechecks, view])
   React.useEffect(() => {
     let cancelled = false
     callRuntimeRpc<unknown>(target, 'automation.promptCacheStats', undefined, {
