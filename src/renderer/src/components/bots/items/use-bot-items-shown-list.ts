@@ -1,7 +1,7 @@
 // The Items list as the filter shows it: the bot's read (or one chat's), Closed as deep as loaded,
 // filtered and grouped. Read above the list/item switch, so an open item walks the same list and Back finds it.
 import { translate } from '@/i18n/i18n'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useLayoutEffect, useMemo } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -14,6 +14,7 @@ import {
 import { botItemCursorPlace, botItemReaches } from '../../../../../shared/bots/bot-item-merge'
 import type { BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
 import type { BotHostReadState } from '../use-bot-host-read'
+import { scopedBotItemsReadKey } from './bot-items-kept-cache'
 import { readMoreBotItems, useBotChatItems, type BotItemsRead } from './use-bot-items'
 
 /** One Show more: the Closed items it loaded, and whether more remain. */
@@ -60,7 +61,9 @@ export function useBotItemsShownList(
 }
 
 /** The read a list shows: the bot's, or its chats' or person's own. */
-export type BotItemsShownRead = Pick<BotItemsShownList, 'read' | 'scoped' | 'chatRead'>
+export type BotItemsShownRead = Pick<BotItemsShownList, 'read' | 'scoped' | 'chatRead'> & {
+  scopeKey: string | null
+}
 
 export function useBotItemsShownRead(
   bot: Bot,
@@ -71,37 +74,80 @@ export function useBotItemsShownRead(
   // Some chats or one person shown: their own read, so counts and Closed pages are theirs.
   const chatRead = useBotChatItems(bot, filter.chatIds, whose)
   const scoped = filter.chatIds !== null || whose !== 'default'
-  return { read: scoped ? chatRead.read : botRead, scoped, chatRead }
+  const scopeKey = scoped ? scopedBotItemsReadKey(bot, filter.chatIds, whose) : null
+  return { read: scoped ? chatRead.read : botRead, scoped, chatRead, scopeKey }
 }
 
-// A group may still display this cursor after its member has received the next page.
-function closedPageAfter(cursor: string | null, readMore: () => Promise<BotItemsRead | null>) {
-  let page: Promise<BotItemsClosedPage> | undefined
-  const load = async (items: readonly BotItem[]): Promise<BotItemsClosedPage> => {
+function cursorBefore(cursor: string | null, next: string | null): boolean {
+  if (!cursor || cursor === next) {
+    return false
+  }
+  const from = botItemCursorPlace(cursor)
+  const to = botItemCursorPlace(next)
+  return !from || !to || from.at > to.at || (from.at === to.at && from.number > to.number)
+}
+
+type ClosedRequest = { page?: Promise<BotItemsClosedPage>; delivered?: string | null }
+type ClosedView = { cursor: string | null; request?: ClosedRequest }
+type ClosedScope = { readMore: () => Promise<BotItemsRead | null>; latest?: ClosedView }
+
+function pendingRequest({ cursor, request }: ClosedView): ClosedRequest | undefined {
+  return request?.delivered === undefined || cursorBefore(cursor, request.delivered)
+    ? request
+    : undefined
+}
+
+function closedPageAfter(cursor: string | null, scope: ClosedScope) {
+  const view: ClosedView = { cursor }
+  const load = async (
+    request: ClosedRequest,
+    items: readonly BotItem[]
+  ): Promise<BotItemsClosedPage> => {
     const before = new Set(items.map((item) => item.uid))
     const end = botItemCursorPlace(cursor)
-    const after = await readMore()
+    const after = await scope.readMore()
     if (!after) {
       throw new Error(
         translate('bots.items.readMoreClosedFailed', 'Reading more Closed items failed')
       )
     }
     // The page: rows below the old end. One closed meanwhile lands at the top, not in the page.
-    return {
-      items: after.items.filter(
-        (item) => isClosed(item) && !before.has(item.uid) && (!end || !botItemReaches(item, end))
-      ),
-      more: Boolean(after.nextClosedCursor)
+    const rows = after.items.filter(
+      (item) => isClosed(item) && !before.has(item.uid) && (!end || !botItemReaches(item, end))
+    )
+    const next = after.nextClosedCursor ?? null
+    if (rows.length && cursorBefore(cursor, next)) {
+      request.delivered = next
+    } else {
+      request.page = undefined
     }
+    return { items: rows, more: Boolean(next) }
   }
   return {
-    pendingClosed: () => (page ? [page] : []),
+    // Only carry forward pages the previous view still needed. A group can still show that view.
+    display: () => {
+      view.request = scope.latest && pendingRequest(scope.latest)
+      scope.latest = view
+    },
+    pendingClosed: () => {
+      const page = pendingRequest(view)?.page
+      return page ? [page] : []
+    },
     loadMore: (items: readonly BotItem[]) => {
-      page ??= load(items).catch((error: unknown) => {
-        page = undefined
+      const page = pendingRequest(view)?.page
+      if (page) {
+        return page
+      }
+      const request: ClosedRequest = {}
+      view.request = request
+      if (scope.latest) {
+        scope.latest.request = request
+      }
+      request.page = load(request, items).catch((error: unknown) => {
+        request.page = undefined
         throw error
       })
-      return page
+      return request.page
     }
   }
 }
@@ -109,7 +155,7 @@ function closedPageAfter(cursor: string | null, readMore: () => Promise<BotItems
 /** That read filtered and grouped, Closed as deep as loaded. */
 export function useBotItemsShownGroups(
   bot: Bot,
-  { read, scoped: filtered, chatRead }: BotItemsShownRead,
+  { read, scoped: filtered, chatRead, scopeKey }: BotItemsShownRead,
   filter: BotItemFilter,
   now: number,
   seenEventId: string
@@ -118,10 +164,15 @@ export function useBotItemsShownGroups(
   const cursor = read?.nextClosedCursor ?? null
   const { hostId, id } = bot
   const chatMore = chatRead.readMore
-  const { pendingClosed, loadMore } = useMemo(
-    () => closedPageAfter(cursor, filtered ? chatMore : () => readMoreBotItems({ hostId, id })),
-    [cursor, filtered, chatMore, hostId, id]
+  const scope = useMemo<ClosedScope>(
+    () => ({ readMore: scopeKey ? chatMore : () => readMoreBotItems({ hostId, id }) }),
+    [scopeKey, chatMore, hostId, id]
   )
+  const { display, pendingClosed, loadMore } = useMemo(
+    () => closedPageAfter(cursor, scope),
+    [cursor, scope]
+  )
+  useLayoutEffect(display, [display])
   const loadMoreClosed = useCallback(() => loadMore(items), [loadMore, items])
   const staleDays = botItemStaleDays(bot.itemsStale)
   const shown = useMemo(() => filterBotItems(items, filter), [items, filter])

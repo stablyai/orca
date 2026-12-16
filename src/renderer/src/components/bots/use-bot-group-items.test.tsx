@@ -13,6 +13,8 @@ import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import { botItemsByBot, setBotItemsStatus } from './items/bot-item-bulk-writes'
 import { useBotItemWalk } from './items/use-bot-item-walk'
+import { useBotItems } from './items/use-bot-items'
+import { useBotItemsShownList } from './items/use-bot-items-shown-list'
 import { useBotGroupItems, type BotGroupItems } from './use-bot-group-items'
 
 const LARGE_BOT_COUNT = 18
@@ -460,6 +462,10 @@ function closedRow(botId: string, number: number, lastActivityAt = 1000 - number
   return makeTestBotItem(number, { owner: { botId, name: botId }, status: 'done', lastActivityAt })
 }
 
+function closedRows(id: string, first: number, count = 50) {
+  return Array.from({ length: count }, (_, i) => closedRow(id, first + i))
+}
+
 function landClosed(
   id: string,
   items: BotItemsListRead['items'],
@@ -484,19 +490,18 @@ async function startClosedPage(total: number) {
     return { group, walk: useBotItemWalk(group.list, id) }
   })
   render(result.current.group.readers)
-  const rows = (first: number) => Array.from({ length: 50 }, (_, i) => closedRow(id, first + i))
   await waitFor(() => expect(rpcResolvers.chatTree.has(peer)).toBe(true))
   await act(async () => {
     for (const key of [id, peer]) {
       rpcResolvers.chatTree.get(key)!.shift()!({ chats: [], workspaceChats: {} })
     }
     landClosed(peer, [])
-    landClosed(id, rows(1), total, '950:50')
+    landClosed(id, closedRows(id, 1), total, '950:50')
   })
   const more = result.current.group.list.loadMoreClosed!()
   await Promise.resolve()
   const finish = async () => {
-    landClosed(id, rows(51), total, total > 100 ? '900:100' : undefined)
+    landClosed(id, closedRows(id, 51), total, total > 100 ? '900:100' : undefined)
     await more
   }
   return { result, finish, id, peer }
@@ -538,6 +543,87 @@ it('steps onto row 51 from the in-flight Closed page without waiting for page th
     await Promise.resolve()
     landClosed(id, [closedRow(id, 101)], 101)
   })
+  expect(result.current.walk.uid).toBe('uid-101')
+})
+
+function useBotWalk(bot: Bot, filter: BotItemFilter) {
+  const items = useBotItems(filter.chatIds ? null : bot)
+  const list = useBotItemsShownList(bot, items.read, filter, 10_000, 'e1')
+  return { list, walk: useBotItemWalk(list, bot.id), retry: items.retry }
+}
+
+it.each(['bot', 'group'])(
+  'keeps a queued Closed page across a %s refresh moving the cursor',
+  async (view) => {
+    const id = `refresh-${view}`
+    const bot = { ...largeBots[0], id }
+    const members = [bot]
+    const chats = () => ['chat-home']
+    const { result } =
+      view === 'bot'
+        ? renderHook(() => useBotWalk(bot, { ...FILTER, chatIds: chats() }))
+        : renderHook(() => {
+            const { readers, list } = useBotGroupItems(members, FILTER, 10_000, chats)
+            return { readers, list, walk: useBotItemWalk(list, id) }
+          })
+    if ('readers' in result.current) {
+      render(result.current.readers)
+    }
+    await act(async () => landClosed(id, closedRows(id, 1), 100, '950:50'))
+    emitBotsChangedWindowEvent('local', { botIds: [id], kinds: ['items'] })
+    const more = result.current.list.loadMoreClosed!()
+    await act(async () => landClosed(id, closedRows(id, 2), 99, '949:51'))
+    act(() => result.current.walk.open('uid-51'))
+    expect(result.current.walk.place).toEqual({ index: 50, total: 99 })
+    await act(async () => {
+      landClosed(id, closedRows(id, 52, 49), 99)
+      await more
+    })
+    await act(async () => result.current.walk.step(1))
+    expect(result.current.walk.uid).toBe('uid-52')
+    expect(result.current.walk.place).toEqual({ index: 51, total: 99 })
+
+    // Closing more items brings back a cursor without reviving the last page.
+    emitBotsChangedWindowEvent('local', { botIds: [id], kinds: ['items'] })
+    const first = [closedRow(id, 101, 2000), ...closedRows(id, 1, 49)]
+    await act(async () => landClosed(id, first, 101, '951:49'))
+    await act(async () => landClosed(id, closedRows(id, 50), 101, '901:99'))
+    expect(result.current.list.closedEnded).toBe(false)
+    expect(result.current.list.pendingClosed?.()).toEqual([])
+  }
+)
+
+it('reads again on Next after a refresh interrupts Show more at 100 of 150 Closed rows', async () => {
+  const id = 'interrupted'
+  const bot = { ...largeBots[0], id }
+  const { result } = renderHook(() => useBotWalk(bot, FILTER))
+  await act(async () => {
+    await Promise.resolve()
+    landClosed(id, closedRows(id, 1), 150, '950:50')
+  })
+  await act(async () => {
+    const more = result.current.list.loadMoreClosed!()
+    await Promise.resolve()
+    landClosed(id, closedRows(id, 51), 150, '900:100')
+    await more
+  })
+  const refreshed = [closedRow(id, 1, 2000), ...closedRows(id, 2, 49)]
+  act(() => result.current.retry())
+  const interrupted = result.current.list.loadMoreClosed!()
+  await act(async () => {
+    await Promise.resolve()
+    landClosed(id, refreshed, 150, '950:50')
+  })
+  await act(async () => {
+    result.current.retry()
+    landClosed(id, closedRows(id, 51), 150, '900:100')
+    expect(await interrupted).toEqual({ items: [], more: true })
+  })
+  expect(result.current.list.pendingClosed()).toEqual([])
+  act(() => result.current.walk.open('uid-100'))
+  await act(async () => result.current.walk.step(1))
+  await act(async () => landClosed(id, refreshed, 150, '950:50'))
+  await act(async () => landClosed(id, closedRows(id, 101), 150))
   expect(result.current.walk.uid).toBe('uid-101')
 })
 
