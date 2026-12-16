@@ -71,6 +71,8 @@ export type AgentCompletionCoordinatorOptions = {
   isProcessInspectionCostly?: () => boolean
   /** False when this pane does not consume host facts, so a host-watched exit could never reach it. */
   receivesForegroundExitNotices?: () => boolean
+  /** A hook turn end this pane could not announce: not live, no agent evidence, or re-arming. */
+  onHookCompletionRefused?: () => void
 }
 
 export type AgentCompletionCoordinator = {
@@ -92,6 +94,8 @@ export type AgentCompletionCoordinator = {
   hasPendingHookDoneCompletion: () => boolean
   /** Whether a turn end observed now could be announced (live, with agent evidence, not re-arming). */
   canAnnounceCompletion: () => boolean
+  /** The host stamped a turn end this window saw only on a wake; that stamp proves an agent ran. */
+  establishHostAttestedAgentEvidence: () => void
   resetCompletionState: (options?: { requireFreshWorking?: boolean }) => void
   dispose: () => void
 }

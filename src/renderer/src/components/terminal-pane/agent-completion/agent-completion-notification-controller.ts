@@ -152,7 +152,14 @@ export function createAgentCompletionNotificationController({
     if (source !== 'hook' && state.pendingHookDoneTimer !== null) {
       return false
     }
-    if (!canAnnounceCompletion() || state.lastCompletedTurn === state.currentTurn) {
+    if (!canAnnounceCompletion()) {
+      // Why: a refused hook end was silent, so a lost alert could not be traced.
+      if (source === 'hook') {
+        options.onHookCompletionRefused?.()
+      }
+      return false
+    }
+    if (state.lastCompletedTurn === state.currentTurn) {
       return false
     }
     const now = Date.now()

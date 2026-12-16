@@ -45,6 +45,13 @@ vi.mock('../../rpc/environment-revisions/runtime-environment-pairing-refresh', a
     }
   }
 }))
+type Breadcrumb = { cause?: unknown; paneKey?: unknown }
+const breadcrumbs = vi.hoisted((): Breadcrumb[] => [])
+vi.mock('@/diagnostics/crash-reporting/crash-breadcrumb-recorder', () => ({
+  recordRendererCrashBreadcrumb: (_name: string, data: Breadcrumb) => {
+    breadcrumbs.push(data)
+  }
+}))
 vi.mock('../inventory/load-initial', () => ({ loadInitialWebSessionTabs: () => {} }))
 type Dispatched = {
   paneKey?: string
@@ -210,6 +217,16 @@ async function startedThenHiddenBeforeFirstPrompt(): Promise<() => void> {
   return dispose
 }
 
+function untyped(
+  tab: RuntimeMobileSessionTerminalClientTab
+): RuntimeMobileSessionTerminalClientTab {
+  const { agentType: _agentType, ...agentStatus } = tab.agentStatus!
+  return { ...tab, title: 'bash', agentStatus }
+}
+
+const refusals = (): unknown[] =>
+  breadcrumbs.filter((crumb) => crumb.cause === 'hook-completion-refused').map((c) => c.paneKey)
+
 describe('a window minimized before the first prompt', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW })
@@ -223,6 +240,7 @@ describe('a window minimized before the first prompt', () => {
     visibility.listeners.clear()
     streams.length = 0
     dispatch.mockClear()
+    breadcrumbs.length = 0
     TURN_END += 60_000
     DONE = doneAt(TURN_END)
     PRIOR_END -= 60_000
@@ -238,6 +256,17 @@ describe('a window minimized before the first prompt', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     expect(titles()).toEqual(['claude'])
     expect(dispatch.mock.calls[0]![1]).toMatchObject({ paneKey: PANE_KEY })
+    dispose()
+  })
+
+  it('announces a woken host-stamped done whose row names no agent', async () => {
+    const dispose = await startedThenHiddenBeforeFirstPrompt()
+    await hostRaisesAttention()
+    inventory(mirrorStreams()[1]!, 2, untyped(surface(DONE)))
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(dispatch).toHaveBeenCalledTimes(1)
+    expect(dispatch.mock.calls[0]![1]).toMatchObject({ paneKey: PANE_KEY })
+    expect(refusals()).toEqual([])
     dispose()
   })
 
@@ -281,6 +310,21 @@ describe('a window minimized before the first prompt', () => {
     liveUpdate(stream, 2, surface(DONE))
     await vi.advanceTimersByTimeAsync(30_000)
     expect(dispatch).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it('leaves a breadcrumb when the pane refuses a hook end it has no agent evidence for', async () => {
+    // Settings loaded before the lane began: no fresh-working gate, only the coordinator's own.
+    resetAgentHookCompletionNotificationCoordinators()
+    const dispose = installMirror()
+    await vi.advanceTimersByTimeAsync(0)
+    const stream = mirrorStreams()[0]!
+    inventory(stream, 1, untyped(surface(doneAt(PRIOR_END))))
+    await vi.advanceTimersByTimeAsync(0)
+    liveUpdate(stream, 2, untyped(surface(DONE)))
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(refusals()).toEqual([PANE_KEY])
     dispose()
   })
 })

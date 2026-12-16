@@ -44,3 +44,8 @@ export function recordFinishOnPaneNotLive(
 export function recordHookLaneDisabled(workspaceId: string, paneKey: string): void {
   recordAgentFinishDropped('hook-lane-disabled', { workspaceId, paneKey })
 }
+
+/** The pane's coordinator refused a hook turn end: not live, no agent evidence, or re-arming. */
+export function recordHookCompletionRefused(workspaceId: string, paneKey: string): void {
+  recordAgentFinishDropped('hook-completion-refused', { workspaceId, paneKey })
+}

@@ -153,6 +153,7 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
         applyUnmountedPaneCacheTimer(paneKey, payload)
       }
     },
+    onHookCompletionRefused: () => finishDrops.recordHookCompletionRefused(worktreeId, paneKey),
     dispatchCompletion: (title, meta) => {
       if (!hookLaneDispatchEnabled(paneKey)) {
         finishDrops.recordHookLaneDisabled(worktreeId, paneKey)
@@ -270,6 +271,17 @@ export function observeAgentHookCompletionForNotification({
       (hostAttestedEdge === true && seedOnly !== true))
   ) {
     paneKeysRequiringFreshWorking.delete(paneKey)
+  }
+  // Why: a host can project that end without naming its agent, and a window that never saw the
+  // turn has no other agent evidence; the host's turn-end stamp is that evidence.
+  if (
+    trackingEnabled &&
+    hostAttestedEdge === true &&
+    seedOnly !== true &&
+    payload.state === 'done' &&
+    payload.turnEndedAt !== undefined
+  ) {
+    entry.coordinator.establishHostAttestedAgentEvidence()
   }
   // Why: on a legacy pane the host's end facts must not change main's done identity or replay guard.
   const { turnEndedAt: _turnEndedAt, turnEndDisposition: _disposition, ...legacyPayload } = payload
