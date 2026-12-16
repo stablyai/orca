@@ -242,6 +242,10 @@ function parseSingleImageSlide(rawSlide: string): MarkdownCarouselImage | null {
 export function parseMarkdownImageCarousel(
   source: string
 ): [MarkdownCarouselImage, ...MarkdownCarouselImage[]] | null {
+  if(!source.includes('<!--')){
+    const image=parseSingleImageSlide(source)
+    return image?[image]:null
+  }
   const images: MarkdownCarouselImage[] = []
   const tracker = createMarkdownFenceTracker()
   let slideStart = 0
