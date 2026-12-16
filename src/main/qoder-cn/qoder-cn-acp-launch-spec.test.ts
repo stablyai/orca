@@ -17,13 +17,10 @@ import {
   agentChatPermissionModes,
   isNativeChatAgent
 } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import {
-  parseQoderCnModelListing,
-  QODER_CN_LAUNCH_SPEC,
-  qoderCnInstallDirectories
-} from './qoder-cn-acp-launch-spec'
+import { parseQoderModelListing } from '../qoder/qoder-model-listing'
+import { QODER_CN_LAUNCH_SPEC, qoderCnInstallDirectories } from './qoder-cn-acp-launch-spec'
 
-describe('parseQoderCnModelListing', () => {
+describe('parseQoderModelListing', () => {
   it('parses plain and parenthesized model lines, strips ANSI/headers, deduplicates, and drops invalid rows', () => {
     const stdout = [
       '\u001b[1mMODEL\u001b[0m',
@@ -39,7 +36,7 @@ describe('parseQoderCnModelListing', () => {
       ''
     ].join('\r\n')
 
-    expect(parseQoderCnModelListing(stdout)).toEqual([
+    expect(parseQoderModelListing(stdout)).toEqual([
       {
         id: 'auto',
         label: 'Auto',
@@ -65,26 +62,22 @@ describe('parseQoderCnModelListing', () => {
   })
 
   it('marks bare Auto as default and returns an empty list for empty or warning-only output', () => {
-    expect(parseQoderCnModelListing('MODEL\nAuto\nQwen4-Max\n')).toEqual([
+    expect(parseQoderModelListing('MODEL\nAuto\nQwen4-Max\n')).toEqual([
       { id: 'Auto', label: 'Auto', isDefault: true, efforts: [], effortsKnown: false },
       { id: 'Qwen4-Max', label: 'Qwen4-Max', isDefault: false, efforts: [], effortsKnown: false }
     ])
-    expect(parseQoderCnModelListing('')).toEqual([])
-    expect(parseQoderCnModelListing('MODEL\nWarning: no models available.\n')).toEqual([])
+    expect(parseQoderModelListing('')).toEqual([])
+    expect(parseQoderModelListing('MODEL\nWarning: no models available.\n')).toEqual([])
   })
 })
 
 describe('QODER_CN_LAUNCH_SPEC', () => {
-  it('registers qoder-cn as a structured ACP chat agent without affecting qoder', () => {
+  it('registers qoder-cn as a structured ACP chat agent', () => {
     expect(acpLaunchSpecFor('qoder-cn')).toBe(QODER_CN_LAUNCH_SPEC)
     expect(REGISTERED_STRUCTURED_AGENTS).toContain('qoder-cn')
     expect(structuredAgentRuntimeMetadata('qoder-cn')?.definition.agent).toBe('qoder-cn')
     expect(isNativeChatAgent('qoder-cn')).toBe(true)
     expect(agentChatPermissionModes('qoder-cn')?.modes).toEqual(['ask', 'full-access'])
-
-    expect(acpLaunchSpecFor('qoder')).toBeNull()
-    expect(REGISTERED_STRUCTURED_AGENTS).not.toContain('qoder')
-    expect(isNativeChatAgent('qoder')).toBe(false)
   })
 
   it('uses cross-platform install directories, QODERCN_CONFIG_DIR config files, and sign-in/install commands', () => {
