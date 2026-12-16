@@ -26,6 +26,10 @@ import {
   RUNTIME_SOURCE_PROFILE_PATH_ENV
 } from '../../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { PI_CLIPBOARD_OSC52_ENV } from '../../ipc/pty/host-env/remote-viewer-clipboard-env'
+import {
+  ORCA_TERM_PROGRAM,
+  ORCA_TERM_PROGRAM_ENV
+} from '../../../shared/shell/launch/agent-terminal-brand'
 
 const WSLENV_ENTRY_SEPARATOR = ':'
 
@@ -131,6 +135,9 @@ export function addOrcaWslInteropEnv(env: Record<string, string>): void {
     ...(env.SSH_CONNECTION === CODEX_REMOTE_VIEWER_SSH_CONNECTION ? ['SSH_CONNECTION/u'] : []),
     `${PI_CLIPBOARD_OSC52_ENV}/u`,
     `${REMOTE_VIEWER_CLIPBOARD_ENV}/u`,
+    ...(env[ORCA_TERM_PROGRAM_ENV] ? [`${ORCA_TERM_PROGRAM_ENV}/u`] : []),
+    // Forward TERM_PROGRAM only when a Grok pane chose a non-default brand; plain WSL shells keep their own.
+    ...(env.TERM_PROGRAM && env.TERM_PROGRAM !== ORCA_TERM_PROGRAM ? ['TERM_PROGRAM/u'] : []),
     'ORCA_OMP_FRESH_CONFIG/p',
     ...worktreeSetupWslenvEntries(env)
   ]

@@ -26,6 +26,8 @@ export function buildLocalPtySpawnEnvironment(args: {
 }): Record<string, string> | Promise<Record<string, string>> {
   const { id, spawn, getOptions, plan } = args
   const spawnEnv = buildInheritedLocalPtyEnvironment(spawn.env, spawn.envToDelete)
+  // Apply before buildSpawnEnv so WSL interop env can forward the brand through WSLENV.
+  applyAgentTerminalBrand(spawnEnv, { launchAgent: spawn.launchAgent, command: spawn.command })
 
   // Windows LANG cannot set Python console encoding; PYTHONUTF8 prevents garbled CJK stdio.
   if (process.platform === 'win32') {
