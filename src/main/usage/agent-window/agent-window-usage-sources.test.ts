@@ -99,7 +99,11 @@ describe('Antigravity chat window usage', () => {
         sessionId: 'chat-1',
         provider: 'antigravity',
         accountHome: { variable: 'GEMINI_HOME', path: join(root, 'account-home') },
-        providerHandleChain: [{ handle: { nativeId: 'conversation-1' } }]
+        // The newest link wrote no steps, so the usage names the conversation that did.
+        providerHandleChain: [
+          { handle: { nativeId: 'conversation-1' } },
+          { handle: { nativeId: 'conversation-2' } }
+        ]
       })
     } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
 
