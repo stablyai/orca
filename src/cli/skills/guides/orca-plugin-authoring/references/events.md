@@ -16,7 +16,7 @@ List each in `contributes.events` (`{ "on": "<event>" }`), with `main`, the `tru
   `{ context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }`
 - `editor.typography.changed` (no capability; since 1.4.257): What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability.
   `{ fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }`
-- `bot.item.committed` (capability `workspace:read`; since 1.4.309): An Item status record committed for a Slack thread. Worker only, with an exact bot, workspace and Slack team scope.
+- `bot.item.committed` (capability `workspace:read`; since 1.4.312): An Item status record committed for a Slack thread. Worker only, with an exact bot, workspace and Slack team scope.
   `{ itemId: string; eventId: number; botId: string; workspaceId: string; status: "needs_you" | "waiting" | "done"; occurredAt: number; slack: { teamId: string; channelId: string; threadTs: string } }`
 
 ## Frame events (`orca.on(event, handler)` in HTML panels and custom editors)

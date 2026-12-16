@@ -28,10 +28,13 @@ it('recovers committed reminders once and only closes on evidence for that poste
     db: () => db,
     botId,
     resolve: () => live,
-    current: async (uid: string) => store.get(uid),
+    removed: () => live.createdAt !== binding.createdAt,
+    current: async (uid: string, event: number) => store.get(uid, event),
     recipient: async () => () => ({ id: botId, name: 'TestBot', sessionId }),
     turn: async () => ({ id: 'turn', mailIds, exclusive: true }),
-    wake: (to: string) => wakes.push(to)
+    wake: (to: string) => {
+      wakes.push(to)
+    }
   }
   const store: BotItemsStore = BotItemsStore.open(':memory:', (signal) => queue.committed(signal))
   store.reminderScope = { botId, threads: new Map([[sessionId, binding]]) }
@@ -51,6 +54,7 @@ it('recovers committed reminders once and only closes on evidence for that poste
     expect(() =>
       store.ownerStatus({ uids: [uid, 'missing'], to: 'waiting' }, { kind: 'owner' })
     ).toThrow()
+    store.set(uid, { status: 'needs_you', comment: 'superseded' }, actor, 1)
     const item = store.set(
       uid,
       {
@@ -67,6 +71,7 @@ it('recovers committed reminders once and only closes on evidence for that poste
       10
     )
     const eventId = item.eventId!
+    store.comment(uid, 'later note', actor)
     await queue.drain(1200009)
     expect(wakes).toEqual([])
     db.db.exec(
@@ -75,20 +80,23 @@ it('recovers committed reminders once and only closes on evidence for that poste
     await queue.drain(1200010)
     expect(wakes).toEqual([])
     expect(db.db.prepare('SELECT id FROM messages').all()).toEqual([])
-    expect(db.db.prepare('SELECT delivery FROM item_reminders').get()).toEqual({
+    expect(
+      db.db.prepare("SELECT delivery FROM item_reminders WHERE delivery != 'stale'").get()
+    ).toEqual({
       delivery: 'wake_pending'
     })
     db.db.exec('DROP TRIGGER fail')
     queue = new ItemReminders({
       ...host,
-      wake: () => {
+      wake: async () => {
+        await Promise.resolve()
         throw new Error('wake unavailable')
       }
     })
     await queue.drain(1200010)
-    expect(db.db.prepare('SELECT delivery FROM item_reminders').all()).toEqual([
-      { delivery: 'wake_pending' }
-    ])
+    expect(
+      db.db.prepare("SELECT delivery FROM item_reminders WHERE delivery != 'stale'").all()
+    ).toEqual([{ delivery: 'wake_pending' }])
     queue = new ItemReminders(host)
     await Promise.all([queue.drain(1200010), queue.drain(1200010)])
     expect(wakes).toEqual([`orca_session_id:${sessionId}`])
@@ -197,7 +205,9 @@ it('recovers committed reminders once and only closes on evidence for that poste
     await read(full, true, root, sessionId, '1234567899.123456')
     await read('Which day?')
     expect(queue.state(uid, eventId)).toBe('pending_verification')
+    db.db.exec("UPDATE item_reminders SET delivery='wake_pending' WHERE delivery='mailed'")
     await read(full)
+    expect(await queue.drain(1200010)).toBeUndefined()
     expect(queue.state(uid, eventId)).toBe('covered')
     store.set(uid, { status: 'needs_you', comment: 'echo' }, actor, 20)
     await queue.drain(1200020)
@@ -205,7 +215,7 @@ it('recovers committed reminders once and only closes on evidence for that poste
     mailIds = []
     store.ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' }, 30)
     live = { ...binding, createdAt: 2 }
-    await queue.drain(1200030)
+    expect(await queue.drain(1200030)).toBeUndefined()
     expect(wakes).toHaveLength(1)
   } finally {
     store.dispose()

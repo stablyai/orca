@@ -35,6 +35,7 @@ export function runtimeBotItems(runtime: {
   sendMail: BotItemsHostDeps['sendMail']
 }): BotItemsHost & {
   reminders?: ItemReminders
+  threadRemoved: (botId: string, binding: ItemThreadBinding) => boolean
   threadOf: (event: BotItemCommitted) => ItemThreadBinding | null
   numbers: BotItemNumbers
   publishCommittedTo: (
@@ -132,7 +133,27 @@ export function runtimeBotItems(runtime: {
     numbers,
     refreshPrState,
     publishCommittedTo,
-    threadOf
+    threadOf,
+    threadRemoved: (botId: string, binding: ItemThreadBinding) => {
+      const store = runtime.store()
+      const bot = runtime.bots().find((b) => b.id === botId)
+      if (!store || !bot || bot.paused || !store.getFolderWorkspace?.(bot.folderWorkspaceId)) {
+        return false
+      }
+      const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+      return (
+        worktreeId !== binding.workspaceId ||
+        !readLinks(store, { worktreeId, sshHostId: null }).some(
+          (link) =>
+            link.source === 'slack' &&
+            link.bot?.kind === 'bot' &&
+            link.bot.botId === botId &&
+            link.sessionId === binding.sessionId &&
+            link.externalId === binding.externalId &&
+            link.createdAt === binding.createdAt
+        )
+      )
+    }
   })
   runtime.db.recoverReminders = () => result.reminders?.start()
   runtime.db.reminderScope = (path) => {

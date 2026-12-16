@@ -30,9 +30,10 @@ export function installItemReminders(runtime: OrcaRuntimeService) {
       const bot = runtime.bots.list().find((b) => b.id === event.botId)
       return bot && !bot.paused ? items.threadOf(event) : null
     },
-    current: async (uid) => {
+    removed: (event) => items.threadRemoved(event.botId, event.binding),
+    current: async (uid, eventId) => {
       const revision = items.itemWrites.itemsRevision([uid])
-      const item = await items.store(false).get(uid)
+      const item = await items.store(false).get(uid, eventId)
       if (!items.itemWrites.itemsUnchanged(revision)) {
         throw new Error('Item changed during reminder admission')
       }
@@ -64,7 +65,7 @@ export function installItemReminders(runtime: OrcaRuntimeService) {
         mailIds: messages.flatMap((message) => botRequestIdsOf(message.body, () => true))
       }
     },
-    wake: (to) => runtime.notifyMessageArrived(to, 'status')
+    wake: (to) => runtime.wakeItemReminder(to)
   })
   items.reminders = queue
   queue.start()

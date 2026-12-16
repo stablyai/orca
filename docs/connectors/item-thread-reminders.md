@@ -22,7 +22,7 @@ A reminder asks for review even if someone may already have replied. Only a stru
 
 ## Subscribe a desktop worker instead
 
-Declare this subscription in a format 2 plugin with a `main` entry, `execution: "trusted-worker"`, the `workspace:read` capability, and `engines.orca: ">=1.4.309"`.
+Declare this subscription in a format 2 plugin with a `main` entry, `execution: "trusted-worker"`, the `workspace:read` capability, and `engines.orca: ">=1.4.312"`.
 
 ```json
 {

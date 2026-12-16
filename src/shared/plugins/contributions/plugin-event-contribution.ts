@@ -23,7 +23,7 @@ export const PLUGIN_PANEL_EVENT_NAMES = PLUGIN_EVENT_NAMES.filter(
   (event) => event !== 'bot.item.committed'
 )
 
-export const PLUGIN_BOT_ITEM_EVENT_SINCE = '1.4.309'
+export const PLUGIN_BOT_ITEM_EVENT_SINCE = '1.4.312'
 export const PLUGIN_EVENT_SUBSCRIPTION_LIMIT = PLUGIN_EVENT_NAMES.length
 
 export type PluginEventName = (typeof PLUGIN_EVENT_NAMES)[number]
@@ -100,6 +100,10 @@ export const pluginEventContributionSchema = z
   .strict()
   .meta({
     id: 'EventContribution',
+    oneOf: [
+      { properties: { on: { const: 'bot.item.committed' } }, required: ['scope'] },
+      { properties: { on: { enum: PLUGIN_PANEL_EVENT_NAMES } }, not: { required: ['scope'] } }
+    ],
     description:
       "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability."
   })

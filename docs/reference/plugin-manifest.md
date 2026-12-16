@@ -91,10 +91,10 @@ An event subscription. Requires `main`, the `trusted-worker` execution profile a
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
 | `on` | `"workspace.created"` \| `"workspace.removed"` \| `"agent.status.changed"` \| `"workspace.changed"` \| `"editor.typography.changed"` \| `"bot.item.committed"` | yes | 1.4.160 | Event delivered to the plugin worker. |
-| `scope` | object | no | 1.4.309 | Required for bot.item.committed. Exact bot, Orca workspace and Slack team. |
-| `scope.botId` | string | yes | 1.4.309 | The Item owner bot ID. |
-| `scope.workspaceId` | string | yes | 1.4.309 | The bot folder workspace ID. |
-| `scope.slackTeamId` | string | yes | 1.4.309 | The Slack team ID. |
+| `scope` | object | no | 1.4.312 | Required for bot.item.committed. Exact bot, Orca workspace and Slack team. |
+| `scope.botId` | string | yes | 1.4.312 | The Item owner bot ID. |
+| `scope.workspaceId` | string | yes | 1.4.312 | The bot folder workspace ID. |
+| `scope.slackTeamId` | string | yes | 1.4.312 | The Slack team ID. |
 
 ## HookContribution
 

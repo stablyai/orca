@@ -22,7 +22,17 @@ export class BotItemsTables extends BotItemsTransaction {
     this.db.close()
   }
 
-  get(uid: string): BotItemRecord | null {
+  get(uid: string, statusEvent?: number): BotItemRecord | null {
+    if (statusEvent !== undefined) {
+      const latest = this.db
+        .prepare(
+          "SELECT id FROM item_events WHERE item_uid=? AND kind IN ('made','status') ORDER BY id DESC LIMIT 1"
+        )
+        .get(uid)
+      if (latest?.id !== statusEvent) {
+        return null
+      }
+    }
     const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE uid = ?`).get(uid)
     return row ? itemRecordOf(row) : null
   }

@@ -100,10 +100,16 @@ export class OrchestrationMailboxNotificationCoordinator<
     )
   }
 
-  notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void {
+  notifyMessageArrived(
+    handle: string,
+    messageType?: string,
+    escalationId?: string,
+    accepted?: (ok: boolean) => void
+  ): void {
     const { mailboxHandle, forwarded, directTypes } = this.resolveArrivedMailboxes(handle)
     this.notifyForwarded(forwarded)
     if (!mailboxHandle) {
+      accepted?.(false)
       return
     }
     const waiters = this.deps.getMessageWaiters(mailboxHandle)
@@ -124,13 +130,19 @@ export class OrchestrationMailboxNotificationCoordinator<
       queueMicrotask(() => {
         try {
           this.deps.deliverForHandle(mailboxHandle, reservedTypes)
+          accepted?.(true)
         } catch (error) {
+          if (accepted) {
+            accepted(false)
+            return
+          }
           this.retryFailedNotification(mailboxHandle, escalationId, error)
         }
       })
       return
     }
     this.deps.resolveMessageWaiters(consumers)
+    accepted?.(true)
   }
 
   notifyWorkerReport(handle: string, type: string, committedEscalationId?: string): void {

@@ -79,10 +79,10 @@ A command palette entry. Requires the `declarative` execution profile or higher.
 An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability.
 
 - `on` ("workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.typography.changed" | "bot.item.committed", required, since 1.4.160): Event delivered to the plugin worker.
-- `scope` (object, since 1.4.309): Required for bot.item.committed. Exact bot, Orca workspace and Slack team.
-- `scope.botId` (string, required, since 1.4.309): The Item owner bot ID.
-- `scope.workspaceId` (string, required, since 1.4.309): The bot folder workspace ID.
-- `scope.slackTeamId` (string, required, since 1.4.309): The Slack team ID.
+- `scope` (object, since 1.4.312): Required for bot.item.committed. Exact bot, Orca workspace and Slack team.
+- `scope.botId` (string, required, since 1.4.312): The Item owner bot ID.
+- `scope.workspaceId` (string, required, since 1.4.312): The bot folder workspace ID.
+- `scope.slackTeamId` (string, required, since 1.4.312): The Slack team ID.
 
 ## HookContribution
 

@@ -16,12 +16,13 @@ type Host = {
   outbox?: () => Promise<Pick<BotItemsRemote, 'pendingReminders' | 'acknowledgeReminders'> | null>
   db: () => OrchestrationDb
   resolve: (event: BotItemCommitted) => ItemThreadBinding | null
-  current: (uid: string) => Promise<BotItemRecord | null>
+  removed?: (event: Reminder) => boolean
+  current: (uid: string, eventId: number) => Promise<BotItemRecord | null>
   recipient: (
     event: BotItemCommitted
   ) => Promise<() => { id: string; name: string; sessionId: string } | null>
   turn: (sessionId: string) => Promise<{ id: string; mailIds: string[]; exclusive: boolean } | null>
-  wake: (to: string) => void
+  wake: (to: string) => void | Promise<void>
 }
 export type Reminder = BotItemCommitted & { binding: ItemThreadBinding; askHash?: string }
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')
@@ -31,6 +32,7 @@ export class ItemReminders {
   private initialized?: OrchestrationDb
   private schedule?: ItemReminderSchedule
   private stopped = false
+  private readonly delivering = new Set<string>()
   private readonly checks = new Set<Promise<void>>()
   constructor(private readonly host: Host) {}
 
@@ -160,17 +162,25 @@ export class ItemReminders {
     const db = this.database()
     const rows = db.db
       .prepare(
-        "SELECT mail,facts FROM item_reminders WHERE bot=? AND delivery IN ('waiting','wake_pending') AND due<=? ORDER BY due"
+        "SELECT mail,facts FROM item_reminders WHERE bot=? AND verification='pending_verification' AND delivery IN ('waiting','wake_pending') AND due<=? ORDER BY due"
       )
       .all(this.host.botId, now)
     for (const row of rows) {
+      const mail = String(row.mail)
+      if (this.delivering.has(mail)) {
+        continue
+      }
+      this.delivering.add(mail)
       try {
         const event: Reminder = JSON.parse(String(row.facts))
         if (!this.live(event)) {
+          if (this.activeBot() && this.host.removed?.(event)) {
+            db.db.prepare("UPDATE item_reminders SET delivery='stale' WHERE mail=?").run(mail)
+          }
           continue
         }
         const readRecipient = await this.host.recipient(event)
-        const item = await this.host.current(event.itemId)
+        const item = await this.host.current(event.itemId, event.eventId)
         if (!this.live(event) || this.database() !== db) {
           continue
         }
@@ -182,7 +192,6 @@ export class ItemReminders {
         ) {
           continue
         }
-        const mail = String(row.mail)
         if (
           !item ||
           item.ownerBotId !== event.botId ||
@@ -199,14 +208,16 @@ export class ItemReminders {
             .run(mail)
           continue
         }
-        deliverItemReminder(db, mail, event, item, recipient, this.host.wake)
+        await deliverItemReminder(db, mail, event, item, recipient, this.host.wake)
       } catch {
         console.warn('[bots] Item reminder delivery failed')
+      } finally {
+        this.delivering.delete(mail)
       }
     }
     const next = db.db
       .prepare(
-        "SELECT MIN(due) AS due FROM item_reminders WHERE bot=? AND delivery IN ('waiting','wake_pending')"
+        "SELECT MIN(due) AS due FROM item_reminders WHERE bot=? AND verification='pending_verification' AND delivery IN ('waiting','wake_pending')"
       )
       .get(this.host.botId)
     return typeof next?.due === 'number' ? next.due : undefined

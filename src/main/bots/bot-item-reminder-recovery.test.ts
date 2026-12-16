@@ -66,7 +66,9 @@ it('recovers only opted-in committed events after lost worker response and lost 
       current: async (id: string) => store.get(id),
       recipient: async () => () => ({ id: botId, name: 'TestBot', sessionId }),
       turn: async () => null,
-      wake: (to: string) => wakes.push(to),
+      wake: (to: string) => {
+        wakes.push(to)
+      },
       outbox: async () => ({
         pendingReminders: async () => store.pendingReminders(botId),
         acknowledgeReminders: async (bot: string, ids: number[]) => {

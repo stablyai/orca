@@ -5,13 +5,13 @@ import { slackThreadUrl } from '../../shared/connectors/slack-mirror-state'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { Reminder } from './bot-item-reminders'
 
-export function deliverItemReminder(
+export async function deliverItemReminder(
   db: OrchestrationDb,
   mail: string,
   event: Reminder,
   item: { number: number },
   recipient: { id: string; name: string; sessionId: string },
-  wake: (to: string) => void
+  wake: (to: string) => void | Promise<void>
 ) {
   const to = `orca_session_id:${recipient.sessionId}`
   const url = slackThreadUrl(event.binding.externalId)
@@ -54,7 +54,7 @@ export function deliverItemReminder(
     return
   }
   if (!stored.read) {
-    wake(to)
+    await wake(to)
   }
   db.db.prepare("UPDATE item_reminders SET delivery='mailed' WHERE mail=?").run(mail)
 }

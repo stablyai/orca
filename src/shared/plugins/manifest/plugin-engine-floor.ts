@@ -1,5 +1,9 @@
 import { z, type RefinementCtx } from 'zod'
 import { formatPluginSchemaPath } from './plugin-schema-issues'
+import {
+  PLUGIN_BOT_ITEM_EVENT_SINCE,
+  PLUGIN_EVENT_SUBSCRIPTION_LIMIT
+} from '../contributions/plugin-event-contribution'
 import { PLUGIN_ENUM_SINCE_KEY } from './plugin-engine-floor-keys'
 import { orcaEngineRangeSchema, satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 import { isPluginJsonObject } from './plugin-json-object'
@@ -62,9 +66,14 @@ function walk(
     return option ? walk(option, value, path, current) : current
   }
   if (schema instanceof z.ZodArray && Array.isArray(value)) {
+    const expandedEvents =
+      path.length === 2 &&
+      path[0] === 'contributes' &&
+      path[1] === 'events' &&
+      value.length === PLUGIN_EVENT_SUBSCRIPTION_LIMIT
     return value.reduce<Floor | null>(
       (acc, item, index) => walk(schema.def.element, item, [...path, index], acc),
-      current
+      expandedEvents ? newer(current, PLUGIN_BOT_ITEM_EVENT_SINCE, path) : current
     )
   }
   if (schema instanceof z.ZodObject && isPluginJsonObject(value)) {
