@@ -218,9 +218,11 @@ export function BotPictureCarousel({
               )}
               {distance === 0 && dropping ? <BotPictureVeil /> : null}
               {distance === 0 && pick && !dropping ? (
-                <span className="pointer-events-none absolute inset-0 hidden items-center justify-center gap-1 rounded-xl bg-black/[0.03] text-xs font-medium text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.55)] group-hover/face:flex group-focus-visible:flex">
-                  <Check className="size-3.5 drop-shadow-[0_1px_2px_rgb(0_0_0/0.55)]" />
-                  {t('bots.new.usePicture', 'Use')}
+                <span className="pointer-events-none absolute inset-0 hidden items-center justify-center rounded-xl bg-black/[0.03] group-hover/face:flex group-focus-visible:flex">
+                  <span className="flex items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 text-xs font-medium text-white">
+                    <Check className="size-3.5" />
+                    {t('bots.new.usePicture', 'Use')}
+                  </span>
                 </span>
               ) : null}
             </button>
