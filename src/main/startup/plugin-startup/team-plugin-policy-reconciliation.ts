@@ -167,7 +167,7 @@ export function watchTeamPluginPolicy(
           marketplace,
           installer,
           plugins,
-          () => refreshStale(MISSING_SNAPSHOT_RETRY_MS),
+          () => (stillAllowed() ? refreshStale(MISSING_SNAPSHOT_RETRY_MS) : Promise.resolve()),
           (pluginKey, reviewedFingerprint, teamRequirementStillApplies) =>
             applyPluginConsent({
               store,
@@ -175,9 +175,8 @@ export function watchTeamPluginPolicy(
               pluginKey,
               reviewedFingerprint,
               decision: 'approve',
-              teamRequirementStillApplies
-            }),
-          stillAllowed
+              teamRequirementStillApplies: () => stillAllowed() && teamRequirementStillApplies()
+            })
         )
         if (stillAllowed()) {
           publish(scope, failures)

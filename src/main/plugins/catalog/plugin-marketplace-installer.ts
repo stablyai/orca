@@ -2,7 +2,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PluginImageCache } from '../media/plugin-image-cache'
-import type { RevokedPluginConsent } from '../activation/plugin-enablement'
 import { pluginCatalogReleaseCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
 import { isQualifiedPluginKey } from '../../../shared/plugins/manifest/plugin-manifest'
 import { getUserPluginsDir } from '../discovery/plugin-discovery'
@@ -13,13 +12,17 @@ import type {
 } from './plugin-marketplace-service'
 import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import { installedCatalogMissingError } from '../installation/plugin-catalog-install-guard'
-import { marketplaceInstallMoved, marketplaceInstallOf } from './plugin-marketplace-install-origin'
+import {
+  marketplaceInstallMoved,
+  marketplaceInstallOf,
+  type MarketplaceInstall
+} from './plugin-marketplace-install-origin'
 import type {
   PluginLockEntry,
   PluginLockfile
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import type { PluginInstallTrigger } from '../../telemetry/plugin-install-telemetry'
 import type {
-  PluginMarketplaceInstallOptions,
   PluginMarketplaceInstallPreview,
   PluginMarketplaceInstallResult,
   PluginMarketplacePreviewIdentity
@@ -37,7 +40,7 @@ export class PluginMarketplaceInstaller {
   private readonly hostVersion: string
   private readonly blockedPluginReason: (pluginKey: string) => string | null
   private readonly imageCache: PluginImageCache | null
-  private readonly revokeConsent: (pluginKey: string) => RevokedPluginConsent | null
+  private readonly revokeConsent: (pluginKey: string) => () => Promise<void>
 
   constructor(options: {
     marketplace: PluginMarketplaceService
@@ -45,7 +48,8 @@ export class PluginMarketplaceInstaller {
     hostVersion: string
     blockedPluginReason?: (pluginKey: string) => string | null
     imageCache?: PluginImageCache
-    revokeConsent: (pluginKey: string) => RevokedPluginConsent | null
+    /** Drops the stored approval at once; the returned step applies it to running plugins. */
+    revokeConsent: (pluginKey: string) => () => Promise<void>
   }) {
     this.imageCache = options.imageCache ?? null
     this.revokeConsent = options.revokeConsent
@@ -57,8 +61,7 @@ export class PluginMarketplaceInstaller {
 
   async preview(
     marketplaceSourceId: string,
-    pluginKey: string,
-    stillAllowed?: () => boolean
+    pluginKey: string
   ): Promise<PluginMarketplaceInstallPreview> {
     const listing = await this.requireListing(marketplaceSourceId, pluginKey)
     const incompatible = this.releaseCompatibilityError(listing)
@@ -76,17 +79,13 @@ export class PluginMarketplaceInstaller {
         import('../installation/plugin-install-staging'),
         import('./plugin-marketplace-preview-images')
       ])
-      if (stillAllowed?.() === false) {
-        throw new Error('This plugin preview is no longer allowed.')
-      }
       const resolvedCommit = await checkoutPluginGitSource({
         url: listing.source.url,
         // Why: a pinned release names its commit; the listed ref is only what the author calls it.
         ref: listing.release?.commit ?? listing.source.ref,
         ...(listing.source.path ? { path: listing.source.path } : {}),
         destination: stagingDirectory,
-        workingDirectory: tmpdir(),
-        stillAllowed
+        workingDirectory: tmpdir()
       })
       const inspection = await inspectPluginInstallTree({
         rootDir: stagingDirectory,
@@ -136,7 +135,13 @@ export class PluginMarketplaceInstaller {
 
   async install(
     preview: PluginMarketplacePreviewIdentity,
-    options: PluginMarketplaceInstallOptions = {}
+    options: {
+      requireInstalled?: boolean
+      requireMissing?: boolean
+      expectedInstalledContentHash?: string
+      trigger?: PluginInstallTrigger
+      stillAllowed?: () => boolean
+    } = {}
   ): Promise<PluginMarketplaceInstallResult> {
     const listing = await this.requireListing(preview.marketplaceSourceId, preview.pluginKey)
     const blockedReason =
@@ -165,8 +170,8 @@ export class PluginMarketplaceInstaller {
     const replaced: {
       version: string | null
       repositoryMoved: boolean
-      revocation: RevokedPluginConsent | null
-    } = { version: null, repositoryMoved: false, revocation: null }
+      applyRevokedConsent?: () => Promise<void>
+    } = { version: null, repositoryMoved: false }
     const { installPluginFromMarketplace } = await import('../installation/plugin-install')
     let result: PluginInstallResult
     try {
@@ -188,38 +193,33 @@ export class PluginMarketplaceInstaller {
         },
         ...(listing.release ? { release: listing.release } : {}),
         blockedPluginReason: (key) => {
-          if (options.stillAllowed?.() === false) {
-            return 'This plugin installation is no longer allowed.'
-          }
-          if (!this.marketplace.allowsSource(sourceState.source)) {
+          if (
+            options.stillAllowed?.() === false ||
+            !this.marketplace.allowsSource(sourceState.source)
+          ) {
             return 'The team plugin policy changed during installation.'
           }
           return this.blockedPluginReason(key)
         },
-        requireInstalled: options.requireInstalled,
-        requireMissing: options.requireMissing,
-        expectedInstalledContentHash: options.expectedInstalledContentHash,
+        ...(options.requireInstalled ? { requireInstalled: true } : {}),
+        ...(options.requireMissing ? { requireMissing: true } : {}),
+        ...(options.expectedInstalledContentHash
+          ? { expectedInstalledContentHash: options.expectedInstalledContentHash }
+          : {}),
         beforePublish: async (priorEntry) => {
           replaced.version = priorEntry?.version ?? null
           replaced.repositoryMoved = marketplaceInstallMoved(priorEntry, listing.source)
-          if (!priorEntry || !replaced.repositoryMoved) {
-            return
-          }
-          // A content-only fingerprint does not name its repository.
-          replaced.revocation = this.revokeConsent(preview.pluginKey)
-          return (currentContentHash) => {
-            if (
-              currentContentHash === priorEntry.contentHash &&
-              replaced.revocation?.restore(priorEntry)
-            ) {
-              replaced.revocation = null
-            }
+          if (replaced.repositoryMoved) {
+            // Why revoke before publishing: a content-only fingerprint does not name its repository.
+            replaced.applyRevokedConsent = this.revokeConsent(preview.pluginKey)
           }
         }
       })
     } finally {
-      // Reconcile outside the install queue, including when publication is indeterminate.
-      await replaced.revocation?.reconcile()
+      // Why outside the install queue: applying waits on the plugin service queue, which an
+      // uninstall holds while it waits for the install queue. Why finally: an install that fails
+      // or rejects after the drop must still stop what the dropped approval was running.
+      await replaced.applyRevokedConsent?.()
     }
     if (result.ok) {
       void import('../../telemetry/plugin-install-telemetry')
@@ -243,19 +243,22 @@ export class PluginMarketplaceInstaller {
     return readPluginLockfile(getUserPluginsDir(this.userDataPath))
   }
 
-  private async readLockEntry(
-    pluginKey: string,
-    lock?: PluginLockfile
-  ): Promise<PluginLockEntry | null> {
-    const current = lock ?? (await this.readInstallLockfile())
-    return current.plugins[pluginKey] ?? null
+  private async readLockEntry(pluginKey: string): Promise<PluginLockEntry | null> {
+    return (await this.readInstallLockfile()).plugins[pluginKey] ?? null
   }
 
-  async previewInstalledUpdate(
+  /** The catalog an installed plugin came from, or null when it was not a marketplace install. */
+  private async readMarketplaceInstall(
     pluginKey: string,
-    stillAllowed?: () => boolean
-  ): Promise<PluginMarketplaceInstallPreview> {
-    const installed = marketplaceInstallOf(await this.readLockEntry(pluginKey))
+    lock?: PluginLockfile
+  ): Promise<MarketplaceInstall | null> {
+    return marketplaceInstallOf(
+      lock ? (lock.plugins[pluginKey] ?? null) : await this.readLockEntry(pluginKey)
+    )
+  }
+
+  async previewInstalledUpdate(pluginKey: string): Promise<PluginMarketplaceInstallPreview> {
+    const installed = await this.readMarketplaceInstall(pluginKey)
     if (!installed) {
       throw new Error(`plugin ${pluginKey} was not installed from a marketplace`)
     }
@@ -264,7 +267,7 @@ export class PluginMarketplaceInstaller {
     if (!source) {
       throw new Error(installedCatalogMissingError(pluginKey, installed.marketplace, sources))
     }
-    return this.preview(source.id, pluginKey, stillAllowed)
+    return this.preview(source.id, pluginKey)
   }
 
   /** The own-catalog listing an installed plugin would update from, read from caches only. */
@@ -275,7 +278,7 @@ export class PluginMarketplaceInstaller {
     listing: PluginMarketplaceListing
     officialCatalog: boolean
   } | null> {
-    const from = marketplaceInstallOf(await this.readLockEntry(pluginKey, lock))?.marketplace
+    const from = (await this.readMarketplaceInstall(pluginKey, lock))?.marketplace
     const source = from && installedCatalogSource(from, await this.marketplace.listSources())
     const listing = source ? await this.marketplace.findPlugin(source.id, pluginKey) : null
     return listing ? { listing, officialCatalog: source?.official === true } : null

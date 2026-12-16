@@ -53,20 +53,15 @@ export class PluginAutoUpdater {
     installer: AutoUpdateInstaller
     firstSeen: Pick<PluginReleaseFirstSeenStore, 'firstSeen'>
     isEnabled: () => boolean
-    refreshCatalogs: (stillAllowed: () => boolean) => Promise<unknown>
-    refreshKillList: (stillAllowed: () => boolean) => Promise<unknown>
-    approve: (
-      pluginKey: string,
-      reviewedFingerprint: string,
-      stillAllowed: () => boolean
-    ) => Promise<void>
+    refreshCatalogs: () => Promise<unknown>
+    refreshKillList: () => Promise<unknown>
+    approve: (pluginKey: string, reviewedFingerprint: string) => Promise<void>
     onChanged: (state: PluginAutoUpdateState, updatedNow: PluginAutoUpdateState['updated']) => void
     now?: () => number
   }
   private state: PluginAutoUpdateState = { updated: {}, needsReview: {} }
   private held: Record<string, PluginUpdateHold> = {}
-  private revision = 0
-  private running: { revision: number; promise: Promise<void> } | null = null
+  private running: Promise<void> | null = null
   private timer: ReturnType<typeof setInterval> | null = null
 
   constructor(options: PluginAutoUpdater['options']) {
@@ -82,22 +77,12 @@ export class PluginAutoUpdater {
     return this.held
   }
 
-  /** Share a pass only within one enablement, draining any invalidated pass first. */
+  /** One pass; concurrent callers share it. */
   run(): Promise<void> {
-    const revision = this.revision
-    const previous = this.running
-    if (previous?.revision === revision) {
-      return previous.promise
-    }
-    const stillAllowed = (): boolean => revision === this.revision && this.options.isEnabled()
-    const start = (): Promise<void> => this.performRun(stillAllowed)
-    const promise = (previous ? previous.promise.then(start, start) : start()).finally(() => {
-      if (this.running?.promise === promise) {
-        this.running = null
-      }
+    this.running ??= this.performRun().finally(() => {
+      this.running = null
     })
-    this.running = { revision, promise }
-    return promise
+    return this.running
   }
 
   syncPeriodicRun(enabled: boolean, intervalMs = PLUGIN_AUTO_UPDATE_INTERVAL_MS): void {
@@ -115,15 +100,14 @@ export class PluginAutoUpdater {
   }
 
   dispose(): void {
-    this.revision += 1
     if (this.timer) {
       clearInterval(this.timer)
       this.timer = null
     }
   }
 
-  private async performRun(stillAllowed: () => boolean): Promise<void> {
-    if (!stillAllowed()) {
+  private async performRun(): Promise<void> {
+    if (!this.options.isEnabled()) {
       return
     }
     // Why before the refresh: a pass that starts exactly one hold later must see the hold as over.
@@ -137,44 +121,32 @@ export class PluginAutoUpdater {
         throw error
       }))
     // Why: with no catalog installs nothing can update, so skip the catalog clones (#45214).
-    if ((await hasMarketplaceInstall(readInstallLock)) && stillAllowed()) {
+    if (await hasMarketplaceInstall(readInstallLock)) {
       await this.options
-        .refreshCatalogs(stillAllowed)
+        .refreshCatalogs()
         .catch((error) => console.warn('[plugins] auto-update kept cached catalogs:', error))
     }
     // Why once, lazily: the kill list can be hours old, so take a fresh copy only when about to install.
     let killListFresh: Promise<void> | null = null
     const refreshKillList = (): Promise<void> =>
-      (killListFresh ??= this.options.refreshKillList(stillAllowed).then(() => undefined))
+      (killListFresh ??= this.options.refreshKillList().then(() => undefined))
     const updatedNow: PluginAutoUpdateState['updated'] = {}
-    const pendingApproval: PluginAutoUpdateState['needsReview'] = {}
-    let needsReview: PluginAutoUpdateState['needsReview'] = {}
-    let held: Record<string, PluginUpdateHold> = {}
+    const needsReview: PluginAutoUpdateState['needsReview'] = {}
+    const held: Record<string, PluginUpdateHold> = {}
     for (const plugin of this.options.pluginService.getDiscovered()) {
-      if (!stillAllowed()) {
-        break
-      }
-      if (isInvalidDiscoveredPlugin(plugin)) {
+      if (isInvalidDiscoveredPlugin(plugin) || !this.options.isEnabled()) {
         continue
       }
       try {
-        const verdict = await this.updateOne(
-          plugin,
-          startedAt,
-          refreshKillList,
-          readInstallLock,
-          stillAllowed
-        )
+        const verdict = await this.updateOne(plugin, startedAt, refreshKillList, readInstallLock)
         // Why logged: a headless or remote host has no toast, so the log is the only record.
         if (verdict?.kind === 'updated') {
           updatedNow[plugin.pluginKey] = verdict.version
           console.info(`[plugins] auto-updated ${plugin.pluginKey} to ${verdict.version}`)
         } else if (verdict?.kind === 'needs-review') {
+          needsReview[plugin.pluginKey] = verdict.version
           if (verdict.held) {
-            needsReview[plugin.pluginKey] = verdict.version
             held[plugin.pluginKey] = { version: verdict.version, reason: verdict.held }
-          } else {
-            pendingApproval[plugin.pluginKey] = verdict.version
           }
           console.info(`[plugins] update ${verdict.version} of ${plugin.pluginKey} needs review`)
         }
@@ -182,20 +154,6 @@ export class PluginAutoUpdater {
         console.warn(`[plugins] auto-update skipped ${plugin.pluginKey}:`, error)
       }
     }
-    if (!stillAllowed()) {
-      const committed = [...Object.keys(updatedNow), ...Object.keys(pendingApproval)]
-      if (!committed.length) {
-        return
-      }
-      // Only completed installs can supersede the last full pass's review decisions.
-      needsReview = { ...this.state.needsReview }
-      held = { ...this.held }
-      for (const key of committed) {
-        delete needsReview[key]
-        delete held[key]
-      }
-    }
-    Object.assign(needsReview, pendingApproval)
     const updated = { ...this.state.updated, ...updatedNow }
     for (const key of Object.keys(needsReview)) {
       delete updated[key]
@@ -209,8 +167,7 @@ export class PluginAutoUpdater {
     plugin: ValidDiscoveredPlugin,
     now: number,
     refreshKillList: () => Promise<void>,
-    readInstallLock: () => Promise<PluginLockfile>,
-    runAllowed: () => boolean
+    readInstallLock: () => Promise<PluginLockfile>
   ): Promise<{
     kind: 'updated' | 'needs-review'
     version: string
@@ -218,29 +175,16 @@ export class PluginAutoUpdater {
   } | null> {
     const { pluginService, installer } = this.options
     // Why approved only: a disabled or never-approved plugin is the user's to update.
-    const { contentHash, consentFingerprint } = plugin
-    const stillAllowed = (): boolean => {
-      if (!runAllowed()) {
-        return false
-      }
-      const live = readApprovedPredecessor(
-        pluginService.options,
-        pluginService.findValidPlugin(plugin.pluginKey)
-      )
-      return live?.contentHash === contentHash && live.consentFingerprint === consentFingerprint
-    }
-    if (!contentHash || !stillAllowed()) {
+    if (!readApprovedPredecessor(pluginService.options, plugin)) {
       return null
     }
-    const lock = await readInstallLock()
-    if (!stillAllowed()) {
-      return null
-    }
-    const found = await installer.findInstalledUpdateListing(plugin.pluginKey, lock)
+    const found = await installer.findInstalledUpdateListing(
+      plugin.pluginKey,
+      await readInstallLock()
+    )
     // Why pinned only: an unpinned listing installs a branch head, which can move after the hold.
     const release = found?.listing.release
     if (
-      !stillAllowed() ||
       !found ||
       !release ||
       found.listing.blockedByKillList ||
@@ -250,7 +194,7 @@ export class PluginAutoUpdater {
     }
     // Why: the user rolled back from this release; only a newer one installs unasked.
     const pluginDir = join(getUserPluginsDir(pluginService.options.userDataPath), plugin.pluginKey)
-    if ((await readPluginRolledBackFromVersion(pluginDir)) === release.version || !stillAllowed()) {
+    if ((await readPluginRolledBackFromVersion(pluginDir)) === release.version) {
       return null
     }
     if (!found.officialCatalog) {
@@ -259,14 +203,13 @@ export class PluginAutoUpdater {
         `${release.version}@${release.commit}`,
         now
       )
-      if (now - firstSeenAt < PLUGIN_AUTO_UPDATE_HOLD_BACK_MS || !stillAllowed()) {
+      if (now - firstSeenAt < PLUGIN_AUTO_UPDATE_HOLD_BACK_MS) {
         return null
       }
     }
-    const preview = await installer.previewInstalledUpdate(plugin.pluginKey, stillAllowed)
+    const preview = await installer.previewInstalledUpdate(plugin.pluginKey)
     // Why: a catalog refresh or source switch since the hold check can list another release; install only the held one.
     if (
-      !stillAllowed() ||
       preview.marketplaceSourceId !== found.listing.marketplaceSourceId ||
       preview.resolvedCommit !== release.commit ||
       preview.contentHash !== release.contentHash ||
@@ -277,37 +220,20 @@ export class PluginAutoUpdater {
     if (preview.repositoryMoved) {
       return { kind: 'needs-review', version: preview.manifest.version, held: 'repository' }
     }
-    const accessGrowth = await readPreviewAccessGrowth(plugin, preview)
-    if (!stillAllowed()) {
-      return null
-    }
-    if (pluginUpdateGrowsAccess(accessGrowth)) {
+    if (pluginUpdateGrowsAccess(await readPreviewAccessGrowth(plugin, preview))) {
       return { kind: 'needs-review', version: preview.manifest.version, held: 'access' }
     }
     // Why fail closed: without a current kill list a takedown could not stop this install.
     await refreshKillList()
-    if (!stillAllowed()) {
-      return null
-    }
     const outcome: PluginCatalogInstallOutcome = await installCatalogReleaseWithApproval({
       pluginKey: plugin.pluginKey,
       pluginService,
       // Why at the last await: the user may turn auto-update off while this pass waits.
       install: async () =>
-        stillAllowed()
-          ? installer.install(preview, {
-              requireInstalled: true,
-              expectedInstalledContentHash: contentHash,
-              trigger: 'auto_update',
-              stillAllowed
-            })
-          : { ok: false, error: 'automatic update is no longer allowed' },
-      approve: async (key, fingerprint) => {
-        if (!runAllowed()) {
-          throw new Error('automatic updates were turned off')
-        }
-        await this.options.approve(key, fingerprint, runAllowed)
-      }
+        this.options.isEnabled()
+          ? installer.install(preview, { requireInstalled: true, trigger: 'auto_update' })
+          : { ok: false, error: 'automatic updates were turned off' },
+      approve: this.options.approve
     })
     if (!outcome.ok) {
       throw new Error(outcome.error)

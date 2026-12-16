@@ -25,7 +25,7 @@ import { checkoutPluginGitSource } from './plugin-git-repository'
 import { findPluginRollbackCandidate } from './plugin-rollback-candidate'
 import { writePluginRolledBackFrom } from './plugin-current-pointer'
 import { readPluginInstallProvenance } from './plugin-install-provenance'
-import { publishPluginInstall, type PluginPublicationCanceled } from './plugin-install-publication'
+import { publishPluginInstall } from './plugin-install-publication'
 import {
   gitUrlPluginPublisher,
   localPluginPublisher
@@ -178,7 +178,7 @@ export async function installPluginFromMarketplace(input: {
    * Runs inside the serialized install queue only after guards/checkout/validation pass, before
    * publish. Must not wait on the plugin service queue: an uninstall holds it while waiting here.
    */
-  beforePublish?: (priorEntry: PluginLockEntry | null) => Promise<void | PluginPublicationCanceled>
+  beforePublish?: (priorEntry: PluginLockEntry | null) => Promise<void>
 }): Promise<PluginInstallResult> {
   const source = pluginInstallSourceSchema.parse({
     kind: 'marketplace',
@@ -219,17 +219,12 @@ export async function installPluginFromMarketplace(input: {
     }
     const stagingDir = await mkdtemp(join(tmpdir(), 'orca-plugin-marketplace-install-'))
     try {
-      const blocked = input.blockedPluginReason?.(input.expectedPluginKey)
-      if (blocked) {
-        return { ok: false, error: blocked }
-      }
       const resolvedCommit = await checkoutPluginGitSource({
         url: input.plugin.url,
         ref: input.release?.commit ?? input.plugin.ref,
         ...(input.plugin.path ? { path: input.plugin.path } : {}),
         destination: stagingDir,
-        workingDirectory: tmpdir(),
-        stillAllowed: () => !input.blockedPluginReason?.(input.expectedPluginKey)
+        workingDirectory: tmpdir()
       })
       if (resolvedCommit !== input.expectedResolvedCommit) {
         return { ok: false, error: 'plugin source changed after preview; review the update again' }

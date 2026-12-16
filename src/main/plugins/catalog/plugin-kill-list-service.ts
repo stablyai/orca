@@ -71,22 +71,16 @@ export class PluginKillListService {
     return this.currentList
   }
 
-  refresh(stillAllowed: () => boolean = () => true): Promise<PluginKillList> {
+  refresh(): Promise<PluginKillList> {
     const refresh = this.refreshChain
       .catch(() => this.currentList ?? emptyKillList())
-      .then(() => this.performRefresh(stillAllowed))
+      .then(() => this.performRefresh())
     this.refreshChain = refresh
     refresh.then(
       () => {
-        if (stillAllowed()) {
-          this.failures = 0
-        }
+        this.failures = 0
       },
-      () => {
-        if (stillAllowed()) {
-          this.scheduleRetry()
-        }
-      }
+      () => this.scheduleRetry()
     )
     return refresh
   }
@@ -137,11 +131,8 @@ export class PluginKillListService {
     }
   }
 
-  private async performRefresh(stillAllowed: () => boolean): Promise<PluginKillList> {
+  private async performRefresh(): Promise<PluginKillList> {
     await this.initialize()
-    if (!stillAllowed()) {
-      return this.currentList ?? emptyKillList()
-    }
     const fetched = pluginKillListSchema.parse(await this.fetcher())
     if (isPluginKillListTooFarInFuture(fetched)) {
       throw new Error('refusing a plugin kill list generated too far in the future')

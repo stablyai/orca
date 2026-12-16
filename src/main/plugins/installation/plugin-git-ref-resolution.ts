@@ -132,7 +132,6 @@ export function parsePluginGitSingleRefCommit(output: string, ref: string): stri
 export async function resolvePluginGitRefCommit(input: {
   url: string
   ref: string
-  stillAllowed?: () => boolean
 }): Promise<string | null> {
   const ref = input.ref.trim()
   if (!isAllowedPluginGitUrl(input.url)) {
@@ -146,9 +145,6 @@ export async function resolvePluginGitRefCommit(input: {
   }
   const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX))
   try {
-    if (input.stillAllowed?.() === false) {
-      return null
-    }
     const output = await runPluginGit(
       [
         ...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')),

@@ -16,95 +16,66 @@ import { readPluginLockfile, writePluginLockfile } from './plugin-install-lockfi
 import {
   prunePluginInstallProvenance,
   readPluginInstallProvenance,
-  restorePluginInstallProvenance,
   writePluginInstallProvenance
 } from './plugin-install-provenance'
-
-export class PluginInstallBlockedError extends Error {}
-
-export type PluginPublicationCanceled = (currentContentHash: string) => void
 
 /** Publish recoverable executable/provenance identity; retain one predecessor for rollback. */
 export async function publishPluginInstall(input: {
   pluginsDir: string
   pluginDir: string
   entry: PluginLockEntry
-  blockedPluginReason?: (pluginKey: string) => string | null
-  beforePublish?: () => Promise<void | PluginPublicationCanceled>
 }): Promise<void> {
-  const { pluginDir, entry } = input
-  const previousContentHash = await readPluginCurrentPointer(pluginDir)
+  const previousContentHash = await readPluginCurrentPointer(input.pluginDir)
   const currentLock = await readPluginLockfile(input.pluginsDir)
-  const candidate = await readPluginInstallProvenance(pluginDir, entry.contentHash)
-  const priorProvenance =
-    candidate?.pluginKey === entry.pluginKey && candidate.contentHash === entry.contentHash
-      ? candidate
+  const provenanceCandidate =
+    previousContentHash === input.entry.contentHash
+      ? await readPluginInstallProvenance(input.pluginDir, input.entry.contentHash)
       : null
-  const reinstall = previousContentHash === entry.contentHash
-  const locked = currentLock.plugins[entry.pluginKey]
-  const legacyCurrentEntry = reinstall && locked?.contentHash === entry.contentHash ? locked : null
+  const matchesCurrentIdentity = (entry: PluginLockEntry | undefined | null): boolean =>
+    entry?.pluginKey === input.entry.pluginKey && entry.contentHash === input.entry.contentHash
+  const existingProvenance = matchesCurrentIdentity(provenanceCandidate)
+    ? provenanceCandidate
+    : null
+  const legacyLockEntry = currentLock.plugins[input.entry.pluginKey]
+  const legacyCurrentEntry =
+    previousContentHash === input.entry.contentHash && matchesCurrentIdentity(legacyLockEntry)
+      ? legacyLockEntry
+      : null
   // Same-byte reinstalls preserve immutable provenance; interrupted source changes must not appear published.
-  const existingProvenance = reinstall ? priorProvenance : null
-  const publishedEntry = existingProvenance ?? legacyCurrentEntry ?? entry
-  const assertAllowed = (): void => {
-    const error =
-      pluginInstallPolicyError(publishedEntry) ??
-      input.blockedPluginReason?.(publishedEntry.pluginKey)
-    if (error) {
-      throw new PluginInstallBlockedError(error)
-    }
+  const publishedEntry = existingProvenance ?? legacyCurrentEntry ?? input.entry
+  const policyError = pluginInstallPolicyError(publishedEntry)
+  if (policyError) {
+    throw new Error(policyError)
   }
-  assertAllowed()
   const nextLock = upsertPluginLock(currentLock, publishedEntry)
   // Provenance repairs crashes between pointer and global-index publication.
   if (!existingProvenance) {
-    await writePluginInstallProvenance(pluginDir, publishedEntry)
+    await writePluginInstallProvenance(input.pluginDir, publishedEntry)
   }
-  const publication: { onCanceled?: PluginPublicationCanceled; pointerPublished: boolean } = {
-    pointerPublished: false
+  const currentPolicyError = pluginInstallPolicyError(publishedEntry)
+  if (currentPolicyError) {
+    throw new Error(currentPolicyError)
   }
+  await writePluginCurrentPointer(input.pluginDir, input.entry.contentHash)
   try {
-    await writePluginCurrentPointer(pluginDir, entry.contentHash, {
-      afterWrite: async () => {
-        assertAllowed()
-        publication.onCanceled = (await input.beforePublish?.()) ?? undefined
-      },
-      // Recheck on every attempt, including after Windows rename backoff.
-      beforeRename: assertAllowed
-    })
-    publication.pointerPublished = true
     await writePluginLockfile(input.pluginsDir, nextLock)
   } catch (publicationError) {
-    if (publication.pointerPublished) {
-      try {
-        await restorePluginCurrentPointer(pluginDir, previousContentHash)
-      } catch (rollbackError) {
-        throw new AggregateError(
-          [publicationError, rollbackError],
-          'plugin install publication and pointer rollback both failed'
-        )
-      }
-    }
-    if (!reinstall) {
-      await restorePluginInstallProvenance(pluginDir, entry.contentHash, priorProvenance)
-    }
-    if (
-      !publication.pointerPublished &&
-      publicationError instanceof PluginInstallBlockedError &&
-      publication.onCanceled &&
-      previousContentHash &&
-      (await readPluginCurrentPointer(pluginDir)) === previousContentHash
-    ) {
-      publication.onCanceled(previousContentHash)
+    try {
+      await restorePluginCurrentPointer(input.pluginDir, previousContentHash)
+    } catch (rollbackError) {
+      throw new AggregateError(
+        [publicationError, rollbackError],
+        'plugin install publication and pointer rollback both failed'
+      )
     }
     throw publicationError
   }
   // Reinstalling B must not collapse an existing A rollback into {B}.
-  if (!reinstall) {
+  if (previousContentHash !== input.entry.contentHash) {
     await pruneHistoricalVersions(
-      pluginDir,
+      input.pluginDir,
       new Set(
-        [entry.contentHash, previousContentHash].filter(
+        [input.entry.contentHash, previousContentHash].filter(
           (hash): hash is string =>
             typeof hash === 'string' && PLUGIN_CONTENT_HASH_PATTERN.test(hash)
         )

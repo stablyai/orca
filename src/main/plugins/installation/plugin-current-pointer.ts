@@ -1,10 +1,7 @@
 import { createReadStream } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  writePluginFileAtomically,
-  type PluginAtomicWriteOptions
-} from './plugin-atomic-file-write'
+import { writePluginFileAtomically } from './plugin-atomic-file-write'
 
 export const PLUGIN_CURRENT_POINTER_FILENAME = 'current'
 export const PLUGIN_CURRENT_POINTER_MAX_BYTES = 128
@@ -52,14 +49,9 @@ async function readPluginHashFile(pluginDir: string, filename: string): Promise<
 
 export async function writePluginCurrentPointer(
   pluginDir: string,
-  contentHash: string,
-  options?: Pick<PluginAtomicWriteOptions, 'afterWrite' | 'beforeRename'>
+  contentHash: string
 ): Promise<void> {
-  await writePluginFileAtomically(
-    join(pluginDir, PLUGIN_CURRENT_POINTER_FILENAME),
-    contentHash,
-    options
-  )
+  await writePluginFileAtomically(join(pluginDir, PLUGIN_CURRENT_POINTER_FILENAME), contentHash)
 }
 
 export async function restorePluginCurrentPointer(

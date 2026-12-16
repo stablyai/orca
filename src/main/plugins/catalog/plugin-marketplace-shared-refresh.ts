@@ -12,44 +12,6 @@ const UPDATE_PREVIEW_REFRESH_WAIT_MS = 15_000
 
 type SourceRefresh = (sourceId: string) => Promise<PluginMarketplaceSourceState>
 
-const alwaysAllowed = (): boolean => true
-
-type GuardedRefresh = (
-  sourceId: string,
-  stillAllowed?: () => boolean
-) => Promise<PluginMarketplaceSourceState>
-
-/** A shared download remains authorized while at least one caller still wants it. */
-export function coalesceSourceRefresh(refresh: GuardedRefresh): GuardedRefresh {
-  const pending = new Map<
-    string,
-    { promise: Promise<PluginMarketplaceSourceState>; callers: Set<() => boolean> }
-  >()
-  return (sourceId, stillAllowed = alwaysAllowed) => {
-    const inFlight = pending.get(sourceId)
-    if (inFlight) {
-      inFlight.callers.add(stillAllowed)
-      return inFlight.promise
-    }
-    const callers = new Set([stillAllowed])
-    const forget = (): void => {
-      if (pending.get(sourceId)?.callers === callers) {
-        pending.delete(sourceId)
-      }
-    }
-    const promise = refresh(sourceId, () => {
-      if ([...callers].some((allowed) => allowed())) {
-        return true
-      }
-      // A later manual refresh must never join work that has already been canceled.
-      forget()
-      return false
-    }).finally(forget)
-    pending.set(sourceId, { promise, callers })
-    return promise
-  }
-}
-
 export type SharedSourceRefresh = ((
   sourceId: string,
   now?: number

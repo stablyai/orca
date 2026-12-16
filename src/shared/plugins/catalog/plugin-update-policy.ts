@@ -32,7 +32,7 @@ export function normalizePluginUpdatePolicySettings(
 export type PluginAutoUpdateState = {
   /** Installed unasked this session. */
   updated: Record<string, string>
-  /** Updates held for review or installed and awaiting approval. */
+  /** Held back because the update asks for more access or moved repository. */
   needsReview: Record<string, string>
 }
 
