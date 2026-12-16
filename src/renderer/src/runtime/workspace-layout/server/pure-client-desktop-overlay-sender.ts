@@ -83,10 +83,16 @@ export function mergeOverlayPatches(older: Patch | null, newer: Patch | null): P
 export function createOverlayPatchSender(environmentId: string, save: SavePatch) {
   let queued: Patch | null = null
   let inFlight: Promise<void> | null = null
+  let inFlightPatch: Patch | null = null
+  // A `sendWaitingNow` save still out.
+  let outOfBand: Promise<void> | null = null
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let retryMs = FIRST_RETRY_MS
   // Off after `stopRetrying` until the window sends or settles again.
   let retrying = true
+  // Each save gets a number; a taken save covers every earlier one it carried.
+  let lastSent = 0
+  let covered = 0
 
   const clearRetry = (): void => {
     if (retryTimer !== null) {
@@ -94,41 +100,55 @@ export function createOverlayPatchSender(environmentId: string, save: SavePatch)
       retryTimer = null
     }
   }
-  const pump = (): void => {
-    if (inFlight || !queued) {
-      return
+  const scheduleRetry = (): void => {
+    if (retrying && retryTimer === null) {
+      retryTimer = setTimeout(() => {
+        retryTimer = null
+        pump()
+      }, retryMs)
+      retryMs = Math.min(retryMs * 2, LAST_RETRY_MS)
     }
-    const sending = queued
-    queued = null
-    // Called now, not on a later tick, so patches reach main in the order this window made them.
+  }
+  const call = (sending: Patch): Promise<boolean> => {
     let reply: ReturnType<SavePatch>
     try {
       reply = save(environmentId, sending)
     } catch {
       reply = false
     }
-    inFlight = Promise.resolve(reply)
-      .then(
-        (taken) => taken !== false,
-        () => false
-      )
-      .then((taken) => {
-        inFlight = null
-        if (taken) {
-          retryMs = FIRST_RETRY_MS
-          pump()
-          return
-        }
-        // Main did not take it: keep it under anything newer, and try again later.
-        queued = mergeOverlayPatches(sending, queued)
-        if (retrying && retryTimer === null) {
-          retryTimer = setTimeout(() => {
-            retryTimer = null
-            pump()
-          }, retryMs)
-          retryMs = Math.min(retryMs * 2, LAST_RETRY_MS)
-        }
-      })
+    return Promise.resolve(reply).then(
+      (taken) => taken !== false,
+      () => false
+    )
+  }
+  // Main did not take it: keep it under anything newer (unless a later save already carried it).
+  const keep = (seq: number, sending: Patch): void => {
+    if (seq <= covered) {
+      return
+    }
+    queued = mergeOverlayPatches(sending, queued)
+    scheduleRetry()
+  }
+  const pump = (): void => {
+    if (inFlight || !queued) {
+      return
+    }
+    const sending = queued
+    const seq = ++lastSent
+    queued = null
+    inFlightPatch = sending
+    // Called now, not on a later tick, so patches reach main in the order this window made them.
+    inFlight = call(sending).then((taken) => {
+      inFlight = null
+      inFlightPatch = null
+      if (taken) {
+        covered = Math.max(covered, seq)
+        retryMs = FIRST_RETRY_MS
+        pump()
+        return
+      }
+      keep(seq, sending)
+    })
   }
 
   return {
@@ -138,28 +158,38 @@ export function createOverlayPatchSender(environmentId: string, save: SavePatch)
       pump()
     },
     /**
-     * Sends whatever waits now, even while an earlier save is still out: the window is closing, so
-     * nothing later would send it. Main takes a window's saves in the order it sent them.
+     * Sends whatever waits now, even while an earlier save is still out: the window may be closing,
+     * so a later save might never come. Main takes a window's saves in the order it sent them. The
+     * save also carries the one still out, so a late failure there cannot resend older values over
+     * it. If main refuses it (close was canceled, say), it is kept and retried like any other.
      */
     sendWaitingNow: (): void => {
       if (!queued) {
         return
       }
-      const sending = queued
+      const sending = mergeOverlayPatches(inFlightPatch, queued) ?? queued
+      const seq = ++lastSent
       queued = null
-      try {
-        void Promise.resolve(save(environmentId, sending)).catch(() => {})
-      } catch {
-        // The window is closing; there is no later save to keep this for.
-      }
+      const out: Promise<void> = call(sending).then((taken) => {
+        if (outOfBand === out) {
+          outOfBand = null
+        }
+        if (taken) {
+          covered = Math.max(covered, seq)
+          return
+        }
+        keep(seq, sending)
+        pump()
+      })
+      outOfBand = out
     },
     /** Tries anything waiting now; true once main took every patch sent so far. */
     settled: async (): Promise<boolean> => {
       retrying = true
       clearRetry()
       pump()
-      while (inFlight) {
-        await inFlight
+      while (inFlight || outOfBand) {
+        await (inFlight ?? outOfBand)
       }
       return queued === null
     },

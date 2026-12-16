@@ -104,6 +104,45 @@ describe('createOverlayPatchSender', () => {
     sender.send({ browserPagesRemove: ['y'] })
     expect(sent).toHaveLength(1)
     sender.sendWaitingNow()
-    expect(sent).toEqual([{ browserPagesRemove: ['x'] }, { browserPagesRemove: ['y'] }])
+    // It also carries the save still out, so that one failing later changes nothing.
+    expect(sent).toEqual([{ browserPagesRemove: ['x'] }, { browserPagesRemove: ['x', 'y'] }])
+  })
+
+  it('keeps a close-time save main refused, for when the window stays open', async () => {
+    const sent: PureClientDesktopOverlayPatch[] = []
+    let take = false
+    const sender = createOverlayPatchSender('env', (_env, patch) => {
+      sent.push(patch)
+      return Promise.resolve(take)
+    })
+    sender.send({ browserPagesRemove: ['x'] })
+    sender.send({ browserPagesRemove: ['y'] })
+    sender.stopRetrying()
+    sender.sendWaitingNow()
+    expect(sent).toHaveLength(2)
+    // Close was canceled: the window stays, and the next settle sends what main refused.
+    take = true
+    expect(await sender.settled()).toBe(true)
+    expect(sent).toHaveLength(3)
+    expect(sent[2]?.browserPagesRemove).toEqual(expect.arrayContaining(['x', 'y']))
+    sender.stopRetrying()
+  })
+
+  it('does not resend an earlier save that failed after a later save carried it', async () => {
+    const sent: PureClientDesktopOverlayPatch[] = []
+    let refuseFirst!: () => void
+    const sender = createOverlayPatchSender('env', (_env, patch) => {
+      sent.push(patch)
+      return sent.length === 1
+        ? new Promise<boolean>((resolve) => (refuseFirst = () => resolve(false)))
+        : Promise.resolve(true)
+    })
+    sender.send({ browserTabMetaSet: { a: { sessionProfileId: 'old' } } })
+    sender.send({ browserTabMetaSet: { a: { sessionProfileId: 'new' } } })
+    sender.sendWaitingNow()
+    refuseFirst()
+    expect(await sender.settled()).toBe(true)
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toEqual({ browserTabMetaSet: { a: { sessionProfileId: 'new' } } })
   })
 })
