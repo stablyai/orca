@@ -20,6 +20,7 @@ import { readUsageWorktreeCatalog } from '../usage/worktree-attribution/usage-wo
 import { isTelemetryEnabled } from '../telemetry/client'
 import { captureAgentTokenUsageDaily } from '../telemetry/agent-token-usage-capture'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
+import { windowOfSender } from '../window/app-window-registry'
 import { desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 import { isRendererDocumentNavigation } from '../window/security/renderer-document-navigation'
 import {
@@ -136,6 +137,10 @@ export function admitBackendPortRequest(
   sender: WebContents
   senderFrame: WebFrameMain
   role: BackendDocumentRole
+  webContentsId: number
+  windowKey: string
+  trust: 'full' | 'companion'
+  isRegistered(): boolean
   token: string
   purpose: BackendConnectionPurpose
 } {
@@ -148,10 +153,28 @@ export function admitBackendPortRequest(
   }
   const { sender, senderFrame } = event
   const role = senderFrame && senderFrame === sender.mainFrame && backendDocumentRole(sender)
-  if (!senderFrame || !role) {
+  const entry = role && windowOfSender(sender)
+  if (
+    !senderFrame ||
+    !role ||
+    !entry ||
+    entry.window.webContents !== sender ||
+    role !== (entry.trust === 'full' ? 'main' : entry.kind === 'space' ? 'space' : 'popout')
+  ) {
     throw new Error('This document cannot connect to Orca.')
   }
-  return { sender, senderFrame, role, token, purpose }
+  const { webContentsId, windowKey, trust } = entry
+  return {
+    sender,
+    senderFrame,
+    role,
+    token,
+    purpose,
+    webContentsId,
+    windowKey,
+    trust,
+    isRegistered: () => windowOfSender(sender) === entry && backendDocumentRole(sender) === role
+  }
 }
 
 /** In-flight RPC stall timeout; no timer runs while the backend is idle. */
@@ -184,30 +207,7 @@ export function createBackendControlRpc(
   )
 }
 
-export const BACKEND_IDLE_STOP_MS = 2 * 60_000
-
-/** Schedules one-shot idle teardown when no renderer documents or control calls remain. */
-export class BackendIdleStopTimer {
-  private timer: ReturnType<typeof setTimeout> | undefined
-
-  constructor(private readonly delayMs = BACKEND_IDLE_STOP_MS) {}
-
-  schedule(onIdle: () => void): void {
-    this.clear()
-    this.timer = setTimeout(() => {
-      this.timer = undefined
-      onIdle()
-    }, this.delayMs)
-    this.timer.unref?.()
-  }
-
-  clear(): void {
-    if (this.timer !== undefined) {
-      clearTimeout(this.timer)
-      this.timer = undefined
-    }
-  }
-}
+export { BackendIdleStopTimer, BACKEND_IDLE_STOP_MS } from './backend-idle-stop-timer'
 
 /** Cleanly closes the control RPC channel and kills the backend child if it does not exit in time. */
 export async function stopBackendUtilityChild(args: {

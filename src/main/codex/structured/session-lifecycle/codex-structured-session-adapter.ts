@@ -285,11 +285,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.acquisitions.endings.retire(id, generation)
 
   compact: NonNullable<SessionAdapter['compact']> = (input) =>
-    prompts.compactCodexStructuredSession(
-      this.session(input.sessionId),
-      input,
-      this.deps.requestTimeoutMs
-    )
+    prompts.compactCodexStructuredSession(this.sessions, input, this.deps.requestTimeoutMs)
 
   changeThreadGoal: NonNullable<SessionAdapter['changeThreadGoal']> = (input) => {
     const session = this.session(input.sessionId)

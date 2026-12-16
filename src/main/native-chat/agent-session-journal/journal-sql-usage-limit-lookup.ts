@@ -3,7 +3,10 @@ import type Database from '../../sqlite/sync-database'
 import { nativeChatUsageLimitOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
-import { JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL } from './database/journal-submission-window-indexes'
+import {
+  JOURNAL_PREDICTION_DENIED_STATUS_SQL,
+  JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL
+} from './database/journal-submission-window-indexes'
 import { hasJournalLookupIndex } from './journal-sql-index-presence'
 
 export type JournalCutRowBudget = { remaining: number }
@@ -142,8 +145,54 @@ export function readJournalSqlTurnUsageLimitBetween(
   return item ? nativeChatUsageLimitOfRow(item) : null
 }
 
-/** Unmigrated chats or migrated chats with a usage-limit status row at their current epoch.
- *  Returns null when the partial index is not yet built so callers fall back to budgeted point reads. */
+/** True when a turn has a marked Antigravity prediction permission-denied status row. */
+export function readJournalSqlTurnPredictionDenied(
+  state: JournalSqlStatusContext,
+  turnItemId: string,
+  floor = 0
+): boolean {
+  const { scope } = state
+  const index = hasJournalLookupIndex(scope.db, 'journal_items_prediction_denied_status')
+    ? 'journal_items_prediction_denied_status'
+    : 'journal_items_stop_turn'
+  const row = scope.db
+    .prepare(`SELECT 1 AS hit FROM journal_items INDEXED BY ${index}
+    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=? AND turn_item_id IS NOT NULL
+      AND ${JOURNAL_PREDICTION_DENIED_STATUS_SQL}
+      ${floor ? 'AND sequence>?' : ''}
+    LIMIT 1`)
+    .get(...scope.prefix, turnItemId, ...(floor ? [floor] : []))
+  if (row) {
+    scope.examined(row)
+    return true
+  }
+  return false
+}
+
+/** O(1) primary-key lookup of a non-hidden root turn's journal position. */
+export function readJournalSqlRootTurnPosition(
+  state: JournalSqlStatusContext,
+  turnItemId: string
+): JournalStatusItem['position'] | null {
+  const row = state.scope.db
+    .prepare(
+      `SELECT sequence, sequence_index, ordinal FROM journal_items
+      WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0 AND root=1 AND kind='turn'`
+    )
+    .get(...state.scope.prefix, turnItemId)
+  if (!row) {
+    return null
+  }
+  state.scope.examined(row)
+  return {
+    sequence: Number(row.sequence),
+    sequenceIndex: Number(row.sequence_index),
+    ordinal: Number(row.ordinal)
+  }
+}
+
+/** Unmigrated chats or migrated chats with a usage-limit or prediction-denied status row at their current epoch.
+ *  Returns null when the usage index is not yet built so callers fall back to budgeted point reads. */
 export function readJournalSqlUsageLimitChats(
   db: Database.Database,
   sessionIds: readonly string[]
@@ -154,6 +203,7 @@ export function readJournalSqlUsageLimitChats(
   if (!hasJournalLookupIndex(db, 'journal_items_usage_limit_status')) {
     return null
   }
+  const indexed = hasJournalLookupIndex(db, 'journal_items_prediction_denied_status')
   return db
     .prepare(
       `SELECT wanted.value AS session_id
@@ -169,6 +219,17 @@ export function readJournalSqlUsageLimitChats(
             AND kind='status'
             AND turn_item_id IS NOT NULL
             AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
+        )
+        OR EXISTS (
+          SELECT 1 FROM journal_items ${indexed ? 'INDEXED BY journal_items_prediction_denied_status' : ''}
+          WHERE session_id=c.session_id
+            AND epoch=c.epoch
+            AND ${
+              indexed
+                ? `hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL
+              AND ${JOURNAL_PREDICTION_DENIED_STATUS_SQL}`
+                : "item_id GLOB 'legacy:antigravity:*'"
+            }
         )`
     )
     .all(JSON.stringify(sessionIds))

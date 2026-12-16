@@ -1,3 +1,4 @@
+import { managedOpenCodeAccountDataDirs } from '../opencode/accounts/opencode-managed-account-data-dirs'
 import { join } from 'node:path'
 import { createUsageService } from '../backend/usage-service'
 import {
@@ -33,6 +34,7 @@ export function startOrcadUsageHistory(
       }
     },
     claudeProfileDirs: async () => claudeProfileTranscriptDirs(),
+    openCodeAccountDataDirs: async () => managedOpenCodeAccountDataDirs(),
     accountRoots: async (provider) =>
       provider === 'claude' ? claudeProfileTranscriptSources() : openCodeUsageAccountRoots(),
     telemetry: { isEnabled: async () => false, capture: async () => false }
