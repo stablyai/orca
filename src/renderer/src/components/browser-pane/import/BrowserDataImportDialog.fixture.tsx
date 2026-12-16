@@ -135,7 +135,7 @@ export const ardiaCookieFiles = defineFixture({
       open
       onOpenChange={() => {}}
       profileId="default"
-      destinationRoute={{ kind: 'local' }}
+      pageRoute={{ kind: 'local' }}
       detectedBrowsers={SEEDED_BROWSERS}
     />
   ),
