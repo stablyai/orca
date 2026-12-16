@@ -32,6 +32,7 @@ const ROUTE_SNAPSHOT_TTL_MS = 5 * 60_000
 export class SshConnectionStore {
   // Imports and picker refreshes run one at a time, each against one snapshot, so none can race another.
   private routeQueue: Promise<unknown> = Promise.resolve()
+  private readonly pendingRestores = new Set<Set<string>>()
   private latestRouteSnapshot: SshRouteSnapshot | null = null
 
   constructor(
@@ -156,6 +157,10 @@ export class SshConnectionStore {
       if (alias) {
         // Suppress passive resurrection while keeping the alias available for explicit picker re-add.
         this.store.addDeletedSshConfigAlias(alias)
+        const normalized = normalizeSshConfigAlias(alias)
+        for (const restored of this.pendingRestores) {
+          restored.delete(normalized)
+        }
       }
       this.store.addRemovedSshTargetTombstone(buildRemovedSshTargetTombstone(target, Date.now()))
     }
@@ -179,25 +184,37 @@ export class SshConnectionStore {
    * Sync config-managed targets in place, including rotated ports; reserve manual aliases untouched.
    * Skips a new alias whose resolved route an existing target already has. Returns its own readoptions.
    */
-  importFromSshConfig(options?: { reAdopt?: boolean }): Promise<SshConfigImportResult> {
-    return this.enqueueRouteRun(async () => {
-      const restored = new Set(
-        options?.reAdopt ? this.store.getDeletedSshConfigAliases().map(normalizeSshConfigAlias) : []
-      )
-      const snapshot = await this.buildSshRouteSnapshot(true)
-      const routeDuplicates = new Set(snapshot.duplicateOf.keys())
-      // A restored alias keeps its entitlement to bypass duplicate checks even on retry.
-      for (const alias of restored) {
-        routeDuplicates.delete(alias)
-      }
-      const result = this.reconcileSshConfig(snapshot.configHosts, routeDuplicates, restored)
-      clearRestoredSshConfigAliases(this.store, restored, result.unresolvedAliases)
-      if (result.targets.length > 0) {
-        // Its own changes outdate the snapshot; rebuild next so the picker keeps the flags it just acted on.
-        void this.refreshSshRouteSnapshot().catch(() => {})
-      }
-      return result
-    })
+  async importFromSshConfig(options?: { reAdopt?: boolean }): Promise<SshConfigImportResult> {
+    // A later removal wins, even when Restore is queued or the same host is added and removed again.
+    const restored = new Set(
+      options?.reAdopt ? this.store.getDeletedSshConfigAliases().map(normalizeSshConfigAlias) : []
+    )
+    if (restored.size) {
+      this.pendingRestores.add(restored)
+    }
+    try {
+      return await this.enqueueRouteRun(() => this.importSshConfigAliases(restored))
+    } finally {
+      this.pendingRestores.delete(restored)
+    }
+  }
+
+  private async importSshConfigAliases(
+    restored: ReadonlySet<string>
+  ): Promise<SshConfigImportResult> {
+    const snapshot = await this.buildSshRouteSnapshot(true)
+    const routeDuplicates = new Set(snapshot.duplicateOf.keys())
+    // A restored alias keeps its entitlement to bypass duplicate checks even on retry.
+    for (const alias of restored) {
+      routeDuplicates.delete(alias)
+    }
+    const result = this.reconcileSshConfig(snapshot.configHosts, routeDuplicates, restored)
+    clearRestoredSshConfigAliases(this.store, restored, result.unresolvedAliases)
+    if (result.targets.length > 0) {
+      // Its own changes outdate the snapshot; rebuild next so the picker keeps the flags it just acted on.
+      void this.refreshSshRouteSnapshot().catch(() => {})
+    }
+    return result
   }
 
   /** The latest route snapshot if nothing it was built from changed; the picker reads this without waiting. */
