@@ -1,5 +1,14 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Suspense,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { observeElementOffset, observeElementRect, type Range } from '@tanstack/react-virtual'
+import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { useSidebarRowsVirtualizer } from '@/components/sidebar/worktree-list/viewport/use-virtualizer'
 import {
@@ -29,7 +38,7 @@ const observeListOffset: typeof observeElementOffset = (instance, report) =>
     }
   })
 
-export function BotSidebarVirtualRows<Entry extends { id: string }>({
+export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' | 'group' }>({
   entries,
   draggingId,
   revealId,
@@ -118,11 +127,13 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
   // offset, a stale measure drew the next entry over those lines. In flow, the next entry always
   // starts below it, and a stale measure can only misjudge the spacers.
   const { gaps, tail } = flowSpacers(virtualRows, totalSize)
+  const firstBotIndex = virtualRows.find(({ index }) => entries[index]?.kind === 'bot')?.index
   return (
     <div ref={rowsRef} className="shrink-0">
       {/* flatMap, not map: nested arrays would key rows by window position and remount them on scroll. */}
       {virtualRows.flatMap(({ key, index }, position) => {
         const entry = entries[index]!
+        const row = renderEntry(entry, index)
         const gap = gaps[position]!
         return [
           gap > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: gap }} /> : null,
@@ -141,7 +152,19 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
               }
             }}
           >
-            {renderEntry(entry, index)}
+            {entry.kind === 'bot' ? (
+              <Suspense
+                fallback={
+                  <div style={{ height: ESTIMATED_ENTRY_HEIGHT }}>
+                    {index === firstBotIndex ? <SidebarLoadingStatus section="bots" /> : null}
+                  </div>
+                }
+              >
+                {row}
+              </Suspense>
+            ) : (
+              row
+            )}
           </div>
         ]
       })}

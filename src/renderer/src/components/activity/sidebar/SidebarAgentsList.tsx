@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SidebarActivityBadge, useSidebarActivitySummary } from './sidebar-activity-badge'
@@ -11,7 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { hasActivityThreadWorkspace } from '@/components/activity/thread-list/activity-thread-actions'
 import { useActivityThreadActionBindings } from '@/components/activity/thread-list/use-activity-thread-action-bindings'
 import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
-import { SidebarActivityList } from './sidebar-activity-list-preload'
+import { createSidebarActivityList } from './sidebar-activity-list-preload'
 import { useAgentPaneThreads } from '@/components/activity/threads/use-agent-pane-threads'
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
 import '@/components/activity/thread-list/activity-thread-controls'
@@ -110,6 +110,7 @@ function SidebarAgentsListBody({
   threads: ReturnType<typeof useAgentPaneThreads>
 }): React.JSX.Element {
   const t = useTranslate()
+  const [SidebarActivityList] = useState(createSidebarActivityList)
   const compactMode = useAppStoreKey('agentsCompactMode')
   const setCompactMode = appStoreActions.setAgentsCompactMode
   const showSearch = useAppStoreKey('agentsShowSearch')

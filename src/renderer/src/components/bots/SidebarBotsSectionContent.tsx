@@ -1,5 +1,4 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,7 +19,7 @@ import {
   getHostKeyedBotSidebarEntries,
   poppedOutBotEntryKeys
 } from './bot-sidebar-entry-keys'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { BotGroupRow } from './BotGroupRow'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
@@ -63,22 +62,25 @@ import {
   useBotsKeyboardCyclePublication
 } from './bots-keyboard-cycle-publication'
 
-const LazyBotSidebarEntry = lazyWithRetry(() =>
-  import('./BotSidebarEntry').then((module) => ({ default: module.BotSidebarEntry }))
+const botEntryChunk = lazyWithPreload(
+  () => import('./BotSidebarEntry').then((module) => ({ default: module.BotSidebarEntry })),
+  { reloadKey: 'bot-sidebar-entry' }
 )
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSectionContent({
-  Entry = LazyBotSidebarEntry,
+  Entry: EagerEntry,
   onOpenBot,
   reorderable = false,
   windowScoped = false,
   tabScoped = false,
   scopedClaims
 }: SidebarBotsSectionProps & {
-  Entry?: React.ComponentType<React.ComponentProps<typeof LazyBotSidebarEntry>>
+  Entry?: React.ComponentType<React.ComponentProps<typeof botEntryChunk>>
 }): React.JSX.Element {
   const t = useTranslate()
+  const [LazyEntry] = useState(botEntryChunk.forMount)
+  const Entry = EagerEntry ?? LazyEntry
   const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
   const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(BOTS_GROUP_KEY))
   const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
@@ -325,7 +327,7 @@ export function SidebarBotsSectionContent({
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
               )
             ) : (
-              <React.Suspense fallback={<SidebarLoadingStatus section="bots" />}>
+              <>
                 {entries.length > 0 ? (
                   <BotSidebarVirtualRows
                     entries={entries}
@@ -391,7 +393,7 @@ export function SidebarBotsSectionContent({
                 {drag.state.draggingGroupId !== null && drag.state.dropIndicatorY !== null ? (
                   <WorktreeSidebarDropIndicator y={drag.state.dropIndicatorY} />
                 ) : null}
-              </React.Suspense>
+              </>
             )}
           </div>
         </BotsRevealProvider>

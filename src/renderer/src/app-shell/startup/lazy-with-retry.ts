@@ -294,6 +294,8 @@ export type PreloadableLazyComponent<T extends AnyComponent> = ComponentType<Com
   preload: () => void
   /** Returns true synchronously once the module has resolved into this loader's cache. */
   isLoaded: () => boolean
+  /** Pass to useState above Suspense so Retry discards React.lazy's cached rejection. */
+  forMount: () => T | LazyExoticComponent<T>
   /** Shares the in-flight module load; rejects on failure so callers never confuse failure with readiness. */
   load: () => Promise<T>
 }
@@ -329,6 +331,8 @@ export function lazyWithPreload<T extends AnyComponent>(
     return createElement(Component, props)
   }
   PreloadableComponent.isLoaded = (): boolean => loaded !== null
+  PreloadableComponent.forMount = (): T | LazyExoticComponent<T> =>
+    loaded ?? lazyWithRetry(loadModule, options)
   PreloadableComponent.load = (): Promise<T> =>
     loadLazyWithRetry(loadModule, options).then((module) => module.default)
   PreloadableComponent.preload = (): void => {

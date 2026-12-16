@@ -35,12 +35,7 @@ export const WorktreeViewport = React.memo(function WorktreeViewport(
   props: VirtualizedWorktreeViewportProps
 ) {
   const t = useTranslate()
-  // Keep React.lazy's cached rejection inside the boundary so Retry gets a fresh attempt.
-  const [Viewport] = useState(() =>
-    viewportChunk.isLoaded()
-      ? viewportChunk
-      : React.lazy(async () => ({ default: await viewportChunk.load() }))
-  )
+  const [Viewport] = useState(viewportChunk.forMount)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const setScrollRootRef = useCallback((node: HTMLDivElement | null) => {

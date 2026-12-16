@@ -52,7 +52,7 @@ function DialogOverlay({
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Overlay> & {
   /** `dark` dims the app behind media; `media-frosted` blurs the app behind the floating-dock viewer. */
-  scrim?: 'default' | 'dark' | 'media-frosted'
+  scrim?: 'default' | 'dark' | 'media-frosted' | 'transparent'
 }) {
   const insidePopover = useInsidePopover()
   return (
@@ -67,6 +67,7 @@ function DialogOverlay({
           : scrim === 'dark'
             ? 'bg-black/80'
             : 'bg-black/55',
+        scrim === 'transparent' && 'bg-transparent data-[state=open]:animate-none',
         className
       )}
       {...props}
@@ -86,6 +87,9 @@ const dialogContentVariants = cva('', {
     },
     surface: {
       default: '',
+      /** Keep a pending dialog dismissible until its delayed status appears, without a second opening animation. */
+      loading:
+        'w-fit gap-0 p-4 pr-12 transition-none data-[state=open]:animate-none has-[>[role=status]:empty]:opacity-0',
       /** The tinted, edge-to-edge panel of the two-column feature tip dialogs. */
       'feature-tip':
         'gap-0 bg-[color-mix(in_srgb,var(--foreground)_8%,var(--background))] p-0 dark:bg-[color-mix(in_srgb,var(--foreground)_16%,var(--background))]',
@@ -190,7 +194,13 @@ function DialogContent({
       <DialogOverlay
         className={overlayClassName}
         scrim={
-          surface === 'media-canvas' ? 'media-frosted' : surface === 'media' ? 'dark' : 'default'
+          surface === 'loading'
+            ? 'transparent'
+            : surface === 'media-canvas'
+              ? 'media-frosted'
+              : surface === 'media'
+                ? 'dark'
+                : 'default'
         }
       />
       <DialogPrimitive.Content

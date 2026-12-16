@@ -7,7 +7,7 @@ import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/s
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { SidebarActivityList } from '@/components/activity/sidebar/sidebar-activity-list-preload'
+import { preloadSidebarActivityList } from '@/components/activity/sidebar/sidebar-activity-list-preload'
 import { Bell } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -165,8 +165,8 @@ const SidebarHeader = React.memo(function SidebarHeader({
                             agentsViewActive &&
                               'bg-foreground/10 text-foreground hover:bg-foreground/15 dark:hover:bg-foreground/15'
                           )}
-                          onPointerEnter={SidebarActivityList.preload}
-                          onFocus={SidebarActivityList.preload}
+                          onPointerEnter={preloadSidebarActivityList}
+                          onFocus={preloadSidebarActivityList}
                           aria-label={activityLabel}
                           aria-pressed={agentsViewActive}
                           aria-describedby={activityBadgeId}
