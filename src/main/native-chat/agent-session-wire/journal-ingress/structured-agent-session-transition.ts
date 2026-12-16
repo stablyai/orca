@@ -87,7 +87,7 @@ function transitionAppend(
               }
         )
         const result = await journal.appendSteps(steps, transition.beforeRun)
-        notifyCompactedSteps(journal, steps, result.outcomes)
+        notifyCompactedSteps(bound, steps, result.outcomes)
         transition.onResolved?.(result.outcomes, result)
         if (
           transition.publish &&

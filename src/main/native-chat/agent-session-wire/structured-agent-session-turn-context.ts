@@ -6,6 +6,7 @@ import type {
   AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionLaunchedInstructions } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { AgentSessionTurnCompletion } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads'
 import { readJournalTurnOpenerRows } from '../agent-session-journal/journal-turn-opener-rows'
@@ -47,11 +48,7 @@ export type StructuredAgentSessionTurnContext = {
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
-  launchedInstructions?: (sessionId: string) => {
-    key: string
-    rebuilt: boolean
-    botContextKeys?: AgentSessionBotContextKeys
-  } | null
+  launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
   /** The provider compacted this conversation; earlier turn updates may have been summarized away. */
   compacted?: (sessionId: string) => void
   /** What this person's message alone needs said, such as who the bots it names are; rides with

@@ -130,8 +130,9 @@ it('ends once an owner, automation, connector, mail, or teammate real turn compl
   expect(await rulesAfterReply(msg({ typedBy: pairedDesktop('a1') }))).toBe(false)
 })
 
-it('keeps first run after kickoff, a command turn, or a failed turn', async () => {
+it('keeps first run after kickoff, a restart continuation, a command turn, or a failed turn', async () => {
   expect(await rulesAfterReply(msg({ origin: 'bot-created' }))).toBe(true)
+  expect(await rulesAfterReply(msg({ origin: 'restart-continuation' }))).toBe(true)
   expect(await rulesAfterReply(msg({ command: { name: 'compact' } }))).toBe(true)
   expect(await rulesAfterReply(msg(), { outcome: 'failure' })).toBe(true)
   expect(await rulesAfterReply(msg(), { state: 'interrupted' })).toBe(true)
