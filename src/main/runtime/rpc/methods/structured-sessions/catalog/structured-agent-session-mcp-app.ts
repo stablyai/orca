@@ -16,6 +16,7 @@ import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/a
 import { mcpAppDocumentPage } from '../../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
 import { resolveMcpAppCompletion } from '../../../../../native-chat/mcp-apps/mcp-app-previews'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
+import { McpAppToolOutcomeUnknown } from '../../../../../native-chat/mcp-apps/mcp-app-tool-outcome'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
 import {
   inspectMcpAppModelContext,
@@ -54,12 +55,14 @@ async function agentOf(ctx: RpcContext, sessionId: string): Promise<StructuredAg
 async function answer<T>(
   run: () => Promise<T>
 ): Promise<
-  | AgentSessionMcpAppRequestResult<T>
-  | Extract<AgentSessionMcpAppCallToolResult, { confirm: unknown }>
+  AgentSessionMcpAppRequestResult<T> | Extract<AgentSessionMcpAppCallToolResult, { ok: false }>
 > {
   try {
     return { ok: true, value: await run() }
   } catch (error) {
+    if (error instanceof McpAppToolOutcomeUnknown) {
+      return { ok: false, message: error.message, unknownOutcome: true }
+    }
     if (error instanceof McpAppConfirmationRequired) {
       return { ok: false, message: error.message, confirm: { tool: error.tool } }
     }

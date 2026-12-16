@@ -1,3 +1,8 @@
+import {
+  isCodexAppServerRequestError,
+  isCodexAppServerUnsupportedError
+} from '../../app-server/codex-app-server-request-error'
+import { invokeMcpAppTool } from '../../../native-chat/mcp-apps/mcp-app-tool-outcome'
 import { McpAppPreviews } from '../../../native-chat/mcp-apps/mcp-app-previews'
 // Codex reports an MCP App on its tool-call item; the app's document and calls go through its app-server.
 
@@ -241,16 +246,15 @@ export function createCodexMcpApps(
         // The tool's real name: a server-supplied title could make a destructive tool look harmless.
         throw new McpAppConfirmationRequired(call.tool)
       }
-      const reply = await request(
-        'mcpServer/tool/call',
-        { threadId, server: call.server, tool: call.tool, arguments: call.arguments },
-        { timeoutMs: CODEX_MCP_APP_CALL_TIMEOUT_MS }
+      return invokeMcpAppTool(
+        () =>
+          request(
+            'mcpServer/tool/call',
+            { threadId, server: call.server, tool: call.tool, arguments: call.arguments },
+            { timeoutMs: CODEX_MCP_APP_CALL_TIMEOUT_MS }
+          ),
+        (error) => !isCodexAppServerRequestError(error) && !isCodexAppServerUnsupportedError(error)
       )
-      const result = readMcpAppToolResult(reply)
-      if (!result) {
-        throw new Error(`${call.tool} returned no result.`)
-      }
-      return result
     },
     readResource: async (sessionId, read) => {
       const { request, threadId } = liveThread(sessions, sessionId)

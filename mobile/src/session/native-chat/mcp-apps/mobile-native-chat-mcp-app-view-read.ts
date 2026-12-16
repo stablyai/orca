@@ -37,6 +37,7 @@ const toolResult = z.object({
 const failure = z.object({
   ok: z.literal(false),
   message: z.string(),
+  unknownOutcome: z.boolean().optional(),
   confirm: z.object({ tool: z.string() }).optional()
 })
 const domains = z.array(z.string()).optional()
@@ -146,7 +147,13 @@ export async function callMobileNativeChatMcpAppViewTool(
     )
     const reply = viewToolCall.interpret(response)
     if (!reply) {
-      return { ok: false, code: response.ok ? 'unknown' : 'failed' }
+      // A committed tool can lose its result to the reply limit or an expired staged part.
+      const refused =
+        !response.ok && isMobileMethodUnavailableError(response.error.code, response.error.message)
+      return { ok: false, code: refused ? 'failed' : 'unknown' }
+    }
+    if (!reply.ok && reply.unknownOutcome) {
+      return { ok: false, code: 'unknown' }
     }
     if (!reply.ok && reply.confirm) {
       return { ok: false, code: 'desktop-required' }
