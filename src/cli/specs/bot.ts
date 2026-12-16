@@ -5,6 +5,7 @@ import {
 } from '../../shared/connector-action-contract'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { BOT_MEMORY_COMMAND_SPECS } from './bot-memory'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
@@ -55,13 +56,11 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set a bot’s model, reasoning effort or memory plugin',
-    usage:
-      'orca bot set --bot <name> [--memory-plugin publisher.id|off] [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'memory-plugin'],
+    summary: 'Set the model or reasoning effort an existing bot uses',
+    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
     notes: [
-      'Owners can set --memory-plugin separately. This shares private Home Chat message text with that approved worker, which may store or forward it. Use off to disconnect. Native memory stays on.',
-      'For model changes pass --model, --effort or both. A choice you leave out keeps its current value.',
+      'Pass --model, --effort or both. A choice you leave out keeps its current value.',
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },
@@ -109,17 +108,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'The old chat stays in history. Run from a bot’s Home Chat it starts that bot’s, once its owner asks.'
     ]
   },
-  {
-    path: ['bot', 'memory', 'forget'],
-    hidden: true,
-    summary: 'Take a fact out of MEMORY.md',
-    usage: 'orca bot memory forget --fact <text> [--bot <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'fact', 'bot'],
-    notes: [
-      'Pass the fact’s words, or its whole line. Every line stating it goes.',
-      'Use it to remove or replace a line: one taken out of MEMORY.md any other way is put back when the turn ends.'
-    ]
-  },
+  ...BOT_MEMORY_COMMAND_SPECS,
   {
     path: ['bot', 'suggest'],
     hidden: true,

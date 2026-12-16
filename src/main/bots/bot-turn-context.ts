@@ -1,5 +1,4 @@
 // A running bot chat hears of outside memory changes and receipts its own committed writes.
-import type { BotPluginMemory } from './bot-plugin-memory'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   type BotMemoryTopics,
@@ -66,8 +65,7 @@ export function createBotTurnContext(
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
   /** Current metadata, so a rename also reaches an already-running chat. */
   currentBotName: (botId: string) => string | null = () => null,
-  turnEndWaitMs?: number,
-  pluginMemory?: BotPluginMemory
+  turnEndWaitMs?: number
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -133,6 +131,7 @@ export function createBotTurnContext(
         }
       })
     },
+    botIdForSession: (sessionId) => given.get(sessionId)?.botId,
     linkedSkillsLaunched: (sessionId, section, delivered) =>
       update(sessionId, { skillsNow: section, skills: delivered ? fingerprint(section) : null }),
     // A worker's report or an attachment starts turns too; outside changes to the bot's files and the
@@ -180,14 +179,13 @@ export function createBotTurnContext(
       }
       update(sessionId, rewoundBotTurnFiles(stored, held))
       const receiptVersion = record.version(stored.botId)
-      const [entry, files, work, topics, recent, unanswered, recalled] = await Promise.all([
+      const [entry, files, work, topics, recent, unanswered] = await Promise.all([
         relinked(sessionId, stored),
         readBotHomeFiles(fs, stored.folder),
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
         recentChats(stored.botId, sessionId).catch(() => null),
-        unansweredQuestionNote(sessionId, stored.botId, message, clientMessageId).catch(() => null),
-        pluginMemory?.before(stored.botId, sessionId, message)
+        unansweredQuestionNote(sessionId, stored.botId, message, clientMessageId).catch(() => null)
       ])
       update(sessionId, {
         memoryAtStart: fingerprint(files.memory),
@@ -200,7 +198,7 @@ export function createBotTurnContext(
       const rules = await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
       const others = recent && recent.key !== entry.recentChats ? recent.text : null
       const workNotes = [work, unanswered?.text].filter(Boolean)
-      const updates = [...home.updates, skillsNow?.text, others, recalled].filter(Boolean)
+      const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
       if (updates.length === 0 && !rules && workNotes.length === 0) {
         return withOrcaRules(sessionId, entry, held, null)
       }
@@ -225,11 +223,7 @@ export function createBotTurnContext(
         firstRunEnd.track(sessionId, done)
       }
     },
-    turnEnded: (sessionId, turnId, readItems, writeNote, ended) => {
-      const entry = given.get(sessionId)
-      if (entry && ended?.outcome === 'success') {
-        pluginMemory?.after(entry.botId, sessionId, turnId, readItems)
-      }
+    turnEnded: (sessionId, turnId, readItems, writeNote) => {
       const memory = { fs, chats, record, given, update, readTopics }
       const done = endBotTurnMemory(memory, sessionId, turnId, readItems, writeNote)
       if (done) {

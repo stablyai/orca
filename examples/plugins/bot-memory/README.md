@@ -3,10 +3,10 @@
 Load this folder as a development plugin on the host that runs the bot. Approve the trusted worker. Use its qualified plugin key in the owner CLI.
 
 ```sh
-orca bot set --bot Nova --memory-plugin publisher.bot-memory
+orca bot memory provider --bot Nova --plugin publisher.bot-memory
 ```
 
-In Nova's unshared Home Chat, send `Remember: use the demo dataset`. After it succeeds, ask Nova which dataset to use. The worker keeps one note per bot in RAM until it stops. It makes no network requests. To disconnect, use `orca bot set --bot Nova --memory-plugin off`.
+In Nova's unshared Home Chat, send `Remember: use the demo dataset`. After it succeeds, ask Nova which dataset to use. The worker keeps one note per bot in RAM until it stops. It makes no network requests. To disconnect, use `orca bot memory provider --bot Nova --plugin off`.
 
 ## Data contract
 

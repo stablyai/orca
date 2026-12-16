@@ -8,8 +8,7 @@ import type { TurnEndedRows } from '../native-chat/agent-session-wire/structured
 import { getPluginServiceForRpc } from '../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import { isUntaggedUserMessage } from './bot-turn-rows'
 import { typedByKnownOther } from './bot-typed-in-orca'
-
-export type BotPluginMemory = ReturnType<typeof createBotPluginMemory>
+import type { BotTurnContext } from './bot-turn-context-types'
 
 function privateMemoryText(bot: Bot, message: AgentJournalMessageItem): string | null {
   if (!isUntaggedUserMessage(message) || typedByKnownOther(bot, message.typedBy)) {
@@ -98,6 +97,38 @@ export function createBotPluginMemory(botById: (id: string) => Bot | undefined) 
           }
         })
         .catch(() => {})
+    }
+  }
+}
+
+export function withBotPluginMemory(
+  context: BotTurnContext,
+  botById: (id: string) => Bot | undefined
+): BotTurnContext {
+  const memory = createBotPluginMemory(botById)
+  return {
+    ...context,
+    async plan(sessionId, message, held, clientMessageId) {
+      const botId = context.botIdForSession(sessionId)
+      const pending = context.plan(sessionId, message, held, clientMessageId)
+      const recall = botId && memory.before(botId, sessionId, message)
+      if (!recall) {
+        return pending
+      }
+      const [plan, note] = await Promise.all([pending, recall])
+      if (!note || context.botIdForSession(sessionId) !== botId) {
+        return plan
+      }
+      return plan
+        ? { ...plan, text: [plan.text, note].filter(Boolean).join('\n\n') }
+        : { text: note, given: () => {} }
+    },
+    turnEnded(sessionId, turnId, readItems, writeNote, ended) {
+      context.turnEnded?.(sessionId, turnId, readItems, writeNote, ended)
+      const botId = context.botIdForSession(sessionId)
+      if (botId && ended?.outcome === 'success') {
+        memory.after(botId, sessionId, turnId, readItems)
+      }
     }
   }
 }

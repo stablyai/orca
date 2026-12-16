@@ -9,7 +9,11 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -93,6 +97,20 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       ...(botId ? { botId } : {})
     })
     printResult(result, json, () => 'Started a new Home Chat. The old one stays in history.')
+  },
+  'bot memory provider': async ({ flags, client, json }) => {
+    const selector = getRequiredStringFlag(flags, 'bot')
+    const plugin = getRequiredStringFlag(flags, 'plugin')
+    const bot = await findBot(client, selector)
+    const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
+      botId: bot.id,
+      updates: { memoryPlugin: plugin === 'off' ? null : plugin }
+    })
+    printResult(
+      result,
+      json,
+      ({ bot: updated }) => `Memory plugin for ${updated.name}: ${updated.memoryPlugin ?? 'off'}.`
+    )
   },
   'bot memory forget': async ({ flags, client, json }) => {
     const fact = getOptionalStringFlag(flags, 'fact')

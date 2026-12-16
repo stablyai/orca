@@ -1,5 +1,4 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
-import { createBotPluginMemory } from './bot-plugin-memory'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import {
   createBotProviderSwitchWiring,
@@ -22,6 +21,7 @@ import {
   sessionMcpLaunchTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
+import { withBotPluginMemory } from './bot-plugin-memory'
 import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
@@ -112,8 +112,7 @@ export function botStructuredSessionWiring(
     | 'isBotHome'
   >
 > {
-  const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
-  const botById = (botId: string) => lookup.byId(botId)
+  const { byId: botById, byHome } = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
   /** The projects & disabled skills each session's launch scanned, so a later change is detected. */
   const launchScans = new Map<
     string,
@@ -131,7 +130,7 @@ export function botStructuredSessionWiring(
   const liveSkills = new Set<string>()
   const disabledOf = (bot: Bot | undefined, store = deps.store()) =>
     bot ? getBotProjectDisabledSkills(bot, store) : undefined
-  const turnContext = createBotTurnContext(
+  const baseContext = createBotTurnContext(
     localBotHomeFilesystem,
     botFirstRun(botById, (botId) => deps.bots.endFirstRun(botId)),
     deps.chats,
@@ -165,9 +164,7 @@ export function botStructuredSessionWiring(
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null,
-    undefined,
-    createBotPluginMemory(botById)
+    (botId) => botById(botId)?.name ?? null
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
@@ -180,7 +177,7 @@ export function botStructuredSessionWiring(
         )
       )
   })
-  const botOfRecord = (record: AgentSessionRecord) => lookup.byHome(record.location.workspaceId)
+  const botOfRecord = (record: AgentSessionRecord) => byHome(record.location.workspaceId)
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
   const syncLinkedSkills = async (bot: Bot) => {
     const store = deps.store()
@@ -197,6 +194,7 @@ export function botStructuredSessionWiring(
       disabled
     }
   }
+  const turnContext = withBotPluginMemory(baseContext, botById)
   const mentions = createBotSessionMentions({ botById, ...deps })
   return {
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
@@ -327,6 +325,6 @@ export function botStructuredSessionWiring(
           : null,
     quietTurnEnd: (sessionId, outcome, usageLimited) =>
       deps.lookAround.lookTurnIsQuiet(sessionId, outcome, usageLimited === true),
-    isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null
+    isBotHome: (workspaceId) => byHome(workspaceId) !== null
   }
 }

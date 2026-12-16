@@ -48,6 +48,7 @@ export const pluginMemoryTurnSchema = lazyZodSchema(() =>
     text: z.string().min(1).max(8000)
   })
 )
+
 export const pluginWorkerInitSchema = lazyZodSchema(() =>
   z.object({
     /** Qualified `<publisher>.<id>` key. */

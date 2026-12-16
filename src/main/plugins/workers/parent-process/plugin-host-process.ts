@@ -234,30 +234,32 @@ export async function startPluginWorker(
     tag
   }
 
-  const call = (
-    method: string,
-    payload: unknown,
-    timeout: number,
-    label: string,
-    signal?: AbortSignal
-  ) => sendPluginWorkerRequest(requests, method, payload, timeout, label, signal)
+  const call = sendPluginWorkerRequest.bind(null, requests)
   return {
     commands,
-    invokeCommand: (commandId, args) =>
-      call(WORKER_METHODS.invokeCommand, { commandId, args }, invokeTimeoutMs, commandId),
-    requestFromPanel: ({ name, input, panel, timeoutMs, signal }) =>
-      call(WORKER_METHODS.panelRequest, { name, input, panel }, timeoutMs, name, signal),
-    runHook: (event, payload, timeoutMs) =>
-      call(WORKER_METHODS.runHook, { event, payload }, timeoutMs, `hook ${event}`),
-    memoryTurn(phase, botId, text, timeoutMs) {
+    invokeCommand(commandId, args) {
       return sendPluginWorkerRequest(
         requests,
-        WORKER_METHODS.memoryTurn,
-        { phase, botId, text },
-        timeoutMs,
-        'memory.turn'
+        WORKER_METHODS.invokeCommand,
+        { commandId, args },
+        invokeTimeoutMs,
+        commandId
       )
     },
+    requestFromPanel({ name, input, panel, timeoutMs, signal }) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.panelRequest,
+        { name, input, panel },
+        timeoutMs,
+        name,
+        signal
+      )
+    },
+    runHook: (event, payload, timeoutMs) =>
+      call(WORKER_METHODS.runHook, { event, payload }, timeoutMs, `hook ${event}`),
+    memoryTurn: (phase, botId, text, timeoutMs) =>
+      call(WORKER_METHODS.memoryTurn, { phase, botId, text }, timeoutMs, WORKER_METHODS.memoryTurn),
     notifyDataChanged(change) {
       if (!exited && !disposed) {
         sendToChild(pluginEvent(WORKER_EVENTS.dataChanged, change))

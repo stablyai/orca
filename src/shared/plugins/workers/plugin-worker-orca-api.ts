@@ -17,6 +17,7 @@ export type BotMemoryProvider = {
   beforeTurn(input: BotMemoryInput, signal: AbortSignal): Promise<string | null>
   afterTurn?(input: BotMemoryInput, signal: AbortSignal): Promise<void>
 }
+
 export type PluginDisposable = { dispose(): void }
 
 export type PluginPanelRequestHandler = (
