@@ -57,6 +57,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     /** Read this host's preference when a chat starts a provider process. */
     isEnabled: () => boolean
   }
+  /** This host's opt-in to Claude's Artifact tool in Claude chats, read at each Claude process start. */
+  nativeChatClaudeArtifactTool?: () => boolean
   /** Whether Pi chats refresh Orca's managed extensions in their agent dir. */
   piManagedExtensionsEnabled?: () => boolean
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
@@ -72,6 +74,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveClaudeAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
+  isWorkspaceGone?: StructuredAgentSessionHostDeps['isWorkspaceGone']
   idleSweep?: StructuredAgentSessionHostDeps['idleSweep']
   idleCompaction?: StructuredAgentSessionHostDeps['idleCompaction']
   /** What a chat saved before its agent had modes ran with; fills that chat's mode once. */
@@ -124,6 +127,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Every structured-session status projection, for host-side reactions such as the first-work
    *  workspace rename that CLI agents get from their hooks. */
   onSessionStatusChanged?: StructuredAgentSessionHostDeps['onSessionStatusChanged']
+  bindWorkerRuntime?: StructuredAgentSessionHostDeps['bindWorkerRuntime']
   readWorkerDockPresence?: StructuredAgentSessionHostDeps['readWorkerDockPresence']
   sessionMembershipCurrent?: StructuredAgentSessionHostDeps['sessionMembershipCurrent']
   conversationNaming?: StructuredAgentSessionHostDeps['conversationNaming']
@@ -176,5 +180,10 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   ) => Promise<AgentSessionAccountHome | null>
 } & Pick<
     StructuredAgentSessionHostDeps,
-    'onRequestFailure' | 'onIdleProviderDeath' | 'onUserClosedProvider' | 'statusSink'
+    | 'onRequestFailure'
+    | 'onIdleProviderDeath'
+    | 'onUserClosedProvider'
+    | 'onProviderSwitched'
+    | 'resolveDefaultTargetSelection'
+    | 'statusSink'
   >

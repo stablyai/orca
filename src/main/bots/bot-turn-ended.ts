@@ -1,3 +1,4 @@
+import { installItemReminders } from './runtime-item-reminders'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botGroupRoomOfSession, markBotGroupRoomUnread } from './bot-group-runtime'
 import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
@@ -17,6 +18,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { closeFinishedBotChat } from './bot-finished-chat-close'
 import { botOfSession } from './bot-session-tabs'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
+import { botSessionAgent } from './bot-preamble'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
@@ -65,6 +67,7 @@ export type BotSessionHooks = {
 }
 
 export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
+  installItemReminders(runtime)
   const bots = createBotLookupIndex(() => runtime.bots.list())
   const routeIdleItem = createBotIdleItemChatRouter()
   const notes = createBotTurnNotes({
@@ -77,13 +80,19 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         botOfTidyUp: (sessionId) => runtime.lookAround.botOfTidyUp(sessionId)
       }
     }),
-    recentChats: (botId, sessionId) =>
+    agent: (botId, sessionId) => {
+      const bot = bots.byId(botId)
+      return bot
+        ? botSessionAgent(bot.agent, readAgentSessionRecordStore()?.getRecord(sessionId)?.provider)
+        : undefined
+    },
+    recentChats: (botId, sessionId, agent) =>
       import('./bot-recent-chats').then(({ readBotRecentChats }) =>
-        readBotRecentChats(runtime, botId, sessionId)
+        readBotRecentChats(runtime, botId, sessionId, agent)
       ),
-    activeWork: (botId, scope) =>
+    activeWork: (botId, scope, agent) =>
       import('./bot-active-work-read').then(({ readBotActiveWork }) =>
-        readBotActiveWork(runtime, botId, scope)
+        readBotActiveWork(runtime, botId, scope, agent)
       ),
     endedTurns: async (sessionId) =>
       (

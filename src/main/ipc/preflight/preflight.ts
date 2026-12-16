@@ -78,12 +78,25 @@ export function registerPreflightHandlers(
 
   ipc.handle(
     'preflight:refreshAgents',
-    async (_event, args?: AgentDetectionRequest & PreflightWake & { userInitiated?: boolean }) =>
-      runPreflightAct(args, async () => {
+    async (
+      _event,
+      args?: AgentDetectionRequest &
+        PreflightWake & { userInitiated?: boolean; backgroundPreviousAgents?: readonly string[] }
+    ) => {
+      const background = Array.isArray(args?.backgroundPreviousAgents)
+        ? { previousAgents: args.backgroundPreviousAgents }
+        : undefined
+      if (background) {
+        // Background revalidation keeps an existing usable cache and never spawns wsl.exe probes.
+        const host: AgentDetectionHost = { kind: 'local', context: args }
+        return refreshAgentsOnHost(host, detectionOptions(args), false, background)
+      }
+      return runPreflightAct(args, async () => {
         const host: AgentDetectionHost = { kind: 'local', context: args }
         await assertAgentDetectionHostRunning(host)
         return refreshAgentsOnHost(host, detectionOptions(args), args?.userInitiated)
       })
+    }
   )
 
   ipc.handle(

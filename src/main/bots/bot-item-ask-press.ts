@@ -17,6 +17,7 @@ import type { Delivery } from '../external-conversations/external-conversation-t
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BotItemError } from './bot-item-error'
 import {
+  botItemQuestionOriginEnabled,
   parseBotItemAskChoice,
   slackActionRef,
   slackChannelThreadPlace,
@@ -39,7 +40,10 @@ const MAX_POST_ID_CHARS = 123
 
 export type BotItemAskPressInput = {
   botId: string
-  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot'>
+  link: Pick<
+    ExternalConversationLink,
+    'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot' | 'slackPlace'
+  >
   deliveryId: string
   choice: ConnectorChoiceRef
   asker?: ConnectorAsker
@@ -47,7 +51,7 @@ export type BotItemAskPressInput = {
 
 export type BotItemAskPressDeps = Pick<
   BotItemQuestionOriginDeps,
-  'linkOfChat' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
+  'enabled' | 'linkOfChat' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
 > & {
   viewRows: BotItemsRemote['viewRows']
   ownerCommentByRequest: BotItemsRemote['ownerCommentByRequest']
@@ -119,7 +123,7 @@ export function resolveBotItemAskPressActor(
 async function postStaleNotice(
   deps: Pick<
     BotItemAskPressDeps,
-    'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
+    'enabled' | 'act' | 'reply' | 'cloudFeatures' | 'signedOut' | 'runningTurn' | 'now'
   >,
   botId: string,
   link: BotItemAskPressInput['link'],
@@ -127,7 +131,7 @@ async function postStaleNotice(
   itemNumber: number,
   deliveryId: string
 ): Promise<void> {
-  if (deps.signedOut()) {
+  if (!botItemQuestionOriginEnabled(deps) || deps.signedOut()) {
     return
   }
   const postId = botItemAskStalePostId(deliveryId)

@@ -146,7 +146,8 @@ it('hides Ask before removing access in Settings › Bots until team sharing is 
       </ConfirmationDialogProvider>
     </TooltipProvider>
   )
-  expect(screen.getByText('Ask before a new Home Chat')).toBeTruthy()
+  expect(screen.getByText('Enable bots')).toBeTruthy()
+  expect(screen.queryByText('Ask before a new Home Chat')).toBeNull()
   expect(screen.queryByText('Ask before removing access')).toBeNull()
 
   const sharing = await act(async () => offerTeamSharing())

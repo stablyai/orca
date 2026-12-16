@@ -2,12 +2,14 @@
 
 import * as React from 'react'
 import * as PopoverPrimitive from 'radix-ui/popover'
+import { useComposedRefs } from 'radix-ui/internal'
 import { cva } from 'class-variance-authority'
 
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 import { MENU_SURFACE_CLASS } from './menu-surface'
@@ -31,7 +33,7 @@ const popoverToneVariants = cva('', {
       // The callout arrow sits outside the box.
       inverted:
         'overflow-visible rounded-lg bg-foreground p-2.5 text-xs text-background shadow-floating',
-      menu: cn('overflow-hidden backdrop-blur-2xl', MENU_SURFACE_CLASS),
+      menu: cn('overflow-hidden', MENU_SURFACE_CLASS),
       // Opaque floating panel with solid lift and no inner padding, for rich content with sticky headers and scroll fades.
       // Why --foreground: the fill follows a theme's --popover, so text-foreground labels inside must follow its pair.
       panel:
@@ -187,6 +189,11 @@ function PopoverContent({
   )
 
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(setContentRef)
+  const { ref: initialFocusRingRef, ...initialFocusRingHandlers } = useSuppressInitialFocusRing({
+    onKeyDownCapture: props.onKeyDownCapture,
+    onBlurCapture: props.onBlurCapture
+  })
+  const contentRef = useComposedRefs(focusScopeRef, initialFocusRingRef)
 
   return (
     <PortalContainerContext value={container}>
@@ -204,7 +211,7 @@ function PopoverContent({
                 wheelScroll && 'popover-wheel-scroll',
                 className
               )}
-              ref={focusScopeRef}
+              ref={contentRef}
               // Disable native dragging: titlebar drag regions intercept overlapping popover clicks regardless of z-index.
               style={
                 {
@@ -215,6 +222,7 @@ function PopoverContent({
               onWheel={handleConsumerWheel}
               onWheelCapture={handleConsumerWheelCapture}
               {...props}
+              {...initialFocusRingHandlers}
               onCloseAutoFocus={(event) =>
                 handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
               }

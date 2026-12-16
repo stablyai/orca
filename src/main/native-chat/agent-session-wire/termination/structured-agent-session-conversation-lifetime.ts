@@ -24,7 +24,10 @@ import {
   type StructuredAgentSessionCloseCause
 } from './structured-agent-session-host-lifetime'
 
-import type { StructuredAgentSessionStopEnding } from './structured-agent-session-host-stop-event'
+import {
+  drainStructuredAgentSessionProviderEvidence,
+  type StructuredAgentSessionStopEnding
+} from './structured-agent-session-host-stop-event'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
@@ -43,6 +46,7 @@ import {
 } from './structured-agent-session-workspace-sleep-stop'
 import type { StructuredAgentSessionExpiredStartup } from '../startup/structured-agent-session-startup-tracking'
 import { recordStructuredAgentSessionOpenFailure } from '../startup/structured-agent-session-start-failure-row'
+import { openFailureCause } from '../startup/structured-agent-session-failure-text'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 
 export function createStructuredAgentSessionConversationLifetime(
@@ -190,8 +194,13 @@ export function createStructuredAgentSessionConversationLifetime(
     hasOpenDispatch,
     providerHoldsDispatch,
     confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
+    reconcileStaleChildWork: (sessionId) =>
+      deps().adapter.reconcileStaleChildWork?.(sessionId) ?? false,
+    drainProviderEvidence: (sessionId) =>
+      drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, sessionId),
     // Host eviction is reportable interruption, not personal cancellation.
-    stopAgent: (sessionId) => stopAgent(sessionId, { cause: 'evict', resting: true }),
+    stopAgent: (sessionId, onlyIf) =>
+      stopAgent(sessionId, { cause: 'evict', resting: true, onlyIf }),
     // Word handed-over and queued startup failures from the same hostStopped fact.
     stopStartingAgent: (sessionId) => stopAgent(sessionId, { cause: 'host-stop' }),
     startTimed: (id, child) => host.context().runtimeState.startupAttempts.onClock(id, child),
@@ -241,9 +250,7 @@ export function createStructuredAgentSessionConversationLifetime(
         // The stop, the only close a direct attach's failed open gets, runs however recording ends.
         try {
           if (!host.context().runtimeState.startFlights.ownsChild(sessionId, failed)) {
-            // A start whose own exit settled first keeps that exit's wording; only a request
-            // deadline, the more specific explanation, outranks it. The verdict alone decides retry.
-            const cause = exited && !failure.requestTimeout ? { exit: ended?.failure } : { failure }
+            const cause = openFailureCause(exited, ended?.failure, failure)
             // A failed read or write of the row is only logged.
             await recordStructuredAgentSessionOpenFailure(session, failed, cause, () =>
               structuredAgentSessionFailureWordsContext(deps().store.getRecord(sessionId))
@@ -300,14 +307,15 @@ export function createStructuredAgentSessionConversationLifetime(
     close: (
       sessionId: string,
       cause: StructuredAgentSessionCloseCause,
-      admit?: (work: StructuredAgentSessionCloseWork) => boolean
+      admit?: (work: StructuredAgentSessionCloseWork) => boolean,
+      keepPersonInputAfter?: number
     ) => {
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
       }
       return serialize(sessionId, async () => {
         if (admit) {
-          await admitClosingStructuredAgentSession(host, sessionId, admit)
+          await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
         }
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {

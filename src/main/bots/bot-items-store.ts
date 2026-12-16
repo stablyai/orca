@@ -18,6 +18,7 @@ import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { eventRecordOf } from './bot-items-rows'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
+import { readOwnerStatusTargets } from './bot-items-view-rows'
 import type { BotItemListQuery } from './bot-items-reads'
 
 export { BotItemError }
@@ -35,9 +36,14 @@ export class BotItemsStore extends BotItemsOwner {
 
   /** The file lives in the profile folder, which exists before any runtime reads it. */
   static open(path: string, committed?: (item: BotItemCommitted) => void): BotItemsStore {
-    const db = new SyncDatabase(path)
-    db.pragma('journal_mode = WAL')
-    db.pragma('busy_timeout = 5000')
+    const db = new SyncDatabase(path, { timeout: 5000 })
+    db.exec(`
+      PRAGMA auto_vacuum = INCREMENTAL;
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA journal_size_limit = 8388608;
+      PRAGMA temp_store = MEMORY;
+    `)
     const access = migrateBotItems(db)
     if (access === 'current') {
       ensureKeptWaitingAsks(db)
@@ -50,6 +56,7 @@ export class BotItemsStore extends BotItemsOwner {
         ON item_events(item_uid, created_at) WHERE kind = 'status';
         CREATE INDEX IF NOT EXISTS idx_items_owner_chat
         ON items(owner_bot_id, chat_id)`)
+      db.exec('PRAGMA analysis_limit = 400; PRAGMA optimize = 0x10002;')
     }
     if (path !== ':memory:') {
       hardenSqliteDatabaseFiles(path)
@@ -79,6 +86,11 @@ export class BotItemsStore extends BotItemsOwner {
     })
   }
 
+  /** Resolves owner-status targets in one worker call without reading descriptions or events. */
+  ownerStatusTargets(refs: readonly string[], includeWorkLinks = false) {
+    return readOwnerStatusTargets(this.db, this.canMutateSchema, refs, includeWorkLinks)
+  }
+
   /** Visible Needs you counts and newest non-owner events, plus the next time to refresh. */
   needsYou(
     botIds: readonly string[],
@@ -93,7 +105,9 @@ export class BotItemsStore extends BotItemsOwner {
   owedCommentAttachmentUploads(root: string): string[] {
     const uploads = new Set<string>()
     const rows = this.db
-      .prepare(`SELECT * FROM item_events WHERE ${OWED_ATTACHMENT_COMMENTS} ORDER BY id`)
+      .prepare(
+        `SELECT ${this.columns.event} FROM item_events WHERE ${OWED_ATTACHMENT_COMMENTS} ORDER BY id`
+      )
       .iterate()
     for (const row of rows) {
       const body = ownerCommentAttachmentBody(eventRecordOf(row))
