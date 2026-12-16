@@ -14,6 +14,7 @@ import {
 } from '../../shared/uninstall/orca-uninstall-types'
 import { getClaudeAgentViewService } from '../claude/agent-view/agent-view-service'
 import type { Store } from '../persistence/loading-store/store'
+import { isHostUninstallFenced } from '../startup/quit/host-shutdown-state'
 import { getLinuxRootPackageType } from '../updater/linux-package/linux-update-package-type'
 import {
   findWindowsUninstaller,
@@ -97,6 +98,7 @@ export function registerOrcaUninstallHandlers(
   const serialize = <T>(operation: () => Promise<T>) =>
     runKeyedSerializedOperation(queue, 'uninstall', operation)
   let committed: UninstallPreview | null = null
+  let reconfirming: OrcaUninstallPlan | null = null
   // Track draining processes across plans, never a shutdown refused for an ownership mismatch.
   const pendingExits = new Set<string>()
   const reconcileExits = async (listed: readonly string[]): Promise<void> => {
@@ -108,8 +110,17 @@ export function registerOrcaUninstallHandlers(
     }
   }
   const rememberPlan = async (preview: UninstallPreview): Promise<OrcaUninstallPlan> => {
-    await reconcileExits(preview.targets)
+    // An inconclusive listing says nothing about pending PIDs. Finish still checks every exit.
+    if (preview.plan.terminalDaemon?.state !== 'needs-user') {
+      await reconcileExits(preview.targets)
+    }
     const plan = { ...preview.plan, planId: randomUUID() }
+    // After validation releases its temporary fence, only a started cleanup remains fenced.
+    if (isHostUninstallFenced()) {
+      previews.clear()
+      committed = null
+      reconfirming = plan
+    }
     previews.set(plan.planId, { ...preview, plan })
     const oldest = previews.keys().next().value
     if (previews.size > 16 && oldest) {
@@ -128,11 +139,10 @@ export function registerOrcaUninstallHandlers(
     preview
   }: UninstallResult): Promise<OrcaUninstallCommitPlanResult> => {
     if (status === 'reconfirm') {
-      const plan = await rememberPlan(preview)
-      committed = null
-      return { status, plan }
+      return { status, plan: await rememberPlan(preview) }
     }
     previews.clear()
+    reconfirming = null
     committed = preview
     return { status, plan: preview.plan }
   }
@@ -141,6 +151,9 @@ export function registerOrcaUninstallHandlers(
     serialize(async () => {
       if (committed) {
         return { ...committed.plan, completed: true }
+      }
+      if (reconfirming) {
+        return reconfirming
       }
       const identity = await resolveOrcaInstallIdentity({
         platform: process.platform,
@@ -168,8 +181,9 @@ export function registerOrcaUninstallHandlers(
           // The originating window can close while cleanup continues.
         }
       })
+      const recorded = await recordResult(result)
       previews.delete(planId)
-      return recordResult(result)
+      return recorded
     })
   )
 
@@ -205,9 +219,7 @@ export function registerOrcaUninstallHandlers(
       if (action === 'open-windows-uninstaller' || action === 'quit') {
         const host = createHost(store, pendingExits, plan)
         if (await host.isTerminalDaemonLive()) {
-          const next = await rememberPlan(await previewUninstall(host, plan))
-          committed = null
-          return next
+          return rememberPlan(await previewUninstall(host, plan))
         }
         await reconcileExits([])
         if (action === 'open-windows-uninstaller') {

@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type {
-  OrcaUninstallFinishAction,
-  OrcaUninstallPlan,
-  OrcaUninstallRunStepArgs,
-  OrcaUninstallStep
+import {
+  ORCA_UNINSTALL_STEPS,
+  type OrcaUninstallFinishAction,
+  type OrcaUninstallPlan,
+  type OrcaUninstallRunStepArgs,
+  type OrcaUninstallStep
 } from '../../../../../../shared/uninstall/orca-uninstall-types'
-import { markOrcaUninstallStepFailed } from '../../../../../../shared/uninstall/orca-uninstall-steps'
+import {
+  getOrcaUninstallStepStates,
+  markOrcaUninstallStepFailed
+} from '../../../../../../shared/uninstall/orca-uninstall-steps'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import {
@@ -14,7 +18,16 @@ import {
   shouldRemoveHookScriptsAfterAgentRetry
 } from './orca-uninstall-plan-state'
 
-export type OrcaUninstallPhase = 'idle' | 'running' | 'done'
+export type OrcaUninstallPhase = 'idle' | 'reconfirm' | 'running' | 'done'
+
+function reviewPhase(plan: OrcaUninstallPlan): OrcaUninstallPhase {
+  const hasResults = ORCA_UNINSTALL_STEPS.some((step) =>
+    getOrcaUninstallStepStates(plan, step).some(
+      (state) => state === 'removed' || state === 'error' || state === 'kept-shared'
+    )
+  )
+  return hasResults ? 'reconfirm' : 'idle'
+}
 
 export type OrcaUninstallModel = {
   plan: OrcaUninstallPlan | null
@@ -57,7 +70,7 @@ export function useOrcaUninstall(): OrcaUninstallModel {
       applyPlan(next)
       setRunningStep(null)
       setRetrying(new Set())
-      setPhase('idle')
+      setPhase(reviewPhase(next))
       toast.info(
         translate(
           'settings.uninstall.planChanged',
@@ -75,7 +88,7 @@ export function useOrcaUninstall(): OrcaUninstallModel {
       (next) => {
         if (mountedRef.current && generation === loadGeneration.current) {
           applyPlan(next)
-          setPhase(next.completed ? 'done' : 'idle')
+          setPhase(next.completed ? 'done' : reviewPhase(next))
         }
       },
       (error) => {
@@ -93,7 +106,7 @@ export function useOrcaUninstall(): OrcaUninstallModel {
 
   const start = useCallback((): void => {
     const planId = plan?.planId
-    if (!planId || phase !== 'idle') {
+    if (!planId || (phase !== 'idle' && phase !== 'reconfirm')) {
       return
     }
     loadGeneration.current += 1
@@ -113,7 +126,7 @@ export function useOrcaUninstall(): OrcaUninstallModel {
           setRunningStep(null)
           toast.error(failureDetail())
           setLoadFailed(true)
-          setPhase('idle')
+          setPhase(reviewPhase(plan))
         }
         return
       }
