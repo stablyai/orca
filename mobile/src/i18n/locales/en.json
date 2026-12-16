@@ -3203,7 +3203,8 @@
       "skills": "Skills",
       "commands": "Commands",
       "plan": "Plan first",
-      "goal": "Set a goal"
+      "goal": "Set a goal",
+      "sketch": "Sketch"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Continue in terminal"
@@ -5106,6 +5107,15 @@
       "serverUnsupported": "This server can't switch agents yet",
       "hostUnreachable": "Can't reach {{host}}",
       "loadFailed": "Couldn't load agents"
+    },
+    "sketch": {
+      "title": "Sketch",
+      "cancel": "Cancel",
+      "attach": "Attach",
+      "canvas": "Drawing canvas",
+      "ink": "Ink {{number}}",
+      "undo": "Undo",
+      "clear": "Clear"
     }
   },
   "sourceControl": {

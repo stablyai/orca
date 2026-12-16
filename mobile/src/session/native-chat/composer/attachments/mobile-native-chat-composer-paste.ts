@@ -8,8 +8,13 @@ import type { ClipboardReader } from '../../../../platform/clipboard/clipboard'
 import type { PickedMobileImage } from '../../../../platform/media-picking/media-picker-contract'
 import { encodeBase64Bytes } from '../../../../transport/encryption/base64-byte-codec'
 
-/** One paste's image: the event's file, or null when WebKit left the bytes out and the shell clipboard holds them. */
-export type MobilePastedImages = { readonly file: File | null }
+/**
+ * One image handed to the composer rather than picked: a paste's file (null when WebKit left the bytes out and the
+ * shell clipboard holds them), or a sketch drawn in the composer.
+ */
+export type MobilePastedImages =
+  | { readonly file: File | null }
+  | { readonly drawn: PickedMobileImage }
 
 type PasteEvent = ClipboardEventDataLike<File> & {
   readonly defaultPrevented: boolean
@@ -18,9 +23,13 @@ type PasteEvent = ClipboardEventDataLike<File> & {
 
 /** Raw bytes; the uploader fits them for agents. The clipboard reader is the uploader's, so the composer needs no shell bridge. */
 export async function readMobilePastedImages(
-  { file }: MobilePastedImages,
+  pasted: MobilePastedImages,
   clipboard: Pick<ClipboardReader, 'readImage' | 'contents'>
 ): Promise<readonly PickedMobileImage[]> {
+  if ('drawn' in pasted) {
+    return [pasted.drawn]
+  }
+  const { file } = pasted
   if (file) {
     return [
       { base64: encodeBase64Bytes(new Uint8Array(await file.arrayBuffer())), mime: file.type }
