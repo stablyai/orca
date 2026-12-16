@@ -67,6 +67,7 @@ export async function runRestoreSnapshotTargets(
           }
           tracker.saved = groupByScope(outcome.snapshot.cookies, cdpCookieScopeKey)
           tracker.alternates = outcome.snapshot.alternates
+          tracker.source = outcome.source ?? null
           tracker.savedFile = 'same'
           tracker.unreadReason = null
         }
@@ -119,7 +120,10 @@ export async function runRestoreSnapshotTargets(
         }
         tracker.restoreAborted = isBrowserCookieShuttingDown()
         tracker.reading = false
-        if (canContinue() && tracker.changedScopes.size > 0) {
+        if (
+          canContinue() &&
+          (tracker.changedScopes.size > 0 || tracker.source?.rows.includes(null))
+        ) {
           deps.scheduleSave(tracker)
         }
       }

@@ -196,6 +196,18 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
+it('fails the partition copy when the CDP store dies mid-write', async () => {
+  const { targets } = await launchProfiles()
+  const { CookieSessionFatalError } = await import('../browser-cookie-debugger-session')
+  const { mergeCdpCookiesIntoSession } = await import('../browser-partition-cookie-copy')
+  io.cdpWrite = async () => {
+    throw new CookieSessionFatalError('Cookie session command timed out')
+  }
+  await expect(
+    mergeCdpCookiesIntoSession([sessionCookie('sid', 'example.com')], targets.get('a')!)
+  ).rejects.toBeInstanceOf(CookieSessionFatalError)
+})
+
 it('saves new session cookies after the keychain recovers without another change', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const { jars } = await launchProfiles()

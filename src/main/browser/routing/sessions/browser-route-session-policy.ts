@@ -1,4 +1,7 @@
+import { withTimeout } from '../../cdp/commands/cdp-command-timeout'
 import type { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+const POLICY_ADMISSION_MS = 5_000
+const POLICY_CLEANUP_MS = 1_000
 const PROXY_PROBE_URL = 'http://browser-route-probe.invalid/'
 const LOOPBACK_PROBE_URL = 'http://127.0.0.1/'
 
@@ -27,7 +30,7 @@ export type BrowserRouteElectronSession = {
 
 export type BrowserRouteProxyEndpoint = Readonly<{ host: '127.0.0.1'; port: number }>
 
-type BrowserRouteSessionPolicyDependencies = {
+export type BrowserRouteSessionPolicyDependencies = {
   getSession(partition: string): BrowserRouteElectronSession
   setupPolicies(input: {
     profileMetadata?: BrowserClientProfileMetadata
@@ -35,6 +38,7 @@ type BrowserRouteSessionPolicyDependencies = {
     browserProfileId: string
     session: BrowserRouteElectronSession
     viewer: BrowserRouteViewer
+    assertCurrent: () => void
   }): void | Promise<void>
   clearPolicies(input: { partition: string; session: BrowserRouteElectronSession }): void
 }
@@ -58,6 +62,7 @@ export async function prepareBrowserRouteSessionPolicy(input: {
   proxyEndpoint: BrowserRouteProxyEndpoint
   /** Absent: one of this user's own computers. */
   viewer?: BrowserRouteViewer
+  isCancelled?: () => boolean
   dependencies: BrowserRouteSessionPolicyDependencies
 }): Promise<BrowserRouteElectronSession> {
   const session = input.dependencies.getSession(input.partition)
@@ -69,32 +74,35 @@ export async function prepareBrowserRouteSessionPolicy(input: {
   }
   state.pending += 1
   const previous = state.tail
-  let unlock!: () => void
-  state.tail = new Promise<void>((resolve) => {
-    unlock = resolve
-  })
-  await previous
+  const done = Promise.withResolvers<void>()
+  // An expired waiter must never let a later caller bypass the active attempt.
+  state.tail = previous.then(() => done.promise)
   const owns = (): boolean => policies.get(input.partition) === state
-  try {
-    if (!owns()) {
+  let revoked = false
+  const assertCurrent = (): void => {
+    if (revoked || !owns() || input.isCancelled?.()) {
       throw new Error('browser_route_partition_retired')
     }
+  }
+  const admit = async (): Promise<void> => {
+    assertCurrent()
     await session.setProxy({
       mode: 'fixed_servers',
       proxyRules: `socks5://${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`,
       proxyBypassRules: browserRouteProxyBypassRules(viewer)
     })
-    if (!owns()) {
-      throw new Error('browser_route_partition_retired')
-    }
+    assertCurrent()
     await input.dependencies.setupPolicies({
       ...(input.profileMetadata ? { profileMetadata: input.profileMetadata } : {}),
       partition: input.partition,
       browserProfileId: input.browserProfileId,
       session,
-      viewer
+      viewer,
+      assertCurrent
     })
+    assertCurrent()
     await session.closeAllConnections()
+    assertCurrent()
     const socks = `SOCKS5 ${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`
     const [loopback, other] = await Promise.all([
       session.resolveProxy(LOOPBACK_PROBE_URL),
@@ -103,15 +111,26 @@ export async function prepareBrowserRouteSessionPolicy(input: {
     if (loopback.trim() !== socks || other.trim() !== (viewer === 'teammate' ? 'DIRECT' : socks)) {
       throw new Error('browser_route_partition_proxy_verification_failed')
     }
-    if (!owns()) {
-      throw new Error('browser_route_partition_retired')
-    }
+  }
+  try {
+    await withTimeout(
+      previous,
+      POLICY_ADMISSION_MS + POLICY_CLEANUP_MS,
+      'browser_session_proxy_timeout'
+    )
+    await withTimeout(admit(), POLICY_ADMISSION_MS, 'browser_session_proxy_timeout')
+    assertCurrent()
     state.installed = true
     return session
   } finally {
+    revoked = true
     if (owns() && !state.installed && state.pending === 1) {
       try {
-        await session.closeAllConnections()
+        await withTimeout(
+          session.closeAllConnections(),
+          POLICY_CLEANUP_MS,
+          'browser_session_proxy_timeout'
+        )
       } catch {
         // A failed connection cleanup still leaves the partition outside admission.
       }
@@ -125,7 +144,7 @@ export async function prepareBrowserRouteSessionPolicy(input: {
       }
     }
     state.pending -= 1
-    unlock()
+    done.resolve()
   }
 }
 

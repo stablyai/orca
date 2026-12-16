@@ -120,6 +120,15 @@ export function writeWslMoveCutover(userDataPath: string, cutover: WslMoveCutove
   }
   if (existing) {
     assertWslMoveUpdate(existing, parsed, head)
+    // A clear can race any async step, including a phase advance written from an older image.
+    const skipped = existing.browserCookieCopy?.skippedProfileIds
+    if (skipped?.length) {
+      const outcome = parsed.browserCookieCopy ?? existing.browserCookieCopy!
+      parsed.browserCookieCopy = {
+        ...outcome,
+        skippedProfileIds: [...new Set([...skipped, ...(outcome.skippedProfileIds ?? [])])]
+      }
+    }
   } else if (!head) {
     if (parsed.supersedesMigrationId !== undefined) {
       throw new Error('wsl_move_must_extend_its_chain')

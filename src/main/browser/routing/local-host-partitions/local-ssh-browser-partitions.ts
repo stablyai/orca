@@ -1,3 +1,4 @@
+import { withTimeout } from '../../cdp/commands/cdp-command-timeout'
 import { app, session, webContents, type Session, type WebContents } from 'electron'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { closeRouteGuest } from '../guest-authority/browser-route-guest-guard'
@@ -8,10 +9,7 @@ import {
 } from '../partitions/browser-route-partition-retention'
 import { waitForBrowserRoutePartitionRetirement } from '../partitions/browser-route-partition-retirement-gate'
 import { releaseEvictedBrowserRoutePartitionStorage } from '../partitions/browser-route-partition-storage-dependencies'
-import {
-  prepareBrowserRouteSessionPolicy,
-  type BrowserRouteProxyEndpoint
-} from '../sessions/browser-route-session-policy'
+import { prepareBrowserRouteSessionPolicy } from '../sessions/browser-route-session-policy'
 import {
   bumpCookieTargetEpoch,
   sshHostCookieTargetKey
@@ -34,7 +32,6 @@ type PreparedLocalSshPartition = {
   partition: string
   targetId: string
   browserProfileId: string
-  proxyEndpoint: BrowserRouteProxyEndpoint
 }
 
 type PendingLocalSshState = {
@@ -49,6 +46,7 @@ type PendingLocalSshPartition = {
   promise: Promise<PreparedLocalSshPartition>
 }
 
+const SSH_PREPARE_BOUND_MS = 20_000
 const RELEASE_PENDING_PREPARE_BOUND_MS = 1_000
 
 const preparedByIdentityKey = new Map<string, PendingLocalSshPartition>()
@@ -113,15 +111,15 @@ export async function prepareLocalSshBrowserPartition(input: {
   let pending = preparedByIdentityKey.get(identityKey)
   if (!pending) {
     const state: PendingLocalSshState = { cancelled: false, partition: null }
-    const promise = prepareFresh(input, state)
-    pending = {
-      targetId: input.targetId,
-      browserProfileId: input.browserProfileId,
-      state,
-      promise
-    }
+    const promise = withTimeout(
+      prepareFresh(input, state),
+      SSH_PREPARE_BOUND_MS,
+      'browser_session_proxy_timeout'
+    )
+    pending = { ...input, state, promise }
     preparedByIdentityKey.set(identityKey, pending)
     promise.catch(() => {
+      state.cancelled = true
       if (preparedByIdentityKey.get(identityKey) === pending) {
         preparedByIdentityKey.delete(identityKey)
       }
@@ -180,6 +178,7 @@ async function prepareFresh(
     partition: derived.partition,
     browserProfileId: input.browserProfileId,
     proxyEndpoint,
+    isCancelled: () => state.cancelled,
     dependencies: {
       getSession: (partition) => session.fromPartition(partition),
       setupPolicies: ({ partition, browserProfileId }) =>
@@ -195,8 +194,7 @@ async function prepareFresh(
   const prepared: PreparedLocalSshPartition = {
     partition: derived.partition,
     targetId: input.targetId,
-    browserProfileId: input.browserProfileId,
-    proxyEndpoint
+    browserProfileId: input.browserProfileId
   }
   preparedByPartition.set(derived.partition, prepared)
   partitionBySession.set(session.fromPartition(derived.partition), derived.partition)
@@ -245,8 +243,11 @@ function ensureLocalSshWebRtcGuard(): void {
 /** Stops guests and releases route records; the caller clears storage afterward. */
 export async function releaseLocalSshBrowserPartitionsForTarget(targetId: string): Promise<void> {
   bumpCookieTargetEpoch(sshHostCookieTargetKey(targetId))
-  await closeLocalSshBrowserRouteForTarget(targetId)
-  await releasePreparedPartitions((pending) => pending.targetId === targetId)
+  try {
+    await closeLocalSshBrowserRouteForTarget(targetId)
+  } finally {
+    await releasePreparedPartitions((pending) => pending.targetId === targetId)
+  }
 }
 
 function scheduleLatePreparedCleanup(pending: PendingLocalSshPartition): void {
@@ -285,17 +286,13 @@ async function releasePreparedPartitions(
       RELEASE_PENDING_PREPARE_BOUND_MS
     )
     const partition = pending.state.partition
-    if (partition) {
-      released.add(partition)
-    }
     if (!outcome.ok) {
       scheduleLatePreparedCleanup(pending)
-      if (partition) {
-        cleanupPreparedLocalSshPartition(partition)
-      }
-    } else if (outcome.value) {
+    }
+    if (partition) {
+      released.add(partition)
       try {
-        cleanupPreparedLocalSshPartition(outcome.value.partition)
+        cleanupPreparedLocalSshPartition(partition)
       } catch (error) {
         failure ??= error
       }

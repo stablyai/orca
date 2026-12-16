@@ -1,3 +1,7 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { clearPendingBrowserCookieImport } from '../staging/browser-session-cookie-staging'
 import { expect, it, vi } from 'vitest'
 import type { ValidatedCookie } from '../sources/browser-cookie-validation'
 import type { CookieClearIdentity } from '../storage/cookie-store-contracts'
@@ -62,4 +66,47 @@ it('writes values Chromium accepts unchanged and counts the pairs it refuses', a
     ok: true,
     summary: { totalCookies: 11, importedCookies: 4, skippedCookies: 7, writeRejectedCookies: 7 }
   })
+})
+
+it('retires the older stage before a batch can land and be canceled before verification', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-cookie-batch-'))
+  const staged = join(directory, 'staged')
+  const metadata = join(directory, 'meta.json')
+  const partition = 'persist:test'
+  const cancel = new AbortController()
+  try {
+    writeFileSync(staged, 'old')
+    writeFileSync(metadata, JSON.stringify({ pendingCookieDbPath: staged }))
+    const result = await importValidatedCookies(
+      [cookie('sid', 'new')],
+      1,
+      {
+        partition,
+        mutationLockOwner: {},
+        clearPendingImport: async () =>
+          clearPendingBrowserCookieImport({
+            partition,
+            defaultPartition: partition,
+            resolveMetadataPath: () => metadata
+          }),
+        openWriteStore: () => ({
+          writeCookieIdentities: async () => {
+            cancel.abort()
+          },
+          writeCookieIdentity: async () => {},
+          readAllCdpCookies: async () => [],
+          get: async () => [],
+          remove: async () => {},
+          snapshotClearIdentities: async () => [],
+          restoreClearIdentities: async () => {},
+          dispose: () => {}
+        })
+      },
+      { signal: cancel.signal }
+    )
+    expect(result.ok).toBe(false)
+    expect(existsSync(staged)).toBe(false)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })

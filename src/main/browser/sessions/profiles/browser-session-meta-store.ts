@@ -22,6 +22,10 @@ export type BrowserSessionMeta = {
   pinnedExtensionIdsByProfileId: Record<string, string[]>
 }
 
+export type BrowserSessionMetaUpdate =
+  | Partial<BrowserSessionMeta>
+  | ((current: BrowserSessionMeta) => Partial<BrowserSessionMeta>)
+
 export const BROWSER_SESSION_META_FILE_NAME = 'browser-session-meta.json'
 
 function parseEnabledExtensionIds(value: unknown): Record<string, string[]> {
@@ -162,13 +166,14 @@ export function getCachedBrowserExtensionEnabledIds(
 export function persistBrowserSessionMeta(
   resolveMetadataPath: () => string,
   defaultPartition: string,
-  updates: Partial<BrowserSessionMeta>,
+  updates: BrowserSessionMetaUpdate,
   options?: { strict?: boolean }
 ): void {
   try {
     const path = resolveMetadataPath()
     const existing = loadBrowserSessionMeta(() => path, defaultPartition, { strict: true })
-    const nextMeta: BrowserSessionMeta = { ...existing, ...updates }
+    const patch = typeof updates === 'function' ? updates(existing) : updates
+    const nextMeta: BrowserSessionMeta = { ...existing, ...patch }
     const tmpPath = `${path}.tmp`
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(tmpPath, JSON.stringify(nextMeta))

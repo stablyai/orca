@@ -25,6 +25,14 @@ export class CookieSessionFatalError extends Error {
   }
 }
 
+export function isFatalCookieStoreError(err: unknown): boolean {
+  if (err instanceof CookieSessionFatalError) {
+    return true
+  }
+  const message = err instanceof Error ? err.message : String(err)
+  return /debugger is not attached|target closed|webcontents.*destroyed/i.test(message)
+}
+
 async function attachCookieClearSession(
   targetSession: Session,
   signal: AbortSignal

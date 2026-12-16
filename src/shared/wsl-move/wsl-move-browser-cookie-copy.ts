@@ -63,6 +63,7 @@ export const WslMoveBrowserCookieCopySchema = lazyZodSchema(() =>
       outcome: z.literal('copied'),
       // Retry decisions must survive truncation of the per-profile counts.
       skippedProfileIds: z.array(z.string().min(1).max(256)).optional(),
+      settledPartitions: z.array(z.string().min(1).max(256)).optional(),
       profiles: z
         .array(
           z.object({
@@ -77,6 +78,7 @@ export const WslMoveBrowserCookieCopySchema = lazyZodSchema(() =>
     }),
     z.object({
       outcome: z.literal('fresh-partition'),
+      skippedProfileIds: z.array(z.string().min(1).max(256)).optional(),
       reason: z.enum(WSL_MOVE_BROWSER_COOKIE_FRESH_PARTITION_REASONS)
     })
   ])

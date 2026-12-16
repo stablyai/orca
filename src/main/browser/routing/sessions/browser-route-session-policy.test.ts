@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   prepareBrowserRouteSessionPolicy,
   type BrowserRouteElectronSession,
@@ -45,4 +45,41 @@ describe('what a client-hosted page sends through its host', () => {
   it('sends only loopback through a teammate’s host, the rest direct from this machine', async () => {
     expect(await prepare('teammate')).toEqual(['*,<-loopback>,169.254.0.0/16,fe80::/10'])
   })
+})
+
+it('revokes a stalled admission before retry even when disconnect also stalls', async () => {
+  vi.useFakeTimers()
+  try {
+    const late = Promise.withResolvers<void>()
+    const routed = session()
+    let stalled = true
+    routed.setProxy = () => (stalled ? late.promise : Promise.resolve())
+    routed.closeAllConnections = () => (stalled ? late.promise : Promise.resolve())
+    let owner = ''
+    const prepareOwner = (browserProfileId: string) =>
+      prepareBrowserRouteSessionPolicy({
+        partition: 'persist:stalled',
+        browserProfileId,
+        proxyEndpoint: { host: '127.0.0.1', port: 4100 },
+        dependencies: {
+          getSession: () => routed,
+          setupPolicies: (input) => {
+            owner = input.browserProfileId
+          },
+          clearPolicies: () => {
+            owner = ''
+          }
+        }
+      })
+    const first = expect(prepareOwner('old')).rejects.toThrow('browser_session_proxy_timeout')
+    await vi.runAllTimersAsync()
+    await first
+    stalled = false
+    await prepareOwner('new')
+    late.resolve()
+    await vi.runAllTimersAsync()
+    expect(owner).toBe('new')
+  } finally {
+    vi.useRealTimers()
+  }
 })

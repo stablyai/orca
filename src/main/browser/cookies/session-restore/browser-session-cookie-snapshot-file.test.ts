@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setSecretStore, type SecretStore } from '../../../../shared/secure-storage/secret-store'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import {
+  readSessionCookieSnapshotOutcome,
   readSessionCookieSnapshotState,
   writeSessionCookieSnapshot
 } from './browser-session-cookie-snapshot-file'
@@ -79,6 +80,32 @@ describe('session cookie snapshot across keychains', () => {
       expect(read).toEqual(opensFreshSlot ? { cookies: [], alternates: [theirs] } : null)
       expect(readFileSync(file, 'utf8')).toBe(original)
     }
+  })
+
+  it('keeps excluded rows bound to their sealed slot through a keychain switch', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-session-cookie-snapshot-'))
+    dirs.push(dir)
+    const file = join(dir, 'default.json')
+    const kept = sessionCookie('a', 'kept')
+    setSecretStore(keyedStore('A'))
+    await writeSessionCookieSnapshot(file, [sessionCookie('b', 'removed'), kept])
+    const opened = await readSessionCookieSnapshotOutcome(file)
+    if (!opened.ok) {
+      throw new Error(opened.reason)
+    }
+    setSecretStore(
+      keyedStore('A', {
+        encryptString: () => {
+          throw new Error('locked')
+        }
+      })
+    )
+    await writeSessionCookieSnapshot(file, [kept], [], opened.source)
+    setSecretStore(keyedStore('B'))
+    const other = await readSessionCookieSnapshotState(file)
+    await writeSessionCookieSnapshot(file, [sessionCookie('b', 'other')], other?.alternates)
+    setSecretStore(keyedStore('A'))
+    expect((await readSessionCookieSnapshotState(file))?.cookies).toEqual([kept])
   })
 
   it('preserves and restores both keychains across switches, empty saves, and bounds alternates', async () => {

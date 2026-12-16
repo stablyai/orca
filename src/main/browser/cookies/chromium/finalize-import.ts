@@ -17,8 +17,14 @@ export async function finalizeChromiumCookieImport(
   shouldContinue?: () => boolean,
   signal?: AbortSignal
 ): Promise<BrowserCookieImportResult> {
+  if (signal?.aborted || (shouldContinue && !shouldContinue())) {
+    return signal?.aborted
+      ? { ok: false, reason: 'Import was canceled.' }
+      : browserCookieImportFailure('noRefreshSource')
+  }
+  // Invalidate under the mutation lock before CDP can accept even an unverified batch.
+  await browserSessionRegistry.clearPendingCookieImport(targetPartition)
   if (context.decryptedCookies.length === 0) {
-    await browserSessionRegistry.clearPendingCookieImport(targetPartition)
     const zeroPathWarning = context.undecryptableWarning
     return {
       ok: true,
@@ -43,7 +49,6 @@ export async function finalizeChromiumCookieImport(
     signal,
     canWrite: shouldContinue
   })
-  let wroteAny = false
   try {
     const writable: SourceCookieToWrite[] = []
     const protectedSlots = [...context.protectedSlots]
@@ -67,7 +72,6 @@ export async function finalizeChromiumCookieImport(
       protectedSlots,
       shouldContinue
     })
-    wroteAny = phase.importedCount > 0
     if (phase.aborted) {
       return signal?.aborted
         ? { ok: false, reason: 'Import was canceled.' }
@@ -79,10 +83,6 @@ export async function finalizeChromiumCookieImport(
     context.skipped += phase.expired + phase.slotCollisions
   } finally {
     cookieClearStore.dispose()
-    // Even a degraded or partial write must clear a legacy pending stage so it cannot overwrite later.
-    if (wroteAny || !signal?.aborted) {
-      await browserSessionRegistry.clearPendingCookieImport(targetPartition)
-    }
   }
 
   diag(

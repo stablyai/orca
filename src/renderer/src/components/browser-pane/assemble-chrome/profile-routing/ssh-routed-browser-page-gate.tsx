@@ -4,6 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DOC_PREVIEW_PARTITION } from '../../../../../../shared/document-preview/doc-preview-scheme'
+import { BrowserCookieRecoveryButton } from '../../navigate/browser-cookie-recovery-button'
 import { attachFailureTitle } from '../../navigate/browser-notices'
 import { describeAttachFailure } from '../../host-guest/lifecycle/browser-session-attach-failure-copy'
 import { webviewRegistry } from '../../host-guest/webview-registry'
@@ -92,6 +93,7 @@ export function SshRoutedBrowserPageGate({
               </details>
             ) : null}
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {state.errorKind === 'invalid_rows' ? <BrowserCookieRecoveryButton /> : null}
               <Button type="button" variant="outline" size="sm" onClick={retry}>
                 {t('browser.sshRoute.retry', 'Retry')}
               </Button>

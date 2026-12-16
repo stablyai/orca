@@ -14,6 +14,7 @@ import {
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
+import { skipPendingWslMoveBrowserCookieCopies } from './wsl-move-browser-cookie-copy'
 import { registerWslMoveBrowserCookieStore } from './wsl-move-browser-cookie-store'
 import { runWslMoveDesktopRewritePass } from './wsl-move-desktop-rewrite'
 import { resetWslMoveDesktopRewriteStoresForTests } from './wsl-move-desktop-rewrite-stores'
@@ -28,6 +29,7 @@ it('keeps cleared profiles skipped across interrupted copies and failed flushes'
     clearRoute('h')
     let failure: 'partition' | 'route' | 'flush' | null = 'partition'
     const written: string[] = []
+    const profiles = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']
     registerWslMoveBrowserCookieStore({
       userDataPath,
       sessionsReady: () => true,
@@ -53,7 +55,7 @@ it('keeps cleared profiles skipped across interrupted copies and failed flushes'
         ]
       },
       listBrowserProfiles: () =>
-        ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].map((id) => ({
+        profiles.map((id) => ({
           id,
           partition: `source-${id}`
         })),
@@ -92,6 +94,8 @@ it('keeps cleared profiles skipped across interrupted copies and failed flushes'
       },
       flushCookies: async () => {
         if (failure === 'flush') {
+          // A restart has no epoch for this clear. The journal alone has to prevent the retry.
+          skipPendingWslMoveBrowserCookieCopies(userDataPath, cutover.destinationEnvironmentId, 'a')
           throw new Error('flush failed')
         }
       }
@@ -117,8 +121,20 @@ it('keeps cleared profiles skipped across interrupted copies and failed flushes'
     expect(written).toEqual(['dest-a'])
 
     failure = null
-    expect((await runPass()).rewrittenStores).toEqual(['browser-cookies'])
-    expect(written).toEqual(['dest-a'])
+    profiles.push(...Array.from({ length: 257 }, (_, id) => String(id)))
+    const committed = await runPass()
+    expect(committed.rewrittenStores).toEqual(['browser-cookies'])
+    expect(written).not.toContain('dest-a')
+    expect(written).toContain('dest-256')
+
+    seedWslMoveCutover(userDataPath, { ...committed, phase: 'retained' })
+    seedWslMoveCutover(
+      userDataPath,
+      wslMoveCutoverFixture('move-2', 'destination-committed', { supersedesMigrationId: 'move-1' })
+    )
+    profiles.push('new')
+    await runPass()
+    expect(written).toEqual(['dest-new'])
   } finally {
     resetWslMoveDesktopRewriteStoresForTests()
     rmSync(userDataPath, { recursive: true, force: true })

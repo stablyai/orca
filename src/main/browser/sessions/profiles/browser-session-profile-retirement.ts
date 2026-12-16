@@ -25,6 +25,12 @@ export async function retireFailedBrowserSessionProfile(
   sess: Session
 ): Promise<void> {
   markCookieSessionRetired(sess)
+  const { admittedSessionCookieTracker, stopTrackingSessionCookies } =
+    await import('../../cookies/session-restore/browser-session-cookie-tracker')
+  const tracker = admittedSessionCookieTracker(sess)
+  if (tracker) {
+    stopTrackingSessionCookies(tracker.filePath)
+  }
   const retirement = retireProxySessionApplication(sess)
   try {
     clearBrowserSessionPartitionPolicies(partition, sess)

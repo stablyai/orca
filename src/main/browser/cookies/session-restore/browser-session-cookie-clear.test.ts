@@ -470,14 +470,17 @@ describe('session cookie snapshot that a launch read', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('a Google clear reports it cleared, and a relaunch keeps the other sites', async () => {
-    await saveSnapshot([sessionCookie('sid', 'example.com'), sessionCookie('SID', 'google.com')])
-    await launch()
-
-    expect(await clearGoogle()).toBe('cleared')
-
-    expect((await launch()).jar.names()).toEqual(['sid'])
-  })
+  it.each([true, false])(
+    'a Google clear keeps other sites across relaunch (sealing=%s)',
+    async (available) => {
+      await saveSnapshot([sessionCookie('sid', 'example.com'), sessionCookie('SID', 'google.com')])
+      await launch()
+      sealing = available
+      expect(await clearGoogle()).toBe('cleared')
+      sealing = true
+      expect((await launch()).jar.names()).toEqual(['sid'])
+    }
+  )
 
   it('a save after a new cookie writes what the live jar holds', async () => {
     await saveSnapshot([sessionCookie('sid', 'example.com')])
@@ -495,43 +498,33 @@ describe('session cookie snapshot that a launch read', () => {
     await saveSnapshot([sessionCookie('sid', 'example.com')])
     const { jar } = await launch()
 
+    sealing = false
     await jar.cookies.remove('https://example.com/', 'sid')
     await settle()
     await elapse(30_000)
-
-    expect(io.cdpReads).toBe(1)
     expect(existsSync(snapshotFile())).toBe(false)
   })
 
-  it('a clear whose kept cookies cannot be sealed fails and leaves the file', async () => {
+  it.each(['scheduled', 'quit'])('keeps sign-outs durable at %s without sealing', async (mode) => {
     await saveSnapshot([sessionCookie('sid', 'example.com'), sessionCookie('SID', 'google.com')])
-    const { restore } = await launch()
-    const before = readFileSync(snapshotFile())
+    const { jar, restore } = await launch()
     sealing = false
-
-    await expect(clearGoogle()).rejects.toThrow('unsealable')
-    expect(readFileSync(snapshotFile())).toEqual(before)
-    await elapse(5 * 60_000)
-    expect(vi.getTimerCount()).toBe(0)
-    expect(io.cdpReads).toBe(0)
-    await restore.flushBrowserSessionCookiesOnQuit()
-
-    expect(readFileSync(snapshotFile())).toEqual(before)
-    expect(io.rmCalls).toBe(0)
+    await jar.cookies.remove('https://example.com/', 'sid')
+    await settle()
+    await (mode === 'scheduled' ? elapse(30_000) : restore.flushBrowserSessionCookiesOnQuit())
+    sealing = true
+    expect((await launch()).jar.names()).toEqual(['SID'])
   })
 
-  it('a save while sealing is unavailable leaves the file, past the save and quit', async () => {
+  it('does not replace an existing login when a new one cannot be sealed', async () => {
     await saveSnapshot([sessionCookie('sid', 'example.com')])
     const { jar, restore } = await launch()
     const before = readFileSync(snapshotFile())
     sealing = false
-
     await jar.cookies.set({ url: 'https://example.org/', name: 'new', secure: true })
     await settle()
     await elapse(60_000)
-    expect(io.cdpReads).toBe(0)
     await restore.flushBrowserSessionCookiesOnQuit()
-
     expect(readFileSync(snapshotFile())).toEqual(before)
   })
 

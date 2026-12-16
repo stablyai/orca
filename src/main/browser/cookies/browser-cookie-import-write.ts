@@ -1,5 +1,5 @@
 import type { CdpCookie } from './browser-cdp-cookie'
-import { CookieSessionFatalError } from './browser-cookie-debugger-session'
+import { isFatalCookieStoreError } from './browser-cookie-debugger-session'
 import {
   cdpCookieCoordinate,
   coordinateKey,
@@ -52,14 +52,6 @@ function firstNonPrintable(value: string): string {
 }
 
 const COOKIE_BATCH_SIZE = 250
-
-function isFatalCookieStoreError(err: unknown): boolean {
-  if (err instanceof CookieSessionFatalError) {
-    return true
-  }
-  const message = err instanceof Error ? err.message : String(err)
-  return /debugger is not attached|target closed|webcontents.*destroyed/i.test(message)
-}
 
 type PlannedWrite = {
   cookie: SourceCookieToWrite

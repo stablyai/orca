@@ -1,5 +1,14 @@
 import type * as NodeFs from 'node:fs'
-import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -14,6 +23,7 @@ let userData: string
 let locked: string | null = null
 let lockCode = 'EBUSY'
 let blockedCopy: string | null = null
+let concurrentCreate: string | null = null
 vi.mock('electron', () => ({ app: { getPath: () => userData } }))
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof NodeFs>()
@@ -22,6 +32,9 @@ vi.mock('node:fs', async (importOriginal) => {
     copyFileSync: (...args: Parameters<typeof fs.copyFileSync>) => {
       if (args[0] === blockedCopy) {
         throw Object.assign(new Error('WAL locked'), { code: 'EBUSY' })
+      }
+      if (args[1] === concurrentCreate) {
+        fs.writeFileSync(args[1], 'other live database', { flag: 'wx' })
       }
       fs.copyFileSync(...args)
     },
@@ -80,45 +93,96 @@ it('never replays an applied stage after sign-out while Windows blocks its clean
   }
 })
 
-it('keeps a scoped stage replayable when its uncheckpointed WAL cannot be copied', () => {
-  userData = mkdtempSync(join(tmpdir(), 'orca-cookie-wal-'))
+it.each([false, true])(
+  'retries WAL copy failures only before the stage expires (expired=%s)',
+  (expired) => {
+    userData = mkdtempSync(join(tmpdir(), 'orca-cookie-wal-'))
+    try {
+      const target = {
+        resolveMetadataPath: () => join(userData, 'meta.json'),
+        defaultPartition: 'persist:test',
+        activeOrcaProfileId: 'local'
+      }
+      const source = join(userData, 'source')
+      const staged = join(userData, 'staged')
+      const db = createChromiumCookieTestDatabase(source, [{ name: 'sid', value: 'login' }], {
+        journalMode: 'wal'
+      })
+      try {
+        db.exec(`CREATE TABLE orca_cookie_import_scope (domain TEXT, format_version INTEGER);
+        INSERT INTO orca_cookie_import_scope VALUES ('example.com', 1)`)
+        copyFileSync(source, staged)
+        copyFileSync(`${source}-wal`, `${staged}-wal`)
+      } finally {
+        db.close()
+      }
+      writeFileSync(target.resolveMetadataPath(), JSON.stringify({ pendingCookieDbPath: staged }))
+      const livePath = join(userData, 'Partitions', 'test', 'Cookies')
+      blockedCopy = `${staged}-wal`
+      if (expired) {
+        utimesSync(staged, 1, 1)
+        locked = staged
+      }
+      applyPendingBrowserCookieImports(target)
+      expect(existsSync(staged)).toBe(true)
+      expect(existsSync(livePath)).toBe(false)
+
+      blockedCopy = null
+      locked = null
+      if (expired) {
+        expect(
+          JSON.parse(readFileSync(target.resolveMetadataPath(), 'utf8')).pendingCookieImports
+        ).toEqual({
+          'persist:test': { format: 'consumed', path: staged }
+        })
+        applyPendingBrowserCookieImports(target)
+        expect(existsSync(livePath)).toBe(false)
+        expect(existsSync(staged)).toBe(false)
+        return
+      }
+      applyPendingBrowserCookieImports(target)
+      const live = new DatabaseSync(livePath, { readOnly: true })
+      try {
+        expect(live.prepare('SELECT value FROM cookies').all()).toEqual([{ value: 'login' }])
+        expect(existsSync(staged)).toBe(false)
+      } finally {
+        live.close()
+      }
+    } finally {
+      blockedCopy = null
+      locked = null
+      rmSync(userData, { recursive: true, force: true })
+    }
+  }
+)
+
+it('leaves live sidecars and a concurrently created database untouched', () => {
+  userData = mkdtempSync(join(tmpdir(), 'orca-cookie-exclusive-'))
   try {
     const target = {
       resolveMetadataPath: () => join(userData, 'meta.json'),
       defaultPartition: 'persist:test',
       activeOrcaProfileId: 'local'
     }
-    const source = join(userData, 'source')
     const staged = join(userData, 'staged')
-    const db = createChromiumCookieTestDatabase(source, [{ name: 'sid', value: 'login' }], {
-      journalMode: 'wal'
-    })
-    try {
-      db.exec(`CREATE TABLE orca_cookie_import_scope (domain TEXT, format_version INTEGER);
-        INSERT INTO orca_cookie_import_scope VALUES ('example.com', 1)`)
-      copyFileSync(source, staged)
-      copyFileSync(`${source}-wal`, `${staged}-wal`)
-    } finally {
-      db.close()
-    }
+    const db = createChromiumCookieTestDatabase(staged, [{ name: 'sid', value: 'first' }])
+    db.exec(`CREATE TABLE orca_cookie_import_scope (domain TEXT, format_version INTEGER);
+      INSERT INTO orca_cookie_import_scope VALUES ('example.com', 1)`)
+    db.close()
     writeFileSync(target.resolveMetadataPath(), JSON.stringify({ pendingCookieDbPath: staged }))
-    const livePath = join(userData, 'Partitions', 'test', 'Cookies')
-    blockedCopy = `${staged}-wal`
+    const live = join(userData, 'Partitions', 'test', 'Cookies')
+    mkdirSync(join(userData, 'Partitions', 'test'), { recursive: true })
+    writeFileSync(`${live}-wal`, 'live WAL')
     applyPendingBrowserCookieImports(target)
+    expect(readFileSync(`${live}-wal`, 'utf8')).toEqual('live WAL')
+    expect(existsSync(live)).toBe(false)
+    rmSync(`${live}-wal`)
+    concurrentCreate = live
+    applyPendingBrowserCookieImports(target)
+    expect(readFileSync(live, 'utf8')).toEqual('other live database')
     expect(existsSync(staged)).toBe(true)
-    expect(existsSync(livePath)).toBe(false)
-
-    blockedCopy = null
-    applyPendingBrowserCookieImports(target)
-    const live = new DatabaseSync(livePath, { readOnly: true })
-    try {
-      expect(live.prepare('SELECT value FROM cookies').all()).toEqual([{ value: 'login' }])
-      expect(existsSync(staged)).toBe(false)
-    } finally {
-      live.close()
-    }
   } finally {
-    blockedCopy = null
+    concurrentCreate = null
     rmSync(userData, { recursive: true, force: true })
   }
 })

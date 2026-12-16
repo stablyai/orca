@@ -223,7 +223,7 @@ export async function runWslMoveBrowserCookieCopy(
       recordOutcome(dependencies.userDataPath, cutover.migrationId, {
         outcome: 'copied',
         ...(skippedProfileIds.size > 0 ? { skippedProfileIds: [...skippedProfileIds] } : {}),
-        // Within the journal's bound, so a huge profile list never blocks the ledger entry.
+        settledPartitions: results.map((result) => result.destinationPartition),
         profiles: results.slice(0, WSL_MOVE_BROWSER_COOKIE_COPY_MAX_PROFILES)
       })
     }
@@ -236,23 +236,49 @@ function readCopyLedger(userDataPath: string, cutover: Readonly<WslMoveCutover>)
   const skippedProfileIds = new Set<string>()
   for (const entry of listWslMoveCutovers(userDataPath)) {
     const record = entry.browserCookieCopy
-    if (
-      entry.destinationEnvironmentId !== cutover.destinationEnvironmentId ||
-      record?.outcome !== 'copied'
-    ) {
+    if (entry.destinationEnvironmentId !== cutover.destinationEnvironmentId || !record) {
       continue
     }
     if (entry.migrationId === cutover.migrationId) {
       for (const id of record.skippedProfileIds ?? []) {
         skippedProfileIds.add(id)
       }
-    } else if (entry.rewrittenStores.includes(WSL_MOVE_BROWSER_COOKIES_STORE_ID)) {
-      for (const profile of record.profiles) {
-        alreadyCopied.add(profile.destinationPartition)
+    } else if (
+      record.outcome === 'copied' &&
+      entry.rewrittenStores.includes(WSL_MOVE_BROWSER_COOKIES_STORE_ID)
+    ) {
+      const settled =
+        record.settledPartitions ?? record.profiles.map((profile) => profile.destinationPartition)
+      for (const partition of settled) {
+        alreadyCopied.add(partition)
       }
     }
   }
   return { alreadyCopied, skippedProfileIds }
+}
+
+export function skipPendingWslMoveBrowserCookieCopies(
+  userDataPath: string,
+  environmentId: string,
+  profileId: string
+): void {
+  for (const entry of listWslMoveCutovers(userDataPath)) {
+    if (
+      entry.destinationEnvironmentId !== environmentId ||
+      entry.phase === 'retained' ||
+      entry.phase === 'client-rewritten' ||
+      entry.rewrittenStores.includes(WSL_MOVE_BROWSER_COOKIES_STORE_ID) ||
+      entry.browserCookieCopy?.skippedProfileIds?.includes(profileId)
+    ) {
+      continue
+    }
+    const outcome = entry.browserCookieCopy ?? { outcome: 'copied', profiles: [] }
+    writeWslMoveCutover(userDataPath, {
+      ...entry,
+      browserCookieCopy: { ...outcome, skippedProfileIds: [profileId] },
+      updatedAt: new Date().toISOString()
+    })
+  }
 }
 
 /** Written before the ledger entry, from a fresh read, so the driver's append keeps it. */
@@ -266,6 +292,9 @@ function recordOutcome(
   )
   if (current?.phase !== 'destination-committed') {
     throw new Error('wsl_move_record_missing')
+  }
+  if (current.rewrittenStores.includes(WSL_MOVE_BROWSER_COOKIES_STORE_ID)) {
+    return
   }
   writeWslMoveCutover(userDataPath, {
     ...current,

@@ -170,6 +170,9 @@ export function attachFailureTitle(
       'Saved session requires a newer version of Orca'
     )
   }
+  if (cause === 'invalid_rows') {
+    return t('browser.guestRecovery.invalidRowsTitle', 'Saved cookies are invalid')
+  }
   if (cause === 'snapshot_io' || cause === 'cookies_incomplete') {
     return t('browser.guestRecovery.sessionRestoreFailedTitle', 'Could not restore saved session')
   }

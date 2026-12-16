@@ -475,7 +475,10 @@
       "unsupportedFormatTitle": "Saved session requires a newer version of Orca",
       "sessionRestoreFailedTitle": "Could not restore saved session",
       "proxyFailedTitle": "Proxy settings failed",
-      "timeoutTitle": "Browser session timed out"
+      "timeoutTitle": "Browser session timed out",
+      "invalidRowsDescription": "Invalid saved cookies prevent this profile from opening. In cookie settings, select the affected host and profile, then choose Clear cookies. This signs you out of all sites in that profile on that host. Then select Retry.",
+      "openCookieSettings": "Open cookie settings",
+      "invalidRowsTitle": "Saved cookies are invalid"
     },
     "claimedDownload": {
       "saved": "Saved to {{place}}"

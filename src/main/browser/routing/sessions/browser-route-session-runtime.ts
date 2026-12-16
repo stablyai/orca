@@ -45,7 +45,13 @@ const bindingStore = {
 export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
   validateProfile: validateBrowserRouteProfile,
   getSession: (partition) => session.fromPartition(partition),
-  setupPolicies: async ({ partition, browserProfileId, profileMetadata, viewer }) => {
+  setupPolicies: async ({
+    partition,
+    browserProfileId,
+    profileMetadata,
+    viewer,
+    assertCurrent
+  }) => {
     // Default profiles arrive without metadata.
     const profile = profileMetadata
       ? { ...BrowserClientProfileMetadata.parse(profileMetadata), partition, source: null }
@@ -59,6 +65,7 @@ export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
       sitePermissions: 'session',
       clipboardRead: false
     })
+    assertCurrent()
     // A teammate's 0.0.0.0/[::] would go direct to this machine; it means the host's loopback.
     setBrowserSessionRedirectUnspecifiedToLoopback(
       session.fromPartition(partition),

@@ -102,10 +102,13 @@ export function isScopedStagedCookieImport(stagedCookiesPath: string): boolean {
   }
 }
 
-export function removeCookieImportScopeMarker(liveCookiesPath: string): void {
-  const database = new DatabaseSync(liveCookiesPath, { timeout: 1_000 })
+export function removeCookieImportScopeMarker(imagePath: string): void {
+  const database = new DatabaseSync(imagePath, { timeout: 1_000 })
   try {
-    database.exec(`DROP TABLE IF EXISTS ${quotedIdentifier(IMPORT_SCOPE_TABLE)}`)
+    // Fold the private copy's WAL into the image before publishing a single exclusive file.
+    database.exec(
+      `PRAGMA journal_mode=DELETE; DROP TABLE IF EXISTS ${quotedIdentifier(IMPORT_SCOPE_TABLE)}`
+    )
   } finally {
     database.close()
   }

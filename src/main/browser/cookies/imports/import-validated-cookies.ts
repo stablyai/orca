@@ -102,14 +102,16 @@ export async function importValidatedCookies(
   const result = await withCookieMutationLock(
     target.mutationLockOwner,
     async (): Promise<BrowserCookieImportResult> => {
+      if (canWrite() && options.canRefresh && !(await options.canRefresh())) {
+        return browserCookieImportFailure('noRefreshSource')
+      }
       if (!canWrite()) {
         return options.signal?.aborted
           ? { ok: false, reason: 'Import was canceled.' }
           : browserCookieImportFailure('noRefreshSource')
       }
-      if (options.canRefresh && !(await options.canRefresh())) {
-        return browserCookieImportFailure('noRefreshSource')
-      }
+      // A batch can mutate the jar even when cancellation prevents verification.
+      await target.clearPendingImport?.()
       let phase = emptyImportWritePhase()
       if (writable.length > 0) {
         const store = target.openWriteStore({ signal: options.signal, canWrite })
@@ -123,10 +125,7 @@ export async function importValidatedCookies(
           store.dispose()
         }
       }
-      if (phase.importedCount > 0 || !phase.aborted) {
-        await target.clearPendingImport?.()
-      }
-      if (phase.aborted) {
+      if (phase.aborted || !canWrite()) {
         return options.signal?.aborted
           ? { ok: false, reason: 'Import was canceled.' }
           : browserCookieImportFailure('noRefreshSource')

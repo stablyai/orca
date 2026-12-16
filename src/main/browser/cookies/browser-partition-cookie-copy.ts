@@ -15,6 +15,7 @@ import {
   identityFromCdpCookie,
   openCookieClearStore
 } from './browser-cookie-clear-store'
+import { isFatalCookieStoreError } from './browser-cookie-debugger-session'
 import { captureCookieCopyOwner, type CookieCopyGenerations } from './browser-cookie-copy-owner'
 import { withCookieMutationLock } from './mutation/cookie-mutation-lock'
 import type { CookieClearIdentity } from './storage/cookie-store-contracts'
@@ -239,12 +240,15 @@ export async function mergeCdpCookiesIntoSession(
         }
         try {
           await destination.writeCookieIdentity(identity)
-        } catch {
+        } catch (error) {
           if (aborted()) {
             if (options.throwOnAbort) {
               throw abortError()
             }
             break
+          }
+          if (isFatalCookieStoreError(error)) {
+            throw error
           }
           plan.counts.rejected += 1
           continue

@@ -1,9 +1,13 @@
+import { withTimeout } from '../../cdp/commands/cdp-command-timeout'
 import type { Duplex } from 'node:stream'
 import type { BrowserNetworkExecutionRouteResolver } from '../../network/execution-routes/browser-network-execution-route-contract'
 import type { BrowserNetworkTunnelOpen } from '../../../../shared/browser/network/tunnels/browser-network-tunnel-protocol'
 import type { SshTargetSummary } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { openExecutionRouteSocketAsDuplex } from '../../network/tunnels/execution-route-socket-duplex'
 import { RemoteBrowserSocksServer } from '../../network/tunnels/remote-browser-socks-server'
+
+const SSH_ROUTE_RESOLVE_BOUND_MS = 15_000
+const SSH_LISTEN_BOUND_MS = 5_000
 
 /** Any registered target may carry a route, including the runtime-owned ones recipes connect. */
 export function requireLocalSshBrowserRouteTarget(
@@ -95,9 +99,22 @@ export class LocalSshBrowserRoute {
     if (current?.isValid()) {
       return current
     }
-    this.routePromise ??= this.resolveFreshRoute().finally(() => {
-      this.routePromise = null
-    })
+    if (!this.routePromise) {
+      const attempt = new AbortController()
+      const signal = AbortSignal.any([this.closing.signal, attempt.signal])
+      this.routePromise = withTimeout(
+        this.resolveFreshRoute(signal),
+        SSH_ROUTE_RESOLVE_BOUND_MS,
+        'browser_session_proxy_timeout'
+      )
+        .catch((error: unknown) => {
+          attempt.abort()
+          throw error
+        })
+        .finally(() => {
+          this.routePromise = null
+        })
+    }
     return this.routePromise
   }
 
@@ -109,9 +126,9 @@ export class LocalSshBrowserRoute {
     }
   }
 
-  private async resolveFreshRoute(): Promise<
-    Awaited<ReturnType<BrowserNetworkExecutionRouteResolver>>
-  > {
+  private async resolveFreshRoute(
+    signal: AbortSignal
+  ): Promise<Awaited<ReturnType<BrowserNetworkExecutionRouteResolver>>> {
     this.retireExecutionRoute()
     const authority = this.dependencies.getAuthority(this.targetId)
     const route = await this.dependencies.resolveExecutionRoute({
@@ -124,9 +141,9 @@ export class LocalSshBrowserRoute {
       // SSH uses executionHost authority; runtimeId and runtimeRevision apply only to native/WSL.
       runtimeId: 'local-ssh-browser-route',
       runtimeRevision: 0,
-      signal: this.closing.signal
+      signal
     })
-    if (this.closed) {
+    if (signal.aborted) {
       void Promise.resolve(route.close()).catch(() => {})
       throw new Error('browser_local_route_closed')
     }
@@ -164,7 +181,11 @@ export async function retainLocalSshBrowserRoute(
     routesByTargetId.set(targetId, route)
   }
   try {
-    const address = await route.listen()
+    const address = await withTimeout(
+      route.listen(),
+      SSH_LISTEN_BOUND_MS,
+      'browser_session_proxy_timeout'
+    )
     return { host: '127.0.0.1', port: address.port }
   } catch (error) {
     if (routesByTargetId.get(targetId) === route) {
@@ -191,7 +212,7 @@ export async function closeLocalSshBrowserRouteForTarget(targetId: string): Prom
     return
   }
   routesByTargetId.delete(targetId)
-  await route.close()
+  await withTimeout(route.close(), 1_000, 'browser_session_proxy_timeout')
 }
 
 export async function closeAllLocalSshBrowserRoutes(): Promise<void> {

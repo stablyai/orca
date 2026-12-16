@@ -1,5 +1,5 @@
 import type { CdpCookie } from './browser-cdp-cookie'
-import { CookieSessionFatalError } from './browser-cookie-debugger-session'
+import { isFatalCookieStoreError } from './browser-cookie-debugger-session'
 import {
   cdpCookieCoordinate,
   coordinateKey,
@@ -74,12 +74,6 @@ function shadowsAnyLanded(live: CookieCoordinate, index: GroupLandedIndex): bool
   }
   return !live.hostOnly && anyPathMatches(live.path, index.byParentSuffix.get(live.domain))
 }
-
-const isFatalDeleteError = (err: unknown): boolean =>
-  err instanceof CookieSessionFatalError ||
-  /debugger is not attached|target closed|webcontents.*destroyed/i.test(
-    err instanceof Error ? err.message : String(err)
-  )
 
 export type ConfirmedImportWrite = { coordinate: CookieCoordinate; key: string; value: string }
 
@@ -187,7 +181,7 @@ export async function removeCookiesShadowingImport(
       if (failed <= MAX_LOGGED_FAILURES) {
         log(`  stale cookie removal failed: name=${slot.name} err=${String(err)}`)
       }
-      if (isFatalDeleteError(err)) {
+      if (isFatalCookieStoreError(err)) {
         break
       }
     }

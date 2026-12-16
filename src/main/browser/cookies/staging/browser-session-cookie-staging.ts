@@ -1,6 +1,6 @@
 import { app } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { constants, copyFileSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import {
   loadBrowserSessionMeta,
   persistBrowserSessionMeta,
@@ -15,6 +15,7 @@ import {
   removeCookieImportScopeMarker,
   SCOPED_COOKIE_IMPORT_FORMAT
 } from './browser-cookie-staged-import'
+import { createChromiumCookieSnapshot } from '../chromium/chromium-cookie-snapshot'
 import { resolveChromiumCookiesPath } from '../chromium/chromium-cookie-path'
 
 function isMissingFileError(error: unknown): boolean {
@@ -51,17 +52,6 @@ function scopedPendingPath(entry: PendingBrowserCookieImport): string | null {
   return typeof entry !== 'string' && entry.format === SCOPED_COOKIE_IMPORT_FORMAT
     ? entry.path
     : null
-}
-
-function partitionCookiesPath(partition: string) {
-  const partitionName = partition.replace('persist:', '')
-  const partitionDir = join(app.getPath('userData'), 'Partitions', partitionName)
-  // Replay into the partition's existing modern or legacy DB location.
-  const existing = resolveChromiumCookiesPath(partitionDir)
-  return {
-    liveCookiesPath: existing ?? join(partitionDir, 'Cookies'),
-    liveCookiesExist: existing !== null
-  }
 }
 
 const CONSUMED_FORMAT = 'consumed'
@@ -132,6 +122,10 @@ export function applyPendingBrowserCookieImports({
       }
     }
     const discardEntry = (partition: string, path: string): void => {
+      const entry = pendingCookieImports[partition]
+      if (typeof entry === 'string' || entry.format !== CONSUMED_FORMAT) {
+        invalidate(partition, path)
+      }
       try {
         remove(partition, path)
       } catch {}
@@ -162,60 +156,49 @@ export function applyPendingBrowserCookieImports({
         continue
       }
 
-      const { liveCookiesPath, liveCookiesExist } = partitionCookiesPath(partition)
       let applied = false
       const expired = Date.now() - modifiedAt >= 14 * 24 * 60 * 60 * 1_000
       try {
-        mkdirSync(join(liveCookiesPath, '..'), { recursive: true })
-        // A scoped stage is a complete image; copy it if no live DB exists to merge into.
-        const markedScopedImage = isScopedStagedCookieImport(stagedPath)
-        if (!markedScopedImage) {
-          if (scopedPath) {
-            throw new InvalidStagedCookieImportError(
-              'Scoped cookie import is missing its scope marker'
-            )
+        const partitionDir = join(
+          app.getPath('userData'),
+          'Partitions',
+          partition.replace('persist:', '')
+        )
+        const existing = resolveChromiumCookiesPath(partitionDir)
+        const liveCookiesPath = existing ?? join(partitionDir, 'Cookies')
+        mkdirSync(dirname(liveCookiesPath), { recursive: true })
+        // Never let SQLite read a partial stage, or pair a new DB with a live sidecar.
+        const image = createChromiumCookieSnapshot(stagedPath)
+        try {
+          if (!isScopedStagedCookieImport(image.databasePath)) {
+            if (!scopedPath && !expired) {
+              continue
+            }
+            throw new InvalidStagedCookieImportError('Cookie import is missing its scope marker')
           }
-          // Never replace the live jar with an unmarked legacy whole-image stage.
-          if (!expired) {
-            continue
-          }
-          discardEntry(partition, stagedPath)
-          continue
-        }
-        if (liveCookiesExist) {
-          invalidate(partition, stagedPath)
-          applied = applyScopedStagedCookieImport(liveCookiesPath, stagedPath)
-        } else {
-          // Prepare the WAL before consuming the stage. SQLite rebuilds the shared-memory index.
-          for (const suffix of ['-wal', '-shm']) {
+          for (const suffix of ['-wal', '-shm', '-journal']) {
             try {
-              unlinkSync(liveCookiesPath + suffix)
+              statSync(liveCookiesPath + suffix)
+              if (!existing) {
+                throw new Error('browser_cookie_live_sidecar_present')
+              }
             } catch (error) {
               if (!isMissingFileError(error)) {
                 throw error
               }
             }
           }
-          const stagedWal = `${stagedPath}-wal`
-          const liveWal = `${liveCookiesPath}-wal`
-          if (existsSync(stagedWal)) {
-            try {
-              copyFileSync(stagedWal, liveWal)
-            } catch {
-              continue
-            }
-          }
-          try {
+          if (existing) {
             invalidate(partition, stagedPath)
-            copyFileSync(stagedPath, liveCookiesPath)
-          } catch (error) {
-            try {
-              unlinkSync(liveWal)
-            } catch {}
-            throw error
+            applied = applyScopedStagedCookieImport(existing, image.databasePath)
+          } else {
+            removeCookieImportScopeMarker(image.databasePath)
+            invalidate(partition, stagedPath)
+            copyFileSync(image.databasePath, liveCookiesPath, constants.COPYFILE_EXCL)
+            applied = true
           }
-          applied = true
-          removeCookieImportScopeMarker(liveCookiesPath)
+        } finally {
+          image.cleanup()
         }
         discardEntry(partition, stagedPath)
       } catch (error) {

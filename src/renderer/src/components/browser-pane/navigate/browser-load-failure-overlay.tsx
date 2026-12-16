@@ -2,6 +2,7 @@ import { SecuritySurface } from '@/components/ui/security-surface'
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 
+import { BrowserCookieRecoveryButton } from './browser-cookie-recovery-button'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -182,10 +183,11 @@ export function BrowserLoadFailureOverlay({
         )
       })
   }
+  const invalidCookies = presentationLoadError.cause === 'invalid_rows'
   const retryButton = (
     <Button
       size="sm"
-      variant={certificateError && externalUrl ? 'outline' : 'default'}
+      variant={invalidCookies || (certificateError && externalUrl) ? 'outline' : 'default'}
       disabled={actionsDisabled}
       onClick={() => void onRetry()}
     >
@@ -244,6 +246,7 @@ export function BrowserLoadFailureOverlay({
                 certificateActions
               ) : (
                 <>
+                  {invalidCookies ? <BrowserCookieRecoveryButton /> : null}
                   {retryButton}
                   {onRecheckSshRoute ? (
                     <Button

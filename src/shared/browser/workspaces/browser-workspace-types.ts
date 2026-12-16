@@ -14,6 +14,7 @@ export type BrowserHistoryEntry = {
 export type BrowserSessionAttachFailureCause =
   | 'keychain_locked'
   | 'unsupported_format'
+  | 'invalid_rows'
   | 'snapshot_io'
   | 'cookies_incomplete'
   | 'proxy_failed'

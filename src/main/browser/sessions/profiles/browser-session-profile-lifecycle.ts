@@ -8,7 +8,8 @@ import type {
 import { installBrowserSessionPartitionPolicies } from '../partition-policies/browser-session-partition-policies'
 import {
   forgetBrowserSessionProfileMeta,
-  type BrowserSessionMeta
+  type BrowserSessionMeta,
+  type BrowserSessionMetaUpdate
 } from './browser-session-meta-store'
 import {
   beginCookiePartitionClear,
@@ -20,9 +21,8 @@ import type { BrowserSessionProfileMap } from './browser-session-profile-map'
 export type BrowserSessionProfileLifecycleContext = {
   profiles: BrowserSessionProfileMap
   lazyInit: BrowserSessionLazyInitializer
-  loadPersistedMeta: (strict?: boolean) => BrowserSessionMeta
-  persistMeta: (updates: Partial<BrowserSessionMeta>, strict?: boolean) => void
-  persistProfiles: () => void
+  hydrateProfiles: () => void
+  persistMeta: (updates: BrowserSessionMetaUpdate) => void
   clearPendingCookieImport: (partition: string) => Promise<void>
   onProfilesChanged: () => void
   activeOrcaProfileId: string
@@ -38,6 +38,7 @@ export async function createBrowserSessionProfile(
   if (scope !== 'isolated' && scope !== 'imported') {
     return null
   }
+  ctx.hydrateProfiles()
   const id = randomUUID()
   const partition = getOrcaProfileBrowserSessionPartition(ctx.activeOrcaProfileId, id)
   const profile: BrowserSessionProfile = { id, scope, partition, label, source: null, owner }
@@ -46,6 +47,7 @@ export async function createBrowserSessionProfile(
     const { trackBrowserSessionCookies } =
       await import('../../cookies/session-restore/browser-session-cookie-restore')
     trackBrowserSessionCookies(profile)
+    ctx.persistMeta(({ profiles }) => ({ profiles: [...profiles, profile] }))
   } catch (error) {
     const retirement = await import('./browser-session-profile-retirement')
     await retirement.retireFailedBrowserSessionProfile(partition, session.fromPartition(partition))
@@ -53,7 +55,6 @@ export async function createBrowserSessionProfile(
   }
   ctx.profiles.set(profile.id, profile)
   ctx.lazyInit.markCreated(profile.partition, session.fromPartition(profile.partition))
-  ctx.persistProfiles()
   ctx.onProfilesChanged()
   return profile
 }
@@ -63,19 +64,35 @@ export function updateBrowserSessionProfileSource(
   profileId: string,
   source: BrowserSessionProfile['source']
 ): BrowserSessionProfile | null {
+  ctx.hydrateProfiles()
   const profile = ctx.profiles.get(profileId)
   if (!profile) {
     return null
   }
   const updated = { ...profile, source }
-  ctx.profiles.set(profileId, updated)
-  if (profileId === 'default') {
-    ctx.persistMeta({ defaultSource: source })
-  } else {
-    ctx.persistProfiles()
-  }
+  persistProfileSource(ctx, updated)
   ctx.onProfilesChanged()
   return updated
+}
+
+function persistProfileSource(
+  ctx: BrowserSessionProfileLifecycleContext,
+  profile: BrowserSessionProfile
+): void {
+  ctx.persistMeta(({ profiles }) => {
+    if (profile.id === 'default') {
+      return { defaultSource: profile.source }
+    }
+    const index = profiles.findIndex(
+      (entry) => entry?.id === profile.id && entry.partition === profile.partition
+    )
+    if (index === -1) {
+      throw new Error('browser_profile_deleted')
+    }
+    profiles[index] = { ...profiles[index], source: profile.source }
+    return { profiles }
+  })
+  ctx.profiles.set(profile.id, profile)
 }
 
 export async function deleteBrowserSessionProfile(
@@ -83,6 +100,7 @@ export async function deleteBrowserSessionProfile(
   profileId: string,
   onProfileDeleted: () => Promise<void> | undefined
 ): Promise<boolean> {
+  ctx.hydrateProfiles()
   const profile = ctx.profiles.get(profileId)
   if (!profile || profile.scope === 'default') {
     return false
@@ -94,11 +112,14 @@ export async function deleteBrowserSessionProfile(
   if (ctx.profiles.get(profileId)?.partition !== profile.partition) {
     return false
   }
-  const meta = ctx.loadPersistedMeta(true)
-  ctx.persistMeta(forgetBrowserSessionProfileMeta(meta, profile), true)
+  let meta!: BrowserSessionMeta
+  ctx.persistMeta((current) => {
+    meta = current
+    return forgetBrowserSessionProfileMeta(current, profile)
+  })
   if (!stores.forgetBrowserPasswordVault(profileId)) {
     // Restore the complete profile and extension settings for a deletion retry.
-    ctx.persistMeta(meta, true)
+    ctx.persistMeta(meta)
     return false
   }
   ctx.profiles.delete(profileId)
@@ -127,6 +148,7 @@ export async function clearBrowserProfileCookies(
   ctx: BrowserSessionProfileLifecycleContext,
   profileId: string
 ): Promise<boolean> {
+  ctx.hydrateProfiles()
   const profile = ctx.profiles.get(profileId)
   if (!profile) {
     return false
@@ -152,18 +174,7 @@ export async function clearBrowserProfileCookies(
 
     const current = ctx.profiles.get(profileId)
     if (current && current.partition === profile.partition) {
-      const updated = { ...current, source: null }
-      ctx.persistMeta(
-        profileId === 'default'
-          ? { defaultSource: null }
-          : {
-              profiles: [...ctx.profiles.values()]
-                .filter((p) => p.id !== 'default')
-                .map((p) => (p.id === profileId ? updated : p))
-            },
-        true
-      )
-      ctx.profiles.set(profileId, updated)
+      persistProfileSource(ctx, { ...current, source: null })
       ctx.onProfilesChanged()
     }
     return true

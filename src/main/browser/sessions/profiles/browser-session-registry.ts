@@ -16,7 +16,8 @@ import {
   getCachedBrowserExtensionEnabledIds,
   loadBrowserSessionMeta,
   persistBrowserSessionMeta,
-  type BrowserSessionMeta
+  type BrowserSessionMeta,
+  type BrowserSessionMetaUpdate
 } from './browser-session-meta-store'
 import { isValidPersistedBrowserSessionProfile } from './browser-session-persisted-profile-validation'
 import { BrowserSessionProfileMap } from './browser-session-profile-map'
@@ -92,14 +93,8 @@ class BrowserSessionRegistry {
     )
   }
 
-  private persistMeta(updates: Partial<BrowserSessionMeta>, strict = false): void {
+  private persistMeta(updates: BrowserSessionMetaUpdate, strict = false): void {
     persistBrowserSessionMeta(() => this.metadataPath, this.defaultPartition, updates, { strict })
-  }
-
-  private persistProfiles(): void {
-    this.persistMeta({
-      profiles: [...this.profiles.values()].filter((p) => p.id !== 'default')
-    })
   }
 
   private loadPersistedMeta(strict = false): BrowserSessionMeta {
@@ -164,11 +159,9 @@ class BrowserSessionRegistry {
   }
 
   updateEnabledExtensionIds(update: ExtensionIdListUpdate): void {
-    this.persistMeta({
-      enabledExtensionIdsByProfileId: update(
-        this.loadPersistedMeta().enabledExtensionIdsByProfileId
-      )
-    })
+    this.persistMeta((meta) => ({
+      enabledExtensionIdsByProfileId: update(meta.enabledExtensionIdsByProfileId)
+    }))
   }
 
   getPinnedExtensionIds(profileId: string): string[] {
@@ -176,18 +169,21 @@ class BrowserSessionRegistry {
   }
 
   updatePinnedExtensionIds(update: ExtensionIdListUpdate): void {
-    this.persistMeta({
-      pinnedExtensionIdsByProfileId: update(this.loadPersistedMeta().pinnedExtensionIdsByProfileId)
-    })
+    this.persistMeta((meta) => ({
+      pinnedExtensionIdsByProfileId: update(meta.pinnedExtensionIdsByProfileId)
+    }))
   }
 
   private lifecycleContext(): BrowserSessionProfileLifecycleContext {
     return {
       profiles: this.profiles,
       lazyInit: this.lazyInit,
-      loadPersistedMeta: (strict) => this.loadPersistedMeta(strict),
-      persistMeta: (updates, strict) => this.persistMeta(updates, strict),
-      persistProfiles: () => this.persistProfiles(),
+      hydrateProfiles: () => {
+        const meta = this.loadPersistedMeta(true)
+        this.resetDefaultProfile(meta.defaultSource)
+        this.hydrateFromPersisted(meta.profiles)
+      },
+      persistMeta: (updates) => this.persistMeta(updates, true),
       clearPendingCookieImport: (partition) =>
         this.clearPendingCookieImport(partition, { requireCleanup: true }),
       onProfilesChanged: () => this.onProfilesChanged?.(),
@@ -311,7 +307,7 @@ class BrowserSessionRegistry {
 
   /** Clears every cookie in one profile's own jar; false for an unknown profile or a failed clear. */
   clearProfileSessionCookies(profileId: string): Promise<boolean> {
-    return clearBrowserProfileCookies(this.lifecycleContext(), profileId)
+    return clearBrowserProfileCookies(this.lifecycleContext(), profileId).catch(() => false)
   }
 
   /** False when it rejected an entry: a profile on disk the registry lacks, not a deleted one. */

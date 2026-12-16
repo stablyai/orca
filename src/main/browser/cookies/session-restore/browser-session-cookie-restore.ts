@@ -115,13 +115,20 @@ export async function restoreSnapshotTargets(targets: readonly SnapshotTarget[])
 export async function writeTrackedSnapshot(
   tracker: SessionCookieTracker,
   cookies: CdpCookie[],
-  alternates: readonly string[] = tracker.alternates
-): Promise<void> {
-  await writeSessionCookieSnapshot(tracker.filePath, cookies, alternates)
-  tracker.saved = groupByScope(cookies, cdpCookieScopeKey)
+  alternates = tracker.alternates
+): Promise<boolean> {
+  const { source, complete } = await writeSessionCookieSnapshot(
+    tracker.filePath,
+    cookies,
+    alternates,
+    tracker.source
+  )
+  tracker.source = source
+  tracker.saved = groupByScope(source?.rows.filter((row) => row !== null) ?? [], cdpCookieScopeKey)
   tracker.alternates = [...alternates]
   tracker.savedFile = 'same'
   tracker.unreadReason = null
+  return complete
 }
 
 /** For a profile created after launch: nothing to restore yet. */
@@ -175,8 +182,8 @@ export async function saveSessionCookies(
   const changedDuringSave = new Map<string, ScopeChange>()
   tracker.changedDuringSave = changedDuringSave
   try {
-    // Durable saves must check whether the jar actually has anything to seal.
-    if (mode === 'scheduled' && !canSealSessionCookies()) {
+    // With no saved rows to prune, a scheduled capture can wait for the keychain.
+    if (mode === 'scheduled' && !tracker.saved.size && !canSealSessionCookies()) {
       tracker.captureFailures += 1
       return
     }
@@ -194,12 +201,18 @@ export async function saveSessionCookies(
       const cookies = withUnrestoredCookies(read.cookies, nextUnrestored)
       const saved = groupByScope(cookies, cdpCookieScopeKey)
       // Sites often re-set a session cookie to the value it already had; skip the sealed write.
-      if ((forced && tracker.savedFile === 'stale') || !sameSavedCookies(tracker.saved, saved)) {
-        if (cookies.length > 0 && !canSealSessionCookies()) {
+      if (
+        (forced && tracker.savedFile === 'stale') ||
+        tracker.source?.rows.includes(null) ||
+        !sameSavedCookies(tracker.saved, saved)
+      ) {
+        const complete = await writeTrackedSnapshot(tracker, cookies)
+        if (!complete) {
+          tracker.unrestored = nextUnrestored
+          tracker.fullRead = true
           tracker.captureFailures += 1
           return 'seal-unavailable'
         }
-        await writeTrackedSnapshot(tracker, cookies)
       }
       // Only after the write: a save that fails or is fenced off must not forget them.
       // Overwrites seen before the read settled stay here too (fail-closed if quit runs next).
@@ -243,7 +256,10 @@ async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> 
   commitPendingOverwrite(tracker)
   // A file still being read, or that could not be read, is left as it is: this keeps only
   // saved scopes, so it would replace that file with nothing. A failed clear gets a last try.
-  const unchanged = tracker.changedScopes.size === 0 && tracker.savedFile === 'same'
+  const unchanged =
+    tracker.changedScopes.size === 0 &&
+    tracker.savedFile === 'same' &&
+    !tracker.source?.rows.includes(null)
   if (unchanged || tracker.reading || tracker.restoreAborted || tracker.savedFile === 'unread') {
     tracker.quitFlushed = true
     return
@@ -263,11 +279,7 @@ async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> 
   })
   // Checked after the read: a jar retired meanwhile has its file gone or going.
   const current = trackers.get(tracker.filePath) === tracker
-  if (
-    current &&
-    (cookies.length > 0 || tracker.saved.size > 0 || tracker.savedFile !== 'same') &&
-    (cookies.length === 0 || canSealSessionCookies())
-  ) {
+  if (current && (cookies.length > 0 || tracker.saved.size > 0 || tracker.savedFile !== 'same')) {
     // Tracked, so a clear queued after quit edits what quit wrote, not what it replaced.
     await writeTrackedSnapshot(tracker, cookies)
   }

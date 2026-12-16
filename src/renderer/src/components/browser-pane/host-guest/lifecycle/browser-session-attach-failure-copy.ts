@@ -13,6 +13,9 @@ export function classifyAttachFailureCause(
   if (reason.includes('browser_session_cookie_restore_unread:unsupported_format')) {
     return 'unsupported_format'
   }
+  if (reason.includes('browser_session_cookie_restore_unread:invalid_rows')) {
+    return 'invalid_rows'
+  }
   if (reason.includes('browser_session_cookie_restore_unread')) {
     return 'snapshot_io'
   }
@@ -42,6 +45,12 @@ export function describeAttachFailure(cause: BrowserSessionAttachFailureCause | 
     return translate(
       'browser.guestRecovery.unsupportedFormatDescription',
       'Update Orca to restore this saved session. Your saved logins are unchanged.'
+    )
+  }
+  if (cause === 'invalid_rows') {
+    return translate(
+      'browser.guestRecovery.invalidRowsDescription',
+      'Invalid saved cookies prevent this profile from opening. In cookie settings, select the affected host and profile, then choose Clear cookies. This signs you out of all sites in that profile on that host. Then select Retry.'
     )
   }
   if (cause === 'snapshot_io' || cause === 'cookies_incomplete') {
