@@ -62,7 +62,10 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   const sendInput = useCallback((sent: Promise<unknown>): void => {
     setInputFailure(null)
     sent.catch((failure: unknown) => {
-      if (hasRuntimeRpcErrorCode(failure, 'emulator_input_blocked')) {
+      if (
+        hasRuntimeRpcErrorCode(failure, 'emulator_input_blocked') ||
+        hasRuntimeRpcErrorCode(failure, 'emulator_error')
+      ) {
         setInputFailure(emulatorErrorText(failure, EMULATOR_FAILURE_COPY.deviceHubInputBlocked))
       }
     })

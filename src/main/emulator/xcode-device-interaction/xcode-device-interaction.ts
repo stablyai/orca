@@ -38,6 +38,7 @@ const APPROVAL_PENDING_RE = /waiting for the user to approve/i
 // Long enough for Xcode to record the request, short enough to answer before the CLI's runtime timeout.
 const APPROVAL_REQUEST_TIMEOUT_MS = 15_000
 const TOOL_TIMEOUT_MS = 120_000
+const SESSION_GONE_RE = /Session not found/i
 const ORCA_SESSION_PREFIX = 'Orca '
 const DEVICE_IN_USE_RE = /already in use by a different session with key '([^']+)'/
 
@@ -73,11 +74,24 @@ export class XcodeDeviceInteraction {
 
   /** Runs one interaction command (or none, to only capture) and returns the resulting device state. */
   async synthesize(udid: string, command?: string): Promise<XcodeDeviceCapture> {
-    const session = await this.session(udid)
-    const result = await this.callTool('DeviceInteractionSynthesize', {
-      interactSessionKey: session.key,
-      ...(command ? { interactionCommand: command } : {})
-    })
+    let session = await this.session(udid)
+    const run = (key: string): Promise<Record<string, unknown>> =>
+      this.callTool('DeviceInteractionSynthesize', {
+        interactSessionKey: key,
+        ...(command ? { interactionCommand: command } : {})
+      })
+    let result: Record<string, unknown>
+    try {
+      result = await run(session.key)
+    } catch (error) {
+      // Xcode closes an idle interaction session on its own; open a fresh one once.
+      if (!SESSION_GONE_RE.test(error instanceof Error ? error.message : '')) {
+        throw error
+      }
+      this.sessions.delete(udid)
+      session = await this.session(udid)
+      result = await run(session.key)
+    }
     const screenshotPath = stringField(result, 'screenshotPath')
     const hierarchyPath = stringField(result, 'hierarchyPath')
     const hierarchy = await readFile(hierarchyPath, 'utf8').catch(() => '')
