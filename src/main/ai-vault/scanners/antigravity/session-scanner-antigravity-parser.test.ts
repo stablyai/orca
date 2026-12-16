@@ -74,6 +74,36 @@ describe('Antigravity session scanner parser', () => {
     expect(session?.messageCount).toBe(1)
   })
 
+  it('cuts echoed user turns from assistant previews and skips replies that were only an echo', async () => {
+    const echo = [
+      'user',
+      '<USER_REQUEST>',
+      'Check the deploy.',
+      '</USER_REQUEST>',
+      '<ADDITIONAL_METADATA>',
+      'The current local time is: 09:00',
+      '</ADDITIONAL_METADATA>'
+    ].join('\n')
+    const lines = [
+      step({
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        content: `Deploy is green.\n${echo}`,
+        created_at: '2026-12-01T10:00:05.000Z'
+      }),
+      step({
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        content: echo,
+        created_at: '2026-12-01T10:00:10.000Z'
+      })
+    ]
+
+    const session = await parseAntigravitySessionContent(FILE, lines.join('\n'), 'linux')
+    expect(session?.previewMessages.map((message) => message.text)).toEqual(['Deploy is green.'])
+    expect(session?.messageCount).toBe(1)
+  })
+
   it('reparses Antigravity rows cached before Orca context stripping once on upgrade', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orca-antigravity-context-'))
     try {

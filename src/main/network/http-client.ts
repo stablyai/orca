@@ -9,9 +9,16 @@ import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
 /** Desktop uses Chromium proxy/TLS state without ambient session cookies (use fetchFromPartition for isolated cookie jars); headless hosts use Node/environment defaults.
  * Callers must consume or cancel response bodies: unread undici bodies can crash the process. */
 
+export type MainHttpFetchInit = RequestInit & {
+  /** Checked synchronously right before network dispatch (after any async proxy-readiness wait). */
+  beforeSend?: () => void
+}
+
 export type MainHttpClient = {
-  fetch(url: string, init?: RequestInit, beforeDispatch?: () => void): Promise<Response>
+  fetch(url: string, init?: MainHttpFetchInit): Promise<Response>
+  /** True when `fetch()` applies app-configured `networkProxySettings` (desktop Chromium session). */
   appliesConfiguredProxy?: boolean
+  /** Route one request through `proxy` instead of the app-wide/environment proxy policy. */
   fetchThroughProxy?(
     proxy: NetworkProxySettings,
     url: string,
@@ -50,8 +57,11 @@ async function fetchThroughNodeProxy(
 }
 
 const nodeHttpClient: MainHttpClient = {
-  fetch: (url, init, beforeDispatch) => {
-    beforeDispatch?.()
+  fetch: (url, init) => {
+    if (init?.beforeSend) {
+      const { beforeSend, ...requestInit } = init
+      return fetchWithNodeEnvProxy(url, requestInit, process.env, beforeSend)
+    }
     return fetchWithNodeEnvProxy(url, init)
   },
   appliesConfiguredProxy: false,

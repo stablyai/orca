@@ -184,7 +184,8 @@ export function useSourceControlFileProjection({
         expandedSubmoduleKeys,
         submoduleStatusByKey,
         getSubmoduleLoadingLabel(t),
-        getSubmoduleEmptyLabel(t)
+        getSubmoduleEmptyLabel(t),
+        collapsedTreeDirs
       )
     }
     return rows

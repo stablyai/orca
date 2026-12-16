@@ -47,7 +47,11 @@ export function requestCodexBackend(
   beforeDispatch?: () => void
 ): Promise<Response> {
   // Keep account authentication explicit; the desktop session may hold unrelated cookies.
-  return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' }, beforeDispatch)
+  return getMainHttpClient().fetch(url, {
+    ...init,
+    credentials: 'omit',
+    ...(beforeDispatch ? { beforeSend: beforeDispatch } : {})
+  })
 }
 
 /** Automatic GETs stop resending a bearer the endpoint keeps refusing; the user's reset POST is never held. */
