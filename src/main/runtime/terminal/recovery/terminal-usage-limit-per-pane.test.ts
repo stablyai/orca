@@ -6,7 +6,8 @@ import type {
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
-import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
+import { detectClaudeTerminalUsageLimit } from './terminal-usage-limit-detect'
+import { makePty, makeRow, movedToDone, NOW, PANE_KEY } from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 
 const flush = async () => {
@@ -186,4 +187,60 @@ describe('TerminalUsageLimit per-pane isolation', () => {
     expect(switchSpy).toHaveBeenCalledTimes(2)
     expect(accountByPty.get(panes[10]!.pty.ptyId)).toBe('c@example.test')
   })
+})
+
+it('retries a restored limit after cold pane account hydration times out', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.setSystemTime(NOW)
+    const ready = Promise.withResolvers<void>()
+    const row = makeRow()
+    const pane = { agent: 'claude' as const, paneKey: PANE_KEY, pty: makePty(), session: null }
+    const switchAccount = vi.fn(async () => ({ reasons: [] }))
+    const adapter: AutomaticSwitchAdapter = {
+      provider: 'claude',
+      label: 'Claude',
+      after: () => 0,
+      idle: () => true,
+      stateKey: () => 'k',
+      switch: switchAccount,
+      terminal: {
+        agents: ['claude'],
+        resumes: true,
+        limit: detectClaudeTerminalUsageLimit,
+        warm: () => ready.promise,
+        panes: async () => [pane],
+        paneForKey: () => pane,
+        paneAccount: () => 'acc-a',
+        hostAccount: () => 'acc-a'
+      }
+    }
+    const trigger = new TerminalUsageLimit({
+      adapters: () => new Map([['claude', adapter]]),
+      isSwitchingEnabled: () => true,
+      paneMover: () => {
+        throw new Error('No destination was selected')
+      },
+      hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
+      readHookRow: () => row,
+      phaseOf: () => 'done',
+      readCooldowns: () => undefined,
+      attemptTimeoutMs: 50,
+      now: Date.now
+    })
+
+    trigger.reconcileHydratedPane(PANE_KEY)
+    await vi.advanceTimersByTimeAsync(51)
+    expect(await trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)).toEqual({
+      outcome: 'unmoved'
+    })
+    expect(switchAccount).not.toHaveBeenCalled()
+
+    ready.resolve()
+    trigger.reconcileHydratedPane(PANE_KEY)
+    await trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+    expect(switchAccount).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
 })

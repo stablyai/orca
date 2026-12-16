@@ -191,15 +191,15 @@ export class TerminalUsageLimit {
       deadline,
       this.deps.now
     )
-    if (resolved.timedOut || !resolved.pane) {
-      entry.unhydrated = isRestored && !resolved.timedOut ? true : undefined
+    const pane = resolved.timedOut ? null : resolved.pane
+    const account = pane ? terminal.paneAccount(pane) : undefined
+    if (!pane || account === undefined) {
+      entry.unhydrated = isRestored ? true : undefined
       return UNMOVED
     }
-    const { pane } = resolved
-    const account = terminal.paneAccount(pane)
     const onwardAccount = resolveTerminalOnwardAccount(pending ?? undefined, adapter, pane, account)
     const onward = onwardAccount === null ? undefined : (pending ?? undefined)
-    if (account === undefined || (onward && !onwardAccount)) {
+    if (onward && !onwardAccount) {
       return UNMOVED
     }
     const agy = adapter.provider === 'antigravity'
