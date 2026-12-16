@@ -39,6 +39,7 @@ export function BotGroupReplyPicker({
   onChange: (group: BotGroup) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const mode = group.replyMode
   const label = formatBotGroupAudience(
@@ -48,7 +49,7 @@ export function BotGroupReplyPicker({
     translate
   )
   const choose = async (replyMode: BotGroupReplyMode) => {
-    if (replyModeValue(replyMode) === replyModeValue(mode)) {
+    if (saving || replyModeValue(replyMode) === replyModeValue(mode)) {
       return
     }
     setSaving(true)
@@ -66,12 +67,12 @@ export function BotGroupReplyPicker({
     setSaving(false)
   }
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !saving)}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="xs"
-          disabled={saving}
+          aria-disabled={saving}
           aria-busy={saving}
           aria-label={t('bots.groups.repliesValue', 'Replies: {{value0}}', {
             value0: label
