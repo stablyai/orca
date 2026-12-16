@@ -158,7 +158,9 @@ it.skipIf(process.platform === 'win32').each(['copy', 'symlink'])(
       const markers = join(home, '.orca-resource-copies')
       const backup = readdirSync(markers).find((entry) => entry.startsWith('profile-retired-'))
       expect(backup).toBeDefined()
-      expect(readFileSync(join(markers, backup!, name), 'utf8')).toBe('user replacement')
+      expect(readFileSync(join(markers, backup!, `${name}.preserved`), 'utf8')).toBe(
+        'user replacement'
+      )
 
       rmSync(target)
       await syncManagedCodexProfiles(home)

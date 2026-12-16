@@ -20,16 +20,26 @@ export function readWorkspaceCodexProfiles(
       if (host.kind !== 'local' || getPreflightWslTarget(host.context)) {
         return { profiles: [] }
       }
-      const selectedAccountId = () =>
-        normalizeCodexRuntimeSelection(ctx.runtime.requireStore().getSettings()).host
-      const accountId = selectedAccountId()
-      const account = await ctx.runtime.resolveStructuredAgentAccountHome('codex', 'catalog')
-      const home = requireLegacyAgentSessionAccountHome(account).path
-      const profiles = await listCodexProfileNames(home)
-      if (accountId !== selectedAccountId()) {
-        throw new Error('The active Codex account changed while loading its profiles.')
+      const store = ctx.runtime.requireStore()
+      const accountId = normalizeCodexRuntimeSelection(store.getSettings()).host
+      let accountChanged = false
+      const stopWatching = store.onSettingsChanged?.((_updates, settings) => {
+        accountChanged ||= accountId !== normalizeCodexRuntimeSelection(settings).host
+      })
+      try {
+        const account = await ctx.runtime.resolveStructuredAgentAccountHome('codex', 'catalog')
+        const home = requireLegacyAgentSessionAccountHome(account).path
+        const profiles = await listCodexProfileNames(home)
+        if (
+          accountChanged ||
+          accountId !== normalizeCodexRuntimeSelection(store.getSettings()).host
+        ) {
+          throw new Error('The active Codex account changed while loading its profiles.')
+        }
+        return { profiles, profileHomeBinding: codexProfileHomeBinding(home, accountId) }
+      } finally {
+        stopWatching?.()
       }
-      return { profiles, profileHomeBinding: codexProfileHomeBinding(home, accountId) }
     }
   )
 }

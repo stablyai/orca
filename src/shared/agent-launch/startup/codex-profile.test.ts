@@ -167,9 +167,19 @@ it('tracks only effective parent shell changes to the exported Codex home', () =
   expect(home('export -n CODEX_HOME=/b; CODEX_HOME=/c')).toBe('')
   expect(home('export -n CODEX_HOME=/b; export CODEX_HOME')).toBe('/b')
   expect(home('export -f CODEX_HOME')).toBe('/a')
+  expect(home('export -x CODEX_HOME=/b')).toBe('/a')
+  expect(home('export OTHER CODEX_HOME=/b')).toBe('/b')
+  expect(home('true && export -n CODEX_HOME; CODEX_HOME=/c')).toBeNull()
+  expect(
+    codexCommandArgs('export HOME=/a; export -n HOME=/b; export HOME; codex', 'posix')[0].home
+  ).toBe('/b')
+  expect(
+    codexCommandArgs('$env:CODEX_HOME = "C:/other"; codex --profile work', 'powershell')[0]
+      .codexHome
+  ).toBeNull()
   const line = 'CODEX_HOME=/b; codex --profile work'
   expect(codexCommandArgs(line, 'posix', '/a')[0].codexHome).toBe('/b')
-  expect(codexCommandArgs(line, 'posix')[0].codexHome).toBeUndefined()
+  expect(codexCommandArgs(line, 'posix')[0].codexHome).toBe('')
   expect(home('unset CODEX_HOME; CODEX_HOME=/b; export CODEX_HOME')).toBe('/b')
   expect(home('false && export CODEX_HOME=/b')).toBeNull()
   expect(home('export CODEX_HOME=/b | cat')).toBe('/a')

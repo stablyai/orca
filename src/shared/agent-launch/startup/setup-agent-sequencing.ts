@@ -1,3 +1,4 @@
+import { buildPosixStartupSuccessCommand } from './posix-startup-success-command'
 import { quotePosixShellUnlessPlainNoAt } from '../../shell/launch/shell-argument-quoting'
 import { encodePowerShellCommand } from '../../shell/launch/powershell-command-encoding'
 import { getPosixCodexShellLaunchPreflight } from '../../shell/launch/agents/codex-shell-function'
@@ -41,6 +42,40 @@ const POWERSHELL_CODEX_PROFILE_RECHECK = `for ($i = 0; ; $i++) {
   [Console]::Error.WriteLine('${changedProfile} ' + $file); exit 1
 }
 `
+
+const posixStartupCommand = `bash -c 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`
+const sequenceGate = 'ORCA_SEQUENCED_GATE'
+
+export function matchesSetupAgentGate(
+  env: Record<string, string>,
+  command: string | undefined,
+  windows: boolean
+): boolean {
+  try {
+    const gate: unknown = JSON.parse(env[sequenceGate])
+    if (!Array.isArray(gate) || gate.length !== 3) {
+      return false
+    }
+    const [marker, nonce, timeout] = gate
+    if (typeof marker !== 'string' || typeof nonce !== 'string' || !Number.isFinite(timeout)) {
+      return false
+    }
+    const script = env[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]
+    return windows
+      ? command === buildWindowsStartupCommand(marker, nonce, timeout) &&
+          script === POWERSHELL_CODEX_PROFILE_RECHECK + getPowerShellAgentWrappers()
+      : command === posixStartupCommand &&
+          script ===
+            buildPosixStartupScript(
+              env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV],
+              marker,
+              nonce,
+              timeout
+            )
+  } catch {
+    return false
+  }
+}
 
 export type SequencedSetupAgentCommands = {
   setupCommand: string
@@ -93,6 +128,7 @@ export function createSequencedSetupAgentCommands(args: {
       ),
       startupCommand: buildWindowsStartupCommand(markerPath, nonce, waitTimeoutSeconds),
       startupEnv: {
+        [sequenceGate]: JSON.stringify([markerPath, nonce, waitTimeoutSeconds]),
         [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
         // Why env: inlined, the wrappers push the encoded gate past the pane's command-line budget.
         [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]:
@@ -119,8 +155,9 @@ export function createSequencedSetupAgentCommands(args: {
         args.completionToken
       )
     },
-    startupCommand: `bash -c 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`,
+    startupCommand: posixStartupCommand,
     startupEnv: {
+      [sequenceGate]: JSON.stringify([markerPath, nonce, waitTimeoutSeconds]),
       [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
       [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: startupScript
     }
@@ -186,49 +223,6 @@ function buildPosixStartupScript(
     'sleep 1;',
     'done'
   ].join(' ')
-}
-
-function buildPosixStartupSuccessCommand(startupCommand: string): string {
-  if (
-    hasUnquotedPosixCommandSeparator(startupCommand) ||
-    hasLeadingPosixEnvAssignment(startupCommand)
-  ) {
-    return `eval ${quotePosixShellUnlessPlainNoAt(startupCommand)}; exit "$?"`
-  }
-  return `exec ${startupCommand}`
-}
-
-function hasLeadingPosixEnvAssignment(command: string): boolean {
-  return /^[A-Za-z_][A-Za-z0-9_]*=/.test(command.trimStart())
-}
-
-function hasUnquotedPosixCommandSeparator(command: string): boolean {
-  let quote: "'" | '"' | null = null
-  let escaped = false
-  for (const char of command) {
-    if (escaped) {
-      escaped = false
-      continue
-    }
-    if (char === '\\') {
-      escaped = true
-      continue
-    }
-    if (quote) {
-      if (char === quote) {
-        quote = null
-      }
-      continue
-    }
-    if (char === "'" || char === '"') {
-      quote = char
-      continue
-    }
-    if (char === ';' || char === '&' || char === '|' || char === '\n' || char === '\r') {
-      return true
-    }
-  }
-  return false
 }
 
 function buildWindowsSetupCommand(
