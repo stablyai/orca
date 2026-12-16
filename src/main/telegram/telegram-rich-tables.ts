@@ -1,0 +1,94 @@
+// GFM Markdown table parser -> Telegram InputRichBlockTable (official 20-column cap + is_compact).
+import { parseInlineRichText } from './telegram-rich-inline'
+import type {
+  TelegramInputRichBlockTable,
+  TelegramRichBlockTableCell,
+  TelegramRichTableAlign
+} from './telegram-rich-types'
+
+export const TELEGRAM_RICH_MAX_TABLE_COLUMNS = 20
+export const TELEGRAM_RICH_COMPACT_TABLE_MIN_COLUMNS = 4
+
+const TABLE_DELIM_CELL_RE = /^:?-+:?$/
+
+function parseTableRow(line: string): string[] {
+  const trimmed = line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '')
+  return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'))
+}
+
+export function parseTableAlignments(
+  header: string,
+  delim: string
+): TelegramRichTableAlign[] | null {
+  if (!header.includes('|') || !delim.includes('|')) {
+    return null
+  }
+  const headers = parseTableRow(header)
+  const delims = parseTableRow(delim)
+  if (
+    delims.length < 2 ||
+    delims.length !== headers.length ||
+    !delims.every((cell) => TABLE_DELIM_CELL_RE.test(cell))
+  ) {
+    return null
+  }
+  return delims.map((cell) =>
+    cell.startsWith(':') && cell.endsWith(':') ? 'center' : cell.endsWith(':') ? 'right' : 'left'
+  )
+}
+
+export type ReadMarkdownTableResult =
+  | { kind: 'table'; block: TelegramInputRichBlockTable; nextLine: number }
+  | { kind: 'oversized'; nextLine: number }
+
+/** Reads a GFM table starting at lines[start]; returns null for header-only or non-table text. */
+export function readMarkdownTableBlock(
+  lines: readonly string[],
+  start: number
+): ReadMarkdownTableResult | null {
+  const headerLine = lines[start] ?? ''
+  const alignments = parseTableAlignments(headerLine, lines[start + 1] ?? '')
+  if (!alignments) {
+    return null
+  }
+  const bodyLines: string[] = []
+  let j = start + 2
+  while (j < lines.length && (lines[j] ?? '').includes('|') && (lines[j] ?? '').trim() !== '') {
+    bodyLines.push(lines[j] ?? '')
+    j += 1
+  }
+  if (bodyLines.length === 0) {
+    return null
+  }
+  const headers = parseTableRow(headerLine)
+  if (headers.length > TELEGRAM_RICH_MAX_TABLE_COLUMNS) {
+    return { kind: 'oversized', nextLine: j }
+  }
+  const makeCell = (raw: string, col: number, isHeader: boolean): TelegramRichBlockTableCell => {
+    const trimmed = raw.trim()
+    return {
+      ...(trimmed ? { text: parseInlineRichText(trimmed) } : {}),
+      ...(isHeader ? { is_header: true as const } : {}),
+      align: alignments[col] ?? 'left',
+      valign: 'middle'
+    }
+  }
+  const cells: TelegramRichBlockTableCell[][] = [
+    headers.map((header, col) => makeCell(header, col, true)),
+    ...bodyLines.map((row) => {
+      const vals = parseTableRow(row)
+      return headers.map((_h, col) => makeCell(vals[col] ?? '', col, false))
+    })
+  ]
+  const block: TelegramInputRichBlockTable = {
+    type: 'table',
+    cells,
+    is_bordered: true,
+    is_striped: true,
+    ...(headers.length >= TELEGRAM_RICH_COMPACT_TABLE_MIN_COLUMNS ? { is_compact: true } : {})
+  }
+  return { kind: 'table', block, nextLine: j }
+}

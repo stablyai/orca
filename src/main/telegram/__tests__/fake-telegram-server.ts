@@ -259,7 +259,12 @@ export class FakeTelegramServer {
     if (method === 'getUpdates') {
       return handleFakeGetUpdates(bot, body, res)
     }
-    if (method === 'sendMessage' || method === 'sendPhoto' || method === 'sendDocument') {
+    if (
+      method === 'sendMessage' ||
+      method === 'sendRichMessage' ||
+      method === 'sendPhoto' ||
+      method === 'sendDocument'
+    ) {
       const message = buildFakeSentMessage(method, bot.info, this.nextMessageId++, body)
       return sendJsonResponse(res, 200, { ok: true, result: message })
     }

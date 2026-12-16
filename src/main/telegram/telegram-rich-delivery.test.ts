@@ -1,0 +1,260 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import type { TelegramConversationTarget } from './telegram-addressing'
+import { TelegramApiError } from './telegram-api-types'
+import { TelegramBotApiClient } from './telegram-bot-api'
+import { deliverTelegramAnswer } from './telegram-bridge-delivery'
+import { TELEGRAM_RICH_MAX_CHARS } from './telegram-rich-format'
+import { TelegramStateStore } from './telegram-state-store'
+
+const BOT_ID = '100001001'
+const TOKEN = `${BOT_ID}:TEST_ONLY_rich_${'r'.repeat(20)}`
+const TABLE_MD = '| Service | State |\n| --- | --- |\n| API | Healthy |'
+
+async function createRig() {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-tg-rich-'))
+  const fake = new FakeTelegramServer()
+  const baseUrl = await fake.start()
+  fake.registerBot(TOKEN, {
+    id: Number(BOT_ID),
+    is_bot: true,
+    first_name: 'Scout',
+    username: 'scout_rich_bot'
+  })
+  const client = new TelegramBotApiClient({ token: TOKEN, apiBaseUrl: baseUrl })
+  const stateStore = new TelegramStateStore(join(dir, 'state.json'))
+  return {
+    fake,
+    client,
+    stateStore,
+    cleanup: async () => {
+      await fake.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+}
+
+describe('Telegram Rich Message delivery & fallback', () => {
+  const cleanups: (() => Promise<void>)[] = []
+
+  afterEach(async () => {
+    while (cleanups.length > 0) {
+      await cleanups.pop()!()
+    }
+  })
+
+  it('sends tables via sendRichMessage and preserves private-chat footer & quote-reply rules', async () => {
+    const rig = await createRig()
+    cleanups.push(rig.cleanup)
+
+    const cases: {
+      target: TelegramConversationTarget
+      expectFooter: boolean
+      expectReply: boolean
+      expectedThreadId?: number
+    }[] = [
+      {
+        target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+        expectFooter: false,
+        expectReply: false
+      },
+      {
+        target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'topic', threadId: 77 },
+        expectFooter: false,
+        expectReply: false,
+        expectedThreadId: 77
+      },
+      {
+        target: { telegramBotId: BOT_ID, chatId: -100999, kind: 'topic', threadId: 200 },
+        expectFooter: true,
+        expectReply: true,
+        expectedThreadId: 200
+      }
+    ]
+
+    for (const c of cases) {
+      const before = rig.fake.recordedCalls.length
+      const sent = await deliverTelegramAnswer({
+        client: rig.client,
+        stateStore: rig.stateStore,
+        externalId: `ext:${c.target.chatId}:${c.expectedThreadId ?? 0}`,
+        target: c.target,
+        markdown: TABLE_MD,
+        botName: 'Scout',
+        replyToMessageId: 42,
+        durationSec: 4
+      })
+      expect(sent).toHaveLength(1)
+      const calls = rig.fake.recordedCalls.slice(before)
+      expect(calls.map((call) => call.method)).toEqual(['sendRichMessage'])
+      const body = calls[0]!.body
+      expect(body.message_thread_id).toBe(c.expectedThreadId)
+      expect(body.reply_parameters).toEqual(
+        c.expectReply ? { message_id: 42, allow_sending_without_reply: true } : undefined
+      )
+      const rawRich = body.rich_message
+      const blocks =
+        typeof rawRich === 'object' &&
+        rawRich !== null &&
+        'blocks' in rawRich &&
+        Array.isArray(rawRich.blocks)
+          ? rawRich.blocks
+          : []
+      expect(blocks[0]).toMatchObject({ type: 'table' })
+      const footer = blocks.find(
+        (b: unknown) => typeof b === 'object' && b !== null && 'type' in b && b.type === 'footer'
+      )
+      expect(footer).toEqual(c.expectFooter ? { type: 'footer', text: 'Scout · 4s' } : undefined)
+    }
+  })
+
+  it('falls back transparently to HTML cards when sendRichMessage is rejected (400 / 404)', async () => {
+    const rig = await createRig()
+    cleanups.push(rig.cleanup)
+    await rig.stateStore.bindThread(BOT_ID, {
+      conversationId: 'ext:group:fallback',
+      botId: 'bot-scout',
+      chatId: -100500,
+      kind: 'chain',
+      rootMessageId: 10,
+      messageIds: [10],
+      updatedAt: 1
+    })
+    rig.fake.injectNextError(TOKEN, 'sendRichMessage', {
+      status: 400,
+      errorCode: 400,
+      description: 'Bad Request: RICH_MESSAGE_INVALID'
+    })
+
+    const sent = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:group:fallback',
+      target: { telegramBotId: BOT_ID, chatId: -100500, kind: 'chain', rootMessageId: 10 },
+      markdown: TABLE_MD,
+      botName: 'Scout'
+    })
+    expect(sent).toHaveLength(1)
+    expect(rig.fake.recordedCalls.map((c) => c.method)).toEqual(['sendRichMessage', 'sendMessage'])
+    expect(String(rig.fake.recordedCalls[1]!.body.text)).toContain('• <b>API</b>\n  State: Healthy')
+    expect(
+      rig.stateStore.findThreadByReply(BOT_ID, -100500, sent[0]!.message_id)?.conversationId
+    ).toBe('ext:group:fallback')
+  })
+
+  it('falls back to reply.md when a >12 KB structured reply is rejected by sendRichMessage, and skips sendRichMessage above 32 KB', async () => {
+    const rig = await createRig()
+    cleanups.push(rig.cleanup)
+
+    const structured15Kb = Array.from(
+      { length: 20 },
+      (_, i) => `## Section ${i + 1}\n\n- ${'structured report line '.repeat(35).trim()}`
+    ).join('\n\n')
+    expect(Buffer.byteLength(structured15Kb, 'utf8')).toBeGreaterThan(12 * 1024)
+    expect(structured15Kb.length).toBeLessThan(TELEGRAM_RICH_MAX_CHARS)
+
+    rig.fake.injectNextError(TOKEN, 'sendRichMessage', {
+      status: 404,
+      errorCode: 404,
+      description: 'Not Found'
+    })
+    const fallbackSent = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:fallback-doc',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: structured15Kb,
+      botName: 'Scout'
+    })
+    expect(fallbackSent).toHaveLength(1)
+    expect(rig.fake.recordedCalls.map((c) => c.method)).toEqual(['sendRichMessage', 'sendDocument'])
+    expect(rig.fake.recordedCalls[1]!.rawBody?.toString('utf8')).toContain('filename="reply.md"')
+
+    const beforeHuge = rig.fake.recordedCalls.length
+    const huge35Kb = `# Huge Report\n\n${'a'.repeat(TELEGRAM_RICH_MAX_CHARS + 2000)}`
+    const hugeSent = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:huge-doc',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: huge35Kb,
+      botName: 'Scout'
+    })
+    expect(hugeSent).toHaveLength(1)
+    expect(rig.fake.recordedCalls.slice(beforeHuge).map((c) => c.method)).toEqual(['sendDocument'])
+  })
+
+  it('handles migrate_to_chat_id on sendRichMessage and propagates 429 rate limits without fallback', async () => {
+    const rig = await createRig()
+    cleanups.push(rig.cleanup)
+
+    rig.fake.injectNextError(TOKEN, 'sendRichMessage', {
+      status: 400,
+      errorCode: 400,
+      description: 'Bad Request: group chat was upgraded to a supergroup chat',
+      migrateToChatId: -100777888
+    })
+    const migrated = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:group:migrated',
+      target: { telegramBotId: BOT_ID, chatId: -555, kind: 'chain', rootMessageId: 12 },
+      markdown: TABLE_MD,
+      botName: 'Scout',
+      replyToMessageId: 12
+    })
+    expect(migrated).toHaveLength(1)
+    expect(
+      rig.fake.recordedCalls.map((c) => [c.method, c.body.chat_id, c.body.reply_parameters])
+    ).toEqual([
+      ['sendRichMessage', -555, { message_id: 12, allow_sending_without_reply: true }],
+      ['sendRichMessage', -100777888, undefined]
+    ])
+
+    rig.fake.injectNextError(TOKEN, 'sendRichMessage', {
+      status: 429,
+      errorCode: 429,
+      description: 'Too Many Requests: retry after 5',
+      retryAfterSec: 5
+    })
+    const err = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:429',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: TABLE_MD,
+      botName: 'Scout'
+    }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(TelegramApiError)
+    if (err instanceof TelegramApiError) {
+      expect(err.kind).toBe('rate_limit')
+    }
+    expect(rig.fake.recordedCalls.filter((c) => c.method === 'sendMessage')).toHaveLength(0)
+  })
+
+  it('skips sendRichMessage when resuming a partially delivered chunked reply (fromChunk > 0)', async () => {
+    const rig = await createRig()
+    cleanups.push(rig.cleanup)
+    const md = `${TABLE_MD}\n\n${'word '.repeat(900)}`
+    let chunksReported = 0
+
+    const sent = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:resume',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: md,
+      botName: 'Scout',
+      fromChunk: 1,
+      onChunkSent: () => {
+        chunksReported += 1
+      }
+    })
+    expect(sent.length).toBeGreaterThan(0)
+    expect(chunksReported).toBe(sent.length)
+    expect(rig.fake.recordedCalls.every((c) => c.method === 'sendMessage')).toBe(true)
+  })
+})

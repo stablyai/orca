@@ -353,6 +353,11 @@ describe('TelegramBotApiClient', () => {
 
     for (const chatId of [500001, -100500]) {
       await client.sendMessage({ chatId, text: 'hello', replyToMessageId: 77 })
+      await client.sendRichMessage({
+        chatId,
+        richMessage: { blocks: [{ type: 'paragraph', text: 'rich hello' }] },
+        replyToMessageId: 77
+      })
       await client.sendMessageWithHtmlFallback({
         chatId,
         html: '<b>broken',
@@ -373,17 +378,21 @@ describe('TelegramBotApiClient', () => {
       })
     }
 
-    const dmCalls = recorded.slice(0, 5)
-    const groupCalls = recorded.slice(5)
+    const dmCalls = recorded.slice(0, 6)
+    const groupCalls = recorded.slice(6)
     expect(dmCalls.map((c) => c.method)).toEqual([
       'sendMessage',
+      'sendRichMessage',
       'sendMessage',
       'sendMessage',
       'sendPhoto',
       'sendDocument'
     ])
     expect(dmCalls.every((c) => !c.raw.includes('reply_parameters'))).toBe(true)
-    expect(groupCalls).toHaveLength(5)
+    expect(dmCalls[1]?.raw).toContain(
+      '"rich_message":{"blocks":[{"type":"paragraph","text":"rich hello"}]}'
+    )
+    expect(groupCalls).toHaveLength(6)
     expect(
       groupCalls.every(
         (c) =>

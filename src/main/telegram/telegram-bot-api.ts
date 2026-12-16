@@ -3,10 +3,14 @@ import {
   TelegramApiError,
   type TelegramBotFullInfo,
   type TelegramChatMember,
-  type TelegramChatType,
+  type TelegramEditMessageTextParams,
   type TelegramFile,
-  type TelegramInlineKeyboardMarkup,
+  type TelegramGetUpdatesParams,
+  type TelegramMediaUploadCommon,
   type TelegramMessage,
+  type TelegramSendMessageParams,
+  type TelegramSendRichMessageParams,
+  type TelegramSendTargetParams,
   type TelegramUpdate,
   type TelegramUserProfilePhotos,
   type TelegramWebhookInfo
@@ -28,12 +32,11 @@ export {
   resolveTelegramApiBaseUrl,
   type TelegramReplyParameters
 } from './telegram-http-transport'
+export type { TelegramParseMode } from './telegram-api-types'
 
 export const TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES = 10 * 1024 * 1024
 export const TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES = 50 * 1024 * 1024
 export const TELEGRAM_SET_MY_SETTINGS_TIMEOUT_MS = 5_000
-
-export type TelegramParseMode = 'HTML'
 
 export type TelegramBotApiClientOptions = {
   token: string
@@ -42,30 +45,21 @@ export type TelegramBotApiClientOptions = {
   requestTimeoutMs?: number
 }
 
-type TelegramMediaUploadCommon = {
-  chatId: number | string
-  chatType?: TelegramChatType
-  filename: string
-  mimeType?: string
-  caption?: string
-  parseMode?: TelegramParseMode
-  messageThreadId?: number
-  replyToMessageId?: number
-  signal?: AbortSignal
-  timeoutMs?: number
-}
-
 function stripUndefined(obj: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(obj).filter(([, value]) => value !== undefined))
 }
 
-function uploadLimitError(method: 'sendPhoto' | 'sendDocument', label: string): TelegramApiError {
-  return new TelegramApiError({
-    method,
-    httpStatus: 413,
-    description: label,
-    kind: 'file_too_large'
-  })
+function sendTargetFields(params: TelegramSendTargetParams): Record<string, unknown> {
+  return {
+    chat_id: params.chatId,
+    message_thread_id: params.messageThreadId,
+    reply_parameters: buildTelegramReplyParameters(params),
+    reply_markup: params.replyMarkup
+  }
+}
+
+function uploadLimitError(method: 'sendPhoto' | 'sendDocument', description: string) {
+  return new TelegramApiError({ method, httpStatus: 413, description, kind: 'file_too_large' })
 }
 
 export class TelegramBotApiClient {
@@ -73,6 +67,15 @@ export class TelegramBotApiClient {
 
   constructor(options: TelegramBotApiClientOptions) {
     this.transport = new TelegramHttpTransport(options)
+  }
+
+  private post<T>(
+    method: string,
+    body: Record<string, unknown>,
+    signal?: AbortSignal,
+    timeoutMs?: number
+  ): Promise<T> {
+    return this.transport.callJson(method, stripUndefined(body), signal, timeoutMs)
   }
 
   getMe(signal?: AbortSignal): Promise<TelegramBotFullInfo> {
@@ -87,14 +90,14 @@ export class TelegramBotApiClient {
     signal?: AbortSignal
     timeoutMs?: number
   }): Promise<boolean> {
-    return this.transport.callJson(
+    return this.post(
       'setMySettings',
-      stripUndefined({
+      {
         can_read_all_group_messages: params.canReadAllGroupMessages,
         has_topics_enabled: params.hasTopicsEnabled,
         allows_users_to_create_topics: params.allowsUsersToCreateTopics,
         has_topic_sidebar: params.hasTopicSidebar
-      }),
+      },
       params.signal,
       params.timeoutMs
     )
@@ -112,58 +115,51 @@ export class TelegramBotApiClient {
     )
   }
 
-  getUpdates(params: {
-    offset?: number
-    limit?: number
-    timeout?: number
-    allowedUpdates?: readonly string[]
-    signal?: AbortSignal
-    timeoutMs?: number
-  }): Promise<TelegramUpdate[]> {
+  getUpdates(params: TelegramGetUpdatesParams): Promise<TelegramUpdate[]> {
     const timeoutMs =
       params.timeoutMs ??
       Math.max(DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS, ((params.timeout ?? 0) + 15) * 1000)
-    return this.transport.callJson(
+    return this.post(
       'getUpdates',
-      stripUndefined({
+      {
         offset: params.offset,
         limit: params.limit,
         timeout: params.timeout,
         allowed_updates: params.allowedUpdates ? [...params.allowedUpdates] : undefined
-      }),
+      },
       params.signal,
       timeoutMs
     )
   }
 
-  sendMessage(params: {
-    chatId: number | string
-    chatType?: TelegramChatType
-    text: string
-    parseMode?: TelegramParseMode
-    messageThreadId?: number
-    replyToMessageId?: number
-    replyMarkup?: TelegramInlineKeyboardMarkup
-    disableWebPagePreview?: boolean
-    signal?: AbortSignal
-  }): Promise<TelegramMessage> {
-    return this.transport.callJson(
+  sendMessage(params: TelegramSendMessageParams): Promise<TelegramMessage> {
+    return this.post(
       'sendMessage',
-      stripUndefined({
-        chat_id: params.chatId,
+      {
+        ...sendTargetFields(params),
         text: params.text,
         parse_mode: params.parseMode,
-        message_thread_id: params.messageThreadId,
-        reply_parameters: buildTelegramReplyParameters(params),
-        reply_markup: params.replyMarkup,
         link_preview_options: params.disableWebPagePreview ? { is_disabled: true } : undefined
-      }),
+      },
+      params.signal
+    )
+  }
+
+  sendRichMessage(params: TelegramSendRichMessageParams): Promise<TelegramMessage> {
+    return this.post(
+      'sendRichMessage',
+      {
+        ...sendTargetFields(params),
+        rich_message: params.richMessage,
+        disable_notification: params.disableNotification,
+        protect_content: params.protectContent
+      },
       params.signal
     )
   }
 
   async sendMessageWithHtmlFallback(
-    params: Omit<Parameters<TelegramBotApiClient['sendMessage']>[0], 'parseMode' | 'text'> & {
+    params: Omit<TelegramSendMessageParams, 'parseMode' | 'text'> & {
       html: string
       plainFallback: string
     }
@@ -178,25 +174,17 @@ export class TelegramBotApiClient {
     }
   }
 
-  editMessageText(params: {
-    chatId: number | string
-    messageId: number
-    text: string
-    parseMode?: TelegramParseMode
-    replyMarkup?: TelegramInlineKeyboardMarkup
-    disableWebPagePreview?: boolean
-    signal?: AbortSignal
-  }): Promise<TelegramMessage | boolean> {
-    return this.transport.callJson(
+  editMessageText(params: TelegramEditMessageTextParams): Promise<TelegramMessage | boolean> {
+    return this.post(
       'editMessageText',
-      stripUndefined({
+      {
         chat_id: params.chatId,
         message_id: params.messageId,
         text: params.text,
         parse_mode: params.parseMode,
         reply_markup: params.replyMarkup,
         link_preview_options: params.disableWebPagePreview ? { is_disabled: true } : undefined
-      }),
+      },
       params.signal
     )
   }
@@ -219,13 +207,13 @@ export class TelegramBotApiClient {
     showAlert?: boolean
     signal?: AbortSignal
   }): Promise<boolean> {
-    return this.transport.callJson(
+    return this.post(
       'answerCallbackQuery',
-      stripUndefined({
+      {
         callback_query_id: params.callbackQueryId,
         text: params.text?.slice(0, 200),
         show_alert: params.showAlert || undefined
-      }),
+      },
       params.signal
     )
   }
@@ -249,13 +237,9 @@ export class TelegramBotApiClient {
     messageThreadId?: number
     signal?: AbortSignal
   }): Promise<boolean> {
-    return this.transport.callJson(
+    return this.post(
       'sendChatAction',
-      stripUndefined({
-        chat_id: params.chatId,
-        action: params.action,
-        message_thread_id: params.messageThreadId
-      }),
+      { chat_id: params.chatId, action: params.action, message_thread_id: params.messageThreadId },
       params.signal
     )
   }
@@ -300,13 +284,9 @@ export class TelegramBotApiClient {
     limit?: number
     signal?: AbortSignal
   }): Promise<TelegramUserProfilePhotos> {
-    return this.transport.callJson(
+    return this.post(
       'getUserProfilePhotos',
-      stripUndefined({
-        user_id: params.userId,
-        offset: params.offset,
-        limit: params.limit
-      }),
+      { user_id: params.userId, offset: params.offset, limit: params.limit },
       params.signal
     )
   }

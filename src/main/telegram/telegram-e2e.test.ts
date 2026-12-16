@@ -434,7 +434,10 @@ describe('Telegram connector offline E2E', () => {
     })
     expect(
       fake.recordedCalls.some(
-        (c) => c.method === 'sendMessage' && String(c.body.text).includes('Healthy')
+        (c) =>
+          c.method === 'sendRichMessage' &&
+          JSON.stringify(c.body.rich_message).includes('"type":"table"') &&
+          JSON.stringify(c.body.rich_message).includes('Healthy')
       )
     ).toBe(true)
     expect(fake.recordedCalls.some((c) => c.method === 'sendDocument')).toBe(true)

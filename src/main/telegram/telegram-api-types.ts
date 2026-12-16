@@ -1,4 +1,7 @@
 // Typed Telegram Bot API wire models and sanitized error classification.
+import type { TelegramInputRichMessage, TelegramRichMessage } from './telegram-rich-types'
+
+export * from './telegram-rich-types'
 
 export type TelegramUser = {
   id: number
@@ -67,6 +70,7 @@ export type TelegramMessage = {
   is_topic_message?: boolean
   reply_to_message?: TelegramMessage
   text?: string
+  rich_message?: TelegramRichMessage
   caption?: string
   entities?: TelegramMessageEntity[]
   caption_entities?: TelegramMessageEntity[]
@@ -126,6 +130,56 @@ export type TelegramFile = {
   file_unique_id: string
   file_size?: number
   file_path?: string
+}
+
+export type TelegramParseMode = 'HTML'
+
+export type TelegramSendTargetParams = {
+  chatId: number | string
+  chatType?: TelegramChatType
+  messageThreadId?: number
+  replyToMessageId?: number
+  replyMarkup?: TelegramInlineKeyboardMarkup
+  signal?: AbortSignal
+}
+
+export type TelegramSendMessageParams = TelegramSendTargetParams & {
+  text: string
+  parseMode?: TelegramParseMode
+  disableWebPagePreview?: boolean
+}
+
+export type TelegramSendRichMessageParams = TelegramSendTargetParams & {
+  richMessage: TelegramInputRichMessage
+  disableNotification?: boolean
+  protectContent?: boolean
+}
+
+export type TelegramMediaUploadCommon = Omit<TelegramSendTargetParams, 'replyMarkup'> & {
+  filename: string
+  mimeType?: string
+  caption?: string
+  parseMode?: TelegramParseMode
+  timeoutMs?: number
+}
+
+export type TelegramEditMessageTextParams = {
+  chatId: number | string
+  messageId: number
+  text: string
+  parseMode?: TelegramParseMode
+  replyMarkup?: TelegramInlineKeyboardMarkup
+  disableWebPagePreview?: boolean
+  signal?: AbortSignal
+}
+
+export type TelegramGetUpdatesParams = {
+  offset?: number
+  limit?: number
+  timeout?: number
+  allowedUpdates?: readonly string[]
+  signal?: AbortSignal
+  timeoutMs?: number
 }
 
 export type TelegramApiResponse<T> = {
