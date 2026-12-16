@@ -7130,7 +7130,6 @@
           "SortableTabContextMenu": {
             "35e8892fd0": "分頁顏色",
             "2f697b3c31": "變更標題",
-            "8d16f9cd30": "關閉其他",
             "89359a36f7": "關閉",
             "7703990447": "灰色",
             "845576bed1": "青色",
@@ -25370,13 +25369,15 @@
           "scrollColorsRight": "向右捲動顏色"
         },
         "BrowserTab": {
-          "closeOthers": "關閉其他",
           "muteTab": "靜音",
           "unmuteTab": "取消靜音",
           "moveToSplit": "移至分割窗格"
         },
-        "EditorFileTabContextMenu": {
-          "closeOthers": "關閉其他"
+        "closeMultiple": {
+          "label": "關閉多個分頁",
+          "left": "關閉左側分頁",
+          "right": "關閉右側分頁",
+          "others": "關閉其他分頁"
         },
         "CopyTabIdMenuItem": {
           "copied": "已複製分頁 ID",

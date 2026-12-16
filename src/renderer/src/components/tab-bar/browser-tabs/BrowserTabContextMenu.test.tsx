@@ -40,7 +40,8 @@ function renderOpenMenu(
     unifiedTabId: 'unified-1',
     groupId: 'group-1',
     isPinned: false,
-    tabCount: 3,
+    hasTabsToLeft: true,
+    hasTabsToRight: true,
     showAudioControl: false,
     audioMuted: false,
     toggleAudioMutedLabel: 'Mute',
@@ -48,6 +49,8 @@ function renderOpenMenu(
     onDuplicate: vi.fn(),
     onTogglePin: vi.fn(),
     onClose: vi.fn(),
+    onCloseToLeft: vi.fn(),
+    onCloseToRight: vi.fn(),
     onCloseOthers: vi.fn(),
     onOpenExternally: vi.fn(),
     ...overrides
@@ -103,7 +106,7 @@ describe('BrowserTabContextMenu', () => {
       { kind: 'item', label: 'Open in browser', disabled: false },
       { kind: 'separator' },
       { kind: 'item', label: 'Close', disabled: false },
-      { kind: 'item', label: 'Close others', disabled: false }
+      { kind: 'item', label: 'Close Multiple', disabled: false }
     ])
   })
 
@@ -124,7 +127,7 @@ describe('BrowserTabContextMenu', () => {
       'Duplicate',
       'Open in browser',
       'Close',
-      'Close others'
+      'Close Multiple'
     ])
 
     cleanup()
@@ -145,21 +148,22 @@ describe('BrowserTabContextMenu', () => {
       'Duplicate',
       'Open in browser',
       'Close',
-      'Close others'
+      'Close Multiple'
     ])
   })
 
-  it('keeps Close enabled when pinned, and disables Close others when only one tab and Open in browser when URL is blank', () => {
+  it('keeps Close and Close Multiple enabled for a single pinned tab and disables Open in browser for a blank URL', () => {
     renderOpenMenu({
       tab: makeBrowserTab({ url: 'about:blank' }),
       isPinned: true,
-      tabCount: 1
+      hasTabsToLeft: false,
+      hasTabsToRight: false
     })
     const items = readMenuChildren().filter((e) => e.kind === 'item')
     const byLabel = Object.fromEntries(items.map((item) => [item.label, item.disabled]))
 
     expect(byLabel['Close']).toBe(false)
-    expect(byLabel['Close others']).toBe(true)
+    expect(byLabel['Close Multiple']).toBe(false)
     expect(byLabel['Open in browser']).toBe(true)
     expect(byLabel['Unpin']).toBe(false)
     expect(byLabel['Duplicate']).toBe(false)

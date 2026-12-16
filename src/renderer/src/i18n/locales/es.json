@@ -6162,7 +6162,6 @@
           "SortableTabContextMenu": {
             "35e8892fd0": "Color de pestaña",
             "2f697b3c31": "Cambiar título",
-            "8d16f9cd30": "Cerrar otras",
             "89359a36f7": "Cerrar",
             "7703990447": "Gris",
             "845576bed1": "Verde azulado",
@@ -24581,13 +24580,15 @@
           "scrollColorsRight": "Desplazar colores a la derecha"
         },
         "BrowserTab": {
-          "closeOthers": "Cerrar otras",
           "muteTab": "Silenciar",
           "unmuteTab": "Reactivar sonido",
           "moveToSplit": "Mover a división"
         },
-        "EditorFileTabContextMenu": {
-          "closeOthers": "Cerrar otras"
+        "closeMultiple": {
+          "label": "Cerrar varias",
+          "left": "Cerrar pestañas a la izquierda",
+          "right": "Cerrar pestañas a la derecha",
+          "others": "Cerrar las demás pestañas"
         },
         "CopyTabIdMenuItem": {
           "copied": "ID de pestaña copiado",

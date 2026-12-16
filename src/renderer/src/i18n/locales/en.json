@@ -7158,7 +7158,6 @@
           "SortableTabContextMenu": {
             "35e8892fd0": "Tab Color",
             "2f697b3c31": "Change Title",
-            "8d16f9cd30": "Close Others",
             "89359a36f7": "Close",
             "7703990447": "Gray",
             "845576bed1": "Teal",
@@ -25399,12 +25398,14 @@
         },
         "BrowserTab": {
           "moveToSplit": "Move to split",
-          "closeOthers": "Close others",
           "muteTab": "Mute",
           "unmuteTab": "Unmute"
         },
-        "EditorFileTabContextMenu": {
-          "closeOthers": "Close Others"
+        "closeMultiple": {
+          "label": "Close Multiple",
+          "left": "Close Tabs to Left",
+          "right": "Close Tabs to Right",
+          "others": "Close Other Tabs"
         },
         "CopyTabIdMenuItem": {
           "copied": "Tab ID copied",

@@ -1,4 +1,4 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -9,6 +9,8 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatShortcutLabel, useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
+import { CloseMultipleSubmenu } from '../pane-actions/CloseMultipleSubmenu'
+import { TAB_CONTEXT_MENU_CLASS } from '../pane-actions/tab-context-menu-classes'
 import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMenuSection'
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
@@ -23,7 +25,6 @@ type SortableTabContextMenuProps = {
   groupId: string
   isActive: boolean
   open: boolean
-  tabCount: number
   hasTabsToRight: boolean
   hasTabsToLeft: boolean
   isPinned: boolean
@@ -59,7 +60,10 @@ export function SortableTabContextMenu({
   groupId,
   isActive,
   open,
-  tabCount,
+  hasTabsToLeft,
+  hasTabsToRight,
+  onCloseToLeft,
+  onCloseToRight,
   isPinned,
   closable = true,
   canPin = true,
@@ -98,7 +102,7 @@ export function SortableTabContextMenu({
   })
 
   return (
-    <ContextMenuContent animation="none" className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
+    <ContextMenuContent animation="none" className={TAB_CONTEXT_MENU_CLASS}>
       <TerminalTabSplitMenuSection
         unifiedTabId={unifiedTabId}
         groupId={groupId}
@@ -165,10 +169,13 @@ export function SortableTabContextMenu({
         {t('auto.components.tab.bar.SortableTabContextMenu.89359a36f7', 'Close')}
         {closeShortcut ? <ContextMenuShortcut>{closeShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
-      <ContextMenuItem onSelect={() => onCloseOthers(tab.id)} disabled={tabCount <= 1}>
-        <CopyX className="size-3.5" />
-        {t('auto.components.tab.bar.SortableTabContextMenu.8d16f9cd30', 'Close Others')}
-      </ContextMenuItem>
+      <CloseMultipleSubmenu
+        hasTabsToLeft={hasTabsToLeft}
+        hasTabsToRight={hasTabsToRight}
+        onCloseToLeft={() => onCloseToLeft(tab.id)}
+        onCloseToRight={() => onCloseToRight(tab.id)}
+        onCloseOthers={() => onCloseOthers(tab.id)}
+      />
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
       <ContextMenuSeparator />
       {closable ? (

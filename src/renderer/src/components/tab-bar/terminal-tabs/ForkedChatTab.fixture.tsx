@@ -1,4 +1,5 @@
 import { DndContext } from '@dnd-kit/core'
+import { Children, cloneElement } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import SortableTab from './SortableTab'
 import { TabStripTooltipProvider } from '../strip/TabStripTooltipProvider'
@@ -13,13 +14,17 @@ function ChatTab({
   title,
   forked,
   width,
-  active = false
+  active = false,
+  index = 0,
+  count = 1
 }: {
   id: string
   title: string
   forked: boolean
   width?: number
   active?: boolean
+  index?: number
+  count?: number
 }): React.JSX.Element {
   return (
     <div className="flex h-8" style={width ? { width } : undefined}>
@@ -28,9 +33,8 @@ function ChatTab({
         agent="claude"
         unifiedTabId={id}
         groupId="fixture-group"
-        tabCount={3}
-        hasTabsToRight
-        hasTabsToLeft={false}
+        hasTabsToRight={index < count - 1}
+        hasTabsToLeft={index > 0}
         isActive={active}
         isPinned={false}
         isExpanded={false}
@@ -67,11 +71,16 @@ function ChatTab({
   )
 }
 
-function Strip({ children }: { children: React.ReactNode }): React.JSX.Element {
+type ChatTabElement = React.ReactElement<React.ComponentProps<typeof ChatTab>>
+
+function Strip({ children }: { children: ChatTabElement | ChatTabElement[] }): React.JSX.Element {
+  const count = Children.count(children)
   return (
     <DndContext>
       <TabStripTooltipProvider>
-        <div className="flex h-8 items-stretch bg-card">{children}</div>
+        <div className="flex h-8 items-stretch bg-card">
+          {Children.map(children, (tab, index) => cloneElement(tab, { index, count }))}
+        </div>
       </TabStripTooltipProvider>
     </DndContext>
   )

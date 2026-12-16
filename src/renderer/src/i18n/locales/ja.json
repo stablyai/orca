@@ -6064,7 +6064,6 @@
           "SortableTabContextMenu": {
             "35e8892fd0": "タブの色",
             "2f697b3c31": "タイトルの変更",
-            "8d16f9cd30": "その他を閉じる",
             "89359a36f7": "閉じる",
             "7703990447": "グレー",
             "845576bed1": "ティール",
@@ -24289,13 +24288,15 @@
           "scrollColorsRight": "色を右にスクロール"
         },
         "BrowserTab": {
-          "closeOthers": "その他を閉じる",
           "muteTab": "ミュート",
           "unmuteTab": "ミュート解除",
           "moveToSplit": "分割へ移動"
         },
-        "EditorFileTabContextMenu": {
-          "closeOthers": "その他を閉じる"
+        "closeMultiple": {
+          "label": "複数のタブを閉じる",
+          "left": "左側のタブを閉じる",
+          "right": "右側のタブを閉じる",
+          "others": "他のタブを閉じる"
         },
         "CopyTabIdMenuItem": {
           "copied": "タブ ID をコピーしました",

@@ -42,7 +42,6 @@ export default function EditorFileTab({
   isPinned,
   hasTabsToRight,
   hasTabsToLeft,
-  tabCount,
   gitStatus: tabStatus,
   onActivate,
   onClose,
@@ -364,7 +363,6 @@ export default function EditorFileTab({
             isRenaming={isRenaming}
             hasTabsToRight={hasTabsToRight}
             hasTabsToLeft={hasTabsToLeft}
-            tabCount={tabCount}
             canRename={canRename}
             canShowMarkdownPreview={canShowMarkdownPreview}
             resolvedLanguage={resolvedLanguage}

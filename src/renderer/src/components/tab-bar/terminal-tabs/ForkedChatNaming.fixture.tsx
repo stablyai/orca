@@ -100,7 +100,7 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
     <DndContext>
       <TabStripTooltipProvider>
         <div className="flex h-(--workspace-tab-row-height) items-center gap-tab-strip-gap bg-tab-bar px-tab-strip-inset">
-          {ids.map((id) => {
+          {ids.map((id, index) => {
             const chat = CHATS.find((entry) => entry.id === id)!
             const item: TabBarItem = {
               type: 'agent-session',
@@ -117,9 +117,8 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
                   worktreeId={WORKTREE}
                   groupId="group"
                   generatedTabTitlesEnabled={false}
-                  tabCount={ids.length}
-                  hasTabsToLeft={false}
-                  hasTabsToRight
+                  hasTabsToLeft={index > 0}
+                  hasTabsToRight={index < ids.length - 1}
                   isActive={id === activeId}
                   isExpanded={false}
                   dropIndicator={null}

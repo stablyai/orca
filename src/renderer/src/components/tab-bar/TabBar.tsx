@@ -1,4 +1,7 @@
 import React, { useCallback, useMemo } from 'react'
+import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import { useTabStripOverflowNavigation } from './strip/tab-strip-overflow-navigation'
 import { useTabStripDragScrollHandlers } from './strip/tab-strip-drag-scroll'
 import type { TabBarProps } from './tab-bar-props'
@@ -96,6 +99,16 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () => withPinnedHomeFirst(projectedItems.orderedItems, pinnedHomeId, itemIdOf),
     [projectedItems.orderedItems, pinnedHomeId]
   )
+  const closeRange = useAppStoreFields(
+    ['browserPagesByWorkspace', 'browserAnnotationsByPageId'],
+    useShallow((state) => {
+      const eligible = (item: TabBarItem): boolean =>
+        !item.isPinned &&
+        item.id !== pinnedHomeId &&
+        (item.type !== 'browser' || !hasUnsentBrowserNotes(state, item.data.id))
+      return { first: orderedItems.findIndex(eligible), last: orderedItems.findLastIndex(eligible) }
+    })
+  )
   const sortableIds = useMemo(
     () => withPinnedHomeFirst(projectedItems.sortableIds, pinnedHomeId, idOf),
     [projectedItems.sortableIds, pinnedHomeId]
@@ -183,6 +196,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       runtime,
       createMenu,
       itemProjection,
+      closeRange,
       strip: resolveRenderedTabStrip({
         itemProjection,
         pinnedSortableIds,

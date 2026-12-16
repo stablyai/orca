@@ -7130,7 +7130,6 @@
           "SortableTabContextMenu": {
             "35e8892fd0": "Tab-Farbe",
             "2f697b3c31": "Titel ändern",
-            "8d16f9cd30": "Andere schließen",
             "89359a36f7": "Schließen",
             "7703990447": "Grau",
             "845576bed1": "Blaugrün",
@@ -25365,13 +25364,15 @@
           "scrollColorsRight": "Farben nach rechts scrollen"
         },
         "BrowserTab": {
-          "closeOthers": "Andere schließen",
           "muteTab": "Stummschalten",
           "unmuteTab": "Ton aktivieren",
           "moveToSplit": "In geteilten Bereich verschieben"
         },
-        "EditorFileTabContextMenu": {
-          "closeOthers": "Andere schließen"
+        "closeMultiple": {
+          "label": "Mehrere schließen",
+          "left": "Tabs links schließen",
+          "right": "Tabs rechts schließen",
+          "others": "Andere Tabs schließen"
         },
         "CopyTabIdMenuItem": {
           "copied": "Tab-ID kopiert",

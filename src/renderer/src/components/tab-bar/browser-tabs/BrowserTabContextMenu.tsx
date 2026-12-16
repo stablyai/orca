@@ -1,4 +1,4 @@
-import { CopyX, Files, Pin, PinOff, Volume2, VolumeX, X } from 'lucide-react'
+import { Files, Pin, PinOff, Volume2, VolumeX, X } from 'lucide-react'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -6,6 +6,12 @@ import {
 } from '@/components/ui/context-menu'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import {
+  CloseMultipleSubmenu,
+  type CloseMultipleSubmenuProps
+} from '../pane-actions/CloseMultipleSubmenu'
+import { TAB_CONTEXT_MENU_CLASS } from '../pane-actions/tab-context-menu-classes'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
 
@@ -14,7 +20,6 @@ export function BrowserTabContextMenu({
   unifiedTabId,
   groupId,
   isPinned,
-  tabCount,
   showAudioControl,
   audioMuted,
   toggleAudioMutedLabel,
@@ -22,14 +27,13 @@ export function BrowserTabContextMenu({
   onDuplicate,
   onTogglePin,
   onClose,
-  onCloseOthers,
-  onOpenExternally
-}: {
+  onOpenExternally,
+  ...closeMultiple
+}: CloseMultipleSubmenuProps & {
   tab: BrowserWorkspace
   unifiedTabId: string
   groupId: string
   isPinned: boolean
-  tabCount: number
   showAudioControl: boolean
   audioMuted: boolean
   toggleAudioMutedLabel: string
@@ -37,15 +41,11 @@ export function BrowserTabContextMenu({
   onDuplicate?: () => void
   onTogglePin: () => void
   onClose: () => void
-  onCloseOthers: () => void
   onOpenExternally: (url: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <ContextMenuContent
-      animation="none"
-      className="min-w-[13rem] max-w-[calc(100vw-1rem)] whitespace-nowrap"
-    >
+    <ContextMenuContent animation="none" className={cn(TAB_CONTEXT_MENU_CLASS, 'min-w-[13rem]')}>
       <TabWorkspaceLayoutMenuSection
         unifiedTabId={unifiedTabId}
         groupId={groupId}
@@ -75,10 +75,7 @@ export function BrowserTabContextMenu({
         <X className="size-3.5" />
         {t('auto.components.tab.bar.BrowserTab.1611a1324b', 'Close')}
       </ContextMenuItem>
-      <ContextMenuItem onSelect={onCloseOthers} disabled={tabCount <= 1}>
-        <CopyX className="size-3.5" />
-        {t('components.tab.bar.BrowserTab.closeOthers', 'Close others')}
-      </ContextMenuItem>
+      <CloseMultipleSubmenu {...closeMultiple} />
     </ContextMenuContent>
   )
 }

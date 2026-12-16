@@ -6064,7 +6064,6 @@
           "SortableTabContextMenu": {
             "35e8892fd0": "标签颜色",
             "2f697b3c31": "更改标题",
-            "8d16f9cd30": "关闭其他",
             "89359a36f7": "关闭",
             "7703990447": "灰色",
             "845576bed1": "青色",
@@ -24170,13 +24169,15 @@
           "scrollColorsRight": "向右滚动颜色"
         },
         "BrowserTab": {
-          "closeOthers": "关闭其他",
           "muteTab": "静音",
           "unmuteTab": "取消静音",
           "moveToSplit": "移至拆分"
         },
-        "EditorFileTabContextMenu": {
-          "closeOthers": "关闭其他"
+        "closeMultiple": {
+          "label": "关闭多个标签页",
+          "left": "关闭左侧标签页",
+          "right": "关闭右侧标签页",
+          "others": "关闭其他标签页"
         },
         "CopyTabIdMenuItem": {
           "copied": "已复制标签页 ID",

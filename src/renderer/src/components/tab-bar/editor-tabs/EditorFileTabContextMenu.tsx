@@ -1,4 +1,4 @@
-import { Copy, CopyX, ExternalLink, Eye, ListX, Pencil, Pin, PinOff, X } from 'lucide-react'
+import { Copy, ExternalLink, Eye, ListX, Pencil, Pin, PinOff, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -9,6 +9,7 @@ import { useAppStore } from '@/store/index'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
 import {
   getRevealInFileManagerLabel,
@@ -17,20 +18,22 @@ import {
 } from '@/lib/files/os-open/reveal-in-file-manager'
 import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
+import {
+  CloseMultipleSubmenu,
+  type CloseMultipleSubmenuProps
+} from '../pane-actions/CloseMultipleSubmenu'
+import { TAB_CONTEXT_MENU_CLASS } from '../pane-actions/tab-context-menu-classes'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 
-type EditorFileTabContextMenuProps = {
+type EditorFileTabContextMenuProps = CloseMultipleSubmenuProps & {
   file: OpenFile & { tabId?: string }
   unifiedTabId: string
   groupId: string
   isPinned: boolean
   isRenaming: boolean
-  hasTabsToRight: boolean
-  hasTabsToLeft: boolean
-  tabCount: number
   canRename: boolean
   canShowMarkdownPreview: boolean
   resolvedLanguage: string
@@ -40,10 +43,7 @@ type EditorFileTabContextMenuProps = {
   onOpenRenameInput: () => void
   onTogglePin: () => void
   onClose: () => void
-  onCloseOthers: () => void
   onCloseAll: () => void
-  onCloseToRight: () => void
-  onCloseToLeft: () => void
   onCloseSplitPane?: () => void
   onOpenMarkdownPreview: (
     file: {
@@ -63,7 +63,6 @@ export function EditorFileTabContextMenu({
   groupId,
   isPinned,
   isRenaming,
-  tabCount,
   canRename,
   canShowMarkdownPreview,
   resolvedLanguage,
@@ -73,10 +72,10 @@ export function EditorFileTabContextMenu({
   onOpenRenameInput,
   onTogglePin,
   onClose,
-  onCloseOthers,
   onCloseAll,
   onCloseSplitPane,
-  onOpenMarkdownPreview
+  onOpenMarkdownPreview,
+  ...closeMultiple
 }: EditorFileTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const renameShortcut = useOptionalShortcutLabel('tab.rename')
@@ -93,7 +92,7 @@ export function EditorFileTabContextMenu({
   return (
     <ContextMenuContent
       animation="none"
-      className="min-w-[13rem] max-w-[calc(100vw-1rem)] whitespace-nowrap"
+      className={cn(TAB_CONTEXT_MENU_CLASS, 'min-w-[13rem]')}
       onCloseAutoFocus={(event) => {
         if (!skipMenuFocusRestoreRef.current) {
           return
@@ -144,10 +143,7 @@ export function EditorFileTabContextMenu({
         {t('auto.components.tab.bar.EditorFileTabContextMenu.1ba8492c5b', 'Close')}
         {closeShortcut ? <ContextMenuShortcut>{closeShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
-      <ContextMenuItem onSelect={onCloseOthers} disabled={tabCount <= 1}>
-        <CopyX className="size-3.5" />
-        {t('components.tab.bar.EditorFileTabContextMenu.closeOthers', 'Close Others')}
-      </ContextMenuItem>
+      <CloseMultipleSubmenu {...closeMultiple} />
       <ContextMenuItem onSelect={onCloseAll}>
         <ListX className="size-3.5" />
         {t('auto.components.tab.bar.EditorFileTabContextMenu.ba1369dd24', 'Close All Editor Tabs')}

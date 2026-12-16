@@ -6787,7 +6787,6 @@
           "SortableTabContextMenu": {
             "35e8892fd0": "Couleur de l'onglet",
             "2f697b3c31": "Modifier le titre",
-            "8d16f9cd30": "Fermer les autres",
             "89359a36f7": "Fermer",
             "7703990447": "Gris",
             "845576bed1": "Sarcelle",
@@ -25206,13 +25205,15 @@
           "scrollColorsRight": "Faire défiler les couleurs vers la droite"
         },
         "BrowserTab": {
-          "closeOthers": "Fermer les autres",
           "muteTab": "Couper le son",
           "unmuteTab": "Réactiver le son",
           "moveToSplit": "Déplacer vers la scission"
         },
-        "EditorFileTabContextMenu": {
-          "closeOthers": "Fermer les autres"
+        "closeMultiple": {
+          "label": "Fermer plusieurs onglets",
+          "left": "Fermer les onglets à gauche",
+          "right": "Fermer les onglets à droite",
+          "others": "Fermer les autres onglets"
         },
         "CopyTabIdMenuItem": {
           "copied": "ID de l'onglet copié",

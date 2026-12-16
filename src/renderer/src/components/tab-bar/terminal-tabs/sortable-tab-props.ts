@@ -19,7 +19,6 @@ export type SortableTabProps = {
   agent: TerminalAgent | null
   unifiedTabId: string
   groupId: string
-  tabCount: number
   hasTabsToRight: boolean
   hasTabsToLeft: boolean
   isActive: boolean

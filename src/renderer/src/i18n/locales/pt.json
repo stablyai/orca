@@ -21089,7 +21089,6 @@
           "SortableTabContextMenu": {
             "35e8892fd0": "Cor da Aba",
             "2f697b3c31": "Alterar Título",
-            "8d16f9cd30": "Fechar Outras",
             "89359a36f7": "Fechar",
             "7703990447": "Cinza",
             "845576bed1": "Verde-azulado",
@@ -26668,13 +26667,15 @@
           "scrollColorsRight": "Rolar cores para a direita"
         },
         "BrowserTab": {
-          "closeOthers": "Fechar Outras",
           "muteTab": "Silenciar",
           "unmuteTab": "Reativar som",
           "moveToSplit": "Mover para divisão"
         },
-        "EditorFileTabContextMenu": {
-          "closeOthers": "Fechar Outras"
+        "closeMultiple": {
+          "label": "Fechar várias abas",
+          "left": "Fechar abas à esquerda",
+          "right": "Fechar abas à direita",
+          "others": "Fechar outras abas"
         },
         "CopyTabIdMenuItem": {
           "copied": "ID da aba copiado",

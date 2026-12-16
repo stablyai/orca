@@ -7130,7 +7130,6 @@
           "SortableTabContextMenu": {
             "35e8892fd0": "Sekme Rengi",
             "2f697b3c31": "Başlığı Değiştir",
-            "8d16f9cd30": "Diğerlerini Kapat",
             "89359a36f7": "Kapat",
             "7703990447": "Gri",
             "845576bed1": "Turkuaz",
@@ -25351,13 +25350,15 @@
           "scrollColorsRight": "Renkleri sağa kaydır"
         },
         "BrowserTab": {
-          "closeOthers": "Diğerlerini Kapat",
           "muteTab": "Sessize al",
           "unmuteTab": "Sesi aç",
           "moveToSplit": "Bölüme taşı"
         },
-        "EditorFileTabContextMenu": {
-          "closeOthers": "Diğerlerini Kapat"
+        "closeMultiple": {
+          "label": "Birden Fazla Sekmeyi Kapat",
+          "left": "Soldaki Sekmeleri Kapat",
+          "right": "Sağdaki Sekmeleri Kapat",
+          "others": "Diğer Sekmeleri Kapat"
         },
         "CopyTabIdMenuItem": {
           "copied": "Sekme kimliği kopyalandı",

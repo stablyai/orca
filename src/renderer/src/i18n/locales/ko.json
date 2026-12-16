@@ -6064,7 +6064,6 @@
           "SortableTabContextMenu": {
             "35e8892fd0": "탭 색상",
             "2f697b3c31": "제목 변경",
-            "8d16f9cd30": "다른 탭 닫기",
             "89359a36f7": "닫기",
             "7703990447": "회색",
             "845576bed1": "청록색",
@@ -24306,13 +24305,15 @@
           "scrollColorsRight": "색상 오른쪽으로 스크롤"
         },
         "BrowserTab": {
-          "closeOthers": "다른 탭 닫기",
           "muteTab": "음소거",
           "unmuteTab": "음소거 해제",
           "moveToSplit": "분할로 이동"
         },
-        "EditorFileTabContextMenu": {
-          "closeOthers": "다른 탭 닫기"
+        "closeMultiple": {
+          "label": "여러 탭 닫기",
+          "left": "왼쪽 탭 닫기",
+          "right": "오른쪽 탭 닫기",
+          "others": "다른 탭 닫기"
         },
         "CopyTabIdMenuItem": {
           "copied": "탭 ID 복사됨",
