@@ -40,7 +40,7 @@ export const pluginViewReplySchema: z.ZodType<PluginViewReply> = lazyZodSchema((
       ok: z.literal(true),
       panel: drawnPanelSchema.optional(),
       restored: z.boolean().optional(),
-      panelVerified: z.boolean().optional()
+      surfaceVerified: z.boolean().optional()
     }),
     z.object({
       requestId: z.string().max(128),

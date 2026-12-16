@@ -52,7 +52,7 @@ export async function nextPaintedFrames(): Promise<void> {
   await nextFrame()
 }
 
-function panelSurface(tabKey: string): Element | null {
+export function panelSurface(tabKey: string): Element | null {
   return document.querySelector(`[data-plugin-panel-surface="${CSS.escape(tabKey)}"]`)
 }
 
@@ -66,47 +66,6 @@ export function measurePluginPanelSurface(
   }
   const { x, y, width, height } = surface.getBoundingClientRect()
   return width > 0 && height > 0 ? { x, y, width, height } : null
-}
-
-/** A move and return during capture is unsafe even when the final rectangle matches. */
-export function watchPluginPanelSurface(
-  tabKey: string,
-  rect: { x: number; y: number; width: number; height: number }
-): () => boolean {
-  const surface = panelSurface(tabKey)
-  if (!surface) {
-    return () => false
-  }
-  const scale = window.devicePixelRatio
-  let changed = false
-  const check = (): void => {
-    const current = surface.getBoundingClientRect()
-    changed ||=
-      !surface.isConnected ||
-      window.devicePixelRatio !== scale ||
-      current.x !== rect.x ||
-      current.y !== rect.y ||
-      current.width !== rect.width ||
-      current.height !== rect.height
-  }
-  const sizes = new ResizeObserver(check)
-  sizes.observe(surface)
-  sizes.observe(document.documentElement)
-  const changes = new MutationObserver(() => {
-    changed = true
-  })
-  changes.observe(surface, { attributeFilter: ['data-plugin-panel-surface'] })
-  const shell = surface.closest('[data-shell-card]')
-  if (shell) {
-    changes.observe(shell, { attributeFilter: ['data-bottom-sidebar'] })
-  }
-  return () => {
-    sizes.disconnect()
-    changed ||= changes.takeRecords().length > 0
-    changes.disconnect()
-    check()
-    return !changed && panelSurface(tabKey) === surface
-  }
 }
 
 /** An html panel's guest `<webview>` rect in CSS pixels, so main can capture the guest itself. */

@@ -26,9 +26,10 @@ import {
   measurePluginPanelSurface,
   nextPaintedFrames,
   waitForColorScheme,
-  waitForPluginPanelDraw,
-  watchPluginPanelSurface
+  panelSurface,
+  waitForPluginPanelDraw
 } from './plugin-view-panel-settle'
+import { finishPluginSurface, trackPluginSurface } from './plugin-view-surface'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
 import { pluginPanelNotShownReason } from './plugin-view-shown'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
@@ -81,9 +82,6 @@ function showWorkspace(requestId: string, leaveSettings: boolean): Failure | nul
   }
   return null
 }
-
-// The main process samples the measured surface asynchronously, including blank-frame retries.
-let measuredPanel: { owner: string; finish: () => boolean } | undefined
 
 async function openPanel(
   request: Extract<PluginViewRequest, { kind: 'open-panel' }>
@@ -167,8 +165,7 @@ async function capturePanel(
   if (!rect) {
     return fail(requestId, 'panel_hidden', 'The plugin panel is not on screen.')
   }
-  measuredPanel?.finish()
-  measuredPanel = { owner, finish: watchPluginPanelSurface(tabKey, rect) }
+  trackPluginSurface(owner, () => panelSurface(tabKey), rect)
   const dark = document.documentElement.classList.contains('dark')
   const guestRect = status.value?.ui === 'html' ? measurePluginPanelGuest(tabKey) : null
   return {
@@ -262,15 +259,7 @@ export async function handlePluginViewRequest(
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
       case 'end-capture': {
-        let panelVerified = false
-        if (
-          measuredPanel &&
-          (request.captureId === undefined || measuredPanel.owner === request.captureId)
-        ) {
-          panelVerified =
-            measuredPanel.finish() && usePluginViewCaptureStore.getState().owns(measuredPanel.owner)
-          measuredPanel = undefined
-        }
+        const surfaceVerified = finishPluginSurface(request.captureId)
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
         await runEditorShotCleanup(request.captureId)
@@ -278,7 +267,7 @@ export async function handlePluginViewRequest(
         return {
           requestId: request.requestId,
           ok: true,
-          ...(panelVerified ? { panelVerified } : {}),
+          ...(surfaceVerified ? { surfaceVerified } : {}),
           ...(restored === undefined ? {} : { restored })
         }
       }

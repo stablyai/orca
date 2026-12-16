@@ -1,6 +1,26 @@
 import type { NativeImage, WebContents } from 'electron'
 import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
-import type { PluginViewDrawnPanel } from '../../../shared/plugins/view/plugin-view-protocol'
+import type {
+  PluginViewDrawnPanel,
+  PluginViewReply
+} from '../../../shared/plugins/view/plugin-view-protocol'
+
+export function requireVerifiedCapture(
+  ended: PluginViewReply | null,
+  target: 'panel' | 'editor'
+): Extract<PluginViewReply, { ok: true }> {
+  if (!ended?.ok || !ended.surfaceVerified) {
+    throw new PluginCliError(
+      'invalid_argument',
+      `Orca could not verify the ${target} stayed in place during capture.`,
+      {
+        reason: 'capture_changed',
+        nextSteps: [`Keep the ${target} open and in place, then retry.`]
+      }
+    )
+  }
+  return ended
+}
 
 // Why 5 MiB: base64 of it still fits the 8 MiB frame remote Orca servers accept.
 export const PLUGIN_SHOT_MAX_PNG_BYTES = 5 * 1024 * 1024
@@ -196,6 +216,27 @@ export async function capturePluginPanelPng(
       image = guest.fromBitmap(bitmap, { width: target.width, height: target.height })
     }
   }
+  return encodeCapture(image, target)
+}
+
+/** An isolated editor fills the shot, even when its requested size exceeds the workspace. */
+export async function captureEditorGuestPng(
+  guest: WebContents,
+  rect: PluginViewDrawnPanel['rect'],
+  zoom: number
+): Promise<{ png: Buffer; width: number; height: number }> {
+  const target = pluginPanelCaptureRect(rect, zoom)
+  const image = await guest.capturePage()
+  if (image.isEmpty() || target.width < 1 || target.height < 1) {
+    throw new Error('The editor drew nothing to capture. Try again once it has loaded.')
+  }
+  return encodeCapture(atSize(image, target.width, target.height), target)
+}
+
+function encodeCapture(
+  image: NativeImage,
+  target: CaptureRect
+): { png: Buffer; width: number; height: number } {
   const png = image.toPNG()
   if (png.byteLength > PLUGIN_SHOT_MAX_PNG_BYTES) {
     throw new Error(

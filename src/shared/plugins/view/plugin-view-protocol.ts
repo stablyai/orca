@@ -127,8 +127,8 @@ export type PluginViewReply =
       ok: true
       panel?: PluginViewDrawnPanel
       restored?: boolean
-      /** Only set at teardown when the measured panel stayed in place through the pixel read. */
-      panelVerified?: boolean
+      /** Only set at teardown when the measured panel or editor stayed in place through the pixel read. */
+      surfaceVerified?: boolean
     }
   | { requestId: string; ok: false; code: string; message: string }
 
