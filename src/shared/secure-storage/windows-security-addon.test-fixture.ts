@@ -142,6 +142,7 @@ export function createFakeWindowsSecurity(): FakeWindowsSecurity {
     spawnDetachedIsolated: () => {
       throw new Error('spawnDetachedIsolated is not faked')
     },
+    holdSystemAwake: () => () => {},
     isolatedSpawnBreaksAwayFromJob: () => true,
     tcpClientOwnerAsync: async () => null,
     dpapiUnprotectData: (blob) => blob,

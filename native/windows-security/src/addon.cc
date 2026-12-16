@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <aclapi.h>
 #include <dpapi.h>
+#include <powrprof.h>
 #include <sddl.h>
 #include <wincred.h>
 
@@ -589,6 +590,40 @@ Napi::Value GrantAccessAsync(const Napi::CallbackInfo& info) {
   return promise;
 }
 
+Napi::Value HoldSystemAwake(const Napi::CallbackInfo& info) {
+  auto env = info.Env();
+  wchar_t reason[] = L"Orca Keep computer awake";
+  REASON_CONTEXT context{};
+  context.Version = POWER_REQUEST_CONTEXT_VERSION;
+  context.Flags = POWER_REQUEST_CONTEXT_SIMPLE_STRING;
+  context.Reason.SimpleReasonString = reason;
+  HANDLE handle = PowerCreateRequest(&context);
+  if (handle == INVALID_HANDLE_VALUE || !handle) {
+    ToError(env, Fail("PowerCreateRequest", GetLastError())).ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+
+  if (!PowerSetRequest(handle, PowerRequestSystemRequired)) {
+    const DWORD code = GetLastError();
+    CloseHandle(handle);
+    ToError(env, Fail("PowerSetRequest(SystemRequired)", code)).ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  // Only S0 low-power idle follows the display into standby. Keep the system hold even in a
+  // non-interactive session where Windows refuses display requests (ERROR_NOT_SUPPORTED).
+  SYSTEM_POWER_CAPABILITIES capabilities{};
+  const bool display = GetPwrCapabilities(&capabilities) && capabilities.AoAc &&
+                       PowerSetRequest(handle, PowerRequestDisplayRequired);
+
+  // The release function owns the handle, including when collected without an explicit release.
+  std::shared_ptr<void> request(handle, [display](HANDLE held) {
+    if (display) PowerClearRequest(held, PowerRequestDisplayRequired);
+    PowerClearRequest(held, PowerRequestSystemRequired);
+    CloseHandle(held);
+  });
+  return Napi::Function::New(env, [request](const Napi::CallbackInfo&) mutable { request.reset(); });
+}
+
 // Clear HANDLE_FLAG_INHERIT on the std handles so a spawn with bInheritHandles=TRUE can't leak them
 // to a long-lived child; libuv duplicates an inheritable copy for an explicit stdio 'inherit'.
 // Returns only failures, as [{ stream, code }]; absent handles are skipped.
@@ -672,6 +707,7 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("createFileWithDacl", Napi::Function::New(env, CreateFileWithDaclJs));
   exports.Set("grantAccess", Napi::Function::New(env, GrantAccessJs));
   exports.Set("grantAccessAsync", Napi::Function::New(env, GrantAccessAsync));
+  exports.Set("holdSystemAwake", Napi::Function::New(env, HoldSystemAwake));
   exports.Set("clearStdHandleInheritance", Napi::Function::New(env, ClearStdHandleInheritance));
   exports.Set("spawnDetachedIsolated", Napi::Function::New(env, SpawnDetachedIsolated));
   exports.Set("tcpClientOwnerAsync", Napi::Function::New(env, TcpClientOwnerAsync));

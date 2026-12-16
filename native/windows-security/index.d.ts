@@ -77,6 +77,9 @@ export declare function grantAccessAsync(
   options: GrantAccessOptions
 ): Promise<void>
 
+/** Prevents idle sleep and, on Modern Standby systems, display sleep. Call the returned function to release. */
+export declare function holdSystemAwake(): () => void
+
 export type StdHandleInheritanceFailure = { stream: 'stdin' | 'stdout' | 'stderr'; code: number }
 
 /**

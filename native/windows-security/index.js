@@ -25,6 +25,7 @@ module.exports = {
   grantAccess: (path, sid, mask, options) => getAddon().grantAccess(path, sid, mask, options),
   grantAccessAsync: (path, sid, mask, options) =>
     getAddon().grantAccessAsync(path, sid, mask, options),
+  holdSystemAwake: () => getAddon().holdSystemAwake(),
   clearStdHandleInheritance: () => getAddon().clearStdHandleInheritance(),
   spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
     getAddon().spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),

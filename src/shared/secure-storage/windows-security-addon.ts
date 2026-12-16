@@ -206,6 +206,7 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
         raw.grantAccess(toNamespacedPath(path), sid, mask, options),
       grantAccessAsync: (path, sid, mask, options) =>
         inPathOrder(path, (namespaced) => raw.grantAccessAsync(namespaced, sid, mask, options)),
+      holdSystemAwake: () => raw.holdSystemAwake(),
       clearStdHandleInheritance: () => raw.clearStdHandleInheritance(),
       spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
         raw.spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),
