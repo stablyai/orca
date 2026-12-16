@@ -8,7 +8,7 @@ import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-i
 import { getProcessStartedAtMs } from '../../endpoint/identity/daemon-process-start-time'
 import * as retiredMac from '../../executable-host/macos/macos-retired-primary'
 import * as macRecovery from '../../executable-host/macos/macos-retired-daemon-recovery'
-import { getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
+import { getDaemonHistoryDir, getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
 import {
   DaemonSpawner,
   getDaemonPidPath,
@@ -22,9 +22,11 @@ import {
 } from '../../provider-relay/lazy-relay-daemon-host'
 import { DaemonServer } from '../../server/daemon-server'
 import { DaemonClient } from '../../transport/client/daemon-client'
-import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
+import { createCurrentDaemonAdapter } from './daemon-current-adapter'
+import { clearSeveredDaemon, getSeveredDaemon, noteSeveredDaemon } from './daemon-host-image-state'
 import { restartDaemon } from './daemon-provider-restart'
 import { getDaemonProvider, installDaemonProvider, shutdownDaemon } from './daemon-provider-state'
+import { LocalPtyProviderChangedError } from './daemon-restart-state'
 
 it.skipIf(process.platform === 'win32')(
   'recovers a confirmed hung launch and leaves its unresponsive cached relay for a separate retry',
@@ -92,7 +94,8 @@ it.skipIf(process.platform === 'win32')(
     try {
       const primary = await startHung(dir, 'primary')
       const relay = await startHung(relayRuntimeDirFor(dir), 'relay')
-      const adapter = new DaemonPtyAdapter(await spawner.ensureRunning())
+      const info = await spawner.ensureRunning()
+      const adapter = createCurrentDaemonAdapter(spawner, info, dir, getDaemonHistoryDir())
       await adapter.establishLifecycleLease()
       installDaemonProvider(spawner, adapter)
       vi.spyOn(retiredMac, 'discoverRetiredMacPrimaries').mockResolvedValue([
@@ -119,9 +122,18 @@ it.skipIf(process.platform === 'win32')(
         confirmedRetired: preview.retired,
         confirmedRelay: preview.adoptedRelay
       }
+      noteSeveredDaemon({ verdict: 'severed', pid: primary, linuxStartTicks: '1', bootId: 'boot' })
       await expect(restartDaemon(confirmed)).rejects.toThrow('different daemon')
       expect(inspectProcessLiveness(primary).status).toBe('live')
+      expect(getSeveredDaemon()?.pid).toBe(primary)
+      // Run inventory after primary shutdown, before the manual replacement can launch.
+      let inventoryResult: unknown
+      vi.spyOn(macRecovery, 'recoverRetiredMacDaemonOwner').mockImplementation(async () => {
+        inventoryResult = await adapter.listProcesses().catch((error: unknown) => error)
+      })
       await expect(restartDaemon(confirmed)).resolves.toEqual({ status: 'partial', killedCount: 0 })
+      expect(inventoryResult).toBeInstanceOf(LocalPtyProviderChangedError)
+      expect(getSeveredDaemon()).toBeNull()
       expect(inspectProcessLiveness(primary).status).toBe('exited')
       expect(getDaemonProvider()).not.toBe(adapter)
       expect(currentLazyRelayClient()?.getDaemonIdentity()?.pid).toBe(relay)
@@ -130,6 +142,7 @@ it.skipIf(process.platform === 'win32')(
       ).resolves.toEqual({ status: 'partial', killedCount: 0 })
       expect(inspectProcessLiveness(relay).status).toBe('live')
     } finally {
+      clearSeveredDaemon()
       vi.restoreAllMocks()
       for (const child of children) {
         child.kill()

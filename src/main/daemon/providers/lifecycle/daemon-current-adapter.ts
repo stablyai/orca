@@ -8,7 +8,7 @@ import {
 } from '../../launch/daemon-spawner'
 import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
-import { isDaemonRestartInFlight } from './daemon-restart-state'
+import { isDaemonRestartInFlight, LocalPtyProviderChangedError } from './daemon-restart-state'
 
 export function createCurrentDaemonAdapter(
   spawner: DaemonSpawner,
@@ -24,11 +24,12 @@ export function createCurrentDaemonAdapter(
     packagedAppVersion: spawner.staleDaemonRecycleVersion,
     historyPath,
     respawn: async (reason) => {
+      if (isDaemonRestartInFlight()) {
+        throw new LocalPtyProviderChangedError()
+      }
       if (reason === 'daemon_died') {
         console.warn(daemonDiedRespawnMessage())
-        if (!isDaemonRestartInFlight()) {
-          trackDaemonRetired('died_respawn')
-        }
+        trackDaemonRetired('died_respawn')
       } else {
         // The launcher consumes this attribution before its first await.
         attributeNextDaemonReplacement(reason)

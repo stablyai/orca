@@ -264,7 +264,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     replaceDaemonProvider(newProvider)
     committed = true
     rebindLocalProviderListeners()
-    if (!targeted && !relayCleanup.failure && getSeveredDaemon() === quarantine) {
+    if (!targeted && getSeveredDaemon() === quarantine) {
       clearSeveredDaemon()
     }
     return {
