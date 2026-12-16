@@ -158,8 +158,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     if (!tab) {
       return []
     }
-    // Continue in terminal for a chat, in chat for a terminal: [] for any other tab.
-    const continueIn: ActionSheetAction[] = [
+    const chatActions: ActionSheetAction[] = [
       ...getMobileNativeChatCliForkActions({
         controller,
         tab: tab.type === 'agent-session' ? tab : null,
@@ -176,6 +175,24 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
         t
       }).map((action) => ({ ...action, disabled: tabActionsDisabled }))
     ]
+    const providerSessionId =
+      tab.type === 'agent-session'
+        ? tab.chatStatus?.providerSessionId
+        : tab.type === 'terminal' && controller.nativeChatController.isTabChatView(tab.id)
+          ? tab.agentStatus?.providerSession?.id
+          : undefined
+    if (providerSessionId) {
+      chatActions.push({
+        id: 'copySessionId',
+        label: t('session.headerMoreActionsSheet.copySessionId', 'Copy session ID'),
+        icon: Copy,
+        onPress: () =>
+          void controller.copyMarkdownText(
+            providerSessionId,
+            t('session.headerMoreActionsSheet.sessionIdCopied', 'Session ID copied')
+          )
+      })
+    }
     switch (tab.type) {
       case 'terminal':
         return typeof tab.terminal === 'string'
@@ -189,7 +206,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
               isTabChatView: controller.nativeChatController.isTabChatView,
               nativeChatTranscriptIsLocalReadable: controller.nativeChatTranscriptIsLocalReadable,
               onToggleChat: controller.toggleTabChatView,
-              chatContinuationActions: continueIn,
+              chatActions,
               isPhoneMode: (handle) => isTerminalPhoneDisplayMode(handle, controller.terminalModes),
               onToggleDisplayMode: (handle) => void controller.toggleDisplayMode(handle),
               onRename: controller.setRenameTarget,
@@ -199,7 +216,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
           : []
       case 'agent-session':
         return [
-          ...continueIn,
+          ...chatActions,
           ...(renamesChats
             ? [
                 {

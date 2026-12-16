@@ -173,7 +173,10 @@ export type RuntimeMobileSessionAgentTabStatus = Pick<
   | 'updatedAt'
   | 'evidenceObservedAt'
   | 'structuredHostOwned'
->
+> & {
+  /** The provider's resume ID, distinct from the tab's Orca sessionId. */
+  providerSessionId?: string
+}
 
 export type RuntimeMobileSessionSnapshotTab =
   | RuntimeMobileSessionTerminalTab

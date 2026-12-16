@@ -2962,6 +2962,8 @@
       "items": "Items"
     },
     "headerMoreActionsSheet": {
+      "copySessionId": "Copy session ID",
+      "sessionIdCopied": "Session ID copied",
       "agentHistory": "Agent history",
       "agentHistoryHint": "Browse and resume agent sessions",
       "checks": "Checks"

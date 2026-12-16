@@ -4334,6 +4334,8 @@
       "itemsNeedYou": "Элементы, вас ждут: {{count}}"
     },
     "headerMoreActionsSheet": {
+      "copySessionId": "Копировать ID сессии",
+      "sessionIdCopied": "ID сессии скопирован",
       "agentHistory": "История агентов",
       "agentHistoryHint": "Просмотр и возобновление сессий агентов",
       "checks": "Проверки"

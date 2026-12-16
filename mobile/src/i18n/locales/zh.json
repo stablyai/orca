@@ -4082,6 +4082,8 @@
       "items": "事项"
     },
     "headerMoreActionsSheet": {
+      "copySessionId": "复制会话 ID",
+      "sessionIdCopied": "已复制会话 ID",
       "agentHistory": "智能体历史记录",
       "agentHistoryHint": "浏览并恢复智能体会话",
       "checks": "检查项"

@@ -4086,6 +4086,8 @@
       "items": "Einträge"
     },
     "headerMoreActionsSheet": {
+      "copySessionId": "Sitzungs-ID kopieren",
+      "sessionIdCopied": "Sitzungs-ID kopiert",
       "agentHistory": "Agentenverlauf",
       "agentHistoryHint": "Agentensitzungen durchsuchen und fortsetzen",
       "checks": "Checks"

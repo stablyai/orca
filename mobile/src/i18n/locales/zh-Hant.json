@@ -4082,6 +4082,8 @@
       "items": "項目"
     },
     "headerMoreActionsSheet": {
+      "copySessionId": "複製工作階段 ID",
+      "sessionIdCopied": "已複製工作階段 ID",
       "agentHistory": "代理程式歷史記錄",
       "agentHistoryHint": "瀏覽並恢復代理程式工作階段",
       "checks": "檢查項目"

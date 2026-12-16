@@ -4088,6 +4088,8 @@
       "items": "항목"
     },
     "headerMoreActionsSheet": {
+      "copySessionId": "세션 ID 복사",
+      "sessionIdCopied": "세션 ID를 복사했습니다",
       "agentHistory": "에이전트 기록",
       "agentHistoryHint": "에이전트 세션 탐색 및 재개",
       "checks": "체크"

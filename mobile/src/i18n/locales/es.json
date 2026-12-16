@@ -4210,6 +4210,8 @@
       "items": "Elementos"
     },
     "headerMoreActionsSheet": {
+      "copySessionId": "Copiar ID de sesión",
+      "sessionIdCopied": "ID de sesión copiado",
       "agentHistory": "Historial de agentes",
       "agentHistoryHint": "Explora y reanuda sesiones de agentes",
       "checks": "Checks"

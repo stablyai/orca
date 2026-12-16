@@ -4080,6 +4080,8 @@
       "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor"
     },
     "headerMoreActionsSheet": {
+      "copySessionId": "Oturum kimliğini kopyala",
+      "sessionIdCopied": "Oturum kimliği kopyalandı",
       "agentHistory": "Ajan Geçmişi",
       "agentHistoryHint": "Ajan oturumlarına göz atın ve kaldığınız yerden devam edin",
       "checks": "Kontroller"

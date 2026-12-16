@@ -4082,6 +4082,8 @@
       "items": "アイテム"
     },
     "headerMoreActionsSheet": {
+      "copySessionId": "セッション ID をコピー",
+      "sessionIdCopied": "セッション ID をコピーしました",
       "agentHistory": "Agent の履歴",
       "agentHistoryHint": "Agent セッションを閲覧・再開",
       "checks": "チェック"
