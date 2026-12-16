@@ -80,6 +80,7 @@ export function useQuickSubmitPreparation(
       } = source
 
       let submitSetupConfig = setupConfig
+      let submitSetupPolicy = setupPolicy
 
       let submitResolvedSetupDecision = resolvedSetupDecision
 
@@ -124,10 +125,11 @@ export function useQuickSubmitPreparation(
           setupDecision
         )
         submitSetupConfig = submitSetup.setupConfig
+        submitSetupPolicy = submitSetup.setupPolicy
         submitResolvedSetupDecision = submitSetup.resolvedSetupDecision
       }
 
-      if (submitSetupConfig && setupPolicy === 'ask' && !setupDecision) {
+      if (submitSetupConfig && submitSetupPolicy === 'ask' && !setupDecision) {
         revealSetupChoice()
         return null
       }

@@ -10,7 +10,7 @@ import {
   readRuntimeIssueCommand
 } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { AppState } from '@/store/types'
-import { findHookRepo } from './hook-owner-resolution'
+import { findHookPolicyRepo } from './hook-owner-resolution'
 import { RUN_ANY, skipHookApproval, type HookTrustApproval } from './hook-script-confirmation'
 import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'
 import { getVmRecipeTrustContent } from './vm-recipe-trust-content'
@@ -41,7 +41,7 @@ export async function readHookScriptContentForApproval(args: {
       }
       return { ok: true, scriptContent: getIssueCommandTrustContent(result) }
     }
-    const repo = findHookRepo(args.state, args.repoId, args.inspectedHostId)
+    const repo = findHookPolicyRepo(args.state, args.repoId, args.scriptKind, args.inspectedHostId)
     const localScript = repo?.hookSettings?.scripts?.[args.scriptKind]?.trim()
     const sourcePolicy = resolveHookCommandSourcePolicy(repo?.hookSettings?.commandSourcePolicy, {
       hasLocalScript: Boolean(localScript)
