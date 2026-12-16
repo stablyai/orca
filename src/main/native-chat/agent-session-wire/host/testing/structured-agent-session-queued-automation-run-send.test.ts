@@ -4,6 +4,7 @@ import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/j
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW,
+  HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -91,26 +92,70 @@ const MAIL: AgentMessageSource = {
   orchestration: { message: 'mail-notice', mailbox: 'term_b', dispatchId: null, messages: [] }
 }
 
-it("refuses Run next while a queue pause would keep the run from going after another agent's turn", async () => {
-  const current = await createQueuedMessageTestRig()
+// Same agent, and a run picked for another agent: both check the pause on the released card.
+it.each([undefined, { agent: 'claude' }])(
+  "refuses Run next while a queue pause would keep a held run from going after another agent's turn (pick %o)",
+  async (targetSelection) => {
+    const current = await createQueuedMessageTestRig({
+      hostDeps: { isProviderSwitchReleased: () => true }
+    })
+    rig = current
+    const working = await current.workingSend()
+    await current.settleAccepted(working, 'working')
+    const turn = (state: 'running' | 'completed') =>
+      current.journal().appendItem(
+        { provider: 'codex', threadId: THREAD, turnId: `turn-of-${working}`, ordinal: 0 },
+        {
+          kind: 'turn',
+          turnId: `turn-of-${working}`,
+          startedAt: HOST_TEST_NOW,
+          userItemId: agentJournalSubmissionKey(working),
+          ...(state === 'running'
+            ? { state }
+            : { state, completedAt: HOST_TEST_NOW, outcome: 'failure' as const })
+        },
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    await turn('running')
+    const run = 'automation-run-card'
+    await current.journal().queuedMessages.insert({
+      messageId: run,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'run' }],
+        ...automationRun
+      },
+      deliveryMode: 'queue',
+      holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED,
+      ...(targetSelection ? { targetSelection } : {})
+    })
+    // The failed turn pauses the queue; another agent's mail still runs as the next turn.
+    await turn('completed')
+    const mail = current.send('update the install docs', 'queue-if-active', {
+      internal: true,
+      from: MAIL
+    })
+    expect(await mail.result).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect((await current.submission(mail.id))?.handedOverAt).toBeDefined()
+    )
+
+    expect(await current.sendNow(run)).toMatchObject({
+      ok: false,
+      refusal: { message: 'The queue is paused. Resume it to run this after the current turn.' }
+    })
+    expect(await current.handoff(run)).toBeUndefined()
+    // Released, it now waits on the pause itself, so the queue's Resume covers it.
+    expect(await current.journal().queuedMessages.get(run)).toMatchObject({ holdReason: null })
+  }
+)
+
+it('refuses Run next for a held run a restart pause skipped while it was held', async () => {
+  const current = await createQueuedMessageTestRig({ restartable: true })
   rig = current
   const working = await current.workingSend()
   await current.settleAccepted(working, 'working')
-  const turn = (state: 'running' | 'completed') =>
-    current.journal().appendItem(
-      { provider: 'codex', threadId: THREAD, turnId: `turn-of-${working}`, ordinal: 0 },
-      {
-        kind: 'turn',
-        turnId: `turn-of-${working}`,
-        startedAt: HOST_TEST_NOW,
-        userItemId: agentJournalSubmissionKey(working),
-        ...(state === 'running'
-          ? { state }
-          : { state, completedAt: HOST_TEST_NOW, outcome: 'failure' as const })
-      },
-      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-  await turn('running')
   const run = 'automation-run-card'
   await current.journal().queuedMessages.insert({
     messageId: run,
@@ -120,18 +165,24 @@ it("refuses Run next while a queue pause would keep the run from going after ano
       blocks: [{ type: 'text', text: 'run' }],
       ...automationRun
     },
-    deliveryMode: 'queue'
+    deliveryMode: 'queue',
+    holdReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
   })
-  // The failed turn pauses the queue; another agent's mail still runs as the next turn.
-  await turn('completed')
+  await current.restartHostProcess()
+  // Another agent's mail runs past the restart pause, so the agent is working again.
   const mail = current.send('update the install docs', 'queue-if-active', {
     internal: true,
     from: MAIL
   })
   expect(await mail.result).toMatchObject({ ok: true })
-  await eventually(async () =>
-    expect((await current.submission(mail.id))?.handedOverAt).toBeDefined()
-  )
+  await eventually(async () => {
+    if (current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+      current.proveOpen()
+    }
+    expect(current.dispatch.mock.calls.some(([call]) => call.clientMessageId === mail.id)).toBe(
+      true
+    )
+  })
 
   expect(await current.sendNow(run)).toMatchObject({
     ok: false,

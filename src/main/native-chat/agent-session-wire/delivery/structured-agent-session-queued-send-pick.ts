@@ -13,7 +13,6 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
-import { queuePauseHolding } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import {
   filterSupportedSwitchOptions,
   providerDisplayName
@@ -48,27 +47,25 @@ export function queuedRunOwnsTurn(row: QueuedMessageRow): boolean {
   return row.body.origin === 'automation-run'
 }
 
-/** Why an automation run's Send can't wait for the running turn: a returned run is resent once
- *  it ends, and a queue pause would keep a released run from going after it. */
-export async function queuedRunSendRefusal(
+/** Marks a card that waits for the running turn; a released automation run also says whether a
+ *  queue pause still holds it, checked on the released card. */
+export function releaseQueuedCard(
   journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
   row: QueuedMessageRow,
+  ownTurn: boolean
+): Promise<{ card: QueuedMessageRow | null; paused?: true }> {
+  return journal.queuedMessages.steerWhenReady(row.messageId, ownTurn, queuedRunOwnsTurn(row))
+}
+
+/** A returned automation run is resent once the running turn ends, never released into it. */
+export function queuedRunSendRefusal(
+  row: QueuedMessageRow,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
-): Promise<AgentSessionWireRefusal | null> {
-  if (!queuedRunOwnsTurn(row) || !queuedSendBusy(work)) {
-    return null
-  }
-  if (row.state === 'returned') {
-    return refuseUnclassified(
-      'agent_session_operation_invalid',
-      'Send this message again once the current turn ends.'
-    )
-  }
-  const pauses = await journal.queuedMessages.pauses()
-  return queuePauseHolding(pauses, { ...row, state: 'waiting', holdReason: null })
+): AgentSessionWireRefusal | null {
+  return queuedRunOwnsTurn(row) && row.state === 'returned' && queuedSendBusy(work)
     ? refuseUnclassified(
         'agent_session_operation_invalid',
-        'The queue is paused. Resume it to run this after the current turn.'
+        'Send this message again once the current turn ends.'
       )
     : null
 }
