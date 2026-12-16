@@ -121,6 +121,14 @@ function withSavedStandIns(
   })
 }
 
+function removeOverlayPages(bucket: WindowOverlayBucket, wsId: string): boolean {
+  if (!(wsId in bucket.browserPages)) {
+    return false
+  }
+  delete bucket.browserPages[wsId]
+  return true
+}
+
 export function applyOverlayPatchToEntry(
   entry: PersistedServerOverlay,
   windowKey: string,
@@ -170,13 +178,14 @@ export function applyOverlayPatchToEntry(
         changed = true
       }
       clearStale('browserPages', wsId)
+    } else if (sentPages.length > 0) {
+      // Only stand-ins with nothing saved under their ids are left: the closed pages go.
+      changed = removeOverlayPages(bucket, wsId) || changed
+      clearStale('browserPages', wsId)
     }
   }
   for (const wsId of patch.browserPagesRemove ?? []) {
-    if (wsId in bucket.browserPages) {
-      delete bucket.browserPages[wsId]
-      changed = true
-    }
+    changed = removeOverlayPages(bucket, wsId) || changed
     clearStale('browserPages', wsId)
   }
   for (const [wsId, meta] of Object.entries(patch.browserTabMetaSet ?? {})) {

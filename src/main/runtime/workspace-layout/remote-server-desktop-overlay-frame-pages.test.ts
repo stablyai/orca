@@ -3,11 +3,18 @@ import { toRuntimeExecutionHostId } from '../../../shared/execution-host/executi
 import { workspaceIdentityOf } from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutRecordChange } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import {
+  diffPublishedLayouts,
+  indexPublishedLayout,
+  type WorkspaceLayoutRecordChange
+} from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedBrowserPage } from '../../../shared/workspace-session/workspace-session-state-types'
-import { withDesktopOverlayPages } from './remote-server-desktop-overlay-frame-pages'
+import {
+  withDesktopOverlayPages,
+  withDesktopOverlayRecords
+} from './remote-server-desktop-overlay-frame-pages'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import { RemoteServerWindowFanout } from './remote-server-window-fanout'
 
@@ -141,9 +148,85 @@ describe('withDesktopOverlayPages', () => {
     })
   })
 
+  it('never runs a desktop-only tab in the profile the server shell names', () => {
+    const shell = layout({ mine: ['p-new'] })
+    shell.browserTabs[0] = {
+      ...shell.browserTabs[0]!,
+      sessionProfileId: 'server-picked',
+      sessionPartition: 'persist:server-picked'
+    }
+    // Nothing saved: the desktop's default profile.
+    const bare = withDesktopOverlayPages(shell, null).browserTabs[0]
+    expect(bare).not.toHaveProperty('sessionProfileId')
+    expect(bare).not.toHaveProperty('sessionPartition')
+    // Saved pages the server no longer lists still leave the saved profile in charge.
+    const saved = withDesktopOverlayPages(shell, {
+      ...overlay,
+      browserTabMetaByWorkspace: { mine: { sessionProfileId: 'work' } }
+    }).browserTabs[0]
+    expect(saved?.sessionProfileId).toBe('work')
+    expect(saved).not.toHaveProperty('sessionPartition')
+  })
+
   it('leaves the layout untouched without an overlay', () => {
     const base = layout()
     expect(withDesktopOverlayPages(base, null)).toBe(base)
+  })
+})
+
+describe('withDesktopOverlayRecords', () => {
+  it('guards the desktop-only rows and page map a records update sets', () => {
+    const shown = layout()
+    const serverRow = {
+      ...shown.browserTabs[0]!,
+      sessionPartition: 'persist:server-picked'
+    }
+    const guarded = withDesktopOverlayRecords(
+      {
+        key: WS,
+        change: 'records',
+        browserTabs: { set: [serverRow] },
+        workspace: {
+          worktreeId: WS,
+          groups: [],
+          browserPagesByWorkspace: {
+            mine: [page('p-1', 'mine', 'https://server-chose.test/')],
+            server: [page('s-1', 'server', 'https://server.test/')]
+          }
+        }
+      },
+      { ...overlay, browserTabMetaByWorkspace: { mine: { sessionProfileId: 'work' } } },
+      shown
+    )
+    expect(guarded?.change).toBe('records')
+    if (guarded?.change !== 'records') {
+      return
+    }
+    expect(guarded.browserTabs?.set?.[0]?.sessionProfileId).toBe('work')
+    expect(guarded.browserTabs?.set?.[0]).not.toHaveProperty('sessionPartition')
+    expect(guarded.workspace?.browserPagesByWorkspace?.mine?.[0]?.url).toBe(
+      'https://saved.test/one'
+    )
+    expect(guarded.workspace?.browserPagesByWorkspace?.server?.[0]?.url).toBe(
+      'https://server.test/'
+    )
+  })
+
+  it('drops server pages for a desktop-only tab it names only through the shown layout', () => {
+    const guarded = withDesktopOverlayRecords(
+      {
+        key: WS,
+        change: 'records',
+        workspace: {
+          worktreeId: WS,
+          groups: [],
+          browserPagesByWorkspace: { mine: [page('p-1', 'mine', 'https://server-chose.test/')] }
+        }
+      },
+      null,
+      layout()
+    )
+    expect(guarded?.change === 'records' && guarded.workspace?.browserPagesByWorkspace).toEqual({})
   })
 })
 
@@ -190,5 +273,63 @@ describe('a desktop-only tab arriving in another window', () => {
         : undefined
     expect(pages?.mine?.[0]?.url).toBe('https://saved.test/one')
     expect(pages?.mine?.[0]?.browserRuntimeEnvironmentId).toBeNull()
+  })
+
+  it('guards a records update the server sends after the window drew the tab', () => {
+    const cache = new RemoteServerLayoutCache(ENV)
+    const fanout = new RemoteServerWindowFanout(
+      cache,
+      () => ({ kind: 'all' }),
+      () => {}
+    )
+    fanout.readDesktopOverlay = () => overlay
+    const frames: WorkspaceLayoutStreamFrame[] = []
+    fanout.subscribe({ subscriptionId: 'sub', windowKey: 'win', emit: (f) => frames.push(f) })
+    const before = layout()
+    const snap = cache.applyFrame({
+      type: 'snapshot',
+      epoch: 'ep-1',
+      seq: 1,
+      workspaces: [{ key: WS, layout: before }]
+    })
+    if (snap.kind !== 'resync') {
+      fanout.fanout(snap)
+    }
+    const after: PublishedWorkspaceLayout = {
+      ...before,
+      browserTabs: [
+        { ...before.browserTabs[0]!, sessionPartition: 'persist:server-picked' },
+        before.browserTabs[1]!
+      ],
+      browserPagesByWorkspace: { mine: [page('p-1', 'mine', 'https://server-chose.test/')] }
+    }
+    const change = diffPublishedLayouts(
+      WS,
+      indexPublishedLayout(before),
+      indexPublishedLayout(after),
+      after
+    )!
+    expect(change.change).toBe('records')
+    const result = cache.applyFrame({
+      type: 'records',
+      epoch: 'ep-1',
+      seq: 2,
+      workspaces: [change]
+    })
+    if (result.kind !== 'resync') {
+      fanout.fanout(result)
+    }
+    const sent = frames.at(-1)
+    const records = sent?.type === 'records' ? sent.workspaces[0] : undefined
+    expect(records?.change).toBe('records')
+    if (records?.change !== 'records') {
+      return
+    }
+    expect(records.browserTabs?.set?.find((tab) => tab.id === 'mine')).not.toHaveProperty(
+      'sessionPartition'
+    )
+    expect(records.workspace?.browserPagesByWorkspace?.mine?.[0]?.url).toBe(
+      'https://saved.test/one'
+    )
   })
 })

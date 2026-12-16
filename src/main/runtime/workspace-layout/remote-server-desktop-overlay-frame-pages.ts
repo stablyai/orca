@@ -1,7 +1,9 @@
-// Attach this desktop's saved webview pages to the desktop-only browser tabs a paired server's
-// layout delivers whole, as main's own frames attach theirs.
+// This desktop's own (desktop-only) browser tabs on a paired server: every frame a window receives
+// carries the pages and profile this desktop saved for them, never ones the server lists.
 
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRecordChange } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import { createWindowShareFrames } from '../terminal/surface/window-layout-share-frames'
 import type {
   PureClientDesktopBrowserTabMeta,
   PureClientDesktopOverlay
@@ -27,60 +29,117 @@ function pagesTheServerLists(
   })
 }
 
-/** The profile this desktop chose for its own tab; the server's shell copy may be older. */
-function withSavedProfile(
-  tab: PublishedWorkspaceLayout['browserTabs'][number],
+type BrowserTab = PublishedWorkspaceLayout['browserTabs'][number]
+type PagesByTab = NonNullable<PublishedWorkspaceLayout['browserPagesByWorkspace']>
+
+/** The profile this desktop saved for its own tab, or none: the server's shell copy never picks
+ *  the session this desktop's webview runs in. */
+function withDesktopProfile(
+  tab: BrowserTab,
   meta: PureClientDesktopBrowserTabMeta | undefined
-): PublishedWorkspaceLayout['browserTabs'][number] {
-  if (meta?.sessionProfileId === undefined && meta?.sessionPartition === undefined) {
+): BrowserTab {
+  const sessionProfileId = meta?.sessionProfileId
+  const sessionPartition = meta?.sessionPartition
+  if (tab.sessionProfileId === sessionProfileId && tab.sessionPartition === sessionPartition) {
     return tab
   }
+  const { sessionProfileId: _serverProfile, sessionPartition: _serverPartition, ...shell } = tab
   return {
-    ...tab,
-    ...(meta.sessionProfileId !== undefined ? { sessionProfileId: meta.sessionProfileId } : {}),
-    ...(meta.sessionPartition !== undefined ? { sessionPartition: meta.sessionPartition } : {})
+    ...shell,
+    ...(sessionProfileId !== undefined ? { sessionProfileId } : {}),
+    ...(sessionPartition !== undefined ? { sessionPartition } : {})
   }
 }
 
 /**
- * A window that receives a desktop-only tab whole (startup, a returning group, a new window) draws
- * the page this desktop saved, in the profile it saved, instead of a blank page that would then
- * replace the saved one. Pages the server itself lists for such a tab are dropped: only this
- * desktop decides where its own webview goes.
+ * Only this desktop decides what its own (desktop-only) tabs show: each gets the pages this desktop
+ * saved for it, in the profile it saved, and nothing the server lists. With nothing saved the
+ * renderer draws a blank stand-in that cannot replace the saved page. `pages` undefined: the frame
+ * does not carry the page map, so only the tabs change.
  */
+function guardDesktopOnlyTabs(
+  tabs: readonly BrowserTab[],
+  pages: PagesByTab | undefined,
+  overlay: PureClientDesktopOverlay | null | undefined
+): { tabs: BrowserTab[] | undefined; pages: PagesByTab | undefined } {
+  let nextPages: PagesByTab | undefined
+  let tabsChanged = false
+  const nextTabs = tabs.map((tab) => {
+    if (tab.clientHost?.desktopOnly !== true) {
+      return tab
+    }
+    if (pages) {
+      const saved = overlay?.browserPagesByWorkspace?.[tab.id]
+      const kept = saved?.length ? pagesTheServerLists(saved, tab.pageIds) : []
+      if (kept.length > 0) {
+        nextPages ??= { ...pages }
+        nextPages[tab.id] = kept.map((page) => ({ ...page, browserRuntimeEnvironmentId: null }))
+      } else if (tab.id in pages) {
+        nextPages ??= { ...pages }
+        delete nextPages[tab.id]
+      }
+    }
+    const guarded = withDesktopProfile(tab, overlay?.browserTabMetaByWorkspace?.[tab.id])
+    tabsChanged ||= guarded !== tab
+    return guarded
+  })
+  return { tabs: tabsChanged ? nextTabs : undefined, pages: nextPages }
+}
+
+/** A window that receives a desktop-only tab whole (startup, a returning group, a new window)
+ *  draws the page this desktop saved instead of a blank page that would then replace it. */
 export function withDesktopOverlayPages(
   layout: PublishedWorkspaceLayout,
   overlay: PureClientDesktopOverlay | null | undefined
 ): PublishedWorkspaceLayout {
-  const serverPages = layout.browserPagesByWorkspace
-  let pagesByTab: Record<string, PersistedBrowserPage[]> | undefined
-  let tabsChanged = false
-  const browserTabs = layout.browserTabs.map((tab) => {
-    if (tab.clientHost?.desktopOnly !== true) {
-      return tab
-    }
-    const saved = overlay?.browserPagesByWorkspace?.[tab.id]
-    const pages = saved?.length ? pagesTheServerLists(saved, tab.pageIds) : []
-    if (pages.length === 0) {
-      if (serverPages && tab.id in serverPages) {
-        pagesByTab ??= { ...serverPages }
-        delete pagesByTab[tab.id]
-      }
-      return tab
-    }
-    pagesByTab ??= { ...serverPages }
-    pagesByTab[tab.id] = pages.map((page) => ({ ...page, browserRuntimeEnvironmentId: null }))
-    const withProfile = withSavedProfile(tab, overlay?.browserTabMetaByWorkspace?.[tab.id])
-    tabsChanged ||= withProfile !== tab
-    return withProfile
-  })
-  if (!pagesByTab && !tabsChanged) {
+  const guarded = guardDesktopOnlyTabs(
+    layout.browserTabs,
+    layout.browserPagesByWorkspace ?? {},
+    overlay
+  )
+  if (!guarded.tabs && !guarded.pages) {
     return layout
   }
   return {
     ...layout,
-    ...(tabsChanged ? { browserTabs } : {}),
-    ...(pagesByTab ? { browserPagesByWorkspace: pagesByTab } : {})
+    ...(guarded.tabs ? { browserTabs: guarded.tabs } : {}),
+    ...(guarded.pages ? { browserPagesByWorkspace: guarded.pages } : {})
+  }
+}
+
+/**
+ * The same guard for a records update: tab rows it sets, and the workspace fields' page map when
+ * it replaces them. Which tabs are desktop-only comes from the rows it sets and the layout the
+ * update produced (`shown`).
+ */
+export function withDesktopOverlayRecords(
+  change: WorkspaceLayoutRecordChange | null,
+  overlay: PureClientDesktopOverlay | null | undefined,
+  shown: PublishedWorkspaceLayout | undefined
+): WorkspaceLayoutRecordChange | null {
+  // A whole layout was already guarded when the window's share of it was cut (attach).
+  if (change?.change !== 'records') {
+    return change
+  }
+  const setTabs = change.browserTabs?.set ?? []
+  const fieldPages = change.workspace?.browserPagesByWorkspace
+  const rowTabs = guardDesktopOnlyTabs(setTabs, undefined, overlay).tabs
+  let workspace = change.workspace
+  if (fieldPages) {
+    const byId = new Map((shown?.browserTabs ?? []).map((tab) => [tab.id, tab]))
+    for (const tab of setTabs) {
+      byId.set(tab.id, tab)
+    }
+    const pages = guardDesktopOnlyTabs([...byId.values()], fieldPages, overlay).pages
+    workspace = pages && workspace ? { ...workspace, browserPagesByWorkspace: pages } : workspace
+  }
+  if (!rowTabs && workspace === change.workspace) {
+    return change
+  }
+  return {
+    ...change,
+    ...(rowTabs ? { browserTabs: { ...change.browserTabs, set: rowTabs } } : {}),
+    ...(workspace ? { workspace } : {})
   }
 }
 
@@ -95,5 +154,23 @@ export function desktopOverlayDrafts(read: DesktopOverlayReader) {
     forget: () => {},
     refilter: () => undefined,
     sync: () => {}
+  }
+}
+
+type ShareFrames = ReturnType<typeof createWindowShareFrames>
+
+/** One window's share frames for a paired server: whole layouts and records updates both carry
+ *  this desktop's own tabs as it saved them. */
+export function desktopGuardedShareFrames(
+  params: Omit<Parameters<typeof createWindowShareFrames>[0], 'drafts'>,
+  read: DesktopOverlayReader
+): ShareFrames {
+  const frames = createWindowShareFrames({ ...params, drafts: desktopOverlayDrafts(read) })
+  const guard = (change: WorkspaceLayoutRecordChange | null) =>
+    change ? withDesktopOverlayRecords(change, read(), params.getShownLayout(change.key)) : null
+  return {
+    ...frames,
+    project: (change) => guard(frames.project(change)),
+    ownerChange: (key, share, layout) => guard(frames.ownerChange(key, share, layout))
   }
 }

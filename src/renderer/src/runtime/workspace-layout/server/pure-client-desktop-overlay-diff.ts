@@ -143,11 +143,11 @@ export function diffBrowserOverlayEntries(
       continue
     }
     // Saving the stand-in would replace a page the overlay may still hold for this tab; removing
-    // the tab's entry would lose it the same way. A tab with nothing else is held whole until the
-    // page shows something; otherwise its other pages are saved and main keeps the stand-in's
-    // saved page.
+    // the tab's entry would lose it the same way. A tab drawn with nothing else is held whole
+    // until the page shows something. Otherwise (other pages, or this window saved the tab before
+    // they closed) the tab is sent and main keeps only the stand-ins' saved pages.
     const standInIds = pages.filter(isUnchangedShellFallback).map((page) => page.id)
-    if (standInIds.length === pages.length) {
+    if (standInIds.length === pages.length && !sentPages.has(wsId)) {
       heldWorkspaceIds.add(wsId)
       continue
     }

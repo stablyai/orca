@@ -16,10 +16,10 @@ import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/
 import type { WorkspaceLayoutRecordChange } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { WindowGroupShareProjector } from '../terminal/surface/window-layout-group-share'
-import { createWindowShareFrames } from '../terminal/surface/window-layout-share-frames'
+import type { createWindowShareFrames } from '../terminal/surface/window-layout-share-frames'
 import type { RemoteCacheApplyResult, RemoteServerLayoutCache } from './remote-server-layout-cache'
 import {
-  desktopOverlayDrafts,
+  desktopGuardedShareFrames,
   type DesktopOverlayReader
 } from './remote-server-desktop-overlay-frame-pages'
 
@@ -73,13 +73,10 @@ export class RemoteServerWindowFanout {
         : NONE
     const drawn = new Set<string>()
     const groups = new WindowGroupShareProjector()
-    const shareFrames = createWindowShareFrames({
-      shareOf,
-      drawn,
-      groups,
-      drafts: desktopOverlayDrafts(() => this.readDesktopOverlay()),
-      getShownLayout: (key) => this.cache.get(key)
-    })
+    const shareFrames = desktopGuardedShareFrames(
+      { shareOf, drawn, groups, getShownLayout: (key) => this.cache.get(key) },
+      () => this.readDesktopOverlay()
+    )
     const sub: WindowSubscription = {
       subscriptionId: options.subscriptionId,
       windowKey: options.windowKey,
