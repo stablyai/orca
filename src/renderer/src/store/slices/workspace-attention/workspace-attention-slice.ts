@@ -31,7 +31,7 @@ import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership
 import { getAgentPaneExecutionHost } from '../agent-status/pane-authority/agent-pane-execution-host'
 import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { isTabOnScreen } from '@/attention/agent-auto-ack-targets'
-import { isWorkspaceAttentionMuted } from '@/attention/worktree-notification-mute'
+import { isWorkspaceAttentionMuted } from '@/attention/workspace-attention-mute'
 import {
   executionHostIdForNotificationOwner,
   readBotWorkspacePlace,

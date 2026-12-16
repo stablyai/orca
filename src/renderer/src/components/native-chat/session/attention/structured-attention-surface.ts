@@ -7,7 +7,7 @@ import type {
   AgentAttentionSurfaceSubject
 } from '@/attention/agent-attention-contract'
 import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
-import { isWorkspaceAttentionMuted } from '@/attention/worktree-notification-mute'
+import { isWorkspaceAttentionMuted } from '@/attention/workspace-attention-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'

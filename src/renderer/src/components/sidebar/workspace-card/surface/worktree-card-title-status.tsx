@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useMemo, useSyncExternal
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import { useAppStore } from '@/store'
+import { isWorkspaceUnreadMuted } from '@/attention/worktree-notification-mute'
 import {
   useAppStoreFields,
   useAppStoreFieldsWhen,
@@ -116,7 +117,7 @@ export type TitleStatus = {
 
 const TitleStatusContext = createContext<TitleStatus | null>(null)
 
-function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
+function useSlotAgentSignals(agents: DashboardAgentRow[], worktreeId: string): SlotAgentSignals {
   const hasAgents = agents.length > 0
   // Same acknowledgement records the agent rows read, so unread means the same in both places.
   const selectUnread = useMemo(
@@ -129,10 +130,14 @@ function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
     (s) => selectUnread(s.agentStatusByPaneKey, s.acknowledgedAgentsByPaneKey),
     EMPTY_UNREAD
   )
+  // A muted workspace with unread off shows its finished agents as seen, not unread.
+  const unreadMuted = useAppStoreFields(['settings', 'notificationsMutedByWorktree'], (s) =>
+    isWorkspaceUnreadMuted(s, worktreeId)
+  )
   const lineageTree = useMemo(() => buildAgentRowLineageTree(agents), [agents])
   return useMemo(
-    () => buildSlotAgentSignals(agents, unread, lineageTree),
-    [agents, unread, lineageTree]
+    () => buildSlotAgentSignals(agents, unreadMuted ? EMPTY_UNREAD : unread, lineageTree),
+    [agents, unread, unreadMuted, lineageTree]
   )
 }
 
@@ -158,7 +163,7 @@ export function WorktreeCardTitleStatusProvider({
   } = card
   const v2 = card.newCardStyleV2
   const agents = card.inlineAgentRows
-  const signals = useSlotAgentSignals(agents)
+  const signals = useSlotAgentSignals(agents, worktree.id)
   const sleepingMail = useHasSleepingMail(worktree.id, v2)
   const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id, v2)
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected

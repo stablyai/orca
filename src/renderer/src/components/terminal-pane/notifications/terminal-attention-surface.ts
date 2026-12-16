@@ -18,7 +18,7 @@ import {
   isCurrentLivePaneKey
 } from './terminal-notification-liveness'
 import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
-import { isWorkspaceAttentionMuted } from '@/attention/worktree-notification-mute'
+import { isWorkspaceAttentionMuted } from '@/attention/workspace-attention-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
 type StoreSnapshot = ReturnType<typeof useAppStore.getState>

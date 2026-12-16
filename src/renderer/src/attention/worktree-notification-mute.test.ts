@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { isWorkspaceAttentionMuted } from './worktree-notification-mute'
+import { isWorkspaceAttentionMuted } from './workspace-attention-mute'
 
 function state(mutedWorkspacesShowUnread: boolean | undefined): AppState {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these members.
