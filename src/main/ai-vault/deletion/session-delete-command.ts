@@ -14,6 +14,7 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 
 const CLI_TIMEOUT_MS = 60_000
 const WSL_CLI_TIMEOUT_MS = 120_000
@@ -125,6 +126,17 @@ async function runNativeDelete(
       : await resolveOpenCodeCommandForDelete()
   signal?.throwIfAborted()
   const childEnv = buildNativeDeleteEnv(process.env, env, clearInheritedEnv)
+  if (agent === 'opencode') {
+    const overlay = process.env.ORCA_OPENCODE_CONFIG_DIR
+    if (overlay && process.env.OPENCODE_CONFIG_DIR === overlay) {
+      // OpenCode 2 may start the shared service for session delete. Give it the host config.
+      deleteEnvKeys(childEnv, ['OPENCODE_CONFIG_DIR'])
+      if (process.env.ORCA_OPENCODE_SOURCE_CONFIG_DIR) {
+        childEnv.OPENCODE_CONFIG_DIR = process.env.ORCA_OPENCODE_SOURCE_CONFIG_DIR
+      }
+    }
+    deleteEnvKeys(childEnv, ['ORCA_OPENCODE_CONFIG_DIR', 'ORCA_OPENCODE_SOURCE_CONFIG_DIR'])
+  }
   try {
     const result = await runProcess(
       {

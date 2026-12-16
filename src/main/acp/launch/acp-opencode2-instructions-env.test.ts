@@ -144,6 +144,8 @@ describe('opencode2 ACP launch OPENCODE_CONFIG_DIR delivery', () => {
       const directEnv = resolveProviderChildEnv(launch, inheritedEnv)
       const configDir = directEnv.OPENCODE_CONFIG_DIR ?? ''
       expect(configDir.startsWith(join(dataDirectory, 'acp-instructions-folders'))).toBe(true)
+      expect(directEnv.ORCA_OPENCODE_CONFIG_DIR).toBe(configDir)
+      expect(directEnv.ORCA_OPENCODE_SOURCE_CONFIG_DIR).toBeUndefined()
       expect(await readFile(join(configDir, 'AGENTS.md'), 'utf8')).toBe(`${PREAMBLE}\n`)
 
       const relayed = providerRelaySpawnSpec(launch, FAKE_RELAY_CLIENT, '1.4.282', {
@@ -154,6 +156,7 @@ describe('opencode2 ACP launch OPENCODE_CONFIG_DIR delivery', () => {
         )
       })
       expect(relayed?.env.OPENCODE_CONFIG_DIR).toBe(configDir)
+      expect(relayed?.env.ORCA_OPENCODE_CONFIG_DIR).toBe(configDir)
     } finally {
       await launch.release?.()
     }
@@ -174,6 +177,7 @@ describe('opencode2 ACP launch OPENCODE_CONFIG_DIR delivery', () => {
       const childEnv = resolveProviderChildEnv(withInstructions, {})
       const overlayDir = childEnv.OPENCODE_CONFIG_DIR ?? ''
       expect(overlayDir.startsWith(join(dataDirectory, 'acp-instructions-folders'))).toBe(true)
+      expect(childEnv.ORCA_OPENCODE_SOURCE_CONFIG_DIR).toBe(userConfigDir)
       expect(await readFile(join(overlayDir, 'AGENTS.md'), 'utf8')).toBe(
         `User global instructions.\n\n${PREAMBLE}\n`
       )
