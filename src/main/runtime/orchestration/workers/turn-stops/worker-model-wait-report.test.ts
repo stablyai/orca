@@ -206,6 +206,8 @@ it('defers a model stall only while this turn owns a live background command', a
   expect(readWorkerModelWaitStall(dispatch.id)).toBeUndefined()
   await vi.advanceTimersByTimeAsync(MINUTE)
   expect(mail()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(50 * MINUTE)
+  expect(mail()).toHaveLength(1)
 
   turn('b', 2)
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
