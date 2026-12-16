@@ -1,0 +1,16 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Follow-ups notice: bots-off dismissal</title>
+<style>body{font:14px system-ui;margin:24px;background:#111;color:#ddd}h1{font-size:18px}.row{display:flex;gap:24px}.col{flex:1;border:1px solid #333;border-radius:8px;padding:16px}
+h2{font-size:15px;margin-top:0}.win{background:#1b1b1b;border:1px solid #2c2c2c;border-radius:6px;padding:10px;margin:8px 0;position:relative;min-height:90px}
+.t{position:absolute;right:10px;bottom:10px;background:#262626;border:1px solid #3a3a3a;border-radius:6px;padding:8px 10px;font-size:12px}.bad{color:#f87171}.ok{color:#4ade80}code{background:#222;padding:1px 4px;border-radius:3px}</style></head><body>
+<h1>Bot follow-ups change notice: when bots are turned off (mock data)</h1>
+<p>Scenario: Window A shows the bot page for mock bot <b>"Demo Bot"</b> with the notice toast up. Window B turns <b>Settings → Bots</b> off.</p>
+<div class="row">
+<div class="col"><h2>Before</h2>
+<div class="win"><b>Window A</b>: folder "demo-bot-home"<div class="t">ⓘ New: bots read follow-ups sooner [Details] ✕</div></div>
+<p class="bad">The toast stays up. <code>useBotPageShown</code> still sees the bot in the catalog because it never checks <code>useBotsEnabled()</code>.</p></div>
+<div class="col"><h2>After</h2>
+<div class="win"><b>Window A</b>: folder "demo-bot-home"</div>
+<p class="ok">The toast closes. With bots off, <code>useBotPageShown</code> returns <code>false</code>, so the dismiss effect runs.</p></div>
+</div>
+<p>Preview mode (<code>showBotFollowUpsChangeNotice('preview')</code>) is unchanged: it never auto-dismisses.</p>
+</body></html>
