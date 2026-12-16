@@ -8,6 +8,8 @@ export type AcpModelConfigInput = {
   env: Readonly<Record<string, string>>
   homePath: string
   directory: string
+  /** Filtered user launch arguments forwarded to the probe when supported by the spec. */
+  userArgs?: readonly string[]
   /** Bytes already read while stamping inputs; absent keys did not exist or exceeded the cap. */
   configFiles?: ReadonlyMap<string, Buffer>
 }

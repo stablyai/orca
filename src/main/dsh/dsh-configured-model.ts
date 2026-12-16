@@ -6,6 +6,7 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
+import { readDshLaunchArgsSelection } from './dsh-acp-user-launch-args'
 
 export const MAX_DSH_PATCH_BYTES = 256 * 1024
 const MAX_DSH_YAML_ALIASES = 25
@@ -172,31 +173,42 @@ function hasRouteField(config: unknown): boolean {
 /** DSH Desktop's signed-in `agent-default-model`, which `dsh --profile acp` ignores (0.2.2). */
 export async function readDshConfiguredModel(
   env: Readonly<Record<string, string | undefined>>,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  launchArgs?: readonly string[]
 ): Promise<string | undefined> {
   const pathApi = platform === 'win32' ? win32 : posix
   const home = resolveDshHomeForEnv(env, undefined, platform)
-  const [global, acp, desktop] = await Promise.all([
+  const { profile, patches } = readDshLaunchArgsSelection(launchArgs)
+  const [global, selectedProfile, desktop, ...extraPatches] = await Promise.all([
     readPatchRows(pathApi.join(home, 'cordis.patch.yml')),
-    readPatchRows(pathApi.join(home, 'profiles', 'acp', 'cordis.patch.yml')),
-    readPatchRows(pathApi.join(home, 'profiles', 'desktop', 'cordis.patch.yml'))
+    readPatchRows(pathApi.join(home, 'profiles', profile, 'cordis.patch.yml')),
+    profile === 'acp'
+      ? readPatchRows(pathApi.join(home, 'profiles', 'desktop', 'cordis.patch.yml'))
+      : Promise.resolve<PatchReadResult>({ ok: true, rows: [] }),
+    ...patches.map((patchPath) => readPatchRows(patchPath))
   ])
-  // Never fall back to Desktop's default when an ACP-side patch exists but could not be read.
-  if (!global.ok || !acp.ok) {
+  // Never fall back to Desktop's default when an active patch exists but could not be read.
+  if (!global.ok || !selectedProfile.ok) {
     return undefined
   }
-  // DSH applies the profile patch before the home patch.
-  const acpRows = [...acp.rows, ...global.rows]
+  // DSH applies the profile patch, then the home patch, then `--patch` overlays in argv order.
+  const activeRows: unknown[] = [...selectedProfile.rows, ...global.rows]
+  for (const patch of extraPatches) {
+    if (!patch.ok) {
+      return undefined
+    }
+    activeRows.push(...patch.rows)
+  }
   // DSH already starts on an explicit `acp` route (fail closed when its disabled state is dynamic).
-  const acpRoute = resolvePatchRow(acpRows, 'acp')
+  const acpRoute = resolvePatchRow(activeRows, 'acp')
   if (acpRoute.matched && acpRoute.disabled !== 'disabled' && hasRouteField(acpRoute.config)) {
     return undefined
   }
-  const acpDefault = resolvePatchRow(acpRows, 'agent-default-model')
-  if (acpDefault.matched) {
-    return acpDefault.disabled === 'enabled' ? routeFromConfig(acpDefault.config) : undefined
+  const activeDefault = resolvePatchRow(activeRows, 'agent-default-model')
+  if (activeDefault.matched) {
+    return activeDefault.disabled === 'enabled' ? routeFromConfig(activeDefault.config) : undefined
   }
-  if (!desktop.ok) {
+  if (profile !== 'acp' || !desktop.ok) {
     return undefined
   }
   const desktopDefault = resolvePatchRow(desktop.rows, 'agent-default-model')

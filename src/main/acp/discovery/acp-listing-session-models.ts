@@ -289,7 +289,11 @@ export async function readSessionModels(
     // when the session lists it, else where it opened, so a removed model cannot stay the default.
     const settings = acpConfiguredSelection(
       spec.dialect,
-      await spec.configuredModel(authContext.env, authContext.antigravityChatAuth),
+      await spec.configuredModel(
+        authContext.env,
+        authContext.antigravityChatAuth,
+        authContext.launchArgs
+      ),
       started.response.models?.availableModels,
       models
     )
