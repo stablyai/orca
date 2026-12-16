@@ -1,5 +1,4 @@
 import {
-  activeAzureRemoteKey,
   azureSetupTransport,
   canLinkAzureProject,
   matchesAzureProjectUrl
@@ -110,10 +109,17 @@ export async function linkImportedFolderToProject(
   }
   // Never merge an existing registration and its settings into a different project.
   const remote = folderRemote.gitRemoteIdentity
-  const linkedAzureKey = activeAzureRemoteKey(repo)
+  const linkedAzureKey =
+    repo.linkedAzureRemoteKey &&
+    args.projectId === `${GIT_REMOTE_PROJECT_ID_PREFIX}${repo.linkedAzureRemoteKey}`
+      ? repo.linkedAzureRemoteKey
+      : undefined
   if (linkedAzureKey) {
     // The checkout's origin can change between refreshes, including just its port or transport.
-    if (!remote || !matchesAzureProjectUrl(remote.remoteUrl, linkedAzureKey, true)) {
+    if (
+      remote?.remoteName !== 'origin' ||
+      !matchesAzureProjectUrl(remote.remoteUrl, linkedAzureKey, true)
+    ) {
       throw new Error('Imported folder does not match the selected project identity.')
     }
     updates.gitRemoteIdentity = remote
@@ -126,6 +132,7 @@ export async function linkImportedFolderToProject(
     args.projectId.startsWith(GIT_REMOTE_PROJECT_ID_PREFIX)
   ) {
     const key = args.projectId.slice(GIT_REMOTE_PROJECT_ID_PREFIX.length)
+    // Only a setup caller can describe a source on another host. Local evidence always wins.
     const transport = project
       ? azureSetupTransport(project.gitRemoteIdentity, key)
       : args.projectAzureTransport

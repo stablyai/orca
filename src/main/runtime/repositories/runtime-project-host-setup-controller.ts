@@ -174,7 +174,9 @@ export class RuntimeProjectHostSetupController {
       repo,
       created,
       // Reused checkouts can have a new origin that the saved link has not seen yet.
-      repo.gitRemoteIdentity === undefined || (!created && repo.linkedAzureRemoteKey)
+      repo.gitRemoteIdentity === undefined ||
+        (!created &&
+          (repo.linkedAzureRemoteKey || (repo.folderUpgradeGitRootPath && !repo.gitRemoteIdentity)))
         ? await (
             await import('../../workspaces/catalog/repo-git-remote-identity')
           ).readCurrentGitRemoteIdentity(repo)

@@ -68,6 +68,16 @@ describe('Azure DevOps project setup', () => {
     ).toThrow()
   })
 
+  it('does not use a fork’s upstream to create or retain an Azure link', () => {
+    const upstream = deriveGitRemoteIdentity(
+      'origin\tgit@ssh.dev.azure.com:v3/org/Proj/Fork (fetch)\n' +
+        'upstream\tgit@ssh.dev.azure.com:v3/org/Proj/Repo (fetch)\n'
+    )!
+    expect(canLinkAzureProject(upstream, key, 'https')).toBe(false)
+    const refreshed = { ...ssh, gitRemoteIdentity: upstream, linkedAzureRemoteKey: key }
+    expect(getProjectIdentityKey(refreshed)).toBe('git:ssh.dev.azure.com/v3/org/Proj/Repo')
+  })
+
   it('rejects a nonstandard port on either endpoint, even though the keys omit ports', () => {
     const source = repoWithOrigin('source', 'https://dev.azure.com:8443/org/Proj/_git/Repo')
     const transport = azureSetupTransport(source.gitRemoteIdentity, key)

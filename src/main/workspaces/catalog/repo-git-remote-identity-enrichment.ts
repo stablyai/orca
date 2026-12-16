@@ -90,7 +90,7 @@ function shouldWriteProbedIdentity(current: Repo, probed: Repo['gitRemoteIdentit
   return (
     !!probed &&
     (probed.canonicalKey !== existing.canonicalKey ||
-      (probed.remoteUrl !== existing.remoteUrl &&
+      ((probed.remoteUrl !== existing.remoteUrl || probed.remoteName !== existing.remoteName) &&
         (!!current.linkedAzureRemoteKey ||
           azureSetupTransport(existing, existing.canonicalKey) !==
             azureSetupTransport(probed, probed.canonicalKey))))

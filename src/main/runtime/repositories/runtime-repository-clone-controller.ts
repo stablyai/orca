@@ -256,27 +256,28 @@ export class RuntimeRepositoryCloneController {
     }
 
     savedPathKeys = await getSavedProjectPathKeys(typedClonePath)
-    const existing = findSaved()
-    if (existing) {
+    const finishExisting = async (existing: Repo) => {
       const conversion = await resolveClonedFolderConversion(store, existing)
       const current = findSaved()
-      if (
-        current &&
+      if (!current) {
+        return undefined
+      }
+      const canConvert =
         conversion &&
-        findExtraFolderWorkspaceIds(current, store.getAllWorktreeMeta()).length === 0 &&
+        current.id === existing.id &&
         current.path === existing.path &&
         isFolderRepo(current) &&
-        runtimeRepoIsRegistrationCandidate(current, executionHostId)
-      ) {
-        const updated = store.updateRepo(current, { kind: 'git', ...conversion })
-        if (updated) {
-          return this.finalizeRegisteredRepo(store, updated)
-        }
-      }
-      // Recloning replaced the project root; invalidate cached worktree/authorized-root answers from before it returned.
-      if (current) {
-        return this.finalizeRegisteredRepo(store, current)
-      }
+        findExtraFolderWorkspaceIds(current, store.getAllWorktreeMeta()).length === 0
+      const converted = canConvert
+        ? store.updateRepo(current, { kind: 'git', ...conversion })
+        : null
+      // Recloning invalidates cached worktree and authorized-root answers.
+      return this.finalizeRegisteredRepo(store, converted ?? current)
+    }
+    const existing = findSaved()
+    const restored = existing && (await finishExisting(existing))
+    if (restored) {
+      return restored
     }
     // cloneRepo validated and cloned locally; runtime row stamps do not change where files live.
     // Register Git's checkout path so the clone stays its own selected checkout.
@@ -288,8 +289,9 @@ export class RuntimeRepositoryCloneController {
     })
     // A concurrent add can finish while we inspect the new checkout.
     const concurrent = findSaved()
-    if (concurrent) {
-      return this.finalizeRegisteredRepo(store, concurrent)
+    const registered = concurrent && (await finishExisting(concurrent))
+    if (registered) {
+      return registered
     }
     const repo: Repo = {
       id: randomUUID(),

@@ -84,6 +84,13 @@ function endpointTransport(url: string, key: string): AzureSetupTransport | unde
   }
 }
 
+/** Only the saved project and its Azure equivalent need the alias's stricter endpoint checks. */
+export function matchesAzureProjectKey(key: string, selected: string): boolean {
+  return (
+    key === selected || matchesAzureHttpsKey(key, selected) || matchesAzureHttpsKey(selected, key)
+  )
+}
+
 /** A stored link remains valid only while the actual checkout still names the same Azure repo. */
 export function matchesAzureProjectUrl(
   url: string,
@@ -111,7 +118,11 @@ export function activeAzureRemoteKey(
 ): string | undefined {
   const key = repo.linkedAzureRemoteKey
   const remote = repo.gitRemoteIdentity
-  return key && remote && matchesAzureProjectUrl(remote.remoteUrl, key) ? key : undefined
+  return key &&
+    remote?.remoteName === 'origin' &&
+    matchesAzureProjectUrl(remote.remoteUrl, key, true)
+    ? key
+    : undefined
 }
 
 /** Only send the verified transport to a new host. The URL itself can carry credentials. */
@@ -120,7 +131,7 @@ export function azureSetupTransport(
   key: string
 ): AzureSetupTransport | undefined {
   if (
-    !remote ||
+    remote?.remoteName !== 'origin' ||
     typeof remote.remoteUrl !== 'string' ||
     remote.canonicalKey !== key ||
     !isAzureSetupKey(key)
@@ -146,6 +157,7 @@ export function canLinkAzureProject(
 ): boolean {
   const transport = endpointTransport(remote.remoteUrl, remote.canonicalKey)
   return (
+    remote.remoteName === 'origin' &&
     !!selectedTransport &&
     !!transport &&
     selectedTransport !== transport &&

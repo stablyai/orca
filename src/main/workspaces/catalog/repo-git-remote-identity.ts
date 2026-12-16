@@ -2,7 +2,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { activeAzureRemoteKey } from '../../../shared/project/host-setup/azure-setup-remote'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   deriveGitRemoteIdentity,
@@ -105,6 +104,6 @@ export async function readCurrentGitRemoteIdentity(
   }
   return {
     gitRemoteIdentity:
-      probe.status === 'no-remote' || activeAzureRemoteKey(repo) ? null : repo.gitRemoteIdentity
+      probe.status === 'no-remote' || repo.linkedAzureRemoteKey ? null : repo.gitRemoteIdentity
   }
 }

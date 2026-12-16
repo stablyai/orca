@@ -1,5 +1,5 @@
 import {
-  activeAzureRemoteKey,
+  matchesAzureProjectKey,
   matchesAzureProjectUrl
 } from '../../../../shared/project/host-setup/azure-setup-remote'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -124,7 +124,14 @@ export async function reuseSavedCloneTarget(
   if (!saved || isFolderRepo(saved)) {
     return null
   }
-  const linkedAzureKey = activeAzureRemoteKey(saved)
+  const requestedKey = normalizeGitRemoteUrl(url)
+  // A different, live origin may have replaced the saved one. Ordinary reuse still checks Git.
+  const linkedAzureKey =
+    saved.linkedAzureRemoteKey &&
+    requestedKey &&
+    matchesAzureProjectKey(requestedKey, saved.linkedAzureRemoteKey)
+      ? saved.linkedAzureRemoteKey
+      : undefined
   if (linkedAzureKey && !matchesAzureProjectUrl(url, linkedAzureKey, true)) {
     throw new Error('Orca has that project recorded as a different repository.')
   }
@@ -137,7 +144,6 @@ export async function reuseSavedCloneTarget(
     // Recheck identity after Git I/O; clone itself refuses any remaining nonempty folder.
     return current?.id === saved.id ? current : null
   }
-  const requestedKey = normalizeGitRemoteUrl(url)
   // Only origin names this project's own repo; upstream metadata and avatars may identify its source fork.
   const storedOrigin =
     saved.gitRemoteIdentity?.remoteName === 'origin' ? saved.gitRemoteIdentity : null
