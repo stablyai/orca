@@ -5,7 +5,12 @@ import {
   PluginHookDeniedError,
   setPluginHookRunner
 } from '../../plugins/hooks/plugin-hook-dispatch'
-import { LaunchAccountRefusedError, resolveLaunchAccount } from './launch-account-resolution'
+import { AGENT_ACCOUNT_ROSTER_MAX } from '../../../shared/plugins/events/plugin-hook-payloads'
+import {
+  LaunchAccountRefusedError,
+  LaunchAccountRosterTooLargeError,
+  resolveLaunchAccount
+} from './launch-account-resolution'
 
 function account(id: string, email: string): ClaudeManagedAccount {
   return {
@@ -126,5 +131,50 @@ describe('resolveLaunchAccount', () => {
     }))
     await expect(resolveLaunchAccount(base, settings)).rejects.toBeInstanceOf(PluginHookDeniedError)
     warn.mockRestore()
+  })
+
+  it('refuses an email shared by a host account and a WSL-only account', async () => {
+    const wsl = { ...account('w1', 'same@example.com'), managedAuthRuntime: 'wsl' as const }
+    installHook((payload) => ({
+      kind: 'continue',
+      payload: { ...payload, account: 'same@example.com' }
+    }))
+    await expect(
+      resolveLaunchAccount(base, {
+        claudeManagedAccounts: [account('a1', 'same@example.com'), wsl]
+      })
+    ).rejects.toBeInstanceOf(LaunchAccountRefusedError)
+  })
+
+  it('refuses a display name that moved to another account while the hook was pending', async () => {
+    installHook((payload) => ({ kind: 'continue', payload: { ...payload, account: 'Work' } }))
+    const named = (id: string) => ({
+      ...settings,
+      managedAccountDisplayNames: { claude: { [id]: 'Work' } }
+    })
+    await expect(resolveLaunchAccount(base, named('a1'), () => named('a2'))).rejects.toBeInstanceOf(
+      LaunchAccountRefusedError
+    )
+    expect(await resolveLaunchAccount(base, named('a1'), () => named('a1'))).toEqual({
+      kind: 'managed',
+      accountId: 'a1',
+      source: 'plugin'
+    })
+  })
+
+  it('refuses the launch, fail closed, when the roster is larger than the hook can carry', async () => {
+    installHook((payload) => ({ kind: 'continue', payload: { ...payload, account: 'system' } }))
+    const roster = (count: number) => ({
+      claudeManagedAccounts: Array.from({ length: count }, (_, i) =>
+        account(`id${i}`, `u${i}@x.io`)
+      )
+    })
+    expect(await resolveLaunchAccount(base, roster(AGENT_ACCOUNT_ROSTER_MAX))).toEqual({
+      kind: 'system',
+      source: 'plugin'
+    })
+    await expect(
+      resolveLaunchAccount(base, roster(AGENT_ACCOUNT_ROSTER_MAX + 1))
+    ).rejects.toBeInstanceOf(LaunchAccountRosterTooLargeError)
   })
 })

@@ -6,7 +6,10 @@ import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/manage
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { isHostAccount, launchAccountCandidates } from './launch-account-candidates'
 import type { ManagedAccountDisplayNames } from '../../../shared/agent-accounts/managed-account-display-names'
-import { PLUGIN_HOOK_SPECS } from '../../../shared/plugins/events/plugin-hook-payloads'
+import {
+  AGENT_ACCOUNT_ROSTER_MAX,
+  PLUGIN_HOOK_SPECS
+} from '../../../shared/plugins/events/plugin-hook-payloads'
 import {
   PluginHookDeniedError,
   pluginHookWanted,
@@ -35,6 +38,16 @@ export class LaunchAccountRefusedError extends Error {
   }
 }
 
+/** The saved roster is larger than the hook payload can carry, so no plugin can answer for it. */
+export class LaunchAccountRosterTooLargeError extends Error {
+  constructor(readonly count: number) {
+    super(
+      `The saved Claude roster has ${count} accounts, more than the ${AGENT_ACCOUNT_ROSTER_MAX} an account plugin can be shown. The launch was refused rather than run on another account. Remove accounts, or disable the plugin.`
+    )
+    this.name = 'LaunchAccountRosterTooLargeError'
+  }
+}
+
 /**
  * The account one launch should run under, or null to follow the host's selection.
  * Only a plugin's `agent.account.resolve` answer requests an account; with no plugin, or no answer,
@@ -53,8 +66,13 @@ export async function resolveLaunchAccount(
     return null
   }
   let ref: string | undefined
+  const sentAccounts = structuredClone(settings.claudeManagedAccounts ?? [])
+  const sentNames = structuredClone(settings.managedAccountDisplayNames)
   try {
     const accounts = launchAccountCandidates(settings.claudeManagedAccounts ?? [], settings)
+    if (accounts.length > AGENT_ACCOUNT_ROSTER_MAX) {
+      throw new LaunchAccountRosterTooLargeError(accounts.length)
+    }
     const repoId = request.workspaceId?.includes('::')
       ? request.workspaceId.split('::')[0]
       : undefined
@@ -70,7 +88,10 @@ export async function resolveLaunchAccount(
     )
     ref = decided.account
   } catch (error) {
-    if (error instanceof PluginHookDeniedError) {
+    if (
+      error instanceof PluginHookDeniedError ||
+      error instanceof LaunchAccountRosterTooLargeError
+    ) {
       throw error
     }
     // A broken hook must not stop a launch; the host's selection still applies.
@@ -81,9 +102,28 @@ export async function resolveLaunchAccount(
     return null
   }
   const fresh = currentSettings()
-  const hostAccounts = (fresh.claudeManagedAccounts ?? []).filter(isHostAccount)
-  const resolved = resolveClaudeAccountRef(ref, hostAccounts, fresh.managedAccountDisplayNames)
+  // Why: match against every saved account, so an email shared with a WSL-only account stays
+  // ambiguous. A WSL-only result is refused after matching, never filtered out before it.
+  const freshAccounts = fresh.claudeManagedAccounts ?? []
+  const resolved = resolveClaudeAccountRef(ref, freshAccounts, fresh.managedAccountDisplayNames)
   if (!resolved) {
+    throw new LaunchAccountRefusedError(ref)
+  }
+  if (resolved.kind === 'managed') {
+    const account = freshAccounts.find((candidate) => candidate.id === resolved.accountId)
+    if (!account || !isHostAccount(account)) {
+      throw new LaunchAccountRefusedError(ref)
+    }
+  }
+  // Why: the answer was written against the roster the hook was shown. If the name or email now
+  // points at another account, the plugin meant the first one, so refuse instead of rebinding.
+  const sent = resolveClaudeAccountRef(ref, sentAccounts, sentNames)
+  const sameAccount =
+    sent !== null &&
+    sent.kind === resolved.kind &&
+    (sent.kind === 'system' ||
+      (resolved.kind === 'managed' && sent.accountId === resolved.accountId))
+  if (!sameAccount) {
     throw new LaunchAccountRefusedError(ref)
   }
   return { ...resolved, source: 'plugin' }

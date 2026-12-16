@@ -96,6 +96,9 @@ export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
   })
 )
 
+/** The most saved accounts the hook payload carries; a launch with more is refused by the host. */
+export const AGENT_ACCOUNT_ROSTER_MAX = 10_000
+
 /** One saved Claude account. */
 export const agentAccountCandidateSchema = lazyZodSchema(() =>
   z.object({
@@ -115,7 +118,7 @@ export const agentAccountResolveHookPayloadSchema = lazyZodSchema(() =>
     /** The project (repo) the workspace belongs to, when Orca can tell. */
     repoId: z.string().min(1).max(2048).optional(),
     /** Every saved Claude account. Absent when none is saved. */
-    accounts: z.array(agentAccountCandidateSchema).max(10_000).optional(),
+    accounts: z.array(agentAccountCandidateSchema).max(AGENT_ACCOUNT_ROSTER_MAX).optional(),
     /** The account this launch should use: a saved account's id, email or name, or `system`. Absent
      *  follows the host's selection. Set it with `next`. */
     account: AgentAccountRefSchema.optional()

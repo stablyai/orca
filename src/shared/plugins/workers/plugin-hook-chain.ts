@@ -118,7 +118,12 @@ export async function runPluginHookChain(
       if (change.ok) {
         current = change.payload
       } else {
-        input.log(pluginKey, `hook ${event}: change ignored: ${change.reason}`)
+        // Why: a guard that declared onError: "deny" must not let the action run on a change the
+        // host cannot accept (e.g. an invalid account), so the invalid change counts as a failure.
+        const denied = fail(`invalid change: ${change.reason}`)
+        if (denied) {
+          return denied
+        }
       }
       continue
     }

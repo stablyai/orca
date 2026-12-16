@@ -3,7 +3,10 @@ import { runPluginHookChain } from './plugin-hook-chain'
 
 const payload = { agent: 'claude', workspaceId: 'ws-1', account: 'work' }
 
-function chain(invoke: (key: string, payload: unknown, timeoutMs: number) => Promise<unknown>) {
+function chain(
+  invoke: (key: string, payload: unknown, timeoutMs: number) => Promise<unknown>,
+  failsClosed?: () => boolean
+) {
   return runPluginHookChain({
     event: 'agent.account.resolve',
     payload,
@@ -11,6 +14,7 @@ function chain(invoke: (key: string, payload: unknown, timeoutMs: number) => Pro
     invoke,
     log: () => {},
     now: () => 0,
+    failsClosed,
     deadlineMs: 20
   })
 }
@@ -36,5 +40,15 @@ describe('agent.account.resolve hook', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('denies an invalid account change for a plugin that fails closed, and skips it otherwise', async () => {
+    const bad = async () => ({
+      decision: 'continue',
+      payload: { ...payload, account: 'bad\u0007name' }
+    })
+    const denied = await chain(bad, () => true)
+    expect(denied).toMatchObject({ kind: 'deny', pluginKey: 'pool' })
+    expect(await chain(bad)).toEqual({ kind: 'continue', payload })
   })
 })
