@@ -38,7 +38,10 @@ export type ConversationBots = {
   /** Records a choice press on an item's Needs-you Slack card; null when the press isn't one. */
   pressItemAsk?(input: {
     botId: string
-    link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot'>
+    link: Pick<
+      ExternalConversationLink,
+      'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot' | 'slackPlace'
+    >
     deliveryId: string
     choice: ConnectorChoiceRef
     asker?: ConnectorAsker

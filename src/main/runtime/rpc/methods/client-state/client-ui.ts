@@ -56,6 +56,7 @@ function uiForCaller(
 export const CLIENT_UI_METHODS = [
   defineMethod({
     name: 'ui.setConversationPreference',
+    share: 'not-shared',
     permission: 'workspace',
     params: SetConversationPreferenceParams,
     handler: (params, { runtime }) => ({
@@ -161,6 +162,10 @@ export const CLIENT_UI_METHODS = [
       // The URL names the server that receives ORCA_GITEA_TOKEN, so only a person may repoint it.
       if (params.giteaApiBaseUrl !== undefined && (plugin || isAgentRpcCaller(caller))) {
         throw new InvalidArgumentError('Change the Gitea server URL from Orca Settings.')
+      }
+      // Redirecting the workspace root changes where host worktrees live, so only a person may change it.
+      if (params.workspaceDir !== undefined && (plugin || isAgentRpcCaller(caller))) {
+        throw new InvalidArgumentError('Change the workspace folder from Orca Settings.')
       }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()

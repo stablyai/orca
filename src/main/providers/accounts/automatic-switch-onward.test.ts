@@ -1,13 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import type { AutomaticAccountSwitchSettings } from '../../../shared/settings/host-owned-settings'
+import {
+  formatHandledSwitchWalkEntry,
+  mergeAutomaticAccountSwitchHandledCuts,
+  nextAutomaticAccountSwitchState,
+  parseHandledSwitchWalkEntry,
+  readAutomaticAccountSwitchHandledCuts,
+  readHandledSwitchRoot,
+  type AutomaticAccountSwitchSettings
+} from '../../../shared/settings/host-owned-settings'
+import { restoreAutomaticSwitchStatePatch } from './automatic-switch-reason'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { ANTIGRAVITY_AUTH_ACCOUNT_IDS } from '../../antigravity/agy-usage-limit-accounts'
 import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-hold'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import type { AutomaticSwitchAdapter, AutomaticSwitchProvider } from './automatic-switch-adapter'
-import { isSignedOutContinueBlockedOnHost, onwardAdapterMethods } from './automatic-switch-onward'
+import {
+  isOnwardSwitchCutEligible,
+  isSignedOutContinueBlockedOnHost,
+  onwardAdapterMethods
+} from './automatic-switch-onward'
+import { followAgyHostMove } from './automatic-antigravity-follow'
+import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
 import {
   rememberTerminalOnward,
   resolveTerminalOnwardAccount,
@@ -421,4 +436,231 @@ describe('automatic-switch-onward invariants', () => {
     })
     expect(switchFn.mock.calls[2][0].cuts[0].record).toBeUndefined()
   })
+
+  it('keeps 65-account walk history in one replaceable FIFO entry, bounds by roster, and avoids vault sign-out for non-auth causes', async () => {
+    let settings: AutomaticAccountSwitchSettings = { automaticAccountSwitching: true }
+    const cutId = 'chat-1:["turn-1",1000]'
+    for (let i = 1; i <= 64; i++) {
+      settings = {
+        ...settings,
+        ...nextAutomaticAccountSwitchState(
+          settings,
+          'antigravity',
+          undefined,
+          0,
+          [formatHandledSwitchWalkEntry(cutId, [`acct-${i}`])],
+          NOW + i
+        )
+      }
+    }
+    const rawEntries = settings.automaticAccountSwitchHandledCuts?.antigravity ?? []
+    expect(rawEntries).toHaveLength(1)
+    const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
+    const root = readHandledSwitchRoot(handled, cutId)
+    expect(root.present).toBe(true)
+    expect(root.stopped).toBe(false)
+    expect(root.visited.size).toBe(64)
+    expect(root.visited.has('acct-1')).toBe(true)
+    expect(root.visited.has('acct-64')).toBe(true)
+    // Roster of 65 allows at most 64 moves (visited.size < 64 is false once 64 departed).
+    expect(isOnwardSwitchCutEligible(handled, cutId, 'acct-65', 65, { maxHops: Infinity })).toBe(
+      false
+    )
+    // Roster of 66 still allows acct-65 to hop to acct-66 (past the old 3-hop cap).
+    expect(isOnwardSwitchCutEligible(handled, cutId, 'acct-65', 66, { maxHops: Infinity })).toBe(
+      true
+    )
+    // Already-visited account cannot repeat.
+    expect(isOnwardSwitchCutEligible(handled, cutId, 'acct-1', 66, { maxHops: Infinity })).toBe(
+      false
+    )
+    // Missing evicted root cannot start again.
+    expect(isOnwardSwitchCutEligible(new Set(), cutId, 'acct-2', 66, { maxHops: Infinity })).toBe(
+      false
+    )
+
+    // Non-auth cause (prediction-denied / quota) stays blocked on same account even if updatedAt > failedAt.
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        settings,
+        'antigravity',
+        'acct-2',
+        NOW + 10_000,
+        NOW,
+        'acct-2',
+        cutId,
+        'prediction-denied'
+      )
+    ).toBe(true)
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        settings,
+        'antigravity',
+        'acct-65',
+        0,
+        NOW,
+        'acct-2',
+        cutId,
+        'prediction-denied'
+      )
+    ).toBe(false)
+
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        settings,
+        'antigravity',
+        'acct-3',
+        0,
+        NOW,
+        'acct-2',
+        cutId,
+        'quota'
+      )
+    ).toBe(true)
+    // prepareAgyOnwardCut never writes signedOutAt or signed-out label for prediction-denied or quota.
+    const runPromptFreeUsageOp = vi.fn()
+    const reasons: Parameters<typeof prepareAgyOnwardCut>[3] = []
+    const prepared = await prepareAgyOnwardCut(
+      {
+        trigger: {
+          id: 'chat-1',
+          cut: { chain: 0, turnItemId: 'turn-1', turnEndedAt: NOW - 1_000 },
+          home: { variable: 'ANTIGRAVITY_HOME', path: '/tmp/agy' },
+          onward: { accountId: 'acct-65', signedOutAt: NOW, cause: 'prediction-denied' }
+        },
+        cutId,
+        source: 'acct-65',
+        handled,
+        snapshot: {
+          selected: { email: 'gcp@example.invalid', updatedAt: NOW + 10_000 },
+          accountCount: 65
+        },
+        service: { runPromptFreeUsageOp },
+        stillValid: () => true
+      },
+      {
+        settings: () => ({ ...getDefaultSettings('/tmp'), ...settings }),
+        saveState: (patch) => {
+          settings = { ...settings, ...patch }
+        },
+        flushState: async () => {}
+      },
+      () => {},
+      reasons
+    )
+    expect(prepared.skip).toBe(false)
+    expect(runPromptFreeUsageOp).not.toHaveBeenCalled()
+    if (!prepared.skip) {
+      expect(prepared.label).toBeUndefined()
+      expect(prepared.exhausted).toBe(true)
+      await prepared.pushReason('no-other-account')
+    }
+    const afterStop = readHandledSwitchRoot(
+      readAutomaticAccountSwitchHandledCuts(settings, 'antigravity'),
+      cutId
+    )
+    expect(afterStop.stopped).toBe(true)
+    expect(afterStop.visited.has('acct-65')).toBe(true)
+    expect(settings.automaticAccountSwitchHandledCuts?.antigravity).toHaveLength(1)
+
+    // Delimiter-safe round-trip even when account IDs contain `:walk:{` or `:out:`.
+    const tricky = formatHandledSwitchWalkEntry(cutId, ['acct:walk:{1}', 'acct:out:2'], true)
+    expect(parseHandledSwitchWalkEntry(tricky)).toEqual({
+      cutId,
+      out: ['acct:walk:{1}', 'acct:out:2'],
+      stop: true
+    })
+    const mergedOut = mergeAutomaticAccountSwitchHandledCuts(
+      new Set([formatHandledSwitchWalkEntry(cutId, ['acct-1'])]),
+      [`${cutId}:out:acct:out:2`]
+    )
+    expect(mergedOut).toHaveLength(1)
+    expect(parseHandledSwitchWalkEntry(mergedOut[0])).toEqual({
+      cutId,
+      out: ['acct-1', 'acct:out:2'],
+      stop: false
+    })
+
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        { ...settings, automaticAccountSwitching: true },
+        'antigravity',
+        ANTIGRAVITY_AUTH_ACCOUNT_IDS.geminiApiKey,
+        0,
+        NOW,
+        'acct-2',
+        cutId,
+        'quota'
+      )
+    ).toBe(false)
+
+    // Null selection stays blocked for non-auth causes; rollback aborts if handledCuts changed concurrently.
+    expect(
+      isSignedOutContinueBlockedOnHost(
+        settings,
+        'antigravity',
+        null,
+        0,
+        NOW,
+        'acct-2',
+        cutId,
+        'prediction-denied'
+      )
+    ).toBe(true)
+    const beforeState: AutomaticAccountSwitchSettings = {
+      accountCooldowns: { antigravity: {} },
+      automaticAccountSwitchHandledCuts: { antigravity: ['root-a'] }
+    }
+    const recordedState = nextAutomaticAccountSwitchState(
+      beforeState,
+      'antigravity',
+      undefined,
+      0,
+      [formatHandledSwitchWalkEntry('root-b', ['acct-1'])],
+      NOW
+    )
+    const concurrentlyUpdated: AutomaticAccountSwitchSettings = {
+      ...recordedState,
+      automaticAccountSwitchHandledCuts: {
+        antigravity: [formatHandledSwitchWalkEntry('root-b', ['acct-1', 'acct-2'], true)]
+      }
+    }
+    expect(
+      restoreAutomaticSwitchStatePatch(
+        concurrentlyUpdated,
+        beforeState,
+        recordedState,
+        'antigravity'
+      )
+    ).toBeNull()
+  })
+})
+
+it('joins only fresh concurrent departures and refuses a previously visited target', () => {
+  const settings = {
+    ...getDefaultSettings('/tmp'),
+    automaticAccountSwitching: true,
+    automaticAccountSwitchFloors: { antigravity: 100 }
+  }
+  let target = 'B'
+  const follow = followAgyHostMove(
+    {
+      settings: () => settings,
+      isAgyHost: () => true,
+      requireStore: () => ({
+        getSettings: () => settings,
+        updateSettings: (patch) => Object.assign(settings, patch)
+      })
+    },
+    () => target
+  )
+  expect(follow('root', 'A', 99, false, true)).toBe(false)
+  expect(follow('root', 'A', 101, true, true)).toBe(false)
+  expect(follow('root', 'A', 101, false, true)).toBe(true)
+  target = 'C'
+  expect(follow('root', 'B', 102, false, true)).toBe(false)
+  expect(follow('root', 'auth:oauth-business:B', 102, true, true)).toBe(false)
+  expect(follow('root', 'B', 102, true, true)).toBe(true)
+  target = 'A'
+  expect(follow('root', 'C', 103, true, true)).toBe(false)
 })
