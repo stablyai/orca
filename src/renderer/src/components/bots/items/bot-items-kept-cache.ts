@@ -7,6 +7,9 @@ import { createBotHostKeptValues } from '../bot-host-read-entry'
 /** Bots whose last Items list stays after their tabs close. */
 export const KEPT_ITEM_LISTS = 8
 export const KEPT_COMPACT_ITEM_LISTS = 64
+// The list can outlive the per-bot marks when opens and cache releases land in different orders.
+export type BotItemsOpenedMark = { eventId?: string }
+export const openedMarkByRead = new WeakMap<BotItemsListRead, BotItemsOpenedMark>()
 export const EMPTY_SCOPED_BOT_ITEMS_READ: BotItemsListRead = {
   items: [],
   counts: {},
@@ -37,11 +40,16 @@ export function compactBotItemsForKeep(read: BotItemsListRead): BotItemsListRead
   const keptClosed = closed.slice(0, BOT_ITEM_LIMITS.listPage)
   const end = keptClosed.at(-1)!
   const { nextClosedCursor: _old, ...rest } = read
-  return {
+  const compact = {
     ...rest,
     items: [...open, ...keptClosed],
     nextClosedCursor: `${end.lastActivityAt}:${end.number}`
   }
+  const mark = openedMarkByRead.get(read)
+  if (mark) {
+    openedMarkByRead.set(compact, mark)
+  }
+  return compact
 }
 
 const activeScopedReads = new Map<string, { count: number; value: BotItemsListRead | null }>()

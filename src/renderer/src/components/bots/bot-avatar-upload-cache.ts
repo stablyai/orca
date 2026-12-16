@@ -15,6 +15,7 @@ const uploads = new BoundedMap<string, UploadEntry>({
 // Visible versions outlive LRU eviction and can coexist with a historical version in another view.
 const mountedUploads = new Map<string, { src: string; count: number }>()
 const pendingUploads = new Map<string, PendingUpload>()
+const latestUploads = new BoundedMap<string, string>({ maxEntries: 64 })
 const loadListeners = new Set<(key: string) => void>()
 
 function mountedBotUploadKey(key: string, version: string): string {
@@ -26,9 +27,22 @@ export function subscribeToBotUploadLoads(listener: (key: string) => void): () =
   return () => loadListeners.delete(listener)
 }
 
+// A PNG names immutable bytes, but a miss only describes the last requested version.
+function selectUpload(key: string, version: string): string {
+  const uploadKey = mountedBotUploadKey(key, version)
+  if (latestUploads.get(key) !== uploadKey) {
+    latestUploads.set(key, uploadKey)
+    if (uploads.peek(uploadKey)?.src === null) {
+      uploads.delete(uploadKey)
+    }
+    pendingUploads.delete(uploadKey)
+  }
+  return uploadKey
+}
+
 /** Only committed consumers touch the LRU. */
 export function retainBotUploadSrc(bot: BotRef, version: string, src: string): () => void {
-  const uploadKey = mountedBotUploadKey(botRefKey(bot), version)
+  const uploadKey = selectUpload(botRefKey(bot), version)
   const mounted = mountedUploads.get(uploadKey) ?? { src, count: 0 }
   mounted.count += 1
   mountedUploads.set(uploadKey, mounted)
@@ -48,9 +62,10 @@ export function retainBotUploadSrc(bot: BotRef, version: string, src: string): (
   }
 }
 
-/** Render-phase lookup. A cached absence expires when the paired host comes back. */
+/** Render-phase lookup. An absence expires on a version change or reconnect. */
 export function peekBotUploadSrc(bot: BotRef, version: string): string | null | undefined {
-  const uploadKey = mountedBotUploadKey(botRefKey(bot), version)
+  const key = botRefKey(bot)
+  const uploadKey = mountedBotUploadKey(key, version)
   const mounted = mountedUploads.get(uploadKey)
   if (mounted) {
     return mounted.src
@@ -59,7 +74,10 @@ export function peekBotUploadSrc(bot: BotRef, version: string): string | null | 
   if (!cached) {
     return undefined
   }
-  return cached.src || cached.generation === botHostGeneration(bot.hostId) ? cached.src : undefined
+  return cached.src ||
+    (latestUploads.peek(key) === uploadKey && cached.generation === botHostGeneration(bot.hostId))
+    ? cached.src
+    : undefined
 }
 
 export function botUploadRead(
@@ -68,7 +86,7 @@ export function botUploadRead(
   generation: number
 ): Promise<UploadRead> {
   const key = botRefKey(bot)
-  const uploadKey = mountedBotUploadKey(key, version)
+  const uploadKey = selectUpload(key, version)
   const cached = uploads.get(uploadKey)
   const mounted = mountedUploads.get(uploadKey)
   if (mounted) {

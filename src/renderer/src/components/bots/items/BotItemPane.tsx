@@ -12,6 +12,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { BotItemView } from './BotItemView'
+import { BotItemStatusNoteScope } from './BotItemStatusNoteDialog'
 import type { BotItemCommentBoxHandle } from './use-bot-item-comment-box-handle'
 import { canBotItemPaneTakeFocus, handleBotItemPaneKeyDown } from './bot-item-comment-typing'
 import { registerDictationInputOwner } from '../../dictation/dictation-insertion-target'
@@ -54,18 +55,20 @@ export function BotItemPane({
   return (
     <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
       {(slots) => (
-        <BotItemView
-          key={`${botRefKey(bot)}\0${uid}`}
-          bot={bot}
-          uid={uid}
-          listed={listed}
-          takeFocus={canBotItemPaneTakeFocus}
-          commentRef={slots.comment}
-          nav={slots.nav}
-          onShown={slots.onShown}
-          onLoading={slots.onLoading}
-          onGone={walk.markGone}
-        />
+        <BotItemStatusNoteScope key={`${bot.hostId}\0${uid}`}>
+          <BotItemView
+            key={botRefKey(bot)}
+            bot={bot}
+            uid={uid}
+            listed={listed}
+            takeFocus={canBotItemPaneTakeFocus}
+            commentRef={slots.comment}
+            nav={slots.nav}
+            onShown={slots.onShown}
+            onLoading={slots.onLoading}
+            onGone={walk.markGone}
+          />
+        </BotItemStatusNoteScope>
       )}
     </BotItemPaneFrame>
   )

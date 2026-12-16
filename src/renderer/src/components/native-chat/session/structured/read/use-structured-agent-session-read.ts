@@ -1,8 +1,12 @@
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
+import {
+  hasNativeChatViewMemoryPrefix,
+  NativeChatViewTabContext
+} from '../../../pane/ownership/native-chat-view-memory'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { notifyStructuredAttentionView } from '@/attention/agent-subject-read-actions'
 import { structuredAttentionReadObservation } from '../../attention/structured-attention-read-observation'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -36,6 +40,7 @@ export function useStructuredAgentSessionRead(args: {
 }) {
   const { sessionId, target, isVisible = true, showsReplyText = false } = args
   const { owner, snapshot } = useReadOwnerSnapshot(sessionId, target)
+  const tab = useContext(NativeChatViewTabContext)
   const isViewed = args.isViewed ?? isVisible
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const observationKey = structuredAttentionReadObservation(snapshot.state)
@@ -50,12 +55,15 @@ export function useStructuredAgentSessionRead(args: {
       return owner.activate({
         getState: useAppStore.getState,
         showsReplyText,
+        hasReadingPosition: tab
+          ? () => hasNativeChatViewMemoryPrefix(tab, 'reading-position:')
+          : undefined,
         subscribeRetryNow: (retry) =>
           environmentId ? subscribeRuntimeHostContactRegained(environmentId, retry) : () => {}
       })
     }
     return undefined
-  }, [isVisible, owner, environmentId, showsPromptSuggestions, showsReplyText])
+  }, [isVisible, owner, environmentId, showsPromptSuggestions, showsReplyText, tab])
   useEffect(() => {
     const observedCursor = snapshot.state.cursor
     if (!isViewed) {

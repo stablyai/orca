@@ -126,6 +126,22 @@ describe('structured read owner parked history retention', () => {
     expect(second.owner.getSnapshot().state.items.length).toBe(NATIVE_CHAT_INITIAL_LIMIT)
   })
 
+  it('protects a failed restore through trimming until the bookmark clears', () => {
+    const { owner, deactivate } = loadDeepOwner('bookmark')
+    owner.retainHistory()(true)
+    deactivate()
+
+    const retry = owner.activate({ ...EFFECTS, hasReadingPosition: () => true })
+    owner.retainHistory()()
+    owner.trimHistory()
+    retry()
+    expect(owner.createWarmSnapshot?.()?.state.items).toHaveLength(75)
+
+    const restored = owner.activate({ ...EFFECTS, hasReadingPosition: () => false })
+    restored()
+    expect(owner.createWarmSnapshot?.()?.state.items).toHaveLength(40)
+  })
+
   it('ignores duplicate release calls so a stale release cannot re-park or corrupt reader count', () => {
     const { owner, deactivate } = loadDeepOwner('idempotent-release')
     const firstRelease = owner.retainHistory()

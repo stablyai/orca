@@ -219,6 +219,10 @@ export function createReadOwner(
           return () => {
             const wasShown = replyTextInterest.shown()
             activations.delete(token)
+            // A failed restore returns to the end but leaves its bookmark for the next mount.
+            if (effects.showsReplyText && effects.hasReadingPosition) {
+              preserveInitialPage = effects.hasReadingPosition()
+            }
             replyTextInterest.noteReaders(wasShown)
             if (activations.size === 0) {
               stopTransport()
@@ -250,7 +254,6 @@ export function createReadOwner(
         (c) => c.trimHistory(),
         () => {
           parked = false
-          preserveInitialPage = false
           const current = getWorkingSnapshot()
           if (current.initialHistoryAutoLoad) {
             store.setSnapshot({ ...current, initialHistoryAutoLoad: false })

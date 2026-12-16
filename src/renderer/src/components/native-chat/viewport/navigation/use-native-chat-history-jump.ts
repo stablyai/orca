@@ -100,7 +100,9 @@ export function useNativeChatHistoryJump({
       signal: AbortSignal
     ): Promise<HistoryJumpResult> => {
       const budget = target.kind === 'item' ? target.budget : undefined
-      for (let pages = 0; ; pages += 1) {
+      let retriedSubagent = false
+      let pages = 0
+      for (;;) {
         if (signal.aborted) {
           return 'aborted'
         }
@@ -124,6 +126,12 @@ export function useNativeChatHistoryJump({
         if (signal.aborted) {
           return 'aborted'
         }
+        // A reused warm slot can request its spawn before the parent activates the reader.
+        if (result === 'superseded' && target.kind === 'subagent' && !retriedSubagent) {
+          retriedSubagent = true
+          await nextCommit(signal)
+          continue
+        }
         if (result === 'superseded' && budget) {
           // Nothing was read; the retry gets the page back.
           budget.pages += 1
@@ -135,10 +143,8 @@ export function useNativeChatHistoryJump({
           // A sliding anchor can stall a page while older history still exists.
           return result === 'unchanged' ? 'failed' : result
         }
+        pages += 1
         await nextCommit(signal)
-        if (signal.aborted) {
-          return 'aborted'
-        }
       }
     },
     [nextCommit]
