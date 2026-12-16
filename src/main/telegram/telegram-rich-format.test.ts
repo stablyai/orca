@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { TelegramApiError } from './telegram-api-types'
+import { TelegramApiError, type TelegramRichText } from './telegram-api-types'
 import {
   buildTelegramRichMessage,
   evaluateTelegramRichMessage,
+  measureRichBlocks,
   shouldFallbackFromRichMessageError,
   shouldSendRichMessage,
   TELEGRAM_RICH_COLLAPSIBLE_CODE_MIN_LINES,
@@ -431,5 +432,120 @@ describe('telegram-rich-format centralized routing policy', () => {
     expect(shouldFallbackFromRichMessageError(apiErr(401, 'Unauthorized'))).toBe(false)
     expect(shouldFallbackFromRichMessageError(apiErr(0, 'socket hang up', 'network'))).toBe(false)
     expect(shouldFallbackFromRichMessageError(new Error('unexpected'))).toBe(false)
+  })
+
+  it('keeps literal sentinel-like text intact, prevents placeholder DAG expansion, and aborts oversized traversal early', () => {
+    const chainedLinks = ['[seed](https://example.com/0)']
+    for (let i = 1; i <= 35; i += 1) {
+      chainedLinks.push(`[\uE000L${i - 1}\uE001\uE000L${i - 1}\uE001](https://example.com/${i})`)
+    }
+    const md = `| Code | Links |\n| --- | --- |\n| \`ok\` \uE000C0\uE001 | ${chainedLinks.join(' ')} |`
+    const decision = evaluateTelegramRichMessage(md)
+    expect(decision.useRich).toBe(true)
+    if (decision.useRich) {
+      const table = decision.richMessage.blocks[0]
+      expect(table?.type).toBe('table')
+      if (table?.type === 'table') {
+        expect(table.cells[1]?.[0]?.text).toEqual([{ type: 'code', text: 'ok' }, ' \uE000C0\uE001'])
+        const linksCell = table.cells[1]?.[1]?.text
+        expect(Array.isArray(linksCell)).toBe(true)
+        if (Array.isArray(linksCell)) {
+          // Each chained link keeps its literal sentinel text rather than re-expanding earlier links.
+          expect(linksCell[2]).toEqual({
+            type: 'url',
+            text: '\uE000L0\uE001\uE000L0\uE001',
+            url: 'https://example.com/1'
+          })
+        }
+      }
+      expect(decision.stats.textChars).toBeLessThan(1000)
+    }
+
+    // Even an externally constructed 2^40 shared-reference DAG must abort immediately on the char/node cap.
+    let sharedDag: TelegramRichText = 'x'
+    for (let i = 0; i < 40; i += 1) {
+      sharedDag = [sharedDag, sharedDag]
+    }
+    expect(measureRichBlocks([{ type: 'paragraph', text: sharedDag }])).toEqual({
+      ok: false,
+      reason: 'exceeds_char_limit'
+    })
+  })
+
+  it('keeps TAB-indented nested list children attached to their parent item', () => {
+    const md = [
+      '| K | V |',
+      '| --- | --- |',
+      '| a | b |',
+      '',
+      '- parent',
+      '\t- child',
+      '- sibling',
+      '',
+      '- gap parent',
+      '',
+      '\t- gap child',
+      '- after'
+    ].join('\n')
+    const rich = buildTelegramRichMessage(md)
+    expect(rich?.blocks.slice(1)).toEqual([
+      {
+        type: 'list',
+        items: [
+          {
+            blocks: [
+              { type: 'paragraph', text: 'parent' },
+              { type: 'list', items: [{ blocks: [{ type: 'paragraph', text: 'child' }] }] }
+            ]
+          },
+          { blocks: [{ type: 'paragraph', text: 'sibling' }] }
+        ]
+      },
+      {
+        type: 'list',
+        items: [
+          {
+            blocks: [
+              { type: 'paragraph', text: 'gap parent' },
+              { type: 'list', items: [{ blocks: [{ type: 'paragraph', text: 'gap child' }] }] }
+            ]
+          },
+          { blocks: [{ type: 'paragraph', text: 'after' }] }
+        ]
+      }
+    ])
+  })
+
+  it('preserves adjacent emphasis (**bold**_italic_ and **bold***italic*) with the cursor scanner', () => {
+    const md =
+      '| Case | Rendered |\n| --- | --- |\n| under | **bold**_italic_ |\n| star | **bold***italic* |'
+    const rich = buildTelegramRichMessage(md)
+    expect(rich?.blocks[0]).toMatchObject({
+      type: 'table',
+      cells: [
+        [
+          { text: 'Case', is_header: true },
+          { text: 'Rendered', is_header: true }
+        ],
+        [
+          { text: 'under' },
+          {
+            text: [
+              { type: 'bold', text: 'bold' },
+              { type: 'italic', text: 'italic' }
+            ]
+          }
+        ],
+        [
+          { text: 'star' },
+          {
+            text: [
+              { type: 'bold', text: 'bold' },
+              { type: 'italic', text: 'italic' }
+            ]
+          }
+        ]
+      ]
+    })
   })
 })

@@ -9,7 +9,7 @@ import {
   TELEGRAM_RICH_COLLAPSIBLE_QUOTE_MIN_LINES,
   TELEGRAM_RICH_MAX_NESTING_DEPTH
 } from './telegram-rich-blocks'
-import { measureRichText } from './telegram-rich-inline'
+import { accumulateRichTextMetrics, type RichTextMeasureBudget } from './telegram-rich-inline'
 import {
   TELEGRAM_RICH_COMPACT_TABLE_MIN_COLUMNS,
   TELEGRAM_RICH_MAX_TABLE_COLUMNS
@@ -19,6 +19,7 @@ import type { TelegramInputRichBlock, TelegramRichText } from './telegram-rich-t
 // Official Telegram Bot API Rich Message limits.
 export const TELEGRAM_RICH_MAX_CHARS = 32_768
 export const TELEGRAM_RICH_MAX_BLOCKS = 500
+export const TELEGRAM_RICH_MAX_TEXT_NODES = TELEGRAM_RICH_MAX_CHARS * 2
 export const TELEGRAM_RICH_LONG_REPLY_MIN_CHARS = TELEGRAM_MAX_MESSAGE_CHARS
 
 export {
@@ -66,32 +67,44 @@ export type BuildTelegramRichMessageOptions = {
   htmlChunks?: readonly string[]
 }
 
-/** Measures total text characters, total counted blocks (incl. list items/table rows), and depth. */
-export function measureRichBlocks(
+export type TelegramRichMeasureResult =
+  | { ok: true; stats: TelegramRichStats }
+  | { ok: false; reason: 'exceeds_char_limit' | 'exceeds_block_limit' | 'exceeds_depth_limit' }
+
+type BlockMeasureState = RichTextMeasureBudget & {
+  blockCount: number
+  maxBlocks: number
+  blockExceeded: 'exceeds_block_limit' | null
+}
+
+function walkRichBlocks(
   blocks: readonly TelegramInputRichBlock[],
-  depth = 0
-): TelegramRichStats {
-  let textChars = 0
-  let blockCount = 0
-  let maxDepth = depth
+  state: BlockMeasureState,
+  depth: number
+): void {
   const addText = (text: TelegramRichText | undefined, baseDepth: number) => {
-    if (text === undefined) {
+    if (text !== undefined) {
+      accumulateRichTextMetrics(text, state, baseDepth)
+    }
+  }
+  const stopped = (): boolean => state.exceeded !== null || state.blockExceeded !== null
+  for (const block of blocks) {
+    if (stopped()) {
       return
     }
-    const m = measureRichText(text)
-    textChars += m.chars
-    maxDepth = Math.max(maxDepth, baseDepth + m.depth)
-  }
-  const addInner = (innerBlocks: readonly TelegramInputRichBlock[], baseDepth: number) => {
-    const inner = measureRichBlocks(innerBlocks, baseDepth)
-    textChars += inner.textChars
-    blockCount += inner.blockCount
-    maxDepth = Math.max(maxDepth, inner.maxDepth)
-  }
-  for (const block of blocks) {
-    blockCount += 1
+    state.blockCount += 1
+    if (state.blockCount > state.maxBlocks) {
+      state.blockExceeded = 'exceeds_block_limit'
+      return
+    }
     const blockDepth = depth + 1
-    maxDepth = Math.max(maxDepth, blockDepth)
+    if (blockDepth > state.maxDepth) {
+      state.maxDepth = blockDepth
+    }
+    if (blockDepth > state.maxDepthLimit) {
+      state.exceeded = 'exceeds_depth_limit'
+      return
+    }
     if (
       block.type === 'paragraph' ||
       block.type === 'heading' ||
@@ -101,26 +114,77 @@ export function measureRichBlocks(
       addText(block.text, blockDepth)
     } else if (block.type === 'list') {
       for (const item of block.items) {
-        blockCount += 1
-        addInner(item.blocks, blockDepth + 1)
+        state.blockCount += 1
+        if (state.blockCount > state.maxBlocks) {
+          state.blockExceeded = 'exceeds_block_limit'
+          return
+        }
+        walkRichBlocks(item.blocks, state, blockDepth + 1)
+        if (stopped()) {
+          return
+        }
       }
     } else if (block.type === 'blockquote' || block.type === 'expandable_blockquote') {
       addText(block.credit, blockDepth)
-      addInner(block.blocks, blockDepth)
+      walkRichBlocks(block.blocks, state, blockDepth)
     } else if (block.type === 'details') {
       addText(block.summary, blockDepth)
-      addInner(block.blocks, blockDepth)
+      walkRichBlocks(block.blocks, state, blockDepth)
     } else if (block.type === 'table') {
       addText(block.caption, blockDepth)
       for (const row of block.cells) {
-        blockCount += 1
+        if (stopped()) {
+          return
+        }
+        state.blockCount += 1
+        if (state.blockCount > state.maxBlocks) {
+          state.blockExceeded = 'exceeds_block_limit'
+          return
+        }
         for (const cell of row) {
           addText(cell.text, blockDepth + 1)
+          if (stopped()) {
+            return
+          }
         }
       }
     }
   }
-  return { textChars, blockCount, maxDepth }
+}
+
+/** Measures Rich blocks with immediate early exit once any official limit or node cap is hit. */
+export function measureRichBlocks(
+  blocks: readonly TelegramInputRichBlock[],
+  limits: {
+    maxChars?: number
+    maxBlocks?: number
+    maxDepth?: number
+    maxNodes?: number
+  } = {}
+): TelegramRichMeasureResult {
+  const state: BlockMeasureState = {
+    textChars: 0,
+    nodeCount: 0,
+    blockCount: 0,
+    maxDepth: 0,
+    maxChars: limits.maxChars ?? TELEGRAM_RICH_MAX_CHARS,
+    maxBlocks: limits.maxBlocks ?? TELEGRAM_RICH_MAX_BLOCKS,
+    maxDepthLimit: limits.maxDepth ?? TELEGRAM_RICH_MAX_NESTING_DEPTH,
+    maxNodes: limits.maxNodes ?? TELEGRAM_RICH_MAX_TEXT_NODES,
+    exceeded: null,
+    blockExceeded: null
+  }
+  walkRichBlocks(blocks, state, 0)
+  if (state.exceeded) {
+    return { ok: false, reason: state.exceeded }
+  }
+  if (state.blockExceeded) {
+    return { ok: false, reason: state.blockExceeded }
+  }
+  return {
+    ok: true,
+    stats: { textChars: state.textChars, blockCount: state.blockCount, maxDepth: state.maxDepth }
+  }
 }
 
 /** Evaluates Markdown against the centralized routing policy and official Rich Message limits. */
@@ -149,16 +213,11 @@ export function evaluateTelegramRichMessage(
   if (footer) {
     blocks.push({ type: 'footer', text: footer })
   }
-  const stats = measureRichBlocks(blocks)
-  if (stats.textChars > TELEGRAM_RICH_MAX_CHARS) {
-    return { useRich: false, reason: 'exceeds_char_limit' }
+  const measured = measureRichBlocks(blocks)
+  if (!measured.ok) {
+    return { useRich: false, reason: measured.reason }
   }
-  if (stats.blockCount > TELEGRAM_RICH_MAX_BLOCKS) {
-    return { useRich: false, reason: 'exceeds_block_limit' }
-  }
-  if (stats.maxDepth > TELEGRAM_RICH_MAX_NESTING_DEPTH) {
-    return { useRich: false, reason: 'exceeds_depth_limit' }
-  }
+  const { stats } = measured
   if (features.hasTable) {
     return { useRich: true, reason: 'table', richMessage: { blocks }, stats }
   }
