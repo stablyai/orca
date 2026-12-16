@@ -1,8 +1,7 @@
 import {
   cooldownEntriesFromCut,
   hostCooldownPayer,
-  prunePayerCooldowns,
-  type CooldownPayer
+  prunePayerCooldowns
 } from '../../../shared/agent-accounts/account-cooldown-codec'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type {
@@ -119,17 +118,17 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
         continue
       }
     }
-    const sourceKey = resolveManagedCutSourceKey(provider, entry, accounts)
-    if (!sourceKey) {
+    const key = resolveManagedCutSourceKey(provider, entry, accounts)
+    if (!key) {
       continue
     }
     const isSys =
-      entry.sourceProof?.kind === 'system' || sourceKey === HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
-    const account = isSys ? undefined : accounts.find((a) => a.id === sourceKey)
-    if (account && account.lastAuthenticatedAt > entry.cut.turnEndedAt) {
+      entry.sourceProof?.kind === 'system' || key === HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
+    const account = isSys ? undefined : accounts.find((a) => a.id === key)
+    const payer = hostCooldownPayer(provider, key, isSys)
+    if (!payer || (account && account.lastAuthenticatedAt > entry.cut.turnEndedAt)) {
       continue
     }
-    const payer: CooldownPayer = isSys ? { kind: 'system' } : { kind: 'managed', id: sourceKey }
     for (const [k, u] of Object.entries(cooldownEntriesFromCut(provider, payer, entry.cut, now))) {
       if (Number.isFinite(u) && u > Math.max(now, existing?.[k] ?? 0, updates[k] ?? 0)) {
         updates[k] = u

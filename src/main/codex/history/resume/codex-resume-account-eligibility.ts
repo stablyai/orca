@@ -61,7 +61,7 @@ export function isCodexHostAccountBlocked(args: {
     : null
   const cd = settings.accountCooldowns?.codex
   const payers = [hostCooldownPayer('codex', accountId)]
-  const opts = { payers, cd, auth: account, staleMs: STALE_THRESHOLD_MS }
+  const opts = { payers, cd, auth: account, staleMs: STALE_THRESHOLD_MS, retainStale: !!account }
   const spent =
     evaluatePayerDemand({ provider: 'codex', scope: 'all' }, latest, now, opts).status === 'spent'
   const signedOutAt = account && latest ? usageSignedOutAt(latest) : undefined

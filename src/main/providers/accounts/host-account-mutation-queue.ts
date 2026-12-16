@@ -98,15 +98,10 @@ export class HostAccountMutationQueue {
   ): Pick<FloorSettings, 'accountCooldowns'> | null {
     try {
       const covered = picked !== null && this.coveredBySystemDefault(picked)
-      const payers = [
+      const rest = prunePayerCooldowns(this.provider, settings.accountCooldowns?.[this.provider], [
         hostCooldownPayer(this.provider, picked, covered),
-        covered && picked ? { kind: 'managed' as const, id: picked } : undefined
-      ]
-      const rest = prunePayerCooldowns(
-        this.provider,
-        settings.accountCooldowns?.[this.provider],
-        payers
-      )
+        covered && picked ? { kind: 'managed', id: picked } : undefined
+      ])
       if (!rest) {
         return null
       }

@@ -78,8 +78,9 @@ export function provenManagedSwitchCooldown(
   const fallback = proven.length ? sourcePayer() : undefined
   for (const entry of proven) {
     const payer = entry.sourceProof?.kind === 'system' ? ({ kind: 'system' } as const) : fallback
-    const entries = payer ? cooldownEntriesFromCut(provider, payer, entry.cut, now) : {}
-    for (const [k, u] of Object.entries(entries)) {
+    for (const [k, u] of Object.entries(
+      payer ? cooldownEntriesFromCut(provider, payer, entry.cut, now) : {}
+    )) {
       cooldowns[k] = Math.max(cooldowns[k] ?? 0, u)
     }
   }

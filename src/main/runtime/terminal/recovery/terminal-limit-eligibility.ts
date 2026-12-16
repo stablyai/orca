@@ -16,6 +16,7 @@ import {
 import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
+import { STALE_THRESHOLD_MS as STALE } from '../../../rate-limits/service/service-types'
 import {
   deriveAccountQuotaDemand,
   evaluatePayerDemand,
@@ -28,7 +29,6 @@ import {
   hostCooldownPayer,
   indexProviderCooldowns
 } from '../../../../shared/agent-accounts/account-cooldown-codec'
-import { STALE_THRESHOLD_MS as STALE } from '../../../rate-limits/service/service-types'
 import type { AgyQuotaGroup } from '../../../antigravity/agy-quota-group'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-route'
@@ -64,7 +64,6 @@ export function limitScope(provider: string, model?: string, group?: string): Li
 }
 
 const freshThrough = (reading: NonNullable<Reading>) => reading.updatedAt + STALE + 1
-
 const freshEnd = (reading: Reading, spent: number | null | undefined) =>
   reading && spent !== undefined ? Math.min(spent ?? Infinity, freshThrough(reading)) : 0
 
@@ -128,13 +127,10 @@ export function limitProjector(
     const cdIdx = indexProviderCooldowns(provider, cooldowns)
     const cooldown = (id: string | null) =>
       payerCooldownUntil(provider, [hostCooldownPayer(provider, id)], demand, cdIdx, now) ?? 0
-    const freshSpent = (reading: Reading) => {
-      const v = evaluatePayerDemand(demand, reading, now, {
-        staleMs: STALE,
-        allowOverage: true,
-        retainStale: false
-      })
-      return v.status === 'spent' ? freshEnd(reading, v.freesAt) : 0
+    const holdOpts = { staleMs: STALE, allowOverage: true, retainStale: false }
+    const freshSpent = (r: Reading) => {
+      const v = evaluatePayerDemand(demand, r, now, holdOpts)
+      return v.status === 'spent' ? freshEnd(r, v.freesAt) : 0
     }
     if (provider !== 'antigravity') {
       const lane = provider
@@ -194,12 +190,11 @@ export function limitProjector(
       )
       const canonicalId = (id: string) => canonicalCooldownPayerId('antigravity', id)
       const active = host === null ? undefined : canonicalId(host)
-      const spent = freshSpent
       targetHold(
         host,
         scope,
         active ? cooldown(active) : 0,
-        spent(agy.find((account) => account.accountId === active)?.rateLimits ?? null)
+        freshSpent(agy.find((account) => account.accountId === active)?.rateLimits ?? null)
       )
       const seenIds = new Set<string>()
       for (const { accountId, rateLimits } of agy) {
@@ -207,7 +202,7 @@ export function limitProjector(
         seenIds.add(id)
         tuple.push(accountId, AGY_HOST_SELECTION.updatedAt(accountId), paused.has(accountId))
         if (id !== active && !paused.has(accountId)) {
-          const blocked = Math.max(cooldown(accountId), spent(rateLimits))
+          const blocked = Math.max(cooldown(accountId), freshSpent(rateLimits))
           tuple.push(blocked > now)
           deadline(blocked)
         }

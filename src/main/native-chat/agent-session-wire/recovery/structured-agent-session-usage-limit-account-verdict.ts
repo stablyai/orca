@@ -12,20 +12,17 @@ import type {
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
 
-export function recordQuotaDemand(
+export const recordQuotaDemand = (
   r: { provider: string; options?: { model?: string } } | null | undefined,
   group?: string
-) {
-  const p = r?.provider
-  if (p !== 'claude' && p !== 'codex' && p !== 'antigravity') {
-    return undefined
-  }
-  return deriveAccountQuotaDemand({
-    provider: p,
-    model: r?.options?.model,
-    group: group || undefined
-  })
-}
+) =>
+  r && (r.provider === 'claude' || r.provider === 'codex' || r.provider === 'antigravity')
+    ? deriveAccountQuotaDemand({
+        provider: r.provider,
+        model: r.options?.model,
+        group: group || undefined
+      })
+    : undefined
 
 export type UsageLimitAccountHold = {
   cut: string
@@ -72,18 +69,15 @@ export function accountHoldVerdict({
     reading?.status === 'ok' &&
     reading.usageMetadata?.source !== 'live-session' &&
     reading.updatedAt >= since
-  const covering =
-    account &&
-    reading &&
-    fresh(cut.resetsAt) &&
-    demandReadingSpentUntil(reading, demand, cut.resetsAt)
+  const spent = (at?: number) => account && reading && demandReadingSpentUntil(reading, demand, at)
+  const covering = fresh(cut.resetsAt) && spent(cut.resetsAt)
   const anchor = Math.max(
     cut.resetsAt,
     hold.heldUntil ?? cut.resetsAt,
     (hold.unknownReset && hold.spentSeenAt) || cut.resetsAt,
     typeof covering === 'number' ? covering : cut.resetsAt
   )
-  const spentUntil = account && reading && demandReadingSpentUntil(reading, demand)
+  const spentUntil = spent()
   // A spent reading always holds a still-recoverable moved or relaunched cut, even when the reading
   // itself is older than its turn. It cannot make an expired task eligible again. Only non-live room
   // clears an unknown reset, so a live-session reading without one can't latch it.

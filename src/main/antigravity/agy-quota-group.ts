@@ -10,7 +10,10 @@ import {
   deriveAccountQuotaDemand,
   payerCooldownUntil
 } from '../../shared/agent-accounts/next-account-in-order'
-import { hostCooldownPayer } from '../../shared/agent-accounts/account-cooldown-codec'
+import {
+  encodeAccountCooldownKey,
+  hostCooldownPayer
+} from '../../shared/agent-accounts/account-cooldown-codec'
 import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../shared/agent-accounts/switch-destination'
 import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
@@ -71,6 +74,7 @@ export function agyRecordQuotaGroup(
 }
 
 export const agyCooldownKey = (accountId: string, group: AgyQuotaGroup): string =>
+  encodeAccountCooldownKey('antigravity', { kind: 'managed', id: accountId }, `a.${group}`) ??
   `${accountId}:${group}`
 
 export function agyGroupSpentUntil(

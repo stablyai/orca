@@ -142,11 +142,11 @@ export async function switchAccountAfterLimit(
     isCurrent
   )
   const first = pending[0]
-  const launchP = first
-    ? first.record
-      ? deps.launchHome(first.record)
-      : deps.hostLaunchHome?.()
-    : null
+  const launchP = first?.record
+    ? deps.launchHome(first.record)
+    : first
+      ? deps.hostLaunchHome?.()
+      : null
   const launch = launchP
     ? await timed(Promise.resolve(launchP)).then((r) => (r.ok ? r.value : null))
     : null

@@ -15,14 +15,14 @@ const MANAGED_ROSTER_KEYS = {
   codex: 'codexManagedAccounts'
 } as const
 
-const accountIdKey = (a: {
-  email: string
-  organizationUuid?: string | null
-  providerAccountId?: string | null
-  workspaceAccountId?: string | null
-  managedHomePath?: string
-}) =>
-  `${a.email}|${a.organizationUuid ?? ''}|${a.providerAccountId ?? ''}|${a.workspaceAccountId ?? ''}|${a.managedHomePath ?? ''}`
+const accountIdKey = (
+  a:
+    | GlobalSettings['claudeManagedAccounts'][number]
+    | GlobalSettings['codexManagedAccounts'][number]
+) =>
+  'managedHomePath' in a
+    ? `${a.email}|${a.providerAccountId ?? ''}|${a.workspaceAccountId ?? ''}|${a.managedHomePath}`
+    : `${a.email}|${a.organizationUuid ?? ''}`
 
 export function applyAutomaticAccountSwitchSettingsUpdate(
   current: GlobalSettings,

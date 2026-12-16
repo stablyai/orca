@@ -182,7 +182,7 @@ export class UsageLimitAccountHolds {
       now: Math.max(now, limited.turnEndedAt ?? now),
       savedMove,
       selected,
-      group: record?.provider === 'claude' ? (demand?.scope ?? '') : group,
+      group: demand ?? group,
       targetHold:
         record && !scope?.nonSubscription
           ? auto?.automaticSwitchAdapters?.get(record.provider)?.targetHold

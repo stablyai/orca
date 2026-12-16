@@ -294,24 +294,18 @@ export function usageLimitAutoContinueSwitchDeps(
       ) {
         return undefined
       }
-      const [rl, m, srcId] = [
-        rateLimits(),
-        record.options?.model,
-        record.launchedAccount?.accountId
-      ]
+      const rl = rateLimits()
       const rev = rl?.cachedUsageRevision() ?? 0
-      const list =
-        p === 'claude' ? s.claudeManagedAccounts : p === 'codex' ? s.codexManagedAccounts : null
-      const auth =
-        list?.map((a) => `${a.id}:${a.lastAuthenticatedAt}:${a.signedOutAt ?? ''}`).join() ?? ''
+      const m = record.options?.model
+      const srcId = record.launchedAccount?.accountId
       const src = srcId ?? (p === 'antigravity' ? '' : (hostSelectionId(p, s) ?? ''))
       const d = deriveAccountQuotaDemand({ provider: p, model: m })
-      const key = `${record.location?.executionHostId ?? 'local'}:${record.location?.wslDistro ?? 'host'}|${auth}|${src}|${d.provider}:${d.scope}`
+      const key = `${record.location?.executionHostId ?? 'local'}:${record.location?.wslDistro ?? 'host'}|${src}|${d.provider}:${d.scope}`
       const hit = cache.get(key)
       if (hit && hit.s === s && hit.rl === rl && hit.rev === rev && now < hit.until) {
         return hit.val
       }
-      const fresh = { staleAt: Infinity }
+      const fresh = { staleAt: Number.POSITIVE_INFINITY }
       const val = earliestOtherCoolingDownAccountResetAt(p, s, now, rl, m, fresh, srcId)
       if (cache.size >= 64) {
         cache.clear()

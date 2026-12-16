@@ -98,6 +98,18 @@ const recoveryDemand = (
     )
   )
 
+const evalClaude = (
+  latest: AccountReading,
+  auth: AccountAuthentication,
+  w: 'fableWeekly' | undefined,
+  now: number,
+  staleMs: number
+) =>
+  evaluatePayerDemand({ provider: 'claude', scope: w ? 'fable' : 'ordinary' }, latest, now, {
+    auth,
+    staleMs
+  })
+
 /** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
  *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
 export const spentUntilKnownReset = (
@@ -105,13 +117,7 @@ export const spentUntilKnownReset = (
   account: AccountAuthentication,
   modelWindow: 'fableWeekly' | undefined,
   now: number
-) =>
-  evaluatePayerDemand(
-    { provider: 'claude', scope: modelWindow ? 'fable' : 'ordinary' },
-    latest,
-    now,
-    { auth: account, staleMs: 0 }
-  ).knownResetAt
+) => evalClaude(latest, account, modelWindow, now, 0).knownResetAt
 
 // A confirmed sign-out holds until the account signs in again; a renewable access token does not.
 export function usageRejectsLogin(latest: AccountReading, account: AccountAuthentication): boolean {
@@ -124,13 +130,7 @@ export const classifyAccountUsage = (
   account: AccountAuthentication,
   modelWindow: 'fableWeekly' | undefined,
   now: number
-) =>
-  evaluatePayerDemand(
-    { provider: 'claude', scope: modelWindow ? 'fable' : 'ordinary' },
-    latest,
-    now,
-    { auth: account, staleMs: STALE_THRESHOLD_MS }
-  ).status
+) => evalClaude(latest, account, modelWindow, now, STALE_THRESHOLD_MS).status
 
 export type NextHostAccountResolution =
   | { candidate: AccountCandidate }

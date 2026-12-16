@@ -10,6 +10,7 @@ import {
   type HostUsageLimitCut,
   type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
+import type { AccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import {
   isAccountHoldSchedulable,
@@ -47,7 +48,7 @@ export function noteAccountMove(
     now: number
     savedMove: UsageLimitSavedAccountMove | null
     selected?: string
-    group: string
+    group: string | AccountQuotaDemand
     targetHold?: AutomaticSwitchAdapter['targetHold']
     label: (account: string) => UsageLimitAccountLabel | undefined
   }

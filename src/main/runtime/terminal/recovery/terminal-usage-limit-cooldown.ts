@@ -7,7 +7,6 @@ import {
   cooldownEntriesFromCut,
   hostCooldownPayer
 } from '../../../../shared/agent-accounts/account-cooldown-codec'
-import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchTerminalAdapter,
@@ -30,17 +29,12 @@ export function offHostLimitRecorder(
     const settings = store.getSettings()
     const existing = settings.accountCooldowns?.[provider]
     const cut = { ...limit, resetsAt: limit?.resetsAt ?? resetAt, turnEndedAt: turnEndedAt ?? now }
-    const payer = provider === 'antigravity' ? undefined : hostCooldownPayer(provider, accountId)
-    const agyG = group === 'gemini' || group === '3p' ? group : 'all'
-    const agyK =
-      provider === 'antigravity' && accountId ? agyCooldownKey(accountId, agyG) : undefined
-    const updates = agyK
-      ? Number.isFinite(resetAt) && resetAt > now
-        ? { [agyK]: resetAt }
-        : {}
-      : payer
-        ? cooldownEntriesFromCut(provider, payer, cut, now)
-        : {}
+    const payer = hostCooldownPayer(provider, accountId)
+    const fallback =
+      provider === 'antigravity'
+        ? `a.${group === 'gemini' || group === '3p' ? group : 'all'}`
+        : 'all'
+    const updates = payer ? cooldownEntriesFromCut(provider, payer, cut, now, fallback) : {}
     const fresh = Object.fromEntries(
       Object.entries(updates).filter(([k, u]) => u > Math.max(now, existing?.[k] ?? 0))
     )
