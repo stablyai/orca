@@ -26,10 +26,8 @@ export function indexCodeSpans(text: string): Map<number, number> {
   const runsByLength = new Map<number, number[]>()
   const runs: { start: number; length: number; escaped: boolean }[] = []
   for (let i = 0; i < text.length;) {
-    if (text[i] !== '`') {
-      i += 1
-      continue
-    }
+    i=text.indexOf('`',i)
+    if(i<0) break
     const start = i
     let backslashes = 0
     while (start - 1 - backslashes >= 0 && text[start - 1 - backslashes] === '\\') {
