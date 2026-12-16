@@ -1,6 +1,8 @@
 // How each agent's own CLI reports its version, where its releases are published, and how it updates.
 
+import { isAbsolute, join } from 'node:path'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
+import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import {
   compareAppVersions,
   parseCliVersion
@@ -12,9 +14,9 @@ import { isUnifiedCursorVersion } from '../acp/launch/acp-minimum-versions'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
-/** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
+/** Runs `args` on the found CLI (or on `program`, the package manager that owns it), or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
-  | { runnable: true; args: readonly string[] }
+  | { runnable: true; program?: string; args: readonly string[] }
   | { runnable: false; command: string }
 
 type AgentCliUpdateDefinition = {
@@ -28,7 +30,11 @@ type AgentCliUpdateDefinition = {
     realPath: string,
     env?: Readonly<Record<string, string>>
   ) => AgentCliReleaseSource
-  plan: (installed: string, realPath: string) => AgentCliUpdatePlan
+  plan: (
+    installed: string,
+    realPath: string,
+    env?: Readonly<Record<string, string>>
+  ) => AgentCliUpdatePlan
 }
 
 const npm = (pkg: string): AgentCliReleaseSource => ({ kind: 'npm', package: pkg })
@@ -106,6 +112,32 @@ function isNpmInstall(realPath: string): boolean {
 
 function isUnifiedGrokBinary(realPath: string): boolean {
   return /(?:^|[/\\])agent-host(?:-[^/\\]+)?(?:\.exe)?$/i.test(realPath)
+}
+
+function isUvToolInstall(
+  pkg: string,
+  realPath: string,
+  env?: Readonly<Record<string, string>>
+): boolean {
+  if (realPath.replaceAll('\\', '/').includes(`/uv/tools/${pkg}/`)) {
+    return true
+  }
+  const toolDir = env?.UV_TOOL_DIR?.trim()
+  return Boolean(
+    toolDir && isAbsolute(toolDir) && isPathInsideOrEqual(join(toolDir, pkg), realPath)
+  )
+}
+
+// `vibe update` asks before installing and needs a terminal, so Orca runs the uv command it would.
+// On Windows a running Vibe locks the files uv replaces.
+function vibeUpdatePlan(
+  _installed: string,
+  realPath: string,
+  env?: Readonly<Record<string, string>>
+): AgentCliUpdatePlan {
+  return process.platform !== 'win32' && isUvToolInstall('mistral-vibe', realPath, env)
+    ? { runnable: true, program: 'uv', args: ['tool', 'upgrade', 'mistral-vibe'] }
+    : { runnable: false, command: 'vibe update' }
 }
 
 // Other self-updates follow how the CLI was installed (native, npm, bun, Homebrew), and a
@@ -265,6 +297,12 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     silentDownload: true,
     latest: () => ({ kind: 'agy' }),
     plan: selfUpdate('update')
+  },
+  // Vibe publishes releases on GitHub (tags vX.Y.Z), not npm.
+  'mistral-vibe': {
+    silentDownload: true,
+    latest: () => ({ kind: 'github', repo: 'mistralai/mistral-vibe', tagPrefix: 'v' }),
+    plan: vibeUpdatePlan
   },
   // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
   dsh: {

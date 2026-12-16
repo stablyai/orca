@@ -40,7 +40,7 @@ import { checkThroughGate, updateThroughGate } from './agent-cli-update-gate'
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
-import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
+import { agentCliUpdaterEnvironment, resolveUpdaterProgram } from './agent-cli-updater-environment'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 
@@ -71,11 +71,11 @@ const answering = new Set<{
 }>()
 
 function updatePlan(agent: AgentCliUpdateAgent, cli: OwnAgentCli, version: string) {
-  return agentCliUpdateDefinition(agent).plan(version, cli.realPath)
+  return agentCliUpdateDefinition(agent).plan(version, cli.realPath, cli.env)
 }
 
 function planCommand(cli: OwnAgentCli, plan: AgentCliUpdatePlan): string {
-  return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
+  return plan.runnable ? [plan.program ?? cli.command, ...plan.args].join(' ') : plan.command
 }
 
 function latestRelease(
@@ -248,13 +248,14 @@ async function updateAgentCli(
     if (auto && (!version || !valid() || !(await auto.admit(cli, version)) || !valid())) {
       return { ok: false, output: 'Update deferred' }
     }
+    const program = plan.program ? await resolveUpdaterProgram(plan.program, cli.env) : cli.program
     result = await runAgentCliUpdater({
       valid,
       onStart: () => {
         run.started = true
         run.auto?.onStart()
       },
-      program: cli.program,
+      program,
       args: plan.args,
       cwd: homedir(),
       env: agentCliUpdaterEnvironment(agent, cli.env),
