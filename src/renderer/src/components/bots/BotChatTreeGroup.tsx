@@ -1,11 +1,10 @@
 // One chat in the Chats tab: one folded row; its chevron shows the workers it started, capped and stepped.
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import { useTranslate } from '@/i18n/use-translate'
-import { openBotHomeTab } from '@/lib/bot-catalog'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
-import { formatShortTimeAgo } from '../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useBotUsageLimitStopIndex } from './use-bot-usage-limit-stops'
 import { UsageLimitStopMark } from './BotUsageLimitMark'
@@ -13,6 +12,7 @@ import { usageLimitStopText } from '../../../../shared/bots/bot-usage-limit-stop
 import type { Bot } from '../../../../shared/bot-types'
 import {
   CHAT_TREE_CAPS,
+  botChatTreeWorkerIsWorking,
   chatFoldCounts,
   chatFoldSummary,
   chatRunningCount,
@@ -24,43 +24,13 @@ import {
   botChatPlace,
   chatsTabWorkers
 } from '../../../../shared/bots/bot-chat-tree-view'
+import { shownRowCount } from '../../../../shared/list-overflow'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { openAgentSessionHistoryModal } from '../right-sidebar/ai-vault/panel/agent-session-history-modal'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotChatPaging, FOLD_TOGGLE_CLASS, MENU_TAKES_PLACE } from './BotChatRowControls'
-import { openBotAutomation } from './bot-automation-open'
-import { revealWorkerPane } from '@/lib/open-orchestration-worker'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
-import { openBotSession } from './bot-session-open'
-
-function openChat(bot: Bot, chat: BotChatTreeChat): void {
-  const { run } = chat
-  if (run) {
-    // A terminal run has no chat: its terminal is what opens, else its run record.
-    const host = parseExecutionHostId(bot.hostId)
-    if (run.worktreeId && run.paneKey) {
-      revealWorkerPane(run.worktreeId, run.paneKey, host?.kind === 'runtime' ? host.id : undefined)
-    } else {
-      openBotAutomation(bot.hostId, run.automationId, run.runId)
-    }
-  } else if (chat.closed) {
-    // A closed chat reads in Session History.
-    openAgentSessionHistoryModal({
-      workspace: { worktreeId: folderWorkspaceKey(bot.folderWorkspaceId) },
-      chatTabId: structuredAgentSessionTabId(chat.chatId),
-      initialQuery: '',
-      alongside: true
-    })
-  } else if (chat.origin === 'home') {
-    void openBotHomeTab(bot)
-  } else {
-    openBotSession(bot, chat.chatId)
-  }
-}
+import { openWorkspaceChatRow } from './bot-session-open'
 
 /** A chat row's second line, as the Chats tab shows it (the `@` list's chat rows too). With
  *  `liveAtEnd`, the chat's live state is left to the line's end (`ChatRowLive`), so the preview stays. */
@@ -68,17 +38,20 @@ export function BotChatLine({
   bot,
   chat,
   folded,
-  liveAtEnd = false
+  liveAtEnd = false,
+  hidePerson = false
 }: {
   bot: Bot
   chat: BotChatTreeChat
   folded: boolean
   liveAtEnd?: boolean
+  /** A person is picked, so every row is theirs and none names them. */
+  hidePerson?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const stop = useBotUsageLimitStopIndex().bySession.get(chat.chatId)
   if (liveAtEnd) {
-    return <BotChatPreview bot={bot} chat={chat} />
+    return <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} />
   }
   if (chat.live === 'replying') {
     return <>{t('bots.chats.replying', 'Replying…')}</>
@@ -99,11 +72,19 @@ export function BotChatLine({
   if (counts) {
     return <>{chatFoldSummary(t, counts)}</>
   }
-  return <BotChatPreview bot={bot} chat={chat} />
+  return <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} />
 }
 
-/** Where the chat is, when it closed, and the last thing said. */
-function BotChatPreview({ bot, chat }: { bot: Bot; chat: BotChatTreeChat }): React.JSX.Element {
+/** Where the chat is, whose it is, when it closed, and the last thing said; every row has a line. */
+function BotChatPreview({
+  bot,
+  chat,
+  hidePerson
+}: {
+  bot: Bot
+  chat: BotChatTreeChat
+  hidePerson: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const closed = chat.closedAt
     ? t('bots.chats.closedOn', 'closed {{date}}', {
@@ -114,8 +95,30 @@ function BotChatPreview({ bot, chat }: { bot: Bot; chat: BotChatTreeChat }): Rea
     chat.preview ??
     (chat.origin === 'home'
       ? t('bots.chats.sayHi', 'Say hi to {{name}}', { name: bot.name })
-      : null)
-  return <>{[botChatPlace(chat), closed, preview].filter(Boolean).join(' · ')}</>
+      : chat.live === 'idle'
+        ? t('bots.chats.noMessages', 'No messages yet')
+        : null)
+  // A teammate's Home is titled by their name already.
+  const person = hidePerson || chat.homeOf ? null : (chat.person?.name ?? null)
+  const parts: { key: string; node: React.ReactNode }[] = [
+    { key: 'place', node: botChatPlace(chat) },
+    {
+      key: 'person',
+      node: person ? <span className="text-foreground/80">{person}</span> : null
+    },
+    { key: 'closed', node: closed },
+    { key: 'preview', node: preview }
+  ].filter((part) => part.node)
+  return (
+    <>
+      {parts.map((part, index) => (
+        <Fragment key={part.key}>
+          {index > 0 ? ' · ' : null}
+          {part.node}
+        </Fragment>
+      ))}
+    </>
+  )
 }
 
 /** The preview line's end for the chat itself: replying, waiting for the owner, or stopped on its
@@ -155,7 +158,7 @@ function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
   const running =
     chatRunningCount(chat) -
     stoppedWorkers.filter(
-      (worker) => chat.running.includes(worker) && worker.state !== 'unreachable'
+      (worker) => botChatTreeWorkerIsWorking(worker) && chat.running.includes(worker)
     ).length
   if (waiting + running + stopped.length > 0) {
     const waitingLabel = t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting })
@@ -199,18 +202,23 @@ function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
 
 export function BotChatTreeGroup({
   bot,
+  workspaceId,
   chat,
   unfolded,
   onFold,
-  loadMore
+  loadMore,
+  hidePerson = false
 }: {
   bot: Bot
+  workspaceId?: string
   chat: BotChatTreeChat
+  hidePerson?: boolean
   /** The panel's own fold, apart from the sidebar's; null for a search's chat hit, which lists no workers. */
   unfolded: boolean | null
   onFold: (open: boolean) => void
   loadMore: (chatId: string) => void
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
   const stopIndex = useBotUsageLimitStopIndex()
   const [limit, setLimit] = useState(CHATS_TAB_FIRST_WORKERS)
@@ -241,12 +249,16 @@ export function BotChatTreeGroup({
   // A press only opens the chat, the open one too; the chevron alone folds. A double-click opens once.
   const pressRow = (event: { detail: number }): void => {
     if (event.detail <= 1) {
-      openChat(bot, chat)
+      openWorkspaceChatRow(bot, chat, workspaceId)
     }
   }
   return (
     <div className="flex flex-col">
-      <BotChatContextMenu bot={bot} chat={chat} onOpen={() => openChat(bot, chat)}>
+      <BotChatContextMenu
+        bot={bot}
+        chat={chat}
+        onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
+      >
         <div className="group/bot-chat relative flex w-full min-w-0 items-start gap-1 rounded-md py-1.5 pr-2 pl-2 hover:bg-accent">
           <button
             type="button"
@@ -323,20 +335,26 @@ export function BotChatTreeGroup({
                       botChatHasMenu(chat) && MENU_TAKES_PLACE
                     )}
                   >
-                    {formatShortTimeAgo(chat.lastActiveAt)}
+                    {formatUiShortTimeAgo(chat.lastActiveAt, intlLocale)}
                   </span>
                 ) : null}
                 <BotChatMoreButton
                   bot={bot}
                   chat={chat}
-                  onOpen={() => openChat(bot, chat)}
+                  onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
                   className="absolute top-1/2 right-0 -translate-y-1/2"
                 />
               </span>
             </span>
             <span className="flex min-w-0 items-center gap-2">
               <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
-                <BotChatLine bot={bot} chat={chat} folded={false} liveAtEnd />
+                <BotChatLine
+                  bot={bot}
+                  chat={chat}
+                  folded={false}
+                  liveAtEnd
+                  hidePerson={hidePerson}
+                />
               </span>
               <ChatRowLive chat={chat} />
               <ChatRowWork chat={chat} />
@@ -355,7 +373,7 @@ export function BotChatTreeGroup({
                 ? [
                     {
                       label: t('bots.chats.showMoreCount', 'Show {{count}} more', {
-                        count: Math.min(more, CHAT_TREE_CAPS.step)
+                        count: shownRowCount(more, CHAT_TREE_CAPS.step)
                       }),
                       onClick: showMore
                     }

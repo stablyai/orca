@@ -10,6 +10,7 @@ import type { InstalledBrowserExtension } from '../../../../shared/browser/exten
 
 const INSTALLED_FILE_NAME = 'installed.json'
 const REMOVALS_FILE_NAME = 'uninstalled.json'
+const DEGRADED_READ_RETRY_MS = 1_000
 const UNREADABLE_LIST_ERROR =
   'The installed browser extension list could not be read; refusing to overwrite it. Restart Orca and try again.'
 
@@ -37,8 +38,21 @@ const installedExtensionSchema = lazyZodSchema(() =>
  * `<root>/<id>/<version>/`; unpacked extensions are referenced where the user keeps them and
  * loaded from Orca's copy under `<root>/unpacked/`.
  */
+type LoadedInstallList = {
+  entries: Map<string, InstalledBrowserExtension>
+  /** False when rows were skipped as unparseable; such a list must never be written back or swept against. */
+  complete: boolean
+}
+
+/** An unreadable or incomplete read, reused briefly so one attach pass does not re-read per lookup. */
+type DegradedInstallRead = {
+  loaded: LoadedInstallList | null
+  retryAt: number
+}
+
 export class BrowserExtensionInstallStore {
-  private cache: Map<string, InstalledBrowserExtension> | null = null
+  private cache: LoadedInstallList | null = null
+  private degradedRead: DegradedInstallRead | null = null
   private removals: Map<string, number> | null = null
 
   constructor(private readonly rootDirectory: string) {}
@@ -61,18 +75,19 @@ export class BrowserExtensionInstallStore {
     return join(this.rootDirectory, 'unpacked', digest.slice(0, 32))
   }
 
+  /** Valid rows load even when invalid siblings were skipped; skipped rows only block writes and sweeps. */
   list(): InstalledBrowserExtension[] {
-    return [...(this.load()?.values() ?? [])]
+    return [...(this.load()?.entries.values() ?? [])]
   }
 
-  /** Null when installed.json exists but cannot be read; cleanup callers must skip when null. */
+  /** Null when installed.json exists but cannot be fully read; cleanup callers must skip when null. */
   listIfReadable(): InstalledBrowserExtension[] | null {
-    const entries = this.load()
-    return entries ? [...entries.values()] : null
+    const loaded = this.load()
+    return loaded?.complete ? [...loaded.entries.values()] : null
   }
 
   get(extensionId: string): InstalledBrowserExtension | null {
-    return this.load()?.get(extensionId) ?? null
+    return this.load()?.entries.get(extensionId) ?? null
   }
 
   /** Fails closed when installed.json exists but cannot be read, before mutating folders or state. */
@@ -125,7 +140,8 @@ export class BrowserExtensionInstallStore {
     const installed = installedExtensionSchema.parse({ ...extension, installTime })
     entries.set(extension.id, installed)
     this.persist(entries)
-    this.cache = entries
+    this.cache = { entries, complete: true }
+    this.degradedRead = null
     return installed
   }
 
@@ -145,7 +161,8 @@ export class BrowserExtensionInstallStore {
     this.removals = removals
     entries.delete(extensionId)
     this.persist(entries)
-    this.cache = entries
+    this.cache = { entries, complete: true }
+    this.degradedRead = null
     const ownedDirectory =
       existing.source === 'webstore'
         ? join(this.rootDirectory, extensionId)
@@ -157,32 +174,48 @@ export class BrowserExtensionInstallStore {
     return existing
   }
 
-  /** Null means installed.json exists but could not be read or fully parsed; never treated as empty. */
-  private load(): Map<string, InstalledBrowserExtension> | null {
+  /** Null means installed.json exists but could not be read or parsed as a list; never treated as empty. */
+  private load(forWrite = false): LoadedInstallList | null {
     if (this.cache) {
       return this.cache
     }
+    // Why writes skip the wait: a cleared fault must not fail an install or removal.
+    if (!forWrite && this.degradedRead && performance.now() < this.degradedRead.retryAt) {
+      return this.degradedRead.loaded
+    }
+    const loaded = this.readInstalledList()
+    if (loaded?.complete) {
+      this.cache = loaded
+      this.degradedRead = null
+    } else {
+      // Why not cached for good: a cleared lock or a repaired or newer-build file recovers without a restart.
+      this.degradedRead = { loaded, retryAt: performance.now() + DEGRADED_READ_RETRY_MS }
+    }
+    return loaded
+  }
+
+  private readInstalledList(): LoadedInstallList | null {
     let raw: unknown
     try {
       raw = JSON.parse(readFileSync(join(this.rootDirectory, INSTALLED_FILE_NAME), 'utf8'))
     } catch (error) {
       if (isMissingFileError(error)) {
-        const empty = new Map<string, InstalledBrowserExtension>()
-        this.cache = empty
-        return empty
+        return { entries: new Map<string, InstalledBrowserExtension>(), complete: true }
       }
-      // Why not cached: a transient lock or read failure may clear, and caching empty authorizes writes.
       return null
     }
     if (!Array.isArray(raw)) {
       return null
     }
     const entries = new Map<string, InstalledBrowserExtension>()
+    let complete = true
     for (const candidate of raw) {
       const parsed = installedExtensionSchema.safeParse(candidate)
       if (!parsed.success) {
-        // Why fail closed on any unparseable entry: writing back would drop entries from a newer build or corrupt record.
-        return null
+        // A row from a newer build or corrupt record still loads its valid siblings; `complete`
+        // stays false so writes and sweeps fail closed instead of dropping the skipped row.
+        complete = false
+        continue
       }
       entries.set(parsed.data.id, parsed.data)
     }
@@ -196,24 +229,23 @@ export class BrowserExtensionInstallStore {
         migrated = true
       }
     }
-    if (migrated) {
+    if (migrated && complete) {
       try {
         this.persist(entries)
       } catch {
         return null
       }
     }
-    this.cache = entries
-    return entries
+    return { entries, complete }
   }
 
   /** Writes replace the whole list, so they require a list that was completely read. */
   private loadForWrite(): Map<string, InstalledBrowserExtension> {
-    const entries = this.load()
-    if (!entries) {
+    const loaded = this.load(true)
+    if (!loaded?.complete) {
       throw new Error(UNREADABLE_LIST_ERROR)
     }
-    return entries
+    return loaded.entries
   }
 
   private persist(entries: Map<string, InstalledBrowserExtension>): void {

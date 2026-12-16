@@ -1,6 +1,7 @@
 import type { PairedDeviceIds } from '@/store/slices/runtime-status/paired-device-id-slot'
 import { getVisibleWorkspaceHostIdSet } from '@/components/sidebar/worktree-list/listing/visible-worktree-host-scope'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { AppState } from '@/store/types'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -9,8 +10,15 @@ import {
   countUnreadFolderRows,
   countUnreadParentsKeptByChildren,
   countUnreadWorktreesInBucket,
+  NOT_OWNED_ELSEWHERE,
   type BucketUnread
 } from './unread-badge-count'
+import {
+  isLineageMetadataInvalidated,
+  sameBucketLineageVisibility,
+  sameCreatorProvenance,
+  sameOwnedElsewhere
+} from './unread-badge-lineage-invalidation'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import {
   selectFolderWorkspaces,
@@ -36,10 +44,7 @@ function sameBadgeFolder(previous: FolderWorkspace, next: FolderWorkspace): bool
       previous.projectGroupId === next.projectGroupId &&
       previous.executionHostId === next.executionHostId &&
       previous.connectionId === next.connectionId &&
-      previous.creatorProvenance?.kind === next.creatorProvenance?.kind &&
-      (previous.creatorProvenance?.kind !== 'paired-device' ||
-        (next.creatorProvenance?.kind === 'paired-device' &&
-          previous.creatorProvenance.deviceId === next.creatorProvenance.deviceId)))
+      sameCreatorProvenance(previous.creatorProvenance, next.creatorProvenance))
   )
 }
 
@@ -75,13 +80,16 @@ function samePairings(
   return true
 }
 
-/** Subscribe the Dock sync to the badge integer. Activity stamps and host health live in their own slots, so those writes leave every input here unchanged; worktrees recount only the repo buckets a write replaced. */
+/** Subscribe the Dock sync to the badge integer. Activity stamps and host health live in their own slots, so those writes leave every input here unchanged; addressed worktree writes update only the changed repo keys. */
 export function createUnreadBadgeCountSelector(): (state: AppState) => number {
   let previousState: AppState | undefined
   let pairingSlot: PairedDeviceIds | null = null
   let pairings: ReadonlyMap<string, string> | null = null
   const bucketCounts = new Map<string, BucketCount>()
-  let ownedElsewhereBuckets = 0
+  const ownedElsewhereByRepo = new Map<string, readonly Worktree[]>()
+  const keptCountByRepo = new Map<string, number>()
+  let cachedChildrenByParent: ReadonlyMap<string, readonly Worktree[]> | null = null
+  const shownByIdentity = new Map<string, boolean>()
   let worktreeCount = 0
   let keptParentCount = 0
   let folderCount = 0
@@ -105,7 +113,16 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
       previous === undefined ||
       reposStale ||
       selectWorktreesByRepo(previous) !== selectWorktreesByRepo(state)
+    const previousFolders = previous ? selectFolderWorkspaces(previous) : undefined
+    const nextFolders = selectFolderWorkspaces(state)
     const foldersStale = previous === undefined || scopeStale || !sameFolderInputs(previous, state)
+    const trackLineageGraph = cachedChildrenByParent !== null
+    const lineageMetaStale =
+      trackLineageGraph &&
+      previous !== undefined &&
+      isLineageMetadataInvalidated(previous, state, previousFolders, nextFolders)
+    let lineageGraphStale = reposStale || lineageMetaStale
+    let changedOwnedElsewhereRepos: string[] | null = null
     let scope: WorktreeCountScope | null = null
     // Why lazy: an unchanged write builds no host scope.
     const scopeOf = (): WorktreeCountScope =>
@@ -117,38 +134,104 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
       })
     if (worktreesStale || foldersStale) {
       if (worktreesStale) {
-        if (reposStale) {
-          bucketCounts.clear()
-        }
         const buckets = selectWorktreesByRepo(state)
-        let total = 0
-        let bucketTotal = 0
-        let withOwnedElsewhere = 0
-        // Why in place: a write replaces only the buckets it touched, so the rest keep their count unallocated.
-        for (const repoId in buckets) {
-          const bucket = buckets[repoId]!
-          bucketTotal += 1
-          let cached = bucketCounts.get(repoId)
-          if (cached?.bucket !== bucket) {
-            cached = { bucket, ...countUnreadWorktreesInBucket(bucket, scopeOf()) }
+        const changes =
+          !reposStale && previous !== undefined
+            ? readRecordChanges(buckets, selectWorktreesByRepo(previous))
+            : null
+        if (changes?.kind === 'addressed') {
+          // Why addressed: an unread flip touches only its changed repo keys without walking every repo bucket.
+          for (const repoId of changes.keys) {
+            const prior = bucketCounts.get(repoId)
+            const bucket = Object.hasOwn(buckets, repoId) ? buckets[repoId] : undefined
+            if (!bucket) {
+              if (prior) {
+                worktreeCount -= prior.count
+                bucketCounts.delete(repoId)
+                ownedElsewhereByRepo.delete(repoId)
+                if (prior.ownedElsewhere.length > 0) {
+                  ;(changedOwnedElsewhereRepos ??= []).push(repoId)
+                }
+                if (trackLineageGraph && prior.bucket.length > 0) {
+                  lineageGraphStale = true
+                }
+              }
+              continue
+            }
+            if (prior?.bucket === bucket) {
+              continue
+            }
+            if (prior) {
+              worktreeCount -= prior.count
+            }
+            const cached = { bucket, ...countUnreadWorktreesInBucket(bucket, scopeOf()) }
             bucketCounts.set(repoId, cached)
-          }
-          total += cached.count
-          withOwnedElsewhere += cached.ownedElsewhere.length > 0 ? 1 : 0
-        }
-        if (bucketCounts.size !== bucketTotal) {
-          for (const repoId of bucketCounts.keys()) {
-            if (!(repoId in buckets)) {
-              bucketCounts.delete(repoId)
+            worktreeCount += cached.count
+            if (cached.ownedElsewhere.length > 0) {
+              ownedElsewhereByRepo.set(repoId, cached.ownedElsewhere)
+            } else {
+              ownedElsewhereByRepo.delete(repoId)
+            }
+            if (
+              !sameOwnedElsewhere(
+                prior?.ownedElsewhere ?? NOT_OWNED_ELSEWHERE,
+                cached.ownedElsewhere
+              )
+            ) {
+              ;(changedOwnedElsewhereRepos ??= []).push(repoId)
+            }
+            if (
+              trackLineageGraph &&
+              !lineageGraphStale &&
+              !sameBucketLineageVisibility(prior?.bucket, bucket)
+            ) {
+              lineageGraphStale = true
             }
           }
+        } else {
+          if (reposStale) {
+            bucketCounts.clear()
+            ownedElsewhereByRepo.clear()
+          }
+          let total = 0
+          let bucketTotal = 0
+          // Why in place: an unannotated write still reuses unchanged bucket counts unallocated.
+          for (const repoId in buckets) {
+            if (!Object.hasOwn(buckets, repoId)) {
+              continue
+            }
+            const bucket = buckets[repoId]
+            if (!bucket) {
+              continue
+            }
+            bucketTotal += 1
+            let cached = bucketCounts.get(repoId)
+            if (cached?.bucket !== bucket) {
+              cached = { bucket, ...countUnreadWorktreesInBucket(bucket, scopeOf()) }
+              bucketCounts.set(repoId, cached)
+            }
+            total += cached.count
+            if (cached.ownedElsewhere.length > 0) {
+              ownedElsewhereByRepo.set(repoId, cached.ownedElsewhere)
+            } else {
+              ownedElsewhereByRepo.delete(repoId)
+            }
+          }
+          if (bucketCounts.size !== bucketTotal) {
+            for (const repoId of bucketCounts.keys()) {
+              if (!Object.hasOwn(buckets, repoId) || !buckets[repoId]) {
+                bucketCounts.delete(repoId)
+                ownedElsewhereByRepo.delete(repoId)
+              }
+            }
+          }
+          worktreeCount = total
+          lineageGraphStale = true
         }
-        worktreeCount = total
-        ownedElsewhereBuckets = withOwnedElsewhere
       }
       if (foldersStale) {
         folderCount = countUnreadFolderRows({
-          folders: selectFolderWorkspaces(state),
+          folders: nextFolders,
           projectGroups: state.projectGroups,
           visibleHostIds: scopeOf().visibleHostIds,
           defaultHostId: scopeOf().defaultHostId,
@@ -156,24 +239,44 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
         })
       }
     }
-    // Why only with hidden unread rows: the lineage walk exists for them alone. Lineage can change without a
-    // bucket write; host health cannot rerun it, as that write is hot.
-    if (ownedElsewhereBuckets === 0) {
+    if (lineageGraphStale) {
+      cachedChildrenByParent = null
+      shownByIdentity.clear()
+      keptCountByRepo.clear()
       keptParentCount = 0
-    } else if (
-      worktreesStale ||
-      previous?.worktreeLineageById !== state.worktreeLineageById ||
-      previous?.crossStoreLineageByStoreKey !== state.crossStoreLineageByStoreKey
-    ) {
-      const ownedElsewhere: Worktree[] = []
-      for (const cached of bucketCounts.values()) {
-        ownedElsewhere.push(...cached.ownedElsewhere)
+    }
+    const updateRepoKeptCount = (
+      repoId: string,
+      childrenByParent: ReadonlyMap<string, readonly Worktree[]>
+    ): void => {
+      keptParentCount -= keptCountByRepo.get(repoId) ?? 0
+      const rows = ownedElsewhereByRepo.get(repoId)
+      const kept = rows
+        ? countUnreadParentsKeptByChildren(rows, childrenByParent, scopeOf(), shownByIdentity)
+        : 0
+      if (kept > 0) {
+        keptCountByRepo.set(repoId, kept)
+        keptParentCount += kept
+      } else {
+        keptCountByRepo.delete(repoId)
       }
-      keptParentCount = countUnreadParentsKeptByChildren(
-        ownedElsewhere,
-        selectSidebarChildrenByParentIdentity(state, state.runtimeStatusByEnvironmentId),
-        scopeOf()
+    }
+    // Why cached graph: unread flips on hidden parents do not change lineage structure or row visibility.
+    if (ownedElsewhereByRepo.size === 0) {
+      keptCountByRepo.clear()
+      keptParentCount = 0
+    } else if (cachedChildrenByParent === null) {
+      cachedChildrenByParent = selectSidebarChildrenByParentIdentity(
+        state,
+        state.runtimeStatusByEnvironmentId
       )
+      for (const repoId of ownedElsewhereByRepo.keys()) {
+        updateRepoKeptCount(repoId, cachedChildrenByParent)
+      }
+    } else if (changedOwnedElsewhereRepos !== null) {
+      for (const repoId of changedOwnedElsewhereRepos) {
+        updateRepoKeptCount(repoId, cachedChildrenByParent)
+      }
     }
     previousState = state
     return worktreeCount + keptParentCount + folderCount

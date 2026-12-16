@@ -1,3 +1,4 @@
+import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
 import { homedir } from 'node:os'
 import { normalizeProxyUrl } from '../../../../shared/network/network-proxy'
 import { normalizeKagiSessionLink } from '../../../../shared/browser/navigation/browser-url'
@@ -20,10 +21,7 @@ import {
 } from '../../leasing-ssh-ptys/secret-validation'
 import { readGitHubCacheDatabase } from '../github-cache/github-cache-database'
 import { retainLegacyOpenCodeGoApiKey } from './legacy-opencode-go-api-key-migration'
-import {
-  gcStaleWorktreeMeta,
-  normalizeWorktreeLinkedItemMetadata
-} from '../../tracking-repos/worktree-metadata-normalization'
+import { normalizeWorktreeLinkedItemMetadata } from '../../tracking-repos/worktree-metadata-normalization'
 import { migrateLoadedAutomations } from './loaded-automation-migrations'
 import {
   ENCRYPTED_SSH_PTY_OWNER_LEASE_MAX_LENGTH,
@@ -47,6 +45,7 @@ type LoadedProfileState = PersistedState & {
 
 type LoadedStateParsingOperationsRuntime = Pick<
   StoreRuntimeState,
+  | 'automationRunsChanges'
   | 'dataFile'
   | 'githubCacheDirty'
   | 'githubCacheLegacyFileHash'
@@ -69,15 +68,25 @@ export class LoadedStateParsingOperations {
     return this.loadInternal(raw)
   }
 
-  loadFromAuthority(raw: string | undefined): PersistedState {
-    return this.loadInternal(raw)
+  loadFromAuthority(
+    raw: string | undefined,
+    assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
+  ): PersistedState {
+    return this.loadInternal(raw, undefined, assignOnboardingAgentSurfaceCohort)
   }
 
-  loadParsedFromAuthority(parsed: Record<string, unknown> | undefined): PersistedState {
-    return this.loadInternal(undefined, parsed)
+  loadParsedFromAuthority(
+    parsed: Record<string, unknown> | undefined,
+    assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
+  ): PersistedState {
+    return this.loadInternal(undefined, parsed, assignOnboardingAgentSurfaceCohort)
   }
 
-  private loadInternal(serialized?: string, parsedInput?: Record<string, unknown>): PersistedState {
+  private loadInternal(
+    serialized?: string,
+    parsedInput?: Record<string, unknown>,
+    assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
+  ): PersistedState {
     // Pre-telemetry profiles lack cohort fields, so source existence determines upgrade status.
     const fileExistedOnLoad = serialized !== undefined || parsedInput !== undefined
     logStartupMilestone('persistence-load-start', {
@@ -110,7 +119,7 @@ export class LoadedStateParsingOperations {
         rawSavedProfile = parsed
         parsed = this.cohorts.migrateCohortSeeds(parsed, true)
         // Freeze audience before defaults or migrations alter the saved Chat UI state.
-        chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(parsed)
+        chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(rawSavedProfile)
         this.runtime.originalExperimentalNativeChat =
           parsed.settings && Object.hasOwn(parsed.settings, 'experimentalNativeChat')
             ? { experimentalNativeChat: parsed.settings.experimentalNativeChat }
@@ -239,10 +248,6 @@ export class LoadedStateParsingOperations {
       this.runtime.loadNeedsSave = true
     }
 
-    if (gcStaleWorktreeMeta(result) > 0) {
-      this.runtime.loadNeedsSave = true
-    }
-
     // The retired upgrade tip's audience record is dropped from saved state.
     const loaded: PersistedState & { nativeChatUpgradeTipAudience?: unknown } = result
     const { nativeChatUpgradeTipAudience: retiredUpgradeTipAudience, ...current } = loaded
@@ -255,10 +260,14 @@ export class LoadedStateParsingOperations {
       ...this.cohorts.carryChatUiChoices(
         this.cohorts.seedDeleteOrcaChatsWithWorkspace(
           this.cohorts.keepMobileButtonForExistingProfiles(
-            this.cohorts.keepAppRailOffForExistingProfiles(
+            this.cohorts.keepAppRailAndActivityCenterOffForExistingProfiles(
               this.cohorts.seedWorktreeCardStyle(
                 this.cohorts.keepResumeOnRestartOffForExistingProfiles(
-                  this.cohorts.migrateTelemetry(current, fileExistedOnLoad),
+                  this.cohorts.migrateTelemetry(
+                    current,
+                    fileExistedOnLoad,
+                    assignOnboardingAgentSurfaceCohort
+                  ),
                   parsed
                 ),
                 rawSavedProfile

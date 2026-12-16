@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowUpDown, Bot as BotIcon, Users } from 'lucide-react-native'
+import { ArrowUpDown, Bot as BotIcon, Users, X } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import type { useMobileTranslation } from '../i18n/use-mobile-translation'
 
@@ -7,13 +7,18 @@ type Translate = ReturnType<typeof useMobileTranslation>
 
 // Each choice opens another sheet or alert, so it runs once this menu's native modal has unmounted.
 
-/** The Bots "+" menu, as the desktop's: New bot, and New group once this computer has two bots (hidden, not dimmed). */
+/** Whether a host's Bots "+" offers New group, on Home and on the computer's page alike. `botCount` is the
+ *  host's whole roster, not the search-filtered rows: search never changes who can join. */
+export function canCreateBotGroup(host: { takesGroups: boolean; botCount: number }): boolean {
+  // A group needs two bots to talk to each other.
+  return host.takesGroups && host.botCount >= 2
+}
+
+/** The Bots "+" menu, as the desktop's: New bot, and New group where `canCreateBotGroup` (hidden, not dimmed). */
 export function botCreateMenuActions(input: {
   t: Translate
-  /** The host's whole roster, not the search-filtered rows: search never changes who can join. */
-  botCount: number
   onNewBot: () => void
-  onNewGroup: () => void
+  onNewGroup: (() => void) | null
   /** Only while the computer sorts its bots Manual, as the desktop drags only then. */
   onReorder: (() => void) | null
 }): ActionSheetAction[] {
@@ -25,8 +30,7 @@ export function botCreateMenuActions(input: {
       closeBeforePress: true,
       onPress: input.onNewBot
     },
-    // Hidden until a group can form: it needs two bots to talk to each other.
-    ...(input.botCount >= 2
+    ...(input.onNewGroup
       ? [
           {
             label: t('bots.groups.newGroup', 'New group'),
@@ -54,10 +58,11 @@ export function botCreateMenuActions(input: {
 export function botGroupMenuActions(input: {
   t: Translate
   newThread?: { renderIcon: () => ReactNode; disabled: boolean; onPress: () => void }
+  closeThread?: () => void
   onManageMembers: () => void
   onDelete: (() => void) | null
 }): ActionSheetAction[] {
-  const { t, newThread, onDelete } = input
+  const { t, newThread, closeThread, onDelete } = input
   return [
     ...(newThread
       ? [
@@ -65,6 +70,15 @@ export function botGroupMenuActions(input: {
             label: t('bots.groups.newThreadTab', 'New thread'),
             status: t('bots.groups.newThreadHint', 'starts fresh'),
             ...newThread
+          }
+        ]
+      : []),
+    ...(closeThread
+      ? [
+          {
+            label: t('bots.groups.closeThread', 'Close thread'),
+            icon: X,
+            onPress: closeThread
           }
         ]
       : []),

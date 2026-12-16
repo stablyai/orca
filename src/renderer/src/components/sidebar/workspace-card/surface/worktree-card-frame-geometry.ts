@@ -1,5 +1,7 @@
 import type React from 'react'
 import {
+  FLUSH_CARD_MIN_CONTENT_INSET,
+  NEW_CARD_MIN_CONTENT_INSET,
   getFlushWorktreeCardPaddingLeft,
   getNewCardStyleParentContentMarginLeft
 } from '../../worktree-list/rows/indentation'
@@ -8,14 +10,18 @@ import {
 export function getWorktreeCardFrameGeometry({
   flushSurface,
   contentIndent,
-  statusLane
+  statusLane,
+  newCardStyle = false
 }: {
   flushSurface: boolean
   contentIndent: number
   statusLane: boolean
+  newCardStyle?: boolean
 }): { cardStyle: React.CSSProperties | undefined; parentContentMarginLeft: number } {
+  const minInset =
+    newCardStyle && !statusLane ? NEW_CARD_MIN_CONTENT_INSET : FLUSH_CARD_MIN_CONTENT_INSET
   const cardPaddingLeft = flushSurface
-    ? getFlushWorktreeCardPaddingLeft(contentIndent, statusLane)
+    ? getFlushWorktreeCardPaddingLeft(contentIndent, statusLane, minInset)
     : contentIndent > 0
       ? `calc(0.125rem + ${contentIndent}px)`
       : null

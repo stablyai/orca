@@ -1,10 +1,14 @@
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
-import { getFnmDefaultAliasDirectories } from './fnm-default-alias-dirs'
+import { fnmDefaultAliasDirectories, getFnmPathSeedDirectories } from './fnm-default-alias-dirs'
 import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
-import { getSystemCliInstallDirectories } from './system-cli-install-dirs'
+import {
+  getBaseVersionManagerDirectories,
+  getSystemCliInstallDirectories
+} from './system-cli-install-dirs'
+import { firstCodexAppFallback } from './codex-app-launcher'
 
 export type ResolveCommandOptions = {
   pathEnv?: string | null
@@ -12,6 +16,10 @@ export type ResolveCommandOptions = {
   homePath?: string
   /** Skip the PATH scan; the caller already established absence there (agent detection batches it). */
   skipPathSearch?: boolean
+  /** Reject fallback install directories the caller cannot run, e.g. a Windows mount in WSL. */
+  installDirAllowed?: (dir: string) => boolean
+  /** Cancel an async walk before admitting further filesystem reads. */
+  signal?: AbortSignal
 }
 
 export function getExecutableNames(platform: NodeJS.Platform, commandName: string): string[] {
@@ -122,47 +130,13 @@ function findFirstExecutable(
   return runCliFsReadsSync(firstRunnable(platform, directories, executableNames))
 }
 
-function getBaseVersionManagerDirectories(platform: NodeJS.Platform, homePath: string): string[] {
-  const directories = [
-    join(homePath, '.volta', 'bin'),
-    join(homePath, '.asdf', 'shims'),
-    ...getFnmDefaultAliasDirectories(platform, homePath),
-    join(homePath, '.local', 'share', 'mise', 'shims')
-  ]
-
-  if (platform === 'win32') {
-    // Native Windows Claude installs here; GUI launches may lack the user PATH entry.
-    directories.push(join(homePath, '.local', 'bin'))
-    // Codex's official Windows installer; also absent from a GUI launch's PATH until restart.
-    directories.push(join(homePath, 'AppData', 'Local', 'Programs', 'OpenAI', 'Codex', 'bin'))
-    // Antigravity's official Windows installer; also absent from a GUI launch's PATH until restart.
-    directories.push(join(homePath, 'AppData', 'Local', 'agy', 'bin'))
-    // Qwen Code's standalone Windows installer places its qwen.cmd shim here.
-    directories.push(join(homePath, 'AppData', 'Local', 'qwen-code', 'bin'))
-    directories.push(join(homePath, 'AppData', 'Roaming', 'npm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'pnpm'))
-    directories.push(join(homePath, 'AppData', 'Local', 'Yarn', 'bin'))
-  } else {
-    directories.push(join(homePath, '.local', 'bin'))
-    // pnpm global bins vary by platform, unlike npm’s ~/.local/bin.
-    if (platform === 'darwin') {
-      directories.push(join(homePath, 'Library', 'pnpm'))
-    } else {
-      directories.push(join(homePath, '.local', 'share', 'pnpm'))
-    }
-    directories.push(join(homePath, '.yarn', 'bin'))
-  }
-
-  directories.push(join(homePath, '.bun', 'bin'))
-  return directories
-}
-
 function getVersionManagerDirectories(
   platform: NodeJS.Platform,
   homePath: string,
   executableNames: string[]
 ): string[] {
-  const directories = getBaseVersionManagerDirectories(platform, homePath)
+  const fnmDirectories = getFnmPathSeedDirectories(platform, homePath)
+  const directories = getBaseVersionManagerDirectories(platform, homePath, fnmDirectories)
   const firstNvmMatch = findFirstExecutable(
     platform,
     getNvmVersionDirectories(homePath),
@@ -176,9 +150,10 @@ function getVersionManagerDirectories(
 
 // Share native/WSL ordering: version-manager bins must precede system Homebrew/npm/snap installs.
 function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): CliFsReads<string[]> {
+  const fnmDirectories = yield* fnmDefaultAliasDirectories(platform, homePath)
   return [
     ...(yield* nvmVersionDirectories(homePath)),
-    ...getBaseVersionManagerDirectories(platform, homePath),
+    ...getBaseVersionManagerDirectories(platform, homePath, fnmDirectories),
     ...getSystemCliInstallDirectories(platform, homePath)
   ]
 }
@@ -191,13 +166,16 @@ export function* cliCommandLookup(
   const platform = options.platform ?? process.platform
   const names = getExecutableNames(platform, commandName)
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
+  const home = options.homePath ?? homedir()
+  const allow = options.installDirAllowed
   return (
     (yield* firstRunnable(platform, splitPath(pathEnv, platform), names)) ??
     (yield* firstRunnable(
       platform,
-      yield* cliInstallDirectories(platform, options.homePath ?? homedir()),
+      (yield* cliInstallDirectories(platform, home)).filter(allow ?? (() => true)),
       names
     )) ??
+    (yield* firstCodexAppFallback(commandName, platform, home, names, allow)) ??
     commandName
   )
 }
@@ -260,7 +238,9 @@ export function* cliCommandsLookup(
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
   const pathDirectories = splitPath(pathEnv, platform)
   const homePath = options.homePath ?? homedir()
-  const installDirectories = yield* cliInstallDirectories(platform, homePath)
+  const installDirectories = (yield* cliInstallDirectories(platform, homePath)).filter(
+    options.installDirAllowed ?? (() => true)
+  )
   const resolved = new Map<string, string>()
 
   for (const commandName of new Set(commandNames)) {
@@ -269,7 +249,15 @@ export function* cliCommandsLookup(
       ? null
       : yield* firstRunnable(platform, pathDirectories, executableNames)
     const installCandidate =
-      pathCandidate ?? (yield* firstRunnable(platform, installDirectories, executableNames))
+      pathCandidate ??
+      (yield* firstRunnable(platform, installDirectories, executableNames)) ??
+      (yield* firstCodexAppFallback(
+        commandName,
+        platform,
+        homePath,
+        executableNames,
+        options.installDirAllowed
+      ))
     resolved.set(commandName, installCandidate ?? commandName)
   }
 

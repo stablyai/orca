@@ -7,7 +7,8 @@ import type { AppState } from '../../types'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   resolveTerminalHostOwnership,
-  resolveTerminalPtyOwner
+  resolveTerminalPtyOwner,
+  type TerminalHostOwnership
 } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { isEphemeralSetupTerminalWorktreeId } from '../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
@@ -169,6 +170,61 @@ export function hasTerminalPtyOwnerOutsidePane(
   return false
 }
 
+export function classifyTerminalRetirementPtyForWorktree(
+  state: TerminalTabRetirementState,
+  ptyId: string,
+  worktreeId: string | null,
+  ownershipCache?: Map<string, TerminalHostOwnership>
+):
+  | { kind: 'local-or-ssh'; ptyId: string }
+  | { kind: 'runtime'; terminal: TerminalTabRetirementPlan['runtimeTerminals'][number] }
+  | { kind: 'unroutable'; ptyId: string } {
+  const remote = parseRemoteRuntimePtyId(ptyId)
+  if (remote) {
+    return remote.handle
+      ? {
+          kind: 'runtime',
+          terminal: {
+            ptyId,
+            environmentId: remote.environmentId?.trim() || null,
+            handle: remote.handle
+          }
+        }
+      : { kind: 'unroutable', ptyId }
+  }
+  if (isRemoteRuntimePtyId(ptyId)) {
+    return { kind: 'unroutable', ptyId }
+  }
+  const cacheKey = worktreeId ?? ''
+  let providerOwnership = ownershipCache?.get(cacheKey)
+  if (!providerOwnership) {
+    providerOwnership = resolveTerminalHostOwnership(state, worktreeId, 'teardown')
+    ownershipCache?.set(cacheKey, providerOwnership)
+  }
+  // Why: HUB-native wake hints are not paired-client PTY ids; wait for pane resolution instead of killing the same-looking local id.
+  return providerOwnership.kind === 'local-or-ssh'
+    ? { kind: 'local-or-ssh', ptyId }
+    : { kind: 'unroutable', ptyId }
+}
+
+export function buildTerminalPtyOwnershipMaps(state: TerminalTabRetirementState) {
+  const liveTabs = collectLiveTerminalTabs(state)
+  const ptyIdsByLiveTab = new Map<string, string[]>()
+  const ownerTabIdsByIdentity = new Map<string, Set<string>>()
+  // Why: bulk/multi-pane close must not rebuild the live-owner index per tab or leaf.
+  for (const [tabId, owner] of liveTabs) {
+    const ptyIds = collectPtyIdsForTab(state, tabId, owner.rowPtyId)
+    ptyIdsByLiveTab.set(tabId, ptyIds)
+    for (const ptyId of ptyIds) {
+      const identity = getTerminalPtyOwnershipIdentity(state, ptyId, owner.worktreeId)
+      const owners = ownerTabIdsByIdentity.get(identity) ?? new Set<string>()
+      owners.add(tabId)
+      ownerTabIdsByIdentity.set(identity, owners)
+    }
+  }
+  return { liveTabs, ptyIdsByLiveTab, ownerTabIdsByIdentity }
+}
+
 export function buildTerminalTabRetirementPlan(
   state: TerminalTabRetirementState,
   tabId: string
@@ -182,22 +238,8 @@ export function buildTerminalTabRetirementPlans(
 ): Map<string, TerminalTabRetirementPlan> {
   const targetIds = [...new Set(tabIds)]
   const targetIdSet = new Set(targetIds)
-  const liveTabs = collectLiveTerminalTabs(state)
-  const ptyIdsByLiveTab = new Map<string, string[]>()
-  const ownerTabIdsByIdentity = new Map<string, Set<string>>()
-
-  // Why: bulk close must not rebuild the live-owner index after every tab;
-  // one snapshot keeps planning linear while preserving shared-surface safety.
-  for (const [tabId, owner] of liveTabs) {
-    const ptyIds = collectPtyIdsForTab(state, tabId, owner.rowPtyId)
-    ptyIdsByLiveTab.set(tabId, ptyIds)
-    for (const ptyId of ptyIds) {
-      const identity = getTerminalPtyOwnershipIdentity(state, ptyId, owner.worktreeId)
-      const owners = ownerTabIdsByIdentity.get(identity) ?? new Set<string>()
-      owners.add(tabId)
-      ownerTabIdsByIdentity.set(identity, owners)
-    }
-  }
+  const { liveTabs, ptyIdsByLiveTab, ownerTabIdsByIdentity } = buildTerminalPtyOwnershipMaps(state)
+  const ownershipCache = new Map<string, TerminalHostOwnership>()
 
   const plans = new Map<string, TerminalTabRetirementPlan>()
   const scheduledPtyOwners = new Set<string>()
@@ -211,7 +253,6 @@ export function buildTerminalTabRetirementPlans(
     const runtimeTerminals: TerminalTabRetirementPlan['runtimeTerminals'] = []
     const cleanupOnlyPtyIds: string[] = []
     const unroutablePtyIds: string[] = []
-    const providerOwnership = resolveTerminalHostOwnership(state, worktreeId, 'teardown')
 
     for (const ptyId of ptyIds) {
       const ownerIdentity = getTerminalPtyOwnershipIdentity(state, ptyId, worktreeId)
@@ -227,24 +268,18 @@ export function buildTerminalTabRetirementPlans(
         continue
       }
       scheduledPtyOwners.add(ownerIdentity)
-      const remote = parseRemoteRuntimePtyId(ptyId)
-      if (remote) {
-        if (!remote.handle) {
-          unroutablePtyIds.push(ptyId)
-          continue
-        }
-        runtimeTerminals.push({
-          ptyId,
-          environmentId: remote.environmentId?.trim() || null,
-          handle: remote.handle
-        })
-      } else if (isRemoteRuntimePtyId(ptyId)) {
-        unroutablePtyIds.push(ptyId)
-      } else if (providerOwnership.kind !== 'local-or-ssh') {
-        // Why: HUB-native wake hints are not paired-client PTY ids; wait for pane resolution instead of killing the same-looking local id.
-        unroutablePtyIds.push(ptyId)
+      const classified = classifyTerminalRetirementPtyForWorktree(
+        state,
+        ptyId,
+        worktreeId,
+        ownershipCache
+      )
+      if (classified.kind === 'runtime') {
+        runtimeTerminals.push(classified.terminal)
+      } else if (classified.kind === 'local-or-ssh') {
+        localOrSshPtyIds.push(classified.ptyId)
       } else {
-        localOrSshPtyIds.push(ptyId)
+        unroutablePtyIds.push(classified.ptyId)
       }
     }
 

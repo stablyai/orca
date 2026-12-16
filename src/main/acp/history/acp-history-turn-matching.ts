@@ -16,6 +16,7 @@ export type AcpHistoryReadJournal = {
   /** Chat-sent turns in sequence order. */
   natives: readonly AcpNativeTurn[]
   selfOpenedTurns: ReadonlySet<string>
+  latestTurnItemId: string | null
   /** Whether any row was adopted from the provider session. */
   adoptedAny: boolean
   /** Adopted rows a candidate names: record ID to sequence. */

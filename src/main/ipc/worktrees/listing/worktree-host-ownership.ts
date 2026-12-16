@@ -1,5 +1,6 @@
 import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { getRepoKind } from '../../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
@@ -68,6 +69,21 @@ export function findExactRepoOwner(
   repoId: string,
   executionHostId?: ExecutionHostId
 ): Repo | undefined {
+  const indexed = store.getRepoRegistrations?.(repoId)
+  if (indexed !== undefined) {
+    if (indexed.length === 0) {
+      return undefined
+    }
+    if (indexed.length === 1 && typeof store.getRepo === 'function') {
+      const candidate = store.getRepo(repoId)
+      const owner = candidate ? resolveRepoOwnershipEvidence(candidate) : null
+      return candidate &&
+        owner?.status === 'owned' &&
+        (executionHostId === undefined || owner.hostId === executionHostId)
+        ? candidate
+        : undefined
+    }
+  }
   let matched: Repo | undefined
   let matchCount = 0
   for (const candidate of store.getRepos()) {
@@ -95,6 +111,7 @@ export function isCapturedRepoCurrent(
   return (
     current !== undefined &&
     current.path === repo.path &&
+    getRepoKind(current) === getRepoKind(repo) &&
     (current.connectionId ?? null) === (repo.connectionId ?? null) &&
     (current.executionHostId ?? null) === (repo.executionHostId ?? null)
   )

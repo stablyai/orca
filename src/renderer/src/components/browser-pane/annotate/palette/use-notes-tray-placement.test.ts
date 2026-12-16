@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useNotesTrayPlacement } from './use-notes-tray-placement'
 
 afterEach(() => {
   document.body.innerHTML = ''
+  vi.unstubAllGlobals()
 })
 
 function pageWithChipAt(chipLeft: number, chipTop = 8): { current: HTMLElement } {
@@ -71,5 +72,61 @@ describe('notes list placement computed from the chip and page rects it is given
       bottom: 87,
       maxHeight: 'calc(100% - 99px)'
     })
+  })
+
+  it('coalesces palette inline style mutations during drag to one animation frame', async () => {
+    const queuedFrames = new Map<number, FrameRequestCallback>()
+    let nextFrameId = 1
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      const id = nextFrameId++
+      queuedFrames.set(id, cb)
+      return id
+    })
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+      queuedFrames.delete(id)
+    })
+
+    const ref = pageWithChipAt(200)
+    const palette = ref.current.querySelector<HTMLElement>('[data-browser-annotate-palette]')!
+    const chip = ref.current.querySelector<HTMLElement>('[data-browser-annotate-notes-chip]')!
+    let chipLeft = 200
+    const chipRectSpy = vi.fn(() => new DOMRect(100 + chipLeft, 58, 70, 28))
+    chip.getBoundingClientRect = chipRectSpy
+
+    const { result, unmount } = renderHook(() => useNotesTrayPlacement(ref, true))
+    expect(chipRectSpy).toHaveBeenCalledTimes(1)
+    expect(result.current).toMatchObject({ left: 200 })
+    chipRectSpy.mockClear()
+
+    // Multiple inline style writes in the same frame must not trigger synchronous layout reads.
+    chipLeft = 240
+    palette.style.left = '240px'
+    chipLeft = 300
+    palette.style.left = '300px'
+    chipLeft = 360
+    palette.style.left = '360px'
+    await Promise.resolve()
+
+    expect(chipRectSpy).toHaveBeenCalledTimes(0)
+    expect(queuedFrames.size).toBe(1)
+
+    act(() => {
+      const callbacks = Array.from(queuedFrames.values())
+      queuedFrames.clear()
+      for (const cb of callbacks) {
+        cb(performance.now())
+      }
+    })
+    expect(chipRectSpy).toHaveBeenCalledTimes(1)
+    expect(result.current).toMatchObject({ left: 360 })
+
+    // Unmounting cancels any pending scheduled frame.
+    chipRectSpy.mockClear()
+    chipLeft = 400
+    palette.style.left = '400px'
+    await Promise.resolve()
+    expect(queuedFrames.size).toBe(1)
+    unmount()
+    expect(queuedFrames.size).toBe(0)
   })
 })

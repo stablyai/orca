@@ -161,8 +161,16 @@ export function launchProviderRelayFrontPin(
   return pinned
 }
 
-/** The launch is over (started or failed): its pin goes, and no other launch's. */
-export function takeProviderRelayFrontPin(launch: ProviderRelayFrontLaunch): string | null {
+/** The launch is over (started or failed): its pin goes; a legacy chat-wide cleanup removes all. */
+export function takeProviderRelayFrontPin(
+  launch: ProviderRelayFrontLaunch | string
+): string | null {
+  if (typeof launch === 'string') {
+    const first = pinKeysByChat.get(launch)?.values().next().value
+    const pinned = first ? (pins.get(first)?.daemonInstance ?? null) : null
+    dropChatPins(launch)
+    return pinned
+  }
   const key = keyOf(launch)
   const pinned = pins.get(key)?.daemonInstance ?? null
   dropPin(key)

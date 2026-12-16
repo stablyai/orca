@@ -2,8 +2,12 @@ import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 export const groupStylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bgBase },
-  inset: { padding: spacing.md },
+  // The drawer's 16 pt side inset is the sheet's: the field and groups sit on it.
+  nameField: { paddingVertical: spacing.md },
   picture: { alignItems: 'center', paddingTop: spacing.md },
+  emptyPictureOver: { position: 'absolute', top: spacing.md },
+  checkSpace: { width: 17 },
+  remote: { marginTop: spacing.lg },
   // The 96pt picture's slot with desktop's empty face: a 20/28 dashed circle in the middle.
   emptyPicture: {
     width: 68,
@@ -17,8 +21,6 @@ export const groupStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center'
   },
   suggestion: { paddingTop: spacing.sm },
-  members: { paddingHorizontal: spacing.md, marginBottom: spacing.md },
-  footer: { marginTop: spacing.sm, paddingHorizontal: spacing.lg },
   notice: { color: colors.textSecondary, fontSize: typography.metaSize, padding: spacing.md },
   turn: { paddingVertical: spacing.md },
   // A chat row's time line, its Reply in the copy button's 24pt box.

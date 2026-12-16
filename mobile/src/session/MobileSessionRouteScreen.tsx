@@ -1,14 +1,22 @@
 import { MobileSessionSurface } from './MobileSessionSurface'
 import { useMobileSessionController } from './use-mobile-session-controller'
-import { ActivityIndicator, Text, View } from 'react-native'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { View } from 'react-native'
+import { MobileStateView } from '../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
+import { SessionShellRequestScope } from './session-shell-request'
 
 // Keep the screen importable by the page; native route modules mount the shell.
 export function MobileSessionRouteScreen() {
-  const colors = useMobileColors()
+  return (
+    <SessionShellRequestScope>
+      <MobileSessionRouteContent />
+    </SessionShellRequestScope>
+  )
+}
+
+function MobileSessionRouteContent() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const controller = useMobileSessionController()
@@ -20,12 +28,10 @@ export function MobileSessionRouteScreen() {
   ) {
     return (
       <View style={styles.container}>
-        <View style={styles.emptyState}>
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-          <Text style={styles.emptyText}>
-            {t('session.routeScreen.openingWorkspace', 'Opening workspace')}
-          </Text>
-        </View>
+        <MobileStateView
+          loading
+          title={t('session.routeScreen.openingWorkspace', 'Opening workspace')}
+        />
       </View>
     )
   }

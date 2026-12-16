@@ -1,6 +1,8 @@
 import { formatNativeChatFileReference } from '../../../../../../src/shared/native-chat/input/composer/agent-image-paste'
 import { chatTextAttachmentName } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { translate } from '../../../../i18n/mobile-i18n'
 import {
+  MOBILE_PICKED_FILE_MAX_BYTES,
   MobileFileTooLargeError,
   type PickedMobileFile
 } from '../../../../platform/media-picking/media-picker-contract'
@@ -27,11 +29,16 @@ export function nativeChatTextWithFileReferences(
 
 function nativeChatFileAttachFailureMessage(error: unknown, fileName?: string): string {
   if (error instanceof MobileFileTooLargeError) {
-    return error.message
+    return translate('chat.fileAttachment.overLimit', '{{fileName}} is over {{max}} MB', {
+      fileName: error.fileName ?? translate('chat.fileAttachment.thatFile', 'That file'),
+      max: Math.floor(MOBILE_PICKED_FILE_MAX_BYTES / (1024 * 1024))
+    })
   }
   return fileName
-    ? `Couldn't upload ${chatTextAttachmentName(fileName)}`
-    : "Couldn't attach that file"
+    ? translate('chat.fileAttachment.uploadFailed', "Couldn't upload {{name}}", {
+        name: chatTextAttachmentName(fileName)
+      })
+    : translate('chat.fileAttachment.attachFailed', "Couldn't attach that file")
 }
 
 // Keep successfully uploaded files when a later pick/upload fails; only the failing chip is removed.

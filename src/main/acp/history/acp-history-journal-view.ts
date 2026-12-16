@@ -128,6 +128,7 @@ function itemReader(saved: SavedItems, admits: (item: AgentJournalRenderItem) =>
 async function turnFacts(history: StructuredAgentSessionHistoryJournal, scope: AcpHistoryScope) {
   const turns: JournalAcpHistory['turns'] = []
   const natives: JournalAcpHistory['natives'] = []
+  let latestTurnItemId: string | null = null
   let adopted = false
   let after: JournalAcpTurnCursor | null = null
   do {
@@ -137,6 +138,9 @@ async function turnFacts(history: StructuredAgentSessionHistoryJournal, scope: A
       providerSessionId: scope.providerSessionId,
       after
     })
+    if (after === null) {
+      latestTurnItemId = page.latestTurnItemId
+    }
     turns.push(...page.turns)
     natives.push(...page.natives)
     adopted ||= page.adopted
@@ -145,6 +149,7 @@ async function turnFacts(history: StructuredAgentSessionHistoryJournal, scope: A
   return {
     turns,
     natives: natives.toSorted((a, b) => a.sequence - b.sequence || a.ordinal - b.ordinal),
+    latestTurnItemId,
     adopted
   }
 }
@@ -214,6 +219,7 @@ export async function readAcpHistoryJournal(
       selfOpenedTurns: new Set(
         facts.turns.flatMap((turn) => (turn.userItemId === turn.itemId ? [turn.itemId] : []))
       ),
+      latestTurnItemId: facts.latestTurnItemId,
       adoptedAny: facts.adopted,
       adopted: new Map(
         rows.flatMap((row) => {

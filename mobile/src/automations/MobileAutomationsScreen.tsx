@@ -111,6 +111,7 @@ export function MobileAutomationsScreen() {
           renderHeader={(tabs, bar) =>
             bar.page ? (
               <NavBar
+                grouped
                 leading={
                   <NavBarButton
                     icon={ChevronLeft}
@@ -124,6 +125,7 @@ export function MobileAutomationsScreen() {
               />
             ) : (
               <NavBar
+                grouped
                 leading={
                   <NavBarButton
                     icon={ChevronLeft}

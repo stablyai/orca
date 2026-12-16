@@ -7,14 +7,19 @@ const BROWSER_LINK_STATUS_ATTRIBUTE = 'data-browser-link-status'
 const BROWSER_LINK_STATUS_VISIBLE_ATTRIBUTE = 'data-browser-link-status-visible'
 const PALETTE_TOP_PX = PALETTE_EDGE_INSET_PX
 
+/** The palette's vertical limits as measured: below the find bar, above link bubbles. */
+export type PaletteEdgeClearance = { minTop: number; bottomInset: number }
+/** Measures now; `left` (px from the bounds' edge) stands in for the palette's shown place. */
+export type MeasurePaletteEdgeClearance = (left?: number) => PaletteEdgeClearance | null
+
 function observePaletteEdgeClearance(
   bounds: HTMLElement,
   palette: HTMLElement,
   labelProbe: HTMLElement,
   updateTop: (top: number) => void,
   updateBottomInset?: (inset: number) => void
-): () => void {
-  const measure = (): void => {
+): { dispose: () => void; measureNow: MeasurePaletteEdgeClearance } {
+  const measure = (left?: number): PaletteEdgeClearance => {
     const findBar = bounds.querySelector<HTMLElement>(`[${BROWSER_FIND_BAR_ATTRIBUTE}]`)
     const visibleBubbles = updateBottomInset
       ? Array.from(
@@ -25,27 +30,30 @@ function observePaletteEdgeClearance(
     if (!findBar && visibleBubbles.length === 0) {
       updateTop(PALETTE_TOP_PX)
       updateBottomInset?.(PALETTE_BOTTOM_INSET_PX)
-      return
+      return { minTop: PALETTE_TOP_PX, bottomInset: PALETTE_BOTTOM_INSET_PX }
     }
     const boundsRect = bounds.getBoundingClientRect()
     const paletteRect = palette.getBoundingClientRect()
-    if (!findBar) {
-      updateTop(PALETTE_TOP_PX)
-    } else {
+    const paletteLeft =
+      left === undefined ? paletteRect.left : boundsRect.left + bounds.clientLeft + left
+    const paletteRight = paletteLeft + paletteRect.width
+    let minTop = PALETTE_TOP_PX
+    if (findBar) {
       const findRect = findBar.getBoundingClientRect()
       const overlaps =
-        paletteRect.left < findRect.right &&
-        paletteRect.left + widestPaletteWidth(bounds, labelProbe) > findRect.left
-      updateTop(overlaps ? findRect.bottom - boundsRect.top + PALETTE_TOP_PX : PALETTE_TOP_PX)
+        paletteLeft < findRect.right &&
+        paletteLeft + widestPaletteWidth(bounds, labelProbe) > findRect.left
+      minTop = overlaps ? findRect.bottom - boundsRect.top + PALETTE_TOP_PX : PALETTE_TOP_PX
     }
+    updateTop(minTop)
+    let bottomInset = PALETTE_BOTTOM_INSET_PX
     if (updateBottomInset) {
-      let bottomInset = PALETTE_BOTTOM_INSET_PX
       for (const bubble of visibleBubbles) {
         const bubbleRect = bubble.getBoundingClientRect()
         if (bubbleRect.width <= 0 || bubbleRect.height <= 0) {
           continue
         }
-        if (paletteRect.left < bubbleRect.right && paletteRect.right > bubbleRect.left) {
+        if (paletteLeft < bubbleRect.right && paletteRight > bubbleRect.left) {
           bottomInset = Math.max(
             bottomInset,
             Math.ceil(boundsRect.bottom - bubbleRect.top + PALETTE_EDGE_INSET_PX)
@@ -54,15 +62,44 @@ function observePaletteEdgeClearance(
       }
       updateBottomInset(bottomInset)
     }
+    return { minTop, bottomInset }
   }
-  const resize = new ResizeObserver(measure)
+  let pendingFrame: number | null = null
+  let disposed = false
+  const cancelScheduledMeasure = (): void => {
+    if (pendingFrame !== null && typeof cancelAnimationFrame !== 'undefined') {
+      cancelAnimationFrame(pendingFrame)
+    }
+    pendingFrame = null
+  }
+  // Coalesce observer-driven reads to one animation frame so inline style writes during drag
+  // never trigger synchronous forced layout per pointermove.
+  const scheduleMeasure = (): void => {
+    if (disposed) {
+      return
+    }
+    if (typeof requestAnimationFrame === 'undefined') {
+      measure()
+      return
+    }
+    if (pendingFrame !== null) {
+      return
+    }
+    pendingFrame = requestAnimationFrame(() => {
+      pendingFrame = null
+      if (!disposed) {
+        measure()
+      }
+    })
+  }
+  const resize = new ResizeObserver(scheduleMeasure)
   resize.observe(bounds)
   resize.observe(labelProbe)
   resize.observe(palette)
   let observedFind: HTMLElement | null | undefined
   let observedBubbles: HTMLElement[] = []
   let observingPalette = false
-  const paletteStyles = new MutationObserver(measure)
+  const paletteStyles = new MutationObserver(scheduleMeasure)
   const syncPaletteObserver = (find: HTMLElement | null, bubbles: HTMLElement[]): void => {
     const needed =
       find !== null ||
@@ -80,9 +117,9 @@ function observePaletteEdgeClearance(
   }
   const styles = new MutationObserver(() => {
     syncPaletteObserver(observedFind ?? null, observedBubbles)
-    measure()
+    scheduleMeasure()
   })
-  const refresh = (): void => {
+  const refresh = (immediate = false): void => {
     const find = bounds.querySelector<HTMLElement>(`[${BROWSER_FIND_BAR_ATTRIBUTE}]`)
     const bubbles = Array.from(
       bounds.querySelectorAll<HTMLElement>(`[${BROWSER_LINK_STATUS_ATTRIBUTE}]`)
@@ -113,25 +150,42 @@ function observePaletteEdgeClearance(
       }
     }
     syncPaletteObserver(observedFind ?? null, observedBubbles)
-    measure()
+    if (immediate) {
+      measure()
+    } else {
+      scheduleMeasure()
+    }
   }
-  refresh()
-  const observer = new MutationObserver(refresh)
+  refresh(true)
+  const observer = new MutationObserver(() => refresh())
   observer.observe(bounds, { childList: true })
   const onTransitionEnd = (event: TransitionEvent): void => {
     if (event.propertyName === 'left' || event.propertyName === 'top') {
-      measure()
+      scheduleMeasure()
     }
   }
   palette.addEventListener('transitionend', onTransitionEnd)
   palette.addEventListener('transitioncancel', onTransitionEnd)
-  return () => {
-    palette.removeEventListener('transitionend', onTransitionEnd)
-    palette.removeEventListener('transitioncancel', onTransitionEnd)
-    resize.disconnect()
-    observer.disconnect()
-    styles.disconnect()
-    paletteStyles.disconnect()
+  return {
+    dispose: () => {
+      disposed = true
+      cancelScheduledMeasure()
+      palette.removeEventListener('transitionend', onTransitionEnd)
+      palette.removeEventListener('transitioncancel', onTransitionEnd)
+      resize.disconnect()
+      observer.disconnect()
+      styles.disconnect()
+      paletteStyles.disconnect()
+    },
+    // Why: a drag released before the next frame must save its rest against fresh limits, measured
+    // where it comes to rest, not the ones from before its last move.
+    measureNow: (left) => {
+      if (disposed) {
+        return null
+      }
+      cancelScheduledMeasure()
+      return measure(left)
+    }
   }
 }
 
@@ -145,7 +199,9 @@ export function usePaletteTopOffset(
   labelProbeRef: RefObject<HTMLElement | null>,
   placed: boolean,
   onMinTopChange: (top: number) => void,
-  onBottomInsetChange?: (inset: number) => void
+  onBottomInsetChange?: (inset: number) => void,
+  /** Set while observing: measures the limits now, for a drag ending before the next frame. */
+  measureNowRef?: RefObject<MeasurePaletteEdgeClearance | null>
 ): void {
   useLayoutEffect(() => {
     const palette = paletteRef.current
@@ -153,12 +209,29 @@ export function usePaletteTopOffset(
     if (!placed || !bounds || !palette || !labelProbe) {
       return
     }
-    return observePaletteEdgeClearance(
+    const clearance = observePaletteEdgeClearance(
       bounds,
       palette,
       labelProbe,
       onMinTopChange,
       onBottomInsetChange
     )
-  }, [bounds, placed, paletteRef, labelProbeRef, onMinTopChange, onBottomInsetChange])
+    if (measureNowRef) {
+      measureNowRef.current = clearance.measureNow
+    }
+    return () => {
+      clearance.dispose()
+      if (measureNowRef?.current === clearance.measureNow) {
+        measureNowRef.current = null
+      }
+    }
+  }, [
+    bounds,
+    placed,
+    paletteRef,
+    labelProbeRef,
+    onMinTopChange,
+    onBottomInsetChange,
+    measureNowRef
+  ])
 }

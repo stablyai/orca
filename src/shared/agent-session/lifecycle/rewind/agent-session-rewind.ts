@@ -19,17 +19,33 @@ import type { AgentSessionMutationEnvelope } from '../../agent-session-wire'
 import type { AgentSessionRewindReason } from './agent-session-rewind-reasons'
 
 export type AgentSessionRewindSupport =
-  | { supported: true }
-  | { supported: false; reason: AgentSessionRewindReason }
+  /** `portable`: the chat continues in a fresh agent session, so any of its own messages is a target. */
+  { supported: true; portable?: true } | { supported: false; reason: AgentSessionRewindReason }
+export type AgentSessionRewindCheckpointUnavailableReason =
+  | 'no-checkpoint'
+  | 'non-git'
+  | 'checkpoint-unavailable'
+  | 'workspace-busy'
+  | 'capture-failed'
+  | 'unsupported'
+
+export type AgentSessionRewindCheckpointAvailability =
+  | { canRestoreFiles: true }
+  | { canRestoreFiles: false; reason: AgentSessionRewindCheckpointUnavailableReason }
+
 export type AgentSessionRewindParams = {
   envelope: AgentSessionMutationEnvelope
   itemId: string
   expectedEpoch: string
+  /** Only sent to hosts advertising agent-session.rewind-files.v1. */
+  restoreFiles?: boolean
 }
 export type AgentSessionRewindResult = {
   itemId: string
   epoch: string
   sequence?: number
+  filesRestored?: boolean
+  filesRollbackIncomplete?: boolean
 }
 
 const Key = lazyZodSchema(() => z.string().min(1).max(4096))
@@ -40,6 +56,9 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
     itemId: Key,
     providerItemId: Key.optional(),
     expectedEpoch: Key,
+    restoreFiles: z.boolean().optional(),
+    filesRestored: z.boolean().optional(),
+    filesRollbackIncomplete: z.boolean().optional(),
     contextClearOperationId: Key.optional(),
     contextClearSequence: z.number().int().positive().optional(),
     phase: z.enum(['prepared', 'provider-succeeded', 'completed', 'refused']),
@@ -61,6 +80,8 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
         replacesSessionId: Key
       })
       .optional(),
+    // The chat continues in a fresh agent session handed the kept history; the old one is never resumed.
+    portable: z.literal(true).optional(),
     providerRevert: z
       .object({
         threadId: Key,
@@ -92,6 +113,12 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
 )
 export type AgentSessionRewindRecord = z.infer<typeof AgentSessionRewindRecordSchema>
 export type AgentSessionRewindFork = NonNullable<AgentSessionRewindRecord['providerFork']>
+
+const REWIND_CONTEXT = 'rewind:'
+/** The provider context a portable rewind starts (a later /clear or switch replaces it), and back. */
+export const portableRewindContextId = (operationId: string) => REWIND_CONTEXT + operationId
+export const portableRewindOfContext = (contextId: string | undefined) =>
+  contextId?.startsWith(REWIND_CONTEXT) ? contextId.slice(REWIND_CONTEXT.length) : undefined
 
 // Accepted messages keep Orca's key until a rewind rebuilds the epoch with provider keys.
 export function savedRewindKeys(submissions: readonly AgentJournalSubmission[]) {

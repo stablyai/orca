@@ -1,17 +1,13 @@
 // Hands-on evidence for the Worker Dock command dialog: the real strip, row, dialog and Copy, with a
 // reader holding seeded credit and a stubbed local host. All commands, paths and names are invented.
 //
-// While a dialog is open: Alt+Shift+C shows or clears a crew; Alt+Shift+R revokes the reader's
+// While a dialog is open: Alt+Shift+R revokes the reader's
 // credit (the next frame would withdraw the command). The page shows the bytes the last Copy wrote.
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { nativeChatAppearanceStyle } from '../../../appearance/native-chat-appearance-style'
 import { NativeChatStructuredSessionStatus } from '../NativeChatStructuredSessionStatus'
-import {
-  NativeChatCrewContext,
-  type NativeChatCrewSource
-} from '../../../../orchestration-crew/use-native-chat-crew'
 import type { StructuredSessionBackgroundTasksView } from '../../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import type { AgentChildWorkView } from '../../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
@@ -164,37 +160,8 @@ function stubHost(scene: Scene): void {
   })
 }
 
-function crewSource(): NativeChatCrewSource & { set: (on: boolean) => void; on: () => boolean } {
-  let on = false
-  const listeners = new Set<() => void>()
-  const states = {
-    off: { summary: { status: 'unknown', agents: 0, needsYou: 0 }, rows: null },
-    on: { summary: { status: 'ok', agents: 1, needsYou: 0 }, rows: null }
-  } as const
-  return {
-    target: LOCAL,
-    canMention: false,
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; supplies only the fields this path reads
-    read: () => (on ? states.on : states.off) as never,
-    wantRows: () => () => {},
-    mention: () => {},
-    insertName: () => {},
-    on: () => on,
-    set: (next) => {
-      on = next
-      listeners.forEach((listener) => listener())
-    }
-  }
-}
-
 function CommandStrip({ scene, credited }: { scene: Scene; credited: boolean }) {
   const [reader] = useState(() => seedReader(scene, credited))
-  const [crew] = useState(crewSource)
-  const [crewOn, setCrewOn] = useState(false)
   const copied = useSyncExternalStore(
     (listener) => {
       copies.listeners.add(listener)
@@ -207,53 +174,42 @@ function CommandStrip({ scene, credited }: { scene: Scene; credited: boolean }) 
       if (!event.altKey || !event.shiftKey) {
         return
       }
-      if (event.code === 'KeyC') {
-        crew.set(!crew.on())
-        setCrewOn(crew.on())
-      } else if (event.code === 'KeyR') {
+      if (event.code === 'KeyR') {
         reader.revoke()
       }
     }
     window.addEventListener('keydown', onKey, true)
     Reflect.set(window, '__workerDockCommandFixture', {
-      crew: (on: boolean) => {
-        crew.set(on)
-        setCrewOn(on)
-      },
       revoke: reader.revoke,
       lastCopied: () => copies.last
     })
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [crew, reader])
+  }, [reader])
   return (
-    <NativeChatCrewContext.Provider value={crew}>
-      <div
-        // The chat pane root, as in the app: focus returns are scoped to it.
-        data-native-chat-root=""
-        className="native-chat-appearance bg-chat-canvas p-3"
-        style={nativeChatAppearanceStyle({})}
-      >
-        <div className="relative h-24">
-          <NativeChatStructuredSessionStatus
-            sessionId={SESSION}
-            target={LOCAL}
-            paneKey="fixture-pane"
-            isVisible
-            backgroundTasks={tasks(scene)}
-            stop={{ stoppingTaskIds: new Set(), stoppingAll: false, onStop: () => {} }}
-          />
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Crew {crewOn ? 'shown' : 'hidden'} · Alt+Shift+C crew · Alt+Shift+R revoke
-        </p>
-        <pre
-          data-fixture-last-copy=""
-          className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground"
-        >
-          {copied === null ? 'Nothing copied yet' : `Last copy: ${JSON.stringify(copied)}`}
-        </pre>
+    <div
+      // The chat pane root, as in the app: focus returns are scoped to it.
+      data-native-chat-root=""
+      className="native-chat-appearance bg-chat-canvas p-3"
+      style={nativeChatAppearanceStyle({})}
+    >
+      <div className="relative h-24">
+        <NativeChatStructuredSessionStatus
+          sessionId={SESSION}
+          target={LOCAL}
+          paneKey="fixture-pane"
+          isVisible
+          backgroundTasks={tasks(scene)}
+          stop={{ stoppingTaskIds: new Set(), stoppingAll: false, onStop: () => {} }}
+        />
       </div>
-    </NativeChatCrewContext.Provider>
+      <p className="mt-2 text-xs text-muted-foreground">Alt+Shift+R revoke</p>
+      <pre
+        data-fixture-last-copy=""
+        className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground"
+      >
+        {copied === null ? 'Nothing copied yet' : `Last copy: ${JSON.stringify(copied)}`}
+      </pre>
+    </div>
   )
 }
 

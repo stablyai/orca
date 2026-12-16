@@ -4,17 +4,19 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { Check, Download } from 'lucide-react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useDictationSetupPoller } from '../use-dictation-setup-poller'
 import {
   cloudModelNeedsKey,
+  dictationModelLabel,
   dictationModelRowAction,
   downloadDictationModel,
   DictationHostUpdateError,
@@ -134,6 +136,8 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
       if (!client) {
         return
       }
+      // The download starts on the computer now; its end is shown, not buzzed.
+      triggerSelection()
       setBusy(model.id)
       setError(null)
       try {
@@ -154,12 +158,12 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
       if (!client) {
         return
       }
+      triggerSelection()
       setBusy(model.id)
       setError(null)
       try {
         const next = await setDictationConfig(client, { enabled: true, modelId: model.id })
         setSetup(next)
-        triggerSuccess()
         onReady?.()
       } catch (err) {
         triggerError()
@@ -190,9 +194,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
     <BottomDrawer visible={visible} onClose={onClose}>
       {/* BottomDrawer already scrolls above keyboard; nested capped ScrollView clipped lower controls. */}
       <View>
-        <Text style={styles.heading}>
-          {t('components.dictationSetupSheet.title', 'Set up voice dictation')}
-        </Text>
+        <SheetHeader title={t('components.dictationSetupSheet.title', 'Set up voice dictation')} />
         <Text style={styles.subtitle}>
           {t(
             'components.dictationSetupSheet.description',
@@ -223,11 +225,12 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
             {setup.models.map((model) => {
               const action = dictationModelRowAction(model, setup.selectedModelId)
               const rowBusy = busy === model.id
+              const label = dictationModelLabel(model, t)
               return (
                 <View key={model.id} style={styles.modelRow}>
                   <View style={styles.modelInfo}>
                     <View style={styles.modelTitleRow}>
-                      <Text style={styles.modelLabel}>{model.label}</Text>
+                      <Text style={styles.modelLabel}>{label}</Text>
                       {model.recommended ? (
                         <Text style={styles.recommended}>
                           {t('components.dictationSetupSheet.recommended', 'Recommended')}
@@ -256,7 +259,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
                       accessibilityLabel={t(
                         'components.dictationSetupSheet.useModel',
                         'Use {{model}}',
-                        { model: model.label }
+                        { model: label }
                       )}
                       accessibilityState={{ disabled: rowBusy }}
                       onPress={() => void handleUseModel(model)}
@@ -278,7 +281,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
                       accessibilityLabel={t(
                         'components.dictationSetupSheet.downloadModel',
                         'Download {{model}}',
-                        { model: model.label }
+                        { model: label }
                       )}
                       accessibilityState={{ disabled: rowBusy }}
                       onPress={() => void handleDownload(model)}
@@ -317,16 +320,13 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  heading: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '700'
-  },
+  // Under the centred title, as an action sheet's message.
   subtitle: {
+    ...type.footnote,
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    marginTop: spacing.xs,
-    marginBottom: spacing.md
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.lg
   },
   loading: { paddingVertical: spacing.xl, alignItems: 'center' },
   enableRow: {

@@ -11,6 +11,7 @@ import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/h
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   isLockedWorktreeRemovalError,
+  isStructuredSessionForceDeleteReason,
   SUBMODULE_DIRTY_REMOVAL_DETAIL,
   type WorktreeForceDeleteReason,
   type WorktreeRemovalTarget
@@ -156,7 +157,10 @@ export function showDeleteWorktreeFailureToast({
     id: worktreeId,
     executionHostId: executionHostId ?? null
   })
-  const nestedTarget = isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
+  // A proven session refusal is the whole diagnosis; nested or lock text in its path must not add to it.
+  const sessionRefusal = isStructuredSessionForceDeleteReason(forceDeleteReason)
+  const nestedTarget =
+    !sessionRefusal && isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
 
   // Custom content gives multiline errors their own line instead of squeezing them into Sonner’s action/title row.
   showToast(toastCopy.title, {
@@ -168,7 +172,7 @@ export function showDeleteWorktreeFailureToast({
         canWaiveArchiveHook={canWaiveArchiveHook === true}
         showViewChanges={
           !(
-            isLockedWorktreeRemovalError(error) ||
+            (!sessionRefusal && isLockedWorktreeRemovalError(error)) ||
             (forceDeleteReason === 'submodules' && !error.includes(SUBMODULE_DIRTY_REMOVAL_DETAIL))
           ) || hasKnownChanges === true
         }

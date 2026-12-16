@@ -4,21 +4,31 @@ import {
 } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
 
+function sanitizeAnnotationPayload(
+  payload: BrowserPageAnnotation['payload']
+): BrowserPageAnnotation['payload'] {
+  return {
+    ...payload,
+    page: redactBrowserMetadata(payload.page),
+    // Saved notes must not retain transient screenshot bytes.
+    screenshot: null
+  }
+}
+
 export function sanitizeBrowserPageAnnotation(
   annotation: BrowserPageAnnotation
 ): BrowserPageAnnotation {
+  const additionalPayloads = annotation.additionalPayloads
+    ?.slice(0, GRAB_BUDGET.maxSelectedElements - 1)
+    .map(sanitizeAnnotationPayload)
   return {
     ...annotation,
     comment:
       annotation.comment.length > GRAB_BUDGET.annotationCommentMaxLength
         ? annotation.comment.slice(0, GRAB_BUDGET.annotationCommentMaxLength)
         : annotation.comment,
-    payload: {
-      ...annotation.payload,
-      page: redactBrowserMetadata(annotation.payload.page),
-      // Saved notes must not retain transient screenshot bytes.
-      screenshot: null
-    }
+    payload: sanitizeAnnotationPayload(annotation.payload),
+    ...(additionalPayloads?.length ? { additionalPayloads } : { additionalPayloads: undefined })
   }
 }
 

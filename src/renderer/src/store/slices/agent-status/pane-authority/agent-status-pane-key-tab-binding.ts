@@ -123,6 +123,27 @@ export function isRecentlyClosedAgentStatusTab(
   return closedTabs[tabId] === true
 }
 
+const worktreeIdByTabIdCache = new WeakMap<AppState['tabsByWorktree'], Map<string, string>>()
+
+function getWorktreeIdByTabId(tabsByWorktree: AppState['tabsByWorktree']): Map<string, string> {
+  let index = worktreeIdByTabIdCache.get(tabsByWorktree)
+  if (!index) {
+    index = new Map<string, string>()
+    for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
+      if (!tabs) {
+        continue
+      }
+      for (const tab of tabs) {
+        if (!index.has(tab.id)) {
+          index.set(tab.id, worktreeId)
+        }
+      }
+    }
+    worktreeIdByTabIdCache.set(tabsByWorktree, index)
+  }
+  return index
+}
+
 export function findAgentPaneWorktreeId(
   state: Pick<AppState, 'tabsByWorktree'>,
   paneKey: string
@@ -131,12 +152,7 @@ export function findAgentPaneWorktreeId(
   if (!tabId) {
     return null
   }
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
-    if (tabs.some((tab) => tab.id === tabId)) {
-      return worktreeId
-    }
-  }
-  return null
+  return getWorktreeIdByTabId(state.tabsByWorktree).get(tabId) ?? null
 }
 
 export function findTabForAgentEntry(

@@ -1,4 +1,5 @@
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { isStructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentVerdictFields } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type {
@@ -35,5 +36,9 @@ export function withStructuredChatStatus(
     ...(row.evidenceObservedAt !== undefined ? { evidenceObservedAt: row.evidenceObservedAt } : {}),
     ...(row.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {})
   }
-  return { ...tab, chatStatus }
+  return {
+    ...tab,
+    ...(row.agentType && isStructuredAgentId(row.agentType) ? { agent: row.agentType } : {}),
+    chatStatus
+  }
 }

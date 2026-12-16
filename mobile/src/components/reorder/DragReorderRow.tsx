@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { GripVertical } from 'lucide-react-native'
@@ -18,7 +18,8 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerMediumImpact } from '../../platform/haptics/haptics'
+import { triggerEdgeBump, triggerMediumImpact } from '../../platform/haptics/haptics'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import {
   type DragReorderLayout,
   orderedKeysFromDragReorderPositions,
@@ -27,6 +28,8 @@ import {
 // Critically damped: Reanimated 4's default mass of 4 made the old damping/stiffness pair wobble.
 const ROW_SPRING = { dampingRatio: 1, duration: 250 } as const
 const LONG_PRESS_ACTIVATION_MS = 200
+// Must be >= 10pt so iOS RNGH cancels its long-press timer before failing on vertical scrolls.
+const DRAG_FAIL_OFFSET_Y = 10
 const LIFT_MS = 150
 
 // Built per call: a module-level easing would run before a test's Reanimated mock can serve it.
@@ -56,6 +59,7 @@ export function DragReorderRow({
   disabled,
   presentation,
   liftFromRow = false,
+  separatorInset = spacing.md,
   onMeasure,
   shared,
   scrollOffsetY,
@@ -73,6 +77,8 @@ export function DragReorderRow({
   disabled: boolean
   presentation: 'settings' | 'plain'
   liftFromRow?: boolean
+  /** Where a settings row's hairline starts: at its text. */
+  separatorInset?: number
   onMeasure: (key: string, height: number) => void
   shared: DragSharedState
   scrollOffsetY: SharedValue<number>
@@ -100,47 +106,73 @@ export function DragReorderRow({
   const activeBackground = colors.bgRaised
   // Settings rows rest on their ListGroup's surface.
   const restingBackground = colors.sheetGroup
+  // Reduce Motion: no lift scale, and neighbours step into place instead of sliding.
+  const reduceMotion = useReduceMotion()
 
   // 0 rests, 1 is picked up: the lift eases in and out instead of snapping.
   const lift = useSharedValue(0)
-  const pan = Gesture.Pan()
-    .enabled(ready && movable && !disabled)
-    .activateAfterLongPress(LONG_PRESS_ACTIVATION_MS)
-    .shouldCancelWhenOutside(false)
-    .onStart((event) => {
-      initialPositions.value = { ...positions.value }
-      dragStartTop.value = layout.value.tops[rowKey] ?? 0
-      dragStartScrollY.value = scrollOffsetY.value
-      dragTranslationY.value = 0
-      dragPointerAbsY.value = event.absoluteY
-      activeTop.value = dragStartTop.value
-      activeKey.value = rowKey
-      lift.value = liftTo(1)
-      runOnJS(onDragActiveChange)(true)
-      runOnJS(triggerMediumImpact)()
-    })
-    .onUpdate((event) => {
-      if (activeKey.value !== rowKey) {
-        return
-      }
-      dragTranslationY.value = event.translationY
-      dragPointerAbsY.value = event.absoluteY
-      updateDragPosition(rowKey)
-    })
-    .onFinalize((_event, success) => {
-      if (activeKey.value !== rowKey) {
-        return
-      }
-      activeKey.value = null
-      lift.value = liftTo(0)
-      if (success) {
-        const orderedKeys = orderedKeysFromDragReorderPositions(positions.value)
-        runOnJS(onCommit)(orderedKeys, rowKey, true)
-      } else {
-        positions.value = initialPositions.value
-      }
-      runOnJS(onDragActiveChange)(false)
-    })
+  const panEnabled = ready && movable && !disabled
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(panEnabled)
+        .activateAfterLongPress(LONG_PRESS_ACTIVATION_MS)
+        .failOffsetY([-DRAG_FAIL_OFFSET_Y, DRAG_FAIL_OFFSET_Y])
+        .shouldCancelWhenOutside(false)
+        .onStart((event) => {
+          initialPositions.value = { ...positions.value }
+          dragStartTop.value = layout.value.tops[rowKey] ?? 0
+          dragStartScrollY.value = scrollOffsetY.value
+          dragTranslationY.value = 0
+          dragPointerAbsY.value = event.absoluteY
+          activeTop.value = dragStartTop.value
+          activeKey.value = rowKey
+          lift.value = liftTo(1)
+          runOnJS(onDragActiveChange)(true)
+          runOnJS(triggerMediumImpact)()
+        })
+        .onUpdate((event) => {
+          if (activeKey.value !== rowKey) {
+            return
+          }
+          dragTranslationY.value = event.translationY
+          dragPointerAbsY.value = event.absoluteY
+          updateDragPosition(rowKey)
+        })
+        .onFinalize((_event, success) => {
+          if (activeKey.value !== rowKey) {
+            return
+          }
+          activeKey.value = null
+          lift.value = liftTo(0)
+          if (success) {
+            const orderedKeys = orderedKeysFromDragReorderPositions(positions.value)
+            runOnJS(triggerEdgeBump)()
+            runOnJS(onCommit)(orderedKeys, rowKey, true)
+          } else {
+            positions.value = initialPositions.value
+          }
+          runOnJS(onDragActiveChange)(false)
+        }),
+    [
+      panEnabled,
+      initialPositions,
+      positions,
+      dragStartTop,
+      layout,
+      rowKey,
+      dragStartScrollY,
+      scrollOffsetY,
+      dragTranslationY,
+      dragPointerAbsY,
+      activeTop,
+      activeKey,
+      lift,
+      onDragActiveChange,
+      updateDragPosition,
+      onCommit
+    ]
+  )
 
   const rowTop = useSharedValue(0)
   useAnimatedReaction(
@@ -153,13 +185,13 @@ export function DragReorderRow({
     (current, previous) => {
       const placement =
         !current.placed || !previous?.placed || current.measurementKey !== previous.measurementKey
-      if (placement || current.active) {
+      if (placement || current.active || reduceMotion) {
         rowTop.value = current.top
       } else if (previous && (current.top !== previous.top || previous.active)) {
         rowTop.value = withSpring(current.top, ROW_SPRING)
       }
     },
-    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop]
+    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop, reduceMotion]
   )
   // Rows sit at the top and move by transform, so a drag never lays the list out per frame.
   const rowStyle = useAnimatedStyle(() => {
@@ -178,9 +210,10 @@ export function DragReorderRow({
         presentation === 'settings'
           ? interpolateColor(lift.value, [0, 1], [restingBackground, activeBackground])
           : undefined,
-      transform: [{ translateY: y }, { scale: 1 + 0.02 * raised }]
+      transform: [{ translateY: y }, { scale: reduceMotion ? 1 : 1 + 0.02 * raised }]
     }
   }, [
+    reduceMotion,
     layout,
     activeKey,
     activeTop,
@@ -193,6 +226,14 @@ export function DragReorderRow({
     activeBackground,
     restingBackground
   ])
+  // The last slot's row draws no hairline: the group's edge ends it. The layout's ordered keys
+  // name it in one read, so a drag costs each row O(1).
+  const separatorStyle = useAnimatedStyle(() => {
+    if (presentation === 'plain') {
+      return {}
+    }
+    return { opacity: layout.value.keys.at(-1) === rowKey ? 0 : 1 }
+  }, [layout, rowKey, presentation])
 
   const grip = (
     <Animated.View
@@ -238,7 +279,7 @@ export function DragReorderRow({
     <GestureDetector gesture={pan}>{grip}</GestureDetector>
   )
   const plainContent = rowLifts ? (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={pan} touchAction="pan-y">
       <View collapsable={false}>{renderContent(handle)}</View>
     </GestureDetector>
   ) : (
@@ -260,7 +301,7 @@ export function DragReorderRow({
         <>
           <View style={styles.rowContent}>{renderContent(handle)}</View>
           {handle}
-          <View style={styles.rowSeparator} />
+          <Animated.View style={[styles.rowSeparator, { left: separatorInset }, separatorStyle]} />
         </>
       )}
     </Animated.View>
@@ -289,12 +330,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   queueHandle: {
     paddingHorizontal: spacing.xs
   },
+  // A border, not a filled box: the page drops a sub-pixel box inside a moving row's layer.
   rowSeparator: {
     position: 'absolute',
     bottom: 0,
-    left: spacing.md,
-    right: spacing.md,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
+    right: 0,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.separator
   }
 }))

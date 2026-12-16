@@ -25,6 +25,9 @@ import { checkRunPendingMail, type RecoveredRunChecker } from './check-run-pendi
 import type { CheckMailReconciliation } from './check-mail-reconciliation'
 import { withTakenRunCheckNext } from '../receipt-next'
 import { FEDERATION_RELAY_WAIT_REARM_MS } from '../../../../orchestration/federation/relay/federation-relay-scheduler'
+import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
+import { resolveRunMailboxAudienceReader } from './check-mail-audience'
+import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
 
 type CheckParamsInput = z.infer<typeof CheckParams>
 
@@ -160,7 +163,17 @@ export async function checkRunMailbox(
         }
       : {})
   })
-  const readPeek = () => db.getUnreadRunMailbox(run.id, 100, typeFilter)
+  const audienceReader = resolveRunMailboxAudienceReader({
+    runtime,
+    db,
+    runId: run.id,
+    consumerGeneration: generation,
+    sessionId: args.reader?.sessionId ?? currentRunCoordinatorOrcaSessionId(run) ?? undefined
+  })
+  const readPeek = () =>
+    audienceReader
+      ? audienceReader.readPeek(100, typeFilter)
+      : db.getUnreadRunMailbox(run.id, 100, typeFilter)
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,
@@ -175,10 +188,33 @@ export async function checkRunMailbox(
   }
   const takeDelivery = (wakeTypes?: MessageType[], wake?: MessageWake) =>
     args.reconciliation.takeRole({
-      mailbox: { runId: run.id, mailboxHandle: address, consumerGeneration: generation, wakeTypes },
+      mailbox: {
+        runId: run.id,
+        mailboxHandle: address,
+        consumerGeneration: generation,
+        wakeTypes,
+        ...(audienceReader
+          ? {
+              filterMessages: audienceReader.filterMessages,
+              selectMessageIds: audienceReader.selectDeliveryIds,
+              audienceScope: audienceReader.audience
+            }
+          : {})
+      },
       revalidate: revalidateConsumer,
       respond: (batch) =>
-        batch?.finalResponse ? result(batch) : withTakenRunCheckNext(db, result(batch), run.id),
+        batch?.finalResponse
+          ? result(batch)
+          : withTakenRunCheckNext(
+              db,
+              result(batch),
+              run.id,
+              audienceReader
+                ? () =>
+                    Boolean(batch?.hasMoreAudienceUnread) ||
+                    audienceReader.selectDeliveryIds(1).messageIds.length > 0
+                : undefined
+            ),
       record: args.recordMutationReceipt,
       wake
     })
@@ -194,6 +230,7 @@ export async function checkRunMailbox(
     }
   }
 
+  const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
   const rearmRelays = setInterval(() => {
     try {
       runtime.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
@@ -202,42 +239,56 @@ export async function checkRunMailbox(
     }
   }, FEDERATION_RELAY_WAIT_REARM_MS)
   rearmRelays.unref?.()
-  const waitResult = await runtime
-    .waitForMessage(address, {
-      typeFilter: typeFilter as string[] | undefined,
-      timeoutMs: params.timeoutMs ?? undefined,
-      signal
-    })
-    .finally(() => clearInterval(rearmRelays))
   try {
-    revalidateConsumer()
-  } catch (error) {
-    if (!acknowledged) {
-      throw error
+    for (;;) {
+      const remainingMs = deadline === undefined ? undefined : Math.max(0, deadline - Date.now())
+      const waitResult =
+        remainingMs === 0
+          ? 'timed_out'
+          : await runtime.waitForMessage(address, {
+              typeFilter: typeFilter as string[] | undefined,
+              timeoutMs: remainingMs,
+              signal
+            })
+      try {
+        revalidateConsumer()
+      } catch (error) {
+        if (!acknowledged) {
+          throw error
+        }
+        return interruptedAcknowledgedCheck(run.id, acknowledged, 'consumer_fenced')
+      }
+      const latestRun = db.getRun(run.id)
+      if (!latestRun || latestRun.consumer_generation !== generation) {
+        if (acknowledged) {
+          return interruptedAcknowledgedCheck(run.id, acknowledged, 'consumer_fenced')
+        }
+        throw new OrchestrationError(
+          'consumer_fenced',
+          'This mailbox consumer was replaced while waiting.'
+        )
+      }
+      if (waitResult === 'timed_out' || waitResult === 'cancelled') {
+        const ended = {
+          timedOut: waitResult === 'timed_out',
+          cancelled: waitResult === 'cancelled',
+          connectionLost: waitResult === 'cancelled' && signal?.aborted === true
+        }
+        return params.peek ? { ...peekResult([]), ...ended } : { ...result(undefined), ...ended }
+      }
+      if (params.peek) {
+        const peeked = readPeek()
+        if (peeked.length > 0 || !audienceReader) {
+          return { ...peekResult(peeked), timedOut: false, cancelled: false, connectionLost: false }
+        }
+        continue
+      }
+      const batch = await takeDelivery(typeFilter, waitResult)
+      if (batch || !audienceReader) {
+        return result(batch)
+      }
     }
-    return interruptedAcknowledgedCheck(run.id, acknowledged, 'consumer_fenced')
+  } finally {
+    clearInterval(rearmRelays)
   }
-  const latestRun = db.getRun(run.id)
-  if (!latestRun || latestRun.consumer_generation !== generation) {
-    if (acknowledged) {
-      return interruptedAcknowledgedCheck(run.id, acknowledged, 'consumer_fenced')
-    }
-    throw new OrchestrationError(
-      'consumer_fenced',
-      'This mailbox consumer was replaced while waiting.'
-    )
-  }
-  if (waitResult === 'timed_out' || waitResult === 'cancelled') {
-    const ended = {
-      timedOut: waitResult === 'timed_out',
-      cancelled: waitResult === 'cancelled',
-      connectionLost: waitResult === 'cancelled' && signal?.aborted === true
-    }
-    return params.peek ? { ...peekResult([]), ...ended } : { ...result(undefined), ...ended }
-  }
-  if (params.peek) {
-    return { ...peekResult(readPeek()), timedOut: false, cancelled: false, connectionLost: false }
-  }
-  const batch = await takeDelivery(typeFilter, waitResult)
-  return result(batch)
 }

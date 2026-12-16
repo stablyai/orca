@@ -16,14 +16,15 @@ export function useAutomationProjectNames(
   hostId: string,
   client: RpcClient | null,
   // A paired server's repos aren't the paired host's cached list, so those fall back to the folder name.
-  pairedHost: boolean
+  pairedHost: boolean,
+  enabled = true
 ): (automation: MobileAutomationRow['automation']) => string | undefined {
   const repos = useHostQuery(
     hostRepoCatalogQuery,
     { hostId, client },
     HOST_LIST_TARGET,
     NO_HOST_LIST_INPUT,
-    { enabled: pairedHost && hostId !== '' }
+    { enabled: pairedHost && enabled && hostId !== '' }
   )
   const catalog = pairedHost ? repos.data?.catalog : undefined
   return useCallback(

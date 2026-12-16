@@ -45,12 +45,7 @@ export class DesktopScriptSnapshotStore {
     const keys = lookupCachedSnapshotKey(app, params, windowId, windowIndex)
     const hasExplicitWindowTarget = windowId !== undefined || windowIndex !== undefined
     for (const key of keys) {
-      if (
-        hasExplicitWindowTarget &&
-        !key.includes('#window') &&
-        !key.includes('window-id:') &&
-        !key.includes('window-index:')
-      ) {
+      if (hasExplicitWindowTarget && !key.includes('#window') && !key.includes('window-id:')) {
         continue
       }
       const cached = this.snapshots.get(key)

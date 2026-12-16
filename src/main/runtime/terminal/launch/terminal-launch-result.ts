@@ -5,6 +5,7 @@ import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { recordFreshLaunch } from './launch-evidence'
+import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import {
   copySleepingAgentLaunchConfig,
   resolveLaunchCommandPaneAgent,
@@ -52,8 +53,27 @@ export function recordTerminalLaunchMetadata(
   pty: RuntimePtyWorktreeRecord,
   result: TerminalSpawnResult,
   launch: ReturnType<typeof resolveTerminalLaunchResult>,
-  command: string | undefined
+  command: string | undefined,
+  terminalIdentity?: {
+    setPtyLaunchIdentity(
+      record: RuntimePtyWorktreeRecord,
+      launchToken: string | null,
+      launchIncarnationId: string | null
+    ): void
+  }
 ): TuiAgent | null {
+  const writeLaunchIdentity = (
+    record: RuntimePtyWorktreeRecord,
+    token: string | null,
+    incarnation: string | null
+  ) => {
+    if (terminalIdentity) {
+      terminalIdentity.setPtyLaunchIdentity(record, token, incarnation)
+    } else {
+      record.launchToken = token
+      record.launchIncarnationId = incarnation
+    }
+  }
   // Its own spawn's count: a reattach or a remote host without one leaves none behind.
   pty.spawnHostTerminalUsage = result.hostTerminalUsage
   if (launch.adoptedStablePane) {
@@ -61,17 +81,18 @@ export function recordTerminalLaunchMetadata(
     if (!pty.launchConfig && result.launchConfig && pty.launchEvidence?.kind !== 'gone') {
       pty.launchConfig = copySleepingAgentLaunchConfig(result.launchConfig)
     }
-    pty.launchToken ??= result.launchToken ?? null
+    const nextToken = pty.launchToken ?? result.launchToken ?? null
+    const nextIncarnation =
+      nextToken && !pty.launchIncarnationId ? pty.incarnationId : pty.launchIncarnationId
+    writeLaunchIdentity(pty, nextToken, nextIncarnation)
     pty.launchAgent ??= result.launchAgent ?? null
-    if (pty.launchToken && !pty.launchIncarnationId) {
-      pty.launchIncarnationId = pty.incarnationId
-    }
     return null
   }
   pty.launchConfig = launch.launchConfig ? copySleepingAgentLaunchConfig(launch.launchConfig) : null
-  pty.launchToken = launch.launchToken ?? null
-  pty.launchIncarnationId = launch.launchToken ? pty.incarnationId : null
+  const nextToken = launch.launchToken ?? null
+  writeLaunchIdentity(pty, nextToken, nextToken ? pty.incarnationId : null)
   pty.launchAgent = launch.launchAgent ?? null
+  pty.foregroundAgent = null
   recordFreshLaunch(pty, {
     agent: pty.launchAgent ?? undefined,
     token: pty.launchToken ?? undefined,
@@ -81,6 +102,7 @@ export function recordTerminalLaunchMetadata(
     pty.launchCommandAgent = null
     return null
   }
+  awaitTerminalLaunchPaint(pty, command)
   pty.launchCommandAgent = resolveLaunchCommandPaneAgent(command)
   return resolveLaunchedAgent(command, pty.launchAgent)
 }

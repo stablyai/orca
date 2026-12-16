@@ -10,7 +10,6 @@ import type { OrcadActivationRecord } from '../activation/orcad-activation-recor
 import type { OrcadActivationVerdict } from '../activation/orcad-activation-gate'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { topUpOrcadBrowserDriver } from './orcad-remote-browser-top-up'
 import { installOrcadBundle } from './orcad-remote-install'
 import type { InstallLockWait } from './remote-install-lock'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -145,9 +144,6 @@ export async function deployOrcad(
   }
 
   const installed = await installOrcadBundle(options, fullVersion, remoteDir)
-  if (installed === 'reused') {
-    await topUpOrcadBrowserDriver(options, remoteDir)
-  }
   if (options.sameVersionFencedByCaller && preUploadRecord.active === fullVersion) {
     return { outcome: 'already-active', fullVersion }
   }

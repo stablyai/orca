@@ -1,10 +1,19 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  ANTIGRAVITY_VERIFICATION_REQUIRED,
+  antigravityVerificationTarget
+} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import { agentSessionSetupFor } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { agentSessionFailureDetailText } from '../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
 import { nativeChatNoticeLook } from '../../../../../shared/native-chat/transcript/notices/native-chat-notice'
+import {
+  useNativeChatOrcaStopView,
+  type NativeChatOrcaStopView
+} from '../messages/notices/native-chat-orca-stop-context'
+import { useUsageLimitContinueClock } from '../usage/use-usage-limit-continue-clock'
 import {
   useNativeChatAntigravityAuth,
   type NativeChatAntigravityAuth
@@ -60,16 +69,65 @@ function resolveAuthRecoveryDecision(
   return { reason, option }
 }
 
+type UsageLimitRecoveryStopView = Pick<
+  NativeChatOrcaStopView,
+  | 'usageLimitCut'
+  | 'usageLimitTurnItemId'
+  | 'currentTurnItemId'
+  | 'usageLimitContinueAt'
+  | 'usageLimitLimitedAccount'
+>
+
+/** True while a usage-limit block is still the chat's active, blocked stop (not a superseded turn
+ *  and not already freed by an account/method switch or quota reset). */
+export function antigravityUsageLimitStillBlocked(
+  block: Pick<NativeChatTextBlock, 'usageLimitTurnItemId'>,
+  stopView: UsageLimitRecoveryStopView | null | undefined,
+  now = Date.now()
+): boolean {
+  if (
+    !stopView ||
+    (stopView.usageLimitCut === undefined && stopView.currentTurnItemId === undefined)
+  ) {
+    return true
+  }
+  const activeTurn =
+    stopView.usageLimitCut?.turnItemId ??
+    stopView.usageLimitTurnItemId ??
+    stopView.currentTurnItemId ??
+    null
+  if (block.usageLimitTurnItemId !== undefined && block.usageLimitTurnItemId !== activeTurn) {
+    return false
+  }
+  if (
+    stopView.usageLimitLimitedAccount === undefined &&
+    stopView.usageLimitContinueAt !== undefined &&
+    Number.isFinite(stopView.usageLimitContinueAt) &&
+    stopView.usageLimitContinueAt <= now
+  ) {
+    return false
+  }
+  return true
+}
+
 /** Whether a transcript notice block will actually render an Antigravity sign-in recovery offer. */
 export function antigravityNoticeOffersAuthRecovery(
   auth: Pick<NativeChatAntigravityAuth, 'detection' | 'keyAndAdc'> | null,
   agentName: string | undefined,
-  block: NativeChatTextBlock
+  block: NativeChatTextBlock,
+  stopView?: UsageLimitRecoveryStopView | null,
+  now?: number
 ): boolean {
   if (block.orcaStop !== undefined) {
     return false
   }
   const failure = readWholeAgentSessionFailureFact(block.failure)
+  if (
+    failure?.kind === 'usageLimitReached' &&
+    !antigravityUsageLimitStillBlocked(block, stopView, now)
+  ) {
+    return false
+  }
   const look = nativeChatNoticeLook(block)
   return (
     resolveAuthRecoveryDecision(auth, {
@@ -96,11 +154,56 @@ export function NativeChatNoticeAuthRecovery({
   /** True when rendered without the surrounding usage-limit notice row above it, so the cause lead stays visible. */
   standalone?: boolean
 }): React.JSX.Element | null {
+  const t = useTranslate()
+  const stopView = useNativeChatOrcaStopView()
+  const continueClockAt =
+    stopView.usageLimitLimitedAccount === undefined &&
+    stopView.usageLimitContinueAt !== undefined &&
+    Number.isFinite(stopView.usageLimitContinueAt)
+      ? stopView.usageLimitContinueAt
+      : undefined
+  const continueAtPassed = useUsageLimitContinueClock(continueClockAt)
   if (block.orcaStop !== undefined) {
     return null
   }
   const failure = readWholeAgentSessionFailureFact(block.failure)
+  if (
+    failure?.kind === 'usageLimitReached' &&
+    !antigravityUsageLimitStillBlocked(
+      block,
+      stopView,
+      continueAtPassed && continueClockAt !== undefined ? continueClockAt : undefined
+    )
+  ) {
+    return null
+  }
   const look = nativeChatNoticeLook(block)
+  if (
+    agentSessionSetupFor(agentName)?.agent === 'antigravity' &&
+    look.kind === 'line' &&
+    look.tone === 'error' &&
+    block.text === ANTIGRAVITY_VERIFICATION_REQUIRED
+  ) {
+    const target = antigravityVerificationTarget(block.providerFrame)
+    return (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <Button asChild size="xs" variant="outline">
+          <a href={target.href} target="_blank" rel="noopener noreferrer">
+            {target.kind === 'verify'
+              ? t(
+                  'components.native-chat.antigravityAuth.verifyGoogleAccount',
+                  'Verify Google account'
+                )
+              : t(
+                  'components.native-chat.antigravityAuth.googleVerificationHelp',
+                  'Google verification help'
+                )}
+          </a>
+        </Button>
+        <span className="text-xs text-muted-foreground">{target.host}</span>
+      </div>
+    )
+  }
   return (
     <NativeChatAntigravityAuthRecovery
       agentName={agentName}

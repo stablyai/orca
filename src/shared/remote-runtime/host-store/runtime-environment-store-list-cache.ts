@@ -113,12 +113,13 @@ function answerFromCachedEnvironments(
   >,
   environments: KnownRuntimeEnvironment[]
 ): EnvironmentStoreSuccess {
+  // Clone only what is returned: one lookup must not copy every saved server.
   if (command.operation === 'listEnvironments') {
-    return { operation: 'listEnvironments', value: environments }
+    return { operation: 'listEnvironments', value: structuredClone(environments) }
   }
   const resolved = resolveEnvironmentFromStore({ environments }, command.args[1])
   if (command.operation === 'resolveEnvironment') {
-    return { operation: 'resolveEnvironment', value: resolved }
+    return { operation: 'resolveEnvironment', value: structuredClone(resolved) }
   }
   return {
     operation: 'resolveEnvironmentPairingOffer',
@@ -265,7 +266,7 @@ export async function runCachedEnvironmentStoreRead(args: {
     const environments = stamp.allMissing
       ? []
       : listEntry && listEntry.token === stamp.token
-        ? structuredClone(listEntry.value)
+        ? listEntry.value
         : null
     if (environments !== null) {
       const reply = answerFromCachedEnvironments(args.command, environments)

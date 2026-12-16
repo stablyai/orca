@@ -1,26 +1,28 @@
 import { previewError, type MobileFilePreviewResult } from './preview/mobile-file-preview-response'
-import { MobileChatAttachmentPreview } from './attachments/MobileChatAttachmentPreview'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { View } from 'react-native'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, Pencil, Save } from 'lucide-react-native'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
-import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
-import { connectionRetryAction } from '../transport/connection/connection-retry-action'
+import { useMobileFilePreviewLoad } from './preview/use-mobile-file-preview-load'
+import { useMobileFilePreviewRetry } from './preview/use-mobile-file-preview-retry'
 import { loadMobileFilePreview } from './preview/mobile-file-preview-request'
 import { MobileFilePreviewDiscardModal } from './preview/MobileFilePreviewDiscardModal'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { MobileFilePreviewBody } from './preview/MobileFilePreviewBody'
 import {
-  MobileMarkdownPreviewModeBar,
-  useMarkdownPreviewMode
-} from './markdown/MobileMarkdownPreviewModeBar'
+  MobilePreviewSourceTabs,
+  previewSourceSwitchLabels,
+  usePreviewSourceMode
+} from './preview/documents/MobilePreviewSourceTabs'
+import { MobileFilePreviewMoreButton } from './preview/MobileFilePreviewMoreButton'
 import {
   displayNameFromPreviewPath,
   type MobileFilePreviewRouteState
@@ -38,7 +40,6 @@ import { useRouteCapability } from '../worktree/execution-hosts/use-route-capabi
 import { useMobileFilePreviewSave } from './preview/use-mobile-file-preview-save'
 import { MobileFilePreviewConflictBar } from './preview/MobileFilePreviewConflictBar'
 import { filePreviewStylesSheet } from './preview/mobile-file-preview-styles'
-import { mobileMarkdownFileLink } from './markdown/mobile-markdown-file-link'
 import { useMobileFilePreviewBack } from './preview/use-mobile-file-preview-back'
 import {
   filePreviewEditDraftKey,
@@ -47,30 +48,34 @@ import {
 import { dropDocumentEditDraft } from '../drafts/document-edit-draft-rows'
 import { useThemedStyles } from '../theme/themed-styles'
 
+import { MobileChatAttachmentRoute } from './attachments/MobileChatAttachmentRoute'
+
 type Props = {
   route: MobileFilePreviewRouteState
 }
 
 export const MobileFilePreviewScreen = ({ route }: Props) =>
   route.ok && route.params.source === 'chatAttachment' ? (
-    <MobileChatAttachmentPreview key={JSON.stringify(route.params)} params={route.params} />
+    <MobileChatAttachmentRoute key={JSON.stringify(route.params)} params={route.params} />
   ) : (
     <WorkspaceFilePreviewScreen route={route} />
   )
 
 function WorkspaceFilePreviewScreen({ route }: Props) {
   const executionHost = useWorkspaceExecutionHost()
-  const documentKey = route.ok
-    ? [
-        route.params.hostId,
-        executionHost,
-        sourceKeyForPreview(previewSourceFromRoute(route.params))
-      ]
-    : ['invalid', route.message]
-  return <MobileFilePreviewDocument key={JSON.stringify(documentKey)} route={route} />
+  const documentKey = JSON.stringify(
+    route.ok
+      ? [
+          route.params.hostId,
+          executionHost,
+          sourceKeyForPreview(previewSourceFromRoute(route.params))
+        ]
+      : ['invalid', route.message]
+  )
+  return <MobileFilePreviewDocument key={documentKey} route={route} routeKey={documentKey} />
 }
 
-function MobileFilePreviewDocument({ route }: Props) {
+function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: string }) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
@@ -78,7 +83,6 @@ function MobileFilePreviewDocument({ route }: Props) {
   const router = useWorkspaceRouteHandoff()
   const previewParams = route.ok ? route.params : null
   const { client, state: connState } = useWorkspaceClient(previewParams?.hostId)
-  const forceReconnect = useForceReconnect()
   const [preview, setPreview] = useState<MobileFilePreviewResult>(() =>
     route.ok
       ? { status: 'loading', message: t('files.filePreviewScreen.loading', 'Loading preview...') }
@@ -95,6 +99,7 @@ function MobileFilePreviewDocument({ route }: Props) {
     () => sourceKeyForPreview(routePreviewSource),
     [routePreviewSource]
   )
+  const routeRef = useRef(route)
   const previewSourceKeyRef = useRef(previewSourceKey)
   // Grant-only refreshes keep the source key, so loads read the source here instead of re-running.
   const previewSourceRef = useRef(previewSource)
@@ -107,14 +112,15 @@ function MobileFilePreviewDocument({ route }: Props) {
     [previewParams]
   )
 
-  // Re-seed from the route during render so a route change never paints the previous source.
-  const [seededRouteSource, setSeededRouteSource] = useState(routePreviewSource)
-  if (seededRouteSource !== routePreviewSource) {
-    setSeededRouteSource(routePreviewSource)
+  // Re-seed by source key so same-file re-renders keep any refreshed terminal artifact grant intact.
+  const [seededRouteSourceKey, setSeededRouteSourceKey] = useState(routePreviewSourceKey)
+  if (seededRouteSourceKey !== routePreviewSourceKey) {
+    setSeededRouteSourceKey(routePreviewSourceKey)
     setPreviewSource(routePreviewSource)
   }
 
   useEffect(() => {
+    routeRef.current = route
     previewSourceKeyRef.current = previewSourceKey
     previewSourceRef.current = previewSource
   })
@@ -130,8 +136,9 @@ function MobileFilePreviewDocument({ route }: Props) {
         ? previewSource.readOnly === true
         : !routeWritesFiles
     )
-  // Artifacts open in the editor; workspace files open to read, and edit on request.
-  const editing = canEdit && (isArtifact || editRequested)
+  const isMarkdownPreview = preview.status === 'ready' && preview.kind === 'markdown'
+  // Rendered Markdown artifacts open to read (with an Edit button); plain text artifacts open in the editor.
+  const editing = canEdit && ((isArtifact && !isMarkdownPreview) || editRequested)
   const draftLoaded = draftSourceKeyRef.current === previewSourceKey
   const onSaved = useCallback((fileText: string, draftUnchanged: boolean) => {
     setPreview((current) => previewWithSavedText(current, fileText))
@@ -163,12 +170,13 @@ function MobileFilePreviewDocument({ route }: Props) {
 
   const loadPreview = useCallback(async () => {
     const revision = ++previewLoadRevisionRef.current
+    const loadRoute = routeRef.current
     const loadSourceKey = previewSourceKey
     const loadSource = previewSourceRef.current
     const isCurrent = () =>
       revision === previewLoadRevisionRef.current && previewSourceKeyRef.current === loadSourceKey
-    if (!previewParams || !loadSource || loadSourceKey !== routePreviewSourceKey) {
-      setPreview(previewError(route.ok ? '' : route.message))
+    if (!loadRoute.ok || !loadSource || loadSourceKey !== routePreviewSourceKey) {
+      setPreview(previewError(loadRoute.ok ? '' : loadRoute.message))
       return
     }
     const preserveDirtyDraft =
@@ -244,34 +252,15 @@ function MobileFilePreviewDocument({ route }: Props) {
     client,
     connState,
     draftContentRef,
-    previewParams,
     previewSourceKey,
-    route,
     routePreviewSourceKey,
     savedContentRef,
     setSaveError
   ])
 
-  useEffect(() => {
-    void loadPreview()
-    return () => {
-      previewLoadRevisionRef.current += 1
-    }
-  }, [loadPreview])
+  useMobileFilePreviewLoad(routeKey, preview, loadPreview, previewLoadRevisionRef)
 
-  const retry = useMemo(
-    () =>
-      connectionRetryAction({
-        hostId: previewParams?.hostId,
-        needsReconnect:
-          preview.status === 'waiting' ||
-          (preview.status === 'error' && preview.reconnect) ||
-          connState !== 'connected',
-        forceReconnect,
-        reload: () => void loadPreview()
-      }),
-    [connState, forceReconnect, loadPreview, preview, previewParams]
-  )
+  const retry = useMobileFilePreviewRetry(previewParams?.hostId, preview, connState, loadPreview)
 
   const displayPath =
     previewParams?.source === 'terminalArtifact'
@@ -283,7 +272,10 @@ function MobileFilePreviewDocument({ route }: Props) {
     previewParams?.worktreeId ?? '',
     t
   )
-  const [markdownMode, setMarkdownMode] = useMarkdownPreviewMode(displayPath, lineColumn?.line)
+  const [previewMode, setPreviewMode] = usePreviewSourceMode(displayPath, lineColumn?.line)
+  const insets = useSafeAreaInsets()
+  const { message: toast, showToast } = useTransientToast()
+  const previewSwitch = previewSourceSwitchLabels(preview, editing, t)
   const canSave = editing && draftLoaded && draftContent !== savedContent
   const hasUnsavedDraft = hasUnsavedMobileFilePreviewDraft({
     draftSourceKey: draftSourceKeyRef.current,
@@ -320,35 +312,49 @@ function MobileFilePreviewDocument({ route }: Props) {
             />
           }
           title={title || t('files.filePreviewScreen.title', 'Preview')}
+          fileTitle
           subtitle={previewParams ? worktreeLabel : undefined}
           trailing={
-            editing ? (
-              <NavBarButton
-                icon={Save}
-                onPress={() => void save('save')}
-                disabled={!canSave || saving || conflict !== null}
-                accessibilityLabel={
-                  isArtifact
-                    ? t('files.filePreviewScreen.saveArtifact', 'Save terminal artifact')
-                    : t('files.filePreviewScreen.saveFile', 'Save file')
-                }
-              />
-            ) : canEdit ? (
-              <NavBarButton
-                icon={Pencil}
-                onPress={() => setEditRequested(true)}
-                accessibilityLabel={t('files.filePreviewScreen.editFile', 'Edit file')}
-              />
-            ) : null
+            <>
+              {editing ? (
+                <NavBarButton
+                  icon={Save}
+                  onPress={() => void save('save')}
+                  disabled={!canSave || saving || conflict !== null}
+                  accessibilityLabel={
+                    isArtifact
+                      ? t('files.filePreviewScreen.saveArtifact', 'Save terminal artifact')
+                      : t('files.filePreviewScreen.saveFile', 'Save file')
+                  }
+                />
+              ) : canEdit ? (
+                <NavBarButton
+                  icon={Pencil}
+                  onPress={() => setEditRequested(true)}
+                  accessibilityLabel={t('files.filePreviewScreen.editFile', 'Edit file')}
+                />
+              ) : null}
+              {previewParams ? (
+                <MobileFilePreviewMoreButton
+                  params={previewParams}
+                  client={client}
+                  source={previewSource}
+                  path={displayPath}
+                  name={title}
+                  preview={preview}
+                  draft={editing ? draftContent : null}
+                  unsaved={hasUnsavedDraft}
+                  showToast={showToast}
+                />
+              ) : null}
+            </>
           }
           accessory={
-            preview.status === 'ready' && preview.kind === 'markdown' && !editing ? (
-              <MobileMarkdownPreviewModeBar
-                mode={markdownMode}
-                onModeChange={setMarkdownMode}
-                relativePath={displayPath}
-                content={preview.content}
-                truncated={preview.truncated}
+            previewSwitch ? (
+              <MobilePreviewSourceTabs
+                mode={previewMode}
+                onModeChange={setPreviewMode}
+                {...previewSwitch}
               />
             ) : null
           }
@@ -357,11 +363,12 @@ function MobileFilePreviewDocument({ route }: Props) {
       <MobileFilePreviewBody
         preview={preview}
         client={client}
+        connected={connState === 'connected'}
         worktreeId={previewSource?.source === 'worktree' ? previewSource.worktreeId : undefined}
         relativePath={displayPath}
         title={title || t('files.filePreviewScreen.fileTitle', 'File')}
         editable={editing}
-        markdownMode={markdownMode}
+        previewMode={previewMode}
         draftContent={draftContent}
         saveError={saveError}
         lineColumn={lineColumn}
@@ -374,20 +381,12 @@ function MobileFilePreviewDocument({ route }: Props) {
           })
         }
         onRetry={retry}
-        onOpenFile={(pathText) => {
-          const href = previewParams && mobileMarkdownFileLink(previewParams, pathText)
-          if (href) {
-            router.push(href)
-          } else {
-            Alert.alert(
-              t('files.filePreviewScreen.openFailed', 'Unable to open file'),
-              t(
-                'files.filePreviewScreen.chooseWorkspaceFile',
-                'Choose a file inside this workspace.'
-              )
-            )
-          }
+        onTerminalArtifactSourceRefreshed={(source) => {
+          previewSourceRef.current = source
+          setPreviewSource(source)
         }}
+        linkParams={previewParams}
+        onOpenFileFailed={showToast}
       />
       <MobileFilePreviewEditDraft
         draftKey={editDraftKey}
@@ -410,6 +409,7 @@ function MobileFilePreviewDocument({ route }: Props) {
           ) : null
         }
       />
+      <TransientToast message={toast} bottomInset={insets.bottom} />
       <MobileFilePreviewDiscardModal
         visible={confirmingDiscard}
         saving={saving}

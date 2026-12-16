@@ -54,26 +54,24 @@ it('keeps writer wal_autocheckpoint off during a slow off-thread flush and falls
   })
   cleanup.push(() => owner.close())
 
-  // Push past the 32,768-frame bulk WAL ceiling so admission actually blocks before stallMs.
-  writer.prepare('INSERT INTO writes VALUES(?, zeroblob(18874368))').run(1)
+  // Push past 1,000 frames so the checkpoint worker starts flushing.
+  writer.prepare('INSERT INTO writes VALUES(?, zeroblob(1500000))').run(1)
   owner.afterCommit()
-  expect(owner.admits(false)).toBe(false)
-  expect(Number(writer.pragma('wal_autocheckpoint', { simple: true }))).toBe(0)
+  expect(Number(writer.pragma('wal_autocheckpoint', { simple: true }))).toBe(10_000)
 
-  // Past 5s admission stall, before 30s fallback: admission opens, but writer still avoids inline checkpoints.
+  // Before 30s fallback: writer stays at the 10,000-frame backstop instead of 1,000-frame inline checkpoints.
   vi.advanceTimersByTime(10_000)
-  expect(owner.admits(false)).toBe(true)
   writer.prepare("INSERT INTO writes VALUES(?, 'mid-flush')").run(2)
   owner.afterCommit()
-  expect(Number(writer.pragma('wal_autocheckpoint', { simple: true }))).toBe(0)
+  expect(Number(writer.pragma('wal_autocheckpoint', { simple: true }))).toBe(10_000)
 
-  // Past 30s unanswered silence: writer enables inline fallback so WAL growth stays bounded.
+  // Past 30s unanswered silence: writer enables 1,000-frame inline fallback so WAL growth stays bounded.
   vi.advanceTimersByTime(25_000)
   writer.prepare("INSERT INTO writes VALUES(?, 'fallback')").run(3)
   owner.afterCommit()
   expect(Number(writer.pragma('wal_autocheckpoint', { simple: true }))).toBe(1000)
 
-  // Once the worker answers, writer returns to off-thread checkpointing.
+  // Once the worker answers, writer returns to the 10,000-frame backstop.
   slowWorker.emit('message', { type: 'checked', id: lastIds.at(-1) ?? 0, ran: true })
-  expect(Number(writer.pragma('wal_autocheckpoint', { simple: true }))).toBe(0)
+  expect(Number(writer.pragma('wal_autocheckpoint', { simple: true }))).toBe(10_000)
 })

@@ -19,6 +19,7 @@ export type BotOwnerNoticeDeps = {
 export const BOT_COULD_NOT_FINISH_COPY = {
   title: (bot: string) => botOwnerNoticeText('couldNotFinish', { bot }),
   turnEnded: (automation: string) => botOwnerNoticeText('turnEnded', { automation }),
+  notDelivered: (automation: string) => botOwnerNoticeText('notDelivered', { automation }),
   folderMissing: (automation: string) => botOwnerNoticeText('folderMissing', { automation }),
   sessionRefused: (automation: string) => botOwnerNoticeText('sessionRefused', { automation })
 }
@@ -104,4 +105,16 @@ export function alertBotCouldNotStart(
     title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
     body: BOT_COULD_NOT_FINISH_COPY.sessionRefused(automation.name)
   })
+}
+
+export function runtimeBotRunRefusals(
+  runtime: OrcaRuntimeService
+): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
+  return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
+}
+
+export function runtimeBotRunsNotLaunched(
+  runtime: OrcaRuntimeService
+): (automation: Pick<Automation, 'name' | 'bot'>) => void {
+  return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
 }

@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { SpawnIntentParam, TerminalColorQueryReplyColorsParam } from './agent-session-params'
+import { windowTabStartInputParams } from './window-tab-start-params'
 import {
   canonicalizeWindowsShellOverride,
   isSupportedWindowsShellOverride,
@@ -80,10 +81,13 @@ export const TerminalCreateParams = lazyZodSchema(() =>
     presentation: z.enum(['background', 'focused']).optional(),
     tabId: OptionalString,
     leafId: OptionalString,
+    // The new tab joins this pane's tab group; unknown here, or dropped by an older host, places as before.
+    callerPaneKey: OptionalString,
     spawnIntent: SpawnIntentParam.optional(),
     shell: WindowsShellOverrideParam.optional(),
     // Local layout-owner window already wrote tabId/leafId to main; main starts its first pane.
     windowTab: z.literal(true).optional(),
+    ...windowTabStartInputParams(),
     cwd: OptionalString
   })
 )

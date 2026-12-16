@@ -1,0 +1,131 @@
+// The phone moves only its reader's own live workers out of a chat with no tab into Home Chat.
+import { describe, expect, it } from 'vitest'
+import { botChatFoldKey, type BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/workspace-scope'
+import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-types'
+import type { Translate } from '../i18n/mobile-i18n'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import { hostBotTreeKey } from './bot-chat-tree-reads'
+import { buildHostBotSections, type HostBotListing } from './host-bot-sections'
+import { hostBotsKey } from './host-bots-read'
+import { drawnHostBotSections } from './host-bots-cap'
+
+const t: Translate = (_key, fallback) => fallback
+
+function row(id: string, extra: Partial<Worktree> = {}): Worktree {
+  return {
+    worktreeId: id,
+    repoId: 'repo',
+    repo: 'repo',
+    branch: id,
+    displayName: id,
+    path: `/r/${id}`,
+    liveTerminalCount: 0,
+    hasAttachedPty: false,
+    unread: false,
+    isPinned: false,
+    linkedPR: null,
+    ...extra
+  }
+}
+
+function chat(chatId: string, origin: 'home' | 'side', tab: boolean): BotChatTreeChat {
+  return {
+    chatId,
+    title: chatId,
+    origin,
+    live: 'idle',
+    lastActiveAt: 1,
+    unread: false,
+    closed: false,
+    tab,
+    running: [],
+    runningTotal: 0,
+    finished: [],
+    finishedTotal: 0,
+    failedTotal: 0
+  }
+}
+
+const WORKERS = ['mine-live', 'mine-idle', 'theirs-live']
+
+function drawn(): string[] {
+  const home = row('folder:home', {
+    displayName: 'Bot',
+    workspaceKind: 'folder-workspace',
+    botHome: true
+  })
+  const workers = WORKERS.map((id) => row(id, id.endsWith('live') ? { status: 'working' } : {}))
+  const workspaceLineage: Record<string, WorkspaceLineage> = Object.fromEntries(
+    WORKERS.map((id) => [
+      `worktree:${id}`,
+      {
+        childWorkspaceKey: `worktree:${id}`,
+        parentWorkspaceKey: 'folder:home',
+        origin: 'cli',
+        capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
+        createdAt: 1
+      }
+    ])
+  )
+  const listing: HostBotListing = {
+    kind: 'listed',
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    hostLabel: 'Mac',
+    bots: [
+      {
+        id: 'bot',
+        name: 'Bot',
+        folderWorkspaceId: 'home',
+        avatar: null,
+        paused: false,
+        chatSessionId: null
+      }
+    ],
+    hideBotCreated: true,
+    view: DEFAULT_BOT_SIDEBAR_VIEW,
+    workspaceLineage,
+    worktreeLineage: {},
+    othersWork: {
+      bot: {
+        chatIds: [],
+        paneKeys: [],
+        dispatchIds: [],
+        workspaces: [{ key: workspaceKeyOfRow('theirs-live') }],
+        automationIds: []
+      }
+    }
+  }
+  const result = buildHostBotSections({
+    rows: [home, ...workers],
+    listings: [listing],
+    collapsedGroups: new Set(),
+    repoHostIdByRepoId: new Map(),
+    search: '',
+    drawRow: (r) => ({ row: r, view: {} }),
+    pairedHostId: 'paired',
+    chatTrees: new Map([
+      [
+        hostBotTreeKey(LOCAL_EXECUTION_HOST_ID, 'bot'),
+        {
+          chats: [chat('home', 'home', true), chat('source', 'side', false)],
+          workspaceChats: Object.fromEntries(WORKERS.map((id) => [id, 'source']))
+        }
+      ]
+    ]),
+    chatFolds: { [botChatFoldKey(hostBotsKey('paired'), 'bot', 'home')]: 'open' },
+    chatSteps: {},
+    t
+  })
+  return drawnHostBotSections(result, false, false)[0].data.map(
+    ({ row: drawnRow, view }) => view.botChat?.chat.chatId ?? drawnRow.displayName
+  )
+}
+
+describe('drawHostBotEntries', () => {
+  it('lists the reader’s own live worker from a chat with no tab under Home Chat, and no one else’s', () => {
+    expect(drawn()).toEqual(['Bot', 'home', 'mine-live'])
+  })
+})

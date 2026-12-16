@@ -1,0 +1,226 @@
+import { useMemo, useState } from 'react'
+import { Search } from 'lucide-react'
+import { getStandardEmojiShortcodeEntries } from '../../../../shared/text/emoji-shortcode-catalog'
+import '@/lib/workspace/display/workspace-emoji-shortcodes'
+import { cn } from '@/lib/class-names'
+
+type EmojiOption = {
+  emoji: string
+  normalizedEmoji: string
+  label: string
+  searchText: string
+}
+
+const COLUMNS = 8
+const OVERSCAN_ROWS = 4
+let cachedOptions: readonly EmojiOption[] | null = null
+
+function stripVariationSelector(value: string): string {
+  return value.replaceAll('\ufe0f', '')
+}
+
+function emojiSortRank(emoji: string): number {
+  const cp = emoji.codePointAt(0) ?? 0
+  // Smileys & Emoticons first, then supplementary emoji blocks, then BMP symbols last.
+  if (cp >= 0x1f600 && cp <= 0x1f64f) {
+    return 0
+  }
+  if (cp >= 0x1f900 && cp <= 0x1faff) {
+    return 1
+  }
+  if (cp >= 0x1f300 && cp <= 0x1f6ff) {
+    return 2
+  }
+  if (cp >= 0x1f1e6 && cp <= 0x1f1ff) {
+    return 4
+  }
+  return 3
+}
+
+function withEmojiPresentation(emoji: string): string {
+  const cp = emoji.codePointAt(0) ?? 0
+  if (cp < 0x10000 && !emoji.includes('\ufe0f') && !emoji.includes('\u200d')) {
+    return `${emoji}\ufe0f`
+  }
+  return emoji
+}
+
+function getEmojiOptions(): readonly EmojiOption[] {
+  if (cachedOptions) {
+    return cachedOptions
+  }
+  const byEmoji = new Map<string, string[]>()
+  for (const entry of getStandardEmojiShortcodeEntries()) {
+    const existing = byEmoji.get(entry.emoji)
+    if (existing) {
+      existing.push(entry.shortcode)
+    } else {
+      byEmoji.set(entry.emoji, [entry.shortcode])
+    }
+  }
+  const options: EmojiOption[] = []
+  for (const [rawEmoji, shortcodes] of byEmoji) {
+    const primary = shortcodes[0] ?? ''
+    const emoji = withEmojiPresentation(rawEmoji)
+    options.push({
+      emoji,
+      normalizedEmoji: stripVariationSelector(rawEmoji),
+      label: primary.replaceAll('_', ' '),
+      searchText: shortcodes.join(' ').replaceAll('_', ' ').toLowerCase()
+    })
+  }
+  options.sort((a, b) => emojiSortRank(a.emoji) - emojiSortRank(b.emoji))
+  cachedOptions = options
+  return cachedOptions
+}
+
+type EmojiPickerProps = {
+  onSelect: (emoji: string) => void
+  searchPlaceholder: string
+  height: number
+  width?: number | string
+  autoFocusSearch?: boolean
+  compact?: boolean
+  surface?: 'card' | 'popover' | 'transparent'
+  showPreview?: boolean
+  selectedEmoji?: string
+}
+
+export function EmojiPicker({
+  onSelect,
+  searchPlaceholder,
+  height,
+  width = '100%',
+  autoFocusSearch = false,
+  compact = false,
+  surface = compact ? 'transparent' : 'card',
+  showPreview = false,
+  selectedEmoji
+}: EmojiPickerProps): React.JSX.Element {
+  const [query, setQuery] = useState('')
+  const [scrollTop, setScrollTop] = useState(0)
+  const [hovered, setHovered] = useState<EmojiOption | null>(null)
+
+  const normalizedSelectedEmoji = selectedEmoji ? stripVariationSelector(selectedEmoji) : ''
+
+  const filtered = useMemo(() => {
+    const all = getEmojiOptions()
+    const trimmed = query.trim()
+    if (!trimmed) {
+      return all
+    }
+    const normalizedQuery = trimmed.toLowerCase().replaceAll('_', ' ')
+    const normalizedEmojiQuery = stripVariationSelector(trimmed)
+    return all.filter(
+      (option) =>
+        option.searchText.includes(normalizedQuery) ||
+        option.normalizedEmoji === normalizedEmojiQuery
+    )
+  }, [query])
+
+  const rowCount = Math.ceil(filtered.length / COLUMNS)
+  const rowHeight = compact ? 30 : 36
+  const totalHeight = rowCount * rowHeight
+  const visibleRows = Math.ceil(height / rowHeight)
+  const startRow = Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN_ROWS)
+  const endRow = Math.min(rowCount, startRow + visibleRows + OVERSCAN_ROWS * 2)
+
+  const selectedOption = normalizedSelectedEmoji
+    ? getEmojiOptions().find((option) => option.normalizedEmoji === normalizedSelectedEmoji)
+    : undefined
+  const previewEmoji = hovered?.emoji ?? selectedEmoji ?? filtered[0]?.emoji ?? ''
+  const previewLabel = hovered?.label ?? selectedOption?.label ?? ''
+
+  return (
+    <div
+      className={cn(
+        'flex flex-col overflow-hidden',
+        surface === 'card' && 'bg-card text-card-foreground',
+        surface === 'popover' && 'bg-popover text-popover-foreground',
+        surface === 'transparent' && 'bg-transparent text-popover-foreground'
+      )}
+      style={{ height, width }}
+    >
+      <div className={cn('shrink-0', compact ? 'pb-1.5' : 'p-2 pb-1.5')}>
+        <div className="relative flex items-center">
+          <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setScrollTop(0)
+            }}
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+            autoFocus={autoFocusSearch}
+            className={cn(
+              'w-full rounded-md border border-border bg-input/60 pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-ring',
+              compact ? 'h-7' : 'h-8'
+            )}
+          />
+        </div>
+      </div>
+
+      <div
+        onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+        className={cn(
+          'scrollbar-sleek min-h-0 flex-1 overflow-y-auto',
+          compact ? 'px-0' : 'px-1.5'
+        )}
+      >
+        {filtered.length === 0 ? (
+          <div className="flex h-full items-center justify-center text-muted-foreground/50">
+            <Search className="size-5" />
+          </div>
+        ) : (
+          <div className="relative w-full" style={{ height: totalHeight }}>
+            {Array.from({ length: Math.max(0, endRow - startRow) }, (_, offset) => {
+              const rowIndex = startRow + offset
+              const startIndex = rowIndex * COLUMNS
+              const rowItems = filtered.slice(startIndex, startIndex + COLUMNS)
+              return (
+                <div
+                  key={rowIndex}
+                  className="absolute left-0 top-0 grid w-full grid-cols-8"
+                  style={{
+                    height: rowHeight,
+                    transform: `translateY(${rowIndex * rowHeight}px)`
+                  }}
+                >
+                  {rowItems.map((option) => (
+                    <button
+                      key={option.emoji}
+                      type="button"
+                      title={option.label}
+                      aria-label={option.label}
+                      onClick={() => onSelect(option.emoji)}
+                      onMouseEnter={() => setHovered(option)}
+                      onFocus={() => setHovered(option)}
+                      className={cn(
+                        'flex items-center justify-center rounded-md leading-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none',
+                        compact ? 'text-[18px]' : 'text-[20px]',
+                        normalizedSelectedEmoji !== '' &&
+                          normalizedSelectedEmoji === option.normalizedEmoji &&
+                          'bg-accent'
+                      )}
+                    >
+                      {option.emoji}
+                    </button>
+                  ))}
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {showPreview ? (
+        <div className="flex h-9 shrink-0 items-center gap-2 border-t border-border px-2.5 text-xs text-muted-foreground">
+          <span className="text-lg leading-none">{previewEmoji}</span>
+          <span className="truncate">{previewLabel}</span>
+        </div>
+      ) : null}
+    </div>
+  )
+}

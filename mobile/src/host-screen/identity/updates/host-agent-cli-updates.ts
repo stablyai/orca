@@ -152,6 +152,9 @@ function checkEntry(
       const updates = answer.updates.filter(
         (update) => (entry.updatedAt.get(update.agent) ?? 0) <= sentAt
       )
+      const channelLags = (answer.channelLags ?? []).filter(
+        (lag) => (entry.updatedAt.get(lag.agent) ?? 0) <= sentAt
+      )
       for (const [agent, row] of lost) {
         if (entry.unanswered.get(agent) === row) {
           entry.unanswered.delete(agent)
@@ -170,7 +173,11 @@ function checkEntry(
         const runsChanged = Object.keys(runs).length !== Object.keys(host.runs).length
         const staleUpdated =
           host.updated !== undefined && updates.some((u) => host.updated?.[u.agent])
-        if (!runsChanged && !staleUpdated && sameAgentCliUpdates(host.updates, updates)) {
+        if (
+          !runsChanged &&
+          !staleUpdated &&
+          sameAgentCliUpdates(host.updates, updates, host.channelLags, channelLags)
+        ) {
           return host
         }
         const nextUpdated = host.updated ? { ...host.updated } : undefined
@@ -181,6 +188,7 @@ function checkEntry(
         }
         return {
           updates,
+          ...(channelLags.length > 0 ? { channelLags } : {}),
           runs,
           done: host.done,
           ...(nextUpdated && Object.keys(nextUpdated).length > 0 ? { updated: nextUpdated } : {})
@@ -219,6 +227,7 @@ function settleRun(
     delete runs[agent]
     return {
       updates: host.updates.filter((u) => u.agent !== agent),
+      ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
       runs,
       done: { ...host.done, [agent]: target },
       updated: { ...host.updated, [agent]: true }
@@ -227,15 +236,18 @@ function settleRun(
   return null
 }
 
-/** Runs one CLI's update on the computer, at most a few at a time; a second tap while queued does nothing. */
+/**
+ * Runs one CLI's update on the computer, at most a few at a time; a second tap while queued does nothing.
+ * Resolves true when the computer answered in time that the update failed.
+ */
 export async function runHostAgentCliUpdate(
   hostId: string,
   client: RpcClient,
   agent: AgentCliUpdateAgent
-): Promise<void> {
+): Promise<boolean> {
   const entry = entryFor(hostId)
   if (busy(entry.state.runs[agent])) {
-    return
+    return false
   }
   entry.client = client
   const target = entry.state.updates.find((u) => u.agent === agent)?.latestVersion ?? ''
@@ -244,7 +256,11 @@ export async function runHostAgentCliUpdate(
   writeRun(hostId, entry, agent, { phase: 'running' })
   const { result, late, answered } = await callAgentCliUpdateRun(() =>
     agentCliUpdateRun
-      .request(client, { agent }, { timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS })
+      .request(
+        client,
+        { agent },
+        { timeoutMs: 30_000, responseTimeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
+      )
       .then((reply) => agentCliUpdateRun.interpret(reply))
   ).finally(release)
   const settled = settleRun(hostId, entry, agent, result, target)
@@ -263,6 +279,8 @@ export async function runHostAgentCliUpdate(
     // An answered run reads the rest again: another client may have updated a CLI meanwhile.
     void checkEntry(hostId, entry, entry.client ?? client, true)
   }
+  // A late or unanswered run isn't a failure yet; the row says so when it is.
+  return settled !== null && answered && !late
 }
 
 function settleAnswer(

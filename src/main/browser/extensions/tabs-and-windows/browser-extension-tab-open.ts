@@ -3,6 +3,7 @@ import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import { parseChromeExtensionUrl } from '../../../../shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
+import { closeBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-close'
 import { createBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-create'
 import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
@@ -133,6 +134,9 @@ async function openClientHostedExtensionTab(
   // Why 'about:blank' on the wire: the paired server skips its extra navigate command and never
   // receives or drives chrome-extension:// URLs; this desktop loads the extension page locally.
   const extensionUrl = parseChromeExtensionUrl(url)
+  if (extensionUrl && !sess.extensions.getExtension(extensionUrl.extensionId)) {
+    throw new BrowserExtensionApiError(`Cannot open URL: ${url}`)
+  }
   const serverUrl = extensionUrl || url === ORCA_BROWSER_BLANK_URL ? 'about:blank' : url
   const { browserPageId } = await createBrowserTabInRenderer(
     { getAuthoritativeWindowId: () => mainWindowId },
@@ -146,17 +150,27 @@ async function openClientHostedExtensionTab(
     undefined,
     sourcePageId
   )
-  await waitForTabRegistration(browserPageId)
-  const tabId = browserManager.getGuestWebContentsId(browserPageId)
-  const guest = liveContents(tabId)
-  if (tabId === null || !guest || guest.session !== sess) {
-    throw new BrowserExtensionApiError('The new tab did not finish opening in this browser session')
-  }
-  if (extensionUrl) {
-    if (!sess.extensions.getExtension(extensionUrl.extensionId)) {
-      throw new BrowserExtensionApiError(`Cannot open URL: ${url}`)
+  try {
+    await waitForTabRegistration(browserPageId)
+    const tabId = browserManager.getGuestWebContentsId(browserPageId)
+    const guest = liveContents(tabId)
+    if (tabId === null || !guest || guest.session !== sess) {
+      throw new BrowserExtensionApiError(
+        'The new tab did not finish opening in this browser session'
+      )
     }
-    void guest.loadURL(extensionUrl.url).catch(() => {})
+    if (extensionUrl) {
+      if (!sess.extensions.getExtension(extensionUrl.extensionId)) {
+        throw new BrowserExtensionApiError(`Cannot open URL: ${url}`)
+      }
+      void guest.loadURL(extensionUrl.url).catch(() => {})
+    }
+    return tabId
+  } catch (error) {
+    // Tear down the already-materialized remote tab so failed opens never leave an orphan behind.
+    await closeBrowserTabInRenderer(mainWindowId, browserPageId, undefined, {
+      allowClientHosted: true
+    }).catch(() => {})
+    throw error
   }
-  return tabId
 }

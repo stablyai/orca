@@ -89,6 +89,9 @@ function clientOnHost(
   hostCapabilities: readonly string[],
   host: ExecutionHostId
 ): RpcClient | null {
+  if (client.carriesRpcEnvelope?.() === false) {
+    return null
+  }
   // Tag this computer too: an untagged call would follow the desktop's current default.
   return host === LOCAL_EXECUTION_HOST_ID
     ? scopeRpcClientToExecutionHost(client, host)
@@ -127,9 +130,8 @@ export async function trackerAccountWriteClient(
   if (!sameDestination(bound, current)) {
     throw new TrackerAccountDestinationError('changed', true)
   }
-  // Untagged, the desktop pins account setup to its tracker host, just confirmed as the bound one.
-  // Legacy desktops store the account themselves; older phone apps cannot tag a host at all.
-  if (bound.kind === 'legacy' || client.carriesRpcEnvelope?.() === false) {
+  // Legacy desktops predate per-host tracker accounts and store the account themselves.
+  if (bound.kind === 'legacy') {
     return client
   }
   const hostCapabilities = context?.hostCapabilities ?? currentBinding.hostCapabilities

@@ -1,17 +1,19 @@
 // Continue interrupted work only after opt-in; verify prior actions and attribute the instruction to Orca.
 
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionRefusalReference,
   type AgentSessionRefusalReference,
   type AgentSessionWireRefusal
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
+  noteContinuationOutcome,
   refusedBy,
+  RESTART_CONTINUATION_UNANSWERED,
+  restartNoteWriter,
   settledVerdict,
+  settleUnansweredSafely,
+  verdictOf,
   type ContinuationSubmission
 } from './structured-agent-session-continuation-verdict'
 import {
@@ -21,18 +23,13 @@ import {
   type AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
-import {
-  AGENT_SESSION_RESTART_CONTINUATION_NOTE,
-  AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE,
-  AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE,
-  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import { continuationEnvelopeOf } from './structured-agent-session-restart-continuation-envelope'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { liftStructuredQueueRestartHold } from '../delivery/structured-agent-session-queued-pause'
+
+export { RESTART_CONTINUATION_UNANSWERED }
 
 /** Envelope acceptance proves only host ownership; preserve provider pending/unknown/rejected outcomes. */
 export type StructuredAgentSessionContinuationOutcome = {
@@ -55,7 +52,9 @@ export type StructuredAgentSessionContinuationHost = {
   }) => Promise<AgentSessionMutationResult<AgentSessionSendResult>>
   awaitSendSettlement: (
     sessionId: string,
-    clientMessageId: string
+    clientMessageId: string,
+    signal?: AbortSignal,
+    budgetMs?: number
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   awaitSendHandedOver: (
     sessionId: string,
@@ -63,7 +62,9 @@ export type StructuredAgentSessionContinuationHost = {
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   awaitSendDispatched: (
     sessionId: string,
-    clientMessageId: string
+    clientMessageId: string,
+    signal?: AbortSignal,
+    budgetMs?: number
   ) => Promise<{ value: AgentSessionSendResult } | undefined>
   logger: StructuredAgentSessionLogger
   now: () => number
@@ -74,7 +75,11 @@ export type StructuredAgentSessionContinuationHost = {
 /** Bind serialized acceptance checks, settlement waits and attribution notes to the host. */
 export function continuationDeps(
   host: Omit<StructuredAgentSessionContinuationHost, 'stillResumable'>,
-  stillWanted: () => Promise<boolean>
+  stillWanted: () => Promise<boolean>,
+  options?: {
+    answerWaitMs?: number
+    boundSettlement?: <T>(task: () => Promise<T>) => Promise<T>
+  }
 ): StructuredAgentSessionContinuationDeps {
   return {
     currentFence: host.conversationFence,
@@ -88,18 +93,43 @@ export function continuationDeps(
           }
         }
       }),
-    awaitSettlement: async (sessionId, clientMessageId) =>
+    awaitSettlement: async (sessionId, clientMessageId, signal, budgetMs) =>
       agentSessionSendSubmission(
-        (await host.awaitSendSettlement(sessionId, clientMessageId))?.value
+        (await host.awaitSendSettlement(sessionId, clientMessageId, signal, budgetMs))?.value
       ),
     awaitHandedOver: async (sessionId, clientMessageId) =>
       agentSessionSendSubmission(
         (await host.awaitSendHandedOver(sessionId, clientMessageId))?.value
       ),
-    awaitDispatched: async (sessionId, clientMessageId) =>
+    awaitDispatched: async (sessionId, clientMessageId, signal, budgetMs) =>
       agentSessionSendSubmission(
-        (await host.awaitSendDispatched(sessionId, clientMessageId))?.value
+        (await host.awaitSendDispatched(sessionId, clientMessageId, signal, budgetMs))?.value
       ),
+    settleUnanswered: async (sessionId, clientMessageId) => {
+      const settle = async (): Promise<ContinuationSubmission | undefined> => {
+        const session = host.sessions.get(sessionId)
+        const fence = host.conversationFence(sessionId)
+        if (!session || fence === null) {
+          return undefined
+        }
+        const submission = await session.journal.reads.submission(clientMessageId)
+        if (submission?.dispatchState === 'accepted' || submission?.dispatchState === 'rejected') {
+          return submission
+        }
+        if (submission?.dispatchState !== 'pending' || submission.handedOverAt === undefined) {
+          return undefined
+        }
+        await session.journal.resolveDispatch({
+          clientMessageId,
+          state: 'unknown',
+          reason: RESTART_CONTINUATION_UNANSWERED,
+          fence
+        })
+        return session.journal.reads.submission(clientMessageId)
+      }
+      return options?.boundSettlement ? options.boundSettlement(settle) : settle()
+    },
+    ...(options?.answerWaitMs === undefined ? {} : { answerWaitMs: options.answerWaitMs }),
     logger: host.logger,
     note: restartNoteWriter(host),
     liftRestartHold: async (sessionId) => {
@@ -111,33 +141,6 @@ export function continuationDeps(
     }
   }
 }
-
-function restartNoteWriter(
-  host: Pick<StructuredAgentSessionContinuationHost, 'sessions' | 'conversationFence' | 'now'>
-): StructuredAgentSessionContinuationDeps['note'] {
-  return async (sessionId, text, tone) => {
-    const session = host.sessions.get(sessionId)
-    const fence = host.conversationFence(sessionId)
-    if (!session || fence === null) {
-      return
-    }
-    await session.journal.appendItem(
-      {
-        provider: 'orca',
-        clientMessageId: `${RESTART_CONTINUATION_ROW_PREFIX}${sessionId}:${host.now()}`
-      },
-      { kind: 'status', text, ...(tone ? { tone } : {}) },
-      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-  }
-}
-
-/** Personal messages meet these refusals too; advise retry instead. */
-const OWNERSHIP_REFUSALS = new Set([
-  'agent_session_conflict',
-  'agent_session_ownership_unknown',
-  'execution_owner_reconciling'
-])
 
 export const RESTART_CONTINUATION_SUPERSEDED = 'agent_session_restart_work_superseded'
 
@@ -163,7 +166,9 @@ export type StructuredAgentSessionContinuationDeps = {
   /** Send acceptance may still be pending; await delivery verdict, with undefined proving nothing. */
   awaitSettlement: (
     sessionId: string,
-    clientMessageId: string
+    clientMessageId: string,
+    signal?: AbortSignal,
+    budgetMs?: number
   ) => Promise<ContinuationSubmission | undefined>
   /** Wait for handover/rejection; undefined means the wait ended without proof. */
   awaitHandedOver: (
@@ -172,6 +177,15 @@ export type StructuredAgentSessionContinuationDeps = {
   ) => Promise<ContinuationSubmission | undefined>
   /** Provider's own answer, past a turn that ended without taking the send; undefined proves nothing. */
   awaitDispatched: (
+    sessionId: string,
+    clientMessageId: string,
+    signal?: AbortSignal,
+    budgetMs?: number
+  ) => Promise<ContinuationSubmission | undefined>
+  /** Per-chat post-handover verdict budget; bounds waits even while sibling chats are still handing over. */
+  answerWaitMs?: number
+  /** Move a still-pending handed-over continuation to unknown; return an already-terminal submission if observed. */
+  settleUnanswered: (
     sessionId: string,
     clientMessageId: string
   ) => Promise<ContinuationSubmission | undefined>
@@ -187,7 +201,19 @@ export type StructuredAgentSessionContinuationDeps = {
 
 export type StartedStructuredAgentSessionContinuation =
   | { done: StructuredAgentSessionContinuationOutcome }
-  | { verdict: () => Promise<StructuredAgentSessionContinuationOutcome> }
+  | {
+      verdict: (
+        signal?: AbortSignal
+      ) => Promise<StructuredAgentSessionContinuationOutcome | undefined>
+      settleUnanswered: () => Promise<StructuredAgentSessionContinuationOutcome>
+    }
+
+type PendingStructuredAgentSessionContinuation =
+  | { done: StructuredAgentSessionContinuationOutcome }
+  | {
+      clientMessageId: string
+      verdict: (signal?: AbortSignal) => Promise<StructuredAgentSessionContinuationOutcome>
+    }
 
 /** Return at handover/start failure, or optional acceptance; await provider verdict separately from batch slots. */
 export async function startStructuredAgentSessionContinuation(
@@ -196,83 +222,56 @@ export async function startStructuredAgentSessionContinuation(
   marker: Pick<AgentSessionResumeMarker, 'activity'>,
   continuationId: string
 ): Promise<StartedStructuredAgentSessionContinuation> {
-  let started: StartedStructuredAgentSessionContinuation
+  let started: PendingStructuredAgentSessionContinuation
   try {
     started = await sendContinuation(deps, sessionId, marker, continuationId)
   } catch (error) {
     // Supersession is not failure and needs no chat note.
     if (!(error instanceof RestartContinuationSupersededError) && !deps.answerAtAcceptance) {
-      await noteNotContinued(deps, sessionId, 'refused')
+      await noteContinuationOutcome(deps, sessionId, { sessionId, outcome: 'refused' })
     }
     throw error
   }
   if ('done' in started) {
     if (!(deps.answerAtAcceptance && started.done.outcome === 'refused')) {
-      await noteOutcome(deps, sessionId, started.done)
+      await noteContinuationOutcome(deps, sessionId, started.done)
     }
     return started
   }
-  const { verdict } = started
+  const { clientMessageId, verdict } = started
+  let claimed = false
+  const finish = async (
+    outcome: StructuredAgentSessionContinuationOutcome
+  ): Promise<StructuredAgentSessionContinuationOutcome> => {
+    let resolved = outcome
+    if (outcome.outcome === 'unknown' || outcome.outcome === 'pending') {
+      const terminal = await settleUnansweredSafely(deps, sessionId, clientMessageId)
+      if (terminal) {
+        resolved = verdictOf(sessionId, terminal)
+      }
+    }
+    await noteContinuationOutcome(deps, sessionId, resolved)
+    return resolved
+  }
   return {
-    verdict: async () => {
-      const outcome = await verdict()
-      await noteOutcome(deps, sessionId, outcome)
-      return outcome
+    verdict: async (signal) => {
+      const outcome = await verdict(signal)
+      if (
+        claimed ||
+        (signal?.aborted && outcome.outcome !== 'continued' && outcome.outcome !== 'refused')
+      ) {
+        return undefined
+      }
+      claimed = true
+      return finish(outcome)
+    },
+    settleUnanswered: async () => {
+      if (claimed) {
+        return { sessionId, outcome: 'unknown' }
+      }
+      claimed = true
+      return finish({ sessionId, outcome: 'unknown' })
     }
-  }
-}
-
-async function noteOutcome(
-  deps: Pick<StructuredAgentSessionContinuationDeps, 'note' | 'logger' | 'liftRestartHold'>,
-  sessionId: string,
-  result: StructuredAgentSessionContinuationOutcome
-): Promise<void> {
-  if (result.outcome === 'continued') {
-    try {
-      await deps.liftRestartHold(sessionId)
-    } catch {
-      deps.logger.warn('releasing queued messages after a restart continuation failed', {
-        scope: 'restart-continuation-queue',
-        sessionId
-      })
-    }
-    // Attribute only accepted dispatch; note failure must not turn delivered work into failure.
-    try {
-      await deps.note(sessionId, AGENT_SESSION_RESTART_CONTINUATION_NOTE)
-    } catch {
-      reportNoteFailed(deps, sessionId)
-    }
-  } else {
-    await noteNotContinued(
-      deps,
-      sessionId,
-      result.outcome !== 'refused'
-        ? 'unconfirmed'
-        : OWNERSHIP_REFUSALS.has(result.reason ?? '')
-          ? 'not-connected'
-          : 'refused'
-    )
-  }
-}
-
-/** Persist failure in chat beyond transient toast/dialog state. */
-async function noteNotContinued(
-  deps: Pick<StructuredAgentSessionContinuationDeps, 'note' | 'logger'>,
-  sessionId: string,
-  outcome: 'refused' | 'not-connected' | 'unconfirmed'
-): Promise<void> {
-  try {
-    await (outcome === 'unconfirmed'
-      ? deps.note(sessionId, AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE, 'warning')
-      : deps.note(
-          sessionId,
-          outcome === 'refused'
-            ? AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE
-            : AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE,
-          'error'
-        ))
-  } catch {
-    reportNoteFailed(deps, sessionId)
   }
 }
 
@@ -281,7 +280,7 @@ async function sendContinuation(
   sessionId: string,
   marker: Pick<AgentSessionResumeMarker, 'activity'>,
   continuationId: string
-): Promise<StartedStructuredAgentSessionContinuation> {
+): Promise<PendingStructuredAgentSessionContinuation> {
   const fence = deps.currentFence(sessionId)
   if (fence === null) {
     return { done: { sessionId, outcome: 'refused', reason: 'agent_session_not_attached' } }
@@ -313,26 +312,22 @@ async function sendContinuation(
   }
   const clientMessageId = envelope.clientOperationId
   const handOver = () => deps.awaitHandedOver(sessionId, clientMessageId).catch(() => undefined)
-  const settle = (handedOver: ContinuationSubmission | undefined) =>
-    settledVerdict(deps, sessionId, clientMessageId, handedOver ?? sent.value?.submission)
+  const settle = (handedOver: ContinuationSubmission | undefined, signal?: AbortSignal) =>
+    settledVerdict(
+      deps,
+      sessionId,
+      clientMessageId,
+      handedOver ?? sent.value?.submission,
+      signal,
+      deps.answerWaitMs
+    )
   if (deps.answerAtAcceptance) {
     // Startup may outlast the client’s wait; verdict notes report later refusal.
-    return { verdict: async () => settle(await handOver()) }
+    return { clientMessageId, verdict: async (signal) => settle(await handOver(), signal) }
   }
   const handedOver = await handOver()
   if (handedOver?.dispatchState === 'rejected') {
     return { done: refusedBy(sessionId, handedOver) }
   }
-  return { verdict: () => settle(handedOver) }
-}
-
-/** Omit errors that may contain private recovery payloads. */
-function reportNoteFailed(
-  deps: Pick<StructuredAgentSessionContinuationDeps, 'logger'>,
-  sessionId: string
-): void {
-  deps.logger.warn('writing a restart continuation note failed', {
-    scope: 'restart-continuation-note',
-    sessionId
-  })
+  return { clientMessageId, verdict: (signal) => settle(handedOver, signal) }
 }

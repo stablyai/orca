@@ -27,21 +27,31 @@ import { resolveOpenCodeDatabasePath } from '../accounts/opencode-data-directory
 
 const ACCESS_REFUSALS = new Set(['FreeTierError', 'RegionError'])
 
-function nativePromptError(failure: OpenCodePromptFailure, original: AcpAgentError): AcpAgentError {
+// OpenCode files any 401 as provider.auth, including a relay's billing refusal (#62948).
+const PROVIDER_AUTH_QUOTA_REFUSAL = /\bpre-consume quota failed\b/i
+
+export function nativePromptError(
+  failure: OpenCodePromptFailure,
+  original: AcpAgentError
+): AcpAgentError {
   const access =
     failure.type === 'provider.auth' &&
     failure.status === 403 &&
     ACCESS_REFUSALS.has(failure.responseType ?? '')
-  const errorName = access ? 'provider.access' : failure.type
+  const quotaRefusal =
+    !access && failure.type === 'provider.auth' && PROVIDER_AUTH_QUOTA_REFUSAL.test(failure.message)
+  const errorName = access ? 'provider.access' : quotaRefusal ? 'provider.error' : failure.type
   const message = (access ? failure.responseMessage : undefined) ?? failure.message
   const data = {
     ...(isRecord(original.data) ? original.data : {}),
     details: message,
     errorName,
+    ...(quotaRefusal ? { service: 'session' } : {}),
     ...(failure.status === undefined ? {} : { status: failure.status }),
     ...(failure.resetsAt === undefined ? {} : { resetsAt: failure.resetsAt })
   }
   return !access &&
+    !quotaRefusal &&
     (failure.status === 401 || ['provider.auth', 'provider.authentication'].includes(errorName))
     ? new AcpAuthRequiredError(
         message,

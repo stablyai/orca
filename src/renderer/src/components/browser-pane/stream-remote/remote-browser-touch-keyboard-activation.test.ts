@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
+import { cleanup, render } from '@testing-library/react'
+import { createElement, useRef } from 'react'
 import { afterEach, expect, it } from 'vitest'
 import {
   activateRemoteBrowserTouchKeyboard,
   createRemoteBrowserTouchTapTracker,
-  focusRemoteBrowserOnPointerDown
+  focusRemoteBrowserOnPointerDown,
+  useRemoteBrowserTouchTapTracker
 } from './remote-browser-touch-keyboard-activation'
 
 afterEach(() => {
+  cleanup()
   document.body.replaceChildren()
 })
 
@@ -109,17 +113,18 @@ it('does not activate the touch keyboard after a drag, out-and-back drag, leave,
     { pointerId: 7, pointerType: 'touch', clientX: 30, clientY: 30, isPrimary: true },
     'left'
   )
-  tracker.cancelTap()
+  tracker.onOutsidePointerDown({ pointerId: 8, pointerType: 'touch', isPrimary: false })
   expect(
     tracker.onPointerUp({ pointerId: 7, pointerType: 'touch', clientX: 30, clientY: 30 })
   ).toBe(false)
+  tracker.onPointerCancel({ pointerId: 8, pointerType: 'touch', isPrimary: false })
 
   // Pointer leave (e.g. pointercancel) cancels pending tap.
   tracker.onPointerDown(
     { pointerId: 4, pointerType: 'touch', clientX: 20, clientY: 20, isPrimary: true },
     'left'
   )
-  tracker.onPointerLeave({ pointerId: 4, pointerType: 'touch', clientX: 20, clientY: 20 })
+  tracker.onPointerLeave({ pointerId: 4, pointerType: 'touch' })
   expect(
     tracker.onPointerUp({ pointerId: 4, pointerType: 'touch', clientX: 20, clientY: 20 })
   ).toBe(false)
@@ -144,4 +149,110 @@ it('commits an active composition on touch pointerdown and keeps immediate mouse
   focusRemoteBrowserOnPointerDown('mouse', proxy, image)
   expect(events).toEqual(['focus'])
   expect(document.activeElement).toBe(proxy)
+})
+
+function dispatchPointer(
+  target: EventTarget,
+  type: 'pointerdown' | 'pointerup' | 'pointercancel',
+  init: {
+    pointerId: number
+    pointerType: string
+    clientX?: number
+    clientY?: number
+    isPrimary?: boolean
+  }
+): void {
+  target.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX: 40,
+      clientY: 40,
+      ...init
+    })
+  )
+}
+
+it('tracks viewport gutter contacts across pointerdown/up/cancel so gutter-first multi-touch never activates and post-release taps recover', () => {
+  const tapResults: boolean[] = []
+
+  function ViewportHarness() {
+    const viewportRef = useRef<HTMLDivElement | null>(null)
+    const imageRef = useRef<HTMLImageElement | null>(null)
+    const tracker = useRemoteBrowserTouchTapTracker(viewportRef, imageRef)
+    return createElement(
+      'div',
+      { ref: viewportRef, 'data-testid': 'viewport' },
+      createElement('img', {
+        ref: imageRef,
+        'data-testid': 'frame',
+        onPointerDown: (event: React.PointerEvent<HTMLImageElement>) =>
+          tracker.onPointerDown(event, 'left'),
+        onPointerMove: (event: React.PointerEvent<HTMLImageElement>) => {
+          tracker.handleMoveEvent(event)
+        },
+        onPointerLeave: (event: React.PointerEvent<HTMLImageElement>) => {
+          tracker.handleMoveEvent(event)
+        },
+        onPointerCancel: (event: React.PointerEvent<HTMLImageElement>) => {
+          tracker.handleMoveEvent(event)
+        },
+        onPointerUp: (event: React.PointerEvent<HTMLImageElement>) => {
+          tapResults.push(tracker.onPointerUp(event))
+        }
+      })
+    )
+  }
+
+  const view = render(createElement(ViewportHarness))
+  const viewport = view.getByTestId('viewport')
+  const frame = view.getByTestId('frame')
+
+  // Gutter-first, then frame-second (both same-type and cross-type) must not activate.
+  dispatchPointer(viewport, 'pointerdown', { pointerId: 1, pointerType: 'touch', isPrimary: true })
+  dispatchPointer(frame, 'pointerdown', { pointerId: 2, pointerType: 'touch', isPrimary: false })
+  dispatchPointer(frame, 'pointerup', { pointerId: 2, pointerType: 'touch', isPrimary: false })
+  dispatchPointer(frame, 'pointerdown', { pointerId: 3, pointerType: 'pen', isPrimary: true })
+  dispatchPointer(frame, 'pointerup', { pointerId: 3, pointerType: 'pen', isPrimary: true })
+  expect(tapResults).toEqual([false, false])
+
+  // Releasing the gutter contact (even outside the viewport) clears it so a subsequent cross-type tap succeeds.
+  dispatchPointer(document.body, 'pointerup', {
+    pointerId: 1,
+    pointerType: 'touch',
+    isPrimary: true
+  })
+  dispatchPointer(frame, 'pointerdown', { pointerId: 4, pointerType: 'pen', isPrimary: true })
+  dispatchPointer(frame, 'pointerup', { pointerId: 4, pointerType: 'pen', isPrimary: true })
+  expect(tapResults).toEqual([false, false, true])
+
+  // Gutter pointercancel cleans up the tracked contact so a subsequent cross-type tap succeeds.
+  dispatchPointer(viewport, 'pointerdown', { pointerId: 5, pointerType: 'touch', isPrimary: true })
+  dispatchPointer(viewport, 'pointercancel', {
+    pointerId: 5,
+    pointerType: 'touch',
+    isPrimary: true
+  })
+  dispatchPointer(frame, 'pointerdown', { pointerId: 6, pointerType: 'pen', isPrimary: true })
+  dispatchPointer(frame, 'pointerup', { pointerId: 6, pointerType: 'pen', isPrimary: true })
+  expect(tapResults).toEqual([false, false, true, true])
+
+  // Frame-first, then gutter-second cancels the pending tap and keeps blocking until gutter releases.
+  dispatchPointer(frame, 'pointerdown', { pointerId: 7, pointerType: 'touch', isPrimary: true })
+  dispatchPointer(viewport, 'pointerdown', { pointerId: 8, pointerType: 'touch', isPrimary: false })
+  dispatchPointer(frame, 'pointerup', { pointerId: 7, pointerType: 'touch', isPrimary: true })
+  dispatchPointer(frame, 'pointerdown', { pointerId: 9, pointerType: 'pen', isPrimary: true })
+  dispatchPointer(frame, 'pointerup', { pointerId: 9, pointerType: 'pen', isPrimary: true })
+  expect(tapResults).toEqual([false, false, true, true, false, false])
+
+  dispatchPointer(viewport, 'pointerup', { pointerId: 8, pointerType: 'touch', isPrimary: false })
+  dispatchPointer(frame, 'pointerdown', { pointerId: 10, pointerType: 'pen', isPrimary: true })
+  dispatchPointer(frame, 'pointerup', { pointerId: 10, pointerType: 'pen', isPrimary: true })
+  expect(tapResults).toEqual([false, false, true, true, false, false, true])
+
+  // A non-primary touch landing on the frame (e.g. primary touch held outside the viewport) never activates.
+  dispatchPointer(frame, 'pointerdown', { pointerId: 11, pointerType: 'touch', isPrimary: false })
+  dispatchPointer(frame, 'pointerup', { pointerId: 11, pointerType: 'touch', isPrimary: false })
+  expect(tapResults).toEqual([false, false, true, true, false, false, true, false])
 })

@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
-import { ChevronDown, CircleCheck, CircleMinus, LoaderCircle, RotateCw } from 'lucide-react-native'
+import {
+  ArrowUpRight,
+  ChevronDown,
+  CircleCheck,
+  CircleMinus,
+  LoaderCircle,
+  RotateCw
+} from 'lucide-react-native'
 import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing, type } from '../../../../theme/mobile-theme'
+import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -25,6 +33,7 @@ import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { useHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-mobile-launch-agent-label'
 import { readyPrData } from '../use-mobile-pr-tab'
+import { formatReviewNumber } from '../mobile-gitlab-mr-adapter'
 import { PrCheckFailureRow } from './PrCheckFailureRow'
 
 const PREFETCHED_FAILURES = 3
@@ -43,12 +52,14 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
   )
   const cancelled = checks.filter((check) => checkOutcome(check) === 'cancelled')
   const { hostCapabilities } = useHostProtocolGates()
+  // A host too old to start agents gets no Fix buttons (nor their agent lookup); one quiet line at the end says why.
+  const canFix = tab.triage.availability !== 'update-required'
   const fixAgent = useMobileLaunchAgentLabel({
     client: tab.client,
     worktreeId: tab.worktreeId,
     hostCapabilities,
     actionId: 'fixChecks',
-    enabled: failing.length + cancelled.length > 0
+    enabled: canFix && failing.length + cancelled.length > 0
   })
   const fixLabel = fixAgent
     ? t('pullRequest.screens.fixWith', 'Fix with {{agent}}', { agent: fixAgent })
@@ -77,18 +88,30 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
     if (data) {
       const { client, worktreeId } = tab
       void tab.triage.launch('fix-checks', () =>
-        buildPrFixChecksPrompt({ client, worktreeId, pr: data.pr, checks: target })
+        buildPrFixChecksPrompt({
+          client,
+          worktreeId,
+          provider: data.provider ?? 'github',
+          gitlabProject: data.gitlabProject ?? null,
+          pr: data.pr,
+          checks: target
+        })
       )
     }
   }
   const notice = tab.triage.noticeFor('fix-checks')
+  const isGitLab = data?.provider === 'gitlab'
   // The host reruns every failed check at once, so that is one action for the screen, not one per row.
-  const rerunnable = [...failing, ...cancelled].some(isBrokenCheck)
+  const rerunnable = isGitLab
+    ? [...failing, ...cancelled].some(
+        (check) => isBrokenCheck(check) && typeof check.gitlabJobId === 'number'
+      )
+    : [...failing, ...cancelled].some(isBrokenCheck)
 
   return (
     <ScreenFrame
       title={t('pullRequest.checksSection.title', 'Checks')}
-      subtitle={data ? `#${data.pr.number}` : undefined}
+      subtitle={data ? formatReviewNumber(data.provider ?? 'github', data.pr.number) : undefined}
       onBack={onBack}
       trailing={
         data && rerunnable ? (
@@ -115,7 +138,10 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
           />
           {data.checksError ? <Text style={styles.note}>{data.checksError}</Text> : null}
           {data.checks.length === 0 && !data.checksError ? (
-            <Text style={styles.muted}>{t('pullRequest.checksSection.noChecks', 'No checks')}</Text>
+            <MobileStateView
+              icon={CircleMinus}
+              title={t('pullRequest.checksSection.noChecks', 'No checks')}
+            />
           ) : null}
           {[
             { label: t('pullRequest.screens.failing', 'Failing'), checks: failing },
@@ -129,6 +155,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
                   {section.checks.map((check) => (
                     <PrCheckFailureRow
                       key={prCheckKey(check)}
+                      provider={data.provider ?? 'github'}
                       initiallyOpen={initialDetails.has(prCheckKey(check))}
                       onOpen={() => ensure(check)}
                       check={check}
@@ -138,23 +165,26 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
                       onFix={() => fixChecks([check])}
                       fixBusy={tab.triage.isBusy('fix-checks')}
                       fixAvailable={tab.triage.availability === 'available'}
+                      fixShown={canFix}
                     />
                   ))}
                 </ListGroup>
               </View>
             ))}
-          {failing.length + cancelled.length > 0 ? (
+          {failing.length + cancelled.length > 0 && (canFix || tab.actions.error) ? (
             <View style={styles.notes}>
-              <AgentLaunchNotice
-                availability={tab.triage.availability}
-                success={notice.success}
-                error={notice.error}
-                hostUpdate={notice.hostUpdate}
-                warning={notice.warning}
-                undeliveredPrompt={notice.undeliveredPrompt}
-                opens={notice.opens}
-                errorStyle={styles.error}
-              />
+              {canFix ? (
+                <AgentLaunchNotice
+                  availability={tab.triage.availability}
+                  success={notice.success}
+                  error={notice.error}
+                  hostUpdate={notice.hostUpdate}
+                  warning={notice.warning}
+                  undeliveredPrompt={notice.undeliveredPrompt}
+                  opens={notice.opens}
+                  errorStyle={styles.error}
+                />
+              ) : null}
               {tab.actions.error ? <Text style={styles.error}>{tab.actions.error}</Text> : null}
             </View>
           ) : null}
@@ -211,6 +241,19 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
                   <CheckRow key={prCheckKey(check)} check={check} tone="other" />
                 ))}
               </ListGroup>
+            </View>
+          ) : null}
+          {/* Too old to start agents: one quiet line, with its Update link, after every check. */}
+          {failing.length + cancelled.length > 0 && !canFix ? (
+            <View style={styles.notes}>
+              <AgentLaunchNotice
+                availability={tab.triage.availability}
+                success={null}
+                error={null}
+                warning={null}
+                undeliveredPrompt={null}
+                errorStyle={styles.footnote}
+              />
             </View>
           ) : null}
         </ScrollView>
@@ -317,7 +360,10 @@ function CheckRow({
       title={check.name}
       subtitle={subtitle}
       leading={<Icon size={20} color={color} strokeWidth={2} />}
-      navigates={url !== null}
+      // It opens GitHub, not a screen here: an outward arrow, not a chevron.
+      accessory={
+        url ? <ArrowUpRight size={15} color={colors.textMuted} strokeWidth={2.2} /> : undefined
+      }
       onPress={url ? () => openExternalLink(url) : undefined}
       accessibilityRole={url ? 'link' : undefined}
       accessibilityLabel={
@@ -340,19 +386,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   segmentRunning: { backgroundColor: colors.statusAmber },
   segmentCancelled: { backgroundColor: colors.textMuted },
   segmentPassed: { backgroundColor: colors.statusGreen },
-  counts: { flexShrink: 1, color: colors.textSecondary, fontSize: typography.metaSize },
+  counts: { ...type.meta, flexShrink: 1, color: colors.textSecondary },
   countsFailing: { color: colors.statusRed, fontWeight: '600' },
   countsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   live: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   liveDot: { width: 6, height: 6, borderRadius: radii.pill, backgroundColor: colors.statusGreen },
-  liveText: { color: colors.textSecondary, fontSize: typography.metaSize },
-  notes: { paddingHorizontal: spacing.lg, gap: spacing.sm },
-  note: { color: colors.statusRed, fontSize: 13, paddingHorizontal: spacing.lg },
-  muted: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md
-  },
-  error: { color: colors.statusRed, fontSize: 13 }
+  liveText: { ...type.meta, color: colors.textSecondary },
+  notes: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
+  note: { ...type.footnote, color: colors.statusRed, paddingHorizontal: spacing.lg },
+  error: { ...type.footnote, color: colors.statusRed },
+  // A fact about the host, not a failure.
+  footnote: { ...type.footnote, color: colors.textMuted }
 }))

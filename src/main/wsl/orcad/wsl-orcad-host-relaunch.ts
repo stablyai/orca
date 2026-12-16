@@ -98,7 +98,7 @@ export async function relaunchAsWslHost(args: {
     refuseOtherWork: chatsRunning
   })
   if (stopped.state === 'terminals-running') {
-    return deferred(terminalsRunning(stopped.liveSessions))
+    return deferred(terminalsRunning(stopped.liveSessions, stopped.liveRelays))
   }
   if (stopped.state === 'kept') {
     // A stop that may be underway is never reported ready. Any other kept stop (a lock another
@@ -136,7 +136,9 @@ function terminalsRunning(liveSessions: number | null, liveRelays?: number | nul
   const what =
     liveSessions === null
       ? 'Orca could not count its terminals'
-      : `it has ${describeOrcadLiveWork(liveSessions, liveRelays)}`
+      : liveRelays
+        ? `it still has ${describeOrcadLiveWork(liveSessions, liveRelays)}`
+        : `${liveSessions} terminal${liveSessions === 1 ? ' runs' : 's run'} on it`
   return (
     `This host’s Orca server was not started as a WSL host (an SSH host usually started it), and ${what}. ` +
     'It restarts as a WSL host when Orca next connects with no terminals or chats running, or restart it now.'

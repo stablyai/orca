@@ -89,7 +89,11 @@ export async function flattenCapturedPage(capture: {
   }
 }
 
-function captureFromImage(element: HTMLImageElement): MarkupBaseImage {
+async function captureFromImage(element: HTMLImageElement): Promise<MarkupBaseImage> {
+  // A frame committed just now is still loading, and a newer one replacing it rejects the decode.
+  for (let attempt = 0; attempt < 2 && !element.complete; attempt += 1) {
+    await element.decode?.().catch(() => {})
+  }
   const width = element.naturalWidth || element.width
   const height = element.naturalHeight || element.height
   // Reject undecoded/detached frames; drawImage would silently produce a blank PNG.

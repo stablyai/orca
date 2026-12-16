@@ -24,6 +24,7 @@ export function startPalettePointerDrag({
   position,
   topMinRef,
   bottomClearanceRef,
+  refreshLimits,
   dragRef,
   setDragging,
   setLayout,
@@ -36,6 +37,8 @@ export function startPalettePointerDrag({
   position: AnnotatePalettePosition
   topMinRef: RefObject<number>
   bottomClearanceRef: RefObject<number>
+  /** Brings the limit refs up to date, measured with the palette at `restLeft`. */
+  refreshLimits: (restLeft: number) => void
   dragRef: RefObject<ActivePaletteDrag | null>
   setDragging: Dispatch<SetStateAction<boolean>>
   setLayout: Dispatch<SetStateAction<PaletteLayout | null>>
@@ -87,8 +90,14 @@ export function startPalettePointerDrag({
       topMinRef.current
     )
     // Why straight to the style: one state write per drag, not one render per pointer move.
-    palette.style.left = `${previewLeft}px`
-    palette.style.top = `${previewTop}px`
+    const nextLeft = `${previewLeft}px`
+    const nextTop = `${previewTop}px`
+    if (palette.style.left !== nextLeft) {
+      palette.style.left = nextLeft
+    }
+    if (palette.style.top !== nextTop) {
+      palette.style.top = nextTop
+    }
   }
   const onUp = (upEvent: PointerEvent): void => {
     if (upEvent.pointerId === pointerId) {
@@ -129,8 +138,6 @@ export function startPalettePointerDrag({
     dragRef.current = null
     const sizesNow = measurePaletteSizes(bounds, palette)
     const resized = !samePaletteSizes(sizesNow, dragSizes)
-    const restTopMin = topMinRef.current
-    const restClearance = bottomClearanceRef.current
     const released =
       commit && !resized
         ? {
@@ -138,6 +145,13 @@ export function startPalettePointerDrag({
             top: endY === startY ? null : startTop + endY - startY
           }
         : null
+    // Why: limits are measured a frame late during a drag, and where the last move left the palette.
+    // Measure them where it comes to rest (the horizontal rest never depends on them), then settle.
+    refreshLimits(
+      paletteDragRest(dragStart, released, topMinRef.current, bottomClearanceRef.current).left
+    )
+    const restTopMin = topMinRef.current
+    const restClearance = bottomClearanceRef.current
     const rest = paletteDragRest(dragStart, released, restTopMin, restClearance)
     setLayout((prev) => {
       if (!prev) {

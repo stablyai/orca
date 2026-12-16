@@ -3,6 +3,7 @@ import {
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { getBrowserPageIdleDiscard } from '../../guest-lifecycle/browser-page-idle-discard'
 import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
@@ -103,6 +104,7 @@ export function commitFreedLivePage(input: {
   browserPageId: string
   page: BrowserClientRetainedPage
   guest: Electron.WebContents
+  currentUrl?: string
   pages: Map<string, BrowserClientRetainedPage>
   freedPages: Map<string, FreedPage>
   failedPages: Map<string, BrowserClientHostedPageInventory>
@@ -110,10 +112,12 @@ export function commitFreedLivePage(input: {
   cleanupPage(page: BrowserClientRetainedPage): Promise<void>
 }): boolean {
   const { browserPageId, page, guest } = input
-  const currentUrl = guest.getURL()
+  const currentUrl = input.currentUrl ?? guest.getURL()
+  const normalizedUrl = currentUrl ? normalizeBrowserNavigationUrl(currentUrl) : null
   if (
-    browserGuestShowsFormPost(guest) ||
-    !currentUrl ||
+    (!input.currentUrl && browserGuestShowsFormPost(guest)) ||
+    !normalizedUrl ||
+    normalizedUrl.startsWith('file:') ||
     currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
   ) {
     return false
@@ -122,7 +126,11 @@ export function commitFreedLivePage(input: {
   input.dependencies.guestBinding.release(page.registration, 'guest-destroyed')
   const scheduler = getBrowserPageIdleDiscard()
   scheduler.retired(browserPageId, guest.id)
-  guest.once('destroyed', () => scheduler.destroyed(browserPageId, guest.id))
+  if (guest.isDestroyed()) {
+    scheduler.destroyed(browserPageId, guest.id)
+  } else {
+    guest.once('destroyed', () => scheduler.destroyed(browserPageId, guest.id))
+  }
   const freed: FreedPage = {
     inventory: Object.freeze({ ...page.inventory, currentUrl }),
     createEvent: page.createEvent,

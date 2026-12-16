@@ -6,10 +6,6 @@ import {
 } from './windows-pty-root-identity'
 import type { ProcessTableRow } from './pty-process-table-parser'
 import {
-  getProcessTableIndex,
-  type ProcessTableIndexOf
-} from '../../../shared/process-observation/tables/process-table-index'
-import {
   DESCENDANT_SNAPSHOT_TIMEOUT_MS,
   readFreshProcessTable,
   type ProcessTableCapture,
@@ -100,41 +96,28 @@ export function readProcessTableBeforeDeadline(
   })
 }
 
-type DescendantTableIndex = {
-  index: ProcessTableIndexOf<ProcessTableRow>
-  duplicatePids: ReadonlySet<number>
-}
-
-// Closes sharing one captured table index it once, not once per closing root.
-const descendantIndexes = new WeakMap<readonly ProcessTableRow[], DescendantTableIndex>()
-
-function descendantTableIndex(table: readonly ProcessTableRow[]): DescendantTableIndex {
-  let entry = descendantIndexes.get(table)
-  if (!entry) {
-    const seen = new Set<number>()
-    const duplicatePids = new Set<number>()
-    for (const row of table) {
-      if (seen.has(row.pid)) {
-        duplicatePids.add(row.pid)
-      }
-      seen.add(row.pid)
-    }
-    entry = { index: getProcessTableIndex(table), duplicatePids }
-    descendantIndexes.set(table, entry)
-  }
-  return entry
-}
-
 export function collectDescendantRows(
   rootPid: number,
-  table: readonly ProcessTableRow[],
+  table: ProcessTableRow[],
   capturedAtMs = Date.now()
 ): DescendantSnapshot {
-  const { index, duplicatePids } = descendantTableIndex(table)
-  const childrenByPpid = index.childrenByPpid
-  const rootRow = index.byPid.get(rootPid) ?? null
-  // Duplicate root rows from a non-atomic read leave its identity ambiguous.
-  const duplicateRoot = duplicatePids.has(rootPid)
+  const childrenByPpid = new Map<number, ProcessTableRow[]>()
+  let rootRow: ProcessTableRow | null = null
+  let duplicateRoot = false
+  for (const row of table) {
+    if (row.pid === rootPid) {
+      // Duplicate root rows from a non-atomic read leave its identity ambiguous.
+      duplicateRoot = rootRow !== null
+      rootRow ??= row
+      continue
+    }
+    const siblings = childrenByPpid.get(row.ppid)
+    if (siblings) {
+      siblings.push(row)
+    } else {
+      childrenByPpid.set(row.ppid, [row])
+    }
+  }
   // After root exit, descendants reparent; remaining rows with its old PID as parent may reflect PID reuse.
   if (!rootRow || duplicateRoot) {
     return { rootPgid: null, descendants: [], capturedAtMs }
@@ -199,9 +182,10 @@ type KillSweepDeps = SnapshotDeps &
     terminateDescendants?: (snapshot: DescendantSnapshot) => void | Promise<unknown>
     awaitEscalation?: boolean | (() => boolean)
     /** unavailable means no owned job exists, not that the tree exited. */
-    terminateOwnedTree?: () => JobTerminationOutcome
+    terminateOwnedTree?: () => JobTerminationOutcome | Promise<JobTerminationOutcome>
     killWindowsTree?: WindowsTreeKiller
     verifyTreeKillTarget?: (rootPid: number) => Promise<WindowsTreeKillTarget>
+    verifySnapshot?: (snapshot: DescendantSnapshot | null) => void
   }
 
 /** Call before killing the root: POSIX needs live ancestry; Windows prefers an owned job, then an identity-gated PID walk. */
@@ -215,7 +199,10 @@ export async function killWithDescendantSweep(
     try {
       if ((deps.ownsRoot?.() ?? true) && Number.isInteger(rootPid) && rootPid > 0) {
         // Owned jobs survive PID reuse and include descendants reparented away from the shell.
-        if (deps.terminateOwnedTree?.() === 'terminated') {
+        if ((await deps.terminateOwnedTree?.()) === 'terminated') {
+          return
+        }
+        if (!(deps.ownsRoot?.() ?? true)) {
           return
         }
         // ConPTY closes the shell handle before JS sees exit; require OS identity to reject recycled PIDs.
@@ -237,6 +224,7 @@ export async function killWithDescendantSweep(
   }
 
   const snapshot = await captureDescendantSnapshot(rootPid, deps)
+  deps.verifySnapshot?.(snapshot)
   let descendants: void | Promise<unknown> = undefined
   const awaitEscalation =
     typeof deps.awaitEscalation === 'function' ? deps.awaitEscalation() : deps.awaitEscalation

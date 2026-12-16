@@ -13,7 +13,10 @@ import {
   dropFreedPage,
   type FreedPage
 } from './browser-client-page-freed-record'
-import { recreateFreedBrowserClientPage } from './browser-client-page-freed-operations'
+import {
+  commitFreedLivePage,
+  recreateFreedBrowserClientPage
+} from './browser-client-page-freed-operations'
 import { assertBrowserClientPageAdmission } from './browser-client-page-admission'
 
 const activeExecutors: BrowserClientPageCommandExecutor[] = []
@@ -836,5 +839,56 @@ describe('BrowserClientPageMemorySaver lazy restoration', () => {
 
     expect(executor.hasPage('page-a', 7)).toBe(true)
     expect(renderer.retirePage).not.toHaveBeenCalled()
+  })
+
+  it('refuses to park a live guest whose URL cannot be reopened via route navigation (e.g. chrome-extension://)', () => {
+    const { dependencies } = trackHarness()
+    const pages = new Map()
+    const freedPages = new Map<string, FreedPage>()
+    const failedPages = new Map()
+    const cleanupPage = vi.fn(async () => {})
+    const emptyGetPageState = Buffer.from([4, 0, 0, 0, 30, 0, 0, 0]).toString('base64')
+    const guest = {
+      id: 99,
+      getURL: () => 'chrome-extension://eiaeiblijfjekdanodkjadfinkhbfgcd/options.html',
+      navigationHistory: {
+        getActiveIndex: () => 0,
+        getEntryAtIndex: () => ({
+          url: 'chrome-extension://eiaeiblijfjekdanodkjadfinkhbfgcd/options.html',
+          pageState: emptyGetPageState
+        })
+      },
+      once: vi.fn()
+    }
+    const page = {
+      registration: {
+        partition: 'persist:test',
+        browserPageId: 'page-ext',
+        pageHostGeneration: 1,
+        rendererWebContentsId: 1,
+        webContentsId: 99
+      },
+      inventory: createFreedPageFromRestore(createRestoreCommand()).inventory,
+      createEvent: createCommand('createPage')
+    }
+    pages.set('page-ext', page)
+
+    const committed = commitFreedLivePage({
+      browserPageId: 'page-ext',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes a minimal live page stub to verify early URL refusal before retirement.
+      page: page as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes a minimal Electron.WebContents stub.
+      guest: guest as never,
+      pages,
+      freedPages,
+      failedPages,
+      dependencies,
+      cleanupPage
+    })
+
+    expect(committed).toBe(false)
+    expect(pages.has('page-ext')).toBe(true)
+    expect(freedPages.has('page-ext')).toBe(false)
+    expect(cleanupPage).not.toHaveBeenCalled()
   })
 })

@@ -2,6 +2,10 @@ import { useEffect } from 'react'
 import { useBots } from '@/lib/bot-catalog'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import {
+  SettingsHostScopePicker,
+  shouldShowSettingsHostScopePicker
+} from '../host-scope/SettingsHostScopePicker'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import type { SettingsRenderContext } from '../page/settings-render-context'
 import { BotSettingsView } from '../../bots/settings-view/BotSettingsView'
@@ -54,7 +58,24 @@ export function renderBotsSettingsSections(context: SettingsRenderContext): Reac
           searchEntries={navigation.getSectionSearchEntries(section.id)}
         >
           {view.isSectionMounted(section.id) ? (
-            <BotsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
+            <BotsSettingsPane
+              settings={model.settings}
+              updateSettings={model.updateSettings}
+              updateCleanupSettings={model.updateSettingsOrThrow}
+              cleanupHostScope={model.settingsHostScope}
+              cleanupHostPicker={
+                shouldShowSettingsHostScopePicker(
+                  model.settingsHostScope,
+                  model.runtimeEnvironments
+                ) ? (
+                  <SettingsHostScopePicker
+                    scope={model.settingsHostScope}
+                    environments={model.runtimeEnvironments}
+                    onChoose={model.setSettingsHostChoice}
+                  />
+                ) : undefined
+              }
+            />
           ) : null}
         </SettingsSection>
       )

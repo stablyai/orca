@@ -233,6 +233,7 @@ function SectionWalkItem({ item: shown, slots }: { item: BotItem; slots: BotItem
         item: shown,
         events: [],
         eventsRead: true,
+        refreshed: true,
         hasEarlier: false,
         failed: false,
         deleted: false,

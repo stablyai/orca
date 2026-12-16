@@ -3,12 +3,15 @@ import { useEffect, useState, type RefObject } from 'react'
 const TOUCH_TAP_SLOP_PX = 10
 const MAX_TRACKED_TOUCH_POINTERS = 16
 
-type TouchPointerEvent = {
+type TouchPointerIdentity = {
   pointerId: number
   pointerType: string
+  isPrimary?: boolean
+}
+
+type TouchPointerEvent = TouchPointerIdentity & {
   clientX: number
   clientY: number
-  isPrimary?: boolean
 }
 
 type TouchTapCandidate = {
@@ -29,12 +32,13 @@ function isWithinTapSlop(down: TouchTapCandidate, current: TouchPointerEvent): b
 
 export type RemoteBrowserTouchTapTracker = {
   onPointerDown: (event: TouchPointerEvent, button: 'left' | 'middle' | 'right') => void
+  onOutsidePointerDown: (event: TouchPointerIdentity) => void
   onPointerMove: (event: TouchPointerEvent) => void
-  onPointerLeave: (event: TouchPointerEvent) => void
+  onPointerLeave: (event: TouchPointerIdentity) => void
+  onPointerCancel: (event: TouchPointerIdentity) => void
   /** Updates tap tracking for move/leave/cancel; returns true when the event is a cancel that should not forward hover. */
   handleMoveEvent: (event: TouchPointerEvent & { type: string }) => boolean
   onPointerUp: (event: TouchPointerEvent) => boolean
-  cancelTap: () => void
   reset: () => void
 }
 
@@ -43,13 +47,27 @@ export function createRemoteBrowserTouchTapTracker(): RemoteBrowserTouchTapTrack
   const activePointers = new Map<number, string>()
   let candidate: TouchTapCandidate | null = null
 
-  const cancelTap = (): void => {
-    candidate = null
-  }
-
   const reset = (): void => {
     activePointers.clear()
     candidate = null
+  }
+
+  const trackPointerDown = (event: TouchPointerIdentity): boolean => {
+    if (!isTouchLikePointerType(event.pointerType)) {
+      return false
+    }
+    if (activePointers.size >= MAX_TRACKED_TOUCH_POINTERS) {
+      activePointers.clear()
+    } else if (event.isPrimary === true) {
+      // isPrimary is scoped per pointerType, so only clear stale entries of the same type.
+      for (const [pointerId, pointerType] of activePointers) {
+        if (pointerType === event.pointerType) {
+          activePointers.delete(pointerId)
+        }
+      }
+    }
+    activePointers.set(event.pointerId, event.pointerType)
+    return true
   }
 
   const onPointerMove = (event: TouchPointerEvent): void => {
@@ -61,7 +79,16 @@ export function createRemoteBrowserTouchTapTracker(): RemoteBrowserTouchTapTrack
     }
   }
 
-  const onPointerLeave = (event: TouchPointerEvent): void => {
+  const onPointerLeave = (event: TouchPointerIdentity): void => {
+    if (!isTouchLikePointerType(event.pointerType)) {
+      return
+    }
+    if (candidate?.pointerId === event.pointerId) {
+      candidate = null
+    }
+  }
+
+  const onPointerCancel = (event: TouchPointerIdentity): void => {
     if (!isTouchLikePointerType(event.pointerType)) {
       return
     }
@@ -73,31 +100,31 @@ export function createRemoteBrowserTouchTapTracker(): RemoteBrowserTouchTapTrack
 
   return {
     onPointerDown(event, button) {
-      if (!isTouchLikePointerType(event.pointerType)) {
+      if (!trackPointerDown(event)) {
         return
       }
-      if (activePointers.size >= MAX_TRACKED_TOUCH_POINTERS) {
-        activePointers.clear()
-      } else if (event.isPrimary === true) {
-        // isPrimary is scoped per pointerType, so only clear stale entries of the same type.
-        for (const [pointerId, pointerType] of activePointers) {
-          if (pointerType === event.pointerType) {
-            activePointers.delete(pointerId)
-          }
-        }
-      }
-      activePointers.set(event.pointerId, event.pointerType)
       candidate =
-        activePointers.size === 1 && button === 'left'
+        activePointers.size === 1 && button === 'left' && event.isPrimary !== false
           ? { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY }
           : null
     },
+    onOutsidePointerDown(event) {
+      if (!trackPointerDown(event)) {
+        return
+      }
+      candidate = null
+    },
     onPointerMove,
     onPointerLeave,
+    onPointerCancel,
     handleMoveEvent(event) {
-      if (event.type === 'pointerleave' || event.type === 'pointercancel') {
+      if (event.type === 'pointercancel') {
+        onPointerCancel(event)
+        return true
+      }
+      if (event.type === 'pointerleave') {
         onPointerLeave(event)
-        return event.type === 'pointercancel'
+        return false
       }
       onPointerMove(event)
       return false
@@ -116,7 +143,6 @@ export function createRemoteBrowserTouchTapTracker(): RemoteBrowserTouchTapTrack
       }
       return isTap
     },
-    cancelTap,
     reset
   }
 }
@@ -159,7 +185,7 @@ export function activateRemoteBrowserTouchKeyboard(
   focusTarget.focus({ preventScroll: true })
 }
 
-/** Tracks frame touch taps and cancels a pending tap if another contact lands in the viewport gutter. */
+/** Tracks frame touch taps and suppresses tap activation while another contact is active in the viewport gutter. */
 export function useRemoteBrowserTouchTapTracker(
   remoteViewportRef: RefObject<HTMLDivElement | null>,
   imageRef: RefObject<HTMLImageElement | null>
@@ -170,17 +196,39 @@ export function useRemoteBrowserTouchTapTracker(
     if (!viewport) {
       return
     }
+    const ownerWindow = viewport.ownerDocument.defaultView ?? window
     const onViewportPointerDown = (event: PointerEvent): void => {
-      if (isTouchLikePointerType(event.pointerType) && event.target !== imageRef.current) {
-        tracker.cancelTap()
+      if (event.target !== imageRef.current) {
+        tracker.onOutsidePointerDown(event)
       }
+    }
+    const onWindowPointerEnd = (event: PointerEvent): void => {
+      if (event.type === 'pointercancel' || event.target !== imageRef.current) {
+        tracker.onPointerCancel(event)
+      }
+    }
+    const onWindowBlur = (): void => {
+      tracker.reset()
     }
     viewport.addEventListener('pointerdown', onViewportPointerDown, {
       capture: true,
       passive: true
     })
+    ownerWindow.addEventListener('pointerup', onWindowPointerEnd, {
+      capture: true,
+      passive: true
+    })
+    ownerWindow.addEventListener('pointercancel', onWindowPointerEnd, {
+      capture: true,
+      passive: true
+    })
+    ownerWindow.addEventListener('blur', onWindowBlur)
     return () => {
       viewport.removeEventListener('pointerdown', onViewportPointerDown, { capture: true })
+      ownerWindow.removeEventListener('pointerup', onWindowPointerEnd, { capture: true })
+      ownerWindow.removeEventListener('pointercancel', onWindowPointerEnd, { capture: true })
+      ownerWindow.removeEventListener('blur', onWindowBlur)
+      tracker.reset()
     }
   }, [imageRef, remoteViewportRef, tracker])
   return tracker

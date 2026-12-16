@@ -55,6 +55,7 @@ export function MobileSessionTerminalLayoutSheet({
   return (
     <ActionSheetModal
       visible={visible}
+      centeredTitle
       title={t('session.terminalLayoutSheet.title', 'Terminal layout')}
       onClose={onClose}
       actions={[

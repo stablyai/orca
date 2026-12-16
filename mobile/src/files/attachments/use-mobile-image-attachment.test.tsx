@@ -9,13 +9,21 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { useMobileImageAttachment } from './use-mobile-image-attachment'
 
-const pickImage = vi.hoisted(() => vi.fn<MediaPicker['pickImage']>())
+const pickImages = vi.hoisted(() => vi.fn<MediaPicker['pickImages']>())
 vi.mock('../../platform/media-picking/media-picker', () => ({
-  useMediaPicker: () => ({ pickImage })
+  useMediaPicker: () => ({ pickImages })
 }))
 
 const pickedFile: PickedMobileImage = { base64: 'ZmlsZQ==', fileName: 'fixture.txt' }
 const ok = (result: unknown): RpcResponse => ({ id: 'reply', ok: true, result })
+
+async function* yieldFrom(
+  promise: Promise<readonly PickedMobileImage[]>
+): AsyncGenerator<PickedMobileImage> {
+  for (const image of await promise) {
+    yield image
+  }
+}
 
 function recordingClient(commit: () => Promise<RpcResponse> = async () => ok('/tmp/fixture.txt')) {
   const requests: string[] = []
@@ -52,7 +60,7 @@ let renderer: ReactTestRenderer | undefined
 afterEach(() => {
   act(() => renderer?.unmount())
   renderer = undefined
-  pickImage.mockReset()
+  pickImages.mockReset()
 })
 
 function mountAttachment(client: RpcClient) {
@@ -72,7 +80,7 @@ function mountAttachment(client: RpcClient) {
       getActiveWorktreeConnectionId: async () => null,
       showToast: () => {},
       onError: () => {},
-      onSuccess: () => {}
+      onUploadStart: () => {}
     })
     return null
   }
@@ -90,11 +98,13 @@ function mountAttachment(client: RpcClient) {
 }
 
 it('admits one attachment from chooser through upload and accepts a fresh File after cancellation', async () => {
-  const photo = Promise.withResolvers<PickedMobileImage | null>()
+  const photo = Promise.withResolvers<readonly PickedMobileImage[]>()
   const upload = Promise.withResolvers<RpcResponse>()
   const { client, requests } = recordingClient(() => upload.promise)
   const dock = mountAttachment(client)
-  pickImage.mockReturnValueOnce(photo.promise).mockResolvedValue(pickedFile)
+  pickImages
+    .mockReturnValueOnce(yieldFrom(photo.promise))
+    .mockImplementation(() => yieldFrom(Promise.resolve([pickedFile])))
 
   let choosePhoto!: Promise<void>
   let overlap!: Promise<void>
@@ -103,9 +113,9 @@ it('admits one attachment from chooser through upload and accepts a fresh File a
     choosePhoto = attachImage('library')
     overlap = attachImage('files')
   })
-  expect(pickImage.mock.calls).toEqual([['library']])
+  expect(pickImages.mock.calls).toEqual([['library']])
   await act(async () => {
-    photo.resolve(null)
+    photo.resolve([])
     await Promise.all([choosePhoto, overlap])
   })
   expect(requests).toEqual([])
@@ -119,7 +129,7 @@ it('admits one attachment from chooser through upload and accepts a fresh File a
   act(() => {
     overlap = dock.current().attachImage('library')
   })
-  expect(pickImage.mock.calls).toEqual([['library'], ['files']])
+  expect(pickImages.mock.calls).toEqual([['library'], ['files']])
   await act(async () => {
     upload.resolve(ok('/tmp/fixture.txt'))
     await Promise.all([attachFile, overlap])
@@ -133,8 +143,8 @@ it.each(['tab', 'handle', 'client'] as const)(
   async (changed) => {
     const old = recordingClient()
     const another = recordingClient()
-    const picker = Promise.withResolvers<PickedMobileImage | null>()
-    pickImage.mockReturnValue(picker.promise)
+    const picker = Promise.withResolvers<readonly PickedMobileImage[]>()
+    pickImages.mockReturnValue(yieldFrom(picker.promise))
     const dock = mountAttachment(old.client)
     let attach!: Promise<void>
     act(() => {
@@ -148,7 +158,7 @@ it.each(['tab', 'handle', 'client'] as const)(
     })
     dock.update()
     await act(async () => {
-      picker.resolve(pickedFile)
+      picker.resolve([pickedFile])
       await attach
     })
     expect([...old.requests, ...another.requests]).toEqual([])

@@ -197,7 +197,9 @@ export const SEARCH_KEYWORD_OVERRIDES = {
     completed: '已完成',
     inline: '内联',
     destructive: 'destructive',
-    sheet: 'sheet'
+    sheet: 'sheet',
+    switch: '切换',
+    credentials: '凭据'
   },
   ja: {
     dark: 'ダーク',

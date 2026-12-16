@@ -34,7 +34,7 @@ import {
   buildBackgroundTaskGroups,
   buildBackgroundTaskGroupsFromViews
 } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
-import { AGENT_WORKING_COLOR, AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
+import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
 import { useNow } from '../../../../hooks/use-now'
 import { radii, spacing, typography, type MobilePalette } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -82,7 +82,7 @@ export function BackgroundTaskKindIcon({
 const NARROW_STRIP_WIDTH = NARROW_BACKGROUND_TASKS_STRIP_REM * 16
 
 function kindIconColor(colors: MobilePalette, kind: TaskKind): string {
-  return kind === 'monitor' ? AGENT_WORKING_COLOR : colors.textMuted
+  return kind === 'monitor' ? colors.agentWorking : colors.textMuted
 }
 
 function TaskRow({
@@ -214,9 +214,11 @@ function MobileNativeChatBackgroundTasksImpl({
                 <View key={segment.kind ?? 'total'} style={styles.segment}>
                   {index > 0 ? <Text style={styles.separator}>·</Text> : null}
                   {segment.kind ? (
-                    <View style={view.isMonitoring ? undefined : styles.dimmed}>
-                      <BackgroundTaskKindIcon kind={segment.kind} size={12} />
-                    </View>
+                    <BackgroundTaskKindIcon
+                      kind={segment.kind}
+                      size={14}
+                      color={segment.kind === 'monitor' ? undefined : colors.textSecondary}
+                    />
                   ) : null}
                   <Text style={styles.segmentText} numberOfLines={1} ellipsizeMode="tail">
                     {segment.text}
@@ -314,9 +316,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1,
     color: colors.textMuted,
     fontSize: typography.metaSize
-  },
-  dimmed: {
-    opacity: 0.4
   },
   body: {
     maxHeight: 220,

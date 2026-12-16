@@ -2,35 +2,100 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
+export { startStructuredAgentSessionIdleCompaction as startIdleCompaction } from './structured-agent-session-idle-compaction'
 import {
-  readSavedUsageLimitCut,
+  readMigratedSavedUsageLimitCut,
+  readSavedUsageLimitSweepCut,
+  readUsageLimitCandidateSessions,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
+import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
+import { usageLimitContinueHostCalls } from './structured-agent-session-usage-limit-goal-resume'
+import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import { createAccountSwitchController } from './structured-agent-session-account-switch-controller'
+export type { AccountSwitchVerdict } from './structured-agent-session-switch-verdicts'
+
+export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
+  accountSwitch?: ReturnType<typeof createAccountSwitchController>
+}
+
+export type UsageLimitDeliveryHooks = {
+  read: (
+    id: string,
+    cut: HostUsageLimitCut | null
+  ) => AgentSessionStatusSummary['usageLimitContinue']
+  holdsEnd?: StructuredAgentSessionUsageLimitContinue['switchHoldsEnd']
+}
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Pick<StructuredAgentSessionHost, 'send'>,
-  delivery: Pick<StructuredAgentSessionClientDelivery, 'publishStatus' | 'readUsageLimitCut'>
+  host: Parameters<typeof usageLimitContinueHostCalls>[0],
+  {
+    conversationDelivery,
+    clientDelivery: delivery,
+    runtimeState
+  }: {
+    clientDelivery: Pick<
+      StructuredAgentSessionClientDelivery,
+      'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
+    >
+    conversationDelivery: { hasPendingWake(id: string): boolean }
+    runtimeState: { hasDeliveryWork(id: string): boolean }
+  }
 ): StructuredAgentSessionUsageLimitContinue {
+  const { journalDatabase: db } = context.deps
+  const readLoaded = (id: string) => delivery.readUsageLimitCut(id, true)
   const limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
     sessions: context.sessions,
-    readLoadedCut: delivery.readUsageLimitCut,
-    readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
+    readLoadedCut: readLoaded,
+    readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),
+    readUsageLimitCandidates: (ids) => readUsageLimitCandidateSessions(db, ids),
+    readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),
     serialize: context.serialize,
-    send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
+    agentHasOpenWork: async (id, fence) => {
+      if (context.sessions.get(id)?.child?.fence !== fence) {
+        return false
+      }
+      const work = retainedStructuredAgentSessionWork(context, id)
+      // Only non-agent background work holds auto-continue when moving away from a spent account.
+      const openNonAgent = () => (work.nonAgentChildWorkOpen ?? work.childWorkOpen)()
+      return structuredAgentSessionChildHasOpenWork(
+        { ...work, childWorkOpen: openNonAgent },
+        await work.currentWork()
+      )
+    },
+    ...usageLimitContinueHostCalls(host, context.now),
     publish: delivery.publishStatus,
+    accountSwitch: createAccountSwitchController(
+      context,
+      host,
+      readLoaded,
+      delivery.reobserveTurnEnd
+    ),
+    agentBusy: (id) => {
+      const child = context.sessions.get(id)?.child
+      return (
+        conversationDelivery.hasPendingWake(id) ||
+        runtimeState.hasDeliveryWork(id) ||
+        (child != null &&
+          (child.phase === 'starting' ||
+            context.childWorkOpen(id) ||
+            context.deps.journalDatabase.isSessionActive(id)))
+      )
+    },
+    hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
     now: context.now
   })
   limit.start()
   return limit
 }
 
-/** A reopened chat re-reads its cut from the loaded journal. */
 export function opened(
-  limit: Pick<StructuredAgentSessionUsageLimitContinue, 'forget'> | undefined,
+  limit: { forget: (id: string) => void } | undefined,
   queued: { onOpened: (id: string) => void },
   id: string
 ): void {
@@ -38,16 +103,22 @@ export function opened(
   queued.onOpened(id)
 }
 
-/** What the status feed says of a cut: a republish of a chat that isn't open (a bot's replaced Home
- *  Chat, loaded again to move its queue) carries no usage-limit stop; reopened, it says its state. */
-export function published(
-  host: Pick<StructuredAgentSessionHost, 'deps'> & {
-    usageLimitContinue?: Pick<StructuredAgentSessionUsageLimitContinue, 'readState'>
-  },
-  id: string,
-  cut: HostUsageLimitCut | null
-): AgentSessionStatusSummary['usageLimitContinue'] {
+type PublishedHost = Pick<StructuredAgentSessionHost, 'deps'> & {
+  usageLimitContinue?: Pick<
+    StructuredAgentSessionUsageLimitContinue,
+    'readState' | 'switchHoldsEnd'
+  >
+}
+
+export function published(host: PublishedHost, id: string, cut: HostUsageLimitCut | null) {
   return cut && isUsageLimitChatOpen(host.deps.store, id)
     ? host.usageLimitContinue?.readState(id, cut)
     : undefined
+}
+
+export function deliveryHooks(host: PublishedHost): UsageLimitDeliveryHooks {
+  return {
+    read: (id, cut) => published(host, id, cut),
+    holdsEnd: (id, cut) => host.usageLimitContinue?.switchHoldsEnd(id, cut) ?? false
+  }
 }

@@ -1,5 +1,7 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
-import { compareRuns, formatTable, METRICS } from './fleet-gate-report.mjs'
+import { installMainProbeIn, resetMainProbe, snapshotMainProbe } from './fleet-gate-main-probe.mjs'
+import { compareRuns, formatTable, METRICS, windowMetrics } from './fleet-gate-report.mjs'
 import { locateStoreNotifications } from './fleet-gate-store-notify.mjs'
 
 // Zustand factory from an Oxc-minified renderer chunk. The callback shadows the listener set name.
@@ -74,4 +76,86 @@ describe('fleet gate store probe', () => {
       expect(report().result).toBe('INCOMPLETE')
     }
   )
+
+  it('gates idle combined main+backend CPU at base +0.5% only on the idle window', () => {
+    const baseMetrics = Object.fromEntries(METRICS.map(({ key }) => [key, 1]))
+    const makeRuns = (oldCpu, newCpu) => [
+      {
+        arm: 'old',
+        storeMeasured: true,
+        windows: {
+          idle: { metrics: { ...baseMetrics, mainBackendCpuPct: oldCpu } },
+          streaming: { metrics: { ...baseMetrics, mainBackendCpuPct: 1 } }
+        }
+      },
+      {
+        arm: 'new',
+        storeMeasured: true,
+        windows: {
+          idle: { metrics: { ...baseMetrics, mainBackendCpuPct: newCpu } },
+          streaming: { metrics: { ...baseMetrics, mainBackendCpuPct: 50 } }
+        }
+      }
+    ]
+
+    const withinBudget = formatTable({
+      rows: compareRuns(makeRuns(1, 1.5), ['idle', 'streaming']),
+      notes: []
+    })
+    expect(withinBudget.result).toBe('PASS')
+
+    const overBudget = formatTable({
+      rows: compareRuns(makeRuns(1, 1.6), ['idle', 'streaming']),
+      notes: []
+    })
+    expect(overBudget.result).toBe('FAIL')
+    expect(overBudget.text).toContain('idle main+backend CPU %')
+
+    const exitedBackend = formatTable({
+      rows: compareRuns(makeRuns(1, Number.NaN), ['idle', 'streaming']),
+      notes: []
+    })
+    expect(exitedBackend.result).toBe('INCOMPLETE')
+  })
+
+  it('invalidates idle CPU as INCOMPLETE when a backend spawns and exits mid-window', async () => {
+    const app = Object.assign(new EventEmitter(), { getAppMetrics: () => [] })
+    const ipcMain = { _invokeHandlers: new Map() }
+    const webContents = { getAllWebContents: () => [] }
+    const electronApp = { evaluate: (fn) => Promise.resolve(fn({ app, ipcMain, webContents })) }
+    delete globalThis.__fleetGateMain
+    try {
+      await installMainProbeIn(electronApp)
+      await resetMainProbe(electronApp)
+      // Backend spawns and exits strictly between reset() and snapshot() (absent from both inventories).
+      app.emit(
+        'child-process-gone',
+        {},
+        { type: 'Utility', serviceName: 'Orca backend', reason: 'clean-exit' }
+      )
+      const snap = await snapshotMainProbe(electronApp)
+      expect(snap.backendExitedMidWindow).toBe(true)
+      expect(Number.isNaN(snap.mainBackendCpuPct)).toBe(true)
+
+      const newIdleMetrics = windowMetrics(
+        snap,
+        { pubs: 0, noop: 0, wakeups: 0, longMs: 0, heapUsedMb: 1 },
+        60_000
+      )
+      const baseMetrics = { ...newIdleMetrics, mainBackendCpuPct: 1 }
+      const report = formatTable({
+        rows: compareRuns(
+          [
+            { arm: 'old', storeMeasured: true, windows: { idle: { metrics: baseMetrics } } },
+            { arm: 'new', storeMeasured: true, windows: { idle: { metrics: newIdleMetrics } } }
+          ],
+          ['idle']
+        ),
+        notes: []
+      })
+      expect(report.result).toBe('INCOMPLETE')
+    } finally {
+      delete globalThis.__fleetGateMain
+    }
+  })
 })

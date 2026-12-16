@@ -354,4 +354,67 @@ describe('BrowserPagePrompts', () => {
     expect(hasHeldBrowserPagePrompt('hidden')).toBe(false)
     expect(hasHeldWorktreeBrowserPrompt('wt-new')).toBe(false)
   })
+
+  it('badges the worktree of a held prompt whose tab registers after the prompt arrived', async () => {
+    showPage('hidden', false)
+    const { respondPagePrompt, sendRequest } = mountPromptHarness()
+
+    sendRequest(confirmFrom('hidden'))
+    expect(hasHeldBrowserPagePrompt('hidden')).toBe(true)
+    expect(hasHeldWorktreeBrowserPrompt('wt-late')).toBe(false)
+
+    act(() => {
+      seedBrowserWorktree({
+        worktreeId: 'wt-late',
+        workspaceId: 'ws-late',
+        pageId: 'hidden',
+        groupId: 'g-browser',
+        focusedGroupId: 'g-terminal',
+        extraGroupId: 'g-terminal'
+      })
+    })
+    expect(hasHeldWorktreeBrowserPrompt('wt-late')).toBe(true)
+
+    // The late owner's split focus gates the prompt once the page is on screen.
+    act(() => setBrowserGuestVisible('hidden', true))
+    expect(hasHeldBrowserPagePrompt('hidden')).toBe(true)
+
+    act(() => {
+      useAppStore.setState({
+        activeGroupIdByWorktree: {
+          ...useAppStore.getState().activeGroupIdByWorktree,
+          'wt-late': 'g-browser'
+        }
+      })
+    })
+    await waitFor(() => expect(respondPagePrompt).toHaveBeenCalledTimes(1))
+    expect(hasHeldWorktreeBrowserPrompt('wt-late')).toBe(false)
+  })
+
+  it('shows a standalone popup prompt immediately without holding behind a hidden opener tab', async () => {
+    seedBrowserWorktree({
+      worktreeId: 'wt-hidden',
+      workspaceId: 'ws-hidden',
+      pageId: 'hidden',
+      groupId: 'g-hidden',
+      focusedGroupId: 'g-hidden'
+    })
+    showPage('hidden', false)
+    const { confirm, respondPagePrompt, sendRequest } = mountPromptHarness()
+
+    sendRequest({
+      requestId: 'request-popup',
+      kind: 'site-permission',
+      details: { origin: 'https://popup.example', permissions: ['notifications'] }
+    })
+
+    await waitFor(() => expect(respondPagePrompt).toHaveBeenCalledTimes(1))
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(hasHeldBrowserPagePrompt('hidden')).toBe(false)
+    expect(hasHeldWorktreeBrowserPrompt('wt-hidden')).toBe(false)
+    expect(respondPagePrompt).toHaveBeenCalledWith({
+      requestId: 'request-popup',
+      answer: 'allow'
+    })
+  })
 })

@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
@@ -6,17 +5,34 @@ import type { OrcadRelay } from '../orcad-relay'
 import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { installOrcadRelayAndAccount } from '../orcad-orca-account'
+import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
+import { admitOrcadProviderRelaySpawn } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+import { persistLocalQuitResumeRecords } from '../../runtime/terminal/stop/persist-local-quit-resume-records'
+
+/** Before the chat journal opens, so chats kept by the daemon across an orcad restart reattach. */
+export function installOrcadDaemonProviderRelayRoute(
+  daemonStartup: Promise<unknown>,
+  store: Pick<Store, 'getSettings' | 'getBots'>
+): boolean {
+  return installHostDaemonProviderRelayRoute({
+    daemonReady: () => daemonStartup,
+    appVersion: getAppEnvironment().getVersion(),
+    settings: () => store.getSettings(),
+    bots: () => store.getBots(),
+    admitSpawn: admitOrcadProviderRelaySpawn
+  })
+}
 
 /** Wires store-backed runtime services that orcad owns once the runtime is constructed. */
 export async function attachOrcadRuntimeServices(args: {
   runtime: OrcaRuntimeService
   store: Store
+  userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   attachAccounts: () => void
 }): Promise<OrcadRelay> {
-  const { runtime, store, registerCleanup } = args
+  const { runtime, store, userDataPath, registerCleanup } = args
   // Agent detection answers RPC before release reclaim, and must count Orca's copies then too.
   const { provideManagedAgentDetection } =
     await import('../../runtime/rpc/methods/host-management/managed-copy-detection')
@@ -32,6 +48,13 @@ export async function attachOrcadRuntimeServices(args: {
   registerCleanup(installAgentTurnWorktreeActivity())
 
   args.attachAccounts()
+  // Desktop starts these with its window; without them Folder projects with a .git never upgrade here (#59360).
+  const { setRepoRemoteClientNotifier } = await import('../../ipc/repos/repos-changed-notification')
+  setRepoRemoteClientNotifier(runtime)
+  const { startLazyFolderRepoGitUpgradeWatch, stopLazyFolderRepoGitUpgradeWatch } =
+    await import('../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade')
+  startLazyFolderRepoGitUpgradeWatch(store, null)
+  registerCleanup(stopLazyFolderRepoGitUpgradeWatch)
   const { wireGitHubIssueLinkTitleFill } =
     await import('../../github/workspace-links/github-issue-link-title-wiring')
   registerCleanup(wireGitHubIssueLinkTitleFill(store, runtime))
@@ -42,20 +65,20 @@ export async function attachOrcadRuntimeServices(args: {
   const { installOrcadEmulatorBridge } = await import('./orcad-emulator-bridge')
   installOrcadEmulatorBridge(runtime, registerCleanup)
   const relay = await installOrcadRelayAndAccount(runtime, registerCleanup)
-  const { BotShareClient } = await import('../../bots/sharing/bot-share-client')
-  const { skillPackageDownloadOrigins } =
-    await import('../../skills/runtime-transfer/skill-client-mediated-transfer')
+  const { configureSharedBotShareClient } =
+    await import('../../backend/shared-runtime-construction')
   const appEnv = getAppEnvironment()
-  const userDataPath = appEnv.getPath('userData')
-  const isPackaged = appEnv.isPackaged()
-  runtime.setBotShareClient(BotShareClient.forProfile(userDataPath), {
-    temporaryRoot: join(userDataPath, 'bot-share-downloads'),
-    allowedOrigins: skillPackageDownloadOrigins(!isPackaged),
-    requireHttps: isPackaged
+  configureSharedBotShareClient(runtime, {
+    userDataPath: appEnv.getPath('userData'),
+    isPackaged: appEnv.isPackaged()
   })
   // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
   registerCleanup(installGoogleSetupHostWatch(runtime))
+  // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
+  const { watchRemovedRuntimeEnvironmentTransports } =
+    await import('../../ipc/runtime-environments/catalog/runtime-environment-removed-transports')
+  registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
   return relay
 }
 
@@ -90,9 +113,6 @@ export async function repairOrcadDuplicatePtyPanes(
   store: Store,
   runtime: OrcaRuntimeService
 ): Promise<void> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   const { repairDuplicatePtyPanesOnStart } =
     await import('../../runtime/terminal/identity/moved-pane-owner-rekey')
   // Wait behind earlier writes and persist repair before reconciliation/RPC admission.
@@ -117,12 +137,24 @@ export async function startOrcadManagedRuntimeReleases(runtime: OrcaRuntimeServi
   startManagedRuntimeAutoUpdates()
 }
 
+export async function maintainOrcadOrchestrationDbAtQuit(
+  runtime: OrcaRuntimeService
+): Promise<void> {
+  const { maintainOrchestrationDbAtQuit } =
+    await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
+  await maintainOrchestrationDbAtQuit(runtime, { convert: false })
+}
+
 export function registerOrcadRuntimeShutdownSteps(
   runtime: OrcaRuntimeService,
+  store: Store,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): void {
+  // Run after RPC stops and before final profile flush; capture live agent resume records for restarts.
+  registerCleanup(() => persistLocalQuitResumeRecords(runtime, store))
   // Run after RPC stops; later dismissal records save synchronously until exit.
   registerCleanup(() => runtime.closeNotificationDismissals())
   // Stop recovery retries before final profile flush.
+  registerCleanup(() => runtime.stopRestoredMailRedrive())
   registerCleanup(() => runtime.stopLegacyWorkerTerminalRecovery())
 }
