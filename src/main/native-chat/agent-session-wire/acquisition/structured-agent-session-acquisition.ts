@@ -84,7 +84,7 @@ export async function acquireOwner(
     const acquired = await input.adapter
       .acquire({
         ...attempt,
-        restartSelectionRevision: input.restartSelectionRevision,
+        restartAccountCurrent: input.restartAccountCurrent,
         ...(input.recordPhase ? { recordPhase: input.recordPhase } : {}),
         onSpawned: async (process) => {
           progress?.spawned()

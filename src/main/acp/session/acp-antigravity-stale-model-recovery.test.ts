@@ -75,8 +75,14 @@ function notifyMissingPlanModel(agent: AcpScriptedAgent, messageId: string) {
   })
 }
 
-async function openAntigravityChat(configure: (agent: AcpScriptedAgent, index: number) => void) {
+async function openAntigravityChat(
+  configure: (agent: AcpScriptedAgent, index: number) => void,
+  prepare?: () => Promise<{ key: string; target: string }>
+) {
   const spec = { ...acpLaunchSpecFor('antigravity')!, resumePreference: 'resume' as const }
+  if (prepare) {
+    spec.account = { ...spec.account, prepare }
+  }
   const agents: AcpScriptedAgent[] = []
   const children: FakeAcpChild[] = []
   let host: StructuredAgentSessionHost | undefined
@@ -646,25 +652,37 @@ describe('Antigravity degraded model list recovery', () => {
   })
 })
 
-it.each([true, false])(
-  'binds a restart continuation to its admitted Antigravity account (changed %s)',
-  async (changed) => {
-    const { rig, agents } = await openAntigravityChat(answerWithNeon)
-    await rig.host.close(HOST_TEST_SESSION, 'evict')
-    const params = hostTestSendParams('Continue after restart')
-    params.envelope.expectedRuntimeFence =
-      rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
-    let revision = 0
-    const selection = vi
-      .spyOn(AGY_HOST_SELECTION, 'selectionRevision')
-      .mockImplementation(() => revision)
+it.each(['switch', 'repair', 'joined', 'during preparation'])(
+  'binds a restart continuation to its admitted Antigravity account (%s)',
+  async (scenario) => {
+    const select = (id: string | null) =>
+      AGY_HOST_SELECTION.note({ selectedAccountId: id, accounts: [] })
+    select('a')
     try {
+      let admitted = false
+      const { rig, agents } = await openAntigravityChat(answerWithNeon, async () => {
+        const key = AGY_HOST_SELECTION.current() ?? ''
+        if (admitted && scenario === 'during preparation') {
+          select('b')
+        }
+        return { key, target: key }
+      })
+      if (scenario !== 'joined') {
+        await rig.host.close(HOST_TEST_SESSION, 'evict')
+      }
+      const params = hostTestSendParams('Continue after restart')
+      params.envelope.expectedRuntimeFence =
+        rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
       const continuation = {
         ...params,
         continuation: true as const,
         admitted: () => {
-          if (changed) {
-            revision++
+          admitted = true
+          if (scenario === 'repair') {
+            AGY_HOST_SELECTION.prepared({ key: '', target: 'a', failure: 'transient' })
+            AGY_HOST_SELECTION.prepared({ key: 'a', target: 'a' })
+          } else if (scenario !== 'during preparation') {
+            select('b')
           }
         }
       }
@@ -673,12 +691,14 @@ it.each([true, false])(
       ).toMatchObject({ ok: true })
       await eventually(async () => {
         expect(await rig.submission(params.envelope.clientOperationId)).toMatchObject({
-          dispatchState: changed ? 'rejected' : 'accepted'
+          dispatchState: scenario === 'repair' ? 'accepted' : 'rejected'
         })
       })
-      expect(agents).toHaveLength(changed ? 1 : 2)
+      if (scenario !== 'joined') {
+        expect(agents).toHaveLength(scenario === 'repair' ? 2 : 1)
+      }
     } finally {
-      selection.mockRestore()
+      select(null)
     }
   }
 )

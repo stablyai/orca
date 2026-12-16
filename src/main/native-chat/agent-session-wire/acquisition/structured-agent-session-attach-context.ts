@@ -87,11 +87,11 @@ export function attachStartupAttemptFields(
   selection?: StructuredAgentSessionHostSession['restartSelection']
 ): Pick<
   AttachFlowInput,
-  'startupAttemptId' | 'startupOptions' | 'accountFence' | 'restartSelectionRevision'
+  'startupAttemptId' | 'startupOptions' | 'accountFence' | 'restartAccountCurrent'
 > {
   return {
     ...(selection && selection.messageId === options.startedFor
-      ? { restartSelectionRevision: selection.revision }
+      ? { restartAccountCurrent: selection.current }
       : {}),
     ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
     ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),

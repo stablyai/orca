@@ -82,6 +82,7 @@ export async function launchRelayedAcpAgent(
     deps: Pick<AcpStructuredSessionAdapterDeps, 'spec' | 'logger'>
     acquire: Pick<StructuredAgentSessionAcquireInput, 'identity'>
     abandoned: () => boolean
+    assertRestart?: () => void
   },
   /** `resume`: the session the chat reopens; a kept agent running another one can't carry on. */
   launch: Pick<
@@ -129,6 +130,11 @@ export async function launchRelayedAcpAgent(
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     // Without its program only the kept agent can run.
     ...(appBound || launch.kept === 'only' ? { only: 'reattach' as const } : {})
+  }
+  try {
+    input.assertRestart?.()
+  } catch (error) {
+    return refuse(error)
   }
   const relayed = await launchRelayedProviderProcess(processLaunch, relay).catch(refuse)
   floor = relayed?.child.attachResult?.maxClientRequestId ?? 0

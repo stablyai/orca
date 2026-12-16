@@ -1,0 +1,27 @@
+import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
+import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+
+export function sharedLaunchAccountKey(launch: AcpStructuredLaunch): string | undefined {
+  const { launchAccount: account } = launch.spec
+  const prepared = launch.preparedAccount
+  const foreign = prepared !== undefined && 'foreign' in prepared
+  const login = prepared && !('foreign' in prepared) ? prepared : undefined
+  return account?.usedBy?.(launch) === false || foreign
+    ? undefined
+    : (login?.key ?? account?.current() ?? undefined)
+}
+
+export function restartSpawnGuard(
+  { restartAccountCurrent }: Pick<StructuredAgentSessionAcquireInput, 'restartAccountCurrent'>,
+  launch: AcpStructuredLaunch
+) {
+  if (!restartAccountCurrent) {
+    return undefined
+  }
+  return () => {
+    if (!restartAccountCurrent(sharedLaunchAccountKey(launch))) {
+      throw launchAccountFencedError()
+    }
+  }
+}

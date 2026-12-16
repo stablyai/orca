@@ -110,6 +110,7 @@ export async function startAcpSharedServer(
       await cleanup()
       return null
     }
+    input.assertRestart?.()
     server = new AcpSharedServer(
       { ...spec, launch: temp?.launch ?? spec.launch },
       buildPooledSharedServerConfig(config, input, temp?.cleanupTemp, {

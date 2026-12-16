@@ -1,12 +1,10 @@
 // Startup never installs a managed runtime; missing installations must fail before spawn.
 
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   AgentSessionAcquisitionRefusal,
   AgentSessionPreSpawnError,
-  launchPreparationFailure,
-  launchAccountFencedError
+  launchPreparationFailure
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   KeptProviderRelayEndedError,
@@ -175,14 +173,18 @@ export async function currentAcpLaunchAccount<
     Pick<AcpStructuredLaunch, 'spec' | 'preparedAccount' | 'release'> & {
       envToDelete?: readonly string[]
     }
->(launch: Launch, closedBeforeSpawn: () => void, options?: { force?: boolean }): Promise<Launch> {
+>(
+  launch: Launch,
+  closedBeforeSpawn: () => void,
+  options?: { force?: boolean; assertRestart?: () => void }
+): Promise<Launch> {
   const failBeforeSpawn = preparationFailureFor(closedBeforeSpawn)
   const prepared = launch.preparedAccount
   const account = launch.spec.launchAccount
   const foreign = Boolean(prepared && 'foreign' in prepared)
   const usesLaunchAccount = !foreign && account?.usedBy?.(launch) !== false
   try {
-    closedBeforeSpawn()
+    options?.assertRestart?.()
     let current = usesLaunchAccount ? account?.current() : undefined
     if (usesLaunchAccount && launch.spec.prepareSessionStore && current === '') {
       await account?.atLaunch().catch(failBeforeSpawn)
@@ -302,20 +304,5 @@ export async function connectAcpWithSpawnAdmission(
   } catch (error) {
     release?.()
     throw error
-  }
-}
-
-export function acpSpawnCheck(
-  abandoned: () => boolean,
-  agentName: string,
-  { restartSelectionRevision: revision }: StructuredAgentSessionAcquireInput
-) {
-  return () => {
-    if (abandoned()) {
-      throw new AgentSessionPreSpawnError(new Error(`${agentName} was closed before it started`))
-    }
-    if (revision !== undefined && revision !== AGY_HOST_SELECTION.selectionRevision()) {
-      throw launchAccountFencedError()
-    }
   }
 }

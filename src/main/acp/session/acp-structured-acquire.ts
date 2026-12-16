@@ -19,10 +19,7 @@ import { acpAgentName } from './acp-structured-agent-definitions'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { acpLaneChildWorkDelivery } from '../journal/acp-lane-child-work-delivery'
 import { NO_ACP_CHILD_STOPS } from '../turns/acp-structured-child-stop'
-import {
-  acpSpawnCheck,
-  prepareAcpStructuredLaunch
-} from '../launch/acp-structured-launch-preparation'
+import { prepareAcpStructuredLaunch } from '../launch/acp-structured-launch-preparation'
 import { AcpSessionLaneSlot } from './acp-session-lane-slot'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
@@ -74,7 +71,11 @@ export async function acquireAcpStructuredSession(input: {
   if (!sink) {
     throw new AgentSessionPreSpawnError(new Error(`${deps.spec.agent} chats need a journal sink`))
   }
-  const closedBeforeSpawn = acpSpawnCheck(input.abandoned, agentName, acquire)
+  const closedBeforeSpawn = () => {
+    if (input.abandoned()) {
+      throw new AgentSessionPreSpawnError(new Error(`${agentName} was closed before it started`))
+    }
+  }
   closedBeforeSpawn()
   const prepared = await prepareAcpStructuredLaunch(deps, input.acquire, closedBeforeSpawn)
   const { launch, acquire: run } = acpToolFreeRun(prepared, input.acquire)

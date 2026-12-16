@@ -1,3 +1,4 @@
+import { sharedLaunchAccountKey, restartSpawnGuard } from './acp-restart-account'
 import { directProviderSpawnAdmission } from '../../../provider-relay/provider-relay-route'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpLoadHistory } from '../../history/acp-history-replay'
@@ -35,16 +36,6 @@ type SpawnSlot = {
   disposeChildObserver?: () => void
 }
 
-function sharedLaunchAccountKey(launch: AcpStructuredLaunch): string | undefined {
-  const { launchAccount: account } = launch.spec
-  const prepared = launch.preparedAccount
-  const foreign = prepared !== undefined && 'foreign' in prepared
-  const login = prepared && !('foreign' in prepared) ? prepared : undefined
-  return account?.usedBy?.(launch) === false || foreign
-    ? undefined
-    : (login?.key ?? account?.current() ?? undefined)
-}
-
 /** Acquires the account's startup window, spawns (or reattaches) the ACP connection, and hands
  *  window ownership to `track` once the connection is created. */
 export async function spawnAcpStructuredConnection(input: {
@@ -77,7 +68,12 @@ export async function spawnAcpStructuredConnection(input: {
   launchPermission: Awaited<ReturnType<typeof keptAcpLaunchPermission>>
   releaseSpawnWindow: () => void
 }> {
-  const { deps, acquire, run, launch, sessionId, now, closedBeforeSpawn, slot, whenLane } = input
+  const { deps, acquire, run, launch, sessionId, now, slot, whenLane } = input
+  const assertRestart = restartSpawnGuard(acquire, launch)
+  const closedBeforeSpawn = () => {
+    input.closedBeforeSpawn()
+    assertRestart?.()
+  }
   const { spec } = launch
   const accountHome =
     launch.accountHome ?? launch.launchedAccountHome ?? acquire.launch?.accountHome
@@ -99,7 +95,7 @@ export async function spawnAcpStructuredConnection(input: {
       // Relay candidates need their cwd for routing. Direct-only launches can wait for admission.
       const processCwd = admit && !acpSpecRelays(deps.spec) ? undefined : await resolveProcessCwd()
       const preflighted =
-        admit || input.sharedServers || acquire.restartSelectionRevision !== undefined
+        admit || input.sharedServers || assertRestart
           ? undefined
           : await acpLaunchConnect(deps, launch, closedBeforeSpawn)
       const { command, args } = launch
@@ -117,7 +113,7 @@ export async function spawnAcpStructuredConnection(input: {
       }
       const shared = acpSharedToolLaunch(toolLaunch, { sessionId })
       const relayed = await shared.relay((kept) =>
-        launchRelayedAcpAgent(input, kept, processLaunch)
+        launchRelayedAcpAgent({ ...input, assertRestart }, kept, processLaunch)
       )
       if (relayed?.reattached) {
         releaseWindow()
@@ -176,7 +172,9 @@ export async function spawnAcpStructuredConnection(input: {
           connectAcpWithSpawnAdmission(relayed ? undefined : admit, launch.release, async () => {
             const cwd = processCwd ?? (await resolveProcessCwd())
             // The last wait before the spawn.
-            let spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn)
+            let spawning = await currentAcpLaunchAccount(launch, closedBeforeSpawn, {
+              assertRestart
+            })
             spawnedLaunch = spawning
             let opened: AcpStructuredConnection
             if (input.sharedServers && !relayed) {
@@ -209,6 +207,7 @@ export async function spawnAcpStructuredConnection(input: {
                   accountKey,
                   refreshAccountKey: async () => {
                     const run = currentAcpLaunchAccount(spawning, closedBeforeSpawn, {
+                      assertRestart,
                       force: true
                     }).then((next) => {
                       spawning = next
@@ -240,6 +239,7 @@ export async function spawnAcpStructuredConnection(input: {
                   clientCapabilities: connectionOptions.clientCapabilities,
                   signal: acquire.signal,
                   closedBeforeSpawn,
+                  assertRestart,
                   resolveCwd: spec.processCwd,
                   logger: deps.logger,
                   onServerSpawned: (server) =>

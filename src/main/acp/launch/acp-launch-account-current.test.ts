@@ -32,3 +32,27 @@ it('keeps what preparation found while the selection holds still, even an accoun
   expect((await currentAcpLaunchAccount(spawning, () => {})).preparedAccount).toBe(failed)
   expect(prepare).not.toHaveBeenCalled()
 })
+
+it('rejects a stale restart before forced account preparation and releases the launch', async () => {
+  const { prepare, spawning } = launch(() => 'b', { key: 'a', target: 'a' })
+  let released = false
+  await expect(
+    currentAcpLaunchAccount(
+      {
+        ...spawning,
+        release: async () => {
+          released = true
+        }
+      },
+      () => {},
+      {
+        force: true,
+        assertRestart: () => {
+          throw new Error('account changed')
+        }
+      }
+    )
+  ).rejects.toThrow('account changed')
+  expect(released).toBe(true)
+  expect(prepare).not.toHaveBeenCalled()
+})

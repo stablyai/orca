@@ -2,6 +2,7 @@
 // picks its home, so a chat start, its model list and Install never disagree and never wait on a
 // check of agy. agy's sign-in is checked only to say so.
 
+import { noteRestartAuthChange } from './agy-restart-selection'
 import { isAbsolute } from 'node:path'
 import type { AcpHostBackendInput } from '../acp/launch/acp-launch-contract'
 import {
@@ -203,14 +204,11 @@ export function antigravityChatRunsOnAgyHome(savedAuth: unknown): boolean {
   lastRunsInOrcaHome = !personal
   return personal
 }
-let agyOrcaHomeRevision = 0
 const agyOrcaHomeListeners = new Set<() => void>()
 const chatAuthChangeListeners = new Set<() => void>()
 
 /** Changes whenever a saved key changes, which decides whether key chats and their listings run. */
-export function antigravityAgyOrcaHomeRevision(): number {
-  return agyOrcaHomeRevision
-}
+export { antigravityAgyOrcaHomeRevision } from './agy-restart-selection'
 
 export function onAntigravityAgyOrcaHomeChanged(listener: () => void): () => void {
   agyOrcaHomeListeners.add(listener)
@@ -224,6 +222,7 @@ export function onAntigravityChatAuthChanged(listener: () => void): () => void {
 }
 
 export function notifyAntigravityChatAuthChanged(): void {
+  noteRestartAuthChange('method')
   provenSignedInUntil = 0
   provenSignedInContext = null
   chatAuthChangeListeners.forEach((listener) => listener())
@@ -231,7 +230,7 @@ export function notifyAntigravityChatAuthChanged(): void {
 
 /** A saved Gemini API key was added or removed. */
 export function onAntigravityChatApiKeyChanged(): void {
-  agyOrcaHomeRevision += 1
+  noteRestartAuthChange('key')
   agyOrcaHomeListeners.forEach((listener) => listener())
 }
 

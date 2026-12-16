@@ -27,6 +27,10 @@ export class AgyAccountSelection {
   /** Undefined until the host's vault was first read. */
   private selected: string | null | undefined
   private revision = 0
+  private choice = 0
+  get choiceRevision() {
+    return this.choice
+  }
   private emails = new Map<string, string>()
   private labels = new Map<string, string>()
   private updatedAts = new Map<string, number>()
@@ -85,6 +89,7 @@ export class AgyAccountSelection {
     const before = this.selected
     this.selected = vault.selectedAccountId
     if (before !== undefined && before !== vault.selectedAccountId) {
+      this.choice++
       this.stuck = null
       this.pendingRepair = null
       this.revision += 1

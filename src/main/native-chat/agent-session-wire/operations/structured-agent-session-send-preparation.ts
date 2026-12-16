@@ -1,4 +1,6 @@
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { RestartContinuationSupersededError } from '../recovery/structured-agent-session-restart-continuation'
+import { captureRestartAccount } from '../../../antigravity/agy-restart-selection'
+import { STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER } from '../recovery/structured-agent-session-restart-resume-wiring'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 // Accept into conversations without provider ownership; delivery starts children after acceptance.
@@ -213,20 +215,29 @@ export async function beforeSend(
     continuation?: true
     envelope: AgentSessionMutationEnvelope
     beforeRun?: () => void | Promise<void>
-  }
+  },
+  caller: string
 ) {
   const blocked = structuredAgentSessionSendBlock(record)
   if (blocked) {
     return blocked
   }
   const session =
-    params.continuation && record?.provider === 'antigravity'
+    params.continuation &&
+    caller === STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER &&
+    record?.provider === 'antigravity'
       ? context.sessions.get(record.sessionId)
       : undefined
-  const revision = session && AGY_HOST_SELECTION.selectionRevision()
+  const current = session && captureRestartAccount()
+  if (session?.restartSelection) {
+    const previous = await session.journal.reads.submission(session.restartSelection.messageId)
+    if (previous?.dispatchState === 'pending') {
+      throw new RestartContinuationSupersededError()
+    }
+  }
   await params.beforeRun?.()
-  if (session && revision !== undefined) {
-    session.restartSelection = { messageId: params.envelope.clientOperationId, revision }
+  if (session && current) {
+    session.restartSelection = { messageId: params.envelope.clientOperationId, current }
   }
   return null
 }

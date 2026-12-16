@@ -104,6 +104,16 @@ export async function assertStructuredAgentSessionInputReady(input: {
       rejection: { ...words.rejection, neverReachedAgent: true }
     })
   }
+  const selection = session.restartSelection
+  if (selection?.messageId === next.clientMessageId && !selection.current(binding.accountKey)) {
+    throw new StructuredAgentSessionInputNotAdmitted({
+      state: 'rejected',
+      ...agentSessionFailureWords(
+        agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
+        { surface: 'rejection' }
+      )
+    })
+  }
   if (waits) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',

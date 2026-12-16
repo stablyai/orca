@@ -140,6 +140,7 @@ export type AcpSharedServerOpenInput = {
   clientCapabilities?: ClientCapabilities
   signal?: AbortSignal
   closedBeforeSpawn?: () => void
+  assertRestart?: () => void
   resolveCwd?: (input: {
     cwd: string
     env: Readonly<Record<string, string | undefined>>

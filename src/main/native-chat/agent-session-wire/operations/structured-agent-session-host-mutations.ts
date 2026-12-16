@@ -94,7 +94,7 @@ export function sendStructuredAgentSessionTurn(
         ...plan,
         run: async (ctx) => {
           const record = context.deps.store.getRecord(ctx.sessionId)
-          const blocked = await beforeSend(context, record, params)
+          const blocked = await beforeSend(context, record, params, caller.callerKey)
           if (blocked) {
             return blocked
           }
