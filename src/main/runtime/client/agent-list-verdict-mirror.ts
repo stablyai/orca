@@ -103,6 +103,12 @@ export class AgentListVerdictMirror {
     }
   }
 
+  noteMarksChanged(): void {
+    if (!this.read()) {
+      this.emit(null)
+    }
+  }
+
   withhold(): void {
     const visible = this.read()
     this.withheld = true

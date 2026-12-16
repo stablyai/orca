@@ -114,7 +114,11 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
   const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
     const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey))
-    return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
+    // With no window, the host's own Clear hides the turn (`cleared`), as the window's verdict would.
+    const listed = entry.agent.activity
+      ? entry.agent.activity.listed !== false
+      : entry.agent.cleared !== true
+    return listed && !(change && 'cleared' in change)
   })
   const entryByKey = new Map(
     entries.map((entry) => [rowKey(entry.executionHost?.id, entry.agent.paneKey), entry])
@@ -133,6 +137,8 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     const verdict = listedAgentVerdict(agent)
     // The desktop reads and clears only its own agents, so a WSL host's rows offer neither.
     const liveVerdict = live && !server ? verdict : undefined
+    // With no desktop window (headless orcad), the host's own read marks decide, as the web client reads them.
+    const windowless = live && !server && !agent.activity
     const change = pending(key)
     const title = verdict?.title.trim() || agentListTitle(agent)
     return {
@@ -145,14 +151,18 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       timeAt: verdict?.sortAt ?? agentRowTimeAt(agent),
       stale: !live,
       offline: !connected,
-      // Read state is the desktop's call; a host that sends none gets no bell and no actions.
-      unread: liveVerdict
-        ? change && 'unread' in change
-          ? change.unread
-          : liveVerdict.unread
-        : undefined,
+      // Read state is the desktop's call, or the host's own with no window; an old host that sends
+      // neither gets no bell and no actions.
+      unread:
+        liveVerdict || windowless
+          ? change && 'unread' in change
+            ? change.unread
+            : liveVerdict
+              ? liveVerdict.unread
+              : agent.unread === true
+          : undefined,
       ...(live && server && verdict ? { hostUnread: verdict.unread } : {}),
-      clearable: liveVerdict?.clearable === true,
+      clearable: liveVerdict ? liveVerdict.clearable : windowless && agent.clearable === true,
       depth,
       workers: node.children.flatMap((child) => descendants(child, depth + 1, server))
     }

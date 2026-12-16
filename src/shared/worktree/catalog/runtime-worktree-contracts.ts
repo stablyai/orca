@@ -76,6 +76,12 @@ export type RuntimeWorktreeAgentRow = {
   programStatus?: ProgramStatusFacet
   /** How the desktop Agents list shows this agent. Omitted with no desktop window, by old hosts, and for a turn newer than the window's last verdicts. */
   activity?: AgentListVerdict
+  /** With no desktop window, the host's own verdict from its read marks. */
+  unread?: true
+  /** With no desktop window: a settled turn the host can clear from the Agents list. */
+  clearable?: true
+  /** With no desktop window: this turn was cleared from the Agents list. */
+  cleared?: true
 }
 
 export type RuntimeWorktreePsSummary = {

@@ -236,3 +236,50 @@ describe('buildAgentList Unread only', () => {
     expect(unreadOnly([relayed('asks', 'permission', true)], 'disconnected')).toEqual([])
   })
 })
+
+describe('buildAgentList with no desktop window', () => {
+  // Headless orcad publishes no verdicts; its rows carry the host's own read and Clear state.
+  function bare(
+    paneKey: string,
+    extra: { unread?: true; clearable?: true; cleared?: true } = {}
+  ): HomeAgentEntry {
+    const base = entry(paneKey, 'done')
+    const { activity: _activity, ...agent } = base.agent
+    return { ...base, agent: { ...agent, ...extra } }
+  }
+  const list = (agents: HomeAgentEntry[], pendingActivity = {}) =>
+    buildAgentList(
+      {
+        hosts: [{ id: 'host' }],
+        hostStates: { host: 'connected' },
+        worktreeInfo: { host: { hostId: 'host', totalWorktrees: 1, activeCount: 1, agents } },
+        now: NOW,
+        pendingActivity
+      },
+      { view: DEFAULT_AGENT_LIST_VIEW, hostFilter: null, query: '' }
+    ).sections.flatMap((section) => section.rows)
+  const byPane = (rows: ReturnType<typeof list>) =>
+    Object.fromEntries(
+      rows.map((row) => [row.entry.agent.paneKey, { unread: row.unread, clearable: row.clearable }])
+    )
+
+  it("reads the host's unread and Clear, so the row offers read actions", () => {
+    expect(byPane(list([bare('fresh', { unread: true, clearable: true }), bare('seen')]))).toEqual({
+      fresh: { unread: true, clearable: true },
+      seen: { unread: false, clearable: false }
+    })
+  })
+
+  it('shows a pending read until the host reports it', () => {
+    const rows = list([bare('fresh', { unread: true })], { 'host:fresh': { unread: false } })
+    expect(rows[0].unread).toBe(false)
+  })
+
+  it('hides a turn the host cleared', () => {
+    const rows = list([
+      bare('open', { clearable: true }),
+      bare('gone', { clearable: true, cleared: true })
+    ])
+    expect(rows.map((row) => row.entry.agent.paneKey)).toEqual(['open'])
+  })
+})

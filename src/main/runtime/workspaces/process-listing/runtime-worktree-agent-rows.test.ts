@@ -129,3 +129,54 @@ describe('worktree.ps rows after a fallback read or clear', () => {
     expect(rowActivity(mirror)).toEqual(listed())
   })
 })
+
+describe('worktree.ps rows with no desktop window', () => {
+  function windowlessRow(
+    state: RuntimeWorktreeAgentSource['state'],
+    marks: { read?: number; cleared?: number }
+  ) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields row attachment reads.
+    const summary = { worktreeId: 'repo::/w', agents: [] } as unknown as RuntimeWorktreePsSummary
+    const source: RuntimeWorktreeAgentSource = {
+      paneKey: PANE,
+      connectionId: null,
+      worktreeId: 'repo::/w',
+      state,
+      agentType: 'codex',
+      prompt: 'Fix the build',
+      lastAssistantMessage: null,
+      toolName: null,
+      toolInput: null,
+      interrupted: false,
+      stateStartedAt: 900,
+      updatedAt: 1_000
+    }
+    attachRuntimeWorktreeAgentRows({
+      summaries: new Map([['repo::/w', summary]]),
+      rowSources: new Map([[PANE, source]]),
+      terminalTitleEvidenceByRow: new Map(),
+      orchestrationByPaneKey: null,
+      getSummary: () => summary,
+      agentList: null,
+      readMarks: marks.read === undefined ? {} : { [PANE]: marks.read },
+      clearMarks: marks.cleared === undefined ? {} : { [PANE]: marks.cleared }
+    })
+    const row = summary.agents?.[0]
+    return { unread: row?.unread, clearable: row?.clearable, cleared: row?.cleared }
+  }
+
+  it('reads unread from the read cutoff, so dropping it marks the turn unread again', () => {
+    expect(windowlessRow('done', { read: 900 }).unread).toBeUndefined()
+    expect(windowlessRow('done', {}).unread).toBe(true)
+  })
+
+  it('offers Clear on a settled turn and hides it until a newer turn', () => {
+    expect(windowlessRow('done', {})).toMatchObject({ clearable: true, cleared: undefined })
+    expect(windowlessRow('done', { cleared: 950 })).toMatchObject({ cleared: true })
+    expect(windowlessRow('done', { cleared: 800 }).cleared).toBeUndefined()
+    expect(windowlessRow('working', { cleared: 950 })).toMatchObject({
+      clearable: undefined,
+      cleared: undefined
+    })
+  })
+})

@@ -49,7 +49,7 @@ function callerActivityMarks(context: {
 
 /**
  * The window applies a phone's read or clear with its full rules (notifications, turn checks). With no window,
- * read and clear still land in the host's marks; unread needs the window's turn record and keeps failing.
+ * read, unread and clear still land in the host's marks; unread drops the read cutoff.
  */
 // No window, or one whose Activity hasn't published its rows yet: the host's marks still take a read or clear.
 // A read or clear applied twice (the window answered late) lands the same, so a timeout falls back too.
@@ -119,6 +119,13 @@ function windowlessReadPatch(
   return { acknowledgedAgentsByPaneKey: acknowledged, manuallyUnreadTurnsByPaneKey: unread }
 }
 
+/** A window's unread: drop the read cutoff, so the pane's latest settled turn reads unread again. */
+function windowlessUnreadPatch(paneKeys: readonly string[]): ActivityMarkPatch {
+  return {
+    acknowledgedAgentsByPaneKey: Object.fromEntries(paneKeys.map((key) => [key, null]))
+  }
+}
+
 // Desktop Agents-list read and clear for paired clients; the next worktree.ps already reflects them.
 export const AGENT_ACTIVITY_METHODS = [
   defineMethod({
@@ -142,7 +149,7 @@ export const AGENT_ACTIVITY_METHODS = [
               Math.min(params.upToTimestamp ?? requestedAt, requestedAt),
               marks
             )
-          : null
+          : windowlessUnreadPatch(params.paneKeys)
       )
       return { applied: true }
     }
