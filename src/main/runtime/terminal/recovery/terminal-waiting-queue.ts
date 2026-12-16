@@ -6,7 +6,6 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import {
-  pruneSettledTerminalOutcomes,
   settleTerminalOutcomeKey,
   terminalRowTurnEndedAt,
   type TerminalOutcomeEntry
@@ -133,6 +132,7 @@ export class TerminalWaitingQueue {
       )
     }
     entry.waiting = stop
+    this.settledOutcomeKeys.delete(pane.paneKey)
     this.byPtyId.set(pane.pty.ptyId, pane.paneKey)
     const set = this.byProvider.get(adapter.provider) ?? new Set<string>()
     set.add(pane.paneKey)
@@ -175,7 +175,7 @@ export class TerminalWaitingQueue {
       return
     }
     const { provider, ptyId } = entry.waiting
-    delete entry.waiting
+    this.releaseOutcome(paneKey)
     this.byPtyId.delete(ptyId)
     this.pendingRewakePanes.delete(paneKey)
     const set = this.byProvider.get(provider)
@@ -186,14 +186,13 @@ export class TerminalWaitingQueue {
     if (this.byProvider.size === 0) {
       this.stopWatchingUsage()
     }
-    pruneSettledTerminalOutcomes(this.outcomeByPane, this.settledOutcomeKeys)
     this.reschedule()
   }
 
   clearAll(): void {
     for (const set of this.byProvider.values()) {
       for (const paneKey of set) {
-        delete this.outcomeByPane.get(paneKey)?.waiting
+        this.releaseOutcome(paneKey)
       }
     }
     this.byProvider.clear()
@@ -202,7 +201,13 @@ export class TerminalWaitingQueue {
     this.pendingRewakePanes.clear()
     this.wakeTimer?.cancel()
     this.wakeTimer = null
-    pruneSettledTerminalOutcomes(this.outcomeByPane, this.settledOutcomeKeys)
+  }
+
+  private releaseOutcome(paneKey: string): void {
+    delete this.outcomeByPane.get(paneKey)?.waiting
+    if (!this.inFlightPanes.has(paneKey)) {
+      settleTerminalOutcomeKey(this.outcomeByPane, this.settledOutcomeKeys, paneKey)
+    }
   }
 
   private stopWatchingUsage(): void {
@@ -224,7 +229,8 @@ export class TerminalWaitingQueue {
   }
 
   private wakePane(paneKey: string): void {
-    const entry = this.outcomeByPane.get(paneKey)
+    const { outcomeByPane, settledOutcomeKeys } = this
+    const entry = outcomeByPane.get(paneKey)
     const w = entry?.waiting
     if (!w || entry.superseded || !this.deps.isSwitchingEnabled()) {
       return
@@ -253,19 +259,13 @@ export class TerminalWaitingQueue {
       return
     }
     this.inFlightPanes.add(paneKey)
-    this.settledOutcomeKeys.delete(paneKey)
     void this.onWake(w, adapter, entry)
       .catch((error: unknown) =>
         console.warn('[runtime] waiting terminal wake failed', { paneKey, error })
       )
       .finally(() => {
         this.inFlightPanes.delete(paneKey)
-        settleTerminalOutcomeKey(
-          this.outcomeByPane,
-          this.settledOutcomeKeys,
-          paneKey,
-          entry.promise
-        )
+        settleTerminalOutcomeKey(outcomeByPane, settledOutcomeKeys, paneKey, entry.promise)
         if (this.pendingRewakePanes.delete(paneKey) && this.outcomeByPane.get(paneKey)?.waiting) {
           this.wakePane(paneKey)
         }

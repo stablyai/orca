@@ -80,29 +80,18 @@ export function settleTerminalOutcomeKey(
   outcomeByPane: OutcomeByPane,
   settledOutcomeKeys: Set<string>,
   paneKey: string,
-  promise: Promise<TerminalLimitSwitchOutcome>
+  promise?: Promise<TerminalLimitSwitchOutcome>
 ): void {
-  if (outcomeByPane.get(paneKey)?.promise !== promise) {
+  const entry = outcomeByPane.get(paneKey)
+  if (!entry || entry.waiting || (promise && entry.promise !== promise)) {
     return
   }
   settledOutcomeKeys.delete(paneKey)
   settledOutcomeKeys.add(paneKey)
-  pruneSettledTerminalOutcomes(outcomeByPane, settledOutcomeKeys)
-}
-
-export function pruneSettledTerminalOutcomes(
-  outcomeByPane: OutcomeByPane,
-  settledOutcomeKeys: Set<string>
-): void {
-  for (const oldest of settledOutcomeKeys) {
-    if (settledOutcomeKeys.size <= 64) {
-      break
-    }
-    const entry = outcomeByPane.get(oldest)
-    if (!entry?.waiting && !entry?.unhydrated) {
-      settledOutcomeKeys.delete(oldest)
-      outcomeByPane.delete(oldest)
-    }
+  if (settledOutcomeKeys.size > 64) {
+    const oldest = settledOutcomeKeys.values().next().value!
+    settledOutcomeKeys.delete(oldest)
+    outcomeByPane.delete(oldest)
   }
 }
 

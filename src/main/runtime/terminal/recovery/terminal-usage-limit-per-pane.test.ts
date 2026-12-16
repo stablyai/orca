@@ -12,6 +12,7 @@ import {
 } from './terminal-usage-limit-detect'
 import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit, type TerminalUsageLimitDeps } from './terminal-usage-limit'
+import { TerminalWaitingQueue } from './terminal-waiting-queue'
 import { subscribeTerminalLimitAvailability } from './terminal-limit-availability'
 import {
   canRetryTerminalWarm,
@@ -222,27 +223,42 @@ it('wakes waiting Codex panes on reset or selection and drops exited panes and t
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('preserves a warming onward outcome when all 64 settled slots are waiting', () => {
+it('keeps 64 waiting panes outside the settled cache so a warming pane can retry', () => {
+  const { adapter } = harness(0, undefined, undefined, 'codex')
+  const byPane = new Map<string, TerminalOutcomeEntry>()
+  const settled = new Set<string>()
+  const queue = new TerminalWaitingQueue(
+    byPane,
+    {
+      adapters: () => new Map([['codex', adapter]]),
+      isSwitchingEnabled: () => true,
+      phaseOf: () => 'done',
+      readHookRow: () => null,
+      readCooldowns: () => undefined,
+      now: () => NOW
+    },
+    async () => {},
+    settled
+  )
   const row = makeRow()
   const promise = Promise.resolve({ outcome: 'unmoved' as const })
-  const waiting: TerminalOutcomeEntry = {
-    stateStartedAt: row.stateStartedAt,
-    turnEndedAt: row.stateStartedAt,
-    promise,
-    waiting: {
-      provider: 'codex',
-      row,
-      limit: {},
-      ptyId: 'pty',
-      incarnationId: null,
-      nextDueAt: null
-    }
+  const outcome = { stateStartedAt: row.stateStartedAt, turnEndedAt: row.stateStartedAt, promise }
+  for (let i = 0; i < 64; i++) {
+    const paneKey = `t:${i}`
+    const entry = { ...outcome }
+    byPane.set(paneKey, entry)
+    settleTerminalOutcomeKey(byPane, settled, paneKey, promise)
+    queue.retain(
+      entry,
+      adapter,
+      { agent: 'codex', paneKey, pty: makePty(paneKey), session: null },
+      makeRow({ paneKey }),
+      {}
+    )
+    settleTerminalOutcomeKey(byPane, settled, paneKey, promise)
   }
-  const byPane = new Map(Array.from({ length: 64 }, (_, i) => [String(i), waiting]))
-  const settled = new Set(byPane.keys())
   const warming: TerminalOutcomeEntry = {
-    ...waiting,
-    waiting: undefined,
+    ...outcome,
     unhydrated: true,
     onward: {
       provider: 'codex',
@@ -257,8 +273,32 @@ it('preserves a warming onward outcome when all 64 settled slots are waiting', (
   }
   byPane.set('warming', warming)
   settleTerminalOutcomeKey(byPane, settled, 'warming', promise)
+  expect([...settled]).toEqual(['warming'])
+  expect(byPane.size).toBe(65)
   expect(byPane.get('warming')?.onward).toEqual(warming.onward)
   expect(canRetryTerminalWarm(byPane.get('warming'), warming, row, 'done')).toBe(true)
+
+  queue.clear('t:0')
+  expect([...settled]).toEqual(['warming', 't:0'])
+  queue.disposeAll()
+  expect(settled.size).toBe(64)
+  expect(byPane.size).toBe(64)
+})
+
+it('evicts failed hydration outcomes after 80 pane closes', async () => {
+  const h = harness(80, async () => false, undefined, 'codex')
+  h.adapter.terminal!.paneForKey = () => null
+  for (let i = 0; i < 80; i++) {
+    await h.stop(i)
+    h.trigger.notePtyExited(`pty-${i}`)
+  }
+  const cached = Array.from({ length: 80 }, (_, i) =>
+    h.trigger.awaitLimitSwitch(`t:${i}`, NOW - 1000)
+  )
+  expect(cached.slice(0, 16)).toEqual(Array(16).fill(null))
+  expect(await Promise.all(cached.slice(16))).toEqual(
+    Array.from({ length: 64 }, () => ({ outcome: 'unmoved' }))
+  )
 })
 
 it('wakes a limited terminal when pausedAccounts changes', async () => {
