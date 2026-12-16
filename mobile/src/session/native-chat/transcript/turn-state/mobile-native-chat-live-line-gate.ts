@@ -8,8 +8,6 @@ export type LiveLineExtras = {
   reasoningExpanded: boolean
   /** Nothing has answered the person's newest message yet: the line names the agent. */
   awaitsAgent: boolean
-  /** Right under the live turn's line, across its hairline. */
-  underTurnBar: boolean
   /** Only the bare fallback, which the turn line already says: drawn empty, its live region kept mounted. */
   hidden: boolean
 }

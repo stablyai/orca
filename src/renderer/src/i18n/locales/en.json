@@ -9041,10 +9041,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> changed since you last approved. Re-review before it runs when this workspace launches with a linked issue.",
           "vmRecipeChangedBody": "<code>orca.yaml</code> changed since you last approved. Re-review before it runs before provisioning a VM.",
           "setupRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace is created. Only run if you trust <repo/>.",
+          "setupRunOnHostBody": "This repository's <code>orca.yaml</code> runs on <host/> when this workspace is created. Only run if you trust <repo/>.",
           "archiveRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace is removed. Only run if you trust <repo/>.",
+          "archiveRunOnHostBody": "This repository's <code>orca.yaml</code> runs on <host/> when this workspace is removed. Only run if you trust <repo/>.",
           "archiveSharedFolderRunBody": "Every workspace in this project shares the folder <folder/>. This project's <code>orca.yaml</code> archive script runs there when this workspace is removed. Only run if you trust <repo/>.",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> changed since you last approved. Every workspace in this project shares the folder <folder/>, and the archive script runs there when this workspace is removed.",
           "issueCommandRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace launches with a linked issue. Only run if you trust <repo/>.",
+          "issueCommandRunOnHostBody": "This repository's <code>orca.yaml</code> runs on <host/> when this workspace launches with a linked issue. Only run if you trust <repo/>.",
           "vmRecipeRunBody": "This repository's <code>orca.yaml</code> runs on your machine before provisioning a VM. Only run if you trust <repo/>.",
           "newSetupScript": "New setup script",
           "setupScript": "Setup script",
@@ -26631,6 +26634,21 @@
         "agent": {
           "folderBody": "Opens when this workspace is created."
         }
+      },
+      "appRail": {
+        "activity": {
+          "title": "Know when agents need you",
+          "body": "Questions, finished runs and bot requests land in one inbox. A blue dot means something’s waiting."
+        },
+        "pages": {
+          "title": "Every page, one click away",
+          "body": "Tasks, Automations, Skills and more live on the rail now. Use ••• to choose which ones show."
+        },
+        "hide": {
+          "title": "Need the room? Tuck it away",
+          "body": "Use the tab on the rail’s edge to toggle auto-hide. After the tour, point at the left edge of the window to reveal a hidden rail.",
+          "action": "Done"
+        }
       }
     },
     "tabGroup": {
@@ -29771,6 +29789,10 @@
       "newerSchema": "This profile was saved by a newer version of Orca. Open it with that version or a newer release. Your profile has not been changed.",
       "revisionConflict": "The active profile changed while Orca was starting. Close other Orca processes using this profile, then restart Orca.",
       "writerUnavailable": "Orca could not start profile persistence. Restart Orca; if the problem continues, repair or reinstall this build.",
+      "walDirectorySettings": "Set {{cliSetting}} for the Orca CLI or {{serverSetting}} when starting orcad directly.",
+      "walLocalDirectory": "Use a private, writable directory on a persistent local disk. An empty directory starts a new profile.",
+      "walSharedMemoryUnavailable": "Orca could not use SQLite WAL shared memory in {{directory}}.",
+      "walUnsupportedMounts": "This can happen on NFS, SMB, SSHFS or other FUSE mounts and does not imply database corruption.",
       "publicationUnavailable": "Orca could not safely publish profile state in {{directory}}.",
       "publicationNeedsHardLinks": "This location must support hard links, and Orca needs permission to create them.",
       "publicationMoveData": "Close Orca and orcad before checking folder permissions or moving the complete Orca data directory to a writable local filesystem that supports hard links, such as APFS, NTFS, or ext4.",
@@ -35207,7 +35229,33 @@
     "activityNew": "New activity",
     "autoHide": "Auto-hide rail",
     "keepOpen": "Keep rail open",
-    "hide": "Hide rail"
+    "hide": "Hide rail",
+    "intro": {
+      "notNow": "Not now",
+      "eyebrow": "New in Orca",
+      "title": "Meet the App rail",
+      "body": "Every page one click away, and an Activity inbox that tells you the moment an agent needs you.",
+      "preview": "Preview it",
+      "heroActivity": "Activity",
+      "heroNeedYou": "2 need you",
+      "heroRow1Title": "Claude needs you",
+      "heroRow1Detail": "Approve the migration plan?",
+      "heroRow2Title": "Release bot",
+      "heroRow2Detail": "Pick a reviewer for the PR",
+      "heroRow3Title": "Codex finished",
+      "heroRow3Detail": "All 42 tests pass",
+      "previewRegion": "App rail preview",
+      "previewTitle": "You’re previewing the App rail",
+      "previewBody": "Keep it to save your rail choices.",
+      "goBack": "Go back",
+      "keep": "Keep it",
+      "keepFailed": "Couldn’t save the App rail. Try again.",
+      "keptTitle": "App rail and Activity Center are on",
+      "keptDescription": "You can change or turn them off anytime in Settings › Experimental.",
+      "openSettings": "Open Settings",
+      "declinedTitle": "App rail stays off",
+      "declinedDescription": "You can turn on App rail anytime in Settings › Experimental."
+    }
   },
   "chats": {
     "delete": {
