@@ -56,8 +56,8 @@ export function shouldIncludeQuickOpenPath(path: string): boolean {
     if (end === -1) {
       end = len
     }
-    const segment = path.substring(start, end)
-    if (segment === NON_DOTTED_PRUNE || HIDDEN_DIR_BLOCKLIST.has(segment)) {
+    if ((path[start] === '.' && HIDDEN_DIR_BLOCKLIST.has(path.substring(start, end))) ||
+        (end - start === NON_DOTTED_PRUNE.length && path.startsWith(NON_DOTTED_PRUNE, start))) {
       return false
     }
     start = end + 1
