@@ -128,9 +128,18 @@ export function subscribeThroughWatcherSupervisor({
       )
     )
   }
-  // Watch the resolved directory, then restore caller spelling for desktop/runtime/relay paths; native backends reject or canonicalize aliases.
-  const { watchRoot, rewriteEventPath, unresolved } = resolveWatcherRootPaths(dir)
-  if (hooks.acceptResolvedRoot && (unresolved || !hooks.acceptResolvedRoot(watchRoot))) {
+  // Individual document watches recheck the open path when an ancestor symlink changes.
+  const followDocumentPath =
+    opts.mode === 'shallow' &&
+    opts.localDocuments &&
+    (process.platform === 'darwin' || process.platform === 'linux') &&
+    !hooks.acceptResolvedRoot
+  const resolved = followDocumentPath ? undefined : resolveWatcherRootPaths(dir)
+  const watchRoot = resolved?.watchRoot ?? dir
+  if (
+    hooks.acceptResolvedRoot &&
+    (!resolved || resolved.unresolved || !hooks.acceptResolvedRoot(watchRoot))
+  ) {
     return Promise.reject(
       new WatcherProcessFailure(
         'No approved local watcher root',
@@ -153,8 +162,9 @@ export function subscribeThroughWatcherSupervisor({
     opts.mode !== 'shallow' && hooks.subscribeTimeoutMs === undefined
       ? { ...hooks, subscribeTimeoutMs: RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS }
       : hooks
-  const callback: WatcherProcessCallback = (error, events) =>
-    rawCallback(error, rewriteWatcherEvents(events, rewriteEventPath))
+  const callback: WatcherProcessCallback = resolved
+    ? (error, events) => rawCallback(error, rewriteWatcherEvents(events, resolved.rewriteEventPath))
+    : rawCallback
   // Vitest mocks Parcel in-process instead of forking a watcher child.
   if (process.env.VITEST && useInProcessVitestFallback) {
     return subscribeWithInProcessWatcher(watchRoot, callback, opts, effectiveHooks)

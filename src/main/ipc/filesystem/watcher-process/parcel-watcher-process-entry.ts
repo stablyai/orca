@@ -276,7 +276,7 @@ function main(): void {
         handleSubscribe(
           message.id,
           message.dir,
-          // The host sends the canonical root; decide exclusions here, off Electron main.
+          // The host resolves recursive roots; decide exclusions here, off Electron main.
           withMacosProtectedWatchExclusions(message.dir, message.opts, {
             realpath: realpathSync.native
           }),
