@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
@@ -34,7 +34,8 @@ export function resetClaudeConfigDirEnv(
     }
   }
   if (userConfigDir) {
-    env.CLAUDE_CONFIG_DIR = userConfigDir
+    // The child resolves a relative folder against the chat's cwd, the router against Orca's.
+    env.CLAUDE_CONFIG_DIR = isAbsolute(userConfigDir) ? userConfigDir : resolve(userConfigDir)
   }
 }
 

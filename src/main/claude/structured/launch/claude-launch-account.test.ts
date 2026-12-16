@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
@@ -8,6 +8,7 @@ import {
   prepareClaudeLaunchAccount,
   withClaudeLaunchAccountPin
 } from './claude-launch-account'
+import { resetClaudeConfigDirEnv } from './claude-config-dir-pin'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 
 describe('Claude chat resume on a desktop-managed WSL host', () => {
@@ -70,4 +71,15 @@ describe('Claude chat resume on a desktop-managed WSL host', () => {
       ).rejects.toThrow('claude transcript is not in the selected account')
     }
   )
+})
+
+it("points a launch at the folder the user's relative CLAUDE_CONFIG_DIR names from Orca's cwd", () => {
+  const env: Record<string, string> = { CLAUDE_CONFIG_DIR: '/another/account' }
+  resetClaudeConfigDirEnv(env, 'relative-home')
+  expect(env.CLAUDE_CONFIG_DIR).toBe(resolve('relative-home'))
+
+  // An absolute folder keeps the user's spelling, which is part of the Keychain identity.
+  const spelled = `${join(homedir(), 'claude-home')}${sep}`
+  resetClaudeConfigDirEnv(env, spelled)
+  expect(env.CLAUDE_CONFIG_DIR).toBe(spelled)
 })
