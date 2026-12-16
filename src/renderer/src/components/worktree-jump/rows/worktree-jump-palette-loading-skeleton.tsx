@@ -1,4 +1,5 @@
 import type React from 'react'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 
 type SkeletonRowSpec = {
   readonly titlePct: number
@@ -23,7 +24,7 @@ export function WorktreeJumpPaletteLoadingSkeleton(): React.JSX.Element {
   return (
     <div data-slot="palette-loading-skeleton" aria-hidden="true">
       {SKELETON_ROWS.map((row, index) => (
-        <div key={index}>
+        <div key={index} ref={observeOffscreenAnimation}>
           {row.sectionWidthPx !== undefined ? (
             <div
               data-slot="palette-skeleton-section"

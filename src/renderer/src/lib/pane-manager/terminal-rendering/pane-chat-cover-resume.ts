@@ -97,6 +97,7 @@ export function resumeOrDeferPaneRendering(pane: ManagedPaneInternal): void {
     if (
       pane.webglAttachmentDeferred ||
       pane.webglRebuildDeferred ||
+      pane.webglAttachFailedSinceRecovery ||
       isHiddenDomRendererDetached(pane.terminal) ||
       (pane.webglAddon && isPaneWebglContextLost(pane))
     ) {

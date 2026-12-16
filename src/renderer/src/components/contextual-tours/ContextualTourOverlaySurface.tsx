@@ -12,6 +12,7 @@ import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import type {
   ContextualTourId,
   ContextualTourStepPlacement,
@@ -283,6 +284,7 @@ export function ContextualTourOverlaySurface({
     >
       {showTargetRings ? (
         <div
+          ref={observeOffscreenAnimation}
           aria-hidden="true"
           className="orca-contextual-tour-target-rings fixed z-[75]"
           data-contextual-tour-target-rings=""

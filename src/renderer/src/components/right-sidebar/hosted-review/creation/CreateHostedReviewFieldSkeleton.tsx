@@ -1,4 +1,5 @@
 import { cn } from '@/lib/class-names'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import './create-hosted-review-field-skeleton.css'
 
 const DESCRIPTION_BAR_WIDTHS = ['92%', '78%', '85%', '40%']
@@ -12,6 +13,7 @@ export function CreateHostedReviewFieldSkeleton({
 }): React.JSX.Element {
   return (
     <div
+      ref={observeOffscreenAnimation}
       aria-hidden="true"
       className={cn(
         'pointer-events-none absolute inset-x-0 top-0 flex rounded-md border border-transparent px-2',

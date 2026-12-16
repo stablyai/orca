@@ -3922,7 +3922,7 @@ html.native-shell .app-layout {
 [data-animation-offscreen]::after,
 [data-animation-offscreen] *,
 [data-animation-offscreen] .palette-skeleton-bar::after,
-[data-animation-offscreen] .orca-contextual-tour-target-rings::before,
+.orca-contextual-tour-target-rings[data-animation-offscreen]::before,
 [data-animation-offscreen] [data-composer-field-skeleton-bar]::after {
   animation-play-state: paused;
 }
