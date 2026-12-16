@@ -1,4 +1,9 @@
 import path from 'node:path'
+import {
+  beforeDeadline,
+  DEADLINE_PASSED,
+  monotonicNow
+} from '../../shared/concurrency/deadline-settle-notifier'
 import { splitWorktreeId } from '../../shared/worktree/id'
 import {
   isRepoOnCatalogHost,
@@ -27,6 +32,9 @@ import {
   type PortProbeStore,
   type WorkspacePortProbeSnapshot
 } from './workspace-port-probe-cache'
+
+// Leave time for routing and the reply within the 15s remote Stop RPC.
+const STOP_OWNERSHIP_BUDGET_MS = 12_000
 
 export type WorkspacePortProbeInput = WorkspacePortProbe & {
   /** True only when this host itself runs the workspace. */
@@ -148,10 +156,29 @@ export async function killWorkspacePort(
     return { ok: false, reason: 'Orca cannot stop its own process.' }
   }
 
+  const deadline = monotonicNow() + STOP_OWNERSHIP_BUDGET_MS
+  const timedOut = {
+    ok: false,
+    reason: 'Port ownership verification timed out. Rescan and try again.'
+  } as const
   const scan = advertisedUrlWatcher.localScans.begin()
-  try {
+  const readOwner = async (expected?: WorkspacePortProbe) => {
     const probes = await getProbes()
-    const initial = probes.length ? await readPortListener(probes, args) : undefined
+    if (
+      !probes.length ||
+      monotonicNow() >= deadline ||
+      (expected &&
+        (scan.wasRemoved(expected.id) || !probes.some((row) => sameLocalWorkspace(row, expected))))
+    ) {
+      return undefined
+    }
+    return readPortListener(probes, args, deadline)
+  }
+  try {
+    const initial = await beforeDeadline(readOwner(), deadline)
+    if (initial === DEADLINE_PASSED || monotonicNow() >= deadline) {
+      return timedOut
+    }
     if (!initial) {
       return { ok: false, reason: 'The port is no longer listening.' }
     }
@@ -160,15 +187,10 @@ export async function killWorkspacePort(
       return { ok: false, reason: 'Only workspace-owned local processes can be stopped here.' }
     }
 
-    const current = await getProbes()
-    const changed = {
-      ok: false,
-      reason: 'Workspace ownership changed. Rescan before stopping the process.'
-    } as const
-    if (scan.wasRemoved(probe.id) || !current.some((row) => sameLocalWorkspace(row, probe))) {
-      return changed
+    const live = await beforeDeadline(readOwner(probe), deadline)
+    if (live === DEADLINE_PASSED || monotonicNow() >= deadline) {
+      return timedOut
     }
-    const live = await readPortListener(current, args)
     if (
       !live ||
       !sameLocalWorkspace(live.probe, probe) ||
@@ -181,9 +203,12 @@ export async function killWorkspacePort(
       scan.wasRemoved(probe.id) ||
       !sameLocalWorkspace(getCachedStoreWorkspacePortProbes(store).getWorktree(probe.id), probe)
     ) {
-      return changed
+      return {
+        ok: false,
+        reason: 'Workspace ownership changed. Rescan before stopping the process.'
+      }
     }
-    return signalPortOwner(pid)
+    return monotonicNow() >= deadline ? timedOut : signalPortOwner(pid)
   } finally {
     scan.release()
   }

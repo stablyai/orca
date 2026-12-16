@@ -71,6 +71,10 @@ async function observeWorkspaceListeners(
     recordWorkspacePortScanSuccess()
     return result
   } catch (error) {
+    // An exhausted Stop budget isn't a command failure and must not pause background polling.
+    if (options.deadline !== undefined && performance.now() >= options.deadline) {
+      return makeUnavailableWorkspacePortScan('Port ownership verification timed out.')
+    }
     if (isWorkspacePortScanCommandTimeout(error)) {
       recordWorkspacePortScanTimeout()
     }
@@ -81,12 +85,13 @@ async function observeWorkspaceListeners(
 
 export async function readPortListener(
   probes: readonly WorkspacePortProbe[],
-  args: WorkspacePortKillRequest
+  args: WorkspacePortKillRequest,
+  deadline: number
 ): Promise<{ listener: RawListeningPort; probe?: WorkspacePortProbe } | undefined> {
   // Resolve aliases first so no catalog or filesystem awaits follow the live ownership check.
   const resolved = await resolveWorkspacePortProbes(probes, true)
   const index = new WorkspacePortPathIndex(resolved.probes)
-  const scan = await observeWorkspaceListeners({ requireMetadata: true })
+  const scan = await observeWorkspaceListeners({ requireMetadata: true, deadline })
   if (!('metadataAvailable' in scan) || !scan.metadataAvailable) {
     return undefined
   }

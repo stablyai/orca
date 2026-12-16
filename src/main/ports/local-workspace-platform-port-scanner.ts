@@ -138,7 +138,9 @@ async function scanDarwinLsofPorts(
         // Socket identity distinguishes PID reuse on the same port for metadata caching.
         'pcnd'
       ],
-      'attribution'
+      'attribution',
+      undefined,
+      options.deadline
     )
     const ports = parseLsofListeningOutput(stdout)
     if (shouldSkipMetadataCommands(spawnMs, options)) {
@@ -149,7 +151,7 @@ async function scanDarwinLsofPorts(
     if (pidsNeedingMetadata.size === 0) {
       return { ports: hydrated, metadataAvailable: true }
     }
-    const metadata = await loadDarwinProcessMetadata(pidsNeedingMetadata)
+    const metadata = await loadDarwinProcessMetadata(pidsNeedingMetadata, options.deadline)
     return {
       ports: hydrated.map((port) => ({ ...metadata.get(port.pid ?? -1), ...port })),
       metadataAvailable: true
@@ -166,9 +168,13 @@ async function scanWindowsNetstatPorts(
   options: WorkspacePortScanOptions
 ): Promise<PlatformListeningPortScan> {
   // Why: `-p tcp` omits IPv6 sockets and netstat accepts one protocol, so list all and filter TCP rows.
-  const { stdout, spawnMs } = await runPortScanCommand(windowsSystem32Binary('netstat.exe'), [
-    '-ano'
-  ])
+  const { stdout, spawnMs } = await runPortScanCommand(
+    windowsSystem32Binary('netstat.exe'),
+    ['-ano'],
+    undefined,
+    undefined,
+    options.deadline
+  )
   const ports = parseNetstatListeningOutput(stdout)
   if (shouldSkipMetadataCommands(spawnMs, options)) {
     return { ports, metadataAvailable: false }

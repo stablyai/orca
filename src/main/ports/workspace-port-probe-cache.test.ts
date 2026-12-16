@@ -503,6 +503,17 @@ describe('workspace-port-probe-cache', () => {
     expect(stop.ok).toBe(false)
   })
 
+  it('refuses Stop when two matching listener observations together outlive the RPC', async () => {
+    const { store, request, listener } = localListener()
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockImplementation(async () => {
+      now += 9_000
+      return { metadataAvailable: true, ports: [listener] }
+    })
+    expect((await killWorkspacePort(store, request)).ok).toBe(false)
+  })
+
   it('refuses Stop when the same workspace path changes instance during the final listener check', async () => {
     const { store, target, request, listener } = localListener()
     vi.spyOn(platformScanner, 'scanPlatformListeningPorts')

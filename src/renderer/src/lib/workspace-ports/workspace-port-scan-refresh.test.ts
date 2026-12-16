@@ -230,6 +230,22 @@ it('keeps a manual refresh current through passive ticks and the stop settlement
   expect(startWorkspacePortScan(remote, { mode: 'poll' })).not.toBeNull()
 })
 
+it('replaces pre-activation remote polls while preserving an explicit refresh', async () => {
+  setWorkspacePortScanTargets([remote])
+  const activate = () => startWorkspacePortScan(remote, { mode: 'poll', remoteActivation: true })
+  vi.mocked(runWorkspacePortScanForTarget).mockResolvedValue(latest)
+  const empty = startWorkspacePortScan(remote, { mode: 'poll' })!
+  const first = activate()!
+  const reopened = activate()!
+  expect(empty.isCurrent()).toBe(false)
+  expect(first.isCurrent()).toBe(false)
+  expect(reopened.isCurrent()).toBe(true)
+  const manual = startWorkspacePortScan(remote, { fresh: true })!
+  expect(activate()).toBeNull()
+  await manual.result
+  expect(manual.isCurrent()).toBe(true)
+})
+
 it('retains a host’s last listeners on a resolved failure until it reports a reachable empty scan', async () => {
   setWorkspacePortScanTargets([local])
   const publisher = createPublisher()

@@ -24,6 +24,7 @@ export type WorkspacePortScanOptions = {
   repoId?: string
   background?: boolean
   requireMetadata?: boolean
+  deadline?: number
   probeCache?: WorkspacePortProbeSnapshot
 }
 

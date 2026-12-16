@@ -159,7 +159,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       return Promise.all(
         targets.map(async (target) => {
           const key = workspacePortScanKeyForTarget(target)
-          // A local activation must not join a pre-activation empty poll. Never wake idle WSL hosts.
+          // Activation needs a new observation, but remote scans must never wake idle WSL hosts.
           const mode =
             target.kind === 'local' && options.activation
               ? 'manual'
@@ -169,6 +169,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
           const request = startWorkspacePortScan(target, {
             mode,
             polling: true,
+            remoteActivation: target.kind === 'environment' && options.activation,
             fresh: options.pendingRelayKeys?.has(key)
           })
           if (!request) {

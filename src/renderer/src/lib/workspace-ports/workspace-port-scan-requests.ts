@@ -76,11 +76,13 @@ export function startWorkspacePortScan(
   {
     mode = 'manual',
     polling = mode === 'poll',
-    fresh = false,
+    remoteActivation = false,
+    fresh = remoteActivation,
     holdUntilSettled = false
   }: {
     mode?: WorkspacePortScanMode
     polling?: boolean
+    remoteActivation?: boolean
     fresh?: boolean
     holdUntilSettled?: boolean
   } = {}
@@ -91,8 +93,11 @@ export function startWorkspacePortScan(
   if (!host || isProjectsHiddenHost(hostId)) {
     return null
   }
-  // Only coalesce with the latest scan. Explicit refreshes must observe changes since opening.
-  if (host.pending?.request.isCurrent() && (!fresh || (polling && host.pending.fresh))) {
+  // Even a previous activation can predate the workspace. Only an explicit refresh takes priority.
+  const deferToPending = remoteActivation
+    ? host.pending?.mode === 'manual' && host.pending.fresh
+    : !fresh || (polling && host.pending?.fresh)
+  if (host.pending?.request.isCurrent() && deferToPending) {
     // The opener can close before the result. Each caller decides whether to publish.
     const joinQuiet = host.pending.mode === 'manual' && !host.pending.fresh
     if (host.pending.mode === mode || joinQuiet) {

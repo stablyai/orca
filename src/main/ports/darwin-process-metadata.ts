@@ -4,7 +4,8 @@ import { runPortScanCommand } from './port-scan-command-client'
 import type { ProcessMetadata } from './local-workspace-port-scan-state'
 
 export async function loadDarwinProcessMetadata(
-  pids: Set<number>
+  pids: Set<number>,
+  deadline?: number
 ): Promise<Map<number, ProcessMetadata>> {
   const result = new Map<number, ProcessMetadata>()
   const pidList = Array.from(pids).join(',')
@@ -17,12 +18,16 @@ export async function loadDarwinProcessMetadata(
   const cwdOutput = await runPortScanCommand(
     '/usr/sbin/lsof',
     ['-O', ...LSOF_NONBLOCKING_ARGS, '-a', '-p', pidList, '-d', 'cwd', '-Fn'],
-    'attribution'
+    'attribution',
+    undefined,
+    deadline
   )
   const commandOutput = await runPortScanCommand(
     '/bin/ps',
     ['-p', pidList, '-o', 'pid=', '-o', 'command='],
-    'attribution'
+    'attribution',
+    undefined,
+    deadline
   )
 
   let currentPid: number | null = null
