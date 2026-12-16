@@ -1,3 +1,4 @@
+import { invalidateReviewLookupsAfterPRMutation } from '../../github/pull-requests/refresh/pr-mutation-review-invalidation'
 import type {
   GitLabAssignableUser,
   GitLabDiscussionResolveResult,
@@ -252,7 +253,8 @@ export async function updateMRReviewers(
             'PUT',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`,
             '-f',
-            `reviewer_ids=${reviewerIds.join(',')}`
+            // An empty value doesn't clear on every GitLab; 0 is the documented "no reviewers".
+            `reviewer_ids=${reviewerIds.length ? reviewerIds.join(',') : '0'}`
           ],
           glabRepoExecOptions(repoPath, connectionId, localGitOptions)
         )
@@ -268,6 +270,7 @@ export async function updateMRReviewers(
         return classifiedFailure(classifyGlabError(msg))
       } finally {
         release()
+        invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
       }
     },
     codeHostFailure('gitlab.projectUnresolved'),

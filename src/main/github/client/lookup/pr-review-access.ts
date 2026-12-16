@@ -8,6 +8,11 @@ import { acquire, release } from '../../execution/github-operation-slots'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import { readGitHubGraphQLResponse } from '../check/pr-check-graphql-read'
+import {
+  GITHUB_REVIEWER_FIELDS,
+  githubReviewerFields,
+  mapGitHubReviewers
+} from './pr-review-reviewers'
 
 const reviewAccessQuery = `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
@@ -15,6 +20,7 @@ const reviewAccessQuery = `query($owner: String!, $repo: String!, $number: Int!)
     pullRequest(number: $number) {
       number viewerCanClose viewerCanReopen viewerCanUpdate viewerCanLabel
       labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
+      ${GITHUB_REVIEWER_FIELDS}
     }
   }
 }`
@@ -36,7 +42,8 @@ const reviewAccessResponse = lazyZodSchema(() =>
               nodes: z.array(z.object({ name: z.string(), color: z.string() })),
               pageInfo: z.object({ hasNextPage: z.boolean() })
             })
-            .nullish()
+            .nullish(),
+          ...githubReviewerFields()
         })
       })
     })
@@ -76,7 +83,10 @@ export async function readGitHubReviewAccess(
     }
     const { pullRequest, viewerPermission } = result.data.data.repository
     const labels = pullRequest.labels
+    const reviewers = mapGitHubReviewers(pullRequest)
     return {
+      ...(reviewers ? { reviewers } : {}),
+      author: pullRequest.author?.login ?? null,
       // A list that doesn't fit one page is left out rather than shown incomplete.
       ...(labels && !labels.pageInfo.hasNextPage ? { labels: labels.nodes } : {}),
       canClose: pullRequest.viewerCanClose,

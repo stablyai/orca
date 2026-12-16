@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type {
   HostedReviewPropertiesParams,
-  HostedReviewPropertiesResult
+  HostedReviewPropertiesResult,
+  HostedReviewReviewer,
+  HostedReviewReviewState
 } from '../../../shared/rpc-contract/source-control/hosted-review-params'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
@@ -24,6 +26,20 @@ const reviewAccessResponse = lazyZodSchema(() =>
               pageInfo: z.object({ hasNextPage: z.boolean() })
             })
             .nullish(),
+          author: z.object({ username: z.string() }).nullish(),
+          reviewers: z
+            .object({
+              nodes: z.array(
+                z.object({
+                  id: z.string(),
+                  username: z.string(),
+                  avatarUrl: z.string().nullish(),
+                  mergeRequestInteraction: z.object({ reviewState: z.string().nullish() }).nullish()
+                })
+              ),
+              pageInfo: z.object({ hasNextPage: z.boolean() })
+            })
+            .nullish(),
           userPermissions: z.object({
             updateMergeRequest: z.boolean(),
             adminMergeRequest: z.boolean()
@@ -33,6 +49,39 @@ const reviewAccessResponse = lazyZodSchema(() =>
     })
   })
 )
+
+const REVIEW_STATES: Record<string, HostedReviewReviewState> = {
+  APPROVED: 'APPROVED',
+  REQUESTED_CHANGES: 'CHANGES_REQUESTED',
+  REVIEWED: 'COMMENTED'
+}
+
+function mapReviewers(
+  nodes: {
+    id: string
+    username: string
+    avatarUrl?: string | null
+    mergeRequestInteraction?: { reviewState?: string | null } | null
+  }[]
+): HostedReviewReviewer[] | null {
+  const out: HostedReviewReviewer[] = []
+  for (const node of nodes) {
+    const id = Number(/^gid:\/\/gitlab\/User\/(\d+)$/.exec(node.id)?.[1])
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return null
+    }
+    const state = node.mergeRequestInteraction?.reviewState ?? ''
+    out.push({
+      kind: 'user',
+      login: node.username,
+      avatarUrl: node.avatarUrl ?? '',
+      id,
+      requested: true,
+      state: REVIEW_STATES[state] ?? 'PENDING'
+    })
+  }
+  return out
+}
 
 export async function readGitLabReviewAccess(
   repoPath: string,
@@ -49,6 +98,11 @@ export async function readGitLabReviewAccess(
       mergeRequest(iid: ${JSON.stringify(String(number))}) {
         iid allowsMultipleReviewers userPermissions { updateMergeRequest adminMergeRequest }
         labels(first: 100) { nodes { title color } pageInfo { hasNextPage } }
+        author { username }
+        reviewers(first: 100) {
+          nodes { id username avatarUrl mergeRequestInteraction { reviewState } }
+          pageInfo { hasNextPage }
+        }
       }
     }
   }`
@@ -69,9 +123,14 @@ export async function readGitLabReviewAccess(
     if (!result.success || result.data.data.project.mergeRequest.iid !== String(number)) {
       throw invalidReply
     }
-    const { userPermissions, allowsMultipleReviewers, labels } =
+    const { userPermissions, allowsMultipleReviewers, labels, author, reviewers } =
       result.data.data.project.mergeRequest
+    const people =
+      reviewers && !reviewers.pageInfo.hasNextPage ? mapReviewers(reviewers.nodes) : null
     return {
+      // Every id must parse: GitLab writes replace the whole reviewer set by id.
+      ...(people ? { reviewers: people } : {}),
+      author: author?.username ?? null,
       // A list that doesn't fit one page is left out rather than shown incomplete.
       ...(labels && !labels.pageInfo.hasNextPage
         ? { labels: labels.nodes.map(({ title, color }) => ({ name: title, color })) }

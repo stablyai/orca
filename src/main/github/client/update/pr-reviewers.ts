@@ -6,19 +6,36 @@ import { resolveGitHubRepoExecution } from '../../repositories/github-api-reposi
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import { codeHostFailure } from '../../../../shared/source-control/code-host-failure-copy'
 
-function reviewerUpdateArgs(
+const LOGIN = /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i
+const TEAM = /^([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)\/([a-z\d][a-z\d._-]*)$/i
+
+/** A team of another organization can't review this repository; GitHub would reject it anyway. */
+export class ReviewerTeamOrganizationError extends Error {}
+
+export function reviewerUpdateArgs(
   repository: GitHubApiRepository,
   prNumber: number,
   logins: string[],
   operation: 'add' | 'remove'
 ): string[] {
-  if (logins.every((login) => /^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(login))) {
+  const teams = logins.map((entry) => TEAM.exec(entry))
+  const exact = logins.every((login, i) => LOGIN.test(login) || teams[i])
+  if (exact) {
+    if (teams.some((t) => t && t[1].toLowerCase() !== repository.owner.toLowerCase())) {
+      throw new ReviewerTeamOrganizationError(
+        `Teams must belong to ${repository.owner} to review this pull request.`
+      )
+    }
+    // One request for people and teams; the REST API names teams by their bare slug.
     return [
       'api',
       '-X',
       operation === 'add' ? 'POST' : 'DELETE',
       `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}/requested_reviewers`,
-      ...logins.flatMap((login) => ['--raw-field', `reviewers[]=${login}`])
+      ...logins.flatMap((login, i) => {
+        const team = teams[i]
+        return ['--raw-field', team ? `team_reviewers[]=${team[2]}` : `reviewers[]=${login}`]
+      })
     ]
   }
   return [

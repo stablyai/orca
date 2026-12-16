@@ -224,3 +224,145 @@ it('reads GitLab label choices from the exact project host even for a local chec
     expect.anything()
   )
 })
+
+it('reads one reviewer snapshot and lists teams only when the viewer may', async () => {
+  const repo: Repo = {
+    id: 'fork',
+    path: '/local/fork',
+    displayName: 'Fork',
+    badgeColor: '#000',
+    addedAt: 0
+  }
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => [repo] }))
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: [],
+    lazyGroups: LAZY_INTEGRATION_RPC_METHOD_GROUPS
+  })
+  const target = {
+    provider: 'github',
+    number: 7,
+    prRepo: { host: 'github.com', owner: 'acme', repo: 'app' }
+  }
+  const call = (method: string) =>
+    dispatcher.dispatch({ id: method, authToken: '', method, params: { repo: 'fork', target } })
+  const gh = vi.mocked(ghExecFileAsync)
+  gh.mockReset()
+  gh.mockResolvedValueOnce({
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          viewerPermission: 'WRITE',
+          pullRequest: {
+            number: 7,
+            viewerCanClose: true,
+            viewerCanReopen: true,
+            viewerCanUpdate: true,
+            viewerCanLabel: true,
+            author: { login: 'dev' },
+            reviewRequests: {
+              nodes: [
+                { requestedReviewer: { __typename: 'User', login: 'Maya', avatarUrl: 'a' } },
+                { requestedReviewer: { __typename: 'Team', slug: 'web', combinedSlug: 'acme/web' } }
+              ],
+              pageInfo: { hasNextPage: false }
+            },
+            latestReviews: {
+              nodes: [
+                { state: 'CHANGES_REQUESTED', author: { login: 'maya', avatarUrl: 'a' } },
+                { state: 'APPROVED', author: { login: 'li', avatarUrl: 'b' } }
+              ],
+              pageInfo: { hasNextPage: false }
+            }
+          }
+        }
+      }
+    }),
+    stderr: ''
+  })
+  await expect(call('hostedReview.properties')).resolves.toMatchObject({
+    ok: true,
+    result: {
+      author: 'dev',
+      reviewers: [
+        { kind: 'user', login: 'Maya', requested: true, state: 'CHANGES_REQUESTED' },
+        { kind: 'team', slug: 'web', combinedSlug: 'acme/web', requested: true },
+        { kind: 'user', login: 'li', requested: false, state: 'APPROVED' }
+      ]
+    }
+  })
+  gh.mockResolvedValueOnce({ stdout: '{"login":"maya","avatar_url":"a"}\n', stderr: '' })
+  gh.mockRejectedValueOnce(new Error('HTTP 403: Must have admin rights to Repository.'))
+  await expect(call('hostedReview.reviewerCandidates')).resolves.toMatchObject({
+    ok: true,
+    result: { users: [{ login: 'maya' }], teams: null }
+  })
+})
+
+it('keeps GitLab reviewer ids and the single-reviewer rule in the snapshot', async () => {
+  const repo: Repo = {
+    id: 'local',
+    path: '/local/app',
+    displayName: 'App',
+    badgeColor: '#000',
+    addedAt: 0
+  }
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => [repo] }))
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: [],
+    lazyGroups: LAZY_INTEGRATION_RPC_METHOD_GROUPS
+  })
+  const glab = vi.mocked(glabExecFileAsync)
+  glab.mockReset()
+  const mr = (gid: string) =>
+    JSON.stringify({
+      data: {
+        project: {
+          mergeRequest: {
+            iid: '7',
+            allowsMultipleReviewers: false,
+            userPermissions: { updateMergeRequest: true, adminMergeRequest: true },
+            author: { username: 'dev' },
+            reviewers: {
+              nodes: [
+                {
+                  id: gid,
+                  username: 'maya',
+                  avatarUrl: null,
+                  mergeRequestInteraction: { reviewState: 'APPROVED' }
+                }
+              ],
+              pageInfo: { hasNextPage: false }
+            }
+          }
+        }
+      }
+    })
+  const read = () =>
+    dispatcher.dispatch({
+      id: 'mr',
+      authToken: '',
+      method: 'hostedReview.properties',
+      params: {
+        repo: 'local',
+        target: {
+          provider: 'gitlab',
+          number: 7,
+          projectRef: { host: 'gitlab.example:8443', path: 'team/app' }
+        }
+      }
+    })
+  glab.mockResolvedValueOnce({ stdout: mr('gid://gitlab/User/42'), stderr: '' })
+  await expect(read()).resolves.toMatchObject({
+    ok: true,
+    result: {
+      allowsMultipleReviewers: false,
+      reviewers: [{ kind: 'user', login: 'maya', id: 42, state: 'APPROVED' }]
+    }
+  })
+  // An id GitLab can't take back in a write leaves the snapshot out rather than incomplete.
+  glab.mockResolvedValueOnce({ stdout: mr('gid://gitlab/Bot/x'), stderr: '' })
+  const partial = await read()
+  expect(Reflect.get(Reflect.get(partial, 'result'), 'reviewers')).toBeUndefined()
+})

@@ -2,7 +2,10 @@ import type { GhAccountBinding } from '../../../shared/github/accounts/account-b
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
-import type { HostedReviewLabel } from '../../../shared/rpc-contract/source-control/hosted-review-params'
+import type {
+  HostedReviewLabel,
+  HostedReviewReviewerCandidates
+} from '../../../shared/rpc-contract/source-control/hosted-review-params'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import {
   resolveGitHubRepoExecution,
@@ -130,40 +133,89 @@ export async function listAssignableUsers(
   }
   await acquire()
   try {
-    // REST pagination covers all assignees; jq emits NDJSON instead of concatenated page arrays.
-    const { stdout } = await ghExecFileAsync(
+    return await fetchAssignees(ownerRepo, ghOptions)
+  } catch {
+    return []
+  } finally {
+    release()
+  }
+}
+
+/** Every assignable person; REST pagination with jq emits NDJSON instead of concatenated page arrays. */
+async function fetchAssignees(
+  ownerRepo: GitHubOwnerRepo,
+  ghOptions: Parameters<typeof ghExecFileAsync>[1]
+): Promise<GitHubAssignableUser[]> {
+  const { stdout } = await ghExecFileAsync(
+    [
+      'api',
+      '--paginate',
+      `repos/${ownerRepo.owner}/${ownerRepo.repo}/assignees?per_page=100`,
+      '--jq',
+      '.[] | {login, avatar_url}'
+    ],
+    ghOptions
+  )
+  type RESTAssignee = { login?: string; avatar_url?: string | null }
+  const users: GitHubAssignableUser[] = []
+  for (const line of stdout.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed) {
+      continue
+    }
+    try {
+      const user = JSON.parse(trimmed) as RESTAssignee
+      if (user.login) {
+        users.push({ login: user.login, name: null, avatarUrl: user.avatar_url ?? '' })
+      }
+    } catch {
+      // Skip malformed NDJSON lines defensively.
+    }
+  }
+  return users
+}
+
+/**
+ * Reviewer choices for one exact pull request's base repository. Listing repository teams needs
+ * access many members lack; then people and already-requested teams stay usable without the list.
+ */
+export async function readGitHubReviewerCandidates(
+  repoPath: string,
+  prRepo: GitHubOwnerRepo,
+  connectionId: string | null,
+  localGitOptions?: LocalGitExecOptions
+): Promise<HostedReviewReviewerCandidates> {
+  const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
+    repoPath,
+    prRepo,
+    connectionId,
+    localGitOptions
+  )
+  if (!ownerRepo) {
+    throw new Error('Could not resolve the GitHub pull request repository.')
+  }
+  await acquire()
+  try {
+    const users = await fetchAssignees(ownerRepo, ghOptions)
+    const teams = await ghExecFileAsync(
       [
         'api',
         '--paginate',
-        `repos/${ownerRepo.owner}/${ownerRepo.repo}/assignees?per_page=100`,
+        `repos/${ownerRepo.owner}/${ownerRepo.repo}/teams?per_page=100`,
         '--jq',
-        '.[] | {login, avatar_url}'
+        '.[] | .slug'
       ],
       ghOptions
+    ).then(
+      ({ stdout }) =>
+        stdout
+          .split('\n')
+          .map((slug) => slug.trim())
+          .filter(Boolean)
+          .map((slug) => ({ slug, combinedSlug: `${ownerRepo.owner}/${slug}` })),
+      () => null
     )
-    type RESTAssignee = { login?: string; avatar_url?: string | null }
-    const users: GitHubAssignableUser[] = []
-    for (const line of stdout.split('\n')) {
-      const trimmed = line.trim()
-      if (!trimmed) {
-        continue
-      }
-      try {
-        const user = JSON.parse(trimmed) as RESTAssignee
-        if (user.login) {
-          users.push({
-            login: user.login,
-            name: null,
-            avatarUrl: user.avatar_url ?? ''
-          })
-        }
-      } catch {
-        // Skip malformed NDJSON lines defensively.
-      }
-    }
-    return users
-  } catch {
-    return []
+    return { users: users.map(({ login, avatarUrl }) => ({ login, avatarUrl })), teams }
   } finally {
     release()
   }
