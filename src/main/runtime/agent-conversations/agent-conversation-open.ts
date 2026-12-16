@@ -56,8 +56,11 @@ async function openTerminalAgent(
   resolved: Extract<ResolvedAgentConversation, { kind: 'terminal' }>,
   focus: boolean
 ): Promise<AgentOpenResult> {
-  const place = (await agentConversationStatuses(resolved)).find((status) => status.terminalHandle)
-  if (!place?.terminalHandle) {
+  const places = await agentConversationStatuses(resolved)
+  const handle =
+    places.find((status) => status.terminalHandle)?.terminalHandle ??
+    connectedPaneHandle(ctx, places)
+  if (!handle) {
     throw new AgentConversationRefusal(
       CODES.terminalUnsupported,
       `Agent ${resolved.orcaSessionId} is a terminal agent with no open terminal to bring forward. If it is asleep, reopen its workspace in Orca first.`
@@ -65,7 +68,7 @@ async function openTerminalAgent(
   }
   // The status read above awaits, and the focus waits behind any reveal already running, so the check
   // runs where the window is asked to move: a plugin that lost approval meanwhile must not do it.
-  const focused = await ctx.runtime.focusTerminal(place.terminalHandle, {
+  const focused = await ctx.runtime.focusTerminal(handle, {
     navigateHost: focus,
     beforeNavigate: () => ctx.plugin?.assertActive?.()
   })
@@ -76,4 +79,29 @@ async function openTerminalAgent(
     title: null,
     focused: focused.navigated === true
   }
+}
+
+/** A status selected inside tmux carries no handle, so its outer pane is looked up here: only one
+ *  that is connected now and filed in the row's workspace. Nothing is woken or created. */
+function connectedPaneHandle(
+  ctx: RpcContext,
+  places: Awaited<ReturnType<typeof agentConversationStatuses>>
+): string | null {
+  for (const place of places) {
+    if (place.paneSleep) {
+      continue
+    }
+    try {
+      const pane = ctx.runtime.resolveTerminalPane(place.paneKey, place.worktreeId)
+      if (pane.connected) {
+        return pane.handle
+      }
+    } catch (error) {
+      // Gone, ambiguous, or another workspace's pane: a later place may still be open.
+      if (!(error instanceof Error && error.message === 'terminal_not_found')) {
+        throw error
+      }
+    }
+  }
+  return null
 }
