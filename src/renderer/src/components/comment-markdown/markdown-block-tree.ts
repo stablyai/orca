@@ -12,17 +12,25 @@ export function hasLiteralMath(node: Nodes | undefined): boolean {
   )
 }
 
-export function shiftMarkdownPositions(node: Nodes, offset: number, lines: number): void {
+export function shiftMarkdownPositions(
+  node: Nodes,
+  offset: number,
+  lines: number,
+  columns = 0
+): void {
   if (node.position) {
     for (const point of [node.position.start, node.position.end]) {
       if (point.offset !== undefined) {
         point.offset -= offset
       }
       point.line -= lines
+      if (columns) {
+        point.column -= columns
+      }
     }
   }
   if ('children' in node) {
-    node.children.forEach((child) => shiftMarkdownPositions(child, offset, lines))
+    node.children.forEach((child) => shiftMarkdownPositions(child, offset, lines, columns))
   }
 }
 
