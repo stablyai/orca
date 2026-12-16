@@ -10,7 +10,7 @@ import {
   type NativeSyntheticEvent,
   type ScrollViewInstance
 } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
+import { Check, ChevronRight } from 'lucide-react-native'
 import { useWorkingPulse } from '../../../../components/motion/use-working-motion'
 import { MobileNativeChatReplyRevealsContext } from './mobile-native-chat-reply-reveals'
 import {
@@ -59,10 +59,12 @@ const LATEST_CALL_MIN_WIDTH = 360
 // Keep one header element so live-to-settled changes cannot remount it.
 function PulsingText({
   pulsing,
+  open,
   style,
   children
 }: {
   pulsing: boolean
+  open: boolean
   style?: React.ComponentProps<typeof Animated.Text>['style']
   children: React.ReactNode
 }): React.JSX.Element {
@@ -70,7 +72,11 @@ function PulsingText({
   const reducedMotion = useContext(MobileNativeChatReplyRevealsContext)?.reducedMotion ?? true
   const pulse = useWorkingPulse(pulsing && !reducedMotion)
   return (
-    <Animated.Text ref={pulse.ref} style={[style, pulse.style]} numberOfLines={2}>
+    <Animated.Text
+      ref={pulse.ref}
+      style={[style, pulse.style]}
+      numberOfLines={open ? undefined : 1}
+    >
       {children}
     </Animated.Text>
   )
@@ -239,6 +245,7 @@ export function ToolRun({
         ) : null}
         <PulsingText
           pulsing={live}
+          open={open}
           style={[styles.headerSentence, type.row, live && styles.headerSentenceLive]}
         >
           {sentence ?? fallbackLabel}
@@ -247,6 +254,9 @@ export function ToolRun({
           <Text style={[styles.lineMeta, styles.headerMarks, type.meta]} numberOfLines={1}>
             {` · ${marks.join(', ')}`}
           </Text>
+        ) : null}
+        {!live && header.succeeded ? (
+          <Check size={12 * fontScale} color={colors.textMuted} strokeWidth={2} />
         ) : null}
         {latestCallLabel && showsLatest ? (
           <Text style={[styles.headerLatest, type.meta]} numberOfLines={1}>
