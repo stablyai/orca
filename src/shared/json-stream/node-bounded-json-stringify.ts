@@ -110,7 +110,7 @@ export function stringifyJsonWithinByteLimit(
 
   let bytes = 0
   let root = true
-  const emittedProperties = new WeakMap<object, number>()
+  const nonempty = new WeakSet<object>()
   const indent = normalizedJsonIndent(space)
   const indentBytes = Buffer.byteLength(indent, 'utf8')
   const containerDepths=indentBytes ? new WeakMap<object,number>() : null
@@ -132,22 +132,22 @@ export function stringifyJsonWithinByteLimit(
       }
 
       if (!isRoot) {
-        const emitted = emittedProperties.get(this) ?? 0
+        const emitted = nonempty.has(this)
         if (containerDepths) {
           const parentDepth=containerDepths.get(this) ?? 0
-          if (emitted === 0) {
+          if (!emitted) {
             addBytes(2 + indentBytes * (parentDepth * 2 + 1))
           } else {
             addBytes(2 + indentBytes * (parentDepth + 1))
           }
-        } else if (emitted > 0) {
+        } else if (emitted) {
           addBytes(1)
         }
         if (!Array.isArray(this)) {
           const separatorBytes = indentBytes > 0 ? 2 : 1
           addBytes(jsonStringBytes(key, maxBytes - bytes - separatorBytes) + separatorBytes)
         }
-        emittedProperties.set(this, emitted + 1)
+        if(!emitted) nonempty.add(this)
       }
 
       const encodedBytes =
@@ -156,7 +156,7 @@ export function stringifyJsonWithinByteLimit(
         addBytes(encodedBytes)
       } else if (normalized !== null && typeof normalized === 'object') {
         addBytes(2)
-        emittedProperties.set(normalized, 0)
+        nonempty.delete(normalized)
         if(containerDepths){
         const parentDepth = isRoot ? -1 : (containerDepths.get(this) ?? 0)
         containerDepths.set(normalized, parentDepth + 1)
