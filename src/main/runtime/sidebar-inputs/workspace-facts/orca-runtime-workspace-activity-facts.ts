@@ -1,5 +1,4 @@
 import { OrcaRuntimeWithAgentTransitions } from '../../construction/orca-runtime-agent-transitions'
-import { publishTerminalAgentAttention } from '../../client/events/terminal-agent-attention-events'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type {
   WorkspaceActivityFactsSnapshot,
@@ -17,12 +16,6 @@ type Runtime = OrcaRuntimeWithAgentTransitions
 /** Refresh from coalesced session publications, graph attribution changes and PTY exits/verdicts/inventory sweeps that have no following publication. */
 export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeWithAgentTransitions {
   readonly sidebarClock = new SidebarClock()
-  // Why: a window whose session mirrors are parked hears a workspace agent finish or need input
-  // through this live client event, and wakes only that host's mirror to deliver it.
-  protected readonly stopAgentAttentionEvents = publishTerminalAgentAttention(
-    this.agentTransitions,
-    (event) => this.emitClientEvent(event)
-  )
   readonly workspaceActivityFacts = new WorkspaceActivityFactsProducer({
     readSurfaces: (worktreeId) => this.readWorkspaceSurfaceActivity(worktreeId),
     resolveTabWorktreeId: (tabId) => this.tabs.get(tabId)?.worktreeId,
