@@ -17,7 +17,6 @@ import {
   type MobileQueuedCardActions
 } from './mobile-queued-card-actions'
 import { headSendableQueuedMessageCard } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import {
   queueBatchBlockText,
   type AgentSessionQueuePause
@@ -25,7 +24,7 @@ import {
 import type { QueueBatchControl } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
-import { MobileQueuedMessageCardRow } from './MobileQueuedMessageCardRow'
+import { MobileQueuedMessageCardRow, mobileQueuedSendNowAction } from './MobileQueuedMessageCardRow'
 import { MobileQueuedCardHeader } from './MobileQueuedCardHeader'
 import { MobileQueuedMessageScrollList } from './MobileQueuedMessageScrollList'
 import { useQueuedRowShow } from './mobile-queued-row-frame'
@@ -288,13 +287,8 @@ export function MobileNativeChatQueuedMessages({
     onEdit !== undefined &&
     editor === undefined &&
     !busyIds.has(menuCard.messageId)
-  const menuInterrupts =
-    menuCard !== undefined &&
-    queuedMessageCardSendNowAction(
-      menuCard,
-      agentWorking && (steerInterrupts || menuCard.interruptsTurn || !menuCard.needsAttention),
-      steerInterrupts
-    ) === 'interrupt'
+  const menuAction = menuCard && mobileQueuedSendNowAction(menuCard, agentWorking, steerInterrupts)
+  const menuInterrupts = menuAction === 'interrupt'
   return (
     <MobileNativeChatQueueFrame editing={editor !== undefined}>
       <MobileNativeChatQueueFrame box editing={editor !== undefined}>
@@ -352,7 +346,9 @@ export function MobileNativeChatQueuedMessages({
                   id: 'sendNow',
                   label: menuInterrupts
                     ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
-                    : t('session.queuedMessageCardRow.sendNow', 'Send now'),
+                    : menuAction === 'next'
+                      ? t('session.queuedMessageCardRow.runNext', 'Run next')
+                      : t('session.queuedMessageCardRow.sendNow', 'Send now'),
                   ...(menuInterrupts
                     ? {
                         hint: t(

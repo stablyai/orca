@@ -2897,6 +2897,8 @@
       "moreActions": "More actions",
       "you": "You",
       "sendNow": "Send now",
+      "runNext": "Run next",
+      "runNextHint": "Runs right after the current turn.",
       "switchesTo": "Switches to {{agent}}"
     },
     "queuedMessageComposer": {

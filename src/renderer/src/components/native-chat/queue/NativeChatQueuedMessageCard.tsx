@@ -151,7 +151,7 @@ export function NativeChatQueuedMessageCard({
   const failed = attention && caption !== null
   const sendNow = queuedMessageCardSendNow(card, agentWorking, steerInterrupts, t)
   // A retry that would cancel the running turn says so instead of reading Retry.
-  const retries = failed && sendNow.action !== 'interrupt'
+  const retries = failed && sendNow.action !== 'interrupt' && sendNow.action !== 'next'
   const busy = pending !== null
   const isMac = isMacPlatform()
   // Allow inspecting clipped text before acting; another agent may have authored the card.

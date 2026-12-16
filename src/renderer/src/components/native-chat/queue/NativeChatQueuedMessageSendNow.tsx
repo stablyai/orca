@@ -19,6 +19,16 @@ export function queuedMessageCardSendNow(
   hint: string
 } {
   const action = queuedMessageCardSendNowAction(card, agentWorking, steerInterrupts)
+  if (action === 'next') {
+    return {
+      action,
+      label: t('components.native-chat.queuedMessages.runNext', 'Run next'),
+      hint: t(
+        'components.native-chat.queuedMessages.runNextHint',
+        'Runs right after the current turn.'
+      )
+    }
+  }
   if (action === 'send') {
     return {
       action,

@@ -3,9 +3,10 @@ import {
   type QueuedMessageCard
 } from './structured-agent-session-queued-cards'
 
-export type QueuedMessageSendNowAction = 'steer' | 'interrupt' | 'send'
+export type QueuedMessageSendNowAction = 'steer' | 'interrupt' | 'send' | 'next'
 
-/** Steer, interrupt (no mid-turn messages, or a pick for another agent), or send. */
+/** Steer, interrupt (no mid-turn messages, or a pick for another agent), send, or next (an
+ *  automation run, which waits for its own turn after the running one). */
 export function queuedMessageCardSendNowAction(
   card: Pick<
     QueuedMessageCard,
@@ -17,6 +18,9 @@ export function queuedMessageCardSendNowAction(
   // Commands never reach a running turn; held cards still do, since Send overrides their hold.
   if (!agentWorking || card.command) {
     return 'send'
+  }
+  if (card.automationRun) {
+    return 'next'
   }
   if (steerInterrupts || card.targetsOtherAgent || card.interruptsTurn) {
     return 'interrupt'

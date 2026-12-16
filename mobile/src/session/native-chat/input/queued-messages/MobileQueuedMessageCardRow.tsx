@@ -11,7 +11,10 @@ import {
   SquareTerminal
 } from 'lucide-react-native'
 import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
+import {
+  queuedMessageCardSendNowAction,
+  type QueuedMessageSendNowAction
+} from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
@@ -68,6 +71,18 @@ type QueuedMessageCardRowProps = {
   onRowHeight?: (height: number) => void
 }
 
+/** A held card offers its retry while the agent works, unless that would cancel the turn or it's a run that goes next. */
+export function mobileQueuedSendNowAction(
+  card: MobileQueuedMessageCard,
+  agentWorking: boolean,
+  steerInterrupts: boolean
+): QueuedMessageSendNowAction {
+  const working =
+    agentWorking &&
+    (steerInterrupts || card.interruptsTurn || !card.needsAttention || card.automationRun)
+  return queuedMessageCardSendNowAction(card, working === true, steerInterrupts)
+}
+
 export function MobileQueuedMessageCardRow({
   card,
   editor,
@@ -113,14 +128,10 @@ function QueuedMessageCardContents({
   const t = useMobileTranslation()
   const returned = card.state === 'returned'
   const typist = usePhoneOtherPersonTypist(card.typist)
-  // A card that needs attention offers its retry unless sending now would cancel the running turn.
   const busy = busyControl !== undefined
-  const sendNow = queuedMessageCardSendNowAction(
-    card,
-    agentWorking && (steerInterrupts || card.interruptsTurn || !card.needsAttention),
-    steerInterrupts
-  )
+  const sendNow = mobileQueuedSendNowAction(card, agentWorking, steerInterrupts)
   const interrupts = sendNow === 'interrupt'
+  const runsNext = sendNow === 'next'
   const count = card.images?.length ?? 0
   const lit = useSyncExternalStore(
     headLight?.subscribe ?? subscribeNever,
@@ -208,7 +219,9 @@ function QueuedMessageCardContents({
               label={
                 interrupts
                   ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
-                  : t('session.queuedMessageCardRow.sendNow', 'Send now')
+                  : runsNext
+                    ? t('session.queuedMessageCardRow.runNext', 'Run next')
+                    : t('session.queuedMessageCardRow.sendNow', 'Send now')
               }
               iconOnly
               accessibilityHint={
@@ -217,14 +230,19 @@ function QueuedMessageCardContents({
                       'session.queuedMessageCardRow.interruptHint',
                       "Stop the agent's current turn and send this message now"
                     )
-                  : returned
-                    ? t('session.queuedMessageCardRow.sendAgainHint', 'Send this message again')
-                    : sendNow === 'steer'
-                      ? t(
-                          'session.queuedMessageCardRow.steerHint',
-                          'Submit without interrupting the model'
-                        )
-                      : undefined
+                  : runsNext
+                    ? t(
+                        'session.queuedMessageCardRow.runNextHint',
+                        'Runs right after the current turn.'
+                      )
+                    : returned
+                      ? t('session.queuedMessageCardRow.sendAgainHint', 'Send this message again')
+                      : sendNow === 'steer'
+                        ? t(
+                            'session.queuedMessageCardRow.steerHint',
+                            'Submit without interrupting the model'
+                          )
+                        : undefined
               }
               // A 32pt circle in its 44pt column; the slop stays inside the row, where Android takes it.
               hitSlop={QUEUE_SEND_HIT_SLOP}

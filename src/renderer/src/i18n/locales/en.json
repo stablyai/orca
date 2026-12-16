@@ -24115,6 +24115,8 @@
         "resume": "Resume",
         "fromSender": "From",
         "automationSender": "Automation",
+        "runNext": "Run next",
+        "runNextHint": "Runs right after the current turn.",
         "pausedSendFailedWaiting": "Couldn't send — press Send to retry once the agent finishes.",
         "save": "Save",
         "editingMessage": "Editing message",
