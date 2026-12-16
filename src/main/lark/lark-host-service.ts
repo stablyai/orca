@@ -57,6 +57,13 @@ export class LarkHostService {
         const app = this.appsCache.get(appId)
         return this.deps.getBots().find((b) => b.id === app?.botId)?.name ?? app?.botName ?? 'Orca'
       },
+      resolveLocalBotName: (appId) => {
+        const app = this.appsCache.get(appId)
+        if (!app) {
+          return undefined
+        }
+        return this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName
+      },
       resolveActorName: (appId, openId) =>
         resolveLarkActorName(appId, openId, {
           app: this.appsCache.get(appId),
@@ -68,7 +75,8 @@ export class LarkHostService {
         deps.replyJournal ??
         (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
       now: deps.now,
-      outboxRetryBaseMs: deps.outboxRetryBaseMs
+      outboxRetryBaseMs: deps.outboxRetryBaseMs,
+      topicHistoryTimeoutMs: deps.topicHistoryTimeoutMs
     })
     this.router = new LarkRouter({
       stateStore: this.stateStore,

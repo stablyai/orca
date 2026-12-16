@@ -6,6 +6,7 @@ import {
   pairKey,
   readSnapshotFile,
   serializeSnapshot,
+  withThreadHandled,
   writeSnapshotFile,
   type LarkPendingStatusCard,
   type LarkSeenPerson,
@@ -169,16 +170,29 @@ export class LarkStateStore {
     const key = pairKey(input.appId, input.threadId)
     const existing = this.threads.get(key)
     this.threads.set(key, {
-      appId: input.appId,
-      threadId: input.threadId,
-      rootMessageId: input.rootMessageId,
-      chatId: input.chatId,
-      botId: input.botId,
+      ...existing,
+      ...input,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     })
     capForApp(this.threads, input.appId, MAX_THREADS_PER_APP, (thread) => thread.updatedAt)
     this.schedulePersist()
+  }
+
+  recordThreadHandled(
+    appId: string,
+    threadId: string,
+    messageId: string,
+    createTime?: string,
+    now = Date.now()
+  ): void {
+    const key = pairKey(appId, threadId)
+    const existing = this.threads.get(key)
+    const updated = existing && withThreadHandled(existing, messageId, createTime, now)
+    if (updated) {
+      this.threads.set(key, updated)
+      this.schedulePersist()
+    }
   }
 
   findThread(
@@ -207,15 +221,12 @@ export class LarkStateStore {
 
   upsertPendingStatusCard(card: LarkPendingStatusCard): void {
     const key = pairKey(card.appId, card.messageId)
-    this.pendingStatusCards.set(key, {
-      ...card,
-      deliveryIds: [...new Set(card.deliveryIds)]
-    })
+    this.pendingStatusCards.set(key, { ...card, deliveryIds: [...new Set(card.deliveryIds)] })
     capForApp(
       this.pendingStatusCards,
       card.appId,
       MAX_PENDING_STATUS_CARDS_PER_APP,
-      (entry) => entry.createdAt
+      (e) => e.createdAt
     )
     this.schedulePersist()
   }
@@ -233,22 +244,18 @@ export class LarkStateStore {
   }
 
   listPendingStatusCards(appId: string, externalId?: string): LarkPendingStatusCard[] {
-    const out: LarkPendingStatusCard[] = []
-    for (const entry of this.pendingStatusCards.values()) {
-      if (entry.appId === appId && (externalId === undefined || entry.externalId === externalId)) {
-        out.push({ ...entry, deliveryIds: [...entry.deliveryIds] })
-      }
-    }
-    out.sort((a, b) => a.createdAt - b.createdAt)
-    return out
+    return [...this.pendingStatusCards.values()]
+      .filter((e) => e.appId === appId && (externalId === undefined || e.externalId === externalId))
+      .map((e) => ({ ...e, deliveryIds: [...e.deliveryIds] }))
+      .sort((a, b) => a.createdAt - b.createdAt)
   }
 
   purgeApp(appId: string): void {
-    const t = deleteForApp(this.threads, appId)
-    const p = deleteForApp(this.seenPeople, appId)
-    const m = deleteForApp(this.seenMessages, appId)
-    const s = deleteForApp(this.pendingStatusCards, appId)
-    if (t || p || m || s) {
+    if (
+      [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
+        .map((m) => deleteForApp(m, appId))
+        .some(Boolean)
+    ) {
       this.schedulePersist()
     }
   }

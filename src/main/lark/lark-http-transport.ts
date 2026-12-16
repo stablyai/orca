@@ -24,6 +24,12 @@ const MAX_RATE_LIMIT_WAIT_SEC = 30
 const AUTH_ERROR_CODES = new Set([10003, 10014, 20001, 99991660, 99991665])
 const PERMISSION_PENDING_CODES = new Set([99991672, 99991679, 99991668, 230027, 10012])
 
+export type LarkRequestOptions = {
+  signal?: AbortSignal
+  timeoutMs?: number
+  maxRateLimitRetries?: number
+}
+
 export type LarkApiErrorRecord = {
   at: number
   path: string
@@ -155,7 +161,12 @@ export class LarkHttpTransport {
     }
   }
 
-  authedJson(method: string, path: string, body?: unknown): Promise<LarkRawRecord> {
+  authedJson(
+    method: string,
+    path: string,
+    body?: unknown,
+    options?: LarkRequestOptions
+  ): Promise<LarkRawRecord> {
     return this.executeWithAuthRetry(async (token) => {
       const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
       if (body !== undefined) {
@@ -166,8 +177,8 @@ export class LarkHttpTransport {
         headers,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
       }
-      return this.request(path, init, (response) => this.readJsonResponse(path, response))
-    })
+      return this.request(path, init, (response) => this.readJsonResponse(path, response), options)
+    }, options)
   }
 
   authedMultipart(path: string, form: FormData): Promise<LarkRawRecord> {
@@ -225,9 +236,14 @@ export class LarkHttpTransport {
     return token
   }
 
-  private async executeWithAuthRetry<T>(work: (token: string) => Promise<T>): Promise<T> {
+  private async executeWithAuthRetry<T>(
+    work: (token: string) => Promise<T>,
+    options?: { signal?: AbortSignal; maxRateLimitRetries?: number }
+  ): Promise<T> {
+    const maxRateLimitRetries = options?.maxRateLimitRetries ?? this.maxRateLimitRetries
     let tokenRefreshed = false
     for (let rateAttempt = 0; ; rateAttempt += 1) {
+      options?.signal?.throwIfAborted()
       try {
         return await work(await this.getTenantAccessToken())
       } catch (error) {
@@ -240,7 +256,7 @@ export class LarkHttpTransport {
         if (
           error instanceof LarkApiError &&
           isLarkRateLimitError(error) &&
-          rateAttempt < this.maxRateLimitRetries
+          rateAttempt < maxRateLimitRetries
         ) {
           // A server-sent reset is capped too: a large one would park the send and its caller.
           const waitSec = Math.min(MAX_RATE_LIMIT_WAIT_SEC, error.retryAfterSec ?? 2 ** rateAttempt)

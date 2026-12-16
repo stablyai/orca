@@ -13,6 +13,8 @@ export type LarkThreadRecord = {
   botId: string
   createdAt: number
   updatedAt: number
+  lastHandledMessageId?: string
+  lastHandledCreateTime?: string
 }
 
 export type LarkSeenPerson = {
@@ -40,7 +42,9 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     chatId: z.string(),
     botId: z.string(),
     createdAt: z.number(),
-    updatedAt: z.number()
+    updatedAt: z.number(),
+    lastHandledMessageId: z.string().optional(),
+    lastHandledCreateTime: z.string().optional()
   })
 )
 
@@ -82,6 +86,27 @@ const LarkStateSnapshotSchema = lazyZodSchema(() =>
     pendingStatusCards: z.array(z.unknown()).optional()
   })
 )
+
+export function withThreadHandled(
+  existing: LarkThreadRecord,
+  messageId: string,
+  createTime: string | undefined,
+  now: number
+): LarkThreadRecord | null {
+  if (
+    existing.lastHandledCreateTime &&
+    createTime &&
+    Number(createTime) < Number(existing.lastHandledCreateTime)
+  ) {
+    return null
+  }
+  return {
+    ...existing,
+    updatedAt: now,
+    lastHandledMessageId: messageId,
+    ...(createTime ? { lastHandledCreateTime: createTime } : {})
+  }
+}
 
 export function pairKey(appId: string, id: string): string {
   return `${appId}\0${id}`

@@ -24,6 +24,7 @@ import {
   updateOrRecallStatusCard,
   type ClaimedLarkStatusCard
 } from './lark-status-cards'
+import { recordLarkSentReply } from './lark-topic-turn'
 
 export { larkReplyAccount } from './lark-message-text'
 
@@ -243,11 +244,13 @@ export class LarkReplyDrainer {
         outcome === 'answered' && tookMs !== undefined
           ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`
           : target.botName
-      await deliverLarkAnswer(client, target, markdown, footerText, {
+      const sentId = await deliverLarkAnswer(client, target, markdown, footerText, {
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
         uuid: answerDeliveryId,
-        updateStatusCard
+        updateStatusCard,
+        statusCardMessageId: claimed?.messageId
       })
+      recordLarkSentReply(this.deps.stateStore, appId, sentId, markdown)
     } finally {
       claimed?.release()
     }
@@ -294,9 +297,11 @@ export class LarkReplyDrainer {
     await deliverLarkAnswer(client, target, markdown, target.botName, {
       replyInThreadDisabled,
       uuid: localTurnReplyDeliveryId(externalId, event.turnId, event.at, markdown)
-    }).catch((error: unknown) =>
-      console.warn('[lark-bridge] direct turn-end delivery failed', error)
-    )
+    })
+      .then((sentId) => recordLarkSentReply(stateStore, appId, sentId, markdown))
+      .catch((error: unknown) =>
+        console.warn('[lark-bridge] direct turn-end delivery failed', error)
+      )
   }
 
   private scheduleRetry(appId: string): void {
