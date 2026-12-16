@@ -21,7 +21,7 @@ import { resetAutomationCapabilityProbes } from '../hosts/automation-capability-
 import { updateAutomationForTarget } from '../hosts/automation-host-client'
 import { createAutomationForDestination } from '../hosts/automation-scoped-list-client'
 import { AutomationBotPermissionField } from './AutomationBotPermissionField'
-import { saveBotAutomation } from './automation-bot-save'
+import { runBotEventChatHandoff, saveBotAutomation } from './automation-bot-save'
 import { buildAutomationEditDraft } from './automation-edit-draft'
 
 const REMOTE_AUTHORITY = { kind: 'runtime' as const, environmentId: 'env-1', pairingRevision: 3 }
@@ -398,5 +398,36 @@ describe('Desktop bot permission save guard, legacy draft, and downgrade present
       nativeChatPermissionModeDescription('accept-edits', 'codex', identityT)
     )
     expect(html).not.toContain('Saved override')
+  })
+
+  it('blocks event chat handoff while the saved automation still carries a permission override and allows it after clearing and saving', () => {
+    const protectedSaved = makeAutomation({ ...BASE_TARGET, permissionMode: 'full-access' })
+    const draft = buildAutomationEditDraft(protectedSaved)
+    expect(draft.savedBotAutomation?.hasPermissionOverride).toBe(true)
+
+    // Clearing only in the unsaved draft still keeps the persisted override, so chat handoff stays blocked.
+    const unsavedClearedDraft = { ...draft, bot: { ...BASE_TARGET } }
+    const onBlocked = vi.fn()
+    const onProceed = vi.fn()
+    expect(
+      runBotEventChatHandoff(unsavedClearedDraft.savedBotAutomation, { onBlocked, onProceed })
+    ).toBe(false)
+    expect(onBlocked).toHaveBeenCalledTimes(1)
+    expect(onProceed).not.toHaveBeenCalled()
+
+    // Once cleared and saved, rebuilding from the saved record restores normal chat handoff.
+    const clearedSaved = makeAutomation(BASE_TARGET)
+    const clearedDraft = buildAutomationEditDraft(clearedSaved)
+    expect(clearedDraft.savedBotAutomation?.hasPermissionOverride).toBeUndefined()
+    const onBlockedAfter = vi.fn()
+    const onProceedAfter = vi.fn()
+    expect(
+      runBotEventChatHandoff(clearedDraft.savedBotAutomation, {
+        onBlocked: onBlockedAfter,
+        onProceed: onProceedAfter
+      })
+    ).toBe(true)
+    expect(onBlockedAfter).not.toHaveBeenCalled()
+    expect(onProceedAfter).toHaveBeenCalledTimes(1)
   })
 })

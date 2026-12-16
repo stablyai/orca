@@ -132,6 +132,25 @@ export async function readBotPermissionHostSupported(client: RpcClient): Promise
   }
 }
 
+/** Blocks handing off a saved automation to bot chat while its persisted definition still carries a permission override. */
+export function runMobileBotEventChatHandoff(
+  saved: MobileAutomation,
+  t: Translate,
+  actions: { onBlocked: (message: string) => void; onProceed: () => void }
+): boolean {
+  if (hasRawProtectedBotPermission(saved)) {
+    actions.onBlocked(
+      t(
+        'automations.botTarget.permissionClearAndSaveBeforeEvents',
+        'Clear and save the permission override before adding or editing event triggers.'
+      )
+    )
+    return false
+  }
+  actions.onProceed()
+  return true
+}
+
 /** Runs transition and fresh-host-capability checks before saving a permission-sensitive bot automation. */
 export async function checkBotPermissionBeforeSave(
   client: RpcClient,

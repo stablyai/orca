@@ -33,6 +33,7 @@ import {
   botAutomationUpdates,
   checkBotPermissionBeforeSave,
   readBotPermissionHostSupported,
+  runMobileBotEventChatHandoff,
   savedBotTriggers,
   type BotAutomationDraft
 } from './bot-automation-edit-draft'
@@ -284,14 +285,34 @@ export function BotAutomationEditor(props: {
         }
       }
     })
+  const openEventChat = askInChat
+    ? (mode: 'add' | 'edit') =>
+        runMobileBotEventChatHandoff(saved, t, {
+          onBlocked: setError,
+          onProceed: () =>
+            leave(() =>
+              askInChat(
+                mode === 'add'
+                  ? t(
+                      'automations.botEvents.addDraft',
+                      'Change the automation “{{name}}” so it also runs when ',
+                      { name: saved.name }
+                    )
+                  : t('automations.botEvents.editDraft', 'Change the automation “{{name}}”: ', {
+                      name: saved.name
+                    })
+              )
+            )
+        })
+    : null
+  const botFieldLabel = t('automations.botTarget.fieldLabel', 'Bot or project')
+  const botSubtitle = bot ? bot.name : t('automations.botTarget.deletedBot', 'Deleted bot')
   const botRow = (
     <ListRow
-      title={t('automations.botTarget.fieldLabel', 'Bot or project')}
-      subtitle={bot ? bot.name : t('automations.botTarget.deletedBot', 'Deleted bot')}
+      title={botFieldLabel}
+      subtitle={botSubtitle}
       subtitleLines={1}
-      accessibilityLabel={`${t('automations.botTarget.fieldLabel', 'Bot or project')}, ${
-        bot ? bot.name : t('automations.botTarget.deletedBot', 'Deleted bot')
-      }`}
+      accessibilityLabel={`${botFieldLabel}, ${botSubtitle}`}
       subtitleIcon={
         bot ? <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={16} /> : undefined
       }
@@ -334,20 +355,7 @@ export function BotAutomationEditor(props: {
           change={change}
           present={props.present}
           disabled={disabled}
-          onSetUpEvents={
-            askInChat
-              ? () =>
-                  leave(() =>
-                    askInChat(
-                      t(
-                        'automations.botEvents.addDraft',
-                        'Change the automation “{{name}}” so it also runs when ',
-                        { name: saved.name }
-                      )
-                    )
-                  )
-              : null
-          }
+          onSetUpEvents={openEventChat ? () => openEventChat('add') : null}
         />
         {events.length > 0 ? (
           <>
@@ -362,23 +370,13 @@ export function BotAutomationEditor(props: {
                     leading={<Zap size={17} color={colors.statusAmber} strokeWidth={1.8} />}
                   />
                 )),
-                ...(askInChat
+                ...(openEventChat
                   ? [
                       <ListRow
                         key="edit-in-chat"
                         title={t('automations.botEvents.editInChat', 'Edit in chat')}
                         accent
-                        onPress={() =>
-                          leave(() =>
-                            askInChat(
-                              t(
-                                'automations.botEvents.editDraft',
-                                'Change the automation “{{name}}”: ',
-                                { name: saved.name }
-                              )
-                            )
-                          )
-                        }
+                        onPress={() => openEventChat('edit')}
                       />
                     ]
                   : [])

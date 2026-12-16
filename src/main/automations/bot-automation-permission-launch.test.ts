@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { newChatPermissionMode } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import { resolveAutomationRunTarget } from './ownership/run-target-resolution'
@@ -160,21 +161,37 @@ describe('bot-automation-permission-launch', () => {
       })
     }
 
-    // Unprotected automations without permissionMode keep baseline behavior even for legacy runsIn values.
-    const unprotectedLegacy = resolveAutomationRunTarget(
-      makeStore(storedBot),
-      makeAutomation({
-        bot: {
+    // Unprotected automations without permissionMode keep baseline agent, runsIn, and approval mode even for anomalous runsIn with agentSetup: pi.
+    const claudeBot = makeBot({ agent: 'claude', permissionMode: 'ask' })
+    for (const legacyRunsIn of ['legacy', '', null] as const) {
+      for (const on of [
+        undefined,
+        [{ id: 'e1', source: 'slack' as const, event: 'message' as const }]
+      ]) {
+        const rawBot: unknown = {
           botId: 'bot-1',
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Simulates unprotected legacy runsIn record.
-          runsIn: 'legacy' as unknown as 'new',
-          resultsTo: 'chat'
+          runsIn: legacyRunsIn,
+          resultsTo: 'chat',
+          agentSetup: { agent: 'pi' }
         }
-      })
-    )
-    expect(unprotectedLegacy.ok).toBe(true)
-    if (unprotectedLegacy.ok && 'bot' in unprotectedLegacy) {
-      expect(unprotectedLegacy.bot.permissionMode).toBe('ask')
+        const unprotectedLegacy = resolveAutomationRunTarget(
+          makeStore(claudeBot),
+          makeAutomation({
+            ...(on ? { on } : {}),
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Simulates unprotected legacy runsIn record with agentSetup.
+            bot: rawBot as Automation['bot']
+          })
+        )
+        expect(unprotectedLegacy.ok).toBe(true)
+        if (unprotectedLegacy.ok && 'bot' in unprotectedLegacy) {
+          expect(unprotectedLegacy.bot.agent).toBe('claude')
+          expect(unprotectedLegacy.bot.permissionMode).toBe('ask')
+          expect(unprotectedLegacy.runsIn).toBe(legacyRunsIn)
+          expect(
+            newChatPermissionMode(unprotectedLegacy.bot.agent, unprotectedLegacy.bot.permissionMode)
+          ).toBe('ask')
+        }
+      }
     }
   })
 

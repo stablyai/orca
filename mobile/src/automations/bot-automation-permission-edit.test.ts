@@ -11,6 +11,7 @@ import {
   checkBotPermissionBeforeSave,
   requiresBotPermissionModeCapability,
   resolveMobileBotPermissionView,
+  runMobileBotEventChatHandoff,
   savedBotTarget
 } from './bot-automation-edit-draft'
 
@@ -214,5 +215,39 @@ describe('Mobile bot automation permission draft and capability guard', () => {
     expect(piBlockedView.blockedByNoApprovals).toBe(true)
     expect(piBlockedView.offeredPermissions).toEqual(['full-access'])
     expect(piBlockedView.selectedId).toBe('')
+  })
+
+  it('blocks mobile event chat handoff while the saved automation still carries a permission override and restores it after save', () => {
+    const t = (_key: string, fallback?: string) => fallback ?? _key
+    const savedWithOverride = makeMobileAutomation({
+      botId: 'bot-1',
+      runsIn: 'new',
+      resultsTo: 'chat',
+      permissionMode: 'full-access'
+    })
+    // Even if the unsaved draft cleared permissionMode, the persisted record still blocks chat handoff.
+    const unsavedDraft = {
+      ...botAutomationDraft(savedWithOverride),
+      target: { botId: 'bot-1', runsIn: 'new' as const, resultsTo: 'chat' as const }
+    }
+    expect(unsavedDraft.target.permissionMode).toBeUndefined()
+    const onBlocked = vi.fn()
+    const onProceed = vi.fn()
+    expect(runMobileBotEventChatHandoff(savedWithOverride, t, { onBlocked, onProceed })).toBe(false)
+    expect(onBlocked).toHaveBeenCalledTimes(1)
+    expect(onProceed).not.toHaveBeenCalled()
+
+    // After clearing and saving, the persisted record has no permissionMode so chat handoff proceeds.
+    const savedCleared = makeMobileAutomation({ botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' })
+    const onBlockedAfter = vi.fn()
+    const onProceedAfter = vi.fn()
+    expect(
+      runMobileBotEventChatHandoff(savedCleared, t, {
+        onBlocked: onBlockedAfter,
+        onProceed: onProceedAfter
+      })
+    ).toBe(true)
+    expect(onBlockedAfter).not.toHaveBeenCalled()
+    expect(onProceedAfter).toHaveBeenCalledTimes(1)
   })
 })

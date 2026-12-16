@@ -88,6 +88,7 @@ export type AutomationDraft = {
     botId: string
     on: readonly AutomationEventTrigger[]
     once?: true
+    hasPermissionOverride?: true
   }
   /** Runs only on its events: saving keeps it without a schedule. */
   eventsOnly?: boolean

@@ -25,9 +25,11 @@ import { AutomationBotTargetFields } from './AutomationBotTargetFields'
 import { AutomationBotAgentField } from './AutomationBotAgentField'
 import { AutomationBotPermissionField } from './AutomationBotPermissionField'
 import { AutomationBotEventsField } from './AutomationBotEventsField'
+import { toast } from 'sonner'
 import { openBotHomeTab, useBotThreadReplies } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { botEventsHaveThreads } from '../../../../../shared/automations/bot-automation-target-edit'
+import { runBotEventChatHandoff } from './automation-bot-save'
 
 const SETTINGS_SIDEBAR_CLASS =
   'flex w-[320px] shrink-0 flex-col overflow-auto border-l border-border/50 bg-muted/20 px-5 py-5 scrollbar-sleek @max-[35rem]:w-full @max-[35rem]:overflow-visible @max-[35rem]:border-t @max-[35rem]:border-l-0'
@@ -172,8 +174,15 @@ export function AutomationEditorSettingsSidebar({
     const chatBot = saved ? (bots.find((entry) => entry.id === saved.botId) ?? null) : targetBot
     const askInChat = chatBot
       ? (sentence: string): void => {
-          onClose()
-          void openBotHomeTab(chatBot, { draft: sentence })
+          runBotEventChatHandoff(saved, {
+            onBlocked: (message) => {
+              toast.error(message)
+            },
+            onProceed: () => {
+              onClose()
+              void openBotHomeTab(chatBot, { draft: sentence })
+            }
+          })
         }
       : null
     return (

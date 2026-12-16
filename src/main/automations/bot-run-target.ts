@@ -8,8 +8,8 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botAutomationSetup, botOnSetup } from '../../shared/bots/bot-agent-setup'
 import {
-  normalizeBotRunsIn,
-  resolveBotAutomationPermission
+  resolveBotAutomationPermission,
+  withDefaultBotRunsIn
 } from '../../shared/automations/bot-automation-permission'
 import { botsBlockedByTeam } from '../bots/bot-team-policy'
 import {
@@ -78,8 +78,8 @@ export function resolveBotAutomationRunTarget(
     }
     return { ok: false, ...automationRunFailure('botPermissionModeIneligible') }
   }
-  const runsIn = normalizeBotRunsIn(target.runsIn)
-  const setup = botAutomationSetup({ ...target, runsIn }, bot)
+  const normalizedTarget = withDefaultBotRunsIn(target)
+  const setup = botAutomationSetup(normalizedTarget, bot)
   const baseBot = setup.own ? botOnSetup(bot, setup) : bot
   const runBot =
     permission.kind === 'override' || permission.kind === 'invalid'
@@ -91,6 +91,6 @@ export function resolveBotAutomationRunTarget(
     // The run starts on the automation's own setup and permission copy; the stored bot stays untouched.
     bot: runBot,
     workspaceId: folderWorkspaceKey(folder.id),
-    runsIn
+    runsIn: normalizedTarget.runsIn
   }
 }

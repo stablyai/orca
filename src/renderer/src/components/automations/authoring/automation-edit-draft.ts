@@ -1,7 +1,10 @@
 import { automationCanonicalLaunchSetup } from '../../../../../shared/automations/launch/automation-canonical-launch-setup'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { hasAutomationSchedule } from '../../../../../shared/automation-event-triggers'
-import { withDefaultBotRunsIn } from '../../../../../shared/automations/bot-automation-permission'
+import {
+  hasProtectedBotPermission,
+  withDefaultBotRunsIn
+} from '../../../../../shared/automations/bot-automation-permission'
 import { translate } from '@/i18n/i18n'
 import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
 import {
@@ -53,7 +56,10 @@ export function buildAutomationEditDraft(automation: Automation): AutomationDraf
             name: automation.name,
             botId: automation.bot.botId,
             on: automation.on ?? [],
-            ...(automation.once ? { once: true as const } : {})
+            ...(automation.once ? { once: true as const } : {}),
+            ...(hasProtectedBotPermission(automation.bot)
+              ? { hasPermissionOverride: true as const }
+              : {})
           }
         }
       : {}),

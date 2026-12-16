@@ -38,6 +38,24 @@ import { isBotAgent } from '../../../../../shared/bot-types'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { automationHostRecoveryActions } from '../hosts/automation-host-status-descriptors'
 
+/** Blocks handing off a saved automation to bot chat while its persisted definition still carries a permission override. */
+export function runBotEventChatHandoff(
+  saved: { hasPermissionOverride?: true } | undefined,
+  actions: { onBlocked: (message: string) => void; onProceed: () => void }
+): boolean {
+  if (saved?.hasPermissionOverride) {
+    actions.onBlocked(
+      translate(
+        'automations.botTarget.permissionClearAndSaveBeforeEvents',
+        'Clear and save the permission override before adding or editing event triggers.'
+      )
+    )
+    return false
+  }
+  actions.onProceed()
+  return true
+}
+
 /** Why the target cannot be saved yet, or null when it can. */
 export function botTargetError(
   target: AutomationBotTarget,
