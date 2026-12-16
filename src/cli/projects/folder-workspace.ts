@@ -19,6 +19,7 @@ export const FOLDER_WORKSPACE_HANDLERS: Record<string, CommandHandler> = {
     const result = await createFolderWorkspaceIdempotently({
       client,
       params: { projectGroupId, ...(name ? { name } : {}) },
+      resolvedProjectGroupId: projectGroupId,
       rawArgs,
       retryRequestId
     })
