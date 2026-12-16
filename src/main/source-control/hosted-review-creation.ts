@@ -33,7 +33,7 @@ import {
 import { isProviderAuthenticated, reviewCopy } from './hosted-review-creation-provider'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
 import {
-  getHostedReviewLocalGitOptions,
+  hasHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
 
@@ -190,11 +190,9 @@ export async function getHostedReviewCreationEligibility(
       : {}),
     ...(stackedCreationSupported ? { stackedCreationSupported: true } : {})
   }
-
   if (provider === 'bitbucket' && review && baseResult.review) {
     Object.assign(baseResult.review, { state: review.state })
   }
-
   if (!branch || branch === 'HEAD') {
     return { ...baseResult, canCreate: false, blockedReason: 'detached_head', nextAction: null }
   }
@@ -300,9 +298,8 @@ async function createHostedReviewInternal(
     return base
   }
   const resolvedInput = { ...input, base }
-  const localGitOptions = getHostedReviewLocalGitOptions(options)
   const result =
-    Object.keys(localGitOptions).length > 0 || options.bitbucketDraftDeadline !== undefined
+    hasHostedReviewLocalGitOptions(options) || options.bitbucketDraftDeadline !== undefined
       ? await provider.createReview(repoPath, resolvedInput, executionHostId, options)
       : await provider.createReview(repoPath, resolvedInput, executionHostId)
   if (result.ok) {
