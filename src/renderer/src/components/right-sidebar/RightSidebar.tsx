@@ -53,7 +53,7 @@ import {
   RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING,
   RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
 } from './layout/right-sidebar-titlebar-drag-regions'
-import { useRightSidebarActivityItems } from './activity-bar/use-right-sidebar-activity-items'
+import { useRightSidebarBotActivityItems } from './activity-bar/use-right-sidebar-bot-activity-items'
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
 import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-width'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -99,7 +99,7 @@ function RightSidebarInner(): React.JSX.Element {
     pluginFetchStatus,
     installedPluginTabKeys,
     isBotPage
-  } = useRightSidebarActivityItems({ rightSidebarOpen })
+  } = useRightSidebarBotActivityItems({ rightSidebarOpen })
   const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
     visibleItems: availableItems,
     activeFolderWorkspaceKey,

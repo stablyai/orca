@@ -121,7 +121,7 @@ async function restore(store: Store, batch: Batch): Promise<void> {
 async function initialize(
   store: Store,
   directory: string,
-  committed: (bot: string) => string | undefined
+  committed: (bot: string) => string | undefined = () => undefined
 ) {
   const file = join(directory, 'bot-provider-switch.json')
   const raw = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
