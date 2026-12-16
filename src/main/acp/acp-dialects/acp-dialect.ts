@@ -19,11 +19,12 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpModelCommand } from './acp-model-command-dialect'
+import type { AcpSessionSteering } from './acp-steering-dialect'
 import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
 } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type {
   AvailableCommand,
   ClientCapabilities,
@@ -44,12 +45,15 @@ export const pendingAcpResolution = {
   resolvedAt: null
 } as const
 
-export type AcpAdvertisedEfforts = {
-  efforts: AgentSessionOptionChoice[]
-  defaultEffort?: string
-  declaredDefaultEffort?: string | null
-  levelVariants?: true
-}
+export type AcpAdvertisedEfforts = Pick<
+  AgentSessionModelOption,
+  | 'efforts'
+  | 'chatEfforts'
+  | 'effortsKnown'
+  | 'defaultEffort'
+  | 'declaredDefaultEffort'
+  | 'levelVariants'
+>
 
 type AcpListedModel = { id: string; label: string; description?: string }
 export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
@@ -226,8 +230,8 @@ export type AcpListedChatModel = {
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = {
-  /** The session steering extension can join a prompt without cancelling it. */
-  sessionSteering?: (initialized: InitializeResponse) => boolean
+  /** Session steering can join a prompt without cancelling it. */
+  sessionSteering?: AcpSessionSteering
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
@@ -323,7 +327,7 @@ export type AcpDialect = {
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
-  modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
+  modelEfforts?(model: ModelInfo, hasModelOption: boolean): AcpAdvertisedEfforts | undefined
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */
   familyEfforts?(

@@ -74,7 +74,7 @@ export function AllAgentsPermissionSetting({
       <p className="text-xs text-muted-foreground">
         {t(
           'settings.agents.permissionsChoiceExplanation',
-          'What every agent may do without asking. You can set one agent differently below.'
+          'Set what agents can do without asking. Override individual agents below.'
         )}
       </p>
       {choice === 'auto' ? (

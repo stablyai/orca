@@ -117,6 +117,13 @@ describe('rich markdown round trip', () => {
     expect(markdown).toContain('Edited body')
   })
 
+  it('keeps inline formatting and HTML after a fenced block in a tight list', () => {
+    const source = '- Run\n  ```js\n  call()\n  ```\n  Check **bold** and List<T>.'
+    expect(roundTripMarkdown(source)).toBe(
+      '- Run\n  ```js\n  call()\n  ```\n\n  Check **bold** and List<T>.'
+    )
+  })
+
   it('keeps a cleared first list item as an empty item after reopening', () => {
     expect(roundTripMarkdown(markdownAfterTextReplace('- a\n- b\n', 'a', ''))).toBe('- \n- b')
   })

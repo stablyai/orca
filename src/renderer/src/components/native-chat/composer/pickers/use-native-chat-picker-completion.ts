@@ -3,6 +3,7 @@ import type { AgentType } from '../../../../../../shared/agent-status/contracts/
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
+import { isNativeChatCommandPosition } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
 import { emitNativeChatPickerItemAccepted } from '@/components/native-chat/telemetry/native-chat-telemetry'
 import {
   applyNativeChatMention as applyMention,
@@ -96,8 +97,8 @@ export function useNativeChatPickerCompletion(args: {
       }
       const [text, at] = readLiveDraft(textareaRef, draft, caret)
       const result = applyPickerSuggestion(text, at, item)
+      const from = result.caret - result.insertedToken.length - 1
       if (item.kind === 'skill' && textareaRef.current?.insertSkill) {
-        const from = result.caret - result.insertedToken.length - 1
         textareaRef.current.insertSkill(from, result.replacedEnd, result.insertedToken, item.path)
       }
       commitCompletion({
@@ -109,7 +110,9 @@ export function useNativeChatPickerCompletion(args: {
         clearDismissed,
         result
       })
-      skillOriginRef.current = item.kind === 'skill' ? result.insertedToken : null
+      if (isNativeChatCommandPosition(result.draft, from)) {
+        skillOriginRef.current = item.kind === 'skill' ? result.insertedToken : null
+      }
       emitNativeChatPickerItemAccepted({ agent, itemKind: item.kind })
     },
     [
