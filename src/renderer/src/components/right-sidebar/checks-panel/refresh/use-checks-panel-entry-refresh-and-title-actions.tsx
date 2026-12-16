@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef } from 'react'
 import { ENTRY_REFRESH_GRACE_MS, shouldEntryRefresh } from './checks-entry-refresh'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { toast } from 'sonner'
+import { watchPostWriteReadFreshness } from './post-write-read-freshness'
 
 import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
@@ -217,6 +218,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       read = false
       return null
     }
+    const fresh = watchPostWriteReadFreshness(prCacheKey, hostedReviewCacheKey)
     // The read must start after the write rather than join an older poll; its failure is not the write's.
     // Details read the panel's live model, so a write that settles after a repo/link switch must not reuse its MR number.
     const requestContextKey = panelContextKey
@@ -248,7 +250,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
           isRequestCurrent
         })
       }
-      return read
+      return read && fresh.card()
     }
     const refreshedPR = await fetchPRForBranch(repo.path, branch, {
       force: true,
@@ -273,7 +275,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       linkedAzureDevOpsPR,
       linkedGiteaPR
     }).catch(failedRead)
-    return read
+    return read && fresh.pr() && fresh.card()
   }, [
     activeGitLabReview,
     activeReview?.provider,
@@ -284,6 +286,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     fetchGitLabDetails,
     fetchHostedReviewForBranch,
     fetchPRForBranch,
+    hostedReviewCacheKey,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
@@ -291,6 +294,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     linkedPR,
     panelContextKey,
     panelContextKeyRef,
+    prCacheKey,
     repo
   ])
 

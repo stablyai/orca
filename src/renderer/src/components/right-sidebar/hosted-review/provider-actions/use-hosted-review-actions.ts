@@ -1,6 +1,6 @@
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import type { GitHubPRAutoMergeAction } from '@/components/github/github-pr-merge-state'
@@ -40,6 +40,7 @@ export type HostedReviewActionInfo = Pick<
       | 'mergeQueueRequired'
       | 'mergeStateStatus'
       | 'gitlabProject'
+      | 'githubRepository'
     >
   >
 
@@ -80,7 +81,10 @@ export function useHostedReviewActions({
   const [merging, setMerging] = useState(false)
   const [stateUpdating, setStateUpdating] = useState<'open' | 'closed' | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  // Held for a whole status change, so no other write starts before React commits its pending state.
+  const statusBusy = useRef(false)
   const { readying, handleMarkReadyForReview } = useReadyHostedReviewAction({
+    isBlocked: () => statusBusy.current,
     reviewNumber: review.number,
     gitlabProject: review.gitlabProject,
     githubPR,
@@ -94,6 +98,9 @@ export function useHostedReviewActions({
 
   const handleMerge = useCallback(
     async (method: GitHubPRMergeMethod = defaultMergeMethod) => {
+      if (statusBusy.current) {
+        return
+      }
       if (!isGitLab && githubPR?.stack) {
         const usesMergeQueue =
           review.mergeQueueRequired === true || githubPR.mergeQueueRequired === true
@@ -157,7 +164,7 @@ export function useHostedReviewActions({
   )
 
   const handleAutoMerge = useCallback(async () => {
-    if (isGitLab || !autoMergeAction) {
+    if (isGitLab || !autoMergeAction || statusBusy.current) {
       return
     }
     const enabled = autoMergeAction.kind === 'enable'
@@ -192,7 +199,7 @@ export function useHostedReviewActions({
 
   const handleReviewStateChange = useCallback(
     async (nextState: 'open' | 'closed') => {
-      if (stateUpdating) {
+      if (stateUpdating || statusBusy.current) {
         return
       }
       const isClosing = nextState === 'closed'
@@ -258,6 +265,7 @@ export function useHostedReviewActions({
     repo,
     isGitLab,
     blocked: merging || readying || stateUpdating !== null,
+    statusBusy,
     onRefreshReview,
     setActionError
   })

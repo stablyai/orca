@@ -18,7 +18,8 @@ export function useReadyHostedReviewAction({
   shortLabel,
   reviewLabel,
   onRefreshReview,
-  setActionError
+  setActionError,
+  isBlocked
 }: {
   reviewNumber: number
   gitlabProject?: GitLabProjectRef
@@ -29,13 +30,14 @@ export function useReadyHostedReviewAction({
   reviewLabel: string
   onRefreshReview: () => Promise<boolean | void>
   setActionError: (message: string | null) => void
+  isBlocked?: () => boolean
 }): {
   readying: boolean
   handleMarkReadyForReview: () => Promise<void>
 } {
   const [readying, setReadying] = useState(false)
   const handleMarkReadyForReview = useCallback(async () => {
-    if (readying) {
+    if (readying || isBlocked?.()) {
       return
     }
     setReadying(true)
@@ -82,6 +84,7 @@ export function useReadyHostedReviewAction({
   }, [
     githubPR?.prRepo,
     gitlabProject,
+    isBlocked,
     isGitLab,
     onRefreshReview,
     readying,

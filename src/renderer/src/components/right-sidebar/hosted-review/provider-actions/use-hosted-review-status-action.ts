@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -56,7 +57,7 @@ async function writeHostedReviewStatus(
   target: PullRequestStatusTarget
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { review, githubPR, repo, isGitLab } = args
-  const prRepo = githubPR?.prRepo
+  const prRepo = githubPR?.prRepo ?? review.githubRepository
   const result =
     target === 'closed' || review.state === 'closed'
       ? await writeHostedReviewState(args, target === 'closed' ? 'closed' : 'open')
@@ -100,16 +101,16 @@ export function useHostedReviewStatusAction({
   repo,
   isGitLab,
   blocked,
+  statusBusy,
   onRefreshReview,
   setActionError
 }: StatusWriteArgs & {
   blocked: boolean
+  statusBusy: React.MutableRefObject<boolean>
   onRefreshReview: () => Promise<boolean | void>
   setActionError: (message: string | null) => void
 }) {
   const [statusPending, setStatusPending] = useState<PullRequestStatusTarget | null>(null)
-  // Synchronous so a second click, or a merge, can't start before React commits the pending state.
-  const statusBusy = useRef(false)
   const live = useRef({ mounted: true, handleSetStatus: null as null | typeof handleSetStatus })
   useEffect(() => {
     const scope = live.current
@@ -143,20 +144,25 @@ export function useHostedReviewStatusAction({
               translate('pullRequestSidebar.statusChangeFailed', "Couldn't change status"),
               {
                 description: message ?? undefined,
-                action: { label: retryLabel, onClick: retryWrite }
+                // A switched page has nothing to retry against, so its toast offers no dead button.
+                action: live.current.mounted
+                  ? { label: retryLabel, onClick: retryWrite }
+                  : undefined
               }
             ),
           onReadFailed: () =>
             toast.error(
               translate('pullRequestSidebar.statusRefreshFailed', "Couldn't refresh status"),
-              { action: { label: retryLabel, onClick: retryRead } }
+              {
+                action: live.current.mounted ? { label: retryLabel, onClick: retryRead } : undefined
+              }
             )
         })
       } finally {
         statusBusy.current = false
       }
     },
-    [blocked, githubPR, isGitLab, onRefreshReview, repo, review, setActionError]
+    [blocked, githubPR, isGitLab, onRefreshReview, repo, review, setActionError, statusBusy]
   )
   live.current.handleSetStatus = handleSetStatus
   return { statusPending, handleSetStatus }

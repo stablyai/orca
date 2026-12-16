@@ -55,9 +55,9 @@ export function PullRequestStatusRow({
   const shown = pending ?? review.state
   const [Icon, tone] = getPullRequestStateIcon(shown, review.provider)
   const items = actions ? pullRequestStatusMenuItems(review.state, access) : []
-  const itemsRef = useRef(items)
+  const liveRef = useRef({ items, state: review.state })
   useEffect(() => {
-    itemsRef.current = items
+    liveRef.current = { items, state: review.state }
   })
   const busy = Boolean(
     actions && (pending || actions.merging || actions.readying || actions.stateUpdating)
@@ -79,7 +79,10 @@ export function PullRequestStatusRow({
   const select = (item: PullRequestStatusMenuItem) => {
     const target = pullRequestStatusMenuTarget(item)
     if (target !== review.state) {
-      void actions?.handleSetStatus(target, () => itemsRef.current.includes(item))
+      // A Retry after the read already moved the review there would only repeat the write.
+      const stillAllowed = () =>
+        liveRef.current.items.includes(item) && liveRef.current.state !== target
+      void actions?.handleSetStatus(target, stillAllowed)
     }
   }
   const renderItem = (item: PullRequestStatusMenuItem) => {
