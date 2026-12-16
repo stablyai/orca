@@ -254,7 +254,17 @@ it('checks chunk membership, earlier file edits and full transcript promotion be
     await write(chunk(2), [prompt(2, 'Start'), reply(3, 'Answer')])
     expect(await focus()).not.toContain('retire')
     await write(chunk(1), [base[0]!, reply(1, 'Correction')])
-    await write(chunk(2), outside)
+    await write(chunk(2), [
+      outside[0]!,
+      JSON.stringify({
+        step_index: 3,
+        type: 'SYSTEM_MESSAGE',
+        source: 'SYSTEM',
+        status: 'DONE',
+        content: 'Server restarted'
+      }),
+      reply(4, 'Terminal')
+    ])
     expect(await focus()).not.toContain('retire')
     await write(chunk(1), [
       ...base,
