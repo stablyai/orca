@@ -13,10 +13,11 @@ import {
   type PromptCacheSummary
 } from '../../../../../shared/agent-usage/prompt-cache/prompt-cache-stats'
 import { formatAutomationTokens } from './automation-usage-model'
+import { formatSharePercent } from '../../stats/usage-formatters'
 
 export function formatPromptCacheRate(bucket: PromptCacheBucket): string {
   const rate = promptCacheHitRate(bucket)
-  return rate === null ? '—' : `${Math.round(rate * 100)}%`
+  return rate === null ? '—' : formatSharePercent(rate)
 }
 
 /** Tokens saved, or a dash when no headline run was measured (unknown is not zero). */
