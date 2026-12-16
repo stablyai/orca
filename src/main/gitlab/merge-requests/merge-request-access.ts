@@ -23,7 +23,7 @@ const reviewAccessResponse = lazyZodSchema(() =>
               nodes: z.array(z.object({ title: z.string(), color: z.string() })),
               pageInfo: z.object({ hasNextPage: z.boolean() })
             })
-            .optional(),
+            .nullish(),
           userPermissions: z.object({
             updateMergeRequest: z.boolean(),
             adminMergeRequest: z.boolean()

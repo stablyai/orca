@@ -175,3 +175,52 @@ it('returns colored labels for the exact pull request and its repository through
   gh.mockRejectedValueOnce(new Error('HTTP 502'))
   await expect(call('hostedReview.labelCandidates')).resolves.toMatchObject({ ok: false })
 })
+
+it('reads GitLab label choices from the exact project host even for a local checkout', async () => {
+  const repo: Repo = {
+    id: 'local',
+    path: '/local/app',
+    displayName: 'App',
+    badgeColor: '#000',
+    addedAt: 0
+  }
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({ getRepos: () => [repo] }))
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: [],
+    lazyGroups: LAZY_INTEGRATION_RPC_METHOD_GROUPS
+  })
+  const glab = vi.mocked(glabExecFileAsync)
+  glab.mockReset()
+  glab.mockResolvedValueOnce({ stdout: 'gitlab.example:8443:\n', stderr: '' })
+  glab.mockResolvedValueOnce({
+    stdout:
+      'HTTP/1.1 200 OK\r\nX-Next-Page: \r\n\r\n[{"name":"priority::high","color":"#cc0000"},{"name":"bug","color":"#d9534f"}]',
+    stderr: ''
+  })
+  await expect(
+    dispatcher.dispatch({
+      id: 'labels',
+      authToken: '',
+      method: 'hostedReview.labelCandidates',
+      params: {
+        repo: 'local',
+        target: {
+          provider: 'gitlab',
+          number: 7,
+          projectRef: { host: 'gitlab.example:8443', path: 'team/app' }
+        }
+      }
+    })
+  ).resolves.toMatchObject({
+    ok: true,
+    result: [
+      { name: 'priority::high', color: '#cc0000' },
+      { name: 'bug', color: '#d9534f' }
+    ]
+  })
+  expect(glab).toHaveBeenLastCalledWith(
+    expect.arrayContaining(['api', '-i', '--hostname', 'gitlab.example:8443']),
+    expect.anything()
+  )
+})

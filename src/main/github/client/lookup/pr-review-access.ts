@@ -36,7 +36,7 @@ const reviewAccessResponse = lazyZodSchema(() =>
               nodes: z.array(z.object({ name: z.string(), color: z.string() })),
               pageInfo: z.object({ hasNextPage: z.boolean() })
             })
-            .optional()
+            .nullish()
         })
       })
     })

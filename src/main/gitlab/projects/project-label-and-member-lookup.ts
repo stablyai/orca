@@ -45,14 +45,17 @@ async function fetchProjectLabels(
   repoPath: string,
   projectRef: ProjectRef,
   connectionId: string | null | undefined,
-  localGitOptions: LocalGitExecOptions
+  localGitOptions: LocalGitExecOptions,
+  pinHost = false
 ): Promise<HostedReviewLabel[]> {
   const labels = await fetchAllGitLabPages<GitLabRawLabel>(
     repoPath,
     projectRef,
     `projects/${encodedProject(projectRef.path)}/labels`,
     connectionId,
-    localGitOptions
+    localGitOptions,
+    undefined,
+    { pinHost }
   )
   return labels.flatMap((label) =>
     label?.name ? [{ name: label.name, color: label.color ?? '' }] : []
@@ -72,7 +75,7 @@ export async function readGitLabLabelCandidates(
   }
   await acquire()
   try {
-    return await fetchProjectLabels(repoPath, project, connectionId, localGitOptions)
+    return await fetchProjectLabels(repoPath, project, connectionId, localGitOptions, true)
   } finally {
     release()
   }
