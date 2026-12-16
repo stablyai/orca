@@ -34521,7 +34521,7 @@
       },
       "manual": {
         "devConsole": "{{service}} 개발자 콘솔 열기",
-        "step1Tail": "후 <strong>Create Custom App</strong>을 클릭하고 이름을 <strong>{{name}}</strong>(으)로 지정하세요.",
+        "step1Tail": "후 <strong>Create Custom App</strong>을 클릭해 이름을 <strong>{{name}}</strong>(으)로 지정하거나 기존 앱을 사용하세요.",
         "step2": "<strong>Add Features</strong>에서 <strong>Bot</strong>을 활성화하세요. <strong>Permissions & Scopes</strong>에서 다음 권한 JSON을 일괄 가져오기하세요:",
         "copyPermissions": "권한 JSON 복사",
         "step3": "<strong>Credentials & Basic Info</strong>에서 아래에 <strong>App ID</strong>와 <strong>App Secret</strong>을 붙여넣은 다음 <strong>연결</strong>을 클릭하세요.",
