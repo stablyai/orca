@@ -3,8 +3,6 @@
 // as its live stop, so a rest already reported is not reported again, and a chat as the restart left it.
 // Other chats are not opened.
 
-import { replayChatWorkerQuotaStop } from './restart-chat-quota-report'
-import { resolveStructuredWorkerIdentity } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   StructuredAgentSessionRestartCut,
@@ -201,10 +199,6 @@ export async function reportWorkerStopsAcrossRestart(
   const seen = new Map(
     openDispatchIds(db).map((id) => [id, readWorkerPresence(db, id)?.generation] as const)
   )
-  const remoteWorkers = readyRemoteWorkers(db)
-  for (const { dispatchId } of remoteWorkers) {
-    seen.set(dispatchId, readWorkerPresence(db, dispatchId)?.generation)
-  }
   // Unread offers leave every chat to a person; terminals are decided all the same.
   const offered = chats
     ? await chats.offeredCuts().catch((error: unknown) => {
@@ -247,11 +241,6 @@ export async function reportWorkerStopsAcrossRestart(
       }
       continue
     }
-    if (chats && !awaitingDecision?.has(sessionId)) {
-      visit(dispatchId, () =>
-        replayChatWorkerQuotaStop(db, deps.reportDeps, dispatchId, sessionId, seen.get(dispatchId))
-      )
-    }
     for (const cut of cutsByRoot.get(sessionId) ?? []) {
       if (chats && offered) {
         visit(dispatchId, () =>
@@ -261,20 +250,8 @@ export async function reportWorkerStopsAcrossRestart(
     }
   }
   // A paired server's worker has only its attachment here.
-  for (const { dispatchId, paneKey } of remoteWorkers) {
-    const attachment = db.getRemoteDispatchAttachment(dispatchId)
-    const worker =
-      chats && attachment?.terminal_handle
-        ? resolveStructuredWorkerIdentity(attachment.terminal_handle, db)
-        : null
-    if (worker && !awaitingDecision?.has(root(worker.sessionId))) {
-      const generation = seen.get(dispatchId)
-      visit(dispatchId, () =>
-        replayChatWorkerQuotaStop(db, deps.reportDeps, dispatchId, worker.sessionId, generation)
-      )
-    } else {
-      visit(dispatchId, () => deps.reportRestingPane(paneKey))
-    }
+  for (const { dispatchId, paneKey } of readyRemoteWorkers(db)) {
+    visit(dispatchId, () => deps.reportRestingPane(paneKey))
   }
   // No wait for mail outlives a restart, so none holds back a rest any more.
   for (const dispatchId of listUndecidedWorkerRests(db)) {

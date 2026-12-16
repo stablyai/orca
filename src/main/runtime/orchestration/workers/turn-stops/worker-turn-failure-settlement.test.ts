@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -32,7 +29,6 @@ import {
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
 import { observeChatWorkerWorking } from './chat-worker-turn-stops'
-import { reportWorkerStopsAcrossRestart } from './restart-worker-stop-report'
 import { observeWorker } from './worker-presence-report'
 import {
   endsWorkerAttempt,
@@ -67,8 +63,8 @@ afterEach(async () => {
   lane = rig = db = undefined
 })
 
-function seed(paired = false, stage: 'ready' | 'stopping' = 'ready', filename = ':memory:') {
-  const d = (db = new OrchestrationDb(filename))
+function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
+  const d = (db = new OrchestrationDb(':memory:'))
   const run = d.createRun({
     objective: 'review',
     coordinatorHandle: 'coord',
@@ -102,12 +98,7 @@ function seed(paired = false, stage: 'ready' | 'stopping' = 'ready', filename = 
       runtimeEpoch: 'e1',
       mutationReceipt: receipt
     })
-    d.prepareRemoteAttachmentAuthority({
-      ...auth,
-      terminalHandle: HANDLE,
-      terminalOwnership: 'created',
-      hostScope: JSON.stringify(HOST)
-    })
+    d.prepareRemoteAttachmentAuthority({ ...auth, terminalHandle: HANDLE })
     d.recordRemoteAttachmentStage({
       dispatchId: id,
       stage,
@@ -151,23 +142,15 @@ function seed(paired = false, stage: 'ready' | 'stopping' = 'ready', filename = 
 
 async function startChat(
   paired = false,
-  wrap?: (f: StructuredAgentSessionRequestFailure) => StructuredAgentSessionRequestFailure | null,
-  filename?: string,
-  restartCase?: 'before-assignment' | 'assigned'
+  wrap?: (f: StructuredAgentSessionRequestFailure) => StructuredAgentSessionRequestFailure
 ) {
-  const preAssignmentQuota = restartCase === 'before-assignment'
-  const base = preAssignmentQuota ? undefined : seed(paired, 'ready', filename)
+  const base = seed(paired)
   const reports: Promise<void>[] = []
   rig = await createQueuedMessageTestRig({
     sessionId: SESSION,
     restartable: true,
     hostDeps: {
-      onRequestFailure: (f) => {
-        const failure = wrap ? wrap(f) : f
-        if (failure && base) {
-          reports.push(escalateChatWorkerError(failure, base.deps))
-        }
-      }
+      onRequestFailure: (f) => void reports.push(escalateChatWorkerError(wrap?.(f) ?? f, base.deps))
     }
   })
   setStructuredAgentSessionHost(rig.host)
@@ -193,31 +176,6 @@ async function startChat(
       throw new Error(r)
     }
   })
-  if (restartCase === 'assigned' && base) {
-    const send = rig.send('Review the diff.', undefined, {
-      internal: true,
-      from: {
-        kind: 'agent',
-        senders: [],
-        orchestration: {
-          message: 'task',
-          runId: base.run.id,
-          taskId: base.task.id,
-          dispatchId: base.id
-        }
-      }
-    })
-    expect(await send.result).toMatchObject({ ok: true })
-    await rig.settleAccepted(send.id, send.id)
-    lane.apply([
-      {
-        type: 'input.accepted',
-        clientMessageId: send.id,
-        requestedAt: NOW - 100,
-        join: { turn: 'work' }
-      }
-    ])
-  }
   lane.apply([{ type: 'turn.open', turn: 'work', at: NOW - 100 }])
   await sink.written?.()
   const failTurn = async (
@@ -232,18 +190,14 @@ async function startChat(
     ])
     await sink.written?.()
   }
-  if (preAssignmentQuota) {
-    await failTurn('usageLimitReached')
-  }
-  const worker = base ?? seed(paired, 'ready', filename)
   const mail = async () => {
     await new Promise<void>((r) => setImmediate(r))
     await Promise.all(reports)
-    return worker.d
-      .getUnreadRunMailbox(worker.run.id, 20, ['escalation'])
+    return base.d
+      .getUnreadRunMailbox(base.run.id, 20, ['escalation'])
       .map((m) => JSON.parse(m.payload ?? 'null'))
   }
-  return { ...worker, sink, reports, failTurn, mail }
+  return { ...base, sink, reports, failTurn, mail }
 }
 
 describe('settleFailedWorkerTurn', () => {
@@ -324,92 +278,6 @@ describe('settleFailedWorkerTurn', () => {
     const rStop = seed(true, 'stopping')
     expect([rStop.settle(), rStop.relayed()]).toEqual(['refused', []])
   })
-
-  it.each([
-    { paired: false, preAssignment: false },
-    { paired: true, preAssignment: false },
-    { paired: false, preAssignment: true },
-    { paired: true, preAssignment: true }
-  ])(
-    'recovers only assigned quota stops after restart (paired: $paired, pre-assignment: $preAssignment)',
-    async ({ paired, preAssignment }) => {
-      const folder = mkdtempSync(join(tmpdir(), 'orca-quota-replay-'))
-      const file = join(folder, 'orchestration.db')
-      try {
-        const w = await startChat(
-          paired,
-          () => null,
-          file,
-          preAssignment ? 'before-assignment' : 'assigned'
-        )
-        if (!preAssignment) {
-          await w.failTurn('usageLimitReached')
-        }
-        expect(await w.mail()).toEqual([])
-        expect(w.relayed()).toEqual([])
-        expect(readWorkerPresence(w.d, w.id)).toBeNull()
-        const cut = await rig!.journal().reads.usageLimitCut()
-        expect(cut?.turnItemId).toBeTruthy()
-
-        await rig!.crashRestartHostFromDisk()
-        const host = rig!.host
-        setStructuredAgentSessionHost(host)
-        structuredWorkerIdentities.forget(HANDLE)
-        w.d.close()
-        const reopened = (db = new OrchestrationDb(file))
-        const start = () =>
-          reportWorkerStopsAcrossRestart({
-            db: reopened,
-            reportDeps: { ...w.deps, getDb: () => reopened },
-            reportRestingPane: async () => {},
-            reportUnconfirmedStart: async () => {},
-            chats: {
-              cutByLastRun: new Set(),
-              lineageRoot: (id) => id,
-              open: host.conversation,
-              lastOutput: () => undefined,
-              offeredCuts: () => host.restartResume.offeredCuts(),
-              cutOf: (id, cuts) => host.restartResume.cutOf(id, cuts)
-            }
-          })
-        const mail = () =>
-          paired
-            ? reopened.listFederationRelay({
-                dispatchId: w.id,
-                direction: 'to_home',
-                afterSequence: 0
-              })
-            : reopened.getUnreadRunMailbox(w.run.id, 20, ['escalation'])
-        await start()
-        const first = mail()
-        if (preAssignment) {
-          await start()
-          expect(first).toEqual([])
-          expect(mail()).toEqual([])
-          expect(readWorkerPresence(reopened, w.id)).toBeNull()
-          expect(w.woken).toEqual([])
-          return
-        }
-        expect(first).toHaveLength(1)
-        const envelope = JSON.parse(first[0]!.payload!)
-        expect(paired ? JSON.parse(envelope.payload) : envelope).toMatchObject({
-          dispatchId: w.id,
-          failureKind: 'usageLimitReached',
-          requestId: cut!.turnItemId
-        })
-        expect(readWorkerPresence(reopened, w.id)?.fence).toBe(
-          `request:${SESSION}:turn:${cut!.turnItemId}`
-        )
-        await start()
-        expect(mail()).toEqual(first)
-        expect(w.woken).toHaveLength(paired ? 0 : 1)
-      } finally {
-        db?.close()
-        db = undefined
-        rmSync(folder, { recursive: true, force: true })
-      }
-    }
-  )
 
   it('queues one remote quota escalation before output drains, including after a rolled-back enqueue', async () => {
     let failure: StructuredAgentSessionRequestFailure | undefined

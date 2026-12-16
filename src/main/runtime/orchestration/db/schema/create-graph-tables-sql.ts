@@ -216,6 +216,8 @@ CREATE TABLE IF NOT EXISTS dispatch_contexts (
   -- Bumped whenever the Dispatch is re-pointed at a pane/process, fencing the prior consumer's
   -- outstanding dispatch mailbox Delivery.
   consumer_generation INTEGER NOT NULL DEFAULT 0,
+  -- Local sequence of the most recent mail sent by this Dispatch's chat worker.
+  latest_worker_mail_sequence INTEGER,
   dispatched_at       TEXT,
   completed_at        TEXT,
   created_at          TEXT NOT NULL DEFAULT (datetime('now')),

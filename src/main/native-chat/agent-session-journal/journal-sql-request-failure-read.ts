@@ -14,7 +14,7 @@ import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/re
 import { readUsageLimitChain } from './journal-sql-status-cuts'
 
 export type JournalRequestFailureSnapshot = AgentJournalSnapshot & {
-  quotaStop?: { resetsAt?: number; savedAt?: number; retries: string[] }
+  quotaStop?: { resetsAt?: number; retries: string[] }
 }
 export type JournalRequestFailureResult =
   | { kind: 'request-failure'; snapshot: JournalRequestFailureSnapshot }
@@ -116,15 +116,7 @@ export function readJournalSqlRequestFailure(
             ordinal: Number(turn.ordinal)
           }
           const retries: string[] = []
-          const event = db
-            .prepare(`SELECT saved_at FROM journal_events
-            WHERE session_id=? AND epoch=? AND sequence=?`)
-            .get(...prefix, last.sequence)
-          quotaStop = {
-            resetsAt: limit.resetsAt,
-            savedAt: typeof event?.saved_at === 'number' ? event.saved_at : undefined,
-            retries
-          }
+          quotaStop = { resetsAt: limit.resetsAt, retries }
           if (limit.resetsAt !== undefined) {
             const state = new JournalSqlStatusContext(scope)
             const payerKey = (id: string) => {

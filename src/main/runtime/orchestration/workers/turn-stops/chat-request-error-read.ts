@@ -88,7 +88,7 @@ export function unrecordedChatRequestError(
     : { text: `${agentName} ended its turn with an error and recorded no message.` }
 }
 
-/** Require an actual report and a bounded check for work since it. */
+/** Require actual delivered mail and no intervening work. */
 export function lastReportWasSameFailure(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
@@ -96,41 +96,58 @@ export function lastReportWasSameFailure(
   kind: string,
   retry?: { sessionId: string; ids: string[] }
 ): boolean {
-  const generation = readWorkerPresence(db, dispatch.id)?.reportedGeneration
-  const report =
-    generation == null ? undefined : db.getMessageById(presenceReportId(dispatch.id, generation))
-  if (
-    !report ||
-    report.from_handle !== from ||
-    report.to_handle !== dispatchReportMailbox(db, dispatch)
-  ) {
-    return false
-  }
-  const payload = parsePayload(report.payload)
-  if (payload?.failureKind !== kind || payload.dispatchId !== dispatch.id) {
-    return false
-  }
-  if (
-    retry &&
-    (payload.sessionId !== retry.sessionId ||
+  const mailbox = dispatchReportMailbox(db, dispatch)
+  let cutoff: number | undefined
+  if (retry) {
+    const presence = readWorkerPresence(db, dispatch.id)
+    const generation = presence?.reportedGeneration
+    if (
+      generation == null ||
+      presence?.report ||
+      presence?.presence === 'gone' ||
+      presence?.presence === 'prompt'
+    ) {
+      return false
+    }
+    const report = db.getMessageById(presenceReportId(dispatch.id, generation))
+    const payload = parsePayload(report?.payload ?? null)
+    // The working edge replaces the rest fence. The journal proves the predecessor chain and
+    // reportedGeneration still names the actual receipt, including through quiet retries.
+    if (
+      !report ||
+      report.from_handle !== from ||
+      report.to_handle !== mailbox ||
+      payload?.failureKind !== kind ||
+      payload.dispatchId !== dispatch.id ||
+      payload.sessionId !== retry.sessionId ||
       typeof payload.requestId !== 'string' ||
-      !retry.ids.includes(payload.requestId))
-  ) {
-    return false
+      !retry.ids.includes(payload.requestId)
+    ) {
+      return false
+    }
+    const sent = db.db
+      .prepare('SELECT latest_worker_mail_sequence FROM dispatch_contexts WHERE id = ?')
+      .get(dispatch.id)
+    if (sent?.latest_worker_mail_sequence !== report.sequence) {
+      return false
+    }
+    cutoff = report.sequence
+  } else {
+    const latest = db.db
+      .prepare(`SELECT sequence, payload FROM messages
+      WHERE to_handle = ? AND from_handle = ? ORDER BY sequence DESC LIMIT 1`)
+      .get(mailbox, from)
+    const payload = parsePayload(typeof latest?.payload === 'string' ? latest.payload : null)
+    if (payload?.failureKind !== kind || payload.dispatchId !== dispatch.id) {
+      return false
+    }
+    cutoff = typeof latest?.sequence === 'number' ? latest.sequence : undefined
   }
-  const inbound = db.db
-    .prepare(`SELECT 1 FROM messages INDEXED BY idx_messages_to_handle_sequence
+  return (
+    cutoff !== undefined &&
+    !db.db
+      .prepare(`SELECT 1 FROM messages INDEXED BY idx_messages_to_handle_sequence
       WHERE to_handle = ? AND sequence > ? AND from_handle <> ? LIMIT 1`)
-    .get(`dispatch:${dispatch.id}`, report.sequence, BACKGROUND_WAKE_SENDER)
-  if (inbound) {
-    return false
-  }
-  // The sender index keeps this off the coordinator's history. Sequence alone orders work.
-  const outbound = db.db
-    .prepare(`SELECT 1 FROM messages INDEXED BY idx_messages_crew_from
-      WHERE from_handle = ? AND type <> 'heartbeat' AND sequence > ? AND to_handle = ?
-        AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.stalledSince') END IS NULL
-      LIMIT 1`)
-    .get(from, report.sequence, report.to_handle)
-  return !outbound
+      .get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
+  )
 }

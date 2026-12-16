@@ -5,14 +5,14 @@ import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from '../worker-dispatch/worker-cr
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from '../worker-terminal/worker-terminal-still-owned-listing'
 import { RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL } from '../messages/approval-reason-mail'
 
-/** Ensures late-added text columns exist on tables whose migrations ran earlier. */
+/** Ensures late-added columns exist on tables whose migrations ran earlier. */
 export function ensurePostMigrationColumns(db: Database.Database): void {
   for (const [table, columns] of [
     // reply_to: the message a reply answers, when its sender named one.
     ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
     ['federation_relay_items', ['answer_sender_report']],
     ['message_dispatch_provenance', ['sender_snapshot']],
-    ['dispatch_contexts', ['creator_answer_delivery_id']]
+    ['dispatch_contexts', ['creator_answer_delivery_id', 'latest_worker_mail_sequence']]
   ] as const) {
     const existing = new Set(
       db
@@ -33,7 +33,7 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
                    LIMIT 1)
                WHERE id IN (SELECT message_id FROM structured_mail_sends);
                COMMIT;`
-            : `ALTER TABLE ${table} ADD COLUMN ${column} TEXT`
+            : `ALTER TABLE ${table} ADD COLUMN ${column} ${column === 'latest_worker_mail_sequence' ? 'INTEGER' : 'TEXT'}`
         )
       }
     }
