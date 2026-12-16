@@ -1,4 +1,4 @@
-import React, { Suspense, useState } from 'react'
+import React, { Suspense, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
@@ -48,12 +48,19 @@ export function useConnectorSetup(bot: Bot): {
   const [setupOpen, setSetupOpen] = useState<BotConnectorId | 'google-accounts' | null>(null)
   const openSlackSetup = useOwnedSlackSetup(bot)
   const openDiscordSetup = useOwnedDiscordSetup(bot)
+  // Only the last Connect Google's read opens anything: an earlier, slower one would reopen the
+  // dialog its Continue just closed.
+  const googleRead = useRef(0)
   const start = (connector: BotConnectorId, options: { workspace?: string } = {}): void => {
     if (handOffConnectorSetup(bot, connector)) {
       return
     }
     if (connector === 'google') {
+      const read = ++googleRead.current
       void refreshGoogle(botTarget(bot)).then((view) => {
+        if (read !== googleRead.current) {
+          return
+        }
         const host =
           view.status === 'ready'
             ? googleBotConnectState({
