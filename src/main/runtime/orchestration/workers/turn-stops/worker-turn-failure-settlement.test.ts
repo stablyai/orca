@@ -179,7 +179,7 @@ async function startChat(
   lane.apply([{ type: 'turn.open', turn: 'work', at: NOW - 100 }])
   await sink.written?.()
   const failTurn = async (
-    kind: 'providerResponseFailed' | 'providerUnavailable',
+    kind: 'providerResponseFailed' | 'providerUnavailable' | 'usageLimitReached',
     turn = 'work'
   ) => {
     const words = agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row' })
@@ -278,6 +278,76 @@ describe('settleFailedWorkerTurn', () => {
     const rStop = seed(true, 'stopping')
     expect([rStop.settle(), rStop.relayed()]).toEqual(['refused', []])
   })
+
+  it('queues one remote quota escalation before output drains, including after a rolled-back enqueue', async () => {
+    let failure: StructuredAgentSessionRequestFailure | undefined
+    const pending = vi.fn(() => true)
+    const w = await startChat(true, (request) => {
+      failure = { ...request, capturePendingOutput: () => pending }
+      return failure
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(w.d, 'enqueueFederationRelay').mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+    await w.failTurn('usageLimitReached')
+    await w.mail()
+    expect(pending).toHaveBeenCalledTimes(1)
+    expect(w.relayed()).toEqual([])
+    await escalateChatWorkerError(failure!, w.deps)
+    await escalateChatWorkerError(failure!, w.deps)
+    expect(w.relayed()).toMatchObject([{ kind: 'escalation' }])
+    expect(w.relayed()[0]?.payload).toContain('usageLimitReached')
+    expect(w.target()).toMatchObject({ attachment: { state: 'ready' } })
+  })
+
+  it.each(['new generation', 'closed attachment', 'reassigned attachment', 'accepted move'])(
+    'discards a remote quota escalation on %s',
+    async (change) => {
+      const entered = deferred<void>()
+      const resume = deferred<void>()
+      const w = await startChat(true, (request) => ({
+        ...request,
+        read: async () => {
+          const snapshot = await request.read()
+          if (change === 'new generation') {
+            entered.resolve(undefined)
+            await resume.promise
+          }
+          return snapshot
+        }
+      }))
+      vi.spyOn(rig!.host.usageLimitContinue, 'awaitLimitSwitch').mockImplementation(async () => {
+        entered.resolve(undefined)
+        await resume.promise
+        return change === 'accepted move' ? 'moved' : 'stays'
+      })
+      try {
+        await w.failTurn('usageLimitReached')
+        await entered.promise
+        if (change === 'new generation') {
+          observeWorker(w.d, w.target(), { presence: 'working' }, w.deps)
+        } else if (change === 'closed attachment') {
+          w.d.recordRemoteAttachmentStage({ dispatchId: w.id, state: 'stopped', stage: 'closed' })
+        } else if (change === 'reassigned attachment') {
+          w.d.db
+            .prepare('UPDATE remote_dispatch_attachments SET dispatch_id = ? WHERE dispatch_id = ?')
+            .run('dsp_reassigned', w.id)
+        }
+      } finally {
+        resume.resolve(undefined)
+      }
+      await w.mail()
+      expect(w.relayed()).toEqual([])
+      expect(
+        w.d.listFederationRelay({
+          dispatchId: 'dsp_reassigned',
+          direction: 'to_home',
+          afterSequence: 0
+        })
+      ).toEqual([])
+    }
+  )
 
   it.each([false, true])(
     'skips superseded chat failures and settles current ones end to end (paired: %s)',

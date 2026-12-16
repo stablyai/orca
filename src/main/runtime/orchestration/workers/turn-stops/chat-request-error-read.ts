@@ -1,6 +1,14 @@
 // Why a chat's request failed, read once from its saved journal rows: worker escalations and bot senders say the same.
 
 import { performance } from 'node:perf_hooks'
+import type { JournalRequestFailureSnapshot } from '../../../../native-chat/agent-session-journal/journal-sql-request-failure-read'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { DispatchContextRow } from '../../db/orchestration-records'
+import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
+import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { presenceReportId } from './worker-turn-stop-report'
+import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { structuredAgentSessionStartFailure } from '../../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -13,35 +21,27 @@ import type {
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 
-/** Call synchronously from the failure event: pending output is captured before the first await.
- *  Null when the conversation is gone or was replaced. */
-export async function readChatRequestError(
-  request: StructuredAgentSessionRequestFailure
-): Promise<ChatRequestError | null> {
-  return (await readChatRequestFailure(request)).error
-}
-
-/** The failure's words and, for a refused send, the send itself, both from the one journal read. */
-export async function readChatRequestFailure(
-  request: StructuredAgentSessionRequestFailure
-): Promise<{ error: ChatRequestError | null; submission?: AgentJournalSubmission }> {
+/** Capture pending output before the first await. */
+export async function readChatRequestFailure(request: StructuredAgentSessionRequestFailure) {
   const deadline = performance.now() + 2_000
   const pending = request.death ? undefined : request.capturePendingOutput?.()
   // Settlement publication and promise continuations precede the ordered error read.
   await new Promise((resolve) => setImmediate(resolve))
-  while (pending?.()) {
+  const read = (): Promise<JournalRequestFailureSnapshot | null | undefined> => request.read()
+  const early = pending?.() && request.turn ? await read().catch(() => undefined) : undefined
+  const committed =
+    early?.sessionId === request.sessionId && early.quotaStop && !request.turn?.superseded.aborted
+  while (!committed && pending?.()) {
     const remaining = deadline - performance.now()
     if (remaining <= 0) {
       break
     }
     await new Promise((resolve) => setTimeout(resolve, Math.min(50, remaining)))
   }
-  const snapshot = await request.read()
-  if (snapshot === undefined) {
-    return { error: unrecordedChatRequestError(request) }
-  }
-  if (snapshot === null || snapshot.sessionId !== request.sessionId) {
-    return { error: null }
+  const snapshot = committed ? early : await read()
+  if (snapshot?.sessionId !== request.sessionId) {
+    const error = snapshot === undefined ? unrecordedChatRequestError(request) : null
+    return { error, submission: undefined, quotaStop: undefined }
   }
   const recorded = chatRequestError(snapshot, request)
   const submission = refusedSubmission(snapshot, request)
@@ -53,7 +53,8 @@ export async function readChatRequestFailure(
         (recorded.kind === 'providerExited' && !recorded.detail))
         ? unrecordedChatRequestError(request)
         : (recorded ?? { ...unrecordedChatRequestError(request), detail: undefined }),
-    ...(submission ? { submission } : {})
+    ...(submission ? { submission } : {}),
+    quotaStop: snapshot.quotaStop
   }
 }
 
@@ -85,4 +86,41 @@ export function unrecordedChatRequestError(
   return request.outcome === 'interruption'
     ? { text: words.reason, kind: words.rejection.kind, detail: fact.detail?.text }
     : { text: `${agentName} ended its turn with an error and recorded no message.` }
+}
+
+/** Require delivered mail for this dispatch and no work since. Stall reminders leave the cutoff alone. */
+export function lastReportWasSameFailure(
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow,
+  from: string,
+  kind: string,
+  retry?: { sessionId: string; ids: string[] }
+): boolean {
+  const row = db.db
+    .prepare(`SELECT payload, sequence FROM messages WHERE to_handle = ? AND from_handle = ?
+    ${retry ? "AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.stalledSince') END IS NULL" : ''}
+    ORDER BY sequence DESC LIMIT 1`)
+    .get(dispatchReportMailbox(db, dispatch), from)
+  const payload = parsePayload(typeof row?.payload === 'string' ? row.payload : null)
+  const id = payload?.requestId
+  const matches =
+    !retry ||
+    (payload?.sessionId === retry.sessionId && typeof id === 'string' && retry.ids.includes(id))
+  if (!matches || payload?.failureKind !== kind || payload.dispatchId !== dispatch.id) {
+    return false
+  }
+  let cutoff = row?.sequence
+  if (payload.stalledSince !== undefined) {
+    const generation = readWorkerPresence(db, dispatch.id)?.reportedGeneration
+    cutoff =
+      generation == null
+        ? undefined
+        : db.getMessageById(presenceReportId(dispatch.id, generation))?.sequence
+  }
+  const mail =
+    'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
+  return (
+    typeof cutoff === 'number' &&
+    !db.db.prepare(mail).get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
+  )
 }
