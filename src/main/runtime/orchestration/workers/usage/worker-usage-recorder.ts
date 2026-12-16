@@ -137,7 +137,8 @@ function collect(
       startedAt: dispatch.startedAt,
       completedAt: dispatch.completedAt,
       scanStartedAfter: settledScanFloor(dispatch.completedAt),
-      chatSessionId: dispatch.orcaSessionId
+      chatSessionId: dispatch.orcaSessionId,
+      nextStartedAt: dispatch.nextStartedAt
     },
     clients
   )

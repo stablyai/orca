@@ -6,7 +6,7 @@ import type { AutomationRunUsage } from '#shared/automations/history/automation-
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import { sumChatResponseUsage } from './chat-response-usage-ledger'
+import { CHAT_RESPONSE_LEDGER_STARTED_AT, sumChatResponseUsage } from './chat-response-usage-ledger'
 import {
   antigravityBrainDirs,
   readAntigravityWindowUsage,
@@ -39,8 +39,9 @@ function chatProviderSessionIds(
     return []
   }
   const record = readAgentSessionRecordStore()?.getRecord(chatSessionId)
+  // A resume can append another link naming the same session; each is read once.
   return record?.provider === provider
-    ? record.providerHandleChain.map((link) => link.handle.nativeId)
+    ? [...new Set(record.providerHandleChain.map((link) => link.handle.nativeId))]
     : []
 }
 
@@ -100,6 +101,14 @@ const WINDOW_TAIL_MS = 60_000
 export type AgentWindowUsageInput = AutomationUsageInput & {
   /** The Orca chat that ran it; terminal runs have none. */
   chatSessionId?: string | null
+  /** When the next run of the same session started; the window never reaches it. */
+  nextStartedAt?: number | null
+}
+
+/** The window's end: the tail after completion, cut where the session's next run started. */
+function windowEnd(input: AgentWindowUsageInput, completedAt: number): number {
+  const end = completedAt + WINDOW_TAIL_MS
+  return typeof input.nextStartedAt === 'number' ? Math.min(end, input.nextStartedAt - 1) : end
 }
 
 function knownUsage(
@@ -139,7 +148,16 @@ function grokWindowUsage(input: AgentWindowUsageInput): AutomationRunUsage {
       'Grok reports token usage only in Orca chats; its terminal sessions keep none.'
     )
   }
-  const sum = sumChatResponseUsage(ids, input.startedAt, input.completedAt + WINDOW_TAIL_MS)
+  // Responses from before this process started are gone, so such a window would read short.
+  if (input.startedAt < CHAT_RESPONSE_LEDGER_STARTED_AT) {
+    return unavailableAgentUsage(
+      Date.now(),
+      'grok',
+      'no_matching_session',
+      'This window began before Orca started, and Grok responses are kept only while Orca runs.'
+    )
+  }
+  const sum = sumChatResponseUsage(ids, input.startedAt, windowEnd(input, input.completedAt))
   if (sum.responses === 0) {
     return unavailableAgentUsage(
       Date.now(),
@@ -170,7 +188,7 @@ async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<Aut
   }
   const dirs = antigravityBrainDirs(getProfileUserDataPath())
   const sums = await Promise.all(
-    ids.map((id) => readAntigravityWindowUsage(id, dirs, startedAt, completedAt + WINDOW_TAIL_MS))
+    ids.map((id) => readAntigravityWindowUsage(id, dirs, startedAt, windowEnd(input, completedAt)))
   )
   const found = sums.filter((sum): sum is AntigravityWindowUsage => sum !== null && sum.steps > 0)
   if (found.length === 0) {
