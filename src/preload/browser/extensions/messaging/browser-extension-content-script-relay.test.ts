@@ -48,7 +48,7 @@ afterEach(() => {
 })
 
 describe('installContentScriptRelayFilter sender.tab.active', () => {
-  it('marks the main window tab Orca reports active, whatever Electron said about focus', async () => {
+  it('marks the main window tab Orca reports active, though Electron always says inactive', async () => {
     const chrome = installChrome([
       { id: 9, windowType: 'popup' },
       { id: 7, windowType: 'normal' }

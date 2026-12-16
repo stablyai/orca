@@ -48,8 +48,8 @@ export function installContentScriptRelayFilter(answer?: BrowserExtensionStorage
     const method = nativeEvent[name]
     return isCallable(method) ? method.apply(nativeEvent, args) : undefined
   }
-  // Why: Electron fills sender.tab.active from keyboard focus, so the visible tab reads inactive
-  // while the terminal has focus and extensions that ignore background tabs drop its messages.
+  // Why: Electron's sender.tab never sets active, so every tab reads inactive and extensions
+  // that ignore background tabs drop all of its messages.
   // Orca's tab model (tabs.query, onActivated, onReplaced) is the answer for the main window.
   const tabs = isObject(chromeApi) && isObject(chromeApi.tabs) ? chromeApi.tabs : null
   const activated = tabs && isObject(tabs.onActivated) ? tabs.onActivated : null
@@ -69,7 +69,7 @@ export function installContentScriptRelayFilter(answer?: BrowserExtensionStorage
         }
       })
     }
-    // shortcut: a message that wakes the worker can beat this answer and keep Electron's value;
+    // shortcut: a message that wakes the worker can beat this answer and stay inactive;
     // a resend is fixed. Ask main synchronously if extensions need the very first message right.
     Promise.resolve(tabs.query({ active: true })).then(
       (list) => {
