@@ -58,6 +58,16 @@ describe('gitDeleteUpstreamBranch (real Git)', () => {
     })
   })
 
+  it('keeps a non-default upstream when the review target is unknown', async () => {
+    const { repoPath, git, originHeads } = createRepoWithOrigin()
+    git('switch', '-q', '-c', 'feature')
+    git('push', '-q', '-u', 'origin', 'feature:release')
+    await expect(gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature' })).rejects.toThrow(
+      'review target'
+    )
+    expect(originHeads()).toContain('refs/heads/release')
+  })
+
   it('never deletes the base branch a legacy branch still tracks', async () => {
     const { repoPath, git, originHeads } = createRepoWithOrigin()
     git('switch', '-q', '-c', 'feature', '--track', 'origin/main')

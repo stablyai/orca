@@ -61,9 +61,9 @@ describe('gitDeleteUpstreamBranch when HEAD moves during upstream resolution', (
     git('push', '-q', '-u', 'origin', 'feature')
     race.beforeResolve = () => git('switch', '-q', 'other')
 
-    await expect(gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature' })).rejects.toThrow(
-      'checked-out branch changed'
-    )
+    await expect(
+      gitDeleteUpstreamBranch(repoPath, { localBranch: 'feature', baseBranch: 'main' })
+    ).rejects.toThrow('checked-out branch changed')
     const heads = execFileSync('git', ['-C', originPath, 'for-each-ref', '--format=%(refname)'], {
       encoding: 'utf8',
       env

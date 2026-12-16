@@ -123,6 +123,9 @@ export async function gitDeleteUpstreamBranch(
     if (!remote.branchExists) {
       return { status: 'already-deleted', remoteName, branchName }
     }
+    if (!request.baseBranch?.trim()) {
+      throw new UpstreamDeleteRefusal('Orca could not verify the review target branch.')
+    }
     await assertBranchUnchanged()
     await runWithGitReadCacheInvalidation(() =>
       gitExecFileAsync(['push', remoteName, '--delete', remoteRef], gitOptions)
