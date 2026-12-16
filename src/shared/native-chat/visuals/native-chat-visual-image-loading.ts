@@ -29,7 +29,7 @@ export type NativeChatVisualImageCall = (params: {
 type ImagePage = Extract<AgentSessionReadVisualImageResult, { base64: string }>
 
 // Anything malformed proves nothing about the file.
-function isImagePage(value: unknown): value is ImagePage {
+export function isNativeChatVisualImagePage(value: unknown): value is ImagePage {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -116,7 +116,7 @@ async function readImage(
       }
       continue
     }
-    if (!isImagePage(first) || first.offset !== 0) {
+    if (!isNativeChatVisualImagePage(first) || first.offset !== 0) {
       return { read: UNAVAILABLE, spent }
     }
     if (first.sizeBytes > maxBytes) {
@@ -133,10 +133,10 @@ async function readImage(
       if (next === 'unreachable') {
         return { read: UNAVAILABLE, spent, stop: 'lost', retryable: true }
       }
-      spent += isImagePage(next) ? decodedLength(next.base64) : 0
+      spent += isNativeChatVisualImagePage(next) ? decodedLength(next.base64) : 0
       // The file changed between pages: start over once.
       if (
-        !isImagePage(next) ||
+        !isNativeChatVisualImagePage(next) ||
         next.revision !== first.revision ||
         next.offset !== offset ||
         !next.base64

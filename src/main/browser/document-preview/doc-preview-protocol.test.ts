@@ -16,7 +16,11 @@ afterEach(() => revokeAllDocPreviewGrants())
 it('isolates even refused visual images and reads only the entry for ordinary or image-free pages', async () => {
   const scratch = `/chat-scratch/${'a'.repeat(32)}`
   const page = '<img src="missing.png">'
-  async function open(root: string, content: string): Promise<Response> {
+  async function open(
+    root: string,
+    content: string,
+    image: unknown = { ok: false, error: 'not_found' }
+  ): Promise<Response> {
     const grant = mintDocPreviewGrant({
       owner: {
         kind: 'runtime',
@@ -31,7 +35,7 @@ it('isolates even refused visual images and reads only the entry for ordinary or
     call
       .mockReset()
       .mockResolvedValueOnce({ ok: true, result: { content, isBinary: false } })
-      .mockResolvedValue({ ok: true, result: { ok: false, error: 'not_found' } })
+      .mockResolvedValue({ ok: true, result: image })
     return handleDocPreviewRequest(new Request(`orca-preview://${grant.id}/page.html`))
   }
 
@@ -46,6 +50,17 @@ it('isolates even refused visual images and reads only the entry for ordinary or
     )
     expect(call).toHaveBeenCalledTimes(1)
   }
+
+  const loaded = await open(scratch, '<img src="day.png">', {
+    ok: true,
+    revision: 'r1',
+    mimeType: 'image/png',
+    sizeBytes: 8,
+    offset: 0,
+    base64: 'iVBORw0KGgo='
+  })
+  expect(await loaded.text()).toBe('<img src="data:image/png;base64,iVBORw0KGgo=">')
+  expect(loaded.headers.get('Content-Security-Policy')).toBe(nativeChatVisualIsolatedCsp())
 
   const visual = await open(scratch, page)
   const body = await visual.text()

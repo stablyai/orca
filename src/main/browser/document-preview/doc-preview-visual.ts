@@ -1,20 +1,17 @@
 import { nativeChatVisualIsolatedCsp } from '../../../shared/native-chat/visuals/native-chat-visual-csp'
 import { NATIVE_CHAT_VISUAL_MAX_BYTES } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
 import {
+  isNativeChatVisualImagePage,
   visualImageLabels,
   composeNativeChatVisualPage,
   readNativeChatVisualImages
 } from '../../../shared/native-chat/visuals/native-chat-visual-image-loading'
-import type { AgentSessionReadVisualImageResult } from '../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
-import {
-  getDocPreviewGrant,
-  type DocPreviewGrant
-} from '../../browser/document-preview/doc-preview-grant-registry'
-import { takeDocPreviewReadIntent } from '../../browser/document-preview/doc-preview-read-intent'
+import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
+import { takeDocPreviewReadIntent } from './doc-preview-read-intent'
 import { translateMain } from '../../i18n/main-i18n'
 import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import { isNativeChatVisualPreview } from './native-chat-visual-guest-location'
+import { isNativeChatVisualPreview } from '../../native-chat/conversation-files/native-chat-visual-guest-location'
 
 export async function nativeChatVisualPreviewResponse(
   grant: DocPreviewGrant,
@@ -58,7 +55,21 @@ export async function nativeChatVisualPreviewResponse(
         if (!response.ok) {
           return response.error.code === 'method_not_found' ? 'unsupported' : 'unreachable'
         }
-        return response.result as AgentSessionReadVisualImageResult
+        const result = response.result
+        if (isNativeChatVisualImagePage(result)) {
+          return result
+        }
+        // This preview has no cached revision, so only a page or a refusal is valid.
+        const error =
+          result &&
+          typeof result === 'object' &&
+          'ok' in result &&
+          result.ok === false &&
+          'error' in result &&
+          typeof result.error === 'string'
+            ? result.error
+            : 'unavailable'
+        return { ok: false, error }
       } catch {
         return 'unreachable'
       }

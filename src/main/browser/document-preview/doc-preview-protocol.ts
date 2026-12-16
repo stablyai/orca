@@ -128,8 +128,7 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
     })
   }
   if (relativePath === grant.entryRelativePath && outcome.contentType.startsWith('text/html')) {
-    const { nativeChatVisualPreviewResponse } =
-      await import('../../native-chat/conversation-files/native-chat-visual-preview')
+    const { nativeChatVisualPreviewResponse } = await import('./doc-preview-visual')
     const visual = await nativeChatVisualPreviewResponse(
       grant,
       outcome.bytes,
