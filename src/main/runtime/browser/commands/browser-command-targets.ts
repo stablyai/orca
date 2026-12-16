@@ -3,6 +3,7 @@ import {
   retainBrowserMemoryPageForAgent,
   waitForBrowserPageReady
 } from '../../../browser/guest-lifecycle/browser-page-memory'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { BrowserSnapshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import { BrowserError } from '../../../browser/browser-error'
@@ -74,9 +75,10 @@ export class RuntimeBrowserCommandTargets {
     // An aborted operation stops waiting and releases its claim; the page's own load continues.
     const until = <R>(work: Promise<R>): Promise<R> => untilAborted(work, signal)
     try {
-      const worktreeId = params.worktree
-        ? (await until(this.host.resolveWorkspaceSelector(params.worktree))).id
+      const resolvedWorkspace = params.worktree
+        ? await until(this.host.resolveWorkspaceSelector(params.worktree))
         : undefined
+      const worktreeId = resolvedWorkspace?.id
       const requestedPage = resolveBrowserPageAlias(this.host, params.page, worktreeId)
       const effectiveParams =
         requestedPage !== params.page ? { ...params, page: requestedPage } : params
@@ -119,7 +121,11 @@ export class RuntimeBrowserCommandTargets {
         return await execute(effectiveParams)
       }
       release ??= claimBrowserMemoryPage(browserPageId, 'operation')
-      await until(this.ensureBrowserPageActive(worktreeId, browserPageId))
+      await until(
+        this.ensureBrowserPageActive(worktreeId, browserPageId, {
+          hostId: resolvedWorkspace?.hostId
+        })
+      )
       const target = this.resolveBrowserPageWebContents(worktreeId, browserPageId)
       retainBrowserMemoryPageForAgent(browserPageId)
       await until(waitForBrowserPageReady(browserPageId, target.webContents, mode === 'recover'))
@@ -162,28 +168,7 @@ export class RuntimeBrowserCommandTargets {
 
   // Resolve CLI selectors to the repoId::path keys the bridge uses.
   async resolveBrowserWorktreeId(selector?: string): Promise<string | undefined> {
-    if (!selector) {
-      // Persisted webviews register only after mounting; wake them before use.
-      const bridge = this.host.getAgentBrowserBridge()
-      if (bridge && !hasLiveRegisteredBrowserTab(bridge, undefined)) {
-        try {
-          await this.ensureBrowserWorktreeActive(undefined)
-        } catch {
-          // Startup/tests may have no window.
-        }
-      }
-      return undefined
-    }
-
-    const worktreeId = (await this.host.resolveWorkspaceSelector(selector)).id
-    // Explicit selector failures must surface instead of widening scope; activation alone is best-effort.
-    const bridge = this.host.getAgentBrowserBridge()
-    if (bridge && !hasLiveRegisteredBrowserTab(bridge, worktreeId)) {
-      try {
-        await this.ensureBrowserWorktreeActive(worktreeId)
-      } catch {}
-    }
-    return worktreeId
+    return (await this.resolveBrowserCommandTarget({ worktree: selector })).worktreeId
   }
 
   async resolveBrowserCommandTarget(
@@ -192,14 +177,21 @@ export class RuntimeBrowserCommandTargets {
   ): Promise<ResolvedBrowserCommandTarget> {
     const rawPage =
       typeof params.page === 'string' && params.page.length > 0 ? params.page : undefined
-    if (!rawPage && !options.passive) {
-      return { worktreeId: await this.resolveBrowserWorktreeId(params.worktree) }
-    }
-    const worktreeId = params.worktree
-      ? (await this.host.resolveWorkspaceSelector(params.worktree)).id
+    const resolved = params.worktree
+      ? await this.host.resolveWorkspaceSelector(params.worktree)
       : undefined
-    const browserPageId = resolveBrowserPageAlias(this.host, rawPage, worktreeId)
+    const worktreeId = resolved?.id
+    const hostId = resolved?.hostId
     const bridge = this.host.getAgentBrowserBridge()
+    if (!rawPage && !options.passive) {
+      if (bridge && !hasLiveRegisteredBrowserTab(bridge, worktreeId)) {
+        try {
+          await this.ensureBrowserWorktreeActive(worktreeId, hostId)
+        } catch {}
+      }
+      return { worktreeId, ...(hostId ? { hostId } : {}) }
+    }
+    const browserPageId = resolveBrowserPageAlias(this.host, rawPage, worktreeId)
     // Popups never register, so waking for a closed one only stalls; a passive lookup never wakes.
     if (
       browserPageId &&
@@ -209,14 +201,10 @@ export class RuntimeBrowserCommandTargets {
       !hasLiveRegisteredBrowserPage(bridge, worktreeId, browserPageId)
     ) {
       try {
-        await this.ensureBrowserPageActive(worktreeId, browserPageId, options)
+        await this.ensureBrowserPageActive(worktreeId, browserPageId, { ...options, hostId })
       } catch {}
     }
-    return {
-      // Explicit page ids already provide stable scope; do not add cwd-derived worktree scope.
-      worktreeId,
-      browserPageId
-    }
+    return { worktreeId, ...(hostId ? { hostId } : {}), browserPageId }
   }
 
   resolveBrowserPageWebContents(
@@ -247,7 +235,10 @@ export class RuntimeBrowserCommandTargets {
   }
 
   // Mount under a hidden visibility lease so automation cannot steal the visible pane.
-  private async ensureBrowserWorktreeActive(worktreeId: string | undefined): Promise<void> {
+  private async ensureBrowserWorktreeActive(
+    worktreeId: string | undefined,
+    hostId?: ExecutionHostId
+  ): Promise<void> {
     if (await this.host.serveBrowserTabs?.start(worktreeId, undefined)) {
       return
     }
@@ -255,7 +246,10 @@ export class RuntimeBrowserCommandTargets {
     if (this.host.serveBrowserTabs?.hasStartable(worktreeId) === false) {
       return
     }
-    await this.sendActivateView(worktreeId ? { worktreeId } : {})
+    await this.windowMessenger.activateView({
+      ...(worktreeId ? { worktreeId } : {}),
+      ...(hostId ? { hostId } : {})
+    })
     // Await registerGuest rather than guessing a fixed mount delay.
     await waitForWorktreeTabRegistration(worktreeId)
   }
@@ -263,7 +257,7 @@ export class RuntimeBrowserCommandTargets {
   async ensureBrowserPageActive(
     worktreeId: string | undefined,
     browserPageId: string,
-    options: { waitForFirstLoad?: boolean } = {}
+    options: { waitForFirstLoad?: boolean; hostId?: ExecutionHostId } = {}
   ): Promise<void> {
     const bridge = this.host.getAgentBrowserBridge()
     if (bridge && hasLiveRegisteredBrowserPage(bridge, worktreeId, browserPageId)) {
@@ -289,7 +283,11 @@ export class RuntimeBrowserCommandTargets {
         throw notFound()
       }
       if (!startedSavedPage) {
-        await this.sendActivateView(worktreeId ? { worktreeId, browserPageId } : { browserPageId })
+        await this.windowMessenger.activateView({
+          ...(worktreeId ? { worktreeId } : {}),
+          ...(options.hostId ? { hostId: options.hostId } : {}),
+          browserPageId
+        })
         await waitForTabRegistration(browserPageId)
       }
       // A switched-to tab or a woken serve page should read like one open all along; streaming panes must not wait.
@@ -299,14 +297,6 @@ export class RuntimeBrowserCommandTargets {
     } catch {
       throw notFound()
     }
-  }
-
-  // A reloaded renderer drops activateView until it has restored the tab to mount.
-  private sendActivateView(payload: {
-    worktreeId?: string
-    browserPageId?: string
-  }): Promise<void> {
-    return this.windowMessenger.activateView(payload)
   }
 
   // Automation may bypass Electron navigation events; publish authoritative URL/title updates.

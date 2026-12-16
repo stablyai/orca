@@ -6,10 +6,10 @@ export async function closeBrowserTabInRenderer(
   windowId: number,
   tabId: string | null,
   worktreeId: string | undefined,
-  options?: { allowClientHosted?: boolean }
+  options?: { allowClientHosted?: boolean; skipReadinessWait?: boolean }
 ): Promise<void> {
   const desktop = getRuntimeDesktopSurface()
-  if (desktop.whenBrowserTabsReady) {
+  if (!options?.skipReadinessWait && desktop.whenBrowserTabsReady) {
     await desktop.whenBrowserTabsReady(windowId, 10_000)
   }
   const reply = await desktop.requestRenderer<{

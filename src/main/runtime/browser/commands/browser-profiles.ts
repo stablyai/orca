@@ -161,7 +161,7 @@ export class RuntimeBrowserProfiles {
       target.worktreeId ?? browserManager.getWorktreeIdForTab(browserPageId) ?? undefined
     const windowId = await resolveReadyBrowserTargetWindowId(
       this.host,
-      { worktreeId: ownerWorktreeId, browserPageId },
+      { worktreeId: ownerWorktreeId, hostId: target.hostId, browserPageId },
       10_000
     )
     const reply = await getRuntimeDesktopSurface().requestRenderer<{

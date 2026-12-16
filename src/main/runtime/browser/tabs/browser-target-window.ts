@@ -1,5 +1,10 @@
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { remoteCliBrowserScopeController } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type {
   BrowserOwnerWindowTarget,
   RuntimeBrowserCommandHost
@@ -15,7 +20,8 @@ export type BrowserTargetWindowResolution =
   | { kind: 'owner-unavailable'; windowKey: string; isMain: boolean }
   | { kind: 'fallback'; windowId: number }
 
-const NO_RENDERER_WINDOW_MESSAGE = 'No renderer window available'
+const NO_WINDOW = 'No renderer window available'
+const MAX_TRANSFER_HOPS = 3
 
 /** Resolve the window for a browser target without misrouting an owned workspace to an unrelated window. */
 export function resolveBrowserTargetWindow(
@@ -23,7 +29,9 @@ export function resolveBrowserTargetWindow(
   target: BrowserOwnerWindowTarget
 ): BrowserTargetWindowResolution {
   const desktop = getRuntimeDesktopSurface()
-  const windowKey = host.ownerWindowKeyForBrowserTarget?.(target) ?? null
+  const envId = !target.hostId ? remoteCliBrowserScopeController()?.environmentId : undefined
+  const scoped = envId ? { ...target, hostId: toRuntimeExecutionHostId(envId) } : target
+  const windowKey = host.ownerWindowKeyForBrowserTarget?.(scoped) ?? null
   if (windowKey === null || !desktop.windowIdOfKey) {
     return { kind: 'fallback', windowId: host.getAuthoritativeWindowId() }
   }
@@ -41,64 +49,45 @@ export function resolveBrowserTargetWindowId(
 ): number {
   const resolved = resolveBrowserTargetWindow(host, target)
   if (resolved.kind === 'owner-unavailable') {
-    throw new Error(NO_RENDERER_WINDOW_MESSAGE)
+    throw new Error(NO_WINDOW)
   }
   return resolved.windowId
 }
 
-/** Resolve the owning window, wait for its renderer to accept tab requests, and re-resolve in case ownership moved. */
+/** Resolve the owning window and wait for its renderer to accept tab requests, following mid-wait ownership moves. */
 export async function resolveReadyBrowserTargetWindowId(
   host: BrowserTargetWindowHost,
   target: BrowserOwnerWindowTarget,
-  timeoutMs: number
+  timeoutMs: number,
+  waitForMainWindowReady?: () => Promise<unknown>
 ): Promise<number> {
   const desktop = getRuntimeDesktopSurface()
-  const windowId = resolveBrowserTargetWindowId(host, target)
-  if (!desktop.whenBrowserTabsReady) {
-    return windowId
-  }
-  await desktop.whenBrowserTabsReady(windowId, timeoutMs)
-  return resolveBrowserTargetWindowId(host, target)
-}
-
-function pageTarget(
-  worktreeId: string | undefined,
-  browserPageId: string | undefined,
-  worktreeIdOfPage: (pageId: string) => string | undefined
-): BrowserOwnerWindowTarget {
-  return {
-    worktreeId: worktreeId ?? (browserPageId ? worktreeIdOfPage(browserPageId) : undefined),
-    browserPageId
-  }
-}
-
-/** Send `browser:activateView` to the owning window, awaiting that window's browser-tab readiness first. */
-export async function sendBrowserActivateViewToOwner(
-  host: BrowserTargetWindowHost,
-  payload: { worktreeId?: string; browserPageId?: string },
-  worktreeIdOfPage: (pageId: string) => string | undefined,
-  waitForMainWindowReady: () => Promise<unknown>,
-  readinessTimeoutMs: number
-): Promise<void> {
-  const target = pageTarget(payload.worktreeId, payload.browserPageId, worktreeIdOfPage)
-  let resolved = resolveBrowserTargetWindow(host, target)
+  const resolved = resolveBrowserTargetWindow(host, target)
   if (resolved.kind === 'owner-unavailable') {
-    throw new Error(NO_RENDERER_WINDOW_MESSAGE)
+    throw new Error(NO_WINDOW)
   }
-  const desktop = getRuntimeDesktopSurface()
-  if (desktop.whenBrowserTabsReady) {
-    await desktop.whenBrowserTabsReady(resolved.windowId, readinessTimeoutMs)
-    resolved = resolveBrowserTargetWindow(host, target)
-  } else if (resolved.kind === 'fallback' || resolved.isMain) {
-    await waitForMainWindowReady()
-    resolved = resolveBrowserTargetWindow(host, target)
+  if (!desktop.whenBrowserTabsReady) {
+    if (waitForMainWindowReady && (resolved.kind === 'fallback' || resolved.isMain)) {
+      await waitForMainWindowReady()
+      return resolveBrowserTargetWindowId(host, target)
+    }
+    return resolved.windowId
   }
-  if (
-    resolved.kind === 'owner-unavailable' ||
-    !desktop.sendToWindow(resolved.windowId, 'browser:activateView', payload)
-  ) {
-    throw new Error(NO_RENDERER_WINDOW_MESSAGE)
+  let windowId = resolved.windowId
+  const deadline = Date.now() + timeoutMs
+  for (let hop = 0; hop < MAX_TRANSFER_HOPS; hop++) {
+    const remaining = Math.max(0, deadline - Date.now())
+    if (remaining === 0) {
+      return windowId
+    }
+    await desktop.whenBrowserTabsReady(windowId, remaining)
+    const nextId = resolveBrowserTargetWindowId(host, target)
+    if (nextId === windowId) {
+      return nextId
+    }
+    windowId = nextId
   }
+  return windowId
 }
 
 /** Window-routed browser renderer notifications and view wakeups for a command target host. */
@@ -112,10 +101,10 @@ export function createBrowserTargetWindowMessenger(
     channel: string,
     payload: unknown,
     worktreeId: string | undefined,
-    browserPageId: string
+    pageId: string
   ) => {
     try {
-      const target = pageTarget(worktreeId, browserPageId, worktreeIdOfPage)
+      const target = { worktreeId: worktreeId ?? worktreeIdOfPage(pageId), browserPageId: pageId }
       getRuntimeDesktopSurface().sendToWindow(
         resolveBrowserTargetWindowId(host, target),
         channel,
@@ -124,14 +113,34 @@ export function createBrowserTargetWindowMessenger(
     } catch {}
   }
   return {
-    activateView: (payload: { worktreeId?: string; browserPageId?: string }) =>
-      sendBrowserActivateViewToOwner(
+    activateView: async ({
+      worktreeId,
+      browserPageId,
+      hostId
+    }: {
+      worktreeId?: string
+      browserPageId?: string
+      hostId?: ExecutionHostId
+    }): Promise<void> => {
+      const target = {
+        worktreeId: worktreeId ?? (browserPageId ? worktreeIdOfPage(browserPageId) : undefined),
+        hostId,
+        browserPageId
+      }
+      const windowId = await resolveReadyBrowserTargetWindowId(
         host,
-        payload,
-        worktreeIdOfPage,
-        waitForMainWindowReady,
-        readinessTimeoutMs
-      ),
+        target,
+        readinessTimeoutMs,
+        waitForMainWindowReady
+      )
+      const payload = {
+        ...(worktreeId ? { worktreeId } : {}),
+        ...(browserPageId ? { browserPageId } : {})
+      }
+      if (!getRuntimeDesktopSurface().sendToWindow(windowId, 'browser:activateView', payload)) {
+        throw new Error(NO_WINDOW)
+      }
+    },
     navigation: (browserPageId: string, url: string, title: string) =>
       send('browser:navigation-update', { browserPageId, url, title }, undefined, browserPageId),
     paneFocus: (worktreeId: string | undefined, browserPageId: string) =>

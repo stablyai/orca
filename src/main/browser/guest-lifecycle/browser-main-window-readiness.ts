@@ -1,68 +1,64 @@
 import type { BrowserWindow } from 'electron'
 import { forgetBrowserPageGuestsGone } from '../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 
+/** Sent by the renderer's browser request bridge once its workspaces are restored. */
 const TAB_REQUESTS_READY_CHANNEL = 'browser:tabRequestsReady'
 
-type WatchedWindowEntry = {
+type WatchedEntry = {
   readonly window: BrowserWindow
   ready: boolean
   readonly waiters: Set<(ready: boolean) => void>
   cleanup: () => void
 }
 
-const watchedById = new Map<number, WatchedWindowEntry>()
-let watchedMainWindow: BrowserWindow | null = null
-let readyMainWindow: BrowserWindow | null = null
-const mainWaiters = new Set<(window: BrowserWindow | null) => void>()
-
-function settle(waiters: Set<(ready: boolean) => void>, ready: boolean): void {
-  for (const resolve of waiters) {
-    resolve(ready)
-  }
-}
+const watchedById = new Map<number, WatchedEntry>()
+let watchedWindow: BrowserWindow | null = null
+let readyWindow: BrowserWindow | null = null
+const waiters = new Set<(window: BrowserWindow | null) => void>()
 
 /** Tracks when a full window's renderer accepts browser tab requests (reset on navigation/crash). */
 export function watchBrowserWindowReadiness(
   window: BrowserWindow,
   options?: { isMain?: boolean }
 ): void {
-  if (window.isDestroyed()) {
+  if (window.isDestroyed?.() || !window.webContents?.ipc?.on) {
     return
   }
   const isMain = options?.isMain === true
-  const windowId = window.id
-  watchedById.get(windowId)?.cleanup()
-  const entry: WatchedWindowEntry = {
-    window,
-    ready: false,
-    waiters: new Set(),
-    cleanup: () => {}
+  const windowId = typeof window.id === 'number' ? window.id : null
+  if (windowId !== null) {
+    watchedById.get(windowId)?.cleanup()
   }
-  watchedById.set(windowId, entry)
+  const entry: WatchedEntry = { window, ready: false, waiters: new Set(), cleanup: () => {} }
+  if (windowId !== null) {
+    watchedById.set(windowId, entry)
+  }
   if (isMain) {
-    watchedMainWindow = window
-    readyMainWindow = null
+    watchedWindow = window
+    readyWindow = null
   }
   const contents = window.webContents
   const onReady = (): void => {
-    if (watchedById.get(windowId) !== entry || window.isDestroyed()) {
+    if ((windowId !== null && watchedById.get(windowId) !== entry) || window.isDestroyed?.()) {
       return
     }
     entry.ready = true
-    settle(entry.waiters, true)
-    if (isMain && watchedMainWindow === window) {
-      readyMainWindow = window
+    for (const resolve of entry.waiters) {
+      resolve(true)
+    }
+    if (isMain && watchedWindow === window) {
+      readyWindow = window
       // Why: the guests a reload destroyed were not closes; their pages are restored, unloaded.
       forgetBrowserPageGuestsGone()
-      for (const resolve of mainWaiters) {
+      for (const resolve of waiters) {
         resolve(window)
       }
     }
   }
   const reset = (): void => {
     entry.ready = false
-    if (isMain && readyMainWindow === window) {
-      readyMainWindow = null
+    if (isMain && readyWindow === window) {
+      readyWindow = null
     }
   }
   let cleaned = false
@@ -72,14 +68,16 @@ export function watchBrowserWindowReadiness(
     }
     cleaned = true
     reset()
-    if (watchedById.get(windowId) === entry) {
+    if (windowId !== null && watchedById.get(windowId) === entry) {
       watchedById.delete(windowId)
     }
-    settle(entry.waiters, false)
-    if (!window.isDestroyed()) {
+    for (const resolve of entry.waiters) {
+      resolve(false)
+    }
+    if (!window.isDestroyed?.()) {
       window.off?.('closed', cleanup)
     }
-    if (!contents.isDestroyed()) {
+    if (!contents.isDestroyed?.()) {
       contents.off?.('did-navigate', reset)
       contents.off?.('render-process-gone', reset)
       contents.off?.('destroyed', cleanup)
@@ -94,6 +92,12 @@ export function watchBrowserWindowReadiness(
   contents.once?.('destroyed', cleanup)
 }
 
+/**
+ * Follows whether Orca's main window can take browser tab requests. Extensions open tabs from
+ * the moment they load, and agent commands wake hidden tabs right after a reload, before the
+ * renderer listens or has restored its tabs; a request sent then is dropped and times out. Each
+ * renderer document says it is ready once, so a reload resets this.
+ */
 export function watchBrowserMainWindowReadiness(window: BrowserWindow): void {
   watchBrowserWindowReadiness(window, { isMain: true })
 }
@@ -101,7 +105,7 @@ export function watchBrowserMainWindowReadiness(window: BrowserWindow): void {
 /** True once `windowId` accepts tab requests; false immediately if unwatched/closed or after `timeoutMs`. */
 export function whenBrowserWindowReady(windowId: number, timeoutMs: number): Promise<boolean> {
   const entry = watchedById.get(windowId)
-  if (!entry || entry.window.isDestroyed()) {
+  if (!entry || entry.window.isDestroyed?.()) {
     return Promise.resolve(false)
   }
   if (entry.ready) {
@@ -120,16 +124,16 @@ export function whenBrowserWindowReady(windowId: number, timeoutMs: number): Pro
 
 /** The main window once its renderer takes tab requests; null if that takes over `timeoutMs`. */
 export function whenBrowserMainWindowReady(timeoutMs: number): Promise<BrowserWindow | null> {
-  if (readyMainWindow && !readyMainWindow.isDestroyed()) {
-    return Promise.resolve(readyMainWindow)
+  if (readyWindow && !readyWindow.isDestroyed()) {
+    return Promise.resolve(readyWindow)
   }
   return new Promise((resolve) => {
     const done = (window: BrowserWindow | null): void => {
       clearTimeout(timer)
-      mainWaiters.delete(done)
+      waiters.delete(done)
       resolve(window)
     }
     const timer = setTimeout(() => done(null), timeoutMs)
-    mainWaiters.add(done)
+    waiters.add(done)
   })
 }

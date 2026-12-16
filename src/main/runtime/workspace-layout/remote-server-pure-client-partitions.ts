@@ -41,7 +41,7 @@ const runtimeEnvIdOf = (hostId: string | null | undefined): string | null => {
 export class RemoteServerPureClientPartitions {
   private readonly lastSeen = new RemoteServerLastSeenStore()
   private readonly overlay = new RemoteServerDesktopOverlayStore()
-  private readonly activePureEnvs = new Set<string>()
+  readonly activePureEnvs = new Set<string>()
   private readonly handoverSettledEnvs = new Set<string>()
   private readonly settledWindowsByEnv = new Map<string, Set<string>>()
   private readonly verifiedNonPureEnvs = new Set<string>()

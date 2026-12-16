@@ -87,7 +87,7 @@ async function createBesideEnginePage(
     undefined,
     undefined,
     undefined,
-    { ownerPageId: sourceBrowserPageId }
+    { ownerPageId: sourceBrowserPageId, ...(target.hostId ? { hostId: target.hostId } : {}) }
   )
   // Do not return an inoperable clone before its webview registers.
   try {

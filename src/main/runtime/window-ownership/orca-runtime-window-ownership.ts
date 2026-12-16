@@ -291,9 +291,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   }
 
   override ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
-    resolveBrowserTargetOwnerWindowKey(this, target, (id) =>
-      Boolean(this.tryGetWorkspaceSessionHostIdForWorktree(id))
-    )
+    resolveBrowserTargetOwnerWindowKey(this, target, this.store)
 
   override focusLaunchedChatInHostWindow(
     worktreeId: string,

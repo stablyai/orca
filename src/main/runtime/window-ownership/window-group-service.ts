@@ -127,6 +127,21 @@ export class WindowGroupOwnership {
     return this.state.appliedGroups.has(ws)
   }
 
+  hasNonMainClaim(ws: WorkspaceIdentity): boolean {
+    return this.state.applied.has(ws) || this.state.appliedGroups.has(ws)
+  }
+
+  findNonMainWorkspace(match: (ws: WorkspaceIdentity) => boolean): WorkspaceIdentity | null {
+    for (const map of [this.state.applied, this.state.appliedGroups]) {
+      for (const ws of map.keys()) {
+        if (match(ws)) {
+          return ws
+        }
+      }
+    }
+    return null
+  }
+
   /** A tab window's tabs and the one it shows (the Window menu's Move Tab needs more than one). */
   tabWindowTabs(windowKey: string): TabWindowTabs | undefined {
     return tabWindowTabsOf(this.state, this.ports(), windowKey)

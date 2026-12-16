@@ -106,7 +106,7 @@ export async function executeDesktopBrowserBridgeRequest(
       (webContentsId) =>
         deps.isHostBrowsingRouted() && deps.isGuestRoutedThroughHost(webContentsId),
       hostRevoked,
-      { targetId: deps.targetId, hostLabel: deps.hostLabel }
+      { targetId: deps.targetId, hostLabel: deps.hostLabel, environmentId: deps.environmentId }
     )
     if (!response.ok) {
       deps.audit({ ...audit, outcome: 'failed', code: response.error.code })

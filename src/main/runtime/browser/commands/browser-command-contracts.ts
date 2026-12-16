@@ -19,6 +19,7 @@ export type BrowserCommandTargetParams = {
 
 export type ResolvedBrowserCommandTarget = {
   worktreeId?: string
+  hostId?: ExecutionHostId
   browserPageId?: string
 }
 
