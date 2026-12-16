@@ -165,23 +165,40 @@ export class DesktopCommands implements PluginDesktopCommands {
         (action !== 'panel' || isPluginFrameIsolationEnabled(this.store.getSettings()))
       )
     }
-    const recheck = async (): Promise<PluginDesktopContext> => {
-      const focus = current() ? await this.focus.context() : undefined
-      scope.assertActive()
-      if (!focus || focus.focusId !== grant.focusId || !current()) {
+    const assertCurrent = (): void => {
+      if (!current()) {
         throw new PluginHostCallError('cancelled', 'Desktop command cancelled')
       }
       if (action === 'pick') {
         assertTeamAllowsComputerUse()
       }
+    }
+    const recheck = async (): Promise<PluginDesktopContext> => {
+      const focus = current() ? await this.focus.context() : undefined
+      scope.assertActive()
+      if (!focus || focus.focusId !== grant.focusId) {
+        throw new PluginHostCallError('cancelled', 'Desktop command cancelled')
+      }
+      assertCurrent()
       return focus
     }
-    return { grant, plugin, signal, current, recheck }
+    return { grant, plugin, signal, current, recheck, assertCurrent }
   }
 
   reservePick(key: string, token: string, scope: PluginHostCallScope) {
-    const { grant, plugin, signal, recheck } = this.authorize(key, token, 'pick', scope)
-    return reserveSelection(`${key} · ${plugin.manifest.name}`, grant, signal, recheck)
+    const { grant, plugin, signal, recheck, assertCurrent } = this.authorize(
+      key,
+      token,
+      'pick',
+      scope
+    )
+    return reserveSelection(
+      `${key} · ${plugin.manifest.name}`,
+      grant,
+      signal,
+      recheck,
+      assertCurrent
+    )
   }
 
   reservePanel(
@@ -221,14 +238,16 @@ export class DesktopCommands implements PluginDesktopCommands {
         return { opened: true, instanceId: panel.instanceId }
       },
       discard: () => panel?.close(),
-      release: async () => {
-        await recheck()
-        if (!panel) {
-          throw new PluginHostCallError('cancelled', 'Panel unavailable')
+      release: {
+        verify: recheck,
+        commit: () => {
+          if (!panel) {
+            throw new PluginHostCallError('cancelled', 'Panel unavailable')
+          }
+          panel.present()
+          owner = { key, revision: grant.revision, close: panel.close }
+          this.panels.add(owner)
         }
-        panel.present()
-        owner = { key, revision: grant.revision, close: panel.close }
-        this.panels.add(owner)
       }
     }
   }

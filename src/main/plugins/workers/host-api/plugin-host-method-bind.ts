@@ -12,9 +12,15 @@ export type PluginHostMethodContext = {
   scope: PluginHostCallScope
 }
 
+type HostCallRelease = {
+  verify(): Promise<unknown>
+  commit(): undefined
+}
+
 export type ReservedHostCall<T> = {
   execute(): Promise<T>
-  release?(result: T): Promise<void>
+  cancelled?(result: T): boolean
+  release: HostCallRelease
   discard?(): void
 }
 
@@ -24,7 +30,7 @@ export type PreparedPluginHostCall =
       ok: true
       params: unknown
       admit(ctx: PluginHostMethodContext): {
-        execute(): Promise<{ value: unknown; release?: () => Promise<void> } | null>
+        execute(): Promise<{ value: unknown; release?: HostCallRelease | 'cancelled' } | null>
         discard?: () => void
       }
     }
@@ -38,13 +44,21 @@ export function bind<P extends z.ZodType, R extends z.ZodType>(
   spec: PluginHostMethodSpec<P, R>,
   handler: (params: z.output<P>, ctx: PluginHostMethodContext) => Promise<z.input<R>>
 ): BoundPluginHostMethod {
-  return bindReserved(spec, (params, ctx) => ({ execute: () => handler(params, ctx) }))
+  return bindReserved(spec, (params, ctx) => ({
+    execute: () => handler(params, ctx),
+    release: undefined
+  }))
 }
 
 /** Reserve ephemeral authority before the intent audit. Only execute may start the effect. */
 export function bindReserved<P extends z.ZodType, R extends z.ZodType>(
   spec: PluginHostMethodSpec<P, R>,
-  reserve: (params: z.output<P>, ctx: PluginHostMethodContext) => ReservedHostCall<z.input<R>>
+  reserve: (
+    params: z.output<P>,
+    ctx: PluginHostMethodContext
+  ) =>
+    | ReservedHostCall<z.input<R>>
+    | { execute(): Promise<z.input<R>>; release: undefined; discard?: never }
 ): BoundPluginHostMethod {
   return {
     spec,
@@ -64,9 +78,13 @@ export function bindReserved<P extends z.ZodType, R extends z.ZodType>(
             async execute() {
               const value = await call.execute()
               const result = spec.result.safeParse(value)
-              return result.success
-                ? { value: result.data, release: call.release?.bind(call, value) }
-                : null
+              if (!result.success) {
+                return null
+              }
+              return {
+                value: result.data,
+                release: call.release && call.cancelled?.(value) ? 'cancelled' : call.release
+              }
             },
             discard: call.discard
           }

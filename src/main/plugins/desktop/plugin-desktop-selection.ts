@@ -12,7 +12,8 @@ export function reserveSelection(
   requester: string,
   grant: DesktopActivation,
   signal: AbortSignal,
-  recheck: () => Promise<unknown>
+  recheck: () => Promise<unknown>,
+  assertCurrent: () => void
 ): ReservedHostCall<DesktopPick> {
   let picker: ReturnType<typeof createPicker> | undefined
   return {
@@ -43,18 +44,18 @@ export function reserveSelection(
       }
     },
     discard: () => picker?.close(),
-    release: async (result) => {
-      try {
-        if (result.kind === 'cancelled') {
-          return
-        }
+    cancelled: (result) => result.kind === 'cancelled',
+    release: {
+      async verify() {
         if (!(await picker?.permitted())) {
           throw new PluginHostCallError('not_permitted', 'Desktop picking permissions changed')
         }
         await recheck()
-        grant.releasePick()
-      } finally {
+      },
+      commit() {
+        assertCurrent()
         picker?.close()
+        grant.releasePick()
       }
     }
   }

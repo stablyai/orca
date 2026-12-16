@@ -11,7 +11,7 @@ import type {
   PluginHostCallOutcome,
   PluginSurface
 } from '../../../../shared/plugins/frames/plugin-protocol'
-import type { PluginAuditLog } from '../../logging/plugin-audit-log'
+import type { PluginAuditEntry, PluginAuditLog } from '../../logging/plugin-audit-log'
 import {
   PLUGIN_RUNTIME_FAILURE_CODES_SINCE,
   PluginHostCallError,
@@ -85,7 +85,7 @@ export async function executePluginHostCall(
   if (!services) {
     return { ok: false, code: 'unavailable', error: 'runtime is not available' }
   }
-  const auditMutation = async (outcome: 'attempt' | 'ok' | 'error'): Promise<void> => {
+  const auditMutation = async (outcome: PluginAuditEntry['outcome']): Promise<void> => {
     if (bound.spec.mutation && input.audit) {
       await input.audit.record({
         ts: Date.now(),
@@ -140,13 +140,23 @@ export async function executePluginHostCall(
         error: `internal: malformed ${input.method} result`
       }
     }
-    if (validated.release) {
-      await auditMutation('ok').catch(() => {
-        throw new PluginHostCallError('action_failed', 'mutation audit log could not be written')
-      })
-      await validated.release()
+    const { release } = validated
+    if (release) {
+      if (release !== 'cancelled') {
+        await auditMutation('authorized').catch(() => {
+          throw new PluginHostCallError('action_failed', 'mutation audit log could not be written')
+        })
+        await release.verify()
+      }
       scope.assertActive()
       scope.signal?.throwIfAborted()
+      if (release === 'cancelled') {
+        void auditMutation('cancelled').catch(() => undefined)
+        return { ok: true, value: validated.value }
+      }
+      release.commit()
+      // Do not yield between final authorization and returning the selection.
+      void auditMutation('ok').catch(() => undefined)
     } else {
       await auditMutation('ok').catch(() => undefined)
     }
