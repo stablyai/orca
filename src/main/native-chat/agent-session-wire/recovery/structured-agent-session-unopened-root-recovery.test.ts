@@ -11,6 +11,7 @@ import {
   openTestAgentSessionDatabase
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
+import { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import { SqlJournalAppends } from '../../agent-session-journal/journal-sql-appends'
 import { openStructuredAgentSessionConversationJournal } from '../host/structured-agent-session-conversation-open'
 import { recordingStructuredAgentSessionLogger } from '../host/testing/structured-agent-session-logger.test-fixture'
@@ -28,7 +29,7 @@ async function seedRunningRoot(cleanup: (close: () => Promise<void>) => void, li
     await rm(root, { recursive: true, force: true })
   })
   const journalDatabase = await openTestAgentSessionDatabase(root)
-  const { logger } = recordingStructuredAgentSessionLogger()
+  const { logger, entries } = recordingStructuredAgentSessionLogger()
   const base = record()
   const view = agentSessionConversationView({
     ...base,
@@ -77,18 +78,19 @@ async function seedRunningRoot(cleanup: (close: () => Promise<void>) => void, li
     listVisibleSessionIds: () => [SESSION],
     listBackgroundSessionIds: () => []
   }
+  const onRecovered = vi.fn()
   const recovery = createUnopenedRootRecovery({
     openDeps: { journalDatabase, logger, store },
     store,
     sessions: new Map(),
     serialize: (_id, work) => work(),
     reconcileLeases: async () => true,
-    onRecovered: () => {},
+    onRecovered,
     logger
   })
   cleanup(async () => recovery.dispose())
   const reads = journalSqlReads(journalDatabase.readers, SESSION)
-  return { recovery, readTurn: () => reads.itemBody(turn.itemId), reads }
+  return { recovery, readTurn: () => reads.itemBody(turn.itemId), reads, onRecovered, entries }
 }
 
 it('recovers a running root after an idle empty schedule', async ({ onTestFinished }) => {
@@ -126,4 +128,39 @@ it('leaves a usage-limited root running after failed repair I/O so the next swee
   await recovery.recoverNow([SESSION])
   expect(await readTurn()).toMatchObject({ state: 'completed', outcome: 'failure' })
   expect(await reads.usageLimitCut()).toMatchObject({ resetsAt: NOW + 9000 })
+})
+
+it('notifies only committed recovery when releasing the journal owner fails', async ({
+  onTestFinished
+}) => {
+  const { recovery, readTurn, reads, onRecovered, entries } = await seedRunningRoot(
+    onTestFinished,
+    true
+  )
+  const closeError = new Error('release owner failed')
+  const write = SqlAgentSessionJournal.prototype.write
+  using _close = vi.spyOn(SqlAgentSessionJournal.prototype, 'write').mockImplementation(function (
+    this: SqlAgentSessionJournal,
+    operation,
+    prepare
+  ) {
+    return operation.kind === 'edit-lease' && operation.operation.kind === 'release-owner'
+      ? Promise.reject(closeError)
+      : write.call(this, operation, prepare)
+  })
+  using _repair = vi
+    .spyOn(SqlJournalAppends.prototype, 'appendLifecycleBatch')
+    .mockRejectedValueOnce(new Error('repair did not commit'))
+
+  await recovery.recoverNow([SESSION])
+  expect(await readTurn()).toMatchObject({ state: 'running' })
+  expect(onRecovered).not.toHaveBeenCalled()
+
+  await recovery.recoverNow([SESSION])
+  expect(await reads.usageLimitCut()).toMatchObject({ resetsAt: NOW + 9000 })
+  expect(onRecovered.mock.calls).toEqual([[SESSION]])
+  const errors = entries.filter(({ fields }) => fields.scope === 'unopened-root-recovery')
+  expect(errors).toHaveLength(2)
+  expect(errors[0]?.fields.error).toBe(closeError)
+  expect(errors[1]?.fields.error).toBe(closeError)
 })

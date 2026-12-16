@@ -116,16 +116,15 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
         const opened = await openStructuredAgentSessionConversationJournal(deps.openDeps, view, {
           skipStaleOnIncomplete: true
         })
-        try {
-          if (opened.incomplete) {
-            return
-          }
+        if (!opened.incomplete) {
           settledRoots.set(sessionId, rootKey)
-        } finally {
-          await opened.session.journal.close()
         }
-        if (!disposed) {
-          deps.onRecovered(sessionId)
+        try {
+          await opened.session.journal.close()
+        } finally {
+          if (!opened.incomplete && !disposed) {
+            deps.onRecovered(sessionId)
+          }
         }
       })
     } catch (error) {
