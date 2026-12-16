@@ -1,4 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
+import { isCmdJPaletteQueryTooLarge } from '@/components/cmd-j/palette-results'
+import { getBrowserWorkspaceActionAvailability } from '@/components/cmd-j/quick-action-context'
 import {
   isHostClassificationPending,
   useListedDomainParserReady
@@ -10,22 +12,25 @@ import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette
 import { getPaletteEnterAction } from './palette-enter-action'
 import { isPaletteNavigationKey } from './use-palette-keyboard-selection-reveal'
 
-type PendingEnter = { openInComposer: boolean } | null
+type PendingEnter = { openInComposer: boolean; itemId: string | null } | null
 
 export function usePalettePendingEnter({
   visible,
   openSession,
   query,
   deferredQuery,
+  paletteSearchQuery,
+  buildQuickActionContext,
   scope,
   filterSelection,
   includesSettings,
   waitingForSettings,
   settingsUnavailable,
-  otherWindowOverview,
+  tabsReady,
   resultsReady,
   explicitSelectionRef,
   selectedItemId,
+  missingExplicitItemId,
   commandSelectedItemId,
   listRef,
   taskItems,
@@ -33,13 +38,14 @@ export function usePalettePendingEnter({
 }: WorktreeJumpPaletteController) {
   const parserStatus = useListedDomainParserReady()
   const waitingForHost =
-    includesSettings &&
+    scope === 'all' &&
     query === deferredQuery &&
     (parserStatus === 'idle' || parserStatus === 'loading') &&
-    isHostClassificationPending(query.trim(), { requireListedDomain: true })
-  const waitingForDefault = waitingForSettings || waitingForHost
-  const rankingReady =
-    resultsReady && !waitingForDefault && otherWindowOverview !== null && query === deferredQuery
+    !isCmdJPaletteQueryTooLarge(paletteSearchQuery) &&
+    isHostClassificationPending(paletteSearchQuery, { requireListedDomain: true }) &&
+    getBrowserWorkspaceActionAvailability(buildQuickActionContext()).available
+  const waitingForDefault = waitingForSettings || waitingForHost || !tabsReady
+  const rankingReady = resultsReady && !waitingForDefault && query === deferredQuery
   const pending = useRef<PendingEnter>(null)
   const droppedNavigation = useRef(false)
   const cancel = useCallback(() => {
@@ -66,9 +72,9 @@ export function usePalettePendingEnter({
     }
   }, [cancel, visible])
 
-  // Cancel on failure, leaving later Enter presses free to use the remaining results.
+  // Explicit tab choices survive a failed Settings retry.
   useLayoutEffect(() => {
-    if (includesSettings && settingsUnavailable) {
+    if (includesSettings && settingsUnavailable && !pending.current?.itemId) {
       cancel()
     }
   }, [cancel, includesSettings, settingsUnavailable])
@@ -78,7 +84,7 @@ export function usePalettePendingEnter({
       droppedNavigation.current = false
     }
     const intent = pending.current
-    if (!intent || !rankingReady) {
+    if (!intent || (intent.itemId ? !tabsReady : !rankingReady)) {
       return
     }
     // Let cmdk commit the ranked default before activating it.
@@ -87,8 +93,11 @@ export function usePalettePendingEnter({
         return
       }
       cancel()
+      const target = intent.itemId
+        ? `[data-value="${CSS.escape(intent.itemId)}"]`
+        : '[aria-selected="true"]'
       const row = listRef.current?.querySelector<HTMLElement>(
-        '[cmdk-item][aria-selected="true"]:not([aria-disabled="true"])'
+        `[cmdk-item]${target}:not([aria-disabled="true"])`
       )
       if (!row || row.dataset.value === CREATE_WORKTREE_ITEM_ID) {
         return
@@ -100,7 +109,7 @@ export function usePalettePendingEnter({
         row.click()
       }
     })
-  }, [cancel, handleSelectTask, listRef, rankingReady, taskItems])
+  }, [cancel, handleSelectTask, listRef, rankingReady, tabsReady, taskItems])
 
   const selectedTask = resultsReady && taskItems.find((item) => item.id === commandSelectedItemId)
   return {
@@ -133,15 +142,18 @@ export function usePalettePendingEnter({
         explicitSelection: explicitSelectionRef.current,
         droppedNavigation: droppedNavigation.current && !rankingReady
       })
-      if (action === 'activate' && !taskToCompose) {
+      if (action === 'activate' && !taskToCompose && !missingExplicitItemId) {
         return
       }
       event.preventDefault()
       event.stopPropagation()
-      if (action === 'activate' && taskToCompose) {
+      if (action === 'discard') {
+        return
+      }
+      if (action === 'defer' || missingExplicitItemId) {
+        pending.current = { openInComposer, itemId: missingExplicitItemId }
+      } else if (taskToCompose) {
         handleSelectTask(taskToCompose.result, true)
-      } else if (action === 'defer') {
-        pending.current = { openInComposer }
       }
     }
   }

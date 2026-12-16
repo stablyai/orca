@@ -161,17 +161,17 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   const tabsReady = showingRecents ? recentTabsReady : otherWindowOverview !== null
   const explicit = explicitSelectionRef.current?.itemId === selectedItemId
   const implicitCreate = selectedItemId === CREATE_WORKTREE_ITEM_ID && !explicit && !taskSourceUrl
-  const commandSelectedItemId =
-    !tabsReady && explicit
-      ? selectedItemId
-      : getNextWorktreePaletteSelection({
-          currentSelectedItemId: implicitCreate ? '' : selectedItemId,
-          queryChanged: false,
-          selectableItemIds: selectionItemIds,
-          defaultSelectableItemId: defaultSelectionItemId,
-          showCreateAction,
-          autoSelectCreateAction: taskSourceUrl !== null
-        })
+  const availableItemId = getNextWorktreePaletteSelection({
+    currentSelectedItemId: implicitCreate ? '' : selectedItemId,
+    queryChanged: false,
+    selectableItemIds: selectionItemIds,
+    defaultSelectableItemId: defaultSelectionItemId,
+    showCreateAction,
+    autoSelectCreateAction: taskSourceUrl !== null
+  })
+  const missingExplicitItemId =
+    !tabsReady && explicit && selectedItemId !== availableItemId ? selectedItemId : null
+  const commandSelectedItemId = missingExplicitItemId ?? availableItemId
   useLayoutEffect(() => {
     const choice = explicitSelectionRef.current
     if (tabsReady && choice && choice.itemId !== commandSelectedItemId) {
@@ -291,6 +291,8 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     hasAnySearchableWorktrees,
     hasAnyOpenTabs,
     hasAnyMiddleResults,
+    tabsReady,
+    missingExplicitItemId,
     commandSelectedItemId,
     selectExplicitly,
     handleQueryChange,
