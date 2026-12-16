@@ -14,6 +14,7 @@ import { connectWslHostsAtLaunch } from './wsl-host-launch-connect'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   awaitsWslDistroStart,
+  createWslFocusRecheck,
   createWslStoppedDistroRecheck,
   WSL_STOPPED_DISTRO_RECHECK_MS
 } from './wsl-stopped-distro-recheck'
@@ -136,7 +137,9 @@ it('reads on focus only while a stop awaits a start, never for a switched-off pa
   const recheck = createWslStoppedDistroRecheck(() => clock)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wiring calls only start().
   const service = { start: async () => {} } as unknown as WslHostService
-  startWslHostServiceThenLaunchConnect(service, recheck)
+  // Far past any list the cache holds, so only the focus path's own minute floor applies.
+  const focus = createWslFocusRecheck(recheck, { now: () => 1e12 + clock })
+  startWslHostServiceThenLaunchConnect(service, recheck, focus)
   const { port, connector } = hostPort('Alpine', { enabled: false, ready: 0 })
   await expect(ensureWslHostForRuntimeCall('env-Alpine', port)).rejects.toThrow()
   expect(port.parked.has('env-Alpine')).toBe(true)
@@ -155,6 +158,16 @@ it('reads on focus only while a stop awaits a start, never for a switched-off pa
   app.focus()
   await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1))
   expect(runningReads).toBe(before + 1)
+  // A renderer's refused read lists on focus too; once it drains, focus lists nothing again.
+  const reread = vi.fn()
+  deferUntilWslDistroRunning('Mint', 'renderer-reask:fs-read', reread)
+  running = ['Mint']
+  for (let focus = 0; focus < 2; focus += 1) {
+    clock += WSL_STOPPED_DISTRO_RECHECK_MS
+    app.focus()
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledTimes(1))
+  }
+  expect(runningReads).toBe(before + 2)
 })
 
 /** Hosts the launch could not connect: each waits on its distro's first confirmed running list. */

@@ -21,7 +21,6 @@ export default function CloseTerminalDialog({
   copyKind = 'command',
   subjectKey,
   workspaceName,
-  onSleepInstead,
   onCancel,
   onConfirm
 }: {
@@ -29,15 +28,13 @@ export default function CloseTerminalDialog({
   copyKind?: CloseTerminalDialogCopyKind
   /** Names the workspace in a terminal agent's title. */
   workspaceName?: string
-  /** Offered only where sleeping keeps the agent's session resumable. */
-  onSleepInstead?: () => void
   /** Changing queued subject clears the previous tab’s opt-out without reopening the dialog. */
   subjectKey?: string
   onCancel: () => void
   onConfirm: (dontAskAgain: boolean) => void
 }): React.JSX.Element {
   const checkboxId = useId()
-  // Why: no Radix trigger, so dismiss would leave focus on body; Stop/Sleep move focus themselves, and Cancel re-arms after a queued Stop.
+  // Why: no Radix trigger, so dismiss would leave focus on body; Stop moves focus itself, and Cancel re-arms after a queued Stop.
   const { captureReturnFocus, skipReturnFocus, rearmReturnFocus } = useModalReturnFocus(open, {
     preferCapturedElement: true
   })
@@ -78,14 +75,6 @@ export default function CloseTerminalDialog({
         <CloseTerminalDialogBody
           copyKind={copyKind}
           workspaceName={workspaceName}
-          onSleepInstead={
-            onSleepInstead
-              ? () => {
-                  skipReturnFocus()
-                  onSleepInstead()
-                }
-              : undefined
-          }
           checkboxId={checkboxId}
           dontAskAgain={dontAskAgain}
           setDontAskAgain={setDontAskAgain}
@@ -104,7 +93,6 @@ export default function CloseTerminalDialog({
 function CloseTerminalDialogBody({
   copyKind,
   workspaceName,
-  onSleepInstead,
   checkboxId,
   dontAskAgain,
   setDontAskAgain,
@@ -113,7 +101,6 @@ function CloseTerminalDialogBody({
 }: {
   copyKind: CloseTerminalDialogCopyKind
   workspaceName?: string
-  onSleepInstead?: () => void
   checkboxId: string
   dontAskAgain: boolean
   setDontAskAgain: (value: boolean) => void
@@ -168,21 +155,7 @@ function CloseTerminalDialogBody({
           </DialogDescription>
         ) : null}
       </DialogHeader>
-      {onSleepInstead ? optOut : null}
-      <DialogFooter
-        start={
-          onSleepInstead ? (
-            <Button type="button" variant="ghost" size="sm" onClick={onSleepInstead}>
-              {t(
-                'components.terminal.pane.CloseTerminalDialog.sleepWorkspaceInstead',
-                'Sleep workspace'
-              )}
-            </Button>
-          ) : (
-            optOut
-          )
-        }
-      >
+      <DialogFooter start={optOut}>
         <DialogCancel
           onClick={(event) => {
             event.preventDefault()

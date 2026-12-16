@@ -18,6 +18,17 @@ export {
 } from './session-scanner-antigravity-summaries-lookup'
 
 const SUMMARY_IPC_CHUNK = 2_000
+// Worker caches at most 4 handles (GUEST_HANDLE_CACHE_LIMIT); cap close tracking so fleet scans send O(1) closes.
+const MAX_TRACKED_SUMMARY_DBS = 8
+
+function evictOverflow<K>(c: { size: number; keys(): IterableIterator<K>; delete(k: K): unknown }) {
+  if (c.size > MAX_TRACKED_SUMMARY_DBS) {
+    const oldest = c.keys().next().value
+    if (oldest !== undefined) {
+      c.delete(oldest)
+    }
+  }
+}
 
 function rethrowIfAborted(error: unknown, signal?: AbortSignal): void {
   throwIfAiVaultScanCancelled(signal)
@@ -39,6 +50,8 @@ function isMissingFileError(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
+export type AntigravitySummaryColumn = 'workspaces' | 'titles'
+
 /**
  * Scan-scoped reader that routes both local and WSL conversation_summaries.db queries off the
  * scanner service event loop (native worker thread / WSL guest reader) and closes cached handles on dispose.
@@ -48,8 +61,10 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
   onIssue?: (issue: AiVaultScanIssue) => void
 }): {
   readWorkspaces: AntigravitySummaryBatchReader
+  readTitles: AntigravitySummaryBatchReader
   sawPreparingReader: () => boolean
   sawTransientFailure: (dbPath: string) => boolean
+  sawTitleTransientFailure: (dbPath: string) => boolean
   dispose: () => void
 } {
   const signal = options?.signal
@@ -57,10 +72,19 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
   let disposed = false
   let preparingReader = false
   const transientFailureDbs = new Set<string>()
+  const transientTitleFailureDbs = new Set<string>()
   const statCache = new Map<string, Promise<boolean>>()
   let touchedNativeClient: Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>> | null = null
   const touchedNativeDbs = new Set<string>()
   const touchedWslDbs = new Map<string, { distro: string; linuxPath: string }>()
+
+  function recordTransientFailure(which: AntigravitySummaryColumn, dbPath: string): void {
+    if (which === 'titles') {
+      transientTitleFailureDbs.add(dbPath)
+      return
+    }
+    transientFailureDbs.add(dbPath)
+  }
 
   function dbExists(dbPath: string, isWsl: boolean): Promise<boolean> {
     const existing = statCache.get(dbPath)
@@ -79,6 +103,7 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
         rethrowIfAborted(error, signal)
         if (!isMissingFileError(error)) {
           transientFailureDbs.add(dbPath)
+          transientTitleFailureDbs.add(dbPath)
         }
         return false
       }
@@ -87,7 +112,11 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
     return pending
   }
 
-  const readWorkspaces: AntigravitySummaryBatchReader = async (dbPath, conversationIds) => {
+  const readRows = async (
+    which: AntigravitySummaryColumn,
+    dbPath: string,
+    conversationIds: readonly string[]
+  ): Promise<Map<string, string> | null> => {
     throwIfAiVaultScanCancelled(signal)
     if (disposed || conversationIds.length === 0) {
       return new Map()
@@ -96,29 +125,9 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
     if (!(await dbExists(dbPath, Boolean(wsl)))) {
       return null
     }
-    if (wsl) {
-      const result = await readChunkedViaWorker({
-        dbPath,
-        readerDbPath: wsl.linuxPath,
-        conversationIds,
-        signal,
-        onIssue,
-        onPreparing: () => {
-          preparingReader = true
-        },
-        onTransientFailure: () => {
-          transientFailureDbs.add(dbPath)
-        },
-        getClient: (requestSignal) => openCodeWslClient(wsl.distro, dbPath, requestSignal)
-      })
-      if (result !== null) {
-        touchedWslDbs.set(`${wsl.distro.toLowerCase()}\0${wsl.linuxPath}`, wsl)
-      }
-      return result
-    }
-    const result = await readChunkedViaWorker({
+    return readChunkedViaWorker({
       dbPath,
-      readerDbPath: dbPath,
+      readerDbPath: wsl ? wsl.linuxPath : dbPath,
       conversationIds,
       signal,
       onIssue,
@@ -126,28 +135,40 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
         preparingReader = true
       },
       onTransientFailure: () => {
-        transientFailureDbs.add(dbPath)
+        recordTransientFailure(which, dbPath)
       },
-      getClient: async () => {
+      getClient: async (requestSignal) => {
+        if (wsl) {
+          const client = await openCodeWslClient(wsl.distro, dbPath, requestSignal)
+          const key = `${wsl.distro.toLowerCase()}\0${wsl.linuxPath}`
+          touchedWslDbs.delete(key)
+          touchedWslDbs.set(key, wsl)
+          evictOverflow(touchedWslDbs)
+          return client
+        }
         const client = await getNativeOpenCodeSqliteClient()
         touchedNativeClient = client
+        touchedNativeDbs.delete(dbPath)
+        touchedNativeDbs.add(dbPath)
+        evictOverflow(touchedNativeDbs)
         return client
-      }
+      },
+      read: (client, readerDbPath, ids, requestSignal) =>
+        readAntigravitySummaryColumn(client, which, readerDbPath, ids, requestSignal)
     })
-    if (result !== null) {
-      touchedNativeDbs.add(dbPath)
-    }
-    return result
   }
 
   return {
-    readWorkspaces,
+    readWorkspaces: (dbPath, conversationIds) => readRows('workspaces', dbPath, conversationIds),
+    readTitles: (dbPath, conversationIds) => readRows('titles', dbPath, conversationIds),
     sawPreparingReader: () => preparingReader,
     sawTransientFailure: (dbPath: string) => transientFailureDbs.has(dbPath),
+    sawTitleTransientFailure: (dbPath: string) => transientTitleFailureDbs.has(dbPath),
     dispose() {
       disposed = true
       statCache.clear()
       transientFailureDbs.clear()
+      transientTitleFailureDbs.clear()
       if (touchedNativeClient && touchedNativeDbs.size > 0) {
         const client = touchedNativeClient
         for (const dbPath of touchedNativeDbs) {
@@ -177,6 +198,12 @@ async function readChunkedViaWorker(args: {
   getClient: (
     requestSignal?: AbortSignal
   ) => Promise<Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>>>
+  read: (
+    client: Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>>,
+    readerDbPath: string,
+    conversationIds: readonly string[],
+    signal?: AbortSignal
+  ) => Promise<[string, string][] | null>
 }): Promise<Map<string, string> | null> {
   try {
     const resolved = new Map<string, string>()
@@ -187,10 +214,7 @@ async function readChunkedViaWorker(args: {
         args.signal,
         async (requestSignal) => {
           const client = await args.getClient(requestSignal)
-          return client.readAntigravitySummaryWorkspaces(
-            { dbPath: args.readerDbPath, conversationIds: chunk },
-            requestSignal
-          )
+          return args.read(client, args.readerDbPath, chunk, requestSignal)
         },
         'antigravity'
       )
@@ -238,4 +262,35 @@ export async function readLocalAntigravitySummaryWorkspaces(
   } finally {
     session.dispose()
   }
+}
+
+/** One-shot title lookup for the `/resume` picker names `agy` keeps only in conversation_summaries.db. */
+export async function readLocalAntigravitySummaryTitles(
+  dbPath: string,
+  conversationIds: readonly string[],
+  signal?: AbortSignal
+): Promise<Map<string, string> | null> {
+  const session = createAntigravitySummaryWorkspaceSession({ signal })
+  try {
+    const result = await session.readTitles(dbPath, conversationIds)
+    if (result !== null) {
+      return result
+    }
+    // Corrupt or schema-less DBs fail permanently until modified; return empty so callers can cache under stat signature.
+    return session.sawTitleTransientFailure(dbPath) ? null : new Map()
+  } finally {
+    session.dispose()
+  }
+}
+
+function readAntigravitySummaryColumn(
+  client: Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>>,
+  which: AntigravitySummaryColumn,
+  dbPath: string,
+  conversationIds: readonly string[],
+  signal?: AbortSignal
+): Promise<[string, string][] | null> {
+  return which === 'titles'
+    ? client.readAntigravitySummaryTitles({ dbPath, conversationIds }, signal)
+    : client.readAntigravitySummaryWorkspaces({ dbPath, conversationIds }, signal)
 }

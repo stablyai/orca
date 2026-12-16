@@ -1,9 +1,10 @@
 import { join } from 'node:path'
 import { GROK_ACP_DIALECT } from '../acp-dialects/grok-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
-import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
+import { OPENCODE_REACTIVE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { directoryAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../../opencode/accounts/opencode-structured-account-home'
+import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
@@ -75,14 +76,18 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
         : undefined,
   account: directoryAccountBinding('GROK_HOME', (homePath) => join(homePath, '.grok')),
   installDirectories: ({ env }) => (env.GROK_HOME ? [join(env.GROK_HOME, 'bin')] : []),
-  // initialize's currentModelId can differ from a session's; leave the default to the chat.
+  // initialize's currentModelId is the user-level default every new session opens on.
   modelDiscovery: {
     kind: 'initialize',
     read: readGrokModelCatalog,
-    listingNamesConfiguredModel: false
+    listingNamesConfiguredModel: true
   },
   // Without a working sign-in (e.g. a stale token) grok lists only Auto; signing in rewrites auth.json.
-  modelConfigFiles: ({ env, homePath }) => [join(resolveGrokHomeDir(env, homePath), 'auth.json')],
+  // Picking a default in grok rewrites config.toml's models.default.
+  modelConfigFiles: ({ env, homePath }) => [
+    join(resolveGrokHomeDir(env, homePath), 'auth.json'),
+    join(resolveGrokHomeDir(env, homePath), 'config.toml')
+  ],
   skillRoots: loadGrokSkillRoots,
   instructions: deliverGrokInstructions,
   compaction: true,
@@ -101,10 +106,11 @@ function openCodeLaunchSpec(
     // 1.x cannot answer ACP questions; 2.x ignores this guard and negotiates form support.
     env: { OPENCODE_CLIENT: 'acp', OPENCODE_ENABLE_QUESTION_TOOL: 'false' },
     scrubEnvironment: (env, inherited) => scrubOpenCodeAcpEnvironment(env, inherited),
-    dialect: { ...OPENCODE_ACP_DIALECT, reactiveWakeups: true },
+    dialect: OPENCODE_REACTIVE_ACP_DIALECT,
     historyCatchUp: 'user-message-id',
     loginCommand: agentSessionSetupFor(row.agent)?.loginCommand ?? [],
     account: openCodeAcpAccountBinding(),
+    onAuthObserved: (signedIn, launch) => noteProfileSignIn(row.agent, launch.env, signedIn),
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
     modelConfigFiles: openCodeModelConfigFiles,
     modelConfigEfforts: readOpenCodeConfigModelEfforts,

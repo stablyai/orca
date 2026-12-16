@@ -10,7 +10,7 @@ import {
   applyGitEnvRecipe,
   gitOptionalLocksDisabledEnv,
   nonInteractiveGitEnv,
-  untranslatedGitOutputEnv
+  baseGitProcessEnv
 } from './git-process-env'
 
 describe('worker-composed Git env recipe', () => {
@@ -72,12 +72,12 @@ describe('worker-composed Git env recipe', () => {
           expectedNonInteractive
         )
 
-        const expectedUntranslated = untranslatedGitOutputEnv(baseEnv)
+        const expectedBase = baseGitProcessEnv(baseEnv)
         expect(applyGitEnvRecipe({ untranslatedOutput: true }, baseEnv, platform)).toEqual(
-          expectedUntranslated
+          expectedBase
         )
         expect(applyWorkerGitEnvRecipe({ untranslatedOutput: true }, baseEnv, platform)).toEqual(
-          expectedUntranslated
+          expectedBase
         )
       }
     }

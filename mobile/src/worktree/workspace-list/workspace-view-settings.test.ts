@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { getMobileWorkspaceLineageGroupKey } from '../agent-lineage/mobile-workspace-lineage'
 import {
+  applyDesktopViewSettings,
   INITIAL_MOBILE_VIEW,
   withSupportedGroupBy,
   type MobileViewState
@@ -17,5 +19,29 @@ describe('withSupportedGroupBy', () => {
       })
     )
     expect(withSupportedGroupBy(remembered)).toEqual({ ...remembered, groupBy: 'repo' })
+  })
+
+  it('migrates legacy mobile lineage collapse keys to desktop lineage keys on load', () => {
+    const legacy = [
+      'workspace-lineage:%7Crepo-a%3A%3A%2Flocal%2Fa',
+      'workspace-lineage:runtime%3Aremote-1%7Crepo-a%3A%3A%2Fsrv%2Frepo-a'
+    ]
+    const expected = [
+      getMobileWorkspaceLineageGroupKey({ worktreeId: 'repo-a::/local/a' }),
+      getMobileWorkspaceLineageGroupKey({
+        worktreeId: 'repo-a::/srv/repo-a',
+        hostId: 'runtime:remote-1'
+      })
+    ]
+    expect(expected).toEqual([
+      'lineage:repo-a::/local/a',
+      'lineage:runtime:remote-1|repo-a::/srv/repo-a'
+    ])
+    expect(
+      withSupportedGroupBy({ ...INITIAL_MOBILE_VIEW, collapsedGroups: legacy }).collapsedGroups
+    ).toEqual(expected)
+    expect(
+      applyDesktopViewSettings(INITIAL_MOBILE_VIEW, { collapsedGroups: legacy }).collapsedGroups
+    ).toEqual(expected)
   })
 })
