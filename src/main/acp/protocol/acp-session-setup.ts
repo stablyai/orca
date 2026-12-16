@@ -44,11 +44,17 @@ export type AcpSessionStarted =
   | { kind: 'load'; sessionId: string; response: z.infer<typeof loadSessionSchema> }
   | { kind: 'resume'; sessionId: string; response: z.infer<typeof resumeSessionSchema> }
 export type AcpSessionStartOptions = NewSessionRequest & {
+  systemPrompt?: AcpAppendedSystemPrompt
   sessionId?: string
   resumePreference?: 'load' | 'resume'
   authMethodId?: string
   authenticateBeforeSession?: boolean
   authMethodUnavailableMessage?: string
+}
+
+export type AcpAppendedSystemPrompt = {
+  mode: 'append'
+  content: { type: 'text'; text: string }[]
 }
 
 /** Auth setup options for `connection.start()`, shared by chat starts and discovery sessions. */

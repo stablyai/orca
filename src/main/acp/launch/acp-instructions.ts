@@ -9,6 +9,7 @@ import { nativeChatVisualsScratchNote } from '../../native-chat/conversation-fil
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import type { AcpAppendedSystemPrompt } from '../protocol/acp-session-setup'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { placeCursorOpeningRule } from '../../cursor/cursor-opening-rule'
 import { removeFolderContextFile, writeFolderContextFile } from './acp-folder-context-file'
@@ -27,12 +28,14 @@ export type AcpInstructionsLaunch = {
   env?: Record<string, string>
   /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
+  /** Top-level ACP extension for `session/new`. */
+  systemPrompt?: AcpAppendedSystemPrompt
   /** Resume-only `_meta` for shared servers (e.g. per-chat visuals scratch path). */
   resumeSessionMeta?: Record<string, unknown>
-  /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
-  takesSessionMeta?: (initialized: InitializeResponse) => boolean
-  /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
-  sessionMetaOptional?: true
+  /** Whether the agent's `initialize` says it takes the standing instructions. */
+  takesSessionInstructions?: (initialized: InitializeResponse) => boolean
+  /** An agent that doesn't take optional instructions can still start the chat. */
+  sessionInstructionsOptional?: true
   /** Runs around every `session/new` and `session/load` in the session's folder; returns what undoes it. */
   aroundSessionOpen?: (cwd: string) => Promise<() => Promise<void>>
   /** Removes what this launch wrote once its child has exited or the launch is abandoned. */
@@ -118,7 +121,7 @@ export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
     await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
     return {
       sessionMeta: { antigravity: { systemPrompt: { append: text } } },
-      takesSessionMeta: antigravityTakesSystemPrompt
+      takesSessionInstructions: antigravityTakesSystemPrompt
     }
   }),
   resumeVisualsMeta: (folder) => ({
