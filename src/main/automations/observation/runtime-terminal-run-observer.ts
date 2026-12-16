@@ -4,10 +4,7 @@ import type {
   AutomationRunCompletionObservation,
   AutomationRunTerminalObserver
 } from './run-completion-watcher'
-import type {
-  AutomationRun,
-  AutomationRunOutputSnapshot
-} from '../../../shared/automations/history/automation-run'
+import type { AutomationRunOutputSnapshot } from '../../../shared/automations/history/automation-run'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure
@@ -72,13 +69,11 @@ function completedSnapshot(
   return snapshot && reply?.truncated ? { ...snapshot, truncated: true } : snapshot
 }
 
-type TerminalObservation = AutomationRunCompletionObservation & { blockedReason?: string }
-
 async function judgeIdleTail(
   tail: readonly string[],
   judged: JudgedRun,
   runStartedAt: number
-): Promise<TerminalObservation | null> {
+): Promise<AutomationRunCompletionObservation | null> {
   const verdict: IdleRunVerdict = judged.turn()?.interrupted
     ? { kind: 'failed', ...automationRunFailure('agentInterrupted') }
     : judgeIdleRun(judged.evidence, judged.run, tail, runStartedAt, Date.now())
@@ -89,7 +84,7 @@ function observationOf(
   verdict: Exclude<IdleRunVerdict, { kind: 'wait' }>,
   tail: readonly string[],
   judged: JudgedRun | null
-): TerminalObservation {
+): AutomationRunCompletionObservation {
   if (verdict.kind === 'completed') {
     const turn = judged?.turn()
     const outputSnapshot = completedSnapshot(tail, turn?.reply ?? null)
@@ -110,7 +105,7 @@ async function settleIdlePane(
   runStartedAt: number,
   signal: AbortSignal,
   deadlineAt: number
-): Promise<TerminalObservation | null> {
+): Promise<AutomationRunCompletionObservation | null> {
   const idleTail = (await readTail(runtime, handle)).join('\n')
   while (Date.now() < deadlineAt) {
     const tail = await readTail(runtime, handle)
@@ -181,7 +176,7 @@ export const AGENT_HOOKS_REVIEW_BLOCKED_ERROR = AUTOMATION_RUN_FAILURE_COPY.hook
 function blockedObservation(
   blockedReason: string,
   outputSnapshot: AutomationRunOutputSnapshot | null
-): TerminalObservation {
+): AutomationRunCompletionObservation {
   return {
     blockedReason,
     status: 'dispatch_failed',
@@ -196,7 +191,7 @@ async function buildObservation(
   runtime: AutomationRunTerminalHost,
   handle: string,
   wait: { satisfied: boolean; blockedReason?: string }
-): Promise<TerminalObservation> {
+): Promise<AutomationRunCompletionObservation> {
   const outputSnapshot = snapshotOf(await readTail(runtime, handle))
   if (wait.satisfied) {
     return { status: 'completed', outputSnapshot, error: null }
@@ -210,9 +205,10 @@ export function createRuntimeAutomationRunTerminalObserver(
   runtime: AutomationRunTerminalHost,
   /** Agent evidence discounts prior-run idleness; without it, require a busy-to-idle transition. */
   evidence?: AutomationRunAgentEvidence,
-  onBlocked?: (run: AutomationRun, blockedReason: string, error: string) => void
+  onBlocked?: AutomationRunTerminalObserver['onBlocked']
 ): AutomationRunTerminalObserver {
   return {
+    onBlocked,
     resolveRunTerminal: (run) =>
       run.terminalPaneKey ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey) : null,
     observeCompletion: async (handle, { signal, run }) => {
@@ -221,18 +217,7 @@ export function createRuntimeAutomationRunTerminalObserver(
       const judged =
         evidence && run?.terminalPaneKey ? captureRunAgentTurn(evidence, run, runStartedAt) : null
       try {
-        const { blockedReason, ...observation } = await observeTerminalRun(
-          runtime,
-          handle,
-          signal,
-          judged,
-          startedAt,
-          runStartedAt
-        )
-        if (blockedReason && run) {
-          onBlocked?.(run, blockedReason, observation.error ?? '')
-        }
-        return observation
+        return await observeTerminalRun(runtime, handle, signal, judged, startedAt, runStartedAt)
       } finally {
         judged?.stop()
       }
@@ -247,7 +232,7 @@ async function observeTerminalRun(
   judged: JudgedRun | null,
   startedAt: number,
   runStartedAt: number
-): Promise<TerminalObservation> {
+): Promise<AutomationRunCompletionObservation> {
   // Without agent evidence, require a busy edge to exclude a previous run's idle state.
   if (!judged && (await isTuiIdleSatisfiedNow(runtime, handle, signal))) {
     const started = await waitForAgentStart(

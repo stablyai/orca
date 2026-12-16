@@ -10,11 +10,14 @@ import { RetainedRunReconciler } from './retained-run-reconciliation'
 
 export type AutomationRunCompletionObservation = {
   status: 'completed' | 'dispatch_failed'
+  blockedReason?: string
   outputSnapshot?: AutomationRunOutputSnapshot | null
   error?: string | null
 } & AutomationRunFailureCodeFields
 
 export type AutomationRunTerminalObserver = {
+  /** Only the winning, committed outcome may notify the owner. */
+  onBlocked?: (run: AutomationRun, blockedReason: string, error: string) => void
   /** Null also covers terminals that have not reattached yet. */
   resolveRunTerminal: (run: AutomationRun) => string | null
   observeCompletion: (
@@ -39,10 +42,15 @@ function describeObservationError(error: unknown): string {
   return 'Orca stopped watching this run before it reported completion.'
 }
 
+type MarkWatchedDispatchResult = (
+  result: AutomationDispatchResult,
+  blockedReason?: string
+) => Promise<unknown>
+
 export class AutomationRunCompletionWatcher {
   private readonly observer: AutomationRunTerminalObserver
   private readonly readRun: (automationId: string, runId: string) => AutomationRun | null
-  private readonly markDispatchResult: (result: AutomationDispatchResult) => Promise<unknown>
+  private readonly markDispatchResult: MarkWatchedDispatchResult
   private readonly watching = new Map<string, AbortController>()
   private readonly isHostQuitting: () => boolean
   private readonly reconciler: RetainedRunReconciler
@@ -51,7 +59,7 @@ export class AutomationRunCompletionWatcher {
   constructor(opts: {
     observer: AutomationRunTerminalObserver
     readRun: (automationId: string, runId: string) => AutomationRun | null
-    markDispatchResult: (result: AutomationDispatchResult) => Promise<unknown>
+    markDispatchResult: MarkWatchedDispatchResult
     /** True once a quit or update restart is under way, before will-quit disposes us. */
     isHostQuitting?: () => boolean
   }) {
@@ -140,9 +148,12 @@ export class AutomationRunCompletionWatcher {
     }
   }
 
-  forget(runId: string): void {
-    this.watching.get(runId)?.abort()
-    this.watching.delete(runId)
+  finish(run: AutomationRun, result: AutomationDispatchResult, blockedReason?: string): void {
+    this.watching.get(run.id)?.abort()
+    this.watching.delete(run.id)
+    if (blockedReason && run.status === 'dispatch_failed' && run.error === result.error) {
+      this.observer.onBlocked?.(run, blockedReason, run.error ?? '')
+    }
   }
 
   /** Fail unclaimed rows now (no lane survives startup); reattach launched ones within the ready-surface grace. */
@@ -180,7 +191,7 @@ export class AutomationRunCompletionWatcher {
     if (!current || isFinalAutomationRunStatus(current.status)) {
       return
     }
-    await this.markDispatchResult({
+    const result: AutomationDispatchResult = {
       runId: run.id,
       status: observation.status,
       workspaceId: current.workspaceId,
@@ -193,6 +204,7 @@ export class AutomationRunCompletionWatcher {
       error: observation.error ?? null,
       errorCode: observation.errorCode ?? null,
       errorParams: observation.errorParams ?? null
-    })
+    }
+    await this.markDispatchResult(result, observation.blockedReason)
   }
 }
