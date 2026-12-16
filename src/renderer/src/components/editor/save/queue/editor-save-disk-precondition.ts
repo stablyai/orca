@@ -243,19 +243,22 @@ export function isEditorBaselineRestampPending(state: AppState, fileId: string):
 export function trackEditorBaselineRestamp(
   state: AppState,
   fileId: string,
-  restamp: Promise<void>
+  restamp: Promise<void>,
+  onClose: (release: () => void) => () => void
 ): void {
   const views = editorBufferSiblingViewIds(state, fileId)
   for (const id of views) {
     pendingBaselineRestamps.set(id, restamp)
   }
   const release = (): void => {
+    unsubscribe()
     for (const id of views) {
       if (isEditorBaselineRestampCurrent(id, restamp)) {
         pendingBaselineRestamps.delete(id)
       }
     }
   }
+  const unsubscribe = onClose(release)
   void restamp.then(release, release)
 }
 

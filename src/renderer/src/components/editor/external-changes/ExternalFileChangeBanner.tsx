@@ -8,6 +8,7 @@ import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -122,7 +123,6 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     const readOwner = (now: typeof state): OpenFile | undefined => {
       const view = now.openFiles.find((tab) => tab.id === file.id)
       return view &&
-        view.externalMutation === undefined &&
         !generation.discarded &&
         resource === editorSaveResourceKey(view, now) &&
         isEditorBaselineRestampCurrent(file.id, restamp)
@@ -134,7 +134,9 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     if (!liveFile) {
       return
     }
-    const disk = result && !result.isBinary ? result : undefined
+    // A repeated conflict invalidates the old comparison even if this read failed.
+    const disk =
+      result && !result.isBinary && liveFile.externalMutation === undefined ? result : undefined
     const moved = disk
       ? setEditorDiskBaseline(current, file.id, getDiskBaselineSignature(disk.content))
       : []
@@ -154,6 +156,7 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
       if (
         disk &&
         latestFile &&
+        latestFile.externalMutation === undefined &&
         draft !== undefined &&
         isEditorContentAtBaseline(draft, disk, false) &&
         !hasPendingEditorBufferChange(latest, file.id)
@@ -172,7 +175,14 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
       }
     }
   })
-  trackEditorBaselineRestamp(state, file.id, restamp)
+  // A clean close can reopen the same path and ID without discarding a draft.
+  trackEditorBaselineRestamp(state, file.id, restamp, (release) =>
+    subscribeAppStoreKeys(['openFiles'], () => {
+      if (!useAppStore.getState().openFiles.some((tab) => tab.id === file.id)) {
+        release()
+      }
+    })
+  )
 }
 
 /** The banner's Overwrite: the one explicit consent to replace the newer disk content. */

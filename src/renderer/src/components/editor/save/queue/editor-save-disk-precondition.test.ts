@@ -25,7 +25,13 @@ const storeRef = vi.hoisted((): { current: ReturnType<typeof createEditorStore> 
 vi.mock('@/lib/workspace/ownership/connection-context', () => ({
   getConnectionIdForFile: mocks.getConnectionIdForFile
 }))
-vi.mock('@/store/index', () => ({ useAppStore: { getState: () => storeRef.current?.getState() } }))
+vi.mock('@/store/index', () => ({
+  useAppStore: {
+    getState: () => storeRef.current?.getState(),
+    subscribe: (listener: Parameters<ReturnType<typeof createEditorStore>['subscribe']>[0]) =>
+      storeRef.current?.subscribe(listener)
+  }
+}))
 vi.mock('@/lib/files/access/file-owner-runtime-target', () => ({
   getRuntimeTargetForFileOwner: () => ({ kind: 'local' })
 }))
@@ -74,6 +80,33 @@ describe('editor saves guarded by the disk precondition', () => {
     await waitForEditorBaselineRestamp(PATH)
     release()
     await earlier
+
+    expect(store.getState().editorDrafts[PATH]).toBe('mine')
+    expect(store.getState().openFiles[0].isDirty).toBe(true)
+    expect(store.getState().openFiles[0].lastKnownDiskSignature).toBe(
+      getDiskBaselineSignature('newer')
+    )
+  })
+
+  it('does not discard a new draft after a clean tab closes and reopens with the same ID', async () => {
+    stubGuardedDisk({ [PATH]: 'newer' })
+    const store = createEditorStore()
+    storeRef.current = store
+    store.setState({
+      browserTabsByWorktree: {},
+      tabsByWorktree: {},
+      activeBrowserTabIdByWorktree: {}
+    })
+    openFile(store, { baseline: 'original', draft: 'original' })
+    store.getState().markFileDirty(PATH, false)
+    store.getState().setExternalMutation(PATH, 'changed')
+    mocks.readRuntimeFileContent.mockResolvedValueOnce({ content: 'mine', isBinary: false })
+    keepTabEditsOverExternalChange(store.getState().openFiles[0])
+    const pending = waitForEditorBaselineRestamp(PATH)
+    store.getState().closeFile(PATH)
+    expect(store.getState().openFiles).toHaveLength(0)
+    openFile(store, { baseline: 'newer', draft: 'mine' })
+    await pending
 
     expect(store.getState().editorDrafts[PATH]).toBe('mine')
     expect(store.getState().openFiles[0].isDirty).toBe(true)
