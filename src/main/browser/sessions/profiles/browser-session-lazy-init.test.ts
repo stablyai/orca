@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { BrowserSessionLazyInitializer } from './browser-session-lazy-init'
-import { LAZY_SESSION_INIT_BOUND_MS } from './browser-session-lazy-init-state'
+import {
+  CookieClearInProgress,
+  LAZY_SESSION_INIT_BOUND_MS
+} from './browser-session-lazy-init-state'
 import { BrowserSessionProfileMap } from './browser-session-profile-map'
 
 const mockState = vi.hoisted(() => ({
@@ -193,16 +196,25 @@ describe('BrowserSessionLazyInitializer invariants', () => {
     expect(initializer.isDeferred(PROFILE.partition)).toBe(false)
 
     const release = initializer.beginCookieClear(PROFILE.partition)
-    await expect(initializer.ensureInitialized(PROFILE.partition)).rejects.toThrow(
-      'browser_session_cookie_clear_in_progress'
-    )
+    const blocked = await initializer
+      .ensureInitialized(PROFILE.partition)
+      .catch((error: unknown) => {
+        if (!(error instanceof CookieClearInProgress)) {
+          throw error
+        }
+        return error
+      })
+    if (!blocked) {
+      throw new Error('Navigation escaped a cookie clear')
+    }
+    const resumed = blocked.cleared.then(() => initializer.ensureInitialized(PROFILE.partition))
     await initializer.ensureInitialized(PROFILE.partition, {
       readiness: 'cookies',
       allowUnreadSnapshot: true
     })
     initializer.markCookiesCleared(PROFILE.partition)
     release?.()
-    await expect(initializer.ensureInitialized(PROFILE.partition)).resolves.toBeUndefined()
+    await expect(resumed).resolves.toBeUndefined()
     expect(initializer.needsInitialization(PROFILE.partition)).toBe(false)
   })
 

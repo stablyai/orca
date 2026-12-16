@@ -104,6 +104,7 @@ vi.mock('../extensions/profile-sessions/browser-extension-page-start', async (im
 }))
 
 import { OffscreenBrowserBackend } from './offscreen-browser-backend'
+import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 
 describe('OffscreenBrowserBackend lifecycle', () => {
   beforeEach(() => {
@@ -205,10 +206,37 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     await backend.destroyAll()
   })
 
+  it('leaves the page id reusable after failed setup and keeps the original guest on a failed switch', async () => {
+    const browserManager = {
+      registerOffscreenGuest: () => true,
+      unregisterGuest: () => {},
+      getWorktreeIdForTab: () => 'wt'
+    }
+    const backend = new OffscreenBrowserBackend(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the guest lifecycle methods are used here.
+      browserManager as never
+    )
+    const tab = { browserPageId: 'setup', url: 'https://example.com/' }
+    const setup = Promise.withResolvers<boolean>()
+    vi.mocked(browserSessionRegistry.attachExtensions).mockReturnValueOnce(setup.promise)
+    const create = backend.createTab(tab)
+    const joined = backend.createTab(tab)
+    expect(backend.ownsTab('setup')).toBe(false)
+    setup.reject(new Error('extension setup failed'))
+    await expect(Promise.all([create, joined])).rejects.toThrow('extension setup failed')
+    expect(mocks.windows).toHaveLength(0)
+
+    await backend.createTab(tab)
+    const original = backend.getWebContentsId('setup')
+    mocks.extensionsReady = Promise.reject(new Error('extension startup failed'))
+    await expect(backend.setTabProfile('setup', 'work')).rejects.toThrow('extension startup failed')
+    expect(backend.getWebContentsId('setup')).toBe(original)
+    await backend.destroyAll()
+  })
+
   it('keeps the submitted address only until the first load settles', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    let startExtensions = (): void => {}
-    mocks.extensionsReady = new Promise<void>((resolve) => (startExtensions = resolve))
+    mocks.finishLoads = false
     const browserManager = {
       registerOffscreenGuest: () => true,
       unregisterGuest: () => {},
@@ -221,11 +249,11 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     const privateUrl = 'https://kagi.com/search?token=offscreen-secret&q=one'
     await backend.createTab({ browserPageId: 'private-page', url: privateUrl, worktreeId: 'wt' })
 
-    // Switched while extensions still hold the first load: the new page opens the same address.
-    await backend.setTabProfile('private-page', 'work')
+    // Switched before the first load committed: the new page opens the same address.
+    mocks.loadedUrls.length = 0
     mocks.failLoads = true
-    startExtensions()
-    await vi.waitFor(() => expect(mocks.loadedUrls).toEqual([privateUrl]))
+    await backend.setTabProfile('private-page', 'work')
+    expect(mocks.loadedUrls).toEqual([privateUrl])
 
     // That load failed with no committed URL; once it settles, a later switch must not resend the bearer.
     await new Promise((resolve) => setTimeout(resolve, 0))

@@ -9,7 +9,10 @@ import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/brow
 import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
 import type { BrowserPageGuestRecovery } from '../recovery/browser-page-guest-recovery'
 import { webviewRegistry } from '../webview-registry'
-import { prepareKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import {
+  discardKagiPrivateInitialNavigation,
+  prepareKagiPrivateInitialNavigation
+} from '@/lib/kagi-private-initial-navigation'
 import { normalizeBrowserGuestSrc } from '../../../../../../shared/browser/extensions/browser-extension-url'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 
@@ -23,7 +26,7 @@ export const failedBrowserPageAttachments = new Map<string, AttachFailure>()
 const issuedMarkers = new WeakMap<Electron.WebviewTag, { marker: string; requestedUrl?: string }>()
 const attachHandlersByWebview = new WeakMap<
   Electron.WebviewTag,
-  { failAttach: (failure: AttachFailure) => void; restoring: () => void }
+  { failAttach: (failure: AttachFailure) => void; setRestoring: (loading: boolean) => void }
 >()
 let attachFailedSubscriptionInstalled = false
 
@@ -74,6 +77,7 @@ function notifyWebviewAttachFailure(
   if (webviewRegistry.get(pageId) !== webview) {
     return
   }
+  pendingAttaches.delete(webview)
   const failure = {
     partition: webview.getAttribute('partition') ?? '',
     reason,
@@ -121,15 +125,10 @@ function ensureMainAttachFailedSubscription(): void {
 export function bindBrowserPageDeferredAttachHandlers(
   webview: Electron.WebviewTag,
   recovery: BrowserPageGuestRecovery,
-  onRestoring: () => void
+  setRestoring: (loading: boolean) => void
 ): { failAttach: (failure: AttachFailure) => void; unbind: () => void } {
   ensureMainAttachFailedSubscription()
   let observer: MutationObserver | undefined
-  const restoring = (): void => {
-    // A replacement guest's recovery deadline must not interrupt the profile restore.
-    recovery.finish()
-    onRestoring()
-  }
   const failAttach = ({ reason }: AttachFailure): void => {
     // Queue address-bar URLs like a pending attach, but keep the Retry action available.
     webview.dataset.orcaAttachWaiting = 'failed'
@@ -141,10 +140,10 @@ export function bindBrowserPageDeferredAttachHandlers(
     observer.observe(webview, { attributeFilter: ['data-orca-attach-requested-url'] })
     recovery.failAttach(reason)
   }
-  const handlers = { failAttach, restoring }
+  const handlers = { failAttach, setRestoring }
   attachHandlersByWebview.set(webview, handlers)
   if (webview.dataset.orcaAttachWaiting === 'restoring') {
-    restoring()
+    setRestoring(true)
   }
   return {
     failAttach,
@@ -157,20 +156,7 @@ export function bindBrowserPageDeferredAttachHandlers(
   }
 }
 
-/**
- * Attaches a new tab's page once main answers, which it does when the page's profile has started
- * its extensions. A slow cookie restore keeps this webview waiting across workspace switches.
- * An address entered meanwhile is the one the page opens with.
- */
-export function startBrowserPageDeferredAttach({
-  webview,
-  browserTabId,
-  initialUrl,
-  readModelUrl,
-  lastKnownWebviewUrlRef,
-  requestedUrl,
-  retry = false
-}: {
+type DeferredAttach = {
   webview: Electron.WebviewTag
   browserTabId: string
   initialUrl: string
@@ -178,42 +164,68 @@ export function startBrowserPageDeferredAttach({
   lastKnownWebviewUrlRef: MutableRefObject<string | null>
   requestedUrl?: string
   retry?: boolean
-}): void {
+}
+const pendingAttaches = new WeakMap<Electron.WebviewTag, DeferredAttach>()
+
+export function stopDeferredAttach(webview: Electron.WebviewTag): boolean {
+  const pending = pendingAttaches.get(webview)
+  if (!pending) {
+    return false
+  }
+  webview.dataset.orcaAttachWaiting = 'stopped'
+  delete webview.dataset.orcaAttachRequestedUrl
+  delete webview.dataset.orcaAttachPending
+  discardKagiPrivateInitialNavigation(pending.browserTabId)
+  attachHandlersByWebview.get(webview)?.setRestoring(false)
+  return true
+}
+
+export function restartStoppedAttach(webview: Electron.WebviewTag, url: string): boolean {
+  const pending = pendingAttaches.get(webview)
+  if (!pending || webview.dataset.orcaAttachWaiting !== 'stopped') {
+    return false
+  }
+  startBrowserPageDeferredAttach({ ...pending, requestedUrl: url, retry: true })
+  return true
+}
+
+/** A parked webview keeps waiting for its profile, using the latest address when it attaches. */
+export function startBrowserPageDeferredAttach(args: DeferredAttach): void {
+  const { webview, browserTabId, initialUrl, readModelUrl, lastKnownWebviewUrlRef, retry } = args
+  let { requestedUrl } = args
+  pendingAttaches.set(webview, args)
   ensureMainAttachFailedSubscription()
+  webview.dataset.orcaAttachPending = 'true'
   webview.dataset.orcaAttachWaiting = 'true'
   const partition = webview.getAttribute('partition') ?? ''
   const current = (): boolean =>
-    webviewRegistry.get(browserTabId) === webview && webview.getAttribute('partition') === partition
-  const prepare = async (url: string, first: boolean) => {
-    const request = prepareKagiPrivateInitialNavigation(
-      browserTabId,
-      requestedUrl ?? readModelUrl(),
-      url,
-      partition
-    )
-    const result = await window.api.browser.preparePageAttach({
-      browserPageId: browserTabId,
-      partition,
-      url: request.url,
-      requested: Boolean(requestedUrl),
-      ...(first ? (retry ? { retry: true } : {}) : { waited: true })
-    })
-    if (typeof result === 'string' && current()) {
-      request.consume?.()
-    }
-    return result
-  }
+    pendingAttaches.get(webview) === args &&
+    webview.dataset.orcaAttachWaiting !== 'stopped' &&
+    webviewRegistry.get(browserTabId) === webview &&
+    webview.getAttribute('partition') === partition
   const prepareLatest = async (): Promise<void> => {
     let first = true
     while (current()) {
-      const marker = await prepare(requestedUrl ?? initialUrl, first)
+      const request = prepareKagiPrivateInitialNavigation(
+        browserTabId,
+        requestedUrl ?? readModelUrl(),
+        requestedUrl ?? initialUrl,
+        partition
+      )
+      const marker = await window.api.browser.preparePageAttach({
+        browserPageId: browserTabId,
+        partition,
+        url: request.url,
+        requested: Boolean(requestedUrl),
+        ...(first ? (retry ? { retry: true } : {}) : { waited: true })
+      })
       if (!current()) {
         return
       }
       const pending = typeof marker !== 'string'
       if (pending) {
         webview.dataset.orcaAttachWaiting = 'restoring'
-        attachHandlersByWebview.get(webview)?.restoring()
+        attachHandlersByWebview.get(webview)?.setRestoring(true)
         const ready = await window.api.browser.waitForPageRestore(marker.pendingRestore)
         if (!current()) {
           return
@@ -222,6 +234,8 @@ export function startBrowserPageDeferredAttach({
           notifyWebviewAttachFailure(browserTabId, webview, undefined, requestedUrl)
           return
         }
+      } else {
+        request.consume?.()
       }
       const queued = webview.dataset.orcaAttachRequestedUrl
       const latest = queued ?? normalizeBrowserGuestSrc(readModelUrl())
@@ -239,6 +253,7 @@ export function startBrowserPageDeferredAttach({
         } else {
           webview.dataset.orcaAttachMarker = marker
         }
+        pendingAttaches.delete(webview)
         return
       }
       // A pending marker never ran extension setup, so only skip that wait after a real marker.
@@ -249,19 +264,15 @@ export function startBrowserPageDeferredAttach({
     if (!current()) {
       return
     }
-    notifyWebviewAttachFailure(
-      browserTabId,
-      webview,
-      browserPageAttachFailureReason(error),
-      requestedUrl
-    )
+    const reason = browserPageAttachFailureReason(error)
+    notifyWebviewAttachFailure(browserTabId, webview, reason, requestedUrl)
   })
 }
 
 /** No guest to drive or validate until its session and extensions are ready. */
 export function isBrowserPageAttachWaiting(webview: Electron.WebviewTag): boolean {
   const waiting = webview.dataset.orcaAttachWaiting
-  return waiting === 'true' || waiting === 'restoring'
+  return waiting === 'true' || waiting === 'restoring' || waiting === 'stopped'
 }
 
 /** A tab remounted after its wait ended while it was out of the document attaches now. */

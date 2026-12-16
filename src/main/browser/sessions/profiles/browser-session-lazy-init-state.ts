@@ -82,6 +82,12 @@ function withBoundedOutcome<T>(promise: Promise<T>, timeoutMs: number): Promise<
   )
 }
 
+export class CookieClearInProgress extends Error {
+  constructor(readonly cleared: Promise<void>) {
+    super('browser_session_cookie_clear_in_progress')
+  }
+}
+
 export class CookieRestoreTimeout extends Error {
   constructor(readonly restore: Promise<void>) {
     super('browser_session_cookie_restore_timeout')

@@ -7,7 +7,6 @@ import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
 import { BrowserError } from '../browser-error'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
-import { whenBrowserExtensionsStartFor } from '../extensions/profile-sessions/browser-extension-page-start'
 import type { ServeBrowserPageState } from '../../runtime/browser/headless/serve-browser-tab-layout'
 import {
   abortAllOffscreenUnloadProbes,
@@ -18,13 +17,14 @@ import {
 } from './offscreen-page-idle-freeing'
 import {
   assertOffscreenProfileSwitchValid,
+  assertOffscreenSessionReady,
   cancelAllPendingOffscreenCreates,
   cancelPendingOffscreenCreate,
   createOffscreenPageWindow,
   endDebuggerSessions,
   joinPendingOffscreenCreate,
-  needsOffscreenSessionInit,
   observeOffscreenPageNavigation,
+  prepareOffscreenProfile,
   resolveOffscreenCreateProfile,
   schedulePendingOffscreenCreate,
   startOffscreenPageLoad,
@@ -82,7 +82,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     this.assertCanCreate(browserPageId)
     const profile = resolveOffscreenCreateProfile(params.profileId)
     const identity = {
-      partition: profile.partition,
+      profile,
       worktreeId: params.worktreeId,
       url: params.url
     }
@@ -90,18 +90,12 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     if (joined) {
       return joined
     }
-    // Only yield when the target profile actually needs lazy initialization; already-ready profiles stay atomic.
-    if (needsOffscreenSessionInit(profile.partition)) {
-      return schedulePendingOffscreenCreate(this.pendingCreates, browserPageId, identity, () => {
-        this.assertCanCreate(browserPageId)
-        const current = resolveOffscreenCreateProfile(params.profileId, profile.partition)
-        if (needsOffscreenSessionInit(current.partition)) {
-          throw new Error('browser_session_proxy_failed')
-        }
-        return this.createTabSynchronously(browserPageId, params, current)
-      })
-    }
-    return this.createTabSynchronously(browserPageId, params, profile)
+    return schedulePendingOffscreenCreate(this.pendingCreates, browserPageId, identity, () => {
+      this.assertCanCreate(browserPageId)
+      const current = resolveOffscreenCreateProfile(params.profileId, profile.partition)
+      assertOffscreenSessionReady(current.partition)
+      return this.createTabSynchronously(browserPageId, params, current)
+    })
   }
 
   private createTabSynchronously(
@@ -109,11 +103,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     params: BrowserBackendCreateTab,
     profile: BrowserSessionProfile
   ): { browserPageId: string } {
-    const { partition } = profile
-    // A server page starts its profile's extensions, as a desktop tab does.
-    const attached = browserSessionRegistry.attachExtensions(profile.id)
-
-    const win = createOffscreenPageWindow(partition)
+    const win = createOffscreenPageWindow(profile.partition)
     this.windowsByPageId.set(browserPageId, win)
     requestedUrlByWindow.set(win, params.url)
 
@@ -166,9 +156,6 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       win,
       requestedUrl: params.url,
       freed,
-      extensionsReady: Promise.resolve(attached).then(
-        () => whenBrowserExtensionsStartFor(profile.id) ?? undefined
-      ),
       requestedUrlByWindow
     })
 
@@ -184,13 +171,16 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     if (!targetProfile) {
       throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
     }
-    // Only yield when the target profile actually needs lazy initialization or proxy recovery; always revalidate before handoff.
-    if (needsOffscreenSessionInit(targetProfile.partition)) {
-      await browserSessionRegistry.ensureSessionInitialized?.(targetProfile.partition)
+    const contents = win.webContents
+    const closed = Promise.withResolvers<never>()
+    const cancel = (): void => closed.reject(new Error(`Browser page ${browserPageId} was closed`))
+    contents.once('destroyed', cancel)
+    try {
+      await prepareOffscreenProfile(targetProfile, closed)
+    } finally {
+      contents.off('destroyed', cancel)
     }
-    if (needsOffscreenSessionInit(targetProfile.partition)) {
-      throw new Error('browser_session_proxy_failed')
-    }
+    assertOffscreenSessionReady(targetProfile.partition)
     assertOffscreenProfileSwitchValid({
       shutdownStarted: this.shutdownStarted,
       browserPageId,
@@ -199,10 +189,10 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       profileId,
       expectedPartition: targetProfile.partition
     })
-    const previousWebContentsId = win.webContents.id
+    const previousWebContentsId = contents.id
     const worktreeId = this.browserManager.getWorktreeIdForTab(browserPageId)
-    // A page still holding its first load for extensions has no URL yet.
-    const url = win.webContents.getURL() || (requestedUrlByWindow.get(win) ?? '')
+    // A page whose first load hasn't committed has no URL yet.
+    const url = contents.getURL() || (requestedUrlByWindow.get(win) ?? '')
     // Hand the id over in one synchronous step so no command finds the page missing in between.
     abortOffscreenUnloadProbe(this.unloadProbes, browserPageId)
     this.windowsByPageId.delete(browserPageId)

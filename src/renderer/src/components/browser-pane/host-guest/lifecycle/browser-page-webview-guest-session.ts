@@ -230,6 +230,7 @@ export function createBrowserPageWebviewGuestSession({
       }
       if (registered === true) {
         guestRecovery.confirmRegistration()
+        clearGuestRecoveryError()
       }
       syncBrowserAnnotationViewportBridge()
     })

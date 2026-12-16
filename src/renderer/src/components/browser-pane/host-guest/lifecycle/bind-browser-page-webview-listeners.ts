@@ -231,10 +231,16 @@ export function bindBrowserPageWebviewListeners({
     })
   })
 
-  const attachHandlers = bindBrowserPageDeferredAttachHandlers(webview, guestRecovery, () => {
-    activeLoadFailureRef.current = null
-    onUpdatePageStateRef.current(browserTabId, { loading: true, loadError: null })
-  })
+  const attachHandlers = bindBrowserPageDeferredAttachHandlers(
+    webview,
+    guestRecovery,
+    (loading) => {
+      // A replacement guest's recovery deadline must not interrupt the profile restore.
+      guestRecovery.finish()
+      activeLoadFailureRef.current = null
+      onUpdatePageStateRef.current(browserTabId, { loading, loadError: null })
+    }
+  )
   const failure = failedBrowserPageAttachments.get(browserTabId)
   const samePartition = failure?.partition === args.webviewPartition
   const retry = needsInitialNavigation && samePartition && failure.retry === true
@@ -247,7 +253,6 @@ export function bindBrowserPageWebviewListeners({
       normalizeBrowserGuestSrc(initialBrowserUrlRef.current) ?? ORCA_BROWSER_BLANK_URL
     const requestedUrl = retry && failure.requestedUrl === initialUrl ? initialUrl : undefined
     lastKnownWebviewUrlRef.current = initialUrl
-    webview.dataset.orcaAttachPending = 'true'
     startBrowserPageDeferredAttach({
       webview,
       browserTabId,

@@ -28,7 +28,10 @@ import {
   deferBrowserPageAttach,
   waitForBrowserPageRestore
 } from '../../browser/guest-lifecycle/browser-page-attach'
-import { CookieRestoreTimeout } from '../../browser/sessions/profiles/browser-session-lazy-init-state'
+import {
+  CookieClearInProgress,
+  CookieRestoreTimeout
+} from '../../browser/sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
   freeBrowserClientPageGuest,
@@ -119,33 +122,36 @@ export function registerBrowserGuestDiscardHandlers(): void {
         url,
         args.requested === true
       )
-      // Wait once for the deferred session before starting extensions within the registration deadline.
-      if (
-        !isRoute &&
-        (args.waited !== true || browserSessionRegistry.needsSessionInitialization(args.partition))
-      ) {
-        try {
-          await browserSessionRegistry.ensureSessionInitialized(args.partition, {
-            retryWait: args.waited !== true && args.retry === true
-          })
-        } catch (error) {
-          if (!(error instanceof CookieRestoreTimeout)) {
-            throw error
+      try {
+        if (args.waited !== true) {
+          if (!isRoute) {
+            await browserSessionRegistry.ensureSessionInitialized(args.partition, {
+              retryWait: args.retry === true
+            })
           }
+          const { whenBrowserPartitionReadyForPage } =
+            await import('../../browser/extensions/profile-sessions/browser-extension-page-readiness')
+          // Do not start extensions if the page was already closed while session init waited.
+          if (!hasOpenBrowserPages(args.partition) || event.sender.isDestroyed()) {
+            return marker
+          }
+          await whenBrowserPartitionReadyForPage(args.partition, { skipSessionInit: true })
+        }
+        // A cookie clear can start while extensions are loading or between prepares.
+        if (!isRoute && browserSessionRegistry.needsSessionInitialization(args.partition)) {
+          await browserSessionRegistry.ensureSessionInitialized(args.partition)
+        }
+        return marker
+      } catch (error) {
+        if (error instanceof CookieClearInProgress) {
+          deferBrowserPageAttach(marker, error.cleared)
+        } else if (error instanceof CookieRestoreTimeout) {
           deferBrowserPageAttach(marker, error.restore)
-          return { pendingRestore: marker }
+        } else {
+          throw error
         }
+        return { pendingRestore: marker }
       }
-      if (args.waited !== true) {
-        const { whenBrowserPartitionReadyForPage } =
-          await import('../../browser/extensions/profile-sessions/browser-extension-page-readiness')
-        // Do not start extensions if the page was already closed while session init waited.
-        if (!hasOpenBrowserPages(args.partition) || event.sender.isDestroyed()) {
-          return marker
-        }
-        await whenBrowserPartitionReadyForPage(args.partition, { skipSessionInit: true })
-      }
-      return marker
     }
   )
   ipcMain.removeHandler('browser:waitForPageRestore')
