@@ -1,3 +1,6 @@
+import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
+import { waitForConfirmedCodexThreadUnload } from '../../app-server/codex-thread-closings'
+import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
 import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
@@ -179,20 +182,17 @@ export function codexStructuredLaunchPart(
     const preparedSelection = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
     const preparedAccount: CodexPreparedLaunchAccount | null =
       preparedSelection && 'home' in preparedSelection ? preparedSelection : null
-    const selectedHome: AgentSessionAccountHome | null | undefined = preparedAccount
-      ? preparedAccount.home
-      : preparedSelection && !('home' in preparedSelection)
-        ? preparedSelection
-        : null
+    const selectedHome =
+      preparedSelection && 'home' in preparedSelection ? preparedSelection.home : preparedSelection
     const accountHome = selectedHome
       ? requireLegacyAgentSessionAccountHome(selectedHome)
       : recordHome
+    const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
+    const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
     const moving =
       resumeThreadId &&
       selectedHome &&
       !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
-    const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
-    const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
     const profile = record.options?.[CODEX_PROFILE_SESSION_OPTION_ID]
     const binding = record.options?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID]
     if (
@@ -206,7 +206,27 @@ export function codexStructuredLaunchPart(
     const profileConfig = profile
       ? await readCodexProfileThreadConfig(codexHome, profile, moving ? recordHome.path : undefined)
       : null
-    if (moving) {
+    const placed = codexPooledRunOf(record.sessionId)
+    const kept =
+      placed !== null &&
+      (basis.start
+        ? await sharedCodexServerPool().preparePlacedRun(
+            record.sessionId,
+            { launchAccount, launch: { env: { CODEX_HOME: codexHome } } },
+            basis.start,
+            resumeThreadId
+          )
+        : true)
+    if (basis.start?.current() === false) {
+      throw new Error('Codex launch superseded')
+    }
+    if (moving && !kept && !basis.start?.passive) {
+      if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
+        throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
+      }
+      if (basis.start?.current() === false) {
+        throw new Error('Codex launch superseded')
+      }
       await moveCodexThreadIntoAccountHome({
         threadId: resumeThreadId,
         fromHome: recordHome.path,
@@ -225,9 +245,7 @@ export function codexStructuredLaunchPart(
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
-    const offered = await basis.toolServers(
-      !configuredProgram && codexPooledRunOf(record.sessionId) === null
-    )
+    const offered = await basis.toolServers(!configuredProgram && !kept && !basis.start?.passive)
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
       ...(await agentOwnMcpServerNames(
         'codex',

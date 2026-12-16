@@ -30,6 +30,7 @@ import {
   parseOrcadReadinessWaitOutput
 } from './orcad-remote-readiness-wait'
 import type { OrcadHostTransport } from './orcad-host-transport'
+import { prepareOrcadLaunchSshAuth } from './orcad-ssh-auth-sock'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   execCommand,
@@ -179,11 +180,14 @@ export async function launchOrcadAndAwaitReadiness(
       )
     )
   } else {
+    const launchDetach = target.conn.orcadLaunchDetach ?? 'nohup'
+    const authSock = await prepareOrcadLaunchSshAuth(target, spec.userDataDir)
     const launchCommand = orcadLaunchCommand(
       target.host,
       spec,
-      target.conn.orcadLaunchDetach ?? 'nohup',
-      (await target.conn.orcadLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? []
+      launchDetach,
+      (await target.conn.orcadLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? [],
+      authSock.options
     )
     let launchOutput: string
     try {
@@ -197,6 +201,8 @@ export async function launchOrcadAndAwaitReadiness(
           'launched',
           parseLaunchMarkerPid(error.stdout, ORCAD_LAUNCH_SPAWNED_MARKER)
         )
+      } else {
+        await authSock.handleLaunchError(error, target)
       }
       throw error
     }
@@ -211,6 +217,7 @@ export async function launchOrcadAndAwaitReadiness(
         parseLaunchMarkerPid(launchOutput, ORCAD_LAUNCH_SPAWNED_MARKER)
       )
     }
+    await authSock.handleDeferred(outputLines, target, spec.userDataDir)
   }
   const deadline = Date.now() + (target.readinessTimeoutMs ?? ORCAD_STARTUP_READINESS_TIMEOUT_MS)
   const sleep = target.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
