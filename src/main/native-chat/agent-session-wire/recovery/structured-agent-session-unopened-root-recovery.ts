@@ -1,14 +1,18 @@
 // Bounded startup recovery for unopened chats whose current epoch still has a running root turn.
 
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
-import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
-import { isOwnerObservationAtRest } from '../host/structured-agent-session-at-rest-history-refresh'
 import {
-  openStructuredAgentSessionConversationJournal,
-  type StructuredAgentSessionConversationOpenDeps
-} from '../host/structured-agent-session-conversation-open'
-import { structuredAgentSessionKeptAtOpen } from '../host/structured-agent-session-kept-at-open'
+  recoverUnopenedRoot,
+  rootOwnerObservation
+} from './structured-agent-session-unopened-root-attempt'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import type { StructuredAgentSessionConversationOpenDeps } from '../host/structured-agent-session-conversation-open'
+import { unopenedRelays } from './structured-agent-session-unopened-relays'
+import {
+  deferRecovery,
+  isPermanentJournalFailure,
+  type RecoveryRetry
+} from './structured-agent-session-recovery-retry'
 import {
   isUsageLimitChatOpen,
   openUsageLimitChats
@@ -20,14 +24,12 @@ const RECOVERY_CONCURRENCY = 2
 
 export type UnopenedRootRecoveryDeps = {
   openDeps: StructuredAgentSessionConversationOpenDeps
-  store: Pick<
-    StructuredAgentSessionHostDeps['store'],
-    | 'getConversation'
-    | 'isSessionTabVisible'
-    | 'isSessionInBackground'
-    | 'listVisibleSessionIds'
-    | 'listBackgroundSessionIds'
-  >
+  store: Parameters<typeof isUsageLimitChatOpen>[0] &
+    Pick<StructuredAgentSessionHostDeps['store'], 'getConversation'>
+  now?: () => number
+  onRecordsChanged?: StructuredAgentSessionHostDeps['store']['onRecordsChanged']
+  hasUnreconciled?: () => boolean
+  onExternalCommit?: (id: string) => void
   sessions: ReadonlyMap<string, unknown>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   reconcileLeases: () => Promise<boolean>
@@ -49,205 +51,252 @@ export type UnopenedRootRecovery = {
 export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): UnopenedRootRecovery {
   let disposed = false
   let running: Promise<void> | null = null
-  let rerunAll = false
-  const pendingIds = new Set<string>()
+  let rerun = false
   const dirtyIds = new Set<string>()
   const candidates = new Set<string>()
   const unindexedTail = new Set<string>()
   const inFlight = new Map<string, Set<string | null>>()
-  const settledRoots = new Map<string, string>()
+  const observations = new Map<string, string>()
+  const delayed = new Map<string, RecoveryRetry>()
+  const classifying = new Set<string>()
+  let leaseRetry: RecoveryRetry | undefined
+  let classificationRetry: RecoveryRetry | undefined
+  let leaseUnreconciled = false
+  const now = deps.now ?? Date.now
+  const relays = unopenedRelays(now, (id) => schedule([id], true))
 
   const eligible = (id: string) =>
     !disposed && !deps.sessions.has(id) && isUsageLimitChatOpen(deps.store, id)
 
   const mark = (id: string): void => {
     if (!disposed) {
-      settledRoots.delete(id)
+      clear(id)
       dirtyIds.add(id)
     }
   }
 
-  const pickCandidates = async (unloaded: readonly string[]): Promise<string[]> => {
-    const db = deps.openDeps.journalDatabase
-    const indexed = await readRunningRootCandidateSessions(db, unloaded)
-    if (disposed || indexed !== null) {
-      return indexed ?? []
+  const warn = (error: unknown, sessionId?: string) =>
+    deps.logger.warn('recovering an unopened running root failed', {
+      scope: 'unopened-root-recovery',
+      sessionId,
+      error
+    })
+
+  const pickCandidates = async (ids: readonly string[]): Promise<void> => {
+    const indexed = await readRunningRootCandidateSessions(deps.openDeps.journalDatabase, ids)
+    const current = (id: string) => classifying.has(id) && eligible(id)
+    const admitted = indexed ?? ids.slice(0, UNINDEXED_POINT_FALLBACK_LIMIT)
+    admitted.filter(current).forEach((id) => candidates.add(id))
+    if (indexed === null) {
+      ids
+        .slice(UNINDEXED_POINT_FALLBACK_LIMIT)
+        .filter(current)
+        .forEach((id) => unindexedTail.add(id))
     }
-    for (const id of unloaded.slice(UNINDEXED_POINT_FALLBACK_LIMIT)) {
-      unindexedTail.add(id)
-    }
-    const matched: string[] = []
-    for (const id of unloaded.slice(0, UNINDEXED_POINT_FALLBACK_LIMIT)) {
-      if (!eligible(id)) {
-        continue
-      }
-      const epoch = await db.sessionEpoch(id)
-      if (epoch && (await journalSqlReads(db.readers, id).runningTurn({ root: true }))) {
-        matched.push(id)
-      }
-    }
-    return matched
   }
 
   const recoverOne = async (sessionId: string): Promise<void> => {
-    if (!eligible(sessionId)) {
-      candidates.delete(sessionId)
+    const retry = delayed.get(sessionId)
+    delayed.delete(sessionId)
+    relays.clear(sessionId)
+    if (!eligible(sessionId) || dirtyIds.has(sessionId)) {
       return
     }
     const tokens = new Set<string | null>()
     inFlight.set(sessionId, tokens)
+    observations.set(sessionId, rootOwnerObservation(deps.store.getConversation(sessionId)))
     const current = () => eligible(sessionId) && inFlight.get(sessionId) === tokens
     let handle: string | undefined
+    let parked = false
     try {
-      await deps.serialize(sessionId, async () => {
-        if (!current()) {
-          return
-        }
-        const view = deps.store.getConversation(sessionId)
-        if (!view || !isOwnerObservationAtRest(view.ownerObservation)) {
-          return
-        }
-        if (await structuredAgentSessionKeptAtOpen(view)) {
-          return
-        }
-        const db = deps.openDeps.journalDatabase
-        const epoch = await db.sessionEpoch(sessionId)
-        if (!epoch) {
-          candidates.delete(sessionId)
-          return
-        }
-        const turn = await journalSqlReads(db.readers, sessionId).runningTurn({ root: true })
-        if (!turn) {
-          candidates.delete(sessionId)
-          return
-        }
-        const rootKey = `${epoch}:${turn.item.itemId}`
-        if (!current() || settledRoots.get(sessionId) === rootKey) {
-          candidates.delete(sessionId)
-          return
-        }
-        const opened = await openStructuredAgentSessionConversationJournal(deps.openDeps, view, {
-          skipStaleOnIncomplete: true
-        })
-        if (!opened.incomplete) {
-          handle = opened.session.journal.observationHandle()
-        }
-        try {
-          await opened.session.journal.close()
-        } finally {
-          if (current() && !opened.incomplete) {
-            candidates.delete(sessionId)
-            if (!dirtyIds.has(sessionId)) {
-              settledRoots.set(sessionId, rootKey)
-            }
-            deps.onRecovered(sessionId)
-          }
-        }
+      const result = await recoverUnopenedRoot(deps, sessionId, {
+        current,
+        observed: (token) => {
+          handle = token
+        },
+        warn: (error) => warn(error, sessionId),
+        retry: Boolean(retry)
       })
+      if (!current() || !result) {
+        return
+      }
+      if (result === 'retry') {
+        delayed.set(sessionId, deferRecovery(now(), retry))
+      } else if (result === 'parked') {
+        parked = true
+      } else if (result !== 'recovered') {
+        parked = true
+        relays.park(sessionId, result.placement, result.kept)
+        if (!result.kept) {
+          delayed.set(sessionId, deferRecovery(now(), retry))
+        }
+      } else {
+        deps.onRecovered(sessionId)
+      }
     } catch (error) {
-      deps.logger.warn('recovering an unopened running root failed', {
-        scope: 'unopened-root-recovery',
-        sessionId,
-        error
-      })
+      if (current()) {
+        if (!retry) {
+          warn(error, sessionId)
+        }
+        if (!isPermanentJournalFailure(error)) {
+          delayed.set(sessionId, deferRecovery(now(), retry))
+        }
+      }
     } finally {
       if (inFlight.get(sessionId) === tokens) {
         inFlight.delete(sessionId)
         if (eligible(sessionId) && [...tokens].some((token) => token !== handle)) {
+          deps.onExternalCommit?.(sessionId)
           mark(sessionId)
         }
+      }
+      if (!parked && !delayed.has(sessionId)) {
+        observations.delete(sessionId)
       }
     }
   }
 
   const runBatch = async (): Promise<void> => {
-    const unloaded = [...new Set([...unindexedTail, ...dirtyIds])].filter(eligible)
-    unindexedTail.clear()
-    dirtyIds.clear()
-    for (const id of candidates) {
-      if (!eligible(id)) {
-        candidates.delete(id)
-      }
-    }
-    if (!unloaded.length && !candidates.size) {
+    const at = now()
+    if (leaseRetry && leaseRetry.due > at) {
       return
     }
+    for (const [id, retry] of delayed) {
+      if (!eligible(id)) {
+        clear(id)
+      } else if (retry.due <= at) {
+        candidates.add(id)
+      }
+    }
+    const canClassify = !classificationRetry || classificationRetry.due <= at
+    for (const id of canClassify ? [...unindexedTail, ...dirtyIds] : []) {
+      if (!eligible(id)) {
+        clear(id)
+      } else {
+        classifying.add(id)
+      }
+    }
+    const ready = [...candidates].filter(eligible)
+    candidates.clear()
+    if (!classifying.size && !ready.length) {
+      return
+    }
+    const hadUnreconciled = (leaseUnreconciled = deps.hasUnreconciled?.() === true)
+    const reconciled = await Promise.resolve()
+      .then(deps.reconcileLeases)
+      .catch((error: unknown) => {
+        if (!leaseRetry) {
+          warn(error)
+        }
+        return false
+      })
+    if (disposed || !reconciled) {
+      classifying.clear()
+      if (!disposed) {
+        ready.filter(eligible).forEach((id) => candidates.add(id))
+        leaseRetry = deferRecovery(now(), leaseRetry)
+        if (hadUnreconciled && !leaseUnreconciled) {
+          leaseRetry.due = now()
+        }
+      }
+      return
+    }
+    leaseRetry = undefined
+    for (const id of classifying) {
+      dirtyIds.delete(id)
+      unindexedTail.delete(id)
+    }
     try {
-      if ((await deps.reconcileLeases()) && !disposed) {
-        for (const id of unloaded) {
-          candidates.delete(id)
-        }
-        for (const id of unloaded.length ? await pickCandidates(unloaded) : []) {
-          if (eligible(id)) {
-            candidates.add(id)
-          }
-        }
-        await mapWithConcurrency([...candidates], RECOVERY_CONCURRENCY, recoverOne)
-        return
+      if (classifying.size) {
+        await pickCandidates([...classifying])
+        classificationRetry = undefined
       }
     } catch (error) {
-      deps.logger.warn('unopened running-root recovery batch failed', {
-        scope: 'unopened-root-recovery',
-        error
-      })
-    }
-    unloaded.filter(eligible).forEach((id) => dirtyIds.add(id))
-  }
-
-  const drain = async (): Promise<void> => {
-    try {
-      do {
-        if (rerunAll) {
-          openUsageLimitChats(deps.store).forEach((id) => dirtyIds.add(id))
-        }
-        pendingIds.forEach((id) => {
-          unindexedTail.delete(id)
-          dirtyIds.add(id)
-        })
-        rerunAll = false
-        pendingIds.clear()
-        await runBatch()
-      } while (!disposed && (rerunAll || pendingIds.size > 0))
+      if (!classificationRetry) {
+        warn(error)
+      }
+      classificationRetry = deferRecovery(now(), classificationRetry)
+      classifying.forEach((id) => dirtyIds.add(id))
     } finally {
-      running = null
+      classifying.clear()
     }
+    const batch = [...new Set([...ready, ...candidates])]
+    candidates.clear()
+    await mapWithConcurrency(batch, RECOVERY_CONCURRENCY, recoverOne)
   }
 
   const tick = (): void => {
-    if (
-      !disposed &&
-      !running &&
-      !deps.openDeps.journalDatabase.readOnly &&
-      (rerunAll || pendingIds.size || dirtyIds.size || candidates.size || unindexedTail.size)
-    ) {
-      running = drain()
+    relays.tick()
+    const runnable = dirtyIds.size || candidates.size || unindexedTail.size || delayed.size
+    if (!disposed && !running && runnable && !deps.openDeps.journalDatabase.readOnly) {
+      running = Promise.resolve()
+        .then(async () => {
+          do {
+            rerun = false
+            await runBatch()
+          } while (!disposed && rerun)
+        })
+        .finally(() => {
+          running = null
+        })
     }
   }
 
-  const schedule = (ids?: readonly string[]): void => {
+  const schedule = (ids?: readonly string[], requestedByRelay = false): void => {
     if (disposed || deps.openDeps.journalDatabase.readOnly || ids?.length === 0) {
       return
     }
-    if (ids) {
-      ids.forEach((id) => pendingIds.add(id))
-    } else {
-      rerunAll = true
+    for (const id of ids ?? openUsageLimitChats(deps.store)) {
+      if (requestedByRelay || (!delayed.has(id) && !observations.has(id))) {
+        mark(id)
+      }
     }
+    rerun = true
     tick()
   }
+
+  const queues = [dirtyIds, candidates, unindexedTail, classifying, inFlight, observations, delayed]
+  const clear = (id: string): void => {
+    for (const queue of queues) {
+      queue.delete(id)
+    }
+    relays.clear(id)
+  }
+
+  const stopRecords = deps.onRecordsChanged?.((ids) => {
+    for (const id of ids) {
+      if (!eligible(id)) {
+        clear(id)
+      } else if (
+        observations.has(id) &&
+        observations.get(id) !== rootOwnerObservation(deps.store.getConversation(id))
+      ) {
+        mark(id)
+        rerun = true
+      }
+    }
+    if (leaseUnreconciled && deps.hasUnreconciled?.() === false) {
+      leaseUnreconciled = false
+      rerun = true
+      if (leaseRetry) {
+        leaseRetry.due = now()
+      }
+    }
+    if (rerun) {
+      tick()
+    }
+  })
 
   return {
     schedule,
     tick,
     mark,
     committed: ({ sessionId, ownerToken }) => {
-      if (!eligible(sessionId)) {
-        return
-      }
       const tokens = inFlight.get(sessionId)
       if (tokens) {
         tokens.add(ownerToken ?? null)
-      } else {
+      } else if (eligible(sessionId)) {
+        deps.onExternalCommit?.(sessionId)
         mark(sessionId)
       }
     },
@@ -255,23 +304,14 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
       schedule(ids)
       await running
     },
-    clear: (id) => {
-      dirtyIds.delete(id)
-      candidates.delete(id)
-      unindexedTail.delete(id)
-      pendingIds.delete(id)
-      inFlight.delete(id)
-      settledRoots.delete(id)
-    },
+    clear,
     dispose: () => {
       disposed = true
-      rerunAll = false
-      pendingIds.clear()
-      dirtyIds.clear()
-      candidates.clear()
-      unindexedTail.clear()
-      inFlight.clear()
-      settledRoots.clear()
+      for (const queue of queues) {
+        queue.clear()
+      }
+      relays.dispose()
+      stopRecords?.()
     }
   }
 }

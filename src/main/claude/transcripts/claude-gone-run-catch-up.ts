@@ -21,6 +21,7 @@ import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-sess
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
+import { isPermanentJournalFailure } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-recovery-retry'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
@@ -37,7 +38,7 @@ const IMPORT_MS = 10_000
 export async function catchUpClaudeGoneRun(
   input: StructuredAgentSessionGoneRun
 ): Promise<'incomplete' | void> {
-  const { record, journal } = input
+  const { record, journal, signal, assertCurrent } = input
   const head = activeProviderContext(record).head?.handle
   const leafUuid = head ? claudeProviderHandleLeafUuid(head) : undefined
   if (
@@ -50,9 +51,14 @@ export async function catchUpClaudeGoneRun(
   ) {
     return
   }
-  const release = await withTimeoutSignal(SLOT_WAIT_MS, (signal) =>
-    CATCH_UPS.acquire(0, signal).catch(() => null)
-  )
+  const runningItem = (await journal.reads.runningTurn())?.item
+  const running = readAgentJournalTurn(runningItem?.body)
+  if (running && isStructuredAgentSessionCommandTurnId(running.turnId)) {
+    return
+  }
+  const release = await withTimeoutSignal(SLOT_WAIT_MS, signal, (waitSignal) =>
+    CATCH_UPS.acquire(0, waitSignal)
+  ).catch(() => null)
   if (!release) {
     input.logger.warn("reading a gone Claude run's transcript waited too long", {
       scope: 'claude-gone-run',
@@ -63,17 +69,13 @@ export async function catchUpClaudeGoneRun(
   try {
     const providerSessionId = head.nativeId
     const cwd = record.launchDirectory
-    const found = await findTranscript(record, providerSessionId, cwd)
+    const found = await findTranscript(record, providerSessionId, cwd, signal)
+    assertCurrent?.()
     if (!found) {
-      input.logger.warn("a gone Claude run's transcript was not found", {
-        scope: 'claude-gone-run',
-        sessionId: record.sessionId
-      })
-      return 'incomplete'
+      return
     }
-    const runningItem = (await journal.reads.runningTurn())?.item
-    const running = readAgentJournalTurn(runningItem?.body)
     const read: { end?: ClaudeTranscriptTurnEnd } = {}
+    let declined = false
     const caughtUp = await catchUpClaudeTranscript({
       sessionId: record.sessionId,
       providerSessionId,
@@ -83,8 +85,14 @@ export async function catchUpClaudeGoneRun(
       ...(cwd ? { cwd } : {}),
       sink: createAtRestHistorySink(journal, record.currentFence),
       timeoutMs: IMPORT_MS,
+      assertCurrent,
+      signal,
+      rethrowError: assertCurrent && isPermanentJournalFailure,
+      onDeterministicDecline: () => {
+        declined = true
+      },
       // A command turn (such as a compaction) ends by its own result, never by a reply's text.
-      ...(runningItem && running && !isStructuredAgentSessionCommandTurnId(running.turnId)
+      ...(runningItem && running
         ? {
             runningTurn: {
               itemId: runningItem.itemId,
@@ -98,8 +106,10 @@ export async function catchUpClaudeGoneRun(
       logger: input.logger
     })
     if (!caughtUp) {
-      return 'incomplete'
+      return declined ? undefined : 'incomplete'
     }
+    assertCurrent?.()
+    signal?.throwIfAborted()
     if (read.end && runningItem) {
       await completeRunningTurn(journal, record.currentFence, runningItem.itemId, read.end)
     }
@@ -112,7 +122,8 @@ export async function catchUpClaudeGoneRun(
 async function findTranscript(
   record: StructuredAgentSessionGoneRun['record'],
   providerSessionId: string,
-  cwd: string | undefined
+  cwd: string | undefined,
+  parentSignal?: AbortSignal
 ): Promise<{ home: string; filePath: string } | null> {
   const launched = record.launchedAccount?.accountHome
   const router = getClaudeProfileRouter()
@@ -121,58 +132,42 @@ async function findTranscript(
     ...(isLegacyAgentSessionAccountHome(record.accountHome) ? [record.accountHome.path] : []),
     ...(router ? [router.systemDefaultHome()] : [])
   ])
-  return withTimeoutSignal(FIND_MS, async (signal) => {
-    const probe = (home: string) =>
-      waitForPromiseWithSignal(
-        resolveSessionFilePath(
+  return withTimeoutSignal(FIND_MS, parentSignal, async (signal) => {
+    const find = async (homes: Iterable<string>) => {
+      for (const home of homes) {
+        const filePath = await resolveSessionFilePath(
           'claude',
           providerSessionId,
-          { claudeProjectsDir: join(home, 'projects'), ...(cwd ? { cwd } : {}) },
+          { claudeProjectsDir: join(home, 'projects'), strictErrors: true, cwd },
           signal
-        ).catch(() => null),
-        signal
-      ).catch(() => null)
-
-    for (const home of known) {
-      const filePath = await probe(home)
-      if (filePath) {
-        return { home, filePath }
+        )
+        signal.throwIfAborted()
+        if (filePath) {
+          return { home, filePath }
+        }
       }
-      if (signal.aborted) {
-        return null
-      }
-    }
-    if (!router) {
       return null
     }
-    const fallbacks = await waitForPromiseWithSignal(
-      router.accountHomesAsync().catch(() => []),
-      signal
-    ).catch(() => [])
-    for (const home of new Set(fallbacks)) {
-      if (known.has(home)) {
-        continue
-      }
-      const filePath = await probe(home)
-      if (filePath) {
-        return { home, filePath }
-      }
-      if (signal.aborted) {
-        return null
-      }
+    const preferred = await find(known)
+    if (preferred || !router) {
+      return preferred
     }
-    return null
+    const fallbacks = await router.accountHomesAsync({ strictErrors: true })
+    signal.throwIfAborted()
+    return find([...new Set(fallbacks)].filter((home) => !known.has(home)))
   })
 }
 
 async function withTimeoutSignal<T>(
   ms: number,
+  parent: AbortSignal | undefined,
   run: (signal: AbortSignal) => Promise<T>
 ): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), ms)
   try {
-    return await run(controller.signal)
+    const signal = parent ? AbortSignal.any([controller.signal, parent]) : controller.signal
+    return await waitForPromiseWithSignal(run(signal), signal)
   } finally {
     clearTimeout(timer)
   }

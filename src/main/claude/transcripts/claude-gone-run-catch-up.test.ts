@@ -105,7 +105,12 @@ afterEach(async () => {
 
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
-  options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {}
+  options: {
+    leafUuid?: string | null
+    savePartialReply?: boolean
+    transcriptHome?: string
+    background?: boolean
+  } = {}
 ) {
   const { leafUuid = 'a0', savePartialReply = true, transcriptHome } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
@@ -186,7 +191,8 @@ async function relaunchAfter(
   const journal = (
     await openStructuredAgentSessionConversationJournal(
       { journalDatabase, logger, agents, store },
-      view
+      view,
+      { skipStaleOnIncomplete: options.background }
     )
   ).session.journal
   closers.push(() => journal.close())
@@ -343,6 +349,28 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   expect(miss.state).toBe('completed')
   expect(syncHomes).not.toHaveBeenCalled()
   expect(asyncHomes).toHaveBeenCalledTimes(1)
+})
+
+it('preserves a running root on lookup and roster failures but settles a complete miss', async () => {
+  const lookup = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockResolvedValue(null)
+  const homes = vi
+    .fn(async (_options: { strictErrors: boolean }) => [])
+    .mockRejectedValueOnce(new Error('roster unavailable'))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery uses only the default home and the async roster.
+  installClaudeProfileRouter({
+    systemDefaultHome: () => '/missing-claude-home',
+    accountHomesAsync: homes
+  } as unknown as ClaudeProfileRouter)
+  lookup.mockRejectedValueOnce(new Error('lookup unavailable'))
+  for (let attempt = 0; attempt < 2; attempt++) {
+    expect(await relaunchAfter([], { background: true })).toMatchObject({
+      state: 'running'
+    })
+  }
+  const missing = await relaunchAfter([], { background: true })
+  expect(missing.state).toBe('interrupted')
+  expect(homes.mock.calls).toEqual([[{ strictErrors: true }], [{ strictErrors: true }]])
+  expect(lookup.mock.calls.every(([, , options]) => options?.strictErrors)).toBe(true)
 })
 
 it('a task-notification provider cycle after an interrupted user turn does not falsely complete the user turn', async () => {
