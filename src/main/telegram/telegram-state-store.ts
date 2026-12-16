@@ -4,12 +4,16 @@ import { randomBytes } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { connectorStateFolder } from '../bots/profile-state-root'
 import {
+  dropPendingStatus,
   emptyTelegramBotState,
+  migrateBotThreads,
   parsePersistedTelegramState,
   pruneSeenMessages,
   TELEGRAM_SEEN_MESSAGE_TTL_MS,
+  upsertPendingStatus,
   type PersistedTelegramState,
   type TelegramBotRuntimeState,
+  type TelegramPendingStatusMessage,
   type TelegramSeenPerson,
   type TelegramTrackedThread
 } from './telegram-state-codec'
@@ -157,6 +161,24 @@ export class TelegramStateStore {
     return [...(this.state.bots[telegramBotId]?.knownGroupChatIds ?? [])]
   }
 
+  async addPendingStatusMessage(botId: string, entry: TelegramPendingStatusMessage) {
+    await this.load()
+    if (upsertPendingStatus(this.ensureBot(botId), entry)) {
+      this.schedulePersist()
+    }
+  }
+
+  async removePendingStatusMessage(botId: string, chatId: number, messageId: number) {
+    await this.load()
+    if (dropPendingStatus(this.state.bots[botId], chatId, messageId)) {
+      this.schedulePersist()
+    }
+  }
+
+  listPendingStatusMessages(botId: string): TelegramPendingStatusMessage[] {
+    return [...(this.state.bots[botId]?.pendingStatusMessages ?? [])]
+  }
+
   async bindThread(telegramBotId: string, thread: TelegramTrackedThread): Promise<void> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
@@ -238,21 +260,7 @@ export class TelegramStateStore {
     if (!bot) {
       return []
     }
-    const migrated: { oldConversationId: string; newConversationId: string }[] = []
-    const nextThreads: Record<string, TelegramTrackedThread> = {}
-    const oldToken = `:${oldChatId}:`
-    const newToken = `:${newChatId}:`
-    for (const [key, thread] of Object.entries(bot.threads)) {
-      if (thread.chatId === oldChatId) {
-        const nextId = key.replace(oldToken, newToken)
-        nextThreads[nextId] = { ...thread, conversationId: nextId, chatId: newChatId }
-        migrated.push({ oldConversationId: key, newConversationId: nextId })
-      } else {
-        nextThreads[key] = thread
-      }
-    }
-    bot.threads = nextThreads
-    bot.knownGroupChatIds = bot.knownGroupChatIds.map((id) => (id === oldChatId ? newChatId : id))
+    const migrated = migrateBotThreads(bot, oldChatId, newChatId)
     this.schedulePersist()
     return migrated
   }
