@@ -154,7 +154,7 @@ function visitDirectory(
       compactFolders && entry.isDirectory && !entry.isSymlink
         ? compactFolderChain(cache, childPath)
         : undefined
-    const tail = chain?.[chain.length - 1] ?? childPath
+    const tail = chain?.at(-1) ?? childPath
     const node = toTreeNode(entry, tail, depth, cache)
     if (chain) {
       node.id = `dir:${childPath}`
