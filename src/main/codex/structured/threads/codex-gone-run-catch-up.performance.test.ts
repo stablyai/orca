@@ -84,7 +84,7 @@ function rollout(turnId: string): string {
 it('recovers ten roots with indexed reads and zero directory listings across 5,010 dated rollouts', async ({
   onTestFinished
 }) => {
-  const temp = fs.mkdtempSync(join(tmpdir(), 'orca-codex-gone-perf-'))
+  const temp = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'orca-codex-gone-perf-')))
   const state = join(temp, 'journal')
   onTestFinished(async () => {
     await closeTestAgentSessionDatabase(state)
