@@ -21,6 +21,7 @@ import {
   recordRemoteDispatchState
 } from './remote-dispatch-records'
 import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
+import { ANSWERED_HERE } from './remote-start-answer'
 import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
 import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
 import { recordMessageSenderDispatch } from '../messages/message-sender-dispatch'
@@ -241,13 +242,22 @@ function importWorkerState(
     recordRemoteDispatchProgress(db, link, dispatch, state.progress)
     return undefined
   }
-  adoptRemoteAttempt(db, link, {
+  const known = adoptRemoteAttempt(db, link, {
     taskId: dispatch.taskId,
     dispatchId: dispatch.id,
     agent: dispatch.agent,
     worktreeId: dispatch.worktreeId,
     earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
   })
+  // The server's Dispatch and worker never leave a terminal state, so an item behind one already
+  // recorded (as a failed start's answer records it) is older, Task and all: it changes nothing.
+  if (
+    !state.removed &&
+    isRemoteDispatchTerminal(known) &&
+    !isRemoteDispatchTerminal({ status: dispatch.status, worker_state: dispatch.workerState })
+  ) {
+    return undefined
+  }
   const record = recordRemoteDispatchState(
     db,
     dispatch.id,
@@ -269,6 +279,10 @@ function importWorkerState(
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)
+  } else if (dispatch.status === 'pending' && dispatch.workerState === null) {
+    // Queued as the server inserted a worker's Dispatch, before its Task moved to dispatched: the
+    // Task status it carries is an earlier attempt's result, never this one's.
+    return undefined
   }
   // The Task here follows the server's Task through the ordinary owner's Task half, unless this
   // Orca already settled it for this attempt: the first result stands.
@@ -283,7 +297,8 @@ function importWorkerState(
     settleTaskAfterLostWorker(db, dispatch.taskId, 'ready')
     return undefined
   }
-  if (record.task_settled_here) {
+  const correcting = !state.removed && state.correctedUnobservedPrompt
+  if (record.task_settled_here && !(record.task_settled_here === ANSWERED_HERE && correcting)) {
     return undefined
   }
   if (state.removed || task.status === 'failed') {
@@ -292,7 +307,7 @@ function importWorkerState(
       dispatchId: dispatch.id,
       outcome: 'failed',
       result: state.removed?.reason ?? task.result ?? dispatch.lastFailure ?? '',
-      correctedUnobservedPrompt: !state.removed && state.correctedUnobservedPrompt
+      correctedUnobservedPrompt: correcting
     })
   } else if (task.status === 'completed') {
     db.settleRemoteAttemptResult({

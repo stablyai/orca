@@ -1,5 +1,5 @@
 import { useStore } from 'zustand'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { createStore } from 'zustand/vanilla'
 import type { PythonEnvironment } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
 import type { LiveOutputs } from './ipynb-kernel-outputs'

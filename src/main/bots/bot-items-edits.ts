@@ -116,7 +116,7 @@ export class BotItemsEdits extends BotItemsReads {
         `Item ${item.number} waits on your owner's answer. It stays Needs you; put the wait in a comment.`
       )
     }
-    const mail = mailsItemChat(item, actor)
+    const baseMail = mailsItemChat(item, actor)
     const fields: Partial<Record<TextField, { from: string | null; to: string | null }>> = {}
     for (const field of ['title', 'description', 'doneMeans'] as const) {
       const value = changes[field]
@@ -136,7 +136,8 @@ export class BotItemsEdits extends BotItemsReads {
             ...images,
             ...(changes.ask && changes.askedInConversation
               ? { askedInConversation: changes.askedInConversation }
-              : {})
+              : {}),
+            ...(changes.ask && changes.chatQuestion ? { chatQuestion: changes.chatQuestion } : {})
           }
         : undefined
     // Asking again while already Needs you is a new question, and Waiting on something new a new wait;
@@ -151,6 +152,9 @@ export class BotItemsEdits extends BotItemsReads {
     if (!edited && status === undefined && commentData === undefined) {
       return { uid, eventId: null, unchanged: true }
     }
+    const passiveRepeatedWait =
+      item.status === 'waiting' && status === 'waiting' && !edited && commentData === undefined
+    const mail = baseMail && !passiveRepeatedWait
     const closing = status === 'done' || status === 'canceled'
     if (closing) {
       assertCheckedLinksUnchanged(item, this.links(item.uid), changes.checkedLinks)

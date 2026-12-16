@@ -3,7 +3,7 @@ import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -20,7 +20,7 @@ import type { AccountSwitchSettings } from '../../../providers/accounts/automati
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
-import { agyCooldownKey, agyQuotaGroup } from '../../../antigravity/agy-quota-group'
+import { agyQuotaGroup, agyCooldownUntil } from '../../../antigravity/agy-quota-group'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -140,7 +140,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         })
         const env = await environment.resolveAgentEnvironment('claude')
         if (CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => env[name]?.trim())) {
-          return { scope: JSON.stringify([home, 'non-subscription']) }
+          return { scope: JSON.stringify([home, 'non-subscription']), nonSubscription: true }
         }
       }
       const scope = JSON.stringify([home, 'subscription'])
@@ -216,13 +216,7 @@ export function earliestOtherCoolingDownAccountResetAt(
     const paused = readPausedAccountIds(settings, provider)
     const others = (
       (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-    ).filter(
-      (a) =>
-        a.id !== activeId &&
-        !paused.has(a.id) &&
-        ('managedAuthPath' in a ? a.managedAuthRuntime : a.managedHomeRuntime) !== 'wsl' &&
-        !('managedHomePath' in a && parseWslUncPath(a.managedHomePath))
-    )
+    ).filter((a) => a.id !== activeId && !switchDestinationBlock(a, paused))
     const cooldowns = settings.accountCooldowns?.[provider]
     const observations = rateLimits?.cachedAccountUsage(provider)
     return minUntil(others, (account) => {
@@ -235,8 +229,10 @@ export function earliestOtherCoolingDownAccountResetAt(
           runtime: 'host',
           wslDistro: null
         })
-      if (reading && now - reading.updatedAt <= STALE_THRESHOLD_MS) {
-        if (freshness) {
+      const fresh = reading && now - reading.updatedAt <= STALE_THRESHOLD_MS
+      // Like the picker: an older reading still counts until its spent window's known reset.
+      if (reading && (fresh || reading.updatedAt >= account.lastAuthenticatedAt)) {
+        if (fresh && freshness) {
           freshness.staleAt = Math.min(freshness.staleAt, reading.updatedAt + STALE_THRESHOLD_MS)
         }
         const spent = subscriptionSpentUntil(reading, undefined, now)
@@ -253,18 +249,12 @@ export function earliestOtherCoolingDownAccountResetAt(
       return undefined
     }
     const paused = readPausedAccountIds(settings, 'antigravity')
-    const others = accounts.filter((a) => !(a.selected ?? a.active) && !paused.has(a.accountId))
+    const others = accounts.filter(
+      (a) => !(a.selected ?? a.active) && !switchDestinationBlock({ id: a.accountId }, paused)
+    )
     const group = agyQuotaGroup(model)
     const cooldowns = settings.accountCooldowns?.antigravity
-    return minUntil(others, (account) => {
-      const groups =
-        group === 'all' ? (['all', 'gemini', '3p'] as const) : (['all', group] as const)
-      const until = groups.reduce((max, g) => {
-        const v = cooldowns?.[agyCooldownKey(account.accountId, g)]
-        return v !== undefined && Number.isFinite(v) && v > now ? Math.max(max, v) : max
-      }, 0)
-      return until > 0 ? until : undefined
-    })
+    return minUntil(others, (account) => agyCooldownUntil(cooldowns, account.accountId, group, now))
   }
   return undefined
 }

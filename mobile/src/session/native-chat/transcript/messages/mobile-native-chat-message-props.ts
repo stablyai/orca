@@ -1,5 +1,6 @@
 import type * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { MobileNativeChatTurnSummary } from '../turn-state/mobile-native-chat-turn-summary'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 
 export type MobileNativeChatMessageProps = {
@@ -17,6 +18,10 @@ export type MobileNativeChatMessageProps = {
   turnStatusAbove?: boolean
   /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
   turnStatusLive?: boolean
+  /** What the turn did, said by its settled line. */
+  turnSummary?: MobileNativeChatTurnSummary
+  /** The list's gap between the turn line and the rest of the row. */
+  turnStatusGap?: number
   turnExpanded?: boolean
   turnKey?: string
   /** The chat may rewind to this row, by desktop's `nativeChatRowOffersRewind`. */
@@ -41,6 +46,6 @@ export type MobileNativeChatMessageProps = {
   awaiting?: boolean
   userMessageOpen?: boolean
   onToggleUserMessage?: (messageId: string) => void
-  /** A group room draws one time line per turn; otherwise the time line always shows, so the row never shifts when copy appears. */
-  withoutMeta?: true
+  /** No copy and ⋯: a group room draws one time line per turn, and a chat only under a settled turn's last words. */
+  withoutMeta?: boolean
 }

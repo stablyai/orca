@@ -1,9 +1,12 @@
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalOperationWindowAnchors } from './journal-domain-operation-window'
 import { JOURNAL_READER_REPLY_BYTE_LIMIT } from './journal-sql-reader-reply-limit'
 import { shortenedJsonSql } from './journal-stored-json-bounds'
-import { JournalWindowNotIndexed } from './journal-operation-window-sends'
+import { JournalWindowNotIndexed, type Send } from './journal-operation-window-sends'
 import { JOURNAL_STORED_JSON_BYTES_SQL } from './journal-stored-output'
 
 // A Diff call's patch, and so the files it edited, is its output: that one is kept. The stored
@@ -184,4 +187,44 @@ export function readOperationWindowItems(
     )
   }
   return decoded
+}
+
+export function readWindowSubmissions(
+  scope: JournalSqlScope,
+  sends: readonly Send[]
+): AgentJournalSubmission[] {
+  if (sends.length < 16) {
+    return sends.map((send) => readSend(scope, send.messageId))
+  }
+  // Drive each lookup from the batch of IDs and decode as we go. Payloads can be large.
+  const rows = scope.db.prepare(`SELECT ids.key, send.payload_json
+    FROM json_each(?) ids CROSS JOIN journal_submission_attempts send INDEXED BY journal_submission_head
+    WHERE send.session_id=+? AND send.epoch=+? AND send.message_id=ids.value AND send.current=1`)
+  const result: AgentJournalSubmission[] = []
+  const batch = 64
+  for (let i = 0; i < sends.length; i += batch) {
+    const ids = sends.slice(i, i + batch).map((send) => send.messageId)
+    let count = 0
+    for (const row of rows.iterate(JSON.stringify(ids), ...scope.prefix)) {
+      count += 1
+      result[i + Number(row.key)] = scope.decode<AgentJournalSubmission>(
+        scope.examined(row).payload_json
+      )
+    }
+    if (count !== ids.length) {
+      throw new Error('journal send left between its selector and payload reads')
+    }
+  }
+  return result
+}
+
+function readSend(scope: JournalSqlScope, messageId: string): AgentJournalSubmission {
+  const row = scope.db
+    .prepare(`SELECT payload_json FROM journal_submission_attempts
+    WHERE session_id=? AND epoch=? AND message_id=? AND current=1`)
+    .get(...scope.prefix, messageId)
+  if (!row) {
+    throw new Error('journal send left between its selector and payload reads')
+  }
+  return scope.decode<AgentJournalSubmission>(scope.examined(row).payload_json)
 }

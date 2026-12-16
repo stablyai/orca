@@ -68,6 +68,7 @@ it('mounts no result rows in the opening commit and fills them in after the pain
   expect(documentsBuilt.count).toBe(0)
 
   await act(async () => {
+    await vi.dynamicImportSettled()
     await vi.advanceTimersByTimeAsync(200)
   })
   // The empty-query first screen for this fixture.
@@ -81,6 +82,7 @@ it('reuses cached results when the palette reopens during its close linger', asy
     useAppStore.setState({ activeModal: 'worktree-palette' })
   })
   await act(async () => {
+    await vi.dynamicImportSettled()
     await vi.advanceTimersByTimeAsync(200)
   })
   act(() => {

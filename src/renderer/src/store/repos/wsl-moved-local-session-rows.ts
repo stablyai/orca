@@ -57,7 +57,10 @@ export function withoutWslMovedLocalRows(
   return rest
 }
 
-type SessionRead = { get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState> }
+type SessionRead = {
+  get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
+  listPureClientFrozen?: () => Promise<string[]>
+}
 
 /** The session read startup hydrates from, with moved workspaces' retained local rows left out. */
 export function wslMovedSessionReadApi(
@@ -65,6 +68,9 @@ export function wslMovedSessionReadApi(
   api: SessionRead = window.api.session
 ): SessionRead {
   return {
+    ...(api.listPureClientFrozen
+      ? { listPureClientFrozen: () => api.listPureClientFrozen!() }
+      : {}),
     get: async (hostId) =>
       hostId === undefined ? withoutWslMovedLocalRows(await api.get(), projects) : api.get(hostId)
   }

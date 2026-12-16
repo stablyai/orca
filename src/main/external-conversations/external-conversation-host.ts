@@ -9,7 +9,7 @@ import type { SlackMirror } from './slack-mirror'
 // What the conversation seam reaches on the host it runs for, and the host's clock.
 import type { ConversationBots } from './external-conversation-bots'
 import type { AskerImages } from './connector-asker-images'
-import type { ConversationChatHost } from './external-conversation-chat'
+import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
 import type { ConversationEventsDeps } from './external-conversation-events'
 import type { ConversationWorkersHost } from './external-conversation-workers'
 
@@ -20,6 +20,8 @@ export type ExternalConversationHost = {
   bots?: ConversationBots
   /** Absent where chats start no orchestration workers. */
   workers?: ConversationWorkersHost
+  /** A local bridge watches with it (asLocalBridge): it routes or masks prompts by who raised them. */
+  localBridge?: true
 }
 
 // Pending finishes must not keep the process alive.
@@ -43,6 +45,8 @@ export type ExternalConversationSeamDeps = {
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void
   /** A conversation was linked to a chat, e.g. so a bot's Activity shows the thread. */
   onLinked?: () => void
+  /** Reads the native-chat host so admitted connector switches sync durably across restarts. */
+  chatHost?: () => ConversationChat | null
   /** A Slack channel's name through Orca Cloud, for a bot conversation's place. */
   nameChannel?: ConversationPlaceNamer
   /** The images a bot's request carries, fetched so its turn sees them; absent, the turn gets words. */

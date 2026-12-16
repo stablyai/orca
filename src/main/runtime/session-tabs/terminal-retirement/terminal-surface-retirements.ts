@@ -6,7 +6,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { isProvenProcessExit } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { keepsExitedPane } from '../../terminal/lifecycle/exited-split-pane-layout-close'
 import type { ExitedSplitPaneFacts } from '../../terminal/lifecycle/exited-split-pane-rule'
 import {
@@ -18,12 +18,15 @@ import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobil
 import { attachRetirementProofsToSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { fenceExitClosedPane } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 
 export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends OrcaRuntimeWithTouchMobileSessionTabsForWorktree {
   protected abstract findHandleForPtyRecord(
     ...args: Parameters<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
   ): ReturnType<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
+
+  protected notePaneExited(_paneKey: string, _exitCode: number, _ptyId: string): void {}
 
   /** Retire in the owning host partition; local writes strand SSH ghosts and alter foreign epochs. accepted=held surface, unpersisted=absent/refused partition, kept=main-retained exited pane. Remove closedPane in the same write. */
   protected stageTerminalSurfaceRetirements(
@@ -48,30 +51,39 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
       }
       // Main retains exited panes matching window retention rules; retire all others normally.
       if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
         exit &&
         parseExecutionHostId(hostId)?.kind !== 'runtime' &&
         keepsExitedPane(current, surface, exit)
       ) {
         kept.push(surface)
+        if (isProvenProcessExit(exit.exitCode)) {
+          this.notePaneExited(
+            `${surface.parentTabId}:${surface.leafId}`,
+            exit.exitCode,
+            surface.ptyId
+          )
+        }
         continue
       }
-      const retired = retireTerminalSurfaceFromPersistence(current, surface)
-      const next =
-        retired !== current && closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
+      const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {
+        const retired = retireTerminalSurfaceFromPersistence(session, surface)
+        return retired !== session &&
+          closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
           ? forgetClosedPaneOfExit(retired, closedPane)
           : retired
-      if (next === current) {
-        continue
+      }
+      // The write touches only this workspace and the row's records.
+      const written = {
+        workspaces: new Set([surface.worktreeId]),
+        refs: new Set([rowShareRef(surface.parentTabId)])
       }
       try {
-        // The existing catch handles a missing store setter. The write touches only this workspace and the row's records.
-        this.store!.setWorkspaceSession!(next, hostId, {
-          workspaces: new Set([surface.worktreeId]),
-          refs: new Set([rowShareRef(surface.parentTabId)])
-        })
+        // The existing catch handles a missing store setter.
+        if (!this.store!.retireTerminalSurfaceRows!(retire, written, hostId)) {
+          continue
+        }
         accepted.push(surface)
-        if (ORCA_LAYOUT_OWNER_IS_MAIN && exit) {
+        if (exit) {
           fenceExitClosedPane(`${surface.parentTabId}:${surface.leafId}`)
         }
       } catch (error) {

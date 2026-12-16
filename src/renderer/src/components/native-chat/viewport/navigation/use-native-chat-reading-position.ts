@@ -4,6 +4,7 @@ import { nativeChatRowDrawnAbove } from '../virtualization/use-native-chat-viewp
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   NativeChatViewTabContext,
+  type NativeChatViewTab,
   readNativeChatViewMemory,
   writeNativeChatViewMemory
 } from '../../pane/ownership/native-chat-view-memory'
@@ -19,6 +20,14 @@ export const NATIVE_CHAT_RESTORE_MAX_PAGES = 3
 
 export type NativeChatReadingPosition = { messageId: string; offset: number }
 
+function positionMemoryKey(positionKey: string): string {
+  return `reading-position:${positionKey}`
+}
+
+export function hasNativeChatReadingPosition(tab: NativeChatViewTab, key: string): boolean {
+  return readNativeChatViewMemory(tab, positionMemoryKey(key)) !== undefined
+}
+
 /**
  * The first row reaching below the viewport's top, by its message, and how far the reader is into it: a transcript
  * row, or a waiting message drawn after them. A reader past every row is held by the last one, further in.
@@ -30,12 +39,15 @@ function readingPositionOf(
 ): NativeChatReadingPosition | null {
   const top = container.getBoundingClientRect().top
   let anchor: HTMLElement | null = null
+  let anchorTop = 0
   // Only the transcript's own rows: tool runs index their members with `data-index` too.
   for (const row of container.querySelectorAll<HTMLElement>(
     '[data-native-chat-window] > [data-index], [data-native-chat-waiting-index]'
   )) {
     anchor = row
-    if (row.getBoundingClientRect().bottom > top) {
+    const bounds = row.getBoundingClientRect()
+    anchorTop = bounds.top
+    if (bounds.bottom > top) {
       break
     }
   }
@@ -48,7 +60,7 @@ function readingPositionOf(
       ? waitingMessageIdAt(Number.parseInt(nativeChatWaitingIndex ?? '', 10))
       : messageIdAt(Number.parseInt(index, 10))
   // Measured from where the row draws, as a landing aligns it: a continuing row draws above its own top.
-  const drawnTop = anchor.getBoundingClientRect().top - nativeChatRowDrawnAbove(anchor)
+  const drawnTop = anchorTop - nativeChatRowDrawnAbove(anchor, anchorTop)
   return messageId ? { messageId, offset: Math.max(0, top - drawnTop) } : null
 }
 
@@ -84,7 +96,7 @@ export function useNativeChatReadingPosition({
   onGiveUp: () => void
 }): () => boolean {
   const tab = useContext(NativeChatViewTabContext)
-  const key = `reading-position:${positionKey}`
+  const key = positionMemoryKey(positionKey)
   // A reveal of a view that stayed mounted already holds its offset; only a fresh mount, or one whose restore
   // failed to load history, restores.
   const freshMountRef = useRef(true)

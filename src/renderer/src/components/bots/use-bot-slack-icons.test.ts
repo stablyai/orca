@@ -1,20 +1,27 @@
 // @vitest-environment happy-dom
 
-import { expect, it, vi } from 'vitest'
+import { cleanup, renderHook } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
-import { publishBotSlackIcon, withSlackIconPublish } from './use-bot-slack-icons'
+import { publishBotSlackIcon, useBotSlackIcons, withSlackIconPublish } from './use-bot-slack-icons'
 
 const upload = vi.fn<(bot: Bot, look: string) => Promise<boolean>>()
 let listed: Bot[] = []
+let notifyBotsChanged = (): void => {}
 
 vi.mock('@/lib/bot-catalog', () => ({
   readBotsEnabled: () => true,
-  subscribeToBotChanges: () => () => {},
+  subscribeToBotChanges: (listener: () => void) => {
+    notifyBotsChanged = listener
+    return () => {
+      notifyBotsChanged = () => {}
+    }
+  },
   useBotsEnabled: () => true
 }))
 vi.mock('@/lib/bot-catalog-snapshot', () => ({
   readBotHostState: () => 'live',
-  readBotHostIds: () => [],
+  readBotHostIds: () => ['local'],
   readBots: () => listed,
   readHostBots: () => listed
 }))
@@ -72,4 +79,47 @@ it('never lets an older save of this window cancel the drawing of a newer look s
   await vi.waitFor(() => expect(upload).toHaveBeenCalled())
   expect(upload.mock.calls.map(([bot]) => bot.avatar)).toEqual(['mascot:G1'])
   listed = []
+})
+
+afterEach(() => {
+  cleanup()
+  listed = []
+})
+
+it('draws and uploads icons for Discord-only entries and reacts when discordServers is added', async () => {
+  upload.mockReset()
+  upload.mockResolvedValue(true)
+
+  // Unlinked entry (no Slack, GitHub, or Discord servers) is ignored.
+  const unlinkedFields = {
+    ...fields,
+    id: 'agent-discord-only',
+    updatedAt: 10,
+    slack: null,
+    github: null,
+    discordServers: []
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the icon path reads only these fields.
+  const unlinked = unlinkedFields as unknown as Bot
+  listed = [unlinked]
+  const { unmount } = renderHook(() => useBotSlackIcons())
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(upload).not.toHaveBeenCalled()
+
+  // Adding a Discord server changes recordSeen and triggers drawing + upload.
+  const discordLinkedFields = {
+    ...fields,
+    id: 'agent-discord-only',
+    updatedAt: 10,
+    slack: null,
+    github: null,
+    discordServers: [{ guildId: '200000000000000001', guildName: 'Alpha Server' }]
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the icon path reads only these fields.
+  const discordLinked = discordLinkedFields as unknown as Bot
+  listed = [discordLinked]
+  notifyBotsChanged()
+  await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(1))
+  expect(upload.mock.calls[0]?.[0].id).toBe('agent-discord-only')
+  unmount()
 })
