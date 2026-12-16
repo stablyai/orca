@@ -6,6 +6,7 @@ import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCard
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -37,7 +38,6 @@ import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import { setBotSidebarChildren } from './bot-sidebar-child-presence'
 import { useBotSidebarPaging } from './bot-sidebar-paging'
 import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useBotSidebarEntryWorkspaces } from './use-bot-sidebar-entry-workspaces'
 import {
   useBotEntryShortcutWorkersLifecycle,
@@ -97,16 +97,26 @@ export function BotSidebarEntry({
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
   const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(homeKey)
-  const foldedInStore = useAppStore((s) => s.collapsedGroups.has(groupKey))
+  const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
+    collapsedGroups.has(groupKey)
+  )
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
+  const newCardStyle = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawsNewWorktreeCards
+  )
   const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
   const tree = useBotOwnChatTree(listsUnderRow ? bot : null)
   const kept = useKeptBotChatTree(offline || windowMarkerKey ? null : bot, folded)
   const { workspaceChats } = tree
   const links = kept?.workspaceLinks ?? tree.workspaceLinks
-  const catalog = useAppStore((s) => (links?.length ? selectWorktreesByRepo(s) : undefined))
+  const catalog = useAppStoreKeyWhen(
+    Boolean(links?.length),
+    'worktreesByRepo',
+    (rows) => rows,
+    undefined
+  )
   const parents = useAppStoreWithHostStatuses((s, statuses) =>
     links?.length ? selectSidebarChildrenByParentIdentity(s, statuses) : undefined
   )
@@ -136,7 +146,10 @@ export function BotSidebarEntry({
   const lineLive = useBotLineLive(statuses)
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
-  const listedOnlyHere = useAppStore((s) => s.hideBotCreatedWorkspaces !== false)
+  const listedOnlyHere = useAppStoreKey(
+    'hideBotCreatedWorkspaces',
+    (hideBotCreatedWorkspaces) => hideBotCreatedWorkspaces !== false
+  )
   useEffect(() => {
     if (windowMarkerKey) {
       return

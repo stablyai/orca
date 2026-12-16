@@ -23,6 +23,7 @@ import {
   peekWorktreeMetaForHost,
   removeWorktreeMetadataForTargets
 } from '../worktree-metadata/worktree-identity-metadata'
+import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
 
 export type WorktreeMetadataRemovalTarget = {
   worktreeId: string
@@ -96,6 +97,8 @@ export function removeWorktreeMetaRowsBatch(
     }
   }
 
+  // Removing session owners can notify readers before the metadata save.
+  invalidateWorktreeMetaStructureIndex(state.worktreeMeta)
   // Match legacy deletion scope; surviving hosts retain their identity rows.
   removeWorktreeMetadataForTargets(state, targets)
 

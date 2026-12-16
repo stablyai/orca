@@ -20,6 +20,7 @@ import type { ProfileSaveDomains } from '../../profile-save-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { WorktreeIdentityRef } from '../../../../shared/worktree/identity'
 import {
+  invalidateLocalTaskFolderRootsIndex,
   invalidateWorktreeIdentityAliasesIndex,
   invalidateWorktreeMetaStructureIndex
 } from '../worktree-metadata/worktree-meta-structure-index'
@@ -41,6 +42,7 @@ export type StateWriteOptions = {
   preservesUnreadState?: boolean
   /** Set only when the write neither added nor removed any key in `state.worktreeMeta`. */
   preservesWorktreeMetaKeys?: boolean
+  preservesTaskFolderRoots?: boolean
   /** Set only when every mutated worktree metadata row is reported through `onWorktreeMetaWritten`. */
   notifiesWorktreeMetaListeners?: boolean
   /** Set only when a worktree metadata write leaves every workspace's title fields (`displayName`, host identity) unchanged. */
@@ -230,6 +232,16 @@ function scheduleDomainSave(
   options?: StateWriteOptions
 ): void {
   const { runtime, writes } = owner[writeSchedulingOperationsContext]
+  if (dirtyDomains === undefined || dirtyDomains.includes('worktreeMeta')) {
+    if (!options?.preservesWorktreeMetaKeys) {
+      invalidateWorktreeMetaStructureIndex(runtime.state.worktreeMeta)
+    } else if (!options?.preservesTaskFolderRoots) {
+      invalidateLocalTaskFolderRootsIndex(runtime.state.worktreeMeta)
+    }
+  }
+  if (dirtyDomains === undefined || dirtyDomains.includes('worktreeIdentityAliases')) {
+    invalidateWorktreeIdentityAliasesIndex(runtime.state.worktreeIdentityAliases)
+  }
   notifyWorkspaceSessionWritten(
     runtime,
     dirtyDomains,
@@ -246,15 +258,6 @@ function scheduleDomainSave(
     }
   }
   runtime.automationListProjectionCache = null
-  if (
-    !options?.preservesWorktreeMetaKeys &&
-    (dirtyDomains === undefined || dirtyDomains.includes('worktreeMeta'))
-  ) {
-    invalidateWorktreeMetaStructureIndex(runtime.state.worktreeMeta)
-  }
-  if (dirtyDomains === undefined || dirtyDomains.includes('worktreeIdentityAliases')) {
-    invalidateWorktreeIdentityAliasesIndex(runtime.state.worktreeIdentityAliases)
-  }
   // A run list replaced outside the run-patch path saves as a whole row; older pending patches are stale.
   if (
     (dirtyDomains === undefined || dirtyDomains.includes('automationRuns')) &&

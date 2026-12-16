@@ -1,11 +1,8 @@
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { useShallow } from '@/store/shallow'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
-import {
-  buildPaletteFilterFromSidebarScope,
-  type PaletteFilterState
-} from '@/components/cmd-j/palette-filter'
-import { useAppStore } from '@/store/index'
+import type { PaletteFilterSelection } from '@/components/cmd-j/palette-filter'
+import { readWorktreeJumpPaletteOpeningFilter } from '@/components/cmd-j/palette-opening-filter'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
 import { getWorktreePaletteCreateActionState } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { CmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
@@ -19,15 +16,8 @@ export function useWorktreeJumpPaletteLocalState({
   createLookupGuard: WorktreePaletteRequestGuard
   visible: boolean
 }) {
-  const sidebarScope = useAppStore(
-    useShallow((state) => ({
-      filterRepoIds: state.filterRepoIds,
-      visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
-      workspaceHostScope: state.workspaceHostScope
-    }))
-  )
   // Why: an opener may seed the search, e.g. a plugin's Try it shows its commands.
-  const seededQuery = useAppStore((state) => {
+  const seededQuery = useAppStoreFields(['activeModal', 'modalData'], (state) => {
     const seed = state.activeModal === 'worktree-palette' ? state.modalData.query : undefined
     return typeof seed === 'string' ? seed : ''
   })
@@ -61,8 +51,8 @@ export function useWorktreeJumpPaletteLocalState({
   // Create is armed by an explicit keyboard/pointer move, except for task URLs.
   const selectionMovedByUserRef = useRef(false)
   const digitShortcutItemsRef = useRef<readonly PaletteItem[]>([])
-  const [filter, setFilter] = useState<PaletteFilterState>(() =>
-    buildPaletteFilterFromSidebarScope(sidebarScope)
+  const [filterSelection, setFilter] = useState<PaletteFilterSelection>(
+    readWorktreeJumpPaletteOpeningFilter
   )
   const [dialogElement, setDialogElement] = useState<HTMLElement | null>(null)
   const previousWorktreeIdRef = useRef<string | null>(null)
@@ -92,7 +82,7 @@ export function useWorktreeJumpPaletteLocalState({
       // A reopen during the close linger starts from the top, like a fresh open.
       setQuery(seededQuery)
       setSelectedItemId('')
-      setFilter(buildPaletteFilterFromSidebarScope(sidebarScope))
+      setFilter(readWorktreeJumpPaletteOpeningFilter())
       setScope('all')
       setScopeHeldQuery('')
     }
@@ -116,7 +106,7 @@ export function useWorktreeJumpPaletteLocalState({
     autoSelectedItemIdRef,
     selectionMovedByUserRef,
     digitShortcutItemsRef,
-    filter,
+    filterSelection,
     setFilter,
     dialogElement,
     setDialogElement,

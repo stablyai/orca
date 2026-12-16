@@ -78,14 +78,6 @@ export class RepoUpdatePersistenceOperations {
     return this.operations.state
   }
 
-  private bumpLocalWorktreeScanGeneration(repoId: string): void {
-    this.operations.bumpLocalWorktreeScanGeneration(repoId)
-  }
-
-  private syncProjectHostSetupCompatibilityState(): void {
-    this.operations.syncProjectHostSetupCompatibilityState()
-  }
-
   updateRepo(
     target: RepoHostTarget,
     updates: Partial<
@@ -116,6 +108,7 @@ export class RepoUpdatePersistenceOperations {
         | 'worktreeVisibilitySourcePreferences'
         | 'projectGroupId'
         | 'projectHostSetupMethod'
+        | 'linkedFolderProjectId'
       >
     > & {
       projectGroupOrder?: number | null
@@ -136,6 +129,10 @@ export class RepoUpdatePersistenceOperations {
     )
     if (!repo) {
       return null
+    }
+    const bound = repo.linkedFolderProjectId
+    if (bound && 'linkedFolderProjectId' in updates && updates.linkedFolderProjectId !== bound) {
+      throw new Error('This folder is already linked to another project.')
     }
     assertKindChangeKeepsFolderWorkspaces(repo, updates.kind, this.state.worktreeMeta)
     if (updates.kind === 'folder' && !isFolderRepo(repo)) {
@@ -298,8 +295,8 @@ export class RepoUpdatePersistenceOperations {
     Object.assign(repo, sanitizedUpdates)
     const preservesRoutingCatalog =
       getRepoExecutionHostId(repo) === previousExecutionHostId && repo.kind === previousKind
-    this.bumpLocalWorktreeScanGeneration(repo.id)
-    this.syncProjectHostSetupCompatibilityState()
+    this.operations.bumpLocalWorktreeScanGeneration(repo.id)
+    this.operations.syncProjectHostSetupCompatibilityState()
     const options = preservesRoutingCatalog ? { preservesRoutingCatalog } : undefined
     this.operations.scheduleSave(
       updatesWorktreeVisibility(updates)

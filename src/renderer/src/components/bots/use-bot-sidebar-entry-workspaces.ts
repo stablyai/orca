@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
@@ -24,12 +25,17 @@ export function useBotSidebarEntryWorkspaces(
   activeLine: Worktree | undefined
 } {
   // Full-page Tasks/Activity views have no open workspace line, as in AttachedWorktreeCards.
-  const activeWorktreeId = useAppStore((s) =>
-    s.activeView === 'tasks' || s.activeView === 'activity'
-      ? null
-      : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreFields(
+    ['activeView', 'activeWorkspaceKey', 'activeWorktreeId'],
+    (s) =>
+      s.activeView === 'tasks' || s.activeView === 'activity'
+        ? null
+        : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
+  const activeHostId = useAppStoreKey(
+    'activeWorkspaceExecutionHostId',
+    (activeWorkspaceExecutionHostId) => activeWorkspaceExecutionHostId ?? null
+  )
   const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(
     bot,
     home,
@@ -47,8 +53,9 @@ export function useBotSidebarEntryWorkspaces(
         )
       : undefined
   }, [ordered, lineageChildrenByParentIdentity, activeWorktreeId, activeHostId])
-  const hideSleeping = useAppStore(
-    (s) => !ignoreSleepingWorkers && s.botSidebarView.hideSleepingWorkers
+  const hideSleeping = useAppStoreKey(
+    'botSidebarView',
+    (botSidebarView) => !ignoreSleepingWorkers && botSidebarView.hideSleepingWorkers
   )
   const ownershipIndex = useWindowOwnershipIndex()
   // Memoize against the sleep-state slices so unrelated store writes return in O(1) without allocating.

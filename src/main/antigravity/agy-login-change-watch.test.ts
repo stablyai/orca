@@ -129,6 +129,28 @@ vi.mock('./native-macos-credentials', async (original) => ({
   }
 }))
 
+// The child owns production watches. Observe the same files here without depending on macOS
+// directory FSEvents, whose delayed registration and blocking teardown motivated the child.
+vi.mock('../filesystem/directory-entry-watch', async () => {
+  const { watchFile, unwatchFile } = await import('node:fs')
+  const { join } = await import('node:path')
+  return {
+    watchDirectoryEntries: (
+      dir: string,
+      names: readonly string[],
+      onChange: (name: string | null) => void
+    ) => {
+      const releases = names.map((name) => {
+        const path = join(dir, name)
+        const changed = () => onChange(name)
+        watchFile(path, { persistent: false, interval: 25 }, changed)
+        return () => unwatchFile(path, changed)
+      })
+      return { close: () => releases.forEach((release) => release()), ready: Promise.resolve() }
+    }
+  }
+})
+
 const { followAgyLoginChanges, reconcileAgyLoginWatchAfterInAppSignIn } =
   await import('./agy-login-change-watch')
 const {
