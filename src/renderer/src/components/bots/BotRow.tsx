@@ -135,6 +135,7 @@ export function BotRow({
         windowMarkerKey={windowMarkerKey}
         workspaceId={workspaceId}
         hostId={bot.hostId}
+        entryId={purposeKey}
         status={offline ? null : status}
         // The badge alone says it: its tip names the limit and when it resumes.
         stopTip={

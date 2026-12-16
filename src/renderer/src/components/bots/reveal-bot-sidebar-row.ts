@@ -1,4 +1,6 @@
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { folderIdOfBotSidebarEntry } from '../../../../shared/bots/bot-sidebar-folders'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
@@ -76,6 +78,13 @@ export function revealBotSidebarRow({
   const store = useAppStore.getState()
   if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
+  }
+  const folderId = folderIdOfBotSidebarEntry(store.botSidebarFolders, sidebarKey)
+  const folder = folderId
+    ? store.botSidebarFolders?.folders.find((item) => item.id === folderId)
+    : undefined
+  if (folder?.collapsed) {
+    appStoreActions.setBotSidebarFolderCollapsed(folder.id, false)
   }
   let retries = defer ? 1 : 0
   let seekDeadline: number | null = null

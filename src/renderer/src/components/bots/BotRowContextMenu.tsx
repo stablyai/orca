@@ -46,6 +46,8 @@ import {
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
+import { BotSidebarMoveToFolderItems } from './BotSidebarMoveToFolderMenu'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
@@ -153,7 +155,8 @@ function BotSidebarRowMenuItems({
   onRename,
   menuHeader = null,
   menuItems,
-  menuFooter
+  menuFooter,
+  entryId
 }: {
   workspaceId: string
   hostId: ExecutionHostId
@@ -163,6 +166,7 @@ function BotSidebarRowMenuItems({
   menuHeader?: React.ReactNode
   menuItems: React.ReactNode
   menuFooter: React.ReactNode
+  entryId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
@@ -174,6 +178,7 @@ function BotSidebarRowMenuItems({
         <Pencil className="size-3.5" />
         {t('bots.row.rename', 'Rename')}
       </ContextMenuItem>
+      {entryId ? <BotSidebarMoveToFolderItems entryId={entryId} /> : null}
       {menuItems}
       <ContextMenuItem disabled={actionsDisabled} onSelect={toggleUnread}>
         {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
@@ -288,6 +293,7 @@ export function BotRowContextMenuBody({
       isUnread={home.isUnread && !offline}
       actionsDisabled={offline || shared}
       onRename={onRename}
+      entryId={botSidebarEntryKey(bot)}
       menuHeader={
         <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />
       }
@@ -322,6 +328,7 @@ export function BotGroupContextMenuBody({
       hostId={LOCAL_EXECUTION_HOST_ID}
       isUnread={home.isUnread}
       onRename={onRename}
+      entryId={botSidebarEntryKey(group)}
       menuHeader={
         windowKey ? (
           <BotRowWindowMenuItems

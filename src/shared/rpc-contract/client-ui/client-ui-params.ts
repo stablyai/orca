@@ -2,7 +2,11 @@ import { GitHistoryRefName } from '../source-control/git-params'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ClientUiStatusBarFields } from './client-ui-status-bar-params'
-import { BotItemActivityMarksParam, BotSidebarViewParam } from './client-ui-bot-params'
+import {
+  BotItemActivityMarksParam,
+  BotSidebarFoldersParam,
+  BotSidebarViewParam
+} from './client-ui-bot-params'
 import { isFeatureTipSeenId } from '../../feature-education/feature-tips'
 import {
   WORKTREE_CARD_PROPERTIES,
@@ -157,6 +161,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       agentsHideCliCreatedWorkspaces: z.boolean().optional(),
       hideBotCreatedWorkspaces: z.boolean().optional(),
       botSidebarView: BotSidebarViewParam.optional(),
+      botSidebarFolders: BotSidebarFoldersParam.optional(),
       botsVisibleHostIds: z.array(z.string()).nullable().optional(),
       botChatFolds: z.record(z.string(), z.enum(['open', 'folded'])).optional(),
       botItemActivityMarks: BotItemActivityMarksParam.optional(),

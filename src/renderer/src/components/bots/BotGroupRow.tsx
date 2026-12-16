@@ -14,6 +14,7 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotAvatar } from './BotAvatar'
 import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActivityLine'
 import type { BotRowLine } from './bot-row-activity-line'
@@ -97,6 +98,7 @@ export function BotGroupRow({
       windowMarkerKey={windowMarkerKey}
       workspaceId={workspaceId}
       hostId={LOCAL_EXECUTION_HOST_ID}
+      entryId={botSidebarEntryKey(group)}
       status={status}
       isUnread={home.isUnread}
       isActive={isActive && !windowMarkerKey}
