@@ -9,6 +9,7 @@ const parser = unified().use(remarkParse)
 it.each([
   ['nested list', '- Plan\n- Build\n- Verify\n  - Run', '- Plan\n'.length],
   ['open fence', '- Plan\n- Build\n- Verify\n  ```sh\n  run', 0],
+  ['nested open fence', '- Plan\n- Build\n- Verify\n  - ```sh\n    run', 0],
   ['nested penultimate item', '- Plan\n- Build\n  - Compile\n- Verify', '- Plan\n'.length],
   ['finished sublist', '- Plan\n  - Read\n- Build\n- Verify', '- Plan\n  - Read\n'.length],
   ['wrapped item', '- Plan\n  ahead\n- Build\n- Verify', '- Plan\n  ahead\n'.length],
