@@ -201,14 +201,13 @@ export function claudeStructuredLaunchPart(
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
     // Each start appends a resume, so what began the conversation is the link before them.
     const origin = active.handleChain.findLast((link) => link.origin !== 'resumed')?.origin
-    const { hasTranscript } = deps
     const launchedHome = claudeLastLaunchedHome(record)
     const resumeCheck = {
       router,
       recordHome: accountHome.path,
       ...(launchedHome ? { launchedHome } : {}),
       cwd,
-      hasTranscript,
+      hasTranscript: deps.hasTranscript,
       followDesktopSelection
     }
     const resumes = (claudeConfigDir: string): Promise<boolean> =>

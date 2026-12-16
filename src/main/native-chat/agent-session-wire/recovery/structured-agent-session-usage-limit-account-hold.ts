@@ -8,7 +8,6 @@ import { claudeChatPin } from '../../../claude-accounts/profiles/routing/claude-
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
-import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import {
   agentSessionAccountHomePath,
@@ -25,8 +24,10 @@ import {
   sameAccountHome,
   UsageLimitRelaunchedCuts,
   usageLimitCutLaunch,
+  usageLimitAttributionBinding,
   usageLimitAttributionBindingHolds,
-  type UsageLimitAttributionBinding
+  type UsageLimitAttributionBinding,
+  type UsageLimitAttributionHost
 } from './structured-agent-session-usage-limit-relaunch'
 import { UsageLimitSavedAccountResets } from './structured-agent-session-usage-limit-saved-accounts'
 import {
@@ -50,10 +51,8 @@ import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
-type AttributionHost = Pick<
-  StructuredAgentSessionHostDeps,
-  'launchAccountHome' | 'usageLimitAutoContinue'
-> & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
+type AttributionHost = UsageLimitAttributionHost &
+  Pick<StructuredAgentSessionHostDeps, 'launchAccountHome'>
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
@@ -98,12 +97,7 @@ export class UsageLimitAccountHolds {
     const auto = host.usageLimitAutoContinue
     this.auto = auto
     const adapter = record && auto?.automaticSwitchAdapters?.get(record.provider)
-    const binding = {
-      witness: record ? auto?.accountWitness?.(record.provider) : undefined,
-      launchFence: record?.launchedAccount?.fence,
-      runtimeFence: record?.lease?.runtimeFence,
-      pin: claudeChatPin(record)
-    }
+    const binding = usageLimitAttributionBinding(id, host)
     let scope: UsageLimitAccountScope | undefined
     let selected: string | undefined
     let movedTo: AgentSessionAccountHome | null = null

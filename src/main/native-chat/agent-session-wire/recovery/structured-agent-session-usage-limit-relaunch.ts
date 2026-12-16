@@ -82,13 +82,28 @@ export type UsageLimitAttributionBinding = {
   pin: string | null
 }
 
-type AttributionHost = Pick<StructuredAgentSessionHostDeps, 'usageLimitAutoContinue'> & {
-  store: Pick<AgentSessionRecordStore, 'getRecord'>
+export type UsageLimitAttributionHost = Pick<
+  StructuredAgentSessionHostDeps,
+  'usageLimitAutoContinue'
+> & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
+
+/** What a chat's usage-limit attribution is computed under, read from its record now. */
+export function usageLimitAttributionBinding(
+  id: string,
+  host: UsageLimitAttributionHost
+): UsageLimitAttributionBinding {
+  const record = host.store.getRecord(id)
+  return {
+    witness: record ? host.usageLimitAutoContinue?.accountWitness?.(record.provider) : undefined,
+    launchFence: record?.launchedAccount?.fence,
+    runtimeFence: record?.lease?.runtimeFence,
+    pin: claudeChatPin(record)
+  }
 }
 
 export function usageLimitAttributionBindingHolds(
   id: string,
-  host: AttributionHost,
+  host: UsageLimitAttributionHost,
   binding: UsageLimitAttributionBinding | undefined
 ): boolean {
   const record = host.store.getRecord(id)
