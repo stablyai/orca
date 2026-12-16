@@ -23,7 +23,8 @@ function normalizeCount(rawCount: number): number {
  * Coordinates the single aggregate Dock unread badge across all full windows.
  * Main drives while live and reporting; if main closes or reloads while secondary
  * full windows stay open, the earliest live full window takes over without flashing 0.
- * Non-snoozed Needs you items are added once, here, onto that window's unread floor.
+ * Non-snoozed Needs you items are added once, here. With no reporting window the unread
+ * floor is 0 and those items still count, so closing the last window does not hide them.
  */
 export class UnreadDockBadgeCoordinator {
   private readonly countByWebContentsId = new Map<number, number>()
@@ -78,11 +79,22 @@ export class UnreadDockBadgeCoordinator {
     this.lastAppliedCount = null
   }
 
+  /** Recompute from the windows that are still open. Last-window close uses this instead of forcing 0. */
+  refresh(): void {
+    this.sync(this.ports.getLiveFullWindows())
+  }
+
   private sync(live: readonly UnreadDockBadgeWindowRef[]): void {
-    const driver = this.badgeEnabled ? this.pickActiveDriver(live) : null
+    if (!this.badgeEnabled) {
+      this.apply(0)
+      return
+    }
+    const driver = this.pickActiveDriver(live)
     const floor = driver ? (this.countByWebContentsId.get(driver.webContentsId) ?? 0) : 0
-    const needsYou = driver ? this.needsYouCount : 0
-    const nextCount = Math.min(DOCK_BADGE_COUNT_CAP, floor + needsYou)
+    this.apply(Math.min(DOCK_BADGE_COUNT_CAP, floor + this.needsYouCount))
+  }
+
+  private apply(nextCount: number): void {
     if (nextCount === this.lastAppliedCount) {
       return
     }
@@ -151,4 +163,10 @@ export function setUnreadDockBadgeNeedsYouCount(count: number): void {
 export function setUnreadDockBadgeEnabled(enabled: boolean): void {
   ensureWindowSyncInstalled()
   defaultCoordinator.setBadgeEnabled(enabled)
+}
+
+/** Last full window closed. Keeps a Needs you count and drops the unread floor. */
+export function refreshUnreadDockBadge(): void {
+  ensureWindowSyncInstalled()
+  defaultCoordinator.refresh()
 }

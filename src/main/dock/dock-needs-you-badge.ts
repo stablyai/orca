@@ -4,6 +4,8 @@ import type { BotNeedsYouCounts } from '../../shared/bots/bot-change-scope'
 const MAX_TIMER_MS = 2 ** 31 - 1
 // Read just after snoozed_until so `snoozed_until <= now` already includes the item.
 const WAKE_MARGIN_MS = 250
+// A failed read tries again a few times, then waits for the next item or catalog change.
+const RETRY_DELAYS_MS = [2_000, 8_000, 30_000]
 
 export type DockNeedsYouChange = {
   kinds?: readonly string[]
@@ -19,6 +21,8 @@ export type DockNeedsYouBadgePorts = {
   onSettingsChanged: (listener: (updates: { notifications?: unknown }) => void) => () => void
   needsYouCounts: (now: number) => Promise<BotNeedsYouCounts | null>
   onBotsChanged: (listener: (event: DockNeedsYouChange) => void) => () => void
+  /** Fires when the bot catalog itself changes. Deleting the last bot emits no `botsChanged`. */
+  onBotsWritten?: (listener: () => void) => () => void
   setNeedsYouCount: (count: number) => void
   setBadgeEnabled: (enabled: boolean) => void
   now?: () => number
@@ -58,8 +62,10 @@ export class DockNeedsYouBadge {
   private stopped = false
   private started = false
   private timer: DockBadgeTimer | null = null
+  private retryAttempt = 0
   private stopSettings: (() => void) | null = null
   private stopEvents: (() => void) | null = null
+  private stopBotsWritten: (() => void) | null = null
   private readonly now: () => number
   private readonly schedule: (run: () => void, delayMs: number) => DockBadgeTimer
 
@@ -80,6 +86,12 @@ export class DockNeedsYouBadge {
       this.applyEnabled(this.ports.isEnabled())
     })
     this.stopEvents = this.ports.onBotsChanged((event) => this.onBotsChanged(event))
+    this.stopBotsWritten =
+      this.ports.onBotsWritten?.(() => {
+        if (this.watching) {
+          this.requestReload()
+        }
+      }) ?? null
     this.applyEnabled(this.ports.isEnabled())
   }
 
@@ -92,6 +104,8 @@ export class DockNeedsYouBadge {
     this.stopSettings = null
     this.stopEvents?.()
     this.stopEvents = null
+    this.stopBotsWritten?.()
+    this.stopBotsWritten = null
   }
 
   private applyEnabled(enabled: boolean): void {
@@ -110,7 +124,7 @@ export class DockNeedsYouBadge {
       return
     }
     this.watching = true
-    void this.reload()
+    this.requestReload()
   }
 
   private onBotsChanged(event: DockNeedsYouChange): void {
@@ -123,8 +137,13 @@ export class DockNeedsYouBadge {
       return
     }
     if (needsYouMightHaveChanged(event.kinds)) {
-      void this.reload()
+      this.requestReload()
     }
+  }
+
+  private requestReload(): void {
+    this.retryAttempt = 0
+    void this.reload()
   }
 
   private async reload(): Promise<void> {
@@ -135,18 +154,38 @@ export class DockNeedsYouBadge {
       counts = await this.ports.needsYouCounts(this.now())
     } catch (error) {
       console.warn('[dock] Needs you badge count failed', error)
+      this.scheduleRetry(revision)
       return
     }
     if (revision !== this.revision || !this.watching) {
       return
     }
     if (!counts) {
+      this.scheduleRetry(revision)
       return
     }
     this.publish(counts)
   }
 
+  private scheduleRetry(revision: number): void {
+    if (revision !== this.revision || !this.watching) {
+      return
+    }
+    const delayMs = RETRY_DELAYS_MS[this.retryAttempt]
+    if (delayMs === undefined) {
+      return
+    }
+    this.retryAttempt += 1
+    this.holdTimer(() => {
+      if (revision !== this.revision || !this.watching) {
+        return
+      }
+      void this.reload()
+    }, delayMs)
+  }
+
   private publish(counts: BotNeedsYouCounts): void {
+    this.retryAttempt = 0
     this.ports.setNeedsYouCount(sumNeedsYou(counts.counts))
     this.arm(counts.at, counts.staleInMs)
   }
@@ -158,8 +197,7 @@ export class DockNeedsYouBadge {
     }
     const dueAt = at + staleInMs
     const wait = Math.min(Math.max(dueAt - this.now(), 0) + WAKE_MARGIN_MS, MAX_TIMER_MS)
-    this.timer = this.schedule(() => {
-      this.timer = null
+    this.holdTimer(() => {
       if (!this.watching) {
         return
       }
@@ -170,6 +208,19 @@ export class DockNeedsYouBadge {
       }
       void this.reload()
     }, wait)
+  }
+
+  /** One timer. A late callback from the previous wait does not cancel the new one. */
+  private holdTimer(run: () => void, delayMs: number): void {
+    this.clearTimer()
+    const timer = this.schedule(() => {
+      if (this.timer !== timer) {
+        return
+      }
+      this.timer = null
+      run()
+    }, delayMs)
+    this.timer = timer
   }
 
   private clearTimer(): void {

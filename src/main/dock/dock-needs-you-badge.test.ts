@@ -65,6 +65,9 @@ function badgeRig(options?: { enabled?: boolean }) {
   })
   const settingsListeners = new Set<(updates: { notifications?: unknown }) => void>()
   const changeListeners = new Set<(event: DockNeedsYouChange) => void>()
+  const catalogListeners = new Set<() => void>()
+  let failReads = 0
+  let catalogEmpty = false
   let scheduled: { run: () => void; delayMs: number } | null = null
   const badge = new DockNeedsYouBadge({
     isEnabled: () => enabled,
@@ -72,10 +75,23 @@ function badgeRig(options?: { enabled?: boolean }) {
       settingsListeners.add(listener)
       return () => settingsListeners.delete(listener)
     },
-    needsYouCounts: (at) => Promise.resolve(store.needsYou([BOT.botId], at)),
+    needsYouCounts: (at) => {
+      if (failReads > 0) {
+        failReads -= 1
+        return Promise.resolve(null)
+      }
+      if (catalogEmpty) {
+        return Promise.resolve({ counts: {}, othersLast: {}, at })
+      }
+      return Promise.resolve(store.needsYou([BOT.botId], at))
+    },
     onBotsChanged: (listener) => {
       changeListeners.add(listener)
       return () => changeListeners.delete(listener)
+    },
+    onBotsWritten: (listener) => {
+      catalogListeners.add(listener)
+      return () => catalogListeners.delete(listener)
     },
     setNeedsYouCount: (count) => coordinator.setNeedsYouCount(count),
     setBadgeEnabled: (next) => coordinator.setBadgeEnabled(next),
@@ -116,6 +132,15 @@ function badgeRig(options?: { enabled?: boolean }) {
     at: () => now,
     snoozeUntil: (from = now) => from + DAY_MS,
     scheduledDelay: () => scheduled?.delayMs ?? null,
+    failNextReads(count: number) {
+      failReads = count
+    },
+    dropCatalog() {
+      catalogEmpty = true
+      for (const listener of catalogListeners) {
+        listener()
+      }
+    },
     setEnabled(next: boolean) {
       enabled = next
       for (const listener of settingsListeners) {
@@ -255,5 +280,24 @@ it('waits out a snooze longer than one timer, then counts the item when it ends'
   await rig.fireSnooze()
   expect(rig.applied).toEqual([1])
   expect(rig.label()).toBe('1')
+  rig.stop()
+})
+
+it('clears the badge when the last bot is deleted and retries a failed read', async () => {
+  const rig = badgeRig()
+  ask(rig.store, 'Which release?', rig.at())
+  rig.failNextReads(1)
+  rig.badge.start()
+  await rig.flush()
+  expect(rig.applied).toEqual([])
+  expect(rig.scheduledDelay()).toBe(2_000)
+
+  await rig.fireSnooze()
+  expect(rig.applied).toEqual([1])
+
+  rig.dropCatalog()
+  await rig.flush()
+  expect(rig.applied).toEqual([1, 0])
+  expect(rig.label()).toBe('')
   rig.stop()
 })

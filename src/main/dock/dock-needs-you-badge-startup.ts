@@ -9,6 +9,13 @@ import {
 
 let badge: DockNeedsYouBadge | null = null
 
+function botCatalogKey(bots: readonly { id: string }[]): string {
+  return bots
+    .map((bot) => bot.id)
+    .sort()
+    .join('\0')
+}
+
 function supportsDockBadge(): boolean {
   return process.platform === 'darwin' || process.platform === 'linux'
 }
@@ -43,6 +50,18 @@ export function startDockNeedsYouBadge(): void {
         },
         { consumesTerminalSideEffects: false }
       ),
+    onBotsWritten: (listener) => {
+      // A catalog write with no bots left emits no botsChanged, so the last deletion is seen here.
+      let previous = botCatalogKey(runtime.bots.list())
+      return runtime.onBotsWritten(() => {
+        const next = botCatalogKey(runtime.bots.list())
+        if (next === previous) {
+          return
+        }
+        previous = next
+        listener()
+      })
+    },
     setNeedsYouCount: setUnreadDockBadgeNeedsYouCount,
     setBadgeEnabled: setUnreadDockBadgeEnabled
   })
