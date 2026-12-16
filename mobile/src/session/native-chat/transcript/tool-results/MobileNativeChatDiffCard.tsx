@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { ChevronRight, FileMinus2, FilePen, FilePlus2 } from 'lucide-react-native'
 import { nativeChatEditFilePatchText } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import {
@@ -16,7 +15,6 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import {
   diffGutterWidth,
@@ -134,9 +132,7 @@ function diffRowSegments(file: NativeChatEditFile): MobileDiffSegment[][] {
 // Mount rows only when expanded so collapsed cards avoid diff work.
 function DiffCardRows({
   file,
-  fontScale,
-  disclosureKey,
-  rootIdentity
+  fontScale
 }: {
   file: NativeChatEditFile
   fontScale: number
@@ -144,20 +140,12 @@ function DiffCardRows({
   rootIdentity?: string
 }) {
   const styles = useThemedStyles(toolStylesSheet)
-  const onLayout = useMobileNativeChatOpenedDetail()
   const type = toolType(fontScale).code
   const gutterChars = nativeChatEditGutterChars(file)
   const rowSegments = useMemo(() => diffRowSegments(file), [file])
   const seen = new Map<string, number>()
   return (
-    <MobileNativeChatOwnedScrollView
-      rootIdentity={rootIdentity ?? `diff:${file.path}`}
-      positionKey={disclosureKey ?? `diff:${file.path}`}
-      style={[styles.codeBox, styles.diffBody]}
-      nestedScrollEnabled
-      keyboardShouldPersistTaps="handled"
-      onLayout={onLayout}
-    >
+    <View style={[styles.codeBox, styles.diffBody]}>
       {file.lines.map((line, index) => {
         const signature = `${line.kind}:${line.oldLineNumber}:${line.newLineNumber}:${line.text}`
         const occurrence = seen.get(signature) ?? 0
@@ -172,7 +160,7 @@ function DiffCardRows({
           />
         )
       })}
-    </MobileNativeChatOwnedScrollView>
+    </View>
   )
 }
 
@@ -194,7 +182,7 @@ export function MobileNativeChatDiffCard({
   const t = useMobileTranslation()
   const copy = nativeChatDiffCardCopy(t)
   const verbs = nativeChatToolRowVerbCopy(t)
-  const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, initialOpen)
+  const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, initialOpen, true)
   const hasBody = file.lines.length > 0
   const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
   const type = toolType(fontScale)

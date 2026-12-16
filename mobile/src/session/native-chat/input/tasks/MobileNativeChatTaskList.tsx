@@ -19,7 +19,6 @@ import {
 import { nativeChatTaskListCopy } from './native-chat-task-list-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../../../theme/mobile-theme'
-import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import {
   toolStylesSheet,
   toolType
@@ -130,7 +129,7 @@ function FullList({
   const styles = useThemedStyles(toolStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
+  const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false, true)
   return (
     <View>
       <Pressable
@@ -152,9 +151,8 @@ function FullList({
 }
 
 function OpenedChecklist({ list, fontScale }: { list: TaskList; fontScale: number }) {
-  const onLayout = useMobileNativeChatOpenedDetail()
   return (
-    <View onLayout={onLayout}>
+    <View>
       <MobileNativeChatChecklist list={list} fontScale={fontScale} />
     </View>
   )

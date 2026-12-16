@@ -1,6 +1,5 @@
 import { useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { ChevronRight } from 'lucide-react-native'
 import {
   diffFromText,
@@ -26,7 +25,6 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { highlightMobileCode } from '../../../../files/session-documents/mobile-file-syntax'
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
 import { MobileNativeChatToolOutput } from '../message-content/MobileNativeChatFullContent'
-import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -147,23 +145,16 @@ function ToolLineDetail({
     [diff, fullCommand, commandLanguage]
   )
   const type = toolType(fontScale).code
-  const onLayout = useMobileNativeChatOpenedDetail()
   return (
-    <View style={styles.detail} onLayout={onLayout}>
+    <View style={styles.detail}>
       {results.length > 0 ? <SearchResults results={results} fontScale={fontScale} /> : null}
       {diff ? <DiffView lines={diff} fontScale={fontScale} /> : null}
       {!diff && fullCommand ? (
-        <MobileNativeChatOwnedScrollView
-          rootIdentity={`${memberId ?? call?.callId ?? 'detail'}:command`}
-          positionKey={`${disclosureKey ?? call?.callId ?? 'detail'}:command`}
-          style={[styles.codeBox, styles.codeScroll]}
-          nestedScrollEnabled
-          keyboardShouldPersistTaps="handled"
-        >
+        <View style={styles.codeBox}>
           <Text selectable={INLINE_TEXT_SELECTION} style={[styles.codeText, type]}>
             {command ? <MobileSyntaxSegments segments={command} /> : fullCommand}
           </Text>
-        </MobileNativeChatOwnedScrollView>
+        </View>
       ) : null}
       {body ? (
         <MobileNativeChatToolOutput
@@ -194,10 +185,14 @@ export function MobileNativeChatToolLine({
   const colors = useMobileColors()
   const onOpenFile = useMobileNativeChatOpenFile()
   const t = useMobileTranslation()
-  const [expanded, setExpanded] = useMobileNativeChatDisclosure(disclosureKey, false)
   const { call, label, body, resultPreview, failed, results, hasDetail } = useMemo(
     () => nativeChatToolLineView(block, result),
     [block, result]
+  )
+  const [expanded, setExpanded] = useMobileNativeChatDisclosure(
+    disclosureKey,
+    false,
+    call?.state !== 'running'
   )
   const commandDetail = label?.commandDetail ?? null
   const verb = label?.verb ? nativeChatToolRowVerbCopy(t)[label.verb] : null

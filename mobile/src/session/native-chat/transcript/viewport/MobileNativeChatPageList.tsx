@@ -39,12 +39,7 @@ import {
   useMobileNativeChatPlaceKeeper,
   type MobileNativeChatDrawn
 } from './use-mobile-native-chat-place-keeper'
-import {
-  createMobileNativeChatGrowthHold,
-  MobileNativeChatGrowthHoldContext,
-  resolveHeldRowDisclosure,
-  resolveMobileNativeChatHeldRows
-} from './mobile-native-chat-growth-hold'
+import * as growthHold from './mobile-native-chat-growth-hold'
 
 // Wait for scroll and touch rest before corrections so iOS momentum is not interrupted.
 const REST_MS = 300
@@ -120,7 +115,7 @@ export function MobileNativeChatPageList({
   const held = heldRef.current?.layoutKey === layoutKey ? heldRef.current : null
   const heldRows = held?.rows
   const { rows, heldFrom, heldAt } = useMemo(
-    () => resolveMobileNativeChatHeldRows(heldRows, liveRows, rowKeys.keyOf, runs),
+    () => growthHold.resolveMobileNativeChatHeldRows(heldRows, liveRows, rowKeys.keyOf, runs),
     [heldRows, liveRows, rowKeys.keyOf, runs]
   )
   const keys = useMemo(() => rows.map(rowKeys.keyOf), [rows, rowKeys.keyOf])
@@ -142,7 +137,7 @@ export function MobileNativeChatPageList({
   const rowHeightsRef = useRef<chatWindow.RowHeightsState | null>(null)
   const rowHeights = chatWindow.syncRowHeights(rowHeightsRef, rowKeys.scope, layoutKey)
   const resolve = useMemo(
-    () => resolveHeldRowDisclosure(held, resolveRow, heldFrom, heldAt),
+    () => growthHold.resolveHeldRowDisclosure(held, resolveRow, heldFrom, heldAt),
     [held, resolveRow, heldFrom, heldAt]
   )
   const bottomSpacerHeight = chatWindow.sumBottomSpacerHeight(keys, rows, last, rowHeights, resolve)
@@ -193,7 +188,7 @@ export function MobileNativeChatPageList({
   })
 
   const settle = useRef(() => {})
-  const [growth] = useState(createMobileNativeChatGrowthHold)
+  const [growth] = useState(growthHold.createMobileNativeChatGrowthHold)
   const [stepGate] = useState(chatWindow.createWindowStepGate)
   const unhold = useCallback(() => {
     const was = heldRef.current
@@ -269,6 +264,12 @@ export function MobileNativeChatPageList({
   useImperativeHandle(
     ref,
     () => ({
+      preserveReadingPlace: () => {
+        const s = scroller()
+        if (s) {
+          notePlace(s)
+        }
+      },
       scrollToEnd: () => {
         setDrawn((was) => chatWindow.resetDrawnToTail(was, latest.current.rowKeys.scope))
         const s = scroller()
@@ -286,7 +287,7 @@ export function MobileNativeChatPageList({
         }
       }
     }),
-    [isFollowing, scroller, unhold, write]
+    [isFollowing, notePlace, scroller, unhold, write]
   )
 
   useMobileNativeChatPageItemJump({
@@ -397,7 +398,7 @@ export function MobileNativeChatPageList({
       onScroll={scrolled}
       scrollEventThrottle={16}
     >
-      <MobileNativeChatGrowthHoldContext.Provider value={growth}>
+      <growthHold.MobileNativeChatGrowthHoldContext.Provider value={growth}>
         {header}
         {rows.length === 0 ? (
           emptyStateView
@@ -424,7 +425,7 @@ export function MobileNativeChatPageList({
           />
         )}
         {held ? held.footer : liveFooter}
-      </MobileNativeChatGrowthHoldContext.Provider>
+      </growthHold.MobileNativeChatGrowthHoldContext.Provider>
     </MobileNativeChatPageScroll>
   )
 }
