@@ -39,6 +39,8 @@ const state = vi.hoisted(
     agy: unknown
     spawns: number
     watches: number
+    watchesOpen: number
+    watchEvents: number
   } => ({
     home: '',
     forceFileStore: true,
@@ -48,7 +50,9 @@ const state = vi.hoisted(
     signInHoldReads: 0,
     agy: undefined,
     spawns: 0,
-    watches: 0
+    watches: 0,
+    watchesOpen: 0,
+    watchEvents: 0
   })
 )
 
@@ -143,13 +147,15 @@ vi.mock('../filesystem/directory-entry-watch', async () => {
       onChange: (name: string | null) => void
     ) => {
       state.watches += 1
+      state.watchesOpen += 1
       const releases = names.map((name) => {
         const path = join(dir, name)
-        const changed = () => onChange(name)
+        const changed = () => ((state.watchEvents += 1), onChange(name))
         watchFile(path, { persistent: false, interval: 25 }, changed)
         return () => unwatchFile(path, changed)
       })
-      return { close: () => releases.forEach((release) => release()), ready: Promise.resolve() }
+      const close = () => ((state.watchesOpen -= 1), releases.forEach((release) => release()))
+      return { close, ready: Promise.resolve() }
     }
   }
 })
@@ -413,30 +419,31 @@ it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat re
   expect(agyDirectLoginRevision()).toBe(1)
 })
 
-it('keeps a released watch for its linger, reading what changed meanwhile on the next follow', async () => {
+it('keeps a released watch for its linger, reading a login written meanwhile on the next follow', async () => {
   const tokenPath = join(tempHome, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
   await writePrivateToken(tokenPath, loginA())
-  const first = followAgyLoginChanges(() => {}, 5_000)
-  await first.ready
-  const registered = state.watches
-  first.release()
-  await writePrivateToken(tokenPath, loginB())
-  await new Promise((resolve) => setTimeout(resolve, 200))
-  expect(agyDirectLoginRevision()).toBe(0)
-
   const revisions: number[] = []
-  const second = followAgyLoginChanges((rev) => revisions.push(rev), 100)
-  await second.ready
-  expect(state.watches).toBe(registered)
-  await vi.waitFor(() => expect(revisions).toHaveLength(1), { timeout: 3_000 })
-  expect(agyDirectLoginRevision()).toBe(1)
-  second.release()
-
-  await new Promise((resolve) => setTimeout(resolve, 300))
-  const third = followAgyLoginChanges(() => {})
-  await third.ready
-  expect(state.watches).toBeGreaterThan(registered)
-  third.release()
+  const first = followAgyLoginChanges(() => {}, 5_000)
+  let second: ReturnType<typeof followAgyLoginChanges> | null = null
+  try {
+    await first.ready
+    const [registered, events] = [state.watches, state.watchEvents]
+    first.release()
+    await writePrivateToken(tokenPath, loginB())
+    await vi.waitFor(() => expect(state.watchEvents).toBeGreaterThan(events))
+    // A chat launch reads the new login before anyone follows again.
+    await reconcileAgyDirectLoginFromDisk()
+    second = followAgyLoginChanges((rev) => revisions.push(rev), 50)
+    await second.ready
+    expect(state.watches).toBe(registered)
+    await vi.waitFor(() => expect(revisions).toHaveLength(1), { timeout: 3_000 })
+    expect(agyDirectLoginRevision()).toBe(1)
+    second.release()
+    await vi.waitFor(() => expect(state.watchesOpen).toBe(0))
+  } finally {
+    ;[first, second].forEach((follow) => follow?.release())
+    followAgyLoginChanges(() => {}).release()
+  }
 })
 
 it('detects a switch that occurred after launch baseline before the watcher attached, and restarts idle chats on launch reconcile', async () => {

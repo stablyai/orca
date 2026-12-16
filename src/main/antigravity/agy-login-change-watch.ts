@@ -320,7 +320,9 @@ export function followAgyLoginChanges(
     }
   }
   watching = Promise.all(setups).then(async () => {
-    if (at !== generation) {
+    // Snapshots read by an earlier follow can trail a write their watch reports later, so only
+    // this follow's fresh reads reconcile.
+    if (at !== generation || newlyAttached.size === 0) {
       return
     }
     // Reconcile once initial snapshots settle so a switch that happened before the watcher
