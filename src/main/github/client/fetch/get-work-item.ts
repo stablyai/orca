@@ -162,8 +162,16 @@ export async function getWorkItemByOwnerRepo(
   type: 'issue' | 'pr',
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  options: { preview?: boolean } = {}
+  options: { preview?: boolean; budgeted?: boolean } = {}
 ): Promise<MainWorkItem | null> {
+  // An automatic re-check reads only within the PR refresh queue's background budget and cadence.
+  if (options.budgeted) {
+    const { takeBudgetedPRReadStart } =
+      await import('../../pull-requests/refresh/pr-refresh-coordinator')
+    if (!takeBudgetedPRReadStart()) {
+      return null
+    }
+  }
   const { item } = await getWorkItemWithExactRepository(
     repoPath,
     ownerRepo,
@@ -171,7 +179,7 @@ export async function getWorkItemByOwnerRepo(
     type,
     connectionId,
     localGitOptions,
-    options
+    { preview: options.preview }
   )
   return item
 }

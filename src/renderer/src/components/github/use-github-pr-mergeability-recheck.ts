@@ -8,11 +8,15 @@ import type { TaskSourceContext } from '../../../../shared/work-items/task-sourc
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import {
-  githubPRMergeabilityRecheck,
-  sameHead,
+  GitHubPRMergeabilityRecheck,
   type GitHubPRMergeabilityFields,
+  type GitHubPRMergeabilityIdentity,
   type GitHubPRMergeabilityRead
-} from './github-pr-mergeability-recheck'
+} from '../../../../shared/github/pull-requests/merge/pull-request-mergeability-recheck'
+import {
+  getPRAutoRefreshCadence,
+  subscribePRAutoRefreshCadence
+} from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 
 export type GitHubPRMergeabilityReadTarget = {
   url: string
@@ -21,9 +25,14 @@ export type GitHubPRMergeabilityReadTarget = {
   sourceContext?: TaskSourceContext | null
 }
 
+// Auto-refresh Off makes no automatic re-reads; the surface keeps Checking until a manual refresh.
+export const githubPRMergeabilityRecheck = new GitHubPRMergeabilityRecheck(
+  () => getPRAutoRefreshCadence() !== 'off'
+)
+
 let resumeInstalled = false
 
-function installResumeOnVisible(): void {
+function installResume(): void {
   if (resumeInstalled || typeof document === 'undefined') {
     return
   }
@@ -33,6 +42,7 @@ function installResumeOnVisible(): void {
       githubPRMergeabilityRecheck.resume()
     }
   })
+  subscribePRAutoRefreshCadence(() => githubPRMergeabilityRecheck.resume())
 }
 
 function isOnScreen(element: HTMLElement | null): boolean {
@@ -71,13 +81,17 @@ async function readMergeability(
     repo: link.slug.repo,
     ...(link.slug.host ? { host: link.slug.host } : {}),
     number: link.number,
-    type: 'pr'
+    type: 'pr',
+    // One light call, within the PR refresh budget and cadence of the host that reads it.
+    preview: true,
+    budgeted: true
   })
   return item
     ? {
         mergeable: item.mergeable,
         mergeStateStatus: item.mergeStateStatus,
-        ...(item.headSha ? { headSha: item.headSha } : {})
+        ...(item.headSha ? { headSha: item.headSha } : {}),
+        ...(item.baseRefName ? { baseRefName: item.baseRefName } : {})
       }
     : null
 }
@@ -87,7 +101,7 @@ async function readMergeability(
  * one shared bounded re-read for the PR and returns its answer to overlay on the surface's data.
  */
 export function useGitHubPRMergeabilityRecheck(
-  item: (GitHubPRMergeStateInput & { headSha?: string | null }) | null,
+  item: (GitHubPRMergeStateInput & GitHubPRMergeabilityIdentity) | null,
   target: GitHubPRMergeabilityReadTarget | null,
   elementRef: RefObject<HTMLElement | null>
 ): GitHubPRMergeabilityFields | null {
@@ -96,9 +110,12 @@ export function useGitHubPRMergeabilityRecheck(
       ? target.url.trim().toLowerCase()
       : null
   const headSha = item?.headSha ?? undefined
+  const baseSha = item?.baseSha ?? undefined
+  const baseRefName = item?.baseRefName ?? undefined
   const resolved = useSyncExternalStore(
     (listener) => githubPRMergeabilityRecheck.onChange(listener),
-    () => (key ? githubPRMergeabilityRecheck.resolved(key) : null)
+    () =>
+      key ? githubPRMergeabilityRecheck.resolved(key, { headSha, baseSha, baseRefName }) : null
   )
   const targetRef = useRef(target)
   useLayoutEffect(() => {
@@ -108,7 +125,7 @@ export function useGitHubPRMergeabilityRecheck(
     if (!key) {
       return
     }
-    installResumeOnVisible()
+    installResume()
     const unsubscribe = githubPRMergeabilityRecheck.subscribe(
       key,
       {
@@ -116,7 +133,7 @@ export function useGitHubPRMergeabilityRecheck(
           targetRef.current ? readMergeability(targetRef.current) : Promise.resolve(null),
         isVisible: () => isOnScreen(elementRef.current)
       },
-      headSha
+      { headSha, baseSha, baseRefName }
     )
     // A surface scrolled or switched into view resumes a re-check that found nothing on screen.
     const element = elementRef.current
@@ -135,8 +152,8 @@ export function useGitHubPRMergeabilityRecheck(
       observer?.disconnect()
       unsubscribe()
     }
-  }, [key, headSha, elementRef])
-  return resolved && sameHead(resolved, headSha)
+  }, [key, headSha, baseSha, baseRefName, elementRef])
+  return resolved
     ? { mergeable: resolved.mergeable, mergeStateStatus: resolved.mergeStateStatus }
     : null
 }
