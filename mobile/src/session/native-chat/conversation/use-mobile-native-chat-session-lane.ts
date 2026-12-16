@@ -175,6 +175,7 @@ export function useMobileNativeChatSessionLane({
   const subagents = useMobileNativeChatSubagentScope({
     structured,
     rows: structured ? structuredSession.subagentRows : undefined,
+    roster: structured ? structuredSession.subagentRoster : undefined,
     conversation: structured ? structuredSession.session.messages : bridgeSession.messages,
     paneKey: sessionTabPaneKey(activeSessionTab) ?? null,
     sessionKey: transcriptKey,

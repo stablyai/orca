@@ -59,7 +59,8 @@ export function useMobileBackgroundTaskStops(
   // Close same-frame double taps with a ref before React disables the button.
   const onStop = (taskId?: string): void => {
     const current = stoppingRef.current.get(sessionKey) ?? NOT_STOPPING
-    if (taskId ? current.taskIds.has(taskId) : current.all) {
+    // A pending Stop-all already covers every task.
+    if (current.all || (taskId !== undefined && current.taskIds.has(taskId))) {
       return
     }
     triggerSelection()

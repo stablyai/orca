@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   SUBAGENT_TRANSCRIPT_IDLE,
+  UNPROVEN_SUBAGENT_ID,
   subagentTranscriptReducer,
   type SubagentTranscriptBinding,
   type SubagentTranscriptEvent,
@@ -77,6 +78,8 @@ describe('subagentTranscriptReducer', () => {
     const idle = run([{ type: 'acknowledge', intentId: 'i1' }], unavailable)
     expect(idle).toEqual({ kind: 'idle', lastIntentId: 'i1' })
     expect(run([request('i1', 'x'), rows(paneA, ['x'])], idle)).toBe(idle)
+    // An unproven child is unavailable at once, without waiting for rows that could never name it.
+    expect(run([request('i2', UNPROVEN_SUBAGENT_ID)]).kind).toBe('unavailable')
   })
 
   it('drops an open sheet when the binding changes and never revives it', () => {

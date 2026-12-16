@@ -1,5 +1,6 @@
 import { agentNoUpdateLabel } from '../../../../../src/shared/agent-status/presentation/agent-row-decay-state'
 import { MobileForkMarkedName } from '../../../session/fork/MobileForkMarkedName'
+import { UNPROVEN_SUBAGENT_ID } from '../../../session/native-chat/subagent-transcript-request'
 import { mobileForkAccessibleName } from '../../../session/fork/mobile-fork-marked-name'
 import { memo, useMemo, type ReactNode } from 'react'
 import { Bell } from 'lucide-react-native'
@@ -133,8 +134,8 @@ function WorktreeAgentRowComponent({
       accessibilityRole="button"
       onPress={(event) => {
         event.stopPropagation()
-        if (childRow && onChildPress && transcriptAgentId) {
-          onChildPress(transcriptAgentId)
+        if (childRow && onChildPress) {
+          onChildPress(transcriptAgentId ?? UNPROVEN_SUBAGENT_ID)
         } else {
           onPress?.(agent.paneKey)
         }

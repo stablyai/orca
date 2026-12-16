@@ -137,11 +137,8 @@ function useWebNewestEndAnchor(
       )
       // The bottom edge moves for the prompt card and keyboard, so keep the older edge, as the main chat does; a line above the list moves only the top edge and books nothing.
       const bottom = bottomEdge()
-      // Book against the offset the anchor was read at: a grow may already have clamped scrollTop, and the scroll event for that comes later.
-      owed +=
-        anchor && bottom !== lastBottom
-          ? anchor.offset - scroller.scrollTop + lastBottom - bottom
-          : 0
+      // Book against the offset the anchor was read at: a resize may already have clamped scrollTop, and the scroll event for that comes later.
+      owed += anchor ? anchor.offset - scroller.scrollTop + lastBottom - bottom : 0
       lastBottom = bottom
       // Write first: a grow can clamp scrollTop near the tail, where re-picking would drop what is owed.
       pay()

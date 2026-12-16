@@ -32,7 +32,7 @@ const mobileStructuredTranscript = createStructuredQuestionProjection(
  * the host stops the old agent before it writes the divider. */
 export function useMobileStructuredTranscript(
   agent: string | null,
-  state: Pick<StructuredAgentSessionState, 'epoch' | 'items' | 'submissions'>,
+  state: Pick<StructuredAgentSessionState, 'epoch' | 'items' | 'submissions' | 'subagentRoster'>,
   optimistic: readonly StructuredAgentSessionOptimisticMessage[],
   sessionKey: string
 ) {
@@ -94,6 +94,7 @@ export function useMobileStructuredTranscript(
     transcriptItems,
     messages,
     subagentRows,
+    subagentRoster: state.subagentRoster,
     receipts: questionTranscript(transcriptItems).receipts
   }
 }

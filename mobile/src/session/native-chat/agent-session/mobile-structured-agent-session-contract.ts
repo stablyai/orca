@@ -1,3 +1,4 @@
+import type { StructuredAgentSubagentRoster } from '../../../../../src/shared/agent-session/view/structured-agent-session-subagent-roster'
 import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import type { AgentSessionSlashCommand } from '../../../../../src/shared/agent-session/agent-session-wire'
@@ -126,6 +127,8 @@ export type StructuredMobileSession = Omit<
     promptSuggestion: string | null
     /** Raw projected rows by subagent id, for the subagent sheet; empty on an older host. */
     subagentRows: ReadonlyMap<string, readonly NativeChatMessage[]>
+    /** The host's retained names for children named before the loaded window. */
+    subagentRoster?: StructuredAgentSubagentRoster
     preWorkAgent: string | null
     harnessSwitch: MobileStructuredHarnessSwitch
   }

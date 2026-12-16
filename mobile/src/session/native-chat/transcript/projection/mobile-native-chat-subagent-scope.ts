@@ -19,6 +19,7 @@ import {
   isUndrawnProviderFrameMessage
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
 import { finishMobileNativeChatMessages } from './mobile-native-chat-render-data'
+import type { StructuredAgentSubagentRoster } from '../../../../../../src/shared/agent-session/view/structured-agent-session-subagent-roster'
 
 /** The subagent a row belongs to, or null for the session's own agent. */
 export function mobileNativeChatMessageAgentId(message: NativeChatMessage): string | null {
@@ -88,10 +89,12 @@ export function mobileNativeChatSubagentSheetMessages(
   return [...projected, row]
 }
 
-/** Every subagent the folded conversation names, plus any the child rows themselves name. */
+/** Every subagent the folded conversation names, plus any the child rows themselves name, after
+ *  the host roster's entries for children named before the loaded window, as on desktop. */
 export function mobileNativeChatSubagentEntries(
   conversation: readonly NativeChatMessage[],
-  childRows: ReadonlyMap<string, readonly NativeChatMessage[]>
+  childRows: ReadonlyMap<string, readonly NativeChatMessage[]>,
+  roster?: StructuredAgentSubagentRoster
 ): ReadonlyMap<string, NativeChatSubagentEntry> {
   const entries = new Map<string, NativeChatSubagentEntry>()
   const take = (rows: readonly NativeChatMessage[]) => {
@@ -113,7 +116,10 @@ export function mobileNativeChatSubagentEntries(
   for (const rows of childRows.values()) {
     take(rows)
   }
-  return entries
+  const older = [...(roster ?? [])].filter(([agentId]) => !entries.has(agentId))
+  return older.length === 0
+    ? entries
+    : new Map([...older.map(([agentId, named]) => [agentId, named.entry] as const), ...entries])
 }
 
 /** The subagent that spawned this one, when its rows are loaded; null for the session's own agent. */

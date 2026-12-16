@@ -44,6 +44,9 @@ export type SubagentTranscriptEvent =
   /** The consumer showed the unavailable toast for this intent. */
   | { type: 'acknowledge'; intentId: string }
 
+/** A worktree child with no proven transcript id: its tap opens the parent and reports unavailable at once. */
+export const UNPROVEN_SUBAGENT_ID = '\u0000unproven'
+
 export const SUBAGENT_TRANSCRIPT_IDLE: SubagentTranscriptState = {
   kind: 'idle',
   lastIntentId: null
@@ -59,7 +62,11 @@ export function subagentTranscriptReducer(
       if (event.request.intentId === state.lastIntentId) {
         return state
       }
-      return { kind: 'waiting', request: event.request, lastIntentId: event.request.intentId }
+      return {
+        kind: event.request.childId === UNPROVEN_SUBAGENT_ID ? 'unavailable' : 'waiting',
+        request: event.request,
+        lastIntentId: event.request.intentId
+      }
     case 'rows':
       return reduceRows(state, event)
     case 'open':

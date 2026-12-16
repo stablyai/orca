@@ -298,6 +298,7 @@ export function useMobileStructuredAgentSession(
       ...harnessSwitchBase,
       queuedSwitchAgent: queuedAgentSwitch(queued.cards)?.agent ?? null
     },
-    subagentRows
+    subagentRows,
+    subagentRoster: transcript.subagentRoster
   }
 }
