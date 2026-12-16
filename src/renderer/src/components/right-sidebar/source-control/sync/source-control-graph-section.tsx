@@ -41,20 +41,22 @@ export function SourceControlGraphSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const [expanded, setExpanded] = useState(true)
-  const history = useSourceControlGraphHistory(worktreeId, expanded, executionHostId)
+  const graphPicked = changeScope.kind === 'commit' && changeScope.pickedFromGraphPage === true
+  // 图谱提交的父节点由图谱历史负责，折叠时也保持挂载同步。
+  const history = useSourceControlGraphHistory(worktreeId, expanded || graphPicked, executionHostId)
   const [model] = useState(() => new GitGraphModel())
   const { rows, maxWidth } = model.update(history.result)
   const graphWidth = Math.max(44, Math.min(maxWidth, GRAPH_COLUMN_MAX_WIDTH))
 
   useEffect(() => {
-    if (!expanded || !history.result) {
+    if (!history.result) {
       return
     }
     const next = reconcileGraphPickedCommit(changeScope, history.result)
     if (next) {
       onSelectCommit(next)
     }
-  }, [changeScope, expanded, history.result, onSelectCommit])
+  }, [changeScope, history.result, onSelectCommit])
 
   const toggleExpanded = (): void => {
     setExpanded((current) => !current)

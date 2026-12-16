@@ -180,6 +180,7 @@ function Panel({ history }: { history: GitHistoryPanelState }): React.JSX.Elemen
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bar reads only the fields above.
   const props = {
+    activeWorktree: { hostId: 'local' },
     currentWorktreeId: 'wt-1',
     worktreePath: '/repo',
     model

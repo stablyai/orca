@@ -22,7 +22,7 @@ import { useTaskFolderSourceControlRoute } from './use-task-folder-source-contro
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
-  const { currentWorktreeId, model, worktreePath } = props
+  const { activeWorktree, currentWorktreeId, model, worktreePath } = props
   const {
     activeWorktreeId,
     branchLineTotal,
@@ -66,14 +66,18 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     suppressedGitHubPRState,
     visibleCreatePrHeaderAction
   } = model
+  const graphExecutionHostId = model.scope?.executionHostId ?? activeWorktree.hostId
   // One probe per panel: the header Graph button and the scope menu's Graph item share it.
-  const graphSupport = useGitGraphSupport(currentWorktreeId, isGitHistoryVisible)
+  const graphSupport = useGitGraphSupport(
+    currentWorktreeId,
+    isGitHistoryVisible,
+    graphExecutionHostId
+  )
   // A folder card's header owns filter, Graph and overflow; the selected panel's file-list header does.
   const scope = useSourceControlScope()
   const embedded = scope !== null
   // A folder card's Graph opens in the folder workspace that shows the card.
   const placementWorkspaceId = scope?.placementWorkspaceId
-  const { activeWorktree } = props
   const taskFolderRoute = useTaskFolderSourceControlRoute(
     activeWorktree.taskFolderRoot && (activeWorktree.taskFolderMembers?.length ?? 0) > 1
       ? { worktreeId: activeWorktree.id, hostId: activeWorktree.hostId }
@@ -83,7 +87,8 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     void openGitGraph(
       currentWorktreeId,
       () => resolveSplitTargetGroupId(event),
-      placementWorkspaceId
+      placementWorkspaceId,
+      graphExecutionHostId
     )
   }
   const panelActions: SourceControlPanelActions = {
@@ -167,6 +172,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
               <GitGraphOpenButton
                 worktreeId={currentWorktreeId}
                 support={graphSupport}
+                executionHostId={graphExecutionHostId}
                 onOpen={openGraph}
               />
             ) : null

@@ -70,6 +70,7 @@ function scopeTriggerLabel(t: Translate, scope: SourceControlChangeScope): strin
 }
 
 export function SourceControlChangeScopeBar({
+  activeWorktree,
   currentWorktreeId,
   model,
   graphSupported,
@@ -83,6 +84,7 @@ export function SourceControlChangeScopeBar({
 }): React.JSX.Element {
   const t = useTranslate()
   const placementWorkspaceId = useSourceControlScope()?.placementWorkspaceId
+  const graphExecutionHostId = model.scope?.executionHostId ?? activeWorktree.hostId
   const intlLocale = useIntlLocale()
   const scopeTriggerRef = useRef<HTMLButtonElement>(null)
   const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
@@ -255,7 +257,8 @@ export function SourceControlChangeScopeBar({
             void openGitGraph(
               currentWorktreeId,
               () => resolveSplitTargetGroupId(),
-              placementWorkspaceId
+              placementWorkspaceId,
+              graphExecutionHostId
             )
           }}
           onRetry={() => void refreshGitHistory({ wakeWslDistro: true })}

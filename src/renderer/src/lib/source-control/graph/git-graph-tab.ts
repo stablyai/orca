@@ -83,8 +83,11 @@ export function gitGraphScope(
     : null
 }
 
-export function gitGraphSupport(worktreeId: string): boolean | null {
-  const scope = gitGraphScope(worktreeId)
+export function gitGraphSupport(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): boolean | null {
+  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
   if (!scope) {
     return null
   }
@@ -93,8 +96,11 @@ export function gitGraphSupport(worktreeId: string): boolean | null {
     : readCachedRuntimeEnvironmentCapability(scope.target.environmentId, GIT_GRAPH_TAB_CAPABILITY)
 }
 
-export async function probeGitGraphSupport(worktreeId: string): Promise<boolean | null> {
-  const scope = gitGraphScope(worktreeId)
+export async function probeGitGraphSupport(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): Promise<boolean | null> {
+  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
   if (!scope) {
     return null
   }
@@ -103,8 +109,12 @@ export async function probeGitGraphSupport(worktreeId: string): Promise<boolean 
     : runtimeEnvironmentSupportsCapability(scope.target.environmentId, GIT_GRAPH_TAB_CAPABILITY)
 }
 
-export function gitGraphUpdateMessage(worktreeId: string, t: Translate = translate): string {
-  const scope = gitGraphScope(worktreeId)
+export function gitGraphUpdateMessage(
+  worktreeId: string,
+  t: Translate = translate,
+  executionHostId?: ExecutionHostId
+): string {
+  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
   const state = useAppStore.getState()
   const environmentId =
     scope?.target.kind === 'environment' ? scope.target.environmentId : undefined
@@ -122,13 +132,14 @@ export async function openGitGraph(
   // Lazy so a split is created only when a new tab actually opens.
   resolveTargetGroupId?: () => string | undefined,
   /** The workspace showing the tab, e.g. a folder workspace whose repo card owns this worktree. */
-  placementWorkspaceId: string = worktreeId
+  placementWorkspaceId: string = worktreeId,
+  executionHostId?: ExecutionHostId
 ): Promise<void> {
-  const supported = await probeGitGraphSupport(worktreeId)
+  const supported = await probeGitGraphSupport(worktreeId, executionHostId)
   if (!supported) {
     return
   }
-  const scope = gitGraphScope(worktreeId)
+  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
   if (!scope) {
     return
   }
