@@ -32,7 +32,8 @@ import {
 export type AntigravityAccountUsageRecorder = {
   readSnapshot(
     target: RateLimitRuntimeTarget,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    purpose?: 'accounts' | 'usage'
   ): Promise<AntigravityUsageSnapshot>
   finish(
     target: RateLimitRuntimeTarget,
@@ -119,18 +120,24 @@ export function createAntigravityAccountUsageRecorderForService(
   }
 }
 
-/** Prompt-free recorder backed by the target's encrypted Antigravity vault; skips I/O when no vault exists. */
+/** Prompt-free recorder for the target’s native login and saved accounts. */
 export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsageRecorder {
   if (process.platform !== 'win32') {
     void sweepStaleInactiveAntigravityHomes().catch(() => {})
   }
   return {
-    async readSnapshot(target, signal) {
+    async readSnapshot(target, signal, purpose = 'accounts') {
       if (signal?.aborted) {
         return { accounts: [], login: null }
       }
       const resolved = await resolveVaultTarget(target)
-      if (signal?.aborted || !resolved || !(await credentialFileExists(resolved.vaultPath))) {
+      // A direct agy login has no Orca vault. Verify it around the live read, never on roster sync.
+      if (
+        signal?.aborted ||
+        !resolved ||
+        ((purpose === 'accounts' || target.runtime === 'wsl') &&
+          !(await credentialFileExists(resolved.vaultPath)))
+      ) {
         return { accounts: [], login: null }
       }
       if (signal?.aborted) {
@@ -147,7 +154,11 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         return null
       }
       const resolved = await resolveVaultTarget(target)
-      if (signal?.aborted || !resolved || !(await credentialFileExists(resolved.vaultPath))) {
+      if (
+        signal?.aborted ||
+        !resolved ||
+        (target.runtime === 'wsl' && !(await credentialFileExists(resolved.vaultPath)))
+      ) {
         return { switched: false, account: null, accounts: [] }
       }
       if (signal?.aborted) {

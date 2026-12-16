@@ -48,7 +48,7 @@ export function BotsSettingsPane({
           ? t('settings.bots.teamDisabled', 'Bots are turned off by your team.')
           : t(
               'settings.bots.enableDescription',
-              'Shows bots on this computer, including bots on your servers, and lets this computer’s bots take messages and run automations. Turning this off hides them; their folders, memory and chats stay where they are.'
+              'Show local and remote bots and let local bots receive messages and run automations. Turning this off hides bots but keeps files, memory and chats.'
             )
       }
       checked={enabled}
@@ -65,7 +65,7 @@ export function BotsSettingsPane({
             label={t('settings.bots.askAgentSwitch', 'Ask before switching a bot’s agent')}
             description={t(
               'settings.bots.askAgentSwitchDescription',
-              'Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent.'
+              'Switching agents in Home Chat also changes the bot’s default agent.'
             )}
             checked={!settings.skipBotAgentSwitchConfirm}
             onChange={() =>
@@ -78,7 +78,7 @@ export function BotsSettingsPane({
             label={t('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works')}
             description={t(
               'settings.bots.queueFollowUpsDescription',
-              'On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected.'
+              'Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.'
             )}
             checked={botQueueFollowUps(settings)}
             onChange={() =>

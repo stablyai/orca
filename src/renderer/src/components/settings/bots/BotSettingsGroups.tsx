@@ -54,9 +54,11 @@ import { BotAvatar } from '@/components/bots/BotAvatar'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { openBotSettingsPage } from '@/components/bots/bot-settings-open'
 import {
+  SETTINGS_INSET_ROW_RULES,
   SettingsInsetGroup,
   SettingsInsetRow
 } from '@/components/bots/settings-view/BotSettingsRows'
+import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 
 /** One group: an icon, its name, then what it is or why it is closed; open unless it has no body. */
 function SettingsGroup({
@@ -213,22 +215,30 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
   if (bots.length === 0) {
     return null
   }
+  const title = t('settings.bots.title', 'Bots')
   return (
-    <SettingsInsetGroup title={t('settings.bots.title', 'Bots')}>
-      {bots.map((bot) => (
-        <SettingsInsetRow
-          key={bot.id}
-          icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
-          title={bot.name}
-          detail={[
-            botAgentLabel(bot.agent),
-            bot.paused
-              ? t('bots.settingsPage.paused', 'Paused')
-              : t('bots.settingsPage.active', 'Active')
-          ].join(' · ')}
-          onOpen={() => openBotSettingsPage(bot.id)}
-        />
-      ))}
+    <SettingsInsetGroup title={title}>
+      <SettingsGroupScrollRows
+        rowCount={bots.length}
+        label={title}
+        inset
+        rowsClassName={SETTINGS_INSET_ROW_RULES}
+      >
+        {bots.map((bot) => (
+          <SettingsInsetRow
+            key={bot.id}
+            icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
+            title={bot.name}
+            detail={[
+              botAgentLabel(bot.agent),
+              bot.paused
+                ? t('bots.settingsPage.paused', 'Paused')
+                : t('bots.settingsPage.active', 'Active')
+            ].join(' · ')}
+            onOpen={() => openBotSettingsPage(bot.id)}
+          />
+        ))}
+      </SettingsGroupScrollRows>
     </SettingsInsetGroup>
   )
 }
@@ -250,7 +260,7 @@ function ServerEnableRow({
           ? t('settings.bots.teamDisabled', 'Bots are turned off by your team.')
           : t(
               'settings.bots.enableOnHostDescription',
-              'Lets {{host}}’s bots take messages and run automations, for every device paired to it. Turning this off hides them everywhere; their folders, memory and chats stay on {{host}}.',
+              'Allow bot messages and automations on {{host}} across paired devices. Turning this off hides bots everywhere but keeps files, memory and chats on {{host}}.',
               { host }
             )
       }
@@ -301,7 +311,6 @@ function ServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX
 }
 
 function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
-  const t = useTranslate()
   const host = computer.name
   const needsBot = useBotHostNeedsBot(computer.hostId)
   return (
@@ -316,26 +325,23 @@ function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React
       <PairedHostServerAccessSwitches hostId={computer.hostId} />
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
-      <ComposioKeySection
-        computer={computer}
-        description={t(
-          'settings.bots.composioKeyOnHost',
-          'One key for every bot on {{host}}, for the apps you connect at Composio. Your app sign-ins are held by Composio.',
-          { host }
-        )}
-      />
+      <ComposioKeySection computer={computer} />
     </SettingsGroup>
   )
 }
 
-function ComposioKeySection({
-  computer,
-  description
-}: {
-  computer: BotSettingsComputer
-  description: string
-}): React.JSX.Element {
+function ComposioKeySection({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const t = useTranslate()
+  const description = computer.local
+    ? t(
+        'settings.bots.composioKeyDescription',
+        'All bots on this computer share this key. Composio stores your app sign-ins.'
+      )
+    : t(
+        'settings.bots.composioKeyOnHost',
+        'All bots on {{host}} share this key. Composio stores your app sign-ins.',
+        { host: computer.name }
+      )
   const holder = useComposioEventsHolder(computer.hostId)
   const holderName = useAppStore((state) =>
     holder ? selectExecutionHostDisplayLabel(state, holder) : null
@@ -394,7 +400,6 @@ function LocalPairedServers(): React.JSX.Element | null {
 
 /** This computer's group: its connectors, Google and Composio key; its switch is at the top. */
 function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
-  const t = useTranslate()
   const email = useAppStoreKey('orcaProfileAuthStatus', (s) => s?.cloud?.email ?? null)
   return (
     <SettingsGroup icon={Laptop} title={computer.name} detail={email}>
@@ -402,13 +407,7 @@ function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.
       <LocalPairedServers />
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
-      <ComposioKeySection
-        computer={computer}
-        description={t(
-          'settings.bots.composioKeyDescription',
-          'One key for every bot on this computer, for the apps you connect at Composio. Your app sign-ins are held by Composio.'
-        )}
-      />
+      <ComposioKeySection computer={computer} />
     </SettingsGroup>
   )
 }

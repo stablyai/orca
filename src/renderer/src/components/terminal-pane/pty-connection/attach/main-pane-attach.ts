@@ -24,6 +24,7 @@ import {
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
 import { resolveTerminalTabId } from '../terminal-tab-id'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
+import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 /**
@@ -217,8 +218,14 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
     .declarePendingPaneSerializer(session.cacheKey)
     .catch(() => null)
   const answered: { reply: PaneAttachReply<unknown> | null } = { reply: null }
+  let paneOwnerRefusal = false
   const outputCallbacks = session.captureTransportOutputCallbacks(
-    (message: string) => session.reportError(message),
+    (message: string) => {
+      if (isPaneOwnerRefusal(message)) {
+        paneOwnerRefusal = true
+      }
+      session.reportError(message)
+    },
     // As the window's own start: an exit it attaches to reads its startup (Git Bash capacity).
     toProcessExitStartup(session.paneStartup),
     null
@@ -262,6 +269,10 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
       await abandon()
       if (answer && answer.state !== 'attached') {
         onPaneAttachMiss(session, answer, () => reattachMainStartedPane(session))
+      } else if (paneOwnerRefusal) {
+        armPaneOwnerRetry(session, outputCallbacks.generation, () =>
+          reattachMainStartedPane(session)
+        )
       }
       return false
     }
@@ -302,6 +313,15 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
       }
     }
     return accepted
+  } catch (error) {
+    await abandon()
+    const message = error instanceof Error ? error.message : String(error)
+    if (isCurrent() && isPaneOwnerRefusal(message)) {
+      session.reportError(message)
+      armPaneOwnerRetry(session, outputCallbacks.generation, () => reattachMainStartedPane(session))
+      return false
+    }
+    throw error
   } finally {
     if (session.mainStartAttach === mainStartAttach) {
       session.mainStartAttach = null

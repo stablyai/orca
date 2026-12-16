@@ -2300,15 +2300,23 @@
         "commandDescription": "Crear una rama de este chat desde su última respuesta"
       },
       "usage": {
-        "description": "Mostrar el uso de la cuenta de Codex de este chat",
+        "description": "Mostrar la cuenta y el uso de este chat",
         "sharedAccount": "Cuenta compartida actual",
-        "failed": "No se pudo cargar el uso de Codex. Inténtalo de nuevo.",
+        "failed": "No se pudo cargar el uso de {{provider}}.",
         "codexVersion": "Esta versión de Codex no informa del uso. Actualiza Codex.",
         "apiKeyAuth": "El uso de Codex no está disponible con una clave de API. Inicia sesión en Codex con una cuenta de ChatGPT para ver el uso.",
-        "title": "Uso de Codex",
-        "loading": "Cargando el uso de Codex…",
+        "title": "Uso de {{provider}}",
+        "loading": "Cargando el uso de {{provider}}…",
         "account": "Cuenta usada por este chat",
-        "retry": "Reintentar"
+        "retry": "Volver a intentar",
+        "noQuota": "La cuota no está disponible para esta cuenta.",
+        "claudeAccount": "Cuenta de Claude",
+        "googleAccount": "Cuenta de Google guardada",
+        "customAuth": "Clave de API o punto de conexión personalizado",
+        "geminiKey": "Clave de API de Gemini",
+        "signedOut": "Sesión no iniciada",
+        "unknown": "Cuenta no disponible",
+        "payPerUse": "Pago por uso"
       },
       "workerDock": {
         "coordinator": "Esperando al coordinador",
@@ -2360,6 +2368,16 @@
         "role": {
           "generalPurpose": "Propósito general"
         }
+      },
+      "botContext": {
+        "soul": "Se aplicó el alma actualizada",
+        "memory": "Memoria editada fuera de este chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} cambio",
+        "changes_other": "{{count}} cambios",
+        "tidiedMemory": "Memoria ordenada",
+        "changes_many": "{{count}} cambios"
       }
     },
     "hostOfflineBanner": {
@@ -9227,7 +9245,10 @@
         "moved": "Este enlace se actualizó en otro lugar. Vuelve a abrir Compartir bot para verlo.",
         "unavailable": "Orca Cloud aún no admite compartir bots.",
         "avatarRefused": "Orca Cloud rechazó la imagen del bot. Elige otra imagen y vuelve a intentarlo.",
-        "tooLarge": "Este bot es demasiado grande para compartirlo. Deja fuera parte de la memoria o de las habilidades y vuelve a intentarlo."
+        "tooLarge": "Este bot es demasiado grande para compartirlo. Deja fuera parte de la memoria o de las habilidades y vuelve a intentarlo.",
+        "unreachable": "No se pudo conectar con Orca Cloud. Comprueba tu conexión e inténtalo de nuevo.",
+        "newerSchema": "Actualiza Orca para abrir este bot compartido.",
+        "packageInvalid": "No se pudo abrir este bot compartido. Pide un enlace nuevo a quien lo compartió."
       },
       "reconnect": "Vuelve a iniciar sesión en Orca para compartir.",
       "flag": {

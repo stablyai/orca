@@ -123,6 +123,7 @@ export async function resolveNextHostAccount(input: {
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   affectedChats: readonly RecoveryHistorySubject[]
+  skipHistoryCheck?: boolean
   now: number
   assertCurrent?: () => void
 }): Promise<NextHostAccountResolution> {
@@ -178,17 +179,19 @@ export async function resolveNextHostAccount(input: {
       skip(account, 'notSignedIn')
       return undefined
     }
-    history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
-    if (history === 'blocked') {
-      return { reason: 'history-cannot-move' }
-    }
-    const canOpen =
-      history === 'reachable' ||
-      (typeof history === 'object' &&
-        history.projects === (await resolveHome(join(login.home, 'projects'))))
-    if (!canOpen) {
-      skip(account, 'historyBlocked')
-      return undefined
+    if (!input.skipHistoryCheck) {
+      history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
+      if (history === 'blocked') {
+        return { reason: 'history-cannot-move' }
+      }
+      const canOpen =
+        history === 'reachable' ||
+        (typeof history === 'object' &&
+          history.projects === (await resolveHome(join(login.home, 'projects'))))
+      if (!canOpen) {
+        skip(account, 'historyBlocked')
+        return undefined
+      }
     }
     return {
       candidate: {

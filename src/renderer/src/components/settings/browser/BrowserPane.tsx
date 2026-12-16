@@ -358,7 +358,7 @@ export function BrowserPane({
           title={t('settings.browser.remoteBrowsing.heading', 'Remote browsing')}
           description={t(
             'settings.browser.remoteBrowsing.headingDescription',
-            'Where remote workspace pages render, and where their network traffic leaves from.'
+            'Choose where remote workspace pages render.'
           )}
         >
           {showClientHostedRemote ? (

@@ -3,14 +3,14 @@ import type { Plugin, Rollup } from 'vite'
 import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
+import { classifyMainBuildModule, type MainChunkGraphSets } from './main-chunk-classification'
 import {
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
-  classifyMainBuildModule,
   DESKTOP_BOOT_ROOT_SUFFIXES,
   DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES,
   PLUGIN_STARTUP_ROOT_SUFFIXES,
-  type MainChunkGraphSets
-} from './main-chunk-classification'
+  PRE_READY_LEAF_ROOT_SUFFIXES
+} from './main-chunk-classification-rules'
 import {
   collectReachableModules,
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
@@ -19,6 +19,7 @@ import {
   MAIN_LAZY_DOMAIN_RULES,
   type ModuleInfoLookup,
   normalizeModulePath,
+  PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
@@ -37,6 +38,7 @@ import { GUARDED_ENTRY_NAMES } from './plain-node-entry-guard'
 export {
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+  PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
@@ -145,6 +147,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
 
       const sets: MainChunkGraphSets = {
         rawMainStaticIds,
+        // Tiny pre-whenReady leaf helpers stay isolated from controller/menu backend-ready chunks.
+        mainPreReadyLeafStaticIds: staticClosureForSuffixes(PRE_READY_LEAF_ROOT_SUFFIXES),
         // Backend-owned desktop boot (`ORCA_DESKTOP_CORE_OWNER=backend`) stays separate from main's desktop core.
         mainBackendReadyStaticIds: staticClosureForSuffixes(BACKEND_READY_BOOT_ROOT_SUFFIXES),
         // Normal desktop post-whenReady boot static closure; dynamic imports stay in lazy domain chunks.

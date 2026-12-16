@@ -41,10 +41,18 @@ export function MobileLookAroundSection(props: {
   const setting = botLookAround(props.bot)
   const state = props.upNext?.state
   const lastLookedAt = state?.lastLookedAt
+  const openCode = props.bot.agent === 'opencode' || props.bot.agent === 'opencode2'
   return (
     <SettingsSection
       first
-      footer={t('bots.lookAround.footer', 'Read-only. Each look uses your agent plan.')}
+      footer={
+        openCode
+          ? t(
+              'bots.lookAround.openCodeFooter',
+              'OpenCode is asked to investigate without making changes. Code Mode shell calls are not write-protected. Each look uses your agent plan.'
+            )
+          : t('bots.lookAround.footer', 'Read-only. Each look uses your agent plan.')
+      }
     >
       <SwitchRow
         label={t('bots.lookAround.on', 'Suggest next steps')}

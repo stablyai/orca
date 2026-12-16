@@ -223,7 +223,6 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     if (gitBashConsoleCapacityFailure && session.deps.onPaneProcessDied) {
       session.deps.onPaneProcessDied({
         paneId: session.pane.id,
-        exitCode,
         startup: processExitState.startup,
         reason: 'git-bash-console-capacity'
       })

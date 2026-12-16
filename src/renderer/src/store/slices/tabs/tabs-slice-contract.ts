@@ -101,7 +101,7 @@ export type TabsSlice = {
   ) => Tab | null
   activateTab: (
     tabId: string,
-    /** recordFocus false skips the focus-time stamp (not a user visit); the group history still updates. */
+    /** Explicit true stamps a workspace visit, false updates selection only. Omit to deduplicate repeated tab focus. */
     opts?: { preservePreview?: boolean; worktreeId?: string; recordFocus?: boolean }
   ) => void
   closeUnifiedTabs: (tabIds: readonly string[]) => void

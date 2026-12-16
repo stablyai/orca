@@ -2,6 +2,7 @@ import React from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
+import { SettingsGroupScrollRows } from '@/components/settings/section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
@@ -229,16 +230,23 @@ export function GitHubAccountSettings({
       {header}
       {logins.length > 0 ? (
         <div className="divide-y divide-border rounded-md border border-border">
-          {logins.map((login) => (
-            <GitHubLoginRow
-              key={login.userId}
-              hostId={hostId}
-              hostName={hostName}
-              login={login}
-              userId={accounts ? login.userId : undefined}
-              installUrl={login.installations.length === 0 ? installUrl : null}
-            />
-          ))}
+          <SettingsGroupScrollRows
+            rowCount={logins.length}
+            label={t('bots.github.account.title', 'GitHub')}
+            inset
+            rowsClassName="divide-y divide-border"
+          >
+            {logins.map((login) => (
+              <GitHubLoginRow
+                key={login.userId}
+                hostId={hostId}
+                hostName={hostName}
+                login={login}
+                userId={accounts ? login.userId : undefined}
+                installUrl={login.installations.length === 0 ? installUrl : null}
+              />
+            ))}
+          </SettingsGroupScrollRows>
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">
