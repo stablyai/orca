@@ -29059,6 +29059,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Aucun des éléments renvoyés par GitHub ne correspond aux dépôts sélectionnés dans Orca."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Feuille de route",

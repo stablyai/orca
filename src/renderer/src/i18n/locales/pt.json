@@ -28977,6 +28977,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Nenhum dos itens retornados pelo GitHub corresponde aos repositórios selecionados no Orca."
+    },
     "layout": {
       "board": "Quadro",
       "roadmap": "Roteiro",
