@@ -35,6 +35,7 @@ function readCapabilities(value: unknown): string[] | null {
 export async function createFolderWorkspaceIdempotently(args: {
   client: RuntimeClient
   params: Record<string, unknown>
+  resolvedProjectGroupId: string
   rawArgs?: readonly string[]
   retryRequestId?: string
 }): Promise<RuntimeRpcSuccess<FolderWorkspaceCreateResult>> {
@@ -78,6 +79,7 @@ export async function createFolderWorkspaceIdempotently(args: {
       }
       throw attachFolderWorkspaceCreateRecovery(error, {
         requestId,
+        resolvedProjectGroupId: args.resolvedProjectGroupId,
         rawArgs: args.rawArgs
       })
     })
@@ -85,7 +87,7 @@ export async function createFolderWorkspaceIdempotently(args: {
 
 export function attachFolderWorkspaceCreateRecovery(
   error: unknown,
-  args: { requestId: string; rawArgs?: readonly string[] }
+  args: { requestId: string; resolvedProjectGroupId: string; rawArgs?: readonly string[] }
 ): unknown {
   if (
     !(error instanceof RuntimeClientError) ||
@@ -97,14 +99,17 @@ export function attachFolderWorkspaceCreateRecovery(
   }
   const executable = resolveOrchestrationCliExecutable()
   const recoverable = args.rawArgs ? recoverableOrchestrationArgs(args.rawArgs) : undefined
-  const retryCommand = recoverable
-    ? [executable, ...recoverable, '--retry-request', args.requestId]
+  const replayArgs = recoverable
+    ? replaceProjectGroupSelector(recoverable, args.resolvedProjectGroupId)
+    : undefined
+  const retryCommand = replayArgs
+    ? [executable, ...replayArgs, '--retry-request', args.requestId]
     : undefined
   const nextSteps = [
     'The folder workspace may already have been created on the host; do not start another create yet.',
     retryCommand
       ? `Replay the original create without creating a duplicate: ${renderCommand(retryCommand)}`
-      : `Rerun the exact same command with --retry-request ${args.requestId} to replay its result without creating a duplicate.`
+      : `Rerun the same command with --project-group ${args.resolvedProjectGroupId} and --retry-request ${args.requestId} to replay its result without creating a duplicate.`
   ]
   const existingData =
     error.data !== null && typeof error.data === 'object' && !Array.isArray(error.data)
@@ -112,7 +117,7 @@ export function attachFolderWorkspaceCreateRecovery(
       : undefined
   return new RuntimeClientError(
     error.code,
-    `${error.message} Folder workspace create outcome is unknown; retry with --retry-request ${args.requestId}.`,
+    `${error.message} Folder workspace create outcome is unknown; retry with --project-group ${args.resolvedProjectGroupId} and --retry-request ${args.requestId}.`,
     {
       ...existingData,
       requestId: args.requestId,
@@ -127,6 +132,26 @@ export function attachFolderWorkspaceCreateRecovery(
       nextSteps
     }
   )
+}
+
+function replaceProjectGroupSelector(
+  args: readonly string[],
+  projectGroupId: string
+): string[] | undefined {
+  const result = [...args]
+  let replaced = false
+  for (let index = 0; index < result.length; index += 1) {
+    const argument = result[index]
+    if (argument === '--project-group' && index + 1 < result.length) {
+      result[index + 1] = projectGroupId
+      index += 1
+      replaced = true
+    } else if (argument?.startsWith('--project-group=')) {
+      result[index] = `--project-group=${projectGroupId}`
+      replaced = true
+    }
+  }
+  return replaced ? result : undefined
 }
 
 export function readFolderWorkspaceCreateRetryRequestFlag(
