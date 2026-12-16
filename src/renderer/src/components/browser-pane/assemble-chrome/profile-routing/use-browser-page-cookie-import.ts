@@ -12,10 +12,8 @@ import type {
   BrowserSlice
 } from '@/store/slices/browser/browser-slice-contract'
 
-type BrowserPageCookieImport = Pick<
-  BrowserSlice,
-  'detectedBrowsers' | 'detectedBrowsersLoaded' | 'fetchDetectedBrowsers'
-> & {
+type BrowserPageCookieImport = Pick<BrowserSlice, 'detectedBrowsers' | 'detectedBrowsersLoaded'> & {
+  fetchDetectedBrowsers: () => Promise<void>
   /** The page's own jar, whatever host Settings › Browser shows. */
   pageRoute: BrowserPageCookieImportRoute
 }

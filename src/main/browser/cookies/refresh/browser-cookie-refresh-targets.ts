@@ -1,3 +1,4 @@
+import { verifyClientCookieTarget } from '../client-route/browser-client-cookie-pairing'
 import { isBrowserCookieShuttingDown } from '../session-restore/browser-cookie-shutdown-signal'
 import { importCookiesIntoSshRoutePartition } from '../route-partition/browser-ssh-route-cookie-import'
 import {
@@ -22,6 +23,18 @@ import {
 import type { CookieImportRecord } from './cookie-import-record-model'
 
 type JarLookup = { partition: string | null } | { notHosted: true }
+
+async function verifyRefreshTarget(target: BrowserCookieRefreshTarget) {
+  if (!target.environmentId) {
+    return () => true
+  }
+  const pairing = await verifyClientCookieTarget(
+    target.environmentId,
+    target.pairingRevision,
+    target.browserPageId
+  )
+  return pairing?.isCurrent
+}
 
 /** The jar a target names, without binding one; a paired server this desktop doesn't host is `notHosted`. */
 function refreshJar(target: BrowserCookieRefreshTarget): JarLookup {
@@ -67,12 +80,16 @@ function refreshSource(record: CookieImportRecord): BrowserCookieRefreshSource |
 export async function browserCookieRefreshSource(
   target: BrowserCookieRefreshTarget
 ): Promise<BrowserCookieRefreshSource | null | undefined> {
+  const isCurrent = await verifyRefreshTarget(target)
+  if (!isCurrent?.()) {
+    return null
+  }
   const jar = refreshJar(target)
   if ('notHosted' in jar) {
-    return undefined
+    return target.browserPageId ? null : undefined
   }
   const record = jar.partition ? await readCookieImportRecord(jar.partition) : null
-  return record ? refreshSource(record) : null
+  return record && isCurrent() ? refreshSource(record) : null
 }
 
 /** Re-imports a jar's recorded sites through its import route; null when hosted on the paired server. */
@@ -82,6 +99,10 @@ export async function refreshBrowserCookies(
   isRegisteredSshTarget: (targetId: string) => Promise<boolean>,
   captured?: { partition: string; generation: number; approvedRecord?: CookieImportRecord }
 ): Promise<BrowserCookieImportResult | null> {
+  const isCurrent = await verifyRefreshTarget(target)
+  if (!isCurrent?.()) {
+    return browserCookieImportFailure('serverRepaired')
+  }
   const jar = refreshJar(target)
   if ('notHosted' in jar) {
     return target.browserPageId ? browserCookieImportFailure('connectionEnded') : null
@@ -89,14 +110,12 @@ export async function refreshBrowserCookies(
   if (!jar.partition || isCookiePartitionClearing(jar.partition)) {
     return browserCookieImportFailure('noRefreshSource')
   }
-  const pairingRevision = target.environmentId
-    ? getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)?.pairingRevision
-    : undefined
   const expectedGeneration =
     captured?.generation ?? readCookieImportPartitionGeneration(jar.partition)
   const stillCurrent = (): boolean => {
     const current = refreshJar(target)
     return (
+      isCurrent() &&
       'partition' in current &&
       current.partition === jar.partition &&
       !isBrowserCookieShuttingDown() &&
@@ -122,11 +141,8 @@ export async function refreshBrowserCookies(
     cookieImportOptions: { refresh: { includeChanged, record }, expectedGeneration }
   }
   if (target.environmentId) {
-    if (pairingRevision === undefined) {
-      return browserCookieImportFailure('connectionEnded')
-    }
     return importCookiesIntoClientRoutePartition({
-      pairingRevision,
+      pairingRevision: target.pairingRevision,
       environmentId: target.environmentId,
       browserProfileId: target.profileId,
       ...(target.profile ? { profile: target.profile } : {}),

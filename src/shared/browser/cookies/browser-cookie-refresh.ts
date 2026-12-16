@@ -10,8 +10,9 @@ export type BrowserCookieRefreshSource = {
 
 export type BrowserCookieRefreshTarget = {
   profileId: string
-  sshTargetId?: string
-  environmentId?: string
   browserPageId?: string
   profile?: unknown
-}
+} & (
+  | { environmentId: string; pairingRevision: number | null; sshTargetId?: never }
+  | { environmentId?: never; pairingRevision?: never; sshTargetId?: string }
+)

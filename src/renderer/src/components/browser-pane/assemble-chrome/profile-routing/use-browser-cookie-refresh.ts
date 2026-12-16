@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
-  captureCookieRefreshPairingRevision,
   cookieRefreshRouteKey,
   readBrowserCookieRefreshSource,
   runBrowserCookieRefresh,
   type BrowserCookieRefreshRoute,
-  type CookieRefreshPairingRevision
+  type CookieRefreshSnapshot
 } from '@/lib/browser/cookies/browser-cookie-refresh'
 import {
   finishCookieRefreshActive,
@@ -16,7 +15,6 @@ import {
   tryStartCookieRefresh
 } from '@/lib/browser/cookies/browser-cookie-refresh-events'
 import { emitBrowserCookieRefreshToast } from '@/lib/browser/cookies/browser-cookie-refresh-toast'
-import type { BrowserCookieRefreshSource } from '../../../../../../shared/browser/cookies/browser-cookie-refresh'
 
 export function useIsCookieRefreshActive(route: BrowserCookieRefreshRoute): boolean {
   const key = cookieRefreshRouteKey(route)
@@ -44,9 +42,9 @@ export function useBrowserCookieRefresh({
   const refreshing = useIsCookieRefreshActive({ profileId, pageRoute, destinationRoute })
   const [loaded, setLoaded] = useState<{
     key: string
-    source: BrowserCookieRefreshSource | null
+    snapshot: CookieRefreshSnapshot | null
     loadedAt: number
-  }>({ key: routeKey, source: null, loadedAt: 0 })
+  }>({ key: routeKey, snapshot: null, loadedAt: 0 })
   const onChooseSourceRef = useRef(onChooseSource)
   const routeRef = useRef<BrowserCookieRefreshRoute>({ profileId, pageRoute, destinationRoute })
 
@@ -67,9 +65,9 @@ export function useBrowserCookieRefresh({
       return
     }
     let current = true
-    void readBrowserCookieRefreshSource(routeRef.current).then((source) => {
+    void readBrowserCookieRefreshSource(routeRef.current).then((snapshot) => {
       if (current) {
-        setLoaded({ key: routeKey, source, loadedAt: Date.now() })
+        setLoaded({ key: routeKey, snapshot, loadedAt: Date.now() })
       }
     })
     return () => {
@@ -77,28 +75,18 @@ export function useBrowserCookieRefresh({
     }
   }, [enabled, routeKey, revision])
 
-  const source = loaded.key === routeKey ? loaded.source : null
+  const snapshot = loaded.key === routeKey ? loaded.snapshot : null
 
-  const runRefresh = (
-    routeSnapshot: BrowserCookieRefreshRoute,
-    sourceSnapshot: BrowserCookieRefreshSource,
-    keySnapshot: string,
-    includeChanged: boolean,
-    pairingRevision: CookieRefreshPairingRevision | undefined
-  ): void => {
-    if (!tryStartCookieRefresh(keySnapshot)) {
+  const runRefresh = (displayed: CookieRefreshSnapshot, includeChanged: boolean): void => {
+    if (!tryStartCookieRefresh(routeKey)) {
       return
     }
-    void runBrowserCookieRefresh(routeSnapshot, {
-      includeChanged,
-      expectedPairingRevision: pairingRevision
-    })
+    void runBrowserCookieRefresh(displayed, includeChanged)
       .then((result) =>
         emitBrowserCookieRefreshToast({
           result,
-          source: sourceSnapshot,
-          onIncludeChanged: () =>
-            runRefresh(routeSnapshot, sourceSnapshot, keySnapshot, true, pairingRevision),
+          source: displayed.source,
+          onIncludeChanged: () => runRefresh(displayed, true),
           onChooseSource: () => {
             if (mountedRef.current) {
               onChooseSourceRef.current()
@@ -106,25 +94,17 @@ export function useBrowserCookieRefresh({
           }
         })
       )
-      .finally(() => finishCookieRefreshActive(keySnapshot))
+      .finally(() => finishCookieRefreshActive(routeKey))
   }
 
   return {
-    source,
+    source: snapshot?.source ?? null,
     loadedAt: loaded.key === routeKey ? loaded.loadedAt : 0,
     refreshing,
     refresh: (includeChanged = false) => {
-      if (!source) {
-        return
+      if (snapshot) {
+        runRefresh(snapshot, includeChanged)
       }
-      const routeSnapshot = { profileId, pageRoute, destinationRoute }
-      runRefresh(
-        routeSnapshot,
-        source,
-        routeKey,
-        includeChanged,
-        captureCookieRefreshPairingRevision(routeSnapshot)
-      )
     }
   }
 }

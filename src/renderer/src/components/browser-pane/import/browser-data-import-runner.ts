@@ -1,7 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import type { BrowserCookieImportHost } from '@/store/slices/browser/profiles/browser-profile-slice-contract'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
   BrowserCookiesImportCategoryResult,
@@ -48,19 +49,24 @@ function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | u
   return parts.length > 0 ? parts.join(' ') : undefined
 }
 
-/** Runs selected import categories; paired remote runtime hosts route cookies through the store. */
-export async function runBrowserDataImport(args: {
+/** Keep the entire approved route and source for Retry. */
+export type BrowserImportRun = {
   profileId: string
   option: BrowserImportSourceOption
-  categoriesToRun: BrowserDataImportSelection
-  existingResults: BrowserDataImportCategoryResults | null
-  existingHistoryMergedCount: number | null
+  detectedHost: BrowserCookieImportHost | null
   pageRoute?: BrowserPageCookieImportRoute
   sshTargetId?: string
   cookiesOnlyRemote: boolean
-  /** Registrable domains to import cookies for; undefined imports every site. */
   sites?: readonly string[]
-}): Promise<RunBrowserDataImportResult> {
+}
+
+export async function runBrowserDataImport(
+  args: BrowserImportRun & {
+    categoriesToRun: BrowserDataImportSelection
+    existingResults: BrowserDataImportCategoryResults | null
+    existingHistoryMergedCount: number | null
+  }
+): Promise<RunBrowserDataImportResult> {
   const merged: BrowserDataImportCategoryResults = args.existingResults
     ? { ...args.existingResults }
     : {}
@@ -70,15 +76,14 @@ export async function runBrowserDataImport(args: {
     if (!args.categoriesToRun.cookies) {
       return { results: merged, historyMergedCount: nextHistoryMerged }
     }
-    const cookieRes = await useAppStore
-      .getState()
-      .importCookiesFromBrowser(
-        args.profileId,
-        args.option.browserFamily,
-        args.option.profileDirectory,
-        args.pageRoute,
-        args.sites
-      )
+    const cookieRes = await appStoreActions.importCookiesFromBrowser(
+      args.profileId,
+      args.option.browserFamily,
+      args.option.profileDirectory,
+      args.pageRoute,
+      args.sites,
+      args.detectedHost
+    )
     if (cookieRes.ok) {
       const warning = summarizeCookieWarning(cookieRes.summary)
       const failedAll = cookieRes.summary.importedCookies === 0 && warning !== undefined
@@ -130,18 +135,15 @@ export async function runBrowserDataImport(args: {
           }
         : cookies
     if (cookies.status !== 'error') {
-      useAppStore.getState().recordFeatureInteraction?.('cookie-import')
-      void useAppStore
-        .getState()
-        .fetchBrowserSessionProfiles()
-        .catch(() => {})
+      appStoreActions.recordFeatureInteraction?.('cookie-import')
+      void appStoreActions.fetchBrowserSessionProfiles().catch(() => {})
       notifyCookieRefreshSourcesChanged()
     }
   }
   if (response.categories.history) {
     const { entries, ...historySummary } = response.categories.history
     if (entries) {
-      nextHistoryMerged = useAppStore.getState().mergeBrowserHistoryEntries(entries)
+      nextHistoryMerged = appStoreActions.mergeBrowserHistoryEntries(entries)
     }
     // Drop the raw entries array after merging into Zustand so dialog state does not retain 1,000 rows.
     merged.history = historySummary

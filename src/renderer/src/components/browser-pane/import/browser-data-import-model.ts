@@ -25,9 +25,6 @@ export type BrowserImportSourceOption = {
   account?: string
 }
 
-/** A started import: the source and sites a Retry repeats. */
-export type BrowserImportRun = { source: BrowserImportSourceOption; sites: string[] | undefined }
-
 const CHROMIUM_DATA_IMPORT_FAMILIES = new Set([
   'chrome',
   'chromium',

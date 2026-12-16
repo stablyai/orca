@@ -10,7 +10,7 @@ import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import { readCookieImportPartitionGeneration } from '../../browser/cookies/refresh/browser-cookie-import-record'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { verifyClientCookiePairing } from '../../browser/cookies/client-route/browser-client-cookie-pairing'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
 import { detectInstalledBrowsers } from '../../browser/cookies/sources/browser-cookie-detection'
@@ -233,15 +233,16 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     'browser:session:detectBrowsersForClientHost',
     async (
       event,
-      args: { environmentId: string }
+      args: { environmentId: string; pairingRevision: number }
     ): Promise<DetectedBrowserPickerEntry[] | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
-      if (!getPairedRuntimeBrowserClientRouteIdentity(args.environmentId)) {
-        return null
+      const pairing = await verifyClientCookiePairing(args.environmentId, args.pairingRevision)
+      if (!pairing?.isCurrent()) {
+        return []
       }
-      return detectedBrowserPickerEntries()
+      return pairing.live ? detectedBrowserPickerEntries() : null
     }
   )
   registerBrowserSourceCookieImportHandlers(ipc)

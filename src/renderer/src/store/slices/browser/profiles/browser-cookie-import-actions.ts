@@ -1,3 +1,4 @@
+import { browserCookieImportFailure } from '../../../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { translate } from '@/i18n/i18n'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
@@ -58,7 +59,8 @@ export function createBrowserCookieImportActions(
       browserFamily,
       browserProfile?,
       pageRoute?,
-      sites?
+      sites?,
+      detectedHost?
     ) => {
       const siteScope = sites ? { sites: [...sites] } : {}
       if (pageRoute?.kind === 'ssh') {
@@ -82,6 +84,14 @@ export function createBrowserCookieImportActions(
       const parsedHostId = parseExecutionHostId(hostId)
       const runtimeEnvironmentId =
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
+      if (detectedHost && detectedHost.environmentId !== runtimeEnvironmentId) {
+        return retainCookieImportExecutionHost(
+          browserCookieImportFailure('connectionEnded'),
+          hostId,
+          executionHostLabel,
+          detectedHost.machine
+        )
+      }
       if (runtimeEnvironmentId) {
         set((state) =>
           browserImportStateForHostUpdate(state, hostId, {
@@ -91,32 +101,36 @@ export function createBrowserCookieImportActions(
             error: null
           })
         )
-        // Why: tracked across the try so a failed fallback RPC still reports the machine it ran on.
-        let ranOnClient = false
+        const machine = pageRoute ? 'client' : (detectedHost?.machine ?? 'remote')
         try {
-          // Client-hosted pages use desktop login jars; headless remote detection/import finds nothing.
-          // A page's import never returns null, so it never falls back to the server's own store.
           const target = clientHostCookieImportTarget(
             initialState,
             runtimeEnvironmentId,
             profileId,
             pageRoute
           )
-          const clientHostResult = await window.api.browser.sessionImportFromBrowserForClientHost({
-            ...target,
-            browserFamily,
-            browserProfile,
-            ...siteScope
-          })
-          ranOnClient = clientHostResult != null
-          const result: BrowserProfileImportFromBrowserResult =
-            clientHostResult ??
-            (await importOnServer(
-              runtimeEnvironmentId,
+          let result: BrowserProfileImportFromBrowserResult
+          if (
+            (!pageRoute && !detectedHost) ||
+            (detectedHost && detectedHost.pairingRevision !== target.pairingRevision)
+          ) {
+            result = browserCookieImportFailure('serverRepaired')
+          } else if (!pageRoute && detectedHost?.machine === 'remote') {
+            result = await importOnServer(
+              detectedHost.environmentId,
               { profileId, browserFamily, browserProfile, supportsPartitionSkippedCookies: true },
               siteScope.sites,
-              target.pairingRevision
-            ))
+              detectedHost.pairingRevision
+            )
+          } else {
+            result =
+              (await window.api.browser.sessionImportFromBrowserForClientHost({
+                ...target,
+                browserFamily,
+                browserProfile,
+                ...siteScope
+              })) ?? browserCookieImportFailure('connectionEnded')
+          }
           if (result.ok) {
             set((state) =>
               browserImportStateForHostUpdate(state, hostId, {
@@ -140,12 +154,7 @@ export function createBrowserCookieImportActions(
               })
             )
           }
-          return retainCookieImportExecutionHost(
-            result,
-            hostId,
-            executionHostLabel,
-            ranOnClient ? 'client' : 'remote'
-          )
+          return retainCookieImportExecutionHost(result, hostId, executionHostLabel, machine)
         } catch (err) {
           const reason = String((err as Error)?.message ?? err)
           set((state) =>
@@ -160,7 +169,7 @@ export function createBrowserCookieImportActions(
             { ok: false as const, reason },
             hostId,
             executionHostLabel,
-            ranOnClient ? 'client' : 'remote'
+            machine
           )
         }
       }

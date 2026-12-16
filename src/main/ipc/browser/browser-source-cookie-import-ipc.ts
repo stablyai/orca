@@ -41,10 +41,23 @@ function refreshTarget(args: unknown): BrowserCookieRefreshTarget | null {
   const sshTargetId = optionalString(raw.sshTargetId)
   const environmentId = optionalString(raw.environmentId)
   const browserPageId = optionalString(raw.browserPageId)
+  if (!environmentId) {
+    return browserPageId ? null : { profileId, ...(sshTargetId ? { sshTargetId } : {}) }
+  }
+  const { pairingRevision } = raw
+  if (
+    sshTargetId ||
+    !(
+      (typeof pairingRevision === 'number' && Number.isSafeInteger(pairingRevision)) ||
+      (browserPageId && pairingRevision === null)
+    )
+  ) {
+    return null
+  }
   return {
     profileId,
-    ...(sshTargetId ? { sshTargetId } : {}),
-    ...(environmentId ? { environmentId } : {}),
+    environmentId,
+    pairingRevision,
     ...(browserPageId ? { browserPageId } : {}),
     ...(raw.profile ? { profile: raw.profile } : {})
   }

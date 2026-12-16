@@ -15,7 +15,7 @@ import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-i
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 type ClientHostCookieImportTargetArgs = {
-  pairingRevision: number
+  pairingRevision: number | null
   environmentId: string
   profileId: string
   /** The server's metadata for profileId; checked in main like page creation checks it. */

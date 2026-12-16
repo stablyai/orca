@@ -12,7 +12,9 @@ import {
 } from '../hosts/browser-host-state'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { importSshPageCookies } from './browser-ssh-page-cookie-import'
+import type { BrowserDetection } from './browser-profile-slice-contract'
 import {
+  browserCookiePairingRevision,
   clientHostCookieImportTarget,
   pageCookieImportHostId
 } from './browser-page-cookie-import-route'
@@ -114,62 +116,51 @@ export function createBrowserProfileImportActions(
     },
 
     fetchDetectedBrowsers: async () => {
-      const hostId = getBrowserSettingsHostId(get())
-      const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(get())
-      if (runtimeEnvironmentId) {
-        const hostLabel = selectExecutionHostDisplayLabel(get(), hostId)
-        try {
-          // Import reads the page-hosting machine’s browsers: client-hosted means desktop, not headless remote.
-          const clientHostBrowsers = await window.api.browser.sessionDetectBrowsersForClientHost({
-            environmentId: runtimeEnvironmentId
+      const state = get()
+      const hostId = getBrowserSettingsHostId(state)
+      const environmentId = getBrowserSettingsRuntimeEnvironmentId(state)
+      let detection: BrowserDetection = { detectedBrowsers: [], detectedBrowsersHost: null }
+      try {
+        if (environmentId) {
+          const pairingRevision = browserCookiePairingRevision(state, environmentId)
+          const desktop = await window.api.browser.sessionDetectBrowsersForClientHost({
+            environmentId,
+            pairingRevision
           })
           const browsers =
-            clientHostBrowsers ??
+            desktop ??
             (
               await callRuntimeRpc<BrowserDetectProfilesResult>(
-                { kind: 'environment', environmentId: runtimeEnvironmentId },
+                { kind: 'environment', environmentId },
                 'browser.profileDetectBrowsers',
                 undefined,
-                { timeoutMs: 15_000 }
+                { timeoutMs: 15_000, expectedEnvironmentPairingRevision: pairingRevision }
               )
             ).browsers
-          // Why: retain which machine answered so import menus can say where imports read and store.
-          const detectedBrowsersHost = {
-            machine: clientHostBrowsers ? ('client' as const) : ('remote' as const),
-            hostLabel
+          if (browserCookiePairingRevision(get(), environmentId) !== pairingRevision) {
+            return detection
           }
-          set((s) =>
-            getBrowserSettingsHostId(s) === hostId
-              ? { detectedBrowsers: browsers, detectedBrowsersLoaded: true, detectedBrowsersHost }
-              : s
-          )
-        } catch {
-          set((s) =>
-            getBrowserSettingsHostId(s) === hostId
-              ? { detectedBrowsers: [], detectedBrowsersLoaded: true, detectedBrowsersHost: null }
-              : s
-          )
+          detection = {
+            detectedBrowsers: browsers,
+            detectedBrowsersHost: {
+              environmentId,
+              pairingRevision,
+              machine: desktop === null ? 'remote' : 'client',
+              hostLabel: selectExecutionHostDisplayLabel(state, hostId)
+            }
+          }
+        } else if (state.detectedBrowsersLoaded && !state.detectedBrowsersHost) {
+          return { detectedBrowsers: state.detectedBrowsers, detectedBrowsersHost: null }
+        } else {
+          detection.detectedBrowsers = await window.api.browser.sessionDetectBrowsers()
         }
-        return
-      }
-      if (get().detectedBrowsersLoaded) {
-        return
-      }
-      try {
-        const browsers = await window.api.browser.sessionDetectBrowsers()
-        set((s) =>
-          getBrowserSettingsHostId(s) === hostId
-            ? {
-                detectedBrowsers: browsers,
-                detectedBrowsersLoaded: true,
-                detectedBrowsersHost: null
-              }
-            : s
-        )
       } catch {
-        /* best-effort — empty list is acceptable fallback */
-        set((s) => (getBrowserSettingsHostId(s) === hostId ? { detectedBrowsersLoaded: true } : s))
+        // Detection is best effort. Never reuse a previous host's list on error.
       }
+      set((s) =>
+        getBrowserSettingsHostId(s) === hostId ? { ...detection, detectedBrowsersLoaded: true } : s
+      )
+      return detection
     }
   }
 }

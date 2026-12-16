@@ -1,0 +1,236 @@
+import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'sonner'
+import { useMountedRef } from '@/hooks/useMountedRef'
+import { useTranslate } from '@/i18n/use-translate'
+import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
+import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import type {
+  BrowserCookieImportHost,
+  BrowserDetection
+} from '@/store/slices/browser/profiles/browser-profile-slice-contract'
+import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import type {
+  BrowserDataImportCategoryResults,
+  BrowserDataImportSelection
+} from '../../../../../shared/browser/import/browser-data-import-types'
+import type { BrowserDataImportDialogProps } from './BrowserDataImportDialog'
+import { useBrowserCookieImportSiteScope } from './browser-cookie-import-site-scope'
+import {
+  DEFAULT_BROWSER_IMPORT_SELECTION,
+  buildBrowserImportSourceOptions,
+  defaultBrowserImportSourceOption,
+  effectiveImportCategories,
+  failedCategoriesFromResults,
+  hasAnyCategorySelected,
+  resolveActiveOrcaProfileAccountEmail,
+  supportsChromiumOnlyCategories,
+  type DetectedImportBrowser
+} from './browser-data-import-model'
+import { runBrowserDataImport, type BrowserImportRun } from './browser-data-import-runner'
+
+const EMPTY_BROWSERS: readonly DetectedImportBrowser[] = []
+type DialogPhase = 'configure' | 'importing' | 'complete'
+
+export function useBrowserDataImport(props: BrowserDataImportDialogProps) {
+  const t = useTranslate()
+  const mountedRef = useMountedRef()
+  const { onOpenChange, initialCategories, onImportCookieFile, onCompleted, readPageSite } = props
+  const [{ profileId, pageRoute, destinationRoute, onFetchDetectedBrowsers }] = useState(
+    () => props
+  )
+  const route = pageRoute ?? destinationRoute
+  const [pageHost] = useState<BrowserCookieImportHost | null>(() =>
+    pageRoute?.kind === 'client-host'
+      ? {
+          machine: 'client',
+          environmentId: pageRoute.environmentId,
+          hostLabel: pageRoute.hostLabel,
+          pairingRevision:
+            getRuntimeEnvironmentRevision(pairingEnvironmentId(pageRoute.environmentId)) ?? null
+        }
+      : null
+  )
+  // Keep the list and its detector together for this dialog, including across background re-detection.
+  const [detection, setDetection] = useState<BrowserDetection | null>(null)
+  const supplied = props.detectedBrowsers !== undefined
+  useEffect(() => {
+    if (supplied) {
+      onFetchDetectedBrowsers?.()
+      return
+    }
+    let current = true
+    void appStoreActions.fetchDetectedBrowsers().then((result) => {
+      if (current) {
+        setDetection(result)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [onFetchDetectedBrowsers, supplied])
+  const activeProfileAccount = useAppStoreFields(
+    ['orcaProfileAuthStatus', 'activeOrcaProfileId', 'orcaProfiles'],
+    resolveActiveOrcaProfileAccountEmail
+  )
+  const detectedHost = pageHost ?? detection?.detectedBrowsersHost ?? null
+  const expectedEnvironmentId = route?.kind === 'remote-runtime' ? route.environmentId : undefined
+  const detectedBrowsers =
+    props.detectedBrowsers ??
+    (detection?.detectedBrowsersHost?.environmentId === expectedEnvironmentId
+      ? detection?.detectedBrowsers
+      : null) ??
+    EMPTY_BROWSERS
+  const detectedBrowsersLoaded = props.detectedBrowsersLoaded ?? (supplied || detection !== null)
+
+  const cookiesOnlyRemote = route?.kind === 'client-host' || route?.kind === 'remote-runtime'
+  const sshTargetId = route?.kind === 'ssh' ? route.sshTargetId : undefined
+  const remoteHostLabel = route && route.kind !== 'local' ? route.hostLabel : null
+
+  const options = useMemo(
+    () => buildBrowserImportSourceOptions(detectedBrowsers),
+    [detectedBrowsers]
+  )
+
+  const [selectedKey, setSelectedKey] = useState<string>('')
+  const [selection, setSelection] = useState<BrowserDataImportSelection>(() => ({
+    ...DEFAULT_BROWSER_IMPORT_SELECTION,
+    ...initialCategories
+  }))
+  const [phase, setPhase] = useState<DialogPhase>('configure')
+  const [activeCategories, setActiveCategories] = useState<BrowserDataImportSelection>(
+    DEFAULT_BROWSER_IMPORT_SELECTION
+  )
+  const [results, setResults] = useState<BrowserDataImportCategoryResults | null>(null)
+  // Retry reuses the source and sites of the run it retries, even if the source list changed.
+  const [activeRun, setActiveRun] = useState<BrowserImportRun | null>(null)
+  const [historyMergedCount, setHistoryMergedCount] = useState<number | null>(null)
+  const [topError, setTopError] = useState<string | null>(null)
+
+  const selectedOption =
+    phase === 'importing' && activeRun
+      ? activeRun.option
+      : (options.find((opt) => opt.key === selectedKey) ??
+        defaultBrowserImportSourceOption(detectedBrowsers, options, activeProfileAccount))
+  const supportsChromium = selectedOption
+    ? supportsChromiumOnlyCategories(selectedOption.browserFamily)
+    : false
+  const effectiveSelection = effectiveImportCategories(
+    selection,
+    selectedOption?.browserFamily ?? null,
+    cookiesOnlyRemote
+  )
+  const siteScope = useBrowserCookieImportSiteScope(readPageSite, selectedOption?.key ?? null)
+  const chosenSites = siteScope.sites(effectiveSelection.cookies)
+  const canImport = Boolean(
+    selectedOption &&
+    hasAnyCategorySelected(effectiveSelection) &&
+    (chosenSites === undefined || chosenSites.length > 0)
+  )
+  const retrySelection = failedCategoriesFromResults(results)
+  const hasRetryableError = hasAnyCategorySelected(retrySelection)
+
+  const closeIfIdle = (nextOpen: boolean): void => {
+    if (nextOpen || phase !== 'importing') {
+      onOpenChange(nextOpen)
+    }
+  }
+
+  const summarySource = activeRun?.option ?? selectedOption
+
+  const runCategories = async (
+    categoriesToRun: BrowserDataImportSelection,
+    run: BrowserImportRun | null
+  ): Promise<void> => {
+    if (!run || !hasAnyCategorySelected(categoriesToRun)) {
+      return
+    }
+    setActiveRun(run)
+    setPhase('importing')
+    setActiveCategories(categoriesToRun)
+    setTopError(null)
+
+    try {
+      const outcome = await runBrowserDataImport({
+        ...run,
+        categoriesToRun,
+        existingResults: results,
+        existingHistoryMergedCount: historyMergedCount
+      })
+      if (!mountedRef.current) {
+        return
+      }
+      setResults(outcome.results)
+      setHistoryMergedCount(outcome.historyMergedCount)
+      setPhase('complete')
+      onCompleted?.(outcome.results)
+    } catch (error) {
+      if (!mountedRef.current) {
+        return
+      }
+      setTopError(error instanceof Error && error.message ? error.message : String(error))
+      setPhase(results ? 'complete' : 'configure')
+    }
+  }
+
+  const handleImportFile = async (): Promise<void> => {
+    if (onImportCookieFile) {
+      closeIfIdle(false)
+      await onImportCookieFile()
+      return
+    }
+    closeIfIdle(false)
+    const fileResult = await appStoreActions.importCookiesToProfile(profileId, pageRoute)
+    if (fileResult.ok) {
+      emitBrowserCookieImportToast(
+        fileResult.summary,
+        t('browser.import.fileImported', 'Imported {{count}} cookies from file.', {
+          count: fileResult.summary.importedCookies
+        }),
+        fileResult
+      )
+    } else if (fileResult.reason !== 'canceled') {
+      toast.error(browserCookieImportFailureText(fileResult))
+    }
+  }
+
+  return {
+    phase,
+    results,
+    summarySource,
+    historyMergedCount,
+    topError,
+    hasRetryableError,
+    options,
+    selectedOption,
+    detectedBrowsersLoaded,
+    setSelectedKey,
+    supportsChromium,
+    cookiesOnlyRemote,
+    remoteHostLabel,
+    effectiveSelection,
+    activeCategories,
+    setSelection,
+    detectedHost,
+    siteScope,
+    canImport,
+    closeIfIdle,
+    handleImportFile,
+    retry: () => runCategories(retrySelection, activeRun),
+    submit: () =>
+      runCategories(
+        effectiveSelection,
+        selectedOption && {
+          profileId,
+          option: selectedOption,
+          pageRoute,
+          detectedHost,
+          sshTargetId,
+          cookiesOnlyRemote,
+          sites: chosenSites
+        }
+      )
+  }
+}

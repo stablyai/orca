@@ -1,3 +1,4 @@
+import type { BrowserCookieImportHost } from '@/store/slices/browser/profiles/browser-profile-slice-contract'
 import { useEffect, useMemo, useState } from 'react'
 import {
   rememberBrowserCookieImportPageSiteScope,
@@ -24,8 +25,7 @@ const MAX_LISTED_SITES = 100
 
 type BrowserCookieImportSitePickerProps = {
   source: { browserFamily: string; profileDirectory: string; browserLabel: string }
-  /** The paired server whose own browsers the import reads, from Settings. */
-  environmentId: string | null
+  detectedHost: BrowserCookieImportHost | null
   siteScope: BrowserCookieImportSiteScopeState
   disabled: boolean
 }
@@ -33,7 +33,7 @@ type BrowserCookieImportSitePickerProps = {
 /** Under Cookies in the import dialog: every site (default), or only the sites ticked here. */
 export function BrowserCookieImportSitePicker({
   source,
-  environmentId,
+  detectedHost,
   siteScope,
   disabled
 }: BrowserCookieImportSitePickerProps): React.JSX.Element {
@@ -61,7 +61,7 @@ export function BrowserCookieImportSitePicker({
     void listBrowserCookieImportSourceSites({
       browserFamily,
       browserProfile: profileDirectory,
-      ...(environmentId ? { environmentId } : {})
+      detectedHost
     })
       .then((result) => {
         if (!current) {
@@ -90,7 +90,7 @@ export function BrowserCookieImportSitePicker({
     disabled,
     browserFamily,
     profileDirectory,
-    environmentId,
+    detectedHost,
     onSitesLoading,
     onSitesLoaded
   ])

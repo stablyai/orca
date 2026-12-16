@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { pairedBrowserRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-route-identity'
 import {
   forgetClientHostRouteIdentity,
+  registerPairedRuntimeBrowserClientHostPageQuery,
   setClientHostRouteIdentity
 } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
@@ -17,10 +18,19 @@ import {
 } from '../browser-google-cookie-clear-target'
 import {
   clientCookieTargetKey,
+  clientHostCookieTargetKey,
+  recordCookieImport,
   readCookieTargetEpoch
 } from '../refresh/browser-cookie-import-record'
+import {
+  browserCookieRefreshSource,
+  refreshBrowserCookies
+} from '../refresh/browser-cookie-refresh-targets'
+import { registerBrowserClientPageCookieJars } from '../../client-pages/lifecycle/browser-client-page-cookie-jars'
+import { replaceRouteCookieNotice } from './browser-route-cookie-notices'
 import { clearClientRouteProfileCookies } from './browser-client-route-cookie-clear'
 import {
+  bindRoutePartition,
   importCookieFileIntoClientRoutePartition,
   importCookiesIntoClientRoutePartition
 } from './browser-client-route-cookie-import'
@@ -141,4 +151,86 @@ it('rejects a stale pairing before lookup, import, server fallback or clearing a
   } finally {
     server.pairingRevision = 2
   }
+})
+
+it('rejects a stale refresh even when the new pairing has its own record or permits server fallback', async () => {
+  const { routeIdentity } = pairedBrowserRouteIdentity('local', server, 'runtime')
+  setClientHostRouteIdentity(server.id, routeIdentity)
+  const partition = bindRoutePartition(routeIdentity, profile.id, profile)
+  await recordCookieImport(partition, {
+    source: { browserFamily: 'missing-browser', profileDirectory: 'Default', profileName: 'Work' },
+    full: true,
+    at: 123,
+    sites: { 'example.com': { importedAt: 123, cookies: [] } }
+  })
+  const old = { environmentId: server.id, profileId: profile.id, profile, pairingRevision: 1 }
+  const current = { ...old, pairingRevision: 2 }
+  expect(await browserCookieRefreshSource(current)).toMatchObject({ profileName: 'Work' })
+  expect(await browserCookieRefreshSource(old)).toBeNull()
+  const refresh = () => refreshBrowserCookies(old, true, async () => false)
+  expect(await refresh()).toMatchObject({ ok: false, reasonCode: 'serverRepaired' })
+  forgetClientHostRouteIdentity(server.id)
+  expect(await refresh()).toMatchObject({ ok: false, reasonCode: 'serverRepaired' })
+  expect(await browserCookieRefreshSource(current)).toBeUndefined()
+})
+
+it('authorizes a teammate import only for a live page and cancels a picker when its lease ends', async () => {
+  const environmentId = 'teammate-view:person:home:bot:account'
+  const target = {
+    environmentId,
+    browserPageId: 'page',
+    browserProfileId: profile.id,
+    pairingRevision: null
+  }
+  const { routeIdentity } = pairedBrowserRouteIdentity(
+    'local',
+    { ...server, id: environmentId },
+    'runtime'
+  )
+  setClientHostRouteIdentity(environmentId, routeIdentity)
+  let live = true
+  registerPairedRuntimeBrowserClientHostPageQuery(
+    (host, page) => live && host === environmentId && page === 'page'
+  )
+  const release = registerBrowserClientPageCookieJars(environmentId, () => ({
+    partition: 'persist:teammate',
+    browserProfileId: profile.id
+  }))
+  const fromBrowser = () =>
+    importCookiesIntoClientRoutePartition({
+      ...target,
+      browserFamily: 'missing-browser'
+    })
+  try {
+    expect(await fromBrowser()).toMatchObject({ reasonCode: 'browserNotFound' })
+    expect(await importCookieFileIntoClientRoutePartition(target, async () => null)).toMatchObject({
+      ok: false,
+      reason: 'canceled'
+    })
+    const result = await importCookieFileIntoClientRoutePartition(target, async () => {
+      live = false
+      return 'ignored.json'
+    })
+    expect(result).toMatchObject({ ok: false, reason: 'Import was canceled.' })
+    expect(await fromBrowser()).toMatchObject({ ok: false })
+    forgetClientHostRouteIdentity(environmentId)
+    expect(await fromBrowser()).toMatchObject({ ok: false })
+    expect(currentBrowserRoutePartitionBindingStore().listBindings().size).toBe(0)
+  } finally {
+    release()
+    forgetClientHostRouteIdentity(environmentId)
+    registerPairedRuntimeBrowserClientHostPageQuery(() => false)
+  }
+})
+
+it('revokes only the disconnected host’s existing recovery notices', () => {
+  const { routeIdentity } = pairedBrowserRouteIdentity('local', server, 'runtime')
+  setClientHostRouteIdentity(server.id, routeIdentity)
+  const notice = (host: string) =>
+    replaceRouteCookieNotice(host, 1, () => {}, clientHostCookieTargetKey(host))
+  const previous = notice(server.id)
+  const other = notice('other')
+  forgetClientHostRouteIdentity(server.id)
+  expect(notice(server.id)).not.toBe(previous)
+  expect(notice('other')).toBe(other)
 })

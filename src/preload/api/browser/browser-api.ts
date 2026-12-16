@@ -230,6 +230,7 @@ export type BrowserApi = {
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionDetectBrowsersForClientHost: (args: {
     environmentId: string
+    pairingRevision: number
   }) => Promise<DetectedBrowserInfo[] | null>
   sessionImportFromBrowser: (
     args: BrowserProfileCookieImportArgs & {

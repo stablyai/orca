@@ -10,6 +10,19 @@ import type {
   NewBrowserTabProfile
 } from '../browser-slice-contract'
 
+export type BrowserCookieImportHost = {
+  environmentId: string
+  hostLabel: string
+} & (
+  | { machine: 'client'; pairingRevision: number | null }
+  | { machine: 'remote'; pairingRevision: number }
+)
+
+export type BrowserDetection = Pick<
+  BrowserProfileSlice,
+  'detectedBrowsers' | 'detectedBrowsersHost'
+>
+
 export type BrowserProfileSlice = {
   browserSessionProfiles: BrowserSessionProfile[]
   browserSessionProfilesByHostId: Partial<Record<ExecutionHostId, BrowserSessionProfile[]>>
@@ -58,15 +71,16 @@ export type BrowserProfileSlice = {
   }[]
   detectedBrowsersLoaded: boolean
   // Record detector machine for import menus; null while settings target local host.
-  detectedBrowsersHost: { machine: 'client' | 'remote'; hostLabel: string } | null
-  fetchDetectedBrowsers: () => Promise<void>
+  detectedBrowsersHost: BrowserCookieImportHost | null
+  fetchDetectedBrowsers: () => Promise<BrowserDetection>
   importCookiesFromBrowser: (
     profileId: string,
     browserFamily: string,
     browserProfile?: string,
     pageRoute?: BrowserPageCookieImportRoute | null,
     /** Registrable domains (e.g. "github.com") to import; omitted imports every site. */
-    sites?: readonly string[]
+    sites?: readonly string[],
+    detectedHost?: BrowserCookieImportHost | null
   ) => Promise<BrowserCookieImportExecutionResult>
   /** Clears every store of one host's profile: a paired server's on both machines. `pairingRevision` is the one the person confirmed. */
   clearBrowserProfileCookies: (target: {

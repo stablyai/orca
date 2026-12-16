@@ -88,7 +88,6 @@
 2 src/renderer/src/components/browser-pane/assemble-chrome/profile-routing/use-browser-page-cookie-import.ts:wildcard
 4 src/renderer/src/components/browser-pane/assemble-chrome/profile-routing/use-ssh-workspace-browser-route.ts:wildcard
 1 src/renderer/src/components/browser-pane/extension-side-panel/BrowserExtensionSidePanelDock.tsx:wildcard
-1 src/renderer/src/components/browser-pane/import/BrowserDataImportDialog.tsx:wildcard
 3 src/renderer/src/components/browser-pane/navigate/device-move/browser-page-device-move-item.tsx:wildcard
 1 src/renderer/src/components/browser-pane/navigate/device-move/browser-page-device-move.ts:wildcard
 1 src/renderer/src/components/browser-pane/page-prompts/browser-page-prompts.tsx:wildcard

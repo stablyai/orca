@@ -3,32 +3,27 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { BrowserCookieSourceSitesResult } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
+import type { BrowserCookieImportHost } from '@/store/slices/browser/profiles/browser-profile-slice-contract'
 
-/**
- * Sites in the source profile an import would read. Pages and SSH hosts read this desktop's
- * browsers; a paired server's profile reads the server's own unless this desktop hosts its pages.
- */
+/** List sites on the machine that produced the picker entries, even if hosting has changed. */
 export async function listBrowserCookieImportSourceSites(args: {
   browserFamily: string
   browserProfile: string
-  /** Set when the import fills a paired server's profile from Settings. */
-  environmentId?: string
+  detectedHost: BrowserCookieImportHost | null
 }): Promise<BrowserCookieSourceSitesResult> {
   const source = { browserFamily: args.browserFamily, browserProfile: args.browserProfile }
-  const { environmentId } = args
-  if (
-    !environmentId ||
-    (await window.api.browser.sessionDetectBrowsersForClientHost({ environmentId })) !== null
-  ) {
+  const { detectedHost } = args
+  if (detectedHost?.machine !== 'remote') {
     return window.api.browser.sessionListSourceSites(source)
   }
+  const { environmentId, pairingRevision } = detectedHost
   try {
     return await callRuntimeRpc<BrowserCookieSourceSitesResult>(
       { kind: 'environment', environmentId },
       'browser.profileListSourceSites',
       source,
       // As long as the server's own site reader may take.
-      { timeoutMs: 60_000 }
+      { timeoutMs: 60_000, expectedEnvironmentPairingRevision: pairingRevision }
     )
   } catch (error) {
     return {

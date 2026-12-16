@@ -1,4 +1,7 @@
-import { dismissRouteCookieNotices } from '../client-route/browser-route-cookie-notices'
+import {
+  dismissHostCookieNotices,
+  dismissRouteCookieNotices
+} from '../client-route/browser-route-cookie-notices'
 import { app } from 'electron'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -36,6 +39,7 @@ export const readCookieTargetEpoch = (targetKey: string): number => targetEpochs
 export function bumpCookieTargetEpoch(targetKey: string): number {
   const next = readCookieTargetEpoch(targetKey) + 1
   targetEpochs.set(targetKey, next)
+  dismissHostCookieNotices(targetKey)
   return next
 }
 

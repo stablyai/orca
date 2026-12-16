@@ -56,11 +56,17 @@ export function reportClientRouteCookieFailure(
     return
   }
   const recoveryId = error.recoveryId ? randomUUID() : undefined
-  const jarId = replaceRouteCookieNotice(partition, rendererWebContentsId, () => {
-    if (recoveryId) {
-      recoveries.delete(recoveryId)
-    }
-  })
+  const hostKey = clientHostCookieTargetKey(environmentId)
+  const jarId = replaceRouteCookieNotice(
+    partition,
+    rendererWebContentsId,
+    () => {
+      if (recoveryId) {
+        recoveries.delete(recoveryId)
+      }
+    },
+    hostKey
+  )
   const notice: BrowserRouteCookieFailure = {
     jarId,
     code: error.code,
@@ -76,7 +82,7 @@ export function reportClientRouteCookieFailure(
       partition,
       fingerprint: bindingFingerprint,
       failureId: error.recoveryId,
-      hostEpoch: readCookieTargetEpoch(clientHostCookieTargetKey(environmentId)),
+      hostEpoch: readCookieTargetEpoch(hostKey),
       native: route.kind === 'native'
     })
     notice.recoveryId = recoveryId

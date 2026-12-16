@@ -1,4 +1,4 @@
-import { verifyClientCookiePairing } from './browser-client-cookie-pairing'
+import { verifyClientCookieTarget } from './browser-client-cookie-pairing'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   browserCookieImportFailure,
@@ -32,7 +32,7 @@ import { browserClientPageCookieJar } from '../../client-pages/lifecycle/browser
 export { bindRoutePartition, boundRoutePartition }
 
 type ClientRouteCookieImportTarget = {
-  pairingRevision: number
+  pairingRevision: number | null
   environmentId: string
   browserProfileId: string
   /** The server's metadata for its profile, whose id names no profile on this desktop. */
@@ -72,11 +72,17 @@ async function importIntoClientRoutePartition(
   expectedGeneration?: number
 ): Promise<BrowserCookieImportResult | null> {
   const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+  let isPairingCurrent: (() => boolean) | undefined
   const pairingValid = async (): Promise<boolean> => {
-    const pairing = await verifyClientCookiePairing(target.environmentId, target.pairingRevision)
+    const pairing = await verifyClientCookieTarget(
+      target.environmentId,
+      target.pairingRevision,
+      target.browserPageId
+    )
     if (!pairing?.isCurrent()) {
       return false
     }
+    isPairingCurrent = pairing.isCurrent
     return pairing.live && routeIdentity
       ? sameClientRouteIdentity(pairing.live, routeIdentity)
       : pairing.live === routeIdentity
@@ -88,7 +94,7 @@ async function importIntoClientRoutePartition(
     // A page's import never falls back to the server's own store.
     return target.browserPageId === undefined ? null : browserCookieImportFailure('connectionEnded')
   }
-  if (target.pairingRevision !== routeIdentity.pairingRevision) {
+  if (target.pairingRevision !== null && target.pairingRevision !== routeIdentity.pairingRevision) {
     return browserCookieImportFailure('serverRepaired')
   }
   const destination =
@@ -110,6 +116,7 @@ async function importIntoClientRoutePartition(
   destination.isEpochCurrent = () => {
     const current = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
     return (
+      isPairingCurrent?.() === true &&
       current !== null &&
       sameClientRouteIdentity(current, routeIdentity) &&
       readCookieTargetEpoch(hostKey) === hostEpoch &&

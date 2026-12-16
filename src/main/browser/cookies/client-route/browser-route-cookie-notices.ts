@@ -5,6 +5,7 @@ type Notice = {
   jarId: string
   partition: string
   rendererId: number
+  hostKey?: string
   revoke: () => void
 }
 
@@ -26,7 +27,8 @@ function dismiss(notice: Notice): void {
 export function replaceRouteCookieNotice(
   partition: string,
   rendererId: number,
-  revoke: () => void
+  revoke: () => void,
+  hostKey?: string
 ): string {
   const previous = [...notices.values()].find(
     (notice) => notice.partition === partition && notice.rendererId === rendererId
@@ -42,13 +44,21 @@ export function replaceRouteCookieNotice(
     }
   }
   const jarId = previous?.jarId ?? randomUUID()
-  notices.set(jarId, { jarId, partition, rendererId, revoke })
+  notices.set(jarId, { jarId, partition, rendererId, revoke, hostKey })
   return jarId
 }
 
 export function dismissRouteCookieNotices(partition: string): void {
   for (const notice of notices.values()) {
     if (notice.partition === partition) {
+      dismiss(notice)
+    }
+  }
+}
+
+export function dismissHostCookieNotices(hostKey: string): void {
+  for (const notice of notices.values()) {
+    if (notice.hostKey === hostKey) {
       dismiss(notice)
     }
   }
