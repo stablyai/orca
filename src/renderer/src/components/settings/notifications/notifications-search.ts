@@ -3,6 +3,7 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { getMutedWorkspaceUnreadEntry } from './muted-workspace-unread-search'
 
 const getNotificationsCatalog = createLocalizedCatalog(() => [
   {
@@ -288,7 +289,8 @@ const getDockBadgeCatalog = createLocalizedCatalog(() => [
 
 export function getNotificationsPaneSearchEntries(): ReturnType<typeof getNotificationsCatalog> {
   // Only the macOS desktop app shows the Dock row.
+  const entries = [...getNotificationsCatalog(), getMutedWorkspaceUnreadEntry()]
   return getRendererAppPlatform() === 'darwin' && !isWebClientLocation()
-    ? [...getNotificationsCatalog(), ...getDockBadgeCatalog()]
-    : getNotificationsCatalog()
+    ? [...entries, ...getDockBadgeCatalog()]
+    : entries
 }

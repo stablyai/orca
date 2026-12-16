@@ -31,7 +31,7 @@ import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership
 import { getAgentPaneExecutionHost } from '../agent-status/pane-authority/agent-pane-execution-host'
 import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { isTabOnScreen } from '@/attention/agent-auto-ack-targets'
-import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
+import { isWorkspaceAttentionMuted } from '@/attention/worktree-notification-mute'
 import {
   executionHostIdForNotificationOwner,
   readBotWorkspacePlace,
@@ -134,7 +134,7 @@ export const createWorkspaceAttentionSlice: StateCreator<
       // Why here too: the bell's marker is written before its delayed banner reaches the attention policy.
       const state = get()
       const statuses = runtimeStatusSubscriptionsFor(api).readStatuses()
-      if (isWorkspaceNotificationMutedBySidebarFilters(state, statuses, worktreeId)) {
+      if (isWorkspaceAttentionMuted(state, statuses, worktreeId)) {
         return
       }
       if (

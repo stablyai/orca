@@ -2631,6 +2631,15 @@
           "label": "Large chat history",
           "description": "Suggest deleting chats with their workspace when history takes up too much space."
         }
+      },
+      "mutedWorkspacesShowUnread": {
+        "label": "Muted workspaces still show unread",
+        "description": "Turn off to keep workspaces muted with Mute Notifications from turning unread when their agent finishes or rings the bell.",
+        "search": {
+          "mute": "mute",
+          "unread": "unread",
+          "dot": "dot"
+        }
       }
     },
     "automaticUpdates": {
