@@ -24,7 +24,7 @@ import {
   type ActiveRowState,
   type IdleAnchor
 } from './grid-anchor'
-import { InputStart } from './input-start'
+import { CommandStart } from './command-start'
 import {
   DEFAULT_EXCLUDED_PROGRAMS,
   MAX_PENDING_OPS,
@@ -59,7 +59,7 @@ export class PredictiveEchoEngine {
   private lastConfirmedAnchor: IdleAnchor | null = null
   private active: ActiveRowState | null = null
   private pendingOps: PredictionOp[] = []
-  private readonly inputStart = new InputStart()
+  private readonly commandStart = new CommandStart()
   private viewportPinned = true
   private overlay: PredictiveEchoOverlayState
 
@@ -123,6 +123,7 @@ export class PredictiveEchoEngine {
 
   reset(): PredictiveEchoOverlayState {
     this.viewportPinned = true
+    this.commandStart.disarm()
     return this.invalidateConfidence()
   }
 
@@ -130,6 +131,7 @@ export class PredictiveEchoEngine {
     if (this.mode === 'off' || this.foregroundExcluded || !Number.isFinite(event.now)) {
       return this.overlay
     }
+    this.commandStart.noteKey(event.data, grid)
     const deadline = this.getNextDeadlineAt()
     if (deadline !== null && event.now >= deadline) {
       this.invalidateConfidence()
@@ -158,13 +160,13 @@ export class PredictiveEchoEngine {
       return this.invalidateConfidence()
     }
 
-    // Why: the shell refuses Backspace and Left past the start of its command line (bash rings the
-    // bell, zsh sends nothing), so the row never changes and a predicted erase of the prompt would
-    // stay until expiry. Predict them only back to where this epoch's input began.
-    const inputStartCol = this.inputStart.stopColumn(this.active)
+    // Why: the shell refuses Backspace and Left at the start of its command line (bash rings the
+    // bell, zsh sends nothing), so a predicted erase of the prompt would stay until expiry. Predict
+    // that such a key changes nothing, and keep the predictions already drawn.
     const op = buildPredictionOp(classified, event, this.predictionEpoch)
-    if (!op || !applyRowOp(this.active.sim, op, this.active.baseline.cols, inputStartCol)) {
-      return this.invalidateConfidence()
+    const held = this.commandStart.holds(op, this.active, this.pendingOps)
+    if (held || !op || !applyRowOp(this.active.sim, op, this.active.baseline.cols)) {
+      return held ? this.overlay : this.invalidateConfidence()
     }
     this.pendingOps.push(op)
     this.recomputeOverlay()
@@ -260,9 +262,6 @@ export class PredictiveEchoEngine {
       this.confirmedEpoch = verdict.epoch
       this.confirmedContextRows = verdict.contextRows
     }
-    // Why: the matched line may have been redrawn on another row. Without this, the next key finds
-    // the input start on a different row and lets Backspace and Left reach the prompt again.
-    this.inputStart.follow(this.active, grid)
     this.pendingOps = this.pendingOps.slice(matchedCount)
     if (this.pendingOps.length === 0) {
       this.active = null
@@ -271,7 +270,9 @@ export class PredictiveEchoEngine {
         confirmed && this.confirmedContextRows
           ? captureIdleAnchor(grid, this.confirmedContextRows)
           : null
-      if (confirmed && !this.lastConfirmedAnchor) {
+      // Why: a key held while these drained can still change the line, so the next key must not
+      // be drawn on this row until its own echo confirms it.
+      if (this.commandStart.release() || (confirmed && !this.lastConfirmedAnchor)) {
         this.invalidateConfidence()
       } else {
         this.overlay = transitionHiddenOverlay(this.overlay, this.style)
@@ -304,7 +305,7 @@ export class PredictiveEchoEngine {
 
   private invalidateConfidence(): PredictiveEchoOverlayState {
     this.pendingOps = []
-    this.inputStart.clear()
+    this.commandStart.release()
     this.active = null
     this.confirmedContextRows = null
     this.lastConfirmedAnchor = null
