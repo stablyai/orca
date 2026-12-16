@@ -1,12 +1,22 @@
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
 import type { DesktopPick } from '../../../../shared/plugins/workers/plugin-host-api-desktop'
 import { PluginHostCallError, type PluginHostCallScope } from './plugin-host-call-scope'
-import { bind, type PluginHostMethodContext } from './plugin-host-method-bind'
+import {
+  bind,
+  bindReserved,
+  type PluginHostMethodContext,
+  type ReservedHostCall
+} from './plugin-host-method-bind'
 
 export type PluginDesktopCommands = {
   availability(): Promise<{ shortcut: boolean; pick: boolean; floatingPanel: boolean }>
-  pick(key: string, token: string, scope: PluginHostCallScope): Promise<DesktopPick>
-  showPanel(key: string, token: string, panelId: string, scope: PluginHostCallScope): Promise<void>
+  reservePick(key: string, token: string, scope: PluginHostCallScope): ReservedHostCall<DesktopPick>
+  reservePanel(
+    key: string,
+    token: string,
+    panelId: string,
+    scope: PluginHostCallScope
+  ): ReservedHostCall<{ opened: true; instanceId: string }>
 }
 
 export type PluginDesktopController = PluginDesktopCommands & {
@@ -33,14 +43,12 @@ export const PLUGIN_DESKTOP_HANDLERS = {
         floatingPanel: false
       }
   ),
-  'desktop.pick': bind(PLUGIN_HOST_API['desktop.pick'], async ({ activation }, ctx) =>
-    requireDesktop(ctx).pick(ctx.pluginId, activation, ctx.scope)
+  'desktop.pick': bindReserved(PLUGIN_HOST_API['desktop.pick'], ({ activation }, ctx) =>
+    requireDesktop(ctx).reservePick(ctx.pluginId, activation, ctx.scope)
   ),
-  'desktop.showPanel': bind(
+  'desktop.showPanel': bindReserved(
     PLUGIN_HOST_API['desktop.showPanel'],
-    async ({ activation, panelId }, ctx) => {
-      await requireDesktop(ctx).showPanel(ctx.pluginId, activation, panelId, ctx.scope)
-      return { opened: true as const }
-    }
+    ({ activation, panelId }, ctx) =>
+      requireDesktop(ctx).reservePanel(ctx.pluginId, activation, panelId, ctx.scope)
   )
 }

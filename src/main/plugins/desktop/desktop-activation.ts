@@ -10,7 +10,8 @@ export class DesktopActivation {
 
   constructor(
     readonly key: string,
-    readonly revision: string
+    readonly revision: string,
+    readonly focusId: string
   ) {}
 
   consume(key: string, token: string, action: 'pick' | 'panel'): void {
@@ -30,7 +31,7 @@ export class DesktopActivation {
     this.phase = action === 'pick' ? 'picking' : 'spent'
   }
 
-  picked(): void {
+  releasePick(): void {
     if (this.phase !== 'picking' || this.controller.signal.aborted) {
       throw new PluginHostCallError('cancelled', 'Desktop selection cancelled')
     }

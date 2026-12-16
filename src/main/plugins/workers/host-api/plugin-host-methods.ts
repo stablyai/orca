@@ -96,35 +96,41 @@ export async function executePluginHostCall(
       })
     }
   }
-  if (bound.spec.mutation) {
-    if (!input.audit) {
-      return {
-        ok: false,
-        code: 'unavailable',
-        error: 'mutation audit log is not available'
-      }
-    }
-    try {
-      // Failed intent logging must prevent mutation.
-      await auditMutation('attempt')
-    } catch {
-      return {
-        ok: false,
-        code: 'action_failed',
-        error: 'mutation audit log could not be written'
-      }
-    }
-  }
   const scope = input.scope ?? UNSCOPED_PLUGIN_HOST_CALL
+  let attempted = false
+  let discard: (() => void) | undefined
   try {
-    // The audit write awaited: approval may have been revoked meanwhile.
+    if (bound.spec.mutation && !input.audit) {
+      return { ok: false, code: 'unavailable', error: 'mutation audit log is not available' }
+    }
+    const admit = () =>
+      prepared.admit({ pluginId: input.pluginId, surface: input.surface, services, scope })
+    let call: ReturnType<typeof admit>
+    try {
+      call = admit()
+    } catch (error) {
+      // Refused reservations still go through the mutation audit.
+      call = {
+        execute: async () => {
+          throw error
+        }
+      }
+    }
+    discard = call.discard
+    if (bound.spec.mutation) {
+      try {
+        await auditMutation('attempt')
+        attempted = true
+      } catch {
+        return {
+          ok: false,
+          code: 'action_failed',
+          error: 'mutation audit log could not be written'
+        }
+      }
+    }
     scope.assertActive()
-    const validated = await prepared.execute({
-      pluginId: input.pluginId,
-      surface: input.surface,
-      services,
-      scope
-    })
+    const validated = await call.execute()
     if (!validated) {
       await auditMutation('error').catch(() => undefined)
       // Malformed host results must not leak unvalidated shapes through any plugin transport.
@@ -134,14 +140,22 @@ export async function executePluginHostCall(
         error: `internal: malformed ${input.method} result`
       }
     }
-    await auditMutation('ok').catch(() => undefined)
-    if (input.method === 'desktop.pick') {
+    if (validated.release) {
+      await auditMutation('ok').catch(() => {
+        throw new PluginHostCallError('action_failed', 'mutation audit log could not be written')
+      })
+      await validated.release()
       scope.assertActive()
       scope.signal?.throwIfAborted()
+    } else {
+      await auditMutation('ok').catch(() => undefined)
     }
+    discard = undefined
     return { ok: true, value: validated.value }
   } catch (error) {
-    await auditMutation('error').catch(() => undefined)
+    if (attempted) {
+      await auditMutation('error').catch(() => undefined)
+    }
     if (error instanceof ZodError) {
       // A runtime answer Orca's own binding did not expect; its shape is internal.
       scope.log?.(`${input.method}: unexpected runtime answer: ${error.message}`)
@@ -173,6 +187,8 @@ export async function executePluginHostCall(
       code: 'action_failed',
       error: error instanceof Error ? error.message : String(error)
     }
+  } finally {
+    discard?.()
   }
 }
 

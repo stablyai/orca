@@ -4,7 +4,9 @@ import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { hasLocalDesktopFocus } from '../view/plugin-desktop-focus'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { Button } from '../../ui/button'
@@ -50,7 +52,7 @@ export function PluginContributionActionCommand({
     if (command.handler.type === 'built-in') {
       // Why sync: built-in actions act on the app view, and their dispatcher reads it only after
       // the closed Settings page commits.
-      flushSync(() => useAppStore.getState().closeSettingsPage())
+      flushSync(() => appStoreActions.closeSettingsPage())
     }
     try {
       const result = await executePluginCommand(command, 'plugin-palette')
@@ -81,7 +83,12 @@ export function PluginContributionActionCommand({
       setRunning(false)
     }
   }
-  const menu = desktop && !isWebClientLocation() ? window.api.plugins.desktopCommandMenu : undefined
+  const local = useAppStoreFields(
+    ['activeWorkspaceExecutionHostId', 'settings'],
+    hasLocalDesktopFocus
+  )
+  const menu =
+    desktop && local && !isWebClientLocation() ? window.api.plugins.desktopCommandMenu : undefined
   return (
     <>
       {menu &&

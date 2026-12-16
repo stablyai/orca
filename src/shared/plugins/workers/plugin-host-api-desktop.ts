@@ -32,7 +32,7 @@ export const PLUGIN_DESKTOP_API = {
   'desktop.pick': spec({
     ...desktop,
     summary:
-      'Once per local desktop command, pass args.desktopActivation. The person picks element text, PNG (base64, up to 720 KiB) or local OCR text. Escape returns cancelled. No coordinates or files.',
+      'Once per local desktop command, pass args.desktopActivation. On macOS 14+, grant Accessibility and Screen Recording even for element text so the helper can verify the target. The person picks element text, PNG (base64, up to 720 KiB) or local OCR text. Escape returns cancelled. No coordinates or files.',
     capability: 'desktop:pick',
     mutation: true,
     params: lazyZodSchema(() => z.strictObject({ activation: z.string().uuid() })),
@@ -41,12 +41,14 @@ export const PLUGIN_DESKTOP_API = {
   'desktop.showPanel': spec({
     ...desktop,
     summary:
-      'Show one declared HTML panel in an isolated floating window. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Use plugin.request for preview and a separate action to send.',
+      'Show one declared HTML panel in an isolated floating window. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection.',
     capability: 'desktop:panel',
     mutation: true,
     params: lazyZodSchema(() =>
       z.strictObject({ activation: z.string().uuid(), panelId: z.string().min(1).max(256) })
     ),
-    result: lazyZodSchema(() => z.object({ opened: z.literal(true) }))
+    result: lazyZodSchema(() =>
+      z.object({ opened: z.literal(true), instanceId: z.string().min(1).max(64) })
+    )
   })
 }

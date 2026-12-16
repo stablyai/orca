@@ -53,6 +53,12 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
   }
 
   switch (method) {
+    case 'desktopPickPermitted':
+      return (
+        process.platform === 'darwin' &&
+        'desktopPickPermitted' in provider &&
+        provider.desktopPickPermitted()
+      )
     case 'desktopPick': {
       if (
         process.platform !== 'darwin' ||

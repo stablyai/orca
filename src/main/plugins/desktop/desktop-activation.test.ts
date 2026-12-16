@@ -8,7 +8,7 @@ import { DesktopActivation } from './desktop-activation'
 
 describe('desktop authority', () => {
   it('cannot be transferred, replayed, spent concurrently or redeemed after cancellation', () => {
-    const grant = new DesktopActivation('demo.draft', 'v1')
+    const grant = new DesktopActivation('demo.draft', 'v1', 'local-focus')
     const pick = () => grant.consume('demo.draft', grant.token, 'pick')
     const open = () => grant.consume('demo.draft', grant.token, 'panel')
     expect(() => grant.consume('other.plugin', grant.token, 'pick')).toThrow()
@@ -17,14 +17,14 @@ describe('desktop authority', () => {
     expect(pick).toThrow()
     expect(open).toThrow()
     grant.cancel()
-    expect(() => grant.picked()).toThrow()
+    expect(() => grant.releasePick()).toThrow()
     expect(open).toThrow()
   })
 
   it('admits just one panel after a successful selection', () => {
-    const grant = new DesktopActivation('demo.draft', 'v1')
+    const grant = new DesktopActivation('demo.draft', 'v1', 'local-focus')
     grant.consume('demo.draft', grant.token, 'pick')
-    grant.picked()
+    grant.releasePick()
     expect(() => grant.consume('demo.draft', grant.token, 'pick')).toThrow()
     grant.consume('demo.draft', grant.token, 'panel')
     expect(() => grant.consume('demo.draft', grant.token, 'panel')).toThrow()

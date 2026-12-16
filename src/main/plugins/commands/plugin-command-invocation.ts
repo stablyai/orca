@@ -1,3 +1,4 @@
+import { requestError } from '../workers/parent-process/plugin-worker-requests'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerController } from '../workers/plugin-worker-controller'
 import { runPluginReplacementWithinDeadline } from './plugin-command-replacement-deadline'
@@ -36,7 +37,7 @@ export async function invokePluginWorkerCommand(
     throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
   }
   if (startBy !== undefined && Date.now() > startBy) {
-    throw new Error(`plugin ${pluginKey} started too late to run ${commandId}`)
+    throw requestError('timeout', `plugin ${pluginKey} started too late to run ${commandId}`)
   }
   if (startBy !== undefined && command.replaces !== undefined) {
     // Why: past startBy the renderer runs Orca's own action, so a handler that finishes later

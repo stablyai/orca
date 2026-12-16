@@ -148,16 +148,16 @@ declare module 'orca/host' {
       result: { shortcut: boolean; pick: boolean; floatingPanel: boolean }
       surfaces: "worker"
     }
-    /** Once per local desktop command, pass args.desktopActivation. The person picks element text, PNG (base64, up to 720 KiB) or local OCR text. Escape returns cancelled. No coordinates or files. Since host API 1.11. */
+    /** Once per local desktop command, pass args.desktopActivation. On macOS 14+, grant Accessibility and Screen Recording even for element text so the helper can verify the target. The person picks element text, PNG (base64, up to 720 KiB) or local OCR text. Escape returns cancelled. No coordinates or files. Since host API 1.11. */
     "desktop.pick": {
       params: { activation: string }
       result: { kind: "cancelled" } | { kind: "text"; text: string } | { kind: "image"; png: string; width: number; height: number }
       surfaces: "worker"
     }
-    /** Show one declared HTML panel in an isolated floating window. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Use plugin.request for preview and a separate action to send. Since host API 1.11. */
+    /** Show one declared HTML panel in an isolated floating window. Pass args.desktopActivation immediately or after a successful pick, before the command returns. Match instanceId to panel.id in plugin.request handlers. Wait for a preview acknowledgement before discarding the selection. Since host API 1.11. */
     "desktop.showPanel": {
       params: { activation: string; panelId: string }
-      result: { opened: true }
+      result: { opened: true; instanceId: string }
       surfaces: "worker"
     }
     /** Changes one of the plugin's `contributes.statusBarItems` (named by `id`): fields given replace their current value, `visible: false` hides it. Desktop app only; lasts until Orca restarts, and is hidden while the plugin is disabled. A plugin with `main` and status bar items has its worker started when it is enabled and kept running while it stays enabled, so a worker can poll and update its items without an event or a hook. Since host API 1.2. */

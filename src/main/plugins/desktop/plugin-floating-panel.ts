@@ -31,13 +31,21 @@ import {
 import { currentPluginFrameThemeSnapshot } from '../panels/guest-isolation/plugin-frame-theme-snapshot'
 import type { PluginService } from '../plugin-service'
 
-export async function openFloatingPanel(
+export type FloatingPanel = {
+  instanceId: string
+  present(): void
+  close(): void
+}
+
+export async function prepareFloatingPanel(
   service: PluginService,
   key: string,
   id: string,
   current: () => boolean,
-  signal: AbortSignal
-): Promise<() => void> {
+  signal: AbortSignal,
+  locale: string,
+  onClosed: () => void
+): Promise<FloatingPanel> {
   const owner = `floating:${randomUUID()}`
   const unavailable = new Error('Floating plugin panel unavailable')
   bindPluginFrameGuests(service)
@@ -71,7 +79,11 @@ export async function openFloatingPanel(
     }
   }
   signal.addEventListener('abort', close, { once: true })
-  window.once('closed', () => service.panels.revokeOwner(owner))
+  window.once('closed', () => {
+    signal.removeEventListener('abort', close)
+    service.panels.revokeOwner(owner)
+    onClosed()
+  })
   try {
     const view = new WebContentsView({ webPreferences: prefs })
     const guest = view.webContents
@@ -134,6 +146,7 @@ export async function openFloatingPanel(
         const hello: PluginFrameHello = {
           protocol: PLUGIN_PROTOCOL_VERSION,
           surface: 'panel',
+          locale,
           api: { major: PLUGIN_HOST_API_MAJOR, minor: pluginHostApiMinorFor(methods) },
           methods,
           theme: currentPluginFrameThemeSnapshot() ?? {
@@ -153,12 +166,19 @@ export async function openFloatingPanel(
     if (!opening() || guest.getURL() !== frame.url) {
       throw unavailable
     }
-    showWindowWithoutStealingFocus(window)
-    return close
+    return {
+      instanceId: session.caller.id,
+      present() {
+        if (!opening() || guest.getURL() !== frame.url) {
+          throw unavailable
+        }
+        showWindowWithoutStealingFocus(window)
+        signal.removeEventListener('abort', close)
+      },
+      close
+    }
   } catch {
     close()
     throw unavailable
-  } finally {
-    signal.removeEventListener('abort', close)
   }
 }

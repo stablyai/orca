@@ -28,10 +28,7 @@ export { computerSidecarMissingMessage }
 let sidecar: ComputerSidecarProcess | null = null
 
 // Each pick has a private sidecar so cancellation leaves existing agent sessions alone.
-export async function pickDesktopSelection(
-  requester: string,
-  signal: AbortSignal
-): Promise<unknown> {
+export function createDesktopPicker(signal: AbortSignal) {
   assertTeamAllowsComputerUse()
   signal.throwIfAborted()
   const layout = currentWorkerEntryLayout(__dirname)
@@ -40,13 +37,15 @@ export async function pickDesktopSelection(
       ? join(layout.resourcesPath, 'app.asar.unpacked', 'out', 'main')
       : layout.moduleDir
   const picker = new ComputerSidecarProcess(join(dir, COMPUTER_SIDECAR_ENTRY_FILENAME))
-  const stop = (): void => picker.shutdown()
-  signal.addEventListener('abort', stop, { once: true })
-  try {
-    return await picker.pick(requester, signal)
-  } finally {
-    signal.removeEventListener('abort', stop)
-    stop()
+  const close = (): void => {
+    signal.removeEventListener('abort', close)
+    picker.shutdown()
+  }
+  signal.addEventListener('abort', close, { once: true })
+  return {
+    pick: (requester: string) => picker.pick(requester, signal),
+    permitted: () => picker.pickPermitted(signal),
+    close
   }
 }
 

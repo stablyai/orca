@@ -34708,6 +34708,7 @@
       "conflict": "Could not save this system shortcut. Check for conflicts or choose another key.",
       "unavailable": "Saved shortcut unavailable",
       "local": "Desktop commands require a local Mac workspace",
+      "timeout": "Desktop command timed out. Run it again.",
       "failed": "Desktop command failed. Check the plugin and Orca Computer Use permissions."
     },
     "blockedByTeam": "Blocked by your team.",

@@ -1,17 +1,10 @@
 import { app, dialog, powerMonitor, webContents } from 'electron'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  getSettingsFocusedExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  desktopPickResult,
-  type DesktopPick
-} from '../../../shared/plugins/workers/plugin-host-api-desktop'
+import type { PluginDesktopContext } from '../../../shared/plugins/view/plugin-view-protocol'
+import { DesktopFocus } from './plugin-desktop-focus'
+import { reserveSelection } from './plugin-desktop-selection'
 import { assertTeamAllowsComputerUse } from '../../computer/computer-team-policy'
-import { hasMacOSComputerUseExecutable } from '../../computer/macos-native/macos-native-provider-paths'
 import type { Store } from '../../persistence/loading-store/store'
-import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
-import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
+import { focusedFullWindow, windowOfSender } from '../../window/app-window-registry'
 import { translateMain } from '../../i18n/main-i18n'
 import { isPluginFrameIsolationEnabled } from '../panels/guest-isolation/plugin-frame-isolation'
 import type { PluginService } from '../plugin-service'
@@ -21,23 +14,25 @@ import {
   type PluginHostCallScope
 } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginDesktopCommands } from '../workers/host-api/plugin-host-desktop-bindings'
+import type { ReservedHostCall } from '../workers/host-api/plugin-host-method-bind'
 import { DesktopActivation } from './desktop-activation'
 import { PluginDesktopShortcuts } from './plugin-desktop-shortcuts'
+import type { FloatingPanel } from './plugin-floating-panel'
 
-type FloatingPanel = { key: string; revision: string; close(): void }
+type PanelOwner = { key: string; revision: string; close(): void }
 
 export class DesktopCommands implements PluginDesktopCommands {
   private activation?: DesktopActivation
-  private panel?: FloatingPanel
+  private readonly panels = new Set<PanelOwner>()
   private readonly shortcuts: PluginDesktopShortcuts
   private readonly stop: () => void
-  private disposed = false
-  private locked = false
+  private readonly focus: DesktopFocus
 
   constructor(
     private readonly service: PluginService,
     private readonly store: Store
   ) {
+    this.focus = new DesktopFocus(store)
     this.shortcuts = new PluginDesktopShortcuts(
       service,
       (key, command) => void this.run(key, command)
@@ -46,7 +41,7 @@ export class DesktopCommands implements PluginDesktopCommands {
       if (contentPacksChanged) {
         this.shortcuts.refresh()
       }
-      for (const owner of [this.activation, this.panel]) {
+      for (const owner of [this.activation, ...this.panels]) {
         if (!owner) {
           continue
         }
@@ -59,62 +54,46 @@ export class DesktopCommands implements PluginDesktopCommands {
     app.once('will-quit', this.dispose)
     powerMonitor.on('lock-screen', this.lock)
     powerMonitor.on('unlock-screen', this.unlock)
-    powerMonitor.on('suspend', this.reset)
+    powerMonitor.on('suspend', this.suspend)
   }
 
-  private local(): boolean {
-    if (
-      this.locked ||
-      this.disposed ||
-      process.platform !== 'darwin' ||
-      isBackgroundLaunch() ||
-      !hasFullTrustWindow()
-    ) {
-      return false
-    }
-    const host =
-      this.store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)?.activeWorkspaceExecutionHostId
-    return (
-      (!host || host === LOCAL_EXECUTION_HOST_ID) &&
-      getSettingsFocusedExecutionHostId(this.store.getSettings()) === LOCAL_EXECUTION_HOST_ID
-    )
-  }
-
-  async availability() {
-    const local = this.local()
-    let pick = false
-    if (local) {
-      try {
-        assertTeamAllowsComputerUse()
-        pick =
-          Number(process.getSystemVersion().split('.')[0]) >= 14 &&
-          (await hasMacOSComputerUseExecutable())
-      } catch {
-        /* Team policy can disable computer use independently of panels. */
-      }
-    }
-    return {
-      shortcut: local,
-      pick,
-      floatingPanel: local && isPluginFrameIsolationEnabled(this.store.getSettings())
-    }
+  availability() {
+    return this.focus.availability()
   }
 
   async menu(senderId: number, key: string, command: string): Promise<void> {
     const sender = webContents.fromId(senderId)
     const entry = sender && windowOfSender(sender)
-    if (entry?.trust !== 'full' || !entry.window.isFocused() || !this.local()) {
+    const focus = await this.focus.context()
+    if (
+      !focus ||
+      entry?.trust !== 'full' ||
+      entry !== focusedFullWindow() ||
+      !entry.window.isFocused()
+    ) {
       throw new Error('Desktop commands require a local Mac workspace')
     }
-    await this.shortcuts.menu(entry.window, key, command)
+    await this.shortcuts.menu(
+      entry.window,
+      key,
+      command,
+      async () => (await this.focus.context())?.focusId === focus.focusId
+    )
   }
 
   private async run(key: string, command: string): Promise<void> {
     const plugin = this.service.findApprovedPlugin(key)
+    if (this.activation || !plugin) {
+      return
+    }
+    const revision = pluginApprovedRevision(plugin)
+    const focus = await this.focus.context()
+    const live = this.service.findApprovedPlugin(key)
     if (
       this.activation ||
-      !plugin ||
-      !this.local() ||
+      !focus ||
+      !live ||
+      pluginApprovedRevision(live) !== revision ||
       !plugin.manifest.capabilities.some((c) => c.kind.startsWith('desktop:')) ||
       !plugin.manifest.contributes.commands.some(
         (c) => c.id === command && !c.action && !c.replaces && c.when !== 'workspace'
@@ -122,7 +101,7 @@ export class DesktopCommands implements PluginDesktopCommands {
     ) {
       return
     }
-    const grant = new DesktopActivation(key, pluginApprovedRevision(plugin))
+    const grant = new DesktopActivation(key, revision, focus.focusId)
     this.activation = grant
     try {
       await this.service.invokeCommand(
@@ -131,14 +110,17 @@ export class DesktopCommands implements PluginDesktopCommands {
         { desktopActivation: grant.token },
         Date.now() + 8000
       )
-    } catch {
-      if (!grant.controller.signal.aborted && this.local()) {
+    } catch (error) {
+      if (!grant.controller.signal.aborted && this.focus.local()) {
+        const timeout = error instanceof Error && 'code' in error && error.code === 'timeout'
         void dialog.showMessageBox({
           type: 'warning',
-          message: translateMain(
-            'plugins.desktop.failed',
-            'Desktop command failed. Check the plugin and Orca Computer Use permissions.'
-          )
+          message: timeout
+            ? translateMain('plugins.desktop.timeout', 'Desktop command timed out. Run it again.')
+            : translateMain(
+                'plugins.desktop.failed',
+                'Desktop command failed. Check the plugin and Orca Computer Use permissions.'
+              )
         })
       }
     } finally {
@@ -157,10 +139,16 @@ export class DesktopCommands implements PluginDesktopCommands {
   ) {
     const grant = this.activation
     const plugin = this.service.findApprovedPlugin(key)
-    if (!grant || !plugin || !this.local() || pluginApprovedRevision(plugin) !== grant.revision) {
+    if (
+      !grant ||
+      !plugin ||
+      !this.focus.local() ||
+      pluginApprovedRevision(plugin) !== grant.revision
+    ) {
       throw new PluginHostCallError('not_permitted', 'Requires a local desktop command')
     }
     scope.assertActive()
+    scope.signal?.throwIfAborted()
     grant.consume(key, token, action)
     const signal = AbortSignal.any([
       grant.controller.signal,
@@ -169,72 +157,80 @@ export class DesktopCommands implements PluginDesktopCommands {
     const current = (): boolean => {
       const live = this.service.findApprovedPlugin(key)
       return (
-        !signal.aborted && this.local() && !!live && pluginApprovedRevision(live) === grant.revision
+        !signal.aborted &&
+        this.activation === grant &&
+        this.focus.local() &&
+        !!live &&
+        pluginApprovedRevision(live) === grant.revision &&
+        (action !== 'panel' || isPluginFrameIsolationEnabled(this.store.getSettings()))
       )
     }
-    return { grant, plugin, signal, current }
-  }
-
-  async pick(key: string, token: string, scope: PluginHostCallScope): Promise<DesktopPick> {
-    const { grant, plugin, signal, current } = this.authorize(key, token, 'pick', scope)
-    if (!(await this.availability()).pick) {
-      throw new PluginHostCallError(
-        'unavailable',
-        'Desktop picking requires Orca Computer Use on macOS 14 or later'
-      )
-    }
-    const { pickDesktopSelection } = await import('../../computer/sidecar-transport/sidecar-client')
-    try {
-      if (!current()) {
-        return { kind: 'cancelled' }
-      }
-      const raw = await pickDesktopSelection(`${key} · ${plugin.manifest.name}`, signal)
-      const result = desktopPickResult.parse(raw)
-      if (result.kind === 'cancelled' || !current()) {
-        return { kind: 'cancelled' }
-      }
-      assertTeamAllowsComputerUse()
+    const recheck = async (): Promise<PluginDesktopContext> => {
+      const focus = current() ? await this.focus.context() : undefined
       scope.assertActive()
-      grant.picked()
-      return result
-    } catch {
-      if (signal.aborted) {
-        return { kind: 'cancelled' }
+      if (!focus || focus.focusId !== grant.focusId || !current()) {
+        throw new PluginHostCallError('cancelled', 'Desktop command cancelled')
       }
-      throw new PluginHostCallError(
-        'unavailable',
-        'Desktop picker unavailable. Check Accessibility and Screen Recording permissions.'
-      )
+      if (action === 'pick') {
+        assertTeamAllowsComputerUse()
+      }
+      return focus
     }
+    return { grant, plugin, signal, current, recheck }
   }
 
-  async showPanel(
+  reservePick(key: string, token: string, scope: PluginHostCallScope) {
+    const { grant, plugin, signal, recheck } = this.authorize(key, token, 'pick', scope)
+    return reserveSelection(`${key} · ${plugin.manifest.name}`, grant, signal, recheck)
+  }
+
+  reservePanel(
     key: string,
     token: string,
     panelId: string,
     scope: PluginHostCallScope
-  ): Promise<void> {
-    const { grant, plugin, current, signal } = this.authorize(key, token, 'panel', scope)
-    if (
-      !isPluginFrameIsolationEnabled(this.store.getSettings()) ||
-      !plugin.manifest.contributes.panels.some((p) => p.id === panelId && p.ui !== 'components')
-    ) {
-      throw new PluginHostCallError(
-        'unavailable',
-        'Requires an isolated HTML panel declared by this plugin'
-      )
+  ): ReservedHostCall<{ opened: true; instanceId: string }> {
+    const { grant, plugin, current, signal, recheck } = this.authorize(key, token, 'panel', scope)
+    let panel: FloatingPanel | undefined
+    let owner: PanelOwner | undefined
+    return {
+      execute: async () => {
+        if (
+          !plugin.manifest.contributes.panels.some((p) => p.id === panelId && p.ui !== 'components')
+        ) {
+          throw new PluginHostCallError(
+            'unavailable',
+            'Requires an isolated HTML panel declared by this plugin'
+          )
+        }
+        const { prepareFloatingPanel } = await import('./plugin-floating-panel')
+        const { locale } = await recheck()
+        panel = await prepareFloatingPanel(
+          this.service,
+          key,
+          panelId,
+          current,
+          signal,
+          locale,
+          () => {
+            if (owner) {
+              this.panels.delete(owner)
+            }
+          }
+        )
+        return { opened: true, instanceId: panel.instanceId }
+      },
+      discard: () => panel?.close(),
+      release: async () => {
+        await recheck()
+        if (!panel) {
+          throw new PluginHostCallError('cancelled', 'Panel unavailable')
+        }
+        panel.present()
+        owner = { key, revision: grant.revision, close: panel.close }
+        this.panels.add(owner)
+      }
     }
-    const { openFloatingPanel } = await import('./plugin-floating-panel')
-    if (!current()) {
-      throw new PluginHostCallError('cancelled', 'Desktop command cancelled')
-    }
-    this.panel?.close()
-    const close = await openFloatingPanel(this.service, key, panelId, current, signal)
-    if (!current()) {
-      close()
-      throw new PluginHostCallError('cancelled', 'Desktop command cancelled')
-    }
-    this.panel = { key, revision: grant.revision, close }
   }
 
   revoke(key: string): void {
@@ -242,37 +238,38 @@ export class DesktopCommands implements PluginDesktopCommands {
       this.activation.cancel()
       this.activation = undefined
     }
-    if (this.panel?.key === key) {
-      this.panel.close()
-      this.panel = undefined
+    for (const panel of this.panels) {
+      if (panel.key === key) {
+        panel.close()
+      }
     }
   }
 
   private readonly lock = (): void => {
-    this.locked = true
-    this.reset()
+    this.reset(true)
   }
   private readonly unlock = (): void => {
-    this.locked = false
+    this.focus.invalidate(false)
   }
 
-  private readonly reset = (): void => {
-    if (this.activation) {
-      this.revoke(this.activation.key)
-    }
-    if (this.panel) {
-      this.revoke(this.panel.key)
+  private readonly suspend = (): void => this.reset()
+
+  private reset(locked?: boolean): void {
+    this.focus.invalidate(locked)
+    this.activation?.cancel()
+    this.activation = undefined
+    for (const panel of this.panels) {
+      panel.close()
     }
   }
 
   readonly dispose = (): void => {
-    this.disposed = true
     this.stop()
     this.shortcuts.dispose()
-    this.reset()
+    this.reset(true)
     app.off('will-quit', this.dispose)
     powerMonitor.off('lock-screen', this.lock)
     powerMonitor.off('unlock-screen', this.unlock)
-    powerMonitor.off('suspend', this.reset)
+    powerMonitor.off('suspend', this.suspend)
   }
 }

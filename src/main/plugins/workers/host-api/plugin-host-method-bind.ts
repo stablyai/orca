@@ -12,13 +12,21 @@ export type PluginHostMethodContext = {
   scope: PluginHostCallScope
 }
 
+export type ReservedHostCall<T> = {
+  execute(): Promise<T>
+  release?(result: T): Promise<void>
+  discard?(): void
+}
+
 export type PreparedPluginHostCall =
   | { ok: false; issue: string }
   | {
       ok: true
       params: unknown
-      /** Runs the handler; `value` is null when the result failed its schema. */
-      execute: (ctx: PluginHostMethodContext) => Promise<{ value: unknown } | null>
+      admit(ctx: PluginHostMethodContext): {
+        execute(): Promise<{ value: unknown; release?: () => Promise<void> } | null>
+        discard?: () => void
+      }
     }
 
 export type BoundPluginHostMethod = {
@@ -29,6 +37,14 @@ export type BoundPluginHostMethod = {
 export function bind<P extends z.ZodType, R extends z.ZodType>(
   spec: PluginHostMethodSpec<P, R>,
   handler: (params: z.output<P>, ctx: PluginHostMethodContext) => Promise<z.input<R>>
+): BoundPluginHostMethod {
+  return bindReserved(spec, (params, ctx) => ({ execute: () => handler(params, ctx) }))
+}
+
+/** Reserve ephemeral authority before the intent audit. Only execute may start the effect. */
+export function bindReserved<P extends z.ZodType, R extends z.ZodType>(
+  spec: PluginHostMethodSpec<P, R>,
+  reserve: (params: z.output<P>, ctx: PluginHostMethodContext) => ReservedHostCall<z.input<R>>
 ): BoundPluginHostMethod {
   return {
     spec,
@@ -42,9 +58,18 @@ export function bind<P extends z.ZodType, R extends z.ZodType>(
       return {
         ok: true,
         params: parsed.data,
-        async execute(ctx) {
-          const result = spec.result.safeParse(await handler(parsed.data, ctx))
-          return result.success ? { value: result.data } : null
+        admit(ctx) {
+          const call = reserve(parsed.data, ctx)
+          return {
+            async execute() {
+              const value = await call.execute()
+              const result = spec.result.safeParse(value)
+              return result.success
+                ? { value: result.data, release: call.release?.bind(call, value) }
+                : null
+            },
+            discard: call.discard
+          }
         }
       }
     }
