@@ -1069,8 +1069,27 @@
 
       /* Leave the first line clear of the language picker and copy action. */
       @container scroll-state(scrollable: x) {
-        padding-top: 14px;
+        padding-top: var(--code-controls-offset, 14px);
       }
+    }
+  }
+
+  /* Size table columns from the controls and let long lines scroll within the cell. */
+  [data-wrap-code='false'] :is(td, th) .rich-markdown-code-block-wrapper {
+    --code-controls-offset: 0px;
+
+    & :is(.rich-markdown-code-block-lang, .code-block-copy-btn) {
+      position: static;
+      float: right;
+      max-width: calc(100% - 6px);
+      margin: 6px 6px 0 0;
+    }
+
+    & pre {
+      clear: both;
+      contain: inline-size;
+      contain-intrinsic-inline-size: min(8ch, 12cqi);
+      padding-top: 6px;
     }
   }
 }
