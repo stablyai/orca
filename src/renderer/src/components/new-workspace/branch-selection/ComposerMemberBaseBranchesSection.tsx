@@ -116,7 +116,7 @@ export function ComposerMemberBaseBranchesSection({
   const included = gitMembers.filter((member) => selected.has(member.id))
   const requiredMemberIds = new Set(anchor ? [anchor.id] : [])
   const canSelectAll = selectable && included.length < gitMembers.length
-  const canClearAll = selectable && included.length > 0
+  const canClearAll = selectable && included.length > requiredMemberIds.size
   const overrideCount = included.filter((member) => drafts.memberBaseBranches?.[member.id]).length
   const count = included.length
   return (
@@ -200,7 +200,7 @@ export function ComposerMemberBaseBranchesSection({
           ) : null}
           {gitMembers.map((member) => {
             const checked = selected.has(member.id)
-            const required = member === anchor || (checked && count === 1)
+            const required = member === anchor
             return (
               <div key={member.id} className="flex items-center justify-between gap-2">
                 <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-medium">

@@ -4720,6 +4720,9 @@
           "branch": "was {{branch}}",
           "mr": "was MR !{{number}}",
           "pr": "was PR #{{number}}"
+        },
+        "submitQuick": {
+          "selectAtLeastOneRepo": "Select at least one repository for this workspace."
         }
       },
       "useGlobalFileDrop": {
