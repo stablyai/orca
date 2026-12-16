@@ -337,7 +337,7 @@ export function PRActionsPanel({
         <WorkItemStateBadge item={actionItem} />
       </div>
 
-      <div className="grid gap-2">
+      <div className="grid gap-2 [&>[data-checking]]:opacity-50">
         <PRActionsMergeMenu
           itemUrl={item.url}
           mergePending={mergePending}

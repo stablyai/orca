@@ -231,7 +231,10 @@ export default function HostedReviewActions({
     return (
       <div className="space-y-1.5">
         <TooltipProvider>
-          <div ref={mergeActionRowRef} className={RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS}>
+          <div
+            ref={mergeActionRowRef}
+            className={cn(RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS, '[&_[data-checking]]:opacity-50')}
+          >
             <Tooltip>
               <TooltipTrigger asChild>
                 {/* The span receives tooltip pointer events when the merge button is disabled. */}
@@ -300,10 +303,10 @@ export default function HostedReviewActions({
                   className={cn(
                     'rounded-l-none border-l border-green-700/50 px-1.5 shrink-0',
                     'bg-green-600 text-white hover:bg-green-700',
-                    'disabled:opacity-50 disabled:cursor-not-allowed',
-                    // While checking, the chevron still opens the menu but reads as part of the dimmed control.
-                    mergePresentation.checking && 'opacity-50 hover:bg-green-600'
+                    'disabled:opacity-50 disabled:cursor-not-allowed'
                   )}
+                  // While checking, the chevron still opens the menu but reads as part of the dimmed control.
+                  data-checking={mergePresentation.checking || undefined}
                   disabled={menuDisabled}
                   aria-label={t(
                     'auto.components.right.sidebar.HostedReviewActions.2bfaf4379c',

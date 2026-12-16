@@ -208,12 +208,7 @@ export function PRStatusStrip({
                   variant={mergeVariant}
                   size="icon-toolbar"
                   // While checking, the chevron still opens the menu but reads as part of the dimmed control.
-                  className={cn(
-                    presentation.checking && 'opacity-50',
-                    presentation.checking &&
-                      mergeVariant === 'merge' &&
-                      'hover:bg-workspace-status-review'
-                  )}
+                  data-checking={presentation.checking || undefined}
                   disabled={!canMergeWithRepoContext}
                   aria-label={t('auto.components.PullRequestPage.mergeOptions', 'Merge options')}
                 >
@@ -280,7 +275,9 @@ export function PRStatusStrip({
         </span>
       ) : null}
       <span className="min-w-0 flex-1" />
-      <div className="flex min-w-0 items-center justify-end gap-2">{trailing}</div>
+      <div className="flex min-w-0 items-center justify-end gap-2 [&_[data-checking]]:opacity-50">
+        {trailing}
+      </div>
     </div>
   )
 }

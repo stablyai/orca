@@ -155,10 +155,8 @@ it('keeps a bounded number of closed PRs', () => {
       surface(false, [], () => false)
     )()
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test reads the private map size.
-  expect((recheck as unknown as { entries: Map<string, unknown> }).entries.size).toBe(
-    MERGEABILITY_RECHECK_IDLE_ENTRIES
-  )
+  const entries: unknown = Reflect.get(recheck, 'entries')
+  expect(entries instanceof Map ? entries.size : -1).toBe(MERGEABILITY_RECHECK_IDLE_ENTRIES)
 })
 
 it('moves the next step from blocked to merge once the answer settles', () => {

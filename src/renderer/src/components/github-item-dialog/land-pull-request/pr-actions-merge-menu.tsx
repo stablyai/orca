@@ -47,10 +47,10 @@ export function PRActionsMergeMenu({
               size="sm"
               className={cn(
                 'w-full justify-center gap-2 bg-green-600 text-white hover:bg-green-700',
-                'disabled:cursor-not-allowed disabled:opacity-50',
-                // While checking, the menu still opens but the control reads as disabled.
-                mergePresentation.checking && 'opacity-50 hover:bg-green-600'
+                'disabled:cursor-not-allowed disabled:opacity-50'
               )}
+              // While checking, the menu still opens but the control reads as disabled (dimmed by its container).
+              data-checking={mergePresentation.checking || undefined}
             >
               {mergePending ? (
                 <LoaderCircle className="size-3.5 animate-spin" />
