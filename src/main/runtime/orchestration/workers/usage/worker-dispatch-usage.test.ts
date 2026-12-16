@@ -105,7 +105,8 @@ describe('worker Dispatch usage', () => {
     })
     const clients = { claudeUsage: client('claude'), codexUsage: client('codex') }
     await recordSettledWorkerUsage(db, clients, NOW)
-    await recordSettledWorkerUsage(db, clients, NOW)
+    // After the failed read's cool-down.
+    await recordSettledWorkerUsage(db, clients, NOW + 11 * MINUTE)
 
     // Read: the first Dispatch, the reuse start, the retried one (twice) and the raced one.
     expect(inputs.filter((input) => input.startedAt === flakyStart)).toHaveLength(2)

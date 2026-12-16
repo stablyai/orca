@@ -74,7 +74,7 @@ export type OrchestrationReads = {
     value: Map<string, LinkedWorkerPrintEntry>
   }
   workerDispatchesAwaitingUsage: {
-    args: { now: number; limit: number }
+    args: { now: number; limit: number; skip?: readonly string[] }
     value: { dispatches: WorkerDispatchAwaitingUsage[]; settling: boolean }
   }
   workerDispatchUsage: {

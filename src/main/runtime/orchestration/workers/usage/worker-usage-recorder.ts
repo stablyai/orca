@@ -15,6 +15,29 @@ import { writeWorkerDispatchUsage } from './worker-dispatch-usage-write'
 const DISPATCHES_PER_PASS = 20
 /** How long a Dispatch whose usage read failed stays eligible before it is recorded as unknown. */
 const RETRY_FOR_MS = 24 * 60 * 60_000
+/** A failed read waits this long before its Dispatch is read again; later passes take older ones. */
+const RETRY_COOL_DOWN_MS = 10 * 60_000
+const MAX_COOLING = 1_000
+const coolingUntil = new Map<string, number>()
+
+function coolingDispatches(now: number): string[] {
+  for (const [id, until] of coolingUntil) {
+    if (until <= now) {
+      coolingUntil.delete(id)
+    }
+  }
+  return [...coolingUntil.keys()]
+}
+
+function coolDown(dispatchId: string, now: number): void {
+  coolingUntil.set(dispatchId, now + RETRY_COOL_DOWN_MS)
+  if (coolingUntil.size > MAX_COOLING) {
+    const oldest = coolingUntil.keys().next().value
+    if (oldest !== undefined) {
+      coolingUntil.delete(oldest)
+    }
+  }
+}
 
 /** Claude's and Codex's usage stores total a whole provider session, so a session shared with
  *  another Dispatch would count that Dispatch's turns too. */
@@ -84,7 +107,7 @@ export function recordSettledWorkerUsage(
       const { dispatches: awaiting, settling } = await orchestrationReader().read(
         connection,
         'workerDispatchesAwaitingUsage',
-        { now, limit: DISPATCHES_PER_PASS }
+        { now, limit: DISPATCHES_PER_PASS, skip: coolingDispatches(now) }
       )
       for (const dispatch of awaiting) {
         const usage = await collect(dispatch, clients)
@@ -93,6 +116,7 @@ export function recordSettledWorkerUsage(
           usage.unavailableReason === 'scan_failed' &&
           now - (dispatch.completedAt ?? 0) < RETRY_FOR_MS
         ) {
+          coolDown(dispatch.id, now)
           continue
         }
         const record = {
