@@ -211,7 +211,6 @@ export class TelegramHostService {
     if (!this.isLive()) {
       throw new Error(BOT_TELEGRAM_OFF)
     }
-    this.settingsCoordinator.bumpGeneration(cred.telegramBotId)
     await this.stateStore.load()
     if (!this.isLive()) {
       throw new Error(BOT_TELEGRAM_OFF)
@@ -224,6 +223,7 @@ export class TelegramHostService {
       }
       throw new Error(BOT_TELEGRAM_OFF)
     }
+    this.settingsCoordinator.bumpGeneration(cred.telegramBotId)
     this.activateCredential(cred)
     this.bridge.startWatching()
     this.deps.onStateChanged?.()

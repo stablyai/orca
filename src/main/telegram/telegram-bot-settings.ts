@@ -143,7 +143,9 @@ export function setTelegramBotSettings(
       }
     } catch (error) {
       if (error instanceof TelegramApiError) {
-        host.poller.recordApiError(input.telegramBotId, error)
+        if (host.getLinkGeneration(input.telegramBotId) === generation) {
+          host.poller.recordApiError(input.telegramBotId, error)
+        }
         return { status: 'error', error: error.kind }
       }
       return { status: 'error', error: 'api_error' }

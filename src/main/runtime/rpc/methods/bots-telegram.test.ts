@@ -10,6 +10,7 @@ import {
   type ConnectorTelegramPairingStartResult
 } from '../../../../shared/connector-bot-telegram-contract'
 import { FakeTelegramServer } from '../../../telegram/__tests__/fake-telegram-server'
+import { TelegramApiError } from '../../../telegram/telegram-api-types'
 import { TelegramCredentialStore } from '../../../telegram/telegram-credential-store'
 import { buildTelegramDiagnosticsBundle } from '../../../telegram/telegram-diagnostics'
 import { TelegramHostService } from '../../../telegram/telegram-host-service'
@@ -710,5 +711,104 @@ describe('bots.telegram.* RPCs', () => {
     )
     expect(saveFailed).toEqual({ ok: true, value: { status: 'error', error: 'save_failed' } })
     expect(host.getCredential('777001')?.hasTopicsEnabled).toBe(false)
+
+    // 4) Failed reconnect leaves link generation unchanged so an in-flight write still commits cleanly.
+    const client3 = host.getClient('777001')!
+    const origSet3 = client3.setMySettings.bind(client3)
+    let inSet3!: () => void
+    const enteredSet3 = new Promise<void>((resolve) => {
+      inSet3 = resolve
+    })
+    let releaseSet3!: () => void
+    const setGate3 = new Promise<void>((resolve) => {
+      releaseSet3 = resolve
+    })
+    vi.spyOn(client3, 'setMySettings').mockImplementationOnce(async (params) => {
+      inSet3()
+      await setGate3
+      return origSet3(params)
+    })
+
+    const inFlightDuringFailedReconnect = method('bots.telegram.setSettings').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001', hasTopicsEnabled: true } as never,
+      ctx
+    )
+    await enteredSet3
+    vi.spyOn(credStore, 'saveBot').mockRejectedValueOnce(new Error('save failed'))
+    await expect(
+      host.attachBot({
+        telegramBotId: '777001',
+        botToken: TOKEN,
+        botUsername: 'scout_a8f29c10fe_bot',
+        botName: 'Scout',
+        botId: 'bot-failed-relink',
+        ownerUserId: '5003',
+        ownerName: 'Failed Relink',
+        canReadAllGroupMessages: true,
+        canJoinGroups: true,
+        hasTopicsEnabled: false,
+        hasTopicSidebar: false,
+        updatedAt: '2026-01-03T00:00:00.000Z'
+      })
+    ).rejects.toThrow('save failed')
+    releaseSet3()
+    expect(await inFlightDuringFailedReconnect).toEqual({
+      ok: true,
+      value: { status: 'ok', hasTopicsEnabled: true, hasTopicSidebar: false }
+    })
+    expect(host.getCredential('777001')).toMatchObject({
+      botId: 'bot-other',
+      hasTopicsEnabled: true
+    })
+
+    // 5) Superseded setMySettings failure after relink must not pollute the replacement link's apiErrors.
+    const client4 = host.getClient('777001')!
+    let inSet4!: () => void
+    const enteredSet4 = new Promise<void>((resolve) => {
+      inSet4 = resolve
+    })
+    let releaseSet4!: () => void
+    const setGate4 = new Promise<void>((resolve) => {
+      releaseSet4 = resolve
+    })
+    vi.spyOn(client4, 'setMySettings').mockImplementationOnce(async () => {
+      inSet4()
+      await setGate4
+      throw new TelegramApiError({
+        method: 'setMySettings',
+        httpStatus: 400,
+        errorCode: 400,
+        description: 'Bad Request: stale failure'
+      })
+    })
+
+    const supersededFailure = method('bots.telegram.setSettings').handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RPC params union narrowing in test
+      { telegramBotId: '777001', hasTopicsEnabled: false } as never,
+      ctx
+    )
+    await enteredSet4
+    await host.attachBot({
+      telegramBotId: '777001',
+      botToken: TOKEN,
+      botUsername: 'scout_a8f29c10fe_bot',
+      botName: 'Scout',
+      botId: 'bot-replacement',
+      ownerUserId: '5004',
+      ownerName: 'Replacement Owner',
+      canReadAllGroupMessages: true,
+      canJoinGroups: true,
+      hasTopicsEnabled: false,
+      hasTopicSidebar: false,
+      updatedAt: '2026-01-04T00:00:00.000Z'
+    })
+    const errorsBeforeRelease = host.getPollerDiagnostics('777001')?.apiErrors.length ?? 0
+    releaseSet4()
+    expect(await supersededFailure).toEqual({
+      ok: true,
+      value: { status: 'error', error: 'api_error' }
+    })
+    expect(host.getPollerDiagnostics('777001')?.apiErrors).toHaveLength(errorsBeforeRelease)
   })
 })
