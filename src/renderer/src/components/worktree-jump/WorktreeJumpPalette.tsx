@@ -16,11 +16,18 @@ const PaletteSettings = lazyWithPreload(() => import('./state/WorktreeJumpPalett
 const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
   visible,
   resultsReady,
-  setSettingsSections
-}: Pick<WorktreeJumpPaletteStoreState, 'visible' | 'resultsReady' | 'setSettingsSections'>) {
+  settingsStatus,
+  setSettingsState
+}: Pick<
+  WorktreeJumpPaletteStoreState,
+  'visible' | 'resultsReady' | 'settingsStatus' | 'setSettingsState'
+>) {
   const [loaded, setLoaded] = useState(PaletteSettings.isLoaded)
   useLayoutEffect(() => {
-    if (!visible || loaded) {
+    if (!visible && settingsStatus === 'failed') {
+      setSettingsState('loading')
+    }
+    if (!visible || loaded || settingsStatus === 'failed') {
       return
     }
     let active = true
@@ -30,14 +37,17 @@ const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
           setLoaded(true)
         }
       },
-      // The loader drops failed imports so the next open can try again.
-      () => undefined
+      () => {
+        if (active) {
+          setSettingsState('failed')
+        }
+      }
     )
     return () => {
       active = false
     }
-  }, [visible, loaded])
-  return loaded && resultsReady ? <PaletteSettings onSections={setSettingsSections} /> : null
+  }, [visible, loaded, settingsStatus, setSettingsState])
+  return loaded && resultsReady ? <PaletteSettings onSections={setSettingsState} /> : null
 })
 
 export default function WorktreeJumpPalette(): React.JSX.Element | null {
@@ -88,7 +98,8 @@ function WorktreeJumpPaletteContent({
       <PaletteSettingsLoader
         visible={visible}
         resultsReady={resultsReady}
-        setSettingsSections={controller.setSettingsSections}
+        settingsStatus={controller.settingsStatus}
+        setSettingsState={controller.setSettingsState}
       />
       <WorktreeJumpPaletteSurface
         controller={controller}

@@ -71,7 +71,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   showCreateAction,
   deferredQuery,
   resultsReady,
-  settingsSections,
+  settingsStatus,
   prefetchCreateWorkspaceBaseForComposer,
   fallbackFocusOuterFrameRef,
   fallbackFocusInnerFrameRef,
@@ -170,7 +170,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
     [setSelectedItemId]
   )
   const listedDomainParserStatus = useListedDomainParserReady()
-  const settingsReady = settingsSections.length > 0
+  const settingsReady = settingsStatus === 'ready'
   const previousSources = useRef({ listedDomainParserStatus, settingsReady })
   // Late cmdk callbacks can restore stale cursors; commit the new list head when deferred query changes,
   // and again when results arrive after the opening frame so a seeded query picks the full list's head.

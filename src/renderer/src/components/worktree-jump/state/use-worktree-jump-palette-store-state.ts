@@ -40,6 +40,7 @@ const NO_WORKTREES_BY_REPO: AppState['worktreesByRepo'] = {}
 const NO_WORKSPACES: Worktree[] = []
 const NO_UNIFIED_TABS: AppState['unifiedTabsByWorktree'] = {}
 const NO_BROWSER_PAGES: AppState['browserPagesByWorkspace'] = {}
+const NO_SETTINGS_SECTIONS: SettingsNavSection[] = []
 const NO_OPEN_FILES: AppState['openFiles'] = []
 
 export function useWorktreeJumpPaletteStoreState({
@@ -194,7 +195,9 @@ export function useWorktreeJumpPaletteStoreState({
   const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
   const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
   const openNewTerminalTabInActiveWorkspace = appStoreActions.openNewTerminalTabInActiveWorkspace
-  const [settingsSections, setSettingsSections] = useState<SettingsNavSection[]>([])
+  const [settingsState, setSettingsState] = useState<SettingsNavSection[] | 'loading' | 'failed'>(
+    'loading'
+  )
 
   return {
     visible,
@@ -267,8 +270,9 @@ export function useWorktreeJumpPaletteStoreState({
     openNewBrowserTabInActiveWorkspace,
     openNewMarkdownInActiveWorkspace,
     openNewTerminalTabInActiveWorkspace,
-    settingsSections,
-    setSettingsSections,
+    settingsSections: Array.isArray(settingsState) ? settingsState : NO_SETTINGS_SECTIONS,
+    settingsStatus: Array.isArray(settingsState) ? ('ready' as const) : settingsState,
+    setSettingsState,
     statusInputsLingering: lingering
   }
 }
