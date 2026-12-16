@@ -66,6 +66,38 @@ export function growSpacedPathRanges(
   return { ranges, wordEndIndex }
 }
 
+export type SpacedPathGrowthStart = {
+  range: DetectedTerminalFileLinkRange
+  rawEndIndex: number
+}
+
+/** Grows each start without repeating growth for a `$` reading that shares the same start and word end. */
+export function growSpacedPathStartRanges(
+  lineText: string,
+  starts: readonly SpacedPathGrowthStart[]
+): { ranges: DetectedTerminalFileLinkRange[]; wordEndIndex: number } {
+  const ranges: DetectedTerminalFileLinkRange[] = []
+  let wordEndIndex = 0
+  let lastGrownStartIndex = -1
+  let lastGrownWordEndIndex = -1
+  for (const start of starts) {
+    if (
+      start.range.startIndex === lastGrownStartIndex &&
+      start.rawEndIndex === lastGrownWordEndIndex
+    ) {
+      continue
+    }
+    const grown = growSpacedPathRanges(lineText, start.range, start.rawEndIndex)
+    wordEndIndex = Math.max(wordEndIndex, grown.wordEndIndex)
+    if (grown.ranges.length > 0) {
+      lastGrownStartIndex = start.range.startIndex
+      lastGrownWordEndIndex = grown.wordEndIndex
+    }
+    ranges.push(...grown.ranges)
+  }
+  return { ranges, wordEndIndex }
+}
+
 // Why: a quote opens only at a token start (not after a path separator) or after a Python string prefix (`b'`, `rb"`), so prose apostrophes (`don't`) and `other/'my dir/a.txt'` never do.
 const QUOTED_TEXT_REGEX =
   /(?<![\p{L}\p{N}\p{M}_/\\])(?:[bBrRuUfF]{1,2})?(?:"([^"\r\n]*)"|'([^'\r\n]*)')/gu

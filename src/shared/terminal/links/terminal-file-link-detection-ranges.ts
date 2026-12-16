@@ -90,7 +90,7 @@ export function trimLeadingGluedCjkProse(
 ): DetectedTerminalFileLinkRange | null {
   const start = LEADING_CJK_PROSE_PATTERN.exec(range.text)?.[0].length ?? 0
   // A separator after the run means it names a folder (`文档/a.md`); cutting there would guess a root path.
-  if (start === 0 || !/[A-Za-z0-9._]/.test(range.text[start] ?? '')) {
+  if (start === 0 || !/[A-Za-z0-9._$]/.test(range.text[start] ?? '')) {
     return null
   }
   return {

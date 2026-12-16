@@ -20,7 +20,8 @@ import {
 } from './terminal-file-link-detection-ranges'
 import {
   detectQuotedSpacedPathRanges,
-  growSpacedPathRanges
+  growSpacedPathStartRanges,
+  type SpacedPathGrowthStart
 } from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
@@ -163,6 +164,7 @@ function detectLocalPathLinks(
   if (!hasPathSeparator(lineText)) {
     return { paths, spacedPaths, repoRootPaths }
   }
+  const hasDollar = lineText.includes('$')
   let grownWordEndIndex = 0
   let matchEndIndex = 0
   let dollarPathEndIndex = 0
@@ -183,8 +185,10 @@ function detectLocalPathLinks(
     }
     // Why: a path inside an earlier `$` path shares its end; rereading would rescan the rest of the word.
     const dollarPaths =
-      rawStart < dollarPathEndIndex ? [] : readDollarNameRanges(lineText, rawStart, matchEndIndex)
-    const growthStarts: { range: DetectedTerminalFileLinkRange; rawEndIndex: number }[] = []
+      hasDollar && rawStart >= dollarPathEndIndex
+        ? readDollarNameRanges(lineText, rawStart, matchEndIndex, match[0])
+        : []
+    const growthStarts: SpacedPathGrowthStart[] = []
     for (const start of [{ range, rawEndIndex: matchEndIndex }, ...dollarPaths]) {
       const path = start.range
       // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
@@ -221,14 +225,12 @@ function detectLocalPathLinks(
     if (rawStart < grownWordEndIndex) {
       continue
     }
-    for (const start of growthStarts) {
-      const grown = growSpacedPathRanges(lineText, start.range, start.rawEndIndex)
-      grownWordEndIndex = Math.max(grownWordEndIndex, grown.wordEndIndex)
-      for (const spacedRange of grown.ranges) {
-        const spacedLink = toParsedTerminalFileLink(spacedRange)
-        if (spacedLink) {
-          spacedPaths.push(spacedLink)
-        }
+    const grown = growSpacedPathStartRanges(lineText, growthStarts)
+    grownWordEndIndex = grown.wordEndIndex
+    for (const spacedRange of grown.ranges) {
+      const spacedLink = toParsedTerminalFileLink(spacedRange)
+      if (spacedLink) {
+        spacedPaths.push(spacedLink)
       }
     }
   }

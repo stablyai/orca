@@ -12,17 +12,14 @@ const DOLLAR_NAME_CONTINUATION_REGEX = new RegExp(
   'uy'
 )
 
-const FIRST_NAME_CHAR = /[$\p{L}\p{N}\p{M}._-]/u
+const FIRST_NAME_CHAR = /^[$\p{L}\p{N}\p{M}._-]$/u
 
 /** Where the path's first name starts when it holds a `$` (`$routes/a.ts`, `foo$bar/a.ts`), else `matchStart`. */
 function readDollarNameStart(lineText: string, matchStart: number): number {
-  if (lineText[matchStart - 1] !== '$') {
-    return matchStart
-  }
   let start = matchStart
   while (start > 0) {
-    // Step over a whole surrogate pair, so a letter outside the BMP (`𐐀`) is read as one character.
-    const step = start > 1 && /[\uDC00-\uDFFF]/.test(lineText[start - 1]) ? 2 : 1
+    // Step over a valid surrogate pair, so a non-BMP letter (`𐐀`) is read as one character without swallowing a lone surrogate.
+    const step = (lineText.codePointAt(start - 2) ?? 0) > 0xffff ? 2 : 1
     if (!FIRST_NAME_CHAR.test(lineText.slice(start - step, start))) {
       break
     }
@@ -32,15 +29,46 @@ function readDollarNameStart(lineText: string, matchStart: number): number {
   return /[\\/]/.test(lineText[start - 1] ?? '') ? matchStart : start
 }
 
+/** Whether `matchText` already closed a `(` or `[` wrapper opened directly before `matchStart`. */
+function closedPrecedingWrapper(lineText: string, matchStart: number, matchText: string): boolean {
+  const opener = lineText[matchStart - 1]
+  if (opener !== '(' && opener !== '[') {
+    return false
+  }
+  const closer = opener === '(' ? ')' : ']'
+  let depth = 0
+  for (let index = 0; index < matchText.length; index++) {
+    if (matchText[index] === opener) {
+      depth++
+    } else if (matchText[index] === closer) {
+      if (depth === 0) {
+        return true
+      }
+      depth--
+    }
+  }
+  return false
+}
+
 /** Readings of the path matched at `matchStart` through the `$` names around it, and where their text ends untrimmed. */
 export function readDollarNameRanges(
   lineText: string,
   matchStart: number,
-  matchEnd: number
+  matchEnd: number,
+  matchText: string
 ): { range: DetectedTerminalFileLinkRange; rawEndIndex: number }[] {
-  const start = readDollarNameStart(lineText, matchStart)
-  DOLLAR_NAME_CONTINUATION_REGEX.lastIndex = matchEnd
-  const continuation = DOLLAR_NAME_CONTINUATION_REGEX.exec(lineText)?.[0] ?? ''
+  const hasLeadingDollar = lineText[matchStart - 1] === '$'
+  const hasTrailingDollar =
+    lineText[matchEnd] === '$' && !closedPrecedingWrapper(lineText, matchStart, matchText)
+  if (!hasLeadingDollar && !hasTrailingDollar) {
+    return []
+  }
+  const start = hasLeadingDollar ? readDollarNameStart(lineText, matchStart) : matchStart
+  let continuation = ''
+  if (hasTrailingDollar) {
+    DOLLAR_NAME_CONTINUATION_REGEX.lastIndex = matchEnd
+    continuation = DOLLAR_NAME_CONTINUATION_REGEX.exec(lineText)?.[0] ?? ''
+  }
   if (!continuation && start === matchStart) {
     return []
   }
@@ -50,6 +78,6 @@ export function readDollarNameRanges(
   const wrapped = readParenthesizedTerminalPathRange(text, start)
   // A closer may end a wrapper or be part of the name; the host settles which.
   return [whole, wrapped?.endIndex === whole?.endIndex ? null : wrapped].flatMap((range) =>
-    range ? [{ range, rawEndIndex }] : []
+    range && range.text.includes('$') ? [{ range, rawEndIndex }] : []
   )
 }
