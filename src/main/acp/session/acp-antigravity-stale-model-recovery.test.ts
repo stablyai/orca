@@ -712,7 +712,21 @@ it('retains the restart account check when a queued card gets a new submission I
     const chat = await openAntigravityChat(answerWithNeon, async () => ({ key: 'a', target: 'a' }))
     const initial = chat.send('First turn', NEON)
     expect(await initial.result).toMatchObject({ ok: true })
-    await chat.request(chat.agents[0]!, PROMPT)
+    await eventually(async () => {
+      const history = await chat.rig.host.history({
+        sessionId: HOST_TEST_SESSION,
+        direction: 'tail'
+      })
+      expect(
+        history.ok &&
+          history.page.items.some(
+            ({ body }) =>
+              body.kind === 'turn' &&
+              body.state === 'running' &&
+              body.userItemId === agentJournalSubmissionKey(initial.id)
+          )
+      ).toBe(true)
+    })
     const params = hostTestSendParams('Continue after restart')
     params.envelope.expectedRuntimeFence =
       chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
@@ -722,8 +736,7 @@ it('retains the restart account check when a queued card gets a new submission I
         { callerKey: 'trusted-local:restart-continuation' },
         { ...params, continuation: true }
       )
-    ).toMatchObject({ ok: true })
-    expect(await chat.rig.drafts()).toContainEqual(expect.objectContaining({ messageId: id }))
+    ).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
     select('b')
     select('a')
     await chat.finishTurn(chat.agents[0]!, initial.id)
