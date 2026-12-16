@@ -73,14 +73,17 @@ function parseUsage(value: unknown): AutomationRunUsage | null {
   }
 }
 
-/** When the chat's newest recorded turn ended; null when none is recorded. */
+/** When the chat's newest turn recorded before `before` ended; null when none is. A later turn may
+ *  already be recorded, and its end is no cutoff for an earlier one. */
 export function readBotTurnLastEndedAt(
   { db }: OrchestrationDbConnection,
-  { sessionId }: { sessionId: string }
+  { sessionId, before }: { sessionId: string; before: number }
 ): number | null {
   const row: Row | undefined = db
-    .prepare('SELECT MAX(ended_at) AS ended_at FROM bot_turn_usage WHERE session_id = ?')
-    .get(sessionId)
+    .prepare(
+      'SELECT MAX(ended_at) AS ended_at FROM bot_turn_usage WHERE session_id = ? AND ended_at < ?'
+    )
+    .get(sessionId, before)
   return typeof row?.ended_at === 'number' ? row.ended_at : null
 }
 

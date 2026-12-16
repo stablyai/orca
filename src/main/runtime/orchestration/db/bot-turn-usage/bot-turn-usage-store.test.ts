@@ -62,8 +62,9 @@ describe('bot chat turn usage', () => {
       .prepare('SELECT COUNT(*) AS n FROM bot_turn_usage')
       .get()
     expect(count?.n).toBe(2)
-    // A chat whose turn cutoff dropped from memory reads it back here.
-    expect(readBotTurnLastEndedAt(db, { sessionId: 'chat-1' })).toBe(NOW)
-    expect(readBotTurnLastEndedAt(db, { sessionId: 'chat-2' })).toBeNull()
+    // A chat whose turn cutoff dropped from memory reads it back here, from turns before its own.
+    expect(readBotTurnLastEndedAt(db, { sessionId: 'chat-1', before: NOW + 1 })).toBe(NOW)
+    expect(readBotTurnLastEndedAt(db, { sessionId: 'chat-1', before: NOW })).toBe(NOW - 2_000)
+    expect(readBotTurnLastEndedAt(db, { sessionId: 'chat-2', before: NOW + 1 })).toBeNull()
   })
 })

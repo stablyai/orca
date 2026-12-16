@@ -2,7 +2,11 @@
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { collectChatTurnUsage } from '../usage/agent-window/agent-window-usage'
+import {
+  agentUsageProvider,
+  collectChatTurnUsage,
+  unavailableAgentUsage
+} from '../usage/agent-window/agent-window-usage'
 import { CHAT_RESPONSE_LEDGER_STARTED_AT } from '../usage/agent-window/chat-response-usage-ledger'
 import { writeBotTurnUsage } from '../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-store'
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
@@ -23,18 +27,36 @@ function rememberTurnEnd(sessionId: string, endedAt: number): void {
   }
 }
 
+function readLastTurnEnd(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  before: number
+): Promise<number | null> {
+  return orchestrationReader().read(runtime.getOrchestrationDb(), 'botTurnLastEndedAt', {
+    sessionId,
+    before
+  })
+}
+
 /** The turn's window starts just after the chat's previous turn ended, so no response counts twice;
- *  the live meters start empty, so never before they did. A chat not in memory reads its rows. */
+ *  the live meters start empty, so never before they did. A chat not in memory reads its rows, and
+ *  null means that read failed twice: starting at the meters' start would count earlier turns again. */
 async function turnStart(
   runtime: OrcaRuntimeService,
   sessionId: string,
-  remembered: number | undefined
-): Promise<number> {
-  const previous =
-    remembered ??
-    (await orchestrationReader()
-      .read(runtime.getOrchestrationDb(), 'botTurnLastEndedAt', { sessionId })
-      .catch(() => null))
+  remembered: number | undefined,
+  endedAt: number
+): Promise<number | null> {
+  let previous = remembered ?? null
+  if (remembered === undefined) {
+    try {
+      previous = await readLastTurnEnd(runtime, sessionId, endedAt).catch(() =>
+        readLastTurnEnd(runtime, sessionId, endedAt)
+      )
+    } catch {
+      return null
+    }
+  }
   return Math.max(CHAT_RESPONSE_LEDGER_STARTED_AT, (previous ?? -Infinity) + 1)
 }
 
@@ -88,11 +110,20 @@ export async function recordBotTurnUsage(
   // Read before this turn's end replaces it, then set before awaiting, so the next turn starts here.
   const remembered = lastTurnEndedAt.get(sessionId)
   rememberTurnEnd(sessionId, endedAt)
-  const from = await turnStart(runtime, sessionId, remembered)
+  const start = await turnStart(runtime, sessionId, remembered, endedAt)
+  const from = start ?? CHAT_RESPONSE_LEDGER_STARTED_AT
   if (runOwnsChat(runtime, record, from)) {
     return
   }
-  const usage = await collectChatTurnUsage(sessionId, from, endedAt)
+  const usage =
+    start === null
+      ? unavailableAgentUsage(
+          Date.now(),
+          agentUsageProvider(record.provider),
+          'scan_failed',
+          "Orca could not read where this chat's previous turn ended."
+        )
+      : await collectChatTurnUsage(sessionId, start, endedAt)
   // The provider session this turn ran on was known before the turn, so its prompt may be cached;
   // a session the provider made fresh in this turn (a new chat, or a replacement) is a first turn.
   const session = record.providerHandleChain.at(-1)
