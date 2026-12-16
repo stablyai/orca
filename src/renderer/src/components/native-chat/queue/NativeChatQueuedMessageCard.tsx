@@ -162,6 +162,10 @@ export function NativeChatQueuedMessageCard({
   const typist = useOtherPersonTypist(card.typist)
   const sender = card.from ? (
     <NativeChatAgentMessageSenders from={card.from} chatWorktreeId={chatWorktreeId} queued />
+  ) : card.automationRun ? (
+    <div className="text-xs text-chat-foreground-faint">
+      {t('components.native-chat.queuedMessages.automationSender', 'Automation')}
+    </div>
   ) : card.itemOwner || typist ? (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2">
       {card.itemOwner ? (

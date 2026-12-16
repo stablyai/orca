@@ -144,7 +144,7 @@ export function projectQueuedMessageCards(
   )?.messageId
   const ordered = sorted
     .filter((message) => !session.steersInTranscript || !queuedMessageSteersIn(message, session))
-    // Orca's own sends draw nothing in the chat, so they wait unseen; one on hold needs the person, so it shows.
+    // Orca's own sends and automation runs are not the person's, so they wait unseen; one on hold needs the person, so it shows.
     .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
   // Establish semantic membership before handoff filtering, including during catch-up.
   let agent = session.chatAgent
@@ -227,16 +227,16 @@ export function queuedMessageShowsAsCard(
   queuePaused: boolean
 ): boolean {
   return (
-    message.state === 'returned' ||
-    !!message.paused ||
-    queuePaused ||
-    !isOrcaNoticeSend(message.body)
+    message.state === 'returned' || !!message.paused || queuePaused || !isOrcaSend(message.body)
   )
 }
 
-function isOrcaNoticeSend(body: AgentSessionQueuedMessage['body']): boolean {
+function isOrcaSend(body: AgentSessionQueuedMessage['body']): boolean {
   return (
-    body.origin === 'bot-created' || body.origin === 'card-answer' || body.origin === 'took-over'
+    body.origin === 'bot-created' ||
+    body.origin === 'card-answer' ||
+    body.origin === 'took-over' ||
+    body.origin === 'automation-run'
   )
 }
 

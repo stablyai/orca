@@ -24114,6 +24114,7 @@
         "paused": "Paused",
         "resume": "Resume",
         "fromSender": "From",
+        "automationSender": "Automation",
         "pausedSendFailedWaiting": "Couldn't send — press Send to retry once the agent finishes.",
         "save": "Save",
         "editingMessage": "Editing message",

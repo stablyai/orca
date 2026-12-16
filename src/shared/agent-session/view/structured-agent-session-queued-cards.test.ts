@@ -189,3 +189,47 @@ it('marks Hermes messages ineligible for /steer as interrupting and gates busy h
     ).toBeNull()
   }
 })
+
+it('keeps a waiting automation run out of the tray and shows it, as its automation, only when held', () => {
+  const run = (extra: Partial<AgentSessionQueuedMessage> = {}): AgentSessionQueuedMessage =>
+    message('run', 1, undefined, {
+      body: {
+        kind: 'message',
+        role: 'user',
+        origin: 'automation-run',
+        automationRun: {
+          runId: 'r1',
+          automation: {
+            id: 'a1',
+            name: 'Watch PR',
+            enabled: true,
+            nextRunAt: 0,
+            updatedAt: 0,
+            dtstart: 0,
+            rrule: '',
+            workspaceId: null
+          },
+          trigger: 'scheduled',
+          instructionsLength: 3
+        },
+        blocks: [{ type: 'text', text: 'run' }]
+      },
+      ...extra
+    })
+  const working = { chatAgent: 'claude', agentWorking: true }
+  const waiting = projectQueuedMessageCards(
+    [message('m1', 0), run(), message('m2', 2)],
+    [],
+    working
+  )
+  expect(waiting.map((card) => card.messageId)).toEqual(['m1', 'm2'])
+  for (const held of [
+    run({ paused: true }),
+    run({ state: 'returned' }),
+    run()
+  ] satisfies AgentSessionQueuedMessage[]) {
+    const queuePaused = held.state === 'waiting' && !held.paused
+    const [card] = projectQueuedMessageCards([held], [], { ...working, queuePaused })
+    expect([card?.automationRun, card?.displayText]).toEqual([true, 'Watch PR'])
+  }
+})
