@@ -141,13 +141,7 @@ listen.call(window,'click',function(event){
   if(!event.isTrusted)return;
   var id=++click, path=event.composedPath(), scope=new ClickScope(), intercepted=false;
   var link=path.find(function(node){return node.matches&&node.matches('a[href]');});
-  var href=link&&link.getAttribute('href'), url=null;
-  if(href&&!href.startsWith('#')){
-    try{
-      var target=new URL(href,document.baseURI);
-      if(target.protocol==='http:'||target.protocol==='https:')url=target.href;
-    }catch(e){}
-  }
+  var url=null;
   function mark(phase){if(live)sendToHost({anchor:id,phase:phase,url:url,proof:${JSON.stringify(proof)}},"*");}
   function finish(){mark('end');}
   function intercept(e){
@@ -158,8 +152,15 @@ listen.call(window,'click',function(event){
     scope.abort();
     intercepted=true;
     mark('pause');
-    if(event.defaultPrevented)url=null;
-    else if(event.eventPhase!==Event.NONE&&link&&(!href||!href.startsWith('#')))event.preventDefault();
+    if(event.defaultPrevented||!link)return;
+    var href=link.getAttribute('href');
+    if(href===null||href.trimStart().startsWith('#'))return;
+    if(event.eventPhase!==Event.NONE)event.preventDefault();
+    if(!href.trim())return;
+    try{
+      var target=new URL(href,link.baseURI);
+      if(target.protocol==='http:'||target.protocol==='https:')url=target.href;
+    }catch(e){}
     if(url)afterInput(finish,0);
   }
   mark('start');

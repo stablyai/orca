@@ -153,6 +153,8 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
 
 export function formatAttachmentPreviewError(message: string, t: Translate): string {
   switch (message) {
+    case 'Attachment changed while it was loading.':
+      return t('chat.attachmentPreview.changed', 'Attachment changed while it was loading.')
     case 'Unreadable attachment reply. Try again.':
       return t(
         'chat.textAttachmentPreview.unreadableReply',

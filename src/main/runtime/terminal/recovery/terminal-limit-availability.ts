@@ -1,108 +1,106 @@
-import type { AccountUsageUpdate } from '../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
-import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
+import type { AutomaticSwitchProvider as Provider } from '../../../providers/accounts/automatic-switch-adapter'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import {
+  antigravitySignInReleased,
+  subscribeAntigravityChatSignIn
+} from '../../../antigravity/antigravity-chat-sign-in'
+import type { LimitUsage } from './terminal-limit-eligibility'
 
-const PROVIDER_KEYS: readonly (readonly [AutomaticSwitchProvider, readonly string[]])[] = [
-  [
-    'claude',
-    [
-      'activeClaudeManagedAccountId',
-      'activeClaudeManagedAccountIdsByRuntime',
-      'claudeManagedAccounts'
-    ]
-  ],
+type Settings = Partial<AccountSwitchSettings>
+type Refresh = (providers?: ReadonlySet<Provider>) => void
+const agy = new Set<Provider>(['antigravity'])
+const claudeSelection = /^activeClaudeManagedAccountId(sByRuntime)?$/
+const allScopes =
+  /^(automaticAccountSwitching|accountCooldowns|pausedAccounts|automaticAccountSwitchFloors|providerAccountOrder)$/
+const routes = new Map<Provider, RegExp>([
+  ['claude', /^(activeClaudeManagedAccountId(sByRuntime)?|claudeManagedAccounts)$/],
   [
     'codex',
-    ['activeCodexManagedAccountId', 'activeCodexManagedAccountIdsByRuntime', 'codexManagedAccounts']
+    /^(activeCodexManagedAccountId(sByRuntime)?|codexManagedAccounts|codexShareHistoryAcrossAccounts)$/
   ],
-  ['antigravity', ['antigravityChatAuth']]
-]
+  ['antigravity', /^antigravityChatAuth$/]
+])
+export type TerminalLimitLifecycle = {
+  notePtyExited: (ptyId: string) => void
+  bindAvailability: (settings: () => Settings, dispose: () => void) => void
+  refreshAvailability: Refresh
+}
 
-export function subscribeTerminalLimitAvailability(
-  store: {
-    onSettingsChanged?: (
-      listener: (updates: Readonly<Record<string, unknown>>) => void
-    ) => () => void
-  },
-  agySelection: { onChanged: (listener: (committed: () => boolean) => void) => () => void },
-  limit: {
-    notifyAvailabilityChanged: (providers?: Iterable<AutomaticSwitchProvider>) => void
-    registerDisposer: (dispose: () => void) => void
-  },
+export function bindTerminalLimitAvailability(
+  store: Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'>,
+  limit: TerminalLimitLifecycle,
   mover: { clearHolderSnapshots: () => void },
-  noteClaudeSelectionChanged: () => void
+  noteClaude: () => void
 ): void {
   const unsubSettings = store.onSettingsChanged?.((updates) => {
-    if (
-      'activeClaudeManagedAccountId' in updates ||
-      'activeClaudeManagedAccountIdsByRuntime' in updates
-    ) {
-      noteClaudeSelectionChanged()
+    const keys = Object.keys(updates)
+    if (keys.some((key) => claudeSelection.test(key))) {
+      noteClaude()
     }
     if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
       mover.clearHolderSnapshots()
     }
-    if (
-      'automaticAccountSwitching' in updates ||
-      'accountCooldowns' in updates ||
-      'pausedAccounts' in updates ||
-      'automaticAccountSwitchFloors' in updates
-    ) {
-      limit.notifyAvailabilityChanged()
-      return
+    if (keys.some((key) => allScopes.test(key))) {
+      return limit.refreshAvailability()
     }
-    const changed = PROVIDER_KEYS.filter(([, keys]) => keys.some((k) => k in updates)).map(
-      ([p]) => p
-    )
-    if (changed.length > 0) {
-      limit.notifyAvailabilityChanged(changed)
+    const providers = new Set<Provider>()
+    for (const [provider, route] of routes) {
+      if (keys.some((key) => route.test(key))) {
+        providers.add(provider)
+      }
+    }
+    if (providers.size) {
+      limit.refreshAvailability(providers)
     }
   })
-  const unsubAgy = agySelection.onChanged((committed) =>
-    committed() ? limit.notifyAvailabilityChanged(['antigravity']) : undefined
+  const unsubAgy = AGY_HOST_SELECTION.onChanged(
+    (committed) => committed() && limit.refreshAvailability(agy)
   )
-  limit.registerDisposer(() => {
-    unsubSettings?.()
-    unsubAgy()
-  })
-}
-
-export type TerminalLimitUsageService = {
-  cachedUsageRevision(): number
-  onStateChange(listener: () => void): () => void
-  onUsageChange(
-    listener: (updates: readonly Pick<AccountUsageUpdate, 'provider'>[]) => void
-  ): () => void
-}
-
-export function subscribeTerminalLimitUsage(
-  usage: TerminalLimitUsageService | null | undefined,
-  wake: (providers?: Iterable<AutomaticSwitchProvider>) => void
-): (() => void) | undefined {
-  if (!usage) {
-    return
-  }
-  let revision = usage.cachedUsageRevision()
-  const unsubscribeState = usage.onStateChange(() => {
-    const next = usage.cachedUsageRevision()
-    if (next !== revision) {
-      revision = next
-      wake()
+  limit.bindAvailability(
+    () => store.getSettings(),
+    () => {
+      unsubSettings?.()
+      unsubAgy()
     }
-  })
-  const unsubscribeUsage = usage.onUsageChange((updates) => {
-    wake(new Set(updates.map(({ provider }) => provider)))
-  })
+  )
+}
+
+export function watchLimitUsage(usage: LimitUsage | null | undefined, refresh: Refresh) {
+  const state = usage?.onStateChange(() => refresh())
+  const delta = usage?.onUsageChange((updates) =>
+    refresh(new Set(updates.map(({ provider }) => provider)))
+  )
   return () => {
-    unsubscribeState()
-    unsubscribeUsage()
+    state?.()
+    delta?.()
   }
 }
 
-export function captureTerminalAvailability(
-  revision: () => number | undefined,
-  usage?: TerminalLimitUsageService | null
-): () => boolean {
-  const initial = revision()
-  const usageRevision = usage?.cachedUsageRevision()
-  return () => revision() !== initial || usage?.cachedUsageRevision() !== usageRevision
+export function watchLimitSignIn(refresh: Refresh): () => void {
+  let pending: Promise<void> | null | undefined = null
+  const observe = () => {
+    queueMicrotask(() => {
+      const flow = antigravitySignInReleased()
+      if (flow && pending !== undefined && flow !== pending) {
+        pending = flow
+        const released = () => {
+          if (pending === flow) {
+            refresh(agy)
+          }
+        }
+        void flow.then(released, released)
+      }
+    })
+  }
+  const unsubscribe = subscribeAntigravityChatSignIn(() => {
+    refresh(agy)
+    observe()
+  })
+  observe()
+  return () => {
+    pending = undefined
+    unsubscribe()
+  }
 }
