@@ -252,7 +252,7 @@ function BotItemGroup({
     [open, id, items, listed]
   )
   const section = useRef<HTMLElement | null>(null)
-  const focusMore = useBotItemMoreFocus(section, listed)
+  const { pageFocus, focusMore } = useBotItemMoreFocus(listed)
   const unfold = useLatestHandler(() => setOpen(true))
   const { backItem, backFocused, backRowRef } = useBotItemGroupBack({
     items,
@@ -405,6 +405,7 @@ function BotItemGroup({
             viewport={viewport}
             label={botItemGroupName(id, t)}
             renderRow={row}
+            pageFocus={pageFocus}
             backUid={backItem?.uid ?? null}
             onBackFocused={backFocused}
             disabled={offline}
