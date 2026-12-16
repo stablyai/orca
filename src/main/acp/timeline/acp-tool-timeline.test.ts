@@ -4,6 +4,7 @@ import {
   type NativeChatEditFileSummary
 } from '../../../shared/native-chat/tools/native-chat-edit-patch-files'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { AREAL_ACP_DIALECT } from '../acp-dialects/areal-dialect'
 import { CODEBUDDY_ACP_DIALECT } from '../acp-dialects/codebuddy-dialect'
 import { CURSOR_ACP_DIALECT } from '../acp-dialects/cursor-dialect'
 import { GROK_ACP_DIALECT } from '../acp-dialects/grok-dialect'
@@ -42,26 +43,29 @@ function diffCard(
   throw new Error('no diff event')
 }
 
-it('shows a file the agent created as added and an existing file as edited', () => {
-  const card = (diff: Record<string, unknown>) => diffCard(diff, OPENCODE_ACP_DIALECT)
-  expect(card({ oldText: null, newText: 'a\nb\n' })).toMatchObject({
-    changeKind: 'added',
-    added: 2,
-    removed: 0
-  })
-  expect(card({ newText: 'a\nb' })).toMatchObject({ changeKind: 'added', added: 2, removed: 0 })
-  // An empty string is an existing empty file.
-  expect(card({ oldText: '', newText: 'a\n' })).toMatchObject({
-    changeKind: 'edited',
-    added: 1,
-    removed: 0
-  })
-  expect(card({ oldText: 'a\nb\n', newText: 'a\nc\n' })).toMatchObject({
-    changeKind: 'edited',
-    added: 1,
-    removed: 1
-  })
-})
+it.each([OPENCODE_ACP_DIALECT, AREAL_ACP_DIALECT])(
+  'shows a file the agent created as added and an existing file as edited',
+  (dialect) => {
+    const card = (diff: Record<string, unknown>) => diffCard(diff, dialect)
+    expect(card({ oldText: null, newText: 'a\nb\n' })).toMatchObject({
+      changeKind: 'added',
+      added: 2,
+      removed: 0
+    })
+    expect(card({ newText: 'a\nb' })).toMatchObject({ changeKind: 'added', added: 2, removed: 0 })
+    // An empty string is an existing empty file.
+    expect(card({ oldText: '', newText: 'a\n' })).toMatchObject({
+      changeKind: 'edited',
+      added: 1,
+      removed: 0
+    })
+    expect(card({ oldText: 'a\nb\n', newText: 'a\nc\n' })).toMatchObject({
+      changeKind: 'edited',
+      added: 1,
+      removed: 1
+    })
+  }
+)
 
 it('keeps a diff with no old text an edit for agents that also send none when overwriting', () => {
   // CodeBuddy and Qoder send every Write with null old text; so do Hermes skill_manage and
