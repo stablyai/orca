@@ -1,6 +1,7 @@
 import { delayUnlessAborted } from '../../shared/concurrency/abort-aware-delay'
 import { ConnectorPollControl } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorFailure } from './connector-cloud-request'
+import { isBackgroundRefreshSuspended, onSystemResume } from '../power/system-power-lifecycle'
+import { CONNECTOR_MAX_RETRY_AFTER_MS, type ConnectorFailure } from './connector-cloud-request'
 import type { ConnectorSnapshotReason } from './connector-snapshot-trace'
 import { connectorRetryDelayMs } from './connector-outbox'
 
@@ -104,4 +105,97 @@ export async function obeyConnectorPollControl(
     'pausedForMs' in control.data ? control.data.pausedForMs : connectorReconnectSpreadMs(random)
   await delayUnlessAborted(waitMs, signal)
   return null
+}
+
+export async function waitWhileBackgroundSuspended(signal: AbortSignal): Promise<void> {
+  if (!isBackgroundRefreshSuspended() || signal.aborted) {
+    return
+  }
+  await new Promise<void>((resolve) => {
+    const done = (): void => {
+      unsub()
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const unsub = onSystemResume(done)
+    signal.addEventListener('abort', done, { once: true })
+    if (!isBackgroundRefreshSuspended() || signal.aborted) {
+      done()
+    }
+  })
+}
+
+export class ConnectorPollBackoff {
+  private failures = 0
+  private notBefore = 0
+  private retryWake: AbortController | null = null
+  private unsubResume: (() => void) | null = null
+
+  get paused(): boolean {
+    return isBackgroundRefreshSuspended()
+  }
+
+  attachResume(signal: AbortSignal, onResume: () => void): void {
+    this.unsubResume?.()
+    this.unsubResume = onSystemResume(() => {
+      if (!signal.aborted) {
+        this.cut()
+        onResume()
+      }
+    })
+  }
+
+  reset(): void {
+    this.failures = this.notBefore = 0
+  }
+
+  stop(): void {
+    this.unsubResume?.()
+    this.unsubResume = null
+    this.notBefore = 0
+    this.cut()
+  }
+
+  cut(): void {
+    this.failures = 0
+    this.retryWake?.abort()
+    this.retryWake = null
+  }
+
+  private async waitFloor(signal: AbortSignal): Promise<void> {
+    const ms = this.notBefore - Date.now()
+    if (ms > 0 && !signal.aborted) {
+      await delayUnlessAborted(ms, signal)
+    }
+  }
+
+  async ready(signal: AbortSignal): Promise<boolean> {
+    await waitWhileBackgroundSuspended(signal)
+    await this.waitFloor(signal)
+    return !signal.aborted
+  }
+
+  async wait(failure: ConnectorFailure, random: () => number, signal: AbortSignal): Promise<null> {
+    const floorMs = Math.min(failure.retryAfterMs ?? 0, CONNECTOR_MAX_RETRY_AFTER_MS)
+    if (floorMs > 0) {
+      this.notBefore = Math.max(this.notBefore, Date.now() + floorMs)
+    }
+    if (isBackgroundRefreshSuspended()) {
+      await waitWhileBackgroundSuspended(signal)
+    } else {
+      const wake = (this.retryWake = new AbortController())
+      try {
+        await waitPollRetry(
+          this.failures++,
+          failure,
+          random,
+          AbortSignal.any([signal, wake.signal])
+        )
+      } finally {
+        this.retryWake = this.retryWake === wake ? null : this.retryWake
+      }
+    }
+    await this.waitFloor(signal)
+    return null
+  }
 }

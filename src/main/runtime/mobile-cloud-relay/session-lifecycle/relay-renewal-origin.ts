@@ -1,3 +1,4 @@
+import { isBackgroundRefreshSuspended } from '../../../power/system-power-lifecycle'
 import { mainSessionFetch } from '../../../network/main-session-fetch'
 import { exchangeRelayAuthorization, type RelayAuthorization } from '../director/relay-http-client'
 import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
@@ -43,6 +44,7 @@ export class RelayRenewalOrigin {
 export type RelayRenewal =
   | { kind: 'renewed'; authorization: RelayAuthorization }
   | { kind: 'refused'; hostCloseReason?: RelayHostCloseReason }
+  | { kind: 'deferred' }
 
 export async function renewRelayAuthorization(
   options: Pick<
@@ -51,6 +53,9 @@ export async function renewRelayAuthorization(
   >,
   authOrigin: string | undefined
 ): Promise<RelayRenewal> {
+  if (isBackgroundRefreshSuspended()) {
+    return { kind: 'deferred' }
+  }
   const refresh = await options.refreshAccessToken()
   if (refresh.accessToken === null) {
     return { kind: 'refused', hostCloseReason: refresh.hostCloseReason }
@@ -84,4 +89,17 @@ export async function renewRelayAuthorization(
   } catch (error) {
     throw unanswered ? new RelayTokenUnansweredError(error) : error
   }
+}
+
+/** Delay before retrying a failed relay renewal, or null to give up (0 while suspended -> wait for wake). */
+export function relayRenewalRetryDelayMs(
+  expiry: number,
+  options: Pick<RelaySessionBrokerOptions, 'now' | 'random'>
+): number | null {
+  if (isBackgroundRefreshSuspended()) {
+    return 0
+  }
+  const now = (options.now ?? Date.now)()
+  const random = options.random ?? Math.random
+  return now <= expiry + 60_000 ? 5_000 + Math.floor(random() * 10_001) : null
 }
