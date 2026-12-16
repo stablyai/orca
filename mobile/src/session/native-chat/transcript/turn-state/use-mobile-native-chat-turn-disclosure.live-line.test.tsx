@@ -210,3 +210,33 @@ it("gives copy and ⋯ only to a settled turn's last words", () => {
   expect(meta(disclose(rows, { isWorking: false }))).toEqual([true, false])
   expect(meta(disclose(rows))).toEqual([true, true])
 })
+
+it('keeps copy and ⋯ visible on earlier settled replies after a follow-up prompt', () => {
+  const followUp: NativeChatMessage = {
+    id: 'user-2',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'What else?' }],
+    timestamp: 5_000,
+    source: 'transcript'
+  }
+  const secondAnswer: NativeChatMessage = {
+    id: 'assistant-3',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: 'Nothing else.' }],
+    timestamp: 6_000,
+    source: 'transcript'
+  }
+  const meta = (turns: Disclosure, targets: NativeChatMessage[]) =>
+    targets.map((row) => turns.resolveRow(turns.listMessages.indexOf(row), row).withoutMeta)
+
+  // While the second turn is still working, the first settled turn keeps its visible actions.
+  expect(meta(disclose([ask, answer, followUp], { isWorking: true }), [answer])).toEqual([false])
+  // Once the second turn settles, both settled turns keep visible actions on their final reply.
+  expect(
+    meta(disclose([ask, reply, answer, followUp, secondAnswer], { isWorking: false }), [
+      reply,
+      answer,
+      secondAnswer
+    ])
+  ).toEqual([true, false, false])
+})
