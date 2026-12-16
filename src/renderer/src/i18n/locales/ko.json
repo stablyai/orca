@@ -31157,7 +31157,6 @@
       "useNamed": "{{name}} 사용",
       "use": "사용",
       "noMatch": "“{{query}}”과(와) 일치하는 템플릿 없음",
-      "noMatchLine": "빈 봇을 시작하고 첫 채팅에서 어떤 용도인지 알려 주세요.",
       "blankFor": "“{{query}}”용 빈 봇",
       "clearSearch": "검색 지우기",
       "closeTooltip": "닫기 · Esc",
@@ -31566,7 +31565,8 @@
             "action": "준비 노트"
           }
         }
-      }
+      },
+      "useSearch": "검색어가 ‘정체성’ 입력란에 자동으로 채워집니다."
     },
     "options": {
       "title": "봇 옵션",

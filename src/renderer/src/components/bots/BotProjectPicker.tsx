@@ -1,6 +1,6 @@
-import { Suspense, useCallback, useMemo, useState, type RefObject } from 'react'
+import { Suspense, useCallback, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { Check, Plus, Settings, X } from 'lucide-react'
+import { Check, ChevronDown, Plus, Settings, X } from 'lucide-react'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Project } from '../../../../shared/project/project-types'
@@ -11,6 +11,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { RepoMark, type RepoMarkRepo } from '@/components/repo/RepoMark'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Command,
@@ -171,6 +175,8 @@ export function BotProjectPicker({
 }: BotProjectPickerProps): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const fieldId = useId()
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const availableProjects = useBotHostProjects(hostId)
   if (!field.supported) {
     return null
@@ -197,63 +203,70 @@ export function BotProjectPicker({
     onManageProjects?.(selectedProject?.sourceRepoIds[0] ?? null)
   }
 
+  const standalone = t('bots.new.projectStandalone', 'None (standalone)')
+  const remove = t('bots.new.removeProject', 'Remove project')
   return (
-    <div className="flex min-w-0 items-center">
-      <Popover open={open} onOpenChange={setOpen}>
-        {selectedProject ? (
-          <span className="inline-flex h-7 max-w-full items-center gap-1 rounded-full border border-border bg-muted/50 pr-1 pl-2.5 text-xs font-medium text-foreground">
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                disabled={disabled}
-                className="inline-flex min-w-0 items-center gap-1.5 truncate outline-none hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-              >
-                <BotProjectMark project={selectedProject} />
-                <span className="truncate">{selectedProject.displayName}</span>
-              </button>
-            </PopoverTrigger>
-            <button
-              type="button"
-              disabled={disabled}
-              aria-label={t('bots.new.removeProject', 'Remove project')}
-              onClick={() => onChange(null)}
-              className="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-            >
-              <X className="size-3" />
-            </button>
-          </span>
-        ) : (
+    <div className="space-y-1">
+      <Label variant="settings" id={`${fieldId}-label`} htmlFor={fieldId}>
+        {t('bots.settingsView.project', 'Project')}
+        <span className="font-normal">{t('bots.handToBot.optional', '(optional)')}</span>
+      </Label>
+      <div className="flex items-center gap-1">
+        <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <button
+            <Button
+              ref={triggerRef}
+              id={fieldId}
+              aria-labelledby={`${fieldId}-label ${fieldId}-value`}
               type="button"
+              variant="outline"
               disabled={disabled}
-              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-dashed border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-solid hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+              className="min-w-0 flex-1 justify-start"
             >
-              <Plus className="size-3.5" />
-              <span>{t('bots.new.linkProject', 'Link to a project')}</span>
-            </button>
-          </PopoverTrigger>
-        )}
-
-        <PopoverContent align="start" tone="panel" className="w-72">
-          <Command>
-            {availableProjects.length > 0 ? (
-              <CommandInput
-                variant="picker"
-                placeholder={t('bots.new.searchProjects', 'Search projects…')}
-              />
-            ) : null}
-            <CommandList className="max-h-52">
-              {availableProjects.length > 0 ? (
+              {selectedProject ? (
                 <>
+                  <BotProjectMark project={selectedProject} />
+                  <span id={`${fieldId}-value`} className="truncate">
+                    {selectedProject.displayName}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Plus aria-hidden className="size-3.5 text-muted-foreground" />
+                  <span id={`${fieldId}-value`} className="truncate text-muted-foreground">
+                    {t('bots.new.linkProject', 'Link to a project')}
+                  </span>
+                </>
+              )}
+              <ChevronDown aria-hidden className="ml-auto size-3.5 text-muted-foreground" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            tone="panel"
+            collisionPadding={12}
+            wheelScroll
+            className="flex max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col"
+          >
+            {availableProjects.length > 0 ? (
+              <Command surface="menu" className="h-auto min-h-0">
+                <CommandInput
+                  variant="picker"
+                  wrapperClassName="shrink-0"
+                  placeholder={t('bots.new.searchProjects', 'Search projects…')}
+                />
+                <CommandList className="max-h-50 min-h-0 scroll-py-1">
                   <CommandEmpty>
                     {t('bots.new.noProjectsMatch', 'No matching projects')}
                   </CommandEmpty>
                   <CommandGroup>
-                    <CommandItem value="__standalone__" onSelect={() => handleSelect(null)}>
-                      <span className="flex-1 truncate text-muted-foreground">
-                        {t('bots.new.projectStandalone', 'None (standalone)')}
-                      </span>
+                    <CommandItem
+                      selection="menu"
+                      value="__standalone__"
+                      keywords={[standalone]}
+                      onSelect={() => handleSelect(null)}
+                    >
+                      <span className="flex-1 truncate text-muted-foreground">{standalone}</span>
                       {!selectedProject ? <Check className="size-3.5 text-foreground" /> : null}
                     </CommandItem>
                     {availableProjects.map((project) => {
@@ -262,6 +275,7 @@ export function BotProjectPicker({
                       return (
                         <CommandItem
                           key={project.id}
+                          selection="menu"
                           value={`${project.displayName} ${project.id}`}
                           keywords={
                             composedName === project.displayName ? undefined : [composedName]
@@ -277,32 +291,57 @@ export function BotProjectPicker({
                       )
                     })}
                   </CommandGroup>
-                </>
-              ) : null}
-            </CommandList>
-            <div className="border-t border-border p-1">
-              <button
+                </CommandList>
+              </Command>
+            ) : null}
+            {availableProjects.length > 0 ? <Separator /> : null}
+            <div className="shrink-0 p-1">
+              <Button
                 type="button"
+                variant="ghost-inset"
+                size="sm"
                 onClick={handleAddProjectClick}
-                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                className="h-auto min-h-8 w-full justify-start whitespace-normal text-left"
               >
-                <Plus className="size-3.5 shrink-0" />
-                <span>{t('bots.new.addProject', 'Add project…')}</span>
-              </button>
+                <Plus className="size-3.5" />
+                {t('bots.new.addProject', 'Add project…')}
+              </Button>
               {onManageProjects ? (
-                <button
+                <Button
                   type="button"
+                  variant="ghost-inset"
+                  size="sm"
                   onClick={handleManageProjectsClick}
-                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  className="h-auto min-h-8 w-full justify-start whitespace-normal text-left"
                 >
-                  <Settings className="size-3.5 shrink-0" />
-                  <span>{t('bots.new.manageProjects', 'Manage projects')}</span>
-                </button>
+                  <Settings className="size-3.5" />
+                  {t('bots.new.manageProjects', 'Manage projects')}
+                </Button>
               ) : null}
             </div>
-          </Command>
-        </PopoverContent>
-      </Popover>
+          </PopoverContent>
+        </Popover>
+        {selectedProject ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="icon-sm"
+                disabled={disabled}
+                aria-label={remove}
+                onClick={() => {
+                  onChange(null)
+                  triggerRef.current?.focus()
+                }}
+              >
+                <X aria-hidden />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{remove}</TooltipContent>
+          </Tooltip>
+        ) : null}
+      </div>
     </div>
   )
 }

@@ -2,8 +2,8 @@
 // and reports, and the workspaces it takes over.
 import { useId } from 'react'
 import { GitBranch } from 'lucide-react'
-import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { BARE_LINE_CLASS } from './new-bot-bare-fields'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotProposal } from '../../../../shared/bots/bot-proposal'
 
@@ -20,15 +20,14 @@ export function NewBotProposalFields({
 }): React.JSX.Element {
   const t = useTranslate()
   const id = useId()
-  // A quiet labelled list: a small label above, the line as bare editable text across the full width.
   const field = (key: keyof NewBotProposalDraft, label: string) => (
     <div className="space-y-1">
-      <label htmlFor={`${id}-${key}`} className="block text-xs text-muted-foreground">
+      <Label variant="settings" htmlFor={`${id}-${key}`}>
         {label}
-      </label>
-      <ImeTextarea
+      </Label>
+      <Textarea
         id={`${id}-${key}`}
-        className={`${BARE_LINE_CLASS} text-pretty`}
+        className="block min-h-9 resize-none [field-sizing:content]"
         rows={1}
         value={draft[key] ?? ''}
         onChange={(event) => onChange({ ...draft, [key]: event.target.value })}

@@ -2,7 +2,7 @@
 // owner presses Create bot (or creates it from Edit); the card then reads Created, from the bots there are.
 import { Suspense, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { ArrowUpRight, ChevronRight, Pencil } from 'lucide-react'
+import { ArrowUpRight, ChevronRight, Pencil, ServerOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -16,12 +16,10 @@ import { botErrorMessage } from '../bots/bot-presentation'
 import { useBotOfferCard } from '../bots/use-bot-offer-card'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { NativeChatBotOfferHost } from './NativeChatBotOfferHost'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
 import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { AgentIcon } from '../agent/icons/AgentIcon'
-import { StateIndicatorTooltip } from '../agent/status/StateIndicatorTooltip'
+import { NativeChatBotOfferHost } from './NativeChatBotOfferHost'
 import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
 import { useBotOfferAgentCheck } from '../bots/use-bot-offer-agent-check'
 
@@ -175,7 +173,7 @@ function OfferCard({
 
   return (
     <div
-      className="group/card [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring"
+      className="[&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring"
       onPointerEnter={recheckUnavailable}
       onFocus={recheckUnavailable}
       onKeyDown={(event) => {
@@ -199,20 +197,19 @@ function OfferCard({
         trailing={
           !teammate && !card.checkCreation && view.open?.actions === 'editAndCreate' ? (
             <Tooltip>
-              <span className="-my-1 flex opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100">
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost-muted"
-                    size="icon-xs"
-                    aria-label={editLabel}
-                    disabled={creating}
-                    onClick={card.edit}
-                  >
-                    <Pencil aria-hidden />
-                  </Button>
-                </TooltipTrigger>
-              </span>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  className="-my-1"
+                  aria-label={editLabel}
+                  disabled={creating}
+                  onClick={card.edit}
+                >
+                  <Pencil aria-hidden />
+                </Button>
+              </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
                 {editLabel}
               </TooltipContent>
@@ -246,7 +243,17 @@ function OfferCard({
               <NativeChatOfferActions offer={answering} />
             )
           ) : view.line.kind === 'deleted' && !card.checkCreation ? undefined : (
-            <NativeChatCardActions stretchOnNarrow={false}>
+            <NativeChatCardActions
+              stretchOnNarrow={false}
+              start={
+                card.blockedHint ? (
+                  <span className="flex min-w-0 items-start gap-1.5 text-xs text-destructive [overflow-wrap:anywhere]">
+                    <ServerOff className="mt-0.5 size-3 shrink-0" aria-hidden />
+                    {card.blockedHint}
+                  </span>
+                ) : null
+              }
+            >
               {card.checkCreation ? (
                 <Button
                   type="button"
@@ -281,40 +288,7 @@ function OfferCard({
           )
         }
       >
-        {host || agent ? (
-          <div className="mb-1 overflow-hidden text-xs text-muted-foreground">
-            {/* Clip the separator of whichever group starts a line. */}
-            <div className="-ml-3.5 flex flex-wrap items-baseline *:flex *:min-w-0 *:max-w-full">
-              {host ? (
-                <span>
-                  <span className="w-3.5 shrink-0 text-center" aria-hidden>
-                    ·
-                  </span>
-                  <NativeChatBotOfferHost host={host} problem={card.blockedHint} />
-                </span>
-              ) : null}
-              {agent ? (
-                <span>
-                  <span className="w-3.5 shrink-0 text-center" aria-hidden>
-                    ·
-                  </span>
-                  <StateIndicatorTooltip label={agent.label}>
-                    <span
-                      role="img"
-                      aria-label={agent.label}
-                      className="inline-flex min-w-0 items-center gap-1"
-                    >
-                      <span className="flex shrink-0" aria-hidden>
-                        <AgentIcon agent={agent.agent} size={12} />
-                      </span>
-                      <span className="[overflow-wrap:anywhere]">{agent.text}</span>
-                    </span>
-                  </StateIndicatorTooltip>
-                </span>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
+        <NativeChatBotOfferHost host={host} agent={agent} />
         <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           <p className={hasDetails && !open ? 'line-clamp-2' : undefined}>{view.purpose}</p>
           {view.takeover ? <p>{view.takeover}</p> : null}
@@ -349,7 +323,7 @@ function OfferCard({
         {hasDetails ? (
           <NativeChatExpandable open={open}>
             {open ? (
-              <dl className="mt-2 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 border-t border-border pt-2">
+              <dl className="mt-2 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 border-t border-border pt-2 @max-[420px]/card:grid-cols-1 @max-[420px]/card:gap-y-0 @max-[420px]/card:[&_dt:not(:first-child)]:mt-1.5">
                 {details.map((detail) => (
                   <NativeChatCardFact key={detail.label} label={say(detail.label)}>
                     {detail.text}
@@ -395,7 +369,7 @@ export function NativeChatBotCreateOfferCard({
   const { bot: proposer } = useCardBot(offer.botId)
   const sharedHost = useSharedBotHostOf(proposer?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   if (!proposer) {
-    return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
+    return <p className="text-sm text-chat-foreground-faint [overflow-wrap:anywhere]">{fallback}</p>
   }
   const teammate = sharedHost !== null || proposer.shareViewer !== undefined
   const hostBots = bots.filter((bot) => bot.hostId === proposer.hostId)

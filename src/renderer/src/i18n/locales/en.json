@@ -32505,7 +32505,6 @@
       "useNamed": "Use {{name}}",
       "use": "Use",
       "noMatch": "No templates match “{{query}}”",
-      "noMatchLine": "Start a blank bot and tell it what it’s for in its first chat.",
       "blankFor": "Blank bot for “{{query}}”",
       "clearSearch": "Clear search",
       "closeTooltip": "Close · Esc",
@@ -32914,7 +32913,8 @@
             "action": "Prep note"
           }
         }
-      }
+      },
+      "useSearch": "Start with your search in the Identity field."
     },
     "options": {
       "title": "Bot options",

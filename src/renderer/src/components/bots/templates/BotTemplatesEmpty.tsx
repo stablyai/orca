@@ -14,22 +14,26 @@ export function BotTemplatesEmpty({
   const t = useTranslate()
   const trimmed = query.trim()
   return (
-    <div className="flex flex-col items-center gap-3 px-6 pt-[12vh] text-center">
-      <p className="text-sm font-medium text-foreground">
+    <div className="flex min-h-full flex-col items-center justify-center gap-3 px-4 py-6 text-center">
+      <p
+        role="status"
+        className="line-clamp-3 max-w-sm text-sm font-medium text-foreground [overflow-wrap:anywhere]"
+      >
         {t('bots.templates.noMatch', 'No templates match “{{query}}”', { query: trimmed })}
       </p>
-      <p className="text-xs text-muted-foreground">
-        {t(
-          'bots.templates.noMatchLine',
-          'Start a blank bot and tell it what it’s for in its first chat.'
-        )}
+      <p className="max-w-xs text-xs text-muted-foreground">
+        {t('bots.templates.useSearch', 'Start with your search in the Identity field.')}
       </p>
-      <div className="flex gap-2">
-        <Button size="sm" variant="outline" onClick={onBlank}>
-          {t('bots.templates.blankFor', 'Blank bot for “{{query}}”', { query: trimmed })}
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onClear}>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" variant="outline" onClick={onClear}>
           {t('bots.templates.clearSearch', 'Clear search')}
+        </Button>
+        <Button
+          size="sm"
+          aria-label={t('bots.templates.blankFor', 'Blank bot for “{{query}}”', { query: trimmed })}
+          onClick={onBlank}
+        >
+          {t('bots.templates.blank', 'Blank bot')}
         </Button>
       </div>
     </div>

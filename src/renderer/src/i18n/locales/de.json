@@ -31003,12 +31003,11 @@
       "useNamed": "{{name}} verwenden",
       "use": "Verwenden",
       "noMatch": "Keine Vorlagen passen zu „{{query}}“",
-      "noMatchLine": "Starte einen leeren Bot und sag ihm im ersten Chat, wofür er da ist.",
       "blankFor": "Leerer Bot für „{{query}}“",
       "clearSearch": "Suche leeren",
       "closeTooltip": "Schließen · Esc",
       "fromLink": "Aus einem Link",
-      "search": "Vorlagen durchsuchen",
+      "search": "Vorlagen suchen",
       "aboutTemplate": "Über {{name}}",
       "allTemplates": "Alle Vorlagen",
       "filterCategory": "Nach Kategorie filtern",
@@ -31412,7 +31411,8 @@
             "action": "Vorbereitungsnotizen"
           }
         }
-      }
+      },
+      "useSearch": "Dein Suchtext wird ins Feld „Identität“ übernommen."
     },
     "options": {
       "title": "Bot-Optionen",
@@ -31491,7 +31491,7 @@
       "takesOver": "Übernimmt",
       "agentsKeepRunning": "Die Agenten dieser Arbeitsbereiche laufen weiter.",
       "name": "Name",
-      "namePlaceholder": "Gib deinem Bot einen Namen",
+      "namePlaceholder": "Bot benennen",
       "picture": "Bild",
       "previousPicture": "Vorheriges Bild",
       "nextPicture": "Nächstes Bild",
@@ -31559,11 +31559,11 @@
       "defaultHostAsleep": "Dein Standard-Host {{host}} befindet sich im Ruhezustand. Wähle ihn aus, um ihn aufzuwecken und den Bot dort zu erstellen.",
       "defaultHostNoBots": "Orca auf deinem Standard-Host {{host}} kann noch keine Bots ausführen.",
       "defaultHostNotConnected": "Dein Standard-Host {{host}} ist nicht verbunden. Verbinde ihn, um den Bot dort zu erstellen.",
-      "linkProject": "Mit einem Projekt verknüpfen",
+      "linkProject": "Projekt verknüpfen",
       "removeProject": "Projekt entfernen",
       "searchProjects": "Projekte durchsuchen…",
       "noProjectsMatch": "Keine passenden Projekte",
-      "projectStandalone": "Keines (eigenständig)",
+      "projectStandalone": "Ohne Projekt",
       "addProject": "Projekt hinzufügen…",
       "manageProjects": "Projekte verwalten",
       "agentAsked": "{{bot}} hat {{agent}} angefordert.",

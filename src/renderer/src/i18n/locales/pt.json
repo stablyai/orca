@@ -31464,7 +31464,6 @@
       "firstChat": "O que ele faz primeiro",
       "useNamed": "Usar {{name}}",
       "noMatch": "Nenhum modelo corresponde a “{{query}}”",
-      "noMatchLine": "Comece um bot em branco e diga para o que serve no primeiro chat.",
       "blankFor": "Bot em branco para “{{query}}”",
       "clearSearch": "Limpar busca",
       "closeTooltip": "Fechar · Esc",
@@ -31861,7 +31860,8 @@
           }
         },
         "watches": "Seus espaços de trabalho do Orca e os pull requests deles"
-      }
+      },
+      "useSearch": "Sua busca aparecerá no campo “Identidade”."
     },
     "new": {
       "fromTemplate": "Modelo",
@@ -31949,7 +31949,7 @@
       "hostReconnect": "Reconectar",
       "hostReconnecting": "Reconectando…",
       "hostUpdateAction": "Atualizar",
-      "namePlaceholder": "Dê um nome ao seu bot",
+      "namePlaceholder": "Dê um nome ao bot",
       "picture": "Imagem",
       "previousPicture": "Imagem anterior",
       "nextPicture": "Próxima imagem",
