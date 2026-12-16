@@ -795,7 +795,8 @@
           "maximum": "maximum",
           "pty": "pty",
           "capacity": "capacité"
-        }
+        },
+        "deferred": "La modification de cette limite démarre le daemon du terminal."
       },
       "wordSeparators": {
         "description": "Ces caractères, espaces compris, séparent les mots lors d’un double-clic.",
@@ -804,6 +805,9 @@
       "fontSize": {
         "decrease": "Réduire la taille de police",
         "increase": "Augmenter la taille de police"
+      },
+      "manageSessions": {
+        "degraded": "Les nouveaux shells locaux se fermeront quand vous quitterez Orca. Redémarrez le daemon pour rétablir la persistance des terminaux."
       }
     },
     "appearance": {
@@ -1679,8 +1683,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} utilise toujours ces hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} les utilise toujours.",
         "stillInstalledUnits": "Toujours installés : {{units}}",
-        "stillUsedByAgents": "Toujours utilisé par {{names}}."
-      }
+        "stillUsedByAgents": "Toujours utilisé par {{names}}.",
+        "unverifiedDaemon": "Orca n’a pas pu vérifier l’identifiant du processus. Arrêtez manuellement le processus d’arrière-plan du terminal."
+      },
+      "planChanged": "Le plan de désinstallation a changé. Vérifiez-le et confirmez-le à nouveau."
     },
     "notifications": {
       "perfNotices": {
@@ -26692,6 +26698,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Impossible de redémarrer le service du terminal.",
+        "serviceChanged": "Le service du terminal a changé. Vérifiez à nouveau la demande de redémarrage.",
+        "relayDone": "Le relais des agents a redémarré.",
+        "relayExpired": "La demande de redémarrage du relais a expiré. Le service du terminal a déjà redémarré.",
+        "relayFailed": "Le service du terminal a redémarré, mais pas le relais des agents.",
+        "relayTitle": "Redémarrer le relais des agents ?",
+        "relayRetryFailed": "Impossible de joindre le relais des agents. Réessayez.",
+        "relayReview": "Vérifiez à nouveau le relais sans redémarrer vos terminaux. Orca vous demandera confirmation avant d’arrêter les agents en cours d’exécution.",
+        "relayConfirm": "Le redémarrage du relais arrêtera les agents qui s’y exécutent. Tout travail non enregistré sera perdu. Vos terminaux resteront ouverts.",
+        "checkRelay": "Vérifier le relais",
+        "restartRelay": "Redémarrer le relais",
+        "checkingRelay": "Vérification…",
+        "adoptedTitle": "Redémarrer le service du terminal en cours d’exécution ?",
+        "adoptedDescription": "Orca s’est connecté à un service de terminal existant. Le redémarrage de ce service fermera ses terminaux et arrêtera ses agents, y compris ceux sans onglet ouvert. Tout travail non enregistré sera perdu.",
         "killAllSessionsDescription": "Termine chaque session de terminal et ses agents, y compris ceux sans onglet ouvert. Le travail non enregistré est perdu.",
         "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées."
       }
@@ -33367,6 +33386,7 @@
       "pickTwo": "Sélectionnez au moins 2 bots",
       "sameComputer": "Les bots d’un groupe doivent être sur le même ordinateur.",
       "pairedComputersOnly": "Les groupes ne peuvent ajouter que des bots provenant d’ordinateurs associés.",
+      "relayedWslUnsupported": "Les bots de l’hôte WSL d’un autre ordinateur ne peuvent être dans un groupe qu’avec des bots de ce même hôte.",
       "needsLocalBot": "Ce groupe a besoin d’au moins un bot sur cet ordinateur.",
       "thisComputer": "Cet ordinateur",
       "remoteNeedsChat": "Ouvrez une fois un chat avec {{name}}, puis ajoutez-le au groupe.",
@@ -33821,6 +33841,7 @@
       "groupNameTaken": "{{name}} est déjà dans ce groupe. Les membres doivent avoir des noms différents pour que les mentions restent sans ambiguïté.",
       "groupPostFromHost": "Pour publier dans un groupe avec des bots sur d’autres ordinateurs, utilisez {{host}}.",
       "groupPeerTooOld": "Mettez à jour Orca sur {{host}} pour ajouter ses bots à un groupe.",
+      "groupRelayedWslHost": "Les bots de l’hôte WSL d’un autre ordinateur ne peuvent être dans un groupe qu’avec des bots de ce même hôte.",
       "attachmentUnreadable": "Impossible de lire {{name}}.",
       "attachmentTooLarge": "{{name}} dépasse {{maxMb}} Mo.",
       "attachmentUploading": "{{name}} est encore en cours d’envoi.",

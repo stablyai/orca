@@ -1219,7 +1219,8 @@
           "maximum": "最大值",
           "pty": "pty",
           "capacity": "容量"
-        }
+        },
+        "deferred": "變更此上限會啟動終端機常駐程式。"
       },
       "wordSeparators": {
         "description": "按兩下時，以這些字元（包括空格）分隔字詞。",
@@ -1228,6 +1229,9 @@
       "fontSize": {
         "decrease": "減小字型大小",
         "increase": "增大字型大小"
+      },
+      "manageSessions": {
+        "degraded": "結束 Orca 時，新開啟的本機 Shell 工作階段也會結束。請重新啟動常駐程式，讓終端機工作階段在結束 Orca 後仍能繼續執行。"
       }
     },
     "appearance": {
@@ -2444,8 +2448,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} 仍在使用這些鉤子。",
         "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它們。",
         "stillInstalledUnits": "仍處於安裝狀態：{{units}}",
-        "stillUsedByAgents": "{{names}} 仍在使用。"
-      }
+        "stillUsedByAgents": "{{names}} 仍在使用。",
+        "unverifiedDaemon": "Orca 無法驗證行程 ID。請手動停止終端機背景行程。"
+      },
+      "planChanged": "解除安裝計畫已變更。請檢閱並再次確認。"
     },
     "notifications": {
       "perfNotices": {
@@ -26673,6 +26679,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "無法重新啟動終端機服務。",
+        "serviceChanged": "終端機服務已變更。請再次確認是否要重新啟動。",
+        "relayDone": "代理程式中繼服務已重新啟動。",
+        "relayExpired": "重新啟動中繼服務的要求已過期。終端機服務已重新啟動。",
+        "relayFailed": "終端機服務已重新啟動，但代理程式中繼服務未能重新啟動。",
+        "relayTitle": "要重新啟動代理程式中繼服務嗎？",
+        "relayRetryFailed": "無法連線至代理程式中繼服務。請再試一次。",
+        "relayReview": "無須重新啟動終端機即可再次檢查中繼服務。停止任何執行中的代理程式前，Orca 都會先請你確認。",
+        "relayConfirm": "重新啟動中繼服務會停止透過該服務執行的代理程式。未儲存的工作將會遺失。終端機會保持開啟。",
+        "checkRelay": "檢查中繼服務",
+        "restartRelay": "重新啟動中繼服務",
+        "checkingRelay": "正在檢查…",
+        "adoptedTitle": "要重新啟動執行中的終端機服務嗎？",
+        "adoptedDescription": "Orca 已連線至現有的終端機服務。重新啟動這項服務會結束其所有終端機和代理程式，包括沒有開啟分頁的終端機和代理程式。未儲存的工作將會遺失。",
         "killAllSessionsDescription": "結束所有終端機工作階段及其代理程式，包括沒有開啟分頁的工作階段。未儲存的工作將會遺失。",
         "someSessionsUnchecked": "部分工作階段無法檢查。"
       }
@@ -32982,6 +33001,7 @@
       "pickTwo": "請選擇 2 個以上的機器人",
       "sameComputer": "群組中的機器人必須在同一台電腦上。",
       "pairedComputersOnly": "群組只能加入來自已配對電腦的機器人。",
+      "relayedWslUnsupported": "另一台電腦的 WSL 主機上的機器人只能與同一主機上的機器人組成群組。",
       "needsLocalBot": "此群組至少需要一個在此電腦上執行的機器人。",
       "pickLocalBot": "選擇這台電腦上的機器人",
       "thisComputer": "本機",
@@ -33676,6 +33696,7 @@
       "groupNameTaken": "{{name}} 已在這個群組中。成員需要不同的名稱，提及才不會混淆。",
       "groupPostFromHost": "要在包含其他電腦上機器人的群組中發文，請使用 {{host}}。",
       "groupPeerTooOld": "請更新 {{host}} 上的 Orca，才能把它的機器人加入群組。",
+      "groupRelayedWslHost": "另一台電腦的 WSL 主機上的機器人只能與同一主機上的機器人組成群組。",
       "attachmentUnreadable": "無法讀取 {{name}}。",
       "attachmentTooLarge": "{{name}} 超過 {{maxMb}} MB。",
       "attachmentUploading": "{{name}} 仍在上傳。",

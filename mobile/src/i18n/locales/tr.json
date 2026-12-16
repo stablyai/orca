@@ -9209,6 +9209,7 @@
       "groupNameTaken": "{{name}} zaten bu grupta. Bahsetmelerin karışmaması için üyelerin farklı adları olmalı.",
       "groupPostFromHost": "Başka bilgisayarlarda botları olan bir gruba göndermek için {{host}} kullanın.",
       "groupPeerTooOld": "Botlarını bir gruba eklemek için {{host}} üzerindeki Orca'yı güncelleyin.",
+      "groupRelayedWslHost": "Başka bir bilgisayarın WSL ana bilgisayarındaki botlar yalnızca aynı ana bilgisayardaki botlarla bir grupta olabilir.",
       "attachmentUnreadable": "{{name}} okunamıyor.",
       "attachmentTooLarge": "{{name}}, {{maxMb}} MB'tan büyük.",
       "attachmentUploading": "{{name}} hâlâ yükleniyor.",

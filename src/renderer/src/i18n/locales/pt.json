@@ -2640,7 +2640,8 @@
           "maximum": "máximo",
           "pty": "pty",
           "capacity": "capacidade"
-        }
+        },
+        "deferred": "Alterar esse limite inicia o daemon do terminal."
       },
       "wordSeparators": {
         "description": "Estes caracteres, incluindo espaços, separam palavras ao clicar duas vezes.",
@@ -2649,6 +2650,9 @@
       "fontSize": {
         "decrease": "Diminuir tamanho da fonte",
         "increase": "Aumentar tamanho da fonte"
+      },
+      "manageSessions": {
+        "degraded": "Os novos shells locais serão encerrados quando você sair do Orca. Reinicie o daemon para voltar a usar terminais persistentes."
       }
     },
     "agents": {
@@ -3319,8 +3323,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} ainda usa estes hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} ainda os usa.",
         "stillInstalledUnits": "Ainda instalados: {{units}}",
-        "stillUsedByAgents": "Ainda usado por {{names}}."
-      }
+        "stillUsedByAgents": "Ainda usado por {{names}}.",
+        "unverifiedDaemon": "O Orca não conseguiu verificar o ID do processo. Pare manualmente o processo em segundo plano do terminal."
+      },
+      "planChanged": "O plano de desinstalação mudou. Revise-o e confirme novamente."
     },
     "notifications": {
       "perfNotices": {
@@ -28018,6 +28024,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Não foi possível reiniciar o serviço do terminal.",
+        "serviceChanged": "O serviço do terminal mudou. Confira novamente a solicitação de reinicialização.",
+        "relayDone": "O relay de agentes foi reiniciado.",
+        "relayExpired": "A solicitação para reiniciar o relay expirou. O serviço do terminal já foi reiniciado.",
+        "relayFailed": "O serviço do terminal foi reiniciado, mas não foi possível reiniciar o relay de agentes.",
+        "relayTitle": "Reiniciar o relay de agentes?",
+        "relayRetryFailed": "Não foi possível conectar ao relay de agentes. Tente novamente.",
+        "relayReview": "Verifique o relay novamente sem reiniciar seus terminais. O Orca pedirá sua confirmação antes de parar os agentes em execução.",
+        "relayConfirm": "Ao reiniciar o relay, os agentes que ele executa serão interrompidos. O trabalho não salvo será perdido. Seus terminais continuarão abertos.",
+        "checkRelay": "Verificar relay",
+        "restartRelay": "Reiniciar relay",
+        "checkingRelay": "Verificando…",
+        "adoptedTitle": "Reiniciar o serviço do terminal em execução?",
+        "adoptedDescription": "O Orca se conectou a um serviço de terminal existente. Reiniciá-lo encerrará todos os terminais e agentes desse serviço, inclusive os que não têm uma aba aberta. O trabalho não salvo será perdido.",
         "killAllSessionsDescription": "Encerra todas as sessões de terminal e seus agentes, inclusive as sem aba aberta. O trabalho não salvo é perdido.",
         "someSessionsUnchecked": "Não foi possível verificar algumas sessões."
       }
@@ -33139,6 +33158,7 @@
       "newGroup": "Novo grupo",
       "peerReadItems": "{{bot}} leu uma atualização dos itens dele",
       "pairedComputersOnly": "Os grupos só podem adicionar bots de computadores pareados.",
+      "relayedWslUnsupported": "Bots no host WSL de outro computador só podem estar em um grupo com bots desse mesmo host.",
       "remoteAsked": "Pergunta enviada em {{computer}}",
       "remoteMayAnswer": "Ainda pode responder em {{computer}}.",
       "remoteNeedsChat": "Abra um chat com {{name}} uma vez e adicione-o ao grupo.",
@@ -33956,6 +33976,7 @@
       "groupNameTaken": "{{name}} já está neste grupo. Os membros precisam de nomes diferentes para que as menções não fiquem ambíguas.",
       "groupPostFromHost": "Para publicar em um grupo com bots em outros computadores, use {{host}}.",
       "groupPeerTooOld": "Atualize o Orca em {{host}} para adicionar os bots dele a um grupo.",
+      "groupRelayedWslHost": "Bots no host WSL de outro computador só podem estar em um grupo com bots desse mesmo host.",
       "attachmentUnreadable": "Não é possível ler {{name}}.",
       "attachmentTooLarge": "{{name}} passa de {{maxMb}} MB.",
       "attachmentUploading": "{{name}} ainda está sendo enviado.",

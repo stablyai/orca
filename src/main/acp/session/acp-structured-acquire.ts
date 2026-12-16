@@ -2,7 +2,7 @@
 
 import { initializeAcpStructuredSession } from './start/acp-structured-handshake'
 import { acpLaunchAccountProof } from './start/acp-launch-account-proof'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { acpLocalPidProbe } from './acp-structured-location-support'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type {
   AgentSessionAcquisition,
@@ -199,6 +199,7 @@ export async function acquireAcpStructuredSession(input: {
       },
       providerSessionId,
       dialect: spec.dialect,
+      probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
       ...acpLaneChildWorkDelivery(deps, sessionId, events),

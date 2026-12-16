@@ -19,7 +19,10 @@ import {
 } from '../../browser/guest-lifecycle/browser-page-memory'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
-import { isWorkspaceDocPageId } from '../../browser/document-preview/doc-preview-guest-policy'
+import {
+  getWorkspaceDocPageGuest,
+  isWorkspaceDocPageId
+} from '../../browser/document-preview/doc-preview-guest-policy'
 import { hasOpenBrowserPages } from '../../browser/guest-lifecycle/browser-page-partition-presence'
 import { browserRouteSessionRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
 import { isLocalSshBrowserPartition } from '../../browser/routing/local-host-partitions/local-ssh-browser-partitions'
@@ -37,6 +40,7 @@ import {
   freeBrowserClientPageGuest,
   wakeBrowserClientPage
 } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
+import { setGuestHtmlFullscreenVisibility } from '../../window/presentation/webview-html-fullscreen-escape'
 
 const completedDiscards = new WeakMap<Electron.WebContents, Map<number, string>>()
 
@@ -47,11 +51,17 @@ export function registerBrowserGuestDiscardHandlers(): void {
     if (
       !isTrustedBrowserRenderer(event.sender) ||
       typeof report?.browserPageId !== 'string' ||
-      isWorkspaceDocPageId(report.browserPageId) ||
       typeof report.webContentsId !== 'number' ||
       !Number.isSafeInteger(report.generation) ||
       (report.visible !== null && typeof report.visible !== 'boolean')
     ) {
+      return
+    }
+    if (isWorkspaceDocPageId(report.browserPageId)) {
+      const docGuest = getWorkspaceDocPageGuest(report.browserPageId, event.sender.id)
+      if (docGuest?.id === report.webContentsId) {
+        setGuestHtmlFullscreenVisibility(docGuest, report.visible)
+      }
       return
     }
     const guest = browserManager.getAuthorizedGuest(report.browserPageId, event.sender.id)
@@ -67,6 +77,7 @@ export function registerBrowserGuestDiscardHandlers(): void {
         })
       ) {
         setBrowserGuestSemanticVisibility(guest, report.visible)
+        setGuestHtmlFullscreenVisibility(guest, report.visible)
       }
     }
   })
