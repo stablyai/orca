@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationRun, AutomationRunUsage } from '../../automations/history/automation-run'
-import { summarizeAutomationPromptCache } from '../../automations/history/automation-prompt-cache-breakdown'
+import {
+  automationPromptCacheSummaries,
+  automationUsagePending,
+  summarizeAutomationPromptCache
+} from '../../automations/history/automation-prompt-cache-breakdown'
 import { parsePromptCacheBreakdown } from './prompt-cache-breakdown'
 import { promptCacheHitRate, promptCacheTokens, promptCacheTokensSaved } from './prompt-cache-stats'
 
@@ -203,5 +207,28 @@ describe('prompt cache breakdown from another host', () => {
       rows: [{ source: 'automations', agent: 'claude', summary: summary(40_000) }],
       items: [{ kind: 'automation', key: 'a', label: 'Nightly', summary: summary(40_000) }]
     })
+  })
+})
+
+describe('automation prompt cache breakdown', () => {
+  it('keeps each run under the provider it recorded, and counts an uncollected run as unknown', () => {
+    const claude = usage('claude', 'session-a', { input: 10_000, read: 60_000, write: 0 })
+    const runs = [
+      run('claude-run', 100, claude),
+      // The automation switched to Codex after this run; its usage still says Claude.
+      { ...run('codex-run', 200, claude), usage: null },
+      { ...run('running', 300, claude), status: 'dispatched' as const, usage: null }
+    ]
+    const automation = { id: 'automation', name: 'Nightly', agentId: 'codex' as const }
+    const summaries = automationPromptCacheSummaries([automation], runs)
+    expect(
+      summaries.map(({ agent, summary }) => [agent, summary.first.runs, summary.unknownRuns])
+    ).toEqual([
+      ['claude', 1, 0],
+      ['codex', 0, 1]
+    ])
+    // The completed run's usage is still being collected.
+    expect(automationUsagePending(runs, 1_000)).toBe(true)
+    expect(automationUsagePending(runs.slice(0, 1), 1_000)).toBe(false)
   })
 })
