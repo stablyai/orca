@@ -235,5 +235,6 @@ it('keeps a waiting automation run out of the tray and shows it, as its automati
     const action = held.state === 'returned' ? 'send' : 'next'
     expect(queuedMessageCardSendNowAction(card!, true, false)).toBe(action)
     expect(queuedMessageCardSendNowAction(card!, true, true)).toBe(action)
+    expect(headSendableQueuedMessageCard([card!], true, true)).toBeNull()
   }
 })

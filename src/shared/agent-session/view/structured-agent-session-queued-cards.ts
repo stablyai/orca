@@ -316,7 +316,8 @@ export function headSendableQueuedMessageCard(
 ): QueuedMessageCard | null {
   const head = cards[0]
   const eligible = agentWorking && !steerInterrupts ? queuedMessageCardSteers : canSendQueuedHead
-  return head && eligible(head) ? head : null
+  // An automation run never joins or ends a running turn, so the shortcut skips it then.
+  return head && eligible(head) && !(agentWorking && head.automationRun) ? head : null
 }
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */
