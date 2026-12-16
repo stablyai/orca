@@ -2115,7 +2115,6 @@
         "invalidNameShort": "A–Z, 0–9, _만 사용하세요",
         "duplicateName": "{{key}}이(가) 이미 존재합니다",
         "removedToast": "{{key}} 제거됨",
-        "saveError": "환경 변수를 저장할 수 없습니다. 다시 시도하세요.",
         "title": "환경 변수",
         "descriptionShort": "터미널, 에이전트, 훅에 사용할 비시크릿 값입니다.",
         "importDotenv": ".env 가져오기",
