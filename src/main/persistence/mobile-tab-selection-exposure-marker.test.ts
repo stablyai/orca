@@ -23,14 +23,17 @@ let dir = ''
 
 /** Models the profile-state flush: `confirm` decides when (or whether) the started write lands. */
 function persistence(confirm: () => Promise<void>, saved: PersistedMobileClientTabSelections = {}) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the class reads only these two runtime fields.
   const runtime = {
     state: { mobileClientTabSelectionsByDeviceId: saved },
     dataFile: join(dir, 'orca-data.json')
   } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the class calls only these two barriers.
   const flushBarriers = {
     flushTracked: vi.fn(),
     flushPendingOrThrowAsync: vi.fn(confirm)
   } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: scheduling only reaches the mocked scheduleSave.
   return new MobileTabSelectionPersistence(runtime, {} as never, flushBarriers)
 }
 
