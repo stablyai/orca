@@ -26,6 +26,11 @@ const BotLinearSetupDialog = lazy(() =>
     default: module.BotLinearSetupDialog
   }))
 )
+const BotDingTalkSetupDialog = lazy(() =>
+  import('./dingtalk/BotDingTalkSetupDialog').then((module) => ({
+    default: module.BotDingTalkSetupDialog
+  }))
+)
 const BotLarkSetupDialog = lazy(() =>
   import('./lark/BotLarkSetupDialog').then((module) => ({
     default: module.BotLarkSetupDialog
@@ -119,6 +124,13 @@ export function useConnectorSetup(bot: Bot): {
           bot={bot}
           open
           onOpenChange={(next) => setSetupOpen(next ? 'linear' : null)}
+        />
+      ) : null}
+      {setupOpen === 'dingtalk' ? (
+        <BotDingTalkSetupDialog
+          bot={bot}
+          open
+          onOpenChange={(next) => setSetupOpen(next ? 'dingtalk' : null)}
         />
       ) : null}
       {setupOpen === 'lark' ? (

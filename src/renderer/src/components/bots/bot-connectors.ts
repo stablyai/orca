@@ -16,6 +16,7 @@ import { MessageCircle, Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useBotDiscord } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
+import { useBotDingTalk } from '@/lib/bot-dingtalk-state'
 import { useBotLark } from '@/lib/bot-lark-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
 import { imessageState } from '@/lib/bot-imessage-state'
@@ -30,6 +31,7 @@ import {
 } from '../../../../shared/bot-types'
 import { localConnectorStartupError } from './bot-connector-status'
 import { DiscordIcon } from '../icons/DiscordIcon'
+import { DingTalkIcon } from '../icons/DingTalkIcon'
 import { GitHubIcon } from '../icons/GitHubIcon'
 import { GoogleIcon } from '../icons/GoogleIcon'
 import { LarkIcon } from '../icons/LarkIcon'
@@ -45,6 +47,7 @@ export type BotConnector = {
     | 'discord'
     | 'telegram'
     | 'lark'
+    | 'dingtalk'
     | 'google'
     | 'linear'
     | 'github'
@@ -79,6 +82,15 @@ export const BOT_CONNECTORS: readonly BotConnector[] = [
     available: true,
     add: 'link'
   },
+  {
+    id: 'dingtalk',
+    get label() {
+      return translate('bots.dingtalk.name', 'DingTalk')
+    },
+    Icon: DingTalkIcon,
+    available: true,
+    add: 'link'
+  },
   { id: 'google', label: 'Google', Icon: GoogleIcon, available: true, add: 'link' },
   { id: 'linear', label: 'Linear', Icon: LinearIcon, available: true, add: 'link' },
   { id: 'github', label: 'GitHub', Icon: GitHubIcon, available: true, add: 'link' },
@@ -96,6 +108,16 @@ export const BOT_CONNECTORS: readonly BotConnector[] = [
 /** The connectors that link an account, for lists of linked accounts across bots. */
 export const ACCOUNT_CONNECTORS = BOT_CONNECTORS.filter((connector) => connector.add === 'link')
 
+type LocalConnectorId = 'telegram' | 'lark' | 'dingtalk'
+
+export function isLocalBotConnector(id: BotConnector['id']): id is LocalConnectorId {
+  return id === 'telegram' || id === 'lark' || id === 'dingtalk'
+}
+
+export function settingsAccountConnectors(available?: (connector: BotConnector) => boolean) {
+  return ACCOUNT_CONNECTORS.filter((entry) => !isLocalBotConnector(entry.id) || available?.(entry))
+}
+
 /** Whether an account connector can be added now on the host: Linear, GitHub and Discord also wait for its cloud. */
 export function useBotConnectorAvailable(
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
@@ -105,12 +127,14 @@ export function useBotConnectorAvailable(
   const discord = useBotDiscord(hostId)
   const telegram = useBotTelegram(hostId)
   const lark = useBotLark(hostId)
+  const dingtalk = useBotDingTalk(hostId)
   const cloudOn = {
     linear: cloudHasIt(linear.status),
     github: cloudHasIt(github.status),
     discord: discord.status === 'ready' && discord.discord.allowed,
     telegram: localConnectorAvailable(telegram),
-    lark: localConnectorAvailable(lark)
+    lark: localConnectorAvailable(lark),
+    dingtalk: localConnectorAvailable(dingtalk)
   }
   return (connector) =>
     connector.available &&
@@ -118,8 +142,7 @@ export function useBotConnectorAvailable(
     (connector.id === 'linear' ||
     connector.id === 'github' ||
     connector.id === 'discord' ||
-    connector.id === 'telegram' ||
-    connector.id === 'lark'
+    isLocalBotConnector(connector.id)
       ? cloudOn[connector.id]
       : true)
 }
@@ -136,6 +159,7 @@ export function connectorAdded(
     (id === 'discord' && botDiscordServers(bot).length > 0) ||
     (id === 'telegram' && botTelegramBots(bot).length > 0) ||
     (id === 'lark' && botLarkApps(bot).length > 0) ||
+    (id === 'dingtalk' && Boolean(bot.dingtalkApp)) ||
     (id === 'linear' && botLinearWorkspaces(bot).length > 0) ||
     (id === 'github' && bot.github !== null) ||
     (id === 'google' && bot.google === true)
@@ -143,14 +167,16 @@ export function connectorAdded(
 }
 
 /** A computer's line for a connector whose links live on its bots. */
-export function botsLinkSummary(bots: readonly Bot[], id: 'discord' | 'telegram' | 'lark'): string {
-  return bots.some((bot) => connectorAdded(bot, id))
+export function botsLinkSummary(bots: readonly Bot[], id: 'discord' | LocalConnectorId): string {
+  return bots.some((bot) => connectorAdded(bot, id, null))
     ? translate('settings.bots.slackConnected', 'Connected')
     : id === 'discord'
       ? translate('settings.bots.noDiscordBots', 'No bots on Discord yet')
       : id === 'telegram'
         ? translate('settings.bots.noTelegramBots', 'No bots on Telegram yet')
-        : translate('settings.bots.noLarkBots', 'No bots on Feishu / Lark yet')
+        : id === 'dingtalk'
+          ? translate('settings.bots.noDingTalkBots', 'No bots on DingTalk yet')
+          : translate('settings.bots.noLarkBots', 'No bots on Feishu / Lark yet')
 }
 
 /**
@@ -186,8 +212,7 @@ export function useBotConnectorState(bot: Bot): {
     catalog: catalog.filter(
       (connector) =>
         (connector.id !== 'webhooks' || webhooks !== null) &&
-        (connector.id !== 'telegram' || accountAvailable(connector)) &&
-        (connector.id !== 'lark' || accountAvailable(connector))
+        (!isLocalBotConnector(connector.id) || accountAvailable(connector))
     ),
     available: (connector) =>
       connector.id === 'webhooks'

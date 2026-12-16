@@ -65,6 +65,9 @@ vi.mock('../runtime/rpc/methods/bots-composio-upkeep', () => ({
 vi.mock('../lark/lark-host-install', () => ({
   installLarkHost: () => ({ stop: () => {}, ensureStarted: async () => null })
 }))
+vi.mock('../dingtalk/dingtalk-host-install', () => ({
+  installDingTalkHost: () => () => {}
+}))
 vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
   isActiveCloudFlagOff: () => false,
   onTeamCapabilitiesInvalidated: () => () => {},
