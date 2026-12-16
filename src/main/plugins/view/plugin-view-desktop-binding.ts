@@ -7,6 +7,8 @@ import {
 } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
 import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
+import { pluginCallerWindow } from '../panels/desktop-actions/plugin-frame-desktop-services'
+import { isPluginShotWindowShown } from './plugin-shot-policy'
 
 const HOST_ACTION_TIMEOUT_MS = 10_000
 
@@ -23,10 +25,17 @@ export function bindPluginDesktopViews(
     setPluginHostRendererRequest(null)
     return
   }
-  // The one main window, so a worker's editor.open and commands.run always reach the same one.
-  setPluginHostRendererRequest((body) => {
-    const window = getMainWindow()
-    return window && !window.isDestroyed()
+  // editor.open and commands.run go to the main window; panel.toast goes to the calling panel's
+  // window, and never falls back when that window is gone.
+  setPluginHostRendererRequest((body, target) => {
+    const window =
+      body.kind === 'panel-toast'
+        ? pluginCallerWindow(target?.callerWebContentsId)
+        : getMainWindow()
+    if (!window || (body.kind === 'panel-toast' && !isPluginShotWindowShown(window))) {
+      return null
+    }
+    return !window.isDestroyed()
       ? requestPluginViewFromRenderer(window.webContents, body, HOST_ACTION_TIMEOUT_MS)
       : null
   })

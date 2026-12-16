@@ -43,6 +43,7 @@ import type {
   PluginActionConfirmation,
   PluginConfirmationSubject
 } from '../../consent/plugin-confirmation-subject'
+import { PLUGIN_PANEL_TOAST_HANDLERS } from './plugin-host-panel-toast-binding'
 
 export type PluginWorktreeContext = {
   worktreeId: string
@@ -214,6 +215,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   'notifications.show': bind(api['notifications.show'], async (params, { pluginId, services }) =>
     services.dispatchPluginNotification({ pluginId, title: params.title, body: params.body })
   ),
+  ...PLUGIN_PANEL_TOAST_HANDLERS,
   'storage.get': bind(api['storage.get'], async ({ key }, { pluginId, services }) => ({
     value: services.storage.get(pluginId, key) ?? null
   })),

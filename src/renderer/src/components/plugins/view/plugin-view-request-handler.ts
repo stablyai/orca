@@ -36,6 +36,8 @@ import { captureOpenEditor } from './plugin-view-editor-capture'
 import { planEditorShotCleanup, runEditorShotCleanup } from './plugin-view-editor-shot-cleanup'
 import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
+import { showPluginPanelToast } from '@/store/plugins/panel-toast/panel-toast-store'
+import { isPanelToastInstanceCurrent } from '@/store/plugins/panel-toast/panel-toast-live'
 import {
   openFolderWorkspace,
   openWorkspaceFile,
@@ -79,6 +81,29 @@ function showWorkspace(requestId: string, leaveSettings: boolean): Failure | nul
     return fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, NO_WORKSPACE_MESSAGE)
   }
   return null
+}
+
+function showPanelToast(
+  request: Extract<PluginViewRequest, { kind: 'panel-toast' }>
+): PluginViewReply {
+  const tabKey = pluginPanelTabKey(request.pluginKey, request.panelId)
+  const state = useAppStore.getState()
+  const away = pluginPanelNotShownReason(state, tabKey)
+  if (away) {
+    return fail(request.requestId, PLUGIN_VIEW_NOT_SHOWN_CODE, away)
+  }
+  if (Date.now() > request.deadline) {
+    return fail(request.requestId, PLUGIN_VIEW_NOT_SHOWN_CODE, 'the request arrived too late')
+  }
+  if (!isPanelToastInstanceCurrent(tabKey, request.instanceId)) {
+    return fail(
+      request.requestId,
+      PLUGIN_VIEW_NOT_SHOWN_CODE,
+      'the panel that asked is no longer the one on screen'
+    )
+  }
+  showPluginPanelToast(tabKey, request.toast, request.instanceId)
+  return { requestId: request.requestId, ok: true }
 }
 
 async function openPanel(
@@ -243,6 +268,8 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
+      case 'panel-toast':
+        return showPanelToast(request)
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)

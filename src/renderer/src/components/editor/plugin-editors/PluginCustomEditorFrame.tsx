@@ -190,6 +190,7 @@ export default function PluginCustomEditorFrame({
     frameRef,
     frameKey,
     sessionToken: entry.status === 'ready' ? entry.sessionToken : null,
+    frameInstanceId: null,
     editor: host.channel,
     onUnresponsive: markUnresponsive,
     onGuestGone: () => {

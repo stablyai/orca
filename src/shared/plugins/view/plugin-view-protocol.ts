@@ -8,6 +8,7 @@ import type { PluginDeclarativeNode } from '../declarative/plugin-declarative-ca
 import type { PluginShotAct, PluginShotActResult } from './plugin-shot-acts'
 import type { PluginCommandAliasActionId } from '../contributions/plugin-command-actions'
 import type { PluginPanelActionCall } from '../frames/plugin-frame-bridge'
+import type { PanelToast } from '../panel-toast'
 
 export const PLUGIN_VIEW_REQUEST_CHANNEL = 'plugins:viewRequest'
 export const PLUGIN_VIEW_REPLY_CHANNEL = 'plugins:viewReply'
@@ -86,6 +87,17 @@ export type PluginViewRequestBody =
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
   | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
+  /** A plugin panel's `panel.toast`: a transient notice at the top of that panel only. */
+  | {
+      kind: 'panel-toast'
+      pluginKey: string
+      panelId: string
+      /** The panel session that asked; the renderer refuses a successor instance's request. */
+      instanceId: string
+      /** Epoch ms; a late request is refused instead of shown after main stopped waiting. */
+      deadline: number
+      toast: PanelToast
+    }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
