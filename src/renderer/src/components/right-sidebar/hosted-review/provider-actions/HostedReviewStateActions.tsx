@@ -49,10 +49,23 @@ export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction; i
   const ic = cn(inline ? 'size-3' : 'size-3.5', a.busy && 'animate-spin motion-reduce:animate-none')
   return (
     <TooltipProvider>
-      <ActionTooltip disabled={a.disabled} text={a.disabledReason}>
-        <Button type="button" variant={v} size={sz} disabled={a.disabled} onClick={a.onClick}>
-          <Icon className={ic} />
-          <span>{a.label}</span>
+      {/* In the header the label truncates at narrow widths, so its tooltip names the action. */}
+      <ActionTooltip
+        disabled={a.disabled}
+        showEnabled={!inline}
+        text={a.disabled ? a.disabledReason : a.label}
+        className={cn(!inline && 'min-w-0')}
+      >
+        <Button
+          type="button"
+          variant={v}
+          size={sz}
+          disabled={a.disabled}
+          className={cn(!inline && 'min-w-0')}
+          onClick={a.onClick}
+        >
+          <Icon className={cn(ic, 'shrink-0')} />
+          <span className="truncate">{a.label}</span>
         </Button>
       </ActionTooltip>
     </TooltipProvider>

@@ -96,7 +96,6 @@ describe('PR sidebar primary actions and header age', () => {
       pr.readyForReview,
       pr.leaveQueue,
       pr.queued,
-      pr.resolveWithAi,
       pr.fixWithAi,
       pr.addressWithAgent,
       hosted.e4aca40024,
