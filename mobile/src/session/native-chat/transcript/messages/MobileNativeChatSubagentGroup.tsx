@@ -120,7 +120,11 @@ function SubagentRow({
               ? t('chat.toolSheet.failed', 'Failed')
               : state === 'working'
                 ? t('chat.eventRow.running', 'Running')
-                : t('chat.toolSheet.done', 'Done'),
+                : state === 'completed'
+                  ? t('chat.toolSheet.done', 'Done')
+                  : sentenceCase(
+                      subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
+                    ),
             agent.startedAt !== undefined && agent.settledAt !== undefined
               ? formatNativeChatDuration((agent.settledAt - agent.startedAt) / 1000, t)
               : null
@@ -197,3 +201,7 @@ export function MobileNativeChatSubagentGroup({
 const stylesSheet = themedStyleSheet(() => ({
   group: {}
 }))
+
+function sentenceCase(text: string): string {
+  return text.charAt(0).toLocaleUpperCase() + text.slice(1)
+}
