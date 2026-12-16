@@ -13,8 +13,12 @@ import { ChecksPropertyRow } from './pull-request-checks-property-row'
 import { ConflictsPropertyRow } from './pull-request-conflicts-row'
 import { ReviewersPropertyRow } from './pull-request-reviewers-row'
 import { LabelsPropertyRow } from './pull-request-labels-row'
+import { InlineReviewersPropertyRow } from './pull-request-reviewer-picker'
 import type { HostedReviewAccess } from '../review-data/use-hosted-review-access'
-import type { HostedReviewLabel } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
+import type {
+  HostedReviewLabel,
+  HostedReviewPropertiesParams
+} from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
 import { PropertyGrid, PropertyRow } from './pull-request-property-grid'
 import { copyText } from '../review-data/use-pull-request-sidebar-details'
 import type { PullRequestPrimaryAiAction } from '../../hosted-review/provider-actions/HostedReviewStateActions'
@@ -159,6 +163,55 @@ function labelsOwnerKey(model: Model): string {
   return `labels:${model.repo?.id}:${review?.provider}:${where}:${review?.number}`
 }
 
+function reviewTarget(model: Model): HostedReviewPropertiesParams['target'] | null {
+  const review = model.activeReview
+  const prRepo = review?.githubRepository ?? model.pr?.prRepo
+  if (review?.provider === 'gitlab' && review.gitlabProject) {
+    return { provider: 'gitlab', number: review.number, projectRef: review.gitlabProject }
+  }
+  return review?.provider === 'github' && prRepo
+    ? {
+        provider: 'github',
+        number: review.number,
+        prRepo: { ...prRepo, host: githubProjectHost(prRepo.host) }
+      }
+    : null
+}
+
+function reviewersRow(p: Props): React.JSX.Element | null {
+  const { model } = p
+  const review = model.activeReview
+  if (!review) {
+    return null
+  }
+  const base = {
+    review,
+    details: p.details,
+    detailsLoading: p.detailsLoading,
+    detailsError: p.detailsError,
+    onRetry: p.onReloadDetails,
+    onReviewersChanged: p.onReloadDetails
+  }
+  const access = p.access && p.access !== 'legacy' ? p.access : null
+  const target = reviewTarget(model)
+  // Without the exact snapshot (older servers, overflowing lists) the details read and dialog editor stay.
+  return access?.reviewers && model.repo && target ? (
+    <InlineReviewersPropertyRow
+      key={`reviewers:${labelsOwnerKey(model)}`}
+      {...base}
+      repo={model.repo}
+      target={target}
+      reviewers={access.reviewers}
+      author={access.author ?? null}
+      canRequest={access.canRequestReviewers === true}
+      allowsMultiple={access.allowsMultipleReviewers}
+      onReloadAccess={p.onReloadAccess}
+    />
+  ) : (
+    <ReviewersPropertyRow {...base} repo={model.repo} />
+  )
+}
+
 export function PullRequestProperties(p: Props): React.JSX.Element {
   const { model, coldChecks, fixChecksAction } = p
   const showChecks =
@@ -173,17 +226,7 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
       {p.statusRow}
       {showChecks && <ChecksPropertyRow {...{ model, coldChecks, fixChecksAction }} />}
       {model.activeConflictReview && <ConflictsPropertyRow model={model} />}
-      {model.activeReview && (
-        <ReviewersPropertyRow
-          review={model.activeReview}
-          repo={model.repo}
-          details={p.details}
-          detailsLoading={p.detailsLoading}
-          detailsError={p.detailsError}
-          onRetry={p.onReloadDetails}
-          onReviewersChanged={p.onReloadDetails}
-        />
-      )}
+      {model.activeReview && reviewersRow(p)}
       {model.activeReview && (
         <LabelsPropertyRow
           key={labelsOwnerKey(model)}

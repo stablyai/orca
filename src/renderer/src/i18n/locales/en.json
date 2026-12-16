@@ -35575,6 +35575,8 @@
     "addLabels": "Add labels",
     "labelsSaveFailed": "Couldn't update labels",
     "labelsReadOnly": "You can't edit labels on this repository",
-    "searchLabels": "Search labels"
+    "searchLabels": "Search labels",
+    "reviewersSaveFailed": "Couldn't update reviewers",
+    "reviewerTeam": "Team"
   }
 }

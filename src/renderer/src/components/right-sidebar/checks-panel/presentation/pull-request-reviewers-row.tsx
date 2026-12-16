@@ -14,6 +14,7 @@ import {
   getGitHubPRReviewerRows,
   type GitHubPRReviewerRow
 } from '../../../../../../shared/github/pull-requests/pr-reviewer-display'
+import type { HostedReviewReviewer } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
 import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
@@ -70,7 +71,7 @@ function Reviewer({
   onOpen,
   t
 }: {
-  row: GitHubPRReviewerRow
+  row: Row
   withName: boolean
   onOpen?: () => void
   t: Translate
@@ -85,7 +86,14 @@ function Reviewer({
   const content = (
     <>
       <span className="relative inline-flex">
-        <GitHubUserAvatar login={row.login} avatarUrl={row.avatarUrl} className={AVATAR} />
+        {row.team ? (
+          // A team has no user picture; a login-based avatar would fetch someone else's.
+          <span className="inline-flex size-[18px] items-center justify-center rounded-full bg-muted text-muted-foreground">
+            <Users className="size-3" />
+          </span>
+        ) : (
+          <GitHubUserAvatar login={row.login} avatarUrl={row.avatarUrl} className={AVATAR} />
+        )}
         {badge(row.stateLabel)}
       </span>
       {withName && <span className="truncate text-foreground">{row.login}</span>}
@@ -110,6 +118,30 @@ function Reviewer({
   )
 }
 
+type Row = GitHubPRReviewerRow & { team?: boolean }
+
+/** The snapshot's reviewers as display rows; teams carry their org/slug. */
+function snapshotRow(reviewer: HostedReviewReviewer): Row {
+  const stateLabel =
+    reviewer.state === 'APPROVED'
+      ? 'Approved'
+      : reviewer.state === 'CHANGES_REQUESTED'
+        ? 'Changes requested'
+        : reviewer.state === 'COMMENTED'
+          ? 'Commented'
+          : 'Requested'
+  return reviewer.kind === 'team'
+    ? { login: reviewer.combinedSlug, avatarUrl: '', stateLabel, team: true }
+    : { login: reviewer.login, avatarUrl: reviewer.avatarUrl, stateLabel }
+}
+
+export type InlineReviewersSource = {
+  shown: HostedReviewReviewer[]
+  canEdit: boolean
+  onOpen: () => void
+  picker: React.ReactNode
+}
+
 export function ReviewersPropertyRow(props: {
   review: Pick<HostedReviewInfo, 'state' | 'provider' | 'reviewDecision'>
   repo: Repo | null
@@ -118,18 +150,22 @@ export function ReviewersPropertyRow(props: {
   detailsError: string | null
   onRetry: () => void
   onReviewersChanged: () => void
+  /** The exact-review snapshot and its editor; without it the details read and dialog editor are used. */
+  inline?: InlineReviewersSource
 }): React.JSX.Element {
   const t = useTranslate()
-  const { review, repo, details } = props
+  const { review, repo, details, inline } = props
   const item = details?.item
-  const rows = item
-    ? getGitHubPRReviewerRows({
-        reviewDecision: item.reviewDecision ?? review.reviewDecision,
-        reviewRequests: item.reviewRequests,
-        latestReviews: item.latestReviews
-      })
-    : []
-  const canEdit = Boolean(item && repo && review.state !== 'merged')
+  const rows: Row[] = inline
+    ? inline.shown.map(snapshotRow)
+    : item
+      ? getGitHubPRReviewerRows({
+          reviewDecision: item.reviewDecision ?? review.reviewDecision,
+          reviewRequests: item.reviewRequests,
+          latestReviews: item.latestReviews
+        })
+      : []
+  const canEdit = inline ? inline.canEdit : Boolean(item && repo && review.state !== 'merged')
   const key = `${canEdit ? 1 : 0}:${rows.map((r) => `${r.login}:${r.stateLabel}`).join(',')}`
   const named = useWrapFit(1, key)
   const bare = useWrapFit(1, key)
@@ -141,9 +177,16 @@ export function ReviewersPropertyRow(props: {
   } = useGridAnchoredSurface()
   const label = t('auto.components.PullRequestPage.00d3be6bcd', 'Reviewers')
   const addLabel = t('pullRequestSidebar.addReviewers', 'Add reviewers')
-  const open = canEdit ? () => setSurfaceOpen(!surfaceOpen) : undefined
+  const open = canEdit
+    ? () => {
+        if (!surfaceOpen) {
+          inline?.onOpen()
+        }
+        setSurfaceOpen(!surfaceOpen)
+      }
+    : undefined
   let body: React.ReactNode
-  if (!item) {
+  if (!item && !inline) {
     body = props.detailsLoading ? (
       <SkeletonBar tone="muted" className="h-3 w-[72px]" />
     ) : props.detailsError ? (
@@ -259,7 +302,15 @@ export function ReviewersPropertyRow(props: {
     : null
   return (
     <PropertyRow icon={<Users />} label={label}>
-      <Popover open={surfaceOpen} onOpenChange={setSurfaceOpen}>
+      <Popover
+        open={surfaceOpen}
+        onOpenChange={(next) => {
+          if (next) {
+            inline?.onOpen()
+          }
+          setSurfaceOpen(next)
+        }}
+      >
         <PopoverAnchor asChild>
           <span
             ref={setTrigger}
@@ -268,7 +319,8 @@ export function ReviewersPropertyRow(props: {
             {body}
           </span>
         </PopoverAnchor>
-        {canEdit && item && repo && (
+        {canEdit && inline && <PopoverContent {...surfaceProps}>{inline.picker}</PopoverContent>}
+        {canEdit && !inline && item && repo && (
           <PopoverContent {...surfaceProps}>
             <div className="p-3 text-xs">
               <PRReviewersPanel
