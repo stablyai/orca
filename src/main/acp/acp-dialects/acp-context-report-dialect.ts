@@ -5,7 +5,9 @@ export type AcpContextReport = Pick<
   'usedTokens' | 'windowTokens' | 'percentage' | 'categories'
 >
 
-/** The agent's own context breakdown command, answered without a model request. */
+/** The agent's own context breakdown command, answered without a model request. Only for an agent
+ *  that answers prompts in the order sent and replies in one message, as the reply is hidden by
+ *  its place before the answer. */
 export type AcpContextReportCommand = {
   name: string
   /** Null when the reply is not a report. */

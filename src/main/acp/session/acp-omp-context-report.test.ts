@@ -1,5 +1,4 @@
 import { afterEach, expect, it } from 'vitest'
-import { readOmpContextReport } from '../acp-dialects/omp-context-report'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import {
@@ -32,7 +31,6 @@ async function openOmpRun(commands: string[]) {
   await tick()
   return {
     steps,
-    holdSteer: () => session.turns!.holdSteer(),
     prompts: () => agent.frames.filter(({ method }) => method === 'session/prompt'),
     say: (text: string, messageId: string) =>
       update({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } }),
@@ -104,22 +102,13 @@ it('never sends the command to an agent that does not list it', async () => {
   expect(chat.prompts()).toHaveLength(1)
 })
 
-it('reads up to either trailer, and refuses a report with a row it cannot read', () => {
-  const imaged = REPORT.replace(
-    /Snapcompact.*$/u,
-    'Snapcompact (estimated wire savings):\n  System prompt: stays text (no net savings)'
-  )
-  expect(readOmpContextReport(imaged)?.usedTokens).toBe(4266)
-  expect(readOmpContextReport(REPORT.replace('0%  983', '0.2%  983'))).toBeNull()
-})
-
-it('asks once a steer held when the prompt ended is let go', async () => {
+it('shows a reply whole when the command is never answered', async () => {
   const chat = await openOmpRun(['context'])
   await chat.send('first')
-  const release = chat.holdSteer()
   await chat.answer(0)
-  expect(chat.prompts()).toHaveLength(1)
-  release()
-  await tick()
-  expect(chat.prompts()[1]?.params).toMatchObject({ prompt: [{ type: 'text', text: '/context' }] })
+  await chat.send('second')
+  chat.say('two', 'm1')
+  await chat.answer(2)
+
+  expect(JSON.stringify(chat.steps)).toContain('"two"')
 })

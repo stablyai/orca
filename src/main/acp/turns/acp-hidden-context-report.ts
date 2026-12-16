@@ -12,7 +12,7 @@ const OUTPUT_UPDATES = new Set<SessionUpdate['sessionUpdate'] | undefined>([
 ])
 
 /** The reply is the text right before the command's answer. Text is held until the next output
- *  or the answer tells which it was, so other output is never lost and no wording leaks. */
+ *  or an answer tells which it was, so other output is never lost and no wording leaks. */
 export class AcpHiddenContextReport {
   private asking = false
   private held: { text: string; deliver: () => void } | null = null
@@ -60,7 +60,8 @@ export class AcpHiddenContextReport {
     return replayed !== undefined && replayed.read(text) !== null
   }
 
-  private release(): void {
+  /** Shows held text that was not the reply: other output, or another prompt's answer, came next. */
+  release(): void {
     const { held } = this
     this.held = null
     held?.deliver()
