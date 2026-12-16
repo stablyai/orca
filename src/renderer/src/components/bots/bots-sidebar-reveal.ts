@@ -264,7 +264,7 @@ export function useBotsSidebarReveal(
     }
     const frame = window.requestAnimationFrame(() => handPendingRevealToBots(pending))
     return () => window.cancelAnimationFrame(frame)
-  }, [pending])
+  }, [pending, entries])
 
   // Rows mount as folds open and reads land: look again on each change to the list.
   useEffect(() => {

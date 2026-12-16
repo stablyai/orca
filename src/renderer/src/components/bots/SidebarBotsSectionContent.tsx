@@ -221,7 +221,10 @@ export function SidebarBotsSectionContent({
     },
     [endForReveal]
   )
-  if (pendingRenameKey !== null && !entries.some((entry) => entry.id === pendingRenameKey)) {
+  if (
+    pendingRenameKey !== null &&
+    (collapsed || !entries.some((entry) => entry.id === pendingRenameKey))
+  ) {
     setPendingRenameKey(null)
   }
   useLayoutEffect(() => {
