@@ -160,6 +160,17 @@ export function createPluginWorkerRuntime(
       }
       return
     }
+    if (request.method === WORKER_METHODS.settingOptions) {
+      try {
+        const handler =
+          typeof request.params === 'string' ? tables.settingOptions.get(request.params) : undefined
+        const value = handler ? await withCancelSignal(request.id, handler) : null
+        send(pluginResult(request.id, value))
+      } catch {
+        send(pluginFailure(request.id, pluginError('action_failed', 'Setting choices unavailable')))
+      }
+      return
+    }
     if (request.method === WORKER_METHODS.panelRequest) {
       await answerPanelRequest(request)
       return

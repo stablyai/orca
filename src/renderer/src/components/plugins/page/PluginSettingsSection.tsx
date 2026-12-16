@@ -163,7 +163,7 @@ function SettingRow({
             <Label htmlFor={id} variant="control" className="min-w-0">
               {setting.title}
             </Label>
-            {setting.default !== undefined ? (
+            {setting.default !== undefined || setting.dynamicOptions ? (
               <SettingResetButton
                 title={setting.title}
                 changed={changed}

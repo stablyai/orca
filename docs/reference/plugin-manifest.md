@@ -211,6 +211,7 @@ A setting shown under the plugin in Settings. Requires the `settings:own` capabi
 | `description` | string | no | 1.4.246 | Help text shown under the label. |
 | `type` | `"string"` \| `"number"` \| `"integer"` \| `"boolean"` | yes | 1.4.246 | JSON Schema type of the value. Example: `"string"` |
 | `default` | string \| number \| boolean | no | 1.4.246 | Value read while the person has not set one. |
+| `dynamicOptions` | boolean | no | 1.4.311 | Ask the approved worker for choices and optional scope overrides when Settings opens. |
 | `enum` | (string \| number)[] | no | 1.4.246 | Allowed values; Settings shows a picker. |
 | `enumLabels` | string[] | no | 1.4.246 | Picker labels, one per `enum` value. |
 | `minimum` | number | no | 1.4.246 | Numbers: smallest value. |

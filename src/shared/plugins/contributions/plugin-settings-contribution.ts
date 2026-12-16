@@ -38,6 +38,15 @@ export const pluginSettingContributionSchema = lazyZodSchema(() =>
       default: scalar
         .optional()
         .meta(pluginFieldDoc('Value read while the person has not set one.', SINCE)),
+      dynamicOptions: z
+        .boolean()
+        .optional()
+        .meta(
+          pluginFieldDoc(
+            'Ask the approved worker for choices and optional scope overrides when Settings opens.',
+            '1.4.311'
+          )
+        ),
       enum: z
         .array(z.union([z.string().max(256), z.number().finite()]))
         .min(1)
@@ -75,6 +84,16 @@ export const pluginSettingContributionSchema = lazyZodSchema(() =>
         .meta(pluginFieldDoc('Strings and numbers: hint shown while empty.', SINCE))
     })
     .superRefine((setting, ctx) => {
+      if (
+        setting.dynamicOptions &&
+        (setting.type !== 'string' || setting.enum || setting.multiline)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['dynamicOptions'],
+          message: 'requires a single-line string without enum'
+        })
+      }
       if (setting.enumLabels && setting.enumLabels.length !== setting.enum?.length) {
         ctx.addIssue({
           code: 'custom',

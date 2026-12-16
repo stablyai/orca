@@ -12,6 +12,11 @@ import {
   type PluginWorkerPanelPost
 } from './plugin-panel-bridge-protocol'
 
+export type PluginSettingOptions = {
+  choices: { value: string; label: string }[]
+  scopes?: { id: string; label: string }[]
+}
+type SettingOptionsHandler = (signal: AbortSignal) => Promise<PluginSettingOptions>
 export type PluginDisposable = { dispose(): void }
 
 export type PluginPanelRequestHandler = (
@@ -62,6 +67,7 @@ export type PluginWorkerOrcaApi = {
     onDidChange(listener: DataListener): PluginDisposable
   }
   settings: {
+    provideOptions(key: string, handler: SettingOptionsHandler): PluginDisposable
     /** Every setting, or one; declared settings read as their default until set. */
     get(key?: string): Promise<unknown>
     set(key: string, value: unknown): Promise<void>
@@ -101,6 +107,7 @@ const DEV_WORKER_METHOD_NAMES: ReadonlySet<string> = new Set(pluginHostMethodsFo
 
 /** The tables the runtime dispatches from; this module only fills them. */
 export type PluginWorkerApiTables = {
+  settingOptions: Map<string, SettingOptionsHandler>
   commands: Map<string, (args: unknown, context: { signal: AbortSignal }) => unknown>
   events: Map<string, Set<(payload: unknown) => void | Promise<void>>>
   hooks: Map<PluginHookName, Set<PluginHookHandler>>
@@ -110,6 +117,7 @@ export type PluginWorkerApiTables = {
 
 export function createPluginWorkerApiTables(): PluginWorkerApiTables {
   return {
+    settingOptions: new Map(),
     commands: new Map(),
     events: new Map(),
     hooks: new Map(),
@@ -226,6 +234,19 @@ export function createPluginWorkerOrcaApi(input: {
       onDidChange: (listener: DataListener) => addTo(tables.dataListeners.storage, listener)
     }),
     settings: Object.freeze({
+      provideOptions(key: string, handler: SettingOptionsHandler) {
+        if (typeof handler !== 'function' || tables.settingOptions.has(key)) {
+          throw new TypeError('Register one options handler per setting')
+        }
+        tables.settingOptions.set(key, handler)
+        return {
+          dispose() {
+            if (tables.settingOptions.get(key) === handler) {
+              tables.settingOptions.delete(key)
+            }
+          }
+        }
+      },
       get: async (key?: string) => {
         const raw = field(await hostCall('settings.get'), 'settings')
         const settings = typeof raw === 'object' && raw !== null ? { ...raw } : {}

@@ -1,5 +1,8 @@
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
-import { pluginSettingValueIssue } from '../../../shared/plugins/contributions/plugin-settings-contribution'
+import {
+  pluginSettingValueIssue,
+  type PluginSettingContribution
+} from '../../../shared/plugins/contributions/plugin-settings-contribution'
 import {
   pluginSettingDefaults,
   type PluginDeclaredSettingsSnapshot
@@ -8,6 +11,7 @@ import { getPluginsDataDir, type ValidDiscoveredPlugin } from '../discovery/plug
 import { PluginKvStore } from './plugin-storage-store'
 
 type SettingsHost = {
+  fields?: readonly PluginSettingContribution[]
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   userDataPath: string
   /** Tells open panels and a running worker that `key` changed. */
@@ -23,7 +27,8 @@ export function readPluginDeclaredSettings(
   host: SettingsHost,
   pluginKey: string
 ): PluginDeclaredSettingsSnapshot | null {
-  const settings = host.findValidPlugin(pluginKey)?.manifest.contributes.settings ?? []
+  const settings =
+    host.fields ?? host.findValidPlugin(pluginKey)?.manifest.contributes.settings ?? []
   if (settings.length === 0) {
     return null
   }
@@ -34,7 +39,22 @@ export function readPluginDeclaredSettings(
       values[setting.key] = stored[setting.key]
     }
   }
-  return { settings, values }
+  const displayed = settings.map((field) => {
+    if (!field.dynamicOptions || !field.enum) {
+      return field
+    }
+    const selected = values[field.key]
+    if (typeof selected === 'string' && !field.enum.includes(selected)) {
+      return { ...field, enum: undefined, enumLabels: undefined }
+    }
+    if (!field.key.includes('/')) {
+      return field
+    }
+    const parent = values[field.key.split('/')[0]!]
+    const inherited = typeof parent === 'string' ? field.enum.indexOf(parent) : -1
+    return { ...field, placeholder: field.enumLabels?.[inherited] ?? field.placeholder }
+  })
+  return { settings: displayed, values }
 }
 
 /** The person's edit in Settings; `null` goes back to the default. Only declared keys. */
@@ -44,9 +64,9 @@ export function writePluginDeclaredSetting(
   key: string,
   value: PluginJsonValue
 ): { ok: true } | { ok: false; error: string } {
-  const setting = host
-    .findValidPlugin(pluginKey)
-    ?.manifest.contributes.settings.find((entry) => entry.key === key)
+  const setting = (
+    host.fields ?? host.findValidPlugin(pluginKey)?.manifest.contributes.settings
+  )?.find((entry) => entry.key === key)
   if (!setting) {
     return { ok: false, error: `the plugin declares no setting ${key}` }
   }

@@ -23,7 +23,7 @@ const settings: PluginDeclaredSettingsSnapshot['settings'] = [
 
 const pluginKey = 'fixture.plugin-settings-section'
 
-function setupWith(values: Record<string, PluginJsonValue>): () => void {
+function setupWith(values: Record<string, PluginJsonValue>, fields = settings): () => void {
   return () => {
     const plugins = window.api.plugins
     const otherPlugins = plugins.getSettings
@@ -32,7 +32,9 @@ function setupWith(values: Record<string, PluginJsonValue>): () => void {
         ...plugins,
         // Answers only this fixture's plugin: a reused fixture page keeps window.api for the fixtures after it.
         getSettings: async (args: { pluginKey: string }) =>
-          args.pluginKey === pluginKey ? { settings, values } : (otherPlugins?.(args) ?? null)
+          args.pluginKey === pluginKey
+            ? { settings: fields, values }
+            : (otherPlugins?.(args) ?? null)
       }
     })
   }
@@ -51,5 +53,32 @@ export const atDefaults = defineFixture({
 export const changed = defineFixture({
   width: 640,
   setup: setupWith({ markThroughCli: true, baseBranch: 'develop' }),
+  render
+})
+
+const bank = {
+  key: 'bank',
+  title: 'Memory bank',
+  type: 'string',
+  description: 'Choose where the plugin keeps notes.'
+} as const
+const picker = {
+  ...bank,
+  dynamicOptions: true,
+  enum: ['general', 'release'],
+  enumLabels: ['General notes', 'Release notes']
+}
+export const manualBank = defineFixture({
+  width: 640,
+  setup: setupWith({ bank: 'general' }, [bank]),
+  render
+})
+export const scopedBanks = defineFixture({
+  width: 640,
+  setup: setupWith({ bank: 'general', 'bank/nova': 'release' }, [
+    picker,
+    { ...picker, key: 'bank/nova', title: 'Memory bank · Nova', placeholder: 'General notes' },
+    { ...picker, key: 'bank/sage', title: 'Memory bank · Sage', placeholder: 'General notes' }
+  ]),
   render
 })

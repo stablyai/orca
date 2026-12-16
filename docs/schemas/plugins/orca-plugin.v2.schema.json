@@ -1422,6 +1422,11 @@
             }
           ]
         },
+        "dynamicOptions": {
+          "description": "Ask the approved worker for choices and optional scope overrides when Settings opens.",
+          "x-orca-since": "1.4.311",
+          "type": "boolean"
+        },
         "enum": {
           "description": "Allowed values; Settings shows a picker.",
           "x-orca-since": "1.4.246",

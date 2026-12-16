@@ -1,3 +1,4 @@
+import { resolvePluginSettings } from '../../plugins/storage/plugin-setting-options'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { z } from 'zod'
@@ -14,7 +15,9 @@ const pluginKeySchema = lazyZodSchema(() =>
 )
 const readArgsSchema = lazyZodSchema(() => z.object({ pluginKey: pluginKeySchema }).strict())
 const writeArgsSchema = lazyZodSchema(() =>
-  z.object({ pluginKey: pluginKeySchema, key: z.string().min(1).max(64), value: z.json() }).strict()
+  z
+    .object({ pluginKey: pluginKeySchema, key: z.string().min(1).max(193), value: z.json() })
+    .strict()
 )
 
 /** The plugin settings Orca's Settings page shows and edits (`contributes.settings`). */
@@ -30,11 +33,14 @@ export function registerPluginSettingsHandlers(
   })
   ipc.handle('plugins:getSettings', async (_event, args: unknown) => {
     await pluginService.whenReady()
-    return readPluginDeclaredSettings(host(), readArgsSchema.parse(args).pluginKey)
+    const { pluginKey } = readArgsSchema.parse(args)
+    const fields = await resolvePluginSettings(pluginService, pluginKey)
+    return readPluginDeclaredSettings({ ...host(), fields }, pluginKey)
   })
   ipc.handle('plugins:setSetting', async (_event, args: unknown) => {
     await pluginService.whenReady()
     const { pluginKey, key, value } = writeArgsSchema.parse(args)
-    return writePluginDeclaredSetting(host(), pluginKey, key, value)
+    const fields = await resolvePluginSettings(pluginService, pluginKey, key)
+    return writePluginDeclaredSetting({ ...host(), fields }, pluginKey, key, value)
   })
 }
