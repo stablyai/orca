@@ -12,19 +12,19 @@ import { personSendsOf, typedInOrcaByPerson, type PersonSends } from './bot-type
 import { isRootTurnRecord, turnMessages } from './bot-turn-messages'
 import { askedInThread } from '../external-conversations/external-conversation-leave-eligibility'
 import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
+import type { SlackConversationLike } from '../../shared/connectors/slack-mirror-state'
 
 /** stale: no turn is running, or it took no message. mixed: it took a message that isn't from a
  *  person who can ask the bot here or its own automation (another app, a bot, agent mail, someone
  *  Orca can't name, or a batch with any of these). */
 export type LeaveThreadRefusal = 'leave_refused_stale' | 'leave_refused_mixed'
 
-type Conversation = { source: string; externalId: string }
+type Conversation = SlackConversationLike
 
 function eligible(
   item: AgentJournalRenderItem,
   sends: PersonSends,
-  conversation: Conversation,
-  thread: string
+  conversation: Conversation
 ): boolean {
   const body = item.body
   if (body.kind !== 'message') {
@@ -45,7 +45,7 @@ function eligible(
     return false
   }
   return (
-    askedInThread(body.asker, thread) &&
+    askedInThread(body.asker, conversation) &&
     body.connectorConversation?.source === conversation.source &&
     body.connectorConversation.externalId === conversation.externalId &&
     // Every message of its batch was such a person's too, as Orca found when it delivered it.
@@ -57,9 +57,7 @@ function eligible(
 export function leaveThreadRefusal(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
-  conversation: Conversation,
-  /** The Slack thread (`T:C:ts`) the chat answers. */
-  thread: string
+  conversation: Conversation
 ): LeaveThreadRefusal | null {
   const turn = items.findLast(isRootTurnRecord)
   if (!turn || !isRunningAgentJournalTurn(turn.body)) {
@@ -70,7 +68,7 @@ export function leaveThreadRefusal(
     return 'leave_refused_stale'
   }
   const sends = personSendsOf(submissions)
-  return messages.every((item) => eligible(item, sends, conversation, thread))
+  return messages.every((item) => eligible(item, sends, conversation))
     ? null
     : 'leave_refused_mixed'
 }

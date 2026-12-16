@@ -117,7 +117,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       pending = choice(item.prompt)
     }
   }
-  const release = seam.watch(deps.host(), watch)
+  // A local bridge: it routes prompts by who raised them (asLocalBridge).
+  const release = seam.watch({ ...deps.host(), localBridge: true }, watch)
   const post = async (request: string | undefined, id: string, body: string) => {
     if (!current() || !seam.linkedChat(key, botId)) {
       return
@@ -232,12 +233,12 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const journal = deps.journal()
     if (journal) {
       while (pendingReports.length > 0) {
-        try {
-          await enqueueLocalTurnReply(journal, account, pendingReports[0]!)
-          pendingReports.shift()
-        } catch {
+        if (
+          !(await enqueueLocalTurnReply(journal, account, pendingReports[0]!).catch(() => false))
+        ) {
           break
         }
+        pendingReports.shift()
       }
     }
     const chat = seam.linkedChat(key, botId)

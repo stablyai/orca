@@ -3,7 +3,12 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { ConversationChain } from '../external-conversations/external-conversation-chain'
 import { dispatchBatch } from './connector-delivery-batches'
-import { handleThreadMute, threadMuteStep, type ThreadMuteDeps } from './connector-thread-mute'
+import {
+  handleThreadMute,
+  isBotSlackChannelThread,
+  threadMuteStep,
+  type ThreadMuteDeps
+} from './connector-thread-mute'
 
 const conversation = { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' }
 const send = (text: string, extra: Record<string, unknown> = {}) => ({
@@ -38,6 +43,19 @@ describe('a send to a bot thread', () => {
     expect(threadMuteStep(true, { mentioned: true })).toBe('silence')
     // Resume leaves the mute as it was.
     expect(threadMuteStep(true, { asker: {}, resume: { turnId: 1 } })).toBe('send')
+  })
+
+  it.each([
+    ['T1:C1:1800000000.000100:U0BOT', true, true],
+    ['T1:C1:1800000000.000100', true, false],
+    ['T1:D1:1800000000.000100:U0BOT', true, false],
+    ['trigger:abc123', true, true],
+    ['trigger:abc123', false, false]
+  ] as const)('checks bot thread ownership for %s (%s)', (externalId, botOwned, expected) => {
+    const slackPlace = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
+    expect(isBotSlackChannelThread({ source: 'slack', externalId, slackPlace }, botOwned)).toBe(
+      expected
+    )
   })
 })
 

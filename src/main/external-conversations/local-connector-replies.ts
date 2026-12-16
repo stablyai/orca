@@ -9,10 +9,20 @@ import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sent
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
+import { connectorPostAttempts } from './connector-post-attempts'
+import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
+import { telegramReplyAccount } from '../telegram/telegram-bridge-delivery'
+import { larkReplyAccount, parseLarkConversationExternalId } from '../lark/lark-message-text'
 
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
 export const LOCAL_REPORT_DELIVERY_PREFIX = 'report:'
+
+// Led by a time, so report rows (not inbound answers) drain in delivery id order oldest first.
+function reportDeliveryId(at: number, ...parts: unknown[]): string {
+  const hash = createHash('sha256').update(parts.join('\0')).digest('hex').slice(0, 24)
+  return `${LOCAL_REPORT_DELIVERY_PREFIX}${at.toString(36).padStart(9, '0')}${hash}`
+}
 
 export function localTurnReplyDeliveryId(
   externalId: string,
@@ -20,11 +30,81 @@ export function localTurnReplyDeliveryId(
   at: number,
   prose: string
 ): string {
-  const hash = createHash('sha256')
-    .update(`${externalId}\0${turnId ?? ''}\0${at}\0${prose}`)
-    .digest('hex')
-    .slice(0, 24)
-  return `${LOCAL_REPORT_DELIVERY_PREFIX}${hash}`
+  return reportDeliveryId(at, externalId, turnId ?? '', at, prose)
+}
+
+type ConversationKey = { source: string; externalId: string }
+
+// Each local connector's outbox account for a conversation, loaded with this module so a reply never
+// waits on its connector's lazy start.
+const LOCAL_REPLY_ACCOUNTS: Record<string, (externalId: string) => string | null> = {
+  telegram: (id) => {
+    const target = parseTelegramConversationExternalId(id)
+    return target ? telegramReplyAccount(target.telegramBotId) : null
+  },
+  lark: (id) => {
+    const parsed = parseLarkConversationExternalId(id)
+    return parsed ? larkReplyAccount(parsed.appId) : null
+  },
+  // A binding's conversation id is its outbox account.
+  imessage: (id) => (id.startsWith('imessage:') ? id : null)
+}
+
+// Replies being written, by pane and reply id.
+const queueing = new Map<string, Promise<void>>()
+
+export function localReplyAccount(key: ConversationKey): string | null {
+  return Object.hasOwn(LOCAL_REPLY_ACCOUNTS, key.source)
+    ? LOCAL_REPLY_ACCOUNTS[key.source](key.externalId)
+    : null
+}
+
+/** `orca bot reply` in a local connector's chat: a report row its own drainer posts, once per reply id. */
+export async function queueLocalReply(
+  journal: ConnectorReplyJournal | null | undefined,
+  { paneKey, replyId, key, text, turnId }: LocalReply
+): Promise<void> {
+  const account = localReplyAccount(key)
+  if (!journal?.enqueueFilled || !account) {
+    throw new Error('connector_not_connected')
+  }
+  const queued = `${paneKey}\0${replyId}`
+  // A duplicate while the first is queueing shares its outcome, refusal included.
+  const running = queueing.get(queued)
+  if (running) {
+    return running
+  }
+  // Rows go once sent: this run's note keeps a retry after the post from posting it again.
+  if (connectorPostAttempts.tried(paneKey, replyId)) {
+    return
+  }
+  const run = journal
+    .enqueueFilled({
+      account,
+      // Led by the turn's start: the same row across restarts, and before the turn's final report.
+      deliveryId: reportDeliveryId(turnId, paneKey, replyId),
+      conversation: key,
+      sessionId: chatPaneKeySessionId(paneKey) ?? paneKey,
+      prose: capAnswer(text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
+      filledAt: Date.now(),
+      turnStartedAt: turnId
+    })
+    .then((saved) => {
+      if (!saved) {
+        throw new Error('reply_not_saved')
+      }
+      connectorPostAttempts.attempted(paneKey, replyId, key.externalId)
+    })
+    .finally(() => queueing.delete(queued))
+  queueing.set(queued, run)
+  return run
+}
+type LocalReply = {
+  paneKey: string
+  replyId: string
+  key: ConversationKey
+  text: string
+  turnId: number
 }
 
 /** Extracts the prose from a non-outbox conversation-owned turn-ended event, if any. */
@@ -46,7 +126,7 @@ export async function enqueueLocalTurnReply(
   if (!prose || !journal?.enqueueFilled) {
     return false
   }
-  await journal.enqueueFilled({
+  return await journal.enqueueFilled({
     account,
     deliveryId: localTurnReplyDeliveryId(
       event.conversation.externalId,
@@ -60,7 +140,6 @@ export async function enqueueLocalTurnReply(
     filledAt: event.at,
     ...(event.turnId !== null ? { turnStartedAt: event.turnId } : {})
   })
-  return true
 }
 
 /** Why a row's turn failed, as Slack words it, when the chat could tell; else null. */

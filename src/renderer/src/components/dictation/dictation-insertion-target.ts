@@ -22,7 +22,7 @@ type ComposerInsert = (text: string) => boolean
 type TerminalInput = {
   insert: (text: string, paneId: number) => Promise<boolean>
   /** Enter as if typed, once the pane has taken the dictated text and if the send still stands. */
-  pressEnter: (paneId: number, stillQueued: () => boolean) => Promise<void>
+  pressEnter: (paneId: number, stillQueued: () => boolean, pasteBytes: number) => Promise<void>
 }
 
 export type DictationInsertionTarget =
@@ -97,9 +97,10 @@ export function registerDictationTerminalTarget(tabId: string, input: TerminalIn
 
 export async function pressDictationTerminalEnter(
   target: Extract<DictationInsertionTarget, { kind: 'terminal' }>,
-  stillQueued: () => boolean
+  stillQueued: () => boolean,
+  pasteBytes: number
 ): Promise<void> {
-  await terminalTargets.get(target.tabId)?.pressEnter(target.paneId, stillQueued)
+  await terminalTargets.get(target.tabId)?.pressEnter(target.paneId, stillQueued, pasteBytes)
 }
 
 export function captureInsertionTarget(): DictationInsertionTarget | null {

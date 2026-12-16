@@ -9,5 +9,5 @@ export type SqliteStatement = {
   run(...parameters: SqliteBindings): StatementResultingChanges
   iterate(...parameters: SqliteBindings): IterableIterator<SqliteRow>
   setReadBigInts(enabled: boolean): void
-  close?(): void
+  close?(force?: boolean): void
 }

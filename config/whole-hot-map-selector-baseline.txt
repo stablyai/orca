@@ -365,7 +365,6 @@
 1 src/renderer/src/components/sidebar/workspace-card/slots/worktree-card-slot-jump.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/surface/worktree-card-title-status.tsx:wildcard
-1 src/renderer/src/components/sidebar/workspace-card/template/WorktreeCardsIntroNotice.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-creation/folder/folder-workspace-composer-path-status.ts:wildcard
 2 src/renderer/src/components/sidebar/workspace-status/presentation/use-workspace-board-statuses.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-visibility/dialog/WorktreeVisibilityDialog.tsx:wildcard
@@ -539,7 +538,6 @@
 1 src/renderer/src/lib/agent-session/launch/startup/agent-startup-delayed-delivery.ts:wildcard
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-create-message.test-fixture.ts:wildcard
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-surface.ts:wildcard
-1 src/renderer/src/lib/agent-session/messaging/paste/agent-paste-draft.ts:wildcard
 1 src/renderer/src/lib/agent-session/open/bot-thread-open-navigation.ts:wildcard
 1 src/renderer/src/lib/agent-session/open/chat-open-intent.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts:wildcard

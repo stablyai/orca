@@ -151,6 +151,7 @@ export function suspendPaneRendering(
   const isSync = createSyncFramePredicate()
   const detachDomRenderer = mode === 'full'
   const retentionOptions = {
+    maxContexts: maxRetainedHiddenWebglContexts(mode),
     preserveOrderIfRetained: retention?.preserveOrderIfRetained,
     detachDomOnEvict: detachDomRenderer,
     isSync
@@ -181,7 +182,7 @@ export function suspendPaneRendering(
       }
       disposeRejectedPane(pane)
     }
-    const maxContexts = maxRetainedHiddenWebglContexts()
+    const { maxContexts } = retentionOptions
     if (remainingWebgl > maxContexts) {
       let excess = remainingWebgl - maxContexts
       for (const pane of suspended) {

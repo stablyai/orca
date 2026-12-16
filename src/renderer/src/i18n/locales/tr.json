@@ -4768,7 +4768,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Linear'ın Orca'da nasıl çalıştığı, kurulum kontrol listesi, ajan becerisi ve örnek istemler.",
         "pluginsTitle": "Eklentiler",
-        "pluginsDescription": "Deneysel Orca eklentilerini yükleyin ve yönetin.",
+        "pluginsDescription": "Orca eklentilerini yükleyin ve yönetin.",
         "tasksDescription": "Sağlayıcıları bağlayın, Linear becerisini yükleyin ve Görevler bölümünde nelerin görüneceğini seçin.",
         "artifactsTitle": "Artifact'ler",
         "artifactsDescription": "HTML ve Markdown dosyalarını ekibinizle paylaşın ve genel bağlantılarını yönetin.",
@@ -5850,6 +5850,8 @@
         "linearModeHasWorktree": "Çalışma Alanı Var",
         "linearModeHasWorktreeTooltip": "Bir Orca çalışma alanına bağlı Linear kayıtları",
         "linearEmptyHasWorktree": "Henüz bir Orca çalışma alanına bağlı Linear sorunu yok. Burada görmek için bir Linear sorunu üzerinden çalışmaya başlayın.",
+        "linearDueDate": "Son tarih {{date}}",
+        "linearOverdue": "Gecikmiş · {{date}}",
         "linearOpenAttachedWorkspace": "{{value0}} öğesine bağlı çalışma alanını aç",
         "linearWorktreesColumn": "Çalışma Alanları",
         "jiraBoardEmptyColumn": "Sorun yok",
@@ -6310,7 +6312,6 @@
                 "c377a4f06a": "Search",
                 "c392c749a6": "REST API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "Bütçe kapsamı",
                 "remainingOfLimitResetsIn": "{{limit}} üzerinden {{remaining}} kaldı · {{reset}} sonra sıfırlanır"
               }
             }
@@ -14414,8 +14415,6 @@
               "cards": {
                 "c90f2ef419": "Yeniden kontrol et",
                 "dd3529015d": "{{value0}} bağlantısını kes",
-                "8b2408a8e5": "Jira bu çalışma zamanı için bağlı. Bağlı site listesi eski görünüyorsa yeniden kontrol edin.",
-                "8c20e76308": "Bağlı her Jira sitesinin, etkin çalışma zamanı tarafından saklanan bir belirteci vardır.",
                 "c24e56c532": "Test et",
                 "3e7c10d286": "Test ediliyor...",
                 "a2c0015fb8": "Doğrulandı",
@@ -14423,16 +14422,11 @@
                 "60996beda6": "Jira sitesi ekle",
                 "7ca5ffffdb": "Jira Cloud sorunlarını görüntüleyin, oluşturun ve üzerlerinde çalışmaya başlayın.",
                 "a1093a06c7": "Kurulum eylemlerini göstermeden önce Jira erişimi kontrol ediliyor.",
-                "cef18762a2": "Linear ayarlarınızdan bir Kişisel API anahtarı ile erişim ekleyin. Tam erişimli anahtarlar, anahtar sahibinin erişebildiği her takımı görebilir.",
-                "6224fe9d34": "Bağlı her Linear çalışma alanının, etkin çalışma zamanı tarafından saklanan bir anahtarı vardır. Tam erişimli anahtarlar, anahtar sahibinin erişebildiği tüm takımları kapsayabilir; kısıtlı anahtarlar istenildiğinde değiştirilebilir.",
                 "1a12e33fe5": "Linear Erişimi Ekle",
                 "622c224082": "Çalışma alanı erişimi ekle",
                 "eae4a9f16b": "Sorunları görüntülemek ve bağlamak için Linear erişimi ekleyin.",
                 "fe9231215b": "Kurulum eylemlerini göstermeden önce Linear erişimi kontrol ediliyor.",
                 "disconnect_all": "Bağlantıyı kes",
-                "account_scope_prefix": "Hesap kapsamı",
-                "2d60ec7921": "Bir API belirteci ile Jira Cloud sitesi veya kişisel erişim belirteci ya da kullanıcı adı ve parola ile self-hosted Jira bağlayın. Kimlik bilgileri seçilen uzak çalışma zamanına gönderilir ve orada çalışma zamanının desteklediği şifrelemeyle saklanır.",
-                "977e360b71": "Bir API belirteci ile Jira Cloud sitesi veya kişisel erişim belirteci ya da kullanıcı adı ve parola ile self-hosted Jira bağlayın. Kimlik bilgileri yerel olarak saklanır ve yerel çalışma zamanı depolaması destekliyorsa şifrelenir.",
                 "statusConnected": "Bağlı",
                 "statusNotConnected": "Bağlı değil",
                 "linearTokenName": "Linear API belirteciniz",
@@ -14499,12 +14493,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Uzak sunucu: {{value0}}",
-          "remoteServerRateLimit": "{{value0}} API bütçesi bu uzak sunucudaki CLI'den alınır. Başka bir ana makinenin bütçesini görmek için Ayarlar'ın üst kısmındaki Ana Makine menüsünden onu seçin.",
-          "localRateLimit": "{{value0}} API bütçesi bu masaüstü istemcisindeki CLI'den alınır. Bir sunucunun bütçesini görmek için Ayarlar'ın üst kısmındaki Ana Makine menüsünden onu seçin.",
           "remoteServerCredentialsDefaultHost": "Bu sağlayıcının kimlik bilgileri ve hesap kontrolleri bu uzak sunucuya aittir. Başka bir ana makine kullanmak için Ayarlar > Uzak Orca Sunucuları bölümünde varsayılan ana makineyi değiştirin.",
-          "localCredentialsDefaultHost": "Bu sağlayıcının kimlik bilgileri ve hesap kontrolleri bu masaüstü istemcisine aittir. Bir sunucu kullanmak için Ayarlar > Uzak Orca Sunucuları bölümünde varsayılan ana makineyi değiştirin.",
-          "remoteServerIntegration": "Bu hesap bu uzak sunucuya kaydedilir ve buradaki değişiklikler orada yapılır. Başka bir ana makine seçmek için Ayarlar bölümünün üst kısmındaki Ana Makine menüsünü kullanın.",
-          "localIntegration": "Bu hesap bu masaüstü istemcisinde kayıtlı. Sunucunun hesabını görmek için Ayarlar bölümünün üst kısmındaki Ana Makine menüsünden bir sunucu seçin."
+          "localCredentialsDefaultHost": "Bu sağlayıcının kimlik bilgileri ve hesap kontrolleri bu masaüstü istemcisine aittir. Bir sunucu kullanmak için Ayarlar > Uzak Orca Sunucuları bölümünde varsayılan ana makineyi değiştirin."
         },
         "settingOwnership": {
           "clientDefault": "İstemci varsayılanı",
@@ -14781,10 +14771,8 @@
                   "installed": "Yüklü",
                   "notInstalled": "Yüklü değil",
                   "recheck": "Yeniden kontrol et",
-                  "description": "Ajanların Linear görevlerini okumasına ve düzenlemesine izin verin. Tam yönlendirmeli kurulum (bağlantı + beceri + görünürlük) Ayarlar → Görev Kaynakları altındadır.",
                   "copyFailed": "Komut kopyalanamadı.",
                   "copyCommand": "Komutu kopyala",
-                  "installedDescription": "Ajan becerisi yüklendi. Güncellemek için şunu çalıştırın:",
                   "copiedCommand": "Komut kopyalandı."
                 }
               },
@@ -15136,7 +15124,6 @@
           "description": "Orca eklentilerini yükleyin ve yönetin. Eklentiler, SSH çalışma alanları için bile bu bilgisayarda çalışır.",
           "logsFailed": "Eklenti günlükleri yüklenemedi.",
           "rollbackFailed": "Bu eklenti geri alınamadı. Önceki değiştirilemez bir sürüm mevcut olmayabilir.",
-          "alpha": "Alfa",
           "fileTypeSuggestionsLabel": "Bilinmeyen dosyalar için eklenti öner",
           "restartFailed": "{{value0}} yeniden başlatılamadı."
         },
@@ -15179,7 +15166,7 @@
         "plugins": {
           "search": {
             "title": "Eklentiler",
-            "description": "Deneysel Orca eklentilerini yükleyin ve yönetin.",
+            "description": "Orca eklentilerini yükleyin ve yönetin.",
             "install": "eklenti yükle",
             "permissions": "eklenti izinleri",
             "logs": "eklenti günlükleri",
@@ -16582,9 +16569,6 @@
           "updateNeedsReview": "Güncellemenin incelenmesi gerekiyor",
           "updatedTo": "{{value0}} sürümüne güncellendi",
           "devUnverified": "Geliştirme · doğrulanmadı"
-        },
-        "PluginsAlphaNotice": {
-          "body": "Eklenti arayüzü değişebilir. Bazı pürüzler olabilir."
         },
         "PluginStatus": {
           "needsReview": "İnceleme gerekiyor",
@@ -18972,7 +18956,6 @@
                 "14e144f7a7": "GitLab API Bütçesi",
                 "0a891e8935": "REST API",
                 "953f7c6062": "Bu GitLab sunucusu, hız sınırı üstbilgilerini döndürmedi.",
-                "budget_scope_prefix": "Bütçe kapsamı",
                 "resetUnknown": "bilinmiyor",
                 "remainingOfLimit": "{{limit}} üzerinden {{remaining}} kaldı, {{reset}} sonra sıfırlanır"
               }
@@ -22111,13 +22094,7 @@
         "dismiss": "Anladım"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "Paketi Göster",
-        "55c86654b7": "Kurulum Komutunu Kopyala",
-        "53e1559f99": "Manuel Kurulum Gerekli",
-        "a7ac6ec78b": "Orca, sistem paketini indirdi. Güncellemeyi bir terminalden tamamlamadan önce Orca'dan çıkın.",
-        "82c6dbea00": "Komutu kopyalayın, Orca'dan çıkın ve Orca'nın kurulu olduğu bilgisayarda bir sistem terminalinde çalıştırın. İşlem bittikten sonra Orca'yı yeniden açın.",
         "53c4b8e148": "Ayrıcalıklı kurulum isteğine yanıt veren kullanılabilir bir kimlik doğrulama ajanı yok.",
-        "c732bcbf8f": "Paket kontrol ediliyor...",
         "aa57fa4f80": "Komut kopyalandı. Orca'dan çıkın, {{value0}} paketini kurmak için bir sistem terminalinde çalıştırın, ardından Orca'yı yeniden açın.",
         "b7e7c5bc95": "Orca, bu komutu oluşturduğu anda indirilen dosyayı sürüm meta verileriyle karşılaştırarak kontrol eder. Sistem paketinin kendisi imza kontrolünden geçirilmez ve Orca bu noktadan sonra dosya için garanti veremez."
       },
@@ -22133,6 +22110,7 @@
       "BrowserPane": {
         "streamConnectionLost": "Uzak sunucuyla bağlantı kesildi.",
         "streamConnectionUnreachable": "Uzak sunucuya ulaşılamıyor.",
+        "streamBrowserConnectionLost": "Uzak tarayıcıyla bağlantı kesildi.",
         "streamBrowserUnavailable": "Uzak tarayıcı kullanılamıyor. Sunucudaki kurulumunu kontrol edin.",
         "streamRestartFailed": "Uzak tarayıcı akışı yeniden başlatılamadı.",
         "streamCapabilityUnsupported": "Seçilen çalışma zamanı uzak tarayıcı akışını desteklemiyor."
@@ -22921,7 +22899,6 @@
       "agentStep": {
         "worksInChat": "Sohbet arayüzünde çalışır",
         "terminalAgents": "Terminalde kullanılabilen ajanlar",
-        "chatAvailable": "Sohbet kullanılabilir",
         "agentsOpenIn": "Ajanların açılacağı yer",
         "terminalUi": "Terminal arayüzü",
         "noAgentsForChat": "<em>PATH üzerinde hiçbir ajan bulunamadı.</em> Sohbet arayüzü şu ajanlarla çalışır: {{agents}}. Birini kurun veya şimdi devam edip daha sonra bir ajan ekleyin.",
@@ -24199,8 +24176,6 @@
         "openRun": "Çalıştırmayı aç",
         "notRead": "{{name}} bunu henüz okumadı. Sonraki mesajınızla birlikte gönderilecek.",
         "read": "{{name}} bunu sonraki mesajınızla birlikte okudu.",
-        "sentWithOne": "1 otomasyon sonucuyla birlikte gönderildi",
-        "sentWithMany": "{{count}} otomasyon sonucuyla birlikte gönderildi",
         "cleared": "Sohbet temizlenmeden önce ulaştı. {{name}} bunu görmeyecek."
       },
       "githubPeek": {
@@ -24428,9 +24403,7 @@
         "copyFailed": "Kopyalanamadı",
         "copyIdentity": "{{value0}} kopyala",
         "detachedCommit": "Commit {{head}} (dal değil)",
-        "mainCheckout": "Ana çalışma kopyası",
-        "turnWorking": "Bu sohbet turunun bitmesini bekleyin.",
-        "worktree": "Worktree"
+        "turnWorking": "Bu sohbet turunun bitmesini bekleyin."
       },
       "explicitChatWindows": "Bu ajanın sohbeti henüz Windows'ta kullanılamıyor. Bunun yerine bir terminalde açın.",
       "fork": {
@@ -24514,14 +24487,14 @@
         "recover": "Oluşturmayı kontrol et"
       },
       "usage": {
-        "description": "Bu sohbette kullanılan Codex hesabının kullanım bilgilerini göster",
-        "loading": "Codex kullanım bilgileri yükleniyor…",
-        "failed": "Codex kullanım bilgileri yüklenemedi. Yeniden deneyin.",
+        "description": "Bu sohbetin hesabını ve kullanımını göster",
+        "loading": "{{provider}} kullanımı yükleniyor…",
+        "failed": "{{provider}} kullanımı yüklenemedi.",
         "codexVersion": "Bu Codex sürümü kullanım bilgilerini bildirmiyor. Codex’i güncelleyin.",
         "apiKeyAuth": "API anahtarıyla Codex kullanım bilgileri görüntülenemez. Kullanım bilgilerini görmek için Codex’te bir ChatGPT hesabıyla oturum açın.",
-        "title": "Codex kullanımı",
+        "title": "{{provider}} kullanımı",
         "account": "Bu sohbetin kullandığı hesap",
-        "retry": "Yeniden dene",
+        "retry": "Tekrar dene",
         "resetFailed": "Codex kullanım sınırları sıfırlanamadı. Yeniden deneyin.",
         "confirmReset": "{{account}} hesabı için bir Codex hız sınırı sıfırlama kredisi kullanılır ve hesabın mevcut kullanım sınırı hemen sıfırlanır.",
         "sharedAccount": "Geçerli ortak hesap",
@@ -24530,7 +24503,14 @@
           "nothingToReset": "Şu anda sıfırlanacak bir sınır yok.",
           "noCredit": "Bu hesapta Codex kullanım sınırını sıfırlamak için kredi kalmadı.",
           "alreadyRedeemed": "Bu sıfırlama kredisi zaten kullanıldı."
-        }
+        },
+        "noQuota": "Bu hesap için kota bilgisi mevcut değil.",
+        "claudeAccount": "Claude hesabı",
+        "googleAccount": "Kayıtlı Google hesabı",
+        "customAuth": "API anahtarı veya özel uç nokta",
+        "geminiKey": "Gemini API anahtarı",
+        "signedOut": "Oturum açılmadı",
+        "unknown": "Hesap kullanılamıyor"
       },
       "ciResultLine": {
         "failingLead": "CI başarısız:",
@@ -25224,7 +25204,7 @@
       },
       "needsYou": {
         "tag": "Sizden işlem bekliyor",
-        "open": "Aç"
+        "answered": "Yanıtlandı"
       },
       "botFold": {
         "count": "{{count}} güncelleme",
@@ -26618,7 +26598,6 @@
           "stopAgentInWorkspaceTitle": "“{{name}}” içindeki ajan durdurulsun mu?",
           "stopRunningCommandTitle": "Çalışan komut durdurulsun mu?",
           "agentWorkStops": "Mevcut çalışması durur ve devam etmez.",
-          "sleepWorkspaceInstead": "Çalışma alanını uyut",
           "stopAgentSentence": "Ajanı durdur",
           "stopAndClose": "Durdur ve kapat"
         }
@@ -26721,13 +26700,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Linear bağlantısı kesilemedi.",
-        "updateHostToChange": "Linear erişimini buradan değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
-        "hostUnreachable": "{{host}} üzerinden Linear erişimi okunamadı. Yerine bu bilgisayardan hiçbir şey gösterilmiyor."
+        "updateHostToChange": "Linear erişimini buradan değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin."
       },
       "jira": {
         "disconnectFailed": "Jira bağlantısı kesilemedi.",
-        "updateHostToChange": "Jira erişimini buradan değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
-        "hostUnreachable": "{{host}} üzerinden Jira erişimi okunamadı. Yerine bu bilgisayardan hiçbir şey gösterilmiyor."
+        "updateHostToChange": "Jira erişimini buradan değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin."
       },
       "statusUnavailable": "Kullanılamıyor",
       "bitbucket": {
@@ -27935,7 +27912,6 @@
         "google": "google",
         "accounts": "hesaplar"
       },
-      "authMethod": "Şununla oturum aç",
       "personal": "Google hesabı",
       "gcpProject": "Google Cloud projesi",
       "settingsIncomplete": "Bir Antigravity hesap türü seçin ve Google Cloud projesini ve konumunu girin.",
@@ -27987,8 +27963,6 @@
       "description": "Sohbetler ve terminaldeki agy, agy'nin Google hesaplarını paylaşır. Sohbetler bunun yerine Gemini API anahtarı veya gcloud ile oturum açabilir.",
       "descriptionWindows": "Sohbetler ve terminaldeki agy, agy'nin Google hesaplarını paylaşır. Geçiş, ana makinenin varsayılan agy kimlik bilgisine uygulanır. Sohbetler bunun yerine Gemini API anahtarı veya gcloud ile oturum açabilir.",
       "signInGoogle": "Google ile oturum aç",
-      "addAccount": "Hesap ekle",
-      "addAccountInApp": "Başka bir Google hesabında oturum açın. Aralarında geçiş yapabilmeniz için ikisi de burada kayıtlı kalır.",
       "chatCancelSignIn": "Oturum açmayı iptal et",
       "chatCopied": "Kopyalandı",
       "chatCopySignInLink": "Oturum açma bağlantısını kopyala",
@@ -28041,7 +28015,6 @@
       "terminalAccountFallbackDescription": "{{selected}} kullanılamadı: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Antigravity hesapları yüklenemedi.",
-        "incompleteAuthConfig": "Antigravity hesap ayarları eksik. Bir hesap türü seçin ve Gemini Enterprise için bir Google Cloud projesi ile konum girin.",
         "missingGcpFields": "Bir Google Cloud projesi ve konum girin."
       },
       "addAdc": "Bu ana bilgisayar gcloud kullanıyor. Google hesabı eklemek için AGY_ADC_AUTH değişkenini kaldırın.",
@@ -31390,9 +31363,7 @@
         "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene.",
         "answeredSkippedCount": "{{count}} yanıtlandı, {{skipped}} atlandı",
         "skip": "Atla",
-        "skipQuestion": "Bu soruyu atla",
-        "gotIt": "Anladım",
-        "navigateTip": "Gezin"
+        "skipQuestion": "Bu soruyu atla"
       },
       "chat": {
         "moreItems": "+{{count}} tane daha",
@@ -33942,7 +33913,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "Discord betası şu anda kapasiteye ulaştı. Yeni kontenjan açıldığında size haber vereceğiz.",
+        "capacityReached": "Orca şu anda daha fazla Discord sunucusuna eklenemiyor. Daha sonra yeniden deneyin.",
         "off": "Discord henüz kullanılamıyor.",
         "notAllowed": "Bu Orca hesabı için Discord henüz etkin değil.",
         "notLinked": "Önce Discord hesabınızı bağlayın, ardından yeniden deneyin.",
@@ -34243,7 +34214,10 @@
         "invalidCredentials": "Bu kimlik bilgileri {{service}} tarafından kabul edilmedi. App ID, App Secret ve bölgeyi kontrol edin.",
         "denied": "{{service}} içinde oturum açma iptal edildi. Yeniden tarayın veya elle kurun.",
         "qrDenied": "{{service}} içinde oturum açma iptal edildi.",
-        "qrGeneric": "{{service}} ile bağlantı kurulamadı."
+        "qrGeneric": "{{service}} ile bağlantı kurulamadı.",
+        "appAlreadyLinkedHost": "Bu {{service}} uygulaması {{host}} üzerinde zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın.",
+        "appAlreadyLinkedLocal": "Bu {{service}} uygulaması bu bilgisayarda zaten bağlı. Önce bağlantısını kesin veya ayrı bir uygulama kullanın.",
+        "appAlreadyLinked": "Bu {{service}} uygulaması başka bir bilgisayarda zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın."
       },
       "whoCanAsk": {
         "searchIn": "{{org}} içinde kişi ara",
@@ -34397,19 +34371,13 @@
       "sameOwner": "Bu Mac’teki hesaplardan farklı bir adres kullanın."
     },
     "homeAgentSwitch": {
-      "continuesOn": "Bu Ana sohbet, bu bilgisayarın {{agent}} hesabını kullanarak {model} üzerinde devam eder",
-      "changes": "Değişiklikler",
-      "default": "Otomasyonlar, yeni Slack ileti dizileri, Etrafa göz at, Bellek bakımı ve yeni yan sohbetler için botun varsayılanı olur",
-      "staysSame": "Aynı kalır",
-      "kept": "Bu konuşma, bellek, beceriler, araçlar ve öğeler",
-      "others": "Diğer sohbetler ve Slack ileti dizileri kendi ajanlarını korur",
-      "continuesOnRemote": "Bu Ana sohbet, ilgili bilgisayarın {{agent}} hesabını kullanarak {model} üzerinde devam eder",
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
-      "action": "{{agent}} ajanına geç"
+      "action": "{{agent}} ajanına geç",
+      "body": "Bu sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },
     "followUpsChangeNotice": {
-      "title": "Botlar artık takip mesajlarını daha hızlı işliyor",
-      "howItWorks": "Nasıl çalışır?"
+      "title": "Yeni: botlar mesajları erken okur",
+      "details": "Ayrıntılar"
     },
     "followUpsChangeDialog": {
       "title": "Meşgul bir bota gönderilen mesajlar",

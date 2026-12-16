@@ -27,6 +27,7 @@ import {
   patchLiveStatusCard,
   releaseTurnSlot
 } from './lark-status-cards'
+import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 
 export { larkReplyAccount } from './lark-reply-drainer'
 
@@ -53,7 +54,6 @@ export class LarkBridge {
   private readonly now: () => number
   private readonly patchThrottleMs: number
   private readonly turns = new Map<string, ActiveLarkTurnUi[]>()
-  private readonly latestTurnAt = new Map<string, number>()
   private readonly replyInThreadDisabled = new Set<string>()
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
@@ -74,33 +74,31 @@ export class LarkBridge {
     })
   }
 
-  startWatching(): void {
-    const seam = this.unwatch ? null : this.deps.seam()
-    if (!seam) {
-      return
+  /** `replay`: an app just connected, so watch afresh (before releasing the old watch): its new
+   *  snapshot replays prompts pending for that app, which had no client before. */
+  startWatching(replay = false): void {
+    const seam = this.unwatch && !replay ? null : this.deps.seam()
+    if (seam) {
+      this.unwatch = rewatchLocal(seam, this.deps.host(), this.unwatch, (event) => {
+        void this.handleSeamEvent(event).catch((err: unknown) =>
+          console.warn('[lark-bridge] seam event error', err)
+        )
+      })
     }
-    this.unwatch = seam.watch(this.deps.host(), (event) => {
-      void this.handleSeamEvent(event).catch((err: unknown) =>
-        console.warn('[lark-bridge] seam event error', err)
-      )
-    })
   }
 
   stopWatching(): void {
     this.unwatch?.()
     this.unwatch = null
     this.turns.clear()
-    this.latestTurnAt.clear()
     this.drainer.stop()
   }
 
   clearApp(appId: string): void {
     const prefix = `${appId}:`
-    for (const map of [this.turns, this.latestTurnAt]) {
-      for (const key of map.keys()) {
-        if (key.startsWith(prefix)) {
-          map.delete(key)
-        }
+    for (const key of this.turns.keys()) {
+      if (key.startsWith(prefix)) {
+        this.turns.delete(key)
       }
     }
     for (const key of this.replyInThreadDisabled) {
@@ -272,7 +270,6 @@ export class LarkBridge {
         stateStore: this.deps.stateStore,
         getBotNameForApp: this.deps.getBotNameForApp,
         replyInThreadDisabled: this.replyInThreadDisabled,
-        latestTurnAt: this.latestTurnAt,
         appId: parsed.appId,
         activeTarget: this.turns.get(externalId)?.[0],
         event
