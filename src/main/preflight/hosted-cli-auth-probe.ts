@@ -6,6 +6,7 @@ import {
   execLocalPreflightCommandOrThrow
 } from '../ipc/preflight/preflight-command-exec'
 import { ghTokenEnvVarForHost } from '../../shared/github/accounts/account-binding'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import {
   openLocalRegularFile,
@@ -36,12 +37,14 @@ function isTimeout(error: unknown): boolean {
   return error instanceof Error && 'timedOut' in error && error.timedOut === true
 }
 
-function readLocally(binary: string, args: string[], extraEnv?: Record<string, string>) {
+type LocalReadOptions = { extraEnv?: Record<string, string>; timeoutMs?: number }
+
+function readLocally(binary: string, args: string[], options: LocalReadOptions) {
   return execLocalPreflightCommandOrThrow(binary, args, {
     configuredProxy: true,
     terminationBarrier: true,
     timeoutMs: STORED_TOKEN_READ_TIMEOUT_MS,
-    extraEnv
+    ...options
   })
 }
 
@@ -49,10 +52,10 @@ function readLocally(binary: string, args: string[], extraEnv?: Record<string, s
 async function hasStoredToken(
   binary: string,
   args: string[],
-  extraEnv?: Record<string, string>
+  options: LocalReadOptions
 ): Promise<boolean | undefined> {
   try {
-    const { stdout } = await readLocally(binary, args, extraEnv)
+    const { stdout } = await readLocally(binary, args, options)
     return stdout.trim() !== ''
   } catch (error) {
     return !isTimeout(error) && GH_NOT_LOGGED_IN.test(extractExecError(error).stderr)
@@ -87,7 +90,7 @@ async function configuredGhHost(): Promise<string | null> {
   }
 }
 
-async function shouldSkipGhTokenRead(ghVersion?: string): Promise<boolean> {
+async function shouldSkipGhTokenRead(signal: AbortSignal, ghVersion?: string): Promise<boolean> {
   const env = process.env
   const cloud = Boolean(env.GH_TOKEN || env.GITHUB_TOKEN)
   const enterprise = Boolean(env.GH_ENTERPRISE_TOKEN || env.GITHUB_ENTERPRISE_TOKEN)
@@ -107,7 +110,7 @@ async function shouldSkipGhTokenRead(ghVersion?: string): Promise<boolean> {
   if ((cloud && enterprise) || (env.GH_HOST && matches(env.GH_HOST))) {
     return false
   }
-  if ((await readMacOSKeychainLock()) !== 'locked') {
+  if ((await readMacOSKeychainLock(undefined, signal)) !== 'locked') {
     return false
   }
   if (env.GH_HOST || (!cloud && !enterprise)) {
@@ -148,12 +151,22 @@ export async function isGhAuthenticated(
       if (probe.wslTarget) {
         return false
       }
+      // Version and status can each take 5s of the remote caller's 15s. Charge the lock
+      // and hosts.yml checks to the existing token budget so a slow probe can't add 3s.
+      const deadline = performance.now() + STORED_TOKEN_READ_TIMEOUT_MS
+      const signal = AbortSignal.timeout(STORED_TOKEN_READ_TIMEOUT_MS)
+      const skip = await withTimeout(
+        shouldSkipGhTokenRead(signal, probe.ghVersion),
+        STORED_TOKEN_READ_TIMEOUT_MS,
+        true
+      )
+      const timeoutMs = Math.ceil(deadline - performance.now())
       // Retrying a blocked keychain read can immediately open a second macOS unlock dialog.
-      if (await shouldSkipGhTokenRead(probe.ghVersion)) {
+      if (skip || signal.aborted || timeoutMs <= 0) {
         return previousAuthenticated ?? false
       }
       // gh 2.17+; only an expiring token makes it call out, as auth status does.
-      const stored = await hasStoredToken(probe.binary ?? 'gh', ['auth', 'token'])
+      const stored = await hasStoredToken(probe.binary ?? 'gh', ['auth', 'token'], { timeoutMs })
       return stored ?? previousAuthenticated ?? false
     }
     // Some nonzero auth results retain success markers; preserve compatibility with partial output.
@@ -169,12 +182,14 @@ export async function isGhAuthenticated(
 }
 
 // Stops glab's update check and telemetry calling out during local reads.
-const GLAB_LOCAL_READ_ENV = { GLAB_CHECK_UPDATE: 'false', GLAB_SEND_TELEMETRY: 'false' }
+const GLAB_LOCAL_READ_OPTIONS = {
+  extraEnv: { GLAB_CHECK_UPDATE: 'false', GLAB_SEND_TELEMETRY: 'false' }
+}
 
 // glab 1.125+ login makes a self-hosted host the default when gitlab.com has no login.
 async function readGlabDefaultHost(binary: string): Promise<string | null> {
   try {
-    const { stdout } = await readLocally(binary, ['config', 'get', 'host'], GLAB_LOCAL_READ_ENV)
+    const { stdout } = await readLocally(binary, ['config', 'get', 'host'], GLAB_LOCAL_READ_OPTIONS)
     // glab lowercases a URL-form host but keeps a bare host as written; hosts keys match exactly by host[:port].
     const configured = stdout.trim()
     const withoutScheme = configured.replace(/^https?:\/\//i, '')
@@ -188,7 +203,7 @@ async function readGlabDefaultHost(binary: string): Promise<string | null> {
 // Reads env, keyring and config for gitlab.com and glab's default host.
 async function hasGlabStoredToken(binary: string): Promise<boolean> {
   const readToken = (host: string) =>
-    hasStoredToken(binary, ['config', 'get', 'token', '--host', host], GLAB_LOCAL_READ_ENV)
+    hasStoredToken(binary, ['config', 'get', 'token', '--host', host], GLAB_LOCAL_READ_OPTIONS)
   const [defaultHost, gitlabCom] = await Promise.all([
     readGlabDefaultHost(binary),
     readToken(DEFAULT_GITLAB_HOSTS[0])
