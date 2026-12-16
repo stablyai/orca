@@ -62,7 +62,7 @@ export class DaemonServer {
   private stopStreamBacklogProbe: () => void = () => {}
   private readonly terminalPolicy: HostTerminalPolicy
   private terminalPolicyNonce = ''
-  private readonly handover = new DaemonHandoverController()
+  private readonly handover: DaemonHandoverController
   private readonly handoverCtx: ReturnType<typeof buildDaemonHandoverContext>
 
   constructor(options: DaemonServerOptions) {
@@ -105,16 +105,15 @@ export class DaemonServer {
       options.preparePtySpawn ?? (() => Promise.resolve())
     )
     const protocolVersion = options.protocolVersion ?? PROTOCOL_VERSION
+    this.handover = new DaemonHandoverController(protocolVersion)
     const hasIdentity = protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION
     const launchNonce = options.launchNonce ?? (hasIdentity ? randomUUID() : null)
     const startedAtMs =
       options.startedAtMs ?? (hasIdentity ? Date.now() - process.uptime() * 1000 : null)
     this.terminalPolicyNonce = launchNonce ?? randomUUID()
     const token = randomUUID()
-    const acceptsWork = () =>
-      this.lifecycle.isAcceptingWork() &&
-      !this.endpoint.hasLostOwnership() &&
-      !this.handover.isExporting
+    const canAdmit = () => this.lifecycle.isAcceptingWork() && this.handover.acceptsNewWork
+    const acceptsWork = () => canAdmit() && !this.endpoint.hasLostOwnership()
     this.providerWork = {
       providerSpawn: options.providerSpawn === true,
       acceptsProviderWork: acceptsWork
@@ -154,11 +153,15 @@ export class DaemonServer {
       log: this.log,
       streamDataBatcher: this.streamDataBatcher,
       isAcceptingWork: () => this.lifecycle.isAcceptingWork(),
+      isRetainedForChats: () => this.handover.isDrainingForRelays,
       onTransportChanged: () => this.lifecycle.reevaluateIdleShutdown(),
       onConnectionAccepted: () => this.lifecycle.onConnectionAccepted(),
       onAuthenticatedPair: () => {
         options.onAuthenticatedClientPair?.()
-        this.lifecycle.onAuthenticatedPair()
+        // A chat reconnect cannot cancel retirement after terminal ownership moved.
+        if (!this.handover.isDrainingForRelays) {
+          this.lifecycle.onAuthenticatedPair()
+        }
       },
       onLastAuthenticatedClientDisconnected: () =>
         this.lifecycle.onLastAuthenticatedClientDisconnected(),
@@ -214,7 +217,7 @@ export class DaemonServer {
       transientFactRelay: this.transientFactRelay,
       streamDataBatcher: this.streamDataBatcher,
       log: this.log,
-      isAcceptingWork: () => this.lifecycle.isAcceptingWork() && !this.handover.isExporting,
+      isAcceptingWork: canAdmit,
       requestEndpointRetirement: () => this.endpoint.requestRetirementForLoss(),
       reevaluateIdleShutdown: () => this.lifecycle.reevaluateIdleShutdown(),
       hostTerminalUsage: () => this.automaticWork.gate.hostTerminalUsage()
@@ -234,10 +237,8 @@ export class DaemonServer {
       relays: this.relays
     }
     this.requestRouter = createDaemonServerRequestRouter(routerDeps)
-    this.handoverCtx = buildDaemonHandoverContext(
-      { ...routerDeps, endpoint: this.endpoint, launchEndpoint: options },
-      this.automaticWork
-    )
+    const deps = { ...routerDeps, endpoint: this.endpoint, launchEndpoint: options }
+    this.handoverCtx = buildDaemonHandoverContext(deps, this.automaticWork)
     this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(
       daemonClientBacklogSampler(this.connections, this.streamDataBatcher, this.transientFactRelay)
     )
@@ -263,10 +264,9 @@ export class DaemonServer {
     const noClients = this.connections.transportCount === 0 && this.connections.size === 0
     return (
       this.admission.inFlight === 0 &&
-      !this.handover.isExporting &&
-      !this.handover.hasInFlightImport &&
+      !this.handover.busy &&
       !this.host.hasLiveSessions() &&
-      (this.endpoint.lost || noClients) &&
+      (this.endpoint.lost || noClients || this.handover.isDrainingForRelays) &&
       this.relays.idle()
     )
   }

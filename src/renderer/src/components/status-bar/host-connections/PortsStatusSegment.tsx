@@ -115,9 +115,9 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
               )}
             >
               {refreshing ? (
-                <LoaderCircle className="size-3 animate-spin text-muted-foreground" />
+                <LoaderCircle className="-mx-0.5 size-3 animate-spin text-muted-foreground" />
               ) : (
-                <Plug className="size-3 text-muted-foreground" />
+                <Plug className="-mx-0.5 size-3 text-muted-foreground" />
               )}
               <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
                 {workspacePortCount}

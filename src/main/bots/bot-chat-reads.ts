@@ -13,8 +13,8 @@ import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from './bot-turn-rows'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 
 export type BotChatReads = {
-  /** At least every item observed at or after `since`, with the other items of their turns and
-   *  the submissions that say which sends each turn took; callers still filter by time. */
+  /** At least every user and assistant message observed at or after `since`, with the rows and
+   *  submissions that say who opened each turn and which sends it took; callers still filter by time. */
   messagesSince: (
     sessionId: string,
     since: number
@@ -58,7 +58,9 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
       .snapshot
   }
   return {
-    messagesSince: (sessionId, since) => window(sessionId, { observedSince: since }),
+    // Tool calls and reasoning are nearly all of a long chat, and can pass the reader's reply limit.
+    messagesSince: (sessionId, since) =>
+      window(sessionId, { observedSince: since, turnShape: true, withoutReasoning: true }),
     turnItems: async (sessionId, turns, signal, takesOver) => {
       if (turns.length === 0) {
         return new Map()
