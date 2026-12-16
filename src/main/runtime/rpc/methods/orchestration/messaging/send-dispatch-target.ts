@@ -7,6 +7,7 @@ import {
 } from './recipient-routing'
 import {
   assertFollowUpForItem,
+  isWorkingWorkerLinkedToItem,
   startWorkerFollowUp,
   type FollowUpContext,
   type WorkerFollowUpOutcome,
@@ -31,11 +32,8 @@ export function resolveLocalDispatchSendTarget(args: {
   planFollowUp: (dispatchId: string) => WorkerFollowUpPlan | undefined
 }): ResolvedDispatchSendTarget | Promise<ResolvedDispatchSendTarget> {
   const { ctx, runtime, db, from, params, forItem, addressedDispatchId } = args
-  const plan = args.planFollowUp(addressedDispatchId)
-  assertFollowUpForItem(forItem, plan?.kind === 'start')
-  // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
-  if (plan?.kind === 'start') {
-    return finishStartedFollowUp(
+  const startFollowUp = (plan: Extract<WorkerFollowUpPlan, { kind: 'start' }>) =>
+    finishStartedFollowUp(
       runtime,
       db,
       forItem,
@@ -49,8 +47,38 @@ export function resolveLocalDispatchSendTarget(args: {
         forQuestion: params.forQuestion
       })
     )
+  const plan = args.planFollowUp(addressedDispatchId)
+  // Only a settled worker (or a live --item check) awaits; plain mail to a working one stays synchronous.
+  if (plan?.kind === 'start') {
+    return startFollowUp(plan)
   }
-  return { kind: 'deliver', dispatchId: plan?.dispatchId ?? addressedDispatchId }
+  const targetDispatchId = plan?.dispatchId ?? addressedDispatchId
+  if (forItem !== undefined) {
+    const target = db.getDispatchContextById(targetDispatchId)
+    const workingLocally =
+      Boolean(target && (target.status === 'pending' || target.status === 'dispatched')) &&
+      !db.getFederatedDispatch(targetDispatchId)
+    if (!workingLocally) {
+      assertFollowUpForItem(forItem, false)
+    }
+    return isWorkingWorkerLinkedToItem(
+      ctx,
+      db,
+      addressedDispatchId,
+      targetDispatchId,
+      forItem
+    ).then((sameItem) => {
+      if (!sameItem) {
+        assertFollowUpForItem(forItem, false, true)
+      }
+      // If the worker finished while checking its item link, follow up instead of failing dispatch_inactive.
+      const nextPlan = args.planFollowUp(addressedDispatchId)
+      return nextPlan?.kind === 'start'
+        ? startFollowUp(nextPlan)
+        : { kind: 'deliver', dispatchId: nextPlan?.dispatchId ?? targetDispatchId }
+    })
+  }
+  return { kind: 'deliver', dispatchId: targetDispatchId }
 }
 
 /** Validates an active local Dispatch mailbox and resolves any nested-coordinator Run redirect. */
