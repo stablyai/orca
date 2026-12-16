@@ -47,7 +47,14 @@ export function matchComposedSearchText<T>(
   if (plain !== null || query.composed === null) {
     return plain
   }
-  const composedText = composeSearchCandidate(lowerText, query)
+  if (!NON_ASCII.test(lowerText)) {
+    // ASCII text is already composed and cannot hold the σ a sigma query needs.
+    return query.foldSigma || query.composed === query.lower
+      ? null
+      : match(lowerText, query.composed)
+  }
+  const nfc = lowerText.normalize('NFC')
+  const composedText = query.foldSigma ? foldFinalSigma(nfc) : nfc
   // Already composed on both sides: the retry would repeat the plain miss.
   return composedText === lowerText && query.composed === query.lower
     ? null

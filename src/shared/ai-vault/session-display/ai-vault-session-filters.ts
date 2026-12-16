@@ -8,6 +8,7 @@ import {
   type ComposedSearchQuery,
   foldFinalSigma,
   includesComposedSearchText,
+  NON_ASCII,
   toComposedSearchQuery
 } from '../../quick-open/composed-search-text'
 import { splitAiVaultSearchQuery } from '../search/ai-vault-search-query-operators'
@@ -237,7 +238,12 @@ function matchesQuery(
   )
 }
 
-type SearchableSessionText = { readonly lower: string; composed?: string; folded?: string }
+type SearchableSessionText = {
+  readonly lower: string
+  composed?: string
+  folded?: string
+  ascii?: boolean
+}
 
 // Session objects are replaced, never mutated, so the folded text can live as long as the object.
 // Building it costs a few KB per session; rebuilding it per keystroke over thousands of sessions janks typing.
@@ -275,7 +281,14 @@ function searchableMatchesTerm(text: SearchableSessionText, term: ComposedSearch
   }
   text.composed ??= text.lower.normalize('NFC')
   // Sigma-free queries keep the NFC copy and its early-out; the fold cannot change their result.
-  const candidate = term.foldSigma ? (text.folded ??= foldFinalSigma(text.composed)) : text.composed
+  let candidate = text.composed
+  if (term.foldSigma) {
+    // ASCII text cannot hold the σ a sigma query needs.
+    if ((text.ascii ??= !NON_ASCII.test(text.lower))) {
+      return false
+    }
+    candidate = text.folded ??= foldFinalSigma(text.composed)
+  }
   if (candidate === text.lower && term.composed === term.lower) {
     return false
   }

@@ -4,7 +4,8 @@ import type {
 } from '../../../../../shared/skills/discovery/skills'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import {
-  lowerQuickOpenText,
+  composeQuickOpenText,
+  foldFinalSigma,
   toComposedSearchQuery
 } from '../../../../../shared/quick-open/composed-search-text'
 import { skillMatchesAgent } from './skill-agent-filter'
@@ -31,14 +32,24 @@ function normalize(value: string): string {
 
 // Keyed by the catalog's skill objects, so each name is composed once per load, not per keystroke.
 const composedSkillNames = new WeakMap<DiscoveredSkill, string>()
+// Folded only once a sigma query needs it, so other queries do no extra work per name.
+const foldedSkillNames = new WeakMap<DiscoveredSkill, string>()
 
-function composedSkillName(skill: DiscoveredSkill): string {
+function composedSkillName(skill: DiscoveredSkill, foldSigma: boolean): string {
   let composed = composedSkillNames.get(skill)
   if (composed === undefined) {
-    composed = lowerQuickOpenText(skill.name)
+    composed = composeQuickOpenText(skill.name.toLowerCase())
     composedSkillNames.set(skill, composed)
   }
-  return composed
+  if (!foldSigma) {
+    return composed
+  }
+  let folded = foldedSkillNames.get(skill)
+  if (folded === undefined) {
+    folded = foldFinalSigma(composed)
+    foldedSkillNames.set(skill, folded)
+  }
+  return folded
 }
 
 export function filterSkills(
@@ -52,7 +63,7 @@ export function filterSkills(
   }
   const query = normalize(filters.query)
   // Why: macOS can store a skill folder's name decomposed (NFD) while typed text is composed (NFC).
-  const { composed: composedQuery } = toComposedSearchQuery(query)
+  const { composed: composedQuery, foldSigma } = toComposedSearchQuery(query)
   return skills.filter((skill) => {
     if (filters.sourceKind !== 'all' && skill.sourceKind !== filters.sourceKind) {
       return false
@@ -75,7 +86,7 @@ export function filterSkills(
       .toLowerCase()
     return (
       haystack.includes(query) ||
-      (composedQuery !== null && composedSkillName(skill).includes(composedQuery))
+      (composedQuery !== null && composedSkillName(skill, foldSigma).includes(composedQuery))
     )
   })
 }
