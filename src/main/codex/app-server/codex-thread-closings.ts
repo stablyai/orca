@@ -11,6 +11,7 @@ const THREAD_CLOSE_TIMEOUT_MS = 10_000
 const pendingByThread = new Map<string, Set<Promise<boolean>>>()
 const releasesByThread = new Map<string, Set<Promise<void>>>()
 const unconfirmedByThread = new Map<string, Set<CodexThreadClosings>>()
+const groupsByThread = new Map<string, Set<Set<string>>>()
 
 function trackPending<T>(index: Map<string, Set<T>>, threadId: string, promise: T): () => void {
   const pending = index.get(threadId) ?? new Set<T>()
@@ -37,7 +38,33 @@ export class CodexThreadClosings {
   private readonly finishByThread = new Map<string, (confirmed?: boolean) => void>()
   private readonly promiseByThread = new Map<string, Promise<boolean>>()
   private readonly unconfirmed = new Map<string, () => void>()
+  private readonly groups = new Set<{ pending: Set<string>; forget: () => void }>()
   private disposed = false
+
+  linkGroup(
+    owners: readonly string[],
+    targets: readonly string[],
+    extra: readonly string[] = []
+  ): void {
+    const active = extra.filter((id) => this.finishByThread.has(id) || this.unconfirmed.has(id))
+    const pending = new Set([...targets, ...active])
+    const linked =
+      this.disposed || !pending.size
+        ? []
+        : [...new Set(owners)].filter((id) => pending.size > 1 || !pending.has(id))
+    if (linked.length === 0) {
+      return
+    }
+    const forgets = linked.map((id) => trackPending(groupsByThread, id, pending))
+    const entry = {
+      pending,
+      forget: () => {
+        this.groups.delete(entry)
+        forgets.forEach((f) => f())
+      }
+    }
+    this.groups.add(entry)
+  }
 
   async unsubscribe(
     threadId: string,
@@ -73,6 +100,12 @@ export class CodexThreadClosings {
   closed(threadId: string): void {
     this.unconfirmed.get(threadId)?.()
     this.unconfirmed.delete(threadId)
+    for (const entry of this.groups) {
+      entry.pending.delete(threadId)
+      if (entry.pending.size === 0) {
+        entry.forget()
+      }
+    }
     this.finishByThread.get(threadId)?.(true)
   }
 
@@ -85,6 +118,7 @@ export class CodexThreadClosings {
       forget()
     }
     this.unconfirmed.clear()
+    this.groups.forEach((entry) => entry.forget())
   }
 
   private begin(threadId: string): (confirmed?: boolean) => void {
@@ -135,9 +169,11 @@ export async function waitForConfirmedCodexThreadUnload(
   signal?: AbortSignal
 ): Promise<boolean> {
   for (;;) {
-    const pending = pendingByThread.get(threadId)
-    if (!pending) {
-      return !unconfirmedByThread.has(threadId)
+    const groups = groupsByThread.get(threadId)
+    const scope = new Set([threadId, ...Array.from(groups ?? [], (g) => [...g]).flat()])
+    const pending = [...scope].flatMap((id) => [...(pendingByThread.get(id) ?? [])])
+    if (pending.length === 0) {
+      return !groups && [...scope].every((id) => !unconfirmedByThread.has(id))
     }
     if (!(await waitForPromiseWithSignal(Promise.all(pending), signal)).every(Boolean)) {
       return false

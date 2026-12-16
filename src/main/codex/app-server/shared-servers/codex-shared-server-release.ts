@@ -82,16 +82,24 @@ export async function stopLeaseWork(
   const commandsGone = quietOnly ? true : await listWork(owned)
   // A chat that resumed one of these threads here owns its subscription now; abandoned threads
   // were already let go by abandon().
-  const unsubscribed =
-    (!quietOnly || commandsGone) &&
-    current?.() !== false &&
-    (await unsubscribeCodexThreads(
+  const targets = (moving ? released : owned).filter(
+    (threadId) => !server.router.isClaimed(threadId)
+  )
+  let unsubscribed = false
+  if ((!quietOnly || commandsGone) && current?.() !== false) {
+    server.threadClosings.linkGroup(
+      [...released, ...lease.abandonedThreads],
+      targets,
+      [...lease.abandonedThreads].filter((threadId) => !server.router.isClaimed(threadId))
+    )
+    unsubscribed = await unsubscribeCodexThreads(
       physical,
-      (moving ? released : owned).filter((threadId) => !server.router.isClaimed(threadId)),
+      targets,
       RELEASE_REQUEST_TIMEOUT_MS,
       server.threadClosings,
       moving
-    ))
+    )
+  }
   const workloadGone = abandonedGone && commandsGone && unsubscribed
   if (!workloadGone && !server.exited) {
     if (lease.sessionId !== null) {
