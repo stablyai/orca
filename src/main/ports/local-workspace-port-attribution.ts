@@ -161,6 +161,7 @@ export function enrichPort(
     )
     const listenerPid =
       entry?.validatedListenerPid ??
+      entry?.reprintListenerPid ??
       (mode === 'metadata-skipped' ? entry?.snapshotListenerPid : undefined)
     const advertised =
       mode === 'live' || (port.pid !== undefined && listenerPid === port.pid) ? entry : undefined

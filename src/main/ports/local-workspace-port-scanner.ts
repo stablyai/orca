@@ -88,7 +88,9 @@ export async function readPortListener(
   probes: readonly WorkspacePortProbe[],
   args: WorkspacePortKillRequest,
   deadline: number
-): Promise<{ listener: RawListeningPort; probe?: WorkspacePortProbe } | undefined> {
+): Promise<
+  { listener: RawListeningPort; probe?: WorkspacePortProbe; matchedByCwd: boolean } | undefined
+> {
   // Resolve aliases first so no catalog or filesystem awaits follow the live ownership check.
   const resolved = await resolveWorkspacePortProbes(probes, true)
   const index = new WorkspacePortPathIndex(resolved.probes)
@@ -100,7 +102,8 @@ export async function readPortListener(
   if (!listener) {
     return undefined
   }
-  return { listener, probe: attributePortToNormalizedWorkspaces(listener, index)?.probe }
+  const match = attributePortToNormalizedWorkspaces(listener, index)
+  return { listener, probe: match?.probe, matchedByCwd: match?.confidence === 'cwd' }
 }
 
 export async function scanWorkspacePorts(

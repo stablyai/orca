@@ -205,7 +205,7 @@ export async function killWorkspacePort(
       live.listener.host !== listener.host ||
       live.listener.socketId !== listener.socketId ||
       live.startTime !== initial.startTime ||
-      live.listener.cwd !== listener.cwd ||
+      (live.listener.cwd !== listener.cwd && (!initial.matchedByCwd || !live.matchedByCwd)) ||
       (initial.startTime === null &&
         (live.listener.processName !== listener.processName ||
           live.listener.commandLine !== listener.commandLine)) ||

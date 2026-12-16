@@ -24,7 +24,7 @@ export async function loadDarwinProcessMetadata(
   )
   const commandOutput = await runPortScanCommand(
     '/bin/ps',
-    ['-p', pidList, '-o', 'pid=', '-o', 'command='],
+    ['-p', pidList, '-o', 'pid=', '-o', 'lstart=', '-o', 'command='],
     'attribution',
     undefined,
     deadline
@@ -44,12 +44,18 @@ export async function loadDarwinProcessMetadata(
   }
 
   for (const line of commandOutput.stdout.split('\n')) {
-    const match = line.match(/^\s*(\d+)\s+(.+)$/)
+    // The scan's en_US locale gives BSD ps a fixed-width lstart, e.g. Thu Sep  3 16:02:01 2026.
+    const match = line.match(/^\s*(\d+)\s+(.{24})(?:\s+(.*))?$/)
     if (!match) {
       continue
     }
     const pid = Number.parseInt(match[1], 10)
-    result.set(pid, { ...result.get(pid), commandLine: match[2].trim() || undefined })
+    const creationTimeMs = Date.parse(match[2])
+    result.set(pid, {
+      ...result.get(pid),
+      creationTimeMs: Number.isFinite(creationTimeMs) ? creationTimeMs : undefined,
+      commandLine: match[3]?.trim() || undefined
+    })
   }
 
   return result

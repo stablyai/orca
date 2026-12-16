@@ -14,6 +14,7 @@ import type { AdvertisedUrl, AdvertisedUrlChangeEvent } from './advertised-url-w
 
 export type CachedAdvertisedUrl = AdvertisedUrl & {
   snapshotListenerPid?: number
+  reprintListenerPid?: number
   pendingReprint?: boolean
 }
 
@@ -66,6 +67,10 @@ export function considerAdvertisedUrl(args: {
     return []
   }
 
+  if (reprint) {
+    // A partial validation can serve read-only results without consuming the new startup allowance.
+    candidate.reprintListenerPid = existing.validatedListenerPid ?? existing.reprintListenerPid
+  }
   args.cache.set(key, candidate)
   if (args.currentScanState) {
     args.validationBaselines.set(key, args.currentScanState)

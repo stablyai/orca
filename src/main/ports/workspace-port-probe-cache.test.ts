@@ -546,6 +546,24 @@ describe('workspace-port-probe-cache', () => {
     }
   )
 
+  it.each([true, false])(
+    'allows Stop after a cwd change only inside the workspace (%s)',
+    async (inside) => {
+      const { store, request, listener } = localListener()
+      const server = {
+        ...listener,
+        socketId: '123',
+        creationTimeMs: 1000,
+        commandLine: `node "${join(workDir, 'server.js')}"`
+      }
+      const cwd = inside ? join(workDir, 'src') : join(workDir, '..', 'other')
+      vi.spyOn(platformScanner, 'scanPlatformListeningPorts')
+        .mockResolvedValueOnce({ metadataAvailable: true, ports: [server] })
+        .mockResolvedValueOnce({ metadataAvailable: true, ports: [{ ...server, cwd }] })
+      expect((await killWorkspacePort(store, request)).ok).toBe(inside)
+    }
+  )
+
   it('refuses Stop if a PID stops owning the port during the second catalog read', async () => {
     const { store, request, listener } = localListener()
     let listening = true
@@ -623,13 +641,22 @@ describe('workspace-port-probe-cache', () => {
   })
 
   it('renews a repeated startup banner when only a partial scan validated the old PID', () => {
+    const { store, target, listener } = localListener()
     const watcher = new AdvertisedUrlWatcher()
-    watcher.bindPty('pty', 'app')
+    watcher.bindPty('pty', target.id)
     watcher.ingest('pty', 'https://app.local:5173\n')
-    watcher.lookup('app', 5173, 42)
+    watcher.lookup(target.id, 5173, 42)
     watcher.ingest('pty', 'https://app.local:5173\n')
-    watcher.reconcileWorkspaces(new Map([['app', []]]))
-    expect(watcher.lookup('app', 5173, 84)?.origin).toBe('https://app.local:5173')
+    const [port, other] = attributePortsToWorkspaces(
+      [listener, { ...listener, pid: 84 }],
+      getCachedStoreWorkspacePortProbes(store).normalized
+    )
+    for (const mode of ['stale', 'metadata-skipped'] as const) {
+      expect(portAttribution.enrichPort(port, watcher, mode).protocol).toBe('https')
+      expect(portAttribution.enrichPort(other, watcher, mode).protocol).toBe('http')
+    }
+    watcher.reconcileWorkspaces(new Map([[target.id, []]]))
+    expect(watcher.lookup(target.id, 5173, 84)?.origin).toBe('https://app.local:5173')
   })
 
   it('validates a reprinted HTTPS banner on a partial scan after a listener restart', () => {
