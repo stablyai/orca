@@ -21,6 +21,8 @@ type AgentCliUpdateDefinition = {
   parseVersion?: typeof parseCliVersion
   /** Its launcher runs a newer copy from elsewhere, so an unchanged file doesn't mean an unchanged version. */
   updatesOutsideLauncher?: true
+  /** Its updater writes a user-owned cache copy, so a read-only npm launcher doesn't block it. */
+  updatesPackageCache?: true
   /** Its own updater downloads without printing progress, so going quiet doesn't mean it waits on a prompt. */
   silentDownload?: true
   latest: (
@@ -172,6 +174,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   // An npm install's loader runs the newest copy in Copilot's package cache.
   copilot: {
     updatesOutsideLauncher: true,
+    updatesPackageCache: true,
     latest: () => npm('@github/copilot'),
     plan: selfUpdate('update')
   },
@@ -285,9 +288,10 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
 
 export function planForNpmPackageInstall(
   plan: AgentCliUpdatePlan,
-  install: { packageName: string; directory: string; writable: boolean } | undefined
+  install: { packageName: string; directory: string; writable: boolean } | undefined,
+  keepsRunnableOnUnwritableInstall = false
 ): AgentCliUpdatePlan {
-  if (!install || install.writable) {
+  if (!install || install.writable || keepsRunnableOnUnwritableInstall) {
     return plan
   }
   if (!plan.runnable && plan.command !== `npm install -g ${install.packageName}@latest`) {

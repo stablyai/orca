@@ -143,6 +143,27 @@ function Status({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element 
 
 function Row({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element {
   const t = useTranslate()
+  const message = item.manual && 'message' in item.manual ? item.manual.message : null
+  if (message) {
+    return (
+      <div className="flex flex-col gap-0.5 px-2 py-1.5">
+        <div className="flex items-center gap-2.5">
+          <span className="min-w-0 flex-1 truncate text-[13px]">
+            {agentCliProductName(item.agent, t, 'short')}
+          </span>
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+            {t('agentCliUpdate.versions', '{{installed}} → {{latest}}', {
+              installed: item.from,
+              latest: item.to
+            })}
+          </span>
+        </div>
+        <span className="text-xs leading-[1.4] whitespace-pre-wrap break-words text-muted-foreground">
+          {message}
+        </span>
+      </div>
+    )
+  }
   return (
     <div className="flex h-8 items-center gap-2.5 px-2">
       <span className="min-w-0 flex-1 truncate text-[13px]">

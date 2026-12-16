@@ -8,6 +8,8 @@ import {
   agentCliUpdaterLimits,
   planForNpmPackageInstall
 } from './agent-cli-update-agents'
+import { updatePlan } from './agent-cli-update-plan'
+import type { OwnAgentCli } from './agent-cli-own-install'
 import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
 const SELF_UPDATE = { runnable: true, args: ['update'] } as const
@@ -279,6 +281,28 @@ describe('npm package install update plan', () => {
     expect(planForNpmPackageInstall(brew, install)).toBe(brew)
     const page = { runnable: false as const, command: 'https://chatgpt.com/codex' }
     expect(planForNpmPackageInstall(page, install)).toBe(page)
+  })
+
+  it('keeps Copilot runnable from its cache but still stops other npm self-updaters', () => {
+    const cli = (packageName: string): OwnAgentCli => ({
+      program: `/usr/bin/${packageName}`,
+      realPath: `/usr/lib/node_modules/${packageName}/bin.js`,
+      env: {},
+      command: packageName,
+      version: { prefixArgs: [], env: {} },
+      npmPackage: {
+        packageName,
+        directory: `/usr/lib/node_modules/${packageName}`,
+        writable: false
+      }
+    })
+
+    expect(updatePlan('copilot', cli('@github/copilot'), '1.0.0')).toEqual(SELF_UPDATE)
+    expect(updatePlan('qwen-code', cli('@qwen-code/qwen-code'), '0.25.0')).toMatchObject({
+      runnable: false,
+      command: '',
+      message: expect.stringContaining('@qwen-code/qwen-code')
+    })
   })
 })
 

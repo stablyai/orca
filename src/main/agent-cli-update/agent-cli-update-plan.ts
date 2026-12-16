@@ -13,9 +13,11 @@ export function updatePlan(
   cli: OwnAgentCli,
   version: string
 ): AgentCliUpdatePlan {
+  const definition = agentCliUpdateDefinition(agent)
   return planForNpmPackageInstall(
-    agentCliUpdateDefinition(agent).plan(version, cli.realPath),
-    cli.npmPackage
+    definition.plan(version, cli.realPath),
+    cli.npmPackage,
+    definition.updatesPackageCache === true
   )
 }
 
