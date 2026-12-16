@@ -20,6 +20,7 @@ import {
   type BrowserSessionMetaUpdate
 } from './browser-session-meta-store'
 import { isValidPersistedBrowserSessionProfile } from './browser-session-persisted-profile-validation'
+import { retryPartialCookieRestore } from './browser-session-lazy-init-state'
 import { BrowserSessionProfileMap } from './browser-session-profile-map'
 import {
   BrowserSessionLazyInitializer,
@@ -138,47 +139,48 @@ class BrowserSessionRegistry {
   }
 
   ensureSessionInitialized(partition: string, options?: InitOptions): Promise<void> {
-    return this.lazyInit.ensureInitialized(partition, options)
+    const ready = this.lazyInit.ensureInitialized(partition, options)
+    return retryPartialCookieRestore(this.lazyInit, partition, ready, options)
   }
 
   whenSessionInitializing(partition: string): Promise<void> | null {
-    return this.lazyInit.whenInitializing(partition)
+    const pending = this.lazyInit.whenInitializing(partition)
+    return pending && retryPartialCookieRestore(this.lazyInit, partition, pending)
   }
 
   /** Extensions start on demand for local profiles, including those used by routed pages. */
-  async attachExtensions(profileId: string): Promise<boolean> {
+  attachExtensions(profileId: string): Promise<boolean> {
+    const ready = this.attachProfileExtensions(profileId)
+    // Background reattaches have no waiter. Page readiness still needs the original rejection.
+    void ready.catch((error) => console.warn('[browser-session] Extension attach failed:', error))
+    return ready
+  }
+
+  private async attachProfileExtensions(profileId: string): Promise<boolean> {
     const localProfile = this.profiles.get(profileId)
     const profile = localProfile ?? routeSessionProfile(profileId)
     if (!profile || !isBrowserExtensionSupportEnabled()) {
       return false
     }
-    try {
-      if (localProfile && this.needsSessionInitialization(profile.partition)) {
-        await this.ensureSessionInitialized(profile.partition)
-        if (
-          this.getProfile(profileId)?.partition !== profile.partition ||
-          !isBrowserExtensionSupportEnabled()
-        ) {
-          return false
-        }
+    if (localProfile && this.needsSessionInitialization(profile.partition)) {
+      await this.ensureSessionInitialized(profile.partition)
+      if (
+        this.getProfile(profileId)?.partition !== profile.partition ||
+        !isBrowserExtensionSupportEnabled()
+      ) {
+        return false
       }
-      if (getBrowserExtensionSessionForProfile(profileId)) {
-        return true
-      }
-      const sess = attachBrowserExtensionsToProfileSession(
-        profile,
-        this.getEnabledExtensionIds(profileId)
-      )
-      if (sess) {
-        trackAttachedBrowserExtensionSessionIdle(profileId, sess, () =>
-          this.attachExtensions(profileId)
-        )
-      }
-      return !!sess
-    } catch (error) {
-      console.warn('[browser-session] Extension attach failed:', error)
-      return false
     }
+    if (getBrowserExtensionSessionForProfile(profileId)) {
+      return true
+    }
+    const enabled = this.getEnabledExtensionIds(profileId)
+    const sess = attachBrowserExtensionsToProfileSession(profile, enabled)
+    if (sess) {
+      const reattach = () => this.attachExtensions(profileId)
+      trackAttachedBrowserExtensionSessionIdle(profileId, sess, reattach)
+    }
+    return !!sess
   }
 
   /** A remote page's session uses its local profile's list. */

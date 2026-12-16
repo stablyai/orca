@@ -1,4 +1,3 @@
-import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { useAppStore } from '@/store/index'
 import {
   browserGuestPreservesRequestedDocument,
@@ -20,9 +19,8 @@ import {
 import type { AttachBrowserPageWebviewArgs } from './attach-browser-page-webview'
 import { createBrowserPageWebviewGuestSession } from './browser-page-webview-guest-session'
 import {
-  bindBrowserPageDeferredAttachFailureHandler,
+  bindBrowserPageDeferredAttachHandlers,
   failedBrowserPageAttachments,
-  isBrowserPageAttachWaiting,
   resumeMountedBrowserPageAttach,
   startBrowserPageDeferredAttach
 } from './browser-page-deferred-attach'
@@ -182,13 +180,15 @@ export function bindBrowserPageWebviewListeners({
   webview.addEventListener('did-fail-load', handleFailLoad)
   webview.addEventListener('console-message', handleAnnotationViewportMessage)
 
+  const currentPage = () =>
+    useAppStore
+      .getState()
+      .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserTabId)
   const unsubscribeMetadata = subscribeBrowserGuestMetadata(browserTabId, webview, (metadata) => {
     if (!metadata || metadata.kind === 'retired') {
       return
     }
-    const page = useAppStore
-      .getState()
-      .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserTabId)
+    const page = currentPage()
     if (!page) {
       return
     }
@@ -231,16 +231,15 @@ export function bindBrowserPageWebviewListeners({
     })
   })
 
-  const attachFailure = bindBrowserPageDeferredAttachFailureHandler(
-    webview,
-    guestRecovery,
-    browserTabUrlRef
-  )
+  const attachHandlers = bindBrowserPageDeferredAttachHandlers(webview, guestRecovery, () => {
+    activeLoadFailureRef.current = null
+    onUpdatePageStateRef.current(browserTabId, { loading: true, loadError: null })
+  })
   const failure = failedBrowserPageAttachments.get(browserTabId)
   const samePartition = failure?.partition === args.webviewPartition
   const retry = needsInitialNavigation && samePartition && failure.retry === true
   if (!retry && samePartition) {
-    attachFailure.failAttach(failure)
+    attachHandlers.failAttach(failure)
   } else if (needsInitialNavigation) {
     failedBrowserPageAttachments.delete(browserTabId)
     publishNativeChatVisualGuestTheme()
@@ -253,7 +252,7 @@ export function bindBrowserPageWebviewListeners({
       webview,
       browserTabId,
       initialUrl,
-      modelUrl: browserTabUrlRef.current,
+      readModelUrl: () => currentPage()?.url ?? browserTabUrlRef.current,
       lastKnownWebviewUrlRef,
       requestedUrl,
       retry
@@ -269,13 +268,10 @@ export function bindBrowserPageWebviewListeners({
   }
 
   return () => {
-    attachFailure.unbind()
+    attachHandlers.unbind()
     webview.removeEventListener('did-finish-load', attachedNavigationReady)
     webview.removeEventListener('did-fail-load', attachedNavigationReady)
-    const retrying = failedBrowserPageAttachments.get(browserTabId)?.retry
-    if (!isBrowserPageAttachWaiting(webview) && !retrying) {
-      discardKagiPrivateInitialNavigation(browserTabId)
-    }
+    // Parking keeps unconsumed private requests. URL changes and permanent removal discard them.
     unsubscribeMetadata()
     webview.removeEventListener('did-attach', handleDidAttach)
     webview.removeEventListener('dom-ready', handleDomReady)

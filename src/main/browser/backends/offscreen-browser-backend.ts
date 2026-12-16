@@ -111,8 +111,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
   ): { browserPageId: string } {
     const { partition } = profile
     // A server page starts its profile's extensions, as a desktop tab does.
-    void browserSessionRegistry.attachExtensions(profile.id)
-    const extensionsReady = whenBrowserExtensionsStartFor(profile.id)
+    const attached = browserSessionRegistry.attachExtensions(profile.id)
 
     const win = createOffscreenPageWindow(partition)
     this.windowsByPageId.set(browserPageId, win)
@@ -167,7 +166,9 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       win,
       requestedUrl: params.url,
       freed,
-      extensionsReady,
+      extensionsReady: Promise.resolve(attached).then(
+        () => whenBrowserExtensionsStartFor(profile.id) ?? undefined
+      ),
       requestedUrlByWindow
     })
 

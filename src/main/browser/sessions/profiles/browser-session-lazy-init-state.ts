@@ -3,6 +3,10 @@ import type { BrowserSessionProfile } from '../../../../shared/browser/workspace
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { SessionCookieSnapshotUnreadReason } from '../../cookies/session-restore/browser-session-cookie-snapshot-file'
 import { awaitBrowserSessionProxies } from '../proxy/browser-session-proxy'
+import type {
+  BrowserSessionLazyInitializer,
+  EnsureBrowserSessionInitOptions
+} from './browser-session-lazy-init'
 
 // Matches launch-time cookie-restore bound; waitForTabRegistration's 11 s default accounts for 3 s + 5 s extensions.
 export const LAZY_SESSION_INIT_BOUND_MS = 3_000
@@ -19,6 +23,7 @@ export type PartitionInitState = {
   cookieRestore: Promise<void> | null
   cookieRestoreSettled: boolean
   cookieRestoreNeedsRetry: boolean
+  retryMissingCookies: boolean
   cookieRestoreNavWait: RetainedBoundedWait<Promise<void>> | null
   proxyNeedsRetry: boolean
   pendingProxy: Promise<boolean> | null
@@ -31,7 +36,7 @@ type BoundedOutcome<T> =
   | { status: 'timeout' }
 
 const COOKIE_RESTORE_UNREAD_ERROR = 'browser_session_cookie_restore_unread'
-export const COOKIE_RESTORE_INCOMPLETE_ERROR = 'browser_session_cookie_restore_incomplete'
+const COOKIE_RESTORE_INCOMPLETE_ERROR = 'browser_session_cookie_restore_incomplete'
 
 function formatCookieRestoreUnreadError(reason: SessionCookieSnapshotUnreadReason | null): string {
   return reason ? `${COOKIE_RESTORE_UNREAD_ERROR}:${reason}` : COOKIE_RESTORE_UNREAD_ERROR
@@ -58,6 +63,7 @@ export function createPartitionInitState(
     cookieRestore: null,
     cookieRestoreSettled: false,
     cookieRestoreNeedsRetry: false,
+    retryMissingCookies: false,
     cookieRestoreNavWait: null,
     proxyNeedsRetry: false,
     pendingProxy: null,
@@ -80,6 +86,32 @@ export class CookieRestoreTimeout extends Error {
   constructor(readonly restore: Promise<void>) {
     super('browser_session_cookie_restore_timeout')
   }
+}
+
+/** Retry only the missing identities once, including a restore that outlived the navigation wait. */
+export function retryPartialCookieRestore(
+  init: BrowserSessionLazyInitializer,
+  partition: string,
+  ready: Promise<void>,
+  options?: EnsureBrowserSessionInitOptions
+): Promise<void> {
+  const recover = (error: unknown, request?: EnsureBrowserSessionInitOptions): Promise<void> => {
+    if (error instanceof Error && error.message === COOKIE_RESTORE_INCOMPLETE_ERROR) {
+      return init.ensureInitialized(partition, request)
+    }
+    throw error
+  }
+  return ready.catch((error: unknown) => {
+    if (error instanceof CookieRestoreTimeout) {
+      const restore = error.restore.catch((cause: unknown) =>
+        recover(cause, { readiness: 'cookies' })
+      )
+      // Startup callers can log the timeout without waiting for its continuation.
+      void restore.catch(() => {})
+      throw new CookieRestoreTimeout(restore)
+    }
+    return recover(error, options)
+  })
 }
 
 async function awaitBoundedCookieRestoreOrThrow(promise: Promise<void>): Promise<void> {
@@ -132,6 +164,14 @@ export function startPartitionCookieRestore(args: {
     if (!isCurrentState() || !isCurrentProfile()) {
       throw new Error('browser_profile_deleted')
     }
+    const retryMissing = state.retryMissingCookies
+    // A clear or repair import may have resolved every missing cookie before this retry.
+    if (
+      retryMissing &&
+      saveNow.readSessionCookieRestoreDetail(profile.partition).outcome === 'complete'
+    ) {
+      return
+    }
     await restoreBrowserSessionCookies([profile])
     if (!isCurrentState() || !isCurrentProfile()) {
       throw new Error('browser_profile_deleted')
@@ -140,7 +180,9 @@ export function startPartitionCookieRestore(args: {
     if (detail.outcome === 'unread') {
       throw new Error(formatCookieRestoreUnreadError(detail.unreadReason))
     }
-    if (detail.outcome === 'incomplete') {
+    // The tracker retains any still-rejected cookies without fencing the rest of the jar.
+    if (detail.outcome === 'incomplete' && !retryMissing) {
+      state.retryMissingCookies = true
       throw new Error(COOKIE_RESTORE_INCOMPLETE_ERROR)
     }
     if (detail.outcome === 'aborted') {

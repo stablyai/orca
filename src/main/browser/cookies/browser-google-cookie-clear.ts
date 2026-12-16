@@ -1,5 +1,4 @@
 import { BrowserError } from '../browser-error'
-import { COOKIE_RESTORE_INCOMPLETE_ERROR } from '../sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { session, type Cookies } from 'electron'
 import type { GoogleCookieClearResult } from '../../../shared/browser/cookies/browser-google-cookie-clear'
@@ -56,15 +55,12 @@ export async function clearGoogleCookiesFromPartition(
 ): Promise<GoogleCookieClearResult> {
   // Join or start the restore, then fence retries before yielding, through the snapshot commit.
   const ready = browserSessionRegistry.ensureSessionInitialized?.(partition, {
-    readiness: 'cookies'
+    readiness: 'cookies',
+    allowUnreadSnapshot: true
   })
   const release = browserSessionRegistry.beginCookieClear?.(partition)
   try {
-    await ready?.catch((error: unknown) => {
-      if (!(error instanceof Error && error.message === COOKIE_RESTORE_INCOMPLETE_ERROR)) {
-        throw error
-      }
-    })
+    await ready
     if (release === null) {
       return 'unverified'
     }

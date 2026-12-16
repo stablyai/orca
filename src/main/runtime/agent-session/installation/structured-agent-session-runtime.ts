@@ -251,13 +251,9 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
 }
 
 function describeInstallStage(stage: string): string {
-  if (stage === 'opening chat record store') {
-    const storeStage = describeAgentSessionRecordStoreOpenStage?.()
-    if (storeStage) {
-      return `${stage} (${storeStage})`
-    }
-  }
-  return stage
+  const detail =
+    stage === 'opening chat record store' && describeAgentSessionRecordStoreOpenStage?.()
+  return detail ? `${stage} (${detail})` : stage
 }
 
 async function install(
@@ -277,10 +273,11 @@ async function install(
   }
   const logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
   // The store launch admission may already have opened; a failed install leaves it to that slot.
+  const { stateDirectory, resolveAgentFullAccess } = deps
   attempt.stage = 'opening chat record store'
   const recordStorePromise = openAgentSessionRecordStoreOnce(
     withPRWatchRecovery({
-      stateDirectory: deps.stateDirectory,
+      stateDirectory,
       legacySessionTabIds: deps.legacySessionTabIds ?? [],
       teammateHomeBots: deps.teammateHomeBots,
       hostId: deps.hostId,
@@ -289,11 +286,7 @@ async function install(
   )
   // Overlap independent I/O and module loading with cold record-store/worker startup.
   const { signal } = attempt.controller
-  const visualsMigration = migrateLegacyNativeChatVisualsFolders(
-    deps.stateDirectory,
-    logger,
-    signal
-  )
+  const visualsMigration = migrateLegacyNativeChatVisualsFolders(stateDirectory, logger, signal)
   void visualsMigration.catch(() => {})
   const assemblyPromise = import('./structured-agent-session-host-assembly')
   assemblyPromise.catch(() => {})
@@ -303,8 +296,15 @@ async function install(
     if (signal.aborted) {
       throw new Error(INSTALL_ABANDONED)
     }
-    attempt.stage = 'initializing model catalog'
-    const { resolveAgentFullAccess } = deps
+    const pendingStages = new Set<string>()
+    const track = <T>(stage: string, work: Promise<T>): Promise<T> => {
+      pendingStages.add(stage)
+      attempt.stage = [...pendingStages].join(' and ')
+      return work.finally(() => {
+        pendingStages.delete(stage)
+        attempt.stage = [...pendingStages].join(' and ')
+      })
+    }
     const backfillPromise = resolveAgentFullAccess
       ? Promise.resolve()
           .then(() => recordStore.store.backfillChatPermissionModes(resolveAgentFullAccess))
@@ -314,10 +314,10 @@ async function install(
               error
             })
           )
-      : Promise.resolve()
+      : null
     const [catalogOwner] = await Promise.all([
-      ensureStructuredAgentModelCatalogOwner(deps),
-      backfillPromise
+      track('initializing model catalog', ensureStructuredAgentModelCatalogOwner(deps)),
+      backfillPromise && track('backfilling chat permission modes', backfillPromise)
     ])
     // Before the host serves reads: a chat opened right after an update finds its visuals in place.
     attempt.stage = 'migrating legacy chat visuals'

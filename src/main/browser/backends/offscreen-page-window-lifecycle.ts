@@ -15,6 +15,8 @@ import type { OffscreenFreedPage } from './offscreen-page-idle-freeing'
 import { loadOffscreenPageUrl } from './offscreen-page-load'
 import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from '../../window/electron-emitter-listener-budget'
 
+// Match waitForTabRegistration. Offscreen pages have no interactive restore prompt.
+const OFFSCREEN_REGISTRATION_TIMEOUT_MS = 11_000
 const DEFAULT_VIEWPORT_WIDTH = 1280
 const DEFAULT_VIEWPORT_HEIGHT = 800
 
@@ -133,17 +135,22 @@ export function schedulePendingOffscreenCreate(
     promise: Promise.resolve({ browserPageId })
   }
   entry.promise = (async () => {
+    const deadline = setTimeout(() => {
+      cancelledDeferred.reject(new Error('Tab registration timed out'))
+    }, OFFSCREEN_REGISTRATION_TIMEOUT_MS)
     try {
-      const init =
-        browserSessionRegistry.ensureSessionInitialized?.(identity.partition) ?? Promise.resolve()
-      // Avoid unhandled rejection if init fails after this create was already cancelled.
-      void init.catch(() => {})
+      // Join the full cookie restore while retaining the proxy's normal deadline.
+      const init = browserSessionRegistry.ensureSessionInitialized?.(identity.partition, {
+        readiness: 'navigation',
+        waitForCookieRestore: true
+      })
       await Promise.race([init, cancelledDeferred.promise])
       if (entry.cancelled) {
         throw new Error(`Browser page ${browserPageId} was closed before creation finished`)
       }
       return finish()
     } finally {
+      clearTimeout(deadline)
       if (pendingCreates.get(browserPageId) === entry) {
         pendingCreates.delete(browserPageId)
       }
