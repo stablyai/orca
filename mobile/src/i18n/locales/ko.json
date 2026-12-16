@@ -862,7 +862,6 @@
       "durationSeconds": "{{seconds}}초",
       "edited": "수정",
       "editing": "수정 중",
-      "exitCode": "종료 코드 {{exitCode}}",
       "fetched": "가져옴",
       "fetching": "가져오는 중",
       "listed": "목록 표시",
