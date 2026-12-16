@@ -89,6 +89,28 @@ it('keeps a pending displayed completion through views until a mark-read of its 
   expect(registry.wasRead(request)).toBe(true)
 })
 
+it("cancels a pending displayed completion on another desktop's chat mark-read echo, not its view echo", () => {
+  const registry = createAnnouncedNotificationRegistry()
+  const completion = { ...origin, cause: { kind: 'completion', requestId: 'r1' } } as const
+  const request = {
+    source: 'agent-task-complete' as const,
+    paneKey: 'chat:s1',
+    structuredOrigin: completion,
+    displayedCompletion: true as const
+  }
+  const reservation = registry.reserveNative('chat:s1', 'turn:r1', completion, request)
+  // The host rebuilds the read without a pane key.
+  const echo = { sessionId: 's1', scope, observedCursor: { epoch: 'e1', sequence: 9 } }
+
+  expect(registry.takeAcknowledged({ reads: [echo] })).toEqual([])
+  expect(registry.wasRead(request)).toBe(false)
+  expect(
+    registry.takeAcknowledged({ reads: [{ ...echo, intent: 'explicit' }] }).map((entry) => entry.id)
+  ).toEqual(['turn:r1'])
+  expect(reservation.isCurrent()).toBe(false)
+  expect(registry.wasRead(request)).toBe(true)
+})
+
 it("retires a closed chat's kept prompt banners and nothing else", () => {
   const registry = createAnnouncedNotificationRegistry()
   const completion = {

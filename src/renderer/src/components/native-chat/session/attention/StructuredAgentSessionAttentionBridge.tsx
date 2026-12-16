@@ -68,8 +68,6 @@ function StructuredAgentSessionOwnedAttention({
   const explicitFrontier = useRef<StructuredSubjectRead | undefined>(undefined)
   // Whether a prompt was handed over while focus suppression was off, so main may keep its banner.
   const mayKeepPromptBanner = useRef(false)
-  // Whether a completion was handed over that only a mark-read may cancel.
-  const mayKeepCompletionAlert = useRef(false)
   // Where the newest edge this tab was handed sits in the journal: what lit its row.
   const surfaced = useRef<AgentJournalCursor | undefined>(undefined)
   // A remote prompt this desktop relayed to its phones, until the host says none is pending.
@@ -120,12 +118,10 @@ function StructuredAgentSessionOwnedAttention({
       if (read.intent === 'explicit') {
         advanceReadFrontier(explicitFrontier, read)
       }
-      // A mark-read after a view of the same state still has a kept prompt banner to retire.
+      // A mark-read after a view of the same state may retire a banner a view could not, on any desktop.
       if (
         read.observationKey === lastAttempt?.observationKey &&
-        (lastAttempt.explicit ||
-          read.intent !== 'explicit' ||
-          (!mayKeepPromptBanner.current && !mayKeepCompletionAlert.current))
+        (lastAttempt.explicit || read.intent !== 'explicit')
       ) {
         return
       }
@@ -154,7 +150,12 @@ function StructuredAgentSessionOwnedAttention({
       })()
       void Promise.all([
         localRetirement,
-        acknowledgeStructuredAgentSessionAttention(target, read.sessionId, read.observedCursor)
+        acknowledgeStructuredAgentSessionAttention(
+          target,
+          read.sessionId,
+          read.observedCursor,
+          read.intent
+        )
       ]).then((results) => {
         // An older result cannot release a newer read when the prompt set repeats.
         if (lastAttempt === attempt && results.some((succeeded) => !succeeded)) {
@@ -174,7 +175,6 @@ function StructuredAgentSessionOwnedAttention({
       readFrontier.current = undefined
       explicitFrontier.current = undefined
       mayKeepPromptBanner.current = false
-      mayKeepCompletionAlert.current = false
       surfaced.current = undefined
     }
   }, [paneKey, tab.entityId, target])
@@ -214,9 +214,6 @@ function StructuredAgentSessionOwnedAttention({
             settleRelayedPrompt.current()
           }
         } else if (edge.completion.sessionId === tab.entityId) {
-          if (useAppStore.getState().settings?.notifications?.notifyViewedConversationCompletion) {
-            mayKeepCompletionAlert.current = true
-          }
           dispatchStructuredTurnCompletionAttention(tab, edge.completion, target)
         }
       }),

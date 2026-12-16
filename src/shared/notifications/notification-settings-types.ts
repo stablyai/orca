@@ -74,8 +74,10 @@ export type StructuredNotificationRead = StructuredAttentionRead & {
 }
 
 export type NotificationAttentionAcknowledgement = {
+  /** A workspace mark-read: every read in it is explicit. */
   worktree?: AgentSessionExecutionLocation
-  reads: (StructuredAttentionRead & { paneKey?: string })[]
+  /** `intent` crosses hosts so a desktop can tell a chat mark-read from another device's view. */
+  reads: (StructuredAttentionRead & { paneKey?: string; intent?: 'explicit' })[]
 }
 
 export function isNotificationAttentionAcknowledgement(
@@ -89,7 +91,8 @@ export function isNotificationAttentionAcknowledgement(
     value.reads.every(
       (read) =>
         isStructuredAttentionRead(read) &&
-        (!('paneKey' in read) || typeof read.paneKey === 'string')
+        (!('paneKey' in read) || typeof read.paneKey === 'string') &&
+        (!('intent' in read) || read.intent === 'explicit')
     ) &&
     (!('worktree' in value) || isAgentSessionExecutionLocation(value.worktree))
   )

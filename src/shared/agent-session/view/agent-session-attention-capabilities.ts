@@ -6,9 +6,13 @@ export const AGENT_SESSION_TURN_COMPLETION_RUNTIME_CAPABILITY =
 // Probe additive acknowledgeAttention before sending read-chat acknowledgement to the host that pushed mobile alerts.
 export const AGENT_SESSION_ATTENTION_ACK_RUNTIME_CAPABILITY =
   'agent-session.attention-ack.v1' as const
+// Older hosts' strict params refuse `intent`; send it only where the host relays it to every desktop.
+export const AGENT_SESSION_ATTENTION_ACK_INTENT_RUNTIME_CAPABILITY =
+  'agent-session.attention-ack-intent.v1' as const
 
 export const AGENT_SESSION_ATTENTION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_COMPLETION_RUNTIME_CAPABILITY,
-  AGENT_SESSION_ATTENTION_ACK_RUNTIME_CAPABILITY
+  AGENT_SESSION_ATTENTION_ACK_RUNTIME_CAPABILITY,
+  AGENT_SESSION_ATTENTION_ACK_INTENT_RUNTIME_CAPABILITY
 ] as const

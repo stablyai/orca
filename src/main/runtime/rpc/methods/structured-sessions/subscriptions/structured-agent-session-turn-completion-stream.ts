@@ -37,7 +37,8 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
             {
               sessionId: params.sessionId,
               observedCursor: params.observedCursor,
-              ...(scope ? { scope } : {})
+              ...(scope ? { scope } : {}),
+              ...(params.intent ? { intent: params.intent } : {})
             }
           ]
         },

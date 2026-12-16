@@ -1,4 +1,7 @@
-import { AGENT_SESSION_ATTENTION_ACK_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
+import {
+  AGENT_SESSION_ATTENTION_ACK_INTENT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_ATTENTION_ACK_RUNTIME_CAPABILITY
+} from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
 import '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
@@ -17,7 +20,8 @@ import { structuredAgentSessionHostSupports } from '../host-capabilities/structu
 export async function acknowledgeStructuredAgentSessionAttention(
   target: RuntimeClientTarget,
   sessionId: string,
-  observedCursor: AgentJournalCursor
+  observedCursor: AgentJournalCursor,
+  intent?: 'explicit'
 ): Promise<boolean> {
   const capturedCursor = { ...observedCursor }
   try {
@@ -29,10 +33,17 @@ export async function acknowledgeStructuredAgentSessionAttention(
     ) {
       return false
     }
+    // An older host still withdraws its phone alerts; other desktops then treat the read as a view.
+    const sendsIntent =
+      intent !== undefined &&
+      (await structuredAgentSessionHostSupports(
+        target,
+        AGENT_SESSION_ATTENTION_ACK_INTENT_RUNTIME_CAPABILITY
+      ))
     const result = await callRuntimeRpc<{ acknowledged: boolean }>(
       target,
       'agentSession.acknowledgeAttention',
-      { sessionId, observedCursor: capturedCursor }
+      { sessionId, observedCursor: capturedCursor, ...(sendsIntent ? { intent } : {}) }
     )
     return result.acknowledged
   } catch (error) {

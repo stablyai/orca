@@ -203,17 +203,19 @@ export function createAnnouncedNotificationRegistry(limits?: {
       }),
     takeAcknowledged: (acknowledgement, executionHost) => {
       frontiers.accept(acknowledgement, executionHost)
-      // Read echoes may be this desktop's own view; only a workspace mark-read is explicit.
-      const explicit = acknowledgement.worktree !== undefined
-      if (explicit) {
-        explicitFrontiers.accept(acknowledgement, executionHost)
-      }
+      // Read echoes may be a view; only a workspace or chat mark-read is explicit.
+      const explicit: NotificationAttentionAcknowledgement =
+        acknowledgement.worktree !== undefined
+          ? acknowledgement
+          : { reads: acknowledgement.reads.filter((read) => read.intent === 'explicit') }
+      explicitFrontiers.accept(explicit, executionHost)
       return [...idsBySubject.keys()].flatMap((paneKey) =>
-        takeSelected(
-          paneKey,
-          (entry) =>
-            ((!entry.viewedPrompt && !entry.displayedCompletion) || explicit) &&
-            notificationWasAcknowledged(entry, acknowledgement, executionHost)
+        takeSelected(paneKey, (entry) =>
+          notificationWasAcknowledged(
+            entry,
+            entry.viewedPrompt || entry.displayedCompletion ? explicit : acknowledgement,
+            executionHost
+          )
         )
       )
     },

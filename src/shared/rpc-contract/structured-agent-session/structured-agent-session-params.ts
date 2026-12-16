@@ -126,7 +126,10 @@ export const SleepWorkspaceParams = lazyZodSchema(() =>
 )
 
 export const AcknowledgeAttentionParams = lazyZodSchema(() =>
-  OptionsParams.extend({ observedCursor: JournalCursor })
+  OptionsParams.extend({
+    observedCursor: JournalCursor,
+    intent: z.literal('explicit').optional()
+  })
 )
 
 export const AgentsParams = lazyZodSchema(() => z.object({}).strict())
