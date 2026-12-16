@@ -17,8 +17,9 @@ function isStandaloneSelector(enValue) {
   if (!tokens.every((token) => SELECTOR_TOKEN.test(token))) {
     return false
   }
-  // Whitespace can split a quoted selector value such as [data-label^="hello. world"].
-  if (!/["']/.test(enValue) && tokens.some((token) => token.endsWith('.'))) {
+  // Ignore periods inside quoted attributes such as [data-label^="hello. world"].
+  const outsideAttributes = enValue.replace(/="[^"]*"|='[^']*'/g, '=')
+  if (/\.(?:\s|$)/.test(outsideAttributes)) {
     return false
   }
   // A selector join, not a sentence period: two sentences would otherwise clear the threshold.
