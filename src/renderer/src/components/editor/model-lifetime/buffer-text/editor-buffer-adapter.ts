@@ -14,7 +14,7 @@ import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget
 } from '../../autosave/editor-autosave'
-import type { FileContent } from '../../loading/editor-panel-content-types'
+import type { DiffContent, FileContent } from '../../loading/editor-panel-content-types'
 import { getModelText, replaceModelText } from './monaco-model-file-text'
 
 /** Apply rich/notebook/CSV commits to hidden retained models as one undo step; visible code models follow their own content sync. */
@@ -84,6 +84,23 @@ export function updateStaleEditorText(
     delete next[fileId]
   }
   return next
+}
+
+export function withDiffDiskText(
+  cache: Record<string, DiffContent>,
+  fileId: string,
+  content: string,
+  reason: 'keep' | 'save'
+): Record<string, DiffContent> {
+  const existing = cache[fileId]
+  if (existing?.kind !== 'text') {
+    return cache
+  }
+  const text =
+    reason === 'keep'
+      ? { ...existing, keptDiskText: content }
+      : { ...existing, modifiedContent: content, keptDiskText: undefined }
+  return { ...cache, [fileId]: text }
 }
 
 /** Advance loaded disk text for sibling views after saves so dirty comparisons cannot use stale baselines to clear unsaved edits. */

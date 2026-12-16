@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffContent, FileContent } from '../../loading/editor-panel-content-types'
 import { isEditorContentAtBaseline } from './editor-content-dirty-state'
+import { isEditorBaselineRestampPending } from '../../save/queue/editor-save-disk-precondition'
 import { applyEditorBufferText } from './editor-buffer-adapter'
 import { appStoreActions } from '@/store/actions'
 
@@ -33,7 +34,12 @@ export function useEditorContentChangeHandler({
         return
       }
       setEditorDraft(file.id, content)
-      applyEditorBufferText(useAppStore.getState(), file, content)
+      const state = useAppStore.getState()
+      applyEditorBufferText(state, file, content)
+      if (isEditorBaselineRestampPending(state, file.id)) {
+        markFileDirty(file.id, true)
+        return
+      }
       const ignoreTrailingWhitespace = file.language === 'markdown'
       if (file.mode === 'edit') {
         const loaded = fileContentsRef.current[file.id]

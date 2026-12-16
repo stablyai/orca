@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffContent, FileContent } from '../../loading/editor-panel-content-types'
+import { withDiffDiskText } from './editor-buffer-adapter'
 import { useEditorContentChangeHandler } from './use-editor-content-change-handler'
 
 const models: monaco.editor.ITextModel[] = []
@@ -110,6 +111,22 @@ describe('useEditorContentChangeHandler line endings', () => {
     expect(tabState().dirty).toBe(false)
     change('# Title\r\n\r\nbody!\r\n')
     expect(tabState().dirty).toBe(true)
+  })
+
+  it('keeps an undo to the opened diff text dirty after Keep My Edits accepts a newer disk baseline', () => {
+    const loaded: DiffContent = {
+      kind: 'text',
+      originalContent: '',
+      modifiedContent: 'opened\n',
+      originalIsBinary: false,
+      modifiedIsBinary: false
+    }
+    const diffContents = withDiffDiskText({ a: loaded }, 'a', 'external\r\n', 'keep')
+    const change = mountHandler(editTab('plaintext', 'diff'), { diffContents })
+    const { undone } = typeAndUndo(change, loadModel('opened\n'))
+    expect(undone).toEqual({ dirty: true, draft: 'opened\n' })
+    change('external\n')
+    expect(tabState().dirty).toBe(false)
   })
 
   it('returns a mixed file in the diff view to clean after typing and undoing', () => {

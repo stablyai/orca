@@ -22,6 +22,7 @@ import {
   setEditorDiskBaseline,
   trackEditorBaselineRestamp
 } from '../save/queue/editor-save-disk-precondition'
+import { hasPendingEditorBufferChange } from '../save/flush/editor-pending-flush'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
 import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-reload-from-disk-feedback'
@@ -124,11 +125,25 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     }
     // Move the shared model baseline once for all sibling views.
     const moved = setEditorDiskBaseline(current, file.id, getDiskBaselineSignature(result.content))
-    // Dirty siblings share the kept text; revealing them must not reload disk.
-    const modelDirty = isEditorModelDirty(current, liveFile)
+    // Dirty comparisons need the same disk text as the signature, including in the clicked tab.
+    if (isEditorModelDirty(current, liveFile)) {
+      for (const tab of editorModelSiblingTabs(current, liveFile)) {
+        // A custom editor may still own unflushed input with no text draft to shadow the cache.
+        if (current.editorDrafts[tab.id] !== undefined) {
+          notifyEditorFileCacheStale(tab.id, result.content)
+        }
+      }
+      if (
+        current.editorDrafts[file.id] === result.content &&
+        !hasPendingEditorBufferChange(current, file.id)
+      ) {
+        current.markFileDirty(file.id, false)
+      }
+      return
+    }
     for (const tab of moved) {
       current.setExternalMutation(tab.id, null)
-      if (!modelDirty && current.editorDrafts[tab.id] === undefined) {
+      if (current.editorDrafts[tab.id] === undefined) {
         notifyEditorFileCacheStale(tab.id)
       }
     }

@@ -36,7 +36,7 @@ type EditorContentBaseline = FileContent | DiffContent
 
 function getBaselineText(baseline: EditorContentBaseline): string {
   if ('kind' in baseline) {
-    return baseline.kind === 'text' ? baseline.modifiedContent : ''
+    return baseline.kind === 'text' ? (baseline.keptDiskText ?? baseline.modifiedContent) : ''
   }
   return baseline.content
 }

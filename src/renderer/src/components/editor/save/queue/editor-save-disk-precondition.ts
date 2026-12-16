@@ -235,6 +235,16 @@ export function isEditorBaselineRestampSuperseded(fileId: string): boolean {
   return supersededBaselineRestamps.has(fileId)
 }
 
+/** Undo must not clear a draft against the old disk text while Keep is fetching the new one. */
+export function isEditorBaselineRestampPending(state: AppState, fileId: string): boolean {
+  return (
+    pendingBaselineRestamps.size > 0 &&
+    editorBufferSiblingViewIds(state, fileId).some(
+      (id) => pendingBaselineRestamps.has(id) && !supersededBaselineRestamps.has(id)
+    )
+  )
+}
+
 /** Registers Keep My Edits' disk read so saves of that tab wait for its new baseline. */
 export function trackEditorBaselineRestamp(fileId: string, restamp: Promise<void>): void {
   const tracked = restamp.catch(() => undefined)
