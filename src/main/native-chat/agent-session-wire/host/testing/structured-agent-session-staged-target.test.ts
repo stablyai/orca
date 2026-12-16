@@ -90,7 +90,8 @@ async function createIdleRig(overrides: Parameters<typeof createQueuedMessageTes
 
 async function stageTarget(
   current: QueuedMessageTestRig,
-  targetSelection: StructuredAgentSessionTargetSelection | null
+  targetSelection: StructuredAgentSessionTargetSelection | null,
+  acceptCurrent?: () => boolean
 ) {
   const clientOperationId = hostTestOperationId()
   const fence = current.store.getConversation(SESSION)!.currentFence
@@ -103,7 +104,8 @@ async function stageTarget(
       ),
       expectedRuntimeFence: fence
     },
-    targetSelection
+    targetSelection,
+    acceptCurrent
   })
 }
 
@@ -142,6 +144,13 @@ function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): str
 }
 
 describe('staged target selection for non-composer wakes', () => {
+  it('rejects a stale preview without replacing a newer staged selection', async () => {
+    const current = await createIdleRig()
+    expect((await stageTarget(current, { agent: 'codex' })).ok).toBe(true)
+    expect((await stageTarget(current, null, () => false)).ok).toBe(false)
+    expect(current.store.getConversation(SESSION)?.stagedTargetSelection?.agent).toBe('codex')
+  })
+
   it('1. switches to staged antigravity on non-composer wake, clears staged target, writes one divider, and carries handoff', async () => {
     const current = await createRig()
     const first = await current.workingSend()

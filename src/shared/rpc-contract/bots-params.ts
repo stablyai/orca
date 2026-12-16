@@ -329,3 +329,17 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ? withUnrecordedBotHomeAgents(next, bot.agent)
     : next
 }
+
+export const BotChatTargets = lazyZodSchema(() =>
+  z.strictObject({
+    change: z
+      .strictObject({
+        sessionId: z.string().min(1).max(512),
+        revision: z.string().regex(/^[a-f0-9]{64}$/),
+        agent: z.string().min(1).max(128),
+        model: z.string().min(1).max(512).optional(),
+        effort: z.string().min(1).max(128).optional()
+      })
+      .optional()
+  })
+)

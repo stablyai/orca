@@ -112,6 +112,7 @@ export async function setStructuredAgentSessionTargetSelection(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: {
+    acceptCurrent?: () => boolean
     envelope: AgentSessionMutationEnvelope
     targetSelection: StructuredAgentSessionTargetSelection | null
   }
@@ -147,6 +148,16 @@ export async function setStructuredAgentSessionTargetSelection(
               'agent_session_identity_required',
               { reason: 'recordMissing' },
               'Session not found.'
+            )
+          }
+        }
+        if (params.acceptCurrent && !params.acceptCurrent()) {
+          return {
+            ok: false as const,
+            refusal: refuse(
+              'agent_session_operation_invalid',
+              { reason: 'pickUnavailable' },
+              'The chat changed. Refresh before switching.'
             )
           }
         }
