@@ -9,7 +9,8 @@ const ZERO_WIDTH_JOINER = '\u200d'
 // Why: approximates Orca's xterm Unicode11 provider (terminal-unicode-provider.ts) by summing per code
 // point, where skin-tone modifiers advance and only ZWJ joins glyphs. Post-Unicode-11 emoji stay 2 wide.
 export function terminalDisplayWidth(text: string): number {
-  if(!/[\u0080-\uffff]/.test(text)) return text.length
+  // Box Drawing and ASCII each occupy a single cell under this provider.
+  if(!/[\u0080-\u24ff\u2580-\uffff]/.test(text)) return text.length
   let width = 0
   let joinsNext = false
   for (const codePoint of text) {
