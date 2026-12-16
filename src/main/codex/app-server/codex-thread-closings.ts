@@ -12,6 +12,8 @@ const pendingByThread = new Map<string, Set<Promise<boolean>>>()
 const releasesByThread = new Map<string, Set<Promise<void>>>()
 const unconfirmedByThread = new Map<string, Set<CodexThreadClosings>>()
 const groupsByThread = new Map<string, Set<Set<string>>>()
+type ThreadGroup = { owners: Set<string>; pending: Set<string>; forgets: (() => void)[] }
+const hasAll = (sup: Set<string>, sub: Iterable<string>) => [...sub].every((id) => sup.has(id))
 
 function trackPending<T>(index: Map<string, Set<T>>, threadId: string, promise: T): () => void {
   const pending = index.get(threadId) ?? new Set<T>()
@@ -38,32 +40,28 @@ export class CodexThreadClosings {
   private readonly finishByThread = new Map<string, (confirmed?: boolean) => void>()
   private readonly promiseByThread = new Map<string, Promise<boolean>>()
   private readonly unconfirmed = new Map<string, () => void>()
-  private readonly groups = new Set<{ pending: Set<string>; forget: () => void }>()
+  private readonly groups = new Set<ThreadGroup>()
   private disposed = false
 
-  linkGroup(
-    owners: readonly string[],
-    targets: readonly string[],
-    extra: readonly string[] = []
-  ): void {
+  linkGroup(owners: string[], targets: string[], extra: string[] = []): void {
     const active = extra.filter((id) => this.finishByThread.has(id) || this.unconfirmed.has(id))
     const pending = new Set([...targets, ...active])
-    const linked =
-      this.disposed || !pending.size
-        ? []
-        : [...new Set(owners)].filter((id) => pending.size > 1 || !pending.has(id))
-    if (linked.length === 0) {
+    const ownerSet = new Set(owners.filter((id) => pending.size > 1 || !pending.has(id)))
+    if (this.disposed || !pending.size || !ownerSet.size) {
       return
     }
-    const forgets = linked.map((id) => trackPending(groupsByThread, id, pending))
-    const entry = {
-      pending,
-      forget: () => {
-        this.groups.delete(entry)
-        forgets.forEach((f) => f())
+    for (const entry of this.groups) {
+      const subOwners = hasAll(entry.owners, ownerSet)
+      if (subOwners && hasAll(entry.pending, pending)) {
+        return
+      }
+      if (hasAll(ownerSet, entry.owners) && (subOwners || hasAll(pending, entry.pending))) {
+        entry.pending.forEach((id) => pending.add(id))
+        this.dropGroup(entry)
       }
     }
-    this.groups.add(entry)
+    const forgets = [...ownerSet].map((id) => trackPending(groupsByThread, id, pending))
+    this.groups.add({ owners: ownerSet, pending, forgets })
   }
 
   async unsubscribe(
@@ -101,9 +99,8 @@ export class CodexThreadClosings {
     this.unconfirmed.get(threadId)?.()
     this.unconfirmed.delete(threadId)
     for (const entry of this.groups) {
-      entry.pending.delete(threadId)
-      if (entry.pending.size === 0) {
-        entry.forget()
+      if (entry.pending.delete(threadId) && !entry.pending.size) {
+        this.dropGroup(entry)
       }
     }
     this.finishByThread.get(threadId)?.(true)
@@ -114,11 +111,14 @@ export class CodexThreadClosings {
     for (const finish of this.finishByThread.values()) {
       finish()
     }
-    for (const forget of this.unconfirmed.values()) {
-      forget()
-    }
+    this.unconfirmed.forEach((forget) => forget())
     this.unconfirmed.clear()
-    this.groups.forEach((entry) => entry.forget())
+    this.groups.forEach((entry) => this.dropGroup(entry))
+  }
+
+  private dropGroup(entry: ThreadGroup): void {
+    this.groups.delete(entry)
+    entry.forgets.forEach((f) => f())
   }
 
   private begin(threadId: string): (confirmed?: boolean) => void {
