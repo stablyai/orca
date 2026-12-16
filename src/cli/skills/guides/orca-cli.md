@@ -177,7 +177,7 @@ Use `repo set --external-worktree-visibility show` to show a repo's non-Orca wor
 Per-worktree visibility rules still apply.
 Use `repo set --browser-profile <id>` (ids from `tab profile list`, `default` for Default) so new browser tabs in that repo open on that profile; `inherit` clears it.
 
-Use `repo set --project-group <id|name>` to move a repo into a sidebar project group (`none` takes it out); `repo add --project-group` does the same for a new repo. Groups hold repos, so every worktree of the repo moves with it. `repo group list` shows the group ids and names.
+Use `repo set --project-group <id|name>` to move a repo into a sidebar project group (`none` takes it out); `repo add --project-group` does the same for a new repo. Groups hold repos, so every worktree of the repo moves with it. `repo group list` shows the group ids and names; a nested group listed as `Team (in Work)` is named `Team`.
 
 Selectors:
 
