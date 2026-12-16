@@ -2,6 +2,8 @@ import { getDefaultRepoHookSettings } from '../../../../shared/workspace-setup/r
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import type { SetupScriptImportCandidate } from '../../../../shared/workspace-setup/setup-script-imports'
 import type { RepoHookSettings } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { HookCheckResult } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { isRuntimeScopeForbiddenError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -10,6 +12,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
 const SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX = 'generation-v1:'
+const RECIPE_DISMISSAL_PREFIX = `${SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX}recipe\0`
 
 export type SetupScriptPromptInspection =
   | {
@@ -119,11 +122,30 @@ export function getSetupScriptPromptDismissalRepoId(entry: string): string {
   return identity.slice(identity.indexOf('\0') + 1)
 }
 
+export function getRecipeSetupScriptPromptDismissalKey(sourceRepoId: string): string {
+  return `${RECIPE_DISMISSAL_PREFIX}${sourceRepoId}`
+}
+
+function localSourceIdentity(repoId: string): string {
+  return getRepoHostIdentityForParts(repoId, LOCAL_EXECUTION_HOST_ID)
+}
+
 export function isSetupScriptPromptDismissed(
   repoHostIdentity: string,
-  dismissedEntries: readonly string[]
+  dismissedEntries: readonly string[],
+  recipeSourceRepoId?: string
 ): boolean {
-  return dismissedEntries.includes(getSetupScriptPromptDismissalKey(repoHostIdentity))
+  if (dismissedEntries.includes(getSetupScriptPromptDismissalKey(repoHostIdentity))) {
+    return true
+  }
+  // Recipe workspaces inherit the local dismissal. Dismissing on a VM leaves the local card alone.
+  return Boolean(
+    recipeSourceRepoId &&
+    (dismissedEntries.includes(getRecipeSetupScriptPromptDismissalKey(recipeSourceRepoId)) ||
+      dismissedEntries.includes(
+        getSetupScriptPromptDismissalKey(localSourceIdentity(recipeSourceRepoId))
+      ))
+  )
 }
 
 function isUnchangedDismissalList(
@@ -153,6 +175,14 @@ export function filterSetupScriptPromptDismissalsToValidRepos(
 
   const next: string[] = []
   for (const entry of sanitizeSetupScriptPromptDismissals(value)) {
+    if (entry.startsWith(RECIPE_DISMISSAL_PREFIX)) {
+      if (
+        validRepoHostIdentities.has(localSourceIdentity(getSetupScriptPromptDismissalRepoId(entry)))
+      ) {
+        next.push(entry)
+      }
+      continue
+    }
     const repoHostIdentity = entry.slice(SETUP_SCRIPT_PROMPT_DISMISSAL_PREFIX.length)
     const validIdentity = validRepoHostIdentities.has(repoHostIdentity)
       ? repoHostIdentity

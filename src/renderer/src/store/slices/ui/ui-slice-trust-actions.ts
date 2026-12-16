@@ -1,6 +1,9 @@
 import { findLastVisitedLiveWorkspaceId } from './workspace-navigation-history'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { getSetupScriptPromptDismissalKey } from '../../../runtime/repo-hooks/setup-script-prompt'
+import {
+  getRecipeSetupScriptPromptDismissalKey,
+  getSetupScriptPromptDismissalKey
+} from '../../../runtime/repo-hooks/setup-script-prompt'
 import {
   withOrcaHookRepoAlwaysTrusted,
   withOrcaHookScriptConfirmed
@@ -38,13 +41,19 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
         return { trustedOrcaHooks: next }
       }),
     setupScriptPromptDismissedRepoIds: [],
-    dismissSetupScriptPrompt: (repoHostIdentity) =>
+    dismissSetupScriptPrompt: (repoHostIdentity, recipeSourceRepoId) =>
       set((s) => {
         const dismissalKey = getSetupScriptPromptDismissalKey(repoHostIdentity)
         if (!repoHostIdentity || s.setupScriptPromptDismissedRepoIds.includes(dismissalKey)) {
           return s
         }
         const next = [...s.setupScriptPromptDismissedRepoIds, dismissalKey]
+        if (recipeSourceRepoId) {
+          const recipeKey = getRecipeSetupScriptPromptDismissalKey(recipeSourceRepoId)
+          if (!next.includes(recipeKey)) {
+            next.push(recipeKey)
+          }
+        }
         window.api.ui.set({ setupScriptPromptDismissedRepoIds: next }).catch(console.error)
         return { setupScriptPromptDismissedRepoIds: next }
       }),

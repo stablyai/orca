@@ -159,7 +159,7 @@ export type UISliceContextual = {
   markOrcaHookRepoAlwaysTrusted: (repoId: string) => void
   clearOrcaHookTrustForRepo: (repoId: string) => void
   setupScriptPromptDismissedRepoIds: readonly string[]
-  dismissSetupScriptPrompt: (repoHostIdentity: string) => void
+  dismissSetupScriptPrompt: (repoHostIdentity: string, recipeSourceRepoId?: string) => void
   setupGuideSidebarDismissed: boolean
   setSetupGuideSidebarDismissed: (dismissed: boolean) => void
   setupGuideBrowserMilestoneMigrated: boolean

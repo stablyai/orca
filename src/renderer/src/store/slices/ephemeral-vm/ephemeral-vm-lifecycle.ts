@@ -11,9 +11,11 @@ import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ep
 /** The lifecycle facts the UI reads; recipe results (pairing codes, keys) never enter the store. */
 export type EphemeralVmWorkspaceRuntime = Pick<
   EphemeralVmRuntimeRecord,
-  'id' | 'status' | 'runtimeEnvironmentId'
+  'id' | 'status' | 'runtimeEnvironmentId' | 'sshTargetId'
 > & {
   workspaceId: string
+  /** The local project that launched this recipe, distinct from the VM checkout. */
+  sourceRepoId?: string
   /** Why the VM is in resume_failed / failed, as persisted on the record. */
   failure?: EphemeralVmFailure
   /** False when the recipe snapshot has no suspend step, so Suspend VM would do nothing. */
@@ -72,6 +74,8 @@ export function projectEphemeralVmWorkspaceRuntimes(
       id: record.id,
       workspaceId: record.workspaceId,
       status: record.status,
+      ...(hasResult && record.repoId ? { sourceRepoId: record.repoId } : {}),
+      ...(record.sshTargetId ? { sshTargetId: record.sshTargetId } : {}),
       ...(record.runtimeEnvironmentId ? { runtimeEnvironmentId: record.runtimeEnvironmentId } : {}),
       ...(failure ? { failure } : {}),
       // Records without a snapshot resolve the recipe from the repo at suspend time.
@@ -97,6 +101,8 @@ function sameRuntimes(
       right !== undefined &&
       left.id === right.id &&
       left.status === right.status &&
+      left.sourceRepoId === right.sourceRepoId &&
+      left.sshTargetId === right.sshTargetId &&
       left.runtimeEnvironmentId === right.runtimeEnvironmentId &&
       left.canSuspend === right.canSuspend &&
       left.failure?.error === right.failure?.error &&
