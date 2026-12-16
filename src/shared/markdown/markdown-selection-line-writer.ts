@@ -1,5 +1,5 @@
 export type LinePrefixFrame = {
-  /** Marker emitted once on the first non-empty line inside this frame (e.g. `"- "`, `"1. "`, `"- [x] "`). */
+  /** Marker emitted once on the first non-empty line inside this frame (e.g. `"- "`, `"1. "`, `"- [x] "`, or `""` for a partial parent line). */
   firstLine?: string
   /** Prefix emitted on every subsequent line inside this frame (e.g. `"  "`, `"   "`, `"> "`). */
   continuation: string
@@ -62,7 +62,11 @@ export function blockExitLineBreaks(
   return baseLineBreaks
 }
 
-/** Appends text to `out`, preserving pending block breaks and (when enabled) list/blockquote prefixes. */
+export function popSelectionPrefixFrame(out: SelectionTextBuffer): void {
+  out.prefixStack.pop()
+  out.lastLineContinuation = commonLinePrefix(out.lastLineContinuation, currentContinuation(out))
+}
+
 export function appendSelectionBufferText(out: SelectionTextBuffer, value: string): void {
   if (!value) {
     return
@@ -106,10 +110,7 @@ export function appendSelectionBufferText(out: SelectionTextBuffer, value: strin
   }
   if (value === '\n') {
     if (out.atLineStart && out.lastChar === '\n') {
-      const blankPrefix = continuation.trimEnd()
-      if (blankPrefix) {
-        out.parts.push(blankPrefix)
-      }
+      pushBlankLinePrefix(out, continuation)
     }
     out.parts.push('\n')
     out.lastChar = '\n'
@@ -137,14 +138,18 @@ export function appendSelectionBufferText(out: SelectionTextBuffer, value: strin
       out.lastChar = segment.slice(-1)
       out.atLineStart = false
     } else if (i > 0 && i < lines.length - 1 && out.prefixStack.length > 0) {
-      const blankPrefix = continuation.trimEnd()
-      if (blankPrefix) {
-        out.parts.push(blankPrefix)
-      }
+      pushBlankLinePrefix(out, continuation)
     }
   }
   out.lineBreaks = 0
   out.space = false
+}
+
+function pushBlankLinePrefix(out: SelectionTextBuffer, continuation: string): void {
+  const blankPrefix = continuation.trimEnd()
+  if (blankPrefix) {
+    out.parts.push(blankPrefix)
+  }
 }
 
 function currentContinuation(out: SelectionTextBuffer): string {

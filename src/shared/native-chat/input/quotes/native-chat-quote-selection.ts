@@ -98,18 +98,9 @@ export function nativeChatSelectionText(selection: Selection, root: Element): st
   if (math !== null) {
     return math
   }
-  const formulaTrim = trimZeroOverlapFormulaEndpoints(range)
+  const formulaTrim = trimFormulaEndpointsInRoot(range, root)
   if (formulaTrim) {
-    if (formulaTrim.empty) {
-      return ''
-    }
-    const trimmed = range.cloneRange()
-    trimmed.setStart(formulaTrim.startNode, formulaTrim.startOffset)
-    trimmed.setEnd(formulaTrim.endNode, formulaTrim.endOffset)
-    const bounded = root.contains(trimmed.commonAncestorContainer)
-      ? trimmed
-      : (boundedRangeInRoot(trimmed, root) ?? trimmed)
-    return serializeVisibleRangeText(bounded, root)
+    return formulaTrim.empty ? '' : serializeVisibleRangeText(formulaTrim.range, root)
   }
   const raw = selection.toString()
   return trimmedOvershootSelectionText(selection, root, raw) ?? raw
@@ -249,20 +240,35 @@ function nativeChatQuoteSelectionText(
   if (!rangeTouchesBlockMarkers(bounded, source)) {
     return nativeChatSelectionText(selection, root)
   }
-  const formulaTrim = trimZeroOverlapFormulaEndpoints(bounded)
+  const formulaTrim = trimFormulaEndpointsInRoot(bounded, source)
   if (formulaTrim?.empty) {
     return ''
   }
-  let active = bounded
-  if (formulaTrim) {
-    const trimmed = bounded.cloneRange()
-    trimmed.setStart(formulaTrim.startNode, formulaTrim.startOffset)
-    trimmed.setEnd(formulaTrim.endNode, formulaTrim.endOffset)
-    active = source.contains(trimmed.commonAncestorContainer)
-      ? trimmed
-      : (boundedRangeInRoot(trimmed, source) ?? trimmed)
+  return serializeVisibleRangeText(formulaTrim ? formulaTrim.range : bounded, source, {
+    preserveBlockMarkers: true
+  })
+}
+
+function trimFormulaEndpointsInRoot(
+  range: Range,
+  root: Element
+): { empty: true } | { empty: false; range: Range } | null {
+  const trim = trimZeroOverlapFormulaEndpoints(range)
+  if (!trim) {
+    return null
   }
-  return serializeVisibleRangeText(active, source, { preserveBlockMarkers: true })
+  if (trim.empty) {
+    return { empty: true }
+  }
+  const trimmed = range.cloneRange()
+  trimmed.setStart(trim.startNode, trim.startOffset)
+  trimmed.setEnd(trim.endNode, trim.endOffset)
+  return {
+    empty: false,
+    range: root.contains(trimmed.commonAncestorContainer)
+      ? trimmed
+      : (boundedRangeInRoot(trimmed, root) ?? trimmed)
+  }
 }
 
 export function formatNativeChatQuote(text: string): string {

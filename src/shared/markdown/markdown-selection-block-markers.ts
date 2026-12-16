@@ -1,19 +1,24 @@
 import {
-  elementPreservesNewlines,
-  firstDirectSummary,
-  isClosedDetails,
+  computedStyle,
   isCollapsibleWhitespaceOnly,
-  isHiddenLeaf,
-  isOwnSubtreeHidden,
   type StyleCaches
 } from '../native-chat/input/quotes/selection-dom-visibility'
 import { findFirstEdge, findLastEdge } from '../native-chat/input/quotes/selection-edge-walker'
+import { scanContentOutsideRange } from './markdown-selection-boundary-scan'
 import type { LinePrefixFrame } from './markdown-selection-line-writer'
 
-const SKIPPED_SELECTOR =
-  '.select-none, .sr-only, [aria-hidden="true"], [hidden], [data-native-chat-secret], button, input, textarea, script, style, svg'
+const LEAF_BLOCK_SELECTOR = 'p, li, h1, h2, h3, h4, h5, h6, pre, td, th, summary'
 
-/** True when `range` lies inside or intersects any `<li>` or `<blockquote>` within `root`. */
+export type BlockMarkerContext = {
+  range: Range
+  root: Element
+  caches: StyleCaches
+  firstEdgeElement: Element | null
+  lastEdgeElement: Element | null
+  singleItemTarget: Element | null
+  orderedNumbers: Map<Element, Map<Element, number>>
+}
+
 export function rangeTouchesBlockMarkers(range: Range, root: Element): boolean {
   const common = range.commonAncestorContainer
   const commonEl = common instanceof Element ? common : common.parentElement
@@ -32,56 +37,53 @@ export function rangeTouchesBlockMarkers(range: Range, root: Element): boolean {
   return false
 }
 
-/** Returns the prefix frame for an enclosing `<li>` when `container` lies inside its own content. */
-export function enclosingListItemFrame(
-  container: Element,
-  range: Range,
-  root: Element,
-  singleItemTarget: Element | null,
-  caches: StyleCaches
-): LinePrefixFrame | null {
-  const li = resolveEnclosingListItem(container, root)
-  return li ? listItemMarkerFrame(li, range, singleItemTarget, caches) : null
-}
-
-/** Returns the prefix frame for a visited `<li>` or `<blockquote>`, or null. */
-export function elementBlockMarkerFrame(
-  element: Element,
-  range: Range,
-  singleItemTarget: Element | null,
-  caches: StyleCaches
-): LinePrefixFrame | null {
-  if (element.tagName === 'LI') {
-    return listItemMarkerFrame(element, range, singleItemTarget, caches)
-  }
-  return element.tagName === 'BLOCKQUOTE' ? { continuation: '> ' } : null
-}
-
-/** Returns the single `<li>` when all visible selected content lies exclusively within that item's own content. */
-export function findSingleListItemOwnTarget(
+export function createBlockMarkerContext(
   range: Range,
   root: Element,
   caches: StyleCaches
-): Element | null {
+): BlockMarkerContext {
   const first = findFirstEdge(range, caches, true, false)
   const last = findLastEdge(range, caches, true, false)
-  if (!first || !last) {
-    return null
+  const firstEdgeElement = first?.element ?? null
+  const lastEdgeElement = last?.element ?? null
+  return {
+    range,
+    root,
+    caches,
+    firstEdgeElement,
+    lastEdgeElement,
+    singleItemTarget: resolveSingleListItemOwnTarget(firstEdgeElement, lastEdgeElement, root),
+    orderedNumbers: new Map()
   }
-  const firstLi = closestListItemInRoot(first.element, root)
-  const lastLi = closestListItemInRoot(last.element, root)
-  if (!firstLi || firstLi !== lastLi) {
-    return null
+}
+
+/** Collects active enclosing blockquote / list-item frames (outermost to innermost) above `container`. */
+export function enclosingBlockMarkerFrames(
+  container: Element,
+  ctx: BlockMarkerContext
+): LinePrefixFrame[] {
+  const enclosingBq = closestInRoot(container, 'blockquote', ctx.root)
+  const enclosingLi = resolveEnclosingListItem(container, ctx.root)
+  const bqFrame =
+    enclosingBq && shouldMarkEnclosingBlockquote(enclosingBq, ctx) ? { continuation: '> ' } : null
+  const liFrame = enclosingLi ? listItemMarkerFrame(enclosingLi, ctx) : null
+  if (bqFrame && liFrame) {
+    return enclosingBq!.contains(enclosingLi!) ? [bqFrame, liFrame] : [liFrame, bqFrame]
   }
-  for (const nested of firstLi.querySelectorAll('li')) {
-    if (
-      (first.element.compareDocumentPosition(nested) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
-      (last.element.compareDocumentPosition(nested) & Node.DOCUMENT_POSITION_PRECEDING) !== 0
-    ) {
-      return null
-    }
+  if (bqFrame) {
+    return [bqFrame]
   }
-  return firstLi
+  return liFrame ? [liFrame] : []
+}
+
+export function elementBlockMarkerFrame(
+  element: Element,
+  ctx: BlockMarkerContext
+): LinePrefixFrame | null {
+  if (element.tagName === 'LI') {
+    return listItemMarkerFrame(element, ctx)
+  }
+  return element.tagName === 'BLOCKQUOTE' ? { continuation: '> ' } : null
 }
 
 /** Prepends the list marker when a single formula is the entire own content of its `<li>`. */
@@ -99,8 +101,54 @@ export function prependFormulaListMarker(
   const formulaRange = range.cloneRange()
   formulaRange.setStartBefore(formula)
   formulaRange.setEndAfter(formula)
-  const frame = listItemMarkerFrame(enclosingLi, formulaRange, enclosingLi, caches)
+  const ctx = createBlockMarkerContext(formulaRange, root, caches)
+  const frame = listItemMarkerFrame(enclosingLi, { ...ctx, singleItemTarget: enclosingLi })
   return frame?.firstLine ? `${frame.firstLine}${source}` : source
+}
+
+function resolveSingleListItemOwnTarget(
+  firstElement: Element | null,
+  lastElement: Element | null,
+  root: Element
+): Element | null {
+  if (!firstElement || !lastElement) {
+    return null
+  }
+  const firstLi = closestInRoot(firstElement, 'li', root)
+  const lastLi = closestInRoot(lastElement, 'li', root)
+  if (!firstLi || firstLi !== lastLi) {
+    return null
+  }
+  for (const nested of firstLi.querySelectorAll('li')) {
+    if (
+      (firstElement.compareDocumentPosition(nested) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
+      (lastElement.compareDocumentPosition(nested) & Node.DOCUMENT_POSITION_PRECEDING) !== 0
+    ) {
+      return null
+    }
+  }
+  return firstLi
+}
+
+function shouldMarkEnclosingBlockquote(bq: Element, ctx: BlockMarkerContext): boolean {
+  const { firstEdgeElement, lastEdgeElement, range, caches } = ctx
+  if (!firstEdgeElement || !lastEdgeElement) {
+    return false
+  }
+  const firstBlock = closestInRoot(firstEdgeElement, LEAF_BLOCK_SELECTOR, bq)
+  const lastBlock = closestInRoot(lastEdgeElement, LEAF_BLOCK_SELECTOR, bq)
+  if (!firstBlock || firstBlock !== lastBlock) {
+    return true
+  }
+  const startsAtBqStart =
+    !bq.contains(range.startContainer) ||
+    scanContentOutsideRange(bq, range.startContainer, range.startOffset, true, false, caches) !==
+      'found'
+  const endsAtBqEnd =
+    !bq.contains(range.endContainer) ||
+    scanContentOutsideRange(bq, range.endContainer, range.endOffset, false, false, caches) !==
+      'found'
+  return startsAtBqStart && endsAtBqEnd
 }
 
 function resolveEnclosingListItem(container: Element, root: Element): Element | null {
@@ -115,38 +163,43 @@ function resolveEnclosingListItem(container: Element, root: Element): Element | 
   return null
 }
 
-function listItemMarkerFrame(
-  li: Element,
-  range: Range,
-  singleItemTarget: Element | null,
-  caches: StyleCaches
-): LinePrefixFrame | null {
+function listItemMarkerFrame(li: Element, ctx: BlockMarkerContext): LinePrefixFrame | null {
+  const { range, caches, singleItemTarget } = ctx
+  const checkbox = findDirectTaskCheckbox(li)
+  const parent = li.parentElement
+  const liListStyle = computedStyle(li, caches)?.listStyleType ?? ''
   if (
-    li.contains(range.startContainer) &&
-    scanOwnContentOutsideRange(li, range.startContainer, range.startOffset, true, caches) ===
-      'found'
+    !checkbox &&
+    (liListStyle === 'none' ||
+      (liListStyle === '' &&
+        parent !== null &&
+        (computedStyle(parent, caches)?.listStyleType ?? '') === 'none'))
   ) {
     return null
+  }
+  const baseMarker =
+    parent?.tagName === 'OL' ? `${orderedListItemNumber(parent, li, ctx.orderedNumbers)}. ` : '- '
+  const continuation = ' '.repeat(baseMarker.length)
+  const startsAtStart =
+    !li.contains(range.startContainer) ||
+    scanContentOutsideRange(li, range.startContainer, range.startOffset, true, true, caches) !==
+      'found'
+  if (!startsAtStart) {
+    // Mid-parent selection spanning nested items: keep child indentation without forging a bullet on line 1.
+    const hasSelectedOwn =
+      singleItemTarget !== li &&
+      scanContentOutsideRange(li, range.startContainer, range.startOffset, false, true, caches) ===
+        'found'
+    return hasSelectedOwn ? { firstLine: '', continuation } : null
   }
   if (
     singleItemTarget === li &&
     li.contains(range.endContainer) &&
-    scanOwnContentOutsideRange(li, range.endContainer, range.endOffset, false, caches) === 'found'
+    scanContentOutsideRange(li, range.endContainer, range.endOffset, false, true, caches) ===
+      'found'
   ) {
     return null
   }
-  const checkbox = findDirectTaskCheckbox(li)
-  const parent = li.parentElement
-  const liListStyle = computedListStyleType(li, caches)
-  if (
-    !checkbox &&
-    (liListStyle === 'none' ||
-      (liListStyle === '' && parent !== null && computedListStyleType(parent, caches) === 'none'))
-  ) {
-    return null
-  }
-  const baseMarker = parent?.tagName === 'OL' ? `${orderedListItemNumber(parent, li)}. ` : '- '
-  const continuation = ' '.repeat(baseMarker.length)
   if (checkbox) {
     const checked = checkbox.checked || checkbox.hasAttribute('checked')
     return { firstLine: `${baseMarker}[${checked ? 'x' : ' '}] `, continuation }
@@ -154,32 +207,39 @@ function listItemMarkerFrame(
   return { firstLine: baseMarker, continuation }
 }
 
-function closestListItemInRoot(element: Element, root: Element): Element | null {
-  const li = element.closest('li')
-  return li && root.contains(li) ? li : null
+function closestInRoot(element: Element, selector: string, root: Element): Element | null {
+  const found = element.closest(selector)
+  return found && root.contains(found) ? found : null
 }
 
-function orderedListItemNumber(ol: Element, targetLi: Element): number {
-  const items: Element[] = []
-  for (let child = ol.firstElementChild; child; child = child.nextElementSibling) {
-    if (child.tagName === 'LI') {
-      items.push(child)
+function orderedListItemNumber(
+  ol: Element,
+  targetLi: Element,
+  cache: Map<Element, Map<Element, number>>
+): number {
+  let numbers = cache.get(ol)
+  if (!numbers) {
+    numbers = new Map()
+    const items: Element[] = []
+    for (let child = ol.firstElementChild; child; child = child.nextElementSibling) {
+      if (child.tagName === 'LI') {
+        items.push(child)
+      }
     }
+    const reversed = ol.hasAttribute('reversed')
+    let current = parseHtmlInteger(ol.getAttribute('start')) ?? (reversed ? items.length : 1)
+    const step = reversed ? -1 : 1
+    for (const item of items) {
+      const parsedValue = parseHtmlInteger(item.getAttribute('value'))
+      if (parsedValue !== null) {
+        current = parsedValue
+      }
+      numbers.set(item, current)
+      current += step
+    }
+    cache.set(ol, numbers)
   }
-  const reversed = ol.hasAttribute('reversed')
-  let current = parseHtmlInteger(ol.getAttribute('start')) ?? (reversed ? items.length : 1)
-  const step = reversed ? -1 : 1
-  for (const item of items) {
-    const parsedValue = parseHtmlInteger(item.getAttribute('value'))
-    if (parsedValue !== null) {
-      current = parsedValue
-    }
-    if (item === targetLi) {
-      return current
-    }
-    current += step
-  }
-  return 1
+  return numbers.get(targetLi) ?? 1
 }
 
 function parseHtmlInteger(raw: string | null): number | null {
@@ -224,99 +284,4 @@ function isTaskCheckboxElement(element: Element): element is HTMLInputElement {
   return (
     element.tagName === 'INPUT' && (element.getAttribute('type') ?? '').toLowerCase() === 'checkbox'
   )
-}
-
-function computedListStyleType(element: Element, caches: StyleCaches): string {
-  const cached = caches.style.get(element)
-  if (cached !== undefined) {
-    return cached?.listStyleType ?? ''
-  }
-  const view = element.ownerDocument.defaultView ?? globalThis
-  const style = typeof view.getComputedStyle === 'function' ? view.getComputedStyle(element) : null
-  caches.style.set(element, style)
-  return style?.listStyleType ?? ''
-}
-
-type BoundaryScan = 'found' | 'reached' | 'continue'
-
-function scanOwnContentOutsideRange(
-  node: Node,
-  boundaryNode: Node | null,
-  boundaryOffset: number,
-  forward: boolean,
-  caches: StyleCaches
-): BoundaryScan {
-  if (boundaryNode && node === boundaryNode) {
-    if (node instanceof Text) {
-      const slice = forward ? node.data.slice(0, boundaryOffset) : node.data.slice(boundaryOffset)
-      return hasVisibleText(node, slice, caches) ? 'found' : 'reached'
-    }
-    const start = forward ? 0 : boundaryOffset
-    const end = forward ? Math.min(boundaryOffset, node.childNodes.length) : node.childNodes.length
-    for (let i = start; i < end; i += 1) {
-      if (scanOwnContentOutsideRange(node.childNodes[i], null, 0, true, caches) === 'found') {
-        return 'found'
-      }
-    }
-    return 'reached'
-  }
-  if (node instanceof Text) {
-    return hasVisibleText(node, node.data, caches) ? 'found' : 'continue'
-  }
-  if (!(node instanceof Element)) {
-    return 'continue'
-  }
-  if (node.tagName === 'UL' || node.tagName === 'OL') {
-    return boundaryNode && node.contains(boundaryNode) ? 'reached' : 'continue'
-  }
-  if (node.hasAttribute('data-math-source')) {
-    return boundaryNode && node.contains(boundaryNode)
-      ? 'reached'
-      : isHiddenLeaf(node, caches)
-        ? 'continue'
-        : 'found'
-  }
-  if (node.matches(SKIPPED_SELECTOR) || isOwnSubtreeHidden(node, caches)) {
-    return boundaryNode && node.contains(boundaryNode) ? 'reached' : 'continue'
-  }
-  if (isClosedDetails(node)) {
-    const summary = firstDirectSummary(node, caches)
-    if (summary) {
-      const result = scanOwnContentOutsideRange(
-        summary,
-        boundaryNode,
-        boundaryOffset,
-        forward,
-        caches
-      )
-      if (result !== 'continue') {
-        return result
-      }
-    }
-    return boundaryNode && node.contains(boundaryNode) ? 'reached' : 'continue'
-  }
-  for (
-    let child = forward ? node.firstChild : node.lastChild;
-    child;
-    child = forward ? child.nextSibling : child.previousSibling
-  ) {
-    const result = scanOwnContentOutsideRange(child, boundaryNode, boundaryOffset, forward, caches)
-    if (result !== 'continue') {
-      return result
-    }
-  }
-  return 'continue'
-}
-
-function hasVisibleText(node: Text, slice: string, caches: StyleCaches): boolean {
-  if (!slice) {
-    return false
-  }
-  const parent = node.parentElement
-  if (parent && (isClosedDetails(parent) || isHiddenLeaf(parent, caches))) {
-    return false
-  }
-  return parent && elementPreservesNewlines(parent, caches)
-    ? true
-    : !isCollapsibleWhitespaceOnly(slice)
 }

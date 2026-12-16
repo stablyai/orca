@@ -95,7 +95,7 @@ describe('readNativeChatQuotableSelection preserves list and blockquote markers'
       ].join('\n')
     )
 
-    // Selecting only the nested sublist starts at indent 0 (avoiding 4-space code-block indent).
+    // Sublist-only selection starts at indent 0 so 4+ leading spaces never become an indented code block.
     selectRange(textNode(spans[1]), 0, textNode(spans[3]), textNode(spans[3]).length)
     expect(readNativeChatQuotableSelection(root)?.text).toBe(
       ['- Second level item', '  - Third level item', '- Second level sibling'].join('\n')
@@ -118,13 +118,11 @@ describe('readNativeChatQuotableSelection preserves list and blockquote markers'
     `)
     const spans = root.querySelectorAll('li > span')
 
-    // Full ordered list with start="5", li[value="10"], and 4-space CommonMark indent under "10. ".
     selectRange(textNode(spans[0]), 0, textNode(spans[4]), textNode(spans[4]).length)
     expect(readNativeChatQuotableSelection(root)?.text).toBe(
       ['5. Fifth', '6. Sixth', '10. Tenth', '    - Nested under ten', '11. Eleventh'].join('\n')
     )
 
-    // Selecting from item 2 through item 3 keeps original numbers 6. and 10.
     selectRange(textNode(spans[1]), 0, textNode(spans[2]), textNode(spans[2]).length)
     expect(readNativeChatQuotableSelection(root)?.text).toBe(['6. Sixth', '10. Tenth'].join('\n'))
   })
@@ -151,7 +149,7 @@ describe('readNativeChatQuotableSelection preserves list and blockquote markers'
     )
   })
 
-  it('omits markers on partial single-item selections but keeps them on full single-item selections and triple-click overshoots', () => {
+  it('omits markers on partial single-item selections, keeps them on full items and triple-click overshoots, and preserves child nesting from mid-parent selections', () => {
     const root = mountReply(`
       <ul>
         <li>
@@ -168,33 +166,32 @@ describe('readNativeChatQuotableSelection preserves list and blockquote markers'
     const child = textNode(spans[1])
     const second = textNode(spans[2])
 
-    // Partial word in the middle of one item: no bullet.
     selectRange(first, 6, first, 10)
     expect(readNativeChatQuotableSelection(root)?.text).toBe('beta')
 
-    // Partial prefix from offset 0 of one item: no bullet.
     selectRange(first, 0, first, 5)
     expect(readNativeChatQuotableSelection(root)?.text).toBe('Alpha')
 
-    // Full own text of parent item (stopping before nested list): keeps bullet.
     selectRange(first, 0, first, first.length)
     expect(readNativeChatQuotableSelection(root)?.text).toBe('- Alpha beta gamma')
 
-    // Triple-click overshoot ending at offset 0 of the next list item: keeps bullet, no trailing "- ".
     selectRange(child, 0, second, 0)
     expect(readNativeChatQuotableSelection(root)?.text).toBe('- Nested child')
 
-    // Drag starting mid-item 1 into item 2: item 1 has no bullet, item 2 gets its bullet.
     selectRange(first, 6, second, second.length)
     expect(readNativeChatQuotableSelection(root)?.text).toBe(
-      ['beta gamma', '- Nested child', '- Second item'].join('\n')
+      ['beta gamma', '  - Nested child', '- Second item'].join('\n')
     )
   })
 
-  it('preserves blockquotes, lists inside blockquotes, blockquotes inside lists, and multi-paragraph items', () => {
+  it('preserves enclosing and traversed blockquotes, lists inside blockquotes, blockquotes inside lists, and multi-paragraph items', () => {
     const root = mountReply(`
       <p>Summary:</p>
-      <blockquote>
+      <blockquote class="prose-quote">
+        <p>First quoted paragraph</p>
+        <p>Second quoted paragraph</p>
+      </blockquote>
+      <blockquote class="list-quote">
         <ul>
           <li><span>Quoted bullet one</span></li>
           <li><span>Quoted bullet two</span></li>
@@ -213,10 +210,23 @@ describe('readNativeChatQuotableSelection preserves list and blockquote markers'
       <p>Closing note.</p>
     `)
     const intro = textNode(root.querySelector('p')!)
-    const quotedSpans = root.querySelectorAll('blockquote li > span')
-    const closing = textNode(root.querySelectorAll('p')[root.querySelectorAll('p').length - 1])
+    const proseQuotePs = root.querySelectorAll('.prose-quote p')
+    const quotedSpans = root.querySelectorAll('.list-quote li > span')
+    const closing = textNode([...root.querySelectorAll('p')].at(-1)!)
 
-    // Selecting only the list inside a blockquote keeps the list markers without double-quoting.
+    selectRange(textNode(proseQuotePs[0]), 6, textNode(proseQuotePs[0]), 12)
+    expect(readNativeChatQuotableSelection(root)?.text).toBe('quoted')
+
+    selectRange(
+      textNode(proseQuotePs[0]),
+      0,
+      textNode(proseQuotePs[1]),
+      textNode(proseQuotePs[1]).length
+    )
+    expect(readNativeChatQuotableSelection(root)?.text).toBe(
+      ['> First quoted paragraph', '>', '> Second quoted paragraph'].join('\n')
+    )
+
     selectRange(
       textNode(quotedSpans[0]),
       0,
@@ -224,14 +234,17 @@ describe('readNativeChatQuotableSelection preserves list and blockquote markers'
       textNode(quotedSpans[1]).length
     )
     expect(readNativeChatQuotableSelection(root)?.text).toBe(
-      ['- Quoted bullet one', '- Quoted bullet two'].join('\n')
+      ['> - Quoted bullet one', '> - Quoted bullet two'].join('\n')
     )
 
-    // Selecting across prose, blockquote list, multi-paragraph item with nested blockquote, and closing prose.
     selectRange(intro, 0, closing, closing.length)
     expect(readNativeChatQuotableSelection(root)?.text).toBe(
       [
         'Summary:',
+        '',
+        '> First quoted paragraph',
+        '>',
+        '> Second quoted paragraph',
         '',
         '> - Quoted bullet one',
         '> - Quoted bullet two',
