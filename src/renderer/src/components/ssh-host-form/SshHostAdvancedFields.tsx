@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { EditingTarget } from './ssh-target-draft'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -15,6 +16,7 @@ export function SshHostAdvancedFields({
   form,
   disabled,
   onFormChange,
+  targetId = null,
   offerProxyConnectionReuse = false,
   offerReconnectOnLaunch = false
 }: {
@@ -23,12 +25,37 @@ export function SshHostAdvancedFields({
   form: EditingTarget
   disabled: boolean
   onFormChange: (updater: (prev: EditingTarget) => EditingTarget) => void
+  /** Existing SSH target id when editing so per-host local browsing opt-outs can be surfaced. */
+  targetId?: string | null
   /** Only for hosts this Windows desktop dials itself; a paired server runs its own ssh. */
   offerProxyConnectionReuse?: boolean
   /** Only for hosts this desktop restores at launch; a paired server keeps its own hosts. */
   offerReconnectOnLaunch?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  // Only hosts dialed by this desktop use this desktop's SSH workspace routing setting.
+  const usesDesktopRoutingSetting = offerProxyConnectionReuse || offerReconnectOnLaunch
+  const browserRoutingPausedByDevice = useAppStoreKeyWhen(
+    usesDesktopRoutingSetting,
+    'settings',
+    (settings) => {
+      const globalDisabled = settings?.browserSshWorkspaceRoutingEnabled === false
+      const hostDisabled =
+        targetId != null &&
+        settings?.browserSshWorkspaceRoutingDisabledTargetIds?.includes(targetId) === true
+      if (globalDisabled && hostDisabled) {
+        return 'both'
+      }
+      if (globalDisabled) {
+        return 'global'
+      }
+      if (hostDisabled) {
+        return 'host'
+      }
+      return null
+    },
+    null
+  )
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="col-span-2 sm:col-span-2">
       <CollapsibleTrigger asChild>
@@ -184,9 +211,30 @@ export function SshHostAdvancedFields({
               <p className="text-muted-foreground">
                 {t(
                   'auto.components.settings.SshTargetForm.allowRemoteCliControlHelp',
-                  "On by default for new hosts. Agents and orca commands on this host can open, read and use Orca browser tabs on this desktop, only in this host's workspaces and only while it is connected. Tabs it controls show its name. Terminals started on this host by an older Orca also need this on to run orca orchestration commands. It cannot read your files, clipboard or cookies."
+                  "On by default for new hosts. Agents and orca commands on this host can open, read and use Orca browser tabs on this desktop, only in this host's workspaces, while connected, and while browser traffic routes through the SSH host. Tabs it controls show its name. Terminals started on this host by an older Orca also need this on to run orca orchestration commands. It cannot read your files, clipboard or cookies."
                 )}
               </p>
+              {form.allowRemoteCliControl && browserRoutingPausedByDevice !== null ? (
+                <div
+                  role="note"
+                  className="mt-2 rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs text-muted-foreground"
+                >
+                  {browserRoutingPausedByDevice === 'global'
+                    ? t(
+                        'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedGlobal',
+                        'Paused while SSH workspaces browse from this device. Set Settings › Browser › SSH workspaces to "SSH host" to restore browser control.'
+                      )
+                    : browserRoutingPausedByDevice === 'host'
+                      ? t(
+                          'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedHost',
+                          'Paused while this host browses from this device. Under Settings › Browser › SSH workspaces, click "Use SSH host" next to this host to restore browser control.'
+                        )
+                      : t(
+                          'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedBoth',
+                          'Paused while this host browses from this device. Set Settings › Browser › SSH workspaces to "SSH host" and click "Use SSH host" next to this host to restore browser control.'
+                        )}
+                </div>
+              ) : null}
             </div>
             <Switch
               checked={form.allowRemoteCliControl}

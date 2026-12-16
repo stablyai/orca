@@ -531,7 +531,8 @@
       "localTooltip": "Surfen von diesem Gerät aus, nicht über {{value0}}",
       "routedDetail": "Netzwerkverkehr und DNS laufen über den SSH-Host des Arbeitsbereichs.",
       "localDetail": "Seiten werden von diesem Computer und über dessen Netzwerk geladen.",
-      "settingsLink": "Routing-Einstellungen"
+      "settingsLink": "Routing-Einstellungen",
+      "localSshDetail": "Seiten werden von diesem Computer und über dessen Netzwerk geladen. Agents auf diesem Host können diese Tabs nicht steuern."
     },
     "remoteEgress": {
       "clientHostedTooltip": "Surfen über {{value0}}",
@@ -1410,10 +1411,11 @@
         "optionHost": "SSH-Host",
         "optionHostTooltip": "Datenverkehr und DNS laufen über den SSH-Host des Arbeitsbereichs.",
         "optionDevice": "Dieses Gerät",
-        "optionDeviceTooltip": "Seiten werden über das Netzwerk dieses Computers aufgerufen.",
+        "optionDeviceTooltip": "Seiten werden über das Netzwerk dieses Computers aufgerufen. Agents auf SSH-Hosts können diese Tabs nicht steuern.",
         "rowTitle": "SSH-Arbeitsbereiche",
-        "rowDescription": "Ausgangspunkt des Browser-Datenverkehrs. Seiten werden immer auf diesem Gerät dargestellt.",
-        "useHost": "SSH-Host verwenden"
+        "rowDescription": "Ausgangspunkt des Browser-Datenverkehrs. Seiten werden immer auf diesem Gerät dargestellt. Agents auf einem SSH-Host können nur Tabs steuern, die über den SSH-Host geleitet werden.",
+        "useHost": "SSH-Host verwenden",
+        "deviceAgentControlPausedNote": "Die Browser-Steuerung durch Agents ist für SSH-Hosts pausiert, solange über dieses Gerät gesurft wird. Gespeicherte Host-Berechtigungen bleiben aktiviert."
       },
       "remoteBrowsing": {
         "heading": "Surfen über entfernte Hosts",
@@ -12127,7 +12129,7 @@
           "reconnectOnLaunch": "Beim Start erneut verbinden",
           "reconnectOnLaunchHelp": "Wenn deaktiviert, bleiben dieser Host und alle darüber erreichbaren Orca-Server beim Start getrennt, bis eine Verbindung hergestellt wird.",
           "allowRemoteCliControl": "Diesem Host erlauben, Orca-Browser-Tabs in seinen Arbeitsbereichen zu steuern",
-          "allowRemoteCliControlHelp": "Für neue Hosts standardmäßig aktiviert. Agents und orca-Befehle auf diesem Host können Orca-Browser-Tabs auf diesem Desktop öffnen, lesen und verwenden – nur in den Arbeitsbereichen dieses Hosts und nur bei bestehender Verbindung. Tabs, die er steuert, zeigen seinen Namen. Terminals, die auf diesem Host von einer älteren Orca-Version gestartet wurden, benötigen diese Option ebenfalls, um orca-Orchestrierungsbefehle auszuführen. Er kann weder deine Dateien noch Zwischenablage oder Cookies lesen.",
+          "allowRemoteCliControlHelp": "Für neue Hosts standardmäßig aktiviert. Agents und orca-Befehle auf diesem Host können Orca-Browser-Tabs auf diesem Desktop öffnen, lesen und verwenden – nur in den Arbeitsbereichen dieses Hosts, bei bestehender Verbindung und solange der Browser-Datenverkehr über den SSH-Host läuft. Tabs, die er steuert, zeigen seinen Namen. Terminals, die auf diesem Host von einer älteren Orca-Version gestartet wurden, benötigen diese Option ebenfalls, um orca-Orchestrierungsbefehle auszuführen. Er kann weder deine Dateien noch Zwischenablage oder Cookies lesen.",
           "editTitle": "SSH-Host bearbeiten",
           "addTitle": "SSH-Host hinzufügen",
           "editDescription": "Verbindungsdaten für diesen Rechner aktualisieren. Änderungen gelten ab der nächsten Verbindung.",
@@ -12136,7 +12138,10 @@
           "addHost": "Host hinzufügen",
           "bc9854a353": "Mein Server",
           "8349b7b4fa": "Identitätsdatei",
-          "92ea40234c": "Änderungen speichern"
+          "92ea40234c": "Änderungen speichern",
+          "allowRemoteCliControlPausedGlobal": "Pausiert, solange SSH-Arbeitsbereiche über dieses Gerät surfen. Stelle unter Einstellungen › Browser › SSH-Arbeitsbereiche „SSH-Host“ ein, um die Browser-Steuerung wiederherzustellen.",
+          "allowRemoteCliControlPausedHost": "Pausiert, solange dieser Host über dieses Gerät surft. Klicke unter Einstellungen › Browser › SSH-Arbeitsbereiche neben diesem Host auf „SSH-Host verwenden“, um die Browser-Steuerung wiederherzustellen.",
+          "allowRemoteCliControlPausedBoth": "Pausiert, solange dieser Host über dieses Gerät surft. Stelle unter Einstellungen › Browser › SSH-Arbeitsbereiche „SSH-Host“ ein und klicke neben diesem Host auf „SSH-Host verwenden“, um die Browser-Steuerung wiederherzustellen."
         },
         "TasksPane": {
           "6b23a34f6d": "Jira",

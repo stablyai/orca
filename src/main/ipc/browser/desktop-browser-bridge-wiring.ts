@@ -5,7 +5,9 @@ import { app, webContents, type BrowserWindow } from 'electron'
 import {
   DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
-  isHostReachableDocument
+  DESKTOP_BROWSER_BRIDGE_UNROUTED_STATUS_CAPABILITY,
+  isHostReachableDocument,
+  type DesktopBrowserBridgeUnroutedReason
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { DesktopBrowserBridgeHostFiles } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-host-files'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
@@ -103,10 +105,6 @@ export async function listDesktopBrowserBridgeCandidates(
     if (!environmentId || isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
       continue
     }
-    // Detached routing must not retain desktop egress authority.
-    if (!isSshTargetBrowsingRouted(target.id)) {
-      continue
-    }
     try {
       const environment = await resolveEnvironment(userDataPath, environmentId)
       if (getOrcadSshDeployment(environment)?.sshTargetId !== target.id) {
@@ -115,7 +113,13 @@ export async function listDesktopBrowserBridgeCandidates(
     } catch {
       continue
     }
-    candidates.push({ environmentId, targetId: target.id, hostLabel: target.label })
+    const unroutedReason = sshTargetBrowserUnroutedReason(target.id)
+    candidates.push({
+      environmentId,
+      targetId: target.id,
+      hostLabel: target.label,
+      ...(unroutedReason ? { unroutedReason } : {})
+    })
   }
   return candidates
 }
@@ -145,16 +149,22 @@ export function installDesktopBrowserBridge(options: {
   manager = new DesktopBrowserBridgeManager({
     listCandidates: async () =>
       await listDesktopBrowserBridgeCandidates(userDataPath, options.getConnectionManager()),
-    supportsBridge: async (environmentId) => {
+    supportsBridge: async (environmentId, unroutedReason) => {
       const status = await getRuntimeEnvironmentStatus(userDataPath, environmentId, undefined, {
         observeOnly: true
       })
       if (!status.ok) {
         throw new Error(status.error.code)
       }
-      return (status.result.capabilities ?? []).includes(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)
+      const capabilities = status.result.capabilities ?? []
+      if (!capabilities.includes(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)) {
+        return false
+      }
+      return unroutedReason
+        ? capabilities.includes(DESKTOP_BROWSER_BRIDGE_UNROUTED_STATUS_CAPABILITY)
+        : true
     },
-    subscribe: (environmentId) => async (callbacks) => {
+    subscribe: (environmentId, unroutedReason) => async (callbacks) => {
       await ensureOrcadManagedTunnel(userDataPath, environmentId)
       const connection = getPreferredPairedRuntimeConnection(
         await resolveEnvironment(userDataPath, environmentId)
@@ -163,7 +173,10 @@ export function installDesktopBrowserBridge(options: {
         environmentId,
         connection,
         'desktopBrowserBridge.attach',
-        { bridgeClientId: BRIDGE_CLIENT_ID },
+        {
+          bridgeClientId: BRIDGE_CLIENT_ID,
+          ...(unroutedReason ? { unroutedReason } : {})
+        },
         ATTACH_TIMEOUT_MS,
         {
           onResponse: callbacks.onResponse,
@@ -253,12 +266,27 @@ export function installDesktopBrowserBridge(options: {
   manager.reconcile()
 }
 
-function isSshTargetBrowsingRouted(targetId: string): boolean {
+function sshTargetBrowserUnroutedReason(
+  targetId: string
+): DesktopBrowserBridgeUnroutedReason | undefined {
   const settings = persistedStore?.getSettings()
-  return (
-    settings?.browserSshWorkspaceRoutingEnabled !== false &&
-    !settings?.browserSshWorkspaceRoutingDisabledTargetIds?.includes(targetId)
-  )
+  const globalDisabled = settings?.browserSshWorkspaceRoutingEnabled === false
+  const hostDisabled =
+    settings?.browserSshWorkspaceRoutingDisabledTargetIds?.includes(targetId) === true
+  if (globalDisabled && hostDisabled) {
+    return 'both'
+  }
+  if (globalDisabled) {
+    return 'global'
+  }
+  if (hostDisabled) {
+    return 'host'
+  }
+  return undefined
+}
+
+function isSshTargetBrowsingRouted(targetId: string): boolean {
+  return sshTargetBrowserUnroutedReason(targetId) === undefined
 }
 
 export function disposeDesktopBrowserBridge(): void {

@@ -179,7 +179,12 @@ export function SshEgressIndicator({
               'browser.sshEgress.routedDetail',
               "Network traffic and DNS go through the workspace's SSH host."
             )
-          : t('browser.sshEgress.localDetail', 'Pages load from this machine and its network.')
+          : routeEligibility
+            ? t(
+                'browser.sshEgress.localSshDetail',
+                'Pages load from this machine and its network. Agents on this host cannot control these tabs.'
+              )
+            : t('browser.sshEgress.localDetail', 'Pages load from this machine and its network.')
       }
       settingsSectionId={
         routeEligibility

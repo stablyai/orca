@@ -30,6 +30,8 @@ export function BrowserSshWorkspaceRoutingSetting({
   const description = getBrowserSshWorkspaceRoutingDescription(t)
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const disabledTargetIds = settings.browserSshWorkspaceRoutingDisabledTargetIds ?? []
+  // Older profiles omit the flag and default SSH workspaces to routed egress.
+  const routingEnabled = settings.browserSshWorkspaceRoutingEnabled !== false
 
   return (
     <SearchableSetting
@@ -45,8 +47,7 @@ export function BrowserSshWorkspaceRoutingSetting({
           <SettingsSegmentedControl
             size="sm"
             ariaLabel={title}
-            // Older profiles omit the flag and default SSH workspaces to routed egress.
-            value={settings.browserSshWorkspaceRoutingEnabled !== false ? 'host' : 'device'}
+            value={routingEnabled ? 'host' : 'device'}
             onChange={(value) =>
               updateSettings({ browserSshWorkspaceRoutingEnabled: value === 'host' })
             }
@@ -64,13 +65,24 @@ export function BrowserSshWorkspaceRoutingSetting({
                 label: t('settings.browser.sshWorkspaceRouting.optionDevice', 'This device'),
                 tooltip: t(
                   'settings.browser.sshWorkspaceRouting.optionDeviceTooltip',
-                  "Pages browse from this machine's network."
+                  "Pages browse from this machine's network. Agents on SSH hosts cannot control these tabs."
                 )
               }
             ]}
           />
         }
       />
+      {!routingEnabled ? (
+        <div
+          role="note"
+          className="mt-2 mb-1 rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs text-muted-foreground"
+        >
+          {t(
+            'settings.browser.sshWorkspaceRouting.deviceAgentControlPausedNote',
+            'Agent browser control is paused for SSH hosts while browsing from this device. Saved host permissions stay on.'
+          )}
+        </div>
+      ) : null}
       {disabledTargetIds.length > 0 ? (
         <div className="mt-2 flex flex-col gap-1.5">
           <div className="text-xs text-muted-foreground">

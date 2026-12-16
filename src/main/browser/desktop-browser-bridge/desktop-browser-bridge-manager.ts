@@ -1,4 +1,7 @@
-import type { DesktopBrowserBridgeRequest } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type {
+  DesktopBrowserBridgeRequest,
+  DesktopBrowserBridgeUnroutedReason
+} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import {
   DesktopBrowserBridgeConnection,
   type DesktopBrowserBridgeHostChannel,
@@ -10,14 +13,22 @@ export type DesktopBrowserBridgeCandidate = {
   environmentId: string
   targetId: string
   hostLabel: string
+  /** Set when permitted and connected, but withheld because the host browses from this device. */
+  unroutedReason?: DesktopBrowserBridgeUnroutedReason
 }
 
 export type DesktopBrowserBridgeManagerDeps = {
   /** Hosts with the setting enabled, SSH connected and a linked managed environment. */
   listCandidates(): DesktopBrowserBridgeCandidate[] | Promise<DesktopBrowserBridgeCandidate[]>
   /** False means unsupported; a throw means the capability could not be checked. */
-  supportsBridge(environmentId: string): Promise<boolean>
-  subscribe(environmentId: string): DesktopBrowserBridgeSubscribe
+  supportsBridge(
+    environmentId: string,
+    unroutedReason?: DesktopBrowserBridgeUnroutedReason
+  ): Promise<boolean>
+  subscribe(
+    environmentId: string,
+    unroutedReason?: DesktopBrowserBridgeUnroutedReason
+  ): DesktopBrowserBridgeSubscribe
   execute(
     candidate: DesktopBrowserBridgeCandidate,
     request: DesktopBrowserBridgeRequest,
@@ -70,8 +81,19 @@ export class DesktopBrowserBridgeManager {
     }
     for (const [environmentId, entry] of this.entries) {
       const next = wanted.get(environmentId)
-      if (!next || next.targetId !== entry.candidate.targetId) {
-        this.detach(environmentId, 'host is no longer allowed or connected')
+      if (
+        !next ||
+        next.targetId !== entry.candidate.targetId ||
+        next.unroutedReason !== entry.candidate.unroutedReason
+      ) {
+        this.detach(
+          environmentId,
+          next
+            ? next.unroutedReason
+              ? 'host browser traffic switched to this device'
+              : 'host browser routing changed'
+            : 'host is no longer allowed or connected'
+        )
       } else {
         entry.candidate = next
       }
@@ -97,7 +119,8 @@ export class DesktopBrowserBridgeManager {
   }
 
   isAttached(environmentId: string): boolean {
-    return this.entries.get(environmentId)?.connection?.ready === true
+    const entry = this.entries.get(environmentId)
+    return entry?.candidate.unroutedReason === undefined && entry?.connection?.ready === true
   }
 
   dispose(): void {
@@ -114,7 +137,7 @@ export class DesktopBrowserBridgeManager {
     entry.starting = true
     let supported: boolean
     try {
-      supported = await this.deps.supportsBridge(environmentId)
+      supported = await this.deps.supportsBridge(environmentId, entry.candidate.unroutedReason)
     } catch (error) {
       // A failed capability request does not prove the server lacks support.
       if (this.entries.get(environmentId) === entry) {
@@ -128,16 +151,25 @@ export class DesktopBrowserBridgeManager {
       return
     }
     if (!supported) {
-      this.scheduleRetry(environmentId, entry, UNSUPPORTED_RETRY_MS)
+      // Unrouted status is advisory; avoid scheduling a steady-idle retry timer against older orcad.
+      if (entry.candidate.unroutedReason === undefined) {
+        this.scheduleRetry(environmentId, entry, UNSUPPORTED_RETRY_MS)
+      }
       return
     }
+    const { unroutedReason } = entry.candidate
     const connection = new DesktopBrowserBridgeConnection({
-      subscribe: this.deps.subscribe(environmentId),
+      subscribe: this.deps.subscribe(environmentId, unroutedReason),
+      statusOnly: unroutedReason !== undefined,
       execute: (request, signal, hostRevoked, host) =>
         this.deps.execute(entry.candidate, request, signal, hostRevoked, host),
       onReady: () => {
         entry.failures = 0
-        this.deps.log(`attached: host=${entry.candidate.hostLabel} env=${environmentId}`)
+        this.deps.log(
+          unroutedReason
+            ? `withheld (${unroutedReason}): host=${entry.candidate.hostLabel} env=${environmentId}`
+            : `attached: host=${entry.candidate.hostLabel} env=${environmentId}`
+        )
       },
       onLost: (error) => {
         if (entry.connection !== connection) {
@@ -182,11 +214,24 @@ export class DesktopBrowserBridgeManager {
     if (this.disposed || this.entries.get(environmentId) !== entry) {
       return
     }
-    const stillWanted = candidates.some((candidate) => candidate.environmentId === environmentId)
-    if (!stillWanted) {
-      this.detach(environmentId, 'host is no longer allowed or connected')
+    const next = candidates.find(
+      (candidate) =>
+        candidate.environmentId === environmentId &&
+        candidate.targetId === entry.candidate.targetId &&
+        candidate.unroutedReason === entry.candidate.unroutedReason
+    )
+    if (!next) {
+      const replacement = candidates.find((candidate) => candidate.environmentId === environmentId)
+      this.detach(
+        environmentId,
+        replacement ? 'host browser routing changed' : 'host is no longer allowed or connected'
+      )
+      if (replacement) {
+        this.reconcile()
+      }
       return
     }
+    entry.candidate = next
     void this.start(environmentId, entry)
   }
 

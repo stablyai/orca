@@ -1,3 +1,4 @@
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { SshHostAdvancedFields } from './SshHostAdvancedFields'
 import { EMPTY_FORM } from './ssh-target-draft'
@@ -19,4 +20,15 @@ export const browserControlSetting = defineFixture({
       />
     </div>
   )
+})
+
+/** Per-host browser control permission stays on while global SSH browsing is set to This device. */
+export const browserControlPausedByDevice = defineFixture({
+  ...browserControlSetting,
+  store: {
+    settings: {
+      ...getDefaultSettings('/fixture'),
+      browserSshWorkspaceRoutingEnabled: false
+    }
+  }
 })

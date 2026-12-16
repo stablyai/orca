@@ -48,6 +48,8 @@ export class DesktopBrowserBridgeConnection {
   constructor(
     private readonly options: {
       subscribe: DesktopBrowserBridgeSubscribe
+      /** Status-only attachments report unrouted state and drop the connection if the host sends commands. */
+      statusOnly?: boolean
       /** hostRevoked ends the attachment; signal also covers per-command cancellation. */
       execute(
         request: DesktopBrowserBridgeRequest,
@@ -119,6 +121,10 @@ export class DesktopBrowserBridgeConnection {
     }
     if (this.attachmentId === null) {
       this.lose(new Error('desktop_browser_bridge_request_before_ready'))
+      return
+    }
+    if (this.options.statusOnly) {
+      this.lose(new Error('desktop_browser_bridge_unexpected_event_while_unrouted'))
       return
     }
     if (parsed.data.type === 'cancel') {

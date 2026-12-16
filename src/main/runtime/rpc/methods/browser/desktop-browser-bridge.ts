@@ -49,15 +49,18 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
       const { runtime, signal } = context
       const acceptsCancel =
         context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY) ?? false
-      const handle = getDesktopBrowserBridgeRegistry(runtime).attach({
-        ...caller,
-        acceptsCancel,
-        enforcesExpectUrl:
-          context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY) ??
-          false,
-        capabilities: context.clientCapabilities ?? [],
-        emit
-      })
+      const registry = getDesktopBrowserBridgeRegistry(runtime)
+      const handle = params.unroutedReason
+        ? registry.attachUnrouted(params.unroutedReason)
+        : registry.attach({
+            ...caller,
+            acceptsCancel,
+            enforcesExpectUrl:
+              context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY) ??
+              false,
+            capabilities: context.clientCapabilities ?? [],
+            emit
+          })
       let release = (): void => {}
       const released = new Promise<void>((resolve) => {
         release = resolve

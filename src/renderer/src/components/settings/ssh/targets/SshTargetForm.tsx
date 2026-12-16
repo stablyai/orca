@@ -224,6 +224,7 @@ export function SshTargetForm({
               <SshHostAdvancedFields
                 offerProxyConnectionReuse
                 offerReconnectOnLaunch
+                targetId={editingId}
                 open={advancedOpen}
                 onOpenChange={setAdvancedOpen}
                 form={form}

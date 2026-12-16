@@ -8,6 +8,9 @@ import {
 import { DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY } from './desktop-browser-bridge-file-transfer-protocol'
 
 export const DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY = 'browser.desktopBridge.v1'
+/** orcad accepts unrouted-status attachments so it can report routing opt-outs without giving the host execution access. */
+export const DESKTOP_BROWSER_BRIDGE_UNROUTED_STATUS_CAPABILITY =
+  'browser.desktopBridge.unrouted-status.v1'
 /** Send cancel only when negotiated: older desktops drop the whole attachment on unknown event types. */
 export const DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY = 'browser.desktopBridge.cancel.v1'
 /** Older desktops re-parse params and would drop expectUrl, so commands carrying it need this. */
@@ -49,6 +52,28 @@ export const DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL =
   'Hosts browsing from this device instead'
 
 export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE = `No Orca desktop is sharing its browser with this host. On your desktop, open this host's SSH settings and turn on "${DESKTOP_BROWSER_BRIDGE_SETTING_LABEL}", make sure ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} is "SSH host" and this host isn't listed under "${DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL}", and keep the host connected. The desktop needs an Orca version that supports it.`
+
+export const DesktopBrowserBridgeUnroutedReason = lazyZodSchema(() =>
+  z.enum(['global', 'host', 'both'])
+)
+export type DesktopBrowserBridgeUnroutedReason = z.infer<typeof DesktopBrowserBridgeUnroutedReason>
+
+export function desktopBrowserBridgeUnroutedMessage(
+  reason?: DesktopBrowserBridgeUnroutedReason
+): string {
+  const prefix =
+    "This host's browser tabs browse from your desktop's own network, so its orca CLI cannot use them. Your host permission is still on;"
+  if (reason === 'global') {
+    return `${prefix} set ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} to "SSH host" to restore browser control.`
+  }
+  if (reason === 'host') {
+    return `${prefix} under ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} › "${DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL}", click "Use SSH host" to restore browser control.`
+  }
+  if (reason === 'both') {
+    return `${prefix} set ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} to "SSH host" and, under "${DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL}", click "Use SSH host" to restore browser control.`
+  }
+  return `${prefix} set ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} to "SSH host" and, if this host is listed under "${DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL}", click "Use SSH host" to restore browser control.`
+}
 
 const PAGE_TOOLS_METHODS = [
   'browser.pdf',
@@ -147,7 +172,9 @@ const MAX_WORKSPACE_ID_LENGTH = 16 * 1024
 
 export const DesktopBrowserBridgeAttachParams = lazyZodSchema(() =>
   z.object({
-    bridgeClientId: Identity
+    bridgeClientId: Identity,
+    /** Present only when the desktop is permitted and connected, but withholds the bridge because this host browses from this device. */
+    unroutedReason: DesktopBrowserBridgeUnroutedReason.optional()
   })
 )
 
