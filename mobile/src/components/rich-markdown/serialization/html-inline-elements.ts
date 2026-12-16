@@ -135,6 +135,8 @@ export function anchorMd(
 // The `*`, `_` and `~` tails the write in progress put back on their URLs, each as the reader must show it again.
 // Null while a write leaves them as text instead.
 let rejoinedTails: string[] | null = []
+// Numbers each of those URLs for the read-back, so a typed copy of one cannot stand in for it. The page drops a NUL from text.
+const TAIL_MARK = /\0\d+\//g
 
 /**
  * A text node's text, less the punctuation the reader left after the bare URL before it. That punctuation goes back
@@ -152,10 +154,14 @@ export function textAfterBareUrl(node: Node, parts: string[]): string {
   if (parts.at(-1) !== encodeLiteralEntitiesOutsideCode(url) || (closable && !rejoinedTails)) {
     return text
   }
-  if (closable) {
-    rejoinedTails?.push(bareUrlHtml(url, tail))
+  let written = encodeLiteralEntitiesOutsideCode(url + tail)
+  if (closable && rejoinedTails) {
+    const at = url.indexOf('//') + 2
+    const mark = `\0${rejoinedTails.length}/`
+    rejoinedTails.push(bareUrlHtml(url.slice(0, at) + mark + url.slice(at), tail))
+    written = written.slice(0, at) + mark + written.slice(at)
   }
-  parts[parts.length - 1] = encodeLiteralEntitiesOutsideCode(url + tail)
+  parts[parts.length - 1] = written
   return text.slice(tail.length)
 }
 
@@ -167,12 +173,15 @@ export function textAfterBareUrl(node: Node, parts: string[]): string {
 export function keepingBareUrlTails(write: () => string, breaks: InlineLineBreaks): string {
   rejoinedTails = []
   try {
-    const markdown = write()
+    const marked = write()
     const tails = rejoinedTails
-    const readsBack = (written: string): boolean => {
+    if (tails.length === 0) {
+      return marked
+    }
+    const readsBack = (written: string, expected: string[]): boolean => {
       const html = renderInline(written, breaks !== 'newline')
       let from = 0
-      for (const tail of tails) {
+      for (const tail of expected) {
         from = html.indexOf(tail, from)
         if (from === -1) {
           return false
@@ -181,12 +190,14 @@ export function keepingBareUrlTails(write: () => string, breaks: InlineLineBreak
       }
       return true
     }
-    if (tails.length === 0 || readsBack(markdown)) {
+    const markdown = marked.replace(TAIL_MARK, '')
+    if (readsBack(marked, tails)) {
       return markdown
     }
     rejoinedTails = null
     const asText = write()
-    return readsBack(asText) ? asText : markdown
+    const unmarked = tails.map((tail) => tail.replace(TAIL_MARK, ''))
+    return readsBack(asText, unmarked) ? asText : markdown
   } finally {
     rejoinedTails = []
   }

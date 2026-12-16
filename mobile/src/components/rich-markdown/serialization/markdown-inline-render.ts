@@ -4,6 +4,7 @@ import {
 } from '../../../../../src/shared/markdown/markdown-code-span-runs'
 import {
   decodeMarkdownEntities,
+  entityStartBefore,
   escapeAttr,
   escapeHtml,
   escapeLiteralHtml
@@ -13,7 +14,6 @@ import { flanking, isSpaceAt } from './markdown-emphasis-boundaries'
 import {
   bareUrlLinkEnd,
   createParenCloseLookup,
-  MAX_ENTITY_LENGTH,
   scanUrl,
   scanImg,
   scanLink,
@@ -45,6 +45,14 @@ function imageSourceAttribute(href: string): string {
       ? WORKSPACE_IMAGE_PATH_ATTRIBUTE
       : 'src'
   return `${name}="${escapeAttr(href)}"`
+}
+
+function opensAngleBefore(text: string, index: number): boolean {
+  if (text.charCodeAt(index - 1) === 60 /* < */) {
+    return true
+  }
+  const reference = entityStartBefore(text, index)
+  return reference !== -1 && decodeMarkdownEntities(text.slice(reference, index)) === '<'
 }
 
 /** A bare URL's link and the punctuation left after it, as the page holds them. */
@@ -194,11 +202,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         // Split as shown, so a character reference is never cut in half.
         const url = decodeMarkdownEntities(rawUrl)
         // `<url>` gives the address exactly, however its `<` is spelled.
-        const exact =
-          text.charCodeAt(urlEnd) === 62 &&
-          decodeMarkdownEntities(
-            text.slice(Math.max(0, start - MAX_ENTITY_LENGTH), start)
-          ).endsWith('<')
+        const exact = text.charCodeAt(urlEnd) === 62 && opensAngleBefore(text, start)
         const linkEnd = exact ? url.length : bareUrlLinkEnd(url)
         // The tail stays literal text, never delimiters: the rest of the line reads as it did with the tail in the link.
         appendChunk(bareUrlHtml(url.slice(0, linkEnd), url.slice(linkEnd)))

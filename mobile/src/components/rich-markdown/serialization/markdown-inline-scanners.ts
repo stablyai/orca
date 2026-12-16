@@ -1,5 +1,5 @@
 import type { MarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
-import { endsWithEntity, isSafeUrlSlice } from './markdown-escaping'
+import { entityStartBefore, isSafeUrlSlice } from './markdown-escaping'
 import { isSpaceCode } from './markdown-emphasis-boundaries'
 
 const BARE_URL_BODY = /[^\s<>]*/y
@@ -220,8 +220,6 @@ function oddBackslashesBefore(text: string, start: number, index: number): boole
 
 // What GFM leaves outside a bare URL's link when the URL ends with it.
 const SENTENCE_PUNCTUATION = '!"\'*,.:;?_~'
-// `&#x10ffff;`, the longest reference the reader decodes without padding.
-export const MAX_ENTITY_LENGTH = 10
 
 /**
  * Where the link of a bare URL ends, given the URL as the reader shows it: before trailing sentence punctuation
@@ -257,7 +255,7 @@ export function bareUrlLinkEnd(url: string): number {
       // A backslash-escaped `*` or `_` is the URL's own character, as it is to the scan that got here.
       ((code === 42 || code === 95) && oddBackslashesBefore(url, schemeEnd, end - 1)) ||
       // Text spelled like a reference stays whole, or `&amp` and `;` would save as one and read back as `&`.
-      (code === 59 && endsWithEntity(url.slice(Math.max(schemeEnd, end - MAX_ENTITY_LENGTH), end)))
+      entityStartBefore(url, end) !== -1
     ) {
       break
     }

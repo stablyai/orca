@@ -134,10 +134,10 @@ export function finalizeMarks(
     const nextIdx = nonEmpty(parts, ci, 1)
     const prev = prevIdx !== -1 ? parts[prevIdx]! : ''
     const next = nextIdx !== -1 ? parts[nextIdx]! : ''
-    // A mark opening right against a bare URL would be read as more of that URL. One with brackets is no better as a link.
+    // A mark opening right against a bare URL would be read as more of that URL. One with brackets or a backtick is no better as a link.
     if (
       partKinds[prevIdx] === PART_OTHER &&
-      /^https?:\/\/[^\s[\]()]+$/i.test(prev.slice(0, bareUrlLinkEnd(prev)))
+      /^https?:\/\/[^\s[\]()`]+$/i.test(prev.slice(0, bareUrlLinkEnd(prev)))
     ) {
       parts[prevIdx] = explicitLink(prev)
     }
