@@ -2,24 +2,34 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { GitGraphHistoryController } from '@/components/editor/git-graph/git-graph-history-controller'
 import type { GitGraphHistoryView } from '@/components/editor/git-graph/git-graph-history-view'
 import { useGitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 const EMPTY_VIEW: GitGraphHistoryView = { loading: false }
 const noopRefresh = async () => undefined
 
 /** 独立持有嵌入图谱控制器，避免与完整 Git Graph 标签页共享销毁生命周期。 */
-export function useSourceControlGraphHistory(worktreeId: string, enabled: boolean) {
+export function useSourceControlGraphHistory(
+  worktreeId: string,
+  enabled: boolean,
+  executionHostId?: ExecutionHostId
+) {
+  const controllerKey = `${worktreeId}\0${executionHostId ?? ''}`
   const [owned, setOwned] = useState<{
-    worktreeId: string
+    key: string
     controller: GitGraphHistoryController
   } | null>(null)
 
   useEffect(() => {
-    const next = new GitGraphHistoryController(worktreeId, 'all')
-    setOwned({ worktreeId, controller: next })
+    const next = new GitGraphHistoryController(worktreeId, {
+      refs: 'all',
+      executionHostId,
+      wakeWslDistroOnAttach: false
+    })
+    setOwned({ key: controllerKey, controller: next })
     return () => next.dispose()
-  }, [worktreeId])
+  }, [controllerKey, executionHostId, worktreeId])
 
-  const controller = owned?.worktreeId === worktreeId ? owned.controller : null
+  const controller = owned?.key === controllerKey ? owned.controller : null
   useEffect(() => {
     if (!controller || !enabled) {
       return
@@ -36,7 +46,7 @@ export function useSourceControlGraphHistory(worktreeId: string, enabled: boolea
     () => controller?.view.getState() ?? EMPTY_VIEW,
     () => EMPTY_VIEW
   )
-  const scope = useGitGraphScope(worktreeId, controller?.executionHostId)
+  const scope = useGitGraphScope(worktreeId, controller?.executionHostId ?? executionHostId)
   return {
     ...view,
     scope,

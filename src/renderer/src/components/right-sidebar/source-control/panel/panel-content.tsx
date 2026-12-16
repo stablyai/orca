@@ -110,6 +110,7 @@ export function SourceControlPanelContent({
       : null
   // A commit's files still loading must not read as "No matching files" under a filter.
   const commitFilesPending = scopeKind === 'commit' && currentCommitFiles?.status !== 'ready'
+  const graphExecutionHostId = model.scope?.executionHostId ?? activeWorktree.hostId
   const stickyFileListHeader = fileListHeader !== null && !embedded
   const stickyFilterActive = stickyFileListHeader && Boolean(normalizedFilter || filterExpanded)
   const filterSpacerRef = useStickyFilterScroll(
@@ -354,6 +355,7 @@ export function SourceControlPanelContent({
         <SourceControlGraphSection
           key={currentWorktreeId}
           worktreeId={currentWorktreeId}
+          executionHostId={graphExecutionHostId}
           fileListScrollElement={fileListScrollElement}
           changeScope={changeScope}
           onSelectCommit={setChangeScope}

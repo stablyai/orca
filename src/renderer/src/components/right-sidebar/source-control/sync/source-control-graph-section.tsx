@@ -4,13 +4,14 @@ import { GitGraphModel } from '@/components/editor/git-graph/git-graph-model'
 import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
 import type { GitHistoryItemViewModel } from '../../../../../../shared/git/history/git-history-graph'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { SectionHeader } from '../listing/section-header'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import {
-  ALL_CHANGES_SCOPE,
   commitScopeFromGraphPage,
+  reconcileGraphPickedCommit,
   shortCommitId,
   type SourceControlChangeScope
 } from '../panel/change-scope'
@@ -23,6 +24,7 @@ const GRAPH_COLUMN_MAX_WIDTH = 66
 
 export function SourceControlGraphSection({
   worktreeId,
+  executionHostId,
   fileListScrollElement,
   changeScope,
   onSelectCommit,
@@ -30,6 +32,7 @@ export function SourceControlGraphSection({
   loadCommitFiles
 }: {
   worktreeId: string
+  executionHostId?: ExecutionHostId
   fileListScrollElement: HTMLDivElement | null
   changeScope: SourceControlChangeScope
   onSelectCommit: (scope: SourceControlChangeScope) => void
@@ -38,24 +41,20 @@ export function SourceControlGraphSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const [expanded, setExpanded] = useState(true)
-  const history = useSourceControlGraphHistory(worktreeId, expanded)
+  const history = useSourceControlGraphHistory(worktreeId, expanded, executionHostId)
   const [model] = useState(() => new GitGraphModel())
   const { rows, maxWidth } = model.update(history.result)
   const graphWidth = Math.max(44, Math.min(maxWidth, GRAPH_COLUMN_MAX_WIDTH))
-  const selectedGraphCommit =
-    changeScope.kind === 'commit' && changeScope.pickedFromGraphPage ? changeScope.commit.id : null
 
   useEffect(() => {
-    if (
-      !expanded ||
-      !selectedGraphCommit ||
-      !history.result ||
-      history.result?.items.some((item) => item.id === selectedGraphCommit)
-    ) {
+    if (!expanded || !history.result) {
       return
     }
-    onSelectCommit(ALL_CHANGES_SCOPE)
-  }, [expanded, history.result, onSelectCommit, selectedGraphCommit])
+    const next = reconcileGraphPickedCommit(changeScope, history.result)
+    if (next) {
+      onSelectCommit(next)
+    }
+  }, [changeScope, expanded, history.result, onSelectCommit])
 
   const toggleExpanded = (): void => {
     setExpanded((current) => !current)

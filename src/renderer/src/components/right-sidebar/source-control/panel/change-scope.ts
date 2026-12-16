@@ -112,6 +112,22 @@ export function commitScopeFromGraphPage(
   }
 }
 
+export function reconcileGraphPickedCommit(
+  scope: SourceControlChangeScope,
+  result: GitHistoryResult
+): SourceControlChangeScope | null {
+  if (scope.kind !== 'commit' || !scope.pickedFromGraphPage) {
+    return null
+  }
+  const shown = result.items.find((item) => item.id === scope.commit.id)
+  if (shown) {
+    return shown.parentIds.join() === scope.commit.parentIds.join()
+      ? null
+      : { ...scope, commit: shown }
+  }
+  return result.hasMore ? null : ALL_CHANGES_SCOPE
+}
+
 /** True only when a complete page for the current HEAD and the pick's range lacks the commit. */
 export function provesPickedCommitGone(
   scope: Extract<SourceControlChangeScope, { kind: 'commit' }>,
