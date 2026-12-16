@@ -106,7 +106,7 @@ const reasonFor = (output: string): Promise<string> =>
   })
 
 describe('npmFailureReason', () => {
-  it("recovers each failed npm command's errors from the update's logs, without a thrown error's stack", async () => {
+  it("recovers each failed npm command's errors from the update's logs, without a thrown error's stack frames", async () => {
     await writeFile(join(dir, '2026-12-16T13_30_07_100Z-debug-0.log'), NPM_LS_TREE_PROBLEMS)
     // A command that failed and then worked did not stop the update.
     await writeFile(join(dir, '2026-12-16T13_30_07_500Z-debug-0.log'), NPM_VIEW_FAILED)
@@ -126,6 +126,9 @@ describe('npmFailureReason', () => {
         'npm error syscall connect',
         'npm error errno ECONNREFUSED',
         'npm error FetchError: request to http://127.0.0.1:9/opencode-ai failed, reason: connect ECONNREFUSED 127.0.0.1:9',
+        "npm error   code: 'ECONNREFUSED',",
+        "npm error   requiredBy: '.'",
+        'npm error }',
         'npm error',
         "npm error If you are behind a proxy, please make sure that the 'proxy' config is set properly.  See: 'npm help config'",
         'npm error A complete log of this run can be found in: /logs/2026-12-16T13_30_08_336Z-debug-0.log',

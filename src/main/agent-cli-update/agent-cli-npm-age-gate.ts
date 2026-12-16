@@ -57,32 +57,19 @@ export async function readNpmAgeGate(
   return gate.days === null && gate.date === null ? null : gate
 }
 
-/**
- * Names the npm age setting that refused the update's release and what lifts it, in this host's UI
- * language as the failure view's other notes are; empty when npm names none.
- */
+/** Names the npm age setting that refused the release, in this host's UI language; empty when npm names none. */
 export function npmAgeGateNote(agent: AgentCliUpdateAgent, gate: NpmAgeGate | null): string {
   if (!gate) {
     return ''
   }
   const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
-  const values = { days: gate.days, date: gate.date, agent: AGENT_CLI_PRODUCT_NAMES[agent] }
-  if (gate.days !== null && gate.date !== null) {
-    return translate(
-      'agentCliUpdate.npmMinReleaseAgeAndBefore',
-      'Your npm config sets min-release-age={{days}} and before={{date}}. npm applies one of them, and the latest {{agent}} release is newer than it allows. Update again once it is old enough, or change those settings.',
-      values
-    )
-  }
-  return gate.days !== null
-    ? translate(
-        'agentCliUpdate.npmMinReleaseAge',
-        'Your npm config sets min-release-age={{days}}, the number of days a version must be out before npm installs it, and the latest {{agent}} release is newer than that. Update again once it is old enough, or change that setting.',
-        values
-      )
-    : translate(
-        'agentCliUpdate.npmBefore',
-        'Your npm config sets before={{date}}, so npm only installs versions published before that date, and the latest {{agent}} release is newer. Change that setting to update.',
-        values
-      )
+  const settings = [
+    gate.days !== null && `min-release-age=${gate.days}`,
+    gate.date !== null && `before=${gate.date}`
+  ].filter(Boolean)
+  return translate(
+    'agentCliUpdate.npmReleaseTooNew',
+    'Your npm config sets {{settings}}, which keeps npm from installing releases that are too new, and the latest {{agent}} release is. To update now, change that setting.',
+    { settings: settings.join(', '), agent: AGENT_CLI_PRODUCT_NAMES[agent] }
+  )
 }
