@@ -3,6 +3,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { forgetSavedPartitionLayout } from '../../../runtime/terminal/surface/saved-partition-layout-cache'
 
 type SessionHostStore = {
   getWorkspaceSessionHostIds: () => ExecutionHostId[]
@@ -25,6 +26,8 @@ export function reconcileOrphanedRuntimeSessions(
   })
   for (const hostId of dropped) {
     store.removeWorkspaceSessionHost(hostId)
+
+    forgetSavedPartitionLayout(store, hostId)
   }
   return dropped
 }

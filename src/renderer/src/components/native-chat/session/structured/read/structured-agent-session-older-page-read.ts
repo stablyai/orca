@@ -17,11 +17,12 @@ export const OLDER_PAGE_ANCHOR_ATTEMPTS = 3
 export async function readStructuredAgentSessionOlderPage(args: {
   target: RuntimeClientTarget
   sessionId: string
+  fromSequence?: number
   getState: () => StructuredAgentSessionState
   apply: (action: StructuredAgentSessionAction) => void
   shouldStop: () => boolean
 }): Promise<NativeChatOlderPageResult> {
-  const { target, sessionId, getState, apply, shouldStop } = args
+  const { target, sessionId, fromSequence, getState, apply, shouldStop } = args
   try {
     // Head trimming can invalidate the page anchor; retry from a fresh anchor rather than leave a gap.
     for (let attempt = 0; attempt < OLDER_PAGE_ANCHOR_ATTEMPTS; attempt += 1) {
@@ -32,10 +33,19 @@ export async function readStructuredAgentSessionOlderPage(args: {
       if (!cursor) {
         return 'exhausted'
       }
+      if (fromSequence !== undefined && cursor.sequence <= fromSequence) {
+        return 'unchanged'
+      }
       const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
         target,
         'agentSession.history',
-        { sessionId, direction: 'before', cursor, limit: AGENT_SESSION_HISTORY_MAX_LIMIT }
+        {
+          sessionId,
+          direction: 'before',
+          cursor,
+          limit: AGENT_SESSION_HISTORY_MAX_LIMIT,
+          ...(fromSequence !== undefined ? { fromSequence } : {})
+        }
       )
       if (shouldStop()) {
         return 'superseded'

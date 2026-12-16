@@ -1,47 +1,64 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAccessRequests } from '@/lib/bot-access-requests'
 import type { Bot } from '../../../../shared/bot-types'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import {
   botNeedsYouCount,
-  botNow,
+  botNowForReader,
+  botWaitingChats,
   type BotNeed,
   type BotNow
 } from '../../../../shared/bots/bot-now'
 import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 import { usePublishBotNeedsYou } from './bot-needs-you-published'
-import { structuredAgentSessionStatusPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { useBotActivity } from './use-bot-activity'
 import { useBotChatTree } from './use-bot-chat-tree'
 import { useBotConnectorEntries, type BotConnectorEntry } from './bot-connector-entries'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { usePairedServerAsks } from './use-paired-server-asks'
+import { useBotOthersWorkScope } from '@/lib/bot-own-work'
+import {
+  isWorkspaceOwnedByThisWindow,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { useBotSessionFeedState } from './bot-feed-home-status'
 
 export type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
 export type BotNeedView = BotNeed<BotConnectorEntry, HostAccessRequest>
 
 /** What needs the owner and what is working, for the panel header, Activity tab and list, and panel toggle. */
 export function useBotNow(bot: Bot | null): BotNowView {
+  // Other people's chats, workers and runs stay listed, uncounted (`botNowForReader`).
+  const others = useBotOthersWorkScope(bot)
+  const agentHostId = bot?.hostId ?? LOCAL_EXECUTION_HOST_ID
   const activity = useBotActivity(bot)
-  const chatState = useAppStore((s) =>
+  const storeChatState = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) =>
     bot?.chatSessionId
-      ? (s.agentStatusByPaneKey.get(structuredAgentSessionStatusPaneKey(bot.chatSessionId))
-          ?.state ?? null)
+      ? (agentStatusByPaneKey.get(chatPaneKey(bot.chatSessionId))?.state ?? null)
       : null
   )
-  const { chats } = useBotChatTree(bot)
-  const waitingSideChats = useMemo(
-    () =>
-      chats.flatMap((chat) =>
-        chat.origin === 'side' && chat.live === 'needs-you' && !chat.closed
-          ? [{ sessionId: chat.chatId, title: chat.title }]
-          : []
-      ),
-    [chats]
+  const ownershipSnapshot = useWindowOwnershipSnapshot()
+  const ownedHere =
+    bot === null ||
+    isWorkspaceOwnedByThisWindow(
+      folderWorkspaceKey(bot.folderWorkspaceId),
+      bot.hostId,
+      ownershipSnapshot
+    )
+  const feedChatState = useBotSessionFeedState(
+    bot,
+    bot?.chatSessionId ?? null,
+    !ownedHere && storeChatState === null
   )
+  const chatState = storeChatState ?? feedChatState
+  const { chats } = useBotChatTree(bot)
+  const waitingChats = useMemo(() => botWaitingChats(chats), [chats])
   const entries = useBotConnectorEntries(bot)
   const connectors = useMemo(() => entries.filter((entry) => entry.needsOwner), [entries])
-  const requests = useAccessRequests()
+  const requests = useAccessRequests(bot !== null)
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
   const accessRequests = useMemo(
@@ -50,8 +67,13 @@ export function useBotNow(bot: Bot | null): BotNowView {
   )
   const pairedAsks = usePairedServerAsks(bot)
   return useMemo(
-    () => botNow({ activity, chatState, connectors, accessRequests, waitingSideChats, pairedAsks }),
-    [activity, chatState, connectors, accessRequests, waitingSideChats, pairedAsks]
+    () =>
+      botNowForReader(
+        { activity, chatState, connectors, accessRequests, waitingChats, pairedAsks },
+        others,
+        agentHostId
+      ),
+    [activity, chatState, connectors, accessRequests, waitingChats, pairedAsks, others, agentHostId]
   )
 }
 

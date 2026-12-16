@@ -8,7 +8,12 @@ import {
 } from '../../shared/connector-bot-slack-contract'
 import type { ConnectorConnectSource } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorConnectRedeem } from '../../../cloud/packages/connector-contract/src/connect-messages'
-import { type ConnectAddAccess, connectConnector, type KeepConnectLogin } from './connector-connect'
+import {
+  type ConnectAddAccess,
+  connectConnector,
+  type ConnectReturnTo,
+  type KeepConnectLogin
+} from './connector-connect'
 
 /** A trip's end: the linked account, or null when it ends at "Open Orca" and its deep link redeems. */
 export type ConnectorTripResult = BotSlackResult<ConnectorConnectRedeem | null>
@@ -34,7 +39,12 @@ const trips = new Map<string, Trip>()
 export async function startConnectorTrip(
   source: ConnectorConnectSource,
   client: Parameters<typeof connectConnector>[1],
-  options: { switchAccount: boolean; keepLogin?: KeepConnectLogin; addAccess?: ConnectAddAccess }
+  options: {
+    switchAccount: boolean
+    keepLogin?: KeepConnectLogin
+    addAccess?: ConnectAddAccess
+    returnTo?: ConnectReturnTo
+  }
 ): Promise<BotSlackResult<{ tripId: string; authorizeUrl: string; addAccess?: true }>> {
   let opened: (url: string) => void = () => {}
   const page = new Promise<string>((resolve) => {

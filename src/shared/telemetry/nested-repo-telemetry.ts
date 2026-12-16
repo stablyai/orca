@@ -22,6 +22,7 @@ export const NESTED_REPO_SCAN_RESULTS = [
 export type NestedRepoScanTelemetryResult = (typeof NESTED_REPO_SCAN_RESULTS)[number]
 
 export const NESTED_REPO_IMPORT_ACTIONS = [
+  'import_project',
   'import_group',
   'import_separate',
   'open_as_folder',

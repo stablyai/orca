@@ -19,7 +19,7 @@ import {
   type AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   adoptsCliConversations,
@@ -93,20 +93,24 @@ export function SessionInlineDetails({
   const referenceSession = isAntigravityReferenceSession(session)
   const hasResumableContent = isAiVaultSessionResumableContent(session)
   const showResumeInWorktree = hasResumableContent && Boolean(resumeActions.worktree.worktreeId)
+  // Native resume ignores the target and opens the chat in its owning workspace.
   const showResumeInNewTab =
     hasResumableContent &&
-    (!resumeActions.worktree.worktreeId || Boolean(resumeActions.newTab.worktreeId))
+    (!resumeActions.worktree.worktreeId ||
+      (!session.structuredSession && Boolean(resumeActions.newTab.worktreeId)))
+  // Native activation ignores terminal target eligibility, so either resumable target is enough.
+  const resumeInWorktreeDisabled =
+    resumeActions.worktree.disabled && (!session.structuredSession || resumeActions.newTab.disabled)
   const promptPreview = sessionPromptPreview(session)
   const detailTurns = sessionDetailConversationTurns(session, 3)
   const accountLabel = useAiVaultSessionAccount(session)
   // Chat first where chat is the default for a chat that can take the row over; buttons keep their surface.
+  const adopters = adoptsCliConversations(session.agent)
+    ? CLI_CONVERSATION_ADOPTING_AGENTS[session.agent]
+    : []
   const chatFirst =
-    useAppStore(
-      (state) =>
-        adoptsCliConversations(session.agent) &&
-        CLI_CONVERSATION_ADOPTING_AGENTS[session.agent].some((agent) =>
-          nativeChatPreferenceFor(state.settings, agent)
-        )
+    useAppStoreKey('settings', (settings) =>
+      adopters.some((agent) => nativeChatPreferenceFor(settings, agent))
     ) && onResumeInNewChat !== undefined
   const resumeInNewChatButton = onResumeInNewChat ? (
     <ResumeInNewChatButton primary={chatFirst} onResume={onResumeInNewChat} />
@@ -138,7 +142,7 @@ export function SessionInlineDetails({
               type="button"
               variant={chatFirst ? 'secondary' : 'default'}
               size="xs"
-              disabled={resumeActions.worktree.disabled}
+              disabled={resumeInWorktreeDisabled}
               draggable={false}
               onClick={(event) => {
                 event.stopPropagation()

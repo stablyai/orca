@@ -1,7 +1,6 @@
 import React from 'react'
-import { AlertTriangle, GitMerge } from 'lucide-react'
+import { AlertCircle, AlertTriangle } from 'lucide-react'
 
-import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import '../activity/worktree-card-empty-inputs'
@@ -26,13 +25,10 @@ export function WorktreeCardConflictBadge({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <Badge
-      variant="outline"
-      className="h-[16px] px-1.5 text-[10px] font-medium rounded shrink-0 gap-1 text-amber-600 border-amber-500/30 bg-amber-500/5 dark:text-amber-400 dark:border-amber-400/30 dark:bg-amber-400/5 leading-none"
-    >
-      <GitMerge className="size-2.5" />
-      {conflictOperationLabel(operation, t)}
-    </Badge>
+    <span className="inline-flex shrink-0 items-center gap-1 text-2xs leading-none text-muted-foreground">
+      <AlertCircle className="size-3 shrink-0 text-status-warning-text" aria-hidden="true" />
+      <span>{conflictOperationLabel(operation, t)}</span>
+    </span>
   )
 }
 
@@ -45,8 +41,11 @@ export function WorktreeCardRemoteBranchConflict({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="mt-0.5 flex items-start gap-1.5 rounded border border-amber-500/25 bg-amber-500/5 px-1.5 py-1 text-[10.5px] leading-snug text-amber-700 dark:text-amber-300">
-      <AlertTriangle className="mt-[1px] size-3 shrink-0" />
+    <div className="mt-0.5 flex items-start gap-1.5 text-2xs leading-snug text-muted-foreground">
+      <AlertTriangle
+        className="mt-[1px] size-3 shrink-0 text-status-warning-text"
+        aria-hidden="true"
+      />
       <span className="min-w-0 flex-1">
         {t(
           'auto.components.sidebar.WorktreeCard.a88c92d0e3',
@@ -64,10 +63,10 @@ export function WorktreeCardDeleteFailed({ error }: { error: string }): React.JS
     <Tooltip>
       <TooltipTrigger asChild>
         <div
-          className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-snug text-destructive"
+          className="mt-0.5 flex items-center gap-1.5 text-2xs leading-snug text-destructive"
           data-worktree-card-delete-failed=""
         >
-          <AlertTriangle className="size-3 shrink-0" />
+          <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
           <span className="min-w-0 truncate">
             {t('auto.components.sidebar.WorktreeCard.deleteFailed', 'Delete failed')}
           </span>

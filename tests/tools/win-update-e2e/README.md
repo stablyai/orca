@@ -60,14 +60,12 @@ Or directly: `node tests/tools/win-update-e2e/run.mjs --from ... --to ... --expe
   **still alive**, the pre-update session still interactive (typed input
   echoes, Ctrl+C interrupts), and **zero** unexpected windows.
 
-Pick the profile that matches the base/update pair under test. The
-[branch-build workflow](../../../.github/workflows/win-update-survival-e2e.yml)
-defaults to `survival`.
+Pick the profile that matches the base/update pair under test (e.g. `--expect survival`).
 
 ## Safety
 
-This harness installs, overwrites, and can uninstall a real app. Two guards
-protect a developer's machine; a clean CI/VM is unaffected by either:
+This harness installs, overwrites, and can uninstall a real app. These guards
+protect a developer's machine; a clean CI/VM is unaffected by them:
 
 - **Pre-existing app process → hard refusal.** If an Orca _app_ process (not a
   daemon) is already running, the run aborts and prints the offending PIDs. The
@@ -76,6 +74,8 @@ protect a developer's machine; a clean CI/VM is unaffected by either:
   Orca install already exists under `%LOCALAPPDATA%\Programs`, the run refuses,
   because installing N then N+1 would silently overwrite that build and leave
   the `--to` version behind. Pass `--allow-existing-install` to proceed anyway.
+- **Registered per-user install + `--install-dir` → hard refusal.** See
+  [Isolated install mode](#isolated-install-mode).
 
 Uninstall behavior at teardown follows ownership:
 
@@ -86,20 +86,28 @@ Uninstall behavior at teardown follows ownership:
   wrong. It prints a prominent note that the machine now has the `--to` version
   and the prior build was not restored.
 
-## Isolated install mode (developer machines)
+## Isolated install mode
 
 On a clean CI/VM the harness installs into the default per-user location
-(`%LOCALAPPDATA%\Programs\Orca`). A developer's box already has a real Orca there,
-and the safety guards above would (correctly) refuse to run. **Isolated mode**
-(`--install-dir <path>`) lets the harness run on that box without disturbing the
-real install.
+(`%LOCALAPPDATA%\Programs\Orca`). **Isolated mode** (`--install-dir <path>`)
+installs into a separate directory instead.
+
+**It does not protect a real install.** Before installing to `/D`, the oneClick
+installer uninstalls the per-user install registered in HKCU: on a developer's box
+that deletes the real Orca and stops its running app. Preflight therefore refuses
+isolated mode while an uninstaller is registered whose target is outside
+`--install-dir` (the same values `uninstallOldVersion` in
+`node_modules/app-builder-lib/templates/nsis/include/installUtil.nsh` acts on), and
+fails closed if the registry query fails. It does not check that the uninstaller
+still exists, so a stale registration also refuses until its HKCU keys are removed by
+hand. Run the harness on a CI runner or VM.
 
 **The /D mechanism.** electron-builder's NSIS honors the standard NSIS `/D=<path>`
 override for the install _directory_ (`node_modules/app-builder-lib/templates/nsis/multiUser.nsh`).
 `/D` is special: it must be the **last** argument and **cannot be quoted**, so the
 path must be absolute and **spaces-free** (validated by `validateInstallDir`). The
-installer's kill-sweep only matches processes under its own `$INSTDIR`, so a
-separate directory never touches the real install's app or daemon processes.
+installer's kill-sweep only matches processes under its own `$INSTDIR`, but the
+uninstall of the registered install described above still reaches that install.
 
 **Why registry/shortcut backup-restore exists.** `/D` relocates _files only_.
 Regardless of `/D`, the installer writes `InstallLocation` + the uninstall entry to
@@ -107,8 +115,9 @@ the **same per-user HKCU keys** as the real install
 (`HKCU\Software\<APP_GUID>` and
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\<key>`,
 `node_modules/app-builder-lib/templates/nsis/include/installer.nsh`) and rewrites the
-Start Menu / Desktop shortcuts. Left hijacked, the user's **next real update would
-install into the test directory**. So isolated mode, before installing:
+Start Menu / Desktop shortcuts. Left behind, those entries would point at the test
+directory (preflight refuses any registration outside `--install-dir`, so what is
+backed up is a prior harness install). So isolated mode, before installing:
 
 1. **Snapshots** the shared state (`registry-shortcut-backup.mjs`): `reg export`s
    each existing key to `.reg` files, copies the Orca `*.lnk` shortcuts, and records
@@ -150,7 +159,8 @@ node tests/tools/win-update-e2e/registry-shortcut-backup.mjs
 1. **Preflight** — assert win32; warn if elevated; **refuse** to run if a
    pre-existing Orca _app_ process (not a daemon) is running that the harness
    did not start (it is printed and the run aborts — the harness never kills a
-   user's processes); snapshot the baseline set of visible top-level windows.
+   user's processes); with `--install-dir`, **refuse** if a per-user install is
+   registered outside it; snapshot the baseline set of visible top-level windows.
 2. **Install N** silently (`<setup.exe> /S`) and locate `Orca.exe`.
 3. **Launch** the installed app (Playwright `_electron`, isolated userData),
    create ≥2 terminals, start a **marker** in one: a `powershell` loop that sets
@@ -213,15 +223,16 @@ powershell -File tests/tools/win-update-e2e/window-enum.ps1
 - The harness assumes the packaged main honors `ORCA_E2E_USER_DATA_DIR` to
   relocate userData; verify this against a real packaged build.
 
-## Update scenario matrix (CI)
+## Update scenario matrix
 
-`win-update-survival-e2e.yml` with `scenarios: true` builds this branch's installers (N, N+1, N+2,
-one with main's process check, one with the check trace) and runs `scenarios.mjs` plus two
-`run.mjs` passes on a disposable runner. Every update runs the real setup.exe as electron-updater
-does (`--updated /S`; `--force-run` is left out because it would start the app with the runner's
-real profile, so each step launches the installed app itself). It covers: a transitional update
-from a release, one leftover install-folder process (main's check vs this branch's), a fallback
-daemon in the install folder (`--daemon-fallback`), the relocated daemon surviving (`--updated`), a
-process the installer cannot end, two updates in a row, and a manual install with Orca running
-(the prompt is answered through `installer-dialog.ps1`). Results land in the
-`win-update-scenarios` artifact as `scenarios.md`/`scenarios.json` and the two harness logs.
+No workflow runs this matrix any more (the branch-build workflow that did was retired). To run it,
+build this branch's installers (N, N+1, N+2, one with main's process check, one with the check
+trace), then run `scenarios.mjs` plus two `run.mjs` passes on a disposable runner. Every update
+runs the real setup.exe as electron-updater does (`--updated /S`; `--force-run` is left out because
+it would start the app with the runner's real profile, so each step launches the installed app
+itself). It covers: a transitional update from a release, one leftover install-folder process
+(main's check vs this branch's), a fallback daemon in the install folder (`--daemon-fallback`), the
+relocated daemon surviving (`--updated`), a process the installer cannot end, two updates in a
+row, and a manual install with Orca running (the prompt is answered through
+`installer-dialog.ps1`). `scenarios.mjs` writes `scenarios.md`/`scenarios.json` to `--out`
+(default `artifacts/scenarios`).

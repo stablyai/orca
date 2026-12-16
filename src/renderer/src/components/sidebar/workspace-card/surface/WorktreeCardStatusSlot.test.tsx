@@ -64,3 +64,25 @@ it('keeps the unread bell on a classic card whose VM is not running', () => {
   expect(container.querySelector('button > svg.text-unread-bell')).not.toBeNull()
   expect(container.querySelector('button [data-worktree-unread-alert]')).toBeNull()
 })
+
+it('shows the held browser prompt dot on a read classic card without flipping the unread toggle label', () => {
+  const { container } = render(
+    <TooltipProvider>
+      <WorktreeCardStatusSlot
+        worktreeId={worktreeId}
+        status="active"
+        showStatus
+        showUnreadAction
+        isUnread={false}
+        hasHeldBrowserPrompt
+        unreadTooltip="Mark unread"
+        onToggleUnread={() => {}}
+        onPointerDown={() => {}}
+      />
+    </TooltipProvider>
+  )
+  const button = container.querySelector('button')
+  expect(button?.getAttribute('aria-label')).toBe('Mark as unread')
+  expect(container.querySelector('button [data-worktree-unread-alert]')).not.toBeNull()
+  expect(container.querySelector('button > svg.text-unread-bell')).toBeNull()
+})

@@ -6,6 +6,9 @@ export type State = {
   deadline: number
   connTicket?: string
   generation?: number
+  expectRedundantAuth?: boolean
+  expectRedundantHostAuth?: boolean
+  earlyE2eeRequested?: boolean
 }
 export type SocketKind = 'phone' | 'data'
 // Per-direction flood guard: bytes forwarded to a peer since that peer last sent anything.

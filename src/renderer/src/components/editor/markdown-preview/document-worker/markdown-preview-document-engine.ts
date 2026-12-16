@@ -1,11 +1,12 @@
 import type { Root } from 'hast'
+import { isPierreHighlightsReady } from '@/lib/syntax-highlighting/pierre-highlights-loader'
 import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
 import '../search/markdown-preview-search'
 import {
   findTextMatchRanges,
   isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge
-} from '../../../../lib/text-search/text-match-ranges'
+} from '../../../../../../shared/text-search/text-match-ranges'
 import {
   markdownPreviewBlockHasMath,
   parseMarkdownPreviewDocument,
@@ -55,6 +56,16 @@ function collectTextNodes(node: Root | Root['children'][number], values: string[
   }
 }
 
+function hasPreCode(node: Root | Root['children'][number]): boolean {
+  if (node.type !== 'element') {
+    return false
+  }
+  if (node.tagName === 'pre') {
+    return node.children.some((child) => child.type === 'element' && child.tagName === 'code')
+  }
+  return node.children.some(hasPreCode)
+}
+
 export class MarkdownPreviewDocumentEngine {
   private tree: Root | null = null
   private readonly cache = new Map<number, MarkdownPreviewRenderedBlock>()
@@ -88,7 +99,10 @@ export class MarkdownPreviewDocumentEngine {
       return existing
     }
     const block = this.compile(index)
-    this.cache.set(index, block)
+    const source = this.tree?.children[index]
+    if (isPierreHighlightsReady() || !source || !hasPreCode(source)) {
+      this.cache.set(index, block)
+    }
     while (this.cache.size > 64) {
       const oldest = this.cache.keys().next().value
       if (oldest !== undefined) {
@@ -145,6 +159,13 @@ export class MarkdownPreviewDocumentEngine {
 
   cancelSearch(): void {
     this.searchRevision += 1
+  }
+
+  hasCodeBlocks(indices: number[]): boolean {
+    return indices.some((index) => {
+      const node = this.tree?.children[index]
+      return node ? hasPreCode(node) : false
+    })
   }
 
   blocks(indices: number[]): MarkdownPreviewRenderedBlock[] {

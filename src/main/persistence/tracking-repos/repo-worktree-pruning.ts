@@ -17,6 +17,7 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
+import { isRecordedWslMovedRepo } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 
 export function pruneWorktreeStateForRepo(
@@ -104,21 +105,29 @@ export function pruneWorktreeStateForRepo(
   // Host-scoped removal preserves sibling sessions; only full removal may clear all partitions.
   const pruneLegacyLocalSession = hostId === null || hostId === LOCAL_EXECUTION_HOST_ID
   const pruneAllHostPartitions = hostId === null
-  if (pruneLegacyLocalSession) {
+  // A moved repo's local chats stay even when the journal cannot prove the move (fail closed).
+  if (pruneLegacyLocalSession && !isRecordedWslMovedRepo(id)) {
     state.workspaceSession = removeWorkspaceSessionOwners(
       state.workspaceSession,
       withoutWslMoveFrozenOwners(ownerKeysToPrune)
     )!
   }
   if (state.workspaceSessionsByHostId) {
+    let nextByHost = state.workspaceSessionsByHostId
     for (const [partitionHostId, session] of Object.entries(state.workspaceSessionsByHostId)) {
       if (!pruneAllHostPartitions && partitionHostId !== hostId) {
         continue
       }
       const pruned = removeWorkspaceSessionOwners(session, ownerKeysToPrune)
-      if (pruned) {
-        state.workspaceSessionsByHostId[partitionHostId] = pruned
+      if (pruned && pruned !== session) {
+        if (nextByHost === state.workspaceSessionsByHostId) {
+          nextByHost = { ...state.workspaceSessionsByHostId }
+        }
+        nextByHost[partitionHostId] = pruned
       }
+    }
+    if (nextByHost !== state.workspaceSessionsByHostId) {
+      state.workspaceSessionsByHostId = nextByHost
     }
   }
   for (const [childId, lineage] of Object.entries(state.worktreeLineageById)) {

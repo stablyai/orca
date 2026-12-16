@@ -11,6 +11,7 @@ import type {
   WorktreeCatalogWitness
 } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
 import {
+  getLocalWorktreeMetadataPruneInputsGeneration,
   isLocalWorktreeMetadataPruneDue,
   markLocalWorktreeMetadataPruneStarted,
   recordLocalWorktreeListingForPruneGate,
@@ -28,6 +29,19 @@ export type WorktreeCatalogHygieneClaim = Readonly<{
   expectation?: NativeLocalWorktreeMetadataScanExpectation
 }>
 
+type UnclaimedExpectationCacheEntry = {
+  generation: number
+  store: Store
+  settings: unknown
+  repoPath: string
+  repoHostId: string
+  expectation: NativeLocalWorktreeMetadataScanExpectation
+}
+
+// Reuse an unclaimed metadata expectation across repeated runtime scans while prune inputs remain
+// unchanged so large profiles do not rebuild `worktreeMeta` snapshots on every runtime poll.
+const unclaimedExpectationByRepo = new Map<string, UnclaimedExpectationCacheEntry>()
+
 /** Pre-scan facts for every flight; only readers that prune claim the evidence gate (#17775). */
 export function worktreeCatalogHygienePlan(
   store: Store,
@@ -38,24 +52,59 @@ export function worktreeCatalogHygienePlan(
   return {
     captureWitness: () => {
       const authorizedRootsRevision = getRegisteredWorktreeRootsRevision(repo.id)
-      // Whole-table capture and missing-path stats run only when changed evidence makes hygiene due,
-      // and only for a reader that will consume them; unclaimed captures would re-arm and repeat.
-      const hygieneDue = claimsHygiene && isLocalWorktreeMetadataPruneDue(repo.id)
-      if (hygieneDue) {
-        markLocalWorktreeMetadataPruneStarted(repo.id)
+      // Capture pre-scan hygiene expectations whenever prune is due (even on runtime-initiated scans)
+      // so desktop readers can reuse fresh runtime observations without launching a second Git scan.
+      // Only mark prune started immediately when this caller owns hygiene; otherwise claimWorktreeCatalogHygiene marks it on claim.
+      const hygieneDue = isLocalWorktreeMetadataPruneDue(repo.id)
+      const capturedGeneration = getLocalWorktreeMetadataPruneInputsGeneration(repo.id)
+      const markedStarted = claimsHygiene && hygieneDue
+      if (markedStarted) {
+        unclaimedExpectationByRepo.delete(repo.id)
+        markLocalWorktreeMetadataPruneStarted(repo.id, capturedGeneration)
       }
       // WSL/UNC aliases cannot establish native destructive expectations.
-      const expectation =
-        hygieneDue && !gitOptions.wslDistro
-          ? store.captureNativeLocalWorktreeMetadataScanExpectation?.(repo)
-          : undefined
+      let expectation: NativeLocalWorktreeMetadataScanExpectation | undefined
+      if (hygieneDue && !gitOptions.wslDistro) {
+        const settings = store.getSettings?.()
+        const repoHostId = getRepoExecutionHostId(repo)
+        const cached = !claimsHygiene ? unclaimedExpectationByRepo.get(repo.id) : undefined
+        if (
+          cached &&
+          cached.generation === capturedGeneration &&
+          cached.store === store &&
+          cached.settings === settings &&
+          cached.repoPath === repo.path &&
+          cached.repoHostId === repoHostId
+        ) {
+          expectation = cached.expectation
+        } else {
+          expectation = store.captureNativeLocalWorktreeMetadataScanExpectation?.(repo)
+          if (!claimsHygiene && expectation) {
+            unclaimedExpectationByRepo.set(repo.id, {
+              generation: capturedGeneration,
+              store,
+              settings,
+              repoPath: repo.path,
+              repoHostId,
+              expectation
+            })
+          }
+        }
+      }
       const witness: WorktreeCatalogWitness = {
         authorizedRootsRevision,
         hygieneDue,
         ...(expectation ? { expectation } : {}),
         rootsRevision: authorizedRootsRevision,
+        claimPruneStart:
+          hygieneDue && !markedStarted
+            ? () => {
+                unclaimedExpectationByRepo.delete(repo.id)
+                markLocalWorktreeMetadataPruneStarted(repo.id, capturedGeneration)
+              }
+            : undefined,
         release: () => {
-          if (hygieneDue) {
+          if (markedStarted) {
             requireLocalWorktreeMetadataPrune(repo.id)
           }
         }
@@ -98,6 +147,7 @@ export function claimWorktreeCatalogHygiene(
     return null
   }
   observation.witness = undefined
+  witness.claimPruneStart?.()
   return {
     generation: observation.generation,
     authorizedRootsRevision: witness.rootsRevision,

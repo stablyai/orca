@@ -14,6 +14,7 @@ import {
   classifyJsonRpcPrefix,
   type JsonRpcPrefix
 } from '../../../shared/json-stream/json-rpc-record-prefix'
+import { readOversizedResponse } from '../../../shared/json-stream/json-rpc-oversized-response'
 
 const OVERSIZED_REQUEST_ERROR_CODE = -32001
 const MAX_REMEMBERED_TIMEOUTS = 64
@@ -44,6 +45,7 @@ export function createCodexAppServerRecordDispatcher(input: {
   const pending = new Map<number, CodexPendingRequest>()
   const timedOutMethods = new Map<number, string>()
   let highestIssued = -1
+  const answersPreviousApp = (id: number): boolean => id <= (input.previousAppRequestsThrough ?? 0)
 
   const timeOutPending = (id: number): void => {
     const waiter = pending.get(id)
@@ -87,7 +89,7 @@ export function createCodexAppServerRecordDispatcher(input: {
       return
     }
     const waiter = pending.get(message.id)
-    if (!waiter && message.id <= (input.previousAppRequestsThrough ?? 0)) {
+    if (!waiter && answersPreviousApp(message.id)) {
       return
     }
     if (!waiter) {
@@ -109,18 +111,34 @@ export function createCodexAppServerRecordDispatcher(input: {
     waiter.onReply?.(isProviderRecord(error) ? undefined : message.result)
     if (isProviderRecord(error)) {
       const detail = typeof error.message === 'string' ? error.message : 'unknown error'
+      // The daemon relay dropped this reply for size: the same failure as an unrelayed one.
+      const oversized = readOversizedResponse(error)
+      if (oversized) {
+        input.handlers.onUnhandledFrame?.('frame:oversized-response', {
+          reason: 'record-too-large',
+          ...oversized,
+          id: message.id,
+          method: waiter.method
+        })
+      }
       waiter.reject(
-        isCodexMethodNotFoundError(error)
-          ? new CodexAppServerUnsupportedError(
-              `codex app-server does not support ${waiter.method}: ${detail}`
-            )
-          : new CodexAppServerRequestError(
+        oversized
+          ? new CodexAppServerFrameSizeError(
               waiter.method,
-              typeof error.code === 'number' ? error.code : null,
-              `codex app-server ${waiter.method} failed: ${detail}`,
-              typeof error.message === 'string' ? error.message : undefined,
-              error.data
+              oversized.observedBytes,
+              oversized.maxBytes
             )
+          : isCodexMethodNotFoundError(error)
+            ? new CodexAppServerUnsupportedError(
+                `codex app-server does not support ${waiter.method}: ${detail}`
+              )
+            : new CodexAppServerRequestError(
+                waiter.method,
+                typeof error.code === 'number' ? error.code : null,
+                `codex app-server ${waiter.method} failed: ${detail}`,
+                typeof error.message === 'string' ? error.message : undefined,
+                error.data
+              )
       )
       return
     }
@@ -145,6 +163,7 @@ export function createCodexAppServerRecordDispatcher(input: {
       if (waiter) {
         pending.delete(classification.id)
         clearTimeout(waiter.timer)
+        waiter.onReply?.()
         waiter.reject(
           new CodexAppServerFrameSizeError(
             waiter.method,
@@ -152,8 +171,8 @@ export function createCodexAppServerRecordDispatcher(input: {
             rejected.maxLineBytes
           )
         )
-      } else if (classification.id <= highestIssued) {
-        // Ids only grow, so this answers a request that timed out; dropped like any late reply.
+      } else if (classification.id <= highestIssued || answersPreviousApp(classification.id)) {
+        // Ids only grow, so this answers a timed-out or previous app's request; dropped like any late reply.
         timedOutMethods.delete(classification.id)
       } else {
         // No request ever had this id, so nothing can take the blame alone.

@@ -144,4 +144,68 @@ describe('relayed provider child', () => {
     await child.start(2)
     expect(child.initializeLine).toBe('{"id":1,"result":{}}')
   })
+
+  it.each(['unbound', 'disconnected'] as const)(
+    'rejects attach when invalidated by %s before the reply lands',
+    async (cause) => {
+      const relay = fakeProviderRelayChannel({
+        attach: async () => {
+          if (cause === 'unbound') {
+            relay.sink().unbound()
+          } else {
+            relay.sink().disconnected(true)
+          }
+          return EMPTY_RELAY_ATTACH
+        }
+      })
+      const child = new RelayedProviderChild({
+        channel: relay.channel,
+        relayId: 'r',
+        pid: 42,
+        policy
+      })
+      await expect(child.start(0)).rejects.toThrow('Relay attachment ended')
+      expect(child.outcomeLost).toBe(true)
+    }
+  )
+
+  it('a quit during a reattach retry detaches any attach it installed, then reports detached', async () => {
+    let quitting = false
+    const reattaching = Promise.withResolvers<null>()
+    const calls: string[] = []
+    let currentSeen: (() => boolean) | null = null
+    const relay = fakeProviderRelayChannel({
+      attach: async () => EMPTY_RELAY_ATTACH,
+      reattach: (current) => {
+        currentSeen = current
+        calls.push('reattach')
+        return reattaching.promise
+      },
+      detach: async () => {
+        calls.push('detach')
+        return {}
+      }
+    })
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r',
+      pid: 42,
+      policy,
+      quitting: () => quitting
+    })
+    child.on('handedOff', () => calls.push('handedOff'))
+    child.on('daemonDetached', () => calls.push('daemonDetached'))
+    await child.start(0)
+    relay.sink().disconnected(false)
+    await turns()
+    expect(calls).toEqual(['reattach'])
+
+    // The app starts quitting while the retry waits: its next dispatch check says stop.
+    quitting = true
+    expect(currentSeen!()).toBe(false)
+    reattaching.resolve(null)
+    await turns()
+
+    expect(calls).toEqual(['reattach', 'handedOff', 'detach', 'daemonDetached'])
+  })
 })
