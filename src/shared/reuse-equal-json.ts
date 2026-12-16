@@ -27,7 +27,7 @@ export function reuseEqualJson<T>(previous: unknown, next: T): T {
   }
   if (isPlainObject(previous) && isPlainObject(next)) {
     const keys = Object.keys(next)
-    let same = keys.length === Object.keys(previous).length
+    let same = true
     let merged: Record<string,unknown> | undefined
     for (let i=0;i<keys.length;i++) {
       const key=keys[i]!
@@ -46,7 +46,11 @@ export function reuseEqualJson<T>(previous: unknown, next: T): T {
         merged[key]=kept
       }
     }
-    if(!same && !merged) merged={}
+    if(same && keys.length!==Object.keys(previous).length){
+      same=false
+      merged={}
+      for(const key of keys) merged[key]=previous[key]
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `merged` holds `next`'s keys with equal values, so it is a T; so is an equal `previous`.
     return (same ? previous : merged) as T
   }
