@@ -1,7 +1,7 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
 import { Label } from '../../ui/label'
 import { RotateCcw } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isOwnedSshTargetId,
   toRuntimeExecutionHostId,
@@ -56,8 +56,8 @@ export function TerminalPredictiveEchoSetting({
 }: TerminalPredictiveEchoSettingProps): React.JSX.Element {
   const t = useTranslate()
   const scopeId = useId()
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const storeUpdateSettings = appStoreActions.updateSettings
   const storeUpdateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
@@ -217,11 +217,11 @@ export function TerminalPredictiveEchoSetting({
       : effectiveMode === 'always'
         ? t(
             'components.settings.TerminalPredictiveEcho.modeAlwaysDescription',
-            'Always predict typing on remote terminals once the prompt confirms echo. Passwords and hidden-cursor screens stay hidden.'
+            'Predict typing once the prompt confirms echo. Skip passwords and screens with hidden cursors.'
           )
         : t(
             'components.settings.TerminalPredictiveEcho.modeAutoDescription',
-            'Predicts typing automatically on high-latency remote terminals and stays off on fast links. Passwords and modals stay hidden.'
+            'Predict typing only on slow connections. Passwords and modals stay hidden.'
           )
 
   return (
@@ -229,11 +229,11 @@ export function TerminalPredictiveEchoSetting({
       <SearchableSetting
         title={t(
           'components.settings.TerminalPredictiveEcho.title',
-          'Remote predictive local echo'
+          'Predict typing in remote terminals'
         )}
         description={t(
           'components.settings.TerminalPredictiveEcho.searchDescription',
-          'Show typed characters immediately in high-latency remote SSH and remote runtime terminals before the host echoes back.'
+          'Display text before the remote host confirms each keystroke to reduce typing lag.'
         )}
         keywords={searchKeywords(
           [
@@ -279,14 +279,14 @@ export function TerminalPredictiveEchoSetting({
           <SettingsRow
             label={t(
               'components.settings.TerminalPredictiveEcho.title',
-              'Remote predictive local echo'
+              'Predict typing in remote terminals'
             )}
             description={modeDescription}
             control={
               <SettingsSegmentedControl
                 ariaLabel={t(
                   'components.settings.TerminalPredictiveEcho.title',
-                  'Remote predictive local echo'
+                  'Predict typing in remote terminals'
                 )}
                 value={effectiveMode}
                 onChange={handleModeChange}
@@ -314,7 +314,7 @@ export function TerminalPredictiveEchoSetting({
         title={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
         description={t(
           'components.settings.TerminalPredictiveEcho.styleDescription',
-          'How unconfirmed typed characters look on remote terminals until the host confirms them.'
+          'Style typed text until the remote host confirms it.'
         )}
         keywords={searchKeywords(
           [
@@ -333,7 +333,7 @@ export function TerminalPredictiveEchoSetting({
           label={t('components.settings.TerminalPredictiveEcho.styleTitle', 'Predicted text style')}
           description={t(
             'components.settings.TerminalPredictiveEcho.styleDescription',
-            'How unconfirmed typed characters look on remote terminals until the host confirms them.'
+            'Style typed text until the remote host confirms it.'
           )}
           control={
             <SettingsSegmentedControl

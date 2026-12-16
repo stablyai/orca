@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitExec from '../command-runner/git-exec-file'
-import { invalidateGitUpstreamStatusReads } from '../source-control/upstream/upstream'
+import {
+  getUpstreamStatus,
+  invalidateGitUpstreamStatusReads
+} from '../source-control/upstream/upstream'
 import { gitFastForward, gitPull } from './remote'
 
 let root = ''
@@ -209,5 +212,31 @@ describe('gitPull patch-id collision safety against real git', () => {
     expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
       git(other, ['rev-parse', 'HEAD'])
     )
+  })
+
+  it('reports twins as pushing to the upstream only when git push would land there', async () => {
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+    git(work, ['fetch', '-q', 'origin'])
+
+    const same = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
+    expect(same).toMatchObject({ hasPatchIdCollision: true, pushesToUpstream: true })
+
+    git(work, ['remote', 'add', 'fork', remote])
+    git(work, ['config', 'branch.topic.pushRemote', 'fork'])
+    invalidateGitUpstreamStatusReads()
+    const fork = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
+    expect(fork.hasPatchIdCollision).toBe(true)
+    expect(fork.pushesToUpstream).toBeUndefined()
+
+    // A recorded base on the upstream makes plain Push refuse, so Force Push alone is not offered either.
+    git(work, ['config', '--unset', 'branch.topic.pushRemote'])
+    git(work, ['config', 'branch.topic.base', 'origin/topic'])
+    invalidateGitUpstreamStatusReads()
+    const refused = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
+    expect(refused.hasPatchIdCollision).toBe(true)
+    expect(refused.pushesToUpstream).toBeUndefined()
   })
 })

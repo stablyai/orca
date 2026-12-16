@@ -1,9 +1,10 @@
 import { Text, View } from 'react-native'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBackgroundTaskRun } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-background-task-run'
-import { AGENT_STATE_DOT_SIZE, AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
+import { CircleAlert } from 'lucide-react-native'
+import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileBackgroundTaskSay } from '../../input/tasks/mobile-background-task-copy'
@@ -13,8 +14,15 @@ import {
   chatMetaType,
   chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
-  TRANSCRIPT_TEXT_INDENT
+  TRANSCRIPT_TEXT_INDENT,
+  TURN_LINE_HEIGHT,
+  scaledTranscriptGlyphSize
 } from './mobile-native-chat-message-styles'
+import { MobileNativeChatElapsed } from './MobileNativeChatElapsed'
+import {
+  mobileNativeChatLooksLikeCommand,
+  mobileNativeChatTidyCommand
+} from '../tool-results/mobile-native-chat-step-words'
 import { EVENT_GLYPH_SIZE } from './MobileNativeChatEventRow'
 
 export function MobileNativeChatBackgroundTaskRun({
@@ -29,110 +37,95 @@ export function MobileNativeChatBackgroundTaskRun({
   const t = useMobileTranslation()
   const row = nativeChatBackgroundTaskRun(block, mobileBackgroundTaskSay(t))
   const meta = chatMetaType(fontScale)
+  const working = row.dotState === 'working'
+  const failed = row.dotState === 'failed'
+  // The task's name, or for want of one its command cut to what it runs, in the code face.
+  const command = mobileNativeChatLooksLikeCommand(row.label)
+  const label = command ? mobileNativeChatTidyCommand(row.label) : row.label
+  // Only a failure says more than its line: the output's last line, where the error usually is.
+  const failure = failed ? (row.commandOutputLastLine ?? row.sentence) : null
+  const glyphSize = scaledTranscriptGlyphSize(fontScale, EVENT_GLYPH_SIZE)
   return (
-    <View testID="background-task-run" style={styles.run}>
+    <View testID="background-task-run">
       <View style={styles.header}>
-        {/* Faint for every kind, as on desktop: a settled monitor must not look live. It keeps the icon
-            column's size at every text size, as event rows' marks do. */}
         <View style={styles.glyphSlot}>
-          <BackgroundTaskKindIcon
-            kind={row.kind}
-            size={EVENT_GLYPH_SIZE}
-            color={colors.textMuted}
-          />
+          {working ? (
+            <LoadingSpinner
+              size={scaledTranscriptGlyphSize(fontScale, 14)}
+              color={colors.textMuted}
+            />
+          ) : failed ? (
+            <CircleAlert size={glyphSize} color={colors.statusRed} strokeWidth={2} />
+          ) : (
+            // Faint for every kind, as on desktop: a settled monitor must not look live.
+            <BackgroundTaskKindIcon
+              kind={row.kind}
+              size={EVENT_GLYPH_SIZE}
+              color={colors.textMuted}
+            />
+          )}
         </View>
-        {row.dotState === 'working' ? (
-          <View
-            aria-hidden
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={styles.workingDotBox}
-          >
-            <View style={styles.workingDot} />
-          </View>
-        ) : (
-          <AgentStateDot state={row.dotState} />
-        )}
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.label, chatRowType(fontScale)]}
+          style={[styles.label, chatRowType(fontScale), command && styles.command]}
           numberOfLines={1}
         >
-          {row.label}
+          {label}
         </Text>
-        <Text selectable={INLINE_TEXT_SELECTION} style={[styles.status, meta]}>
-          {row.status}
+        <Text
+          selectable={INLINE_TEXT_SELECTION}
+          style={[styles.status, meta, failed && styles.failed]}
+          numberOfLines={1}
+        >
+          {failed ? t('chat.eventRow.failedValue', 'failed') : row.status}
+          {working && block.startedAt !== undefined ? (
+            <>
+              {' · '}
+              <MobileNativeChatElapsed startedAt={block.startedAt} settledAt={null} counting />
+            </>
+          ) : null}
         </Text>
       </View>
-      {row.sentence === null ? null : (
+      {failure ? (
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.detail, meta, row.dotState === 'failed' && styles.failed]}
-        >
-          {row.sentence}
-        </Text>
-      )}
-      {row.commandOutputLastLine ? (
-        // Captured stdout: its last line, where the result or error is; desktop holds the rest.
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.detail, styles.output, meta, row.dotState === 'failed' && styles.failed]}
+          style={[styles.detail, styles.output, meta, styles.failed]}
           numberOfLines={1}
         >
-          {row.commandOutputLastLine}
+          {failure}
         </Text>
       ) : null}
-      {row.output === null ? null : (
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.detail, styles.output, meta]}
-          numberOfLines={1}
-        >
-          {row.output}
-        </Text>
-      )}
     </View>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  run: {
-    paddingVertical: spacing.xs
-  },
   header: {
-    minHeight: 28,
+    minHeight: TURN_LINE_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xsm
   },
-  // The glyph on the transcript's icon column; the dot and title start on its text column.
+  // The glyph on the transcript's icon column; the title starts on its text column.
   glyphSlot: {
     width: TRANSCRIPT_GLYPH_SLOT,
     alignItems: 'center',
     marginRight: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT - spacing.xsm
   },
-  workingDotBox: {
-    width: AGENT_STATE_DOT_SIZE,
-    height: AGENT_STATE_DOT_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  workingDot: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.agentWorking
-  },
   label: {
     flexShrink: 1,
     color: colors.textPrimary
+  },
+  command: {
+    fontFamily: typography.monoFamily,
+    color: colors.textSecondary
   },
   status: {
     marginLeft: 'auto',
     flexShrink: 0,
     color: colors.textMuted
   },
-  // Under the dot, on the transcript's text column.
+  // Under the title, on the transcript's text column.
   detail: {
     color: colors.textMuted,
     paddingLeft: TRANSCRIPT_TEXT_INDENT

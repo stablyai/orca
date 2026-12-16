@@ -79,7 +79,8 @@ export class JournalSqlWriteVolumeDatabase extends Database {
       iterate: returning
         ? (...parameters) => this.measureIterator(statement, parameters)
         : statement.iterate.bind(statement),
-      setReadBigInts: statement.setReadBigInts.bind(statement)
+      setReadBigInts: statement.setReadBigInts.bind(statement),
+      close: () => statement.close?.()
     }
   }
 

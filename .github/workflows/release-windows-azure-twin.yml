@@ -763,24 +763,6 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"), "utf8");
           '
 
-      - name: Notify Slack that Azure twin signing is waiting for approval
-        if: inputs.mode == 'release'
-        continue-on-error: true
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          TAG: ${{ needs.preflight.outputs.tag }}
-          SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
-          SIG_COUNT: ${{ steps.combine-and-hash.outputs.total_signature_count }}
-          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          if [ -z "$SLACK_WEBHOOK_URL" ]; then
-            echo "SLACK_WEBHOOK_URL not set; skipping Slack approval notification."
-            exit 0
-          fi
-          SHORT_SHA="${SOURCE_SHA:0:12}"
-          TEXT="Orca Windows Azure twin (x64) for \`${TAG}\` (\`${SHORT_SHA}\`, ${SIG_COUNT} Azure signatures) is ready for \`windows-signing\` approval.\n<${RUN_URL}|Open GitHub Actions run to approve>"
-          jq -n --arg text "$TEXT" '{text: $text}' | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" >/dev/null
-
   # Privileged signing job: checks out the validated tag/main source SHA so `--prepackaged` repacks
   # with the exact tag's electron-builder config and NSIS scripts, restores only verification/signing
   # helpers from main, signs with Azure OIDC, and hands verified bytes to publish-r2. Holds no R2 keys.
@@ -1383,6 +1365,10 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      already_published: ${{ steps.upload-r2.outputs.already_published }}
+      versioned_url: ${{ steps.upload-r2.outputs.versioned_url }}
+      latest_url: ${{ steps.upload-r2.outputs.latest_url }}
     steps:
       - name: Refuse rerun
         env:
@@ -1454,6 +1440,7 @@ jobs:
           '
 
       - name: Upload verified Azure twin installer to R2 (downloads.orca.dev)
+        id: upload-r2
         env:
           GH_TOKEN: ${{ github.token }}
           HANDOFF_DIR: ${{ runner.temp }}/publish-handoff
@@ -1568,6 +1555,11 @@ jobs:
                 echo "- **Verified existing URL**: \`${VERSIONED_URL}\` (${EXISTING_LEN} bytes)"
                 echo "- **Action**: Verified existing immutable object and stopped without re-uploading."
               } >> "$GITHUB_STEP_SUMMARY"
+              {
+                echo "already_published=true"
+                echo "versioned_url=${VERSIONED_URL}"
+                echo "latest_url="
+              } >> "$GITHUB_OUTPUT"
               exit 0
             elif ! grep -Eq '404|Not Found|NoSuchKey' "$HEAD_ERR"; then
               echo "::error::Unexpected R2 error checking ${VERSIONED_EXE_KEY}: $(cat "$HEAD_ERR")"
@@ -1694,3 +1686,82 @@ jobs:
             echo "| --- | --- | --- | ---: | --- | --- |"
             echo "| \`x64\` | \`${VERSIONED_URL}\` | \`${LATEST_URL:-<not moved>}\` | ${SIZE} | \`${SHA256}\` | \`${THUMBPRINT}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "already_published=false"
+            echo "versioned_url=${VERSIONED_URL}"
+            echo "latest_url=${LATEST_URL}"
+          } >> "$GITHUB_OUTPUT"
+
+  notify-slack:
+    needs:
+      - preflight
+      - orcad-template
+      - release-javascript
+      - build-unsigned
+      - stage-for-approval
+      - sign-verify
+      - publish-r2
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.repository == 'stablyai/orca' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.mode == 'release' &&
+      !(needs.preflight.result == 'success' && needs.preflight.outputs.already_published == 'true') &&
+      !(needs.publish-r2.result == 'success' && needs.publish-r2.outputs.already_published == 'true')
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions: {}
+    steps:
+      - name: Notify Slack with final Azure twin result
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          INPUT_TAG: ${{ inputs.tag }}
+          SIG_COUNT: ${{ needs.stage-for-approval.outputs.total_signature_count }}
+          VERSIONED_URL: ${{ needs.publish-r2.outputs.versioned_url }}
+          LATEST_URL: ${{ needs.publish-r2.outputs.latest_url }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+          ORCAD_RESULT: ${{ needs.orcad-template.result }}
+          JS_RESULT: ${{ needs.release-javascript.result }}
+          BUILD_RESULT: ${{ needs.build-unsigned.result }}
+          STAGE_RESULT: ${{ needs.stage-for-approval.result }}
+          SIGN_RESULT: ${{ needs.sign-verify.result }}
+          PUBLISH_RESULT: ${{ needs.publish-r2.result }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "SLACK_WEBHOOK_URL not set; skipping Slack notification."
+            exit 0
+          fi
+
+          LABEL="${TAG:-${INPUT_TAG:-unknown}}"
+
+          if [ "$PUBLISH_RESULT" = "success" ]; then
+            LINK_LINE="<${VERSIONED_URL}|${VERSIONED_URL}>"
+            if [ -n "$LATEST_URL" ]; then
+              LINK_LINE="${LINK_LINE} · <${LATEST_URL}|latest/azure>"
+            fi
+            TEXT="$(printf 'Orca Windows Azure twin (x64) `%s` published (%s Azure signatures).\n%s' "$LABEL" "${SIG_COUNT:-?}" "$LINK_LINE")"
+          else
+            FAILED=()
+            [ "$PREFLIGHT_RESULT" = "failure" ] && FAILED+=("preflight")
+            [ "$ORCAD_RESULT" = "failure" ] && FAILED+=("orcad-template")
+            [ "$JS_RESULT" = "failure" ] && FAILED+=("release-javascript")
+            [ "$BUILD_RESULT" = "failure" ] && FAILED+=("build-unsigned")
+            [ "$STAGE_RESULT" = "failure" ] && FAILED+=("stage-for-approval")
+            [ "$SIGN_RESULT" = "failure" ] && FAILED+=("sign-verify")
+            [ "$PUBLISH_RESULT" = "failure" ] && FAILED+=("publish-r2")
+            if [ "${#FAILED[@]}" -eq 0 ]; then
+              echo "No job failed (likely cancelled); skipping Slack notification."
+              exit 0
+            fi
+            FAILED_LIST="$(printf '%s, ' "${FAILED[@]}")"
+            FAILED_LIST="${FAILED_LIST%, }"
+            TEXT="$(printf 'Orca Windows Azure twin (x64) `%s` failed (%s).\n<%s|Open failed GitHub Actions run>' "$LABEL" "$FAILED_LIST" "$RUN_URL")"
+          fi
+
+          jq -n --arg text "$TEXT" '{text: $text}' | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" >/dev/null

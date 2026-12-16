@@ -10,6 +10,7 @@ import {
   isBrowserViewportScale
 } from '../../../shared/browser/guest-lifecycle/browser-viewport-limits'
 import { isValidBrowserGrabRect } from '../../../shared/browser/annotations/browser-annotation-viewport-report'
+import { GRAB_BUDGET } from '../../../shared/browser/element-grab/browser-grab-types'
 import {
   isValidBrowserAnnotationViewportBridgeMarkers,
   isValidBrowserAnnotationViewportBridgeToken,
@@ -214,7 +215,8 @@ export function registerBrowserGuestViewHandlers(): void {
         typeof args.emitViewport !== 'boolean' ||
         !isValidBrowserAnnotationViewportBridgeMarkers(args.markers) ||
         (args.selectionId !== undefined &&
-          (typeof args.selectionId !== 'string' || args.selectionId.length > 80)) ||
+          (typeof args.selectionId !== 'string' ||
+            args.selectionId.length > GRAB_BUDGET.capturedAtMaxLength)) ||
         !isValidBrowserAnnotationViewportBridgeToken(args.token)
       ) {
         return false

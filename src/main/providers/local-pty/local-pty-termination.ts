@@ -2,11 +2,13 @@ import type * as pty from 'node-pty'
 import { PhysicalExitTracker } from '../../../shared/process-observation/physical-exit-tracker'
 import { killWithDescendantSweep } from '../../pty/process-retirement/pty-descendant-termination'
 import { terminateShutdownDescendants } from '../../daemon/sessions/terminal-descendant-shutdown'
+import { forceKillPosixPtyProcessGroupsSync } from '../../pty/process-retirement/posix-pty-process-groups'
+import { shouldHangUpPosixPtyRoot } from '../../pty/process-retirement/posix-pty-root-hangup'
 import {
-  forceKillPosixPtyProcessGroups,
-  forceKillPosixPtyProcessGroupsSync
-} from '../../pty/process-retirement/posix-pty-process-groups'
-import { PendingPtyGroupSweep } from '../../pty/process-retirement/pending-pty-group-sweep'
+  forceKillPosixGroup,
+  groupSweepFor,
+  hangUpThenForceKillPosixGroup
+} from './local-pty-posix-group-kill'
 import { terminatePtyJob } from '../../windows/windows-pty-job'
 import {
   clearLocalPtyForceKillTimer,
@@ -47,33 +49,21 @@ function waitForPtyPhysicalExit(id: string, physicalExit?: PhysicalExitTracker):
   )
 }
 
-const groupSweeps = new WeakMap<pty.IPty, PendingPtyGroupSweep>()
-
-function groupSweepFor(proc: pty.IPty): PendingPtyGroupSweep {
-  let sweep = groupSweeps.get(proc)
-  if (!sweep) {
-    sweep = new PendingPtyGroupSweep()
-    groupSweeps.set(proc, sweep)
-  }
-  return sweep
-}
-
-function forceKillPosixGroup(id: string, proc: pty.IPty): Promise<void> {
-  return groupSweepFor(proc).track(
-    forceKillPosixPtyProcessGroups(proc.pid, () => proc.kill('SIGKILL'), {
-      ownsRoot: () => ptyProcesses.get(id) === proc
-    })
-  )
-}
-
 const isRustPtyHost = (proc: pty.IPty): boolean =>
   'isRustPtyHost' in proc && proc.isRustPtyHost === true
 
-function killLocalPtyProcess(id: string, proc: pty.IPty, immediate: boolean): Promise<void> | void {
+function killLocalPtyProcess(
+  id: string,
+  proc: pty.IPty,
+  immediate: boolean,
+  hangUpRoot = false
+): Promise<void> | void {
   if (process.platform === 'win32') {
     proc.kill()
   } else if (!immediate) {
     proc.kill('SIGTERM')
+  } else if (hangUpRoot) {
+    return hangUpThenForceKillPosixGroup(id, proc)
   } else {
     return forceKillPosixGroup(id, proc)
   }
@@ -194,7 +184,8 @@ function finishPtyTermination(id: string, proc: pty.IPty): void {
 function requestTrackedPtyShutdown(
   id: string,
   proc: pty.IPty,
-  immediate: boolean
+  immediate: boolean,
+  hangUpRoot = false
 ): Promise<void> | void {
   const previousMode = ptyTerminationMode.get(id)
   // Bare ConPTY kill closes the pseudoconsole; Windows has no graceful-signal phase.
@@ -214,7 +205,7 @@ function requestTrackedPtyShutdown(
     throw error
   }
   try {
-    const pendingKill = killLocalPtyProcess(id, proc, immediate)
+    const pendingKill = killLocalPtyProcess(id, proc, immediate, hangUpRoot)
     if (requestedMode === 'graceful') {
       armLocalPtyForceKill(id, proc)
     } else {
@@ -232,6 +223,9 @@ async function shutdownTrackedPty(
   operation: PtyShutdownOperation
 ): Promise<void> {
   const physicalExit = ptyPhysicalExits.get(id)
+  const isAgent = ptyAgentSessionIds.has(id)
+  const shellIsRootChild = ptyReportsChildExitStatus.get(id) === false
+  let hangUpRoot = false
   let rootKill: Promise<void> | undefined
   const signalRoot = (): void => {
     // Natural exit can race descendant capture; never signal after losing this PTY handle.
@@ -241,15 +235,17 @@ async function shutdownTrackedPty(
     // Cancel startup delivery now, but keep the exit listener and ownership maps until node-pty reports physical exit.
     runPtyCleanup(id)
     operation.rootSignalled = true
-    rootKill = requestTrackedPtyShutdown(id, proc, operation.immediate) ?? undefined
+    rootKill = requestTrackedPtyShutdown(id, proc, operation.immediate, hangUpRoot) ?? undefined
   }
-  if (ptyAgentSessionIds.has(id) || operation.immediate) {
+  if (isAgent || operation.immediate) {
     // Typed agents also detach tool process groups; immediate close must snapshot before root exit.
     await killWithDescendantSweep(proc.pid, signalRoot, {
       ownsRoot: () => ptyProcesses.get(id) === proc,
       terminateOwnedTree: () => terminatePtyJob(proc),
       terminateDescendants: (snapshot) =>
-        terminateShutdownDescendants(snapshot, ptyReportsChildExitStatus.get(id) === false),
+        terminateShutdownDescendants(snapshot, shellIsRootChild).then((verdict) => {
+          hangUpRoot = !isAgent && shouldHangUpPosixPtyRoot(verdict, shellIsRootChild)
+        }),
       // Group SIGKILL must wait out the SIGTERM grace so agents can run exit hooks (Claude SessionEnd).
       awaitEscalation: () => operation.immediate
     })

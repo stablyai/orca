@@ -1,6 +1,6 @@
 import type { IMessageProblem } from '../../shared/connector-imessage-contract'
 import { createHmac } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
+import type SyncDatabase from '../sqlite/sync-database'
 import { scan, verifySendTarget, type Reader, type SelfRow } from './chat-db-reader'
 import { DELIVERY_UNKNOWN, connectionKey, transaction, type SelfChat } from './imessage-state'
 import { readProblem, retryRead } from './imessage-retry'
@@ -31,7 +31,7 @@ export function digest(secret: Uint8Array, text: string): string {
 }
 
 function match(
-  state: DatabaseSync,
+  state: SyncDatabase,
   row: SelfRow,
   secret: Uint8Array,
   signature: string,

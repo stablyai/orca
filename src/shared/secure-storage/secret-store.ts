@@ -8,6 +8,13 @@ export type SecretSealing =
   | { kind: 'host-key'; warning: string }
   | { kind: 'none'; reason: string }
 
+/** Narrow opt-in async protection/seal/unseal adapter (e.g. Darwin desktop Antigravity vault); does not opt other stores into async crypto. */
+export type AsyncSecretProtectionAdapter = {
+  isProtectedAsync(): Promise<boolean>
+  sealAsync(plainText: string): Promise<Buffer>
+  unsealAsync(cipher: Buffer): Promise<string>
+}
+
 export type SecretStore = {
   isEncryptionAvailable(format?: SecretStoreFormat): boolean
   encryptString(plainText: string): Buffer
@@ -23,6 +30,8 @@ export type SecretStore = {
   describeSealing?(): SecretSealing
   /** True when the OS keychain is a test mock that seals with a fixed password. */
   mockKeychain?(): boolean
+  /** Optional real-async protection/seal/unseal adapter without synchronous fallback. */
+  asyncProtection?: AsyncSecretProtectionAdapter
 }
 
 /** Files shared by both desktop runtime owners use the original Electron safeStorage format. */
