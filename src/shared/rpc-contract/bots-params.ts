@@ -315,6 +315,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         appIds.has(member.workspaceId)
     )
   }
+  if (rest.wecomBots) {
+    // Drop WeCom access entries for bots removed from this record.
+    const wecomBotIds = new Set(rest.wecomBots.map((entry) => entry.wecomBotId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'wecom' ||
+        member.workspaceId === undefined ||
+        wecomBotIds.has(member.workspaceId)
+    )
+  }
   if (permissionMode === null) {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {

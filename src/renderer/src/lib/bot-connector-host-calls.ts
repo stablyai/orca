@@ -15,6 +15,10 @@ import {
   type SlackPostAs
 } from '../../../shared/connector-bot-slack-contract'
 import type {
+  ConnectorWeComBotStatus,
+  ConnectorWeComState
+} from '../../../shared/connector-bot-wecom-contract'
+import type {
   ConnectorLinearMembersResponse,
   ConnectorLinearState
 } from '../../../shared/connector-bot-linear-contract'
@@ -224,6 +228,24 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
       call<undefined>(hostId, 'bots.telegram.disconnect', args),
     exportDiagnostics: (args: { telegramBotId: string }) =>
       call<ConnectorTelegramDiagnosticsResult>(hostId, 'bots.telegram.exportDiagnostics', args)
+  }
+}
+
+type ConnectorWeComConnectResult = { bot: ConnectorWeComBotStatus }
+
+export function botWeComCalls(hostId: ExecutionHostId) {
+  return {
+    state: () => call<ConnectorWeComState>(hostId, 'bots.wecom.state'),
+    connect: (args: {
+      botId: string
+      wecomBotId: string
+      secret: string
+      replaceWecomBotId?: string
+    }) => call<ConnectorWeComConnectResult>(hostId, 'bots.wecom.connect', args),
+    reconnect: (args: { botId: string; wecomBotId: string }) =>
+      call<undefined>(hostId, 'bots.wecom.reconnect', args),
+    disconnect: (args: { botId: string; wecomBotId: string }) =>
+      call<undefined>(hostId, 'bots.wecom.disconnect', args)
   }
 }
 

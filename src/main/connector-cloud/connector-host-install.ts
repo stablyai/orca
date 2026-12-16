@@ -22,6 +22,8 @@ import { runtimeConversationHost } from '../external-conversations/external-conv
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { installWeComHost } from '../wecom/wecom-host-install'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -271,6 +273,35 @@ export function installConnectorHost({
   stops.push(() => {
     runtime.larkHostLifecycle = null
     larkInstall.stop()
+  })
+  const weComInstall = installWeComHost({
+    deps: {
+      userDataPath,
+      getBots: () => store.getBots(),
+      seam: () => runtime.getExternalConversationSeam(),
+      host: () => runtimeConversationHost(runtime),
+      replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
+      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+      onOwnerPaired: async (paired) => {
+        await runtime.bots
+          .update(paired.botId, (saved) => ({
+            wecomBots: (saved.wecomBots ?? []).map((entry) =>
+              entry.wecomBotId === paired.wecomBotId
+                ? { ...entry, ownerWecomUserId: paired.ownerWecomUserId }
+                : entry
+            )
+          }))
+          .catch(() => undefined)
+      }
+    },
+    onInstance: (service) => {
+      runtime.wecomHost = service
+    }
+  })
+  runtime.wecomHostLifecycle = weComInstall
+  stops.push(() => {
+    runtime.wecomHostLifecycle = null
+    weComInstall.stop()
   })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.

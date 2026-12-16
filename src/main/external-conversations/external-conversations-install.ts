@@ -83,6 +83,7 @@ export function installExternalConversations(
       repliesFilled(): void
     } | null
     larkHost?: { repliesFilled(): void } | null
+    wecomHost?: { repliesFilled(): void } | null
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -219,6 +220,7 @@ function connectorReplyOutbox(
     getConnectorCloud?: () => { repliesFilled(): void } | null
     telegramHost?: { repliesFilled(): void } | null
     larkHost?: { repliesFilled(): void } | null
+    wecomHost?: { repliesFilled(): void } | null
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
   signal: AbortSignal

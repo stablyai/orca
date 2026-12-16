@@ -10,6 +10,11 @@ import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../connector-bot-lark-contract'
+import {
+  WECOM_BOT_ID_PATTERN,
+  WECOM_SECRET_MAX_LENGTH,
+  WECOM_SECRET_MIN_LENGTH
+} from '../connector-bot-wecom-contract'
 import { CONNECTOR_CONNECT_SOURCES } from '../connectors/connector-cloud-contract'
 import { CONNECTOR_LINK_SOURCES } from '../connectors/connector-links-contract'
 
@@ -156,6 +161,29 @@ export const BotTelegramPeople = lazyZodSchema(() =>
 export const BotTelegramDisconnect = lazyZodSchema(() =>
   z.object({ botId: Id, telegramBotId: TelegramNumericId })
 )
+
+const WeComBotId = lazyZodSchema(() => z.string().trim().regex(WECOM_BOT_ID_PATTERN))
+/** The long-connection Secret, pasted from the admin console; it never leaves this host. */
+const WeComSecret = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .min(WECOM_SECRET_MIN_LENGTH)
+    .max(WECOM_SECRET_MAX_LENGTH)
+    .refine((value) => !/\s/.test(value))
+)
+
+/** BotID + Secret of one WeCom AI bot, as the admin console shows them. */
+export const BotWeComConnect = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    wecomBotId: WeComBotId,
+    secret: WeComSecret,
+    /** Replacing a saved bot: the BotID it replaces, which must match the new one. */
+    replaceWecomBotId: WeComBotId.optional()
+  })
+)
+export const BotWeComBot = lazyZodSchema(() => z.object({ botId: Id, wecomBotId: WeComBotId }))
 
 export const BotIMessageSetup = lazyZodSchema(() =>
   z.discriminatedUnion('action', [

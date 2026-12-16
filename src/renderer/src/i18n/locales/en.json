@@ -31164,6 +31164,7 @@
       "addAnotherServer": "Add another server",
       "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
       "lark": "Chat with the bot from Feishu or Lark groups and direct messages.",
+      "wecom": "Chat with the bot from WeCom groups and direct messages.",
       "title": "Connectors"
     },
     "files": {
@@ -33169,7 +33170,8 @@
         "intercom": "Search conversations, contacts and articles",
         "discord": "Channels, threads, and direct messages",
         "telegram": "Groups, topics, and direct messages",
-        "lark": "Groups, threads, and direct messages"
+        "lark": "Groups, threads, and direct messages",
+        "wecom": "Groups and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -34623,6 +34625,45 @@
       "ownerPlaceholder": "+1 415 555 0123 or maya@example.com",
       "invalidOwner": "Enter an email or a phone number with + and the country code.",
       "sameOwner": "Use a different address from the accounts on this Mac."
+    },
+    "wecom": {
+      "serviceName": "WeCom",
+      "card": {
+        "failed": "Something went wrong. Try again.",
+        "saved": "Saved. Connecting to WeCom…",
+        "reconnecting": "Reconnecting to WeCom…",
+        "disconnectTitle": "Disconnect this WeCom bot?",
+        "disconnectBody": "{{name}} stops answering in WeCom, and the saved Secret is deleted from this computer.",
+        "disconnect": "Disconnect",
+        "disconnectedToast": "Disconnected from WeCom.",
+        "reconnect": "Reconnect",
+        "pairingTitle": "Pair the owner",
+        "pairingBody": "Only the person who sends this code from a WeCom direct message becomes the owner. Until then, nobody’s message reaches the bot.",
+        "pairCommand": "pair {{code}}",
+        "copyPairCommand": "Copy pairing command",
+        "whereToFind": "Turn on API mode with the long connection for the bot in the WeCom admin console, then paste its BotID and Secret here.",
+        "openConsole": "Open the WeCom console",
+        "botId": "BotID",
+        "secret": "Secret",
+        "secretPlaceholder": "Paste the long-connection Secret",
+        "connect": "Connect",
+        "howItWorks": "WeCom allows one long connection per bot: keep this bot connected in one place at a time. Group chats need an @mention of the bot; everyone else is told to ask the owner.",
+        "takenOverHint": "Another copy of Orca (or another app) connected this WeCom bot, so this computer stopped competing for it. Keep the connector in one place, then click Reconnect here to take it back.",
+        "authErrorHint": "WeCom refused the BotID or Secret. Copy them again from the bot’s API settings, then paste them here.",
+        "descriptionPaired": "{{botId}} · owner {{owner}}",
+        "description": "{{botId}} · not paired yet",
+        "takenOver": "Connected elsewhere",
+        "authError": "Credential refused",
+        "disconnected": "Disconnected",
+        "awaitingPairing": "Waiting for owner",
+        "pairingHintCode": "Send “pair {{code}}” to the bot in a WeCom direct message to become its owner.",
+        "connected": "Connected"
+      },
+      "setup": {
+        "steps": "In the WeCom admin console, open the bot and turn on API mode with the long connection. Copy its BotID and Secret: the Secret here is the long-connection one, not the callback Token.",
+        "botIdPlaceholder": "The bot’s BotID",
+        "oneConnection": "WeCom keeps one long connection per bot, so connect it on one computer at a time. Nothing is sent to WeCom until you click Connect."
+      }
     },
     "homeAgentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
