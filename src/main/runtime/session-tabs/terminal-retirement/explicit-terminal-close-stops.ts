@@ -275,12 +275,9 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
         return this.closeTerminal(handle)
       }
       // Handle-addressed CLI/automation close is user intent under lifecycle-echo adjudication.
-      await this.closeHostTerminalTab(`id:${this.tabWorkspaceOf(pty.pty)}`, tabId, {
-        reason: 'user',
-        expectedPtyCloseAuthority: closeAuthority
-      })
+      const reported = await this.closeHostTabOrStopMissing(handle, pty.pty, tabId, closeAuthority)
       this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
-      return { handle, tabId, closeMode: 'tab', ptyKilled: false }
+      return reported
     }
     this.assertGraphReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
@@ -288,10 +285,8 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
     if (hostClose && !hostClose.stillBound) {
       return { handle, tabId: leaf.tabId, ...hostClose.close, closeMode: 'tab' }
     }
-    await this.closeHostTerminalTab(`id:${leaf.worktreeId}`, leaf.tabId, {
-      reason: 'user'
-    })
+    const reported = await this.closeLeafTabOrStopMissingPty(handle, leaf, hostClose)
     this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
-    return { handle, tabId: leaf.tabId, ptyKilled: false, ...hostClose?.close, closeMode: 'tab' }
+    return reported
   }
 }

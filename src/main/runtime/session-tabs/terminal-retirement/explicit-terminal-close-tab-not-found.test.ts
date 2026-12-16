@@ -104,6 +104,55 @@ async function createPtyRuntime(options: {
   return { runtime, handle, stoppedPtyIds, closeTerminal }
 }
 
+describe('OrcaRuntimeService.closeTerminalTab missing-tab verdict (#18191)', () => {
+  it('returns the PTY stop verdict when the tab is already missing from the host session', async () => {
+    for (const code of ['terminal_handle_stale', 'tab_not_found'] as const) {
+      const { runtime, handle, stoppedPtyIds, closeTerminal } = await createPtyRuntime({
+        windowHasTab: false,
+        tabCloseError: new Error(code),
+        siblingPtyIds: ['pty-other-sibling']
+      })
+      await expect(runtime.closeTerminalTab(handle)).resolves.toEqual({
+        handle,
+        tabId: TAB_ID,
+        ptyKilled: true,
+        closeMode: 'tab'
+      })
+      expect(stoppedPtyIds).toEqual([PTY_ID])
+      expect(closeTerminal).not.toHaveBeenCalled()
+    }
+  })
+
+  it('refuses to stop a pinned tab and rethrows a successor incarnation on closeTab', async () => {
+    const pinned = await createPtyRuntime({
+      windowHasTab: false,
+      tabCloseError: new Error('terminal_handle_stale'),
+      tabPinned: true
+    })
+    await expect(pinned.runtime.closeTerminalTab(pinned.handle)).rejects.toThrow(
+      'terminal_tab_pinned'
+    )
+    expect(pinned.stoppedPtyIds).toEqual([])
+
+    const successor = await createPtyRuntime({
+      windowHasTab: false,
+      tabCloseError: new Error('terminal_handle_stale')
+    })
+    const internals = asInternals(successor.runtime)
+    internals.closeHostTerminalTab = vi.fn(async () => {
+      internals.recordPtyWorktree(PTY_ID, WORKTREE_ID, {
+        connected: true,
+        incarnationId: 'inc-successor'
+      })
+      throw new Error('terminal_handle_stale')
+    })
+    await expect(successor.runtime.closeTerminalTab(successor.handle)).rejects.toThrow(
+      'terminal_handle_stale'
+    )
+    expect(successor.stoppedPtyIds).toEqual([])
+  })
+})
+
 describe('OrcaRuntimeService.closeTerminal tab_not_found verdict (#18191)', () => {
   it('returns the PTY stop verdict and spares siblings (and skips tab-wide window close when siblings exist)', async () => {
     const withSibling = await createPtyRuntime({

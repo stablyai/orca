@@ -10,6 +10,7 @@ import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pt
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimePtyTabCloseAuthority } from '../../terminal/records/runtime-terminal-state-records'
 import { describeMobileSessionTabCloseRefusal } from '../../session-lifecycle/close/mobile-session-tab-close-refusal-message'
 import { isTerminalTabPinnedInSession } from './paired-host-terminal-close'
 
@@ -205,6 +206,61 @@ export abstract class OrcaRuntimeWithExplicitCloseTabPtyStops extends OrcaRuntim
       this.notifyRendererOfHeadlessTerminalClose(pty, tabId)
     }
     return this.describeTerminalClose(handle, tabId, pty.ptyId, stop)
+  }
+
+  /** Close a tab through its host, or stop the addressed PTY when the host session already lost the tab (#18191). */
+  protected async closeHostTabOrStopMissing(
+    handle: string,
+    pty: { ptyId: string; worktreeId: string },
+    tabId: string,
+    closeAuthority: RuntimePtyTabCloseAuthority
+  ): Promise<RuntimeTerminalClose> {
+    const worktreeId = this.tabWorkspaceOf(pty)
+    const owed = this.captureOwedPtyStops([pty.ptyId])
+    try {
+      await this.closeHostTerminalTab(`id:${worktreeId}`, tabId, {
+        reason: 'user',
+        expectedPtyCloseAuthority: closeAuthority
+      })
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : null
+      if (msg !== 'terminal_handle_stale' && msg !== 'tab_not_found') {
+        throw error
+      }
+      const close = await this.stopMissingTabPty(handle, worktreeId, tabId, pty, owed, false)
+      return { ...close, closeMode: 'tab' }
+    }
+    return { handle, tabId, closeMode: 'tab', ptyKilled: false }
+  }
+
+  /** Close a leaf's tab through its host, stopping its PTY when the tab is already gone (#18191). */
+  protected async closeLeafTabOrStopMissingPty(
+    handle: string,
+    leaf: { worktreeId: string; tabId: string; ptyId: string | null },
+    hostClose: { close: Omit<RuntimeTerminalClose, 'handle' | 'tabId'> } | null
+  ): Promise<RuntimeTerminalClose> {
+    const owed = this.captureOwedPtyStops(leaf.ptyId ? [leaf.ptyId] : [])
+    try {
+      await this.closeHostTerminalTab(`id:${leaf.worktreeId}`, leaf.tabId, { reason: 'user' })
+    } catch (error) {
+      if (
+        hostClose ||
+        !leaf.ptyId ||
+        !(error instanceof Error) ||
+        error.message !== 'tab_not_found'
+      ) {
+        throw error
+      }
+      if (this.isTabPinnedInAnySession(leaf.worktreeId, leaf.tabId)) {
+        throw new Error('terminal_tab_pinned')
+      }
+      const stop = await this.stopExplicitlyClosedTabPtys([leaf.ptyId], leaf.ptyId, owed)
+      return {
+        ...this.describeTerminalClose(handle, leaf.tabId, leaf.ptyId, stop),
+        closeMode: 'tab'
+      }
+    }
+    return { handle, tabId: leaf.tabId, ptyKilled: false, ...hostClose?.close, closeMode: 'tab' }
   }
 
   /** Close a host tab or settle by stopping the addressed PTY when the tab is already gone (#18191). */
