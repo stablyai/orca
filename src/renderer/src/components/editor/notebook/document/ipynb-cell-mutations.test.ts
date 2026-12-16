@@ -96,9 +96,8 @@ it('edits and runs the visible cell without changing skipped notebook records', 
   ])
 })
 
-it('preserves exact numbers outside the edited notebook source, including in the same cell', () => {
-  const content = String.raw`{
-    "cells": [
+it('preserves every byte outside the edited cell source, including exact numbers', () => {
+  const content = String.raw`{"cells": [
       {"cell_type":"code","source":["old"],"metadata":{"scale":2.0},
         "outputs":[{"text":["]}","{\"","\\\\"]}]},
       {"cell_type":"raw","source":[],"metadata":{"id":12345678901234567890}}
@@ -106,8 +105,5 @@ it('preserves exact numbers outside the edited notebook source, including in the
     "metadata":{"tolerance":1e-05}
   }`
   const edited = updateIpynbCellSource(content, 0, 'changed')
-  expect(cellAt(edited, 0).source).toEqual(['changed'])
-  expect(edited).toContain('2.0')
-  expect(edited).toContain('12345678901234567890')
-  expect(edited).toContain('1e-05')
+  expect(edited).toBe(content.replace('["old"]', '["changed"]'))
 })

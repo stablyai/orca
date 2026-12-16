@@ -3,12 +3,11 @@ import type { ParsedIpynb } from './ipynb-parse'
 
 // Only walk text already validated by JSON.parse. Re-encoding an untouched number can round it.
 const PRIMITIVE = /[^,\s}\]]+/y
+// Skip runs of string keys and values. Dense escapes fall back to afterString.
+const STRING_RUN = /(?:\s*"[^"\\]*(?:\\.[^"\\]*){0,8}"\s*[:,]?){1,128}/y
 const STRUCTURE = /["{}[\]]/g
 // Bound backtracking storage even for a stream with millions of escaped quotes.
 const STRING_CHUNK = /[^"\\]*(?:\\.[^"\\]*){0,256}/y
-
-// Run through short stream lines in batches. Long escape sequences fall back to afterString.
-const STRING_ITEMS = /(?:\s*"[^"\\]*(?:\\.[^"\\]*){0,8}",?){1,128}/y
 
 function skipSpace(text: string, start: number): number {
   while (text.charCodeAt(start) <= 32) {
@@ -57,15 +56,18 @@ function afterValue(text: string, start: number): number {
   if (text[start] !== '[' && text[start] !== '{') {
     return advance(PRIMITIVE, text, start)
   }
+  if (text[start + 1] === '}' || text[start + 1] === ']') {
+    return start + 2
+  }
   let depth = 1
   STRUCTURE.lastIndex = start + 1
   while (STRUCTURE.test(text)) {
     const token = text[STRUCTURE.lastIndex - 1]
     if (token === '"') {
-      const end = afterString(text, STRUCTURE.lastIndex - 1)
-      STRING_ITEMS.lastIndex = end + 1
-      STRUCTURE.lastIndex =
-        text[end] === ',' && STRING_ITEMS.test(text) ? STRING_ITEMS.lastIndex : end
+      STRING_RUN.lastIndex = STRUCTURE.lastIndex - 1
+      STRUCTURE.lastIndex = STRING_RUN.test(text)
+        ? STRING_RUN.lastIndex
+        : afterString(text, STRUCTURE.lastIndex - 1)
     } else if (token === '[' || token === '{') {
       depth++
     } else if (--depth === 0) {
@@ -76,11 +78,12 @@ function afterValue(text: string, start: number): number {
 }
 
 type Value = { end: number; text: string | null }
+type MemberEdit = Value & { keyIndex: number; previousEnd: number; valueStart: number }
 type EncodedObject = { end: number; text: string }
 type Change = string | null | ((start: number, depth: number) => Value)
 type Members = Record<string, Change>
 type CellEdit = Record<string, unknown> | 'clear'
-export type CellEdits = Map<number, CellEdit>
+export type CellEdits = (CellEdit | undefined)[]
 type FormatValue = (value: unknown) => string
 
 export function editIpynbJson(
@@ -113,54 +116,67 @@ export function editIpynbJson(
   }
 
   function object(start: number, patch: Members, depth: number): EncodedObject {
-    const space = line(depth + 1)
     const keys = Object.keys(patch)
-    const positions: number[] = []
-    const fields: string[] = []
-    let removed = false
-    let pos = skipSpace(text, start + 1)
+    const lastEdit: number[] = []
+    const changes: MemberEdit[] = []
+    let end = start + 1
+    let pos = skipSpace(text, end)
     while (text[pos] !== '}') {
-      const keyStart = pos
       const keyEnd = afterString(text, pos)
       const rawKey = text.slice(pos + 1, keyEnd - 1)
       const key: string = rawKey.includes('\\') ? JSON.parse(text.slice(pos, keyEnd)) : rawKey
       const valueStart = skipSpace(text, skipSpace(text, keyEnd) + 1)
       const index = keys.indexOf(key)
       if (index !== -1) {
-        const change = patch[key]
+        const change = patch[keys[index]]
         const updated =
           typeof change === 'function'
             ? change(valueStart, depth + 1)
             : { end: afterValue(text, valueStart), text: change }
         // JSON.parse uses the last occurrence of a duplicate key.
-        const fieldIndex = (positions[index] ??= fields.length)
-        if (updated.text === null) {
-          removed = true
-          fields[fieldIndex] = ''
-        } else {
-          fields[fieldIndex] = text.slice(keyStart, valueStart) + updated.text
-        }
-        pos = updated.end
+        lastEdit[index] = changes.length
+        changes.push({
+          keyIndex: index,
+          previousEnd: end,
+          valueStart,
+          end: updated.end,
+          text: updated.text
+        })
+        end = updated.end
       } else {
-        pos = afterValue(text, valueStart)
-        fields.push(text.slice(keyStart, pos))
+        end = afterValue(text, valueStart)
       }
-      pos = nextMember(pos)
+      pos = nextMember(end)
     }
+    let cursor = start + 1
+    let body = ''
+    for (let i = 0; i < changes.length; i++) {
+      const changed = changes[i]
+      if (changed.text !== null && lastEdit[changed.keyIndex] === i) {
+        body += text.slice(cursor, changed.valueStart) + changed.text
+        cursor = changed.end
+      } else if (!body && changed.previousEnd <= cursor) {
+        // When removing the first field, drop its following comma instead.
+        const comma = skipSpace(text, changed.end)
+        cursor = text[comma] === ',' ? comma + 1 : changed.end
+      } else {
+        body += text.slice(cursor, changed.previousEnd)
+        cursor = changed.end
+      }
+    }
+    body += text.slice(cursor, end)
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i]
       const change = patch[key]
-      if (positions[i] !== undefined || change === null) {
+      if (lastEdit[i] !== undefined || change === null) {
         continue
       }
       const updated = typeof change === 'function' ? change(-1, depth + 1).text : change
       if (updated !== null) {
-        fields.push(`${JSON.stringify(key)}: ${updated}`)
+        body += `${body ? ',' : ''}${line(depth + 1)}${JSON.stringify(key)}: ${updated}`
       }
     }
-    const kept = removed ? fields.filter(Boolean) : fields
-    const joined = kept.length ? space + kept.join(`,${space}`) + line(depth) : ''
-    return { end: pos + 1, text: `{${joined}}` }
+    return { end: pos + 1, text: body ? `{${body}${text.slice(end, pos + 1)}` : '{}' }
   }
 
   function keepOrDefault(test: (token: string) => boolean, fallback: string): Change {
@@ -217,20 +233,26 @@ export function editIpynbJson(
     }
     const cells: string[] = []
     let pos = skipSpace(text, start + 1)
+    let cursor = start
+    let index = 0
     while (text[pos] !== ']') {
       const before = pos
-      const patch = edits.get(cells.length)
-      if (patch && text[pos] === '{') {
-        const item = cell(pos, patch, depth + 1)
-        pos = item.end
-        cells.push(item.text)
-      } else {
-        pos = afterValue(text, pos)
-        cells.push(text.slice(before, pos))
+      const patch = edits[index++]
+      const item = patch && text[pos] === '{' ? cell(pos, patch, depth + 1) : null
+      pos = item?.end ?? afterValue(text, pos)
+      if (reorder) {
+        cells.push(item?.text ?? text.slice(before, pos))
+      } else if (item) {
+        cells.push(text.slice(cursor, before), item.text)
+        cursor = pos
       }
       pos = nextMember(pos)
     }
-    reorder?.(cells, (value) => format(value, depth + 1))
+    if (!reorder) {
+      cells.push(text.slice(cursor, pos + 1))
+      return { end: pos + 1, text: cells.join('') }
+    }
+    reorder(cells, (value) => format(value, depth + 1))
     const space = line(depth + 1)
     return {
       end: pos + 1,

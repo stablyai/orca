@@ -51,9 +51,9 @@ export function updateIpynbCellSources(
     return typeof content === 'string' ? content : content.sourceText
   }
   const notebook = readNotebook(content)
-  const edits: CellEdits = new Map()
+  const edits: CellEdits = []
   for (const update of updates) {
-    edits.set(rawCellIndex(notebook, update.index), { source: splitIpynbSource(update.source) })
+    edits[rawCellIndex(notebook, update.index)] = { source: splitIpynbSource(update.source) }
   }
   return editIpynbJson(notebook, edits)
 }
@@ -68,7 +68,9 @@ export function updateIpynbCellKind(
     kind === 'code'
       ? { cell_type: kind }
       : { cell_type: kind, outputs: undefined, execution_count: undefined }
-  return editIpynbJson(notebook, new Map([[rawCellIndex(notebook, index), changes]]))
+  const edits: CellEdits = []
+  edits[rawCellIndex(notebook, index)] = changes
+  return editIpynbJson(notebook, edits)
 }
 
 function newCell(notebook: ParsedIpynb, kind: IpynbCellKind): Record<string, unknown> {
@@ -88,7 +90,7 @@ export function insertIpynbCell(
 ): string {
   const notebook = readNotebook(content)
   const at = notebook.visibleIndices[Math.max(index, 0)]
-  return editIpynbJson(notebook, new Map(), (cells, format) => {
+  return editIpynbJson(notebook, [], (cells, format) => {
     cells.splice(at ?? cells.length, 0, format(newCell(notebook, kind)))
   })
 }
@@ -99,7 +101,7 @@ export function deleteIpynbCell(content: NotebookSource, index: number): string 
   if (at === undefined) {
     return notebook.sourceText
   }
-  return editIpynbJson(notebook, new Map(), (cells, format) => {
+  return editIpynbJson(notebook, [], (cells, format) => {
     if (notebook.cells.length === 1 && at < cells.length) {
       cells[at] = format(newCell(notebook, 'code'))
     } else {
@@ -115,7 +117,7 @@ export function moveIpynbCell(content: NotebookSource, index: number, direction:
   if (from === undefined || to === undefined) {
     return notebook.sourceText
   }
-  return editIpynbJson(notebook, new Map(), (cells) => {
+  return editIpynbJson(notebook, [], (cells) => {
     if (from < cells.length && to < cells.length) {
       const cell = cells[from]
       cells[from] = cells[to]
@@ -148,10 +150,9 @@ export function updateIpynbCellRun(
   executionCount: number | null
 ): string {
   const notebook = readNotebook(content)
-  return editIpynbJson(
-    notebook,
-    new Map([[rawCellIndex(notebook, index), storeRun({ index, outputs, executionCount })]])
-  )
+  const edits: CellEdits = []
+  edits[rawCellIndex(notebook, index)] = storeRun({ index, outputs, executionCount })
+  return editIpynbJson(notebook, edits)
 }
 
 export function updateIpynbCellRuns(content: NotebookSource, updates: RunUpdate[]): string {
@@ -159,39 +160,39 @@ export function updateIpynbCellRuns(content: NotebookSource, updates: RunUpdate[
     return typeof content === 'string' ? content : content.sourceText
   }
   const notebook = readNotebook(content)
-  const edits: CellEdits = new Map()
+  const edits: CellEdits = []
   for (const update of updates) {
     const index = notebook.visibleIndices[update.index]
     // Preserve the successful prefix when a later cell no longer exists.
     if (index === undefined) {
       break
     }
-    edits.set(index, storeRun(update))
+    edits[index] = storeRun(update)
   }
-  return edits.size ? editIpynbJson(notebook, edits) : notebook.sourceText
+  return edits.length ? editIpynbJson(notebook, edits) : notebook.sourceText
 }
 
 export function clearIpynbOutputs(content: NotebookSource): string {
   const notebook = readNotebook(content)
-  const edits: CellEdits = new Map()
+  const edits: CellEdits = []
   for (const [i, cell] of notebook.cells.entries()) {
     if (cell.kind === 'code') {
-      edits.set(notebook.visibleIndices[i], 'clear')
+      edits[notebook.visibleIndices[i]] = 'clear'
     }
   }
-  return edits.size ? editIpynbJson(notebook, edits) : notebook.sourceText
+  return edits.length ? editIpynbJson(notebook, edits) : notebook.sourceText
 }
 
 /** Gives every supported cell an nbformat 4.5 id, as Jupyter does when it upgrades a 4.4 notebook. */
 export function withIpynbCellIds(content: NotebookSource): string {
   const notebook = readNotebook(content)
-  const edits: CellEdits = new Map()
+  const edits: CellEdits = []
   for (const [i, cell] of notebook.cells.entries()) {
     if (cell.id === null) {
-      edits.set(notebook.visibleIndices[i], { id: createBrowserUuid() })
+      edits[notebook.visibleIndices[i]] = { id: createBrowserUuid() }
     }
   }
-  return edits.size
+  return edits.length
     ? editIpynbJson(notebook, edits, undefined, notebook.nbformatMinor < 5 ? 5 : undefined)
     : notebook.sourceText
 }
