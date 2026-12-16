@@ -91,10 +91,18 @@ export function codexCommandArgs(command: string, shell: AgentStartupShell): Cod
   }
   const commands: CodexCommand[] = []
   let exportedHome: string | null | undefined
+  let codexHomeExported = false
   let exportedCodexHome: string | null | undefined
   let cwdChanged = false
   let words: { text: string; expanded: boolean }[] = []
-  const endCommand = (): void => {
+  let previous = ''
+  const endCommand = (next = ''): void => {
+    if (!words.length) {
+      return
+    }
+    const conditional = previous === '&&' || previous === '||'
+    const isolated = previous === '|' || next === '|' || next === '&'
+    previous = next
     const exporting = shell === 'posix' && words[0]?.text === 'export'
     let head = exporting ? 1 : 0
     let home = exportedHome
@@ -110,9 +118,29 @@ export function codexCommandArgs(command: string, shell: AgentStartupShell): Cod
       }
       head += 1
     }
-    if (exporting) {
-      exportedHome = home
-      exportedCodexHome = codexHome
+    const unsetting = words[0].text === 'unset'
+    if (shell === 'posix' && (exporting || unsetting || head === words.length)) {
+      // Only a foreground command changes the parent. A conditional may never run.
+      if (!isolated) {
+        for (const { text } of words.slice(exporting || unsetting ? 1 : 0)) {
+          const key = text.split('=', 1)[0]
+          if (key === 'HOME') {
+            exportedHome = conditional || unsetting ? null : home
+          } else if (key === 'CODEX_HOME') {
+            // A bare assignment only reaches the child if the variable was exported.
+            if (exporting || unsetting || conditional) {
+              codexHomeExported = exporting && !conditional
+            }
+            if (conditional) {
+              exportedCodexHome = null
+            } else if (unsetting) {
+              exportedCodexHome = ''
+            } else {
+              exportedCodexHome = codexHomeExported ? codexHome : null
+            }
+          }
+        }
+      }
     } else if (head < words.length && isCodexExecutable(words[head].text)) {
       const args = words.slice(head + 1)
       commands.push({
@@ -140,10 +168,11 @@ export function codexCommandArgs(command: string, shell: AgentStartupShell): Cod
     // so does PowerShell's call operator `&`.
     // shortcut: splits at every `;&|` of a token that has an unquoted one, also a quoted one
     // before it; a profile name has no such character, so that refuses the name instead of dropping it.
-    const parts = span.divergesFromShell ? token.split(/[;&|]+/) : [token]
+    const parts = span.divergesFromShell ? token.split(/(&&|\|\||[;&|])/) : [token]
     parts.forEach((part, partIndex) => {
-      if (partIndex > 0) {
-        endCommand()
+      if (partIndex % 2 === 1) {
+        endCommand(part)
+        return
       }
       // The split leaves empty fragments around a separator; a quoted '' stays an argument.
       if (part || parts.length === 1) {

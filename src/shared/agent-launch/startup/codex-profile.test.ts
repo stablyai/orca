@@ -155,3 +155,13 @@ it('refuses a cmd escape that consumes the separator before the profile flag', (
     })
   ).toBeNull()
 })
+
+it('tracks only effective parent shell changes to the exported Codex home', () => {
+  const home = (change: string) =>
+    codexCommandArgs(`export CODEX_HOME=/a; ${change}; codex --profile work`, 'posix')[0].codexHome
+  expect(home('CODEX_HOME=/b')).toBe('/b')
+  expect(home('unset CODEX_HOME')).toBe('')
+  expect(home('false && export CODEX_HOME=/b')).toBeNull()
+  expect(home('export CODEX_HOME=/b | cat')).toBe('/a')
+  expect(home('export CODEX_HOME=/b & wait')).toBe('/a')
+})

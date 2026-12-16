@@ -79,7 +79,8 @@ export function codexChatPickDefaults(
       : undefined
   const defaults: Record<string, string> = {}
 
-  if (!ownedByArgs('effort')) {
+  // A profile supplies its own effort unless the launch explicitly picks one.
+  if (!draft.codexProfile && !ownedByArgs('effort')) {
     if (effective?.effort !== undefined) {
       defaults.effort = effective.effort
     } else if (

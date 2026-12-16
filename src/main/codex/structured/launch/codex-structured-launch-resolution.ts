@@ -183,11 +183,17 @@ export function codexStructuredLaunchPart(
     const accountHome = selectedHome
       ? requireLegacyAgentSessionAccountHome(selectedHome)
       : recordHome
-    if (
+    const moving =
       resumeThreadId &&
       selectedHome &&
       !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
-    ) {
+    const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
+    const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
+    const profile = record.options?.[CODEX_PROFILE_SESSION_OPTION_ID]
+    const profileConfig = profile
+      ? await readCodexProfileThreadConfig(codexHome, profile, moving ? recordHome.path : undefined)
+      : null
+    if (moving) {
       await moveCodexThreadIntoAccountHome({
         threadId: resumeThreadId,
         fromHome: recordHome.path,
@@ -198,10 +204,6 @@ export function codexStructuredLaunchPart(
     const developerInstructions = await basis.instructions(
       linkedSkillsSection(linkedSkills.projects, [])
     )
-    const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
-    const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
-    const profile = record.options?.[CODEX_PROFILE_SESSION_OPTION_ID]
-    const profileConfig = profile ? await readCodexProfileThreadConfig(codexHome, profile) : null
     // The profile's servers reach the thread as its config, so they are the owner's as config.toml's are.
     const profileServers = asRecord(profileConfig?.mcp_servers) ?? {}
     const profileStdioNames = Object.keys(profileServers).filter(

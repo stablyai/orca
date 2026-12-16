@@ -19,7 +19,7 @@ import {
   markCopiedResource,
   targetIsOwnedFallbackCopy
 } from './codex-managed-home-resource-copy-marker'
-import { isCodexProfileFile, syncCodexProfilesAndRules } from './codex-managed-home-profiles'
+import { syncSystemCodexRulesIntoManagedHome } from './codex-managed-home-rules'
 import { observe, observeResolvedPathEntry } from '../codex-path-observation'
 
 const CODEX_GLOBAL_INSTRUCTIONS_ENTRY = 'AGENTS.md'
@@ -97,7 +97,7 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
     linkSystemCodexResource(systemHomePath, targetHome, entryName)
   }
-  syncCodexProfilesAndRules(systemHomePath, targetHome, linkSystemCodexResource)
+  syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
 }
 
 export function syncCodexGlobalInstructionsIntoManagedHome({
@@ -127,7 +127,7 @@ function linkSystemCodexResource(
   if (sourceObservation.kind === 'indeterminate') {
     return
   }
-  const fileOnly = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY || isCodexProfileFile(entryName)
+  const fileOnly = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
   if (sourceObservation.kind === 'absent' || (fileOnly && !sourceObservation.value.isFile())) {
     removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, sourcePath)
     if (sourceObservation.kind === 'present') {
@@ -230,13 +230,13 @@ function copySystemCodexResourceAsOwnedFallback(
   let copied = false
   try {
     cpSync(sourcePath, targetPath, {
-      recursive: !isCodexProfileFile(entryName),
+      recursive: true,
       force: false,
       errorOnExist: true,
       // The target may become a dangling symlink between the existence check and the write.
       mode: constants.COPYFILE_EXCL,
-      // Materialize symlinked instructions and profiles: WSL, or Windows without link rights, cannot use a copied link.
-      dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY || isCodexProfileFile(entryName)
+      // Materialize symlinked instructions: WSL, or Windows without link rights, cannot use a copied link.
+      dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
     })
     copied = true
     markCopiedResource(managedHomePath, entryName, sourcePath)

@@ -68,3 +68,17 @@ it.skipIf(process.platform === 'win32')(
     await expect(readCodexProfileThreadConfig(home, 'pipe')).rejects.toThrow(/is not a file/)
   }
 )
+
+it('requires matching parsed profile settings when resuming across accounts', async () => {
+  home = await mkdtemp(join(tmpdir(), 'codex-profile-resume-'))
+  const previous = join(home, 'previous')
+  await mkdir(previous)
+  const file = join(previous, 'work.config.toml')
+  await writeFile(join(home, 'work.config.toml'), 'model="m"\n[provider]\nurl="one"')
+  const resume = () => readCodexProfileThreadConfig(home!, 'work', previous)
+  await expect(resume()).rejects.toThrow(/not found/)
+  await writeFile(file, 'provider.url="two"\nmodel="m"')
+  await expect(resume()).rejects.toThrow(/does not match/)
+  await writeFile(file, 'provider.url="one"\nmodel="m" # same settings')
+  await expect(resume()).resolves.toEqual({ model: 'm', provider: { url: 'one' } })
+})

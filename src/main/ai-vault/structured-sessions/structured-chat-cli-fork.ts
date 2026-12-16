@@ -54,7 +54,8 @@ export function isStructuredChatCliForkSourceCurrent(
 
 export async function prepareStructuredChatCliFork(
   args: AiVaultPrepareChatForkArgs,
-  prepare: AiVaultSessionResumePreparation
+  prepare: AiVaultSessionResumePreparation,
+  supportsProfile = true
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const host = getStructuredAgentSessionHost()
   const record =
@@ -98,6 +99,10 @@ export async function prepareStructuredChatCliFork(
     }
   }
   const agent = record.provider
+  const profile = agent === 'codex' ? record.options?.[CODEX_PROFILE_SESSION_OPTION_ID] : undefined
+  if (profile && !supportsProfile) {
+    throw new Error('Update the paired client to open this Codex profile in a terminal.')
+  }
   // The terminal resumes where the chat runs, as its launch does: the pinned folder first.
   const cwd =
     agentSessionPinnedLaunchDirectory(record) ??
@@ -163,7 +168,6 @@ export async function prepareStructuredChatCliFork(
     agent === 'codex' && isLegacyAgentSessionAccountHome(record.accountHome)
       ? record.accountHome.path
       : null
-  const profile = agent === 'codex' ? record.options?.[CODEX_PROFILE_SESSION_OPTION_ID] : undefined
   requireCurrent()
   const result = await prepare({
     agent,

@@ -6,7 +6,10 @@ import {
   quoteStartupArg,
   type AgentStartupShell
 } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { assertCodexProfileFileForLaunch } from './codex-profile-launch-check'
+import {
+  assertCodexProfileFileForLaunch,
+  codexProfileLaunchEnv
+} from './codex-profile-launch-check'
 
 let home: string | undefined
 let otherHome: string | undefined
@@ -179,3 +182,28 @@ it.skipIf(process.platform === 'win32')(
     await expect(check('other')).rejects.toThrow(/was not found/)
   }
 )
+
+it.each(['SSH', 'WSL'])('blocks only explicit unverified Codex profiles on %s', async (host) => {
+  const launch = (command: string, env = {}, attachOnlyView = false) =>
+    codexProfileLaunchEnv(
+      {
+        launchAgent: 'codex',
+        preAdopted: false,
+        attachOnlyView,
+        agentRunsOnThisHost: host === 'WSL',
+        codexSelectionTarget: { runtime: host === 'WSL' ? 'wsl' : 'host' },
+        shellOverride: undefined,
+        cwd: undefined,
+        deps: {}
+      },
+      command,
+      null,
+      env
+    )
+  await expect(launch("codex '--profile' 'work'")).rejects.toThrow(host)
+  await expect(
+    launch('bash setup', { ORCA_SEQUENCED_STARTUP_COMMAND: 'codex -p work' })
+  ).rejects.toThrow(host)
+  await expect(launch('codex -- --profile work')).resolves.toEqual({})
+  await expect(launch('codex -p work', {}, true)).resolves.toEqual({})
+})

@@ -1,12 +1,11 @@
 import type { z } from 'zod'
 import type { PreflightAgentDetection } from '../../../../../shared/rpc-contract/preflight/preflight-params'
 import { getPreflightWslTarget } from '../../../../ipc/preflight/preflight-runtime-target'
-import { getSystemCodexHomePath } from '../../../../codex/configuration/homes/codex-home-paths'
+import { requireLegacyAgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { listCodexProfileNames } from '../../../../codex/configuration/homes/codex-managed-home-profiles'
 import type { RpcContext } from '../../core'
 import { readOnWorkspaceAgentHost } from './installed-agents'
 
-/** ~/.codex holds the profiles every Codex home Orca launches can read: managed homes link them. */
 export function readWorkspaceCodexProfiles(
   params: z.infer<typeof PreflightAgentDetection>,
   ctx: RpcContext
@@ -15,10 +14,14 @@ export function readWorkspaceCodexProfiles(
     ctx.runtime,
     params,
     { method: 'preflight.codexProfiles' },
-    async (host) =>
-      // shortcut: an SSH or WSL Codex reads its own ~/.codex, which this host does not list yet.
-      host.kind !== 'local' || getPreflightWslTarget(host.context)
-        ? { profiles: [] }
-        : { profiles: await listCodexProfileNames(getSystemCodexHomePath()) }
+    async (host) => {
+      if (host.kind !== 'local' || getPreflightWslTarget(host.context)) {
+        return { profiles: [] }
+      }
+      const account = await ctx.runtime.resolveStructuredAgentAccountHome('codex', 'catalog')
+      return {
+        profiles: await listCodexProfileNames(requireLegacyAgentSessionAccountHome(account).path)
+      }
+    }
   )
 }
