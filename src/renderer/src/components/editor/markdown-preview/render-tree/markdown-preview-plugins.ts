@@ -12,6 +12,7 @@ import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/ma
 import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../../../../../../shared/github/markdown/github-callouts'
 import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-github-callouts'
 import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
+import { remarkGfmTagFilter } from '../../../../../../shared/markdown/remark-gfm-tag-filter'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
 import { rehypePierreHighlight } from '@/lib/markdown/markdown-code-highlight'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
@@ -144,6 +145,7 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkCjkFriendly,
   remarkGitHubCallouts,
   remarkLineBreaks,
+  remarkGfmTagFilter,
   [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
   remarkMath,
   remarkLocalFileLinks,
