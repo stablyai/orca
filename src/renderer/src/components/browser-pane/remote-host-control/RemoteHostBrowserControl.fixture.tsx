@@ -84,11 +84,20 @@ export const tabControlledByHost = defineFixture({
   }
 })
 
+const noticeActionCalls = { stop: 0, disallow: 0 }
+const noticeActions = {
+  stop: async () => {
+    noticeActionCalls.stop += 1
+  },
+  disallow: async () => {
+    noticeActionCalls.disallow += 1
+  }
+}
 function Notice(): React.JSX.Element {
   useEffect(() => {
     showRemoteHostBrowserControlNotice(
       { targetId: 'ssh-1', hostLabel: 'build-box', canDisallow: true },
-      { stop: async () => {} }
+      noticeActions
     )
     return () => {
       toast.dismiss(remoteHostBrowserControlNoticeId('ssh-1'))
@@ -131,6 +140,8 @@ export const dismissNotice = defineFixture({
     if (!dismiss) {
       throw new Error('Expected a Got it action')
     }
+    noticeActionCalls.stop = 0
+    noticeActionCalls.disallow = 0
     dismiss.click()
     const deadline = performance.now() + 3000
     while (document.body.textContent?.includes('build-box is controlling a browser tab')) {
@@ -144,6 +155,9 @@ export const dismissNotice = defineFixture({
       document.body.textContent?.includes('can no longer control')
     ) {
       throw new Error('Got it changed browser control')
+    }
+    if (noticeActionCalls.stop !== 0 || noticeActionCalls.disallow !== 0) {
+      throw new Error('Got it invoked stop or disallow')
     }
   }
 })
@@ -160,6 +174,8 @@ export const stopNotice = defineFixture({
     if (!stop) {
       throw new Error('Expected a Stop action')
     }
+    noticeActionCalls.stop = 0
+    noticeActionCalls.disallow = 0
     stop.click()
     const deadline = performance.now() + 3000
     while (
@@ -169,6 +185,9 @@ export const stopNotice = defineFixture({
         throw new Error('Stop did not pause browser control')
       }
       await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    if (noticeActionCalls.stop !== 1 || noticeActionCalls.disallow !== 0) {
+      throw new Error('Stop did not invoke only the stop action')
     }
   }
 })
