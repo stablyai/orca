@@ -68,9 +68,13 @@ export class StatusPorcelainParser {
 
   /** `? dir/` rows a configured-mode (non `-uall`) scan collapsed; nested repositories also end in `/`. */
   untrackedDirectoryPaths(): string[] {
-    return this.entries
-      .filter((entry) => entry.area === 'untracked' && entry.path.endsWith('/'))
-      .map((entry) => entry.path)
+    const paths: string[] = []
+    for (const entry of this.entries) {
+      if (entry.area === 'untracked' && entry.path.endsWith('/')) {
+        paths.push(entry.path)
+      }
+    }
+    return paths
   }
 
   /** Splice listed files over their `? dir/` rows, then reapply the cap as `-uall` streaming would. Returns true past the limit. */
