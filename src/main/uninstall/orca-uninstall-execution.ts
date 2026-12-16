@@ -93,6 +93,36 @@ export async function verifyUninstallDaemon(
   return { status: 'committed', preview: { ...approved, plan } }
 }
 
+// With no approved targets the stop can only release verified stopped launchd jobs.
+async function cleanupStoppedMacJobs(
+  plan: OrcaUninstallPlan,
+  host: UninstallHost
+): Promise<UninstallResult> {
+  const preview = { plan, targets: [] }
+  try {
+    await host.stopTerminalDaemon()
+    return { status: 'committed', preview }
+  } catch (error) {
+    const latest = await verifyUninstallDaemon(preview, host)
+    latest.preview.plan.terminalDaemon ??= {
+      location: 'launchd',
+      state: 'error',
+      detail: orcaUninstallErrorText(error)
+    }
+    return latest
+  }
+}
+
+export async function prepareUninstallQuit(
+  approved: UninstallPreview,
+  host: UninstallHost
+): Promise<UninstallResult> {
+  const result = await verifyUninstallDaemon(approved, host)
+  return host.platform === 'darwin' && !result.preview.plan.terminalDaemon
+    ? cleanupStoppedMacJobs(result.preview.plan, host)
+    : result
+}
+
 export async function runConfirmedTerminalStep(
   approved: UninstallPreview,
   host: UninstallHost
@@ -105,9 +135,8 @@ export async function runConfirmedTerminalStep(
     if (await host.isTerminalDaemonLive().catch(() => true)) {
       return verifyUninstallDaemon(approved, host)
     }
-    // Stopped launchd registrations have no live target but still need verified bootout.
     if (host.platform === 'darwin' && approved.targets.length === 0) {
-      await host.stopTerminalDaemon()
+      return cleanupStoppedMacJobs(plan, host)
     }
     return { status: 'committed', preview: approved }
   }

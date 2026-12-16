@@ -24,9 +24,9 @@ import {
 import { runOrcaUninstallStep } from '../uninstall/orca-uninstall-cleanup'
 import {
   commitOrcaUninstall,
+  prepareUninstallQuit,
   previewUninstall,
   runConfirmedTerminalStep,
-  verifyUninstallDaemon,
   type UninstallHost,
   type UninstallPreview,
   type UninstallResult
@@ -230,7 +230,7 @@ export function registerOrcaUninstallHandlers(
       }
       if (action === 'open-windows-uninstaller' || action === 'quit') {
         const host = createHost(store, pendingExits, plan)
-        const result = await verifyUninstallDaemon(approved, host)
+        const result = await prepareUninstallQuit(approved, host)
         if (result.preview.plan.terminalDaemon) {
           return (await recordResult(result)).plan
         }

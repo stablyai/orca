@@ -255,8 +255,7 @@ export function attachMainPtyWindow(
   if (!session) {
     throw new Error('PTY IPC must be installed before attaching the main window')
   }
-  const isRecoveryReloadInFlight =
-    options?.isRecoveryReloadInFlight ?? session.options?.isRecoveryReloadInFlight
+  const isRecovery = options?.isRecoveryReloadInFlight ?? session.options?.isRecoveryReloadInFlight
   session.setDefaultWindow(mainWindow)
 
   // Only in-process PTYs are reload orphans; daemon sessions intentionally survive.
@@ -266,13 +265,14 @@ export function attachMainPtyWindow(
   const lp = inProcessProvider()
   if (isPtyRendererWindowLive(mainWindow) && lp instanceof LocalPtyProvider) {
     const mainWebContents = mainWindow.webContents
-    const mainWebContentsId = mainWebContents.id
+    const canSweep = (id: string) =>
+      (session.ptyWindowHolders.resolveLiveWindow(id) ?? mainWindow) === mainWindow
     const finishLoadHandler = () => {
       if (inProcessProvider() === lp) {
         // Keep generations monotonic but skip recovery sweeps until restore re-adopts live PTYs (#5787).
         const generation = lp.advanceGeneration()
-        if (!isRecoveryReloadInFlight?.(mainWebContentsId)) {
-          lp.killOrphanedPtys(generation - 1)
+        if (!isRecovery?.(mainWebContents.id)) {
+          lp.killOrphanedPtys(generation - 1, canSweep)
         }
       }
     }

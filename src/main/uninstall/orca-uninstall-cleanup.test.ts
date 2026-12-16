@@ -8,6 +8,7 @@ import {
 import { isHostUninstallFenced } from '../startup/quit/host-shutdown-state'
 import {
   commitOrcaUninstall,
+  prepareUninstallQuit,
   previewUninstall,
   runConfirmedTerminalStep,
   verifyUninstallDaemon,
@@ -80,6 +81,49 @@ it('releases the fence for a new daemon and fences deferred startup before idle 
   expect(fencedAtCleanup).toBe(true)
   expect(isHostUninstallFenced()).toBe(true)
   expect(isDeferredDaemonInitPending(false)).toBe(false)
+})
+
+it('preserves completed steps when an idle launchd job fails to boot out', async () => {
+  const host = daemonHost()
+  host.platform = 'darwin'
+  host.removeHostHooks = async () => {}
+  host.stopTerminalDaemon = async () => {
+    throw new Error('Bootout failed')
+  }
+  const approved = await previewUninstall(host, {
+    ...empty,
+    planId: 'idle',
+    hosts: [{ hostId: 'ssh', label: 'ssh', connected: true, state: 'present', detail: null }]
+  })
+  const failed = await commitOrcaUninstall(approved, host, () => {})
+  expect(failed.status).toBe('committed')
+  expect(failed.preview.plan).toMatchObject({
+    planId: 'idle',
+    hosts: [{ state: 'removed' }],
+    terminalDaemon: { state: 'error', detail: 'Bootout failed' }
+  })
+  host.stopTerminalDaemon = async () => {}
+  const retried = await runConfirmedTerminalStep(failed.preview, host)
+  expect(retried.preview.plan.terminalDaemon?.state).toBe('removed')
+})
+
+it('blocks quit after daemon exit until the stopped launchd job is released', async () => {
+  const host = daemonHost()
+  host.platform = 'darwin'
+  host.listTerminalDaemonTargets = async () => [JSON.stringify([false, 1, 42, 1, 'confirmed'])]
+  host.stopTerminalDaemon = async () => {
+    host.listTerminalDaemonTargets = async () => []
+    throw new Error('Bootout failed')
+  }
+  const approved = await previewUninstall(host, empty)
+  const failed = await commitOrcaUninstall(approved, host, () => {})
+  const blocked = await prepareUninstallQuit(failed.preview, host)
+  expect(blocked.preview.plan.terminalDaemon).toMatchObject({
+    state: 'error',
+    detail: 'Bootout failed'
+  })
+  host.stopTerminalDaemon = async () => {}
+  expect((await prepareUninstallQuit(blocked.preview, host)).preview.plan.terminalDaemon).toBeNull()
 })
 
 it('keeps the confirmed daemon retryable until shutdown succeeds and it is no longer live', async () => {

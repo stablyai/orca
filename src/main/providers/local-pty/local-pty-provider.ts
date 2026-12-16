@@ -257,8 +257,8 @@ export class LocalPtyProvider implements IPtyProvider {
     return onLocalPtyExit(callback)
   }
 
-  killOrphanedPtys(currentGeneration: number): { id: string }[] {
-    return killOrphanedLocalPtys(currentGeneration)
+  killOrphanedPtys(currentGeneration: number, canSweep: (id: string) => boolean): { id: string }[] {
+    return killOrphanedLocalPtys(currentGeneration, canSweep)
   }
 
   advanceGeneration(): number {

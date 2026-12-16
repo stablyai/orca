@@ -83,7 +83,16 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       tempDirs.push(dir)
       const socket = getDaemonSocketPath(dir)
       const token = getDaemonTokenPath(dir)
-      const script = `require('node:net').createServer(s => s.resume()).listen(process.argv[2], () => console.log('ready'))`
+      // Only the first control hello answers, with a replacement identity despite the owned record.
+      const script = `
+        let answered = false
+        require('node:net').createServer(s => s.once('data', () => {
+          if (answered) return
+          answered = true
+          const daemonIdentity = { pid: process.pid, startedAtMs: 1, launchNonce: 'replacement' }
+          s.write(JSON.stringify({ ok: true, daemonIdentity }) + '\\n')
+        })).listen(process.argv[2], () => console.log('ready'))
+      `
       const child = spawn(
         process.execPath,
         ['-e', script, 'daemon-entry', socket, token, '--launch-nonce', 'owned'],
@@ -100,6 +109,9 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
         const owner = { pid, startedAtMs: getProcessStartedAtMs(pid)!, launchNonce: 'owned' }
         const cleanup = (expected: typeof owner, ownedLaunchNonce?: string) =>
           cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, expected, { ownedLaunchNonce })
+        await writeFile(getDaemonPidPath(dir), JSON.stringify(owner))
+        await expect(cleanup(owner, 'owned')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+        expect(inspectProcessLiveness(pid).status).toBe('live')
         for (const wrong of [
           { ...owner, launchNonce: 'other' },
           { ...owner, startedAtMs: owner.startedAtMs - 60_000 }

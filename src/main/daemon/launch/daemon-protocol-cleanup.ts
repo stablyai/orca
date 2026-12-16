@@ -68,15 +68,12 @@ export async function cleanupDaemonForProtocol(
   const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
   const idleOnly = options?.idleOnly === true
-  const matchingClient =
-    options?.existingClient &&
-    options.existingClient.socketPath === socketPath &&
-    options.existingClient.protocolVersion === protocolVersion
-      ? options.existingClient
-      : null
+  const prior = options?.existingClient
+  const matches = prior?.socketPath === socketPath && prior.protocolVersion === protocolVersion
+  const matchingClient = matches ? prior : null
   const reusableClient = idleOnly && matchingClient?.isConnected() ? matchingClient : null
-  if (options?.existingClient && options.existingClient !== reusableClient) {
-    options.existingClient.disconnect()
+  if (prior && prior !== reusableClient) {
+    prior.disconnect()
   }
   let observedPid =
     options?.observedPid ?? expectedOwnerPid ?? matchingClient?.getDaemonIdentity()?.pid
@@ -130,7 +127,20 @@ export async function cleanupDaemonForProtocol(
     }
   }
 
-  const client = reusableClient ?? new DaemonClient({ socketPath, tokenPath, protocolVersion })
+  // A stream timeout must never authorize PID fallback after control identified a replacement.
+  const assertControlIdentity = (owner: DaemonEndpointIdentity | null): void => {
+    if (
+      (expectedOwnerPid !== undefined && owner?.pid !== expectedOwnerPid) ||
+      (typeof expectedOwner === 'object' && (!owner || !sameEndpointIdentity(expectedOwner, owner)))
+    ) {
+      throw new DaemonEndpointOwnershipError(
+        'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
+      )
+    }
+  }
+  const client =
+    reusableClient ??
+    new DaemonClient({ socketPath, tokenPath, protocolVersion, assertControlIdentity })
   let killedCount = 0
   let killedRelayCount = 0
   let didRequestShutdown = false
@@ -142,14 +152,7 @@ export async function cleanupDaemonForProtocol(
     }
     const owner = client.getDaemonIdentity()
     observedPid ??= owner?.pid
-    if (
-      (expectedOwnerPid !== undefined && owner?.pid !== expectedOwnerPid) ||
-      (typeof expectedOwner === 'object' && (!owner || !sameEndpointIdentity(expectedOwner, owner)))
-    ) {
-      throw new DaemonEndpointOwnershipError(
-        'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
-      )
-    }
+    assertControlIdentity(owner)
     if (options?.isCanceled?.()) {
       throw new Error('Daemon cleanup canceled')
     }
