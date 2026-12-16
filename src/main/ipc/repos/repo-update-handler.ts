@@ -1,5 +1,6 @@
 import { normalizeAgentAccountPinUpdates } from '../../../shared/agent-accounts/agent-account-pin'
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
@@ -33,9 +34,9 @@ import {
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 export function registerRepoUpdateHandler(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle(
     'repos:update',

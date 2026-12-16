@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -18,6 +18,7 @@ import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
+import { reportTerminalOverlayParkedVerdict } from '../../terminal/workspace-mounting/mounted-worktree-lru-eviction'
 import { appStoreActions } from '@/store/actions'
 
 type TerminalOverlayAssignment = {
@@ -150,6 +151,11 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     activityTerminalPortals,
     parkedEquivalentMountTabIds
   })
+
+  useLayoutEffect(
+    () => reportTerminalOverlayParkedVerdict(worktreeId, parkedTerminalTabIds),
+    [worktreeId, parkedTerminalTabIds]
+  )
 
   if (!worktreePath) {
     return null

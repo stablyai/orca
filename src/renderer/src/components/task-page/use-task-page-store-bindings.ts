@@ -1,4 +1,4 @@
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -16,7 +16,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { appStoreActions } from '@/store/actions'
 
 export function useTaskPageStoreBindings() {
-  useTranslation()
+  useUiLanguageRevision()
   const settings = useAppStoreKey('settings')
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   const taskResumeState = useAppStoreKey('taskResumeState')

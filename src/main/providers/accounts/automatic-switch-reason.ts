@@ -4,6 +4,7 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import {
   automaticAccountSwitchAfter,
+  mergeAutomaticAccountSwitchHandledCuts,
   readAutomaticAccountSwitchHandledCuts,
   restoreAutomaticAccountSwitchProviderMap,
   type AutomaticAccountSwitchProvider,
@@ -12,7 +13,6 @@ import {
 import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import {
   hasSwitchDestination,
@@ -20,8 +20,6 @@ import {
   type SwitchDestinationAccount
 } from '../../../shared/agent-accounts/switch-destination'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
-
-const MAX_HANDLED_SWITCH_CUTS = 64
 
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<
@@ -76,13 +74,10 @@ export function recordHandledSwitchCuts(
   handledCutIds: readonly string[]
 ): Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'> {
   const seen = readAutomaticAccountSwitchHandledCuts(settings, provider)
-  for (const id of handledCutIds) {
-    seen.add(id)
-  }
   return {
     automaticAccountSwitchHandledCuts: {
       ...settings.automaticAccountSwitchHandledCuts,
-      [provider]: [...seen].slice(-MAX_HANDLED_SWITCH_CUTS)
+      [provider]: mergeAutomaticAccountSwitchHandledCuts(seen, handledCutIds)
     }
   }
 }
@@ -96,13 +91,20 @@ export function restoreAutomaticSwitchStatePatch(
     AutomaticAccountSwitchSettings,
     'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
   >,
-  recorded: Pick<AutomaticAccountSwitchSettings, 'accountCooldowns'>,
+  recorded: Pick<
+    AutomaticAccountSwitchSettings,
+    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+  >,
   provider: AutomaticAccountSwitchProvider
 ): Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
 > | null {
-  if (latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider]) {
+  if (
+    latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider] ||
+    latest.automaticAccountSwitchHandledCuts?.[provider] !==
+      recorded.automaticAccountSwitchHandledCuts?.[provider]
+  ) {
     return null
   }
   return {
@@ -131,9 +133,14 @@ export async function persistRejectedSwitchAccounts(
   }
 }
 
-const translate = (key: string, fallback: string, values: Record<string, string>) =>
+export const translateAutomaticSwitchText = (
+  key: string,
+  fallback: string,
+  values: Record<string, string>
+) =>
   getRuntimeDesktopSurface().translateNotification?.(key, fallback, values) ??
   fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name] ?? '')
+const translate = translateAutomaticSwitchText
 
 export type AutomaticAccountSwitchSkipReason =
   | 'no-other-account'
@@ -249,37 +256,6 @@ export function automaticAccountSwitchOnwardStoppedText(from: string, agent: str
   )
 }
 
-export function markAntigravityVaultAccountSignedOut(
-  service: {
-    runPromptFreeUsageOp: <T>(
-      op: (deps: {
-        store: {
-          read: () => Promise<AntigravityAccountVault>
-          write: (vault: AntigravityAccountVault) => Promise<void>
-        }
-        withVaultWrite?: <R>(op: () => Promise<R>) => Promise<R>
-      }) => Promise<T>
-    ) => Promise<T | undefined>
-  },
-  accountId: string,
-  signedOutAt: number
-): Promise<boolean | undefined> {
-  return service.runPromptFreeUsageOp((d) =>
-    (d.withVaultWrite ?? ((op: () => Promise<boolean>) => op()))(async () => {
-      const latest = await d.store.read()
-      const saved = latest.accounts.find((e) => e.id === accountId)
-      if (!saved || saved.updatedAt > signedOutAt) {
-        return false
-      }
-      if ((saved.signedOutAt ?? -1) < signedOutAt) {
-        saved.signedOutAt = signedOutAt
-        await d.store.write(latest)
-      }
-      return true
-    })
-  )
-}
-
 export function stopOnwardSwitchCuts<T>(
   settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>,
   provider: AutomaticAccountSwitchProvider,
@@ -290,13 +266,14 @@ export function stopOnwardSwitchCuts<T>(
   hop: number | undefined,
   saveState: (
     patch: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>
-  ) => void
+  ) => void,
+  stopEntryOf?: (cut: T) => string
 ) {
   saveState(
     recordHandledSwitchCuts(
       settings,
       provider,
-      cuts.map((c) => `${cutIdOf(c)}:stop`)
+      cuts.map((c) => (stopEntryOf ? stopEntryOf(c) : `${cutIdOf(c)}:stop`))
     )
   )
   return {

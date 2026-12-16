@@ -1,4 +1,5 @@
 import { pickAgentAccountPins } from '../../../../../../../../shared/agent-accounts/agent-account-pin'
+import type { AgentAccountPinUpdates } from '../../../../../../../../shared/agent-accounts/agent-account-pin'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Create PTY worktrees agent-first; structured workers create sessions afterwards without startup agents. Setup/default tabs/lineage stay identical. */
 
@@ -141,13 +142,11 @@ export async function createWorkerWorktree(args: {
   target: WorkerWorktreeCreationTarget
   /** Recorded on the new workspace's lineage, so it reads as this worker's. */
   orchestrationContext?: { taskId: string; orchestrationRunId: string }
-  params: {
+  params: AgentAccountPinUpdates & {
     name?: string
     baseBranch?: string
     displayName?: string
     comment?: string
-    claudeAccountId?: string | null
-    codexAccountId?: string | null
     setup?: 'run' | 'skip' | 'inherit'
     from: string
   }

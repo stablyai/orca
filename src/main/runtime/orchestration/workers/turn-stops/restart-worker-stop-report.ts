@@ -46,7 +46,6 @@ export type RestartWorkerStopReportDeps = {
     open: (sessionId: string) => Promise<unknown>
     /** What the worker last said, for the report. */
     lastOutput: (sessionId: string) => string | undefined
-    startRetryResult?: (id: string) => Promise<boolean> | undefined
     offeredCuts: StructuredAgentSessionRestartResume['offeredCuts']
     cutOf: StructuredAgentSessionRestartResume['cutOf']
   } | null
@@ -76,9 +75,6 @@ async function reportCutChat(
   /** The worker's generation before the offers were read. */
   seen: number | undefined
 ): Promise<void> {
-  if (await chats.startRetryResult?.(sessionId)) {
-    return
-  }
   await chats.open(sessionId)
   const cut = await chats.cutOf(sessionId, offered)
   const worker = cut
