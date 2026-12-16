@@ -7,6 +7,7 @@ import type * as z from 'zod'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { buildTelegramDiagnosticsBundle } from './telegram-diagnostics'
 import { TelegramHostService } from './telegram-host-service'
@@ -361,6 +362,15 @@ describe('Telegram Group Privacy auto-disable', () => {
     const staleStarted = new Promise<void>((resolve) => {
       settingsStarted = resolve
     })
+    let staleSettingsPromise: Promise<boolean> | null = null
+    const origSetMySettings = TelegramBotApiClient.prototype.setMySettings
+    const setMySettingsSpy = vi
+      .spyOn(TelegramBotApiClient.prototype, 'setMySettings')
+      .mockImplementation(function (this: TelegramBotApiClient, params) {
+        const promise = origSetMySettings.call(this, params)
+        staleSettingsPromise ??= promise
+        return promise
+      })
     let heldFirst = false
     const delayedFetch: typeof fetch = async (input, init) => {
       if (!heldFirst && String(input).includes('/setMySettings')) {
@@ -427,14 +437,15 @@ describe('Telegram Group Privacy auto-disable', () => {
       expect(reconnected.status).toBe('connected')
       expect(racedHost.getCredential('800101')?.hasTopicsEnabled).toBe(false)
 
-      // Connection A's delayed response arrives now and must not overwrite B's hasTopicsEnabled: false.
+      // Connection A's delayed response arrives now; wait for its setMySettings promise (and its .then handler) to settle.
       releaseStaleSettings()
-      await Promise.resolve()
-      await Promise.resolve()
+      expect(staleSettingsPromise).not.toBeNull()
+      await staleSettingsPromise
       expect((await racedHost.credentialStore.getBot('800101'))?.hasTopicsEnabled).toBe(false)
       expect(racedHost.getCredential('800101')?.hasTopicsEnabled).toBe(false)
     } finally {
       releaseStaleSettings()
+      setMySettingsSpy.mockRestore()
       racedHost.stop()
       await racedHost.poller.stopAll()
     }
