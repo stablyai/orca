@@ -209,18 +209,12 @@ export async function moveTerminalPaneIfSpent(args: {
   deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now'>
   limitMove: ReturnType<AutomaticPaneMover['noteLimitedPane']> | undefined
   continueAfterLimit: boolean
+  group?: string
   acknowledgedSwitch?: boolean
   canMove?: () => boolean
 }): Promise<TerminalLimitSwitchOutcome> {
   const { paneKey, adapter, pane, account, mover, deps, limitMove, continueAfterLimit } = args
   const terminal = adapter.terminal!
-  if (
-    continueAfterLimit &&
-    !(await withTimeoutResult(mover.whenIdle(adapter.provider), FOLLOWUP_MS)).ok &&
-    !limitMove?.followupAccepted
-  ) {
-    return { outcome: 'unmoved' }
-  }
   const current = terminal.paneForKey?.(paneKey)
   const alreadyMoved = Boolean(
     current &&
@@ -237,7 +231,8 @@ export async function moveTerminalPaneIfSpent(args: {
     target !== account &&
     (args.canMove?.() ?? true) &&
     (args.acknowledgedSwitch || isTerminalAccountSpent(adapter, account, cooldowns, now)) &&
-    (adapter.provider !== 'claude' || !isTerminalAccountSpent(adapter, target, cooldowns, now))
+    ((!continueAfterLimit && adapter.provider !== 'claude') ||
+      !isTerminalAccountSpent(adapter, target, cooldowns, now, args.group))
   let live = true
   const currentMove = () => live && (args.canMove?.() ?? true)
   const move = () =>
@@ -274,8 +269,17 @@ export async function runTerminalSwitch(args: {
   hostLaunchHome: TerminalUsageLimitDeps['hostLaunchHome']
   isCurrent: () => boolean
 }): Promise<AutomaticAccountSwitchResult | undefined> {
-  const lookup = await withTimeoutResult(args.hostLaunchHome(args.adapter.provider), FOLLOWUP_MS)
-  const home = lookup.ok && lookup.value
+  let active = true
+  const result = await withTimeoutResult(
+    switchWhileCurrent({ ...args, isCurrent: () => active && args.isCurrent() }),
+    FOLLOWUP_MS
+  )
+  active = false
+  return result.ok ? result.value : { reasons: [] }
+}
+
+async function switchWhileCurrent(args: Parameters<typeof runTerminalSwitch>[0]) {
+  const home = await args.hostLaunchHome(args.adapter.provider)
   if (!home || !args.isCurrent()) {
     return undefined
   }
@@ -286,21 +290,14 @@ export async function runTerminalSwitch(args: {
     args.onward,
     args.onwardAccount
   )
-  let live = true
-  const current = () => live && args.isCurrent()
-  const result = await withTimeoutResult(
-    runTrackedTerminalAccountSwitch(args.adapter.provider, () =>
-      args.adapter.switch({
-        provider: args.adapter.provider,
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        cuts: [cut],
-        isCurrent: current,
-        commitAtCut: async (_trigger, run) => (current() ? run() : undefined)
-      })
-    ),
-    FOLLOWUP_MS
+  const answer = await runTrackedTerminalAccountSwitch(args.adapter.provider, () =>
+    args.adapter.switch({
+      provider: args.adapter.provider,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      cuts: [cut],
+      isCurrent: args.isCurrent,
+      commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
+    })
   )
-  live = false
-  const answer = result.ok ? result.value : undefined
   return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer
 }

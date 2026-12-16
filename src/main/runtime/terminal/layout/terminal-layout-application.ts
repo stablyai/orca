@@ -1,3 +1,4 @@
+import { DESKTOP_FIT_RESIZE_SUPPRESSION_MS } from '../../../../shared/terminal/pty/pty-cell-size'
 import { OrcaRuntimeWithPickMostRecentActor } from './terminal-layout-queue'
 import type { ApplyLayoutResult, PtyLayoutState, PtyLayoutTarget } from './terminal-layout-state'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -130,7 +131,7 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
       if (target.kind === 'desktop') {
         this.lastRendererSizes.delete(ptyId)
         if (windowShows) {
-          this.suppressResizesForMs(500)
+          this.suppressResizesForMs(DESKTOP_FIT_RESIZE_SUPPRESSION_MS)
         }
       }
       if (windowShows) {

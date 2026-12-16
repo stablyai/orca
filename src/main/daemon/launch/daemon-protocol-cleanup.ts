@@ -1,8 +1,8 @@
-import { unlinkSync } from 'node:fs'
+import { unlink } from 'node:fs/promises'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
-import { waitForDaemonEndpointAndProcessDead } from './daemon-live-handover-gate'
+import { waitForDaemonEndpointAndProcessDeadStatus } from './daemon-endpoint-exit-wait'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
 import {
@@ -17,8 +17,13 @@ import {
 } from '../protocol/daemon-errors'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
+import { DAEMON_SHUTDOWN_TIMEOUT_MS } from './daemon-shutdown-deadline'
 
 const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
+// Exceed the daemon's own shutdown deadline so an idle retiring daemon that hits its deadline finishes exiting first.
+const DAEMON_IDLE_RETIRE_WAIT_MS = DAEMON_SHUTDOWN_TIMEOUT_MS + 2_000
+// Covers DaemonServerLifecycle.SHUTDOWN_REPLY_FLUSH_TIMEOUT_MS (1_000ms) plus listener close slack.
+const IDLE_RETIRE_LISTENER_DRAIN_MS = 1_500
 const IDLE_SHUTDOWN_RETRY_DELAY_MS = 50
 const IDLE_ERROR_EXIT_WAIT_MS = 2_500
 
@@ -49,6 +54,8 @@ function isIdleCleanupDisconnectError(error: unknown): boolean {
   )
 }
 
+export type IdleDaemonCleanupOutcome = 'retired' | 'busy' | 'replaced' | 'retiring-timeout'
+
 export type OrphanedDaemonCleanupResult = {
   /** Reports shutdown or confirmed stale-process termination. */
   cleaned: boolean
@@ -56,6 +63,8 @@ export type OrphanedDaemonCleanupResult = {
   killedCount: number
   /** Live chat relays the stop ended (v63+ daemons); kept apart so PTY counts read as before. */
   killedRelayCount?: number
+  /** Distinguishes acknowledged retirement timeouts from busy daemons during idle-only cleanup. */
+  idleOutcome?: IdleDaemonCleanupOutcome
 }
 
 export async function cleanupDaemonForProtocol(
@@ -66,7 +75,9 @@ export async function cleanupDaemonForProtocol(
   options?: {
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
     /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */ existingClient?: DaemonClient
+    /** Leave a reused adoption client connected when shutdownIfIdle declines (busy) so handover/preservation has no zero-client gap. */ keepClientOnBusy?: boolean
     /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */ observedPid?: number
+    /** Override idle-retire process exit wait (testing). */ idleRetireWaitMs?: number
   }
 ): Promise<OrphanedDaemonCleanupResult> {
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
@@ -90,13 +101,20 @@ export async function cleanupDaemonForProtocol(
     if (idleOnly) {
       const probe = await probeSocketConnect(socketPath)
       if (endpointIsProvenDead(probe)) {
-        const processExited = await waitForDaemonEndpointAndProcessDead(
+        const waitStatus = await waitForDaemonEndpointAndProcessDeadStatus(
           socketPath,
           pidPath,
           observedPid,
           IDLE_ERROR_EXIT_WAIT_MS
         )
-        return { cleaned: processExited, killedCount: 0 }
+        if (waitStatus === 'exited') {
+          return { cleaned: true, killedCount: 0 }
+        }
+        return {
+          cleaned: false,
+          killedCount: 0,
+          ...(waitStatus === 'replaced' ? { idleOutcome: 'replaced' as const } : {})
+        }
       }
       if (probe !== 'connected') {
         return { cleaned: false, killedCount: 0 }
@@ -109,7 +127,7 @@ export async function cleanupDaemonForProtocol(
           return { cleaned: false, killedCount: 0 }
         }
         try {
-          unlinkSync(pidPath)
+          await unlink(pidPath)
         } catch {
           // Old-protocol PID cleanup is best-effort.
         }
@@ -124,6 +142,7 @@ export async function cleanupDaemonForProtocol(
   let didRequestShutdown = false
   let didKillStaleDaemon = false
   let idleTransportFailed = false
+  let keepReusableClient = false
   try {
     if (!reusableClient) {
       await client.ensureConnected()
@@ -142,7 +161,10 @@ export async function cleanupDaemonForProtocol(
         result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
       }
       if (result?.retiring !== true) {
-        return { cleaned: false, killedCount: 0 }
+        if (options?.keepClientOnBusy && reusableClient?.isConnected()) {
+          keepReusableClient = true
+        }
+        return { cleaned: false, killedCount: 0, idleOutcome: 'busy' }
       }
       didRequestShutdown = true
     } else {
@@ -188,34 +210,51 @@ export async function cleanupDaemonForProtocol(
       }
     }
   } finally {
-    client.disconnect()
+    if (!keepReusableClient) {
+      client.disconnect()
+    }
   }
 
+  const idleRetireWaitMs = options?.idleRetireWaitMs ?? DAEMON_IDLE_RETIRE_WAIT_MS
   if (idleTransportFailed) {
-    const provenExited = await waitForDaemonEndpointAndProcessDead(
+    // Unacknowledged disconnects must not grant a listener-drain window: a live busy daemon bails out in 2 probes (~50ms).
+    const waitStatus = await waitForDaemonEndpointAndProcessDeadStatus(
       socketPath,
       pidPath,
       observedPid,
-      IDLE_ERROR_EXIT_WAIT_MS
+      reusableClient ? idleRetireWaitMs : IDLE_ERROR_EXIT_WAIT_MS
     )
-    return { cleaned: provenExited, killedCount: 0 }
+    if (waitStatus === 'exited') {
+      return { cleaned: true, killedCount: 0, idleOutcome: 'retired' }
+    }
+    return {
+      cleaned: false,
+      killedCount: 0,
+      ...(waitStatus === 'replaced' ? { idleOutcome: 'replaced' as const } : {})
+    }
   }
 
   if (didRequestShutdown && protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
     if (idleOnly) {
-      if (
-        !(await waitForDaemonEndpointAndProcessDead(
-          socketPath,
-          pidPath,
-          observedPid,
-          DAEMON_SELF_SHUTDOWN_WAIT_MS,
-          // Out-of-process daemons must confirm PID exit so disposeResources()/Rust host teardown cannot race replacement.
-          { acceptUnlinkedAfterRetire: observedPid === process.pid }
-        ))
-      ) {
-        return { cleaned: false, killedCount: 0 }
+      const waitStatus = await waitForDaemonEndpointAndProcessDeadStatus(
+        socketPath,
+        pidPath,
+        observedPid,
+        idleRetireWaitMs,
+        // Out-of-process daemons must confirm PID exit so disposeResources()/Rust host teardown cannot race replacement.
+        {
+          acceptUnlinkedAfterRetire: observedPid === process.pid,
+          listenerDrainMs: IDLE_RETIRE_LISTENER_DRAIN_MS
+        }
+      )
+      if (waitStatus === 'exited') {
+        return { cleaned: true, killedCount, killedRelayCount, idleOutcome: 'retired' }
       }
-      return { cleaned: true, killedCount, killedRelayCount }
+      return {
+        cleaned: false,
+        killedCount: 0,
+        idleOutcome: waitStatus === 'replaced' ? 'replaced' : 'retiring-timeout'
+      }
     }
     if (!(await waitForDaemonEndpointExit(socketPath))) {
       // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
@@ -225,7 +264,7 @@ export async function cleanupDaemonForProtocol(
   }
 
   try {
-    unlinkSync(pidPath)
+    await unlink(pidPath)
   } catch {
     // PID cleanup must not turn successful shutdown into failure.
   }

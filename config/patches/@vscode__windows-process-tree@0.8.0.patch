@@ -1030,9 +1030,9 @@ index 0000000..77778b2
 +  environment_buffer.push_back(L'\0');
 +
 +  HANDLE pipes[3] = {
-+      CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_INBOUND),
-+      CreateChildPipe(pipe_prefix + L"-1", PIPE_ACCESS_OUTBOUND),
-+      CreateChildPipe(pipe_prefix + L"-2", PIPE_ACCESS_OUTBOUND),
++      CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX),
++      CreateChildPipe(pipe_prefix + L"-1", PIPE_ACCESS_DUPLEX),
++      CreateChildPipe(pipe_prefix + L"-2", PIPE_ACCESS_DUPLEX),
 +  };
 +  const auto close_pipes = [&pipes]() {
 +    for (HANDLE& pipe : pipes) {

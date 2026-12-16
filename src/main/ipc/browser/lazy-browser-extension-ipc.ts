@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { ensureBrowserExtensionSupportInitialized } from '../../browser/extensions/browser-extension-support'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 export const BROWSER_EXTENSION_IPC_CHANNELS = [
@@ -34,10 +35,12 @@ export function registerLazyBrowserExtensionIpcHandlers(): void {
     ipcMain.removeHandler(channel)
   }
   registerLazyIpcHandleGroup(BROWSER_EXTENSION_IPC_CHANNELS, async (ipc) => {
+    await ensureBrowserExtensionSupportInitialized()
     const { registerBrowserExtensionHandlers } = await import('./browser-extensions')
     registerBrowserExtensionHandlers(ipc)
   })
   registerLazyIpcHandleGroup(BROWSER_EXTENSION_CONTEXT_MENU_IPC_CHANNELS, async (ipc) => {
+    await ensureBrowserExtensionSupportInitialized()
     const { registerBrowserExtensionContextMenuHandlers } =
       await import('./browser-extension-context-menu')
     registerBrowserExtensionContextMenuHandlers(ipc)

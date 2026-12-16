@@ -134,15 +134,17 @@ function usageLimitCutForTurn(
     return { bounded: true, cut: null }
   }
   const fence = state.itemFence(latest.item.itemId)
+  const launchAccount = state.itemLaunchAccount(latest.item.itemId)
   return {
     bounded: false,
     cut: {
       turnItemId: latest.item.itemId,
       chain: chainResult.chain,
       ...(fence === undefined ? {} : { fence }),
+      ...(launchAccount ? { launchAccount } : {}),
       ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
       ...(limit.window ? { window: limit.window } : {}),
-      turnEndedAt: latest.item.recoveredAt ?? latest.lifecycle.completedAt
+      turnEndedAt: latest.lifecycle.completedAt ?? latest.item.recoveredAt
     }
   }
 }

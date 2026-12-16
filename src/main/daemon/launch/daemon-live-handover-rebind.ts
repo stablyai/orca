@@ -8,9 +8,10 @@ import { isUnknownRequestTypeError } from '../endpoint/identity/daemon-endpoint-
 import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../protocol/daemon-errors'
 import type {
   CanImportHandoverResult,
+  CompleteHandoverRetirementResult,
   ImportHandoverStateResult
 } from '../protocol/daemon-handover-protocol'
-import type { DaemonClient } from '../transport/client/daemon-client'
+import { DaemonClient } from '../transport/client/daemon-client'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
@@ -83,11 +84,49 @@ export function removePathsBestEffort(paths: readonly string[]): Promise<void[]>
   return Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
 }
 
+export async function retireLegacyHandoverSource(
+  legacyClient: DaemonClient,
+  legacy: { protocolVersion: number; pidPath: string; tokenPath: string; socketPath: string },
+  launchNonce: string | undefined
+): Promise<'retired' | 'retained' | 'unknown'> {
+  const complete = (client: DaemonClient) =>
+    client.request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
+  let reply
+  try {
+    reply = await complete(legacyClient)
+  } catch (error) {
+    if (!launchNonce || (legacyClient.isConnected() && !isAmbiguousTransportError(error))) {
+      return 'unknown'
+    }
+    legacyClient.disconnect()
+    const retry = new DaemonClient(legacy)
+    try {
+      await retry.ensureConnectedWithin(3_000)
+      const identity = retry.getDaemonIdentity()
+      if (identity?.launchNonce !== launchNonce) {
+        return 'unknown'
+      }
+      if (identity.retainedForChats) {
+        return 'retained'
+      }
+      reply = await complete(retry)
+    } catch {
+      return 'unknown'
+    } finally {
+      retry.disconnect()
+    }
+  }
+  if (reply?.retiring !== true) {
+    return reply?.retainedForChats ? 'retained' : 'unknown'
+  }
+  return 'retired'
+}
+
 export type HandoverImportOutcome =
   | { status: 'imported'; importedCount: number; failedCount: number }
   | { status: 'rejected' | 'ambiguous'; error: unknown }
 
-function isAmbiguousImportTransportError(error: unknown): boolean {
+function isAmbiguousTransportError(error: unknown): boolean {
   return error instanceof DaemonRequestTimeoutError || error instanceof DaemonConnectionLostError
 }
 
@@ -111,7 +150,7 @@ export async function requestHandoverImport(
   try {
     return await send()
   } catch (firstError) {
-    if (!isAmbiguousImportTransportError(firstError)) {
+    if (!isAmbiguousTransportError(firstError)) {
       return { status: 'rejected', error: firstError }
     }
   }
@@ -119,7 +158,7 @@ export async function requestHandoverImport(
     await targetClient.ensureConnectedWithin(timeouts.connectTimeoutMs)
     return await send()
   } catch (retryError) {
-    const rejected = !isAmbiguousImportTransportError(retryError) && targetClient.isConnected()
+    const rejected = !isAmbiguousTransportError(retryError) && targetClient.isConnected()
     return { status: rejected ? 'rejected' : 'ambiguous', error: retryError }
   }
 }
@@ -133,15 +172,20 @@ async function removeHandoverBundle(path: string): Promise<void> {
 export async function abortExportedHandover(
   sourceClient: Pick<DaemonClient, 'request'>,
   bundlePath: string | null,
-  keepBundle: boolean
-): Promise<void> {
-  if (!bundlePath) {
-    return
+  keepBundle: boolean,
+  exportRequested = false
+): Promise<boolean> {
+  if (!bundlePath && !exportRequested) {
+    return true
   }
-  await sourceClient.request('abortHandoverState', undefined, 3_000).catch(() => {})
-  if (!keepBundle) {
+  const aborted = await sourceClient.request('abortHandoverState', undefined, 3_000).then(
+    () => true,
+    () => false
+  )
+  if (!keepBundle && bundlePath) {
     await removeHandoverBundle(bundlePath)
   }
+  return aborted
 }
 
 export function stagingEndpointsFor(runtimeDir: string, socketPath: string) {

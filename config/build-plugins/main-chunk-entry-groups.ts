@@ -209,6 +209,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`, priority: 22.4 },
   { name: 'packed-backend-runtime', priority: 22 },
   { name: 'main-startup', priority: 20 },
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}pre-ready`, priority: 19.9 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`, priority: 19.8 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}boot`, priority: 19.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}deferred`, priority: 19.3 },
