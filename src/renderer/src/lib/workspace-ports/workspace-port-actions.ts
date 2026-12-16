@@ -1,13 +1,19 @@
 import { portSystemBrowserOpener } from './server-port-forward-open'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { translate } from '@/i18n/i18n'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { workspaceForExternalPort } from './workspace-port-hosts'
+import {
+  activateAndRevealWorkspace,
+  activateAndRevealWorktree
+} from '@/lib/workspace/activation/worktree-activation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { startWorkspacePortScan } from './workspace-port-scan-requests'
 import {
-  runWorkspacePortScanForTarget,
-  type WorkspacePortScanMode
-} from './workspace-port-scan-client'
+  publishWorkspacePortScanForHost,
+  type WorkspacePortScanPublisher
+} from './workspace-port-scan-refresh'
 import { browserUrlForPort } from './workspace-port-urls'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { canOpenWorkspaceBrowserTabOnRuntime } from '@/lib/browser/workspace/workspace-browser-route-eligibility'
@@ -30,9 +36,6 @@ function workspacePortTargetUnavailableReason(): string {
   )
 }
 
-/** Projection key for the merged multi-host view; never a per-host scan key. */
-export const WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY = 'all-hosts:all'
-
 export function canStopWorkspacePort(
   port: WorkspacePort
 ): port is WorkspacePort & { kind: 'workspace'; pid: number } {
@@ -46,14 +49,6 @@ type RemoteBrowserPageHandleSetter = ReturnType<
 type WorkspacePortScanRefreshingSetter = ReturnType<
   typeof useAppStore.getState
 >['setWorkspacePortScanRefreshing']
-type ReplaceWorkspacePortScansSetter = ReturnType<
-  typeof useAppStore.getState
->['replaceWorkspacePortScans']
-
-export type WorkspacePortScanPublisher = {
-  replaceWorkspacePortScans: ReplaceWorkspacePortScansSetter
-  getWorkspacePortScansByKey: () => Record<string, WorkspacePortScanResult>
-}
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
@@ -97,7 +92,6 @@ function opensRuntimePortOnThisDesktop(worktreeId: string, environmentId: string
 
 export async function openWorkspacePortInBrowser(args: {
   port: WorkspacePort
-  activeWorktreeId?: string | null
   runtimeTarget: RuntimeClientTarget | null
   createBrowserTab: BrowserTabCreator
   setRemoteBrowserPageHandle: RemoteBrowserPageHandleSetter
@@ -130,13 +124,22 @@ export async function openWorkspacePortInBrowser(args: {
     }
   }
 
+  const executionHostId = getRuntimeTargetHostId(args.runtimeTarget)
   const worktreeId =
-    args.port.kind === 'workspace' ? args.port.owner.worktreeId : args.activeWorktreeId
+    args.port.kind === 'workspace'
+      ? args.port.owner.worktreeId
+      : workspaceForExternalPort(useAppStore.getState(), executionHostId)
   if (!worktreeId) {
-    return { ok: false, reason: 'No workspace selected for the browser.' }
+    return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
-  // The browser is this navigation’s surface; never add an unrequested shell after the last terminal was closed.
-  activateAndRevealWorktree(worktreeId, { providesInitialSurface: true })
+  // The browser itself supplies the initial surface, so activation must not spawn a shell.
+  if (args.port.kind === 'workspace') {
+    activateAndRevealWorktree(worktreeId, { providesInitialSurface: true })
+  } else if (
+    !activateAndRevealWorkspace(worktreeId, { executionHostId, providesInitialSurface: true })
+  ) {
+    return { ok: false, reason: workspacePortTargetUnavailableReason() }
+  }
   if (args.runtimeTarget.kind === 'environment') {
     try {
       if (opensRuntimePortOnThisDesktop(worktreeId, args.runtimeTarget.environmentId)) {
@@ -170,18 +173,6 @@ export async function openWorkspacePortInBrowser(args: {
   }
 }
 
-/** Atomically publish host scan plus aggregate so hosts cannot overwrite each other or notify twice. Keep synthetic aggregate keys out of the per-host map or later merges duplicate rows. */
-export function publishWorkspacePortScanForHost(
-  args: WorkspacePortScanPublisher & { scanKey: string; scan: WorkspacePortScanResult }
-): void {
-  const scansByKey = { ...args.getWorkspacePortScansByKey(), [args.scanKey]: args.scan }
-  const merged = mergeWorkspacePortScans(scansByKey)
-  args.replaceWorkspacePortScans(scansByKey, {
-    key: Object.keys(scansByKey).length > 1 ? WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY : args.scanKey,
-    result: merged ?? args.scan
-  })
-}
-
 /** Re-scans one host after a port stop (immediately, then settled) and republishes the aggregate. */
 export async function refreshWorkspacePortScanAfterStop(
   args: WorkspacePortScanPublisher & {
@@ -192,16 +183,19 @@ export async function refreshWorkspacePortScanAfterStop(
   if (!args.runtimeTarget) {
     return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
-  const scanKey = workspacePortScanKeyForTarget(args.runtimeTarget)
-  const publishScan = (scan: WorkspacePortScanResult): void => {
-    publishWorkspacePortScanForHost({ ...args, scanKey, scan })
+  const first = startWorkspacePortScan(args.runtimeTarget, { fresh: true })
+  if (!first) {
+    return { ok: true }
   }
   args.setWorkspacePortScanRefreshing(true)
   try {
     let firstScan: WorkspacePortScanResult
     try {
-      firstScan = await scanWorkspacePortsForTarget(args.runtimeTarget)
+      firstScan = await first.result
     } catch (error) {
+      if (!first.isCurrent()) {
+        return { ok: true }
+      }
       const message = error instanceof Error ? error.message : String(error)
       return {
         ok: false,
@@ -213,83 +207,25 @@ export async function refreshWorkspacePortScanAfterStop(
           )
       }
     }
-    publishScan(firstScan)
+    publishWorkspacePortScanForHost({ ...args, request: first, scan: firstScan })
 
     // SIGTERM can leave listeners briefly visible; rescan after settling. Ignore refresh failure because the first scan already updated UI and stop succeeded.
     await delay(WORKSPACE_PORT_STOP_SETTLE_MS)
-    try {
-      const settledScan = await scanWorkspacePortsForTarget(args.runtimeTarget)
-      publishScan(settledScan)
-    } catch {
-      // Intentionally ignored: first scan already updated the UI.
+    if (!first.isCurrent()) {
+      return { ok: true }
+    }
+    const settled = startWorkspacePortScan(args.runtimeTarget, { fresh: true })
+    if (settled) {
+      try {
+        publishWorkspacePortScanForHost({ ...args, request: settled, scan: await settled.result })
+      } catch {
+        // The first scan already updated the UI.
+      }
     }
     return { ok: true }
   } finally {
     args.setWorkspacePortScanRefreshing(false)
   }
-}
-
-export function workspacePortRuntimeTargetKey(target: RuntimeClientTarget): string {
-  return target.kind === 'local' ? 'local' : `environment:${target.environmentId}`
-}
-
-export function workspacePortScanKeyForTarget(target: RuntimeClientTarget): string {
-  return `${workspacePortRuntimeTargetKey(target)}:all`
-}
-
-export function mergeWorkspacePortScans(
-  scansByKey: Record<string, WorkspacePortScanResult>
-): WorkspacePortScanResult | null {
-  const entries = Object.entries(scansByKey)
-    .filter(([, scan]) => scan)
-    .sort(([a], [b]) => a.localeCompare(b))
-  if (entries.length === 0) {
-    return null
-  }
-  if (entries.length === 1) {
-    return entries[0][1]
-  }
-  const ports = entries.flatMap(([key, scan]) =>
-    scan.ports.map((port) => ({
-      ...port,
-      // Simple scanner IDs (tcp:3000) collide across hosts; qualify aggregate row keys.
-      id: `${key}:${port.id}`
-    }))
-  )
-  const unavailable = entries
-    .map(([key, scan]) => (scan.unavailableReason ? `${key}: ${scan.unavailableReason}` : null))
-    .filter((entry): entry is string => entry !== null)
-  return {
-    platform: 'unknown',
-    scannedAt: Math.max(...entries.map(([, scan]) => scan.scannedAt)),
-    ports,
-    ...(unavailable.length === entries.length && unavailable.length > 0
-      ? { unavailableReason: unavailable.join('; ') }
-      : {})
-  }
-}
-
-const inFlightWorkspacePortScans = new Map<string, Promise<WorkspacePortScanResult>>()
-
-export async function scanWorkspacePortsForTarget(
-  target: RuntimeClientTarget,
-  repoId?: string,
-  mode: WorkspacePortScanMode = 'manual'
-): Promise<WorkspacePortScanResult> {
-  const key = JSON.stringify([workspacePortRuntimeTargetKey(target), repoId ?? null, mode])
-  const existing = inFlightWorkspacePortScans.get(key)
-  if (existing) {
-    return existing
-  }
-
-  // Coalesce same-tick surface refreshes to avoid duplicate lsof/netstat/RPC work.
-  const promise = runWorkspacePortScanForTarget(target, repoId, mode).finally(() => {
-    if (inFlightWorkspacePortScans.get(key) === promise) {
-      inFlightWorkspacePortScans.delete(key)
-    }
-  })
-  inFlightWorkspacePortScans.set(key, promise)
-  return promise
 }
 
 export async function killWorkspacePortForTarget(

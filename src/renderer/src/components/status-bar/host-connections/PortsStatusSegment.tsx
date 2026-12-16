@@ -29,9 +29,6 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   const refreshing = useAppStoreKey('workspacePortScanRefreshing')
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
-  const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
-    hasOpened ? activeWorktreeId : null
-  )
   const scansByKey = useAppStoreKey('workspacePortScansByKey')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
@@ -39,7 +36,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   const openScanPending = useQuietPortScan(open ? 'all' : null)
 
   const workspaceGroups = useMemo(() => getWorkspacePortGroups(scan), [scan])
-  const externalPorts = useMemo(() => getExternalWorkspacePorts(scan), [scan])
+  const externalPorts = useMemo(() => getExternalWorkspacePorts(scansByKey), [scansByKey])
   const unavailableHosts = useMemo(() => getUnavailableWorkspacePortHosts(scansByKey), [scansByKey])
   const hostLabel = useCallback(
     (host: WorkspacePortHostRef, hostScanKey: string, platform: NodeJS.Platform | null) => {
@@ -173,11 +170,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
               <div className="max-h-[28rem] overflow-y-auto scrollbar-sleek">
                 {workspaceGroups.length > 0 ? (
                   workspaceGroups.map((group) => (
-                    <WorkspaceGroupRows
-                      key={group.worktreeId}
-                      group={group}
-                      activeWorktreeId={activeWorktreeId}
-                    />
+                    <WorkspaceGroupRows key={group.worktreeId} group={group} />
                   ))
                 ) : (
                   <div className="px-3 py-4 text-center text-xs text-muted-foreground">
@@ -221,13 +214,8 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
                   {externalOpen && (
                     <div className="px-1 pb-1">
                       {externalPorts.length > 0 ? (
-                        externalPorts.map((port) => (
-                          <PortRow
-                            key={port.id}
-                            port={port}
-                            activeWorktreeId={activeWorktreeId}
-                            external
-                          />
+                        externalPorts.map(({ key, port, runtimeTarget }) => (
+                          <PortRow key={key} port={port} externalTarget={runtimeTarget} />
                         ))
                       ) : (
                         <div className="px-2 py-2 text-xs text-muted-foreground">

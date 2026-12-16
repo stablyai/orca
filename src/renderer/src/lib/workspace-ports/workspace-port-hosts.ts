@@ -1,6 +1,10 @@
+import { authorityKey } from '../../../../shared/execution-host/host-authority'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
-import { isProjectsHiddenHost } from '../../../../shared/project/catalog/hidden-projects'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
+import { isRemovedRuntimeHostId } from '@/store/host-catalog/removed-runtime-host-rows'
 import type { AppState } from '@/store/types'
 import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -45,10 +49,16 @@ export function selectWorkspacePortHosts(
 }
 
 export function workspacePortScanTargets(
-  registry: Pick<AppState, 'repos' | 'settings'>,
-  workspaceHosts: ReadonlySet<ExecutionHostId | null>
+  registry: Pick<AppState, 'repos' | 'settings' | 'removedRuntimeEnvironmentIds'> & {
+    sharedHosts: readonly { environmentId: string }[]
+  },
+  workspaceHosts: ReadonlySet<ExecutionHostId | null>,
+  activeHost: ExecutionHostId | null
 ) {
   const hosts = new Set(buildExecutionHostRegistry(registry).map((host) => host.id))
+  if (activeHost) {
+    hosts.add(activeHost)
+  }
   // Folder-only runtimes can be absent from both the repo catalog and the focused host.
   for (const host of workspaceHosts) {
     if (host) {
@@ -56,8 +66,38 @@ export function workspacePortScanTargets(
     }
   }
   // Shared agents expose workspace rows but do not share workspacePorts.scan.
+  for (const { environmentId } of registry.sharedHosts) {
+    hosts.delete(toRuntimeExecutionHostId(environmentId))
+  }
   return [...hosts]
-    .filter((host) => !isProjectsHiddenHost(host))
+    .filter((host) => !isRemovedRuntimeHostId(host, registry.removedRuntimeEnvironmentIds))
     .map(runtimeRpcTargetForAuthorityKey)
     .filter((target) => target !== null)
+}
+
+/** A streamed browser tab must name a workspace on the endpoint that reported the listener. */
+export function workspaceForExternalPort(
+  state: WorktreeRuntimeOwnerState,
+  host: ExecutionHostId
+): string | null {
+  const matches = (workspaceId: string, hostId?: ExecutionHostId): boolean => {
+    const owner = resolveOwner(state, { workspaceId, hostId })
+    return owner.kind === 'resolved' && authorityKey(owner.owner) === host
+  }
+  if (state.activeWorktreeId && matches(state.activeWorktreeId)) {
+    return state.activeWorktreeId
+  }
+  for (const rows of Object.values(selectWorktreesByRepo(state) ?? {})) {
+    const row = rows.find((entry) => matches(entry.id, entry.hostId))
+    if (row) {
+      return row.id
+    }
+  }
+  for (const folder of selectFolderWorkspaces(state) ?? []) {
+    const id = folderWorkspaceKey(folder.id)
+    if (matches(id, folder.executionHostId ?? undefined)) {
+      return id
+    }
+  }
+  return null
 }

@@ -243,7 +243,6 @@
 1 src/renderer/src/components/plugins/state/use-plugin-install-action.ts
 2 src/renderer/src/components/plugins/state/use-plugin-marketplace-lifecycle.ts
 1 src/renderer/src/components/plugins/state/use-plugin-settings-writes.ts
-1 src/renderer/src/components/ports/WorkspacePortScanner.tsx
 1 src/renderer/src/components/pull-request-page/checks/tab.tsx
 1 src/renderer/src/components/pull-request-page/comments/composer.tsx
 1 src/renderer/src/components/pull-request-page/comments/reply-form.tsx

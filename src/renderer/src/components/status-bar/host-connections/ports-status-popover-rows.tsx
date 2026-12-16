@@ -19,6 +19,7 @@ import type { WorkspacePortGroup } from '@/lib/workspace-ports/workspace-port-gr
 import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
 import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
 import { useAppStore } from '@/store/index'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -73,12 +74,10 @@ function PortAction({
 /** One port row in the status-bar popover, with open/copy/stop actions on its owner host. */
 export function PortRow({
   port,
-  activeWorktreeId,
-  external
+  externalTarget
 }: {
   port: WorkspacePort
-  activeWorktreeId: string | null
-  external?: boolean
+  externalTarget?: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
   const localhostLabelRoute = useLocalhostLabelRouteForPort(port)
@@ -87,9 +86,10 @@ export function PortRow({
   const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
   const setWorkspacePortScanRefreshing = appStoreActions.setWorkspacePortScanRefreshing
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
-  const runtimeTarget = useWorktreeRuntimeTarget(
-    port.kind === 'workspace' ? port.owner.worktreeId : activeWorktreeId
+  const ownerTarget = useWorktreeRuntimeTarget(
+    port.kind === 'workspace' ? port.owner.worktreeId : null
   )
+  const runtimeTarget = port.kind === 'workspace' ? ownerTarget : (externalTarget ?? null)
   const processLabel =
     port.processName ??
     (port.pid
@@ -113,7 +113,6 @@ export function PortRow({
       })
       void openWorkspacePortInBrowser({
         port,
-        activeWorktreeId,
         runtimeTarget,
         createBrowserTab,
         setRemoteBrowserPageHandle,
@@ -132,7 +131,6 @@ export function PortRow({
       })
     },
     [
-      activeWorktreeId,
       createBrowserTab,
       localhostLabelRoute,
       port,
@@ -263,20 +261,14 @@ export function PortRow({
           </div>
         </div>
         <div className="select-text truncate text-[10px] text-muted-foreground/70">
-          {external ? port.kind : addressForPort(port)}
+          {port.kind === 'workspace' ? addressForPort(port) : port.kind}
         </div>
       </div>
     </div>
   )
 }
 
-export function WorkspaceGroupRows({
-  group,
-  activeWorktreeId
-}: {
-  group: WorkspacePortGroup
-  activeWorktreeId: string | null
-}): React.JSX.Element {
+export function WorkspaceGroupRows({ group }: { group: WorkspacePortGroup }): React.JSX.Element {
   const t = useTranslate()
   const handleGoToWorkspace = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -318,7 +310,7 @@ export function WorkspaceGroupRows({
       </div>
       <div className="px-1 pb-1">
         {group.ports.map((port) => (
-          <PortRow key={port.id} port={port} activeWorktreeId={activeWorktreeId} />
+          <PortRow key={port.id} port={port} />
         ))}
       </div>
     </section>

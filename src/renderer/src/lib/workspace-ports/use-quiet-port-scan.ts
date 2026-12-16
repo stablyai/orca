@@ -4,12 +4,14 @@ import { useAppStore } from '@/store/index'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { selectWorkspacePortHosts, workspacePortScanTargets } from './workspace-port-hosts'
+import {
+  getWorkspacePortScanTargets,
+  workspacePortScanKeyForTarget
+} from './workspace-port-scan-requests'
 import {
   WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY,
-  workspacePortScanKeyForTarget
-} from './workspace-port-actions'
-import { refreshWorkspacePortScanForTarget } from './workspace-port-scan-refresh'
+  refreshWorkspacePortScanForTarget
+} from './workspace-port-scan-refresh'
 
 // The sidebar and status popover can both be watching the same host.
 const visibleScans = new Map<string, number>()
@@ -20,8 +22,9 @@ export function isPortScanVisible(key: string): boolean {
 
 type ScanScope = RuntimeClientTarget | 'all'
 
-async function refreshOnOpen(scope: ScanScope): Promise<void> {
+async function refreshOnOpen(scope: ScanScope, signal: AbortSignal): Promise<void> {
   const publisher = {
+    signal,
     replaceWorkspacePortScans: appStoreActions.replaceWorkspacePortScans,
     getWorkspacePortScansByKey: () => useAppStore.getState().workspacePortScansByKey
   }
@@ -30,11 +33,8 @@ async function refreshOnOpen(scope: ScanScope): Promise<void> {
   }
   const state = useAppStore.getState()
   const activeHost = getExecutionHostIdForWorktree(state, state.activeWorktreeId)
-  const hosts = selectWorkspacePortHosts(state)
-  hosts.add(activeHost)
-  const targets = workspacePortScanTargets({ repos: state.repos, settings: state.settings }, hosts)
   await Promise.all(
-    targets.map((runtimeTarget) =>
+    getWorkspacePortScanTargets().map((runtimeTarget) =>
       refreshWorkspacePortScanForTarget({
         ...publisher,
         runtimeTarget,
@@ -55,15 +55,15 @@ export function useQuietPortScan(scope: ScanScope | null): boolean {
     const key =
       scope === 'all' ? WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY : workspacePortScanKeyForTarget(scope)
     visibleScans.set(key, (visibleScans.get(key) ?? 0) + 1)
-    let disposed = false
+    const controller = new AbortController()
     setPending(true)
-    void refreshOnOpen(scope).finally(() => {
-      if (!disposed) {
+    void refreshOnOpen(scope, controller.signal).finally(() => {
+      if (!controller.signal.aborted) {
         setPending(false)
       }
     })
     return () => {
-      disposed = true
+      controller.abort()
       const remaining = (visibleScans.get(key) ?? 0) - 1
       if (remaining > 0) {
         visibleScans.set(key, remaining)

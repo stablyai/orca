@@ -1,3 +1,5 @@
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { workspacePortHostForScanKey } from './workspace-port-host-availability'
 import { compareDisplayName } from '../../../../shared/worktree/display-name-order'
 import type {
   WorkspacePort,
@@ -13,10 +15,8 @@ export type WorkspacePortGroup = {
 
 const portsByWorktreeCache = new WeakMap<WorkspacePortScanResult, Map<string, WorkspacePort[]>>()
 const workspaceGroupsCache = new WeakMap<WorkspacePortScanResult, WorkspacePortGroup[]>()
-const externalPortsCache = new WeakMap<WorkspacePortScanResult, WorkspacePort[]>()
 const EMPTY_PORTS_BY_WORKTREE = new Map<string, WorkspacePort[]>()
 const EMPTY_WORKSPACE_PORT_GROUPS: WorkspacePortGroup[] = []
-const EMPTY_EXTERNAL_PORTS: WorkspacePort[] = []
 
 function comparePorts(a: WorkspacePort, b: WorkspacePort): number {
   return a.port - b.port || (a.processName ?? '').localeCompare(b.processName ?? '')
@@ -90,16 +90,17 @@ export function getWorkspacePortGroups(
 }
 
 export function getExternalWorkspacePorts(
-  scan: WorkspacePortScanResult | null | undefined
-): WorkspacePort[] {
-  if (!scan) {
-    return EMPTY_EXTERNAL_PORTS
-  }
-  const cached = externalPortsCache.get(scan)
-  if (cached) {
-    return cached
-  }
-  const ports = scan.ports.filter((port) => port.kind !== 'workspace').sort(comparePorts)
-  externalPortsCache.set(scan, ports)
-  return ports
+  scansByKey: Record<string, WorkspacePortScanResult>
+): { key: string; port: WorkspacePort; runtimeTarget: RuntimeClientTarget }[] {
+  return Object.entries(scansByKey)
+    .flatMap(([scanKey, scan]) => {
+      const runtimeTarget = workspacePortHostForScanKey(scanKey)
+      if (runtimeTarget.kind === 'unknown') {
+        return []
+      }
+      return scan.ports
+        .filter((port) => port.kind !== 'workspace')
+        .map((port) => ({ key: `${scanKey}:${port.id}`, port, runtimeTarget }))
+    })
+    .sort((a, b) => comparePorts(a.port, b.port))
 }

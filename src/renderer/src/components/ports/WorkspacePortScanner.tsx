@@ -1,5 +1,8 @@
 import { translate } from '@/i18n/i18n'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
@@ -11,10 +14,14 @@ import { isPortScanVisible } from '@/lib/workspace-ports/use-quiet-port-scan'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   mergeWorkspacePortScans,
-  WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY,
-  scanWorkspacePortsForTarget,
+  WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY
+} from '@/lib/workspace-ports/workspace-port-scan-refresh'
+import {
+  getWorkspacePortScanTargets,
+  setWorkspacePortScanTargets,
+  startWorkspacePortScan,
   workspacePortScanKeyForTarget
-} from '@/lib/workspace-ports/workspace-port-actions'
+} from '@/lib/workspace-ports/workspace-port-scan-requests'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   installWindowVisibilityInterval,
@@ -51,6 +58,11 @@ function makeUnavailableScan(reason: string): WorkspacePortScanResult {
 export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }): null {
   const settings = useAppStoreKey('settings')
   const repos = useAppStoreKey('repos')
+  const removedRuntimeEnvironmentIds = useAppStoreKey('removedRuntimeEnvironmentIds')
+  const sharedHosts = useSharedBotHosts()
+  const activeHost = useAppStoreFields(workspaceOwnerKeys, (state) =>
+    state.activeWorktreeId ? getExecutionHostIdForWorktree(state, state.activeWorktreeId) : null
+  )
   const workspaceHosts = useAppStoreFields(
     ['repos', 'worktreesByRepo', 'folderWorkspaces', 'projectGroups'],
     useShallow(selectWorkspacePortHosts)
@@ -63,26 +75,33 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
   const generationRef = useRef(0)
   const wasEnabledRef = useRef(false)
   const lastRefreshByKeyRef = useRef(new Map<string, { startedAt: number }>())
-  const scanTargetsRef = useRef<RuntimeClientTarget[]>([])
   const portScanDebounceRef = useRef<PortScanDebounceState>(new Map())
 
   const scanTargets = useMemo(
-    () => workspacePortScanTargets({ repos, settings }, workspaceHosts),
-    [repos, settings, workspaceHosts]
+    () =>
+      workspacePortScanTargets(
+        { repos, settings, removedRuntimeEnvironmentIds, sharedHosts },
+        workspaceHosts,
+        activeHost
+      ),
+    [repos, settings, removedRuntimeEnvironmentIds, workspaceHosts, activeHost, sharedHosts]
   )
   const scanTargetsSignature = useMemo(
-    () =>
-      scanTargets
-        .map((target) => workspacePortScanKeyForTarget(target))
-        .sort()
-        .join('\n'),
+    () => scanTargets.map(workspacePortScanKeyForTarget).sort().join('\n'),
     [scanTargets]
   )
-  scanTargetsRef.current = scanTargets
+  useLayoutEffect(() => {
+    // Clear outstanding polls on the last workspace close, but allow explicit external-port scans.
+    if (!hasWorkspaces && wasEnabledRef.current) {
+      setWorkspacePortScanTargets([])
+    }
+    setWorkspacePortScanTargets(enabled ? scanTargets : [])
+  }, [enabled, hasWorkspaces, scanTargets])
+  useLayoutEffect(() => () => setWorkspacePortScanTargets([]), [])
 
   const refresh = useCallback(
     (options: WorkspacePortScannerRefreshOptions = {}) => {
-      const allTargets = scanTargetsRef.current
+      const allTargets = getWorkspacePortScanTargets()
       if (!hasWorkspaces || allTargets.length === 0) {
         portScanDebounceRef.current.clear()
         lastRefreshByKeyRef.current.clear()
@@ -113,25 +132,27 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       }
 
       const generation = generationRef.current
-      const publishedAtStart = useAppStore.getState().workspacePortScansByKey
       return Promise.all(
         targets.map(async (target) => {
           const key = workspacePortScanKeyForTarget(target)
+          // A local activation must not join a pre-activation empty poll. Never wake idle WSL hosts.
+          const mode =
+            target.kind === 'local' && options.activation
+              ? 'manual'
+              : isPortScanVisible(key)
+                ? 'visible'
+                : 'poll'
+          const request = startWorkspacePortScan(target, { mode })
+          if (!request) {
+            return null
+          }
           try {
-            // A local activation must not join a pre-activation empty poll. Never wake idle WSL hosts.
-            const visible = isPortScanVisible(key)
-            const mode =
-              target.kind === 'local' && options.activation
-                ? 'manual'
-                : visible
-                  ? 'visible'
-                  : 'poll'
-            const result = await scanWorkspacePortsForTarget(target, undefined, mode)
-            return { key, result }
+            return { key, request, result: await request.result }
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
             return {
               key,
+              request,
               result: makeUnavailableScan(
                 message ||
                   translate(
@@ -144,13 +165,16 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
         })
       ).then((results) => {
         if (generation === generationRef.current) {
-          const activeTargetKeys = new Set(
-            allTargets.map((target) => workspacePortScanKeyForTarget(target))
-          )
+          const activeTargetKeys = new Set(allTargets.map(workspacePortScanKeyForTarget))
           const publishedScans = useAppStore.getState().workspacePortScansByKey
           // A targeted refresh can finish while an older poll is still waiting for another host.
           const reconciled = reconcileTransientPortScanFailures(
-            results.filter(({ key }) => lastRefreshByKeyRef.current.get(key) === batch),
+            results
+              .filter((entry) => entry !== null)
+              .filter(
+                ({ key, request }) =>
+                  request.isCurrent() && lastRefreshByKeyRef.current.get(key) === batch
+              ),
             publishedScans,
             portScanDebounceRef.current,
             WORKSPACE_PORT_SCAN_FAILURE_THRESHOLD,
@@ -159,13 +183,8 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
           const scansByKey = Object.fromEntries(
             Object.entries(publishedScans).filter(([key]) => activeTargetKeys.has(key))
           )
-          // Late manual publishes can re-add pruned keys; remove inactive hosts again to prevent permanent unavailable notices.
           let sourceChanged = Object.keys(scansByKey).length !== Object.keys(publishedScans).length
           for (const { key, result } of reconciled) {
-            // A refresh the user started while this batch ran is newer; keep it.
-            if (key in scansByKey && scansByKey[key] !== publishedAtStart[key]) {
-              continue
-            }
             if (!sourceChanged) {
               sourceChanged = scansByKey[key] !== result
             }
@@ -204,9 +223,8 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     const wasDisabled = !wasEnabledRef.current
     wasEnabledRef.current = true
     generationRef.current += 1
-    const targetKeys = new Set(
-      scanTargetsRef.current.map((target) => workspacePortScanKeyForTarget(target))
-    )
+    const targets = getWorkspacePortScanTargets()
+    const targetKeys = new Set(targets.map(workspacePortScanKeyForTarget))
     for (const key of lastRefreshByKeyRef.current.keys()) {
       if (!targetKeys.has(key)) {
         lastRefreshByKeyRef.current.delete(key)
@@ -233,10 +251,8 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     }
     // Resuming after disable requires fresh cadence; enabled host-set changes probe only additions.
     const targetsToRefresh = wasDisabled
-      ? scanTargetsRef.current
-      : scanTargetsRef.current.filter(
-          (target) => !retainedScans[workspacePortScanKeyForTarget(target)]
-        )
+      ? targets
+      : targets.filter((target) => !retainedScans[workspacePortScanKeyForTarget(target)])
     // Visible changes preserve retained hosts’ cadence; hidden additions get their targeted scan on reveal.
     let shouldRefreshOnlyNewTargets = isWindowVisible() || targetsToRefresh.length > 0
 
@@ -277,7 +293,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     if (!enabled || !previous.size || !isWindowVisible()) {
       return
     }
-    const targets = scanTargetsRef.current.filter((target) => {
+    const targets = getWorkspacePortScanTargets().filter((target) => {
       const host = getRuntimeTargetHostId(target)
       return workspaceHosts.has(host) && !previous.has(host)
     })
