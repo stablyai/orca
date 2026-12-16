@@ -23,6 +23,9 @@ const unstored = (json: string) =>
 
 const TURN_SHAPE = `AND (kind IN ('message','turn','status') OR turn_scope_kind='unknown')`
 
+// IS NOT keeps rows with no role, such as turn rows.
+const WITHOUT_REASONING = `AND (message_role IS NOT 'reasoning' OR turn_scope_kind='unknown')`
+
 // Attribution only inspects root turns and the positions and scopes of the held sends' own rows.
 const SEND_TURN_EVIDENCE_ROWS = `FROM (
     SELECT rowid AS evidence_rowid FROM journal_items INDEXED BY journal_items_status_turn
@@ -55,7 +58,10 @@ export const INDEXED_ONLY_ROW_CAP = 4096
 export function readOperationWindowItems(
   scope: JournalSqlScope,
   start: number,
-  anchors: Pick<JournalOperationWindowAnchors, 'withoutToolOutput' | 'turnShape' | 'indexedOnly'>,
+  anchors: Pick<
+    JournalOperationWindowAnchors,
+    'withoutToolOutput' | 'turnShape' | 'withoutReasoning' | 'indexedOnly'
+  >,
   /** Rows before this sequence only; null runs to the head. */
   end: number | null = null,
   submissionItemIds?: readonly string[]
@@ -65,7 +71,8 @@ export function readOperationWindowItems(
   const candidateRows = submissionItemIds
     ? SEND_TURN_EVIDENCE_ROWS
     : `FROM journal_items INDEXED BY journal_items_visible_position
-      WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>=? AND sequence<? ${anchors.turnShape ? TURN_SHAPE : ''}`
+      WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>=? AND sequence<? ${anchors.turnShape ? TURN_SHAPE : ''}
+        ${anchors.withoutReasoning ? WITHOUT_REASONING : ''}`
   const candidateParams = submissionItemIds
     ? [...range, JSON.stringify(submissionItemIds), ...range]
     : range

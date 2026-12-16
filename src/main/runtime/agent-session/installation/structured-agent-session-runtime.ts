@@ -22,7 +22,10 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { migrateLegacyNativeChatVisualsFolders } from '../../../native-chat/conversation-files/native-chat-scratch-folder-migration'
+import {
+  drainLegacyNativeChatVisualsMigrations,
+  migrateLegacyNativeChatVisualsFolders
+} from '../../../native-chat/conversation-files/native-chat-scratch-folder-migration'
 
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import { awakeNow } from '../../../power/awake-clock'
@@ -35,7 +38,8 @@ import {
 } from '../model-catalog/structured-agent-model-catalog-wiring'
 
 let installing: Promise<InstalledRuntime> | null = null
-let installingAttempt: { stage: string } | null = null
+type InstallAttempt = { stage: string; controller: AbortController }
+let installingAttempt: InstallAttempt | null = null
 let stopping: Promise<void> | null = null
 
 export const CLAUDE_STRUCTURED_AUTH_POLICY_REQUIRED =
@@ -113,7 +117,10 @@ export function ensureStructuredAgentSessionHost(
   let joinedExisting = true
   if (!installing) {
     joinedExisting = false
-    const attempt = { abandoned: false, stage: 'initializing chat host' }
+    const attempt: InstallAttempt = {
+      controller: new AbortController(),
+      stage: 'initializing chat host'
+    }
     installingAttempt = attempt
     const work = install(typeof deps === 'function' ? deps() : deps, attempt)
     // An abandoned attempt's own refusal reaches no one.
@@ -130,7 +137,7 @@ export function ensureStructuredAgentSessionHost(
         return installed
       },
       (error) => {
-        attempt.abandoned = true
+        attempt.controller.abort()
         if (installingAttempt === attempt) {
           installingAttempt = null
         }
@@ -181,6 +188,7 @@ export function stopStructuredAgentSessionRuntime(options?: {
 async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
   stopPRWatchRuntime()
   const pending = installing
+  installingAttempt?.controller.abort()
   installing = null
   installingAttempt = null
   setStructuredAgentSessionHost(null)
@@ -232,6 +240,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
     failures.push(error)
   }
   await catalogStopped
+  await drainLegacyNativeChatVisualsMigrations()
   await agentModelCatalogStore.flushPersistence()
   if (failures.length === 1) {
     throw failures[0]
@@ -242,18 +251,14 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
 }
 
 function describeInstallStage(stage: string): string {
-  if (stage === 'opening chat record store') {
-    const storeStage = describeAgentSessionRecordStoreOpenStage?.()
-    if (storeStage) {
-      return `${stage} (${storeStage})`
-    }
-  }
-  return stage
+  const detail =
+    stage === 'opening chat record store' && describeAgentSessionRecordStoreOpenStage?.()
+  return detail ? `${stage} (${detail})` : stage
 }
 
 async function install(
   deps: StructuredAgentSessionRuntimeDeps,
-  attempt: { abandoned: boolean; stage: string }
+  attempt: InstallAttempt
 ): Promise<InstalledRuntime> {
   // A default policy could attribute sign-in failures to the wrong account.
   if (typeof deps.resolveClaudeAuthPolicy !== 'function') {
@@ -268,44 +273,65 @@ async function install(
   }
   const logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
   // The store launch admission may already have opened; a failed install leaves it to that slot.
+  const { stateDirectory, resolveAgentFullAccess } = deps
   attempt.stage = 'opening chat record store'
-  const recordStore = await openAgentSessionRecordStoreOnce(
+  const recordStorePromise = openAgentSessionRecordStoreOnce(
     withPRWatchRecovery({
-      stateDirectory: deps.stateDirectory,
+      stateDirectory,
       legacySessionTabIds: deps.legacySessionTabIds ?? [],
       teammateHomeBots: deps.teammateHomeBots,
       hostId: deps.hostId,
       logger
     })
   )
-  // An attempt given up on while the record store opened must not register a catalog owner.
-  if (attempt.abandoned) {
-    throw new Error(INSTALL_ABANDONED)
-  }
-  attempt.stage = 'initializing model catalog'
-  const catalogOwner = await ensureStructuredAgentModelCatalogOwner(deps)
+  // Overlap independent I/O and module loading with cold record-store/worker startup.
+  const { signal } = attempt.controller
+  const visualsMigration = migrateLegacyNativeChatVisualsFolders(stateDirectory, logger, signal)
+  void visualsMigration.catch(() => {})
+  const assemblyPromise = import('./structured-agent-session-host-assembly')
+  assemblyPromise.catch(() => {})
+
   try {
-    // Without the Arguments source there is nothing to fill from; missing modes run Ask.
-    if (deps.resolveAgentFullAccess) {
-      attempt.stage = 'backfilling chat permission modes'
-      await recordStore.store.backfillChatPermissionModes(deps.resolveAgentFullAccess)
+    const recordStore = await recordStorePromise
+    if (signal.aborted) {
+      throw new Error(INSTALL_ABANDONED)
     }
+    const pendingStages = new Set<string>()
+    const track = <T>(stage: string, work: Promise<T>): Promise<T> => {
+      pendingStages.add(stage)
+      attempt.stage = [...pendingStages].join(' and ')
+      return work.finally(() => {
+        pendingStages.delete(stage)
+        attempt.stage = [...pendingStages].join(' and ')
+      })
+    }
+    const backfillPromise = resolveAgentFullAccess
+      ? Promise.resolve()
+          .then(() => recordStore.store.backfillChatPermissionModes(resolveAgentFullAccess))
+          .catch((error: unknown) =>
+            logger.warn('saving existing chat permission choices failed', {
+              scope: 'permission-mode-backfill',
+              error
+            })
+          )
+      : null
+    const [catalogOwner] = await Promise.all([
+      track('initializing model catalog', ensureStructuredAgentModelCatalogOwner(deps)),
+      backfillPromise && track('backfilling chat permission modes', backfillPromise)
+    ])
+    // Before the host serves reads: a chat opened right after an update finds its visuals in place.
+    attempt.stage = 'migrating legacy chat visuals'
+    await visualsMigration
+    attempt.stage = 'loading chat host assembly'
+    const { installOnJournal } = await assemblyPromise
+    if (signal.aborted) {
+      throw new Error(INSTALL_ABANDONED)
+    }
+    attempt.stage = 'installing chat host'
+    return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner)
   } catch (error) {
-    // Missing choices safely run Ask; the next host install retries this pass.
-    logger.warn('saving existing chat permission choices failed', {
-      scope: 'permission-mode-backfill',
-      error
-    })
+    attempt.controller.abort()
+    await visualsMigration.catch(() => {})
+    throw error
   }
-  // Before the host serves reads: a chat opened right after an update finds its visuals in place.
-  attempt.stage = 'migrating legacy chat visuals'
-  await migrateLegacyNativeChatVisualsFolders(deps.stateDirectory, logger)
-  attempt.stage = 'loading chat host assembly'
-  const { installOnJournal } = await import('./structured-agent-session-host-assembly')
-  // Installing publishes the host synchronously, so an attempt given up on never installs a second one.
-  if (attempt.abandoned) {
-    throw new Error(INSTALL_ABANDONED)
-  }
-  attempt.stage = 'installing chat host'
-  return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner)
 }

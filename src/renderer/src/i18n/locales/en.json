@@ -465,7 +465,9 @@
     },
     "guestRecovery": {
       "title": "Browser page stopped",
-      "failed": "The browser page stopped unexpectedly. Retry to restore it."
+      "failed": "The browser page stopped unexpectedly. Retry to restore it.",
+      "keyringUnavailable": "Unlock your keyring and restart Orca with --password-store=gnome-libsecret for GNOME Keyring or --password-store=kwallet6 for KWallet.",
+      "keychainUnavailable": "Set up and unlock your system keychain, then restart Orca from a signed-in desktop session."
     },
     "claimedDownload": {
       "saved": "Saved to {{place}}"
@@ -3303,17 +3305,19 @@
       "bunAotRuntime": {
         "title": "Bun AOT runtime",
         "description": "Download a native runtime for faster startup and lower memory use.",
-        "copy": "Download Bun AOT (~88 MB) to start background helpers faster and use less memory. Restart to apply. Turn off to switch back to Electron.",
+        "copy": "Run background helpers on the native Bun AOT runtime for faster startup and lower memory use. Turn off to switch back to Electron; this experimental switch will be hidden after restart.",
         "active": "Active in this session.",
         "toggleLabel": "Toggle Bun AOT runtime",
         "restartBanner": "Restart Orca to apply the runtime change.",
+        "restartDisableBanner": "Restart Orca to switch back to Electron. This experimental switch will be hidden after restart.",
+        "hiddenOnCloseBanner": "This experimental switch is paused for new opt-ins and will be hidden after you close Settings.",
         "restarting": "Restarting…",
         "restartNow": "Restart now",
         "dialog": {
           "disableTitle": "Restart to restore standard runtime",
           "readyTitle": "Bun AOT runtime ready",
           "downloadTitle": "Downloading Bun AOT runtime",
-          "disableDesc": "Orca will switch back to the standard Electron helper runtime on restart.",
+          "disableDesc": "Orca will switch back to the standard Electron helper runtime on restart. This experimental switch is paused for new opt-ins and will be hidden after restart.",
           "readyDesc": "Restart Orca to launch background helpers with the compiled Bun AOT runtime.",
           "downloadDesc": "Fetching the native Bun AOT helper binary for your machine. You can cancel anytime to stay on the standard runtime."
         },
@@ -3510,7 +3514,12 @@
     },
     "tasksHeader": "Tasks",
     "taskCreate": "Create workspace",
+    "retrySettings": "Retry settings",
+    "retryTasks": "Retry tasks",
     "settingsSearchFailed": "Settings could not be searched",
+    "settingsSearchTimedOut": "Settings search timed out",
+    "waitForSettings": "Wait again for settings",
+    "waitAgain": "Wait again",
     "taskSearchLoading": "Searching tasks…",
     "taskSearchFailed": "Some task sources could not be searched",
     "taskSearchRetry": "Retry",
@@ -9047,10 +9056,13 @@
           "issueCommandChangedBody": "<code>orca.yaml</code> changed since you last approved. Re-review before it runs when this workspace launches with a linked issue.",
           "vmRecipeChangedBody": "<code>orca.yaml</code> changed since you last approved. Re-review before it runs before provisioning a VM.",
           "setupRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace is created. Only run if you trust <repo/>.",
+          "setupRunOnHostBody": "This repository's <code>orca.yaml</code> runs on <host/> when this workspace is created. Only run if you trust <repo/>.",
           "archiveRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace is removed. Only run if you trust <repo/>.",
+          "archiveRunOnHostBody": "This repository's <code>orca.yaml</code> runs on <host/> when this workspace is removed. Only run if you trust <repo/>.",
           "archiveSharedFolderRunBody": "Every workspace in this project shares the folder <folder/>. This project's <code>orca.yaml</code> archive script runs there when this workspace is removed. Only run if you trust <repo/>.",
           "archiveSharedFolderChangedBody": "<code>orca.yaml</code> changed since you last approved. Every workspace in this project shares the folder <folder/>, and the archive script runs there when this workspace is removed.",
           "issueCommandRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace launches with a linked issue. Only run if you trust <repo/>.",
+          "issueCommandRunOnHostBody": "This repository's <code>orca.yaml</code> runs on <host/> when this workspace launches with a linked issue. Only run if you trust <repo/>.",
           "vmRecipeRunBody": "This repository's <code>orca.yaml</code> runs on your machine before provisioning a VM. Only run if you trust <repo/>.",
           "newSetupScript": "New setup script",
           "setupScript": "Setup script",
@@ -16230,16 +16242,12 @@
           "sources": "Catalog sources…"
         },
         "PluginManager": {
-          "verified": "verified",
-          "unverified": "unverified",
           "catalogLoading": "Catalog",
           "catalogFailedTitle": "Couldn’t load the plugin catalog.",
           "catalogFailedBody": "Your installed plugins keep working.",
           "retry": "Retry",
-          "sourceFailedTitle": "Couldn’t load this catalog.",
           "sourceFailedBody": "Your installed plugins keep working.",
           "sources": "Sources…",
-          "sourceStaleTitle": "Couldn’t refresh this catalog.",
           "sourceStaleBody": "Showing the copy from {{value0}}.",
           "shownOf": "{{value0}} of {{value1}}",
           "installed": "Installed",
@@ -16254,7 +16262,11 @@
           "updateAll": "Update all…",
           "notFromCatalog": "not from a catalog",
           "allInstalledTitle": "Every catalog plugin is installed",
-          "showInstalled": "Show installed plugins"
+          "showInstalled": "Show installed plugins",
+          "namedSourceFailedTitle": "Couldn’t load {{value0}}.",
+          "namedSourceStaleTitle": "Couldn’t refresh {{value0}}.",
+          "results": "Results",
+          "allPlugins": "All plugins"
         },
         "PluginDetailPage": {
           "bundled": "Bundled with Orca",
@@ -18967,6 +18979,7 @@
           "notEntitledTitle": "Orca Relay isn’t included with this Orca account.",
           "signInTitle": "Orca Relay needs an Orca account.",
           "signInBody": "Sign in under Settings > Orca Account to use Orca Relay, or use LAN to pair over Tailscale or the same Wi‑Fi.",
+          "certificateBody": "Orca couldn’t verify the server’s certificate. Try another network or use LAN to pair over Tailscale or the same Wi‑Fi.",
           "rateLimitedBody": "Orca Relay is busy. Wait a minute and retry, or use LAN to pair over Tailscale or the same Wi‑Fi."
         },
         "relayClockSkewMessage": {
@@ -22139,10 +22152,7 @@
           "clearSearch": "Clear search",
           "notInstalled": "Not installed"
         },
-        "PluginListGroup": {
-          "showAll": "Show {{value0}} more",
-          "showAllTotal": "Show all {{value0}} plugins"
-        },
+        "PluginListGroup": {},
         "PluginListRow": {
           "official": "Official"
         }
@@ -22625,13 +22635,24 @@
         "PluginCatalogHighlights": {
           "justNow": "just now",
           "added": "Added {{value0}}",
-          "featured": "Featured",
-          "featuredDetail": "most installed, one per category",
-          "newlyAdded": "Newly added",
-          "newlyAddedDetail": "across your catalogs"
+          "seeAll": "See all",
+          "popular": "Popular",
+          "topThemes": "Top themes",
+          "seeAllLabel": "See all: {{value0}}",
+          "popularDetail": "most installed tools",
+          "topThemesDetail": "themes and icons",
+          "newThisWeek": "New this week"
         },
         "PluginsPage": {
           "close": "Close plugins"
+        },
+        "PluginBrowseAll": {
+          "sortLabel": "Sort plugins",
+          "sortPopular": "Most installed",
+          "sortNewest": "Newest",
+          "sortName": "Name",
+          "showMore": "Show more · {{value0}} left",
+          "showEverything": "All plugins"
         }
       },
       "agent-workspace-trust-decision": {
@@ -24256,6 +24277,7 @@
         "settingsRejected": "Codex could not apply the selected model and effort. This goal change was not sent. Check the selection and try again.",
         "settingsUnconfirmed": "Codex did not confirm the selected model and effort. This goal change was not sent. Check the chat and try again.",
         "pauseUnconfirmed": "Codex stopped running, but its goal pause was not confirmed. Check the goal before continuing.",
+        "workloadUnconfirmed": "Codex accepted Stop. Orca could not verify that all background work ended. Check for running commands before continuing.",
         "stopUnconfirmed": "Codex could not confirm Stop. Check the chat before continuing.",
         "noGoal": "Codex has no goal to change in this chat. Set one with /goal followed by the objective."
       },
@@ -24357,7 +24379,17 @@
         "renameSessionTerminal": "Rename the session in Terminal",
         "timelineTerminal": "Browse the session timeline in Terminal",
         "exportTerminal": "Export the session in Terminal",
-        "buildSwitch": "Switch to Build mode"
+        "buildSwitch": "Switch to Build mode",
+        "antigravityBoost": "Invoke the Boost multi-agent orchestrator for complex tasks.",
+        "antigravityBrowser": "Invoke a browser agent for web tasks.",
+        "antigravityCompact": "Compact the conversation now (summarize history to free up the context window).",
+        "antigravityGoal": "Run until the specified goal is completely finished.",
+        "antigravityGrillMe": "Interview me to align on a plan.",
+        "antigravityLearn": "Reflect on recent successes or corrections to capture reusable skills or rules.",
+        "antigravityPlan": "Plan carefully before executing a task.",
+        "antigravitySchedule": "Run an instruction on a recurring schedule or as a one-time timer.",
+        "antigravityTeamwork": "Invoke a team of agents to autonomously tackle large projects.",
+        "antigravityUsage": "Show session token usage and account quota"
       },
       "transcript": {
         "imageFallback": "Image"
@@ -25277,6 +25309,8 @@
         "zoomIn": "Zoom in",
         "zoomToggleLabel": "{{current}} — {{action}}",
         "annotateTooLarge": "This image is too large to draw notes on (over 33 megapixels).",
+        "imageChanged": "Image changed. Clear notes to add new ones.",
+        "imageChangedDraft": "Image changed. Discard this note to see the new image.",
         "imageNotReady": "The image isn’t ready yet.",
         "closeNoMessageBox": "No message box to add notes to.",
         "closeNoImages": "This chat takes no images.",
@@ -26034,9 +26068,9 @@
           "archive": "Archive",
           "delete": "Delete",
           "merged": "Delete merged workspaces",
-          "mergedDescription": "All workspace changes are in a merged pull request.",
+          "mergedDescription": "All changes are in a merged pull request or reached the base branch via squash or rebase.",
           "unchanged": "Delete unchanged workspaces",
-          "unchangedDescription": "No commits beyond the default branch and no edits.",
+          "unchangedDescription": "No edits or commits ahead of the base branch. Includes fast-forwards without a PR.",
           "inactiveCleanUp": "Clean up inactive workspaces",
           "inactive": "Delete inactive workspaces",
           "automationRuns": "Delete finished automation workspaces",
@@ -26157,6 +26191,7 @@
           "delete": "delete",
           "automatic": "automatic",
           "pullRequest": "PR",
+          "defaultBranch": "default branch",
           "inactiveDescription": "No activity for a number of days.",
           "stale": "stale",
           "days": "days",
@@ -26626,6 +26661,21 @@
         },
         "agent": {
           "folderBody": "Opens when this workspace is created."
+        }
+      },
+      "appRail": {
+        "activity": {
+          "title": "Know when agents need you",
+          "body": "Questions, finished runs and bot requests land in one inbox. A blue dot means something’s waiting."
+        },
+        "pages": {
+          "title": "Every page, one click away",
+          "body": "Tasks, Automations, Skills and more live on the rail now. Use ••• to choose which ones show."
+        },
+        "hide": {
+          "title": "Need the room? Tuck it away",
+          "body": "Use the tab on the rail’s edge to toggle auto-hide. After the tour, point at the left edge of the window to reveal a hidden rail.",
+          "action": "Done"
         }
       }
     },
@@ -28537,6 +28587,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub returned items, but none match the repositories selected in Orca."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",
@@ -29780,6 +29833,10 @@
       "newerSchema": "This profile was saved by a newer version of Orca. Open it with that version or a newer release. Your profile has not been changed.",
       "revisionConflict": "The active profile changed while Orca was starting. Close other Orca processes using this profile, then restart Orca.",
       "writerUnavailable": "Orca could not start profile persistence. Restart Orca; if the problem continues, repair or reinstall this build.",
+      "walDirectorySettings": "Set {{cliSetting}} for the Orca CLI or {{serverSetting}} when starting orcad directly.",
+      "walLocalDirectory": "Use a private, writable directory on a persistent local disk. An empty directory starts a new profile.",
+      "walSharedMemoryUnavailable": "Orca could not use SQLite WAL shared memory in {{directory}}.",
+      "walUnsupportedMounts": "This can happen on NFS, SMB, SSHFS or other FUSE mounts and does not imply database corruption.",
       "publicationUnavailable": "Orca could not safely publish profile state in {{directory}}.",
       "publicationNeedsHardLinks": "This location must support hard links, and Orca needs permission to create them.",
       "publicationMoveData": "Close Orca and orcad before checking folder permissions or moving the complete Orca data directory to a writable local filesystem that supports hard links, such as APFS, NTFS, or ext4.",
@@ -35157,7 +35214,33 @@
     "activityNew": "New activity",
     "autoHide": "Auto-hide rail",
     "keepOpen": "Keep rail open",
-    "hide": "Hide rail"
+    "hide": "Hide rail",
+    "intro": {
+      "notNow": "Not now",
+      "eyebrow": "New in Orca",
+      "title": "Meet the App rail",
+      "body": "Every page one click away, and an Activity inbox that tells you the moment an agent needs you.",
+      "preview": "Preview it",
+      "heroActivity": "Activity",
+      "heroNeedYou": "2 need you",
+      "heroRow1Title": "Claude needs you",
+      "heroRow1Detail": "Approve the migration plan?",
+      "heroRow2Title": "Release bot",
+      "heroRow2Detail": "Pick a reviewer for the PR",
+      "heroRow3Title": "Codex finished",
+      "heroRow3Detail": "All 42 tests pass",
+      "previewRegion": "App rail preview",
+      "previewTitle": "You’re previewing the App rail",
+      "previewBody": "Keep it to save your rail choices.",
+      "goBack": "Go back",
+      "keep": "Keep it",
+      "keepFailed": "Couldn’t save the App rail. Try again.",
+      "keptTitle": "App rail and Activity Center are on",
+      "keptDescription": "You can change or turn them off anytime in Settings › Experimental.",
+      "openSettings": "Open Settings",
+      "declinedTitle": "App rail stays off",
+      "declinedDescription": "You can turn on App rail anytime in Settings › Experimental."
+    }
   },
   "chats": {
     "delete": {
@@ -35544,6 +35627,7 @@
     "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
     "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
+    "orcaAccountCertificateFailed": "Orca couldn’t verify the sign-in server’s certificate ({{code}}). Check your network or proxy settings.",
     "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
     "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",

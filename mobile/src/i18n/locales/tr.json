@@ -500,7 +500,9 @@
       "photosAccessDenied": "Ayarlar'da Orca'nın fotoğraf eklemesine izin verin",
       "imageTooLarge": "Bu görsel çok büyük",
       "previousImage": "Önceki görsel",
-      "nextImage": "Sonraki görsel"
+      "nextImage": "Sonraki görsel",
+      "imageLoading": "Görsel yükleniyor",
+      "imageLoadFailed": "Görsel yüklenemedi"
     },
     "nativeChatProse": {
       "attachedImage": "Ekli görsel",
@@ -516,7 +518,6 @@
       "durationSeconds": "{{seconds}} sn",
       "edited": "Düzenlendi",
       "editing": "Düzenleniyor",
-      "exitCode": "çıkış {{exitCode}}",
       "fetched": "Getirildi",
       "fetching": "Getiriliyor",
       "listed": "Listelendi",
@@ -540,7 +541,8 @@
       "triedSearchWeb": "Web'de aramayı denedi",
       "task": "Görev",
       "scheduling": "Planlanıyor",
-      "scheduled": "Planlandı"
+      "scheduled": "Planlandı",
+      "opensDetails": "Ayrıntıları açar"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tam mesajı yeniden yükle",
@@ -1480,7 +1482,9 @@
     },
     "eventRow": {
       "running": "Çalışıyor",
-      "failed": "Başarısız"
+      "failed": "Başarısız",
+      "failedValue": "başarısız",
+      "doneValue": "tamamlandı"
     },
     "workerApproval": {
       "allowFor": "{{worker}} için {{tool}} izni verilsin mi?",
@@ -1597,6 +1601,46 @@
       "serverUnsupported": "Bu sunucuda henüz ajan değiştirilemiyor",
       "hostUnreachable": "{{host}} sunucusuna ulaşılamıyor",
       "loadFailed": "Ajanlar yüklenemedi"
+    },
+    "turnSummary": {
+      "fileEdited": "1 dosya düzenlendi",
+      "filesEdited": "{{value0}} dosya düzenlendi",
+      "fileRead": "1 dosya okundu",
+      "filesRead": "{{value0}} dosya okundu",
+      "search": "1 arama",
+      "searches": "{{value0}} arama",
+      "folderListed": "1 klasör listelendi",
+      "foldersListed": "{{value0}} klasör listelendi",
+      "command": "1 komut",
+      "commands": "{{value0}} komut",
+      "webSearch": "1 web araması",
+      "webSearches": "{{value0}} web araması",
+      "browserStep": "1 tarayıcı adımı",
+      "browserSteps": "{{value0}} tarayıcı adımı",
+      "integrationCall": "1 entegrasyon çağrısı",
+      "integrationCalls": "{{value0}} entegrasyon çağrısı",
+      "agent": "1 ajan",
+      "agents": "{{value0}} ajan",
+      "planUpdated": "plan güncellendi",
+      "tool": "1 araç",
+      "tools": "{{value0}} araç",
+      "failed": "{{value0}} başarısız"
+    },
+    "toolSheet": {
+      "failed": "Başarısız",
+      "done": "Tamamlandı",
+      "stopped": "Durduruldu",
+      "exitCode": "çıkış {{value0}}",
+      "copyFailed": "Kopyalanamadı",
+      "copyCommand": "Komutu kopyala",
+      "copyOutput": "Çıktıyı kopyala",
+      "command": "Komut",
+      "output": "Çıktı",
+      "openFile": "Dosyayı aç",
+      "copyAnswer": "Yanıtı kopyala",
+      "headOnly": "Yalnızca başlangıç gösteriliyor. Kalanını yüklemek için yeniden açın.",
+      "asked": "İstenen",
+      "answer": "Yanıt"
     }
   },
   "common": {
@@ -2142,7 +2186,17 @@
         "model": "Modeli seç",
         "effort": "Akıl yürütme düzeyini seç",
         "planSwitch": "Plan moduna geç",
-        "buildSwitch": "Build moduna geç"
+        "buildSwitch": "Build moduna geç",
+        "antigravityBoost": "Karmaşık görevler için Boost çoklu ajan orkestratörünü çağır",
+        "antigravityBrowser": "Web görevleri için bir tarayıcı ajanı çağır",
+        "antigravityCompact": "Sohbeti şimdi sıkıştır (bağlam penceresini boşaltmak için geçmişi özetle)",
+        "antigravityGoal": "Belirtilen hedef tamamen bitene kadar çalıştır",
+        "antigravityGrillMe": "Bir plan üzerinde uzlaşmak için bana sorular sor",
+        "antigravityLearn": "Yeniden kullanılabilir beceri veya kurallar çıkarmak için son başarıları ya da düzeltmeleri değerlendir",
+        "antigravityPlan": "Bir görevi yürütmeden önce dikkatlice planla",
+        "antigravitySchedule": "Bir talimatı yinelenen bir zamanlamayla veya tek seferlik zamanlayıcı olarak çalıştır",
+        "antigravityTeamwork": "Büyük projeleri otonom olarak üstlenmek için bir ajan ekibi çağır",
+        "antigravityUsage": "Oturum token kullanımını ve hesap kotasını göster"
       },
       "composer": {
         "clearDescription": "Konuşma bağlamını temizle",
