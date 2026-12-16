@@ -120,6 +120,7 @@ export class TelegramHttpTransport {
       messageThreadId?: number
       replyToMessageId?: number
       signal?: AbortSignal
+      timeoutMs?: number
     }
   ): Promise<T> {
     const form = new FormData()
@@ -142,12 +143,7 @@ export class TelegramHttpTransport {
         ? bytes
         : new Blob([Buffer.from(bytes)], { type: params.mimeType ?? 'application/octet-stream' })
     form.append(fieldName, blob, params.filename)
-    return this.callFormData(
-      method,
-      form,
-      params.signal,
-      Math.max(this.defaultTimeoutMs, TELEGRAM_UPLOAD_TIMEOUT_MS)
-    )
+    return this.callFormData(method, form, params.signal, params.timeoutMs)
   }
 
   callFormData<T>(

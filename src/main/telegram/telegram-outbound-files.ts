@@ -7,7 +7,7 @@ import type {
 } from '../local-connectors/outbound-files'
 import { parseTelegramConversationExternalId } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
-import type { TelegramBotApiClient } from './telegram-bot-api'
+import { TELEGRAM_UPLOAD_TIMEOUT_MS, type TelegramBotApiClient } from './telegram-bot-api'
 import { isTelegramFileRefusedError } from './telegram-bridge-delivery'
 import type { TelegramStateStore } from './telegram-state-store'
 
@@ -66,7 +66,13 @@ export async function sendTelegramFiles(
         return 'rejected'
       }
       const post = (id: number, data: Blob, reply?: number) => {
-        const opts = { chatId: id, filename: file.name, messageThreadId, replyToMessageId: reply }
+        const opts = {
+          chatId: id,
+          filename: file.name,
+          messageThreadId,
+          replyToMessageId: reply,
+          timeoutMs: TELEGRAM_UPLOAD_TIMEOUT_MS
+        }
         return photo
           ? client.sendPhoto({ ...opts, photo: data })
           : client.sendDocument({ ...opts, document: data })

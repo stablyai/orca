@@ -52,6 +52,7 @@ type TelegramMediaUploadCommon = {
   messageThreadId?: number
   replyToMessageId?: number
   signal?: AbortSignal
+  timeoutMs?: number
 }
 
 function stripUndefined(obj: Record<string, unknown>): Record<string, unknown> {
