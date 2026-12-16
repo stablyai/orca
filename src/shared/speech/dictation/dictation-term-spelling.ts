@@ -91,9 +91,9 @@ export function createDictationDictionary(
 ): ((text: string) => string) | null {
   const byKey = new Map<string, Spelling>()
   const unspacedAliases: [heardAs: string, term: string][] = []
-  const add = (key: string, term: string): void => {
+  const add = (key: string, value: Spelling): void => {
     if (key && !byKey.has(key)) {
-      byKey.set(key, spelling(term))
+      byKey.set(key, value)
     }
   }
   // A "heard as" is what the user asked for, so it beats another term spelled the same.
@@ -101,19 +101,18 @@ export function createDictationDictionary(
     if (heardAs && UNSPACED_SCRIPT_RE.test(heardAs)) {
       unspacedAliases.push([heardAs, term])
     } else if (heardAs) {
-      add(wordKey(heardAs), term)
+      add(wordKey(heardAs), spelling(term))
     }
   }
   // The repo name is a guess, not something the user typed, so it never takes a near miss.
   const typedTerms: [key: string, spelling: Spelling][] = []
   for (const { term, hint } of terms ?? []) {
     // A one-word repo name like "orca" would recase every "Orca"; only a name of several words joins.
-    if (!hint || (term.match(WORD_RE)?.length ?? 0) > 1) {
-      add(wordKey(term), term)
-    }
-    if (!hint) {
-      typedTerms.push([wordKey(term), spelling(term)])
-    }
+    if (hint && (term.match(WORD_RE)?.length ?? 0) <= 1) continue
+    const key = wordKey(term)
+    const value = spelling(term)
+    add(key, value)
+    if (!hint) typedTerms.push([key, value])
   }
   if (byKey.size === 0 && unspacedAliases.length === 0) {
     return null
