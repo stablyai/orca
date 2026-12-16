@@ -22247,7 +22247,7 @@
         "imageSaving": "붙여넣은 이미지를 저장하는 중…",
         "pendingAttachmentLimit": "대기 중인 첨부 파일이 너무 많습니다. 더 첨부하기 전에 작성을 완료하세요.",
         "viewAttachment": "이미지 보기",
-        "imagePreviewUnavailable": "미리보기를 사용할 수 없습니다.",
+        "imagePreviewUnavailable": "미리보기를 사용할 수 없음",
         "copyImage": "이미지 복사",
         "copyImageFailed": "이미지를 복사할 수 없습니다",
         "copyImageTooLarge": "이미지가 너무 커서 복사할 수 없습니다.",
@@ -22334,14 +22334,14 @@
         "result": "결과",
         "exitCode": "종료 코드 {{value0}}",
         "milliseconds": "{{value0}}ms",
-        "failedCount": "{{value0}} 실패",
+        "failedCount": "{{value0}}개 실패",
         "failedCallsLabel": "도구 호출 실패: {{value0}}",
-        "interruptedCount": "{{value0}} 중단됨",
+        "interruptedCount": "{{value0}}개 중단됨",
         "interruptedCallsLabel": "중단된 도구 호출: {{value0}}",
         "showFullOutput": "전체 출력 보기",
         "fullOutputFailed": "전체 출력을 불러오지 못했습니다.",
         "fullOutputPartial": "{{total}} 중 {{shown}}을(를) 표시하는 중입니다.",
-        "copyDiff": "차이점 복사",
+        "copyDiff": "diff 복사",
         "diffGap": "표시되지 않은 줄",
         "diffTruncated": "변경 일부 생략",
         "row": {
@@ -22373,8 +22373,8 @@
           "scheduling": "예약 중",
           "scheduled": "예약됨"
         },
-        "runBrowserOne": "브라우저를 사용했습니다",
-        "runPlanOne": "계획을 업데이트했습니다",
+        "runBrowserOne": "브라우저 사용함",
+        "runPlanOne": "계획 업데이트함",
         "runPair": "{{value0}} 및 {{value1}}",
         "runList": "{{value0}} 및 {{value1}}",
         "runLiveBrowserOne": "브라우저 사용 중",
@@ -22431,7 +22431,7 @@
         "openCurrentFile": "{{action}} (현재 버전)"
       },
       "status": {
-        "responding": "에이전트가 응답 중입니다.",
+        "responding": "에이전트가 응답 중",
         "working": "작업 중…",
         "stopping": "중지하는 중…",
         "waitingFor": "{{agent}} 응답 대기 중…",
@@ -22486,12 +22486,12 @@
           "subtitle": "에이전트 기록을 읽는 중입니다."
         },
         "error": {
-          "title": "대화를 로드할 수 없습니다.",
+          "title": "대화를 로드할 수 없습니다",
           "subtitle": "대화 기록을 읽을 수 없습니다. 계속 작업하려면 터미널로 다시 전환하세요."
         },
         "pairHost": "호스트를 페어링하여 에이전트 채팅 기록을 확인하세요.",
         "notAgent": {
-          "title": "여기에는 대화가 없습니다.",
+          "title": "여기에는 대화가 없습니다",
           "subtitle": "이 터미널은 인식된 코딩 에이전트를 실행하고 있지 않습니다."
         },
         "empty": {
@@ -22619,7 +22619,7 @@
         "inProgress": "진행 중",
         "pending": "보류 중",
         "empty": "작업 없음",
-        "added": "{{task}}을(를) 추가했습니다.",
+        "added": "{{task}} 추가됨",
         "removed": "{{task}} 삭제됨",
         "started": "{{task}} 시작됨",
         "finished": "{{task}} 완료됨",
@@ -22636,14 +22636,14 @@
         "failedTask": "실패한 작업: {{task}}"
       },
       "turnDiff": {
-        "partial": "부분적인 차이점",
+        "partial": "부분 diff",
         "changedFiles_one": "변경된 파일 {{count}}개",
         "changedFiles_other": "변경된 파일 {{count}}개",
         "showMoreFiles": "{{count}}개 더 보기",
         "hide": "숨기기",
         "hidden": "Orca에서 더 이상 턴 변경 사항을 표시하지 않습니다",
         "deleted": "삭제됨",
-        "showDiff": "차이점 보기: {{path}}"
+        "showDiff": "diff 보기: {{path}}"
       },
       "receipt": {
         "unavailable": "선택한 답변을 확인할 수 없음",
@@ -22695,7 +22695,7 @@
         "modelFallback": "Claude가 모델을 전환했습니다: {{from}} → {{to}}.",
         "forkedFrom": "분기 원본",
         "forkedFromUnknown": "다른 채팅에서 분기됨",
-        "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 하위 에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
+        "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 서브에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
         "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
         "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
         "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
@@ -22734,7 +22734,7 @@
         "stateDone": "완료",
         "stateIdle": "중지됨",
         "stateUnverifiable": "상태를 확인할 수 없음",
-        "reasonWaiting": "승인이 필요합니다",
+        "reasonWaiting": "승인 필요",
         "reasonBlocked": "실패",
         "groupAgents": "에이전트",
         "groupShell": "셸",
@@ -22818,11 +22818,11 @@
         },
         "summaryWithAlert": "{{verdict}} +{{alert}}",
         "tokens": "{{value0}} 토큰",
-        "unnamed": "하위 에이전트",
+        "unnamed": "서브에이전트",
         "started_one": "서브에이전트 {{count}}개 시작함",
-        "started_other": "하위 에이전트 {{count}}개 시작",
+        "started_other": "서브에이전트 {{count}}개 시작함",
         "ran_one": "서브에이전트 {{count}}개 실행함",
-        "ran_other": "하위 에이전트 {{count}}개 실행",
+        "ran_other": "서브에이전트 {{count}}개 실행함",
         "mainAgent": "메인 에이전트",
         "path": "서브에이전트 경로",
         "backTo": "{{value0}}(으)로 돌아가기",
@@ -22851,7 +22851,7 @@
       },
       "drop": {
         "messageTitle": "놓아서 이 메시지에 첨부",
-        "title": "이 채팅에 첨부하려면 드롭하세요.",
+        "title": "놓아서 이 채팅에 첨부",
         "subtitle": "파일은 에이전트가 읽을 수 있는 경로로 메시지에 추가됩니다."
       },
       "copyCode": "코드 복사",
@@ -23882,7 +23882,7 @@
         "commandCount_other": "명령 {{count}}개",
         "mixedRegion": "워커 및 백그라운드 명령",
         "commandsRegion": "백그라운드 명령",
-        "stopSubagentsAndCommands": "하위 에이전트 및 명령 중지",
+        "stopSubagentsAndCommands": "서브에이전트 및 명령 중지",
         "workersKeepRunning": "워커는 계속 실행됩니다",
         "clearFailedWorkers": "실패한 워커 지우기",
         "mixedCount": "{{workers}} · {{commands}}",
