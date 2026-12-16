@@ -15,6 +15,7 @@ import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
+import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
 import { sendToAllFullWindows } from '../window/app-window-routing'
@@ -25,6 +26,7 @@ import { installElectronProxyRequestGuard } from '../network/electron-proxy-requ
 import { applyElectronProxySettings } from '../network/proxy-settings'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
@@ -132,6 +134,7 @@ export async function initializeBackendOwnedMainProcessReady(
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
   coreIpcForwarder.register()
+  registerBackendRepoPickers(mainWindow, coreIpcForwarder)
   terminalForwarder.register()
   // macOS app activation skips DOM focus events, so emit the AI Vault refresh signal from main.
   const onAiVaultWindowFocus = (_event: unknown, window: BrowserWindow): void => {
@@ -140,6 +143,7 @@ export async function initializeBackendOwnedMainProcessReady(
     }
   }
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    forwarder.onCatalogConnectionChanged(next.connected)
     if (!next.connected) {
       forwarder.clearActiveAiVaultScanProgress()
       forwarder.advancePRRefreshSequenceEpoch()
@@ -151,6 +155,7 @@ export async function initializeBackendOwnedMainProcessReady(
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
+  state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
     jiraImages.clear()

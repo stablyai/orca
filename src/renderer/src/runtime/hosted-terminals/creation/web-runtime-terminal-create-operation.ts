@@ -44,7 +44,9 @@ import {
 } from './web-runtime-terminal-identity'
 import {
   activateFrameDrawnCreatedTerminal,
-  captureFrameDrawnTerminalSelection,
+  captureTerminalCreateSelection,
+  publishCreatedTerminalSelectionTabId,
+  releaseTerminalCreateSelection,
   settleWebRuntimeTerminalPlacement
 } from '../placement/web-runtime-terminal-placement-settlement'
 import { buildPlainCreateTerminalParams } from './web-runtime-plain-terminal-create-params'
@@ -76,9 +78,7 @@ export async function createWebRuntimeSessionTerminalResult(
     workspaceSelectionRollback = selectWebRuntimeSessionWorktree(args.worktreeId, environmentId)
   }
   const selection =
-    (args.targetGroupId || args.afterTabId) && args.activate !== false
-      ? captureFrameDrawnTerminalSelection(environmentId, args.worktreeId)
-      : undefined
+    args.activate !== false ? captureTerminalCreateSelection(args.worktreeId) : undefined
   let hostCreated = false
   let createdTabId: string | undefined
   let createdLeafId: string | undefined
@@ -203,6 +203,7 @@ export async function createWebRuntimeSessionTerminalResult(
       createdLeafId = legacyAlreadyPlacedInGroup
         ? created.terminal.leafId
         : createdTerminalLeafId(created.terminal)
+      publishCreatedTerminalSelectionTabId(selection, createdTabId)
       if (args.targetGroupId && createdTabId && !legacyAlreadyPlacedInGroup) {
         await callEnvironment({
           method: 'session.tabs.move',
@@ -227,6 +228,7 @@ export async function createWebRuntimeSessionTerminalResult(
       hostCreated = true
       createdTabId = created.tab.id
       createdLeafId = created.tab.leafId
+      publishCreatedTerminalSelectionTabId(selection, createdTabId)
     }
     if (args.targetGroupId && createdTabId) {
       // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
@@ -252,7 +254,14 @@ export async function createWebRuntimeSessionTerminalResult(
       ...(placementTabId ? { afterCurrentInFlight: true } : {})
     })
     if (!placementTabId && createdTabId && args.activate !== false) {
-      await activateFrameDrawnCreatedTerminal(environmentId, args.worktreeId, createdTabId)
+      await activateFrameDrawnCreatedTerminal(
+        environmentId,
+        args.worktreeId,
+        createdTabId,
+        selection
+      )
+    } else if (!placementTabId) {
+      releaseTerminalCreateSelection(selection)
     }
     if (placementTabId) {
       await settleWebRuntimeTerminalPlacement(
@@ -272,6 +281,7 @@ export async function createWebRuntimeSessionTerminalResult(
       ...(createdTabId ? { hostTabId: createdTabId } : {})
     }
   } catch (error) {
+    releaseTerminalCreateSelection(selection)
     const message = error instanceof Error ? error.message : String(error)
     console.warn(
       hostCreated

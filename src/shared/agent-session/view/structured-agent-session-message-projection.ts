@@ -27,7 +27,7 @@ import {
   structuredAgentSessionEchoRows
 } from './structured-agent-session-echo-rows'
 import {
-  automationResultMarks,
+  clearedAutomationResultIds,
   withAutomationResultMarks
 } from '../../bots/bot-automation-result-marks'
 import { structuredAgentSessionUnreadSteers } from './structured-agent-session-unread-steers'
@@ -214,7 +214,7 @@ export function projectStructuredAgentSessionMessageRows(
     ])
   )
   const unreadSteers = structuredAgentSessionUnreadSteers(visibleItems, submissions)
-  const marks = automationResultMarks(visibleItems)
+  const clearedNotes = clearedAutomationResultIds(visibleItems)
   const delivered: NativeChatMessage[] = []
   const held: NativeChatMessage[] = []
   const shownStopped = new Set<string>()
@@ -240,7 +240,7 @@ export function projectStructuredAgentSessionMessageRows(
     ) {
       held.push({ ...message, queued: true })
     } else if (!placement || !stoppedBeforeStart.has(message.id)) {
-      delivered.push(withAutomationResultMarks(message, marks))
+      delivered.push(withAutomationResultMarks(message, clearedNotes))
     } else {
       const { opensTurn, position } = placement(message.id)
       moved ||= position !== undefined

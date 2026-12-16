@@ -54,6 +54,23 @@ describe('claude release source', () => {
   })
 })
 
+describe('codex release source', () => {
+  const CODEX_CASK = { kind: 'homebrew-cask', cask: 'codex' }
+  const CODEX_GITHUB = { kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }
+
+  it.each([
+    // `codex update` runs `brew upgrade --cask codex`, which installs the cask's version.
+    ['/opt/homebrew/Caskroom/codex/0.177.4/codex-aarch64-apple-darwin', CODEX_CASK],
+    ['/usr/local/Caskroom/codex/0.177.4/codex-x86_64-apple-darwin', CODEX_CASK],
+    ['/usr/local/lib/node_modules/@openai/codex/bin/codex.js', CODEX_GITHUB],
+    ['/Users/a/.codex/packages/standalone/releases/0.177.4/codex', CODEX_GITHUB],
+    // Another manager's keg is not Codex's cask.
+    ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', CODEX_GITHUB]
+  ])('%s', (realPath, source) => {
+    expect(agentCliUpdateDefinition('codex').latest('0.177.4', realPath)).toEqual(source)
+  })
+})
+
 // A host plan whose command is a bare URL reaches clients as a page to open, not a terminal command.
 describe('manual updates clients read from host plans', () => {
   function manual(agent: AgentCliUpdateAgent, installed: string, realPath: string) {
@@ -106,6 +123,43 @@ describe('manual updates clients read from host plans', () => {
     expect(manual('kimi', '1.9.0', '/Users/a/.local/bin/kimi')).toEqual({
       command: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash'
     })
+  })
+})
+
+// Volta runs the package it installed, which neither the CLI's own update nor npm replaces.
+describe('Volta-owned installs', () => {
+  const VOLTA = 'C:\\Users\\a\\AppData\\Local\\Volta'
+  const volta = (pkg: string) => ({ runnable: false, command: `volta install ${pkg}@latest` })
+
+  it.each([
+    ['codex', '0.177.3', `${VOLTA}\\bin\\codex.cmd`, volta('@openai/codex')],
+    ['codex', '0.120.0', `${VOLTA}\\bin\\codex.cmd`, volta('@openai/codex')],
+    ['codex', '0.177.3', '/Users/a/.volta/bin/volta-shim', volta('@openai/codex')],
+    ['codex', '0.177.3', '/opt/homebrew/Cellar/volta/2.0.2/bin/volta-shim', volta('@openai/codex')],
+    ['opencode2', '2.4.2', `${VOLTA}\\bin\\opencode2.cmd`, volta('@opencode/cli')],
+    ['opencode', '2.4.2', `${VOLTA}\\bin\\opencode.cmd`, volta('@opencode/cli')],
+    ['opencode', '1.19.6', `${VOLTA}\\bin\\opencode.cmd`, volta('opencode-ai')],
+    // npm globals under a Volta Node are ordinary npm installs.
+    [
+      'codex',
+      '0.177.3',
+      `${VOLTA}\\tools\\image\\node\\22.23.4\\node_modules\\@openai\\codex\\bin\\codex.js`,
+      SELF_UPDATE
+    ],
+    [
+      'codex',
+      '0.177.3',
+      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.js',
+      SELF_UPDATE
+    ],
+    [
+      'opencode2',
+      '2.4.2',
+      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@opencode\\cli\\bin\\opencode2.exe',
+      { runnable: true, args: ['upgrade'] }
+    ]
+  ] as const)('%s %s at %s', (agent, installed, realPath, plan) => {
+    expect(agentCliUpdateDefinition(agent).plan(installed, realPath)).toEqual(plan)
   })
 })
 
