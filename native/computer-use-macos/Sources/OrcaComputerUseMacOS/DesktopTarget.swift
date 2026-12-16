@@ -2,7 +2,59 @@ import AppKit
 import ApplicationServices
 import OrcaComputerUseMacOSCore
 
-struct DesktopTarget {
+struct DesktopSelection: Sendable {
+    let id = UUID()
+    let rect: CGRect
+    let clicked: Bool
+    let windowID: CGWindowID
+    let pid: pid_t
+    let bounds: CGRect
+}
+
+// Keep AX references and blocking calls on one executor, off the overlay's main actor.
+actor DesktopTargets {
+    private var selected: (UUID, DesktopTarget)?
+
+    static func permitted() -> Bool {
+        !Task.isCancelled && !SessionLockProbe.isLocked() && AXIsProcessTrusted() && CGPreflightScreenCaptureAccess()
+    }
+
+    func highlight(at point: CGPoint) -> CGRect? {
+        guard Self.permitted() else { return nil }
+        return DesktopTarget.hit(point)?.highlight
+    }
+
+    func select(at point: CGPoint, region: CGRect?, display: CGRect) -> DesktopSelection? {
+        guard Self.permitted(),
+              let rect = region ?? DesktopTarget.hit(point)?.highlight,
+              !rect.isEmpty, display.contains(rect),
+              let target = DesktopTarget.hit(point, covering: rect),
+              region != nil || target.highlight == rect, Self.permitted() else { return nil }
+        let selection = DesktopSelection(rect: rect, clicked: region == nil, windowID: target.windowID,
+                                         pid: target.pid, bounds: target.bounds)
+        selected = (selection.id, target)
+        return selection
+    }
+
+    enum Verification: Sendable {
+        case refused
+        case verified(label: String?)
+    }
+
+    func verify(_ selection: DesktopSelection, readLabel: Bool = false) -> Verification {
+        let rect = selection.rect
+        guard Self.permitted(), let (id, target) = selected, id == selection.id,
+              let fresh = DesktopTarget.hit(CGPoint(x: rect.midX, y: rect.midY), covering: rect),
+              fresh.windowID == target.windowID, fresh.pid == target.pid, fresh.bounds == target.bounds,
+              CFEqual(fresh.window, target.window), fresh.allows(rect),
+              !selection.clicked || (CFEqual(fresh.element, target.element) && fresh.highlight == rect),
+              Self.permitted() else { return .refused }
+        let label = readLabel && selection.clicked ? fresh.label : nil
+        return Self.permitted() ? .verified(label: label) : .refused
+    }
+}
+
+private struct DesktopTarget {
     let windowID: CGWindowID
     let pid: pid_t
     let bounds: CGRect
@@ -14,23 +66,24 @@ struct DesktopTarget {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] else { return nil }
         for info in windows {
-            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
-                  let raw = info[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: raw),
-                  selection.map({ bounds.intersects($0) }) ?? bounds.contains(point) else { continue }
+            guard !Task.isCancelled, let pid = info[kCGWindowOwnerPID as String] as? pid_t else { return nil }
+            if pid == getpid() { continue }
+            guard let raw = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: raw) else { return nil }
+            guard selection.map({ bounds.intersects($0) }) ?? bounds.contains(point) else { continue }
             guard bounds.contains(point), selection.map(bounds.contains) ?? true,
                   let id = info[kCGWindowNumber as String] as? CGWindowID,
                   let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
                   !blockedBundleIds.contains(bundle), !["com.apple.Passwords", "com.apple.keychainaccess",
                     "com.apple.SecurityAgent", "com.apple.loginwindow"].contains(bundle),
-                  let sharing = info[kCGWindowSharingState as String] as? Int, sharing != 0 else { return nil }
+                  let sharing = info[kCGWindowSharingState as String] as? Int, sharing == 1 || sharing == 2 else { return nil }
             let app = AXUIElementCreateApplication(pid)
             var found: AXUIElement?
             var elementPID: pid_t = 0
             guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &found) == .success,
                   let element = found, AXUIElementGetPid(element, &elementPID) == .success, elementPID == pid,
                   let window = copyElement(element, kAXWindowAttribute as String),
-                  let frame = absoluteFrame(window), frame.contains(point),
+                  let frame = absoluteFrame(window), frame == bounds, frame.contains(point),
                   selection.map(frame.contains) ?? true else { return nil }
             return DesktopTarget(windowID: id, pid: pid, bounds: bounds, element: element, window: window)
         }
@@ -64,7 +117,7 @@ struct DesktopTarget {
         var remaining = 1500
         func safe(_ node: AXUIElement, depth: Int) -> Bool {
             remaining -= 1
-            guard remaining >= 0, depth < 64, !reader.appStoppedResponding else { return false }
+            guard !Task.isCancelled, remaining >= 0, depth < 64, !reader.appStoppedResponding else { return false }
             if let frame = absoluteFrame(node), !frame.isEmpty, !frame.intersects(rect) { return true }
             guard reader.stringAttribute(node, kAXRoleAttribute as String) != nil,
                   !reader.isSecureTextElement(node) else { return false }

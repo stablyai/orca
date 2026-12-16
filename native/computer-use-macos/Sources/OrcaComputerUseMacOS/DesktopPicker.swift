@@ -32,8 +32,8 @@ private final class SelectionPanel: NSPanel {
     private var timer: Task<Void, Never>?
 
     nonisolated static func request(_ requester: String) throws -> [String: Any] {
-        guard AXIsProcessTrusted() else {
-            throw ProviderError.coded("permission_denied", "Grant Orca Computer Use Accessibility access in System Settings.")
+        guard DesktopTargets.permitted() else {
+            throw ProviderError.coded("permission_denied", "Grant Orca Computer Use Accessibility and Screen Recording access in System Settings.")
         }
         let reply = PickReply()
         DispatchQueue.main.async {
@@ -81,9 +81,23 @@ private final class SelectionPanel: NSPanel {
         }
     }
 
+    fileprivate let targets = DesktopTargets()
     fileprivate var capturing = false
+    fileprivate var work: Task<Void, Never>? {
+        willSet { work?.cancel() }
+    }
+
+    fileprivate func hover(_ view: SelectionView) -> Bool {
+        guard reply != nil, !capturing, selected?.hasSelection != true else { return false }
+        if selected !== view {
+            selected?.reset()
+            selected = view
+        }
+        return true
+    }
 
     fileprivate func select(_ view: SelectionView) {
+        work = nil
         selected?.reset()
         selected = view
         view.window?.makeKey()
@@ -95,13 +109,16 @@ private final class SelectionPanel: NSPanel {
     func finish(_ result: [String: Any]) {
         guard let reply else { return }
         self.reply = nil
+        let permitted = result["kind"] as? String != "cancelled" && DesktopTargets.permitted()
         timer?.cancel()
+        work = nil
+        selected = nil
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         for panel in panels { panel.close() }
         panels.removeAll()
         Self.active = nil
-        reply.finish(SessionLockProbe.isLocked() ? ["kind": "cancelled"] : result)
+        reply.finish(permitted ? result : ["kind": "cancelled"])
     }
 }
 
@@ -112,9 +129,9 @@ private final class SelectionPanel: NSPanel {
     var requester = ""
     private var anchor: CGPoint?
     private var selection: CGRect?
-    private var target: DesktopTarget?
-    private var clicked = false
-    private var busy = false
+    private var target: DesktopSelection?
+    private var resolving = false
+    var hasSelection: Bool { target != nil || resolving || anchor != nil }
     private var notice: String?
     private var nextHover = Date.distantPast
     private var display: CGRect { CGDisplayBounds(displayID) }
@@ -126,6 +143,7 @@ private final class SelectionPanel: NSPanel {
 
     func reset() {
         target = nil
+        resolving = false
         selection = nil
         anchor = nil
         notice = nil
@@ -138,14 +156,22 @@ private final class SelectionPanel: NSPanel {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard target == nil, anchor == nil, !busy, Date() >= nextHover else { return }
-        nextHover = Date().addingTimeInterval(0.065)
-        selection = DesktopTarget.hit(point(event))?.highlight
-        needsDisplay = true
+        guard let picker, picker.hover(self) else { return }
+        let cursor = point(event)
+        let delay = max(0, nextHover.timeIntervalSinceNow)
+        picker.work = Task {
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled else { return }
+            nextHover = Date().addingTimeInterval(0.065)
+            let highlight = await picker.targets.highlight(at: cursor)
+            guard !Task.isCancelled else { return }
+            selection = highlight
+            needsDisplay = true
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard !busy, picker?.capturing == false else { return }
+        guard picker?.capturing == false else { return }
         picker?.select(self)
         reset()
         anchor = point(event)
@@ -162,99 +188,93 @@ private final class SelectionPanel: NSPanel {
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let anchor else { return }
+        guard let anchor, let picker, !picker.capturing else { return }
         self.anchor = nil
         let end = point(event)
-        clicked = anchor == end
-        let rect = clicked ? DesktopTarget.hit(end)?.highlight : dragRect(anchor, end)
-        guard let rect, !rect.isEmpty, display.contains(rect),
-              let hit = DesktopTarget.hit(clicked ? end : anchor, covering: rect),
-              !clicked || hit.highlight == rect else {
-            reset()
-            notice = "Choose one accessible element or drag within a single window and display."
-            return
-        }
-        selection = rect
-        target = hit
+        let region = anchor == end ? nil : dragRect(anchor, end)
+        resolving = true
+        selection = region
+        notice = "Checking selection…"
         needsDisplay = true
+        picker.work = Task {
+            let hit = await picker.targets.select(at: anchor, region: region, display: display)
+            guard !Task.isCancelled else { return }
+            resolving = false
+            target = hit
+            selection = hit?.rect
+            notice = hit == nil ? "Choose one accessible element or drag within a single window and display." : nil
+            needsDisplay = true
+        }
     }
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 { picker?.cancel(); return }
-        guard !busy, !event.isARepeat, let selection, let target,
+        guard let picker, !picker.capturing, !event.isARepeat, let target,
               let key = event.charactersIgnoringModifiers?.lowercased(), ["t", "i", "o"].contains(key) else { return }
-        guard !SessionLockProbe.isLocked(), AXIsProcessTrusted(),
-              let fresh = DesktopTarget.hit(CGPoint(x: selection.midX, y: selection.midY), covering: selection),
-              fresh.windowID == target.windowID, fresh.pid == target.pid, fresh.bounds == target.bounds,
-              fresh.allows(selection) else {
-            reset()
-            notice = "Protected, changed or unavailable selection. Try another area."
-            return
-        }
-        if key == "t" {
-            guard clicked, CFEqual(fresh.element, target.element), fresh.highlight == selection,
-                  let text = fresh.label else {
-                notice = "No element text. Press O for local OCR or I for an image."
-                needsDisplay = true
-                return
-            }
-            picker?.finish(["kind": "text", "text": text])
-            return
-        }
-        guard CGPreflightScreenCaptureAccess() else {
-            notice = "Screen Recording access is required for images and OCR."
-            needsDisplay = true
-            return
-        }
-        guard let scale = window?.backingScaleFactor, let crop = DesktopCrop(selection, display: display, scale: scale) else {
-            notice = "Choose a smaller area within this display."
-            needsDisplay = true
-            return
-        }
-        busy = true
-        picker?.capturing = true
+        picker.capturing = true
         notice = "Reading selection…"
         needsDisplay = true
-        Task {
-            defer { busy = false; picker?.capturing = false; needsDisplay = true }
-            do {
-                let content = try await SCShareableContent.current
-                guard picker != nil, !SessionLockProbe.isLocked(),
-                      let screen = content.displays.first(where: { $0.displayID == displayID }),
-                      let source = content.windows.first(where: {
-                        $0.windowID == fresh.windowID && $0.owningApplication?.processID == fresh.pid && $0.frame == fresh.bounds
-                      }) else { picker?.cancel(); return }
-                // Positive allowlist excludes our panels and any other window that moves over the target.
-                let filter = SCContentFilter(display: screen, including: [source])
-                let config = SCStreamConfiguration()
-                config.sourceRect = crop.source
-                config.width = crop.width
-                config.height = crop.height
-                config.showsCursor = false
-                config.ignoreShadowsDisplay = true
-                let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                guard picker != nil, image.width == crop.width, image.height == crop.height,
-                      !SessionLockProbe.isLocked(), AXIsProcessTrusted(), CGPreflightScreenCaptureAccess(),
-                      let checked = DesktopTarget.hit(CGPoint(x: selection.midX, y: selection.midY), covering: selection),
-                      checked.windowID == fresh.windowID, checked.pid == fresh.pid,
-                      checked.bounds == fresh.bounds, checked.allows(selection) else { picker?.cancel(); return }
-                if key == "o" {
-                    guard let text = try await DesktopSelectionText.recognize(image) else {
-                        notice = "No readable text. Try a different selection."
-                        return
-                    }
-                    picker?.finish(["kind": "text", "text": text])
-                } else {
-                    guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
-                          png.count <= 720 * 1024 else {
-                        notice = "Image exceeds 720 KiB. Choose a smaller area."
-                        return
-                    }
-                    picker?.finish(["kind": "image", "width": image.width, "height": image.height, "png": png.base64EncodedString()])
-                }
-            } catch {
-                notice = "Could not read this area. Try a different selection."
+        picker.work = Task {
+            defer { picker.capturing = false; needsDisplay = true }
+            let check = await picker.targets.verify(target, readLabel: key == "t")
+            guard !Task.isCancelled else { return }
+            guard case .verified(let label) = check else {
+                reset()
+                notice = "Protected, changed or unavailable selection. Try another area."
+                return
             }
+            if key == "t" {
+                guard let label else {
+                    notice = "No element text. Press O for local OCR or I for an image."
+                    return
+                }
+                picker.finish(["kind": "text", "text": label])
+                return
+            }
+            await capture(target, ocr: key == "o", picker: picker)
+        }
+    }
+
+    private func capture(_ target: DesktopSelection, ocr: Bool, picker: DesktopPicker) async {
+        guard let scale = window?.backingScaleFactor, let crop = DesktopCrop(target.rect, display: display, scale: scale) else {
+            notice = "Choose a smaller area within this display."
+            return
+        }
+        do {
+            let content = try await SCShareableContent.current
+            guard DesktopTargets.permitted(),
+                  let screen = content.displays.first(where: { $0.displayID == displayID }),
+                  let source = content.windows.first(where: {
+                    $0.windowID == target.windowID && $0.owningApplication?.processID == target.pid && $0.frame == target.bounds
+                  }) else { picker.cancel(); return }
+            // Positive allowlist excludes overlays and any other window that moves over the target.
+            let filter = SCContentFilter(display: screen, including: [source])
+            let config = SCStreamConfiguration()
+            config.sourceRect = crop.source
+            config.width = crop.width
+            config.height = crop.height
+            config.showsCursor = false
+            config.ignoreShadowsDisplay = true
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            guard image.width == crop.width, image.height == crop.height,
+                  case .verified = await picker.targets.verify(target), !Task.isCancelled else { picker.cancel(); return }
+            if ocr {
+                guard let text = try await DesktopSelectionText.recognize(image) else {
+                    notice = "No readable text. Try a different selection."
+                    return
+                }
+                guard case .verified = await picker.targets.verify(target), !Task.isCancelled else { picker.cancel(); return }
+                picker.finish(["kind": "text", "text": text])
+            } else {
+                guard let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]),
+                      png.count <= 720 * 1024 else {
+                    notice = "Image exceeds 720 KiB. Choose a smaller area."
+                    return
+                }
+                picker.finish(["kind": "image", "width": image.width, "height": image.height, "png": png.base64EncodedString()])
+            }
+        } catch {
+            notice = "Could not read this area. Try a different selection."
         }
     }
 
@@ -271,7 +291,7 @@ private final class SelectionPanel: NSPanel {
             outline.stroke()
         }
         let instruction = target == nil ? "Click an element or drag an area" :
-            (clicked ? "T  Element text     I  Image     O  Local OCR" : "I  Image     O  Local OCR")
+            (target?.clicked == true ? "T  Element text     I  Image     O  Local OCR" : "I  Image     O  Local OCR")
         let text = "Orca  ·  \(requester)\n\(notice ?? instruction)     Esc  Cancel"
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.preferredFont(forTextStyle: .headline), .foregroundColor: NSColor.labelColor]
         let width = min(bounds.width - 32, text.size(withAttributes: attributes).width + 32)

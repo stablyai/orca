@@ -5881,14 +5881,18 @@ private func handleRequest(
             throw ProviderError.screenLocked
         }
         let result: Any
-        if request.method == "desktopPick" {
+        if request.method == "desktopPick" || request.method == "desktopPickPermitted" {
             guard expectedToken != nil, authorizedPeer, !Thread.isMainThread,
                   ProcessInfo.processInfo.environment["ORCA_BACKGROUND_LAUNCH"] != "1",
                   #available(macOS 14.0, *) else {
                 throw ProviderError.coded("permission_denied", "Requires a local desktop command.")
             }
-            let requester = try requiredString(request.params ?? [:], "requester")
-            result = try DesktopPicker.request(requester)
+            if request.method == "desktopPickPermitted" {
+                result = DesktopTargets.permitted()
+            } else {
+                let requester = try requiredString(request.params ?? [:], "requester")
+                result = try DesktopPicker.request(requester)
+            }
         } else {
             result = try provider.handle(method: request.method, params: request.params ?? [:])
         }
