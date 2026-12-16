@@ -9,7 +9,6 @@ import { automationNextRunDisplay } from './automation-when-label'
 import type { AutomationLastRunTone } from '../../../../../shared/automation-last-run'
 import { formatAutomationCost, formatAutomationTokens } from '../runs/automation-usage-model'
 import { unpricedCostLabel } from '@/components/stats/unpriced-cost-label'
-import { formatPromptCacheFloor, promptCacheCellText } from '../runs/automation-prompt-cache-model'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 function HealthCell({
@@ -78,7 +77,7 @@ function HealthCell({
   )
 }
 
-/** At-a-glance run health: what happened last, what happens next, what it has cost, and its cache hits. */
+/** At-a-glance run health: what happened last, what happens next, and what it has cost. */
 export function AutomationDetailHealth({
   automation,
   runs,
@@ -142,16 +141,10 @@ export function AutomationDetailHealth({
           }
         )
       : null
-  const promptCache = runsUnavailable
-    ? {
-        value: t('auto.components.automations.AutomationDetail.usageUnavailable', 'Unavailable'),
-        detail: null
-      }
-    : promptCacheCellText(usage.promptCache, runs.length, t, intlLocale)
 
   return (
     <div className="@container overflow-hidden rounded-lg border border-border/60">
-      <div className="grid grid-cols-1 gap-px bg-border/60 @[30rem]:grid-cols-2 @[48rem]:grid-cols-4">
+      <div className="grid grid-cols-1 gap-px bg-border/60 @[30rem]:grid-cols-3">
         <HealthCell
           label={t('auto.components.automations.AutomationDetail.a7c312430d', 'Last run')}
           value={lastRunValue}
@@ -172,16 +165,6 @@ export function AutomationDetailHealth({
           )}
           value={usageValue}
           detail={usageDetail}
-        />
-        <HealthCell
-          label={t('auto.components.automations.promptCache.label', 'Prompt cache')}
-          value={promptCache.value}
-          detail={promptCache.detail}
-          title={t(
-            'auto.components.automations.promptCache.title',
-            'Share of prompt tokens served from the provider cache, for first and resumed runs. Runs under {{floor}} prompt tokens are left out of the rates.',
-            { floor: formatPromptCacheFloor(intlLocale) }
-          )}
         />
       </div>
     </div>

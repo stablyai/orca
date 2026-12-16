@@ -2,7 +2,6 @@
 
 import type { Automation } from '../automation-definition'
 import type { AutomationUsageSummary } from '../history/automation-usage-summary'
-import { parsePromptCacheSummary } from '../../agent-usage/prompt-cache/prompt-cache-stats'
 import {
   automationSelectorMatchesScope,
   type AutomationListItem,
@@ -49,13 +48,7 @@ function parseUsageSummary(value: unknown): AutomationUsageSummary | null {
     return null
   }
   const cost = value.estimatedCostUsd
-  if (cost !== null && typeof cost !== 'number') {
-    return null
-  }
-  // A malformed cache summary from another host drops only that part.
-  const { promptCache, ...rest } = value as AutomationUsageSummary
-  const parsedCache = promptCache === undefined ? null : parsePromptCacheSummary(promptCache)
-  return parsedCache ? { ...rest, promptCache: parsedCache } : rest
+  return cost === null || typeof cost === 'number' ? (value as AutomationUsageSummary) : null
 }
 
 function parseSelector(value: unknown): AutomationListItemSelector | null {

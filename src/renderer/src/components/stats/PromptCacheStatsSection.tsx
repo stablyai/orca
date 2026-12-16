@@ -19,8 +19,9 @@ import {
   formatPromptCacheFloor,
   formatPromptCacheRate,
   formatPromptCacheSaved
-} from '../automations/runs/automation-prompt-cache-model'
+} from './prompt-cache-format'
 import { promptCacheProviderViews } from './prompt-cache-stats-model'
+import { PromptCacheItemsTable } from './PromptCacheItemsTable'
 import { formatAutomationTokens } from '../automations/runs/automation-usage-model'
 
 // A host still recording when it answered is asked again a few times.
@@ -158,13 +159,13 @@ export function PromptCacheStatsTable({
               {t('auto.components.stats.PromptCacheStatsSection.provider', 'Provider')}
             </th>
             <th className="whitespace-nowrap px-2 py-1 text-right font-normal">
-              {t('auto.components.automations.promptCache.first', 'First runs')}
+              {t('auto.components.stats.promptCache.first', 'First runs')}
             </th>
             <th className="whitespace-nowrap px-2 py-1 text-right font-normal">
-              {t('auto.components.automations.promptCache.resumed', 'Resumed')}
+              {t('auto.components.stats.promptCache.resumed', 'Resumed')}
             </th>
             <th className="whitespace-nowrap px-2 py-1 text-right font-normal">
-              {t('auto.components.automations.promptCache.savedColumn', 'Tokens saved')}
+              {t('auto.components.stats.promptCache.savedColumn', 'Tokens saved')}
             </th>
             <th className="whitespace-nowrap px-2 py-1 text-right font-normal">
               {t('auto.components.stats.PromptCacheStatsSection.cacheReadColumn', 'Cache read')}
@@ -212,7 +213,7 @@ export function PromptCacheStatsTable({
       {total.short.runs > 0 ? (
         <p className="mt-2 text-xs text-muted-foreground">
           {t(
-            'auto.components.automations.promptCache.shortDetail',
+            'auto.components.stats.promptCache.shortDetail',
             '{{count}} short runs: {{rate}} from cache, left out above.',
             {
               count: total.short.runs,
@@ -252,7 +253,10 @@ export function PromptCacheStatsSection({ view }: { view: number }): React.JSX.E
           )}
         </p>
       ) : (
-        <PromptCacheStatsTable breakdown={loaded.breakdown} />
+        <>
+          <PromptCacheStatsTable breakdown={loaded.breakdown} />
+          <PromptCacheItemsTable items={loaded.breakdown.items} />
+        </>
       )}
     </section>
   )

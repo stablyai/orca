@@ -283,10 +283,6 @@
           "attention": "Needs attention",
           "paused": "Paused"
         },
-        "promptCache": {
-          "shortDetail_one": "{{count}} short run: {{rate}} from cache, left out above.",
-          "shortDetail_other": "{{count}} short runs: {{rate}} from cache, left out above."
-        },
         "recentRuns": {
           "allRuns": "All {{count}} runs",
           "allRuns_one": "All {{count}} run",
@@ -1165,6 +1161,10 @@
         "UsageOverviewPane": {
           "sessionCount_one": "{{formatted}} session",
           "sessionCount_other": "{{formatted}} sessions"
+        },
+        "promptCache": {
+          "shortDetail_one": "{{count}} short run: {{rate}} from cache, left out above.",
+          "shortDetail_other": "{{count}} short runs: {{rate}} from cache, left out above."
         },
         "usage": {
           "overview": {
