@@ -8,12 +8,16 @@ import { useQuickSubmitSourcePreparation } from './submission/quick-submit-sourc
 import { useQuickSubmitPreparation } from './submission/quick-submit-preparation'
 import { useQuickCreationExecution } from './submission/quick-creation-execution'
 import { useQuickSubmitAction } from './submission/quick-submit-action'
+import { useEffect } from 'react'
+import { preloadWorktreeCreationExecute } from '@/lib/workspace/creation/worktree-creation-flow'
 
 export function useComposerSubmitOrchestration(
   target: ComposerTargetState,
   external: ComposerExternalSyncState,
   source: ComposerSourceState
 ): ComposerSubmitState {
+  // Warm the create pipeline while the composer is open so Create starts without a chunk load.
+  useEffect(preloadWorktreeCreationExecute, [])
   const folderSubmitOrchestration = useFolderSubmitOrchestration({
     groupSetup: target.derivedComposerState.groupSetup,
     revealSetupChoice: target.asyncComposerState.revealSetupChoice,
