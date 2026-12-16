@@ -1,5 +1,6 @@
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
 import { BotAvatarSync } from './bot-avatar-sync'
+import { refreshLinearLoginsIfPresent } from './connector-linear-refresh'
 import { withBotsCloudClient } from './bots-cloud-client'
 import { createConnectorCloud } from './connector-cloud-install'
 import { ConnectorGitHubInstallations } from './connector-github-installations'
@@ -18,6 +19,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
@@ -199,6 +201,27 @@ export function installConnectorHost({
   runtime.botAccessWatch = accessWatch
   runtime.connectorGitHubInstallations = gitHubInstallations
   stops.push(accessWatch.start())
+  if (imessageConnectorOn()) {
+    let stopped = false
+    void import('../imessage/imessage-host')
+      .then(({ installIMessageHost }) => {
+        if (!stopped && !isFenced() && imessageConnectorOn()) {
+          runtime.imessageHost = installIMessageHost({
+            runtime,
+            store,
+            userDataPath,
+            isFenced,
+            kind
+          })
+        }
+      })
+      .catch(() => {})
+    stops.push(() => {
+      stopped = true
+      runtime.imessageHost?.stop()
+      runtime.imessageHost = null
+    })
+  }
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,
@@ -212,9 +235,9 @@ export function installConnectorHost({
       runtime.telegramHost = service
     }
   })
-  runtime.ensureTelegramHost = telegramInstall.ensureStarted
+  runtime.telegramHostLifecycle = telegramInstall
   stops.push(() => {
-    runtime.ensureTelegramHost = null
+    runtime.telegramHostLifecycle = null
     telegramInstall.stop()
   })
   const larkInstall = installLarkHost({
@@ -244,17 +267,29 @@ export function installConnectorHost({
       runtime.larkHost = service
     }
   })
-  stops.push(larkInstall.stop)
+  runtime.larkHostLifecycle = larkInstall
+  stops.push(() => {
+    runtime.larkHostLifecycle = null
+    larkInstall.stop()
+  })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
+  // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.
+  let stopped = false
+  const isLinearRefreshActive = () => !stopped && !isFenced()
   const refreshLinearLogins = () => {
-    void import('../linear/accounts/linear-login-refresh')
-      .then(({ refreshDueLinearLogins }) => refreshDueLinearLogins())
-      .catch((error: unknown) => console.warn('[linear] login refresh failed', error))
+    void refreshLinearLoginsIfPresent(isLinearRefreshActive).catch((error: unknown) =>
+      console.warn('[linear] login refresh failed', error)
+    )
   }
-  setTimeout(refreshLinearLogins, LINEAR_LOGIN_REFRESH_DELAY_MS).unref?.()
+  const linearRefreshTimer = setTimeout(refreshLinearLogins, LINEAR_LOGIN_REFRESH_DELAY_MS)
+  linearRefreshTimer.unref?.()
+  stops.push(() => clearTimeout(linearRefreshTimer))
   return {
     gitHubInstallations,
     refreshLinearLogins,
-    stop: () => stops.splice(0).forEach((stop) => stop())
+    stop: () => {
+      stopped = true
+      stops.splice(0).forEach((stop) => stop())
+    }
   }
 }

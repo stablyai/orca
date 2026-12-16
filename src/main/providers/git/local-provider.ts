@@ -21,6 +21,7 @@ import {
   bulkDiscardChanges,
   discardChanges
 } from '../../git/source-control/mutations/discard-changes'
+import { discardStagedChanges } from '../../git/source-control/mutations/discard-staged-changes'
 import {
   bulkStageFiles,
   bulkUnstageFiles,
@@ -122,6 +123,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     discardChanges: (worktreePath, filePath) => discardChanges(worktreePath, filePath, interactive),
     bulkDiscardChanges: (worktreePath, filePaths) =>
       bulkDiscardChanges(worktreePath, filePaths, interactive),
+    discardStagedChanges: (worktreePath, filePaths) =>
+      discardStagedChanges(worktreePath, filePaths, interactive),
     detectConflictOperation: (worktreePath) => detectConflictOperation(worktreePath, base),
     abortMerge: (worktreePath, request) => abortMerge(worktreePath, interactive, request),
     abortRebase: (worktreePath, request) => abortRebase(worktreePath, interactive, request),
@@ -143,19 +146,26 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       }),
     getCommitCompare: (worktreePath, commitId) =>
       getCommitCompare(worktreePath, commitId, interactive),
-    getUpstreamStatus: (worktreePath, pushTarget) =>
-      getUpstreamStatus(worktreePath, pushTarget, base),
+    getUpstreamStatus: (worktreePath, pushTarget, upstreamOptions) =>
+      getUpstreamStatus(worktreePath, pushTarget, {
+        ...base,
+        ...(upstreamOptions?.divergedProbeMode
+          ? { divergedProbeMode: upstreamOptions.divergedProbeMode }
+          : {})
+      }),
     pushBranch: (worktreePath, publish, pushTarget, pushOptions) =>
       gitPush(worktreePath, publish === true, pushTarget, {
         forceWithLease: pushOptions?.forceWithLease === true,
         ...interactive
       }),
-    pullBranch: (worktreePath, pushTarget) => gitPull(worktreePath, pushTarget, interactive),
+    pullBranch: (worktreePath, pushTarget, afterFetch) =>
+      gitPull(worktreePath, pushTarget, interactive, afterFetch),
     fastForwardBranch: (worktreePath, pushTarget) =>
       gitFastForward(worktreePath, pushTarget, interactive),
     rebaseFromBase: (worktreePath, baseRef) =>
       gitPullRebaseFromBase(worktreePath, baseRef, interactive),
-    fetchRemote: (worktreePath, pushTarget) => gitFetch(worktreePath, pushTarget, interactive),
+    fetchRemote: (worktreePath, pushTarget, forSync) =>
+      gitFetch(worktreePath, pushTarget, interactive, forSync),
     syncForkDefaultBranch: (worktreePath, expectedUpstream, resolveForkParent) =>
       gitSyncForkDefaultBranch(worktreePath, expectedUpstream, {
         ...interactive,

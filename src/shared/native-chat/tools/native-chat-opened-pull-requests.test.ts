@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { pullRequestsOpenedBy } from './native-chat-opened-pull-requests'
+import {
+  nativeChatTurnOpenedPullRequests,
+  pullRequestsOpenedBy
+} from './native-chat-opened-pull-requests'
 
 const PR_URL = 'https://github.com/stablyai/orca/pull/42'
 const EXISTING_PR_URL = 'https://github.com/stablyai/orca/pull/12'
@@ -112,5 +115,33 @@ describe('pullRequestsOpenedBy', () => {
 
       expect(pullRequestsOpenedBy(script, output)).toEqual(OPENED_PR)
     })
+  })
+})
+
+describe('nativeChatTurnOpenedPullRequests latestChangeKey', () => {
+  const changeKeyAfter = (command: string): string | undefined =>
+    nativeChatTurnOpenedPullRequests(
+      [
+        {
+          id: 'm1',
+          role: 'assistant',
+          timestamp: null,
+          source: 'transcript',
+          blocks: [
+            { type: 'tool-call', name: 'Bash', input: { command } },
+            { type: 'tool-result', output: '' }
+          ]
+        }
+      ],
+      ['t1']
+    ).latestChangeKey
+
+  it.each(['git -C /repo push origin HEAD', 'cd /repo && git --no-pager -C /repo push'])(
+    'counts %s as a change',
+    (command) => expect(changeKeyAfter(command)).toBe('m1:0')
+  )
+
+  it('ignores push as a word outside a git command', () => {
+    expect(changeKeyAfter('push $(git status)')).toBeUndefined()
   })
 })

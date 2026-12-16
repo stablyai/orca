@@ -38,6 +38,7 @@ const TYPED_START_REFUSALS = [
   'savedConversationMissing',
   'claudeBackgroundSessionOwned',
   'notSignedIn',
+  'antigravityAuthUnreachable',
   'cliMissing',
   'historyTooLarge',
   'managedAccountEnvOverride',
@@ -187,9 +188,26 @@ function startupFailureFromExit(
   failure: SubmissionRejectionFact | undefined
 ): SubmissionRejectionFact {
   if (!failure || failure.kind === 'providerExited') {
-    return agentSessionFailureFact('providerStartFailed', { detail: failure?.detail })
+    return agentSessionFailureFact('providerStartFailed', {
+      detail: failure?.detail,
+      startFinal: failure?.startFinal
+    })
   }
   return failure
+}
+
+/** A direct open's failure: a start whose own exit settled first keeps that exit's wording, and the
+ *  start's final answer so mail stops resending into it; only a request deadline, the more specific
+ *  explanation, outranks it. The verdict alone decides retry. */
+export function openFailureCause(
+  exited: boolean,
+  exit: SubmissionRejectionFact | undefined,
+  verdict: SubmissionRejectionFact
+): StructuredAgentSessionStartFailureCause {
+  if (!exited || verdict.requestTimeout) {
+    return { failure: verdict }
+  }
+  return { exit: verdict.startFinal ? { kind: 'providerExited', ...exit, startFinal: true } : exit }
 }
 
 /** Only observed exits blame the provider; an exited owner verdict proves absence alone. */

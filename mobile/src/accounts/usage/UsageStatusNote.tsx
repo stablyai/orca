@@ -31,9 +31,30 @@ function readStatusCopySource(limits: ProviderRateLimits): UsageStatusCopySource
 }
 
 /** Why a provider's usage did not refresh, in desktop's words; a status, not an alarm. */
-export function UsageStatusNote({ limits }: { limits: ProviderRateLimits }) {
+export function UsageStatusNote({
+  limits,
+  chatUsage
+}: {
+  limits: ProviderRateLimits
+  chatUsage?: boolean
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  if (chatUsage && !limits.error && limits.status === 'unavailable') {
+    const metadata: unknown = limits.usageMetadata
+    const billed =
+      metadata &&
+      typeof metadata === 'object' &&
+      'chatBilledMethod' in metadata &&
+      metadata.chatBilledMethod
+    return (
+      <Text style={styles.message}>
+        {billed
+          ? t('components.native-chat.usage.payPerUse', 'Pay per use')
+          : t('components.native-chat.usage.noQuota', "Quota isn't available for this account.")}
+      </Text>
+    )
+  }
   if (!limits.error) {
     return null
   }

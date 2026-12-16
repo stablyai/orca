@@ -18,7 +18,10 @@ import type { SkippedTranscriptRecord } from '../../transcripts/session-transcri
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
-import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
+import {
+  extractContentText,
+  normalizeTitleText
+} from '../../parsing/session-scanner-text-normalization'
 
 type ParserSessionOptions = {
   executionHostId?: ExecutionHostId
@@ -76,6 +79,9 @@ function consumeKiroTranscriptLine(accumulator: SessionAccumulator, line: string
       const timestamp = asRecord(data.meta)?.timestamp
       updateTimeline(accumulator, timestamp)
       accumulator.messageCount++
+      if (!accumulator.title && !accumulator.fallbackTitle) {
+        accumulator.fallbackTitle = extractContentText(content)
+      }
       addSessionContent(accumulator, 'user', content, timestamp)
       break
     }

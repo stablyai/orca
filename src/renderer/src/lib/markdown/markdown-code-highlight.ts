@@ -2,7 +2,6 @@ import { codeToTokens, isSupportedLanguage } from '@pierre/highlights/core'
 import darkPlus from '@pierre/highlights/themes/dark-plus'
 import lightPlus from '@pierre/highlights/themes/light-plus'
 import type { Element, ElementContent, Root } from 'hast'
-import { arkTsLexerInput, isArkTs } from '../syntax-highlighting/arkts'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { isMarkdownCarouselLanguage } from '../../../../shared/markdown/markdown-carousel'
 import {
@@ -18,6 +17,7 @@ export type MarkdownCodeSpan = {
 const PLAIN_LANGUAGES = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
 const CACHE_MAX_ENTRIES = 256
 const CACHE_MAX_CODE_LENGTH = 32_768
+const MAX_TOKENIZED_LINE_LENGTH = 20_000
 const highlightCache = new BoundedMap<string, readonly MarkdownCodeSpan[]>({
   maxEntries: CACHE_MAX_ENTRIES
 })
@@ -62,13 +62,14 @@ function normalizeLanguage(language: string | null | undefined): string | null {
   if (!language) {
     return null
   }
-  const normalized = language.trim().toLowerCase()
+  const trimmed = language.trim().toLowerCase()
+  const normalized = trimmed === 'ets' || trimmed === 'arkts' ? 'typescript' : trimmed
   if (
     PLAIN_LANGUAGES.has(normalized) ||
     // Why: ansi tokens drop escape bytes, so spans cannot be sliced from the source.
     normalized === 'ansi' ||
     isMarkdownCarouselLanguage(normalized) ||
-    (!isArkTs(normalized) && !isSupportedLanguage(normalized))
+    !isSupportedLanguage(normalized)
   ) {
     return null
   }
@@ -99,9 +100,11 @@ export function highlightMarkdownCodeSpans(
   let spans: MarkdownCodeSpan[]
   try {
     const sanitized = code.replace(/\r(?!\n)/g, ' ')
-    const { tokens } = isArkTs(lang)
-      ? codeToTokens(arkTsLexerInput(sanitized), { lang: 'typescript', themes: DUAL_THEMES })
-      : codeToTokens(sanitized, { lang, themes: DUAL_THEMES })
+    const { tokens } = codeToTokens(sanitized, {
+      lang,
+      themes: DUAL_THEMES,
+      tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
+    })
     // Pierre reuses theme style objects across tokens in a block.
     const styles = new Map<Record<string, string>, string>()
     spans = []

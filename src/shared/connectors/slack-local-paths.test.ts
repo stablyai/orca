@@ -484,4 +484,42 @@ describe('redactLocalPaths', () => {
       expect(redactLocalPaths(expected)).toBe(expected)
     }
   )
+
+  it.each([
+    [String.raw`Saved to \\wsl$\Ubuntu\home\ada\report.pdf.`, 'Saved to report.pdf.'],
+    [String.raw`at \\wsl.localhost\Ubuntu\home\ada\Desktop\shot.png`, 'at shot.png'],
+    ['see //wsl$/Ubuntu/home/ada/x.csv ok', 'see x.csv ok'],
+    ['see //wsl.localhost/Ubuntu/tmp/out.log ok', 'see out.log ok'],
+    ['see file://wsl.localhost/Ubuntu/home/ada/report.pdf ok', 'see report.pdf ok'],
+    ['see file:////wsl$/Ubuntu/tmp/a.txt ok', 'see a.txt ok'],
+    ['see FILE://WSL.LOCALHOST/Ubuntu/home/ada/report.pdf ok', 'see report.pdf ok'],
+    [String.raw`in \\wsl$\Ubuntu\home\ada and \\wsl.localhost\Ubuntu\root`, 'in ~ and ~'],
+    ['in file://wsl.localhost/Ubuntu/home/ada/', 'in ~'],
+    [String.raw`[report](\\wsl$\Ubuntu\home\ada\report.pdf)`, 'report'],
+    [String.raw`![](<\\wsl.localhost\Ubuntu\home\ada\My Shots\a.png>)`, 'a.png'],
+    ['<file://wsl.localhost/Ubuntu/home/ada/r.html|the report>', 'the report'],
+    [String.raw`<\\wsl$\Ubuntu\home\ada\r.html>`, 'r.html'],
+    ['`\\\\wsl.localhost\\Ubuntu\\home\\ada\\plan.md`', '`plan.md`'],
+    [String.raw`see \\wsl$\Ubuntu\home\ada\My Docs\secret.txt now`, 'see secret.txt now'],
+    [
+      String.raw`at \\wsl$\Ubuntu\mnt\Alice (Work)\private\report.txt, https://x.dev/a`,
+      'at report.txt, https://x.dev/a'
+    ],
+    [String.raw`\\wsl$\Ubuntu\tmp\a.txt https://x.dev/b/c`, 'a.txt https://x.dev/b/c'],
+    [`(${String.raw`\\wsl$\Ubuntu\tmp\a.txt`})\nnext/line`, '(a.txt)\nnext/line'],
+    [String.raw`(\\wsl$\Ubuntu\home\ada)`, '(~)'],
+    [String.raw`(see \\wsl$\Ubuntu\home\ada).`, '(see ~).'],
+    [String.raw`x \\wsl$\Ubuntu\root) y`, 'x ~) y'],
+    [String.raw`at \\wsl$\Ubuntu\mnt\Alice (Work)\a.txt)`, 'at a.txt)'],
+    [String.raw`open \\wsl$\Ubuntu\ now`, 'open Ubuntu now'],
+    ['\\\\wsl$\\Ubuntu\\', 'Ubuntu']
+  ])('redacts Windows WSL UNC paths and file URLs %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+
+  it('leaves remote URLs containing wsl$ segments and lookalike UNC hosts alone', () => {
+    const text = String.raw`See https://cdn.orca.dev//wsl$/Ubuntu/home/a/x, \\wsl.localhost.example.com\Ubuntu\a.txt, and wsl.localhost/Ubuntu/a.txt.`
+    expect(redactLocalPaths(text)).toBe(text)
+  })
 })

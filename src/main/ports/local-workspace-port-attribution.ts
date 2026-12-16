@@ -236,6 +236,8 @@ function normalizeComparablePath(input: string): string {
 }
 
 function normalizeComparableText(input: string): string {
-  const normalized = input.replace(/\\/g, '/').replace(/\/+/g, '/')
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+  // POSIX names may contain a literal backslash; only Windows paths need separator folding.
+  return process.platform === 'win32'
+    ? input.replace(/[\\/]+/g, '/').toLowerCase()
+    : input.replace(/\/+/g, '/')
 }

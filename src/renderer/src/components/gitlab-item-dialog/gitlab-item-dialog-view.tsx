@@ -58,7 +58,8 @@ export function GitLabItemDialogView({
   const isMR = item?.type === 'mr'
   // Why: details belong to this item (reset on switch) and a reread after a write is newer than the list row.
   const visibleState = details?.item.state ?? item?.state
-  const canClose = isMR && visibleState === 'opened'
+  // GitLab closes drafts like any open MR; only merging waits for Ready.
+  const canClose = isMR && (visibleState === 'opened' || visibleState === 'draft')
   const canReopen = isMR && visibleState === 'closed'
   const canMerge = isMR && visibleState === 'opened'
   const visibleTitle = details?.item.title || item?.title || ''
@@ -183,7 +184,7 @@ export function GitLabItemDialogView({
               <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 scrollbar-sleek">
                 {/* Why: a failed reread keeps the loaded content; the error replaces nothing and the write owns its feedback. */}
                 {error && !details ? (
-                  <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  <div className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive wrap-anywhere">
                     {error}
                   </div>
                 ) : null}

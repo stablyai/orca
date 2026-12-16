@@ -35,6 +35,7 @@ export function SkillsList({
   local,
   ownerHostId,
   agentByRootPath,
+  sourceLabels,
   selectedIds,
   selectionMode,
   deleteSupported,
@@ -50,6 +51,7 @@ export function SkillsList({
   /** Host the listed skill files live on. */
   ownerHostId: ExecutionHostId
   agentByRootPath: ReadonlyMap<string, string>
+  sourceLabels: ReadonlyMap<string, string>
   selectedIds: ReadonlySet<string>
   selectionMode: 'share' | 'delete' | null
   /** Disable deletion with a reason until the target resolves and advertises skills.delete.v1. */
@@ -123,6 +125,7 @@ export function SkillsList({
       <SkillDetailDialog
         skill={detailSkill}
         agentByRootPath={agentByRootPath}
+        sourceLabels={sourceLabels}
         ownerHostId={ownerHostId}
         shareable={detailSkill ? isSkillShareEligible(detailSkill, local) : false}
         deletable={detailSkill ? deleteSupported && isSkillDeleteEligible(detailSkill) : false}

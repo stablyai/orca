@@ -21,12 +21,18 @@ import {
 } from './effective'
 import { isDoubleTapBinding } from './normalization'
 
-function formatModifierGlyph(modifier: ModifierToken, isMac: boolean): string {
+// Why: off macOS the Meta key is the Windows key or Linux's Super key; "Cmd" names neither.
+function formatMetaKey(platform: NodeJS.Platform): string {
+  return platform === 'darwin' ? '⌘' : platform === 'win32' ? 'Win' : 'Super'
+}
+
+function formatModifierGlyph(modifier: ModifierToken, platform: NodeJS.Platform): string {
+  const isMac = platform === 'darwin'
   switch (modifier) {
     case 'Mod':
       return isMac ? '⌘' : 'Ctrl'
     case 'Cmd':
-      return isMac ? '⌘' : 'Cmd'
+      return formatMetaKey(platform)
     case 'Ctrl':
       return isMac ? '⌃' : 'Ctrl'
     case 'Alt':
@@ -43,7 +49,7 @@ export function formatKeybinding(binding: string, platform: NodeJS.Platform): st
   }
   const isMac = platform === 'darwin'
   if (parsed.doubleTapModifier) {
-    const glyph = formatModifierGlyph(parsed.doubleTapModifier, isMac)
+    const glyph = formatModifierGlyph(parsed.doubleTapModifier, platform)
     return [glyph, glyph]
   }
   const parts: string[] = []
@@ -51,7 +57,7 @@ export function formatKeybinding(binding: string, platform: NodeJS.Platform): st
     parts.push(isMac ? '⌘' : 'Ctrl')
   }
   if (parsed.meta) {
-    parts.push(isMac ? '⌘' : 'Cmd')
+    parts.push(formatMetaKey(platform))
   }
   if (parsed.control) {
     parts.push(isMac ? '⌃' : 'Ctrl')

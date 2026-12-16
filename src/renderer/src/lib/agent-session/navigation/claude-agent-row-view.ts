@@ -155,15 +155,20 @@ export async function viewClaudeAgentFromRow(agent: DashboardAgentRow): Promise<
       )
     } else if (result.status === 'unsupported') {
       toast.info(
-        parentDestination
+        result.reason === 'policy-blocked'
           ? translate(
-              'auto.lib.claudeAgentRowView.parentNavigationSetup',
-              'Claude could not open the parent conversation. Enable subagent navigation in Settings → Agents, then restart Claude in this pane.'
+              'auto.lib.claudeAgentRowView.subagentNavigationPolicyBlocked',
+              'Your organization’s Claude policy blocks plugins, so Orca can’t open subagents from the sidebar.'
             )
-          : translate(
-              'auto.lib.claudeAgentRowView.subagentNavigationSetup',
-              'Enable Claude subagent navigation in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.'
-            )
+          : parentDestination
+            ? translate(
+                'auto.lib.claudeAgentRowView.parentNavigationSetup',
+                'Claude could not open the parent conversation. Enable subagent navigation in Settings → Agents, then restart Claude in this pane.'
+              )
+            : translate(
+                'auto.lib.claudeAgentRowView.subagentNavigationSetup',
+                'Enable Claude CLI subagent navigation in Settings → Agents, then launch Claude 2.1.300+ in Orca. Check that keybindings.json still binds Ctrl+Alt+G, H, or V to command:orca-agent-view.'
+              )
       )
     } else {
       toast.info(viewFailure(parentDestination))

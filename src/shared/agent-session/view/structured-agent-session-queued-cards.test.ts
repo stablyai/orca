@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { AgentSessionQueuedMessage } from '../requests/agent-session-queued-message-wire'
 import {
+  headSendableQueuedMessageCard,
   projectQueuedMessageCards,
   queuedAgentSwitch,
   queuedMessageCardSteers
@@ -128,4 +129,63 @@ it('offers Interrupt & send on busy cross-agent cards while keeping idle Send an
   const sameAgentAfterSwitch = { hold: 'turn' as const, switchesTo: 'claude' }
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, false)).toBe('steer')
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, true)).toBe('interrupt')
+})
+
+it('marks Hermes messages ineligible for /steer as interrupting and gates busy head sends', () => {
+  const text = { type: 'text' as const, text: 'Follow up' }
+  const image = { type: 'image-ref' as const, path: 'photo.png' }
+  const drafts = [
+    [text],
+    [image],
+    [text, image],
+    [text, text],
+    [{ ...text, text: '\u0085 /help' }],
+    [{ ...text, text: '  ' }]
+  ].map((blocks, index) => {
+    const draft = message(String(index), index)
+    return { ...draft, body: { ...draft.body, blocks } }
+  })
+  const actions = (chatAgent: string, working: boolean) =>
+    projectQueuedMessageCards(drafts, [], { chatAgent, agentWorking: working }).map((card) =>
+      queuedMessageCardSendNowAction(card, working, false)
+    )
+  expect(actions('hermes', true)).toEqual([
+    'steer',
+    'interrupt',
+    'interrupt',
+    'interrupt',
+    'interrupt',
+    'interrupt'
+  ])
+  expect(actions('hermes', false)).toEqual(['send', 'send', 'send', 'send', 'send', 'send'])
+  expect(actions('codex', true)).toEqual(['steer', 'steer', 'steer', 'steer', 'steer', 'steer'])
+
+  // Paused Hermes image head can be sent via shortcut while idle, never while working, and never skipped.
+  const pausedCards = projectQueuedMessageCards(
+    [
+      { ...drafts[1]!, position: 0 },
+      { ...drafts[0]!, position: 1 }
+    ],
+    [],
+    {
+      chatAgent: 'hermes',
+      queuePaused: true
+    }
+  )
+  const imageHead = pausedCards[0]!
+  expect(queuedMessageCardSteers(imageHead)).toBe(false)
+  expect(headSendableQueuedMessageCard(pausedCards, false)).toBe(imageHead)
+  expect(headSendableQueuedMessageCard(pausedCards, true, false)).toBeNull()
+  expect(headSendableQueuedMessageCard(pausedCards, true, true)).toBe(imageHead)
+  expect(headSendableQueuedMessageCard(pausedCards.slice(1), true, false)).toBe(pausedCards[1])
+  for (const blocked of [
+    { command: true },
+    { targetsOtherAgent: true },
+    { hold: 'paused' },
+    { hold: 'returned' }
+  ] as const) {
+    expect(
+      headSendableQueuedMessageCard([{ ...imageHead, ...blocked }, pausedCards[1]!], false)
+    ).toBeNull()
+  }
 })

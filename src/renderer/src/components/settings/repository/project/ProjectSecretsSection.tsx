@@ -19,6 +19,7 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import {
   ProjectSecretBindingDialog,
   type SecretBindingSaveInput
@@ -171,7 +172,19 @@ export function ProjectSecretsSection({
     <SearchableSetting
       title={sectionTitle}
       description={baseDescription}
-      keywords={['secrets', 'env', 'aws', '1password', 'vault', 'credentials']}
+      keywords={searchKeywords(
+        [
+          {
+            key: 'settings.project.secrets.secretsTitle',
+            fallback: 'Secrets',
+            aliases: ['aws', '1password']
+          },
+          { key: 'auto.components.settings.repository.search.0a3a582794', fallback: 'env' },
+          { key: 'settings.browser.passwords.searchKeywords.vault', fallback: 'vault' },
+          { key: 'auto.components.settings.accounts.search.7118d2f908', fallback: 'credentials' }
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <SettingsGroup

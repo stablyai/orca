@@ -215,6 +215,7 @@ function openHarness() {
     setPermissionMode,
     applyFlagSettings,
     backgroundTask,
+    emit,
     startSession,
     startFirstTurn,
     finishTurn
@@ -278,5 +279,70 @@ describe('dispatchClaudeMessage mail-notice option handling', () => {
     expect(h.setModel).not.toHaveBeenCalled()
     expect(h.applyFlagSettings).not.toHaveBeenCalled()
     expect(h.setPermissionMode).not.toHaveBeenCalled()
+  })
+})
+
+describe('dispatchClaudeMessage session-resetting slash commands', () => {
+  const dispatchText = (h: ReturnType<typeof openHarness>, id: string, text: string) =>
+    h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: id,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+      fence: 1
+    })
+
+  it('rejects /clear, /reset, and /new before writing to Claude, and still delivers later messages', async () => {
+    const h = openHarness()
+    await h.startSession()
+
+    for (const [index, text] of [
+      '/clear',
+      '/clear extra',
+      '/clear\nfollow-up',
+      '/reset',
+      '/reset now',
+      '/new',
+      '/new topic'
+    ].entries()) {
+      expect(await dispatchText(h, `reset-${index}`, text)).toMatchObject({
+        state: 'rejected',
+        rejection: { kind: 'commandUnavailable' }
+      })
+    }
+    expect(h.sent).toHaveLength(0)
+
+    // Case-sensitive, leading-whitespace, and non-command variants still reach Claude normally.
+    for (const [index, text] of [
+      '/CLEAR',
+      ' /clear',
+      '/clearx',
+      'please explain /clear'
+    ].entries()) {
+      expect((await dispatchText(h, `allowed-${index}`, text)).state).toBe('admitted')
+    }
+    expect(h.sent).toHaveLength(4)
+  })
+
+  it('admits a reset name only when descriptors list a user command of that name', async () => {
+    const h = openHarness()
+    await h.startSession()
+
+    // Name arrays carry no builtin flag, so a listed `new` proves nothing yet.
+    h.emit(10_010, { type: 'system', subtype: 'init', slash_commands: ['clear', 'new', 'reset'] })
+    expect((await dispatchText(h, 'names-only', '/new')).state).toBe('rejected')
+
+    h.emit(10_020, {
+      type: 'system',
+      subtype: 'commands_changed',
+      commands: [
+        { name: 'clear', builtin: true },
+        { name: 'reset', builtin: true },
+        { name: 'new', description: 'Start a feature branch' }
+      ]
+    })
+    expect((await dispatchText(h, 'user-new', '/new topic')).state).toBe('admitted')
+    expect((await dispatchText(h, 'builtin-clear', '/clear')).state).toBe('rejected')
+    expect((await dispatchText(h, 'builtin-reset', '/reset')).state).toBe('rejected')
+    expect(h.sent).toHaveLength(1)
   })
 })

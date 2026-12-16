@@ -1,5 +1,6 @@
 // Low-level HTTPS JSON, multipart upload, and file download transport for Telegram Bot API.
 import { mainSessionFetch } from '../network/main-session-fetch'
+import { isPrivateTelegramChatId } from './telegram-addressing'
 import {
   TelegramApiError,
   redactTelegramTokenFromText,
@@ -17,18 +18,6 @@ export type TelegramFetchFn = (input: string | URL, init?: RequestInit) => Promi
 export type TelegramReplyParameters = {
   message_id: number
   allow_sending_without_reply: true
-}
-
-function isPrivateTelegramChatId(chatId: number | string): boolean {
-  if (typeof chatId === 'number') {
-    return Number.isSafeInteger(chatId) && chatId > 0
-  }
-  const trimmed = chatId.trim()
-  if (!/^[+-]?\d+$/.test(trimmed)) {
-    return false
-  }
-  const parsed = Number(trimmed)
-  return Number.isSafeInteger(parsed) && parsed > 0
 }
 
 /** Private chats omit quote-replies; groups and supergroups keep the reply target. */
@@ -151,7 +140,16 @@ export class TelegramHttpTransport {
       type: params.mimeType ?? 'application/octet-stream'
     })
     form.append(fieldName, blob, params.filename)
-    return this.execute(method, { method: 'POST', body: form, signal: params.signal })
+    return this.callFormData(method, form, params.signal)
+  }
+
+  callFormData<T>(
+    method: string,
+    form: FormData,
+    signal?: AbortSignal,
+    timeoutMs?: number
+  ): Promise<T> {
+    return this.execute(method, { method: 'POST', body: form, signal }, timeoutMs)
   }
 
   /** At most `maxBytes` (the Bot API's 20 MB by default); a larger file throws file_too_large. */
@@ -172,7 +170,11 @@ export class TelegramHttpTransport {
     const effectiveSignal = combinedSignal(signal, this.defaultTimeoutMs)
     let response: Response
     try {
-      response = await this.fetchFn(url, { method: 'GET', signal: effectiveSignal })
+      response = await this.fetchFn(url, {
+        method: 'GET',
+        redirect: 'error',
+        signal: effectiveSignal
+      })
     } catch (error) {
       if (signal?.aborted) {
         throw error

@@ -3,6 +3,7 @@ import { setMainHttpClient } from '../../network/http-client'
 import { classifyLinearWriteFailure } from '../issues/linear-issue-write-support'
 import { createLinearClient } from './linear-sdk'
 import { linearTransportErrorCodes } from './linear-request-recovery'
+import { ResponseUnreadableLinearError } from './linear-graphql-errors'
 
 afterEach(() => {
   setMainHttpClient(null)
@@ -47,3 +48,58 @@ it('reports a write that Chromium reset as unconfirmed without resending it', as
   expect(classifyLinearWriteFailure(error).kind).toBe('unconfirmed')
   expect(linearTransportErrorCodes(error)).toEqual(['net::ERR_CONNECTION_RESET'])
 })
+
+it('classifies a 2xx write whose body cannot be parsed as unconfirmed', async () => {
+  setMainHttpClient({
+    fetch: async () => new Response('{"data":{"commentCreate":{"success":true', { status: 200 }),
+    proxySession: () => null
+  })
+
+  const error = await client()
+    .createComment({ issueId: 'issue-1', body: 'hi' })
+    .catch((caught: unknown) => caught)
+
+  expect(error).toBeInstanceOf(ResponseUnreadableLinearError)
+  expect(error).toMatchObject({
+    message: expect.stringContaining('Linear API response parse failed:')
+  })
+  expect(classifyLinearWriteFailure(error).kind).toBe('unconfirmed')
+})
+
+it('classifies a 2xx write whose body stream fails as unconfirmed', async () => {
+  setMainHttpClient({
+    fetch: async () =>
+      new Response(unreadableBodyStream(new Error('net::ERR_EMPTY_RESPONSE')), { status: 200 }),
+    proxySession: () => null
+  })
+
+  const error = await client()
+    .createComment({ issueId: 'issue-1', body: 'hi' })
+    .catch((caught: unknown) => caught)
+
+  expect(error).toBeInstanceOf(ResponseUnreadableLinearError)
+  expect(classifyLinearWriteFailure(error).kind).toBe('unconfirmed')
+})
+
+it('leaves a readable 4xx write failure classified as failed', async () => {
+  setMainHttpClient({
+    fetch: async () =>
+      Response.json({ errors: [{ message: 'Input is invalid' }] }, { status: 400 }),
+    proxySession: () => null
+  })
+
+  const error = await client()
+    .createComment({ issueId: 'issue-1', body: 'hi' })
+    .catch((caught: unknown) => caught)
+
+  expect(classifyLinearWriteFailure(error).kind).toBe('failed')
+})
+
+function unreadableBodyStream(error: Error): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"data":'))
+      controller.error(error)
+    }
+  })
+}
