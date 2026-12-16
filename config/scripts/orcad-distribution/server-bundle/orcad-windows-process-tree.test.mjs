@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { checkNativeBuildDirArtifacts } from '../../native-build/node-addons/shared-native-build.mjs'
+import { windowsProcessTreeAddonPath } from '../../native-build/windows/windows-process-tree-gyp-rebuild.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
 
 const roots = []
@@ -17,13 +19,13 @@ const SNAPSHOT_CREATION_TIMES = 'NtQuerySystemInformation'
 const SNAPSHOT_GETTER = 'getSnapshotProcessCreationTime'
 const DUPLEX_STDIN = 'supportsDuplexStdin'
 
-/** An x64 PE image carrying the strings the patched addon's checks look for, minus `omit`. */
-function fakeAddon(path, omit) {
+/** A PE image carrying the strings the patched addon's checks look for, minus `omit`. */
+function fakeAddon(path, omit, machine = 0x8664) {
   const header = Buffer.alloc(0x48)
   header.write('MZ', 0, 'latin1')
   header.writeUInt32LE(0x40, 0x3c)
   header.write('PE\0\0', 0x40, 'latin1')
-  header.writeUInt16LE(0x8664, 0x44)
+  header.writeUInt16LE(machine, 0x44)
   const strings = [
     'spawnOutsideJob',
     'createKillOnCloseJob',
@@ -106,4 +108,19 @@ it.each(branches)('stages a $name built with every required patch', (branch) => 
   const { stage, staged, source } = stageFrom(branch, null)
   stage()
   expect(readFileSync(staged)).toEqual(readFileSync(source))
+})
+
+it('checks the shared Windows target addon even when build/Release supports duplex stdin', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orcad-process-tree-'))
+  roots.push(root)
+  const target = { platform: 'win32', arch: 'arm64' }
+  const dir = join(root, 'build', 'orca-napi-win32-arm64')
+  const addon = join(dir, 'windows_process_tree.node')
+  fakeAddon(join(root, 'build', 'Release', 'windows_process_tree.node'), null)
+  fakeAddon(addon, DUPLEX_STDIN, 0xaa64)
+  expect(windowsProcessTreeAddonPath(root, target.arch)).toBe(addon)
+  const check = () => checkNativeBuildDirArtifacts('@vscode/windows-process-tree', dir, target)
+  expect(check()).toMatch(/duplex stdin/)
+  fakeAddon(addon, null, 0xaa64)
+  expect(check()).toBeNull()
 })

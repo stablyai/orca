@@ -6,10 +6,10 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import {
   ensureWindowsProcessTreeCommandLinePatch,
-  inspectWindowsProcessTreeAddon,
   nodeGypRebuildInvocation,
   nodeGypRebuildTimeoutMs,
   stageWindowsProcessTreeNodeAddonApiHeaders,
+  windowsProcessTreeAddonDefect,
   windowsProcessTreeAddonPath
 } from '../windows/windows-process-tree-gyp-rebuild.mjs'
 import { runProcessSync } from '@orca/process-host'
@@ -325,11 +325,9 @@ function loadNativeModule(moduleName) {
     ) {
       throw new Error('stale build without the kill-on-close job exports; rebuild it')
     }
-    if (inspectWindowsProcessTreeAddon(windowsProcessTreeAddonPath()) === 'unpatched') {
-      throw new Error(
-        'the loaded addon still calls ReadProcessMemory, so it was not built from the patched ' +
-          'source. Rebuild it (pnpm run rebuild:electron) rather than using the published prebuild.'
-      )
+    const defect = windowsProcessTreeAddonDefect(windowsProcessTreeAddonPath(), process.arch)
+    if (defect !== null) {
+      throw new Error(`Rebuild @vscode/windows-process-tree: ${defect}`)
     }
     return
   }

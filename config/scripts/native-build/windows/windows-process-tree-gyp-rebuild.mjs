@@ -80,9 +80,12 @@ export function nodeGypRebuildTimeoutMs(
 }
 
 /** The binary the addon actually loads: the patched lib/index.js prefers a published entry. */
-export function windowsProcessTreeAddonPath(packageDir = WINDOWS_PROCESS_TREE_PACKAGE_DIR) {
+export function windowsProcessTreeAddonPath(
+  packageDir = WINDOWS_PROCESS_TREE_PACKAGE_DIR,
+  arch = process.arch
+) {
   return join(
-    loadedNativeBuildDir(packageDir, '@vscode/windows-process-tree', { platform: 'win32' }),
+    loadedNativeBuildDir(packageDir, '@vscode/windows-process-tree', { platform: 'win32', arch }),
     'windows_process_tree.node'
   )
 }

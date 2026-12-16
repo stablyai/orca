@@ -16,8 +16,8 @@ import {
 } from './electron-start-probe.mjs'
 import {
   ensureWindowsProcessTreeCommandLinePatch,
-  inspectWindowsProcessTreeAddon,
   stageWindowsProcessTreeNodeAddonApiHeaders,
+  windowsProcessTreeAddonDefect,
   windowsProcessTreeAddonPath
 } from '../windows/windows-process-tree-gyp-rebuild.mjs'
 import { disableMsbuildFileTrackingOnWindows } from '../windows/msbuild-file-tracking.mjs'
@@ -203,19 +203,11 @@ function assertWindowsProcessTreeAddonIsPatched() {
   ) {
     return
   }
-  const addonPath = windowsProcessTreeAddonPath()
-  const state = inspectWindowsProcessTreeAddon(addonPath)
-  if (state === 'clean') {
-    return
+  const addonPath = windowsProcessTreeAddonPath(undefined, rebuildArch)
+  const defect = windowsProcessTreeAddonDefect(addonPath, rebuildArch)
+  if (defect !== null) {
+    throw new Error(`The packaged app cannot ship ${addonPath}: ${defect}.`)
   }
-  throw new Error(
-    state === 'missing'
-      ? `the rebuild reported success but ${addonPath} is not there, so the packaged app would ` +
-          'ship no windows-process-tree addon at all.'
-      : `${addonPath} still imports ReadProcessMemory, so it was not built from the patched ` +
-          'command-line reader. The packaged app would carry the primitive MDE scores as ' +
-          'credential dumping.'
-  )
 }
 
 // Inspect binary even if Electron probe is unavailable or target arch cannot execute. Same-host missing output falls back to unsafe prebuild and must fail; cross-host only warns.
@@ -549,6 +541,12 @@ function requiresPatchedNodePtySourceBuild() {
 }
 
 function probeElectronNativeModules(moduleNames) {
+  if (moduleNames.includes('@vscode/windows-process-tree')) {
+    const defect = windowsProcessTreeAddonDefect(windowsProcessTreeAddonPath(), rebuildArch)
+    if (defect !== null) {
+      return { ok: false, status: null, stderr: `@vscode/windows-process-tree: ${defect}` }
+    }
+  }
   const { executable: probeExecutable, failure } = resolveNativeProbeExecutable(
     getElectronExecutablePath(),
     electronPackageIsUsable(),
