@@ -1,7 +1,10 @@
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import { usageLimitCutContinuable } from './structured-agent-session-usage-limit-disposition'
-import { eligibleAccountSwitchCut } from './structured-agent-session-switch-eligibility'
+import {
+  eligibleAccountSwitchCut,
+  switchVerdictCutKey as cutKeyOf
+} from './structured-agent-session-switch-eligibility'
 import {
   createSwitchVerdictIndex,
   resolveSwitchVerdictWaiters as resolveWaiters,
@@ -12,7 +15,6 @@ import {
   type AccountSwitchVerdict,
   type SwitchVerdictEntry
 } from './structured-agent-session-switch-hold'
-import { automaticSwitchCutIdentity as cutKeyOf } from '../../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult
@@ -26,8 +28,15 @@ import type { AutomaticAccountSwitchContinuedResult } from '../../../../shared/t
 export { eligibleAccountSwitchCut }
 export type { AccountSwitchVerdict, AccountSwitchHold, AccountSwitchRuntimeHooks }
 
-type CutRef = { turnItemId: string; resetsAt?: number } | null | undefined
-type KeptCut = (NonNullable<CutRef> & { signedOut?: unknown }) | null | undefined
+type CutRef =
+  | {
+      turnItemId: string
+      resetsAt?: number
+      signedOut?: { at: number; cause?: string; turnItemId?: string }
+    }
+  | null
+  | undefined
+type KeptCut = CutRef
 type ContResult = AutomaticAccountSwitchContinuedResult
 
 /** Owns in-memory per-cut switch verdicts, hold predicates, waiters, and release reconciliation. */
@@ -155,7 +164,7 @@ export function createAccountSwitchVerdicts(
       return existing.verdict === 'stays' ? false : (existing.verdict ?? undecided(id, existing))
     }
     // Once a continuation is accepted, the journal no longer reports a usage-limit cut, so match by turn id.
-    const byTurnKey = byTurn.get(turnKey(id, cut.turnItemId))
+    const byTurnKey = !cut.signedOut ? byTurn.get(turnKey(id, cut.turnItemId)) : undefined
     if (byTurnKey !== undefined && entries.get(byTurnKey)?.verdict === 'moved') {
       return 'moved'
     }
@@ -166,7 +175,11 @@ export function createAccountSwitchVerdicts(
       return false
     }
     dropSettledForSession(id, key)
-    insert(key, { sessionId: id, turnItemId: cut.turnItemId, waiters: new Set() })
+    insert(key, {
+      sessionId: id,
+      turnItemId: cut.signedOut?.turnItemId ?? cut.turnItemId,
+      waiters: new Set()
+    })
     hooks.onHold(id)
     return undecided(id)
   }
@@ -181,7 +194,8 @@ export function createAccountSwitchVerdicts(
       return wait(existing)
     }
     const cut = await hooks.readCut(id).catch(() => null)
-    if (!cut || cut.turnItemId !== turnItemId || !holdsEnd(id, cut)) {
+    const matchesTurn = cut?.turnItemId === turnItemId || cut?.signedOut?.turnItemId === turnItemId
+    if (!cut || !matchesTurn || !holdsEnd(id, cut)) {
       return null
     }
     const entry = entries.get(cutKeyOf(id, cut))
@@ -199,14 +213,15 @@ export function createAccountSwitchVerdicts(
     const movedKeys = new Set(movedList.map((c) => cutKeyOf(c.id, c.cut)))
     for (const c of candidates) {
       const key = cutKeyOf(c.id, c.cut)
+      const indexedTurn = c.cut.signedOut?.turnItemId ?? c.cut.turnItemId
       processedKeys.add(key)
       if (movedKeys.has(key) || isMovedBySwitch(c.id, c.cut)) {
-        markSwitched(key, c.id, c.cut.turnItemId)
+        markSwitched(key, c.id, indexedTurn)
         if (movedKeys.has(key) && entries.get(key)?.switched) {
           continued.noteMoved(key, c, moved)
         }
       } else {
-        record(key, c.id, c.cut.turnItemId, 'stays', released)
+        record(key, c.id, indexedTurn, 'stays', released)
       }
     }
   }

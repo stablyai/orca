@@ -54,10 +54,14 @@ export class AgentStatusObservedPaneIdentityCapture {
     this.pending.set(enriched.paneKey, enriched)
   }
 
-  attach(runtime: ObservedStatusRuntime): void {
+  attach(
+    runtime: ObservedStatusRuntime,
+    onReplay?: (enriched: EnrichedAgentHookEventPayload) => void
+  ): void {
     this.runtime = runtime
     for (const enriched of this.pending.values()) {
       recordObservedAgentStatusPaneIdentity(this.identities, enriched, runtime)
+      onReplay?.(enriched)
     }
     this.pending.clear()
   }

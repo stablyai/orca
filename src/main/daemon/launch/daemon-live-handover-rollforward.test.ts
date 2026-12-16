@@ -127,7 +127,7 @@ describe.skipIf(process.platform === 'win32')(
           legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
           current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
         })
-        expect(migrated).toBe(false)
+        expect(migrated).toBe('skipped')
         expect(daemonA.host.listSessions()).toHaveLength(1)
         expect(daemonC.host.listSessions()).toHaveLength(0)
 
@@ -367,7 +367,7 @@ describe.skipIf(process.platform === 'win32')(
           legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
           current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
         })
-        expect(migrated).toBe(true)
+        expect(migrated).toBe('unknown')
         await vi.waitFor(() => expect(ownershipChecked).toBe(true))
         await vi.advanceTimersByTimeAsync(22_000)
         vi.useRealTimers()

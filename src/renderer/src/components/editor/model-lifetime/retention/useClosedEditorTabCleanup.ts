@@ -10,6 +10,7 @@ import { isKeptEditorBufferView } from '@/store/slices/editor/buffers/editor-buf
 import { getEditorModelOwnerKey } from '../identity/editor-model-owner'
 import { toEditorModelUriWith } from '../identity/editor-model-uri-core'
 import type { ClosedEditorTab } from './closed-editor-tab-disposal'
+import { disposeRegisteredGitGraphHistory } from '../../git-graph/git-graph-disposer-registry'
 
 const IMPORT_RETRY_DELAYS_MS = [250, 500, 1_000, 2_000, 5_000] as const
 const EXHAUSTED_RETRY_COOLDOWN_MS = 60_000
@@ -129,6 +130,9 @@ function createLazyClosedEditorTabCleanup(store: StoreApi<AppState>): CleanupHan
         live.filePath !== previous.filePath ||
         (previous.mode === 'edit' && live.modelOwnerKey !== previous.modelOwnerKey)
       ) {
+        if (previous.mode === 'git-graph' && live?.mode !== 'git-graph') {
+          disposeRegisteredGitGraphHistory(id)
+        }
         const key = closedDescriptorKey(previous)
         if (
           !closedDuringBootstrap.has(key) &&

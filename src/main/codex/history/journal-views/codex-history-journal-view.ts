@@ -35,6 +35,7 @@ export type CodexHistoryJournalView = {
   hadHelpers?: boolean
   /** Subagents whose saved card reads settled. */
   settledHelpers?: ReadonlySet<string>
+  endedOutside?: boolean
 }
 
 /** `helper`: the view of one helper's thread, from the rows it produced. `helperCards`: also
@@ -66,6 +67,7 @@ export function sameCodexHistoryJournalView(
     a.unresolvedOrigin === b.unresolvedOrigin &&
     a.importedAt === b.importedAt &&
     a.hasRows === b.hasRows &&
+    a.endedOutside === b.endedOutside &&
     a.latest === b.latest &&
     JSON.stringify(a.latestPosition) === JSON.stringify(b.latestPosition) &&
     JSON.stringify([...(a.terminal ?? [])]) === JSON.stringify([...(b.terminal ?? [])]) &&
