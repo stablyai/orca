@@ -5,7 +5,7 @@ import {
   holdRestoredCanvasUntilSyncCloses,
   isSynchronizedOutputHeld,
   presentEmptiedCanvas,
-  presentRestoredReleasedCanvas
+  presentFullViewportNow
 } from './terminal-render-pause-release'
 import { isWebglCanvasBackingReleased } from './terminal-webgl-hidden-canvas-release'
 
@@ -133,7 +133,7 @@ export function restoreReleasedPaneWebglCanvas(
     // Hold repaint when a new DEC-2026 frame began after collapse: let xterm buffer rows and present
     // synchronously once sync closes or xterm's watchdog expires (even if rAF is withheld).
     const presentNow = (): void => {
-      if (!presentRestoredReleasedCanvas(pane.terminal)) {
+      if (!presentFullViewportNow(pane.terminal)) {
         pane.terminal.refresh(0, pane.terminal.rows - 1)
       }
     }

@@ -29,7 +29,6 @@ import {
 import {
   expireHiddenWebglPrewarm,
   maxRetainedHiddenWebglContexts,
-  reserveHiddenWebglPrewarm,
   releaseHiddenWebglRetention,
   tryRetainHiddenPanesWebgl,
   type HiddenWebglRetentionOwner,
@@ -113,25 +112,6 @@ export function suspendPaneManagerRendering(
       : undefined,
     mode
   )
-}
-
-export function prewarmHiddenPaneRendering(manager: PrewarmManager): void {
-  const candidates: ManagedPaneInternal[] = []
-  manager.forEachInternalPane((pane) => {
-    if (pane.webglAddon) {
-      setWebglPaneSuspended(pane.terminal, false)
-    } else if (pane.gpuRenderingEnabled && shouldUseTerminalWebgl(pane)) {
-      if (pane.webglAttachmentDeferred) {
-        candidates.push(pane)
-      }
-    } else {
-      restoreDomRendererIfMissing(pane.terminal)
-    }
-  })
-  for (const pane of reserveHiddenWebglPrewarm(manager, candidates)) {
-    setWebglPaneSuspended(pane.terminal, false)
-    reattachWebglIfNeeded(pane)
-  }
 }
 
 export function finishHiddenPanePrewarm(manager: PrewarmManager, keepLeased: boolean): void {
@@ -318,8 +298,11 @@ export function clearPaneWebglTextureAtlases(panes: Iterable<ManagedPaneInternal
   }
 }
 
-export function presentPaneViewports(panes: Iterable<ManagedPaneInternal>): void {
+export function presentPaneViewports(
+  panes: Iterable<ManagedPaneInternal>,
+  synchronous = false
+): void {
   for (const pane of panes) {
-    presentPaneViewport(pane)
+    presentPaneViewport(pane, synchronous)
   }
 }

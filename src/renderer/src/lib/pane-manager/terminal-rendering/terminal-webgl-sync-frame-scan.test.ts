@@ -203,6 +203,37 @@ describe('O(1) DEC-2026 protection, deferred collapse, and post-collapse restore
     expect(canvas.width).toBe(0)
   })
 
+  it('reclaims a chat-covered frame when a brief unpause starts the watchdog without another parse', async () => {
+    const { terminal, pane } = createRealPane(true)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulate xterm intersection changes around a real DEC hold.
+    const { _core: core } = terminal as unknown as XtermCoreProbe
+    core._renderService._isPaused = true
+    await writeAndWait(terminal, '\x1b[?2026h')
+    vi.useFakeTimers()
+    const canvas = document.createElement('canvas')
+    disposables.push(() => stopReleasingWebglCanvasBacking(canvas))
+    releaseWebglCanvasBackingWhileHidden(
+      canvas,
+      () => true,
+      () => {},
+      { isSynchronizedFrameActive: () => isPaneHoldingSynchronizedFrame(pane) },
+      terminal
+    )
+    setWebglChatCoverOccluded(terminal, true)
+    setWebglPaneSuspended(terminal, true)
+    await vi.advanceTimersByTimeAsync(7_000)
+    expect(terminal.modes.synchronizedOutputMode).toBe(true)
+    expect(canvas.width).toBeGreaterThan(0)
+    setWebglPaneSuspended(terminal, false)
+    core._renderService._isPaused = false
+    terminal.refresh(0, terminal.rows - 1)
+    core._renderService._isPaused = true
+    setWebglPaneSuspended(terminal, true)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(terminal.modes.synchronizedOutputMode).toBe(false)
+    expect(canvas.width).toBe(0)
+  })
+
   it('never paints an erased Frame B when Frame A closes into Frame B before timeout, and presents synchronously on close or watchdog with rAF withheld', async () => {
     const { terminal, pane } = createRealPane(true)
     await writeAndWait(terminal, 'initial content')

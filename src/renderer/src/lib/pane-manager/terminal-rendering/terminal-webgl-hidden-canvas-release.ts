@@ -67,8 +67,8 @@ export function releaseWebglCanvasBackingWhileHidden(
     release.unsubscribeReleasable = null
   }
   const clearSyncSettleSubscription = (): void => {
-    release.unsubscribeSyncSettle?.()
-    release.unsubscribeSyncSettle = null
+    release.syncSettle?.dispose()
+    release.syncSettle = null
   }
   const isSyncActive = (): boolean =>
     isSynchronizedFrameActive?.() ?? isTerminalSynchronizedOutputActive(release.terminalKey)
@@ -82,7 +82,7 @@ export function releaseWebglCanvasBackingWhileHidden(
   const restoreNow = (): void => {
     clearSyncSettleSubscription()
     cancelStaggeredRestore(release)
-    if (release.released) {
+    if (release.released || release.atlasShrunk) {
       release.released = false
       invokeBestEffort(onBeforeRestore)
     }
@@ -123,7 +123,7 @@ export function releaseWebglCanvasBackingWhileHidden(
         release.atlasShrunk = true
         invokeBestEffort(hookObj.onSyncHold)
       }
-      release.unsubscribeSyncSettle ??= subscribeTerminalSyncSettle(
+      release.syncSettle ??= subscribeTerminalSyncSettle(
         release.terminalKey,
         view,
         isSyncActive,
@@ -132,7 +132,9 @@ export function releaseWebglCanvasBackingWhileHidden(
           syncHiddenState()
         }
       )
-      if (!release.unsubscribeSyncSettle) {
+      if (release.syncSettle) {
+        release.syncSettle.arm()
+      } else {
         armTimer(nowMs + SYNC_FRAME_COLLAPSE_RETRY_MS)
       }
       return
@@ -215,7 +217,7 @@ export function releaseWebglCanvasBackingWhileHidden(
     timer: null,
     timerDeadline: null,
     unsubscribeReleasable: null,
-    unsubscribeSyncSettle: null,
+    syncSettle: null,
     hasBox: false,
     occluded: initiallyOccluded,
     suspended: initiallySuspended,
@@ -292,11 +294,11 @@ export function stopReleasingWebglCanvasBacking(canvas: HTMLCanvasElement): void
   release.tracked = false
   cancelStaggeredRestore(release)
   cancelPendingRestoredCanvasSyncClose(release.terminalKey)
-  release.unsubscribeSyncSettle?.()
-  release.unsubscribeSyncSettle = null
+  release.syncSettle?.dispose()
+  release.syncSettle = null
   release.cancelTimer()
   release.disconnectObservers?.()
-  if (release.released) {
+  if (release.released || release.atlasShrunk) {
     invokeBestEffort(release.onBeforeRestore)
   }
   if (release.terminalKey && canvasByTerminal.get(release.terminalKey) === canvas) {

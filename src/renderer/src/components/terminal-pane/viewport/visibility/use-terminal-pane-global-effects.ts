@@ -6,6 +6,7 @@ import { useTerminalPaneFocusEvent } from '../../input/focus/use-terminal-pane-f
 import { useTerminalProgrammaticPasteEvent } from '../../input/paste/use-terminal-programmatic-paste-event'
 import { useTerminalDictationInsertEvent } from '../../input/paste/use-terminal-dictation-insert-event'
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import type { SchedulePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import type { IDisposable } from '@xterm/xterm'
@@ -26,7 +27,6 @@ import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-
 import {
   canLightResumePaneRendering,
   finishHiddenPanePrewarm,
-  prewarmHiddenPaneRendering,
   preparePanesForVisibleLayout
 } from '@/lib/pane-manager/terminal-rendering/pane-rendering-control'
 import {
@@ -44,7 +44,7 @@ type UseTerminalPaneGlobalEffectsArgs = {
   isWorktreeActive?: boolean
   isSyncFitEnabled: boolean
   /** Keep WebGL attached in a laid-out hidden host so a likely reveal skips context and atlas setup. */
-  warmRendererWhileHidden?: boolean
+  warmRendererWhileHidden?: SchedulePanePrewarm
   paneCount: number
   terminalManager: PaneManager | null
   managerRef: React.RefObject<PaneManager | null>
@@ -64,7 +64,7 @@ export function useTerminalPaneGlobalEffects({
   isChatViewMode = false,
   isWorktreeActive = isVisible,
   isSyncFitEnabled,
-  warmRendererWhileHidden = false,
+  warmRendererWhileHidden,
   paneCount,
   managerRef,
   terminalManager,
@@ -139,7 +139,7 @@ export function useTerminalPaneGlobalEffects({
     if (container) {
       noteWorktreeSurfaceVisibility(
         container,
-        isWorktreeActive || warmRendererWhileHidden || isSyncFitEnabled
+        isWorktreeActive || Boolean(warmRendererWhileHidden) || isSyncFitEnabled
       )
     }
   }, [
@@ -214,13 +214,12 @@ export function useTerminalPaneGlobalEffects({
           captureViewportPositions
         })
       }
-      prewarmHiddenPaneRendering(manager)
       warmedWhileHiddenRef.current = true
       renderingSuspendedByVisibilityRef.current = true
       hiddenReasonRef.current = 'surface'
       wasVisibleRef.current = false
       wasWorktreeActiveRef.current = isWorktreeActive
-      return
+      return warmRendererWhileHidden(tabId, manager)
     }
     if (warmedWhileHiddenRef.current) {
       clearSpeculativeRetentionWatch()
@@ -276,6 +275,7 @@ export function useTerminalPaneGlobalEffects({
     managerRef,
     terminalManager,
     withSuppressedScrollTracking,
+    tabId,
     worktreeId
   ])
 

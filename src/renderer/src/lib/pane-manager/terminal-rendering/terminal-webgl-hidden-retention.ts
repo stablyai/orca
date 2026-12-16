@@ -56,44 +56,49 @@ function liveSubset(
   }
 }
 
-// A partially retained split can own both real and speculative contexts without moving its real LRU entry.
+export type PrewarmCandidate = { owner: PrewarmManager; pane: ManagedPaneInternal }
+
 export function reserveHiddenWebglPrewarm(
-  owner: PrewarmManager,
-  candidates: ManagedPaneInternal[]
-): ManagedPaneInternal[] {
-  const spare =
+  candidates: PrewarmCandidate[],
+  tryAttach: (pane: ManagedPaneInternal) => boolean
+): void {
+  let spare =
     maxRetainedHiddenWebglContexts('tab') -
     retainedEntries.reduce((sum, entry) => sum + liveContextCount(entry), 0)
-  if (spare <= 0 || !candidates.length) {
-    return []
+  for (const { owner, pane } of candidates) {
+    if (spare <= 0) {
+      break
+    }
+    if (tryAttach(pane)) {
+      recordPrewarmedPane(owner, pane)
+      spare -= 1
+    }
   }
-  const preferredPaneId = owner.getActivePane()?.id
-  const preferred = candidates.find((pane) => pane.id === preferredPaneId)
-  const selected = (
-    preferred ? [preferred, ...candidates.filter((pane) => pane !== preferred)] : candidates
-  ).slice(0, spare)
-  for (const pane of selected) {
-    pane.webglAttachmentDeferred = false
-  }
+}
+
+// A partially retained split can own both real and speculative contexts without moving its real LRU entry.
+function recordPrewarmedPane(owner: PrewarmManager, pane: ManagedPaneInternal): void {
   const real = retainedEntries.find((entry) => entry.owner === owner && !entry.speculative)
   if (real) {
-    const retained = Array.from(real.livePanes()).filter((pane) => pane.webglAddon)
+    const retained = Array.from(real.livePanes()).filter(
+      (other) => other !== pane && other.webglAddon
+    )
     real.livePanes = liveSubset(owner, retained)
   }
+  const preferredPaneId = owner.getActivePane()?.id
   const existing = retainedEntries.find((entry) => entry.owner === owner && entry.speculative)
   if (existing) {
-    existing.livePanes = liveSubset(owner, [...existing.livePanes(), ...selected])
+    existing.livePanes = liveSubset(owner, [...existing.livePanes(), pane])
     existing.preferredPaneId = preferredPaneId
   } else {
     retainedEntries.push({
       owner,
-      livePanes: liveSubset(owner, selected),
+      livePanes: liveSubset(owner, [pane]),
       preferredPaneId,
       detachDomOnEvict: true,
       speculative: true
     })
   }
-  return selected
 }
 
 export function expireHiddenWebglPrewarm(owner: HiddenWebglRetentionOwner): void {
@@ -163,7 +168,7 @@ export function tryRetainHiddenPanesWebgl(
   }
 
   const preservePosition = existingIndex !== -1 && options.preserveOrderIfRetained === true
-  const { maxContexts } = options
+  const maxContexts = Math.max(0, options.maxContexts)
   const existingEntry = existingIndex !== -1 ? retainedEntries[existingIndex] : undefined
   const entry: RetainedHiddenEntry = {
     owner,
@@ -173,7 +178,7 @@ export function tryRetainHiddenPanesWebgl(
     speculative: options.spareOnly === true
   }
 
-  const ownCount = liveContextCount(entry)
+  let ownCount = liveContextCount(entry)
   if (entry.speculative) {
     const spare = maxContexts - otherTotal
     if (ownCount === 0 || spare <= 0) {
@@ -186,17 +191,23 @@ export function tryRetainHiddenPanesWebgl(
     return true
   }
 
+  // Trim oversized splits in place before ordinary LRU eviction, including on a reduced worktree cap.
+  const frameState = createFrameStateReader()
+  if (ownCount > maxContexts) {
+    trimIncomingEntryToLimit(entry, ownCount, maxContexts, frameState)
+    ownCount = liveContextCount(entry)
+  }
+
   // Real hides enforce reduced caps even when this owner cannot be admitted.
   if (ownCount > 0) {
     upsertEntry(entry, existingIndex, preservePosition)
   } else {
     rejectOwner(existingIndex)
   }
-  let excess = otherTotal + ownCount - Math.max(0, maxContexts)
+  let excess = otherTotal + ownCount - maxContexts
   if (excess <= 0) {
     return ownCount > 0
   }
-  const frameState = createFrameStateReader()
   excess = reclaimRetentionTier(retainedEntries, excess, frameState, { speculative: true })
   if (excess > 0) {
     reclaimRetentionTier(retainedEntries, excess, frameState, {

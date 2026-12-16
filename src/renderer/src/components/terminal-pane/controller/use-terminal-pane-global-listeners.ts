@@ -89,7 +89,7 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneMountedCo
     isChatViewMode: effectiveChatViewMode,
     isWorktreeActive,
     isSyncFitEnabled: isRendererVisible || shouldMeasureHiddenStartup,
-    warmRendererWhileHidden: warmRendererWhileHidden === true,
+    warmRendererWhileHidden,
     paneCount,
     managerRef,
     containerRef,

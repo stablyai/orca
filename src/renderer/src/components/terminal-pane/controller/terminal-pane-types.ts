@@ -1,3 +1,4 @@
+import type { SchedulePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
 import type { TerminalTabCloseIntent } from '../../terminal/tab-lifecycle/terminal-tab-close-intent'
 
 /** 'layout' fits the hidden pane at real size; 'warm' also keeps its renderer live. */
@@ -13,7 +14,7 @@ export type TerminalPaneProps = {
   /** Lay out while hidden (like a hidden startup) so a likely reveal skips first fit and style. */
   measureWhileHidden?: boolean
   /** Keep WebGL attached in the laid-out hidden host so a likely reveal skips context and atlas setup. */
-  warmRendererWhileHidden?: boolean
+  warmRendererWhileHidden?: SchedulePanePrewarm
   // Activity portals can isolate one split without changing expanded state or persistence.
   isolatedPaneKey?: string | null
   // Why: one-off command terminals keep split shortcuts but hide the prominent header button.

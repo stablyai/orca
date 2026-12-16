@@ -513,6 +513,9 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     }
     const addon = {
       _renderer: {
+        renderRows: () => {
+          glyphRenderer._uploadedTextureCount = 1
+        },
         _gl: {
           TEXTURE0: 0,
           TEXTURE_2D: 1,
@@ -528,22 +531,32 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     }
 
     const held = createFakeCanvas()
-    const heldTerminal = { modes: { synchronizedOutputMode: true } }
+    const heldTerminal = { modes: { synchronizedOutputMode: false } }
+    const hooks = releaseMod.createHiddenWebglReleaseHooks(addon)
     releaseMod.releaseWebglCanvasBackingWhileHidden(
       held,
       () => true,
       () => {},
-      releaseMod.createHiddenWebglReleaseHooks(addon),
+      { ...hooks, isSynchronizedFrameActive: () => true },
       heldTerminal
     )
     FakeResizeObserver.instances.at(-1)!.trigger(held, 800, 600)
-    releaseMod.setWebglPaneSuspended(heldTerminal, true)
+    releaseMod.setWebglChatCoverOccluded(heldTerminal, true)
     await vi.advanceTimersByTimeAsync(141_000)
     expect([held.width, held.height]).toEqual([800, 600])
-    releaseMod.stopReleasingWebglCanvasBacking(held)
+    addon._renderer.renderRows()
+    expect(glyphRenderer._uploadedTextureCount).toBe(0)
     expect(texImage2D).toHaveBeenCalledTimes(1)
     expect(flush).toHaveBeenCalledTimes(1)
+    releaseMod.setWebglChatCoverOccluded(heldTerminal, false)
+    addon._renderer.renderRows()
+    expect(glyphRenderer._uploadedTextureCount).toBe(1)
+    releaseMod.setWebglChatCoverOccluded(heldTerminal, true)
+    await vi.advanceTimersByTimeAsync(5_000)
     expect(glyphRenderer._uploadedTextureCount).toBe(0)
+    releaseMod.stopReleasingWebglCanvasBacking(held)
+    addon._renderer.renderRows()
+    expect(glyphRenderer._uploadedTextureCount).toBe(1)
 
     const canvas = createFakeCanvas(800, 600)
     const refresh = vi.fn()
@@ -581,6 +594,19 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     async (userAgent) => {
       vi.stubGlobal('navigator', { userAgent })
       const control = await import('./pane-rendering-control')
+      const split = Array.from({ length: 6 }, () => createFakePane())
+      control.suspendPaneManagerRendering(split, () => split, true, {
+        mode: 'tab',
+        preferredPaneId: split[0].id
+      })
+      control.suspendPaneManagerRendering(split, () => split, true, {
+        mode: 'full',
+        preserveOrderIfRetained: true
+      })
+      expect(split.filter((pane) => pane.webglAddon)).toHaveLength(4)
+      expect(split[0].webglAddon).not.toBeNull()
+      control.resumeLightTabPaneRendering(split, split)
+
       const older = Array.from({ length: 3 }, () => createFakePane())
       const newer = Array.from({ length: 3 }, () => createFakePane())
       control.suspendPaneManagerRendering(older, () => older, true, 'tab')
@@ -866,41 +892,5 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     expect(countedPane.webglAddon).toBeNull()
     expect(split.filter((pane) => pane.webglAddon)).toHaveLength(4)
     control.resumeLightTabPaneRendering(split, split)
-  })
-
-  it('preserves real LRU order and reserves only spare slots for the focused split during hover', async () => {
-    vi.stubGlobal('navigator', { userAgent: 'Linux' })
-    const control = await import('./pane-rendering-control')
-    const panes = [
-      createFakePane(),
-      createFakePane({ hasWebgl: false }),
-      createFakePane({ hasWebgl: false })
-    ]
-    const manager = {
-      getActivePane: () => panes[2],
-      forEachInternalPane: (visit: (pane: ManagedPaneInternal) => void) => {
-        panes.forEach(visit)
-        return false
-      }
-    }
-    const others = Array.from({ length: 6 }, () => createFakePane())
-    control.suspendPaneManagerRendering(manager, () => panes, true, 'full')
-    for (const pane of others.slice(0, 4)) {
-      control.suspendPaneManagerRendering(pane, () => [pane], true, 'tab')
-    }
-    control.prewarmHiddenPaneRendering(manager)
-    expect(panes.map((pane) => pane.webglAttachmentDeferred)).toEqual([true, true, false])
-    panes[2].webglAddon = createFakePane().webglAddon
-    control.finishHiddenPanePrewarm(manager, false)
-    expect(panes.map((pane) => Boolean(pane.webglAddon))).toEqual([true, false, false])
-    control.suspendPaneManagerRendering(others[4], () => [others[4]], true, 'tab')
-    control.prewarmHiddenPaneRendering(manager)
-    expect(panes.every((pane) => pane.webglAttachmentDeferred)).toBe(true)
-    control.suspendPaneManagerRendering(others[5], () => [others[5]], true, 'tab')
-    expect(panes[0].webglAddon).toBeNull()
-    expect(others.every((pane) => pane.webglAddon)).toBe(true)
-    for (const pane of others) {
-      control.resumeLightTabPaneRendering([pane], pane)
-    }
   })
 })

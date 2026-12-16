@@ -19,7 +19,8 @@ import {
 } from './terminal-worktree-prewarm'
 import { TERMINAL_TAB_COLD_PARK_DELAY_MS } from '../../terminal-pane/parking/retention/terminal-hidden-view-parking'
 import type { TerminalColdActivationController } from '../workspace-mounting/terminal-cold-activation'
-import { hasRetainedWorkspaceTerminalFrames } from './terminal-worktree-retained-frames'
+import { holdHoveredWebglBacking } from '@/lib/pane-manager/terminal-rendering/hidden-worktree-webgl-budget'
+import { getRetainedWorkspaceTerminalSurfaces } from './terminal-worktree-retained-frames'
 import {
   resolveReattachPtyIds,
   scheduleTerminalPrewarmStage,
@@ -34,6 +35,7 @@ type PrewarmLease = {
   cancelNextStage: (() => void) | null
   // Hovered leases stay laid out for the press; neighbor-only leases settle hidden once warm.
   hovered: boolean
+  releaseBacking?: () => void
   /** Set when the lease narrowed a live, unrestricted mount; release hands those panes back. */
   narrowedLiveMount: TerminalPrewarmNarrowing | null
 }
@@ -128,8 +130,18 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
       advance(worktreeId, lease, stage)
     }
 
+    const warmRetainedOrMeasure = (worktreeId: string, lease: PrewarmLease): void => {
+      const surfaces = getRetainedWorkspaceTerminalSurfaces(worktreeId)
+      if (!surfaces) {
+        startMeasuring(worktreeId, lease, 'layout')
+      } else if (lease.hovered) {
+        lease.releaseBacking = holdHoveredWebglBacking(surfaces)
+      }
+    }
+
     const release = (worktreeId: string, lease: PrewarmLease): void => {
       lease.cancelNextStage?.()
+      lease.releaseBacking?.()
       leases.delete(worktreeId)
       if (lease.narrowedLiveMount) {
         narrowingUndo.schedule(worktreeId, lease.narrowedLiveMount)
@@ -241,10 +253,9 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
       leases.set(worktreeId, next)
       if (needsTabPlan) {
         startMeasuring(worktreeId, next, 'mount')
-      } else if (!hasRetainedWorkspaceTerminalFrames(worktreeId)) {
-        startMeasuring(worktreeId, next, 'layout')
+        return
       }
-      // A retained frame only needs the parking exemption, even on hover.
+      warmRetainedOrMeasure(worktreeId, next)
     }
 
     const confirmSessionsThenLease = (worktreeId: string, tabs: readonly TerminalTab[]): void => {
@@ -295,11 +306,11 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
         if (!existing) {
           lease(worktreeId, hovered)
         } else if (hovered !== existing.hovered) {
+          existing.releaseBacking?.()
+          existing.releaseBacking = undefined
           existing.hovered = hovered
           if (hovered) {
-            if (!hasRetainedWorkspaceTerminalFrames(worktreeId)) {
-              startMeasuring(worktreeId, existing, 'layout')
-            }
+            warmRetainedOrMeasure(worktreeId, existing)
           } else if (existing.cancelNextStage === null) {
             stopMeasuring(worktreeId)
           }

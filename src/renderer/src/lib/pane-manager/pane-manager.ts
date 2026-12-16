@@ -268,8 +268,8 @@ export class PaneManager {
     clearPaneWebglTextureAtlases(this.panes.values())
   }
 
-  presentViewports(): void {
-    presentPaneViewports(this.panes.values())
+  presentViewports(synchronous = false): void {
+    presentPaneViewports(this.panes.values(), synchronous)
   }
 
   forEachInternalPane(visit: (pane: ManagedPaneInternal) => boolean | void): boolean {

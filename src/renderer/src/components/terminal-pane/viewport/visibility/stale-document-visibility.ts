@@ -180,6 +180,17 @@ export function clearDocumentVisibilityProvenStale(): boolean {
   return true
 }
 
+function deliverVisibleWake(state: WindowVisibilityState, resumeGeneration: number): void {
+  state.pendingWakeGeneration = null
+  notifyRecoveryListeners(state, {
+    stale: false,
+    visible: true,
+    reason: 'native-window-wake',
+    resumeGeneration,
+    transitionedVisible: false
+  })
+}
+
 function installGlobalListeners(state: WindowVisibilityState): void {
   if (state.listenersInstalled) {
     return
@@ -190,6 +201,7 @@ function installGlobalListeners(state: WindowVisibilityState): void {
     markDocumentVisibilityProvenStale('user-input')
   }
   const onDocumentVisibilityChange = (): void => {
+    const pendingWake = state.pendingWakeGeneration
     const hadProof = state.wakeProvenStale || state.userProvenStale
     const wasActive = isStaleOverrideActive(state)
     clearVisibilityProof(state)
@@ -197,6 +209,14 @@ function installGlobalListeners(state: WindowVisibilityState): void {
       state: typeof document !== 'undefined' ? document.visibilityState : 'visible',
       clearedStaleOverride: wasActive
     })
+    // A real reveal supersedes the query, but the OS resume still needs its atlas sweep.
+    if (pendingWake !== null && !isDocumentHidden()) {
+      if (state.nativeWindowShown !== false) {
+        deliverVisibleWake(state, pendingWake)
+        return
+      }
+      state.pendingWakeGeneration = pendingWake
+    }
     if (hadProof) {
       notifyRecoveryListeners(state, {
         stale: false,
@@ -232,13 +252,7 @@ function installGlobalListeners(state: WindowVisibilityState): void {
       }
       return
     }
-    notifyRecoveryListeners(state, {
-      stale: false,
-      visible: true,
-      reason: 'native-window-wake',
-      resumeGeneration: resumeGen,
-      transitionedVisible: false
-    })
+    deliverVisibleWake(state, resumeGen)
   }
   const doc =
     typeof document !== 'undefined' && typeof document.addEventListener === 'function'

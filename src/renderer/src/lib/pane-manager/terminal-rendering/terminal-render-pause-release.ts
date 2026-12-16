@@ -241,32 +241,11 @@ export function isSynchronizedOutputHeld(terminal: unknown): boolean {
 /** Paints an unpaused viewport now: a replacement canvas is blank until it paints, and a DEC 2026 frame parsed before a scheduled paint would hold it blank until the frame closes. */
 export function paintReplacementCanvasNow(terminal: unknown): boolean {
   const service = getRenderService(terminal)
-  const rows = (terminal as TerminalWithRenderService | null)?.rows
-  if (!service || service._isPaused === true || typeof rows !== 'number' || rows < 1) {
-    return false
-  }
-  // This paint covers the full refresh attach queued; drop it first so the next frame repaints only what the paint itself requests (selection restore, later output).
-  const debouncer = service._renderDebouncer
-  const queued = debouncer && { start: debouncer._rowStart, end: debouncer._rowEnd }
-  if (debouncer) {
-    debouncer._rowStart = undefined
-    debouncer._rowEnd = undefined
-  }
-  try {
-    service.refreshRows(0, rows - 1, true)
-    return true
-  } catch {
-    // A pane disposed mid-rebuild keeps its scheduled refresh.
-    if (debouncer && queued) {
-      debouncer._rowStart = queued.start
-      debouncer._rowEnd = queued.end
-    }
-    return false
-  }
+  return service !== null && !service._isPaused && presentFullViewportNow(terminal)
 }
 
-/** Presents a restored hidden canvas synchronously when idle, or hands full-viewport repaint to xterm's DEC-2026 handler so restore never paints an erased mid-frame buffer before frame close or watchdog expiry. */
-export function presentRestoredReleasedCanvas(terminal: unknown): boolean {
+/** Wake and canvas restore cannot rely on rAF. RenderService still buffers rows during DEC 2026. */
+export function presentFullViewportNow(terminal: unknown): boolean {
   const service = getRenderService(terminal)
   const rows = (terminal as TerminalWithRenderService | null)?.rows
   if (!service || typeof rows !== 'number' || rows < 1) {
@@ -278,6 +257,7 @@ export function presentRestoredReleasedCanvas(terminal: unknown): boolean {
     releaseRenderPause(service)
   }
   const syncHeld = isSynchronizedOutputHeld(terminal)
+  // Drop only the queued rows covered by this paint. A held frame still needs its refresh.
   const debouncer = !syncHeld ? service._renderDebouncer : undefined
   const queued = debouncer && { start: debouncer._rowStart, end: debouncer._rowEnd }
   if (debouncer) {
@@ -300,7 +280,7 @@ export function presentRestoredReleasedCanvas(terminal: unknown): boolean {
 export function presentEmptiedCanvas(terminal: unknown): boolean {
   // A fit or DPR repair can empty the backing again before the first complete restored frame.
   if (typeof terminal === 'object' && terminal && pendingRestoredSyncCloses.has(terminal)) {
-    return presentRestoredReleasedCanvas(terminal)
+    return presentFullViewportNow(terminal)
   }
   const service = getRenderService(terminal)
   if (!service) {

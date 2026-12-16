@@ -1,6 +1,6 @@
 import type { ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
 import { isManagedPaneDisplayNone } from '../terminal-fit/pane-display-visibility'
-import { requestFullViewportPresent } from './terminal-render-pause-release'
+import { presentFullViewportNow, requestFullViewportPresent } from './terminal-render-pause-release'
 
 /** Viewport presentation also serves DOM panes; keep visibility retries separate from WebGL lifecycle. */
 
@@ -71,7 +71,7 @@ function schedulePresentWhenDisplayed(pane: ManagedPaneInternal): void {
 }
 
 /** Retain the coherent canvas during DEC 2026: mid-frame forced painting exposes erase/repaint flashes (#32198). Reveal/atlas recovery waits, bounded by xterm’s synchronized-output safety timeout. */
-export function presentPaneViewport(pane: ManagedPane): void {
+export function presentPaneViewport(pane: ManagedPane, synchronous = false): void {
   const internal = pane as ManagedPaneInternal
   if (internal.webglDisabledAfterContextLoss) {
     return
@@ -84,7 +84,8 @@ export function presentPaneViewport(pane: ManagedPane): void {
       schedulePresentWhenDisplayed(internal)
       return
     }
-    if (!requestFullViewportPresent(pane.terminal)) {
+    const present = synchronous ? presentFullViewportNow : requestFullViewportPresent
+    if (!present(pane.terminal)) {
       // DOM panes can retain stale pixels too; refresh without requiring WebGL.
       pane.terminal.refresh(0, pane.terminal.rows - 1)
     }

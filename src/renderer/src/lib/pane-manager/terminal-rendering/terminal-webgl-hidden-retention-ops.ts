@@ -1,5 +1,5 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
-import { disposeWebgl } from './pane-webgl-renderer'
+import { disposeWebgl, isPaneAwaitingWebglAddon } from './pane-webgl-renderer'
 import { frameEvictionOrder, type GetFrameState } from './terminal-webgl-sync-frame-scan'
 
 /** Identity of the surface whose hidden panes are retained; compared by reference only. */
@@ -18,7 +18,10 @@ export type RetainedHiddenEntry = {
 
 // A prewarm may still be awaiting the lazy WebGL addon when another manager asks for a slot.
 function occupiesSlot(entry: RetainedHiddenEntry, pane: ManagedPaneInternal): boolean {
-  return Boolean(pane.webglAddon) || (entry.speculative && !pane.webglAttachmentDeferred)
+  return (
+    Boolean(pane.webglAddon) ||
+    (entry.speculative && !pane.webglAttachmentDeferred && isPaneAwaitingWebglAddon(pane))
+  )
 }
 
 export function liveContextCount(entry: RetainedHiddenEntry): number {

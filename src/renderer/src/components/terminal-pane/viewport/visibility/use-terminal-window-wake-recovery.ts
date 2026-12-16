@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { getWindowVisibilityState } from './stale-document-visibility-state'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { recoverVisibleTerminalWindowWake } from './terminal-visibility-resume'
 import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
@@ -25,6 +26,7 @@ type WindowWakePtyBinding = IDisposable & {
 }
 
 const DPR_RECOVERY_RETRY_FRAMES = 16
+const WAKE_SETTLE_FALLBACK_MS = 100
 
 function measureWakeRecovery(recover: () => void, onMeasured: (durationMs: number) => void): void {
   const startedAt = performance.now()
@@ -33,6 +35,27 @@ function measureWakeRecovery(recover: () => void, onMeasured: (durationMs: numbe
   } finally {
     onMeasured(performance.now() - startedAt)
   }
+}
+
+// Chromium can withhold animation frames even after native visibility is confirmed.
+function scheduleWakeSettlement(finish: (cancelled: boolean) => void): () => void {
+  let pending = true
+  const complete = (cancelled: boolean): void => {
+    if (!pending) {
+      return
+    }
+    pending = false
+    clearTimeout(timer)
+    if (frameId !== undefined && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(frameId)
+    }
+    finish(cancelled)
+  }
+  const settle = (): void => complete(false)
+  const frameId =
+    typeof requestAnimationFrame === 'function' ? requestAnimationFrame(settle) : undefined
+  const timer = setTimeout(settle, frameId === undefined ? 0 : WAKE_SETTLE_FALLBACK_MS)
+  return () => complete(true)
 }
 
 export function useTerminalWindowWakeRecovery({
@@ -46,7 +69,7 @@ export function useTerminalWindowWakeRecovery({
       return
     }
     let effectDisposed = false
-    let pendingWake: { frameId: number; reportCancelled: () => void } | null = null
+    let cancelPendingWake: (() => void) | null = null
     let lastHandledResumeGeneration = -1
     let dprRecoveryFrameId: number | null = null
     let dprRecoveryFramesRemaining = 0
@@ -57,17 +80,6 @@ export function useTerminalWindowWakeRecovery({
       (typeof document === 'undefined' ||
         document.visibilityState !== 'hidden' ||
         isDocumentVisibilityProvenStale())
-    const cancelScheduledWakeRecovery = (): void => {
-      const wake = pendingWake
-      if (!wake) {
-        return
-      }
-      pendingWake = null
-      if (typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(wake.frameId)
-      }
-      wake.reportCancelled()
-    }
     const cancelScheduledDprRecovery = (): void => {
       if (dprRecoveryFrameId !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(dprRecoveryFrameId)
@@ -87,59 +99,43 @@ export function useTerminalWindowWakeRecovery({
       resumeGeneration?: number
     ): void => {
       const manager = managerRef.current
-      if (!manager || (pendingWake && resumeGeneration === undefined)) {
+      if (!manager || (cancelPendingWake && resumeGeneration === undefined)) {
         return
       }
       // A verified wake supersedes a light pass even when Chromium withholds the settled frame.
-      cancelScheduledWakeRecovery()
-      const kind = `wake-recovery:${source}`
-      let immediateMs = 0
+      cancelPendingWake?.()
+      const startedAt = performance.now()
+      recoverVisibleTerminalWindowWake({ manager, resumeGeneration, phase: 'immediate' })
+      if (resumeGeneration !== undefined) {
+        lastHandledResumeGeneration = resumeGeneration
+      }
+      const immediateMs = performance.now() - startedAt
       const reportWake = (settledMs: number | null): void => {
-        recordTerminalFreezeBreadcrumb(kind, {
+        recordTerminalFreezeBreadcrumb(`wake-recovery:${source}`, {
           source,
           immediateMs,
           settledMs,
           clearGlyphAtlases: resumeGeneration !== undefined
         })
       }
-      measureWakeRecovery(
-        () => {
-          recoverVisibleTerminalWindowWake({ manager, resumeGeneration, phase: 'immediate' })
-          if (resumeGeneration !== undefined) {
-            lastHandledResumeGeneration = resumeGeneration
-          }
-          if (typeof requestAnimationFrame !== 'function') {
-            reassertPanePtySizes()
-            return
-          }
-          const frameId = requestAnimationFrame(() => {
-            if (pendingWake?.frameId !== frameId) {
-              return
-            }
-            pendingWake = null
-            const settledManager = managerRef.current
-            if (!settledManager || !isVisibleRef.current || !isEffectivelyWindowVisible()) {
-              reportWake(null)
-              return
-            }
-            measureWakeRecovery(() => {
-              recoverVisibleTerminalWindowWake({
-                manager: settledManager,
-                resumeGeneration,
-                phase: 'settled'
-              })
-              reassertPanePtySizes()
-            }, reportWake)
-          })
-          pendingWake = { frameId, reportCancelled: () => reportWake(null) }
-        },
-        (durationMs) => {
-          immediateMs = durationMs
-          if (pendingWake === null) {
-            reportWake(null)
-          }
+      cancelPendingWake = scheduleWakeSettlement((cancelled) => {
+        cancelPendingWake = null
+        if (
+          cancelled ||
+          managerRef.current !== manager ||
+          !isVisibleRef.current ||
+          !isEffectivelyWindowVisible() ||
+          (resumeGeneration !== undefined &&
+            resumeGeneration !== getWindowVisibilityState().resumeGeneration)
+        ) {
+          reportWake(null)
+          return
         }
-      )
+        measureWakeRecovery(() => {
+          recoverVisibleTerminalWindowWake({ manager, resumeGeneration, phase: 'settled' })
+          reassertPanePtySizes()
+        }, reportWake)
+      })
     }
     // Frequent refocus atlas clears race xterm page merging; retry WebGL/refit with pane-scoped repaint instead.
     const onFocus = (): void => {
@@ -149,7 +145,7 @@ export function useTerminalWindowWakeRecovery({
     }
     const onVisibilityChange = (): void => {
       if (!isEffectivelyWindowVisible()) {
-        cancelScheduledWakeRecovery()
+        cancelPendingWake?.()
         return
       }
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
@@ -162,7 +158,7 @@ export function useTerminalWindowWakeRecovery({
         return
       }
       if (event?.visible === false || isWindowNativelyHidden()) {
-        cancelScheduledWakeRecovery()
+        cancelPendingWake?.()
         return
       }
       if (!isVisibleRef.current) {
@@ -245,7 +241,7 @@ export function useTerminalWindowWakeRecovery({
     }
     return () => {
       effectDisposed = true
-      cancelScheduledWakeRecovery()
+      cancelPendingWake?.()
       cancelScheduledDprRecovery()
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('resize', onDevicePixelRatioSignal)

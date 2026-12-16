@@ -1,4 +1,5 @@
 import { memo, useCallback, useLayoutEffect, useMemo } from 'react'
+import { createWorktreePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
 import { useShallow } from '@/store/shallow'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -133,6 +134,14 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     return null
   }, [activeGroupId, assignments])
 
+  const prewarm = useMemo(
+    () =>
+      hiddenTerminalPrewarm === 'warm'
+        ? createWorktreePanePrewarm(activeTerminalTabId)
+        : hiddenTerminalPrewarm,
+    [activeTerminalTabId, hiddenTerminalPrewarm]
+  )
+
   const parkedEquivalentMountTabIds = useMemo(
     () =>
       withUnadmittedMountTabIds(activationDeferredMountTabIds, backgroundMountTabIds, terminalTabs),
@@ -201,7 +210,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isWorktreeActive={isWorktreeActive}
             isVisible={isVisible}
             isActive={isActive}
-            hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
+            hiddenPrewarm={assignment?.isActiveInGroup === true ? prewarm : null}
             unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}

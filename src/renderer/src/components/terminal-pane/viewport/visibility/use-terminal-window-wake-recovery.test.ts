@@ -206,7 +206,9 @@ it('remembers user-proven staleness across native hide/unfocused show and focus-
     }
   } as unknown as typeof window.api
 
-  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+  vi.useFakeTimers({
+    toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout']
+  })
   const { unmount } = renderHook(() =>
     useTerminalWindowWakeRecovery({
       isVisible: true,
@@ -302,6 +304,54 @@ it('remembers user-proven staleness across native hide/unfocused show and focus-
     vi.advanceTimersToNextFrame()
     expect(atlasSweeps()).toBe(3)
     expect(reassertPty).not.toHaveBeenCalled()
+
+    // A native hide gates the pending generation even when Chromium reveals first.
+    visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    systemResumedListeners.forEach((cb) => cb())
+    visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    pendingQueries.shift()?.(true)
+    await Promise.resolve()
+    vi.advanceTimersByTime(500)
+    expect(atlasSweeps()).toBe(3)
+    expect(reassertPty).not.toHaveBeenCalled()
+    shownListeners.forEach((cb) => cb(true))
+    vi.advanceTimersByTime(500)
+    expect(atlasSweeps()).toBe(5)
+    expect(reassertPty).toHaveBeenCalledTimes(1)
+
+    // When native visibility permits, a genuine reveal consumes the wake and ignores the late reply.
+    visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    systemResumedListeners.forEach((cb) => cb())
+    visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(atlasSweeps()).toBe(6)
+    pendingQueries.shift()?.(false)
+    await Promise.resolve()
+    vi.advanceTimersByTime(500)
+    expect(atlasSweeps()).toBe(7)
+    expect(reassertPty).toHaveBeenCalledTimes(2)
+
+    visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    const frames: FrameRequestCallback[] = []
+    const raf = vi
+      .spyOn(globalThis, 'requestAnimationFrame')
+      .mockImplementation((cb) => frames.push(cb))
+    try {
+      systemResumedListeners.forEach((cb) => cb())
+      pendingQueries.shift()?.(true)
+      await Promise.resolve()
+      expect(atlasSweeps()).toBe(8)
+      vi.advanceTimersByTime(500)
+      frames.splice(0).forEach((frame) => frame(performance.now()))
+      expect(atlasSweeps()).toBe(9)
+      expect(reassertPty).toHaveBeenCalledTimes(3)
+    } finally {
+      raf.mockRestore()
+    }
   } finally {
     unmount()
     clearDocumentVisibilityProvenStale()

@@ -188,7 +188,7 @@ export function recoverVisibleTerminalWindowWake({
     // Every visible group fits its own panes, but the shared atlas sweep already covers all groups.
     const swept = getWindowVisibilityState().atlasSweepGeneration
     if (swept[phase] < resumeGeneration) {
-      resetAndRefreshAllTerminalWebglAtlases('system-resume')
+      resetAndRefreshAllTerminalWebglAtlases('system-resume', { synchronous: true })
       swept[phase] = resumeGeneration
     }
   }

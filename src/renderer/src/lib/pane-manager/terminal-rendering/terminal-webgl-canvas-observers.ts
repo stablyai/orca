@@ -24,7 +24,7 @@ export type CanvasReleaseRecord = CanvasGeometryTarget & {
   timer: number | null
   timerDeadline: number | null
   unsubscribeReleasable: (() => void) | null
-  unsubscribeSyncSettle: (() => void) | null
+  syncSettle: SyncSettleWatch | null
   occluded: boolean
   suspended: boolean
   occludedDeadline: number | null
@@ -40,12 +40,14 @@ export type CanvasReleaseRecord = CanvasGeometryTarget & {
 
 const SYNC_FRAME_WATCHDOG_CHECK_MS = 1_100
 
+type SyncSettleWatch = { arm: () => void; dispose: () => void }
+
 export function subscribeTerminalSyncSettle(
   terminalKey: object | undefined,
   view: Window & typeof globalThis,
   isSyncActive: () => boolean,
   onSettled: () => void
-): (() => void) | null {
+): SyncSettleWatch | null {
   if (!terminalKey) {
     return null
   }
@@ -53,37 +55,41 @@ export function subscribeTerminalSyncSettle(
     onWriteParsed?: (listener: () => void) => { dispose: () => void }
     onRender?: (listener: () => void) => { dispose: () => void }
   } = terminalKey
-  // The parser can restart xterm's watchdog, independently of overlapping hide deadlines.
-  let watchdog: number | undefined
+  // A brief unpause can restart xterm's watchdog without a parse. Keep the earlier check too.
+  let timer: number | undefined
+  let checkUntil = 0
   const check = (): void => {
+    timer = undefined
+    const remaining = checkUntil - Date.now()
     if (!isSyncActive()) {
       onSettled()
+    } else if (remaining > 0) {
+      timer = view.setTimeout(check, remaining)
     }
   }
-  const armWatchdog = (): void => {
-    view.clearTimeout(watchdog)
-    watchdog = view.setTimeout(check, SYNC_FRAME_WATCHDOG_CHECK_MS)
+  const arm = (): void => {
+    checkUntil = Date.now() + SYNC_FRAME_WATCHDOG_CHECK_MS
+    timer ??= view.setTimeout(check, SYNC_FRAME_WATCHDOG_CHECK_MS)
   }
-  const onParse = (): void => {
+  const onProgress = (): void => {
     if (isSyncActive()) {
-      armWatchdog()
+      arm()
     } else {
       onSettled()
     }
   }
   const disposables: { dispose: () => void }[] = []
   if (typeof observable.onWriteParsed === 'function') {
-    disposables.push(observable.onWriteParsed(onParse))
+    disposables.push(observable.onWriteParsed(onProgress))
   }
   if (typeof observable.onRender === 'function') {
-    disposables.push(observable.onRender(check))
+    disposables.push(observable.onRender(onProgress))
   }
   if (disposables.length === 0) {
     return null
   }
-  armWatchdog()
-  return () => {
-    view.clearTimeout(watchdog)
+  const dispose = (): void => {
+    view.clearTimeout(timer)
     for (const disposable of disposables) {
       try {
         disposable.dispose()
@@ -91,6 +97,7 @@ export function subscribeTerminalSyncSettle(
     }
     disposables.length = 0
   }
+  return { arm, dispose }
 }
 
 export function toggleWeakFlag(set: WeakSet<object>, key: object, active: boolean): void {
