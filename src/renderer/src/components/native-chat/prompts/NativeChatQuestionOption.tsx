@@ -65,6 +65,7 @@ export function NativeChatQuestionOption({
             onEnter()
           }
         }}
+        data-native-chat-question-option
         aria-pressed={selected}
         className="flex w-full items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-left focus-visible:outline-none disabled:pointer-events-none"
       >

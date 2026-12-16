@@ -33,7 +33,7 @@ export const markdown = defineFixture({
     </div>
   ),
   interact: async (frame) => {
-    frame.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[0]?.click()
+    frame.querySelectorAll<HTMLButtonElement>('[data-native-chat-question-option]')[0]?.click()
     await new Promise(requestAnimationFrame)
   }
 })
