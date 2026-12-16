@@ -254,8 +254,8 @@ export async function initDaemonPtyProvider(
         }
       } finally {
         if (shouldKillOnCancel()) {
-          await newSpawner.shutdown().catch(() => {})
-        } else if (newSpawner.getHandle()) {
+          await newSpawner.shutdown({ ownedOnly: true }).catch(() => {})
+        } else {
           rememberAbandonedDaemonSpawner(newSpawner)
         }
       }

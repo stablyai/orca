@@ -91,17 +91,14 @@ export async function cleanupDaemonForProtocol(
   }
   let observedPid =
     options?.observedPid ?? expectedOwnerPid ?? matchingClient?.getDaemonIdentity()?.pid
-  // Capture pre-v24 PID ownership BEFORE probing the endpoint so a post-probe replacement is never removed.
-  const preProbeLegacyPid =
-    !idleOnly &&
-    typeof expectedOwner !== 'object' &&
-    protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION
-      ? await readLegacyPidRecord(pidPath)
-      : null
+  // Pin PID fallback and pre-v24 record cleanup before the first endpoint probe.
+  const beforeProbe =
+    !idleOnly && typeof expectedOwner !== 'object' ? await readPidRecord(pidPath) : null
+  const preProbeLegacyPid = protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION ? beforeProbe : null
 
   if (!reusableClient) {
+    const probe = await probeSocketConnect(socketPath)
     if (idleOnly || (options?.waitForProcessExit && expectedOwnerPid !== undefined)) {
-      const probe = await probeSocketConnect(socketPath)
       if (endpointIsProvenDead(probe)) {
         const processExited = await waitForDaemonEndpointAndProcessDead(
           socketPath,
@@ -115,7 +112,6 @@ export async function cleanupDaemonForProtocol(
         return { cleaned: false, killedCount: 0 }
       }
     } else {
-      const probe = await probeSocketConnect(socketPath)
       if (probe !== 'connected') {
         if (!endpointIsProvenDead(probe)) {
           throw new DaemonEndpointOwnershipError(
@@ -124,7 +120,7 @@ export async function cleanupDaemonForProtocol(
         }
         if (
           preProbeLegacyPid &&
-          (expectedOwnerPid === undefined || preProbeLegacyPid.pid === expectedOwnerPid)
+          (expectedOwnerPid === undefined || preProbeLegacyPid.owner.pid === expectedOwnerPid)
         ) {
           await claimAndUnlinkDaemonPidFile(
             pidPath,
@@ -232,7 +228,7 @@ export async function cleanupDaemonForProtocol(
         socketPath,
         tokenPath,
         protocolVersion,
-        { isCanceled: options?.isCanceled }
+        { isCanceled: options?.isCanceled, expectedOwner: beforeProbe?.owner ?? null }
       )
       didKillStaleDaemon = killOutcome.killed
       if (killOutcome.liveOwnerSurvived) {
@@ -286,7 +282,7 @@ export async function cleanupDaemonForProtocol(
     !didKillStaleDaemon &&
     protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION &&
     preProbeLegacyPid &&
-    preProbeLegacyPid.pid === observedPid &&
+    preProbeLegacyPid.owner.pid === observedPid &&
     endpointIsProvenDead(await probeSocketConnect(socketPath))
   ) {
     await claimAndUnlinkDaemonPidFile(
@@ -298,14 +294,12 @@ export async function cleanupDaemonForProtocol(
   return { cleaned: didRequestShutdown || didKillStaleDaemon, killedCount, killedRelayCount }
 }
 
-async function readLegacyPidRecord(
-  pidPath: string
-): Promise<{ pid: number; contents: string } | null> {
+async function readPidRecord(pidPath: string) {
   try {
     const contents = await readFile(pidPath, 'utf8')
     const parsed = parseDaemonPidFile(contents)
     return parsed && Number.isSafeInteger(parsed.pid) && parsed.pid > 0
-      ? { pid: parsed.pid, contents }
+      ? { owner: parsed, contents }
       : null
   } catch {
     return null

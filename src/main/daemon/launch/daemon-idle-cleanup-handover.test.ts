@@ -10,6 +10,8 @@ import * as rustDaemonTelemetry from '../../telemetry/rust-native-daemon-telemet
 import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import * as health from '../health/daemon-health'
+import { createOutOfProcessLauncher } from './daemon-out-of-process-launcher'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import {
   getDaemonPidPath,
@@ -29,6 +31,42 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
     }
   })
 
+  it('preserves an apparently idle daemon when another client still holds it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-idle-client-'))
+    tempDirs.push(dir)
+    const socketPath = getDaemonSocketPath(dir)
+    const tokenPath = getDaemonTokenPath(dir)
+    const pidPath = getDaemonPidPath(dir)
+    const owner = { pid: process.pid, startedAtMs: 1_700_000_000_000, launchNonce: 'held' }
+    const server = new DaemonServer({
+      socketPath,
+      tokenPath,
+      pidPath,
+      ...owner,
+      publishEndpointOwnership: () => publishDaemonPidFile(pidPath, owner),
+      spawnSubprocess: (opts) => createPtySubprocess(opts),
+      ptySpawnHealthCheck: async () => {}
+    })
+    const observer = new DaemonClient({ socketPath, tokenPath })
+    const resolver = vi
+      .spyOn(health, 'getMacDaemonSystemResolverHealth')
+      .mockResolvedValue('unhealthy')
+    try {
+      await server.start()
+      await observer.ensureConnected()
+      const handle = await createOutOfProcessLauncher(dir)(socketPath, tokenPath, pidPath)
+      handle.releaseAdoptionLease?.()
+      expect(handle.adopted).toBe(true)
+      await expect(observer.request('listSessions', undefined)).resolves.toMatchObject({
+        sessions: []
+      })
+    } finally {
+      resolver.mockRestore()
+      observer.disconnect()
+      await server.shutdown()
+    }
+  })
+
   it('retires an idle daemon via the connected adoption client, retries past trailing probes, and guards live PIDs', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-idle-cleanup-'))
     tempDirs.push(dir)
@@ -37,6 +75,11 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
     const pidPath = getDaemonPidPath(dir, PROTOCOL_VERSION)
     const exitedChild = spawnSync(process.execPath, ['-e', ''])
     const exitedPid = exitedChild.pid!
+    const incumbent = (pid: number) => ({
+      pid,
+      startedAtMs: 1_700_000_000_000,
+      launchNonce: 'original'
+    })
     expect(exitedPid).toBeGreaterThan(0)
     const server = new DaemonServer({
       socketPath,
@@ -83,7 +126,7 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
           return null
         }
       })
-      expect(await wrongIncumbentAttempt({ incumbentPid: exitedPid })).toEqual({
+      expect(await wrongIncumbentAttempt(incumbent(exitedPid))).toEqual({
         status: 'declined'
       })
       expect(unexpectedStagedLaunches).toBe(0)
@@ -151,8 +194,8 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       })
       const trackSpy = vi.spyOn(rustDaemonTelemetry, 'trackRustNativeDaemonLaunch')
       try {
-        expect(await attempt({ incumbentPid: exitedPid })).toEqual({ status: 'declined' })
-        expect(await attempt({ incumbentPid: process.pid })).toEqual({ status: 'declined' })
+        expect(await attempt(incumbent(exitedPid))).toEqual({ status: 'declined' })
+        expect(await attempt(incumbent(process.pid))).toEqual({ status: 'declined' })
         if (process.platform !== 'linux') {
           expect(trackSpy).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -216,13 +259,13 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
         }
 
         // Exited incumbent reports incumbent-exited without handover_failed telemetry (including on Linux without pty-host-v1.pid).
-        expect(await attempt({ incumbentPid: exitedPid })).toEqual({ status: 'incumbent-exited' })
+        expect(await attempt(incumbent(exitedPid))).toEqual({ status: 'incumbent-exited' })
         expect(trackSpy).not.toHaveBeenCalled()
 
         // Incumbent still draining disposeResources (~150ms) before exiting must be waited out and reported as incumbent-exited.
         const drainingChild = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 150)'])
         try {
-          expect(await attempt({ incumbentPid: drainingChild.pid! })).toEqual({
+          expect(await attempt(incumbent(drainingChild.pid!))).toEqual({
             status: 'incumbent-exited'
           })
           expect(trackSpy).not.toHaveBeenCalled()

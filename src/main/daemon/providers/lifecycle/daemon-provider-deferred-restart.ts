@@ -22,7 +22,7 @@ import {
 } from './daemon-provider-state'
 import type { RestartDaemonResult } from './daemon-restart-state'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
-import { hasPendingElevatedTerminalRestart } from '../../../windows/windows-terminal-restart-request'
+import { getCurrentDaemonAdapter, type DaemonProvider } from './daemon-provider-routing'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
@@ -66,9 +66,17 @@ export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): st
   return handle.launchNonce
 }
 
+export function describeAdoptedDaemon(provider: DaemonProvider, killedCount: number) {
+  const adopted = getCurrentDaemonAdapter(provider).getDaemonIdentity()
+  if (!adopted) {
+    throw new Error('Could not verify the adopted terminal daemon')
+  }
+  return { killedCount, adopted }
+}
+
 export async function restartDeferredOrRetryableDaemon(
   isRestartCanceled: () => boolean
-): Promise<RestartDaemonResult & { restartAdopted?: true }> {
+): Promise<RestartDaemonResult> {
   // Never drain fallback PTYs or launch a second daemon while a timed-out/aborted launcher is still running.
   if (!(await waitForDrainingDaemonInits())) {
     throw new Error('Previous terminal daemon startup is still stopping; try again in a moment')
@@ -106,9 +114,8 @@ export async function restartDeferredOrRetryableDaemon(
   }
   const killedCount = fallbackKilledCount + killedRelayCount
   const handle = getDaemonSpawner()?.getHandle() ?? null
-  // The administrator request also covers an incumbent adopted during deferred startup.
-  if (hasPendingElevatedTerminalRestart() && handle?.adopted) {
-    return { killedCount, restartAdopted: true }
+  if (handle?.adopted) {
+    return describeAdoptedDaemon(provider, killedCount)
   }
   if (provider instanceof DegradedDaemonPtyProvider) {
     throw new Error('The terminal daemon is still in degraded mode')

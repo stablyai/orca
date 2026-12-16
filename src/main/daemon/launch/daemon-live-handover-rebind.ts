@@ -11,6 +11,8 @@ import type {
   CompleteHandoverRetirementResult,
   ImportHandoverStateResult
 } from '../protocol/daemon-handover-protocol'
+import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
@@ -56,12 +58,10 @@ export function canHandOverWindowsSource(
 
 export function sameProtocolIncumbentDeclineReason(
   client: Pick<DaemonClient, 'getDaemonIdentity'>,
-  expectedIncumbentPid?: number
+  expected?: DaemonEndpointIdentity
 ): string | null {
-  if (
-    expectedIncumbentPid !== undefined &&
-    client.getDaemonIdentity()?.pid !== expectedIncumbentPid
-  ) {
+  const owner = client.getDaemonIdentity()
+  if (expected && (!owner || !sameEndpointIdentity(expected, owner))) {
     return 'endpoint is already owned by a replacement daemon'
   }
   return canHandOverWindowsSource(client) ? null : 'windows_host_job_unreleasable'

@@ -6,6 +6,11 @@ import {
   probeSocketConnect,
   type SocketProbeOutcome
 } from '../endpoint/publication/daemon-endpoint-probe'
+import {
+  readDaemonPidRecordAsync,
+  sameEndpointIdentity,
+  type DaemonPidOwner
+} from '../endpoint/identity/daemon-endpoint-incarnation'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import {
   inspectDaemonProcessIdentity,
@@ -36,6 +41,8 @@ async function waitForProcessExit(pid: number, timeoutMs: number): Promise<boole
 
 /** Inject probe verdicts because non-socket errno differs across platforms (macOS ENOTSOCK, Linux refused). */
 export type StaleDaemonKillOptions = {
+  /** null means the caller observed no owner before probing. */
+  expectedOwner?: DaemonPidOwner | null
   isCanceled?: () => boolean
   probeEndpoint?: (socketPath: string) => Promise<SocketProbeOutcome>
 }
@@ -65,6 +72,17 @@ export async function killStaleDaemon(
   try {
     record = await readFile(pidPath, 'utf8')
     const parsedPid = parseDaemonPidFile(record)
+    if (parsedPid && (!Number.isSafeInteger(parsedPid.pid) || parsedPid.pid <= 0)) {
+      return { killed: false, liveOwnerSurvived: true }
+    }
+    const expected = options?.expectedOwner
+    if (
+      parsedPid &&
+      expected !== undefined &&
+      (!expected || !sameEndpointIdentity(expected, parsedPid))
+    ) {
+      return { killed: false, liveOwnerSurvived: true }
+    }
     malformedRecord = parsedPid === null
     const identity = parsedPid
       ? await inspectDaemonProcessIdentity(
@@ -88,7 +106,11 @@ export async function killStaleDaemon(
       return { killed: false, liveOwnerSurvived: true }
     }
     if (parsedPid && identity === 'match') {
-      if (isCanceled?.()) {
+      const stillOwned = async (): Promise<boolean> => {
+        const current = await readDaemonPidRecordAsync(pidPath)
+        return current !== null && sameEndpointIdentity(parsedPid, current)
+      }
+      if (!(await stillOwned()) || isCanceled?.()) {
         return { killed: false, liveOwnerSurvived: true }
       }
       const { pid, startedAtMs } = parsedPid
@@ -126,7 +148,7 @@ export async function killStaleDaemon(
             liveOwnerSurvived = true
           }
         } else {
-          if (isCanceled?.()) {
+          if (!(await stillOwned()) || isCanceled?.()) {
             return { killed: false, liveOwnerSurvived: true }
           }
           try {

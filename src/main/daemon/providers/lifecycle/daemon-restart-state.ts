@@ -1,3 +1,5 @@
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+
 export class LocalPtyProviderChangedError extends Error {
   constructor() {
     super('Local terminal provider changed during spawn preflight')
@@ -7,6 +9,8 @@ export class LocalPtyProviderChangedError extends Error {
 
 export type RestartDaemonResult = {
   killedCount: number
+  /** A deferred start found a running daemon that has not been replaced. */
+  adopted?: DaemonEndpointIdentity
 }
 
 let restartInFlight: Promise<RestartDaemonResult> | null = null

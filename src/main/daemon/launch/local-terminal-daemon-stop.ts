@@ -1,3 +1,4 @@
+import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { readDaemonPidRecordAsync } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { getDaemonPidPath } from './daemon-spawner'
@@ -115,10 +116,32 @@ async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
   }
 }
 
+type PrimaryShutdown = (protocol: number, identity: DaemonEndpointIdentity) => void
+
+/** Finish may carry a still-listed target into a new preview, but cannot forget a draining process. */
+export function reconcileTerminalDaemonExits(
+  approvedTargets: readonly string[],
+  nextTargets: readonly string[],
+  onPrimaryShutdown: PrimaryShutdown
+): void {
+  for (const target of approvedTargets) {
+    if (nextTargets.includes(target)) {
+      continue
+    }
+    const [relay, protocol, pid, startedAtMs, launchNonce] = requireDaemonTarget(JSON.parse(target))
+    if (inspectProcessLiveness(pid).status !== 'exited') {
+      throw new Error('Could not confirm that the terminal background process stopped.')
+    }
+    if (!relay) {
+      onPrimaryShutdown(protocol, { pid, startedAtMs, launchNonce })
+    }
+  }
+}
+
 export async function stopLocalTerminalDaemons(
   userDataPath: string,
   approvedTargets: readonly string[],
-  onPrimaryShutdown?: (protocol: number, identity: DaemonEndpointIdentity) => void
+  onPrimaryShutdown?: PrimaryShutdown
 ): Promise<void> {
   const live = await listLocalTerminalDaemonTargets(userDataPath)
   if (live.some((target) => !approvedTargets.includes(target))) {

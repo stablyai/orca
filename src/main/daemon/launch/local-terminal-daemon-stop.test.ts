@@ -12,6 +12,7 @@ import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './dae
 import {
   isLocalTerminalDaemonLive,
   listLocalTerminalDaemonTargets,
+  reconcileTerminalDaemonExits,
   stopLocalTerminalDaemons
 } from './local-terminal-daemon-stop'
 
@@ -35,6 +36,28 @@ it('reconciles the approved primary only after its PID exits even when both file
   } finally {
     child.kill()
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('keeps an unlisted process pending until its exit even when a replacement needs approval', async () => {
+  const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { windowsHide: true })
+  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()))
+  const target = JSON.stringify([false, PROTOCOL_VERSION, child.pid, 1, 'original'])
+  const replacement = JSON.stringify([false, PROTOCOL_VERSION, process.pid, 2, 'replacement'])
+  const exits: string[] = []
+  const reconcile = () =>
+    reconcileTerminalDaemonExits([target], [replacement], (_, owner) => {
+      exits.push(owner.launchNonce)
+    })
+  try {
+    expect(reconcile).toThrow('Could not confirm')
+    expect(exits).toEqual([])
+    child.stdin.end()
+    await exited
+    reconcile()
+    expect(exits).toEqual(['original'])
+  } finally {
+    child.kill()
   }
 })
 

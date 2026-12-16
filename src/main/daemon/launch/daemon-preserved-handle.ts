@@ -1,7 +1,9 @@
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-state'
+import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import type { DaemonProcessHandle } from './daemon-spawner'
 
@@ -9,19 +11,23 @@ import type { DaemonProcessHandle } from './daemon-spawner'
 export function createPreservedDaemonHandle(
   runtimeDir: string,
   pidPath: string,
-  options?: {
-    mode?: 'degraded-new-pty-fallback'
-    adopted?: boolean
-    shutdown?: () => Promise<void>
-  }
+  identity: DaemonEndpointIdentity | null,
+  mode?: 'degraded-new-pty-fallback'
 ): DaemonProcessHandle {
   const handle: DaemonProcessHandle = {
-    ...(options?.adopted === false ? {} : { adopted: true }),
-    shutdown:
-      options?.shutdown ??
-      (async () => {
-        await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)
-      })
+    adopted: true,
+    async shutdown() {
+      if (identity) {
+        try {
+          await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, identity)
+        } catch (error) {
+          if (!(error instanceof DaemonEndpointOwnershipError)) {
+            throw error
+          }
+          console.warn('[daemon] Skipping shutdown of an unverified adopted daemon', error)
+        }
+      }
+    }
   }
   const hostImage = inspectDaemonHostImage(readDaemonPidRecord(pidPath))
   if (hostImage.verdict === 'severed') {
@@ -33,8 +39,8 @@ export function createPreservedDaemonHandle(
     handle.quarantine = 'host-image-severed'
     return handle
   }
-  if (options?.mode) {
-    handle.mode = options.mode
+  if (mode) {
+    handle.mode = mode
   }
   return handle
 }

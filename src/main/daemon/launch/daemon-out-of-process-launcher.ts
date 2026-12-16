@@ -7,11 +7,10 @@ import {
 } from './daemon-launched-child-spawn'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
-import { DaemonClient } from '../transport/client/daemon-client'
 import {
   DaemonEndpointOwnershipError,
-  holdDaemonAdoptionLease,
-  reconcileDaemonPidOwnership
+  beginDaemonAdoption,
+  holdDaemonAdoptionLease
 } from './daemon-endpoint-adoption'
 import { createPreservedDaemonHandle } from './daemon-preserved-handle'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startup/first-window-startup-services'
@@ -35,7 +34,7 @@ import {
   macDaemonForkDowngradesLaunchd
 } from '../executable-host/macos/macos-daemon-fork-reason'
 import { launchMacDaemonFromStableBundle } from '../executable-host/macos/macos-daemon-launchd'
-import { DAEMON_RECOVERY_BUDGET_MS, daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
+import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
 import {
   getDaemonPidPath,
   type DaemonLauncher,
@@ -78,30 +77,19 @@ export function createOutOfProcessLauncher(
     attributedReplaceReason = null
     // Prove endpoint directories private and ours before adoption or health probes.
     ensureDaemonSocketDir(socketPath)
-    let adoptionClient: DaemonClient | null = new DaemonClient({ socketPath, tokenPath })
-    try {
-      await adoptionClient.ensureConnectedWithin(daemonRecoveryProbeTimeoutMs(recoveryDeadlineMs))
-      await reconcileDaemonPidOwnership(adoptionClient, pidPath)
-    } catch {
-      adoptionClient.disconnect()
-      adoptionClient = null
-    }
-    const takeAdoptionClient = (): DaemonClient | null => {
-      const taken = adoptionClient
-      adoptionClient = null
-      return taken
-    }
+    const { initialOwner, adoptionIdentity, takeAdoptionClient, releaseAdoptionClient } =
+      await beginDaemonAdoption(socketPath, tokenPath, pidPath, recoveryDeadlineMs)
     const leaseHandle = (
       handle: DaemonProcessHandle,
-      extra?: { connectedClient?: DaemonClient; expectedIdentity?: DaemonEndpointIdentity }
+      extra?: { expectedIdentity?: DaemonEndpointIdentity }
     ): Promise<DaemonProcessHandle> =>
       holdDaemonAdoptionLease(handle, { socketPath, tokenPath, pidPath, ...extra })
 
-    const releaseAdoptionClient = (): void => takeAdoptionClient()?.disconnect()
     const preserveDaemon = (mode?: 'degraded-new-pty-fallback'): Promise<DaemonProcessHandle> =>
-      leaseHandle(createPreservedDaemonHandle(runtimeDir, pidPath, { mode }), {
-        connectedClient: takeAdoptionClient() ?? undefined
-      })
+      holdDaemonAdoptionLease(
+        (identity) => createPreservedDaemonHandle(runtimeDir, pidPath, identity, mode),
+        { socketPath, tokenPath, pidPath, connectedClient: takeAdoptionClient() ?? undefined }
+      )
     try {
       const environment = getAppEnvironment()
       const appImage = resolveAppImageDaemonLaunch({
@@ -228,6 +216,8 @@ export function createOutOfProcessLauncher(
           (appImage ? appImageDaemonIdentityPath(appImage) : entryPath),
         recoveryDeadlineMs,
         attributedReason,
+        initialOwner,
+        adoptionIdentity,
         releaseAdoptionClient,
         takeAdoptionClient,
         preserveDaemon,
@@ -264,7 +254,7 @@ export function createOutOfProcessLauncher(
         console.warn(
           '[daemon] Endpoint was taken by another daemon during startup — adopting it instead'
         )
-        return await leaseHandle(createPreservedDaemonHandle(runtimeDir, pidPath))
+        return await preserveDaemon()
       }
 
       try {

@@ -34,7 +34,10 @@ import {
   listOrcaUninstallSshHosts,
   removeOrcaUninstallSshHostHooks
 } from '../uninstall/orca-uninstall-ssh-hosts'
-import { stopTerminalDaemonsForUninstall } from '../daemon/providers/lifecycle/daemon-uninstall-shutdown'
+import {
+  reconcileUninstallDaemonExits,
+  stopTerminalDaemonsForUninstall
+} from '../daemon/providers/lifecycle/daemon-uninstall-shutdown'
 import {
   cancelDeferredDaemonProviderInit,
   waitForDrainingDaemonInits
@@ -210,10 +213,18 @@ export function registerOrcaUninstallHandlers(
       }
       if (action === 'open-windows-uninstaller' || action === 'quit') {
         const userDataPath = app.getPath('userData')
-        if (await isLocalTerminalDaemonLive(userDataPath)) {
-          const next = await preview()
+        const next = (await isLocalTerminalDaemonLive(userDataPath))
+          ? (await buildPlan()).plan
+          : null
+        if (plan.terminalDaemon && plan.terminalDaemon.state !== 'removed') {
+          reconcileUninstallDaemonExits(
+            plan.terminalDaemon.targets,
+            next?.terminalDaemon?.targets ?? []
+          )
+        }
+        if (next) {
           committed = null
-          return next
+          return rememberPlan(next)
         }
         if (action === 'open-windows-uninstaller') {
           await openWindowsUninstaller(plan.appPath)

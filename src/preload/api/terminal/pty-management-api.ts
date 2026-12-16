@@ -61,7 +61,7 @@ export type PtyManagementApi = {
     listingIncomplete?: boolean
   }>
   killOne: (args: { sessionId: string }) => Promise<{ success: boolean }>
-  restart: () => Promise<{ success: boolean }>
+  restart: (confirmedNonce?: string) => Promise<{ success: boolean; adoptedNonce?: string }>
   macTccAttribution: () => Promise<{
     health: PtyManagementMacTccAttributionHealth
     folderAccessMismatch: PtyManagementFolderAccessMismatch | null

@@ -8,7 +8,10 @@ import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import type { PtyWriteUnavailableEvent } from '../../../providers/pty/events'
-import { acquireHostUninstallValidationFence } from '../../../startup/quit/host-shutdown-state'
+import {
+  acquireHostUninstallValidationFence,
+  runHostDaemonLaunch
+} from '../../../startup/quit/host-shutdown-state'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 
 function idleSubprocess(): SubprocessHandle {
@@ -132,6 +135,45 @@ describe('daemon endpoint loss', () => {
     }
     await expect.poll(() => adapter?.getDaemonIdentity()).not.toBeNull()
     expect(events).toEqual(['survivor'])
+  })
+
+  it('retries an already-running respawn when validation rolls back before rejection settles', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-rollback-'))
+    const endpoint = { socketPath: getDaemonSocketPath(dir), tokenPath: join(dir, 'daemon.token') }
+    const options = {
+      ...endpoint,
+      spawnSubprocess: idleSubprocess,
+      hostTerminalLedgerDir: join(dir, 'terminals')
+    }
+    server = new DaemonServer(options)
+    await server.start()
+    const started = Promise.withResolvers<void>()
+    let first = true
+    adapter = new DaemonPtyAdapter({
+      ...endpoint,
+      respawn: () =>
+        runHostDaemonLaunch(async (signal) => {
+          if (first) {
+            first = false
+            started.resolve()
+            await new Promise<void>((_, reject) => {
+              signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+            })
+          }
+          server = new DaemonServer(options)
+          await server.start()
+        })
+    })
+    const lost: string[] = []
+    adapter.onExit((event) => lost.push(event.id))
+    await adapter.spawn({ sessionId: 'dropped', cols: 80, rows: 24 })
+    dropControlSockets(server)
+    await server.shutdown()
+    await started.promise
+    const release = acquireHostUninstallValidationFence()
+    release()
+    await expect.poll(() => lost).toEqual(['dropped'])
+    expect(adapter.getActiveSessionIds()).toEqual([])
   })
 
   // STA-23829: a daemon kept from an older Orca (no respawn) must still re-attach its panes after a drop.

@@ -84,6 +84,24 @@ describe('killStaleDaemon signal errors', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('preserves a replacement published during process inspection even when the PID is reused', async () => {
+    const replacement = { pid: daemonPid, startedAtMs: 1, launchNonce: 'replacement' }
+    const path = getDaemonPidPath(dir)
+    vi.mocked(inspectDaemonProcessIdentity).mockImplementationOnce(async () => {
+      writeFileSync(path, JSON.stringify(replacement))
+      return 'match'
+    })
+    const signals: unknown[] = []
+    vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
+      signals.push(signal)
+      throw errno('ESRCH')
+    })
+    const result = await killStaleDaemon(dir, getDaemonSocketPath(dir), getDaemonTokenPath(dir))
+    expect(result).toEqual({ killed: false, liveOwnerSurvived: true })
+    expect(signals).toEqual([])
+    expect(parseDaemonPidFile(readFileSync(path, 'utf8'))).toMatchObject(replacement)
+  })
+
   // A failed signal-0 check reads 'unknown' to the real inspector unless it is ESRCH.
   const run = async (
     signalError: { at: 'SIGTERM-wait' | 'SIGKILL' | 'SIGKILL-wait'; error: Error },

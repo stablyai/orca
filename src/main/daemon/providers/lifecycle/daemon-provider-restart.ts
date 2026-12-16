@@ -12,7 +12,7 @@ import {
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import {
-  DaemonEndpointOwnershipError,
+  assertDaemonEndpointOwner,
   cleanupFailedDaemonAdoption,
   releaseDaemonAdoptionLease,
   takeDaemonAdoptionLeaseRelease
@@ -42,6 +42,7 @@ import {
 } from './daemon-provider-state'
 import {
   cleanupCurrentProtocolRelayDaemon,
+  describeAdoptedDaemon,
   endProviderRelaysOfStoppedHost,
   requireFreshDaemonLaunch,
   restartDeferredOrRetryableDaemon
@@ -57,17 +58,9 @@ import {
   runCoalescedDaemonRestart,
   type RestartDaemonResult
 } from './daemon-restart-state'
-import {
-  getDaemonPidPath,
-  getDaemonSocketPath,
-  getDaemonTokenPath
-} from '../../launch/daemon-spawner'
-import { DaemonClient } from '../../transport/client/daemon-client'
-import {
-  endpointIsProvenDead,
-  probeSocketConnect
-} from '../../endpoint/publication/daemon-endpoint-probe'
+import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { clearSeveredDaemon } from './daemon-host-image-state'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { recoverRetiredMacDaemonJobs } from '../../executable-host/macos/macos-retired-daemon-recovery'
 
@@ -75,16 +68,17 @@ import { recoverRetiredMacDaemonJobs } from '../../executable-host/macos/macos-r
 export async function restartDaemon(
   options: {
     expectedDaemonPid?: number
+    confirmedDaemon?: DaemonEndpointIdentity
     /** A retired daemon may already have left; only a different live owner aborts. */
     endpointMayBeGone?: boolean
   } = {}
 ): Promise<RestartDaemonResult> {
   return runCoalescedDaemonRestart(async () => {
     const result = await runRestartDaemon(
-      options.expectedDaemonPid,
+      options.confirmedDaemon ?? options.expectedDaemonPid,
       options.endpointMayBeGone === true
     )
-    if (options.expectedDaemonPid === undefined) {
+    if (options.expectedDaemonPid === undefined && !result.adopted) {
       clearElevatedTerminalRestart()
     }
     return result
@@ -92,7 +86,7 @@ export async function restartDaemon(
 }
 
 async function runRestartDaemon(
-  expectedDaemonPid?: number,
+  expectedOwner?: number | DaemonEndpointIdentity,
   endpointMayBeGone = false
 ): Promise<RestartDaemonResult> {
   const startLifecycleEpoch = getDaemonLifecycleEpoch()
@@ -107,28 +101,35 @@ async function runRestartDaemon(
     }
   }
   if (
-    expectedDaemonPid === undefined &&
+    expectedOwner === undefined &&
     hasPendingElevatedTerminalRestart() &&
     (await getWindowsAdministratorStatus()) !== true
   ) {
     throw new Error('Could not verify administrator privileges for terminal restart')
   }
+  let deferredKills = 0
   if (!getDaemonProvider()) {
     await getInFlightDaemonProviderInit()
+    assertActive()
+    const installed = getDaemonProvider()
+    let result: RestartDaemonResult | undefined
+    if (expectedOwner === undefined) {
+      if (installed && getDaemonSpawner()?.getHandle()?.adopted) {
+        result = describeAdoptedDaemon(installed, 0)
+      } else if (!installed && canStartDeferredDaemonForManualRestart()) {
+        result = await restartDeferredOrRetryableDaemon(isRestartCanceled)
+      }
+    }
+    if (result) {
+      if (!result.adopted || !hasPendingElevatedTerminalRestart()) {
+        return result
+      }
+      // Elevation already included approval to replace the discovered daemon.
+      expectedOwner = result.adopted
+      deferredKills = result.killedCount
+    }
   }
   assertActive()
-  let deferredKills = 0
-  if (
-    !getDaemonProvider() &&
-    expectedDaemonPid === undefined &&
-    canStartDeferredDaemonForManualRestart()
-  ) {
-    const result = await restartDeferredOrRetryableDaemon(isRestartCanceled)
-    if (!result.restartAdopted) {
-      return result
-    }
-    deferredKills = result.killedCount
-  }
   const currentSpawner = getDaemonSpawner()
   const currentAdapter = getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
@@ -136,7 +137,7 @@ async function runRestartDaemon(
   }
 
   const runtimeDir = getRuntimeDir()
-  if (expectedDaemonPid === undefined) {
+  if (expectedOwner === undefined) {
     // A wedged retired service must not prevent restarting the current daemon.
     await recoverRetiredMacDaemonJobs(runtimeDir).catch((error: unknown) => {
       console.warn(
@@ -144,9 +145,9 @@ async function runRestartDaemon(
       )
     })
   }
-  if (expectedDaemonPid !== undefined) {
+  if (expectedOwner !== undefined) {
     // Verify the target before teardown so a replacement daemon's terminals survive.
-    await assertDaemonEndpointOwner(runtimeDir, expectedDaemonPid, endpointMayBeGone)
+    await assertDaemonEndpointOwner(runtimeDir, expectedOwner, endpointMayBeGone)
   }
   assertActive()
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
@@ -188,7 +189,7 @@ async function runRestartDaemon(
     const primaryCleanup = await cleanupDaemonForProtocol(
       runtimeDir,
       PROTOCOL_VERSION,
-      expectedDaemonPid,
+      expectedOwner,
       { isCanceled: isRestartCanceled }
     )
     let killedRelayCount = primaryCleanup.killedRelayCount ?? 0
@@ -198,7 +199,7 @@ async function runRestartDaemon(
       endProviderRelaysOfStoppedHost(primaryRelayHost)
     }
     assertActive()
-    if (expectedDaemonPid === undefined) {
+    if (expectedOwner === undefined) {
       killedRelayCount += await cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled)
     }
 
@@ -271,32 +272,6 @@ async function runRestartDaemon(
         }
       }
     }
-  }
-}
-
-async function assertDaemonEndpointOwner(
-  runtimeDir: string,
-  expectedPid: number,
-  endpointMayBeGone: boolean
-): Promise<void> {
-  const socketPath = getDaemonSocketPath(runtimeDir, PROTOCOL_VERSION)
-  // Only a proven-dead endpoint skips the check; a timeout or EPERM proves nothing.
-  if (endpointMayBeGone && endpointIsProvenDead(await probeSocketConnect(socketPath))) {
-    return
-  }
-  const client = new DaemonClient({
-    socketPath,
-    tokenPath: getDaemonTokenPath(runtimeDir, PROTOCOL_VERSION)
-  })
-  try {
-    await client.ensureConnected()
-    if (client.getDaemonIdentity()?.pid !== expectedPid) {
-      throw new DaemonEndpointOwnershipError(
-        'Daemon restart aborted: the endpoint is owned by a different daemon than expected'
-      )
-    }
-  } finally {
-    client.disconnect()
   }
 }
 

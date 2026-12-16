@@ -1,4 +1,5 @@
 import { dirname, relative } from 'node:path'
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
 import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
 import {
@@ -13,10 +14,7 @@ import {
   logKeepingRunningDaemon,
   type LiveHandoverAttemptResult
 } from './daemon-live-handover-gate'
-import {
-  releaseDaemonAdoptionLease,
-  takeDaemonAdoptionLeaseRelease
-} from './daemon-endpoint-adoption'
+import * as adoption from './daemon-endpoint-adoption'
 import {
   abortExportedHandover,
   canHandOverWindowsSource,
@@ -40,14 +38,14 @@ const INCUMBENT_EXIT_DRAIN_WAIT_MS = 2_500
 export function createSameProtocolHandoverAttempt(
   params: Omit<
     Parameters<typeof trySameProtocolDaemonHandover>[0],
-    'incumbentPid' | 'onIncumbentExitedBeforeConnect'
+    'incumbentIdentity' | 'onIncumbentExitedBeforeConnect'
   > & { leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle> }
-): (options?: { incumbentPid?: number }) => Promise<LiveHandoverAttemptResult> {
-  return async (options) => {
+): (identity: DaemonEndpointIdentity) => Promise<LiveHandoverAttemptResult> {
+  return async (identity) => {
     let incumbentExited = false
     const handle = await trySameProtocolDaemonHandover({
       ...params,
-      ...(options?.incumbentPid !== undefined ? { incumbentPid: options.incumbentPid } : {}),
+      incumbentIdentity: identity,
       onIncumbentExitedBeforeConnect: () => {
         incumbentExited = true
       }
@@ -55,7 +53,7 @@ export function createSameProtocolHandoverAttempt(
     if (!handle) {
       return incumbentExited ? { status: 'incumbent-exited' } : { status: 'declined' }
     }
-    const releaseStagingLease = takeDaemonAdoptionLeaseRelease(handle)
+    const releaseStagingLease = adoption.takeDaemonAdoptionLeaseRelease(handle)
     try {
       return { status: 'handed-over', handle: await params.leaseHandle(handle) }
     } finally {
@@ -81,7 +79,7 @@ export async function trySameProtocolDaemonHandover(params: {
   tokenPath: string
   pidPath: string
   protocolVersion?: number
-  incumbentPid?: number
+  incumbentIdentity?: DaemonEndpointIdentity
   onIncumbentExitedBeforeConnect?: () => void
   launchStaged: StagedDaemonLaunchFn
 }): Promise<DaemonProcessHandle | null> {
@@ -90,7 +88,7 @@ export async function trySameProtocolDaemonHandover(params: {
     confirmHandoverIncumbentExited({
       socketPath,
       pidPath,
-      incumbentPid: params.incumbentPid,
+      incumbentPid: params.incumbentIdentity?.pid,
       timeoutMs: INCUMBENT_EXIT_DRAIN_WAIT_MS,
       onExited: params.onIncumbentExitedBeforeConnect
     })
@@ -128,7 +126,7 @@ export async function trySameProtocolDaemonHandover(params: {
   const abortStaged = async (shutdownStaged = true): Promise<void> => {
     incumbent.disconnect()
     stagedClient?.disconnect()
-    releaseDaemonAdoptionLease(stagedHandle)
+    adoption.releaseDaemonAdoptionLease(stagedHandle)
     if (shutdownStaged) {
       await stagedHandle?.shutdown().catch(() => {})
       await cleanupStaging()
@@ -138,7 +136,7 @@ export async function trySameProtocolDaemonHandover(params: {
   try {
     await incumbent.ensureConnectedWithin(timeouts.connectTimeoutMs)
     incumbentConnected = true
-    const connectedDecline = sameProtocolIncumbentDeclineReason(incumbent, params.incumbentPid)
+    const connectedDecline = sameProtocolIncumbentDeclineReason(incumbent, params.incumbentIdentity)
     if (connectedDecline) {
       logKeepingRunningDaemon(describeHandoverDeclineReason(connectedDecline))
       incumbent.disconnect()

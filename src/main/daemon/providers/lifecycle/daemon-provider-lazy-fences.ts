@@ -25,7 +25,10 @@ export function registerActiveStartupSpawner(spawner: DaemonSpawner): () => void
 
 /** Retains a daemon spawner from a timed-out/disconnected late startup so full shutdown can still kill it. */
 export function rememberAbandonedDaemonSpawner(spawner: DaemonSpawner): void {
-  abandonedSpawners.add(spawner)
+  const handle = spawner.getHandle()
+  if (handle && !handle.adopted) {
+    abandonedSpawners.add(spawner)
+  }
 }
 
 export function clearAbandonedDaemonSpawners(): void {
@@ -43,9 +46,9 @@ export function beginFullDaemonSpawnersShutdown(): Promise<void> {
   if (toShutdown.size === 0) {
     return Promise.resolve()
   }
-  return Promise.allSettled([...toShutdown].map((spawner) => spawner.shutdown())).then(
-    () => undefined
-  )
+  return Promise.allSettled(
+    [...toShutdown].map((spawner) => spawner.shutdown({ ownedOnly: true }))
+  ).then(() => undefined)
 }
 
 export function isDeferredAdmissionFenced(): boolean {

@@ -1911,6 +1911,8 @@
     "components.settings.workspaceCleanup.search.runs",
     "components.settings.workspaceCleanup.search.schedule",
     "components.settings.workspaceCleanup.search.stale",
+    "components.shared.useDaemonActions.adoptedDescription",
+    "components.shared.useDaemonActions.adoptedTitle",
     "components.shared.useDaemonActions.killAllSessionsDescription",
     "components.shared.useDaemonActions.restartFailed",
     "components.shared.useDaemonActions.someSessionsUnchecked",

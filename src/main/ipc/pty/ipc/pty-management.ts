@@ -329,10 +329,14 @@ export function registerDaemonManagementHandlers(
     }
   )
 
-  ipc.handle('pty:management:restart', async (): Promise<{ success: boolean }> => {
+  ipc.handle('pty:management:restart', async (_event, confirmedNonce?: string) => {
     try {
-      await restartDaemon()
-      return { success: true }
+      const confirmedDaemon = confirmedNonce === undefined ? undefined : readCurrentDaemonIdentity()
+      if (confirmedNonce !== undefined && confirmedDaemon?.launchNonce !== confirmedNonce) {
+        return { success: false }
+      }
+      const { adopted } = await restartDaemon({ confirmedDaemon: confirmedDaemon ?? undefined })
+      return adopted ? { success: false, adoptedNonce: adopted.launchNonce } : { success: true }
     } catch (err) {
       console.error('[pty:management] restart failed', err)
       return { success: false }

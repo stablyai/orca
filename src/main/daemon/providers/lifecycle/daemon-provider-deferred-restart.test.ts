@@ -2,6 +2,13 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import * as launcher from '../../launch/daemon-out-of-process-launcher'
+import { getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
+import {
+  getDaemonPidPath,
+  getDaemonSocketPath,
+  getDaemonTokenPath
+} from '../../launch/daemon-spawner'
+import { DaemonClient } from '../../transport/client/daemon-client'
 import { DaemonServer } from '../../server/daemon-server'
 import { initDaemonPtyProvider } from './daemon-provider-init'
 import { restartDaemon } from './daemon-provider-restart'
@@ -63,5 +70,47 @@ it('keeps local shells on the fallback until a deferred restart passes PTY healt
     await shutdownDaemon()
     setLocalPtyProvider(fallback)
     await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
+
+it('reports a discovered daemon and refuses to replace a different start with the same PID', async () => {
+  const fallback = getLocalPtyProvider()
+  const dir = getDaemonRuntimeDir()
+  const options = {
+    socketPath: getDaemonSocketPath(dir),
+    tokenPath: getDaemonTokenPath(dir),
+    pidPath: getDaemonPidPath(dir),
+    startedAtMs: 1_700_000_000_000,
+    hostTerminalLedgerDir: join(dir, 'terminals'),
+    spawnSubprocess: () => {
+      throw new Error('Unexpected session')
+    },
+    ptySpawnHealthCheck: async () => {}
+  }
+  const incumbent = new DaemonServer({ ...options, launchNonce: 'found' })
+  const successor = new DaemonServer({ ...options, launchNonce: 'successor' })
+  const observer = new DaemonClient(options)
+  try {
+    await incumbent.start()
+    registerDeferredDaemonProviderInitializer((ctx) => initDaemonPtyProvider(ctx.signal, ctx))
+    const result = await restartDaemon()
+    expect(result).toMatchObject({ killedCount: 0, adopted: { launchNonce: 'found' } })
+    expect(getLocalPtyProvider()).toBe(getDaemonProvider())
+    await incumbent.shutdown()
+    await successor.start()
+    await observer.ensureConnected()
+    await expect(restartDaemon({ confirmedDaemon: result.adopted })).rejects.toThrow(
+      'different daemon'
+    )
+    await shutdownDaemon()
+    await expect(observer.request('listSessions', undefined)).resolves.toMatchObject({
+      sessions: []
+    })
+  } finally {
+    observer.disconnect()
+    await shutdownDaemon()
+    setLocalPtyProvider(fallback)
+    await incumbent.shutdown()
+    await successor.shutdown()
   }
 })

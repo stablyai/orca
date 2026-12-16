@@ -60,8 +60,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     try {
       return await fn()
     } catch (err) {
-      const missingRetiredEndpointToken = this.isRetiredEndpointTokenMissing()
-      if (missingRetiredEndpointToken) {
+      if (this.isRetiredEndpointTokenMissing()) {
         this.observeAuditFailure(
           'token_missing_after_authenticated_disconnect',
           this.exactDaemonIncarnation,
@@ -91,30 +90,33 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     // Recheck surviving sessions and all fences after each reversible operation settles.
     const pending =
       settledDaemonRestart() ?? host.pendingHostQuitVeto() ?? host.pendingHostUninstallValidation()
-    if (pending) {
-      this.writeRecoveryPromise = pending.then(() => {
-        this.writeRecoveryPromise = null
+    const finish = (retry: boolean): void => {
+      this.writeRecoveryPromise = null
+      if (retry) {
+        this.writeRecoveryAttempted = false
         if (this.sessionsAwaitingDaemonRecovery.size > 0) {
           this.recoverAfterEndpointLoss()
         }
-      })
+      }
+    }
+    if (pending) {
+      this.writeRecoveryPromise = pending.then(() => finish(true))
       return
     }
     if (host.isHostUninstallFenced()) {
       return
     }
+    const launchSignal = host.getHostDaemonLaunchSignal()
     this.writeRecoveryAttempted = true
     // Notify every pane before clearing active IDs so sibling recovery passes the renderer's liveness gate.
     this.notifyActiveSessionsWriteUnavailable()
-    const recovery = this.withDaemonRetry(() => this.ensureConnected())
+    this.writeRecoveryPromise = this.withDaemonRetry(() => this.ensureConnected())
       .catch((error) => console.warn('[daemon] Failed to recover after rejected PTY input:', error))
       .finally(() => {
         this.releasePendingRespawnAdoptionLease()
-        if (this.writeRecoveryPromise === recovery) {
-          this.writeRecoveryPromise = null
-        }
+        // Validation can roll back before the canceled respawn settles.
+        finish(launchSignal.aborted)
       })
-    this.writeRecoveryPromise = recovery
   }
 
   // Reconnect on endpoint loss without waiting for input; only daemon-gone errors permit respawn.

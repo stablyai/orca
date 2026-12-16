@@ -29,7 +29,7 @@ export type DaemonActionCallbacks = {
   onRestartSettled?: () => void
 }
 
-type PendingConfirm = DaemonActionKind | null
+type PendingConfirm = DaemonActionKind | { adoptedNonce: string } | null
 
 export type DaemonActionsApi = {
   pending: PendingConfirm
@@ -155,13 +155,15 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
 
   // Why keep it open on failure: nothing ran, so the same confirmation can retry in place.
   const settlePendingAction = useCallback(
-    (failure: string | null): void => {
+    (failure: string | null, adoptedNonce?: string): void => {
       if (!mountedRef.current) {
         return
       }
       setBusyKind(null)
       setError(failure)
-      if (failure === null) {
+      if (adoptedNonce) {
+        setPending({ adoptedNonce })
+      } else if (failure === null) {
         setPending(null)
       }
     },
@@ -176,9 +178,15 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
       'Couldn’t restart the terminal service.'
     )
     let outcome: string | null = failure
+    let adoptedNonce: string | undefined
     try {
-      const { success } = await window.api.pty.management.restart()
-      if (success) {
+      const result = await window.api.pty.management.restart(
+        pending && typeof pending === 'object' ? pending.adoptedNonce : undefined
+      )
+      if (result.adoptedNonce) {
+        adoptedNonce = result.adoptedNonce
+        outcome = null
+      } else if (result.success) {
         outcome = null
         toast.success(
           translate('auto.components.shared.useDaemonActions.0e9da1b98e', 'Daemon restarted.')
@@ -187,12 +195,12 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
     } catch (err) {
       console.error('[terminal-service] restart failed:', err)
     } finally {
-      settlePendingAction(outcome)
+      settlePendingAction(outcome, adoptedNonce)
       if (mountedRef.current) {
         callbacks?.onRestartSettled?.()
       }
     }
-  }, [callbacks, settlePendingAction, mountedRef])
+  }, [callbacks, settlePendingAction, mountedRef, pending])
 
   const runKillAll = useCallback(async () => {
     // Snapshot confirmed surfaces before callbacks/awaits so newly created tabs stay outside the destructive scope.
@@ -225,7 +233,7 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
   }, [callbacks, settlePendingAction, mountedRef])
 
   const runConfirmed = useCallback(() => {
-    if (pending === 'restart') {
+    if (pending === 'restart' || (pending && typeof pending === 'object')) {
       void runRestart()
     } else if (pending === 'killAll') {
       void runKillAll()
@@ -251,7 +259,21 @@ type DaemonActionCopy = {
   busyLabel: string
 }
 
-function getCopy(kind: DaemonActionKind, t: Translate = translate): DaemonActionCopy {
+function getCopy(kind: NonNullable<PendingConfirm>, t: Translate = translate): DaemonActionCopy {
+  if (typeof kind === 'object') {
+    return {
+      title: t(
+        'components.shared.useDaemonActions.adoptedTitle',
+        'Restart the running terminal service?'
+      ),
+      description: t(
+        'components.shared.useDaemonActions.adoptedDescription',
+        'Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
+      ),
+      confirmLabel: t('auto.components.shared.useDaemonActions.confirmRestart', 'Restart'),
+      busyLabel: t('auto.components.shared.useDaemonActions.busyRestarting', 'Restarting…')
+    }
+  }
   if (kind === 'restart') {
     return {
       title: t(
@@ -279,7 +301,7 @@ function getCopy(kind: DaemonActionKind, t: Translate = translate): DaemonAction
 
 export function DaemonActionDialog({ api }: { api: DaemonActionsApi }): React.JSX.Element {
   const t = useTranslate()
-  const { pending, setPending, busyKind, isBusy, error, runConfirmed } = api
+  const { pending, setPending, isBusy, error, runConfirmed } = api
   const copy = pending ? getCopy(pending, t) : null
   return (
     <Dialog
@@ -309,7 +331,7 @@ export function DaemonActionDialog({ api }: { api: DaemonActionsApi }): React.JS
                 {t('auto.components.shared.useDaemonActions.01af244097', 'Cancel')}
               </DialogCancel>
               <Button size="sm" variant="destructive" onClick={runConfirmed} disabled={isBusy}>
-                {isBusy && busyKind === pending ? copy.busyLabel : copy.confirmLabel}
+                {isBusy ? copy.busyLabel : copy.confirmLabel}
               </Button>
             </DialogFooter>
           </>

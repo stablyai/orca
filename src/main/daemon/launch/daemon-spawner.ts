@@ -112,7 +112,7 @@ export class DaemonSpawner {
       )
       if (this.shutdownGeneration !== startGeneration) {
         launched.releaseAdoptionLease?.()
-        const lateShutdown = launched.shutdown()
+        const lateShutdown = launched.adopted ? Promise.resolve() : launched.shutdown()
         this.pendingLateShutdown = lateShutdown
         try {
           await lateShutdown
@@ -148,29 +148,22 @@ export class DaemonSpawner {
     this.respawnThrottle.reset()
   }
 
-  async shutdown(): Promise<void> {
+  async shutdown(options?: { ownedOnly?: boolean }): Promise<void> {
     this.shutdownGeneration++
-    const pendingStart = this.startingPromise
-    let lateShutdownError: unknown = null
-    if (pendingStart) {
-      await pendingStart.catch(() => {})
+    if (this.startingPromise) {
+      await this.startingPromise.catch(() => {})
     }
-    const lateShutdown = this.pendingLateShutdown
-    if (lateShutdown) {
-      try {
-        await lateShutdown
-      } catch (error) {
-        lateShutdownError = error
+    try {
+      if (this.pendingLateShutdown) {
+        await this.pendingLateShutdown
       }
-    }
-    if (this.handle) {
+    } finally {
       const handle = this.handle
       this.handle = null
-      handle.releaseAdoptionLease?.()
-      await handle.shutdown()
-    }
-    if (lateShutdownError !== null) {
-      throw lateShutdownError
+      handle?.releaseAdoptionLease?.()
+      if (handle && (!options?.ownedOnly || !handle.adopted)) {
+        await handle.shutdown()
+      }
     }
   }
 }

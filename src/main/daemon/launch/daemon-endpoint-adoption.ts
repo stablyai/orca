@@ -1,13 +1,22 @@
-import { readFileSync } from 'node:fs'
 import { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
+import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
+import {
+  readDaemonPidRecordAsync,
+  sameEndpointIdentity
+} from '../endpoint/identity/daemon-endpoint-incarnation'
 import { readDaemonProcessIncarnation } from '../endpoint/identity/daemon-ready-identity'
-import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { readSystemBootId } from '../../system/system-boot'
 import {
   type DaemonPidFile,
   type DaemonProcessHandle,
   type DaemonSpawner,
+  getDaemonSocketPath,
+  getDaemonTokenPath,
   replaceDaemonPidFile
 } from './daemon-spawner'
 
@@ -23,8 +32,70 @@ function readDaemonEndpointIdentity(
   return client.getDaemonIdentity?.() ?? null
 }
 
+export async function assertDaemonEndpointOwner(
+  runtimeDir: string,
+  expected: number | DaemonEndpointIdentity,
+  endpointMayBeGone: boolean
+): Promise<void> {
+  const socketPath = getDaemonSocketPath(runtimeDir)
+  // Only a proven-dead endpoint skips the check; a timeout or EPERM proves nothing.
+  if (endpointMayBeGone && endpointIsProvenDead(await probeSocketConnect(socketPath))) {
+    return
+  }
+  const client = new DaemonClient({
+    socketPath,
+    tokenPath: getDaemonTokenPath(runtimeDir)
+  })
+  try {
+    await client.ensureConnected()
+    const actual = client.getDaemonIdentity()
+    if (
+      !actual ||
+      (typeof expected === 'number'
+        ? actual.pid !== expected
+        : !sameEndpointIdentity(expected, actual))
+    ) {
+      throw new DaemonEndpointOwnershipError(
+        'Daemon restart aborted: the endpoint is owned by a different daemon than expected'
+      )
+    }
+  } finally {
+    client.disconnect()
+  }
+}
+
+export async function beginDaemonAdoption(
+  socketPath: string,
+  tokenPath: string,
+  pidPath: string,
+  recoveryDeadlineMs: number
+) {
+  const initialOwner = await readDaemonPidRecordAsync(pidPath)
+  let adoptionIdentity: DaemonEndpointIdentity | null = null
+  let adoptionClient: DaemonClient | null = new DaemonClient({ socketPath, tokenPath })
+  try {
+    await adoptionClient.ensureConnectedWithin(daemonRecoveryProbeTimeoutMs(recoveryDeadlineMs))
+    adoptionIdentity = adoptionClient.getDaemonIdentity()
+    await reconcileDaemonPidOwnership(adoptionClient, pidPath)
+  } catch {
+    adoptionClient.disconnect()
+    adoptionClient = null
+  }
+  const takeAdoptionClient = (): DaemonClient | null => {
+    const taken = adoptionClient
+    adoptionClient = null
+    return taken
+  }
+  return {
+    initialOwner,
+    adoptionIdentity,
+    takeAdoptionClient,
+    releaseAdoptionClient: () => takeAdoptionClient()?.disconnect()
+  }
+}
+
 export async function holdDaemonAdoptionLease(
-  handle: DaemonProcessHandle,
+  handle: DaemonProcessHandle | ((identity: DaemonEndpointIdentity | null) => DaemonProcessHandle),
   options: {
     socketPath: string
     tokenPath: string
@@ -37,24 +108,21 @@ export async function holdDaemonAdoptionLease(
   const client = connectedClient ?? new DaemonClient({ socketPath, tokenPath })
   try {
     await client.ensureConnected()
-    if (expectedIdentity) {
-      const actualIdentity = readDaemonEndpointIdentity(client)
-      if (
-        !actualIdentity ||
-        actualIdentity.pid !== expectedIdentity.pid ||
-        actualIdentity.startedAtMs !== expectedIdentity.startedAtMs ||
-        actualIdentity.launchNonce !== expectedIdentity.launchNonce
-      ) {
-        throw new DaemonEndpointOwnershipError('Daemon endpoint ownership changed during startup')
-      }
+    const actualIdentity = readDaemonEndpointIdentity(client)
+    if (
+      expectedIdentity &&
+      (!actualIdentity || !sameEndpointIdentity(expectedIdentity, actualIdentity))
+    ) {
+      throw new DaemonEndpointOwnershipError('Daemon endpoint ownership changed during startup')
     }
     await reconcileDaemonPidOwnership(client, pidPath)
+    const leased = typeof handle === 'function' ? handle(actualIdentity) : handle
+    leased.releaseAdoptionLease = () => client.disconnect()
+    return leased
   } catch (error) {
     client.disconnect()
     throw error
   }
-  handle.releaseAdoptionLease = () => client.disconnect()
-  return handle
 }
 
 export async function reconcileDaemonPidOwnership(
@@ -62,12 +130,33 @@ export async function reconcileDaemonPidOwnership(
   pidPath?: string
 ): Promise<void> {
   const endpointIdentity = readDaemonEndpointIdentity(client)
-  if (!pidPath || !endpointIdentity || pidRecordMatchesEndpoint(pidPath, endpointIdentity)) {
+  if (!pidPath || !endpointIdentity) {
+    return
+  }
+  const record = await readDaemonPidRecordAsync(pidPath)
+  if (
+    record &&
+    sameEndpointIdentity(record, endpointIdentity) &&
+    (!endpointIdentity.launchSocketPath ||
+      record.launchSocketPath === endpointIdentity.launchSocketPath) &&
+    (!endpointIdentity.launchTokenPath ||
+      record.launchTokenPath === endpointIdentity.launchTokenPath)
+  ) {
     return
   }
   // Rebuild freshness, host-pinning and PID-reuse metadata from the authenticated owner.
   const { pid, startedAtMs, launchNonce } = endpointIdentity
   const ownerMetadata = await readDaemonOwnerMetadata(endpointIdentity)
+  // Metadata collection can outlive both this connection and the observed PID record.
+  const current = await readDaemonPidRecordAsync(pidPath)
+  const authenticated = readDaemonEndpointIdentity(client)
+  if (
+    !authenticated ||
+    !sameEndpointIdentity(endpointIdentity, authenticated) ||
+    (current && (!record || !sameEndpointIdentity(record, current)))
+  ) {
+    return
+  }
   if (!replaceDaemonPidFile(pidPath, { pid, startedAtMs, launchNonce, ...ownerMetadata })) {
     // Failed PID-record repair must not prevent adopting a healthy daemon.
     console.warn(
@@ -110,24 +199,6 @@ async function readDaemonOwnerMetadata(
     }
   }
   return metadata
-}
-
-function pidRecordMatchesEndpoint(pidPath: string, identity: DaemonEndpointIdentity): boolean {
-  try {
-    const record = parseDaemonPidFile(readFileSync(pidPath, 'utf8'))
-    if (!record) {
-      return false
-    }
-    return (
-      record.pid === identity.pid &&
-      record.startedAtMs === identity.startedAtMs &&
-      record.launchNonce === identity.launchNonce &&
-      (!identity.launchSocketPath || record.launchSocketPath === identity.launchSocketPath) &&
-      (!identity.launchTokenPath || record.launchTokenPath === identity.launchTokenPath)
-    )
-  } catch {
-    return false
-  }
 }
 
 export function releaseDaemonAdoptionLease(handle: DaemonProcessHandle | null): void {

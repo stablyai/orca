@@ -26674,6 +26674,8 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Couldn’t restart the terminal service.",
+        "adoptedTitle": "Restart the running terminal service?",
+        "adoptedDescription": "Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.",
         "killAllSessionsDescription": "Ends every terminal session and its agents, including ones with no open tab. Unsaved work is lost.",
         "someSessionsUnchecked": "Some sessions couldn’t be checked."
       }
