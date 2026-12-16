@@ -29,8 +29,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       row.structuredHost ||
       row.isReplay ||
       row.payload.state !== 'working' ||
-      (!this.agentPromptCorrelation.needsHookStart() &&
-        this.agentPromptSubmissionQueues.size === 0)
+      (!this.agentPromptCorrelation.needsHookStart() && this.agentPromptSubmissionQueues.size === 0)
     ) {
       return
     }
