@@ -24,7 +24,7 @@ import { botErrorMessage } from '../bot-presentation'
 import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
-import { CopyFieldRow } from './BotLarkSetupSteps'
+import { CopyFieldRow } from '../CopyFieldRow'
 import { larkCardFace } from './bot-lark-card-face'
 import {
   formatLarkPairingCommand,

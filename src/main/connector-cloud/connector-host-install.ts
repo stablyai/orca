@@ -21,6 +21,8 @@ import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installTelegramHost } from '../telegram/telegram-host-install'
+import { dingTalkHostFor, installDingTalkHost } from '../dingtalk/dingtalk-host-install'
+import { dingTalkConnectorOn } from '../dingtalk/dingtalk-switch'
 import { installLarkHost } from '../lark/lark-host-install'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
@@ -272,6 +274,22 @@ export function installConnectorHost({
     runtime.larkHostLifecycle = null
     larkInstall.stop()
   })
+  const stopDingTalk = installDingTalkHost(
+    runtime,
+    userDataPath,
+    {
+      getBots: () => store.getBots(),
+      updateBot: (id, edit) => runtime.bots.update(id, edit),
+      seam: () => runtime.getExternalConversationSeam(),
+      host: () => runtimeConversationHost(runtime),
+      changed: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
+    },
+    () => !isFenced() && dingTalkConnectorOn()
+  )
+  stops.push(
+    stopDingTalk,
+    runtime.onBotsWritten(() => dingTalkHostFor(runtime)?.service?.reconcileBots())
+  )
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.
   let stopped = false
