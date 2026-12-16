@@ -18,7 +18,7 @@ type RawTurn = {
 type SeenLoc = { turnIndex: number; assistantIndex?: number }
 
 type TranscriptCounters = {
-  pendingSteps: Set<string | null>
+  pendingSteps: Set<string>
   tailSettled: boolean
   retainedBytes: number
   heapBytes: number
@@ -208,11 +208,11 @@ export function observeTranscriptProgress(
 ): void {
   const { step_index: index, status, tool_calls: calls } = record
   const key = typeof index === 'number' || typeof index === 'string' ? String(index) : null
-  const pending = status !== undefined && status !== 'DONE'
+  const pending = status === 'RUNNING'
   const before = overlay.pendingSteps.size
-  if (pending) {
+  if (pending && key !== null) {
     overlay.pendingSteps.add(key)
-  } else if (status === 'DONE' && key !== null) {
+  } else if (status !== undefined && key !== null) {
     overlay.pendingSteps.delete(key)
   }
   overlay.heapBytes += (overlay.pendingSteps.size - before) * (160 + 2 * (key?.length ?? 0))

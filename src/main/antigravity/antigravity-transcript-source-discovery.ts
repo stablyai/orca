@@ -37,6 +37,7 @@ export type AntigravityTranscriptSource = {
 export type FindAntigravityTranscriptResult =
   | { kind: 'found'; source: AntigravityTranscriptSource }
   | { kind: 'missing' }
+  | { kind: 'changed' }
   | { kind: 'too-large'; cacheKey: string }
 
 async function statWithSignal(filePath: string, signal: AbortSignal) {
@@ -139,7 +140,15 @@ async function probeLogsDir(
   if (!dir?.isDirectory()) {
     return null
   }
-  const names = await listChunkNames(chunkDir, signal)
+  const names = await listChunkNames(chunkDir, signal).catch((error: unknown) => {
+    if (isMissingTranscriptPathError(error)) {
+      return 'changed' as const
+    }
+    throw error
+  })
+  if (names === 'changed') {
+    return { kind: 'changed' }
+  }
   if (names === 'too-large') {
     return { kind: 'too-large', cacheKey: chunkDir }
   }
@@ -154,7 +163,7 @@ async function probeLogsDir(
   }
   const stamp = await computeFilesStamp(files, signal)
   if (stamp === null) {
-    throw new Error('antigravity-chunk-changed')
+    return { kind: 'changed' }
   }
   return {
     kind: 'found',
@@ -213,7 +222,7 @@ export async function findAntigravityTranscriptSource(
   const selection = new Map<string, string | null>()
   for (const logs of logDirs) {
     const result = await probeLogsDir(logs, providerSessionId, true, selection, signal)
-    if (result?.kind === 'found') {
+    if (result?.kind === 'found' || result?.kind === 'changed') {
       return result
     }
     if (result?.kind === 'too-large' && !oversizedFull) {
@@ -227,7 +236,7 @@ export async function findAntigravityTranscriptSource(
     null
   for (const logs of logDirs) {
     const result = await probeLogsDir(logs, providerSessionId, false, selection, signal)
-    if (result?.kind === 'found') {
+    if (result?.kind === 'found' || result?.kind === 'changed') {
       return result
     }
     if (result?.kind === 'too-large' && !oversizedCompact) {

@@ -117,6 +117,9 @@ async function runReconcile(
       providerSessionId,
       controller.signal
     )
+    if (found.kind === 'changed') {
+      return
+    }
     if (found.kind === 'missing') {
       input.signal?.throwIfAborted()
       storeReconcileCooldown(record.sessionId, identityKey, 'missing')
@@ -186,7 +189,7 @@ async function runReconcile(
           return null
         }
         if (baseline.tooLarge) {
-          cacheOutcome = 'cooldown'
+          cacheOutcome = 'ok'
           warn('journal-too-large')
           return null
         }
