@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AppState, BackHandler, Keyboard, Pressable, Text, View } from 'react-native'
+import { AppState, BackHandler, Keyboard, Platform, Pressable, Text, View } from 'react-native'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { OrcaLogo } from '../components/icons/OrcaLogo'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -8,6 +8,20 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { cachedAppLockPrefs, loadAppLockPrefs, type AppLockPrefs } from './lock-prefs'
 import { shouldLock } from './should-lock'
 import { setAppLockLocked } from './app-lock-state'
+
+const AUTH_TIMEOUT_MS = 120_000
+
+// Android-only in expo-local-authentication; a no-op elsewhere and when no prompt is standing.
+async function cancelPendingAuth(): Promise<void> {
+  if (Platform.OS !== 'android') {
+    return
+  }
+  try {
+    await LocalAuthentication.cancelAuthenticate()
+  } catch {
+    // Already gone.
+  }
+}
 
 let firstRead: Promise<AppLockPrefs | null> | null = null
 
@@ -46,19 +60,32 @@ export function AppLockGate({ children }: { children: ReactNode }) {
     }
     askingRef.current = true
     setAsking(true)
+    // Backstop: if the prompt callback is lost (the activity paused mid-prompt), the await below
+    // would never settle and the button would stay disabled for the life of the process.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timedOut = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('authentication timed out')), AUTH_TIMEOUT_MS)
+    })
     try {
-      const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: t('appLock.prompt', 'Unlock Orca'),
-        // The phone's PIN, pattern or passcode is a fallback, not just a biometric.
-        disableDeviceFallback: false
-      })
+      const result = await Promise.race([
+        LocalAuthentication.authenticateAsync({
+          promptMessage: t('appLock.prompt', 'Unlock Orca'),
+          // The phone's PIN, pattern or passcode is a fallback, not just a biometric.
+          disableDeviceFallback: false
+        }),
+        timedOut
+      ])
       // Cancelling or failing leaves the app locked; only a success clears it.
       if (result.success) {
         changeLocked(false)
       }
     } catch {
-      // No enrolment or a platform fault: stay locked rather than guess.
+      // Cancelled, failed, or timed out: dismiss any prompt still standing and stay locked.
+      void cancelPendingAuth()
     } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer)
+      }
       askingRef.current = false
       setAsking(false)
     }
@@ -125,6 +152,11 @@ export function AppLockGate({ children }: { children: ReactNode }) {
       previousState.current = next
       if (next === 'background') {
         backgroundedAt.current = Date.now()
+        // A prompt left standing loses its callback when the activity pauses; cancel it so the
+        // pending unlock settles and the button is not stuck disabled after resume.
+        if (askingRef.current) {
+          void cancelPendingAuth()
+        }
         return
       }
       if (!resumed || lockedRef.current) {
