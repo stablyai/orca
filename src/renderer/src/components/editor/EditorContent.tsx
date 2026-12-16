@@ -144,7 +144,14 @@ export function EditorContent({
       activeFile.diffSource === 'combined-commit')
 
   if (activeFile.mode === 'agent-reply') {
-    return <AgentReplyTab key={viewStateScopeId} file={activeFile} viewStateId={viewStateScopeId} />
+    return (
+      <AgentReplyTab
+        key={viewStateScopeId}
+        file={activeFile}
+        viewStateId={viewStateScopeId}
+        isVisible={isVisible}
+      />
+    )
   }
 
   if (activeFile.mode === 'git-graph') {

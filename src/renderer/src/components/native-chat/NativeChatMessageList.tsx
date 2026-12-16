@@ -83,6 +83,7 @@ export function NativeChatMessageList({
   stopping = false,
   runtimeContext,
   workspaceId,
+  replyLinkContext,
   botHome,
   turnBot,
   structuredAttachments = false,
@@ -311,7 +312,7 @@ export function NativeChatMessageList({
     slots: allSlots
   })
 
-  const openReply = useOpenNativeChatReply(workspaceId)
+  const openReply = useOpenNativeChatReply(workspaceId, replyLinkContext)
   const rowContext = useNativeChatTranscriptRowContext({
     session,
     turnBot,

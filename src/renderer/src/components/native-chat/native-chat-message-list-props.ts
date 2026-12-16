@@ -1,3 +1,4 @@
+import type { NativeChatFileLinkContext } from './links/actions/native-chat-file-link-context'
 import type { BotChatIdentity } from '../bots/use-bot-chat-identity'
 import type { NativeChatLiveSession } from './session/terminal/read/native-chat-live-session-contract'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -54,6 +55,7 @@ export type NativeChatMessageListProps = {
   /** A person's Stop is ending the live turn: its tail line reads "Stopping…". */
   stopping?: boolean
   workspaceId?: string | null
+  replyLinkContext?: NativeChatFileLinkContext | null
   runtimeContext?: RuntimeFileOperationArgs | null
   /** A bot Chat's kickoff view, and a new bot's first screen over the transcript. */
   botHome?: NativeChatBotKickoffView

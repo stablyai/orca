@@ -27,7 +27,8 @@ import {
   isMarkdownPreviewExternalHttpHref
 } from '../links/markdown-preview-link-actions'
 import { isMarkdownPreviewOpenModifier } from '../../markdown/link-routing/markdown-preview-links'
-import type { MarkdownPreviewPositionNode } from './markdown-preview-types'
+import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import type { MarkdownPreviewProps, MarkdownPreviewPositionNode } from './markdown-preview-types'
 import { useMarkdownPreviewAnnotations } from '../review/markdown-preview-annotation-context'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import type { MarkdownPreviewViewport } from '../viewport/use-markdown-preview-viewport'
@@ -190,12 +191,14 @@ export function useMarkdownPreviewComponents({
   viewport,
   filePath,
   onOpenDocument,
-  disableImages
+  disableImages,
+  linkClickOverride
 }: {
   foundation: MarkdownPreviewFoundation
   viewport: Pick<MarkdownPreviewViewport, 'scrollToAnchor'>
   filePath: string
   disableImages: boolean
+  linkClickOverride?: MarkdownPreviewProps['linkClickOverride']
   onOpenDocument?: (
     document: MarkdownDocument,
     options?: { anchor?: string | null }
@@ -273,6 +276,25 @@ export function useMarkdownPreviewComponents({
       filePath,
       context: { ...linkContext, ...readWorktreeRouting() }
     })
+    const activateLink = (
+      event: React.MouseEvent<HTMLElement>,
+      href: string | undefined,
+      auxiliary = false
+    ): void => {
+      if (linkClickOverride !== undefined) {
+        if (!auxiliary && href?.startsWith('#') && routeNativeChatHref(href).kind === 'none') {
+          void handleMarkdownPreviewLinkClick(linkAction(event, href))
+        } else if (!auxiliary || event.button === 1) {
+          event.stopPropagation()
+          linkClickOverride?.(event, href)
+          event.preventDefault()
+        }
+      } else if (auxiliary) {
+        handleMarkdownPreviewLinkAuxClick(linkAction(event, href))
+      } else {
+        void handleMarkdownPreviewLinkClick(linkAction(event, href))
+      }
+    }
     const guardMermaidMiddleButton = (event: React.MouseEvent): void => {
       if (
         event.button === 1 &&
@@ -330,12 +352,8 @@ export function useMarkdownPreviewComponents({
             className={className}
             onMouseDown={isMiddleClickable ? preventMiddleButtonDefault : undefined}
             onMouseUp={isMiddleClickable ? preventMiddleButtonDefault : undefined}
-            onAuxClick={
-              isMiddleClickable
-                ? (event) => handleMarkdownPreviewLinkAuxClick(linkAction(event, href))
-                : undefined
-            }
-            onClick={(event) => void handleMarkdownPreviewLinkClick(linkAction(event, href))}
+            onAuxClick={isMiddleClickable ? (event) => activateLink(event, href, true) : undefined}
+            onClick={(event) => activateLink(event, href)}
             style={{ cursor: 'pointer' }}
           >
             {children}
@@ -351,14 +369,12 @@ export function useMarkdownPreviewComponents({
                 if (href) {
                   // Handle the SVG link before the diagram's click-to-expand handler.
                   event.stopPropagation()
-                  void handleMarkdownPreviewLinkClick(linkAction(event, href))
+                  activateLink(event, href)
                 }
               }}
               onMouseDown={guardMermaidMiddleButton}
               onMouseUp={guardMermaidMiddleButton}
-              onAuxClick={(event) =>
-                handleMarkdownPreviewLinkAuxClick(linkAction(event, mermaidLinkHref(event)))
-              }
+              onAuxClick={(event) => activateLink(event, mermaidLinkHref(event), true)}
             >
               <MermaidBlock content={String(children).trimEnd()} onExpand={expandMermaidDiagram} />
             </div>
@@ -377,6 +393,7 @@ export function useMarkdownPreviewComponents({
     activateMarkdownLink,
     expandMermaidDiagram,
     isMac,
+    linkClickOverride,
     markdownDocumentIndex,
     onOpenDocument,
     openFile,

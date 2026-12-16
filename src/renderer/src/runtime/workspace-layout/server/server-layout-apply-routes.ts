@@ -13,6 +13,7 @@ export type ServerLayoutApplyRoute = {
   redraw: () => void
   /** The server's main takes empty-group commands (LAYOUT_EMPTY_GROUPS_CAPABILITY). */
   holdsEmptyGroups?: boolean
+  supportsAgentReply?: boolean
   /** Latest server-native published layout for this workspace (used for server entityId lookup). */
   serverLayout?: () => PublishedWorkspaceLayout | undefined
 }
@@ -49,6 +50,14 @@ export function serverLayoutApplyRoute(
   worktreeId: string
 ): ServerLayoutApplyRoute | null {
   return providers.get(environmentId)?.(worktreeId) ?? null
+}
+
+export function canOpenAgentReplyInLayout(
+  environmentId: string | null | undefined,
+  worktreeId: string
+): boolean {
+  const route = environmentId ? serverLayoutApplyRoute(environmentId, worktreeId) : null
+  return !route || route.supportsAgentReply === true
 }
 
 /** True when `worktreeId` is currently drawn from a `layout.remoteClient.v1` paired server. */

@@ -15,7 +15,14 @@ describe('agent reply snapshots', () => {
       mode: 'agent-reply',
       isDirty: false,
       readOnly: true,
-      agentReplyMarkdown: 'Private reply from the renderer'
+      agentReplyMarkdown: 'Private reply from the renderer',
+      agentReplyLinkContext: {
+        worktreeId: 'workspace',
+        worktreePath: '/workspace',
+        pathBase: '/workspace/private-chat-directory',
+        runtimeEnvironmentId: 'reply-host',
+        sourceTabId: 'chat-tab'
+      }
     }
 
     const content = editorTabContent(reply)

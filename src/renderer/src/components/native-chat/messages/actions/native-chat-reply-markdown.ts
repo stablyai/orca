@@ -2,5 +2,5 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 
 export function nativeChatReplyMarkdown(reply: NativeChatMessage): string {
-  return deriveNativeChatRowContent(reply.blocks).markdown
+  return reply.shortened ? '' : deriveNativeChatRowContent(reply.blocks).markdown
 }

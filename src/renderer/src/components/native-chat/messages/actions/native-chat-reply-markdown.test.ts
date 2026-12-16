@@ -34,6 +34,10 @@ describe('nativeChatReplyMarkdown', () => {
     expect(nativeChatReplyMarkdown(history[0])).toBe('The build passed.')
   })
 
+  it('does not publish a partial snapshot when the host shortened the message', () => {
+    expect(nativeChatReplyMarkdown({ ...result, shortened: true })).toBe('')
+  })
+
   it('keeps every Markdown text block in order across tool blocks', () => {
     const reply = message(
       'report',

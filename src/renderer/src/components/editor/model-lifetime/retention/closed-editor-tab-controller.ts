@@ -223,7 +223,7 @@ export function attachClosedEditorTabCleanup(
       unpinEditorViewStateOwner(descriptor.id)
     }
     pendingFiles.set(ownerKey(descriptor), descriptor)
-    if (descriptor.mode === 'edit' && registry) {
+    if ((descriptor.mode === 'edit' || descriptor.mode === 'agent-reply') && registry) {
       const model = registry.editor.getModel(
         registry.Uri.parse(editUri(registry.Uri, descriptor.filePath, descriptor.modelOwnerKey))
       )

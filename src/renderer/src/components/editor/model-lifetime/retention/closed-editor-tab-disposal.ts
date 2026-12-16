@@ -58,7 +58,7 @@ export function disposeClosedEditorModels(
       continue
     }
     unpinEditorViewStateOwner(closedFile.id)
-    if (closedFile.mode === 'edit') {
+    if (closedFile.mode === 'edit' || closedFile.mode === 'agent-reply') {
       const model = monacoRegistry.editor.getModel(
         monacoRegistry.Uri.parse(
           toEditorModelUriWith(monacoRegistry.Uri, closedFile.filePath, closedFile.modelOwnerKey)

@@ -24,6 +24,7 @@ const EMPTY_MARKDOWN_DOCUMENTS: MarkdownDocument[] = []
 export default function MarkdownPreview({
   content,
   disableImages = false,
+  linkClickOverride,
   filePath,
   sourceFileId = null,
   sourceWorktreeId = null,
@@ -92,7 +93,8 @@ export default function MarkdownPreview({
     viewport,
     filePath,
     onOpenDocument,
-    disableImages
+    disableImages,
+    linkClickOverride
   })
 
   // The open file's own workspace and path, so folder workspaces get the action too.

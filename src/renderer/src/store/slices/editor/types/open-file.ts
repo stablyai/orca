@@ -1,3 +1,4 @@
+import type { NativeChatFileLinkContext } from '@/components/native-chat/links/actions/native-chat-file-link-context'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
@@ -93,6 +94,7 @@ export type OpenFile = {
   liveTail?: boolean
   /** Reply snapshot owned by this renderer. Never serialized as an editor view or draft. */
   agentReplyMarkdown?: string
+  agentReplyLinkContext?: NativeChatFileLinkContext | null
   mode:
     | 'agent-reply'
     | 'edit'

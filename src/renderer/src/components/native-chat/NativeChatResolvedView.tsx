@@ -313,6 +313,7 @@ export function NativeChatResolvedView({
               awaitingInput={awaitingInput}
               deliveryNotices={deliveryNotices}
               workspaceId={workspaceId}
+              replyLinkContext={fileLinkContext}
               runtimeContext={imageRuntimeContext}
             />
           )}

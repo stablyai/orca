@@ -138,7 +138,7 @@ export function NativeChatAssistantMessageRow({
           markdown={words}
           messageId={message.role === 'assistant' ? message.id : undefined}
           onOpenReply={
-            onOpenReply && message.role === 'assistant' && words.length > 0
+            onOpenReply && message.role === 'assistant' && !message.shortened && words.length > 0
               ? () => onOpenReply(message)
               : undefined
           }

@@ -49,6 +49,7 @@ export function editorTabsRetirement(
       for (const { tab, file, position } of closed) {
         if (
           file.mode === 'markdown-preview' ||
+          file.mode === 'agent-reply' ||
           (file.isUntitled && !file.isDirty && !before.editorDrafts[file.id])
         ) {
           continue

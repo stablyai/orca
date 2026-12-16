@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
+import { useNativeChatLinkActions } from '../../native-chat/links/actions/use-native-chat-link-actions'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
@@ -12,16 +14,24 @@ const ignoreEdit = (): void => {}
 
 export function AgentReplyTab({
   file,
-  viewStateId
+  viewStateId,
+  isVisible
 }: {
   file: OpenFile
   viewStateId: string
+  isVisible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [mode, setMode] = useState<EditorToggleValue>('preview')
   const [showTableOfContents, setShowTableOfContents] = useState(false)
   const markdown = file.agentReplyMarkdown
   const preview = useMemo(() => withoutNativeChatVisualDirectiveLines(markdown ?? ''), [markdown])
+  const rootRef = useRef<HTMLDivElement>(null)
+  const { onLinkClick, linkActionRequest, closeLinkActions } = useNativeChatLinkActions(
+    file.agentReplyLinkContext ?? null,
+    rootRef,
+    { sessionId: file.id, isVisible: isVisible && mode === 'preview' }
+  )
   if (markdown === undefined) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -42,13 +52,14 @@ export function AgentReplyTab({
           onToggle={() => setShowTableOfContents((open) => !open)}
         />
       </div>
-      <div className="min-h-0 flex-1">
+      <div ref={rootRef} tabIndex={-1} className="min-h-0 flex-1">
         {mode === 'preview' ? (
           <MarkdownPreviewSizeGate content={preview}>
             <MarkdownPreview
               content={preview}
               filePath={file.filePath}
-              scrollCacheKey={viewStateId}
+              scrollCacheKey={`${viewStateId}:preview`}
+              linkClickOverride={onLinkClick ?? null}
               showTableOfContents={showTableOfContents}
               onCloseTableOfContents={() => setShowTableOfContents(false)}
               disableImages
@@ -68,6 +79,7 @@ export function AgentReplyTab({
           />
         )}
       </div>
+      <LinkActionPopover request={linkActionRequest} onClose={closeLinkActions} />
     </>
   )
 }
