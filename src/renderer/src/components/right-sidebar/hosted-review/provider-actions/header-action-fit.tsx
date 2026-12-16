@@ -50,11 +50,11 @@ function actionRoom(row: HTMLElement): number | null {
  */
 export function useHeaderActionFit() {
   const rowRef = useRef<HTMLDivElement | null>(null)
-  const probeRef = useRef<HTMLDivElement | null>(null)
+  // The probe element lives in state: it is handed down as a callback ref.
+  const [probe, setProbe] = useState<HTMLDivElement | null>(null)
   const [fit, setFit] = useState<HeaderActionFit>(0)
   useLayoutEffect(() => {
     const row = rowRef.current
-    const probe = probeRef.current
     if (!row || !probe) {
       return
     }
@@ -84,13 +84,18 @@ export function useHeaderActionFit() {
       observer.disconnect()
       mutations.disconnect()
     }
-  }, [])
-  return { rowRef, probeRef, fit }
+  }, [probe])
+  return { rowRef, onProbe: setProbe, fit }
 }
 
 /** The longest action at each form, out of view, for useHeaderActionFit to measure. */
-export function HeaderActionProbe(p: {
-  probeRef: React.RefObject<HTMLDivElement | null>
+export function HeaderActionProbe({
+  onProbe,
+  icon,
+  label,
+  short
+}: {
+  onProbe: (el: HTMLDivElement | null) => void
   icon: React.ReactNode
   label: string
   short: string
@@ -102,7 +107,7 @@ export function HeaderActionProbe(p: {
       inert
       className="pointer-events-none invisible absolute inset-x-0 top-0 h-0 overflow-hidden"
     >
-      <div ref={p.probeRef} className="flex w-max items-start">
+      <div ref={onProbe} className="flex w-max items-start">
         {FITS.map((f) => (
           <FitContext.Provider key={f} value={f}>
             <Button
@@ -111,7 +116,7 @@ export function HeaderActionProbe(p: {
               size={f === 3 ? 'icon-toolbar' : 'toolbar'}
               tabIndex={-1}
             >
-              <FitLabel icon={p.icon} label={p.label} short={p.short} />
+              <FitLabel icon={icon} label={label} short={short} />
             </Button>
           </FitContext.Provider>
         ))}

@@ -73,7 +73,7 @@ export function PullRequestSidebarHeader(props: {
 }): React.JSX.Element {
   const { review, model, titleInputRef } = props
   const t = useTranslate()
-  const { rowRef, probeRef, fit } = useHeaderActionFit()
+  const { rowRef, onProbe, fit } = useHeaderActionFit()
   const intlLocale = useIntlLocale()
   const now = useNow(60_000)
   const isGitLab = review.provider === 'gitlab'
@@ -122,7 +122,7 @@ export function PullRequestSidebarHeader(props: {
   return (
     <div className="relative flex flex-col px-4 pt-[13px] pb-[14px]">
       <HeaderActionProbe
-        probeRef={probeRef}
+        onProbe={onProbe}
         icon={<Sparkles className="size-3.5" />}
         label={t('pullRequestSidebar.resolveConflictsWithAi', 'Resolve conflicts with AI')}
         short={t('pullRequestSidebar.resolveConflicts', 'Resolve conflicts')}
