@@ -34,9 +34,9 @@ import {
   finalizeUnprojectedSearchResponse,
   OPENS_EVERY_STRUCTURED_CHAT,
   projectStructuredAiVaultSearchResponse,
-  projectStructuredAiVaultSessions,
-  searchWithStructuredOwners
+  projectStructuredAiVaultSessions
 } from '../../structured-sessions/structured-session-ownership'
+import { searchWithStructuredOwners } from '../../structured-sessions/structured-session-search-owners'
 import { installChats } from '../../structured-sessions/structured-session-ownership.test-support'
 import { resetTranscriptConsumersForTests } from '../../transcripts/session-transcript-consumers'
 import {

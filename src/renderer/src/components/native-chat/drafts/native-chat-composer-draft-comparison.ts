@@ -6,8 +6,16 @@ import {
 } from '../composer/editor/native-chat-prompt-document-text'
 import type {
   NativeChatComposerDraft,
-  NativeChatComposerDraftImage
+  NativeChatComposerDraftImage,
+  NativeChatComposerDraftOwner
 } from './native-chat-composer-draft-storage'
+
+export function sameDraftOwner(
+  a: NativeChatComposerDraftOwner | undefined,
+  b: NativeChatComposerDraftOwner
+): boolean {
+  return a?.workspaceId === b.workspaceId && a.executionHostId === b.executionHostId
+}
 
 /** Compare document values so adopting an equal editor copy cannot create a new unsaved change. */
 export function sameNativeChatComposerDraftDocument(

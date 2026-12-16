@@ -182,7 +182,7 @@ export function updateNativeChatComposerDraft(
   }
   // A setup's first non-empty input creates its session source; other scopes have none.
   retainLaunchDraftSource(reference)
-  // Why stamped once: a conversation never moves to another workspace, so its owner stays true.
+  // Stamped once; a chat move re-owns it (native-chat-composer-draft-reown).
   const owner = current.owner ?? change.owner ?? resolveNativeChatComposerDraftOwner(scopeKey)
   const record: DraftRecord = {
     text,

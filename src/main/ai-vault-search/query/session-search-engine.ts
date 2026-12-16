@@ -8,8 +8,6 @@ import {
   type AiVaultSearchQuerySplit
 } from '../../../shared/ai-vault/search/ai-vault-search-query-operators'
 import { sessionsMatchedByTitle } from './session-search-title-retrieval'
-import { matchesAiVaultQueryOperators } from '../../../shared/ai-vault/session-display/ai-vault-session-filters'
-import { toComposedSearchQuery } from '../../../shared/quick-open/quick-open-path-search'
 import {
   SESSION_SEARCH_QUERY_MAX_LENGTH,
   type SessionSearchHit,
@@ -47,7 +45,7 @@ import {
   type RetrievalScope,
   type Retrieved
 } from './session-search-retrieval'
-import { sessionRowFilter } from './session-search-row-filter'
+import { sessionOperatorFilter, sessionRowFilter } from './session-search-row-filter'
 import { ensureSessionSearchQuerySchema } from '../storage/session-search-query-schema'
 import { EMPTY_SNIPPET, sessionSearchSnippet } from './session-search-snippet'
 import { sessionSourcePresence } from './session-search-source-presence'
@@ -117,7 +115,7 @@ export class SessionSearchEngine {
       scope,
       sort,
       filter: sessionRowFilter(request.filters ?? {}, this.options.retentionCutoffMs ?? null),
-      matchesOperators: operatorPredicate(split),
+      matchesOperators: sessionOperatorFilter(split, request.filters ?? {}),
       candidateLimit: this.candidateLimit
     }
     // Reject invalid cursors before paying for retrieval.
@@ -296,17 +294,6 @@ export class SessionSearchEngine {
         : null
     }
   }
-}
-
-/** Reuse panel operator matching; repo labels fall back to folder labels without a project map. */
-function operatorPredicate(split: AiVaultSearchQuerySplit): RetrievalScope['matchesOperators'] {
-  if (!hasAiVaultSearchQueryOperators(split)) {
-    return () => true
-  }
-  const repoTerms = split.repoTerms.map(toComposedSearchQuery)
-  const pathTerms = split.pathTerms.map(toComposedSearchQuery)
-  return ({ cwd, file_path: filePath }) =>
-    matchesAiVaultQueryOperators({ cwd, filePath }, { repoTerms, pathTerms })
 }
 
 function sessionFields(

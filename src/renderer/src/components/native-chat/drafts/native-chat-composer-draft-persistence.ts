@@ -31,16 +31,19 @@ import {
   type NativeChatComposerDraftImage,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
+import {
+  announceNativeChatComposerDraftScope,
+  closeNativeChatComposerDraftBroadcast,
+  openNativeChatComposerDraftBroadcast
+} from './native-chat-composer-draft-broadcast'
 
 const PERSIST_DEBOUNCE_MS = 250
-const CHANNEL_NAME = 'orca-native-chat-composer-drafts'
 
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 let flushOnHideInstalled = false
 const inFlight = new Set<Promise<boolean>>()
 // Per scope, the writes not yet settled: each resolves true once committed, false when refused.
 const scopeWrites = new Map<string, Set<Promise<boolean>>>()
-let channel: BroadcastChannel | null = null
 
 function completeDeferredRemovals(destinationScope: string, savedAt: number): void {
   let released = false
@@ -94,7 +97,7 @@ function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
     }
   }
   pruneNativeChatComposerDraftJournal(scopeKey, change.at)
-  channel?.postMessage({ scopeKey })
+  announceNativeChatComposerDraftScope(scopeKey)
   completeDeferredRemovals(scopeKey, change.at)
 }
 
@@ -132,10 +135,10 @@ function persist(scopeKey: string): void {
       return false
     }
   )
-  track(scopeKey, written)
+  trackDraftWrite(scopeKey, written)
 }
 
-function track(scopeKey: string, written: Promise<boolean>): void {
+export function trackDraftWrite(scopeKey: string, written: Promise<boolean>): void {
   inFlight.add(written)
   const pending = scopeWrites.get(scopeKey) ?? new Set()
   scopeWrites.set(scopeKey, pending)
@@ -210,7 +213,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
       () => {
         entry.committed = true
         pruneNativeChatComposerDraftJournal(scopeKey, appendedAt)
-        channel?.postMessage({ scopeKey })
+        announceNativeChatComposerDraftScope(scopeKey)
         completeDeferredRemovals(scopeKey, appendedAt)
         return true
       },
@@ -219,7 +222,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
         return false
       }
     )
-  track(scopeKey, written)
+  trackDraftWrite(scopeKey, written)
 }
 
 /** Coalesce deferred typing; persist immediate edits now, with pre-hydration edits replacing and appends replaying over loaded drafts. */
@@ -288,15 +291,7 @@ function adoptForeignChange(message: unknown): void {
 }
 
 export function installNativeChatComposerDraftBroadcast(): void {
-  if (channel || typeof BroadcastChannel === 'undefined') {
-    return
-  }
-  channel = new BroadcastChannel(CHANNEL_NAME)
-  channel.onmessage = (event) => adoptForeignChange(event.data)
-  // Why: Node's channel (unit tests) would otherwise keep the process alive.
-  if ('unref' in channel && typeof channel.unref === 'function') {
-    channel.unref()
-  }
+  openNativeChatComposerDraftBroadcast(adoptForeignChange)
 }
 
 /** Flush deferred changes and await every already-issued scope write; true requires commits, false means refusal/failure, and never treat a timeout as success. */
@@ -325,8 +320,7 @@ export function resetNativeChatComposerDraftPersistenceForTests(): void {
     clearTimeout(flushTimer)
     flushTimer = null
   }
-  channel?.close()
-  channel = null
+  closeNativeChatComposerDraftBroadcast()
   if (flushOnHideInstalled) {
     flushOnHideInstalled = false
     window.removeEventListener('pagehide', journalUnconfirmed)

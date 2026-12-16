@@ -1,4 +1,5 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { useState } from 'react'
+import { CopyX, FolderInput, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -16,6 +17,9 @@ import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { TabColorPickerRow } from './TabColorPickerRow'
+import { AiVaultSessionMoveDialog } from '../../right-sidebar/ai-vault/session-list/AiVaultSessionMoveDialog'
+import { useNativeChatMoveOffer } from '../session-actions/native-chat-move-offer'
+import { useNativeChatMoveSourceDistro } from '../session-actions/native-chat-move-source-distro'
 
 type SortableTabContextMenuProps = {
   tab: Pick<TerminalTab, 'id' | 'worktreeId' | 'color'>
@@ -80,6 +84,11 @@ export function SortableTabContextMenu({
   nativeChat
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
+  const [moveOpen, setMoveOpen] = useState(false)
+  const offer = useNativeChatMoveOffer(tab.worktreeId, unifiedTabId, nativeChat, open)
+  // The picker lists only the chat's own distro, so a chat whose distro is unknown is not offered.
+  const chatDistro = useNativeChatMoveSourceDistro(offer ? tab.worktreeId : null)
+  const moveOffer = offer && chatDistro !== undefined ? offer : null
   const keybindings = useAppStoreKey('keybindings')
   const splitRightShortcut = formatShortcutLabel('terminal.splitRight', keybindings)
   const splitDownShortcut = formatShortcutLabel('terminal.splitDown', keybindings)
@@ -98,90 +107,118 @@ export function SortableTabContextMenu({
   })
 
   return (
-    <ContextMenuContent animation="none" className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
-      <TerminalTabSplitMenuSection
-        unifiedTabId={unifiedTabId}
-        groupId={groupId}
-        tabId={tab.id}
-        isActive={isActive}
-        onActivate={onActivate}
-        splitRightShortcut={splitRightShortcut}
-        splitDownShortcut={splitDownShortcut}
-        showTerminalSplit={canSplitTerminal}
-      />
-      {showTerminalViewSwitch ? (
-        <>
-          <ContextMenuSeparator />
-          <ContextMenuItem onSelect={onToggleViewMode}>
-            <SquareTerminal className="size-3.5 shrink-0" />
-            {t(
-              'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-              'Continue in terminal'
+    <>
+      <ContextMenuContent animation="none" className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
+        <TerminalTabSplitMenuSection
+          unifiedTabId={unifiedTabId}
+          groupId={groupId}
+          tabId={tab.id}
+          isActive={isActive}
+          onActivate={onActivate}
+          splitRightShortcut={splitRightShortcut}
+          splitDownShortcut={splitDownShortcut}
+          showTerminalSplit={canSplitTerminal}
+        />
+        {showTerminalViewSwitch ? (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem onSelect={onToggleViewMode}>
+              <SquareTerminal className="size-3.5 shrink-0" />
+              {t(
+                'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
+                'Continue in terminal'
+              )}
+            </ContextMenuItem>
+          </>
+        ) : null}
+        {/* Moving a chat to the terminal retires its tab, so a tab that stays open cannot move. */}
+        {closable && canContinueInTerminal ? (
+          <TabSessionSurfaceSwitchMenuItems
+            key={sessionSwitchOpening}
+            tab={tab}
+            nativeChat={nativeChat}
+            leadingSeparator={!showTerminalViewSwitch}
+            onComplete={onSessionSwitchComplete}
+          />
+        ) : null}
+        {closable && moveOffer ? (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem onSelect={() => setMoveOpen(true)}>
+              <FolderInput className="size-3.5 shrink-0" />
+              {t('chats.move.menu', 'Move to Project…')}
+            </ContextMenuItem>
+          </>
+        ) : null}
+        <ContextMenuSeparator />
+        {closable && (canPin || isPinned) ? (
+          <ContextMenuItem onSelect={onTogglePin}>
+            {isPinned ? (
+              <PinOff className="size-3.5 shrink-0" />
+            ) : (
+              <Pin className="size-3.5 shrink-0" />
             )}
+            {isPinned
+              ? t('auto.components.tab.bar.SortableTabContextMenu.417722e9c2', 'Unpin Tab')
+              : t('auto.components.tab.bar.SortableTabContextMenu.60f958ec75', 'Pin Tab')}
           </ContextMenuItem>
-        </>
-      ) : null}
-      {/* Moving a chat to the terminal retires its tab, so a tab that stays open cannot move. */}
-      {closable && canContinueInTerminal ? (
-        <TabSessionSurfaceSwitchMenuItems
-          key={sessionSwitchOpening}
-          tab={tab}
-          nativeChat={nativeChat}
-          leadingSeparator={!showTerminalViewSwitch}
-          onComplete={onSessionSwitchComplete}
+        ) : null}
+        {onAllowAutoClose ? (
+          <ContextMenuItem onSelect={onAllowAutoClose}>
+            <Timer className="size-3.5 shrink-0" />
+            {t('components.tab.bar.SortableTabContextMenu.allowAutoClose', 'Allow Auto-Close')}
+          </ContextMenuItem>
+        ) : null}
+        <CopyTabIdMenuItem
+          menuKind="context"
+          reference={{
+            unifiedTabId,
+            kind: nativeChat ? 'chat' : 'terminal',
+            terminalTabId: nativeChat ? null : tab.id,
+            orcaSessionId: nativeChat?.sessionId ?? null
+          }}
+        />
+        <ContextMenuSeparator />
+        <ContextMenuItem onSelect={() => closable && onClose(tab.id)} disabled={!closable}>
+          <X className="size-3.5" />
+          {t('auto.components.tab.bar.SortableTabContextMenu.89359a36f7', 'Close')}
+          {closeShortcut ? <ContextMenuShortcut>{closeShortcut}</ContextMenuShortcut> : null}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => onCloseOthers(tab.id)} disabled={tabCount <= 1}>
+          <CopyX className="size-3.5" />
+          {t('auto.components.tab.bar.SortableTabContextMenu.8d16f9cd30', 'Close Others')}
+        </ContextMenuItem>
+        <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
+        <ContextMenuSeparator />
+        {closable ? (
+          <ContextMenuItem onSelect={onRenameOpen}>
+            <Pencil className="size-3.5" />
+            {t('auto.components.tab.bar.SortableTabContextMenu.2f697b3c31', 'Change Title')}
+            {renameShortcut ? <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut> : null}
+          </ContextMenuItem>
+        ) : null}
+        <TabColorPickerRow
+          selectedColor={tab.color}
+          onSelectColor={(color) => onSetTabColor(tab.id, color)}
+        />
+      </ContextMenuContent>
+      {moveOffer && nativeChat ? (
+        <AiVaultSessionMoveDialog
+          closeOpen
+          session={{
+            agent: moveOffer.agent,
+            executionHostId: moveOffer.hostId,
+            accountWslDistro: chatDistro,
+            ...(moveOffer.pairingRevision !== undefined
+              ? { hostPairingRevision: moveOffer.pairingRevision }
+              : {})
+          }}
+          sessionId={nativeChat.sessionId}
+          currentWorkspaceId={tab.worktreeId}
+          open={moveOpen}
+          onOpenChange={setMoveOpen}
         />
       ) : null}
-      <ContextMenuSeparator />
-      {closable && (canPin || isPinned) ? (
-        <ContextMenuItem onSelect={onTogglePin}>
-          {isPinned ? (
-            <PinOff className="size-3.5 shrink-0" />
-          ) : (
-            <Pin className="size-3.5 shrink-0" />
-          )}
-          {isPinned
-            ? t('auto.components.tab.bar.SortableTabContextMenu.417722e9c2', 'Unpin Tab')
-            : t('auto.components.tab.bar.SortableTabContextMenu.60f958ec75', 'Pin Tab')}
-        </ContextMenuItem>
-      ) : null}
-      {onAllowAutoClose ? (
-        <ContextMenuItem onSelect={onAllowAutoClose}>
-          <Timer className="size-3.5 shrink-0" />
-          {t('components.tab.bar.SortableTabContextMenu.allowAutoClose', 'Allow Auto-Close')}
-        </ContextMenuItem>
-      ) : null}
-      <CopyTabIdMenuItem
-        menuKind="context"
-        reference={{
-          unifiedTabId,
-          kind: nativeChat ? 'chat' : 'terminal',
-          terminalTabId: nativeChat ? null : tab.id,
-          orcaSessionId: nativeChat?.sessionId ?? null
-        }}
-      />
-      <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => closable && onClose(tab.id)} disabled={!closable}>
-        <X className="size-3.5" />
-        {t('auto.components.tab.bar.SortableTabContextMenu.89359a36f7', 'Close')}
-        {closeShortcut ? <ContextMenuShortcut>{closeShortcut}</ContextMenuShortcut> : null}
-      </ContextMenuItem>
-      <ContextMenuItem onSelect={() => onCloseOthers(tab.id)} disabled={tabCount <= 1}>
-        <CopyX className="size-3.5" />
-        {t('auto.components.tab.bar.SortableTabContextMenu.8d16f9cd30', 'Close Others')}
-      </ContextMenuItem>
-      <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
-      <ContextMenuSeparator />
-      {closable ? (
-        <ContextMenuItem onSelect={onRenameOpen}>
-          <Pencil className="size-3.5" />
-          {t('auto.components.tab.bar.SortableTabContextMenu.2f697b3c31', 'Change Title')}
-          {renameShortcut ? <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut> : null}
-        </ContextMenuItem>
-      ) : null}
-      <TabColorPickerRow
-        selectedColor={tab.color}
-        onSelectColor={(color) => onSetTabColor(tab.id, color)}
-      />
-    </ContextMenuContent>
+    </>
   )
 }

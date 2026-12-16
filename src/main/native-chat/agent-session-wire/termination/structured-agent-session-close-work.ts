@@ -18,6 +18,11 @@ export type StructuredAgentSessionCloseWork = {
   /** A replaced source grants no subject, even to an explicit release that joined the read. */
   sessionId: string | null
   state: 'idle' | 'busy' | 'unknown'
+  /** A message still coming in will start the agent, whatever `state` reads. */
+  pendingIngress?: boolean
+  /** The host holds work for the session (delivery, a start in flight, a child starting or
+   *  closing) at the cut, even when the work read could not say so and `state` is 'unknown'. */
+  ownedWork?: boolean
 }
 
 /** Caller holds host serialization; the resource decision and cut finish before the journal lane releases. */
@@ -40,7 +45,13 @@ export async function admitClosingStructuredAgentSession(
     cutClosingStructuredAgentSession(
       host,
       sessionId,
-      () => admit({ sessionId: current() ? sessionId : null, state }) && current()
+      () =>
+        admit({
+          sessionId: current() ? sessionId : null,
+          state,
+          pendingIngress: runtimeState.hasPendingIngress(sessionId),
+          ownedWork: ownedWork()
+        }) && current()
     )
   if (!session) {
     const stillUnloadedAndIdle = () => {

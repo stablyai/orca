@@ -6,10 +6,17 @@ import type {
 import type { SessionSearchEngine } from './query/session-search-engine'
 import type { SessionSearchIndexer } from './indexing/session-search-indexer'
 import { SessionSearchCursorError } from './query/session-search-page-cursor'
+import type { SessionSearchMovedSession } from './query/session-search-engine-types'
 
-/** Host scope bypasses the client path cap; absent scope leaves request filters unchanged. */
+/** Host scope bypasses the client path cap; 'unscoped' keeps the request's own scope filters. */
 export type SessionSearchHostScope =
-  | { kind: 'resolved'; paths: readonly string[] }
+  | {
+      kind: 'resolved'
+      paths: readonly string[]
+      /** This host's moved chats: their transcripts name the folder they left. */
+      moved?: readonly SessionSearchMovedSession[]
+    }
+  | { kind: 'unscoped'; moved: readonly SessionSearchMovedSession[] }
   | { kind: 'unknown' }
 
 export type SessionSearchService = {
@@ -42,7 +49,14 @@ export function createSessionSearchService({
       try {
         const result = engine.search(
           hostScope
-            ? { ...request, filters: { ...request.filters, scopePaths: hostScope.paths } }
+            ? {
+                ...request,
+                filters: {
+                  ...request.filters,
+                  ...(hostScope.kind === 'resolved' ? { scopePaths: hostScope.paths } : {}),
+                  ...(hostScope.moved?.length ? { movedSessions: hostScope.moved } : {})
+                }
+              }
             : request
         )
         return {

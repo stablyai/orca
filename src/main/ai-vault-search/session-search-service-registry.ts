@@ -22,6 +22,10 @@ import {
   type AiVaultSearchNamedSession
 } from '../../shared/ai-vault/search/ai-vault-search-title-match'
 import { AI_VAULT_AGENTS } from '../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  hasAiVaultSearchQueryOperators,
+  splitAiVaultSearchQuery
+} from '../../shared/ai-vault/search/ai-vault-search-query-operators'
 import { compatibleSearchAgents } from '../../shared/ai-vault/search/ai-vault-search-agent-compatibility'
 
 let service: SessionSearchService | null = null
@@ -38,6 +42,8 @@ export async function searchSessionService(
     redact?: boolean
     /** This host's chats whose name matches the query, added to the caller's own. */
     chatNamed?: readonly AiVaultSearchNamedSession[]
+    /** This host's moved chats and the folder each is filed under now. */
+    movedChats?: () => readonly (AiVaultSearchNamedSession & { cwd: string })[]
   }
 ): Promise<AiVaultSearchResponse> {
   const parsed = AiVaultSearchRequestSchema.parse(raw)
@@ -84,9 +90,28 @@ export async function searchSessionService(
       ? {}
       : { filters: { ...request.filters, agents: compatibleAgents } })
   }
-  const hostScope = within
+  const resolvedScope = within
     ? resolveSessionSearchScope(within, sessionSearchScopeCatalog())
     : undefined
+  // A moved chat's transcript keeps its old folder; the index is told the folder it has now.
+  const allMoved = (options?.movedChats?.() ?? []).filter(
+    ({ agent, sessionId }) =>
+      agent.length <= 64 && sessionId.length <= 512 && searchedAgents.has(agent)
+  )
+  const moved = allMoved
+    .slice(0, AI_VAULT_SEARCH_NAMED_SESSIONS_MAX)
+    .map(({ agent, sessionId, cwd }) => ({ agent, sessionId, cwd }))
+  // Past the cap a moved chat can sit in the wrong folder, so an answer that filters by folder
+  // (a scope, path: or repo:) says it may be missing sessions.
+  const movedCut =
+    allMoved.length > moved.length &&
+    (resolvedScope !== undefined ||
+      (request.filters?.scopePaths?.length ?? 0) > 0 ||
+      hasAiVaultSearchQueryOperators(splitAiVaultSearchQuery(request.query)))
+  const hostScope =
+    resolvedScope?.kind === 'resolved'
+      ? { ...resolvedScope, ...(moved.length > 0 ? { moved } : {}) }
+      : (resolvedScope ?? (moved.length > 0 ? { kind: 'unscoped' as const, moved } : undefined))
   const retrievalScope =
     compatibleAgents.length === 0 && hostScope?.kind !== 'unknown'
       ? { kind: 'resolved' as const, paths: [''] }
@@ -111,7 +136,7 @@ export async function searchSessionService(
       .map((hit) => (shouldRedact ? redactForTransport(hit, transport) : hit)),
     truncated: {
       ...result.truncated,
-      candidates: result.truncated.candidates || namesCut,
+      candidates: result.truncated.candidates || namesCut || movedCut,
       freshness: result.truncated.freshness || freshness
     },
     ...(request.debug && debug ? { debug } : {})

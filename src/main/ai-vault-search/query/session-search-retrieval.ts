@@ -54,7 +54,9 @@ export type RetrievalScope = {
   sort: 'relevance' | 'newest'
   filter: SessionRowFilter
   /** Apply the sidebar’s repo:/path: predicates after SQL filtering to preserve query semantics. */
-  matchesOperators: (session: Pick<SessionRow, 'cwd' | 'file_path'>) => boolean
+  matchesOperators: (
+    session: Pick<SessionRow, 'agent' | 'session_id' | 'cwd' | 'file_path'>
+  ) => boolean
   /** Session candidates before final ranking and pagination. */
   candidateLimit: number
 }
@@ -207,7 +209,11 @@ export class SessionSearchRetrieval {
         .prepare(`SELECT ${SESSION_COLUMN_LIST} FROM sessions WHERE ${conditions.join(' AND ')}`)
         .all(...batch, ...values)
         .filter((row) =>
-          scope.filter.matchesScope(typeof row.cwd_key === 'string' ? row.cwd_key : null)
+          scope.filter.matchesScope({
+            cwdKey: typeof row.cwd_key === 'string' ? row.cwd_key : null,
+            agent: String(row.agent),
+            sessionId: String(row.session_id)
+          })
         )
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The selected columns match the private sessions schema defining SessionRow.
       rows.push(...(sessionRows as SessionRow[]))
