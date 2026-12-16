@@ -37,12 +37,16 @@ export async function prepareClaudeProfileForLaunch(
     if (report?.outcome !== 'prepared') {
       throw claudeProfileSetupFailed()
     }
-    return
+  } else {
+    const refresh = setUp(profile).catch((error: unknown) => {
+      console.warn('[claude-profile] Account refresh failed:', error)
+    })
+    await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
   }
-  const refresh = setUp(profile).catch((error: unknown) => {
-    console.warn('[claude-profile] Account refresh failed:', error)
-  })
-  await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
+  // A removal that began during setup deletes the folder once setup ends: don't launch on it.
+  if (removed()) {
+    throw claudeProfileMissing()
+  }
 }
 
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */
