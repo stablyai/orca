@@ -15,7 +15,7 @@ import { copyNativeChatNotesText } from './native-chat-notes-copy'
 import { nativeChatNotesWithUnadded } from './use-native-chat-notes-delivery'
 import { nativeChatNoteTimeDigits } from './native-chat-media-notes'
 import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
-import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native-chat-notes-editor'
+import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
 /** Quiet top bar: title clear of macOS traffic lights, and a single Close button clear of Windows/Linux controls. */
 export function NativeChatMediaViewerTopBar({
@@ -359,18 +359,13 @@ export function NativeChatMediaViewerDock({
 export function NativeChatMediaNotesHolder({
   editor,
   layout,
-  placementReason,
-  onHide,
-  onConfirmed,
-  onEditorClosed
-}: {
-  editor: NativeChatNotesEditor
+  ...panel
+}: Omit<
+  React.ComponentProps<typeof NativeChatMediaNotesPanel>,
+  'timeDigits' | 'narrow' | 'compact'
+> & {
   /** Beside the media, slimmer and flush right beside a video in a mid-width window, or a sheet. */
   layout: NativeChatMediaViewerLayout
-  placementReason?: string
-  onHide: () => void
-  onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
-  onEditorClosed: () => void
 }): React.JSX.Element {
   const narrow = layout === 'sheet'
   const compact = layout === 'compact'
@@ -388,12 +383,9 @@ export function NativeChatMediaNotesHolder({
       <NativeChatMediaNotesPanel
         editor={editor}
         timeDigits={nativeChatNoteTimeDigits(editor.notes)}
-        placementReason={placementReason}
+        {...panel}
         narrow={narrow}
         compact={compact}
-        onHide={onHide}
-        onConfirmed={onConfirmed}
-        onEditorClosed={onEditorClosed}
       />
     </div>
   )

@@ -84,8 +84,6 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
       <ViewerBody
         key={mediaKey}
         {...props}
-        src={picture.src}
-        imageFailed={picture.blocked || props.imageFailed}
         actionsRef={actionsRef}
         picture={picture}
         frozenDockTop={frozenDockTop}
@@ -97,10 +95,8 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
 
 function ViewerBody({
   onOpenChange,
-  src: currentSrc,
   refreshingSrc,
   validatedPreviewSrc: previewSrc,
-  imageFailed,
   onRetryImage,
   onImageRejected,
   title,
@@ -117,7 +113,7 @@ function ViewerBody({
   kind = 'image',
   onOpenInEditor,
   actionsRef,
-  picture: { frame, refreshing, stepped: animateSwap, onImageLoaded },
+  picture: { frame, src: currentSrc, imageFailed, stepped: animateSwap, onImageLoaded },
   frozenDockTop,
   onFreezeDockTop
 }: NativeChatMediaViewerProps & {
@@ -126,7 +122,7 @@ function ViewerBody({
   frozenDockTop: number | null
   onFreezeDockTop: (top: number | null) => void
 }): React.JSX.Element {
-  const editor = useNativeChatNotesEditor({ notes, offset, imageSrc: frame?.src, imageFailed })
+  const editor = useNativeChatNotesEditor({ notes, offset, imageSrc: frame?.src })
   const [wantsAnnotating, setAnnotating] = useState(
     Boolean(notes?.length) || (startAnnotating && annotatable)
   )
@@ -134,7 +130,8 @@ function ViewerBody({
   const isVideo = kind === 'video'
   const pinned = useNotedImage(currentSrc, refreshingSrc, editor.imageSrc)
   const originalSrc = currentSrc ?? pinned ?? null
-  const src = editor.imageSrc ?? originalSrc ?? previewSrc ?? null
+  // A preview can fill an empty viewer, never replace a decoded frame for this key.
+  const src = editor.imageSrc ?? originalSrc ?? (frame ? null : (previewSrc ?? null))
   const layout = useNativeChatMediaViewerLayout(isVideo)
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
   // Set when the close or Clear prompt is answered: it goes on once the answered note is settled.
@@ -157,9 +154,14 @@ function ViewerBody({
   const keepImage = canReviewNotes || editor.canRedo
   const showFrame = editor.imageSrc
     ? frame?.src === editor.imageSrc
-    : keepImage || frame?.src === previewSrc || (!failed && (originalSrc || refreshing))
+    : !failed || keepImage || frame?.src === previewSrc
   const imageLoaded = showFrame ? frame : null
-  const originalLoaded = isVideo || imageLoaded?.src === originalSrc
+  const hasUsableOriginal = isVideo || imageLoaded?.src === originalSrc
+  const showUndo = editor.canUndo && !hasUsableOriginal
+  // History supplies the notice until recovery, even after Retry or Redo.
+  if (showUndo && editor.status?.kind === 'removed') {
+    editor.setStatus(null)
+  }
   const reject = failed && !keepImage ? onImageRejected : undefined
   useLayoutEffect(() => {
     if (frame && !imageLoaded) {
@@ -172,15 +174,16 @@ function ViewerBody({
   const phone = window.matchMedia('(pointer: coarse)').matches
   // A video's frames are screen captures, never larger than notes images: its size isn't checked.
   const allowNotes =
-    annotatable && (originalLoaded || canReviewNotes || (wantsAnnotating && refreshing && !failed))
+    annotatable &&
+    (hasUsableOriginal || canReviewNotes || (wantsAnnotating && Boolean(imageLoaded) && !failed))
   const annotateReason =
     video.annotateReason ?? nativeChatAnnotateReason(t, allowNotes, imageLoaded?.size)
   const canAnnotate = annotateReason === null && Boolean(loaded) && !phone && !annotateHidden
   // An image too large to draw on, found once it loads, stays view-only even when opened to annotate.
   const annotating = wantsAnnotating && annotateReason === null
-  const placing = annotating && originalLoaded
+  const placing = annotating && hasUsableOriginal
   const placementReason =
-    (canReviewNotes || annotating) && imageLoaded && !originalLoaded
+    (canReviewNotes || annotating) && !hasUsableOriginal
       ? notePlacement.locked(t, hasNotes ? originalSrc : null, failed, editor.notes.length === 0)
       : undefined
   // Where the notes panel shows now: beside the picture (wide or compact), as a sheet, or not at all.
@@ -188,9 +191,7 @@ function ViewerBody({
   const panelShown = !panelHidden && showNotes ? layout : null
   const notice = panelShown ? undefined : placementReason
   // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
-  const focusMedia = useCallback(() => {
-    viewportRef.current?.focus({ preventScroll: true })
-  }, [])
+  const focusMedia = useCallback(() => viewportRef.current?.focus({ preventScroll: true }), [])
   const resumeAnnotating = useCallback(() => setAnnotating(true), [])
   const showPanel = useCallback(() => setPanelHidden(false), [])
   const { close, resumeClose } = useNativeChatNotesDelivery({
@@ -358,7 +359,7 @@ function ViewerBody({
         >
           <NativeChatMediaViewerPicture
             kind={kind}
-            src={hasNotes && imageLoaded ? imageLoaded.src : src}
+            src={src}
             title={title}
             broken={broken}
             view={loaded && viewOffset ? { size: loaded.size, scale, offset: viewOffset } : null}
@@ -385,7 +386,7 @@ function ViewerBody({
         </div>
         <NativeChatMediaViewerDock
           title={title}
-          src={originalLoaded ? originalSrc : null}
+          src={hasUsableOriginal ? originalSrc : null}
           panZoom={panZoom}
           annotating={annotating}
           canAnnotate={canAnnotate}
@@ -410,6 +411,7 @@ function ViewerBody({
         <NativeChatMediaNotesHolder
           editor={editor}
           layout={panelShown}
+          showUndo={showUndo}
           placementReason={placementReason}
           onHide={() => setPanelHidden(true)}
           onConfirmed={(reason) => {

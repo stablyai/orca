@@ -63,7 +63,7 @@ type ViewerPicture = {
 /** Only a decoded frame matching the current original can be copied. */
 export function useNativeChatImageFrame(
   key: string,
-  { kind, src, validatedSrc, refreshingSrc, copySrc }: NativeChatMediaViewerProps
+  { kind, src, validatedSrc, imageFailed, copySrc }: NativeChatMediaViewerProps
 ) {
   const [state, setState] = useState<ViewerPicture>({ key, stepped: false, frame: null })
   const frame = state.key === key ? state.frame : null
@@ -88,12 +88,10 @@ export function useNativeChatImageFrame(
   )
   return {
     frame,
-    // Keep the decoded frame on screen through the reread and inspection of a replacement.
-    refreshing: Boolean(frame && (frame.src === refreshingSrc || (src && frame.src !== src))),
     stepped,
     onImageLoaded,
     src: kind === 'video' ? src : (image.src ?? null),
-    blocked: image.blocked,
+    imageFailed: image.blocked || imageFailed,
     copySrc: frame?.src === copySrc && image.src === copySrc ? copySrc : undefined
   }
 }

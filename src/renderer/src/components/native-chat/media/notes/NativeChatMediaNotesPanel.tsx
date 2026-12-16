@@ -26,6 +26,7 @@ export function NativeChatMediaNotesPanel({
   timeDigits,
   narrow,
   compact = false,
+  showUndo = false,
   placementReason,
   onHide,
   onConfirmed,
@@ -37,6 +38,7 @@ export function NativeChatMediaNotesPanel({
   narrow: boolean
   /** Slimmer, beside a video in a mid-width window. */
   compact?: boolean
+  showUndo?: boolean
   placementReason?: string
   onHide: () => void
   /** The prompt was answered with Add/Save or Discard; the viewer finishes what asked for it. */
@@ -45,7 +47,8 @@ export function NativeChatMediaNotesPanel({
   onEditorClosed: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { notes, pending, editing, confirm, status } = editor
+  const { notes, pending, editing, confirm, status, removedCount: count } = editor
+  const title = t('components.native-chat.notes.title', 'Notes')
   const hint = narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')
   const timeOf = (note: NativeChatMediaNote): string | null =>
     note.time === undefined
@@ -55,7 +58,7 @@ export function NativeChatMediaNotesPanel({
         })
   return (
     <section
-      aria-label={t('components.native-chat.notes.title', 'Notes')}
+      aria-label={title}
       className={cn(
         'flex flex-col bg-media-paper text-media-paper-foreground',
         // The sheet shrinks within its capped holder, so a long list scrolls within it.
@@ -68,9 +71,7 @@ export function NativeChatMediaNotesPanel({
       )}
     >
       <header className="flex shrink-0 items-center gap-1.5 border-b border-media-paper-border py-2 pr-2 pl-3.5">
-        <h2 className="text-sm font-semibold">
-          {t('components.native-chat.notes.title', 'Notes')}
-        </h2>
+        <h2 className="text-sm font-semibold">{title}</h2>
         <span className="text-sm text-media-paper-muted">{notes.length}</span>
         <span className="flex-1" />
         {notes.length > 1 || (placementReason && notes.length > 0) ? (
@@ -123,36 +124,36 @@ export function NativeChatMediaNotesPanel({
         ) : null}
         {confirm ? <ConfirmPrompt editor={editor} onConfirmed={onConfirmed} /> : null}
       </div>
-      {status ? (
+      {status || showUndo ? (
         <div
           // An error takes focus when it appears (a failed hand-off), so it is heard and seen.
-          role={status.kind === 'error' ? 'alert' : 'status'}
-          id={status.kind === 'error' ? NATIVE_CHAT_NOTES_ERROR_ID : undefined}
-          tabIndex={status.kind === 'error' ? -1 : undefined}
+          role={status?.kind === 'error' ? 'alert' : 'status'}
+          id={status?.kind === 'error' ? NATIVE_CHAT_NOTES_ERROR_ID : undefined}
+          tabIndex={status?.kind === 'error' ? -1 : undefined}
           className={cn(
             // Focused by code so it is heard (role alert), and seen: the outline is drawn inside the
             // line, rounded, so it stays within the card's rounded corners.
             'flex shrink-0 flex-wrap items-center gap-2 border-t border-media-paper-border px-3.5 py-1.5 text-xs outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-media-note',
-            status.kind === 'error' || status.kind === 'frame-limit' ? 'text-destructive' : ''
+            status?.kind === 'error' || status?.kind === 'frame-limit' ? 'text-destructive' : ''
           )}
         >
           <span className="grow basis-40">
-            {status.kind === 'removed'
-              ? t('components.native-chat.notes.removed', '{{count}} removed', {
-                  count: status.count
-                })
-              : status.kind === 'frame-limit'
+            {status?.kind === 'error'
+              ? status.message
+              : status?.kind === 'frame-limit'
                 ? t(
                     'components.native-chat.notes.frameLimit',
                     'Up to 8 video frames per message. Close to add these notes first, or add this note at a time that already has notes.'
                   )
-                : status.message}
+                : count > 0 &&
+                  t('components.native-chat.notes.removed', '{{count}} removed', { count })}
           </span>
-          {status.kind === 'removed' ? (
+          {showUndo || status?.kind === 'removed' ? (
             <Button type="button" variant="media-paper-ghost" size="xs" onClick={editor.undo}>
               {t('components.native-chat.notes.undo', 'Undo')}
             </Button>
-          ) : status.kind === 'error' && status.discard ? (
+          ) : null}
+          {status?.kind === 'error' && status.discard ? (
             // Discard closes without these notes: the only way they are dropped, so Copy notes
             // sits beside it. Both wait while Close is adding them again (still focusable). Short of
             // 10rem for the reason they wrap below it, labels in line with its text (-ml-2: padding).

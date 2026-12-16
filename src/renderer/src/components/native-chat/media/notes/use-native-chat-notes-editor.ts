@@ -12,7 +12,7 @@ import {
 export type NativeChatNotesConfirm = { reason: 'close' | 'done' | 'replace' | 'cancel' | 'clear' }
 
 export type NativeChatNotesStatus =
-  | { kind: 'removed'; count: number }
+  | { kind: 'removed' }
   | { kind: 'frame-limit' }
   /** `discard`: Close's way out when the notes can't go to the message box (closes without them);
    *  `copy` takes their text to the clipboard first, so Discard need not lose them. */
@@ -31,9 +31,7 @@ export function useNativeChatNotesEditor(initial: {
   /** Marks already drawn into the image; new numbers continue after them. */
   offset?: number
   imageSrc?: string
-  imageFailed?: boolean
 }) {
-  const { imageFailed } = initial
   const offset = initial.offset ?? 0
   const [notes, setNotes] = useState<NativeChatMediaNote[]>(() => [...(initial.notes ?? [])])
   const [pending, setPending] = useState<NativeChatMediaNote | null>(null)
@@ -169,11 +167,9 @@ export function useNativeChatNotesEditor(initial: {
       if (editingId === id) {
         closeEditor()
       }
-      setStatus(
-        imageFailed && notes.length === 1 && !pending ? null : { kind: 'removed', count: 1 }
-      )
+      setStatus({ kind: 'removed' })
     },
-    [closeEditor, editingId, imageFailed, notes, offset, pending, record]
+    [closeEditor, editingId, notes, offset, record]
   )
 
   const clear = useCallback(() => {
@@ -189,8 +185,8 @@ export function useNativeChatNotesEditor(initial: {
     record()
     setNotes([])
     closeEditor()
-    setStatus(imageFailed ? null : { kind: 'removed', count: notes.length })
-  }, [closeEditor, hasUnadded, imageFailed, notes, record])
+    setStatus({ kind: 'removed' })
+  }, [closeEditor, hasUnadded, notes, record])
 
   /** Shows an earlier or later set of notes. A note being written stays open, numbered after them;
    *  an edit of a note that isn't in that set closes. */
@@ -273,8 +269,6 @@ export function useNativeChatNotesEditor(initial: {
     ],
     [future, past]
   )
-  // An empty failed image keeps Undo through Redo, but drops the notice on recovery.
-  const removed = imageFailed && !notes.length && !pending && past.at(-1)?.notes.length
   return useMemo(
     () => ({
       notes,
@@ -288,9 +282,10 @@ export function useNativeChatNotesEditor(initial: {
       hasUnadded,
       confirm,
       setConfirm,
-      status: status ?? (removed ? { kind: 'removed' as const, count: removed } : null),
+      status,
       setStatus,
       canUndo: past.length > 0,
+      removedCount: Math.max(0, (past.at(-1)?.notes.length ?? 0) - notes.length),
       canRedo: future.length > 0,
       locked,
       setLocked,
@@ -316,7 +311,6 @@ export function useNativeChatNotesEditor(initial: {
       hasUnadded,
       confirm,
       status,
-      removed,
       past,
       future,
       locked,
