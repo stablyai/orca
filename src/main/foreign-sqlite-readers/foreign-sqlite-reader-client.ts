@@ -1,9 +1,6 @@
-import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
-import {
-  ForeignSqliteReaderLane,
-  type ForeignSqliteReaderLaneSettings
-} from './foreign-sqlite-reader-lane'
+import * as presence from './foreign-sqlite-presence'
+import { ForeignSqliteReaderLane, whenAbsent } from './foreign-sqlite-reader-lane'
 import {
   codexStateDbBackfillReadFailure,
   codexStateDbIndexedThreadsReadFailure,
@@ -35,11 +32,13 @@ import {
   type OpenCodeSessionCursor
 } from './opencode-binder-sessions-result'
 import {
+  parseCodexGoneRunRolloutRead,
+  type CodexGoneRunRolloutRead,
+  type CodexGoneRunRolloutQuery,
   parseCodexStateThreadInfo,
   parseCodexThreadGoalStatus,
   type CodexStateThreadInfo,
-  type CodexThreadGoalStatusRead,
-  type ForeignSqliteReaderKind
+  type CodexThreadGoalStatusRead
 } from './foreign-sqlite-reader-protocol'
 import {
   openCodeGoStoredCredentialUnreadable,
@@ -52,7 +51,6 @@ import {
   type OpenCodePromptFailureQuery,
   type OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
-import { DEFAULT_IDLE_TEARDOWN_MS, READ_TIMEOUT_MS } from './foreign-sqlite-reader-timing'
 
 // Foreign SQLite opens can block on WAL rebuilds; isolate each reader so slow databases cannot stall main or peers.
 
@@ -62,29 +60,19 @@ export class ForeignSqliteReaderClient {
   private readonly openCodePromptFailure: ForeignSqliteReaderLane<OpenCodePromptFailureResult>
   private readonly openCodeGoCredential: ForeignSqliteReaderLane<OpenCodeGoStoredCredentialRead>
   private readonly codexStateThreadInfo: ForeignSqliteReaderLane<CodexStateThreadInfo>
+  private readonly codexGoneRunRollout: ForeignSqliteReaderLane<CodexGoneRunRolloutRead>
   private readonly codexThreadGoalStatus: ForeignSqliteReaderLane<CodexThreadGoalStatusRead>
   // Separate lanes (and workers): one hung 9P read must not queue host-home reads behind it.
   private readonly codexStateDbBackfillWsl: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
   private readonly codexStateDbBackfillHost: ForeignSqliteReaderLane<CodexStateDbBackfillRead>
   private readonly codexStateDbIndexedThreadsWsl: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
   private readonly codexStateDbIndexedThreadsHost: ForeignSqliteReaderLane<CodexStateDbIndexedThreadsResult>
-  private readonly codexThreadProviderAdopt: ForeignSqliteReaderLane<boolean>
   private readonly browserHistory: ForeignSqliteReaderLane<BrowserHistorySqliteReadResult>
   private readonly browserSiteCookieSource: ForeignSqliteReaderLane<SiteCookieSourceRead>
   private indexedThreadsSeq = 0
 
-  constructor(options: {
-    workerFactory: WorkerThreadFactory
-    log?: (message: string) => void
-    timeoutMs?: number
-    idleTeardownMs?: Partial<Record<ForeignSqliteReaderKind, number>>
-  }) {
-    const settings = (kind: ForeignSqliteReaderKind): ForeignSqliteReaderLaneSettings => ({
-      workerFactory: options.workerFactory,
-      log: options.log ?? ((message: string) => console.warn(message)),
-      timeoutMs: options.timeoutMs ?? READ_TIMEOUT_MS[kind],
-      idleTeardownMs: options.idleTeardownMs?.[kind] ?? DEFAULT_IDLE_TEARDOWN_MS[kind]
-    })
+  constructor(options: Parameters<typeof ForeignSqliteReaderLane.settingsFactory>[0]) {
+    const settings = ForeignSqliteReaderLane.settingsFactory(options)
     this.cursorProfile = new ForeignSqliteReaderLane(
       'cursorProfile',
       parseCursorProfileReadResult,
@@ -122,6 +110,12 @@ export class ForeignSqliteReaderClient {
       () => ({ status: null }),
       { ...settings('codexThreadGoalStatus'), deadlineIncludesQueue: true }
     )
+    this.codexGoneRunRollout = new ForeignSqliteReaderLane(
+      'codexGoneRunRollout',
+      parseCodexGoneRunRolloutRead,
+      () => ({ status: 'unavailable' }),
+      { ...settings('codexGoneRunRollout'), deadlineIncludesQueue: true }
+    )
     const backfillLane = () =>
       new ForeignSqliteReaderLane(
         'codexStateDbBackfill',
@@ -140,12 +134,6 @@ export class ForeignSqliteReaderClient {
       )
     this.codexStateDbIndexedThreadsWsl = indexedThreadsLane()
     this.codexStateDbIndexedThreadsHost = indexedThreadsLane()
-    this.codexThreadProviderAdopt = new ForeignSqliteReaderLane(
-      'codexThreadProviderAdopt',
-      (value: unknown) => (typeof value === 'boolean' ? value : null),
-      () => false,
-      settings('codexThreadProviderAdopt')
-    )
     this.browserHistory = new ForeignSqliteReaderLane(
       'browserHistory',
       parseBrowserHistoryReadResult,
@@ -161,11 +149,11 @@ export class ForeignSqliteReaderClient {
   }
 
   readCursorProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
-    return this.cursorProfile.read(dbPath, (id) => ({
-      id,
-      kind: 'cursorProfile',
-      dbPath
-    }))
+    return this.cursorProfile.read(
+      dbPath,
+      (id) => ({ id, kind: 'cursorProfile', dbPath }),
+      () => presence.probeCursorProfile(dbPath)
+    )
   }
 
   /** Return oldest-first sessions after cursor, or [] if the worker cannot answer. */
@@ -173,21 +161,18 @@ export class ForeignSqliteReaderClient {
     dbPath: string,
     cursor: OpenCodeSessionCursor
   ): Promise<BinderSessionRow[]> {
-    return this.readOpenCodeBinderSessionsWithStatus(dbPath, cursor).then((result) => result.value)
-  }
-
-  readOpenCodeBinderSessionsWithStatus(
-    dbPath: string,
-    cursor: OpenCodeSessionCursor
-  ): Promise<{ ok: boolean; value: BinderSessionRow[] }> {
     // A restarted poll must not deduplicate against an older cursor still in flight.
     const key = JSON.stringify([dbPath, cursor.ms, cursor.id])
-    return this.openCodeBinderSessions.readWithStatus(key, (id) => ({
-      id,
-      kind: 'openCodeBinderSessions',
-      dbPath,
-      cursor: { ms: cursor.ms, id: cursor.id }
-    }))
+    return this.openCodeBinderSessions.read(
+      key,
+      (id) => ({
+        id,
+        kind: 'openCodeBinderSessions',
+        dbPath,
+        cursor: { ms: cursor.ms, id: cursor.id }
+      }),
+      () => presence.probeOpenCodeBinderSessions(dbPath, cursor)
+    )
   }
 
   dispose(): void {
@@ -197,21 +182,33 @@ export class ForeignSqliteReaderClient {
     this.openCodeGoCredential.dispose()
     this.codexStateThreadInfo.dispose()
     this.codexThreadGoalStatus.dispose()
+    this.codexGoneRunRollout.dispose()
     this.codexStateDbBackfillWsl.dispose()
     this.codexStateDbBackfillHost.dispose()
     this.codexStateDbIndexedThreadsWsl.dispose()
     this.codexStateDbIndexedThreadsHost.dispose()
-    this.codexThreadProviderAdopt.dispose()
     this.browserHistory.dispose()
     this.browserSiteCookieSource.dispose()
   }
 
   readCodexStateThreadInfo(dbPath: string, threadId: string): Promise<CodexStateThreadInfo> {
-    return this.codexStateThreadInfo.read(JSON.stringify([dbPath, threadId]), (id) => ({
+    return this.codexStateThreadInfo.read(
+      JSON.stringify([dbPath, threadId]),
+      (id) => ({ id, kind: 'codexStateThreadInfo', dbPath, threadId }),
+      whenAbsent<CodexStateThreadInfo>(() => presence.sqliteDatabaseAbsent(dbPath), {
+        ok: true,
+        rolloutPath: null,
+        children: []
+      })
+    )
+  }
+
+  readCodexGoneRunRollout(query: CodexGoneRunRolloutQuery): Promise<CodexGoneRunRolloutRead> {
+    const key = JSON.stringify([query.codexHomePath, query.sqliteHomeEnv, query.threadId])
+    return this.codexGoneRunRollout.read(key, (id) => ({
       id,
-      kind: 'codexStateThreadInfo',
-      dbPath,
-      threadId
+      kind: 'codexGoneRunRollout',
+      ...query
     }))
   }
 
@@ -222,13 +219,17 @@ export class ForeignSqliteReaderClient {
   ): Promise<string | null> {
     const key = JSON.stringify([codexHomePath, sqliteHomeEnv, threadId])
     return this.codexThreadGoalStatus
-      .read(key, (id) => ({
-        id,
-        kind: 'codexThreadGoalStatus',
-        codexHomePath,
-        sqliteHomeEnv,
-        threadId
-      }))
+      .read(
+        key,
+        (id) => ({
+          id,
+          kind: 'codexThreadGoalStatus',
+          codexHomePath,
+          sqliteHomeEnv,
+          threadId
+        }),
+        whenAbsent(() => presence.codexGoalsAbsent(codexHomePath, sqliteHomeEnv), { status: null })
+      )
       .then((result) => result.status)
   }
 
@@ -243,22 +244,15 @@ export class ForeignSqliteReaderClient {
       ? this.codexStateDbBackfillWsl
       : this.codexStateDbBackfillHost
     return lane
-      .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbBackfill', ...request }))
+      .readWithStatus(
+        key,
+        (id) => ({ id, kind: 'codexStateDbBackfill', ...request }),
+        whenAbsent(() => presence.codexStateAbsent(request), {
+          status: { kind: 'missing' },
+          pending: request.countSessions ? 'not-pending' : null
+        })
+      )
       .then((result) => (result.ok ? result.value : null))
-  }
-
-  /** False when no row changed, or the worker did not answer. */
-  adoptCodexThreadProvider(request: {
-    codexHomePath: string
-    sqliteHomeEnv: string | null
-    threadId: string
-    rolloutPath: string | null
-  }): Promise<boolean> {
-    return this.codexThreadProviderAdopt.read(JSON.stringify(request), (id) => ({
-      id,
-      kind: 'codexThreadProviderAdopt',
-      ...request
-    }))
   }
 
   /** Null when the worker did not answer (timeout, crash). */
@@ -273,16 +267,24 @@ export class ForeignSqliteReaderClient {
       ? this.codexStateDbIndexedThreadsWsl
       : this.codexStateDbIndexedThreadsHost
     return lane
-      .readWithStatus(key, (id) => ({ id, kind: 'codexStateDbIndexedThreads', ...request }))
+      .readWithStatus(
+        key,
+        (id) => ({ id, kind: 'codexStateDbIndexedThreads', ...request }),
+        whenAbsent(() => presence.codexStateAbsent(request), { kind: 'missing' })
+      )
       .then((result) => (result.ok ? result.value : null))
   }
 
   readOpenCodeGoCredential(dbPath: string): Promise<OpenCodeGoStoredCredentialRead> {
-    return this.openCodeGoCredential.read(dbPath, (id) => ({
-      id,
-      kind: 'openCodeGoCredential',
-      dbPath
-    }))
+    return this.openCodeGoCredential.read(
+      dbPath,
+      (id) => ({ id, kind: 'openCodeGoCredential', dbPath }),
+      // A listed DB disappearing must still withhold the environment key.
+      whenAbsent(
+        () => presence.sqliteDatabaseAbsent(dbPath),
+        openCodeGoStoredCredentialUnreadable()
+      )
+    )
   }
 
   readOpenCodePromptFailure(
@@ -301,12 +303,11 @@ export class ForeignSqliteReaderClient {
     format: BrowserHistorySqliteFormat
   ): Promise<BrowserHistorySqliteReadResult> {
     const key = JSON.stringify([format, dbPath])
-    return this.browserHistory.read(key, (id) => ({
-      id,
-      kind: 'browserHistory',
-      dbPath,
-      format
-    }))
+    return this.browserHistory.read(
+      key,
+      (id) => ({ id, kind: 'browserHistory', dbPath, format }),
+      whenAbsent(() => presence.sqliteDatabaseAbsent(dbPath), { status: 'missing' })
+    )
   }
 
   /** Null when the worker could not answer, so callers don't remember a failure as "no source". */

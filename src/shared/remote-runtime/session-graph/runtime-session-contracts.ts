@@ -102,6 +102,8 @@ export type RuntimeStatus = {
   wakeHolds?: { dispatchId: string; wokeAt: string }[]
   /** This worker host paused its remote-owned work because it lost the coordinator's gateway. */
   gatewayPaused?: boolean
+  /** Orchestration peer fingerprint of this runtime's persistent E2EE key, when available. */
+  peerFingerprint?: string
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
   terminalWindowsShell?: string | null

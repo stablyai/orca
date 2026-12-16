@@ -15,6 +15,7 @@ import {
 } from '../orchestration/mailbox/questions/question-party-facts'
 import { mailTakerKey, sessionMailTaker } from '../orchestration/db/messages/mail-taker'
 import { isMailboxTerminalTakingInput } from '../orchestration/mailbox/routing/mailbox-owner'
+import { publishTerminalAgentAttention } from '../client/events/terminal-agent-attention-events'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 
 type Runtime = OrcaRuntimeWithAgentTransitions
@@ -27,6 +28,13 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
   /** Decides when an agent question's asker is told its taker stopped without answering. */
   questionReconciler: QuestionReconciler | null = null
   private stopQuestionReconciler: (() => void) | undefined
+
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithAgentTransitions>) {
+    super(...args)
+    // Why here: this layer is in every build's chain (the sidebar-inputs layers are not). A window
+    // whose session mirrors are parked hears an agent finish or need input through this event.
+    publishTerminalAgentAttention(this.agentTransitions, (event) => this.emitClientEvent(event))
+  }
 
   protected startQuestionReconciler(
     db: OrchestrationDb,

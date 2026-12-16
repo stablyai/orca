@@ -1,22 +1,22 @@
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { Plug, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useQuietPortScan } from '@/lib/workspace-ports/use-quiet-port-scan'
-import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
-import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getUnavailableWorkspacePortHosts,
-  workspacePortScanKeyForHost,
   type WorkspacePortHostRef
 } from '@/lib/workspace-ports/workspace-port-host-availability'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { SettingsHostScopePicker } from '../../settings/host-scope/SettingsHostScopePicker'
-import { useWindowHostChoice } from '../host-picker/use-window-host-choice'
+import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
+import {
+  formatRelayedWslHostLabel,
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import {
   getExternalWorkspacePorts,
@@ -28,81 +28,67 @@ import { PortRow, WorkspaceGroupRows } from './ports-status-popover-rows'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
-/** The picked host while it is still paired; otherwise the focused workspace's host. */
-function pickedPortsTarget(
-  hostChoice: string | null,
-  runtimeEnvironments: readonly { id: string }[],
-  workspaceTarget: RuntimeClientTarget | null
-): RuntimeClientTarget {
-  if (hostChoice === 'local') {
-    return { kind: 'local' }
-  }
-  if (hostChoice && runtimeEnvironments.some((env) => env.id === hostChoice)) {
-    return { kind: 'environment', environmentId: hostChoice }
-  }
-  return workspaceTarget ?? { kind: 'local' }
-}
-
 export const PortsStatusSegment = React.memo(function PortsStatusSegment(): React.JSX.Element {
   const t = useTranslate()
-  const mergedScan = useAppStoreKey(
+  const scan = useAppStoreKey(
     'workspacePortScan',
     (workspacePortScan) => workspacePortScan?.result ?? null
   )
   const refreshing = useAppStoreKey('workspacePortScanRefreshing')
   const [open, setOpen] = useState(false)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
-  const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
-    hasOpened ? activeWorktreeId : null
-  )
   const scansByKey = useAppStoreKey('workspacePortScansByKey')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const hostSettingOverrides = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hostSettingOverrides
+  )
+  const relayedHosts = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    relayedWslHostsSnapshot,
+    relayedWslHostsSnapshot
+  )
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [externalOpen, setExternalOpen] = useState(false)
-  const { pending: openScanPending, scan: scanOnOpen } = useQuietPortScan()
-  const runtimeTarget = useWorktreeRuntimeTarget(activeWorktreeId)
-  const [hostChoice, chooseHost] = useWindowHostChoice('orca.statusBar.ports.host')
-  const selectedTarget = useMemo(
-    () => pickedPortsTarget(hostChoice, runtimeEnvironments, runtimeTarget),
-    [hostChoice, runtimeEnvironments, runtimeTarget]
-  )
-  const selectedScanKey = workspacePortScanKeyForHost(selectedTarget)
-  const scan = scansByKey[selectedScanKey] ?? null
+  const openScanPending = useQuietPortScan(open ? 'all' : tooltipOpen ? 'tooltip' : null)
 
-  // The status bar counts every host; the popover lists the picked one.
-  const triggerGroups = useMemo(() => getWorkspacePortGroups(mergedScan), [mergedScan])
-  const triggerExternalCount = useMemo(
-    () => getExternalWorkspacePorts(mergedScan).length,
-    [mergedScan]
-  )
-  const triggerWorkspaceCount = triggerGroups.reduce(
-    (count, group) => count + group.ports.length,
-    0
-  )
-  const workspaceGroups = useMemo(() => getWorkspacePortGroups(scan), [scan])
-  const externalPorts = useMemo(() => getExternalWorkspacePorts(scan), [scan])
-  const unavailableHosts = useMemo(
-    () =>
-      getUnavailableWorkspacePortHosts(scansByKey).filter(
-        (entry) => entry.scanKey === selectedScanKey
-      ),
-    [scansByKey, selectedScanKey]
-  )
+  const multiHost = Object.keys(scansByKey).length > 1
+  const workspaceGroups = useMemo(() => getWorkspacePortGroups(scansByKey), [scansByKey])
+  const externalPorts = useMemo(() => getExternalWorkspacePorts(scansByKey), [scansByKey])
+  const unavailableHosts = useMemo(() => getUnavailableWorkspacePortHosts(scansByKey), [scansByKey])
   const hostLabel = useCallback(
-    (host: WorkspacePortHostRef, hostScanKey: string, platform: NodeJS.Platform | null) => {
+    (host: WorkspacePortHostRef, scanKey: string) => {
+      if (host.kind === 'unknown') {
+        return scanKey
+      }
+      const override = getHostSettingOverride(
+        { hostSettingOverrides },
+        getRuntimeTargetHostId(host),
+        'displayLabel'
+      )
+      if (override) {
+        return override
+      }
       if (host.kind === 'local') {
         // Name the scanned host’s OS, not the paired web client’s userAgent.
-        return getLocalExecutionHostLabel(platform)
+        const platform = scansByKey[scanKey]?.platform
+        return translateLocalExecutionHostLabel(
+          getLocalExecutionHostLabel(platform === 'unknown' ? null : platform),
+          t
+        )
       }
-      if (host.kind === 'unknown') {
-        return hostScanKey
-      }
-      return (
-        runtimeEnvironments.find((environment) => environment.id === host.environmentId)?.name ??
-        host.environmentId
-      )
+      const relay = relayedHosts.get(host.environmentId)
+      const name = runtimeEnvironments
+        .find(
+          (environment) => environment.id === (relay?.pairedEnvironmentId ?? host.environmentId)
+        )
+        ?.name.trim()
+      return relay
+        ? formatRelayedWslHostLabel(relay.distro, name || relay.pairedName, t)
+        : name || host.environmentId
     },
-    [runtimeEnvironments]
+    [hostSettingOverrides, relayedHosts, runtimeEnvironments, scansByKey, t]
   )
   const workspacePortCount = workspaceGroups.reduce((count, group) => count + group.ports.length, 0)
   const totalCount = workspacePortCount + externalPorts.length
@@ -112,7 +98,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
     if (unavailableHosts.length > 0) {
       return unavailableHosts.map((entry) => ({
         id: entry.scanKey,
-        host: hostLabel(entry.host, entry.scanKey, entry.platform),
+        host: hostLabel(entry.host, entry.scanKey),
         reason: entry.reason
       }))
     }
@@ -126,39 +112,16 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
       setOpen(nextOpen)
-      if (!nextOpen) {
-        return
+      if (nextOpen) {
+        recordFeatureInteraction('ports')
       }
-      recordFeatureInteraction('ports')
-      // Read the workspace host at open: activeWorktreeId stays unsubscribed until the first open.
-      const state = useAppStore.getState()
-      const workspaceTarget = runtimeRpcTargetForAuthorityKey(
-        getExecutionHostIdForWorktree(state, state.activeWorktreeId)
-      )
-      // Refresh on open to close the quiet 30-second poll window without flashing icons.
-      scanOnOpen(pickedPortsTarget(hostChoice, state.runtimeEnvironments, workspaceTarget))
     },
-    [recordFeatureInteraction, hostChoice, scanOnOpen]
+    [recordFeatureInteraction]
   )
-  const pickHost = useCallback(
-    (target: RuntimeClientTarget) => {
-      chooseHost(target.kind === 'local' ? 'local' : target.environmentId)
-      scanOnOpen(target)
-    },
-    [chooseHost, scanOnOpen]
-  )
-  const selectedHostName =
-    selectedTarget.kind === 'local'
-      ? getLocalExecutionHostLabel(scan?.platform === 'unknown' ? null : (scan?.platform ?? null))
-      : (runtimeEnvironments.find((env) => env.id === selectedTarget.environmentId)?.name ??
-        selectedTarget.environmentId)
-  // A paired server whose runtime never answered a port scan is too old to list its ports.
-  const needsUpdate =
-    selectedTarget.kind === 'environment' && scan === null && !openScanPending && !refreshing
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <Tooltip>
+      <Tooltip onOpenChange={setTooltipOpen}>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <button
@@ -168,10 +131,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
               aria-label={t(
                 'auto.components.status.bar.PortsStatusSegment.portsAria',
                 'Ports, {{count}} workspace ports',
-                {
-                  count: triggerWorkspaceCount,
-                  defaultValue_one: 'Ports, {{count}} workspace port'
-                }
+                { count: workspacePortCount, defaultValue_one: 'Ports, {{count}} workspace port' }
               )}
             >
               {refreshing ? (
@@ -180,29 +140,26 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
                 <Plug className="-mx-0.5 size-3 text-muted-foreground" />
               )}
               <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
-                {triggerWorkspaceCount}
+                {workspacePortCount}
               </span>
             </button>
           </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
-          {triggerExternalCount > 0
+          {externalPorts.length > 0
             ? t(
                 'auto.components.status.bar.PortsStatusSegment.portsTooltipWithExternal',
                 'Ports — {{count}} workspace ports · {{externalCount}} external',
                 {
-                  count: triggerWorkspaceCount,
-                  externalCount: triggerExternalCount,
+                  count: workspacePortCount,
+                  externalCount: externalPorts.length,
                   defaultValue_one: 'Ports — {{count}} workspace port · {{externalCount}} external'
                 }
               )
             : t(
                 'auto.components.status.bar.PortsStatusSegment.portsTooltip',
                 'Ports — {{count}} workspace ports',
-                {
-                  count: triggerWorkspaceCount,
-                  defaultValue_one: 'Ports — {{count}} workspace port'
-                }
+                { count: workspacePortCount, defaultValue_one: 'Ports — {{count}} workspace port' }
               )}
         </TooltipContent>
       </Tooltip>
@@ -223,13 +180,6 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
                 <span className="truncate">
                   {t('auto.components.status.bar.PortsStatusSegment.c22ea609fd', 'Ports')}
                 </span>
-                {runtimeEnvironments.length > 0 ? (
-                  <SettingsHostScopePicker
-                    scope={{ target: selectedTarget, available: true }}
-                    environments={runtimeEnvironments}
-                    onChoose={pickHost}
-                  />
-                ) : null}
               </div>
               <span className="text-[11px] tabular-nums text-muted-foreground">
                 {t(
@@ -247,15 +197,7 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
               />
             )}
 
-            {needsUpdate ? (
-              <div className="px-3 py-3 text-xs text-muted-foreground">
-                {t(
-                  'auto.components.status.bar.PortsStatusSegment.needsUpdate',
-                  'Ports on {{host}} need an Orca update',
-                  { host: selectedHostName }
-                )}
-              </div>
-            ) : noticeReplacesList ? (
+            {noticeReplacesList ? (
               <PortScanUnavailableNotices
                 notices={unavailableNotices}
                 className="px-3 py-3 text-xs text-muted-foreground"
@@ -265,9 +207,11 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
                 {workspaceGroups.length > 0 ? (
                   workspaceGroups.map((group) => (
                     <WorkspaceGroupRows
-                      key={group.worktreeId}
+                      key={group.key}
                       group={group}
-                      activeWorktreeId={activeWorktreeId}
+                      hostLabel={
+                        multiHost ? hostLabel(group.runtimeTarget, group.scanKey) : undefined
+                      }
                     />
                   ))
                 ) : (
@@ -312,12 +256,12 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
                   {externalOpen && (
                     <div className="px-1 pb-1">
                       {externalPorts.length > 0 ? (
-                        externalPorts.map((port) => (
+                        externalPorts.map(({ key, scanKey, port, runtimeTarget }) => (
                           <PortRow
-                            key={port.id}
+                            key={key}
                             port={port}
-                            activeWorktreeId={activeWorktreeId}
-                            external
+                            runtimeTarget={runtimeTarget}
+                            hostLabel={multiHost ? hostLabel(runtimeTarget, scanKey) : undefined}
                           />
                         ))
                       ) : (

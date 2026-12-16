@@ -1,5 +1,6 @@
 import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationDb } from '../orchestration-db'
+import { clearWorkerMailCutoffs } from '../messages/worker-mail-cutoff'
 import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waiters'
 import type { ResetRemovedWork } from '../../../../../shared/orchestration/orchestration-removed-work'
 import {
@@ -24,6 +25,9 @@ export function runResetTransaction(
     }
     this.db.exec(statements)
     this.db.exec('COMMIT')
+    if (removesDispatches) {
+      clearWorkerMailCutoffs(this.db)
+    }
     notifyPeerMailQueued(this.db)
     return watermark
   } catch (error) {

@@ -1,4 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
+import { MOVE_COMMAND_SCOPED_FLAG_HELP } from './command-scoped-move-flag-help'
 
 // File focus differs from terminal create's shared --focus help.
 const FILE_OPEN_FOCUS_HELP =
@@ -117,6 +118,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     id: '--id <id>              Plugin id (default: the folder name)',
     name: '--name <display name>  Plugin name shown in Orca'
   },
+  'host name': {
+    name: '--name <name>          Name reported to clients by the selected runtime'
+  },
+  'environment add': {
+    name: '--name <name>          Local name for this server, used with --environment',
+    'pairing-code': '--pairing-code <code>  Pairing code for the server you want to save'
+  },
   'environment update': {
     force: '--force                Restart over running terminals instead of deferring the update',
     yes: '--yes                  With --force, accept that uncounted terminals the server runs itself end'
@@ -201,17 +209,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'retry-of':
       '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
   },
-  'orchestration worker-move': {
-    force: '--force                Cut a turn in progress and move now instead of queueing the move'
-  },
-  'orchestration host-remove': {
-    force:
-      '--force                Remove with its workers (app and phone only; refused from the CLI)'
-  },
-  'worktree move': {
-    force:
-      '--force                Move chats that are in a turn: the turn is cut and the agent resumes there'
-  },
+  ...MOVE_COMMAND_SCOPED_FLAG_HELP,
   'orchestration run-show': {
     removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
     cursor: '--cursor <cursor>      Cursor printed by the previous page of removed work'
