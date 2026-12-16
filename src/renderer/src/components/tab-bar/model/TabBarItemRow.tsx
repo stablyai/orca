@@ -58,7 +58,6 @@ type TabBarItemRowProps = {
   worktreeId: string
   groupId: string
   generatedTabTitlesEnabled: boolean
-  tabCount: number
   hasTabsToLeft: boolean
   hasTabsToRight: boolean
   isActive: boolean
@@ -86,7 +85,6 @@ function TabBarItemRow({
   worktreeId,
   groupId,
   generatedTabTitlesEnabled,
-  tabCount,
   hasTabsToLeft,
   hasTabsToRight,
   isActive,
@@ -201,7 +199,6 @@ function TabBarItemRow({
     isPinned: item.isPinned,
     hasTabsToRight,
     hasTabsToLeft,
-    tabCount,
     onTogglePin: () => actions.togglePinned(item),
     onCloseSplitPane: canCloseSplitPane ? actions.closeSplitPane : undefined,
     dragData,
