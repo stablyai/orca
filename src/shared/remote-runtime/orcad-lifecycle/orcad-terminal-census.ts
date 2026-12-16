@@ -19,8 +19,10 @@ export const OrcadTerminalCensusSchema = lazyZodSchema(() =>
     inProcessSessions: CountSchema.optional(),
     /** Of liveSessions, kept chats with work still owned by a daemon. */
     liveRelays: CountSchema.optional(),
-    /** Native chats with a live provider, which a stop ends; absent on older hosts, so unknown. */
+    /** Loaded native chat providers, including idle ones. Managed stop and rollback use this count. */
     chatSessions: CountSchema.optional(),
+    /** Native chats with active or pending work. Updates prefer this count over loaded providers. */
+    activeChatSessions: CountSchema.optional(),
     /** Admission-fence expiry, epoch ms; 0 means reopened. Absence never proves older servers fenced admission. */
     admissionClosedUntil: z.number().finite().nonnegative().optional()
   })

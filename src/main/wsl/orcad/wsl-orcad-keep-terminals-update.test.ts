@@ -58,6 +58,21 @@ describe('Update now (terminals keep running) on a WSL host', () => {
     })
   })
 
+  it('does not treat zero terminals as proof there are no active chats', () => {
+    const withNoTerminals = { ...liveCensus(1), liveSessions: 0, activeChatSessions: 1 }
+    expect(plan(withNoTerminals, keepTerminals)).toMatchObject({
+      action: 'defer',
+      code: 'orcad_update_chats_running'
+    })
+    expect(plan({ ...withNoTerminals, activeChatSessions: null }, undefined)).toMatchObject({
+      action: 'defer',
+      code: 'orcad_update_chats_uncounted'
+    })
+    expect(plan(withNoTerminals, true)).toMatchObject({ action: 'proceed' })
+    expect(plan({ ...withNoTerminals, activeChatSessions: 0 }, undefined)).toMatchObject({
+      action: 'proceed'
+    })
+  })
   it('holds when the server never counted its chats, unless full force accepts ending them', () => {
     // Servers from before chat counts omit the field; a count that failed reports null.
     for (const unknown of [liveCensus(undefined), { ...liveCensus(0), chatSessions: null }]) {

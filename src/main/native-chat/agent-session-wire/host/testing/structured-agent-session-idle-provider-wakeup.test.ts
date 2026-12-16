@@ -42,6 +42,10 @@ for (const committed of [false, true]) {
       turn('turn-completed-run', true)
       expect(await events.written!()).toEqual({ ok: true })
       expect((await rig.host.currentWork(SESSION))?.working()).toBe(false)
+      // A terminal journal event still queues a delivery check; let it finish before counting idle.
+      await rig.host.serialize(SESSION, async () => {})
+      expect(rig.host.chatSessionCounts.loaded()).toBe(1)
+      expect(await rig.host.chatSessionCounts.active()).toBe(0)
       const child = sessions.get(SESSION)!.child!
       const journal = sessions.get(SESSION)!.journal
       const readWork = journal.readWork.bind(journal)
@@ -66,6 +70,7 @@ for (const committed of [false, true]) {
       expect(child.close).toBeUndefined()
       expect(await events.written!()).toEqual({ ok: true })
       expect((await rig.host.currentWork(SESSION))?.working()).toBe(true)
+      expect(await rig.host.chatSessionCounts.active()).toBe(1)
 
       turn('provider-wakeup', true)
       expect(await events.written!()).toEqual({ ok: true })

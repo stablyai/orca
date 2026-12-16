@@ -37,14 +37,15 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
 ]
 
 /** Chats are not terminals, but their providers run inside orcad and end with its stop. */
-function withChatSessions(census: OrcadTerminalCensus): OrcadTerminalCensus {
-  let chatSessions: number | null
+async function withChatSessions(census: OrcadTerminalCensus): Promise<OrcadTerminalCensus> {
+  const host = getStructuredAgentSessionHost()
+  let activeChatSessions: number | null
   try {
-    chatSessions = getStructuredAgentSessionHost()?.chatSessionCount() ?? 0
+    activeChatSessions = (await host?.chatSessionCounts.active()) ?? 0
   } catch {
-    chatSessions = null
+    activeChatSessions = null
   }
-  return { ...census, chatSessions }
+  return { ...census, chatSessions: host?.chatSessionCounts.loaded() ?? 0, activeChatSessions }
 }
 
 async function countTerminals(

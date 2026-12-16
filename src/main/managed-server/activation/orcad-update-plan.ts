@@ -186,8 +186,9 @@ export function planOrcadUpdate(input: {
   }
   // A chat's provider runs inside orcad, so the restart ends its turn though terminals survive;
   // passing live terminals never covers that. Only full force (which accepts losses) goes on.
-  const chats = input.census.chatSessions
-  if (liveSessions > 0 && typeof chats === 'number' && chats > 0 && input.force !== true) {
+  const { activeChatSessions, chatSessions } = input.census
+  const chats = activeChatSessions === undefined ? chatSessions : activeChatSessions
+  if (typeof chats === 'number' && chats > 0 && input.force !== true) {
     return {
       action: 'defer',
       code: ORCAD_UPDATE_CHATS_RUNNING_CODE,
@@ -198,7 +199,10 @@ export function planOrcadUpdate(input: {
   }
   // Servers from before chat counts, or a count that failed, may still run chats. Said up front so
   // plain Update doesn't offer passing terminals that would only stop here.
-  if (liveSessions > 0 && typeof chats !== 'number' && input.force !== true) {
+  if (
+    (activeChatSessions === null || (typeof chats !== 'number' && liveSessions > 0)) &&
+    input.force !== true
+  ) {
     return {
       action: 'defer',
       code: ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
