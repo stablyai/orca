@@ -72,7 +72,10 @@ export class AcpSteerCancel<TSend> {
   private armSteerTimeout(reason: AcpPromptCancel, stillWaiting: () => boolean): void {
     const { onCancelTimeout, agentName, cancelGraceMs } = this.deps
     if (reason === 'steer' && onCancelTimeout && !this.timer && this.state === 'idle') {
-      const delay = Math.max(0, cancelGraceMs ?? ACP_STOP_GRACE_MS)
+      const delay = Math.max(
+        0,
+        cancelGraceMs ?? this.deps.dialect?.cancelGraceMs ?? ACP_STOP_GRACE_MS
+      )
       this.timer = setTimeout(() => {
         this.timer = null
         if (stillWaiting()) {

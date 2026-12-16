@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
+import { CODEBUDDY_ACP_DIALECT } from '../acp-dialects/codebuddy-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { ACP_PROMPT_REQUIRED_GRACE_MS } from './acp-pending-steers'
@@ -141,6 +142,54 @@ it('keeps held steers off a recycling child even on a late reply and withdraws t
   } finally {
     vi.useRealTimers()
     first.resolve({ stopReason: 'end_turn' })
+    lane.dispose()
+  }
+})
+
+it("waits CodeBuddy's longer cancel grace before recycling a steered session", async () => {
+  vi.useFakeTimers()
+  const lane = new AcpStructuredLane({
+    sink: { tryAppendTransition: () => ({ accepted: true }) },
+    sessionId: 'chat',
+    providerSessionId: 'codebuddy-session',
+    agent: 'codebuddy',
+    agentName: 'CodeBuddy',
+    generation: 'generation',
+    dialect: CODEBUDDY_ACP_DIALECT,
+    logger: createStructuredAgentSessionLogger(),
+    onInputAccepted: (id) => turns.accept(id),
+    onFailed: expect.unreachable
+  })
+  const pending = Promise.withResolvers<{ stopReason: 'end_turn' }>()
+  const onCancelTimeout = vi.fn()
+  const turns = new AcpStructuredTurns({
+    connection: {
+      prompt: vi.fn(() => pending.promise),
+      cancel: vi.fn(async () => {}),
+      requestExtension: async () => ({})
+    },
+    lane,
+    dialect: CODEBUDDY_ACP_DIALECT,
+    withdrawRequests: () => {},
+    withdrawPromptRequests: () => {},
+    agentName: 'CodeBuddy',
+    now: () => 10,
+    settle: vi.fn(),
+    sessionLost: () => expect.unreachable(),
+    onCancelTimeout
+  })
+  try {
+    turns.dispatch({ clientMessageId: 'turn-1', requestedAt: 1, prompt: [] }, 'cancel')
+    turns.dispatch({ clientMessageId: 'steer-1', requestedAt: 2, prompt: [] }, 'cancel')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(onCancelTimeout).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect(onCancelTimeout).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(onCancelTimeout).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+    pending.resolve({ stopReason: 'end_turn' })
     lane.dispose()
   }
 })

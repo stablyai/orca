@@ -264,6 +264,9 @@ export type AcpDialect = {
   /** A second `session/prompt` sent while one runs steers it in place without `session/cancel`;
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
   promptSteers?: true
+  /** How long a cancel-to-steer waits for `session/cancel` to end the running prompt before recycling
+   *  the agent; for agents that sweep a cancelled prompt on their own timer. Defaults to 4 s. */
+  cancelGraceMs?: number
   /** An advertised /steer command answers independently of the running prompt. */
   steerCommand?: { receipt: (text: string) => string }
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work

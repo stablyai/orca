@@ -82,5 +82,8 @@ export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
   // A finished background command starts a turn of its own to report it.
   reactiveWakeups: true,
   // Each switches CodeBuddy to a new session under the chat's transcript.
-  withheldCommands: ['clear', 'new', 'fork', 'branch']
+  withheldCommands: ['clear', 'new', 'fork', 'branch'],
+  // CodeBuddy answers `session/cancel` only after its 5 s in-flight prompt sweep; the shared 4 s grace
+  // would recycle the session before the cancelled prompt ends and the waiting steer runs.
+  cancelGraceMs: 7_000
 }
