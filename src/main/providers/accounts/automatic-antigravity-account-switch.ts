@@ -186,7 +186,7 @@ export async function switchAntigravityAfterLimit(
       }
       const { candidate } = resolution
       const current = () => stillValid() && input.isCurrent(trigger)
-      if (handle && cut.switchOnly) {
+      if (handle && (onward ? onwardState.cause !== 'quota' : cut.switchOnly)) {
         const transcript = await bound(
           findAntigravitySessionTranscript({
             sessionId: trigger.id,

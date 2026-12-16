@@ -394,6 +394,58 @@ it('reports not-signed-in and history-cannot-move skip reasons for Antigravity',
   })
 })
 
+it.each([
+  {
+    rootCause: 'quota',
+    cause: 'prediction-denied' as const,
+    selectedAccountId: 'b',
+    outcome: {
+      reasons: [{ reason: 'history-cannot-move', onwardCause: 'prediction-denied' }]
+    }
+  },
+  {
+    rootCause: 'prediction-denied',
+    cause: 'quota' as const,
+    selectedAccountId: 'c',
+    outcome: { movedTo: 'c@example.invalid', onwardCause: 'quota' }
+  }
+])(
+  'uses the current failure to check history after $rootCause → $cause',
+  async ({ rootCause, cause, selectedAccountId, outcome }) => {
+    const h = await createAgyHarness({
+      accounts: [
+        storedAccount('a', SOURCE),
+        storedAccount('b', DESTINATION),
+        storedAccount('c', THIRD)
+      ]
+    })
+    const rootCut = await h.makeCut('mixed-history', 'a', 'gemini-4-neon-high')
+    const cut = {
+      ...rootCut.cut,
+      ...(rootCause === 'prediction-denied' && { switchOnly: true as const })
+    }
+    expect(await h.runSwitch([{ ...rootCut, cut }])).toMatchObject({ movedTo: 'b@example.invalid' })
+    await rm(join(root, '.gemini', 'antigravity-cli', 'brain', rootCut.id), {
+      recursive: true,
+      force: true
+    })
+    expect(
+      await h.runSwitch(
+        [
+          {
+            ...rootCut,
+            cut,
+            launchedAccountId: 'b',
+            onward: { accountId: 'b', signedOutAt: NOW + 1_000, cause, resetsAt: RESET }
+          }
+        ],
+        NOW + 1_000
+      )
+    ).toMatchObject(outcome)
+    expect(h.vault().selectedAccountId).toBe(selectedAccountId)
+  }
+)
+
 function makeTerminalCut(
   id: string,
   accountId: string,
