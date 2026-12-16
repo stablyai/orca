@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { OrchestrationDb } from '../orchestration-db'
 import {
   createWithLaunchClaudeAccount,
@@ -158,4 +159,61 @@ it('founds a plain create of a fresh id when the store cannot write but holds no
   })
   expect(result.ok).toBe(true)
   expect(chats.has('session-1')).toBe(true)
+})
+
+it.each([
+  ['with no create of the id running', false],
+  ['beside a launch of the id on another account', true]
+])("answers a plain create with the host's own install failure %s", async (_name, beside) => {
+  const hostError = new Error('the session journal could not open')
+  let release = (): void => {}
+  const launch = beside
+    ? createWithLaunchClaudeAccount({
+        db: null,
+        sessionId: 'session-1',
+        accountId: 'work',
+        ensureHost: async () => {},
+        exists: () => false,
+        create: () =>
+          new Promise<{ ok: boolean }>((done) => {
+            release = () => done({ ok: false })
+          })
+      })
+    : null
+  const plain = createWithLaunchClaudeAccount({
+    db,
+    sessionId: 'session-1',
+    accountId: undefined,
+    ensureHost: async () => {
+      throw hostError
+    },
+    exists: (id) => chats.has(id),
+    plain: true,
+    create: async () => ({ ok: true })
+  })
+  // Not "the chat is still starting": no chat is starting because of this create.
+  await expect(plain).rejects.toBe(hostError)
+  release()
+  await launch
+})
+
+it('still refuses a plain create when the host installs but the crash-left binding stays', async () => {
+  db.recordLaunchClaudeAccount('session-1', 'work')
+  const stuck = {
+    getLaunchClaudeAccount: (id: string) => db.getLaunchClaudeAccount(id),
+    recordLaunchClaudeAccount: () => {},
+    deleteLaunchClaudeAccount: () => {
+      throw new Error('database is locked')
+    }
+  }
+  const plain = createWithLaunchClaudeAccount({
+    db: stuck,
+    sessionId: 'session-1',
+    accountId: undefined,
+    ensureHost: async () => {},
+    exists: (id) => chats.has(id),
+    plain: true,
+    create: async () => ({ ok: true })
+  })
+  await expect(plain).rejects.toBeInstanceOf(AgentLaunchSessionAlreadyExistsError)
 })
