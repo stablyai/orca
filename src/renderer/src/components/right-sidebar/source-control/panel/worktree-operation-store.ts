@@ -40,6 +40,8 @@ export type OrcaRebaseMarker = {
   upstreamOid: string
   state: 'done' | 'active'
   behind?: number
+  // Resulting local HEAD of the proven Orca rebase; required for collision Force Push promotion.
+  headOid?: string
 }
 
 /** The stop the panel last read; Continue sends it back so Git only continues what was shown. */

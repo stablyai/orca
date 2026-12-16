@@ -17,7 +17,7 @@ import type {
   ServerRowsMode,
   ServerWorktreeRows
 } from './mobile-relay-host-rows-reads'
-import { ServerReadsInParts } from './server-reads-in-parts'
+import { ServerReadsInParts, type ServerRowReader } from './server-reads-in-parts'
 import {
   describeRelayHost,
   relayHostFence,
@@ -170,24 +170,21 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
           }),
         SERVER_FETCH_TIMEOUT_MS
       )
-      const call = Object.assign(
-        (method: 'worktree.ps', params: unknown) =>
-          read(method, params).then(
-            // The server built its whole list and could not send it: over its reply size, or over
-            // this reader's JSON limit.
-            (response) => {
-              if (!response.ok && response.error.code === RUNTIME_RPC_REPLY_TOO_LARGE_CODE) {
-                refusal = 'size'
-              }
-              return response
-            },
-            (error: unknown) => {
-              refusal ??= isJsonStructureLimitError(error) ? 'structure' : undefined
-              throw error
+      const call: ServerRowReader = (method, params, beforeSend) =>
+        read(method, params, beforeSend).then(
+          // The server built its whole list and could not send it: over its reply size, or over
+          // this reader's JSON limit.
+          (response) => {
+            if (!response.ok && response.error.code === RUNTIME_RPC_REPLY_TOO_LARGE_CODE) {
+              refusal = 'size'
             }
-          ),
-        { floor: read.floor }
-      )
+            return response
+          },
+          (error: unknown) => {
+            refusal ??= isJsonStructureLimitError(error) ? 'structure' : undefined
+            throw error
+          }
+        )
       const fetched =
         mode === 'coarse'
           ? await fetchServerWorktreeSnapshot(

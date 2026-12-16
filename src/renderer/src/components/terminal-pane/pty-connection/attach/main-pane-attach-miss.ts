@@ -11,12 +11,15 @@ import {
 import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
-import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
+import { showPaneStartFailure, showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
 import { startPaneThroughMain } from '../spawn/main-pane-start-request'
 import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 type Reattach = () => Promise<boolean>
+
+/** Sessions whose attach-miss startPane already replied ok without binding a terminal: never spin. */
+const attachMissStartPaneSettled = new WeakSet<ConnectPanePtySession>()
 
 function boundPtyId(session: ConnectPanePtySession): string | undefined {
   return useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[
@@ -48,13 +51,15 @@ export function onPaneAttachMiss(
       break
     case 'exited':
       // Main's start ran and its terminal is gone; nothing runs it again but a user act.
+      showPaneTerminalEnded(session)
       break
     case 'unstarted':
     case 'unknown': {
       if (
         miss.state === 'unstarted' &&
         paneStartOwner(session.cacheKey) === undefined &&
-        !boundPtyId(session)
+        !boundPtyId(session) &&
+        !attachMissStartPaneSettled.has(session)
       ) {
         // Unbound, and no start of it in flight from this window (restored, reloaded, main's own tab).
         startOnFirstView(session, reattach)
@@ -70,6 +75,13 @@ export function onPaneAttachMiss(
       break
     }
     case 'sleeping':
+      if (attachMissStartPaneSettled.has(session)) {
+        if (!boundPtyId(session)) {
+          showPaneStartFailure(session, 'terminal_not_started')
+        }
+        reattachOnBinding(session, reattach)
+        break
+      }
       // As a slept agent: main starts it on the pane's first view, then the pane attaches.
       startOnFirstView(session, reattach)
   }
@@ -93,6 +105,7 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
     session.mainPaneStartOnReveal = null
     const sent = startPaneThroughMain(session, {
       attach: () => {
+        attachMissStartPaneSettled.add(session)
         if (createdHere) {
           // As the window's own spawn was: an untouched exit keeps the tab and its error.
           notePaneStartedByMainForWindow(session.cacheKey)

@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { DesktopPairingNotification } from '../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { MobileRelayStatusDetail } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { MobilePairingConnectionMode } from '../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
@@ -14,6 +15,8 @@ export const mobileApi = {
   getPairingQR: (args?: {
     address?: string
     connectionMode?: MobilePairingConnectionMode
+    /** Relay only: false mints a code without a direct address; the listener stays on loopback. */
+    localPath?: boolean
     rotate?: boolean
   }): Promise<
     | {
@@ -67,6 +70,7 @@ export const mobileApi = {
       lastSeenAt: number
       usesLegacyEncryption?: boolean
       olderPairingMethod?: true
+      keyFingerprint?: string
     }[]
   }> => ipcRenderer.invoke('mobile:listDevices'),
 
@@ -84,14 +88,12 @@ export const mobileApi = {
   onRelayStatusChanged: (callback: (detail: MobileRelayStatusDetail) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, detail: MobileRelayStatusDetail) =>
       callback(detail)
-    ipcRenderer.on('mobile:relayStatusChanged', listener)
-    return () => ipcRenderer.removeListener('mobile:relayStatusChanged', listener)
+    return subscribeToIpc('mobile:relayStatusChanged', listener)
   },
 
   onDevicesChanged: (callback: () => void): (() => void) => {
     const listener = () => callback()
-    ipcRenderer.on('mobile:devicesChanged', listener)
-    return () => ipcRenderer.removeListener('mobile:devicesChanged', listener)
+    return subscribeToIpc('mobile:devicesChanged', listener)
   },
 
   consumePendingUnpairedDeviceAuthFailure: (): Promise<boolean> =>
@@ -99,8 +101,7 @@ export const mobileApi = {
 
   onUnpairedDeviceAuthFailure: (callback: () => void): (() => void) => {
     const listener = () => callback()
-    ipcRenderer.on('mobile:unpairedDeviceAuthFailure', listener)
-    return () => ipcRenderer.removeListener('mobile:unpairedDeviceAuthFailure', listener)
+    return subscribeToIpc('mobile:unpairedDeviceAuthFailure', listener)
   },
 
   consumePendingPairingNotifications: (): Promise<DesktopPairingNotification[]> =>
@@ -108,7 +109,6 @@ export const mobileApi = {
 
   onPairingNotification: (callback: () => void): (() => void) => {
     const listener = () => callback()
-    ipcRenderer.on('mobile:pairingNotification', listener)
-    return () => ipcRenderer.removeListener('mobile:pairingNotification', listener)
+    return subscribeToIpc('mobile:pairingNotification', listener)
   }
 } satisfies PreloadApi['mobile']

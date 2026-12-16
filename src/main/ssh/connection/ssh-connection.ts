@@ -172,7 +172,11 @@ export class SshConnection extends SshConnectionAttempt {
     this.cachedPassphrase = null
     this.cachedPassword = null
     this.credentialAbortController.abort()
-    this.client?.end()
+    try {
+      this.client?.destroy()
+    } catch {
+      /* best-effort socket teardown */
+    }
     this.client = null
     this.closeSessionTransports()
     this.reconnector.resetLadder()

@@ -23,3 +23,11 @@ it('caps user notes without splitting an emoji that straddles the limit', () => 
 
   expect(text).toContain(`${'a'.repeat(7_996)}...`)
 })
+
+it('clamps oversized user notes without splitting an emoji when redaction shortens them', () => {
+  const redactedPath = `/x/${'a'.repeat(12_000)} `
+  const kept = 'b'.repeat(15_999 - redactedPath.length)
+  const text = formatCrashReportText(report, `${redactedPath}${kept}\u{1F600}tail`)
+
+  expect(text).toContain(`${kept}...`)
+})
