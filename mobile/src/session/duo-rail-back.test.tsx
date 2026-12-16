@@ -51,6 +51,7 @@ vi.mock('react-native-gesture-handler', () => {
   const chain = () => {
     const api = {
       activateAfterLongPress: () => api,
+      minDistance: () => api,
       shouldCancelWhenOutside: () => api,
       runOnJS: () => api,
       onStart: () => api,

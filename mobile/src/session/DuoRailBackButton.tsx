@@ -56,11 +56,12 @@ export function DuoRailBackButton({
       insets={insets}
       onBack={onBack}
     >
-      {({ onPress }) => (
+      {({ onPress, onLongPress }) => (
         <NavBarButton
           accessibilityLabel={t('session.header.backToWorktrees', 'Back to worktrees')}
           icon={ChevronLeft}
           onPress={onPress}
+          {...({ onLongPress } as Record<string, unknown>)}
           size={frame.size}
         />
       )}

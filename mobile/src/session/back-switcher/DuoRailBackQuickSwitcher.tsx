@@ -33,6 +33,8 @@ type PopoverBridge = {
   commitSelection: () => void
 }
 
+const NOOP = () => {}
+
 type DuoRailBackQuickSwitcherProps = {
   frame: DuoRailControlFrame
   strip: SideRailStrip
@@ -40,7 +42,7 @@ type DuoRailBackQuickSwitcherProps = {
   windowHeight: number
   insets: { top: number; right: number; bottom: number; left: number }
   onBack: () => void
-  children: (props: { onPress: () => void }) => ReactNode
+  children: (props: { onPress: () => void; onLongPress: () => void }) => ReactNode
 }
 
 export function DuoRailBackQuickSwitcher({
@@ -103,6 +105,7 @@ export function DuoRailBackQuickSwitcher({
     () =>
       Gesture.Pan()
         .activateAfterLongPress(BACK_SWITCHER_LONG_PRESS_MS)
+        .minDistance(0)
         .shouldCancelWhenOutside(false)
         .runOnJS(true)
         .onStart((event) => {
@@ -130,22 +133,29 @@ export function DuoRailBackQuickSwitcher({
           bridgeRef={bridgeRef}
         />
       ) : null}
-      <GestureDetector gesture={gesture} touchAction="none">
-        <View
-          pointerEvents="box-none"
-          style={{
-            position: 'absolute',
-            top: frame.top,
-            left: frame.left,
-            width: frame.size,
-            height: frame.size,
-            ...(open ? { zIndex: 1002 } : {}),
-            ...(typeof document !== 'undefined' ? WEB_NO_SELECT : {})
-          }}
-        >
-          {children({ onPress: handleTapBack })}
-        </View>
-      </GestureDetector>
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          top: frame.top,
+          left: frame.left,
+          width: frame.size,
+          height: frame.size,
+          ...(open ? { zIndex: 1002 } : {})
+        }}
+      >
+        <GestureDetector gesture={gesture} touchAction="none">
+          <View
+            style={{
+              width: frame.size,
+              height: frame.size,
+              ...(typeof document !== 'undefined' ? WEB_NO_SELECT : {})
+            }}
+          >
+            {children({ onPress: handleTapBack, onLongPress: NOOP })}
+          </View>
+        </GestureDetector>
+      </View>
     </>
   )
 }
