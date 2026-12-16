@@ -66,7 +66,7 @@ export class RuntimeNestedRepoImport {
       { createNestedProjectGroupResolver, resolveNestedRepoSelection },
       { createNestedRepoImportTargetResolver },
       { inspectGitRepoAccessAsync },
-      { detectRepoLocalMetadata }
+      { detectRepoLocalMetadata, detectRepoLocalIcon }
     ] = await Promise.all([
       import('../../project-groups/nested-repo-discovery'),
       import('../../project-groups/nested-repo-import'),
@@ -181,6 +181,23 @@ export class RuntimeNestedRepoImport {
           // A rescan can reuse the group, so keep its members' order and append the rest.
           if (group && existing.projectGroupId !== group.id) {
             store.moveProjectToGroup(existing, group.id)
+          }
+          // Older imports skipped icon detection. A cleared icon is null and must stay cleared.
+          if (existing.kind !== 'folder' && existing.repoIcon === undefined) {
+            const host = getRepoExecutionHostId(existing)
+            const icon = detected
+              ? detected.repoIcon
+              : await detectRepoLocalIcon(importRepoPath, LOCAL_EXECUTION_HOST_ID)
+            const current = icon ? findExisting() : undefined
+            if (
+              icon &&
+              current?.id === existing.id &&
+              getRepoExecutionHostId(current) === host &&
+              current.kind !== 'folder' &&
+              current.repoIcon === undefined
+            ) {
+              store.updateRepo(current, { repoIcon: icon })
+            }
           }
           importedProjectIdsByRepoPath.set(normalizedImportRepoPath, existing.id)
           results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })

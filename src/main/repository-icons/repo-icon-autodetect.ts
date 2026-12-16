@@ -95,7 +95,7 @@ export async function detectGitHubAvatarIcon(
   }
 }
 
-async function detectRepoLocalIcon(
+export async function detectRepoLocalIcon(
   repoPath: string,
   executionHostId: ExecutionHostId
 ): Promise<RepoIcon | undefined> {
