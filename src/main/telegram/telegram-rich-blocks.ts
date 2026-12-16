@@ -35,17 +35,22 @@ const UNORDERED_ITEM_RE = /^(\s*)[-*+]\s+(.+)$/
 const ORDERED_ITEM_RE = /^(\s*)(\d+)\.\s+(.+)$/
 const TASK_ITEM_RE = /^\[([ xX])\]\s+(.+)$/
 
+function leadingIndent(line: string): number {
+  const idx = line.search(/\S/)
+  return idx === -1 ? line.length : idx
+}
+
 function matchListLine(line: string) {
   if (DIVIDER_RE.test(line)) {
     return null
   }
   const u = UNORDERED_ITEM_RE.exec(line)
   if (u) {
-    return { indent: (u[1] ?? '').length, ordered: false, content: u[2] ?? '' }
+    return { indent: leadingIndent(line), ordered: false, content: u[2] ?? '' }
   }
   const o = ORDERED_ITEM_RE.exec(line)
   return o
-    ? { indent: (o[1] ?? '').length, ordered: true, value: Number(o[2]), content: o[3] ?? '' }
+    ? { indent: leadingIndent(line), ordered: true, value: Number(o[2]), content: o[3] ?? '' }
     : null
 }
 
@@ -122,7 +127,7 @@ function parseList(
           k += 1
         }
         const peek = lines[k] ?? ''
-        const peekIndent = peek.search(/[^ ]/)
+        const peekIndent = leadingIndent(peek)
         if (
           k < lines.length &&
           peekIndent > baseIndent &&
@@ -134,7 +139,7 @@ function parseList(
         }
         break
       }
-      const nextIndent = next.search(/[^ ]/)
+      const nextIndent = leadingIndent(next)
       if (nextIndent <= baseIndent) {
         break
       }

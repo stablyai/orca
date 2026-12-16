@@ -1,23 +1,34 @@
 // Inline Markdown -> Telegram RichText parser (code spans, safe links, emphasis) and metrics.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
-import type { TelegramRichText } from './telegram-rich-types'
 import { replaceInlineLinks } from './telegram-markdown-links'
+import type { TelegramRichText } from './telegram-rich-types'
 
 const SAFE_LINK_PROTOCOL = /^(?:https?:|tg:)/i
-const PLACEHOLDER_RE = /\uE000([CL])(\d+)\uE001/g
 const MAX_INLINE_PARSE_DEPTH = 12
 
 // Global patterns scanned with cached next-match positions so unmatched tokens stay O(n).
+// Sticky adjacentRe patterns match italic openers directly at `cursor` (e.g. **bold**_italic_) in O(1).
 const EMPHASIS_PATTERNS: readonly {
   re: RegExp
+  adjacentRe?: RegExp
   kind: 'bold_italic' | 'bold' | 'strike' | 'italic'
   hasPrefix: boolean
 }[] = [
   { re: /\*\*\*(?=[^\s*])([^*\n]+?)(?<=\S)\*\*\*/g, kind: 'bold_italic', hasPrefix: false },
   { re: /\*\*(?=[^\s*])((?:(?!\*\*).)+?)(?<=\S)\*\*/g, kind: 'bold', hasPrefix: false },
   { re: /~~(?=\S)((?:(?!~~).)+?)(?<=\S)~~/g, kind: 'strike', hasPrefix: false },
-  { re: /(^|[\s(])\*(?=\S)([^*\n]+?)(?<=\S)\*(?=$|[\s).,!?:;])/g, kind: 'italic', hasPrefix: true },
-  { re: /(^|[\s(])_(?=\S)([^_\n]+?)(?<=\S)_(?=$|[\s).,!?:;])/g, kind: 'italic', hasPrefix: true }
+  {
+    re: /(^|[\s(])\*(?=\S)([^*\n]+?)(?<=\S)\*(?=$|[\s).,!?:;])/g,
+    adjacentRe: /\*(?=\S)([^*\n]+?)(?<=\S)\*(?=$|[\s).,!?:;])/y,
+    kind: 'italic',
+    hasPrefix: true
+  },
+  {
+    re: /(^|[\s(])_(?=\S)([^_\n]+?)(?<=\S)_(?=$|[\s).,!?:;])/g,
+    adjacentRe: /_(?=\S)([^_\n]+?)(?<=\S)_(?=$|[\s).,!?:;])/y,
+    kind: 'italic',
+    hasPrefix: true
+  }
 ]
 
 type EmphasisMatch = {
@@ -29,8 +40,33 @@ type EmphasisMatch = {
 }
 
 type Placeholders = {
-  codes: TelegramRichText[]
-  links: TelegramRichText[]
+  sentinel: string
+  codes: (TelegramRichText | undefined)[]
+  links: (TelegramRichText | undefined)[]
+}
+
+export type RichTextMeasureBudget = {
+  textChars: number
+  nodeCount: number
+  maxDepth: number
+  maxChars: number
+  maxNodes: number
+  maxDepthLimit: number
+  exceeded: 'exceeds_char_limit' | 'exceeds_depth_limit' | null
+}
+
+/** Picks a sentinel starting with \uE000 (so link destinations stop at code spans) absent from raw. */
+function makeUnusedSentinel(raw: string): string {
+  if (!raw.includes('\uE000')) {
+    return '\uE000'
+  }
+  let nonce = 1
+  let candidate = `\uE000${nonce}:`
+  while (raw.includes(candidate)) {
+    nonce += 1
+    candidate = `\uE000${nonce}:`
+  }
+  return candidate
 }
 
 function nextEmphasisMatch(
@@ -39,13 +75,35 @@ function nextEmphasisMatch(
   cache: (EmphasisMatch | null | undefined)[]
 ): EmphasisMatch | null {
   let best: EmphasisMatch | null = null
+  const consider = (hit: EmphasisMatch): void => {
+    const tokenPos = hit.start + hit.prefixLen
+    const bestPos = best ? best.start + best.prefixLen : Infinity
+    // Earliest token wins; on ties at the same start index, longer delimiter (bold_italic > bold > italic) wins.
+    if (tokenPos < bestPos || (tokenPos === bestPos && hit.end > (best?.end ?? -1))) {
+      best = hit
+    }
+  }
   for (let i = 0; i < EMPHASIS_PATTERNS.length; i += 1) {
+    const spec = EMPHASIS_PATTERNS[i]!
+    if (cursor > 0 && spec.adjacentRe) {
+      spec.adjacentRe.lastIndex = cursor
+      const adj = spec.adjacentRe.exec(text)
+      if (adj) {
+        consider({
+          start: adj.index,
+          end: adj.index + adj[0].length,
+          prefixLen: 0,
+          inner: adj[1] ?? '',
+          kind: spec.kind
+        })
+        continue
+      }
+    }
     let hit = cache[i]
     if (hit === null) {
       continue
     }
     if (hit === undefined || hit.start < cursor) {
-      const spec = EMPHASIS_PATTERNS[i]!
       spec.re.lastIndex = cursor
       const m = spec.re.exec(text)
       hit = m
@@ -59,14 +117,8 @@ function nextEmphasisMatch(
         : null
       cache[i] = hit
     }
-    if (!hit) {
-      continue
-    }
-    const tokenPos = hit.start + hit.prefixLen
-    const bestPos = best ? best.start + best.prefixLen : Infinity
-    // Earliest token wins; on ties at the same start index, longer delimiter (bold_italic > bold > italic) wins.
-    if (tokenPos < bestPos || (tokenPos === bestPos && hit.end > (best?.end ?? -1))) {
-      best = hit
+    if (hit) {
+      consider(hit)
     }
   }
   return best
@@ -101,26 +153,38 @@ function normalizeParts(parts: TelegramRichText[]): TelegramRichText {
 }
 
 function expandPlaceholders(text: string, placeholders: Placeholders): TelegramRichText[] {
-  if (!text.includes('\uE000')) {
+  const { sentinel } = placeholders
+  if (!text.includes(sentinel)) {
     return text ? [text] : []
   }
   const out: TelegramRichText[] = []
-  let last = 0
-  PLACEHOLDER_RE.lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = PLACEHOLDER_RE.exec(text)) !== null) {
-    if (match.index > last) {
-      out.push(text.slice(last, match.index))
+  let pos = 0
+  while (pos < text.length) {
+    const start = text.indexOf(sentinel, pos)
+    if (start === -1) {
+      out.push(text.slice(pos))
+      break
     }
-    const bucket = match[1] === 'C' ? placeholders.codes : placeholders.links
-    const resolved = bucket[Number(match[2])]
+    if (start > pos) {
+      out.push(text.slice(pos, start))
+    }
+    const kindIdx = start + sentinel.length
+    const kind = text[kindIdx]
+    const end = text.indexOf('\uE001', kindIdx + 1)
+    if ((kind !== 'C' && kind !== 'L') || end === -1) {
+      out.push(text.slice(start, kindIdx))
+      pos = kindIdx
+      continue
+    }
+    const slot = Number(text.slice(kindIdx + 1, end))
+    const bucket = kind === 'C' ? placeholders.codes : placeholders.links
+    const resolved = Number.isInteger(slot) ? bucket[slot] : undefined
     if (resolved !== undefined) {
+      // Single-use slot consumption enforces a strict tree (no shared DAG nodes).
+      bucket[slot] = undefined
       out.push(resolved)
     }
-    last = match.index + match[0].length
-  }
-  if (last < text.length) {
-    out.push(text.slice(last))
+    pos = end + 1
   }
   return out
 }
@@ -165,44 +229,67 @@ export function parseInlineRichText(raw: string): TelegramRichText {
   if (!raw) {
     return ''
   }
-  const placeholders: Placeholders = { codes: [], links: [] }
+  const sentinel = makeUnusedSentinel(raw)
+  const placeholders: Placeholders = { sentinel, codes: [], links: [] }
+  const codeOnlyPlaceholders: Placeholders = { sentinel, codes: placeholders.codes, links: [] }
   let text = replaceInlineCodeSpans(raw, (code) => {
     const idx = placeholders.codes.length
     placeholders.codes.push({ type: 'code', text: code })
-    return `\uE000C${idx}\uE001`
+    return `${sentinel}C${idx}\uE001`
   })
   text = replaceInlineLinks(text, (label, url, rawUrl) => {
     if (!SAFE_LINK_PROTOCOL.test(url)) {
       return `${label} (${rawUrl})`
     }
     const idx = placeholders.links.length
+    // Link labels expand only code spans, never earlier link slots.
     placeholders.links.push({
       type: 'url',
-      text: parseEmphasis(label, placeholders, 1),
+      text: parseEmphasis(label, codeOnlyPlaceholders, 1),
       url
     })
-    return `\uE000L${idx}\uE001`
+    return `${sentinel}L${idx}\uE001`
   })
   return parseEmphasis(text, placeholders, 0)
 }
 
-/** Counts UTF-16 characters and maximum formatting nesting depth inside a RichText tree. */
-export function measureRichText(node: TelegramRichText): { chars: number; depth: number } {
+/** Walks RichText and aborts immediately once character, node, or depth budgets are exceeded. */
+export function accumulateRichTextMetrics(
+  node: TelegramRichText,
+  budget: RichTextMeasureBudget,
+  baseDepth: number
+): void {
+  if (budget.exceeded) {
+    return
+  }
+  budget.nodeCount += 1
+  if (budget.nodeCount > budget.maxNodes) {
+    budget.exceeded = 'exceeds_char_limit'
+    return
+  }
   if (typeof node === 'string') {
-    return { chars: node.length, depth: 0 }
+    budget.textChars += node.length
+    if (budget.textChars > budget.maxChars) {
+      budget.exceeded = 'exceeds_char_limit'
+    }
+    return
   }
   if (Array.isArray(node)) {
-    let chars = 0
-    let depth = 0
     for (const child of node) {
-      const m = measureRichText(child)
-      chars += m.chars
-      if (m.depth > depth) {
-        depth = m.depth
+      accumulateRichTextMetrics(child, budget, baseDepth)
+      if (budget.exceeded) {
+        return
       }
     }
-    return { chars, depth }
+    return
   }
-  const inner = measureRichText(node.text)
-  return { chars: inner.chars, depth: inner.depth + 1 }
+  const nextDepth = baseDepth + 1
+  if (nextDepth > budget.maxDepth) {
+    budget.maxDepth = nextDepth
+  }
+  if (nextDepth > budget.maxDepthLimit) {
+    budget.exceeded = 'exceeds_depth_limit'
+    return
+  }
+  accumulateRichTextMetrics(node.text, budget, nextDepth)
 }
