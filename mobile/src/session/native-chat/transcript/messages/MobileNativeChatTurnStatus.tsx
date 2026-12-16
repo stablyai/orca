@@ -2,7 +2,7 @@ import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
+import { ChevronRight, Clock } from 'lucide-react-native'
 import { nativeChatElapsedSeconds } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   formatMobileNativeChatTurnStatusLabel,
@@ -84,20 +84,24 @@ export function MobileNativeChatTurnStatus({
     <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
       <MobileBotAvatar avatar={bot.avatar} size={TRANSCRIPT_GLYPH_SLOT} />
     </View>
-  ) : spinner ? (
-    <View style={styles.identity}>{spinner}</View>
-  ) : // With no face and nothing spinning, an empty slot would indent the words off the prose edge.
-  null
+  ) : (
+    // A settled turn's clock takes the spinner's slot, so the line keeps the tool rows' glyph and text columns.
+    <View style={styles.identity}>
+      {spinner ??
+        (settled ? (
+          <Clock
+            size={scaledTranscriptGlyphSize(fontScale, 14)}
+            color={colors.textMuted}
+            strokeWidth={2}
+          />
+        ) : null)}
+    </View>
+  )
 
   if (settled && onToggleExpanded) {
     return (
       <Pressable
-        style={({ pressed }) => [
-          styles.row,
-          styles.hit,
-          workedSeconds != null && (expanded ? styles.workedOpen : styles.worked),
-          pressed && styles.pressed
-        ]}
+        style={({ pressed }) => [styles.row, styles.hit, pressed && styles.pressed]}
         onPress={onToggleExpanded}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -131,7 +135,7 @@ export function MobileNativeChatTurnStatus({
   }
 
   return (
-    <View style={[styles.row, styles.apart, workedSeconds != null && styles.worked]}>
+    <View style={styles.row}>
       {identity}
       {bot ? spinner : null}
       {bot?.showName ? (
@@ -150,8 +154,8 @@ export function MobileNativeChatTurnStatus({
   )
 }
 
-// One 32 pt turn line on the prose edge. A bot's 20 pt face or the live spinner fills the glyph slot, so
-// the words sit on the event lines' text column; with neither, they start on the prose edge like a reply.
+// One 32 pt turn line. A bot's face, the live spinner or nothing fills the glyph slot, so the words always
+// sit on the event lines' text column. The list sets the space around it.
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flexDirection: 'row',
@@ -160,14 +164,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: spacing.xxl,
     paddingHorizontal: layout.screenInset
   },
-  // The 32 pt line inside a 44 pt target; the rows around it pad their own 8 pt part gap.
+  // The 32 pt line inside a 44 pt target.
   hit: turnLineHit,
-  // Set apart from the message above it, live or settled.
-  apart: { paddingTop: spacing.sm },
-  // Collapsed, the reply comes next: 16 pt before it. Open, its own rows follow as one tight block, the way
-  // the activity rows under it stack.
-  worked: { paddingTop: spacing.sm, paddingBottom: spacing.lg, marginVertical: 0 },
-  workedOpen: { paddingTop: spacing.sm },
   // With the row's 6 pt gap, words start on the transcript's text column.
   identity: {
     width: TRANSCRIPT_GLYPH_SLOT,

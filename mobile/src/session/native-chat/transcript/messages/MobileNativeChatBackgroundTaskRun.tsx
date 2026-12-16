@@ -13,7 +13,8 @@ import {
   chatMetaType,
   chatRowType,
   TRANSCRIPT_GLYPH_SLOT,
-  TRANSCRIPT_TEXT_INDENT
+  TRANSCRIPT_TEXT_INDENT,
+  TURN_LINE_HEIGHT
 } from './mobile-native-chat-message-styles'
 import { EVENT_GLYPH_SIZE } from './MobileNativeChatEventRow'
 
@@ -41,18 +42,6 @@ export function MobileNativeChatBackgroundTaskRun({
             color={colors.textMuted}
           />
         </View>
-        {row.dotState === 'working' ? (
-          <View
-            aria-hidden
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-            style={styles.workingDotBox}
-          >
-            <View style={styles.workingDot} />
-          </View>
-        ) : (
-          <AgentStateDot state={row.dotState} />
-        )}
         <Text
           selectable={INLINE_TEXT_SELECTION}
           style={[styles.label, chatRowType(fontScale)]}
@@ -60,9 +49,24 @@ export function MobileNativeChatBackgroundTaskRun({
         >
           {row.label}
         </Text>
-        <Text selectable={INLINE_TEXT_SELECTION} style={[styles.status, meta]}>
-          {row.status}
-        </Text>
+        {/* The state sits with its word, so the title starts on the text column like every other row. */}
+        <View style={styles.state}>
+          {row.dotState === 'working' ? (
+            <View
+              aria-hidden
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              style={styles.workingDotBox}
+            >
+              <View style={styles.workingDot} />
+            </View>
+          ) : (
+            <AgentStateDot state={row.dotState} />
+          )}
+          <Text selectable={INLINE_TEXT_SELECTION} style={[styles.status, meta]}>
+            {row.status}
+          </Text>
+        </View>
       </View>
       {row.sentence === null ? null : (
         <Text
@@ -96,16 +100,14 @@ export function MobileNativeChatBackgroundTaskRun({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  run: {
-    paddingVertical: spacing.xs
-  },
+  run: {},
   header: {
-    minHeight: 28,
+    minHeight: TURN_LINE_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xsm
   },
-  // The glyph on the transcript's icon column; the dot and title start on its text column.
+  // The glyph on the transcript's icon column; the title starts on its text column.
   glyphSlot: {
     width: TRANSCRIPT_GLYPH_SLOT,
     alignItems: 'center',
@@ -127,12 +129,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1,
     color: colors.textPrimary
   },
-  status: {
+  state: {
     marginLeft: 'auto',
     flexShrink: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xsm
+  },
+  status: {
     color: colors.textMuted
   },
-  // Under the dot, on the transcript's text column.
+  // Under the title, on the transcript's text column.
   detail: {
     color: colors.textMuted,
     paddingLeft: TRANSCRIPT_TEXT_INDENT

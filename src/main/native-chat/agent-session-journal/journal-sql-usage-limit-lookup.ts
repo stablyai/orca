@@ -1,9 +1,10 @@
+import type { SqliteRow } from '../../sqlite/sqlite-statement'
 // O(1) indexed SQLite lookups and bounded boundary merging for usage-limit status cuts.
 import type Database from '../../sqlite/sync-database'
 import { nativeChatUsageLimitOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
+import type { JournalStatusItem } from './journal-status-items'
 import {
   JOURNAL_PREDICTION_DENIED_STATUS_SQL,
   JOURNAL_TURN_WORK_KIND_SQL,
@@ -11,79 +12,72 @@ import {
 } from './database/journal-submission-window-indexes'
 import { hasJournalLookupIndex } from './journal-sql-index-presence'
 
-export type JournalCutRowBudget = { remaining: number }
+export * from './journal-sql-continuation-boundary'
 
-export const isJournalCutBudgetExhausted = (budget?: JournalCutRowBudget) =>
-  budget !== undefined && budget.remaining <= 0
+const POSITION = 'sequence,sequence_index,ordinal'
+const REVERSE_POSITION = 'sequence DESC,sequence_index DESC,ordinal DESC'
+const SCOPE = 'session_id=? AND epoch=? AND hidden=0'
+const TURN = 'turn_item_id=? AND turn_item_id IS NOT NULL'
+const REFUSAL = `root=1 AND kind='status' AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}`
+const PROBE_LIMIT = 65
 
-export const consumeJournalCutRow = (budget?: JournalCutRowBudget) =>
-  !budget || (budget.remaining > 0 && ((budget.remaining -= 1), true))
-
-function pullNextStatusItem(
-  iterator: Iterator<JournalStatusItem>,
-  budget: JournalCutRowBudget | undefined
-): { kind: 'item'; value: JournalStatusItem } | { kind: 'done' } | { kind: 'bounded' } {
-  if (!consumeJournalCutRow(budget)) {
-    return { kind: 'bounded' }
-  }
-  const next = iterator.next()
-  return next.done ? { kind: 'done' } : { kind: 'item', value: next.value }
+function compareRows(a: SqliteRow, b: SqliteRow): number {
+  return (
+    Number(a.sequence) - Number(b.sequence) ||
+    Number(a.sequence_index) - Number(b.sequence_index) ||
+    Number(a.ordinal) - Number(b.ordinal)
+  )
 }
 
-/** Merges turn and prompt iterators newest-first while strictly charging every pull to `budget`. */
-export function scanJournalRequestBoundary(
-  turns: Iterator<JournalStatusItem>,
-  users: Iterator<JournalStatusItem>,
-  budget: JournalCutRowBudget | undefined,
-  skip: (candidate: JournalStatusItem) => boolean
-): { kind: 'found'; candidate: JournalStatusItem } | { kind: 'none' } | { kind: 'bounded' } {
-  const firstTurn = pullNextStatusItem(turns, budget)
-  if (firstTurn.kind === 'bounded') {
-    return { kind: 'bounded' }
-  }
-  const firstUser = pullNextStatusItem(users, budget)
-  if (firstUser.kind === 'bounded') {
-    return { kind: 'bounded' }
-  }
-  let turn = firstTurn.kind === 'item' ? firstTurn.value : undefined
-  let user = firstUser.kind === 'item' ? firstUser.value : undefined
-  while (turn || user) {
-    const useTurn =
-      turn && (!user || compareJournalStatusPositions(turn.position, user.position) >= 0)
-    const candidate: JournalStatusItem = useTurn ? turn! : user!
-    if (!skip(candidate)) {
-      return { kind: 'found', candidate }
-    }
-    const next = pullNextStatusItem(useTurn ? turns : users, budget)
-    if (next.kind === 'bounded') {
-      return { kind: 'bounded' }
-    }
-    if (useTurn) {
-      turn = next.kind === 'item' ? next.value : undefined
-    } else {
-      user = next.kind === 'item' ? next.value : undefined
+function smallUsageLimitItem(
+  scope: JournalSqlScope,
+  turnItemId: string,
+  bounds: string,
+  bindings: number[]
+): SqliteRow | undefined {
+  for (const [index, predicate, args] of [
+    ['journal_items_stop_turn', TURN, [turnItemId]],
+    ['journal_items_kind', "kind='status'", []]
+  ] as const) {
+    const row = scope.db
+      .prepare(`WITH slice AS MATERIALIZED (
+      SELECT rowid FROM journal_items INDEXED BY ${index}
+      WHERE ${SCOPE} AND ${predicate} LIMIT ${PROBE_LIMIT}
+    )
+    SELECT count(*) AS size, CASE WHEN count(*) < ${PROBE_LIMIT} THEN (
+      SELECT item_id FROM slice CROSS JOIN journal_items ON journal_items.rowid=slice.rowid
+      WHERE ${TURN} AND ${REFUSAL} ${bounds}
+      ORDER BY ${POSITION} LIMIT 1
+    ) END AS item_id FROM slice`)
+      .get(...scope.prefix, ...args, turnItemId, ...bindings)!
+    scope.work.rows += Number(row.size)
+    if (row.size !== PROBE_LIMIT) {
+      return row
     }
   }
-  return { kind: 'none' }
+  return undefined
 }
 
-/** O(1) indexed pending-send check via journal_submission_sending, avoiding full recoverable scans. */
-export function hasPendingJournalSubmission(
-  state: JournalSqlStatusContext,
-  floor: number
-): boolean {
-  const { scope } = state
-  const row = scope.db
-    .prepare(`SELECT 1 AS hit FROM journal_submission_attempts
-    WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state='pending'
-      ${floor ? 'AND COALESCE(accepted_sequence,0)>?' : ''}
-    LIMIT 1`)
-    .get(...scope.prefix, ...(floor ? [floor] : []))
-  if (row) {
-    scope.examined(row)
-    return true
+function earliestUsageLimitItem(
+  scope: JournalSqlScope,
+  turnItemId: string,
+  bounds: string,
+  bindings: number[]
+): string | null {
+  const indexed = hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')
+  const row =
+    (!indexed && smallUsageLimitItem(scope, turnItemId, bounds, bindings)) ||
+    scope.db
+      .prepare(`SELECT item_id FROM journal_items
+    INDEXED BY ${indexed ? 'journal_items_usage_limit_status' : 'journal_items_stop_turn'}
+    WHERE ${SCOPE} AND ${TURN} AND ${REFUSAL} ${bounds}
+    ORDER BY ${POSITION} LIMIT 1`)
+      .get(...scope.prefix, turnItemId, ...bindings)
+  if (typeof row?.item_id !== 'string') {
+    return null
   }
-  return false
+  scope.examined(row)
+  return row.item_id
 }
 
 /** The usage limit a turn's own status rows report, whatever else is pending in the chat. */
@@ -92,22 +86,13 @@ export function readJournalSqlTurnUsageLimit(
   turnItemId: string,
   floor = 0
 ): ReturnType<typeof nativeChatUsageLimitOfRow> | null {
-  const { scope } = state
-  const index = hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')
-    ? 'journal_items_usage_limit_status'
-    : 'journal_items_stop_turn'
-  const row = scope.db
-    .prepare(`SELECT item_id FROM journal_items INDEXED BY ${index}
-    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=? AND turn_item_id IS NOT NULL
-      AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
-      ${floor ? 'AND sequence>?' : ''}
-    ORDER BY sequence ASC,sequence_index ASC,ordinal ASC LIMIT 1`)
-    .get(...scope.prefix, turnItemId, ...(floor ? [floor] : []))
-  if (typeof row?.item_id !== 'string') {
-    return null
-  }
-  scope.examined(row)
-  const displayed = state.displayed(row.item_id)
+  const id = earliestUsageLimitItem(
+    state.scope,
+    turnItemId,
+    floor ? 'AND sequence>?' : '',
+    floor ? [floor] : []
+  )
+  const displayed = id === null ? null : state.displayed(id)
   return displayed && nativeChatUsageLimitOfRow(displayed)
 }
 
@@ -116,33 +101,112 @@ export function readTerminalUsageLimitStatus(
   scope: JournalSqlScope,
   turnItemId: string
 ): { observedAt?: number } | null {
-  const index = hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')
-    ? 'journal_items_usage_limit_status'
-    : 'journal_items_stop_turn'
-  const workIndex = hasJournalLookupIndex(scope.db, 'journal_items_turn_work_position')
-    ? 'journal_items_turn_work_position'
-    : 'journal_items_visible_position'
-  const row = scope.db
-    .prepare(`WITH refusal AS (
-      SELECT sequence, sequence_index, ordinal, json_extract(payload_json,'$.observedAt') AS observed_at
-      FROM journal_items INDEXED BY ${index}
-      WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
-        AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
-      ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1
-    )
-    SELECT observed_at FROM refusal
-    WHERE NOT EXISTS (
-      SELECT 1 FROM journal_items AS work INDEXED BY ${workIndex}
-      WHERE work.session_id=? AND work.epoch=? AND work.hidden=0 AND work.turn_item_id=?
-        AND ${JOURNAL_TURN_WORK_KIND_SQL}
-        AND (work.sequence,work.sequence_index,work.ordinal)>(refusal.sequence,refusal.sequence_index,refusal.ordinal)
-    )`)
-    .get(...scope.prefix, turnItemId, ...scope.prefix, turnItemId)
-  if (!row) {
-    return null
+  const timestamp = `CASE WHEN json_type(payload_json,'$.observedAt') IN ('integer','real')
+    THEN json_extract(payload_json,'$.observedAt') END`
+  let refusal: SqliteRow | undefined
+  let work: SqliteRow | undefined
+  const result = () =>
+    !refusal || (work && compareRows(work, refusal) > 0)
+      ? null
+      : typeof refusal.observed_at === 'number'
+        ? { observedAt: refusal.observed_at }
+        : {}
+  const latest = (index: string, predicate: string, columns: string) => {
+    const row = scope.db
+      .prepare(`SELECT ${POSITION}${columns}
+      FROM journal_items INDEXED BY ${index} WHERE ${SCOPE} AND ${TURN} AND ${predicate}
+      ORDER BY ${REVERSE_POSITION} LIMIT 1`)
+      .get(...scope.prefix, turnItemId)
+    return row && scope.examined(row)
   }
-  scope.examined(row)
-  return typeof row.observed_at === 'number' ? { observedAt: row.observed_at } : {}
+  if (hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')) {
+    refusal = latest('journal_items_usage_limit_status', REFUSAL, `,${timestamp} AS observed_at`)
+    if (!refusal) {
+      return null
+    }
+  }
+  const findIndexedWork = () => {
+    if (!hasJournalLookupIndex(scope.db, 'journal_items_turn_work_position')) {
+      return false
+    }
+    work = latest('journal_items_turn_work_position', JOURNAL_TURN_WORK_KIND_SQL, '')
+    return true
+  }
+  if (refusal && findIndexedWork()) {
+    return result()
+  }
+
+  const targetRefusal = `turn_item_id=? AND ${REFUSAL}`
+  const targetWork = `turn_item_id=? AND ${JOURNAL_TURN_WORK_KIND_SQL}`
+  const projections = `${POSITION}, CASE WHEN ${targetRefusal} THEN 1 ELSE 0 END AS refusal,
+    CASE WHEN ${targetRefusal} THEN ${timestamp} END AS observed_at,
+    CASE WHEN ${targetWork} THEN 1 ELSE 0 END AS work`
+  const probe = (index: string, clause: string, bindings: (number | string)[]) => {
+    const rows = scope.db
+      .prepare(`SELECT rowid,${projections} FROM journal_items INDEXED BY ${index}
+      WHERE ${SCOPE} ${clause}`)
+      .all(turnItemId, turnItemId, turnItemId, ...scope.prefix, ...bindings)
+    scope.work.rows += rows.length
+    return rows
+  }
+  const fold = (rows: SqliteRow[], findRefusal = true) => {
+    for (const row of rows) {
+      if (row.work && (!work || compareRows(row, work) > 0)) {
+        work = row
+      }
+      if (findRefusal && row.refusal && (!refusal || compareRows(row, refusal) > 0)) {
+        refusal = row
+      }
+    }
+  }
+
+  const turn = probe('journal_items_stop_turn', `AND ${TURN} LIMIT ${PROBE_LIMIT}`, [turnItemId])
+  fold(turn, !refusal && turn.length < PROBE_LIMIT)
+  if (turn.length < PROBE_LIMIT || (refusal && work && compareRows(work, refusal) > 0)) {
+    return result()
+  }
+  if (!refusal) {
+    const statuses = probe('journal_items_kind', `AND kind='status' LIMIT ${PROBE_LIMIT}`, [])
+    if (statuses.length < PROBE_LIMIT) {
+      fold(statuses)
+      if (!refusal || findIndexedWork()) {
+        return result()
+      }
+    }
+  }
+  const known = refusal
+  const suffix = probe(
+    'journal_items_visible_position',
+    `${known ? `AND (${POSITION})>(?,?,?)` : ''} ORDER BY ${REVERSE_POSITION} LIMIT ${PROBE_LIMIT}`,
+    known ? [Number(known.sequence), Number(known.sequence_index), Number(known.ordinal)] : []
+  )
+  fold(suffix, !known)
+  if (suffix.length < PROBE_LIMIT || (known && work && compareRows(work, known) > 0)) {
+    return result()
+  }
+  if (!known) {
+    if (refusal) {
+      return result()
+    }
+    if (work && compareRows(work, suffix.at(-1)!) > 0) {
+      return null
+    }
+  }
+
+  // The raw probes overflowed. Page only this turn within the caller's read snapshot.
+  let rowid: number | undefined
+  while (true) {
+    const page = probe(
+      'journal_items_stop_turn',
+      `AND ${TURN}${rowid === undefined ? '' : ' AND rowid>?'} ORDER BY rowid ASC LIMIT 256`,
+      rowid === undefined ? [turnItemId] : [turnItemId, rowid]
+    )
+    fold(page, !known)
+    if (page.length < 256) {
+      return result()
+    }
+    rowid = Number(page.at(-1)!.rowid)
+  }
 }
 
 /** O(1) indexed lookup for a prior turn's usage-limit status strictly between two journal positions. */
@@ -152,93 +216,32 @@ export function readJournalSqlTurnUsageLimitBetween(
   after: JournalStatusItem['position'],
   before: JournalStatusItem['position']
 ): ReturnType<typeof nativeChatUsageLimitOfRow> | null {
-  const { scope } = state
-  const index = hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')
-    ? 'journal_items_usage_limit_status'
-    : 'journal_items_stop_turn'
-  const row = scope.db
-    .prepare(`SELECT item_id FROM journal_items INDEXED BY ${index}
-    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=? AND turn_item_id IS NOT NULL
-      AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
-      AND (sequence,sequence_index,ordinal)>(?,?,?)
-      AND (sequence,sequence_index,ordinal)<(?,?,?)
-    ORDER BY sequence ASC,sequence_index ASC,ordinal ASC LIMIT 1`)
-    .get(
-      ...scope.prefix,
-      turnItemId,
+  const id = earliestUsageLimitItem(
+    state.scope,
+    turnItemId,
+    `AND (${POSITION})>(?,?,?) AND (${POSITION})<(?,?,?)`,
+    [
       after.sequence,
       after.sequenceIndex,
       after.ordinal,
       before.sequence,
       before.sequenceIndex,
       before.ordinal
-    )
-  if (typeof row?.item_id !== 'string') {
-    return null
-  }
-  scope.examined(row)
-  const item = state.item(row.item_id)
+    ]
+  )
+  const item = id === null ? null : state.item(id)
   return item ? nativeChatUsageLimitOfRow(item) : null
 }
 
-/** True when a turn has a marked Antigravity prediction permission-denied status row. */
-export function readJournalSqlTurnPredictionDenied(
-  state: JournalSqlStatusContext,
-  turnItemId: string,
-  floor = 0
-): boolean {
-  const { scope } = state
-  const index = hasJournalLookupIndex(scope.db, 'journal_items_prediction_denied_status')
-    ? 'journal_items_prediction_denied_status'
-    : 'journal_items_stop_turn'
-  const row = scope.db
-    .prepare(`SELECT 1 AS hit FROM journal_items INDEXED BY ${index}
-    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=? AND turn_item_id IS NOT NULL
-      AND ${JOURNAL_PREDICTION_DENIED_STATUS_SQL}
-      ${floor ? 'AND sequence>?' : ''}
-    LIMIT 1`)
-    .get(...scope.prefix, turnItemId, ...(floor ? [floor] : []))
-  if (row) {
-    scope.examined(row)
-    return true
-  }
-  return false
-}
-
-/** O(1) primary-key lookup of a non-hidden root turn's journal position. */
-export function readJournalSqlRootTurnPosition(
-  state: JournalSqlStatusContext,
-  turnItemId: string
-): JournalStatusItem['position'] | null {
-  const row = state.scope.db
-    .prepare(
-      `SELECT sequence, sequence_index, ordinal FROM journal_items
-      WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0 AND root=1 AND kind='turn'`
-    )
-    .get(...state.scope.prefix, turnItemId)
-  if (!row) {
-    return null
-  }
-  state.scope.examined(row)
-  return {
-    sequence: Number(row.sequence),
-    sequenceIndex: Number(row.sequence_index),
-    ordinal: Number(row.ordinal)
-  }
-}
-
-/** Unmigrated chats or migrated chats with a usage-limit or prediction-denied status row at their current epoch.
- *  Returns null when the usage index is not yet built so callers fall back to budgeted point reads. */
+/** Unmigrated chats and chats with possible usage-limit or prediction-denied rows at their current epoch. */
 export function readJournalSqlUsageLimitChats(
   db: Database.Database,
   sessionIds: readonly string[]
-): string[] | null {
+): string[] {
   if (sessionIds.length === 0) {
     return []
   }
-  if (!hasJournalLookupIndex(db, 'journal_items_usage_limit_status')) {
-    return null
-  }
+  const usageIndexed = hasJournalLookupIndex(db, 'journal_items_usage_limit_status')
   const indexed = hasJournalLookupIndex(db, 'journal_items_prediction_denied_status')
   return db
     .prepare(
@@ -246,8 +249,16 @@ export function readJournalSqlUsageLimitChats(
       FROM json_each(?) AS wanted
       LEFT JOIN journal_chat_state AS c ON c.session_id=wanted.value
       WHERE c.epoch IS NULL
-        OR EXISTS (
-          SELECT 1 FROM journal_items INDEXED BY journal_items_usage_limit_status
+        OR ${
+          usageIndexed
+            ? ''
+            : `EXISTS (
+          SELECT 1 FROM journal_items INDEXED BY journal_items_kind
+          WHERE session_id=c.session_id AND epoch=c.epoch AND hidden=0 AND kind='status'
+          LIMIT 1 OFFSET 64
+        ) OR `
+        }EXISTS (
+          SELECT 1 FROM journal_items INDEXED BY ${usageIndexed ? 'journal_items_usage_limit_status' : 'journal_items_kind'}
           WHERE session_id=c.session_id
             AND epoch=c.epoch
             AND hidden=0
