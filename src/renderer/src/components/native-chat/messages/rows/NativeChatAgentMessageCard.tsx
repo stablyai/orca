@@ -223,7 +223,7 @@ function SingleAgentMessageCard({
         ) : (
           <>
             <NativeChatAgentMessageSenderNames
-              from={from}
+              source={{ message, from }}
               shown={shown}
               more={more}
               chatWorktreeId={worktreeId}

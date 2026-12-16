@@ -49,6 +49,7 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
   const number = -Number.MAX_VALUE
   const worst: Required<AgentSessionContextUsage> = {
     window: { tokens: number, capturedAt: number },
+    threadTotalTokens: number,
     used: {
       kind: 'report',
       model: text(MAX_CONTEXT_MODEL_ID_CHARS),
@@ -64,12 +65,16 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
       capturedAt: number
     }
   }
-  return { window: jsonBytes(worst.window), used: jsonBytes(worst.used) }
+  return {
+    window: jsonBytes(worst.window),
+    used: jsonBytes(worst.used),
+    threadTotalTokens: jsonBytes(worst.threadTotalTokens)
+  }
 })()
 
 /** Bound retained parts conservatively; supplied parts use their actual size. */
 function contextBytesBound(write: AgentSessionContextUsage | undefined): number {
-  const parts: (keyof AgentSessionContextUsage)[] = ['window', 'used']
+  const parts: (keyof AgentSessionContextUsage)[] = ['window', 'used', 'threadTotalTokens']
   return parts.reduce(
     (total, part) =>
       total + 32 + (write?.[part] ? jsonBytes(write[part]) : MAX_CONTEXT_PART_BYTES[part]),

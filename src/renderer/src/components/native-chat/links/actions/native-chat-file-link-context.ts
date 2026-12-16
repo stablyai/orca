@@ -1,3 +1,5 @@
+import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/files/terminal-file-open-deps'
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
@@ -84,13 +86,17 @@ const allInputsListed: [UnlistedInput] extends [never] ? true : UnlistedInput = 
 
 void allInputsListed
 
-export function createNativeChatFileLinkContextSelector(tabId: string) {
+export function createNativeChatFileLinkContextSelector(
+  tabId: string,
+  workspace?: string | null,
+  executionHostId?: ExecutionHostId
+) {
   const selectOwner = createNativeChatTabOwnerSelector(tabId)
   let inputs: unknown[] | null = null
   let context: NativeChatFileLinkContext | null = null
   // Hidden chats still subscribe, so unrelated store writes must not re-resolve directory/owner.
   return (state: NativeChatFileLinkState & Partial<FileLinkContextInputState>) => {
-    const owner = selectOwner(state)
+    const owner = workspace === undefined ? selectOwner(state) : workspace
     const next = [
       owner,
       state.unifiedTabsByWorktree,
@@ -100,7 +106,7 @@ export function createNativeChatFileLinkContextSelector(tabId: string) {
     ]
     if (!inputs || next.some((input, index) => input !== inputs?.[index])) {
       inputs = next
-      context = resolveNativeChatFileLinkContextForOwner(state, tabId, owner)
+      context = resolveNativeChatFileLinkContextForOwner(state, tabId, owner, executionHostId)
     }
     return context
   }
@@ -109,15 +115,31 @@ export function createNativeChatFileLinkContextSelector(tabId: string) {
 export function resolveNativeChatFileLinkContextForOwner(
   state: Omit<NativeChatFileLinkState, 'tabsByWorktree'>,
   terminalTabId: string,
-  worktreeId: string | null
+  worktreeId: string | null,
+  executionHostId?: ExecutionHostId
 ): NativeChatFileLinkContext | null {
   if (!worktreeId) {
     return null
   }
-  const directory = resolveNativeChatTabDirectoryResolution(state, terminalTabId, worktreeId)
+  const directory = resolveNativeChatTabDirectoryResolution(
+    state,
+    terminalTabId,
+    worktreeId,
+    executionHostId
+  )
   if (directory.status !== 'resolved') {
     return null
   }
+  const owner =
+    executionHostId && resolveOwner(state, { workspaceId: worktreeId, hostId: executionHostId })
+  if (owner && owner.kind !== 'resolved') {
+    return null
+  }
+  const runtimeEnvironmentId = owner
+    ? owner.owner.endpoint.kind === 'environment'
+      ? owner.owner.endpoint.environmentId
+      : null
+    : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   const worktreePath = directory.directory
 
   const pathBase = nativeChatPathBase(
@@ -128,8 +150,8 @@ export function resolveNativeChatFileLinkContextForOwner(
   return {
     worktreeId,
     worktreePath,
-    runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
-    sourceTabId: terminalTabId,
+    runtimeEnvironmentId,
+    ...(terminalTabId ? { sourceTabId: terminalTabId } : {}),
     ...(pathBase ? { pathBase } : {})
   }
 }

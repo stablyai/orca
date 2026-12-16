@@ -30,7 +30,7 @@ import {
   nativeChatRowSpeaksOrActs
 } from '../../../../../../shared/native-chat/transcript/folding/native-chat-trailing-run'
 import { nativeChatTranscriptWorkRuns } from '../../tools/runs/native-chat-transcript-work-runs'
-import { nativeChatGroupedSlots, type BotChatSlotFields } from './native-chat-bot-chat-folds'
+import { nativeChatGroupedSlots, type GroupedChatSlotFields } from './native-chat-bot-chat-folds'
 import {
   markNativeChatActivityJoins,
   markNativeChatTurnContinuations
@@ -112,7 +112,7 @@ export type NativeChatMessageSlot = {
   itemNotes?: readonly NativeChatMessage[]
   /** Opens on an activity row right below the slot before's: drawn 4 px below it, not a row gap below. */
   followsActivity?: boolean
-} & BotChatSlotFields
+} & GroupedChatSlotFields
 
 const NO_SUBAGENT_HEADS: readonly NativeChatSubagentHead[] = []
 

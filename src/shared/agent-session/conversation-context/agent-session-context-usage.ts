@@ -62,6 +62,8 @@ export type AgentSessionContextUsed =
 export type AgentSessionContextUsage = {
   window?: AgentSessionContextWindow
   used?: AgentSessionContextUsed
+  /** Cumulative input and output tokens reported for the provider thread. */
+  threadTotalTokens?: number
 }
 
 function sameContextUsed(
@@ -126,6 +128,7 @@ export function sameAgentSessionContextUsage(
   return (
     left.window?.tokens === right.window?.tokens &&
     left.window?.capturedAt === right.window?.capturedAt &&
+    left.threadTotalTokens === right.threadTotalTokens &&
     sameContextUsed(left.used, right.used, true)
   )
 }
@@ -142,6 +145,8 @@ export function sameAgentSessionContextUsageFacts(
     return false
   }
   return (
-    left.window?.tokens === right.window?.tokens && sameContextUsed(left.used, right.used, false)
+    left.window?.tokens === right.window?.tokens &&
+    left.threadTotalTokens === right.threadTotalTokens &&
+    sameContextUsed(left.used, right.used, false)
   )
 }

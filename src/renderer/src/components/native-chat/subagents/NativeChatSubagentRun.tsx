@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Bot } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -24,6 +25,8 @@ import {
 } from './native-chat-subagent-group-words-text'
 import { sayNativeChatSessionOptionTranslated as sayOption } from '../session/options/controls/native-chat-session-option-labels-text'
 
+const DEFAULT_SUBAGENT_ICON = <Bot aria-hidden className="size-3.5" />
+
 /** Leaf so the shared 1s clock re-renders only the digits, never the roster. */
 export function SubagentElapsed({
   startedAt,
@@ -40,15 +43,8 @@ export function SubagentElapsed({
   return <>{formatNativeChatDuration(Math.max(0, (end - startedAt) / 1000), t)}</>
 }
 
-/** What it is doing, or once settled its result, then its role, where it runs and its tokens; null when it has none. */
-function subagentDetails(
-  agent: NativeChatSubagentEntry,
-  t: Translate
-): { text: string; result: string; facts: string } | null {
-  const working = normalizeSubagentState(agent.state) === 'working'
-  const text = working ? (subagentEntryDetail(agent) ?? '') : ''
-  const result = working ? '' : (agent.lastMessage?.trim() ?? '')
-  const facts = [
+function subagentFacts(agent: NativeChatSubagentEntry, t: Translate): string {
+  return [
     subagentRoleLabel(agent.agentType, t),
     subagentEntryRunsOn(agent, sayOption),
     typeof agent.tokens === 'number'
@@ -57,26 +53,72 @@ function subagentDetails(
   ]
     .filter(Boolean)
     .join(' · ')
+}
+
+function subagentDetails(agent: NativeChatSubagentEntry, t: Translate) {
+  const working = normalizeSubagentState(agent.state) === 'working'
+  const text = working ? subagentEntryDetail(agent) : null
+  const result = working ? null : agent.lastMessage?.trim()
+  const facts = subagentFacts(agent, t)
   return text || result || facts ? { text, result, facts } : null
+}
+
+function SubagentDetailContent({
+  text,
+  result,
+  facts,
+  resultEntryId
+}: NonNullable<ReturnType<typeof subagentDetails>> & { resultEntryId?: string }) {
+  return (
+    <>
+      {text ? <p>{text}</p> : null}
+      {result ? (
+        <NativeChatMarkdown
+          data-native-chat-find-entry={resultEntryId}
+          data-native-chat-message-id={resultEntryId}
+          content={result}
+          variant="document"
+          renderCodeBlock={NativeChatCodeBlock}
+          className="text-sm"
+        />
+      ) : null}
+      {facts ? <p className="text-xs text-chat-foreground-faint">{facts}</p> : null}
+    </>
+  )
+}
+
+export function NativeChatSubagentDetails({
+  agent,
+  resultEntryId
+}: {
+  agent: NativeChatSubagentEntry
+  resultEntryId?: string
+}) {
+  const details = subagentDetails(agent, useTranslate())
+  return details ? <SubagentDetailContent {...details} resultEntryId={resultEntryId} /> : null
 }
 
 /** One subagent as a status row: the agent mark with a static working dot while it works and a red ✕
  *  when it failed, its name, then its open icon. Opens to what it is doing or its result. */
 function NativeChatSubagentRow({
   agent,
+  icon,
   disclosureKey,
-  onOpen
+  onOpen,
+  renderDetails
 }: {
   agent: NativeChatSubagentEntry
+  icon: React.ReactNode
   disclosureKey?: string
   onOpen?: (agentId: string) => void
+  renderDetails?: (agentId: string) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const state = normalizeSubagentState(agent.state)
   const details = subagentDetails(agent, t)
   return (
     <NativeChatEventRow
-      icon={<Bot aria-hidden className="size-3.5" />}
+      icon={icon}
       badge={state === 'working' ? 'running' : state === 'failed' ? 'failed' : null}
       staticWorkingBadge
       label={agent.label}
@@ -93,22 +135,7 @@ function NativeChatSubagentRow({
       timestamp={agent.startedAt ?? null}
       disclosureKey={disclosureKey}
       details={
-        details ? (
-          <>
-            {details.text ? <p>{details.text}</p> : null}
-            {details.result ? (
-              <NativeChatMarkdown
-                content={details.result}
-                variant="document"
-                renderCodeBlock={NativeChatCodeBlock}
-                className="text-sm"
-              />
-            ) : null}
-            {details.facts ? (
-              <p className="text-xs text-chat-foreground-faint">{details.facts}</p>
-            ) : null}
-          </>
-        ) : null
+        renderDetails?.(agent.id) ?? (details ? <SubagentDetailContent {...details} /> : null)
       }
     >
       <span className="text-chat-foreground">{agent.label}</span>
@@ -121,13 +148,19 @@ function NativeChatSubagentRow({
  *  settlement proves lost contact. */
 export function NativeChatSubagentRun({
   block,
+  icon = DEFAULT_SUBAGENT_ICON,
   disclosureId,
-  onOpenSubagent
+  onOpenSubagent,
+  renderDetails,
+  renderChildren
 }: {
   block: NativeChatSubagentGroupBlock
+  icon?: React.ReactNode
   /** Remembers the reader's open/closed choice past this row's lifetime. */
   disclosureId?: string
   onOpenSubagent?: (agentId: string) => void
+  renderDetails?: (agentId: string) => React.ReactNode
+  renderChildren?: (agentId: string) => React.ReactNode
 }): React.JSX.Element | null {
   // `t` changes with the UI language and its catalogs, so the derived words follow them.
   const t = useTranslate()
@@ -138,7 +171,14 @@ export function NativeChatSubagentRun({
   if (header.total === 1) {
     // One row either way, and its name says more than "1 subagent".
     return (
-      <NativeChatSubagentRows block={block} disclosureId={disclosureId} onOpen={onOpenSubagent} />
+      <NativeChatSubagentRows
+        block={block}
+        icon={icon}
+        disclosureId={disclosureId}
+        onOpen={onOpenSubagent}
+        renderDetails={renderDetails}
+        renderChildren={renderChildren}
+      />
     )
   }
   const { working, headline, verdict, alertState, alert, clockStartedAt } = header
@@ -152,7 +192,7 @@ export function NativeChatSubagentRun({
   return (
     // Closed until the reader opens it: a turn can start many subagents, and the reply matters more.
     <NativeChatEventRow
-      icon={<Bot aria-hidden className="size-3.5" />}
+      icon={icon}
       badge={
         working ? 'running' : (alertState ?? header.verdictState) === 'failed' ? 'failed' : null
       }
@@ -164,7 +204,14 @@ export function NativeChatSubagentRun({
       detailsAreRows
       chevronInline
       details={
-        <NativeChatSubagentRows block={block} disclosureId={disclosureId} onOpen={onOpenSubagent} />
+        <NativeChatSubagentRows
+          block={block}
+          icon={icon}
+          disclosureId={disclosureId}
+          onOpen={onOpenSubagent}
+          renderDetails={renderDetails}
+          renderChildren={renderChildren}
+        />
       }
     >
       <span className="whitespace-normal [overflow-wrap:anywhere]">
@@ -190,26 +237,36 @@ export function NativeChatSubagentRun({
 
 function NativeChatSubagentRows({
   block,
+  icon,
   disclosureId,
-  onOpen
+  onOpen,
+  renderDetails,
+  renderChildren
 }: {
   block: NativeChatSubagentGroupBlock
+  icon: React.ReactNode
   disclosureId?: string
   onOpen?: (agentId: string) => void
+  renderDetails?: (agentId: string) => React.ReactNode
+  renderChildren?: (agentId: string) => React.ReactNode
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-1">
       {block.agents.map((agent) => (
-        <NativeChatSubagentRow
-          key={agent.id}
-          agent={agent}
-          disclosureKey={
-            disclosureId === undefined
-              ? undefined
-              : `subagent:${disclosureId}:${block.groupId}:${agent.id}`
-          }
-          onOpen={onOpen}
-        />
+        <Fragment key={agent.id}>
+          <NativeChatSubagentRow
+            agent={agent}
+            icon={icon}
+            disclosureKey={
+              disclosureId === undefined
+                ? undefined
+                : `subagent:${disclosureId}:${block.groupId}:${agent.id}`
+            }
+            onOpen={onOpen}
+            renderDetails={renderDetails}
+          />
+          {renderChildren?.(agent.id)}
+        </Fragment>
       ))}
     </div>
   )

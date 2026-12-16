@@ -14,6 +14,7 @@ import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_NO_TAB_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
@@ -122,7 +123,7 @@ export async function getAgentLaunchCapabilities(
 export async function callAgentLaunch(
   client: RuntimeClient,
   launch: CliAgentLaunch,
-  request: { target: CliAgentLaunchTarget; presentation?: 'focused' | 'background' },
+  request: { target: CliAgentLaunchTarget; presentation?: 'focused' | 'background'; noTab?: true },
   capabilities: readonly string[],
   rawArgs?: readonly string[]
 ): Promise<RuntimeRpcSuccess<AgentLaunchResult & { operationId?: string }>> {
@@ -160,6 +161,12 @@ export async function callAgentLaunch(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca host cannot start DeepSeek Harness on a chosen model. Update Orca on the execution host, or omit --model.'
+    )
+  }
+  if (request.noTab && !capabilities.includes(AGENT_LAUNCH_NO_TAB_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot launch a chat without a tab. Update Orca on the execution host.'
     )
   }
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {

@@ -19,15 +19,19 @@ export function withCreateTabPerson(
   runtime: AttachPersonRuntime,
   prepared: PreparedStructuredAgentSessionCreate,
   person: NewChatTabPerson,
-  { stampsActsFor, author }: { stampsActsFor?: true; author?: ChatAuthor }
+  { stampsActsFor, author, noTab }: { stampsActsFor?: true; author?: ChatAuthor; noTab?: true }
 ): Omit<PreparedStructuredAgentSessionCreate, 'tab'> & { tab: PersonTab | null } {
-  const tab = person === 'no-one' || !prepared.tab ? null : { ...prepared.tab, person }
+  const tab = person === 'no-one' || noTab || !prepared.tab ? null : { ...prepared.tab, person }
   const workspaceId = prepared.tab?.workspaceId ?? prepared.attachParams.location.workspaceId
   const attachParams =
     person === 'no-one'
       ? { ...prepared.attachParams, hostTab: false as const }
       : withAttachPerson(runtime, prepared.attachParams, workspaceId, person, stampsActsFor, author)
-  return { ...prepared, tab, attachParams }
+  return {
+    ...prepared,
+    tab,
+    attachParams: noTab ? { ...attachParams, hostTab: false } : attachParams
+  }
 }
 
 type AttachPersonRuntime = Pick<

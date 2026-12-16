@@ -86,13 +86,15 @@ async function runAgentLaunch(
       }
       view.early?.surfacePublished(surface)
       replaySafe?.recordSurface(withPlacement(surface, view))
-      await selectLaunchedTab(
-        context,
-        surface,
-        view.presentation,
-        callerNavigationId,
-        intent.target.kind !== 'existing'
-      )
+      if (!view.noTab) {
+        await selectLaunchedTab(
+          context,
+          surface,
+          view.presentation,
+          callerNavigationId,
+          intent.target.kind !== 'existing'
+        )
+      }
     }
   })
   return withPlacement(result, view)
@@ -112,7 +114,8 @@ function runLegacyAgentLaunch(
       context,
       {
         early: null,
-        presentation: params.presentation
+        presentation: params.presentation,
+        noTab: params.noTab
       }
     )
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
@@ -159,7 +162,8 @@ async function executeReplaySafeAgentLaunch(
   return withEarlyTab(early, () =>
     executeAdmittedAgentLaunch(params, context, admission, {
       early,
-      presentation: params.presentation
+      presentation: params.presentation,
+      noTab: params.noTab
     })
   )
 }

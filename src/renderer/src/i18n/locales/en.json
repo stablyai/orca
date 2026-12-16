@@ -25341,6 +25341,9 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "codexWorkers": {
+        "journalUnavailable": "Open the Codex chat to view its activity."
       }
     },
     "tab": {

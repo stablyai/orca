@@ -1,3 +1,7 @@
+import type { WorkerMailCompletion } from '../../../../../../shared/agent-session/view/messages/worker-mail-completion'
+import { singleWorkerMailCompletion } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { useOpenCodexWorkerSender } from './use-open-codex-worker-sender'
 import { Fragment } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -172,7 +176,7 @@ function SenderName({
  *  can open is a button that opens it. `spoken` false leaves plain names to the row button's own
  *  words. */
 export function NativeChatAgentMessageSenderNames({
-  from,
+  source: { message, from },
   shown,
   more,
   chatWorktreeId,
@@ -183,7 +187,7 @@ export function NativeChatAgentMessageSenderNames({
   label,
   title
 }: {
-  from: AgentMessageSource
+  source: { message: NativeChatMessage; from: AgentMessageSource }
   shown: readonly AgentMessageSender[]
   more: number
   chatWorktreeId: string | null
@@ -215,6 +219,7 @@ export function NativeChatAgentMessageSenderNames({
             chatWorktreeId={chatWorktreeId}
             target={target}
             dispatchId={senderDispatchId}
+            completion={singleWorkerMailCompletion(message)}
             spoken={spoken}
             name={name}
             label={label}
@@ -240,6 +245,7 @@ function RowSenderName({
   chatWorktreeId,
   target,
   dispatchId,
+  completion,
   spoken,
   name,
   label,
@@ -250,6 +256,7 @@ function RowSenderName({
   chatWorktreeId: string | null
   target?: RuntimeClientTarget
   dispatchId?: string
+  completion?: WorkerMailCompletion
   spoken: boolean
   name: string | null
   label: string
@@ -258,7 +265,8 @@ function RowSenderName({
 }): React.JSX.Element {
   const t = useTranslate()
   const opens = useAgentMessageSenderOpens(sender, chatWorktreeId, target, dispatchId)
-  if (!opens || !chatWorktreeId) {
+  const openPanel = useOpenCodexWorkerSender(sender, target, dispatchId, completion)
+  if (!openPanel && (!opens || !chatWorktreeId)) {
     return (
       <span aria-hidden={!spoken || undefined} className={NATIVE_CHAT_READABLE_SHARE} title={title}>
         {label}
@@ -273,8 +281,13 @@ function RowSenderName({
       })}
       title={title}
       className={`${NATIVE_CHAT_READABLE_SHARE} rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
-      onClick={() =>
-        void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
+      onClick={
+        openPanel ??
+        (() => {
+          if (chatWorktreeId) {
+            void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
+          }
+        })
       }
     >
       {label}

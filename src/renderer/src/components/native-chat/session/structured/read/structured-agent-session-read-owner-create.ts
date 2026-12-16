@@ -1,3 +1,4 @@
+import { createReadOwnerReaders } from './structured-agent-session-read-owner-readers'
 import { createReadOwnerTransport } from './structured-agent-session-read-owner-transport'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { withDocumentSavesOnly } from './document-viewer-visibility'
@@ -129,6 +130,12 @@ export function createReadOwner(
     transport.stop()
     releaseStaging(false)
   }
+  const readers = createReadOwnerReaders(activations, (effects) => {
+    stopTransport()
+    if (effects) {
+      startTransport(effects)
+    }
+  })
   const clearResources = (): void => {
     parked = false
     activity.dispose()
@@ -203,36 +210,26 @@ export function createReadOwner(
           const token = Symbol(sessionId)
           shownAsTranscript ||= effects.showsReplyText === true
           const before = replyTextShown()
+          const reader = readers.preferred()
           activations.set(token, effects)
-          if (activations.size === 1) {
-            startTransport(effects)
-          }
+          readers.reconcile(reader)
           noteReaders(before)
           if (activations.size > 1 && before && effects.showsReplyText === true && !disposed) {
             replyTextRefreshListeners.forEach((refresh) => refresh())
           }
           return () => {
             const wasShown = replyTextShown()
+            const reader = readers.preferred()
             activations.delete(token)
+            readers.reconcile(reader)
             noteReaders(wasShown)
             if (activations.size === 0) {
-              stopTransport()
               deleteIfUnused()
             }
           }
         }
       ),
-    resync: () =>
-      fwd.whenActiveVoid(
-        (c) => c.resync?.(),
-        () => {
-          const effects = activations.values().next().value
-          if (effects) {
-            stopTransport()
-            startTransport(effects)
-          }
-        }
-      ),
+    resync: () => fwd.whenActiveVoid((c) => c.resync?.(), readers.resync),
     evict: clearResources,
     dispose: () => {
       disposed = true

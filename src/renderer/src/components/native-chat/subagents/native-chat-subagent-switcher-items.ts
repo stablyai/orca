@@ -9,7 +9,8 @@ export type NativeChatSubagentSwitcherItem = { id: string; label: string; depth:
 export function nativeChatSubagentSwitcherItems(
   entries: ReadonlyMap<string, NativeChatSubagentEntry>,
   subagentRows: ReadonlyMap<string, readonly NativeChatSubagentRow[]>,
-  unnamed: string
+  unnamed: string,
+  parents?: ReadonlyMap<string, string>
 ): readonly NativeChatSubagentSwitcherItem[] {
   const ids = [
     ...entries.keys(),
@@ -21,7 +22,10 @@ export function nativeChatSubagentSwitcherItems(
     )
   )
   const parentOf = new Map(
-    ids.map((id) => [id, nativeChatSubagentChain(id, subagentRows).at(-2) ?? null])
+    ids.map((id) => [
+      id,
+      parents?.get(id) ?? nativeChatSubagentChain(id, subagentRows).at(-2) ?? null
+    ])
   )
   // Each spawner's children in roster order, so placing every subagent visits each once.
   const childrenOf = new Map<string | null, string[]>()

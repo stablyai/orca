@@ -31,6 +31,7 @@ export function useBotTranscriptFollow({
   disableReaderAnchor = false,
   ...input
 }: {
+  transcriptKey?: string
   itemCount: number
   isWorking: boolean
   isVisible: boolean

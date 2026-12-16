@@ -1,3 +1,4 @@
+import { useOpenCodexWorkerSender } from '../agent-senders/use-open-codex-worker-sender'
 import { Fragment, memo, useContext, useState } from 'react'
 import { ChevronRight, ListTodo } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,10 +8,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { botItemMailOwner, isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
-import type {
-  AgentMessageSender,
-  AgentMessageSource
-} from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   foldedMailSenderLabel,
   type FoldedMailCardModel,
@@ -39,7 +37,11 @@ import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatWaitingAgentMailActions } from '../../queue/NativeChatWaitingAgentMailActions'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
-import { FoldedMailIconStack, FoldedMailSenderGlyph } from './NativeChatFoldedMailIcons'
+import {
+  FoldedMailIconStack,
+  FoldedMailSenderGlyph,
+  FoldedMailSenderText
+} from './NativeChatFoldedMailIcons'
 import { agentMessageRowFallback, agentMessageRowLead } from './agent-message-row-lead'
 
 const BOT_ROW_TILE = 'size-4 rounded-full border-0 text-3xs'
@@ -253,21 +255,6 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
   )
 })
 
-function FoldedMailSenderText({
-  sender,
-  worktreeId,
-  target,
-  fallback
-}: {
-  sender: AgentMessageSender
-  worktreeId: string | null
-  target?: RuntimeClientTarget
-  fallback: string
-}): React.JSX.Element {
-  const resolved = useAgentMessageSenderName(sender, worktreeId, target)
-  return <>{foldedMailSenderLabel(sender, resolved, fallback)}</>
-}
-
 function FoldedMailMessageRow({
   from,
   item,
@@ -291,7 +278,20 @@ function FoldedMailMessageRow({
   const resolvedName = useAgentMessageSenderName(item.sender, worktreeId, target)
   const label = isItemMail ? itemLabel : foldedMailSenderLabel(item.sender, resolvedName, fallback)
   const senderOpens = useAgentMessageSenderOpens(item.sender, worktreeId, target)
-  const opens = !isItemMail && senderOpens
+  const workerPanel = useOpenCodexWorkerSender(item.sender, target, undefined, item.completion)
+  const openSender =
+    worktreeId && senderOpens
+      ? () =>
+          void openAgentMessageSender(
+            from,
+            item.sender,
+            worktreeId,
+            target,
+            undefined,
+            resolvedName
+          )
+      : undefined
+  const onOpen = isItemMail ? undefined : (workerPanel ?? openSender)
   const hasBody = item.body.length > 0
   const bodyShown = hasBody && (open || findActive)
   return (
@@ -332,7 +332,7 @@ function FoldedMailMessageRow({
             />
           )}
         </span>
-        {opens && worktreeId ? (
+        {onOpen ? (
           <button
             type="button"
             aria-label={t('components.native-chat.agentMessage.open', 'Open {{name}}', {
@@ -340,16 +340,7 @@ function FoldedMailMessageRow({
             })}
             title={label}
             className="relative shrink-0 rounded-sm font-medium whitespace-nowrap text-chat-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() =>
-              void openAgentMessageSender(
-                from,
-                item.sender,
-                worktreeId,
-                target,
-                undefined,
-                resolvedName
-              )
-            }
+            onClick={onOpen}
           >
             {label}
           </button>

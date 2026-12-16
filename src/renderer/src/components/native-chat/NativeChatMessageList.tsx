@@ -6,6 +6,7 @@ import { NativeChatTranscriptColumn } from './NativeChatTranscriptColumn'
 import { NativeChatNewRowsAnnouncement } from './viewport/new-rows/NativeChatNewRowsMarker'
 import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-rows-marker'
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
+import { codexWorkerTranscriptMode } from './conversation/slots/native-chat-codex-worker-slots'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
 import { useCallback, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -133,9 +134,7 @@ export function NativeChatMessageList({
   const shown = useNativeChatShownRows(turnRows)
   const { messages: rows, turnKeys, structureMessages } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
-  const showTurnDiffs = useAppStoreKey('settings', (settings) =>
-    nativeChatShowsTurnDiffSummary(settings)
-  )
+  const showTurnDiffs = useAppStoreKey('settings', nativeChatShowsTurnDiffSummary)
   const turns = scope.conversationTurns
   const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder)
   const openedPullRequests = useNativeChatTurnOpenedPullRequests(turns, rowsInOrder)
@@ -170,6 +169,7 @@ export function NativeChatMessageList({
     timedRows,
     typography,
     agentName: session.agent,
+    showCodexWorkers: codexWorkerTranscriptMode(session.agent, subagentId, session.returnToLive),
     messages: rows,
     structureMessages,
     unresolvedRowIds: turnRows.unresolvedRowIds,

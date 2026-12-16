@@ -63,6 +63,8 @@ export type StructuredAgentSessionReadEffects = {
   subscribeRetryNow: (retry: () => void) => () => void
   /** This reader draws reply and reasoning text, so the host may send it live text while shown. */
   showsReplyText?: boolean
+  /** A preview has no composer and never asks the provider to sample a suggestion. */
+  showsPromptSuggestions?: boolean
 }
 
 /** Whether any active reader of a chat draws its reply text, and when that changes. */

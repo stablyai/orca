@@ -46,6 +46,10 @@ export function nativeChatSlotIndexOf(
         nativeChatSlotKey(slot) === messageId ||
         (slot.kind === 'message' &&
           (slot.message.id === messageId ||
+            slot.codexWorkerStarts?.some(
+              (start) =>
+                start.receipt?.id === messageId || start.report?.messageIds.includes(messageId)
+            ) === true ||
             (slot.workRun ?? slot.itemNotes ?? slot.updates)?.some(
               (member) => member.id === messageId
             ) === true ||

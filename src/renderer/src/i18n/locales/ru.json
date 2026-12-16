@@ -24072,6 +24072,9 @@
         "permissionOwnNextMessage": "Настройки агента {{agent}} вступят в силу со следующего сообщения. Чтобы применить их сейчас, остановите текущий ответ.",
         "codexModelRerouted": "Codex сменил модель: {{from}} → {{to}}."
       },
+      "codexWorkers": {
+        "journalUnavailable": "Откройте чат Codex, чтобы посмотреть ход работы."
+      },
       "composer": {
         "planMode": "Планирование",
         "send": "Отправить",

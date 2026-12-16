@@ -19,6 +19,13 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
     const launch = readCliAgentLaunch(flags, parseCliAgent(getRequiredStringFlag(flags, 'agent')), {
       createsWorktree: false
     })
+    const noTab = flags.get('no-tab') === true
+    if (flags.has('no-tab') && (!noTab || launch.surface !== 'chat' || flags.has('focus'))) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--no-tab requires --surface chat and cannot be used with --focus.'
+      )
+    }
     if (client.isRemote && !flags.has('worktree')) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -48,7 +55,8 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       launch,
       {
         target: { kind: 'existing', worktree },
-        presentation: flags.get('focus') === true ? 'focused' : 'background'
+        presentation: flags.get('focus') === true ? 'focused' : 'background',
+        ...(noTab ? { noTab: true } : {})
       },
       capabilities,
       rawArgs

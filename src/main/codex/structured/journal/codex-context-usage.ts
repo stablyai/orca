@@ -16,6 +16,7 @@ import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexJournalActiveTurns } from './codex-structured-journal-translation-turn-state'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
+import { readCodexThreadTokenTotal } from '../background-work/codex-subagent-activity'
 import { codexTurnLifecycleIdentity } from './codex-structured-journal-translation-turns'
 
 function positiveCount(value: unknown): number | null {
@@ -28,17 +29,20 @@ export function readCodexContextUsage(
   capturedAt: number
 ): AgentSessionContextUsage | null {
   const usage = readRecord(readRecord(params).tokenUsage)
+  const total = readCodexThreadTokenTotal(params)?.totalTokens
+  const threadUsage = total === undefined ? {} : { threadTotalTokens: total }
   // Every request reads at least the instructions, so zero is no measurement.
   const usedTokens = positiveCount(readRecord(usage.last).totalTokens)
   if (usedTokens === null) {
-    return null
+    return total === undefined ? null : threadUsage
   }
   const windowTokens = positiveCount(usage.modelContextWindow)
   if (windowTokens === null) {
     // The reading the journal already holds may be measured against another model's window.
-    return { used: { kind: 'unknown', capturedAt } }
+    return { ...threadUsage, used: { kind: 'unknown', capturedAt } }
   }
   return {
+    ...threadUsage,
     used: {
       kind: 'report',
       // The frame names no model.
@@ -92,11 +96,22 @@ export class CodexContextUsageTracker {
   }
 
   record(input: CodexContextUsageRecordInput): void {
-    const contextUsage = readCodexContextUsage(input.params, input.capturedAt)
-    if (!contextUsage) {
+    const usage = readCodexContextUsage(input.params, input.capturedAt)
+    if (!usage) {
       return
     }
     const identity = resolveCodexContextTurnIdentity(input)
+    const { threadTotalTokens, ...context } = usage
+    // A replay without an open turn may refresh the context. Only a matched turn gets its total.
+    const previous = identity ? this.latestByTurn.get(agentJournalItemKey(identity)) : undefined
+    const contextUsage = {
+      ...previous,
+      ...context,
+      ...(identity && threadTotalTokens !== undefined ? { threadTotalTokens } : {})
+    }
+    if (!contextUsage.used && contextUsage.threadTotalTokens === undefined) {
+      return
+    }
     if (!identity || contextUsage.used?.kind !== 'report') {
       if (identity) {
         const turnKey = agentJournalItemKey(identity)
