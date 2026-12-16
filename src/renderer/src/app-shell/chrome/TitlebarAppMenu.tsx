@@ -87,56 +87,81 @@ export function TitlebarAppMenu({
   const restoreFocusRef = useRef<HTMLElement | null>(null)
   const pendingRef = useRef<AppMenuActivation | null>(null)
   const escapedRef = useRef(false)
-  // Bumped on every open and close so a late snapshot cannot reopen a dismissed menu.
+  // Bumped on every open, close and dismissal while loading, so a late snapshot cannot reopen the menu.
   const openRequestRef = useRef(0)
+  const loadingRef = useRef(false)
+  const detachDismissListenersRef = useRef<(() => void) | null>(null)
 
-  const handleOpenChange = (next: boolean): void => {
-    const request = ++openRequestRef.current
-    if (!next) {
-      setOpen(false)
-      return
-    }
-    // The press keeps pane focus; Edit actions (undo, cut, paste…) must land back there.
-    restoreFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null
-    // Snapshot on every open: the native menu is rebuilt when checkboxes and window state change.
-    escapedRef.current = false
-    void window.api.ui.getAppMenu().then((next) => {
-      if (request !== openRequestRef.current) {
-        return
-      }
-      setSnapshot(next)
-      setOpen(next.items.length > 0)
-    })
-  }
-
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    // Window capture runs before Radix's document-level Escape handler closes the menu (submenus included).
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        escapedRef.current = true
-      }
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [open])
-
-  const handleCloseAutoFocus = (event: Event): void => {
+  // Restores pane focus, then runs the chosen item; runs once per selection, on close or on a quick reopen.
+  const finalizeSelection = (event?: Event): void => {
     const target = restoreFocusRef.current
     restoreFocusRef.current = null
     const pending = pendingRef.current
     pendingRef.current = null
     // An outside click that dismissed the menu keeps whatever focus it chose.
     if ((pending || escapedRef.current) && target?.isConnected && target !== document.body) {
-      event.preventDefault()
+      event?.preventDefault()
       target.focus({ preventScroll: true })
     }
     if (pending) {
       window.api.ui.activateAppMenuItem(pending)
     }
+  }
+
+  // Attached synchronously with the open request, so a dismissal before the snapshot arrives also counts.
+  const attachDismissListeners = (): void => {
+    if (detachDismissListenersRef.current) {
+      return
+    }
+    const cancelLoading = (): void => {
+      if (loadingRef.current) {
+        loadingRef.current = false
+        openRequestRef.current++
+      }
+    }
+    // Window capture runs before Radix's document-level Escape handler closes the menu (submenus included).
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        escapedRef.current = true
+        cancelLoading()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('pointerdown', cancelLoading, true)
+    detachDismissListenersRef.current = () => {
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('pointerdown', cancelLoading, true)
+      detachDismissListenersRef.current = null
+    }
+  }
+
+  useEffect(() => () => detachDismissListenersRef.current?.(), [])
+
+  const handleOpenChange = (next: boolean): void => {
+    const request = ++openRequestRef.current
+    if (!next) {
+      loadingRef.current = false
+      detachDismissListenersRef.current?.()
+      setOpen(false)
+      return
+    }
+    // Reopening during the exit animation keeps Content mounted, so its close callback would not run yet.
+    finalizeSelection()
+    // The press keeps pane focus; Edit actions (undo, cut, paste…) must land back there.
+    restoreFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    escapedRef.current = false
+    loadingRef.current = true
+    attachDismissListeners()
+    // Snapshot on every open: the native menu is rebuilt when checkboxes and window state change.
+    void window.api.ui.getAppMenu().then((next) => {
+      if (request !== openRequestRef.current) {
+        return
+      }
+      loadingRef.current = false
+      setSnapshot(next)
+      setOpen(next.items.length > 0)
+    })
   }
 
   return (
@@ -158,7 +183,7 @@ export function TitlebarAppMenu({
           {label}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="start" onCloseAutoFocus={handleCloseAutoFocus}>
+      <DropdownMenuContent align="start" onCloseAutoFocus={finalizeSelection}>
         <AppMenuItems
           items={snapshot.items}
           path={[]}

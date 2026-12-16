@@ -80,6 +80,8 @@ export function activateAppMenuItem(
   window: Electron.BrowserWindow
 ): void {
   if (
+    // Only the Windows/Linux titlebar renders this menu; macOS keeps the native menu bar.
+    process.platform === 'darwin' ||
     !Array.isArray(activation?.path) ||
     !activation.path.every(Number.isInteger) ||
     activation.generation !== menuGeneration(menu) ||
