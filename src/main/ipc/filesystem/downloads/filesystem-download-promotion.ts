@@ -54,27 +54,28 @@ export async function assertDestinationStillUnclaimed(destinationPath: string): 
 const manualSaveQueues = new Map<string, Promise<void>>()
 
 // Serialize only the final claim and replacement. Staging stays independent even for the same name.
-export function promoteDownloadedFile(
+export async function promoteDownloadedFile(
   tempPath: string,
   destinationPath: string,
   destinationExisted: boolean
 ): Promise<void> {
   const normalized = normalizeRuntimePathForLocalPlatform(destinationPath, process.platform)
   const key = process.platform === 'darwin' ? normalized.toLowerCase() : normalized
-  return runKeyedSerializedOperation(manualSaveQueues, key, () =>
+  const backup = await runKeyedSerializedOperation(manualSaveQueues, key, () =>
     finishManualSave(tempPath, destinationPath, destinationExisted)
   )
+  await cleanupLocalTransferPath(backup)
 }
 
 async function finishManualSave(
   tempPath: string,
   destinationPath: string,
   destinationExisted: boolean
-): Promise<void> {
+): Promise<string | null> {
   if (!destinationExisted) {
     await assertDestinationStillUnclaimed(destinationPath)
     await rename(tempPath, destinationPath)
-    return
+    return null
   }
 
   const backupPath = createSiblingTransferPath(destinationPath, 'backup')
@@ -83,7 +84,7 @@ async function finishManualSave(
     await rename(destinationPath, backupPath)
     backupCreated = true
     await rename(tempPath, destinationPath)
-    await cleanupLocalTransferPath(backupPath)
+    return backupPath
   } catch (error) {
     if (backupCreated) {
       await rename(backupPath, destinationPath).catch(() => {})
