@@ -185,19 +185,32 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     }
   }, [agent, target])
   const surfaceCliUpdate = useMemo(() => sessionOptionsCliUpdateFromView(cliUpdate), [cliUpdate])
+  const sessionIdentity = useMemo(
+    () => ({ controller, sessionId, fence }),
+    [controller, sessionId, fence]
+  )
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => optionSnapshot,
       demandModelCatalog,
       checkCliUpdate,
       ...(surfaceCliUpdate ? { cliUpdate: surfaceCliUpdate } : {}),
+      sessionIdentity,
       admits: writer.admits,
       setSessionOption: (id, value) => writer.setOption(id, value, { sessionOnly: true }),
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
+    [
+      setOption,
+      optionSnapshot,
+      demandModelCatalog,
+      checkCliUpdate,
+      writer,
+      surfaceCliUpdate,
+      sessionIdentity
+    ]
   )
 
   const steerInterrupts =

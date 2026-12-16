@@ -156,7 +156,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       const { controller, view } = context
       const encoded = encodeStructuredAgentSessionOptionValue(id, value)
       if (
-        (options?.sessionOnly && controller.pending().length > 0) ||
+        (options?.sessionOnly && controller.pending().some((operation) => operation.transmitted)) ||
         !admitsStructuredAgentSessionOption(context, id, value) ||
         encoded === null ||
         (options?.requireConfirmed && context.queues)

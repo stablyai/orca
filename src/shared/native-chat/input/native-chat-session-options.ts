@@ -156,6 +156,8 @@ export type SessionOptionsSurface = {
   cliUpdate?: SessionOptionsCliUpdate
   /** Live local admission for a structured action, before consuming its composer trigger. */
   admits?: (id: string, value: SessionOptionValue) => boolean
+  /** Stable for one structured session attachment across snapshot refreshes. */
+  sessionIdentity?: object
   setSessionOption?: (id: 'model' | 'effort', value: string) => Promise<boolean>
   getSnapshot(): SessionOptionDescriptor[]
   /** Apply an absolute target; known flip-only options use their tracked baseline. */

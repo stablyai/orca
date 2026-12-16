@@ -9,8 +9,8 @@ import {
 import { structuredAgentSessionOptionSnapshot } from '../view/structured-agent-session-option-snapshot'
 import { createStructuredAgentSessionOptionsWriteOwner } from './structured-agent-session-options-write-owner'
 
-it('keeps the launch default after a host corrects a session-only model before the first send', async () => {
-  const view = applyStructuredAgentSessionOptions(
+function newSessionView() {
+  return applyStructuredAgentSessionOptions(
     createStructuredAgentSessionOptionState(),
     structuredAgentSessionSeedCatalog('codex'),
     {
@@ -25,6 +25,10 @@ it('keeps the launch default after a host corrects a session-only model before t
     },
     { newLaunch: true }
   )
+}
+
+it('keeps the launch default after a host corrects a session-only model before the first send', async () => {
+  const view = newSessionView()
   let saved = 'one'
   let saves = 0
   const controller = createStructuredSessionSelectionController((picks) => {
@@ -68,4 +72,35 @@ it('keeps the launch default after a host corrects a session-only model before t
   expect(saves).toBe(0)
   expect(await writer.setOption('model', 'two')).toBe(true)
   expect(saved).toBe('three')
+})
+
+it('combines unsent keyboard picks but blocks a second pick during transmission', async () => {
+  const view = newSessionView()
+  const controller = createStructuredSessionSelectionController(() => {})
+  const writer = createStructuredAgentSessionOptionsWriteOwner(() => ({
+    controller,
+    view,
+    record: view.record,
+    snapshot: structuredAgentSessionOptionSnapshot(view),
+    ready: true,
+    providerStarting: true,
+    existingChat: false,
+    isCurrentContext: () => true,
+    queues: true,
+    flush: () => {},
+    revalidate: () => {},
+    revalidateOn: 'settled'
+  }))
+  const sessionOnly = { sessionOnly: true }
+  expect(await writer.setOption('model', 'two', sessionOnly)).toBe(true)
+  expect(await writer.setOption('effort', 'high', sessionOnly)).toBe(true)
+  expect(controller.overlay()).toEqual({ model: 'two', effort: 'high' })
+  expect(await writer.setOption('model', 'one', sessionOnly)).toBe(true)
+  expect(controller.overlay()).toEqual({ model: 'one', effort: 'high' })
+  const frozen = controller.freeze()
+  expect(await writer.setOption('model', 'two', sessionOnly)).toBe(false)
+  for (const operation of frozen) {
+    controller.settle(operation, { kind: 'accepted', options: { model: 'one', effort: 'high' } })
+  }
+  expect(await writer.setOption('model', 'two', sessionOnly)).toBe(true)
 })

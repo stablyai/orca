@@ -131,7 +131,8 @@ export function useComposerModelShortcut(surface?: ComposerModelSurface) {
       }
       event.preventDefault()
       event.stopPropagation()
-      const write = surface.setSessionOption
+      const identity = surface.sessionIdentity ?? surface.setSessionOption
+      const choices = model.kind.choices
       const lookup = new AbortController()
       const cancel = () => lookup.abort()
       active.addEventListener('blur', cancel, { once: true })
@@ -147,17 +148,33 @@ export function useComposerModelShortcut(surface?: ComposerModelSurface) {
             surface.harness,
             lookup.signal
           ).finally(() => active.removeEventListener('blur', cancel))
+          const live = latest.current
+          const current = live?.getSnapshot().find((row) => row.id === 'model')
           if (
             !target ||
             lookup.signal.aborted ||
-            latest.current?.setSessionOption !== write ||
+            !live?.setSessionOption ||
+            (live.sessionIdentity ?? live.setSessionOption) !== identity ||
+            !current?.settable ||
+            current.action ||
+            current.valueSource === 'unknown' ||
+            current.kind.type !== 'select' ||
+            current.kind.currentValue !== model.kind.currentValue ||
+            current.fallbackModel !== model.fallbackModel ||
+            current.kind.choices.length !== choices.length ||
+            current.kind.choices.some(
+              (choice, i) =>
+                choice.value !== choices[i]?.value ||
+                choice.hidden !== choices[i]?.hidden ||
+                choice.legacy !== choices[i]?.legacy
+            ) ||
             active.ownerDocument.activeElement !== active ||
             hasVisibleOverlay({ ignoreDismissed: true }) ||
-            !surface.admits?.('model', target)
+            !live.admits?.('model', target)
           ) {
             return
           }
-          await write('model', target)
+          await live.setSessionOption('model', target)
         }
       )
       return true

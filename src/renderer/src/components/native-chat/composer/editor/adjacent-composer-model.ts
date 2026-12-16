@@ -102,8 +102,11 @@ export async function adjacentComposerModel(
     })
     ids = [...sections.rows, ...(sections.legacy?.rows ?? [])].map((choice) => choice.value)
   }
-  const distinct = [...new Set(ids)]
+  // The launch catalog can include models this session cannot select.
+  const available = new Set(
+    choices.filter((choice) => !choice.hidden).map((choice) => choice.value)
+  )
+  const distinct = [...new Set(ids)].filter((id) => available.has(id))
   const index = distinct.indexOf(current)
-  const next = index === -1 ? undefined : distinct[index + step]
-  return choices.some((choice) => choice.value === next) ? next : undefined
+  return index === -1 ? undefined : distinct[index + step]
 }
