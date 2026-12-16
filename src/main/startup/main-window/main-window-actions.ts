@@ -26,7 +26,7 @@ import { acceptUserForegroundRequest } from '../../window/activation/foreground-
 import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
 import { mainProcessState as state } from '../main-process-state'
 import { appWindows, mainWindow } from '../../window/app-window-registry'
-import { closeDashboardPopout } from '../../window/dashboard-popout-window'
+import { closeDashboardPopout } from '../../window/dashboard-popout-owner-close'
 import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
 import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
