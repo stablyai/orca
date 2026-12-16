@@ -241,7 +241,7 @@ export class SessionOutputPlane {
     this.disposed ? null : this.emulatorSlot.getAppliedSize()
 
   /** Filter startup queries already answered by the shell-ready barrier. */
-  installDeviceAttributesFilter(includeCursor: boolean): void {
+  installDeviceAttributesFilter(includeCursor?: boolean): void {
     this.deviceAttributesQueryFilter = new StartupDeviceAttributesQueryFilter(includeCursor)
   }
 
