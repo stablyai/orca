@@ -168,7 +168,7 @@ export function ChecksPanelActiveContent({
         },
         activeReview.reviewDecision === 'CHANGES_REQUESTED' &&
           unresolvedCommentGroups.length > 0 && {
-            label: t('pullRequestSidebar.addressWithAgent', 'Address with agent'),
+            label: t('pullRequestSidebar.addressWithAgent', 'Address with AI'),
             busy: false,
             disabled: Boolean(resolveCommentsWithAIDisabledReason),
             disabledReason: resolveCommentsWithAIDisabledReason,
@@ -237,7 +237,7 @@ export function ChecksPanelActiveContent({
     </>
   )
   return (
-    <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
+    <div ref={setChecksPanelContentRef} className="@container flex-1 overflow-auto scrollbar-sleek">
       {refreshError && (
         <div
           role="alert"

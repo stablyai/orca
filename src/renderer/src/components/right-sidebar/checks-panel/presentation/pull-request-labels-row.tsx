@@ -1,18 +1,22 @@
-import React, { useEffect, useReducer, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Plus, RotateCw, Tag } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { MultiSelectList } from '@/components/github/PRFilterPickers'
-import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
+import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
 import {
   EmptyProjectCell,
   ProjectLabelChip
 } from '@/components/github-project/cells/ProjectCellValueEditors'
 import { colorHex } from '@/components/github-project/cells/project-cell-chip-colors'
 import { useTranslate } from '@/i18n/use-translate'
+import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
+import {
+  classifyHostedReviewWriteFailure,
+  toastHostedReviewWriteFailure
+} from '../../hosted-review/provider-actions/hosted-review-write-failure'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readHostedReviewLabelCandidates } from '@/runtime/source-control/reviews/hosted-review-properties-client'
@@ -35,8 +39,24 @@ import { useWrapFit } from './use-wrap-fit'
 
 type Review = Pick<HostedReviewInfo, 'provider' | 'number' | 'gitlabProject'>
 
+/** Carries the provider's error code so the shared mapping can tell refusals from outages. */
+class LabelWriteError extends Error {
+  constructor(
+    message: string,
+    readonly errorCode?: string
+  ) {
+    super(message)
+  }
+}
+
+function failureOf(result: { error: string; errorCode?: unknown }): LabelWriteError {
+  const code = typeof result.errorCode === 'string' ? result.errorCode : undefined
+  return new LabelWriteError(codeHostErrorText(result) ?? result.error, code)
+}
+
 function writeLabels(repo: Repo, review: Review, prRepo: GitHubRepositoryIdentity | null) {
   return async ({ add, remove }: LabelDelta): Promise<void> => {
+    const updates = { addLabels: add, removeLabels: remove }
     if (review.provider === 'gitlab') {
       const result = await gitLabApiFor({
         repoPath: repo.path,
@@ -46,29 +66,26 @@ function writeLabels(repo: Repo, review: Review, prRepo: GitHubRepositoryIdentit
         repoId: repo.id,
         iid: review.number,
         projectRef: review.gitlabProject,
-        updates: { addLabels: add, removeLabels: remove }
+        updates
       })
       if (!result.ok) {
-        throw new Error(codeHostErrorText(result))
+        throw failureOf(result)
       }
       return
     }
-    await runIssueUpdate({
-      repoPath: repo.path,
-      repoId: repo.id,
-      sourceContext: {
-        kind: 'task-source',
-        provider: 'github',
-        projectId: repo.id,
-        repoId: repo.id,
-        hostId: getRepoExecutionHostId(repo)
-      },
-      projectOrigin: undefined,
-      issueRepo: prRepo,
-      type: 'pr',
-      number: review.number,
-      updates: { addLabels: add, removeLabels: remove }
-    })
+    if (!prRepo) {
+      throw new LabelWriteError('Unable to identify this pull request. Reload and try again.')
+    }
+    const result = await callSidebarGitHub(
+      repo,
+      'github.updateIssue',
+      { number: review.number, updates },
+      window.api.gh.updateIssue,
+      { ownerRepo: prRepo }
+    )
+    if (!result.ok) {
+      throw failureOf(result)
+    }
   }
 }
 
@@ -139,7 +156,8 @@ export function LabelsPropertyRow(props: {
   const canEdit = Boolean(
     repo && access && access !== 'legacy' && access.labels && access.canEditLabels
   )
-  const [, rerender] = useReducer((n: number) => n + 1, 0)
+  // The shown names live in state: a view read off the mutable owner could be memoized stale.
+  const [view, setView] = useState<string[] | null>(null)
   const choices = useLabelChoices(
     repo,
     review,
@@ -161,22 +179,30 @@ export function LabelsPropertyRow(props: {
             const timer = window.setTimeout(run, ms)
             return () => window.clearTimeout(timer)
           },
-          onChange: rerender,
+          onChange: setView,
           onSaved: () => {},
           onFailed: () => {}
         })
       : null
   )
   const failedCopy = t('pullRequestSidebar.labelsSaveFailed', "Couldn't update labels")
-  const retryCopy = t('pullRequestSidebar.retry', 'Retry')
+  const failureCopy = {
+    reviewLabel: localizedHostedReviewCopy(review.provider === 'gitlab' ? 'gitlab' : 'github', t)
+      .reviewLabel,
+    hostName: review.provider === 'gitlab' ? 'GitLab' : 'GitHub'
+  }
   // Saves settle after later renders, so they report with this render's colors and owner callback.
   useEffect(() => {
     edits?.setHandlers({
       onSaved: (names) =>
         props.onSaved(names.map((name) => ({ name, color: colors.get(name) ?? '' }))),
-      onFailed: (retry) => {
+      onFailed: (retry, failure) => {
         props.onSaveFailed()
-        toast.error(failedCopy, { action: { label: retryCopy, onClick: retry } })
+        toastHostedReviewWriteFailure(
+          failedCopy,
+          classifyHostedReviewWriteFailure(failure, failureCopy),
+          retry
+        )
       },
       canRetry: () => canEdit
     })
@@ -190,7 +216,7 @@ export function LabelsPropertyRow(props: {
     return () => edits?.dispose()
   }, [edits])
   const { open, setOpen, setTrigger, contentProps } = useGridAnchoredSurface()
-  const names = edits ? edits.view() : (applied?.map((l) => l.name) ?? [])
+  const names = (edits && view) ?? applied?.map((l) => l.name) ?? []
   const { measureRef, fit } = useWrapFit(2, `${canEdit ? 1 : 0}:${names.join('\n')}`)
   const label = t('pullRequestSidebar.labelsLabel', 'Labels')
   const addLabel = t('pullRequestSidebar.addLabels', 'Add labels')
