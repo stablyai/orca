@@ -1,4 +1,17 @@
 {
+  "assistants": {
+    "actionFailed": "Assistant action failed",
+    "toggleChats": "Show {{name}} chats",
+    "newChat": "New chat with {{name}}",
+    "actions": "{{name}} actions",
+    "unpin": "Remove from sidebar",
+    "noChats": "No chats yet",
+    "loadingChats": "Loading chats…",
+    "chatsFailed": "Couldn't load chats. Retry",
+    "untitledChat": "New chat",
+    "title": "Assistants",
+    "pin": "Pin to sidebar…"
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",
@@ -1709,6 +1722,16 @@
       "chatUnavailableOnWindows": "{{value0}} Chat isn't available on Windows yet, so {{value0}} opens in a terminal on this host. Chats on a macOS or Linux host still work.",
       "undetectedCommandHint": "If {{agent}} isn’t on PATH, enter its full executable path on this host.",
       "chatCommandTerminalOnly": "Command only affects {{agent}} in the CLI. Chats start {{agent}} with {{command}}.",
+      "customAcpName": "Name",
+      "customAcpNameFailed": "Couldn't save the name",
+      "customAcpIcon": "Icon",
+      "customAcpIconChoose": "Choose image…",
+      "customAcpIconRemove": "Remove",
+      "customAcpIconFailed": "Couldn't save the icon",
+      "customAcpIconErrors": {
+        "unsupported": "Agent icons must be PNG, JPEG, SVG or WebP files.",
+        "tooLarge": "Agent icon image must be 256KB or smaller."
+      },
       "agentActions": "{{agent}} actions",
       "showAgentDetails": "Show {{agent}} details",
       "hideAgentDetails": "Hide {{agent}} details",
@@ -3914,7 +3937,8 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "reasonix_label": "Reasonix",
-          "minimax_code_label": "MiniMax Code"
+          "minimax_code_label": "MiniMax Code",
+          "custom_acp_label": "Custom ACP agent"
         },
         "skill": {
           "cli": {
@@ -23127,6 +23151,8 @@
         "attachmentAtMost": "{{agent}} accepts at most {{limit}} images in one message, so this message was not sent.",
         "attachmentTotalTooLarge": "The images on this message are too large together, so the message was not sent.",
         "attachmentTotalMoreThan": "The images on this message add up to more than {{size}} MB, so the message was not sent.",
+        "attachmentFileLargerThan": "A file on this message is larger than {{size}} MB, so the message was not sent.",
+        "attachmentsTotalMoreThan": "The attachments on this message add up to more than {{size}} MB, so the message was not sent.",
         "attachmentUnsupportedType": "{{agent}} accepts only PNG, JPEG, GIF, and WebP images, so this message was not sent.",
         "attachmentNotAFile": "An image on this message isn't a file, so the message was not sent.",
         "attachmentNoSource": "An image on this message has no file to send, so the message was not sent.",

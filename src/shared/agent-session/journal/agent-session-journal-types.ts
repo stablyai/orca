@@ -82,6 +82,9 @@ export type AgentJournalMessageItem = {
   /** The skills the user picked from the menu for this message, by the file the agent selects
    *  each by. The text still carries each `$name`; agents that select by name ignore this. */
   skills?: AgentJournalSkillRef[]
+  /** Files the user attached by path (picker, drop, pasted path), each still `@`-referenced in the
+   *  text. Only agents that cannot read the host's disk are sent their contents. */
+  files?: string[]
   /** Present on a message another agent sent through Orca; absent, the person's. Host-written,
    *  outside every fingerprint, never sent to the provider. */
   from?: AgentMessageSource

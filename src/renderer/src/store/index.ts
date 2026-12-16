@@ -1,4 +1,5 @@
 import { logActiveWorkspaceChanges } from './active-workspace-change-log'
+import { applyCustomAcpAgentName } from '../../../shared/agent-launch/catalog/custom-acp-agent-name'
 import { bindAppRuntimeStatusStore } from './slices/runtime-status/views/app-runtime-status-binding'
 import { bindAppKeyedStores } from './keyed-subscriptions/keyed-store-sync'
 import { withStatusTransaction } from './status-transaction/status-transaction-boundary'
@@ -178,6 +179,12 @@ export const useAppStore = createChunkedStore<AppState>()(
 )
 
 bindAppRuntimeStatusStore(useAppStore)
+applyCustomAcpAgentName(useAppStore.getState().settings)
+useAppStore.subscribe((state, previous) => {
+  if (state.settings !== previous.settings) {
+    applyCustomAcpAgentName(state.settings)
+  }
+})
 bindAppKeyedStores(useAppStore)
 
 registerTerminalNoticeShutdownReader(

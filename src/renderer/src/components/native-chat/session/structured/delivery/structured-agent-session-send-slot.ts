@@ -32,10 +32,16 @@ export type StructuredAgentSessionAttachmentPreparationControls = {
 }
 
 export type StructuredAgentSessionAttachmentPreparation = (
-  input: { text: string; attachments?: readonly StructuredAgentSessionAttachment[] },
+  input: PreparedAttachmentInput,
   isCurrent: () => boolean,
   controls?: StructuredAgentSessionAttachmentPreparationControls
-) => Promise<{ text: string; attachments?: readonly StructuredAgentSessionAttachment[] }>
+) => Promise<PreparedAttachmentInput>
+
+type PreparedAttachmentInput = {
+  text: string
+  attachments?: readonly StructuredAgentSessionAttachment[]
+  files?: readonly string[]
+}
 
 export type StructuredAgentSessionSendInput = {
   sessionId: string
@@ -54,6 +60,8 @@ export type StructuredAgentSessionSendInput = {
   usageLimitContinuationOfTurnItemId?: string
   /** Skills picked from the menu, by file; only to a host that takes them. */
   skills?: readonly AgentJournalSkillRef[]
+  /** Files attached by path; only to a host that takes them. */
+  files?: readonly string[]
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
   sentWhileStopping?: true
   onCreated?: (clientMessageId: string) => void
@@ -71,6 +79,7 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'callerKeepsText'
   | 'usageLimitContinuationOfTurnItemId'
   | 'skills'
+  | 'files'
   | 'onCreated'
   | 'prepareAttachments'
   | 'replyCustody'
@@ -90,7 +99,7 @@ export type StructuredAgentSessionReservedSend = {
   legacy: () => void
   active: () => boolean
   prepare: (
-    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
+    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills' | 'files'>
   ) => boolean
   /** Sends it once the chat exists; null when the reservation was released or dropped meanwhile. */
   send: (target: RuntimeClientTarget) => StructuredAgentSessionSent | null
@@ -110,6 +119,18 @@ export type StructuredAgentSessionCreateSend = StructuredAgentSessionSent & {
   ) => void
 }
 
+/** The body a send's words, images, picked skills and attached files make. */
+export function structuredAgentSessionInputBody(
+  input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills' | 'files'>
+): StructuredAgentSessionPendingSend['body'] {
+  return structuredAgentSessionSendBody(
+    input.text,
+    input.attachments ?? [],
+    input.skills,
+    input.files
+  )
+}
+
 /** Reserve a send slot unless a session hold (such as /clear) blocks sends. */
 export function takeStructuredAgentSessionSendSlot(
   input: StructuredAgentSessionSendInput
@@ -121,7 +142,7 @@ export function takeStructuredAgentSessionSendSlot(
   const entry: StructuredAgentSessionPendingSend = {
     clientMessageId: createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
-    body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
+    body: structuredAgentSessionInputBody(input),
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
     ...(input.delivery ? { delivery: input.delivery } : {}),

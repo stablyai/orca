@@ -22,15 +22,21 @@ function megabytes(bytes: number): string {
 
 const ATTACHMENT_SENTENCES = {
   empty: (say) => say('attachmentEmpty'),
-  tooLarge: (say, _, { limit }) =>
-    limit ? say('attachmentLargerThan', { size: megabytes(limit) }) : say('attachmentTooLarge'),
+  tooLarge: (say, _, { limit, subject }) =>
+    limit
+      ? say(subject === 'file' ? 'attachmentFileLargerThan' : 'attachmentLargerThan', {
+          size: megabytes(limit)
+        })
+      : say('attachmentTooLarge'),
   tooMany: (say, context, { limit }) =>
     limit
       ? say('attachmentAtMost', { ...agent(say, context), limit: String(limit) })
       : say('attachmentTooMany'),
-  totalTooLarge: (say, _, { limit }) =>
+  totalTooLarge: (say, _, { limit, subject }) =>
     limit
-      ? say('attachmentTotalMoreThan', { size: megabytes(limit) })
+      ? say(subject === 'file' ? 'attachmentsTotalMoreThan' : 'attachmentTotalMoreThan', {
+          size: megabytes(limit)
+        })
       : say('attachmentTotalTooLarge'),
   unsupportedType: (say, context) => say('attachmentUnsupportedType', agent(say, context)),
   notAFile: (say) => say('attachmentNotAFile'),

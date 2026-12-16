@@ -73,7 +73,10 @@ export function useNativeChatRewind(input: RewindInput) {
                   message.blocks,
                   undefined,
                   undefined,
-                  message.skills
+                  message.skills,
+                  undefined,
+                  undefined,
+                  message.files
                 )
               }
             }

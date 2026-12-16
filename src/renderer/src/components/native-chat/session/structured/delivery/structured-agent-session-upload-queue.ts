@@ -49,7 +49,7 @@ export type ChainedSendReservation = {
   legacy: () => void
   active: () => boolean
   prepare: (
-    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
+    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills' | 'files'>
   ) => boolean
   send: (target: RuntimeClientTarget) => unknown
 }

@@ -5,7 +5,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
-import SidebarNav from './chrome/SidebarNav'
+import { SidebarMainNav } from './chrome/SidebarMainNav'
 import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
 import { SidebarResizeSeam } from './chrome/SidebarResizeSeam'
 export { WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME } from './chrome/SidebarResizeSeam'
@@ -356,10 +356,7 @@ function Sidebar({
                     />
                   ) : (
                     <>
-                      {/* The inbox lists only what needs you; workspace search stays with Workspaces. */}
-                      {activityInbox && sidebarBody === 'agents' ? null : (
-                        <SidebarNav projectScoped={false} />
-                      )}
+                      <SidebarMainNav activityInbox={activityInbox} sidebarBody={sidebarBody} />
                       {sections}
                     </>
                   )}

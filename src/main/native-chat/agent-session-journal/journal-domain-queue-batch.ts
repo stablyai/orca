@@ -1,20 +1,9 @@
 import type Database from '../../sqlite/sync-database'
-import { typedOnAnotherDevice } from '../../bots/bot-typed-in-orca'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import {
-  personTypistOf,
-  typistOtherThanViewer
-} from '../../../shared/agent-session/journal/agent-journal-typed-by'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import {
-  AgentSessionRefusalError,
-  refuseUnclassified
-} from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { queueBatchCompatibility } from '../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
-import { SendBody } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
 import { journalDomainInputEligibility } from './journal-domain-input-eligibility'
 import {
@@ -22,6 +11,7 @@ import {
   readJournalDomainQueuePauses
 } from './journal-domain-queue-reads'
 import { JournalSqlScope } from './journal-sql-scope'
+import { combinedQueueBody, refuseBatch } from './journal-domain-queue-batch-body'
 import {
   insertJournalDomainQueueRow,
   replaceJournalDomainQueueRow
@@ -42,16 +32,6 @@ import {
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
-import {
-  QUEUE_BATCH_BLOCK_COPY,
-  type AgentSessionQueueBatchBlock
-} from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
-
-function refuseBatch(block: AgentSessionQueueBatchBlock): never {
-  throw new AgentSessionRefusalError(
-    refuseUnclassified('agent_session_operation_invalid', QUEUE_BATCH_BLOCK_COPY[block])
-  )
-}
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -71,64 +51,6 @@ export function retainQueueBatchFallback(
     recovers: input.clientMessageId,
     deliveryMode: 'queue'
   })
-}
-
-function combinedQueueBody(cards: readonly QueuedMessageRow[]): AgentJournalMessageItem {
-  const blocks: AgentJournalMessageItem['blocks'] = []
-  const skills: NonNullable<AgentJournalMessageItem['skills']> = []
-  let text: string[] = []
-  const flushText = () => {
-    if (text.length) {
-      blocks.push({ type: 'text', text: text.join('') })
-      text = []
-    }
-  }
-  for (const [index, { body }] of cards.entries()) {
-    const typist = typistOtherThanViewer(personTypistOf(body.typedBy), undefined)?.name.replace(
-      /[\r\n]+/g,
-      ' '
-    )
-    text.push(
-      `${index ? '\n\n---\n\n' : ''}Queued #${index + 1}${typist ? ` (from ${typist})` : ''}\n\n`
-    )
-    let adjacentText = false
-    for (const block of body.blocks) {
-      if (block.type === 'text') {
-        if (block.text.length > 0) {
-          if (adjacentText) {
-            text.push('\n')
-          }
-          text.push(block.text)
-          adjacentText = true
-        }
-      } else {
-        flushText()
-        blocks.push(block)
-        adjacentText = false
-      }
-    }
-    if (body.skills) {
-      skills.push(...body.skills)
-    }
-  }
-  flushText()
-  const parsed = SendBody.safeParse({
-    kind: 'message',
-    role: 'user',
-    blocks,
-    ...(skills.length ? { skills } : {})
-  })
-  if (!parsed.success) {
-    refuseBatch('limits')
-  }
-  const typedBy =
-    cards.find(typedOnAnotherDevice)?.body.typedBy ??
-    cards.find(({ body }) => body.typedBy?.by === 'agent')?.body.typedBy
-  const normalizedTypedBy =
-    typedBy?.by === 'device'
-      ? { by: 'device' as const, deviceId: typedBy.deviceId, own: typedBy.own }
-      : typedBy
-  return { ...parsed.data, ...(normalizedTypedBy ? { typedBy: normalizedTypedBy } : {}) }
 }
 
 /** The displayed batch and current-work check share the submission transaction. */

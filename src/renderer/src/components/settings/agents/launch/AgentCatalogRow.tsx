@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { ExternalLink, MoreHorizontal } from 'lucide-react'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { showsFullSetupFor, type RowFork } from './agent-row-fork'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -58,6 +59,7 @@ export type AgentCatalogRowProps = {
   onSaveArgs: (value: string) => void | Promise<void>
   onSaveEnv: (value: Record<string, string>) => void | Promise<void>
   sessionSourceHome?: AgentSessionSourceHomeControl
+  fork?: RowFork
   environmentNames?: readonly string[]
   /** Absent for agents without a configurable permission mode on this host. */
   permission?: AgentRowPermission
@@ -99,6 +101,7 @@ export function AgentCatalogRow({
   onSaveArgs,
   onSaveEnv,
   sessionSourceHome,
+  fork,
   environmentNames,
   environmentEditor,
   launchChoiceEditor,
@@ -285,6 +288,7 @@ export function AgentCatalogRow({
                   <ExternalLink className="ml-auto size-3" />
                 </a>
               </DropdownMenuItem>
+              {fork?.pinItem}
             </DropdownMenuContent>
           </DropdownMenu>
           <AgentRowDetailsToggle
@@ -310,8 +314,8 @@ export function AgentCatalogRow({
               controlRef={permissionRef}
             />
           )}
-          {!isDetected && launchChoiceEditor?.(permissionRef)}
-          {!isDetected && (
+          {!showsFullSetupFor(agentId, isDetected) && launchChoiceEditor?.(permissionRef)}
+          {!showsFullSetupFor(agentId, isDetected) && (
             <div>
               <AgentCommandOverrideInput
                 key={cmdOverride ?? defaultCmd}
@@ -329,8 +333,9 @@ export function AgentCatalogRow({
               </p>
             </div>
           )}
-          {isDetected && (
+          {showsFullSetupFor(agentId, isDetected) && (
             <div>
+              {fork?.nameControl && <div className="mb-2">{fork.nameControl}</div>}
               <AgentCommandOverrideInput
                 key={cmdOverride ?? defaultCmd}
                 defaultCmd={defaultCmd}

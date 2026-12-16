@@ -40,7 +40,7 @@ import {
   readAgentPickerLaunchSupport
 } from './agent-launch-picker-host-reads'
 import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { getAgentLabel, useCustomAcpAgentKeyed } from '@/lib/agent-catalog/agent-catalog'
 import {
   currentAgentPickerAcquisition,
   observeAgentPickerAcquisition
@@ -78,6 +78,7 @@ export function useAgentLaunchPickerInventorySource(
     readLocalRuntimeCapabilityObservation,
     readLocalRuntimeCapabilityObservation
   )
+  const labelledWorktree = useCustomAcpAgentKeyed(worktreeId)
   const selectedRef = useRef(selected)
   useLayoutEffect(() => {
     selectedRef.current = selected
@@ -111,8 +112,8 @@ export function useAgentLaunchPickerInventorySource(
   const workspaceId = worktreeId ?? context?.workspace.worktreeId
   const selector = workspaceId ? `id:${workspaceId}` : repo ? `path:${repo.path}` : undefined
   const hostId = parseExecutionHostId(executionHostId)?.id
-  const worktrees = selectWorktreesByRepo(state)
-  const folders = selectFolderWorkspaces(state)
+  const worktrees = selectWorktreesByRepo(store.getState())
+  const folders = selectFolderWorkspaces(store.getState())
   const selectedWorkspace = useMemo(
     () =>
       workspaceId &&
@@ -179,7 +180,8 @@ export function useAgentLaunchPickerInventorySource(
           context?.pairingRevision,
           context?.runtimeId,
           ...(observesHostCatalog ? [registeredAgents, coherentCatalog, canDiscoverEfforts] : []),
-          worktreeId,
+          // Entries carry labels, so renaming the custom agent rebuilds them.
+          labelledWorktree,
           selector,
           executionHostId,
           model.state === 'settled' ? model.rows : [],
@@ -197,7 +199,7 @@ export function useAgentLaunchPickerInventorySource(
       ),
     [
       context,
-      worktreeId,
+      labelledWorktree,
       selector,
       executionHostId,
       model,

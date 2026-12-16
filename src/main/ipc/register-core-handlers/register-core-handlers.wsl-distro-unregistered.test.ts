@@ -106,6 +106,9 @@ vi.mock('../wsl/wsl-move-driver-wiring', () => ({ registerWslMoveWiring: vi.fn()
 vi.mock('../wsl/lazy-wsl-drive-project-handlers', () => ({
   registerLazyWslDriveProjectHandlers: vi.fn()
 }))
+vi.mock('../../custom-acp/custom-acp-agent-name-sync', () => ({
+  installCustomAcpAgentNameSync: vi.fn(() => () => {})
+}))
 
 it('registers the channel a window uses to report an unregistered WSL distro', async () => {
   const stub = {

@@ -1,3 +1,6 @@
+import type { CustomAcpAgentNameSettings } from '../agent-launch/catalog/custom-acp-agent-name'
+import type { CustomAcpAgentIconSettings } from '../agent-launch/catalog/custom-acp-agent-icon'
+import type { AssistantSettings } from '../assistants/assistant-types'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
@@ -133,7 +136,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalBunAotRuntime?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
-  WslRuntimeRetiredNoticeSetting & {
+  WslRuntimeRetiredNoticeSetting &
+  CustomAcpAgentNameSettings &
+  CustomAcpAgentIconSettings &
+  AssistantSettings & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */
