@@ -22,7 +22,8 @@ import {
 
 /** A recorded send made again: under the same id when it was never admitted, or under a new one
  *  after a proven rejection and a later turn or /clear. */
-export type StructuredMailResend = { row: StructuredMailSendRow; renew: boolean }
+/** `probe`: a transient failure's due wave; only its oldest card is sent. */
+export type StructuredMailResend = { row: StructuredMailSendRow; renew: boolean; probe?: true }
 
 /** The host admits a new id only this young; past it a resend of a never-admitted send renews it. */
 const REUSABLE_OPERATION_AGE_MS =

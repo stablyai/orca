@@ -155,19 +155,22 @@ export class LazyRuntimeSkillCommands implements RuntimeSkillCommandOwner {
   async planLocalBundledSkills(
     ...args: Parameters<RuntimeSkillCommandOwner['planLocalBundledSkills']>
   ) {
-    return (await loadSkillCommands(this)).planLocalBundledSkills(...args)
+    const { planLocalBundledSkills } = await import('./runtime-bundled-skill-install')
+    return planLocalBundledSkills(getState(this).host, ...args)
   }
 
   async executeLocalBundledSkills(
     ...args: Parameters<RuntimeSkillCommandOwner['executeLocalBundledSkills']>
   ) {
-    return (await loadSkillCommands(this)).executeLocalBundledSkills(...args)
+    const { executeLocalBundledSkills } = await import('./runtime-bundled-skill-install')
+    return executeLocalBundledSkills(getState(this).host, ...args)
   }
 
   async autoUpdateLocalBundledSkills(
     ...args: Parameters<RuntimeSkillCommandOwner['autoUpdateLocalBundledSkills']>
   ) {
-    return (await loadSkillCommands(this)).autoUpdateLocalBundledSkills(...args)
+    const { autoUpdateLocalBundledSkills } = await import('./runtime-bundled-skill-install')
+    return autoUpdateLocalBundledSkills(getState(this).host, ...args)
   }
 
   getSharedSkillInstallProgress(operationId: string) {
@@ -211,7 +214,8 @@ export class LazyRuntimeSkillCommands implements RuntimeSkillCommandOwner {
   async resolveSkillDiscoveryProviderRoots(
     ...args: Parameters<RuntimeSkillCommandOwner['resolveSkillDiscoveryProviderRoots']>
   ) {
-    return (await loadSkillCommands(this)).resolveSkillDiscoveryProviderRoots(...args)
+    const { resolveSkillDiscoveryProviderRoots } = await import('./runtime-skill-install-authority')
+    return resolveSkillDiscoveryProviderRoots(getState(this).host, ...args)
   }
 
   async beginSkillUpload(...args: Parameters<RuntimeSkillCommandOwner['beginSkillUpload']>) {

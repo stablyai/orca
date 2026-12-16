@@ -202,14 +202,14 @@ export function ChecksPanelActiveContent({
   const { primary: aiBlocker, secondaryFix } = sourceControlAiActionsVisible
     ? selectPullRequestAiActions(
         activeConflictReview && {
-          label: t('pullRequestSidebar.resolveWithAi', 'Resolve with AI'),
+          label: t('pullRequestSidebar.resolveConflictsWithAi', 'Resolve conflicts with AI'),
           busy: isResolvingConflictsWithAI,
           disabled: isResolvingConflictsWithAI || Boolean(aiActionDisabledReason),
           disabledReason: aiActionDisabledReason,
           onClick: () => void handleResolveConflictsWithAI()
         },
         hasBrokenChecks && {
-          label: t('pullRequestSidebar.fixWithAi', 'Fix with AI'),
+          label: t('pullRequestSidebar.fixChecksWithAi', 'Fix checks with AI'),
           busy: isFixingChecksWithAI,
           disabled:
             isFixingChecksWithAI ||
@@ -271,7 +271,12 @@ export function ChecksPanelActiveContent({
         coldChecks={coldChecks}
         unresolvedCommentCount={unresolvedCommentGroups.length}
         onReviewersChanged={reloadDetails}
-        fixChecksAction={secondaryFix}
+        fixChecksAction={
+          secondaryFix && {
+            ...secondaryFix,
+            label: t('pullRequestSidebar.fixWithAi', 'Fix with AI')
+          }
+        }
       />
       <PullRequestDescriptionSection
         key={`desc:${stableReviewKey}`}
