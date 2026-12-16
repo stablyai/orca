@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import {
   installProviderRelayRoute,
+  installProviderRelayRunGate,
   setProviderRelayRunPlacement
 } from '../../../provider-relay/app-provider-relays'
 import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
@@ -33,6 +34,7 @@ afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
   installProviderRelayRoute(null)
+  installProviderRelayRunGate(null)
   installProviderRelayRecords(null)
   resetScriptedRelays()
   await Promise.all(chats.splice(0).map((leaving) => leaving.dispose()))
@@ -204,32 +206,38 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
+async function pooledProofFixture() {
+  const pool = relayedPool(async () => true)
+  const lease = leaseOf(
+    await pool.open(launch(), chatHandlers().handlers, { sessionId: SESSION, skillRoots: [] })
+  )
+  const server = lease.host
+  if (!(server instanceof CodexSharedServer) || !server.relayed) {
+    throw new Error('expected a relayed shared server')
+  }
+  const run = {
+    relayId: 'pool-relay',
+    daemon: { instance: 'daemon-start', pid: 7, startedAtMs: 1 },
+    workload: lease.id
+  }
+  setProviderRelayRunPlacement(server.relayed.chatKey, { ...run, kind: 'relayed' })
+  pool.kept.placeRun(SESSION, server, lease)
+  const records = new Map<string, ReturnType<typeof agentSessionRecordFixture>>()
+  const endPooledRunPart = vi.fn(async () => {
+    throw new Error('failed retirement write')
+  })
+  installProviderRelayRecords({
+    get: (id) => records.get(id) ?? null,
+    list: () => [...records.values()],
+    endPooledRunPart
+  })
+  return { pool, server, run, lease, records, endPooledRunPart }
+}
+
 it.skipIf(process.platform === 'win32')(
   'evicts partial and failed retirement evidence when pooled placements change',
   async () => {
-    const pool = relayedPool(async () => true)
-    const lease = leaseOf(
-      await pool.open(launch(), chatHandlers().handlers, { sessionId: SESSION, skillRoots: [] })
-    )
-    const server = lease.host
-    if (!(server instanceof CodexSharedServer) || !server.relayed) {
-      throw new Error('expected a relayed shared server')
-    }
-    const run = {
-      relayId: 'pool-relay',
-      daemon: { instance: 'daemon-start', pid: 7, startedAtMs: 1 },
-      workload: lease.id
-    }
-    setProviderRelayRunPlacement(server.relayed.chatKey, { ...run, kind: 'relayed' })
-    pool.kept.placeRun(SESSION, server, lease)
-    const records = new Map<string, ReturnType<typeof agentSessionRecordFixture>>()
-    installProviderRelayRecords({
-      get: (id) => records.get(id) ?? null,
-      list: () => [...records.values()],
-      endPooledRunPart: async () => {
-        throw new Error('failed retirement write')
-      }
-    })
+    const { pool, server, run, lease, records } = await pooledProofFixture()
     for (let i = 0; i < 10; i++) {
       const sessionId = `abandoned-${i}`
       const workload = `workload-${i}`
@@ -268,5 +276,44 @@ it.skipIf(process.platform === 'win32')(
       expect(pool.kept['partials'].size + pool.kept['ends'].size).toBe(0)
     }
     await lease.close()
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'retries a failed retirement across an aborted delete and hand-back until the relay is gone',
+  async () => {
+    const { pool, server, run, lease, records, endPooledRunPart } = await pooledProofFixture()
+    records.set(
+      SESSION,
+      agentSessionRecordFixture({
+        sessionId: SESSION,
+        lastRunPlacement: {
+          ...run,
+          kind: 'relayed',
+          fence: 1,
+          agent: {
+            hostId: 'local',
+            pid: process.pid,
+            spawnToken: 'spawn-token',
+            processStartTimeMs: 1
+          }
+        }
+      })
+    )
+    expect(await lease.close()).toBe(true)
+    await vi.waitFor(() => expect(endPooledRunPart).toHaveBeenCalledTimes(1))
+    expect(server.keep.endedChats.has(SESSION)).toBe(true)
+    const deletion = { sessionId: SESSION, run, rootThreadIds: [] }
+    expect(await pool.stopKeptChat(deletion)).toBe(true)
+    // The delete aborts before removing the record.
+    expect(await handBack(server)).toBe(true)
+    await expect(pool.kept.barrier(SESSION, false)).rejects.toThrow(
+      'agent_kept_running_unreachable'
+    )
+    expect(endPooledRunPart).toHaveBeenCalledTimes(2)
+    installProviderRelayRunGate(async () => 'gone')
+    expect(await pool.stopKeptChat(deletion)).toBe(true)
+    expect(await pool.kept.barrier(SESSION, false)).toEqual(run)
+    expect(endPooledRunPart).toHaveBeenCalledTimes(2)
   }
 )

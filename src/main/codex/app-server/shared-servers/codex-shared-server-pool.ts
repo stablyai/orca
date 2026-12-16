@@ -116,10 +116,10 @@ export class CodexSharedServerPool {
     const { sessionId, run, rootThreadIds } = input
     const resolved = await this.kept.serverForDelete(sessionId, run)
     if (resolved.kind !== 'server') {
-      if (resolved.kind === 'ended') {
+      if (resolved.kind === 'gone') {
         this.kept.discard(sessionId, run)
       }
-      return resolved.kind === 'ended'
+      return resolved.kind !== 'unreachable'
     }
     const { server } = resolved
     this.cancelIdleStop(server)

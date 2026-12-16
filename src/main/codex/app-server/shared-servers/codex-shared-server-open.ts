@@ -81,12 +81,15 @@ export async function openCodexSharedServer(
       }
       return { server: null, run }
     }
-    const server = await host.kept.serverFor(sessionId, run, launchSpec).catch((error: unknown) => {
-      if (start && error instanceof KeptProviderRelayEndedError && !passive) {
-        return null
-      }
-      throw error
-    })
+    const resolved = await host.kept
+      .resolveServer(sessionId, run, launchSpec)
+      .catch((error: unknown) => {
+        if (start && error instanceof KeptProviderRelayEndedError && !passive) {
+          return { kind: 'gone' as const }
+        }
+        throw error
+      })
+    const server = resolved.kind === 'server' ? resolved.server : null
     try {
       check(run)
       if (server) {
@@ -100,7 +103,9 @@ export async function openCodexSharedServer(
       if (after && !sameCodexRun(run, after)) {
         throw new KeptProviderRelayUnreachableError(sessionId, 'held-by-other')
       }
-      host.kept.discard(sessionId, run)
+      if (resolved.kind === 'gone') {
+        host.kept.discard(sessionId, run)
+      }
       return { server, run: after }
     } catch (error) {
       host.freeUnleased(server)

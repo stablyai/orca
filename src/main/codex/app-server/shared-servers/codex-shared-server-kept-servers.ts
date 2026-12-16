@@ -171,19 +171,21 @@ export class CodexKeptServers {
     return this.servers.holds(sessionId, relayId)
   }
 
-  serverFor(
-    sessionId: string,
-    run: CodexPooledRun,
-    spec: CodexSharedServer['spec']
-  ): Promise<CodexSharedServer | null> {
+  serverFor(sessionId: string, run: CodexPooledRun, spec: CodexSharedServer['spec']) {
     return this.servers.serverFor(sessionId, run, spec)
+  }
+
+  resolveServer(sessionId: string, run: CodexPooledRun, spec: CodexSharedServer['spec']) {
+    return this.servers.resolveServer(sessionId, run, spec)
   }
 
   /** Finds or reattaches the kept server for cleanup; never spawns a new server. */
   async serverForDelete(
     sessionId: string,
     run: CodexPooledRun
-  ): Promise<{ kind: 'server'; server: CodexSharedServer } | { kind: 'ended' | 'unreachable' }> {
+  ): Promise<
+    { kind: 'server'; server: CodexSharedServer } | { kind: 'ended' | 'gone' | 'unreachable' }
+  > {
     await this.servers.awaitHandBack(run.relayId)
     if (!sameCodexRun(run, codexPooledRunOf(sessionId))) {
       return { kind: 'unreachable' }
@@ -206,7 +208,7 @@ export class CodexKeptServers {
         return { kind: 'unreachable' }
       }
       if (!relay) {
-        return { kind: 'ended' }
+        return { kind: this.servers.holds(sessionId, run.relayId) ? 'gone' : 'ended' }
       }
       server =
         this.servers.find(run.relayId) ??
@@ -223,7 +225,7 @@ export class CodexKeptServers {
         try {
           const current = await codexPooledRunGate(sessionId, { requireTreeCloseProof: true })
           if (!current) {
-            return { kind: 'ended' }
+            return { kind: this.servers.holds(sessionId, run.relayId) ? 'gone' : 'ended' }
           }
         } catch {
           return { kind: 'unreachable' }
