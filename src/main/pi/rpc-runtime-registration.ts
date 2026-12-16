@@ -4,10 +4,8 @@ import type {
   StructuredAgentRuntimeAdapter,
   StructuredAgentRuntimeRegistration
 } from '../runtime/agent-session/installation/structured-agent-runtime-registration-types'
-import {
-  composeStructuredLaunch,
-  structuredAgentLaunchSources
-} from '../runtime/agent-session/launch/structured-agent-launch-composition'
+import { composeStructuredLaunch } from '../runtime/agent-session/launch/structured-agent-launch-composition'
+import { structuredAgentLaunchSources } from '../runtime/agent-session/launch/structured-agent-launch-sources'
 import { PI_RPC_AGENT } from './rpc-agent-definition'
 import { PiAtRestCommandCatalog } from './rpc/options/rpc-at-rest-commands'
 import { piRpcLaunchPart } from './rpc/launch/rpc-launch-resolution'

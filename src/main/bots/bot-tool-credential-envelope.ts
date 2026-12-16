@@ -49,9 +49,9 @@ export type StoredFile = {
   olderLayout: OlderCredentialsLayout | null
 }
 
-const canSeal = (): boolean => hasSecretStore() && getSecretStore().isEncryptionAvailable()
+export const canSeal = (): boolean => hasSecretStore() && getSecretStore().isEncryptionAvailable()
 
-function seal(value: string): string {
+export function seal(value: string): string {
   if (canSeal()) {
     return `sealed:${getSecretStore().encryptString(value).toString('base64')}`
   }
@@ -60,7 +60,7 @@ function seal(value: string): string {
 }
 
 /** An envelope's text; a `plain:` one only where nothing can be sealed, since anyone can write one. */
-function unseal(envelope: string): string {
+export function unseal(envelope: string): string {
   const [kind, payload = ''] = envelope.split(':', 2)
   const bytes = Buffer.from(payload, 'base64')
   if (kind !== 'plain') {

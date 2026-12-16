@@ -14,6 +14,7 @@ export const BOT_OPEN_SETTINGS_PLACES = [
   'connectors',
   'who-can-ask',
   'tools',
+  'environment',
   'skills',
   'sharing'
 ] as const

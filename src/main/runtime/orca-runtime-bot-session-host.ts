@@ -6,6 +6,9 @@ import { sessionRepliesInSlack } from '../external-conversations/external-conver
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
+import { botLaunchEnv } from '../bots/bot-env-store'
+import { botHomeFolder } from '../bots/bot-home'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
 import type { botStructuredSessionWiring, WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
@@ -77,6 +80,11 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
         scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent)
       }),
+      // A bot's own variables, read from where its agent can't reach them.
+      resolveSessionOwnEnv: async (record: AgentSessionRecord) => {
+        const bot = this.wiredBotLookup.byHome(record.location.workspaceId)
+        return bot ? botLaunchEnv({ folder: botHomeFolder(bot), botId: bot.id }) : {}
+      },
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
