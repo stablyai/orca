@@ -115,10 +115,8 @@ export function createPaneForegroundAgentTracker(
       hasKnownAgentEvidence ||
       hasAgentExpectation ||
       hasDiscoveredAgentRoutingExpectation
-    const { processName, remoteEvidenceVerdict, expectedIncarnationId, remote } = await readProcess(
-      ptyId,
-      requiresRoutingConfirmation
-    )
+    const read = await readProcess(ptyId, requiresRoutingConfirmation)
+    const { processName, remoteEvidenceVerdict, expectedIncarnationId, remote } = read
     const isFenced = (readRemote: boolean, readIncarnationId: string | null): boolean =>
       disposed ||
       generation !== readGeneration ||
@@ -128,6 +126,9 @@ export function createPaneForegroundAgentTracker(
     if (isFenced(remote, expectedIncarnationId)) {
       settleAbortedRead(generation)
       return
+    }
+    if (read.observedForegroundProcess !== null || remoteEvidenceVerdict !== 'unverifiable') {
+      deps.onForegroundProcessObserved?.(read.observedForegroundProcess)
     }
     const recognized = recognizeForegroundRead(processName, remoteEvidenceVerdict)
     const retryDelay = FOREGROUND_COMMAND_READS.retryDelaysMs[retryIndex]

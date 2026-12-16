@@ -3,6 +3,7 @@ import { Lock } from 'lucide-react'
 import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/project/project-types'
 import type { ProjectSecretProviderKind } from '../../../../../../shared/project/secrets/project-secret-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -210,7 +211,7 @@ export function ProjectSecretBindingDialog({
       },
       (error) => {
         setSaving(false)
-        setErrorText(error instanceof Error ? error.message : String(error))
+        setErrorText(readIpcErrorDetail(error) ?? String(error))
       }
     )
   }

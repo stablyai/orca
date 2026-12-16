@@ -65,6 +65,7 @@ enum CommandOp {
         token: String,
         #[serde(default)]
         claim_controller: bool,
+        handover_id: Option<String>,
         #[serde(default)]
         start_buffered: bool,
     },
@@ -121,7 +122,14 @@ enum CommandOp {
     Dispose {
         pty_id: u32,
     },
-    PrepareHandover,
+    #[serde(rename_all = "camelCase")]
+    GetReplayBuffer {
+        pty_id: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    PrepareHandover {
+        handover_id: Option<String>,
+    },
     AbortHandover,
     ResumeStream,
     Detach,
@@ -516,6 +524,19 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                         .send_reply(epoch, id, Ok(serde_json::json!({ "assigned": assigned })));
                 }
                 CommandOp::Spawn(mut req) => {
+                    if let Some(meta) = &req.meta {
+                        if meta.len() > pty_session::MAX_SESSION_META_BYTES {
+                            state.hub.send_reply(
+                                epoch,
+                                id,
+                                Err(format!(
+                                    "session meta exceeds maximum {} bytes",
+                                    pty_session::MAX_SESSION_META_BYTES
+                                )),
+                            );
+                            return LoopControl::Continue;
+                        }
+                    }
                     if req.pty_id == 0 {
                         req.pty_id = state.next_pty_id.fetch_add(1, Ordering::AcqRel);
                     } else {
@@ -706,6 +727,7 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                             if let Some(session) = session {
                                 session.dispose();
                             }
+                            state.hub.clear_pending_for_pty(pty_id);
                             state.hub.send_reply(epoch, id, Ok(serde_json::json!({})));
                         }
                         DisposeAction::CancelledQueued {
@@ -725,8 +747,11 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                         DisposeAction::DeferredToWorker => {}
                     }
                 }
-                CommandOp::PrepareHandover => {
-                    state.hub.prepare_handover(epoch, id);
+                CommandOp::GetReplayBuffer { pty_id } => {
+                    state.hub.get_replay_buffer(epoch, id, pty_id);
+                }
+                CommandOp::PrepareHandover { handover_id } => {
+                    state.hub.prepare_handover(epoch, id, handover_id);
                 }
                 CommandOp::AbortHandover | CommandOp::ResumeStream => {
                     state.hub.flush_and_resume(epoch, id);
@@ -803,6 +828,7 @@ fn handle_server_connection(
     let CommandOp::Hello {
         token,
         claim_controller,
+        handover_id,
         start_buffered,
     } = envelope.op
     else {
@@ -826,6 +852,7 @@ fn handle_server_connection(
 
     let epoch = match state.hub.register_controller(ControllerRegistration {
         claim_controller,
+        handover_id,
         start_buffered,
         writer: conn.writer,
         cancel: conn.cancel,
@@ -882,10 +909,15 @@ fn run_server(cfg: ServerCliConfig) {
 
     let shutdown_flag = Arc::new(AtomicBool::new(false));
     let shutdown_cvar = Arc::new((Mutex::new(false), Condvar::new()));
+    let shutdown_wake = listener.wake_handle();
     let state = Arc::new(HostState {
         sessions: Arc::new(Mutex::new(HashMap::new())),
         spawn_pool: Arc::new((Mutex::new(SpawnPoolState::default()), Condvar::new())),
-        hub: OutboundHub::new_server(Arc::clone(&shutdown_flag), Arc::clone(&shutdown_cvar)),
+        hub: OutboundHub::new_server(
+            Arc::clone(&shutdown_flag),
+            Arc::clone(&shutdown_cvar),
+            shutdown_wake,
+        ),
         next_pty_id: AtomicU32::new(1),
     });
 

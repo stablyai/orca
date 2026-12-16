@@ -1,7 +1,9 @@
 import {
+  encodeModifyOtherKeysEnter,
   encodeTerminalCtrlEnter,
   encodeTerminalShiftEnter,
   TERMINAL_CSI_U_CTRL_ENTER_INPUT,
+  TERMINAL_KITTY_ALT_ENTER_INPUT,
   TERMINAL_KITTY_SHIFT_ENTER_INPUT
 } from '../../../../src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 import type { TerminalModes } from '../webview/terminal-webview-contract'
@@ -20,6 +22,13 @@ export function encodeTerminalKeyForModes(
       canSendCsiU: (modes?.kittyKeyboardFlags ?? 0) > 0,
       modifyOtherKeys: modes?.modifyOtherKeys ?? 0
     })
+  }
+  // Like desktop: Kitty panes keep xterm's CSI 13;3u, armed modifyOtherKeys gets CSI 27;3;13~, else ESC CR.
+  if (bytes === TERMINAL_KITTY_ALT_ENTER_INPUT) {
+    if ((modes?.kittyKeyboardFlags ?? 0) > 0) {
+      return bytes
+    }
+    return encodeModifyOtherKeysEnter(modes?.modifyOtherKeys ?? 0, 3) ?? '\x1b\r'
   }
   if (bytes === TERMINAL_CSI_U_CTRL_ENTER_INPUT) {
     // A Windows host's pane may be ConPTY; an unknown host keeps CR, the pre-CSI-u behaviour.

@@ -1,4 +1,6 @@
 import { join } from 'node:path'
+import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
@@ -12,6 +14,12 @@ export async function resolveClaudeStructuredLaunchHome(
   recordHome: string
 ): Promise<string> {
   return (await prepareClaudeLaunchAccount(router, env, recordHome)).home
+}
+
+/** Where the chat last ran; launches follow the selection, so it can differ from the record's home. */
+export function claudeLastLaunchedHome(record: AgentSessionRecord): string | undefined {
+  const launched = record.launchedAccount?.accountHome
+  return launched && isLegacyAgentSessionAccountHome(launched) ? launched.path : undefined
 }
 
 type ClaudeTranscriptPresence = 'present' | 'absent' | 'unknown'
@@ -44,6 +52,8 @@ export async function claudeLaunchResumesTranscript(input: {
   providerSessionId: string
   claudeConfigDir: string
   recordHome: string
+  /** The home the chat last ran in, which may hold its transcript or rewind fork. */
+  launchedHome?: string
   /** The launch cwd; Claude keeps its transcript in this folder's project bucket. */
   cwd?: string
   /** Ephemeral runs write no transcript, so an unreadable folder still starts fresh. */
@@ -70,13 +80,14 @@ export async function claudeLaunchResumesTranscript(input: {
   if (input.leafUuid === null && !input.followDesktopSelection) {
     return false
   }
+  const chatHomes = [input.recordHome, ...(input.launchedHome ? [input.launchedHome] : [])]
   const otherHomes = router
-    ? [input.recordHome, ...router.accountHomes(), router.systemDefaultHome()]
+    ? [...chatHomes, ...router.accountHomes(), router.systemDefaultHome()]
     : input.followDesktopSelection
-      ? [input.recordHome]
+      ? chatHomes
       : []
   let otherUnreadable = false
-  for (const home of otherHomes.filter((home) => home !== claudeConfigDir)) {
+  for (const home of new Set(otherHomes.filter((home) => home !== claudeConfigDir))) {
     const found = await presence(home)
     if (found === 'present') {
       throw new AgentSessionPreSpawnError(

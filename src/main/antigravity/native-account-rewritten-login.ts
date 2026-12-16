@@ -121,11 +121,18 @@ export async function saveAntigravityLogin(
       options?: AntigravityLoginSaveOptions
     ) => Promise<AntigravityCredentialIdentity | null>
     updateSnapshot: (vault: AntigravityAccountVault, current: AntigravityNativeCredential) => void
-    savedAs: (
-      vault: AntigravityAccountVault,
-      accountId: string | undefined,
-      replacing: string | undefined
-    ) => Promise<boolean>
+    logins: {
+      savedAs: (
+        vault: AntigravityAccountVault,
+        accountId: string | undefined,
+        replacing: string | undefined,
+        identified?: AntigravityNativeCredential
+      ) => Promise<boolean>
+      applyVerified: (
+        vault: AntigravityAccountVault,
+        current?: AntigravityNativeCredential
+      ) => { changed: boolean; finish: () => void }
+    }
   }
 ): Promise<{
   vault: AntigravityAccountVault
@@ -137,9 +144,17 @@ export async function saveAntigravityLogin(
       const latest = await deps.store.read()
       const existing = latest.accounts.find((entry) => deps.matches(entry, current))
       if (existing) {
-        if (await deps.savedAs(latest, existing.id, options?.replacing)) {
+        const savedChanged = await deps.logins.savedAs(
+          latest,
+          existing.id,
+          options?.replacing,
+          current
+        )
+        const applied = deps.logins.applyVerified(latest, current)
+        if (savedChanged || applied.changed) {
           await deps.store.write(latest)
         }
+        applied.finish()
         return { vault: latest, current, savedId: existing.id }
       }
       return { vault: latest, current, savedId: null }
@@ -166,8 +181,10 @@ export async function saveAntigravityLogin(
     }
     deps.updateSnapshot(latest, identified)
     const kept = latest.accounts.find((entry) => deps.matches(entry, identified))
-    await deps.savedAs(latest, kept?.id, options?.replacing)
+    await deps.logins.savedAs(latest, kept?.id, options?.replacing, identified)
+    const applied = deps.logins.applyVerified(latest, identified)
     await deps.store.write(latest)
+    applied.finish()
     return { vault: latest, current: identified, savedId: kept?.id ?? null }
   })
 }

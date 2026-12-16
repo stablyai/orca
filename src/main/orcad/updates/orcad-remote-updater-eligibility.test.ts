@@ -11,15 +11,23 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { orcadPendingActivationPath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import {
   classifyStandaloneOrcadInstall,
+  configureOrcadRemoteUpdaterForLaunch,
+  orcadRemoteUpdaterLaunchArch,
   writePendingOrcadActivationIntent
 } from './orcad-remote-updater-eligibility'
+import {
+  getRemoteServerUpdaterSnapshot,
+  resetRemoteServerUpdaterForTests
+} from '../../runtime/hosts/management/remote-server-updater'
 
 const roots: string[] = []
+beforeEach(resetRemoteServerUpdaterForTests)
 afterEach(async () => {
+  resetRemoteServerUpdaterForTests()
   while (roots.length > 0) {
     await rm(roots.pop()!, { recursive: true, force: true })
   }
@@ -69,6 +77,67 @@ describe('classifyStandaloneOrcadInstall', () => {
     await expect(classifyStandaloneOrcadInstall(await realpath(slot), alias)).resolves.toBe(
       'activated-slot'
     )
+  })
+})
+
+describe('orcadRemoteUpdaterLaunchArch', () => {
+  it('allows supervised Linux x64 launches and gates arm64 off', () => {
+    expect(
+      orcadRemoteUpdaterLaunchArch({
+        platform: 'linux',
+        arch: 'x64',
+        supervisorOwned: true,
+        managed: false,
+        appImage: false
+      })
+    ).toBe('x64')
+    expect(
+      orcadRemoteUpdaterLaunchArch({
+        platform: 'linux',
+        arch: 'arm64',
+        supervisorOwned: true,
+        managed: false,
+        appImage: false
+      })
+    ).toBeNull()
+  })
+
+  it('marks supervised-but-ineligible standalone launches as manualOnly without system-package copy', async () => {
+    const { installRoot, data } = await basePackage('orca 1.4.300\n')
+    await configureOrcadRemoteUpdaterForLaunch(
+      {
+        platform: 'linux',
+        arch: 'arm64',
+        supervisorOwned: false,
+        supervised: true,
+        managed: false,
+        appImage: false
+      },
+      { userDataPath: data, installRoot, getShutdownTrigger: () => null }
+    )
+    expect((await getRemoteServerUpdaterSnapshot('rt-1')).support).toEqual({
+      installMode: 'unsupported-headless-serve',
+      automatic: false,
+      reason: 'updater-unavailable',
+      manualOnly: true
+    })
+
+    await configureOrcadRemoteUpdaterForLaunch(
+      {
+        platform: 'linux',
+        arch: 'x64',
+        supervisorOwned: false,
+        supervised: false,
+        managed: false,
+        appImage: false
+      },
+      { userDataPath: data, installRoot, getShutdownTrigger: () => null }
+    )
+    expect((await getRemoteServerUpdaterSnapshot('rt-2')).support).toEqual({
+      installMode: 'unsupported-headless-serve',
+      automatic: false,
+      reason: 'manual-service-update-required'
+    })
   })
 })
 

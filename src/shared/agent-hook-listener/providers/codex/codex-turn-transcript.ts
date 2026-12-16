@@ -1,6 +1,22 @@
+import type { AgentTurnFailure } from '../../../agent-status/lifecycle/main-agent-status'
 import { codexSubagentPathLabel } from './codex-agent-path'
 import { type JsonRecord, record } from './codex-rollout-jsonl-format'
 import { SAFE_THREAD_ID } from './codex-rollout-paths'
+
+/** The last report can trail a rejection by the request that went over, so a window this full counts as the spent one. */
+const NEARLY_SPENT_PERCENT = 90
+const SAFE_ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/
+
+export type CodexRolloutRateLimitWindow = { usedPercent: number; resetsAt?: number }
+export type CodexRolloutRateLimitsSnapshot = {
+  primary?: CodexRolloutRateLimitWindow | null
+  secondary?: CodexRolloutRateLimitWindow | null
+}
+export type CodexTurnEnd = {
+  turnId: string
+  end: 'completed' | 'failed'
+  failure?: AgentTurnFailure
+}
 
 export type CodexTranscriptTurn = {
   turnId?: string
@@ -50,18 +66,104 @@ export function readChildModel(records: JsonRecord[]): string | undefined {
   return model
 }
 
-export function readTurnEnd(
-  recordValue: JsonRecord
-): { turnId: string; end: 'completed' | 'failed' } | undefined {
-  if (recordValue.type !== 'event_msg') {
+function readRateLimitWindow(value: unknown): CodexRolloutRateLimitWindow | null | undefined {
+  if (value === null) {
+    return null
+  }
+  const win = record(value)
+  if (!win || typeof win.used_percent !== 'number' || !Number.isFinite(win.used_percent)) {
     return undefined
   }
-  const payload = record(recordValue.payload)
+  const resetsAt =
+    typeof win.resets_at === 'number' && Number.isFinite(win.resets_at) && win.resets_at > 0
+      ? win.resets_at
+      : undefined
+  return { usedPercent: win.used_percent, ...(resetsAt !== undefined && { resetsAt }) }
+}
+
+export function mergeCodexRolloutRateLimits(
+  current: CodexRolloutRateLimitsSnapshot | undefined,
+  recordValue: JsonRecord
+): CodexRolloutRateLimitsSnapshot | undefined {
+  const payload = recordValue.type === 'event_msg' ? record(recordValue.payload) : undefined
+  const limits = payload?.type === 'token_count' ? record(payload.rate_limits) : undefined
+  if (!limits || (limits.limit_id != null && limits.limit_id !== 'codex')) {
+    return current
+  }
+  const primary = readRateLimitWindow(limits.primary)
+  const secondary = readRateLimitWindow(limits.secondary)
+  return primary === undefined && secondary === undefined
+    ? current
+    : {
+        ...current,
+        ...(primary !== undefined && { primary }),
+        ...(secondary !== undefined && { secondary })
+      }
+}
+
+/** The windows a usage-limit rejection spent, from Codex's last report (resets in epoch seconds).
+ *  A window that reset at or before `resetBefore` cannot be the one that rejected. */
+export function codexSpentRateLimitWindows<T extends { usedPercent: number; resetsAt?: unknown }>(
+  windows: readonly T[],
+  resetBefore: number
+): T[] {
+  const live = windows.filter(
+    (w) => typeof w.resetsAt !== 'number' || w.resetsAt * 1000 > resetBefore
+  )
+  const fullest = Math.max(-1, ...live.map((w) => w.usedPercent))
+  const threshold = fullest >= 100 ? 100 : fullest >= NEARLY_SPENT_PERCENT ? fullest : Infinity
+  return live.filter((w) => w.usedPercent >= threshold)
+}
+
+export function codexRolloutRateLimitResetsAt(
+  snapshot: CodexRolloutRateLimitsSnapshot | undefined,
+  referenceNow: number
+): number | undefined {
+  const spent = codexSpentRateLimitWindows(
+    [snapshot?.primary, snapshot?.secondary].filter((w) => w != null),
+    referenceNow
+  )
+  const resets = spent.flatMap((w) => (typeof w.resetsAt === 'number' ? [w.resetsAt * 1000] : []))
+  return resets.length > 0 && resets.length === spent.length ? Math.max(...resets) : undefined
+}
+
+const readCodexRolloutErrorCode = (value: unknown): string | undefined => {
+  const code = typeof value === 'string' ? value : Object.keys(record(value) ?? {})[0]
+  return code && SAFE_ERROR_CODE.test(code) ? code : undefined
+}
+
+export function readTurnEnd(
+  recordValue: JsonRecord,
+  rateLimits?: CodexRolloutRateLimitsSnapshot
+): CodexTurnEnd | undefined {
+  const payload = recordValue.type === 'event_msg' ? record(recordValue.payload) : undefined
   const turnId = typeof payload?.turn_id === 'string' ? payload.turn_id.trim() : ''
   if ((payload?.type !== 'task_complete' && payload?.type !== 'turn_complete') || !turnId) {
     return undefined
   }
-  return { turnId, end: payload.error == null ? 'completed' : 'failed' }
+  if (payload.error == null) {
+    return { turnId, end: 'completed' }
+  }
+  const errorObj = record(payload.error)
+  const error = readCodexRolloutErrorCode(errorObj?.codex_error_info)
+  if (!error) {
+    return { turnId, end: 'failed' }
+  }
+  const message = typeof errorObj?.message === 'string' ? errorObj.message.trim() : ''
+  const recordTime =
+    typeof recordValue.timestamp === 'string' ? Date.parse(recordValue.timestamp) : Number.NaN
+  const resetsAt =
+    error === 'usage_limit_exceeded'
+      ? codexRolloutRateLimitResetsAt(
+          rateLimits,
+          Number.isFinite(recordTime) ? recordTime : Date.now()
+        )
+      : undefined
+  return {
+    turnId,
+    end: 'failed',
+    failure: { error, ...(message && { message }), ...(resetsAt !== undefined && { resetsAt }) }
+  }
 }
 
 /** The child's turn after these records; undefined when they hold no turn boundary. */

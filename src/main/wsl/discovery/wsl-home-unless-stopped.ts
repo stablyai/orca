@@ -1,5 +1,5 @@
 import { getWslHomeAsync, listRunningWslDistrosAsync } from './distro-catalog'
-import { readConfirmedRunningWslDistros } from './wsl-background-distro-gate'
+import { readSettledConfirmedRunningWslDistroList } from './wsl-settled-running-distros'
 import { getCachedWslHome } from './wsl-home-cache'
 import { blockedWslDistroForPath } from '../filesystem/wsl-unc-access-gate'
 
@@ -17,7 +17,7 @@ async function homesOf(distros: readonly string[]): Promise<string[]> {
 }
 
 /**
- * UNC homes of distros a fresh running list confirms, for background scans (E9). A failed probe
+ * UNC homes of distros a fresh, settled running list confirms, for background scans (E9). A failed probe
  * lists none and says so (`confirmed: false`): a stale "running" answer plus a cached home would
  * hand a stopped distro's root to the scanner.
  */
@@ -25,7 +25,7 @@ export async function readRunningWslHomeDirsUnlessStopped(): Promise<{
   homes: string[]
   confirmed: boolean
 }> {
-  const read = await readConfirmedRunningWslDistros()
+  const read = await readSettledConfirmedRunningWslDistroList()
   return read.status === 'confirmed'
     ? { homes: await homesOf(read.distros), confirmed: true }
     : { homes: [], confirmed: false }

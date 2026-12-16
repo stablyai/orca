@@ -16,6 +16,7 @@ import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, U
 import { handleUserIndexAdmin } from './admin-user-index'
 import { dialledHostname, directorConfig } from './director-config'
 import { handleDirector, type DirectorContext } from './director'
+import { frontDoorDirectorFeatures, frontDoorDirectorRoute, handleFrontDoorDirector } from './front-door-director'
 
 export { HostRelay, SpliceRelay, UserHosts }
 
@@ -159,6 +160,22 @@ export default {
     if (!ingress && request.headers.has(INGRESS_HEADER)) { metric(env, 'ingress_refused', 1, '', [], '', requestPlace(request)) }
     const director = directorFor(env, request, ingress)
     if (director) { return handleDirector(request, url.pathname, director) }
+    // Director calls through a trusted front door (dark unless FRONT_DOOR_DIRECTOR is set).
+    if (ingress && env.FRONT_DOOR_DIRECTOR && edgeConfig(env).backend === 'object') {
+      const features = frontDoorDirectorFeatures(env)
+      const route = frontDoorDirectorRoute(features, request.method, url.pathname)
+      if (route) {
+        return handleFrontDoorDirector(request, route, {
+          features,
+          origin: ingress.origin,
+          host: (relayHostId) => env.HOST_RELAY.get(env.HOST_RELAY.idFromName(relayHostId)),
+          verifyToken: (token) => verifyRelayJwt(env, token),
+          admit: (kind) => admitPreAuth(env, request, kind, ingress),
+          record: (label) => metric(env, 'front_door_director', 1, label, [], '', requestPlace(request, ingress)),
+          now: () => Date.now()
+        })
+      }
+    }
     // Spike-only: force the object to reset (simulates eviction / runtime restart).
     const abort = url.pathname.match(/^\/__spike\/abort\/([^/]+)$/)
     if (abort && env.SPIKE_ADMIN === '1') {

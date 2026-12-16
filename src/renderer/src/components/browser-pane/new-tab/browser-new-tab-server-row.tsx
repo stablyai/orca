@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
 import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
 import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
@@ -11,6 +10,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { BrowserNewTabRow } from './browser-new-tab-row'
 import type { BrowserNewTabServer } from './use-browser-new-tab-servers'
+import { appStoreActions } from '@/store/actions'
 
 export function BrowserNewTabServerRow({
   server,
@@ -30,8 +30,8 @@ export function BrowserNewTabServerRow({
   const t = useTranslate()
   const { port, title, faviconDataUrl } = server
   const localhostLabelRoute = useLocalhostLabelRouteForPort(port)
-  const createBrowserTab = useAppStore((s) => s.createBrowserTab)
-  const setRemoteBrowserPageHandle = useAppStore((s) => s.setRemoteBrowserPageHandle)
+  const createBrowserTab = appStoreActions.createBrowserTab
+  const setRemoteBrowserPageHandle = appStoreActions.setRemoteBrowserPageHandle
   const address = addressForPort(port)
   const context = showOwner && port.kind === 'workspace' ? port.owner.displayName : port.processName
 

@@ -2,8 +2,10 @@ import type { BrowserWindow } from 'electron'
 import { registerCoreHandlers } from '../../ipc/register-core-handlers/register-core-handlers'
 import { attachMainWindowServices } from '../../window/attach-main-window-services'
 import { initTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
-import { fenceMainProcessCloudOnQuit } from '../cloud-startup/main-process-connector-startup'
+import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
+import { isFullTrustWindowSender, mainWindow } from '../../window/app-window-registry'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
 import {
   emitPluginWorktreeLifecycle,
   handleCodexHomePtySpawned,
@@ -37,7 +39,7 @@ async function installMainWindowCoreServices(
     recordRendererReload: (ignoreCache: boolean) => void
   }
 ): Promise<void> {
-  if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
+  if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
     throw new Error('Main window closed while preparing services')
   }
   const store = state.store
@@ -75,7 +77,6 @@ async function installMainWindowCoreServices(
     codexAccounts,
     claudeAccounts,
     rateLimits,
-    window.webContents.id,
     automations,
     {
       prepareForCodexLaunch: prepareCodexRuntimeHomeForLaunch,
@@ -106,9 +107,11 @@ async function installMainWindowCoreServices(
           preparePinnedLaunchHome: (home) => prepareCodexPinnedLaunchHome(home)
         })
       },
-      onBeforeRelaunch: async () => {
+      onRelaunchCommitted: () => {
         state.isQuitting = true
         fenceMainProcessCloudOnQuit()
+      },
+      onBeforeRelaunch: async () => {
         const { preserveAgentAuthBeforeRestart } =
           await import('../../providers/accounts/agent-auth-restart-preservation')
         await Promise.all([
@@ -118,11 +121,20 @@ async function installMainWindowCoreServices(
       },
       onQuit: quitFromUserCommand,
       orcaAccount,
-      rendererCheckpoint: state.core.rendererCheckpoint ?? undefined
+      rendererCheckpoint: state.core.rendererCheckpoint ?? undefined,
+      getPluginService: () => state.core.pluginService,
+      isPluginInitializationInFlight: () => Boolean(state.core.pendingPluginInitialization),
+      ensurePluginsInitialized: state.core.ensurePluginsInitialized ?? undefined,
+      onPluginsInitialized: (listener) => {
+        state.core.onPluginsInitialized = listener
+      }
     },
     state.core.pluginService ?? undefined,
-    state.core.ensurePluginMarketplaceServices
+    state.core.ensurePluginMarketplaceServices || state.core.ensurePluginsInitialized
       ? async () => {
+          if (!state.core.ensurePluginMarketplaceServices && state.core.ensurePluginsInitialized) {
+            await state.core.ensurePluginsInitialized()
+          }
           const ensure = state.core.ensurePluginMarketplaceServices
           if (!ensure) {
             throw new Error('Plugin marketplace services are not available')
@@ -142,7 +154,7 @@ async function installMainWindowCoreServices(
         }
       : undefined
   )
-  if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
+  if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
     throw new Error('Main window closed while preparing services')
   }
   automations.start()
@@ -164,7 +176,7 @@ async function installMainWindowCoreServices(
       awaitLocalPtyStartup: () => state.localPtyStartupReady,
       awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
       onBeforeRendererReload: ({ ignoreCache, webContentsId }) => {
-        if (window.webContents.id === webContentsId) {
+        if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
           deps.markExpectedRendererReload(webContentsId)
         }
         deps.recordRendererReload(ignoreCache)
@@ -183,10 +195,12 @@ async function installMainWindowCoreServices(
       onWorktreeLifecycle: emitPluginWorktreeLifecycle
     }
   )
-  if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
+  if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
     throw new Error('Main window closed while preparing services')
   }
   // Attach durable diagnostic pulls now, defer process launch past first paint.
   initTccPromptNotice(window, { deferWatchUntilReadyToShow: true })
-  rateLimits.attach(window)
+  rateLimits.attach(window, (rateLimitState) => {
+    sendToAllFullWindows('rateLimits:update', rateLimitState)
+  })
 }

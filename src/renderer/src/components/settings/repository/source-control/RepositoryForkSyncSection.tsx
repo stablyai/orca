@@ -180,7 +180,7 @@ export function RepositoryForkSyncSection({
           { key: 'auto.components.settings.repository.search.syncFork', fallback: 'sync fork' },
           {
             key: 'auto.components.settings.repository.search.keepForkUpToDate',
-            fallback: 'keep fork up to date'
+            fallback: 'Keep Fork Up to Date'
           },
           {
             key: 'auto.components.settings.repository.search.fastForward',

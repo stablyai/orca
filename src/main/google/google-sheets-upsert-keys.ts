@@ -1,5 +1,10 @@
 import { GoogleToolError } from './google-api-client'
 
+/** Sheets `USER_ENTERED` strips one leading apostrophe (the force-text prefix) on write. */
+export function normalizeUpsertInputKey(rawText: string): string {
+  return (rawText.startsWith("'") ? rawText.slice(1) : rawText).trim()
+}
+
 export function requireUniqueUpsertKeys(keys: readonly string[], column: string): void {
   const seen = new Set<string>()
   for (const key of keys) {

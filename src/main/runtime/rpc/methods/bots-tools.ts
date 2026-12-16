@@ -1,5 +1,5 @@
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
-import { forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
+import { botToolsEpoch, forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { BotOwnTool, BotToolServer } from '../../../../shared/bot-tools'
@@ -44,9 +44,9 @@ import {
   finishBotToolSignIn
 } from '../../../bots/bot-tools-sign-in'
 import {
-  cancelBotToolHealthChecks,
-  sharedBotToolHealthCheck
-} from '../../../bots/bot-tool-health-checks'
+  cancelHostListHealthChecks,
+  joinHostListHealthCheck
+} from '../../../mcp-servers/mcp-host-list-health-checks'
 import { parseBotToolPaste } from '../../../../shared/bot-tool-paste'
 import { readBotToolDetails, resolveBotToolInput } from '../../../bots/bot-tool-details'
 import { claudeConfigDirEnvPatch } from '../../../claude/structured/launch/claude-config-dir-pin'
@@ -56,16 +56,16 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { appendOrcaChatCard } from '../../orca-chat-card'
 import { defineMethod, sharedByBot, InvalidArgumentError } from '../core'
 import { refuseFromLook, targetBot } from './bots-tools-target'
+import { problemsClient } from './problems-client'
 
 const botToolSignInFolder = (botId: string): string =>
   join(getProfileUserDataPath(), 'bot-tool-sign-in', botId)
 
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
-export async function botToolsHome(runtime: OrcaRuntimeService, bot: Bot): Promise<BotToolsHome> {
-  const bots = runtime.bots.list()
+export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot.agent) {
+  const bots = rt.bots.list()
   const current = bots.find((entry) => entry.id === bot.id)
-  const agent = bot.agent
-  return toolsHomeFor(runtime, agent, {
+  return toolsHomeFor(rt, agent, {
     botId: bot.id,
     folder: botHomeFolder(bot),
     signInFolder: botToolSignInFolder(bot.id),
@@ -117,14 +117,14 @@ const scrubs = new WeakMap<OrcaRuntimeService, ClaudeMirrorScrubs>()
  * Moves saved values an older Orca left in the bot's tools file, and in the Claude config of the
  * account its CLI runs on now, to the credential store; throws when that can't be done.
  */
-export async function scrubBotToolSecrets(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
+export async function scrubBotToolSecrets(rt: OrcaRuntimeService, bot: Bot, agent = bot.agent) {
   await readBotToolServers(botHomeFolder(bot))
-  if (bot.agent !== 'claude' || !existsSync(botToolSignInFolder(bot.id))) {
+  if (agent !== 'claude' || !existsSync(botToolSignInFolder(bot.id))) {
     return
   }
-  const state = scrubs.get(runtime) ?? new ClaudeMirrorScrubs()
-  scrubs.set(runtime, state)
-  const home = await botToolsHome(runtime, bot)
+  const state = scrubs.get(rt) ?? new ClaudeMirrorScrubs()
+  scrubs.set(rt, state)
+  const home = await botToolsHome(rt, bot, agent)
   if (hasBotToolsCli(home)) {
     await state.ensure(home)
   }
@@ -175,9 +175,12 @@ export const BOT_TOOLS_METHODS = [
     handler: async (params, context) => {
       const bot = targetBot(params, context)
       const remote = params.scope === 'remote'
-      const problems = await sharedBotToolHealthCheck(
-        bot.id,
-        `${bot.agent}\0${remote ? 'remote' : 'all'}`,
+      // Shared with every caller asking meanwhile; it stops once the last one's request ends. A
+      // request after a tools write or sign-in (epoch) never joins a check of the old tools.
+      const problems = await joinHostListHealthCheck(
+        `bot\0${bot.id}\0${bot.agent}\0${remote ? 'remote' : 'all'}\0${botToolsEpoch(botHomeFolder(bot))}`,
+        problemsClient(context, bot.id),
+        context.signal,
         async (signal) => {
           await scrubBotToolSecrets(context.runtime, bot)
           return botToolProblems(await botToolsHome(context.runtime, bot), { remote, signal })
@@ -193,7 +196,8 @@ export const BOT_TOOLS_METHODS = [
     ...sharedByBot('workspace'),
     params: BotToolsList,
     handler: (params, context) => {
-      cancelBotToolHealthChecks(targetBot(params, context).id)
+      // Only this caller lets go of the bot's checks; another caller's keeps running.
+      cancelHostListHealthChecks(problemsClient(context, targetBot(params, context).id))
       return { cancelled: true }
     }
   }),

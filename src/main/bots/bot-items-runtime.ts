@@ -148,13 +148,16 @@ export class BotItemsHost {
   /** Once the runtime has its bot hooks: an existing items file sends what a crash left owed and
    *  catches up worker and PR evidence, scheduler or not. */
   startRecovery(): void {
-    void this.recover().catch(warn)
+    void this.existingStore()
+      .then((store) => store && this.sendOwedMail())
+      .catch(warn)
   }
 
-  private async recover(): Promise<void> {
-    if (await this.existingStore()) {
-      await this.sendOwedMail()
-    }
+  /** Releases a deleted bot's open items, active holds, owed mail, and PR watches. */
+  async forgetBot(botId: string): Promise<void> {
+    await this.existingStore(false)
+      .then((store) => store?.forgetBot(botId))
+      .catch(warn)
   }
 
   /** This profile's store, opened only when its items file exists. */

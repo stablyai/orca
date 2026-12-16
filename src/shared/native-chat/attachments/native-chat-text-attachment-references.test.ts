@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../agent-session/agent-session-attachments'
 import {
   nativeChatAttachmentDisplay,
+  nativeChatAttachmentPaths,
   stripNativeChatAttachmentTokens
 } from './native-chat-text-attachment-references'
 
@@ -89,6 +90,20 @@ describe('native-chat-text-attachment-references display stripping', () => {
     expect(nativeChatAttachmentDisplay(mixed)).toEqual({
       text: 'compare with @src/report.ts and `@"/Users/alex/Downloads/quarterly report 2.pdf"`',
       paths: ['/Users/alex/Downloads/quarterly report 2.pdf']
+    })
+  })
+
+  it('masks many fenced blocks in one pass while keeping outside attachment references', () => {
+    const fencedBlocks = Array.from(
+      { length: 2000 },
+      (_, index) => `\`\`\`ts\nimport x${index} from '@/code/ignored-${index}.ts'\n\`\`\``
+    ).join('\n')
+    const input = `${fencedBlocks}\nplease check @/Users/alex/Downloads/report.pdf`
+
+    expect(nativeChatAttachmentPaths(input)).toEqual(['/Users/alex/Downloads/report.pdf'])
+    expect(nativeChatAttachmentDisplay(input)).toEqual({
+      text: `${fencedBlocks}\nplease check`,
+      paths: ['/Users/alex/Downloads/report.pdf']
     })
   })
 })
