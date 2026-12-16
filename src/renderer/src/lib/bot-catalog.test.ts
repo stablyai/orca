@@ -5,6 +5,7 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { resendBotTeamShare } from '@/components/bots/team-share/bot-team-share-rpc'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { retainKeptBotHostLists } from './bot-host-kept-lists'
 import { readHostBots, refreshBotHost, updateBot } from './bot-catalog'
@@ -85,6 +86,41 @@ it.each([true, false])(
 
     const live = allowed()
     unlist()
+    offline()
+    expect({ live, offline: allowed() }).toEqual({
+      live: allowChatDeletion,
+      offline: allowChatDeletion
+    })
+  }
+)
+
+it.each([true, false])(
+  'keeps confirmed allowChatDeletion=%s when a resend reply arrives late',
+  async (allowChatDeletion) => {
+    const invite = { kind: 'invite', shareId: 's1', email: 'a@example.com', addedAt: 1 } as const
+    const previous = makeTestBot({ allowChatDeletion: !allowChatDeletion, shares: [invite] })
+    const { target, allowed, offline } = listPairedBot('runtime:paired', previous)
+    const shares = [{ ...invite, emailedAt: 2 }]
+    const answer = { bot: { ...previous, shares, updatedAt: 2 }, emailed: false }
+    const reply = Promise.withResolvers<typeof answer>()
+    const finalRead = Promise.withResolvers<void>()
+    rpc
+      .mockReturnValueOnce(reply.promise)
+      .mockResolvedValueOnce({ bot: { ...previous, allowChatDeletion } })
+      .mockImplementationOnce(async () => {
+        finalRead.resolve()
+        throw new Error('disconnected')
+      })
+
+    const resend = resendBotTeamShare(target, invite.shareId)
+    await updateBot(target, { allowChatDeletion })
+    expect(allowed()).toBe(allowChatDeletion)
+    reply.resolve(answer)
+    expect(await resend).toBe(answer)
+    await finalRead.promise
+    expect(answer).toMatchObject({ bot: { allowChatDeletion: !allowChatDeletion }, emailed: false })
+    expect(readHostBots(target.hostId)[0]).toMatchObject({ shares, updatedAt: 2 })
+    const live = allowed()
     offline()
     expect({ live, offline: allowed() }).toEqual({
       live: allowChatDeletion,
