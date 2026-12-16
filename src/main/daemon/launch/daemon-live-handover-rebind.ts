@@ -172,15 +172,20 @@ async function removeHandoverBundle(path: string): Promise<void> {
 export async function abortExportedHandover(
   sourceClient: Pick<DaemonClient, 'request'>,
   bundlePath: string | null,
-  keepBundle: boolean
-): Promise<void> {
-  if (!bundlePath) {
-    return
+  keepBundle: boolean,
+  exportRequested = false
+): Promise<boolean> {
+  if (!bundlePath && !exportRequested) {
+    return true
   }
-  await sourceClient.request('abortHandoverState', undefined, 3_000).catch(() => {})
-  if (!keepBundle) {
+  const aborted = await sourceClient.request('abortHandoverState', undefined, 3_000).then(
+    () => true,
+    () => false
+  )
+  if (!keepBundle && bundlePath) {
     await removeHandoverBundle(bundlePath)
   }
+  return aborted
 }
 
 export function stagingEndpointsFor(runtimeDir: string, socketPath: string) {
