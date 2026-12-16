@@ -18,7 +18,7 @@ import {
   TelegramCredentialStore,
   type TelegramBotCredential
 } from './telegram-credential-store'
-import { disableTelegramGroupPrivacy } from './telegram-group-privacy'
+import { applyTelegramDefaultSettings } from './telegram-group-privacy'
 import { TelegramPollerManager, type TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
 import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
@@ -148,7 +148,7 @@ export class TelegramHostService {
       if (known.has(cred.botId)) {
         this.activateCredential(cred)
         if (cred.canReadAllGroupMessages !== true) {
-          this.disableGroupPrivacy(cred.telegramBotId)
+          this.applyDefaultSettings(cred.telegramBotId, false)
         }
       }
     }
@@ -169,17 +169,17 @@ export class TelegramHostService {
     }
   }
 
-  disableGroupPrivacy(telegramBotId: string): void {
+  applyDefaultSettings(telegramBotId: string, includePrivateTopics = false): void {
     const client = this.clients.get(telegramBotId)
     if (!client || !this.started) {
       return
     }
-    disableTelegramGroupPrivacy({
+    applyTelegramDefaultSettings({
       client,
+      includePrivateTopics,
       isActive: () => this.started && this.botsCache.has(telegramBotId),
-      needsMetadataUpdate: () =>
-        this.botsCache.get(telegramBotId)?.canReadAllGroupMessages !== true,
-      markDisabled: () => this.updateBotMetadata(telegramBotId, { canReadAllGroupMessages: true }),
+      getCurrent: () => this.botsCache.get(telegramBotId),
+      updateMetadata: (patch) => this.updateBotMetadata(telegramBotId, patch),
       recordError: (err) => this.poller.recordApiError(telegramBotId, err)
     })
   }

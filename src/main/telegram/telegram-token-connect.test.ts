@@ -66,12 +66,13 @@ describe('connect Telegram with a pasted token', () => {
     }
     bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
   }
-  const dm = (fromId: number, name: string, text: string) => {
+  const dm = (fromId: number, name: string, text: string, threadId?: number) => {
     const id = nextUpdate++
     fake.pushUpdate(TOKEN, {
       update_id: id,
       message: {
         message_id: id,
+        ...(threadId !== undefined ? { message_thread_id: threadId, is_topic_message: true } : {}),
         date: NOW_SEC,
         chat: { id: fromId, type: 'private' },
         from: { id: fromId, is_bot: false, first_name: name },
@@ -170,13 +171,19 @@ describe('connect Telegram with a pasted token', () => {
     expect(code).toMatch(/^pair \d{6}$/)
     await vi.waitFor(() => {
       expect(
-        fake.recordedCalls.some(
-          (c) =>
-            c.token === TOKEN &&
-            c.method === 'setMySettings' &&
-            c.body.can_read_all_group_messages === true
-        )
-      ).toBe(true)
+        fake.recordedCalls.filter((c) => c.token === TOKEN && c.method === 'setMySettings')
+      ).toEqual([
+        {
+          token: TOKEN,
+          method: 'setMySettings',
+          body: {
+            can_read_all_group_messages: true,
+            has_topics_enabled: true,
+            allows_users_to_create_topics: true,
+            has_topic_sidebar: true
+          }
+        }
+      ])
     })
     expect(bots[0].telegramBots?.[0]).toMatchObject({ telegramBotId: '800303' })
     expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBeUndefined()
@@ -186,7 +193,7 @@ describe('connect Telegram with a pasted token', () => {
     expect(turns).toEqual([])
     expect(sentTexts()).toEqual([])
 
-    await handled(dm(7001, 'Ada', code))
+    await handled(dm(7001, 'Ada', code, 42))
     expect(telegramClaimState(host, '800303')).toMatchObject({
       ok: true,
       value: { status: 'claimed', bot: { ownerTelegramUserId: '7001', ownerName: 'Ada' } }
@@ -197,6 +204,9 @@ describe('connect Telegram with a pasted token', () => {
     })
     expect(bots[0].members).toEqual([])
     expect(sentTexts()).toEqual(['Hi Ada! Send me a message anytime to ask Wren.'])
+    expect(fake.recordedCalls.find((c) => c.method === 'sendMessage')?.body.message_thread_id).toBe(
+      42
+    )
 
     // The same code again, from someone else, claims nothing.
     await handled(dm(6001, 'Stranger', code))
@@ -301,6 +311,10 @@ describe('connect Telegram with a pasted token', () => {
     if (res.ok && res.value.status === 'pending') {
       expect(res.value.bot.ownerTelegramUserId).toBeUndefined()
     }
+    // Reconnecting the same bot ID must not re-send private-topic flags.
+    expect(
+      fake.recordedCalls.filter((c) => c.token === TOKEN && c.method === 'setMySettings')
+    ).toEqual([])
   })
 })
 
