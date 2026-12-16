@@ -451,14 +451,12 @@
 1 src/renderer/src/components/terminal-pane/provider-notices/claude-account-shell/ClaudeOldTerminalBanner.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/provider-notices/codex-server-isolation/codex-terminal-server-isolation-notice.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/attach/main-pane-attach-miss.ts:wildcard
-1 src/renderer/src/components/terminal-pane/pty-connection/attach/main-pane-attach.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/emulation/native-windows-pane-policy.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/geometry/pane-windows-pty-model.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/notifications/agent-task-complete-notify.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/notifications/agent-task-complete-settings.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/output/hidden-graphics-delivery.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/predictive-echo/remote-echo-settings-sync.ts:wildcard
-1 src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts:wildcard
 3 src/renderer/src/components/terminal-pane/pty-transport/recovery/server-outage/RemoteServerOutageNotice.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/pty-transport/recovery/server-outage/remote-server-outage.ts:wildcard

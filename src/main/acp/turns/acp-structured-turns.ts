@@ -42,7 +42,7 @@ export class AcpStructuredTurns {
   private readonly compaction = new AcpSideChannelCompaction()
 
   constructor(private readonly deps: AcpStructuredTurnsDeps) {
-    this.steersMail = deps.steeringSessionId !== undefined || deps.dialect?.promptSteers === true
+    this.steersMail = deps.steering !== undefined || deps.dialect?.promptSteers === true
     this.steerCancel = new AcpSteerCancel(
       deps,
       () => this.holdsSteers,
@@ -91,7 +91,7 @@ export class AcpStructuredTurns {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update)
       deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
     }
-    if (deps.steeringSessionId !== undefined) {
+    if (deps.steering !== undefined) {
       deps.lane.onTurnOpened(() => {
         if (this.steers.held && joinableTurn()) {
           this.steers.advance()

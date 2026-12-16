@@ -5,6 +5,7 @@ import {
   isSkillPickerTriggered
 } from '../../../../../../src/shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { applyPickerSuggestion } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-triggers'
+import { isNativeChatCommandPosition } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import { markdownReturnEdit } from '../../../../../../src/shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import {
   structuredAgentSessionModePickDraft,
@@ -61,7 +62,7 @@ export function useMobileNativeChatComposerMenu(input: {
   onSlashMenuOpen?: () => void
   onSlashMenuDemand?: (open: boolean) => void
   /** A picked skill; a send carries its file while its token stays, and treats a leading one as chat. */
-  onPickSkill?: (skill: Extract<ComposerMenuRow, { kind: 'skill' }>) => void
+  onPickSkill?: (skill: Extract<ComposerMenuRow, { kind: 'skill' }>, atCommand: boolean) => void
   /** An Orca command row was picked; it outranks an earlier skill pick of the same token. */
   onPickOrcaCommand?: (token: string) => void
   editing?: boolean
@@ -263,7 +264,8 @@ export function useMobileNativeChatComposerMenu(input: {
       row.kind === 'skill' && next.insertedToken && next.caret === row.token.length + 1
     setDraft(leadingSkill ? `${row.token} ${next.draft.slice(next.caret).trimStart()}` : next.draft)
     if (row.kind === 'skill') {
-      input.onPickSkill?.(row)
+      const at = isNativeChatCommandPosition(next.draft, next.caret - next.insertedToken.length - 1)
+      input.onPickSkill?.(row, at)
     }
     placeCaret(next.caret)
   }

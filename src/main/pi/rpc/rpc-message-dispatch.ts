@@ -72,7 +72,10 @@ export async function dispatchPiRpcMessage(
           session.selected,
           key,
           value,
-          { signal: input.signal },
+          {
+            signal: input.signal,
+            modelApplied: (model) => session.turns.usage.modelInForce(model)
+          },
           session.optionProof
         )
       } catch (error) {

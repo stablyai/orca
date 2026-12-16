@@ -30,6 +30,16 @@ import {
 import { agyAuthProbeConfigFingerprint } from './agy-non-google-auth'
 import { antigravityTakesSystemPrompt } from '../acp/launch/acp-instructions'
 import { listAntigravityProbeSessionsWithStartupRetry } from './antigravity-host-acp-auth-retry'
+import { isScriptWrapperCommand } from './agy-launch-credential-authority'
+import {
+  antigravityHostAcpInvocationKey,
+  clearAntigravityHostAcpVersions,
+  readyAntigravityHostAcpVersion,
+  setActiveAntigravityHostAcpInvocation,
+  setLatestAntigravityHostAcpCheck
+} from './antigravity-host-acp-version'
+
+export { readyAntigravityHostAcpVersion, setActiveAntigravityHostAcpInvocation }
 
 /** The oldest agy shown to run a chat on a home it is given (`--gemini-dir`) and to ignore an
  *  inherited GEMINI_API_KEY unless its own settings pick a key provider (checked on 1.5.5, 1.5.13
@@ -100,6 +110,7 @@ export function isAntigravityHostAccountHome(home: AgentSessionAccountHome): boo
 export type AntigravityHostAcpAnswer = 'ready' | 'signedOut' | 'incompatible' | 'unanswered'
 // Keyed by the binary's identity so an upgrade or reinstall is checked again.
 type HostCheck = {
+  invocationKey: string
   identity: string
   answer: Promise<AntigravityHostAcpAnswer>
   retryAt?: number
@@ -121,17 +132,8 @@ function answersChanged(): void {
 /** After agy's login changes, the next check asks again instead of trusting the last answer. */
 export function forgetAntigravityHostAcpChecks(): void {
   loginChecks.clear()
-  latestAsked = null
+  clearAntigravityHostAcpVersions()
   answersChanged()
-}
-
-// The check behind the latest answer, cached or not, so the version is never another binary's.
-let latestAsked: HostCheck | null = null
-
-/** The version of the agy the latest answer vouched for, for naming what chats run on; null when it
- *  did not pass. Reads the cache only, so it never starts agy. */
-export function readyAntigravityHostAcpVersion(): string | null {
-  return latestAsked?.version ?? null
 }
 
 /** Rises when checks are forgotten or a recheck answers differently, so remembered choices retire. */
@@ -146,12 +148,14 @@ export function onAntigravityHostAcpAnswersChanged(listener: () => void): () => 
 
 type ProbeInput = Pick<
   AcpHostBackendInput,
-  'command' | 'env' | 'envToDelete' | 'homePath' | 'stateDirectory'
->
+  'command' | 'prefixArgs' | 'env' | 'envToDelete' | 'homePath' | 'stateDirectory'
+> & {
+  defaultEnv?: Readonly<Record<string, string>>
+}
 
 /** Readiness needs a session request; compatibility alone never reads the account's login. */
 export async function checkAntigravityHostAcp(
-  { command, env, envToDelete, homePath, stateDirectory }: ProbeInput,
+  { command, prefixArgs = [], env, envToDelete, homePath, stateDirectory, defaultEnv }: ProbeInput,
   {
     sessions,
     start = true,
@@ -163,9 +167,11 @@ export async function checkAntigravityHostAcp(
     return 'unanswered'
   }
   const identity = `${stats.size}:${stats.mtimeMs}`
+  const mayWrap = prefixArgs.length > 0 || (await isScriptWrapperCommand(command, process.platform))
+  const invocationKey = antigravityHostAcpInvocationKey(command, prefixArgs, defaultEnv)
   const key = sessions
-    ? `${command}\u0000${homePath}\u0000${includeUserGatewayConfig ? '1' : '0'}\u0000${await agyAuthProbeConfigFingerprint(homePath, resolveProviderChildEnv({ env, envToDelete }, process.env))}`
-    : command
+    ? `${invocationKey}\u0000${homePath}\u0000${includeUserGatewayConfig ? '1' : '0'}\u0000${await agyAuthProbeConfigFingerprint(homePath, resolveProviderChildEnv({ env, envToDelete }, process.env))}`
+    : invocationKey
   const checks = sessions ? loginChecks : compatibilityChecks
   const cached = checks.get(key)
   if (
@@ -173,7 +179,7 @@ export async function checkAntigravityHostAcp(
     (cached.retryAt === undefined || Date.now() < cached.retryAt)
   ) {
     if (sessions) {
-      latestAsked = cached
+      setLatestAntigravityHostAcpCheck(invocationKey, cached)
     }
     return cached.answer
   }
@@ -183,10 +189,11 @@ export async function checkAntigravityHostAcp(
   }
   let answered = false
   const check: HostCheck = {
+    invocationKey,
     identity,
     retryAt: Date.now() + RECHECK_MS,
     answer: initializeAntigravityAcp(
-      { command, env, envToDelete, args: ['acp', AGY_SKIP_PERMISSIONS_FLAG] },
+      { command, env, envToDelete, args: [...prefixArgs, 'acp', AGY_SKIP_PERMISSIONS_FLAG] },
       PROBE_TIMEOUT_MS,
       {
         stateDirectory,
@@ -221,7 +228,7 @@ export async function checkAntigravityHostAcp(
       (initialized): AntigravityHostAcpAnswer => {
         if (sessions) {
           check.version = initialized.agentInfo?.version
-        } else {
+        } else if (!mayWrap) {
           // Compatibility changes only with the binary, whose identity keys this check.
           check.retryAt = undefined
         }
@@ -240,7 +247,9 @@ export async function checkAntigravityHostAcp(
           error instanceof IncompatibleHostAcp ||
           (!answered && error instanceof AcpConnectionClosedError)
         ) {
-          check.retryAt = undefined
+          if (!mayWrap) {
+            check.retryAt = undefined
+          }
           return 'incompatible'
         }
         return 'unanswered'
@@ -255,7 +264,7 @@ export async function checkAntigravityHostAcp(
   }
   checks.set(key, check)
   if (sessions) {
-    latestAsked = check
+    setLatestAntigravityHostAcpCheck(invocationKey, check)
   }
   // A first answer or a changed one retires choices made without it.
   const previous = cached?.answer ?? Promise.resolve(null)
