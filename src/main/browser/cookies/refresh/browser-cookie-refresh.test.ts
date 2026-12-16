@@ -226,6 +226,45 @@ it.each([
   }
 )
 
+it('keeps a sign-out during a refresh even when the source no longer has the site', async () => {
+  directory = mkdtempSync(join(tmpdir(), 'orca-cookie-refresh-'))
+  const partition = 'persist:empty-source'
+  const login = { domain: 'example.dev', name: 'sid', value: 'previous' }
+  const initialSize = jar.length
+  jar.push(login)
+  try {
+    const publish = await stageBrowserCookieImport(
+      browser,
+      partition,
+      {},
+      [cookieFingerprint(login)],
+      0
+    )
+    await publish!()
+    const record = (await readCookieImportRecord(partition))!
+    const plan = await prepareCookieRefresh(browser, partition, { record })
+    if ('result' in plan) {
+      throw new Error('Expected a refresh plan')
+    }
+    jar.pop()
+    const result = await finishCookieRefresh(
+      partition,
+      plan,
+      null,
+      () => true,
+      () => {}
+    )
+    expect(result).toMatchObject({
+      summary: {
+        refresh: { refreshedSites: [], upToDateSites: [], keptChangedSites: ['example.dev'] }
+      }
+    })
+  } finally {
+    jar.length = initialSize
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 it('records the imported login and removes only its confirmed shadow when a page rotates the login', async () => {
   directory = mkdtempSync(join(tmpdir(), 'orca-cookie-refresh-'))
   const partition = 'persist:rotation'
@@ -280,7 +319,7 @@ it('records the imported login and removes only its confirmed shadow when a page
     )
     login.value = 'page-rotation'
     const staged: PublishCookieRecord[] = []
-    await finishCookieRefresh(
+    const result = await finishCookieRefresh(
       partition,
       plan,
       {
@@ -297,8 +336,14 @@ it('records the imported login and removes only its confirmed shadow when a page
       (commit) => staged.push(commit),
       changes
     )
+    expect(result).toMatchObject({
+      summary: {
+        refresh: { refreshedSites: [], upToDateSites: [], keptChangedSites: ['example.net'] }
+      }
+    })
     await staged[0]!()
     const published = (await readCookieImportRecord(partition))!
+    expect(published.lastRefreshedAt).toBeUndefined()
     expect(await prepareCookieRefresh(browser, partition, { record: published })).toMatchObject({
       targets: [],
       keptChangedSites: ['example.net']

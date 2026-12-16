@@ -14,6 +14,7 @@ import {
   type RawCookieEntry,
   type ValidatedCookie
 } from '../sources/browser-cookie-validation'
+import type { CookieImportChanges } from '../refresh/cookie-import-fingerprints'
 import { cookieImportTarget } from '../storage/browser-cookie-session-target'
 import { admitBrowserCookieImportTarget } from './browser-cookie-import-admission'
 import { runCookieImportTransaction } from './cookie-import-transaction'
@@ -103,15 +104,30 @@ export async function importCookiesFromFile(
     admission,
     { browserFamily: 'manual' },
     async () => {
-      const result = await importValidatedCookies(
-        validated,
-        entries.length,
-        cookieImportTarget(targetPartition),
-        {
-          signal: options.signal,
-          shouldWrite: () => admission.revalidate() === null
+      const changes: CookieImportChanges = { written: [], removed: new Set() }
+      let result: BrowserCookieImportResult
+      let revokeFailed = false
+      try {
+        result = await importValidatedCookies(
+          validated,
+          entries.length,
+          cookieImportTarget(targetPartition),
+          {
+            changes,
+            signal: options.signal,
+            shouldWrite: () => admission.revalidate() === null
+          }
+        )
+      } finally {
+        // A failed flush or session save cannot give an older browser revision authority again.
+        if (changes.written.length > 0) {
+          try {
+            await deleteCookieImportRecord(targetPartition)
+          } catch {
+            revokeFailed = true
+          }
         }
-      )
+      }
       const postWriteInvalid = admission.revalidate()
       if (postWriteInvalid) {
         return postWriteInvalid
@@ -122,10 +138,7 @@ export async function importCookiesFromFile(
         if (afterSaveInvalid) {
           return afterSaveInvalid
         }
-        // The transaction serializes this with browser imports and their revision-bound follow-ups.
-        try {
-          await deleteCookieImportRecord(targetPartition)
-        } catch {
+        if (revokeFailed) {
           return {
             ok: false,
             reason: 'Cookies were imported, but Orca could not clear the previous refresh source.'

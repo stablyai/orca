@@ -27,6 +27,7 @@ import { browserSessionRegistry } from '../../sessions/profiles/browser-session-
 import { validateBrowserRouteProfile } from '../../routing/sessions/browser-route-profile-validation'
 import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { shouldUpdateCookieImportBadge } from '../imports/cookie-import-transaction'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import { browserClientPageCookieJar } from '../../client-pages/lifecycle/browser-client-page-cookie-jars'
 
@@ -145,7 +146,10 @@ async function importIntoClientRoutePartition(
   const { importedCookies, refresh } = imported.result.summary
   const notifyHost = (): void =>
     browserSessionRegistry.onProfilesChanged?.(toRuntimeExecutionHostId(target.environmentId))
-  if (importedCookies > 0 && destination.isProfileJar(imported.partition)) {
+  if (
+    shouldUpdateCookieImportBadge(imported.result.summary) &&
+    destination.isProfileJar(imported.partition)
+  ) {
     // Badge this desktop’s server-route jar, rather than the local profile jar.
     await recordClientRouteCookieImportSource({
       route: target.environmentId,

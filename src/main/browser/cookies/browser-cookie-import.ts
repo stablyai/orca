@@ -138,11 +138,12 @@ export async function importCookiesFromBrowser(
         if (afterPublishInvalid) {
           return afterPublishInvalid
         }
+        const keptSites = new Set(result.summary.refresh?.keptChangedSites)
         const importedSites = [
           ...new Set(
             result.summary.domains
               .map((domain) => cookieImportSite(domain))
-              .filter((site): site is string => site !== null)
+              .filter((site): site is string => site !== null && !keptSites.has(site))
           )
         ]
         if (importedSites.length > 0 && signInMemory) {

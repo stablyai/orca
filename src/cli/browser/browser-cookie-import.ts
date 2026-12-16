@@ -75,6 +75,10 @@ function cookieCount(count: number): string {
   return `${count} ${count === 1 ? 'cookie' : 'cookies'}`
 }
 
+function partitionSkipNote(count: number): string {
+  return `Skipped ${cookieCount(count)} because of unreadable site partitions.`
+}
+
 export function formatCookieRefreshOutput(
   result: Extract<BrowserProfileImportFromBrowserResult, { ok: true }>,
   source: Pick<BrowserCookieRefreshSource, 'browserFamily' | 'profileName'> | null
@@ -101,9 +105,7 @@ export function formatCookieRefreshOutput(
     lines.push(`Could not decrypt ${cookieCount(failed)} from the source browser.`)
   }
   if (partitionSkippedCookies) {
-    lines.push(
-      `Skipped ${cookieCount(partitionSkippedCookies)} because of unreadable site partitions.`
-    )
+    lines.push(partitionSkipNote(partitionSkippedCookies))
   }
   return lines.length > 0 ? lines.join('\n') : 'Already up to date'
 }
@@ -135,6 +137,7 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       browserFamily,
       ...(browserProfile ? { browserProfile } : {}),
       sites: domains,
+      supportsPartitionSkippedCookies: true,
       ...(browserPageId ? { browserPageId } : {})
     }
     const result = await client.call<BrowserProfileImportFromBrowserResult>(
@@ -148,7 +151,10 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
     const { summary } = result.result
     printResult(result, json, () => {
       const sites = summary.domains.length > 0 ? summary.domains : domains
-      return `Imported ${cookieCount(summary.importedCookies)} for ${sites.join(', ')}`
+      const imported = `Imported ${cookieCount(summary.importedCookies)} for ${sites.join(', ')}`
+      return summary.partitionSkippedCookies
+        ? `${imported}\n${partitionSkipNote(summary.partitionSkippedCookies)}`
+        : imported
     })
   },
   'cookie refresh': async ({ flags, client, cwd, json }) => {

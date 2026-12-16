@@ -188,7 +188,7 @@ export async function finishCookieRefresh(
     : { totalCookies: 0, importedCookies: 0, skippedCookies: 0, domains: [] }
   const written = fingerprintsBySite(changes.written)
   const writtenTargets = plan.targets.filter((site) => written.has(site))
-  const after = await readJarSiteFingerprints(partition, new Set(writtenTargets))
+  const after = await readJarSiteFingerprints(partition, new Set(plan.targets))
   const incomplete =
     (summary.writeRejectedCookies ?? 0) > 0 ||
     summary.warning?.code === 'cookies-undecryptable' ||
@@ -198,23 +198,29 @@ export async function finishCookieRefresh(
   const updates = new Map<string, CookieFingerprint[]>()
   const refreshed = new Set<string>()
   const diverged = new Set<string>()
-  for (const site of writtenTargets) {
+  for (const site of plan.targets) {
     const before = plan.before.get(site) ?? []
     const live = after.get(site) ?? []
     const previous = plan.record.sites[site]!.cookies
+    const writes = written.get(site)
+    if (!writes) {
+      if (siteChangedSinceImport(previous, live, nowSeconds)) {
+        diverged.add(site)
+      }
+      continue
+    }
     // Only a complete, explicit replacement accepts a previously changed site's baseline.
     const baseline = changed.has(site) && !incomplete ? before : previous
     const { cookies, landed, removedShadow } = applyConfirmedCookieChanges(
       baseline,
-      written.get(site)!,
+      writes,
       changes.removed,
       live,
       nowSeconds
     )
     if (siteChangedSinceImport(cookies, live, nowSeconds)) {
       diverged.add(site)
-    }
-    if (removedShadow || siteValuesDiffer(before, landed)) {
+    } else if (removedShadow || siteValuesDiffer(before, landed)) {
       refreshed.add(site)
     }
     updates.set(site, cookies)
@@ -225,14 +231,16 @@ export async function finishCookieRefresh(
     upToDateSites: incomplete
       ? []
       : plan.targets.filter((s) => !refreshed.has(s) && !diverged.has(s)),
-    keptChangedSites: plan.keptChangedSites
+    keptChangedSites: [...plan.keptChangedSites, ...diverged]
   }
   stage(async () => {
     const published = await recordCookieImport(partition, {
       source: plan.source,
       full: false,
       at: plan.now,
-      refreshed: !incomplete || refreshed.size > 0,
+      refreshed:
+        refreshed.size > 0 ||
+        (refresh.upToDateSites.length > 0 && refresh.keptChangedSites.length === 0),
       sites: siteRecords(updates, writtenTargets, (site) =>
         refreshed.has(site) ? plan.now : (plan.record.sites[site]?.importedAt ?? plan.now)
       ),

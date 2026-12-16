@@ -4,6 +4,7 @@ import { isFatalCookieStoreError } from './browser-cookie-debugger-session'
 import {
   cdpCookieCoordinate,
   coordinateKey,
+  cookieValuesByKey,
   protectedSlotCoordinateKey,
   type CoordinateKeyCaches,
   type CookieCoordinate,
@@ -58,21 +59,25 @@ function addLandedToIndex(index: GroupLandedIndex, imported: CookieCoordinate): 
   }
 }
 
-const anyPathMatches = (livePath: string, list: readonly CookieCoordinate[] | undefined): boolean =>
-  list !== undefined && list.some((imported) => pathMatches(livePath, imported.path))
-
-// Equivalent to domainsOverlap(live, imported) && pathMatches(live.path, imported.path):
 // Chromium sends longer paths first, so only an equal or deeper live path can shadow the import.
-function shadowsAnyLanded(live: CookieCoordinate, index: GroupLandedIndex): boolean {
-  if (anyPathMatches(live.path, index.byExactDomain.get(live.domain))) {
+function shadowsAnyLanded(
+  live: CookieCoordinate,
+  index: GroupLandedIndex,
+  stillLanded?: (imported: CookieCoordinate) => boolean
+): boolean {
+  const matches = (list: readonly CookieCoordinate[] | undefined): boolean =>
+    list?.some(
+      (imported) => pathMatches(live.path, imported.path) && (!stillLanded || stillLanded(imported))
+    ) ?? false
+  if (matches(index.byExactDomain.get(live.domain))) {
     return true
   }
   for (let dot = live.domain.indexOf('.'); dot !== -1; dot = live.domain.indexOf('.', dot + 1)) {
-    if (anyPathMatches(live.path, index.domainCookiesByDomain.get(live.domain.slice(dot + 1)))) {
+    if (matches(index.domainCookiesByDomain.get(live.domain.slice(dot + 1)))) {
       return true
     }
   }
-  return !live.hostOnly && anyPathMatches(live.path, index.byParentSuffix.get(live.domain))
+  return !live.hostOnly && matches(index.byParentSuffix.get(live.domain))
 }
 
 export type ConfirmedImportWrite = { coordinate: CookieCoordinate; key: string; value: string }
@@ -155,7 +160,8 @@ export async function removeCookiesShadowingImport(
     }
   }
 
-  const shadowing: CdpCookieSlot[] = []
+  let removed = 0
+  let failed = 0
   const hasRelocated = relocatedValues.size > 0
   for (const { cookie, coordinate } of candidates) {
     const g = group(coordinate)
@@ -163,24 +169,31 @@ export async function removeCookiesShadowingImport(
       continue
     }
     const index = landedByGroup.get(g)
-    if (index && shadowsAnyLanded(coordinate, index)) {
-      // CDP deletes by exact domain spelling, so a host-only cookie never matches a domain one.
-      shadowing.push({
-        name: cookie.name,
-        domain: cookie.domain!,
-        path: cookie.path!,
-        ...(cookie.partitionKey ? { partitionKey: cookie.partitionKey } : {})
-      })
+    if (!index || !shadowsAnyLanded(coordinate, index)) {
+      continue
     }
-  }
-
-  let removed = 0
-  let failed = 0
-  for (const slot of shadowing) {
     if (options.shouldContinue && !options.shouldContinue()) {
       break
     }
+    // CDP deletes by exact domain spelling, so a host-only cookie never matches a domain one.
+    const slot: CdpCookieSlot = {
+      name: cookie.name,
+      domain: cookie.domain!,
+      path: cookie.path!,
+      ...(cookie.partitionKey ? { partitionKey: cookie.partitionKey } : {})
+    }
     try {
+      const current = cookieValuesByKey(await store.readAllCdpCookies(), caches, slot.name)
+      if (options.shouldContinue && !options.shouldContinue()) {
+        break
+      }
+      const unchanged = (row: CookieCoordinate): boolean => {
+        const key = coordinateKey(row)
+        return key !== null && current.get(key) === liveValueByKey.get(key)
+      }
+      if (!unchanged(coordinate) || !shadowsAnyLanded(coordinate, index, unchanged)) {
+        continue
+      }
       await store.deleteCdpCookie(slot)
       options.removed?.add(fingerprintIdentity(fingerprintSlot(slot)))
       removed += 1

@@ -10,6 +10,7 @@ import {
   clientRouteCookieImportSources,
   sshCookieImportRoute
 } from '../../browser/cookies/client-route/client-route-cookie-import-source-store'
+import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
 import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
@@ -91,15 +92,16 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
     }
   )
 
-  // Overlay desktop imports unavailable to the server's profile records, or to an SSH host's.
+  // An empty desktop jar has no badge. Only null delegates to the server's jar.
   ipc.handle(
     'browser:session:clientRouteImportSources',
-    (event, args: { environmentId?: unknown; sshTargetId?: unknown }) => {
+    async (event, args: { environmentId?: unknown; sshTargetId?: unknown }) => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return {}
       }
       if (typeof args?.environmentId === 'string') {
-        return clientRouteCookieImportSources(args.environmentId)
+        const sources = await clientRouteCookieImportSources(args.environmentId)
+        return getPairedRuntimeBrowserClientRouteIdentity(args.environmentId) ? sources : null
       }
       return typeof args?.sshTargetId === 'string'
         ? clientRouteCookieImportSources(sshCookieImportRoute(args.sshTargetId))

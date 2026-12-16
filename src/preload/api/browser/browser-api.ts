@@ -255,10 +255,10 @@ export type BrowserApi = {
       sites?: string[]
     }
   ) => Promise<BrowserCookieImportResult | null>
-  /** Import sources of a paired server's or SSH host's jars on this desktop, keyed by browser profile ID. */
+  /** Desktop jar badges by profile ID, or null when the paired server hosts the jar. */
   sessionClientRouteImportSources: (
     args: { environmentId: string } | { sshTargetId: string }
-  ) => Promise<Record<string, BrowserSessionProfileSource>>
+  ) => Promise<Record<string, BrowserSessionProfileSource> | null>
   /** Site permissions are local to this computer and browser profile. */
   sitePermissionsList: (args: { profileId: string }) => Promise<BrowserSitePermissionEntry[]>
   /** Null forgets the answer so the site is asked again. */

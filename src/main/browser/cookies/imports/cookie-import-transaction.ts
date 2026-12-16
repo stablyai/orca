@@ -1,11 +1,19 @@
 import type {
   BrowserCookieImportResult,
+  BrowserCookieImportSummary,
   BrowserSessionProfileSource
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import type { CookieImportAdmission } from './browser-cookie-import-admission'
 
 const pending = new Map<string, Promise<void>>()
+
+export function shouldUpdateCookieImportBadge({
+  importedCookies,
+  refresh
+}: BrowserCookieImportSummary): boolean {
+  return importedCookies > 0 && (!refresh || refresh.refreshedSites.length > 0)
+}
 
 // Snapshot saves take the mutation lock themselves. Order imports through publication without holding it.
 export async function runCookieImportTransaction(
@@ -28,13 +36,12 @@ export async function runCookieImportTransaction(
     if (!result.ok || !admission.targetProfileId) {
       return result
     }
-    const { importedCookies, refresh } = result.summary
-    if (importedCookies > 0 && (!refresh || refresh.refreshedSites.length > 0)) {
+    if (shouldUpdateCookieImportBadge(result.summary)) {
       browserSessionRegistry.updateProfileSource(admission.targetProfileId, {
         ...badge,
         importedAt: Date.now()
       })
-    } else if (refresh?.recordRevision) {
+    } else if (result.summary.refresh?.recordRevision) {
       browserSessionRegistry.onProfilesChanged?.()
     }
     return result

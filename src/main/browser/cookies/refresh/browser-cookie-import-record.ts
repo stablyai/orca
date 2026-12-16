@@ -21,6 +21,8 @@ const FORMAT_VERSION = 1
 type StoredRecords = Map<string, CookieImportRecord>
 let loaded: Promise<StoredRecords | null> | null = null
 let changes: Promise<unknown> = Promise.resolve()
+// A failed delete must still revoke the old revision. Retry it on the next durable change.
+const revoked = new Set<string>()
 const partitionGeneration = new Map<string, number>()
 const targetEpochs = new Map<string, number>()
 const activeFullClears = new Map<string, number>()
@@ -175,16 +177,30 @@ function load(): Promise<StoredRecords | null> {
 
 function change(
   apply: (records: StoredRecords) => StoredRecords | null,
-  strict = false
+  revokePartition?: string
 ): Promise<StoredRecords | null> {
   const run = changes.then(async () => {
+    if (revokePartition !== undefined) {
+      revoked.add(revokePartition)
+    }
     const current = await load()
     const path = storePath()
-    if (strict && (!current || !path)) {
-      throw new Error('browser_cookie_import_record_unavailable')
+    if (!current || !path) {
+      if (revokePartition !== undefined) {
+        throw new Error('browser_cookie_import_record_unavailable')
+      }
+      return null
     }
-    const next = current && path ? apply(current) : null
-    if (!next || !path) {
+    if (revokePartition !== undefined && !current.has(revokePartition)) {
+      revoked.delete(revokePartition)
+      return null
+    }
+    const records = new Map(current)
+    for (const partition of revoked) {
+      records.delete(partition)
+    }
+    const next = apply(records)
+    if (!next) {
       return null
     }
     const tmp = `${path}.${process.pid}.tmp`
@@ -198,11 +214,12 @@ function change(
       if (!(await renameFileWithWindowsRetryAsync(tmp, path))) {
         throw new Error('browser_cookie_import_record_unavailable')
       }
+      revoked.clear()
       loaded = Promise.resolve(next)
       return next
     } catch (error) {
       await unlink(tmp).catch(() => {})
-      if (strict) {
+      if (revokePartition !== undefined) {
         throw error
       }
       return null
@@ -229,9 +246,12 @@ export function cookieImportRecordRevision(record: CookieImportRecord): string {
   return revision
 }
 
-export const readCookieImportRecord = async (
+export async function readCookieImportRecord(
   partition: string
-): Promise<CookieImportRecord | null> => (await load())?.get(partition) ?? null
+): Promise<CookieImportRecord | null> {
+  const records = await load()
+  return revoked.has(partition) ? null : (records?.get(partition) ?? null)
+}
 
 export async function recordCookieImport(
   partition: string,
@@ -255,7 +275,7 @@ export async function recordCookieImport(
     if (next.expectedRecord !== undefined && existing !== next.expectedRecord) {
       return null
     }
-    return new Map(records).set(partition, mergeCookieImportRecord(existing, next))
+    return records.set(partition, mergeCookieImportRecord(existing, next))
   })
   return published?.get(partition) ?? null
 }
@@ -267,14 +287,7 @@ export function invalidateCookieImportPartitionGeneration(partition: string): vo
 }
 
 export async function deleteCookieImportRecord(partition: string): Promise<void> {
-  await change((records) => {
-    if (!records.has(partition)) {
-      return null
-    }
-    const next = new Map(records)
-    next.delete(partition)
-    return next
-  }, true)
+  await change((records) => records, partition)
 }
 
 export function forgetCookieImportRecord(partition: string): Promise<void> {

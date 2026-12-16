@@ -14,7 +14,7 @@ const { sqliteHandles, cleanupOrder, removedPaths, fsFailures, busy, ioError, wr
       sqliteHandles: { open: 0 },
       cleanupOrder: order,
       removedPaths: paths,
-      fsFailures: { copy: false, remove: false },
+      fsFailures: { copy: false, remove: false, afterCopy: vi.fn<(path: string) => void>() },
       busy: (): Error =>
         Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }),
       // Not a transient Windows lock code, so removeTree fails at once on every platform.
@@ -65,6 +65,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         throw busy()
       }
       await actual.copyFile(...args)
+      fsFailures.afterCopy(String(args[0]))
     },
     rm: async (...args: Parameters<typeof actual.rm>) => {
       cleanupOrder.push('rm')
@@ -94,6 +95,7 @@ beforeEach(() => {
   sqliteHandles.open = 0
   cleanupOrder.length = 0
   removedPaths.length = 0
+  fsFailures.afterCopy.mockReset()
   fsFailures.copy = false
   fsFailures.remove = false
   written.length = 0
@@ -187,6 +189,27 @@ it('refuses a stale SQLite-only import when the WAL cannot be copied', async () 
 
   expect(result).toMatchObject({ ok: false, reasonCode: 'databaseCopyFailed' })
   expect(written).toEqual([])
+})
+
+it.each(['delete', 'wal'])('refuses a snapshot changed during a %s journal copy', async (mode) => {
+  const cookiesPath = join(root, 'cookies.sqlite')
+  writeFirefoxCookies(cookiesPath)
+  const source = new sqlite.DatabaseSync(cookiesPath)
+  try {
+    source.exec(`PRAGMA journal_mode = ${mode}; UPDATE moz_cookies SET value = 'before'`)
+    fsFailures.afterCopy.mockImplementation((path) => {
+      if (path === (mode === 'wal' ? `${cookiesPath}-wal` : cookiesPath)) {
+        source.exec(
+          'INSERT INTO moz_cookies SELECT * FROM moz_cookies; CREATE TABLE extra (id INTEGER)'
+        )
+      }
+    })
+    const result = await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
+    expect(result).toMatchObject({ ok: false, reasonCode: 'databaseCopyFailed' })
+    expect(written).toEqual([])
+  } finally {
+    source.close()
+  }
 })
 
 it('returns the imported cookies when snapshot cleanup fails', async () => {

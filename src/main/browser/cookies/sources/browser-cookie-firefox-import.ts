@@ -1,5 +1,6 @@
 import SyncDatabase from '../../../sqlite/sync-database'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import type { BigIntStats } from 'node:fs'
 import { copyFile, mkdtemp, stat } from 'node:fs/promises'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { tmpdir } from 'node:os'
@@ -56,6 +57,27 @@ function firefoxExpirySeconds(expiry: number): number {
   return expiry > 1e11 ? expiry / 1000 : expiry
 }
 
+async function walState(path: string): Promise<BigIntStats | null> {
+  try {
+    return await stat(path, { bigint: true })
+  } catch (err) {
+    if (errnoCode(err) === 'ENOENT') {
+      return null
+    }
+    throw err
+  }
+}
+
+function unchanged(before: BigIntStats | null, after: BigIntStats | null): boolean {
+  return before === null || after === null
+    ? before === after
+    : before.dev === after.dev &&
+        before.ino === after.ino &&
+        before.size === after.size &&
+        before.mtimeNs === after.mtimeNs &&
+        before.ctimeNs === after.ctimeNs
+}
+
 export async function importCookiesFromFirefox(
   browser: DetectedBrowser,
   targetPartition: string,
@@ -69,24 +91,21 @@ export async function importCookiesFromFirefox(
   const wal = `${browser.cookiesPath}-wal`
   let copiedDatabase = false
   try {
-    const hadWal = await stat(wal).then(
-      () => true,
-      (err: unknown) => {
-        if (errnoCode(err) !== 'ENOENT') {
-          throw err
-        }
-        return false
-      }
-    )
+    const databaseBefore = await stat(browser.cookiesPath, { bigint: true })
+    const walBefore = await walState(wal)
     await copyFile(browser.cookiesPath, tmpCookiesPath)
     copiedDatabase = true
-    // SQLite rebuilds the SHM index. A WAL that vanished during the copy may have been checkpointed.
-    try {
+    // SQLite rebuilds SHM. A checkpoint or WAL reset during either copy invalidates the pair.
+    if (walBefore) {
       await copyFile(wal, `${tmpCookiesPath}-wal`)
-    } catch (err) {
-      if (hadWal || errnoCode(err) !== 'ENOENT') {
-        throw err
-      }
+    }
+    if (
+      !unchanged(walBefore, await walState(wal)) ||
+      !unchanged(databaseBefore, await stat(browser.cookiesPath, { bigint: true })) ||
+      (await stat(tmpCookiesPath, { bigint: true })).size !== databaseBefore.size ||
+      (walBefore && (await stat(`${tmpCookiesPath}-wal`, { bigint: true })).size !== walBefore.size)
+    ) {
+      throw new Error('Firefox cookie database changed during copy')
     }
   } catch (err) {
     // A lock outlasting the retries only orphans the temp dir.

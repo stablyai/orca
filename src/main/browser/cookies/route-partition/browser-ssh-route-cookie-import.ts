@@ -22,6 +22,7 @@ import {
   sshCookieImportRoute
 } from '../client-route/client-route-cookie-import-source-store'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
+import { shouldUpdateCookieImportBadge } from '../imports/cookie-import-transaction'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import {
   browserCookieImportSource,
@@ -165,7 +166,7 @@ async function importIntoSshRoutePartition(
     return { ok: false, reason: 'Import was canceled.' }
   }
   const { importedCookies, refresh } = imported.result.summary
-  if (importedCookies > 0) {
+  if (shouldUpdateCookieImportBadge(imported.result.summary)) {
     await recordClientRouteCookieImportSource({
       route: sshCookieImportRoute(target.sshTargetId),
       profileId: target.browserProfileId,

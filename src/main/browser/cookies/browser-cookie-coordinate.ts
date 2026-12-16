@@ -101,6 +101,24 @@ export function coordinateKey(coordinate: CookieCoordinate | null): string | nul
   return `${name}\0${domain}\0${path}\0${hostOnly ? '1' : '0'}\0${partition}`
 }
 
+export function cookieValuesByKey(
+  cookies: readonly CdpCookie[],
+  caches: CoordinateKeyCaches,
+  name?: string
+): Map<string, string> {
+  const values = new Map<string, string>()
+  for (const cookie of cookies) {
+    if (name !== undefined && cookie.name !== name) {
+      continue
+    }
+    const key = coordinateKey(cdpCookieCoordinate(cookie, caches))
+    if (key) {
+      values.set(key, cookie.value)
+    }
+  }
+  return values
+}
+
 export function protectedSlotCoordinateKey(
   slot: ProtectedCookieSlot,
   caches: CoordinateKeyCaches

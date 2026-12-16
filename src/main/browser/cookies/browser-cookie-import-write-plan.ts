@@ -1,5 +1,10 @@
+import { isIP } from 'node:net'
 import type { Cookie } from 'electron'
-import { HOST_COOKIE_PREFIX } from './browser-cookie-coordinate'
+import {
+  HOST_COOKIE_PREFIX,
+  coordinateKey,
+  type CookieCoordinate
+} from './browser-cookie-coordinate'
 import type {
   CookieClearIdentity,
   CookieClearPartitionKey,
@@ -66,6 +71,20 @@ export function planImportedCookieWrite(
 }
 
 export type SourceCookieToWrite = ImportedCookieFields & { partition: SourcePartitionRead }
+
+// Chromium can narrow a domain to host-only and escape the path when it stores a cookie.
+export function relocatedCookieKey(slot: CookieCoordinate | null): string | null {
+  if (!slot) {
+    return null
+  }
+  const hostOnly = slot.hostOnly || !slot.domain.includes('.') || isIP(slot.domain) !== 0
+  const path = slot.path.startsWith('/')
+    ? slot.path.toWellFormed().replace(/[^!-~]/gu, encodeURIComponent)
+    : '/'
+  return hostOnly === slot.hostOnly && path === slot.path
+    ? null
+    : coordinateKey({ ...slot, hostOnly, path })
+}
 
 export type ImportWritePhase = {
   importedCount: number
