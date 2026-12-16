@@ -36,7 +36,8 @@ function afterReadsOf(queryClient: QueryClient): Map<string, AfterRead> {
     const after = pending.get(query.queryHash)
     if (type === 'updated' && after && query.state.fetchStatus === 'idle') {
       pending.delete(query.queryHash)
-      if (after === 'refetch' && query.isActive()) {
+      const onFocus = () => query.observers.some((o) => o.shouldFetchOnWindowFocus())
+      if (after === 'refetch' && query.isActive() && (focusManager.isFocused() || !onFocus())) {
         refetchHostQueryAfterInFlight(queryClient, query)
       } else {
         query.invalidate()
