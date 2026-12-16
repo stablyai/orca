@@ -72,7 +72,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   onExpandedChange: (expanded: boolean) => void
   onStop: (taskId?: string) => void
   /** Settle a listed command the provider can no longer report on. */
-  onDismiss?: (taskId: string) => void
+  onDismiss?: (taskId: string, sessionId: string) => void
   /** Open a listed agent's own view. */
   onShowAgent?: (providerId: string) => void
   onShowProviderDetails?: (row: WorkerDockRowView, opener: HTMLElement) => void
@@ -256,7 +256,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       onAction={(row, action) => {
         if (action === 'dismiss') {
           if (row.providerId) {
-            props.onDismiss?.(row.providerId)
+            props.onDismiss?.(row.providerId, row.source)
           }
         } else if (row.kind === 'worker' || action === 'clear') {
           props.onWorkerAction?.(row, action)

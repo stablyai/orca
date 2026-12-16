@@ -212,8 +212,12 @@ export function NativeChatStructuredSessionStatus(props: {
       failureFocus.release()
     }
   }, [attemptOpen, failureFocus])
+  const pressGuard = useMemo(
+    () => ({ sessionId: props.sessionId, readLosses: feed.readLosses }),
+    [props.sessionId, feed.readLosses]
+  )
   return (
-    <WorkerDockFeedLossesContext.Provider value={feed.readLosses}>
+    <WorkerDockFeedLossesContext.Provider value={pressGuard}>
       <NativeChatBackgroundTasksStatus
         isVisible={props.isVisible}
         sessionId={props.sessionId}

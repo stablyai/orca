@@ -25,7 +25,7 @@ export type StructuredSessionTaskStop = {
   stoppingAll: boolean
   onStop: (taskId?: string) => void
   /** Settle a command the provider cannot report on; it is never sent a stop. */
-  onDismiss?: (taskId: string) => void
+  onDismiss?: (taskId: string, sessionId: string) => void
 }
 
 export function useStructuredSessionTaskStop(
@@ -115,8 +115,12 @@ export function useStructuredSessionTaskStop(
   const stoppingAll = activeStopping?.all ?? false
   const hasDismiss = Boolean(tasks.dismissBackgroundTask)
   const onDismiss = useCallback(
-    (taskId: string) => {
+    (taskId: string, rowSessionId: string) => {
       const { sessionId, tasks } = latest.current
+      // A held Dismiss can outlive a slot swap; never settle another chat's matching handle.
+      if (rowSessionId !== sessionId) {
+        return
+      }
       const dismiss = tasks.dismissBackgroundTask
       if (!dismiss) {
         return
