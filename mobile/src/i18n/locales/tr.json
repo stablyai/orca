@@ -1542,7 +1542,8 @@
       "openOnComputer": "Bu dosya türü telefonda önizlenemiyor. {{name}} dosyasını bilgisayarınızda açın.",
       "hostUpdateFeature": "Ek önizlemeleri için daha yeni bir sürüm gerekiyor.",
       "loading": "Ek yükleniyor…",
-      "markdownTruncated": "{{total}} öğeden ilk {{loaded}} tanesi gösteriliyor. Kalanını görmek için Kaynak sekmesine dokunun."
+      "markdownTruncated": "{{total}} öğeden ilk {{loaded}} tanesi gösteriliyor. Kalanını görmek için Kaynak sekmesine dokunun.",
+      "changed": "Ek yüklenirken değişti."
     },
     "agentSession": {
       "launchFailed": "{{agent}} sohbeti açılamadı.",
@@ -2842,7 +2843,8 @@
       "loading": "Medya yükleniyor…",
       "needsNewerOrca": "Medya önizlemesi daha yeni bir sürüm gerektirir.",
       "updateRequired": "Bu çalışma alanındaki medyaları oynatmak için Orca Mobile'ı güncelleyin",
-      "unsupportedCodec": "Bu medya dosyası oynatılamıyor. Codec'i bu cihazda desteklenmiyor olabilir."
+      "unsupportedCodec": "Bu medya dosyası oynatılamıyor. Codec'i bu cihazda desteklenmiyor olabilir.",
+      "changed": "Dosya indirme sırasında değişti. Önizlemeyi yeniden deneyin"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH bağlantısı doğrulanamadı. Sunucuya yeniden bağlanın ve tekrar deneyin."
@@ -6493,6 +6495,10 @@
       "update": "Orca için iOS {{version}} veya daha yeni bir sürüm gerekir. Ayarlar > Genel > Yazılım Güncelleme bölümünden güncelleyin.",
       "cannotUpdate": "Orca için iOS {{version}} veya daha yeni bir sürüm gerekir ancak bu cihaz bunu yükleyemez.",
       "noUpdateOffered": "Güncelleme sunulmuyorsa Orca bu cihazda çalışamaz."
+    },
+    "shellTooOld": {
+      "title": "Bu çalışma alanını açmak için Orca’yı güncelleyin",
+      "body": "Uygulamanın bu sürümü indirdiği çalışma alanını açamıyor."
     }
   },
   "workspace": {

@@ -1538,7 +1538,8 @@
       "openOnComputer": "手機無法預覽此檔案類型。請在電腦上開啟 {{name}}。",
       "hostUpdateFeature": "預覽附件需要更新的版本。",
       "loading": "正在載入附件…",
-      "markdownTruncated": "顯示前 {{loaded}} / {{total}}。點選「原始碼」以檢視其餘內容。"
+      "markdownTruncated": "顯示前 {{loaded}} / {{total}}。點選「原始碼」以檢視其餘內容。",
+      "changed": "附件在載入期間已變更。"
     },
     "agentSession": {
       "launchFailed": "無法開啟 {{agent}} 聊天。",
@@ -2838,7 +2839,8 @@
       "loading": "正在載入媒體…",
       "needsNewerOrca": "預覽媒體需要更新的版本。",
       "updateRequired": "請更新 Orca Mobile 以播放此工作區中的媒體",
-      "unsupportedCodec": "無法播放此媒體檔案。此裝置可能不支援檔案使用的編解碼器。"
+      "unsupportedCodec": "無法播放此媒體檔案。此裝置可能不支援檔案使用的編解碼器。",
+      "changed": "檔案在下載期間已變更。請重試預覽"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "無法驗證 SSH 連線。請重新連線至主機後再試一次。"
@@ -6494,6 +6496,10 @@
       "update": "Orca 需要 iOS {{version}} 以上版本。請在「設定」>「一般」>「軟體更新」中更新。",
       "cannotUpdate": "Orca 需要 iOS {{version}} 以上版本，但此裝置無法安裝。",
       "noUpdateOffered": "如果沒有顯示可用的更新，Orca 將無法在此裝置上執行。"
+    },
+    "shellTooOld": {
+      "title": "更新 Orca 以開啟此工作區",
+      "body": "此版本的應用程式無法開啟它下載的工作區。"
     }
   },
   "workspace": {

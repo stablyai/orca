@@ -166,10 +166,11 @@ async function recoverWithRestartWhenReloadExhausted(
   return bundleReplaced
 }
 
-export async function loadLazyWithRetry<T extends AnyComponent>(
-  factory: LazyFactory<T>,
+/** Retry and reload recovery for any chunk, such as a module of IPC handlers rather than a component. */
+export async function loadChunkWithRetry<T>(
+  factory: () => Promise<T>,
   options: LazyWithRetryOptions = {}
-): Promise<{ default: T }> {
+): Promise<T> {
   const retries = options.retries ?? DEFAULT_RETRIES
   const baseDelayMs = options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS
 
@@ -245,7 +246,7 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
       // need: a landed reload replaces this document, and a withdrawn one leaves this failure its own try.
       const settled = await waitForInFlightRecovery(pendingReload)
       if (settled === 'recovery-withdrawn' && options.canRecover?.() !== false) {
-        return loadLazyWithRetry(factory, options)
+        return loadChunkWithRetry(factory, options)
       }
       if (settled === 'wait-expired') {
         recordReloadBreadcrumb('lazy_chunk_reload_vetoed', reloadKey, failureMessage, settled)
@@ -274,7 +275,7 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
       options.canRecover
     )
     if (recovery === 'retry') {
-      return loadLazyWithRetry(factory, options)
+      return loadChunkWithRetry(factory, options)
     }
     throw containedChunkFailure(lastError, reloadKey, recovery)
   }
@@ -282,6 +283,10 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
   // Without window/storage, no recovery was attempted; retain normal error reporting.
   throw lastError
 }
+
+export const loadLazyWithRetry: <T extends AnyComponent>(
+  ...args: Parameters<typeof loadChunkWithRetry<{ default: T }>>
+) => Promise<{ default: T }> = loadChunkWithRetry
 
 export function lazyWithRetry<T extends AnyComponent>(
   factory: LazyFactory<T>,

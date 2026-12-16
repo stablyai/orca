@@ -1588,7 +1588,8 @@
       "openOnComputer": "Este tipo de archivo no se puede previsualizar en el teléfono. Abre {{name}} en tu equipo.",
       "hostUpdateFeature": "Las vistas previas de adjuntos requieren una versión más reciente.",
       "loading": "Cargando archivo adjunto…",
-      "markdownTruncated": "Mostrando los primeros {{loaded}} de {{total}}. Toca Código fuente para ver el resto."
+      "markdownTruncated": "Mostrando los primeros {{loaded}} de {{total}}. Toca Código fuente para ver el resto.",
+      "changed": "El adjunto cambió mientras se cargaba."
     },
     "agentSession": {
       "launchFailed": "No se pudo abrir el chat de {{agent}}.",
@@ -2913,7 +2914,8 @@
       "loading": "Cargando contenido multimedia…",
       "needsNewerOrca": "La vista previa de multimedia requiere una versión más reciente.",
       "updateRequired": "Actualiza Orca Mobile para reproducir archivos multimedia en este espacio de trabajo",
-      "unsupportedCodec": "No se puede reproducir este archivo multimedia. Es posible que su códec no sea compatible con este dispositivo."
+      "unsupportedCodec": "No se puede reproducir este archivo multimedia. Es posible que su códec no sea compatible con este dispositivo.",
+      "changed": "El archivo cambió durante la descarga. Vuelve a intentar la vista previa"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "No se pudo verificar la conexión SSH. Vuelve a conectar el host e inténtalo de nuevo."
@@ -6659,6 +6661,10 @@
       "update": "Orca necesita iOS {{version}} o posterior. Actualízalo en Ajustes > General > Actualización de software.",
       "cannotUpdate": "Orca necesita iOS {{version}} o posterior, que este dispositivo no puede instalar.",
       "noUpdateOffered": "Si no se ofrece ninguna actualización, Orca no puede ejecutarse en este dispositivo."
+    },
+    "shellTooOld": {
+      "title": "Actualiza Orca para abrir este espacio de trabajo",
+      "body": "Esta versión de la aplicación no puede abrir el espacio de trabajo que descargó."
     }
   },
   "workspace": {
