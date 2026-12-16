@@ -122,7 +122,7 @@ export function revealBotSidebarRow({
 let sidebarSearchHasQuery = false
 
 export function unfoldCollapsedGroups(
-  keys: readonly string[],
+  keys: Iterable<string>,
   store: {
     collapsedGroups: { has: (key: string) => boolean }
     toggleCollapsedGroup: (key: string) => void
