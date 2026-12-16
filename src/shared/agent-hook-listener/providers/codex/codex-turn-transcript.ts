@@ -72,19 +72,22 @@ export function readChildModel(records: JsonRecord[]): string | undefined {
   return model
 }
 
-function readRateLimitWindow(value: unknown): CodexRateLimitWindow | null | undefined {
+function mergeRateLimitWindow(
+  current: CodexRateLimitWindow | null | undefined,
+  value: unknown
+): CodexRateLimitWindow | null | undefined {
   if (value === null) {
     return null
   }
   const win = record(value)
-  if (!win || typeof win.used_percent !== 'number' || !Number.isFinite(win.used_percent)) {
-    return undefined
-  }
-  const resetsAt =
-    typeof win.resets_at === 'number' && Number.isFinite(win.resets_at) && win.resets_at > 0
-      ? win.resets_at
-      : undefined
-  return { usedPercent: win.used_percent, resetsAt, minutes: win.window_minutes }
+  return win
+    ? {
+        ...current,
+        ...('used_percent' in win && { usedPercent: win.used_percent }),
+        ...('window_minutes' in win && { minutes: win.window_minutes }),
+        ...('resets_at' in win && { resetsAt: win.resets_at })
+      }
+    : current
 }
 
 export function mergeCodexRolloutRateLimits(
@@ -96,8 +99,8 @@ export function mergeCodexRolloutRateLimits(
   if (!limits || (limits.limit_id != null && limits.limit_id !== 'codex')) {
     return current
   }
-  const primary = readRateLimitWindow(limits.primary)
-  const secondary = readRateLimitWindow(limits.secondary)
+  const primary = mergeRateLimitWindow(current?.primary, limits.primary)
+  const secondary = mergeRateLimitWindow(current?.secondary, limits.secondary)
   return {
     ...current,
     ...(primary !== undefined && { primary }),

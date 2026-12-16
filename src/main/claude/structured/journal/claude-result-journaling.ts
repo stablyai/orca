@@ -1,3 +1,4 @@
+import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import { writeClaudeTerminalFailure } from './claude-terminal-failure'
 import { endClaudeStreams } from './claude-open-stream-endings'
 import { claudeResultEndedStepEarly, claudeResultOutcome } from '../turns/claude-result-outcome'
@@ -257,7 +258,11 @@ export function settleClaudeIdle(
   const identity = turn.identity
   if (!turn.command && identity && evidence?.cause === 'quota') {
     const row = usageLimits.result({}, at, true, evidence, undefined, turn.usageLimitAttempt)
-    if (row) {
+    if (
+      row &&
+      (!evidence.admitted ||
+        !structuralValuesEqualIgnoringUndefined(evidence.admitted, row.failure.usageLimit ?? {}))
+    ) {
       writeClaudeTerminalFailure(sink, identity, row)
     }
   }

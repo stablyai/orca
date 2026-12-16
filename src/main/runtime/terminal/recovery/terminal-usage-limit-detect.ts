@@ -1,6 +1,9 @@
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+import {
+  usageLimitFromBlockers,
+  usageLimitResetsAt
+} from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { isAntigravityPredictionPermissionDeniedText } from '../../../acp/acp-dialects/antigravity-executor-error'
@@ -69,8 +72,24 @@ export function detectCodexTerminalUsageLimit(
   if (failure?.error !== 'usage_limit_exceeded') {
     return null
   }
-  if (failure.usageLimit) {
-    return failure.usageLimit
+  const limit = failure.usageLimit
+  if (limit) {
+    const blocker = limit.blockers?.[0]
+    if (
+      limit.blockers?.length === 1 &&
+      blocker?.provider === 'codex' &&
+      blocker.scope === 'window' &&
+      blocker.resetsAt === undefined
+    ) {
+      const reset = codexUsageLimitResetFromText(
+        failure.message ?? '',
+        row.mainAgent?.stateStartedAt ?? now
+      )
+      if (reset !== undefined) {
+        return usageLimitFromBlockers([{ ...blocker, resetsAt: reset }]) ?? limit
+      }
+    }
+    return limit
   }
   const resetsAt =
     usageLimitResetsAt(failure.resetsAt, now) ??

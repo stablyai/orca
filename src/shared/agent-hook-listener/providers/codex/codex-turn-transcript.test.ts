@@ -135,6 +135,33 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
     expect(transcript.rateLimits?.primary).toEqual({ usedPercent: 100, resetsAt: 1800000000 })
   })
 
+  it('retains a reversed window’s duration and its reset through a sparse rollout update', () => {
+    const transcript = createCodexSubagentTranscriptState()
+    applyCodexParentTranscript(transcript, new Map(), [
+      ev({
+        type: 'token_count',
+        rate_limits: {
+          primary: {
+            used_percent: 99,
+            window_minutes: 10080,
+            resets_at: RESET_SEC
+          }
+        }
+      }),
+      ev({ type: 'token_count', rate_limits: { primary: { used_percent: 100 } } }),
+      ev({
+        type: 'task_complete',
+        turn_id: 'turn',
+        error: { codex_error_info: 'usage_limit_exceeded' }
+      })
+    ])
+    expect(codexTranscriptTurnEnd(transcript, 'turn')?.failure?.usageLimit).toEqual({
+      window: 'weekly',
+      resetsAt: RESET_SEC * 1000,
+      blockers: [{ provider: 'codex', scope: 'window', minutes: 10080, resetsAt: RESET_SEC * 1000 }]
+    })
+  })
+
   it('ignores an expired 100% window and picks a live nearly-spent window reset', () => {
     const expiredSec = Math.floor(Date.UTC(2026, 11, 8, 17, 0, 0) / 1000)
     const futureSec = Math.floor(Date.UTC(2026, 11, 8, 22, 0, 0) / 1000)

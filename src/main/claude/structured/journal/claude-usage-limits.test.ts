@@ -187,3 +187,17 @@ it('clears an attempt rejection and keeps child and successive attempt evidence 
   limits.observe(rejection('five_hour', 'allowed_warning'), NOW, attempt)
   expect(limits.result({}, NOW, false, null, {}, attempt)).toBeNull()
 })
+
+it('retains distinct unknown rejection times conservatively', () => {
+  const limits = new ClaudeUsageLimits()
+  const attempt = {}
+  limits.observe(rejection('future_meter_a'), NOW, attempt)
+  limits.observe(rejection('future_meter_b', 'rejected', NOW / 1000 + 60), NOW, attempt)
+  limits.observe(rejection('five_hour', 'rejected', NOW / 1000 + 120), NOW, attempt)
+  const row = limits.result({}, NOW, true, { cause: 'quota' }, undefined, attempt)
+  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: {}
+  })
+  expect(readAgentSessionFailureFact(row?.failure)?.usageLimit?.resetsAt).toBeUndefined()
+})

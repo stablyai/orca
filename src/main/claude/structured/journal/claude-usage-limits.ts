@@ -1,3 +1,6 @@
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
+import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -30,7 +33,10 @@ const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
   ['overage', 'credits']
 ])
 
-type Rejections = Map<ClaudeScope | 'unknown', number | undefined>
+const UNTRACKED_REJECTION = Symbol('untracked Claude rejection')
+const MAX_TRACKED_REJECTIONS = 16
+type RejectionKey = string | typeof UNTRACKED_REJECTION
+type Rejections = Map<RejectionKey, number | undefined>
 
 const LIMIT_TERMINAL_REASONS = ['api_error']
 
@@ -90,14 +96,51 @@ function messageText(message: Record<string, unknown>): string {
 export type ClaudeUsageLimitEvidence = {
   cause: 'quota' | 'other' | 'untyped'
   general?: AgentSessionUsageLimit
+  admitted?: AgentSessionUsageLimit
 }
 
 // Unchanged account observations are throttled and do not establish a later attempt's cause.
 export class ClaudeUsageLimits {
   private readonly attempts = new WeakMap<object, Rejections>()
 
-  observe(message: Record<string, unknown>, at: number, attempt?: object): void {
-    if (message.type === 'rate_limit_event' && isRootClaudeFrame(message) && attempt) {
+  private pending: { userItemId: string; token: object } | undefined
+
+  adoptAttempt(turn: object, userItemId: string): void {
+    if (this.pending?.userItemId === userItemId) {
+      this.attempts.set(turn, this.rejections(this.pending.token))
+    }
+    this.clearPending()
+  }
+
+  clearPending(): void {
+    this.pending = undefined
+  }
+
+  observe(
+    message: Record<string, unknown>,
+    at: number,
+    attempt?: object,
+    startedSend?: ClaudeStartedSend
+  ): void {
+    if (!isRootClaudeFrame(message)) {
+      return
+    }
+    const userItemId = startedSend && agentJournalSubmissionKey(startedSend.clientMessageId)
+    if (
+      message.type === 'result' ||
+      claudeSessionStateEndsTurn(message) ||
+      (userItemId && this.pending?.userItemId !== userItemId)
+    ) {
+      this.clearPending()
+    }
+    if (message.type !== 'rate_limit_event') {
+      return
+    }
+    if (!attempt && userItemId) {
+      this.pending ??= { userItemId, token: {} }
+      attempt = this.pending.token
+    }
+    if (attempt) {
       this.record(this.rejections(attempt), claudeRecord(message.rate_limit_info), at)
     }
   }
@@ -161,6 +204,7 @@ export class ClaudeUsageLimits {
     if (root && turn?.isOpen && (cause !== 'untyped' || refused)) {
       turn.usageLimitEvidence = {
         cause: row ? 'quota' : decision,
+        ...(evidence?.admitted ? { admitted: evidence.admitted } : {}),
         ...(row && general ? { general } : {})
       }
     }
@@ -203,7 +247,11 @@ export class ClaudeUsageLimits {
     if (!info) {
       return
     }
-    const type = CLAUDE_LIMIT_SCOPES.get(String(info.rateLimitType)) ?? 'unknown'
+    const raw = info.rateLimitType
+    const scope = typeof raw === 'string' ? CLAUDE_LIMIT_SCOPES.get(raw) : undefined
+    const key =
+      scope ??
+      (typeof raw === 'string' && raw.length <= 128 ? `unknown:${raw}` : UNTRACKED_REJECTION)
     const overage =
       info.overageStatus === 'allowed' ||
       info.overageStatus === 'allowed_warning' ||
@@ -213,12 +261,19 @@ export class ClaudeUsageLimits {
       const seconds = info.resetsAt
       const resetsAt =
         typeof seconds === 'number' ? usageLimitResetsAt(seconds * 1000, at) : undefined
-      rejections.set(type, resetsAt)
+      if (
+        key === UNTRACKED_REJECTION ||
+        (!scope && !rejections.has(key) && rejections.size >= MAX_TRACKED_REJECTIONS)
+      ) {
+        rejections.set(UNTRACKED_REJECTION, undefined)
+      } else {
+        rejections.set(key, resetsAt)
+      }
     } else if (
-      type !== 'unknown' &&
+      key !== UNTRACKED_REJECTION &&
       (info.status === 'allowed' || info.status === 'allowed_warning' || overage)
     ) {
-      rejections.delete(type)
+      rejections.delete(key)
     }
   }
 
@@ -236,7 +291,7 @@ export class ClaudeUsageLimits {
     if (exact?.provider === 'claude' && buckets.get(exact.scope) === undefined) {
       buckets.set(exact.scope, exact.resetsAt)
     }
-    if (buckets.has('unknown')) {
+    if ([...buckets.keys()].some((key) => typeof key === 'symbol' || key.startsWith('unknown:'))) {
       const resets = [...buckets.values()]
       return resets.every((reset) => reset !== undefined) ? { resetsAt: Math.max(...resets) } : {}
     }

@@ -8,7 +8,7 @@ import {
   mergeCodexRolloutRateLimits,
   readTurnEnd
 } from '../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { ClaudeUsageLimits } from '../../claude/structured/journal/claude-usage-limits'
 import { CodexUsageLimits } from '../../codex/structured/catalog/codex-usage-limits'
 import { runJournalTransaction } from './database/journal-database'
@@ -205,4 +205,43 @@ it('preserves definitive terminal evidence through the main-agent status decoder
     blockers: [{ provider: 'codex', scope: 'window', minutes: 43200, resetsAt: reset }],
     resetsAt: reset
   })
+})
+
+it('uses the local fallback for one attributable terminal window only', () => {
+  vi.stubEnv('TZ', 'UTC')
+  try {
+    const startedAt = Date.UTC(2026, 11, 16, 12)
+    const window = { provider: 'codex', scope: 'window', minutes: 300 } as const
+    const detect = (blockers: readonly unknown[]) =>
+      detectCodexTerminalUsageLimit(
+        {
+          paneKey: 'pane',
+          state: 'done',
+          prompt: '',
+          connectionId: null,
+          receivedAt: startedAt,
+          stateStartedAt: startedAt,
+          mainAgent: normalizeMainAgentStatusField({
+            state: 'done',
+            outcome: 'failure',
+            stateStartedAt: startedAt,
+            failure: {
+              error: 'usage_limit_exceeded',
+              message: 'Please try again at 3:05 PM.',
+              usageLimit: { blockers }
+            }
+          })
+        },
+        startedAt
+      )
+    expect(detect([window])).toEqual({
+      window: 'session',
+      resetsAt: 1797433560000,
+      blockers: [{ ...window, resetsAt: 1797433560000 }]
+    })
+    const weekly = { ...window, minutes: 10080 }
+    expect(detect([window, weekly])).toEqual({ blockers: [weekly, window] })
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
