@@ -1,3 +1,4 @@
+// @protected-copy
 import React, { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
