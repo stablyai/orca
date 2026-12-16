@@ -11,7 +11,13 @@ const BLOCK_LINE_START = /^(?:>(?:[\s>]|$)|#{1,6}(?:\s+|$)|(?:[-*+]|\d{1,9}[.)])
 const TABLE_DELIM_CELL = /^:?-+:?$/
 const TABLE_SINGLE_DELIM_CELL = /^:?-{3,}:?$/
 
-type BlockLine = { text: string; isCode: boolean; pipes?: number[]; definition?:boolean }
+type BlockLine = {
+  text: string
+  isCode: boolean
+  pipes?: number[]
+  definition?: boolean
+  delimiter?: boolean
+}
 
 /** Convert Markdown prose (multiline or whitespace-flattened) to a single-line plain preview in O(n) time. */
 export function markdownPlainText(markdown: string): string {
@@ -21,14 +27,15 @@ export function markdownPlainText(markdown: string): string {
   const blocks = collectBlockLines(markdown)
   const tableRows = markdown.includes('|') ? findTableRows(blocks) : new Set<number>()
   const refDefs = new Set<string>()
-  if(markdown.includes(']:')) {
-  for (let i = 0; i < blocks.length; i += 1) {
-    const match = !blocks[i].isCode && !tableRows.has(i) ? LINK_REF_DEF.exec(blocks[i].text) : null
-    if (match) {
-      blocks[i].definition=true
-      refDefs.add(match[1].trim().toLowerCase())
+  if (markdown.includes(']:')) {
+    for (let i = 0; i < blocks.length; i += 1) {
+      const match =
+        !blocks[i].isCode && !tableRows.has(i) ? LINK_REF_DEF.exec(blocks[i].text) : null
+      if (match) {
+        blocks[i].definition = true
+        refDefs.add(match[1].trim().toLowerCase())
+      }
     }
-  }
   }
   const parts: string[] = []
   let paragraph: string[] = []
@@ -109,11 +116,15 @@ function collectBlockLines(markdown: string): BlockLine[] {
       quoteDepth = depth
     }
     const unquoted = line.trim()
-    const pipes=unquoted.includes('|') ? findUnescapedPipes(unquoted) : undefined
-    const expanded=pipes && pipes.length>=4 ? expandFlattenedTableLine(unquoted,pipes) : null
-    if(expanded) {
-      for(const item of expanded) blocks.push(item)
-    } else blocks.push({text:unquoted,isCode:false,...(pipes ? {pipes} : {})})
+    const pipes = unquoted.includes('|') ? findUnescapedPipes(unquoted) : undefined
+    const expanded = pipes && pipes.length >= 4 ? expandFlattenedTableLine(unquoted, pipes) : null
+    if (expanded) {
+      for (const item of expanded) {
+        blocks.push(item)
+      }
+    } else {
+      blocks.push({ text: unquoted, isCode: false, ...(pipes ? { pipes } : {}) })
+    }
   }
   return blocks
 }
@@ -122,9 +133,11 @@ function findUnescapedPipes(text: string): number[] {
   if (!text.includes('|')) {
     return []
   }
-  if(!text.includes('\\') && !text.includes('`')){
-    const positions:number[]=[]
-    for(let i=text.indexOf('|');i>=0;i=text.indexOf('|',i+1)) positions.push(i)
+  if (!text.includes('\\') && !text.includes('`')) {
+    const positions: number[] = []
+    for (let i = text.indexOf('|'); i >= 0; i = text.indexOf('|', i + 1)) {
+      positions.push(i)
+    }
     return positions
   }
   const codeSpans = indexCodeSpans(text)
@@ -144,7 +157,7 @@ function findUnescapedPipes(text: string): number[] {
 }
 
 /** Structured session summaries flatten newlines to spaces; recover pipe-delimited table rows before stripping. */
-function expandFlattenedTableLine(trimmed: string,pipes:number[]): BlockLine[] | null {
+function expandFlattenedTableLine(trimmed: string, pipes: number[]): BlockLine[] | null {
   const rowBreaks: number[] = []
   for (let p = 0; p + 1 < pipes.length; p += 1) {
     if (!/\S/.test(trimmed.slice(pipes[p] + 1, pipes[p + 1]))) {
@@ -189,6 +202,7 @@ function findTableRows(blocks: readonly BlockLine[]): Set<number> {
     if (!isTableDelimiter(blocks[i].text, pipes)) {
       continue
     }
+    blocks[i].delimiter = true
     rows.add(i)
     if (i > 0 && canBeTableContentRow(blocks[i - 1])) {
       rows.add(i - 1)
@@ -216,13 +230,17 @@ function canBeTableContentRow(line: BlockLine): boolean {
 }
 
 function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trimmed)): string[] {
-  const cells:string[]=[]
-  let start=0
-  for(const pipe of pipes){
-    if(pipe!==0) cells.push(trimmed.slice(start,pipe).trim())
-    start=pipe+1
+  const cells: string[] = []
+  let start = 0
+  for (const pipe of pipes) {
+    if (pipe !== 0) {
+      cells.push(trimmed.slice(start, pipe).trim())
+    }
+    start = pipe + 1
   }
-  if(start<trimmed.length || !pipes.length) cells.push(trimmed.slice(start).trim())
+  if (start < trimmed.length || !pipes.length) {
+    cells.push(trimmed.slice(start).trim())
+  }
   return cells
 }
 
@@ -236,7 +254,7 @@ function isTableDelimiter(trimmed: string, pipes = findUnescapedPipes(trimmed)):
 
 function formatTableRow(line: BlockLine, refDefs: ReadonlySet<string>): string {
   const pipes = (line.pipes ??= findUnescapedPipes(line.text))
-  return isTableDelimiter(line.text, pipes)
+  return line.delimiter
     ? ''
     : splitTableCells(line.text, pipes)
         .map((c) => stripInlineMarkdown(c.replace(/\\\|/g, '|'), refDefs))

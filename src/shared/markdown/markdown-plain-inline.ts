@@ -190,9 +190,11 @@ export function stripInlineMarkdown(text: string, refDefs?: ReadonlySet<string>,
       continue
     }
     // Stop at every possible syntax opener, including URLs and drive paths.
-    const start=index++
-    while(index<text.length && !/[\\`*_[!<~#hH]/.test(text[index]) && text[index+1]!==':') index++
-    tokens.push(text.slice(start,index))
+    const start = index++
+    while (index < text.length && !/[\\`*_[!<~#hH]/.test(text[index]) && text[index + 1] !== ':') {
+      index++
+    }
+    tokens.push(text.slice(start, index))
   }
   return resolveDelimiters(tokens)
 }
