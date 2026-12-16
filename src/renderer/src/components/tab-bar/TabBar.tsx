@@ -64,7 +64,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   const runtime = useTabBarRuntimeModel({ worktreeId, groupId })
   const botGroup = useBotGroupForWorkspace(worktreeId)
   useSharedBotHosts()
-  const createMenu = useTabBarCreateMenuShell()
+  const createMenu = useTabBarCreateMenuShell(worktreeId, groupId)
   const projectedItems = useTabBarItemProjection({
     props,
     resolvedGroupId: runtime.resolvedGroupId,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { useAppStore } from '../../../store/index'
+import { OPEN_WORKSPACE_NEW_TAB_MENU } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { useTabCreateMenuOpenBodyFlag } from './use-tab-create-menu-body-flag'
 
 const NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS = 50
@@ -17,10 +18,36 @@ export type TabBarCreateMenuShell = {
 }
 
 /** Lightweight open/focus shell owned by TabBar; picker/row hooks mount only while the menu is open. */
-export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
+export function useTabBarCreateMenuShell(
+  worktreeId: string,
+  groupId?: string
+): TabBarCreateMenuShell {
   // Why: <webview> clicks are out-of-process, so Radix's document-pointerdown outside-click check misses them; use window blur.
   const [newTabMenuOpen, setNewTabMenuOpen] = useState(false)
   useTabCreateMenuOpenBodyFlag(newTabMenuOpen)
+
+  const shortcutFocusOrigin = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const handleOpen = (event: Event): void => {
+      if (
+        event.defaultPrevented ||
+        !(event instanceof CustomEvent) ||
+        event.detail !== worktreeId ||
+        (groupId !== undefined &&
+          groupId !== useAppStore.getState().activeGroupIdByWorktree[worktreeId])
+      ) {
+        return
+      }
+      event.preventDefault()
+      if (!newTabMenuOpen) {
+        const focused = document.activeElement
+        shortcutFocusOrigin.current = focused instanceof HTMLElement ? focused : null
+        setNewTabMenuOpen(true)
+      }
+    }
+    window.addEventListener(OPEN_WORKSPACE_NEW_TAB_MENU, handleOpen)
+    return () => window.removeEventListener(OPEN_WORKSPACE_NEW_TAB_MENU, handleOpen)
+  }, [groupId, newTabMenuOpen, worktreeId])
 
   const pendingNewTabMenuFocusRef = useRef<{ focus: () => void; synchronous?: true } | null>(null)
   const pendingNewTabMenuFocusAnimationRef = useRef<number | null>(null)
@@ -81,6 +108,8 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
   )
 
   const runPendingNewTabMenuFocusAfterClose = useCallback((): void => {
+    const origin = shortcutFocusOrigin.current
+    shortcutFocusOrigin.current = null
     const pendingFocus = pendingNewTabMenuFocusRef.current
     pendingNewTabMenuFocusRef.current = null
     clearPendingNewTabMenuFocusAnimation()
@@ -92,6 +121,11 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
         pendingNewTabMenuFocusAnimationRef.current = null
         pendingFocus.focus()
       })
+    } else if (
+      document.activeElement === document.body &&
+      origin?.checkVisibility({ visibilityProperty: true })
+    ) {
+      origin.focus({ preventScroll: true })
     }
   }, [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry])
 
@@ -112,7 +146,10 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
     if (!newTabMenuOpen) {
       return
     }
-    const dismiss = (): void => setNewTabMenuOpen(false)
+    const dismiss = (): void => {
+      shortcutFocusOrigin.current = null
+      setNewTabMenuOpen(false)
+    }
     window.addEventListener('blur', dismiss)
     return () => window.removeEventListener('blur', dismiss)
   }, [newTabMenuOpen])

@@ -23,7 +23,7 @@ const TAB_ACTIONS_WITHOUT_KEYBOARD_OWNER = new Set<KeybindingActionId>([
 
 /** A focused page hands tab chords back to Orca. */
 export function matchesGuestTabShortcut(
-  input: WindowShortcutInput,
+  input: WindowShortcutInput & TextShortcutInput,
   platform: NodeJS.Platform,
   keybindings: KeybindingOverrides | undefined,
   isMobileEmulatorEnabled: boolean
@@ -32,6 +32,7 @@ export function matchesGuestTabShortcut(
     (definition) =>
       definition.scope === 'tabs' &&
       !TAB_ACTIONS_WITHOUT_KEYBOARD_OWNER.has(definition.id) &&
+      !(definition.id === 'tab.openNewTabMenu' && textInputOwnsComposition(input)) &&
       (definition.id !== 'tab.newSimulator' || isMobileEmulatorEnabled) &&
       keybindingMatchesAction(definition.id, input, platform, keybindings)
   )
