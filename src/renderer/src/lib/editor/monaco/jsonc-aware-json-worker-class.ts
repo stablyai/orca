@@ -35,8 +35,11 @@ export class JsoncAwareJSONWorker extends JSONWorker {
   private readonly manifests = new Map<string, { latest: Validation; pending: number }>()
 
   // Monaco publishes each result by URI, even if a newer validation finished first.
-  private async validateManifest(uri: string): Validation {
-    const request = super.doValidation(uri)
+  override async doValidation(uri: string): Validation {
+    const request = this.validateDocument(uri)
+    if (!this._languageSettings.orcaManifests?.[uri]) {
+      return request
+    }
     const group = this.manifests.get(uri) ?? { latest: request, pending: 0 }
     group.latest = request
     group.pending++
@@ -56,10 +59,7 @@ export class JsoncAwareJSONWorker extends JSONWorker {
     }
   }
 
-  override async doValidation(uri: string): Validation {
-    if (this._languageSettings.orcaManifests?.[uri]) {
-      return this.validateManifest(uri)
-    }
+  private async validateDocument(uri: string): Validation {
     const isDiff = DIFF_MODEL_URI.test(uri)
     const isJsonc = JSONC_MODEL_PATH.test(extractLogicalPathFromUri(uri))
     if (!isJsonc && !isDiff) {
