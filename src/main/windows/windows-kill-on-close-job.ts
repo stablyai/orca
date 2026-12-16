@@ -34,19 +34,19 @@ export class WindowsKillOnCloseJob {
     return api && job !== null ? new WindowsKillOnCloseJob(api, job, outsideCallerJob) : null
   }
 
-  /** Never fall back to a running root: it could start children before assignment. */
+  /** Preserve caller jobs and require private job membership before the root can run. */
   readonly spawnContained: ProviderProcessSpawner = (spec) => this.launch(spec, true)
 
   /** Best effort: a normal spawn can start children before assignment. */
   readonly spawn: ProviderProcessSpawner = (spec) => this.launch(spec, false)
 
-  private launch(spec: ProcessSpec, requireAssignment: boolean): ChildProcess {
+  private launch(spec: ProcessSpec, requireNestedJob: boolean): ChildProcess {
     this.unassigned = false
     this.assignedBeforeRun = false
     this.lastRootHandleReleasedAtMs = () => null
     const started =
-      requireAssignment || this.outsideCallerJob
-        ? spawnSuspendedChildInJob(this.api, this.job, spec, undefined, { requireAssignment })
+      requireNestedJob || this.outsideCallerJob
+        ? spawnSuspendedChildInJob(this.api, this.job, spec, undefined, { requireNestedJob })
         : null
     if (started) {
       this.unassigned = !started.assigned
@@ -54,8 +54,8 @@ export class WindowsKillOnCloseJob {
       this.lastRootHandleReleasedAtMs = started.handleReleasedAtMs
       return started.child
     }
-    if (requireAssignment) {
-      throw new Error('Suspended Windows job launch unavailable')
+    if (requireNestedJob) {
+      throw new Error('Suspended nested Windows job launch unavailable')
     }
     const child = spawnProcess(spec)
     if (child.pid !== undefined) {

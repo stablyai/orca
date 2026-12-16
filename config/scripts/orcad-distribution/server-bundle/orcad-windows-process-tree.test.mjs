@@ -28,6 +28,7 @@ function fakeAddon(path, omit) {
     'createKillOnCloseJob',
     'releaseJob',
     'spawnSuspendedInJob',
+    'spawnSuspendedInNestedJob',
     WALK_COMPLETION,
     SNAPSHOT_CREATION_TIMES,
     SNAPSHOT_GETTER
@@ -91,6 +92,12 @@ it.each(branches)('refuses to stage a $name built before snapshot creation times
 it.each(branches)('refuses to stage a $name built before the snapshot getter', (branch) => {
   const { stage, staged } = stageFrom(branch, SNAPSHOT_GETTER)
   expect(stage).toThrow(/snapshot getter patch/)
+  expect(existsSync(staged)).toBe(false)
+})
+
+it.each(branches)('refuses a $name that only supports breakaway launches', (branch) => {
+  const { stage, staged } = stageFrom(branch, 'spawnSuspendedInNestedJob')
+  expect(stage).toThrow(/spawnSuspendedInNestedJob/)
   expect(existsSync(staged)).toBe(false)
 })
 

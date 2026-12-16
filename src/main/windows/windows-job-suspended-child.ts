@@ -13,9 +13,7 @@ function destroyEndedSocket(this: Socket): void {
   this.destroy()
 }
 
-type SuspendedSpawnApi = Required<
-  Pick<WindowsJobObjectApi, 'spawnSuspendedInJob' | 'resumeSpawned' | 'terminateSpawned'>
->
+type SuspendedSpawnApi = Required<Pick<WindowsJobObjectApi, 'resumeSpawned' | 'terminateSpawned'>>
 
 export type SuspendedJobSpawn = {
   child: ChildProcess
@@ -229,12 +227,13 @@ export function spawnSuspendedChildInJob(
   job: unknown,
   spec: ProcessSpec,
   pipePrefix = `\\\\.\\pipe\\orca-agent-${process.pid}-${randomUUID()}`,
-  { requireAssignment = false }: { requireAssignment?: boolean } = {}
+  { requireNestedJob = false }: { requireNestedJob?: boolean } = {}
 ): SuspendedJobSpawn | null {
-  const { spawnSuspendedInJob, resumeSpawned, terminateSpawned } = api
+  const { resumeSpawned, terminateSpawned } = api
+  const spawn = requireNestedJob ? api.spawnSuspendedInNestedJob : api.spawnSuspendedInJob
   const stdio = spec.stdio ?? ['pipe', 'pipe', 'pipe']
   if (
-    !spawnSuspendedInJob ||
+    typeof spawn !== 'function' ||
     !resumeSpawned ||
     !terminateSpawned ||
     !Array.isArray(stdio) ||
@@ -255,12 +254,8 @@ export function spawnSuspendedChildInJob(
       resolved.options.windowsVerbatimArguments ? arg : quoteWindowsArgumentLikeLibuv(arg)
     )
     .join(' ')
-  const child = new SuspendedJobChild(
-    { spawnSuspendedInJob, resumeSpawned, terminateSpawned },
-    resolved.file,
-    argv
-  )
-  const result = spawnSuspendedInJob(
+  const child = new SuspendedJobChild({ resumeSpawned, terminateSpawned }, resolved.file, argv)
+  const result = spawn(
     job,
     resolved.file,
     commandLine,
@@ -271,7 +266,7 @@ export function spawnSuspendedChildInJob(
     (code, releasedAtMs) => child.exited(code, releasedAtMs)
   )
   if (!result.ok) {
-    if (requireAssignment) {
+    if (requireNestedJob) {
       const error = new Error(
         `Suspended process launch failed at ${result.step} (Windows error ${result.code})`
       )
@@ -283,9 +278,9 @@ export function spawnSuspendedChildInJob(
     }
     return null
   }
-  if (requireAssignment && !result.assigned) {
+  if (requireNestedJob && (!result.assigned || result.brokeAway !== false)) {
     terminateSpawned(result.process)
-    throw new Error('Could not assign the suspended process to its Windows job')
+    throw new Error('Could not nest the suspended process in its Windows job')
   }
   child.start(result.pid, result.process, pipePrefix)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SuspendedJobChild carries the ChildProcess members provider launches read (pid, stdio, exit/close/error/spawn, kill).

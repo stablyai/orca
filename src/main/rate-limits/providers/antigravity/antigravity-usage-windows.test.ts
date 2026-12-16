@@ -8,7 +8,7 @@ it('does not retry a quota probe outside its job when Windows refuses assignment
     assignProcessToJob: () => false,
     isProcessInJob: () => false,
     terminateJob: () => true,
-    spawnSuspendedInJob: () => ({ ok: false, step: 'assign', code: 5 }),
+    spawnSuspendedInNestedJob: () => ({ ok: false, step: 'assign', code: 5 }),
     resumeSpawned: () => false,
     terminateSpawned: () => true
   })
