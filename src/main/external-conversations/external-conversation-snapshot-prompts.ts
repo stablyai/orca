@@ -193,11 +193,22 @@ export class ShownPrompts {
     this.conversations.delete(conversationId(conversation))
   }
 
-  forgetPane(paneKey: string): void {
+  forgetPane(paneKey: string, keepPromptId?: string | null): void {
     for (const [key, target] of this.conversations) {
-      if (target.paneKey === paneKey) {
-        this.conversations.delete(key)
+      if (target.paneKey !== paneKey) {
+        continue
       }
+      if (!keepPromptId || !target.prompts.has(keepPromptId)) {
+        this.conversations.delete(key)
+        continue
+      }
+      target.prompts = new Map([[keepPromptId, target.prompts.get(keepPromptId)!]])
+      if (target.last?.prompt.promptId !== keepPromptId) {
+        target.last = null
+      }
+      target.pending = new Set(
+        [...target.pending].filter((p) => p.prompt.promptId === keepPromptId)
+      )
     }
   }
 

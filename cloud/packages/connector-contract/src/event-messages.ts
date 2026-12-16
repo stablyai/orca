@@ -37,7 +37,8 @@ const PromptAudience = {
     .object({ sessionId: OpaqueIdSchema, itemId: OpaqueIdSchema.optional() })
     .optional()
     .catch(undefined),
-  byReply: z.literal(true).optional().catch(undefined)
+  byReply: z.literal(true).optional().catch(undefined),
+  outlivesTurn: z.literal(true).optional().catch(undefined)
 }
 
 export const ConnectorPendingPromptSchema = z.discriminatedUnion('kind', [

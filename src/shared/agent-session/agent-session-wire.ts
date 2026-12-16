@@ -33,6 +33,8 @@ import type { AgentSessionStatusPermissionFields } from './options/permissions/a
 import type { StructuredAgentSessionTargetSelection } from './requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 
+import type { AgentSessionAwaitedQuestion } from './view/structured-agent-session-async-questions'
+export type { AgentSessionAwaitedQuestion } from './view/structured-agent-session-async-questions'
 import type {
   AgentSessionTurnActivity,
   AgentSessionTurnRetryActivity,
@@ -41,10 +43,7 @@ import type {
 export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
-export type AgentSessionPromptSuggestion = {
-  id: string
-  text: string
-}
+export type AgentSessionPromptSuggestion = { id: string; text: string }
 
 /** Newest turn across the whole journal, including off-page long-running turns. null means no turn; older hosts omit it and clients derive from loaded rows. */
 export type AgentSessionLatestTurn = {
@@ -207,9 +206,6 @@ export type AgentSessionSubscribeEvent =
   | { type: 'end' }
 
 // ─── Status feed ────────────────────────────────────────────────────────────
-
-/** An open async question: its row, which Skip names, and its text bounded like a status preview. */
-export type AgentSessionAwaitedQuestion = { itemId: string; text: string }
 
 /** An open approval: the tool it asks to run and its command's first line, bounded like a status preview. */
 export type AgentSessionAwaitedApproval = { tool: string; input?: string }

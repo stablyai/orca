@@ -39,13 +39,12 @@ export type BridgeDeps = {
 }
 
 function clip(text: string): string {
-  if (Buffer.byteLength(text) <= 4096) {
-    return text
-  }
-  return `${Buffer.from(text)
-    .subarray(0, 4050)
-    .toString()
-    .replace(/\uFFFD$/u, '')}… Open Orca for the rest.`
+  return Buffer.byteLength(text) <= 4096
+    ? text
+    : `${Buffer.from(text)
+        .subarray(0, 4050)
+        .toString()
+        .replace(/\uFFFD$/u, '')}… Open Orca for the rest.`
 }
 
 function choice(prompt: ConnectorPrompt) {
@@ -66,9 +65,9 @@ function choice(prompt: ConnectorPrompt) {
   return { code, text, prompt, expires: 0 }
 }
 
-function isStop(text: string) {
-  return /^stop$/i.test(text.trim())
-}
+const isStop = (text: string) => /^stop$/i.test(text.trim())
+const isAsyncPrompt = (p: ReturnType<typeof choice>) =>
+  p?.prompt.kind === 'question' && p.prompt.outlivesTurn === true
 
 export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   const { generation, botId, dedicated } = binding
@@ -101,7 +100,10 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     if (!item || !same(item.conversation)) {
       return
     }
-    if ('kind' in item && (item.kind === 'unlinked' || item.kind === 'turn-ended')) {
+    if (
+      'kind' in item &&
+      (item.kind === 'unlinked' || (item.kind === 'turn-ended' && !isAsyncPrompt(pending)))
+    ) {
       pending = null
     }
     if ('kind' in item && item.kind === 'turn-ended' && localOwnedTurnReplyProse(item)) {
@@ -147,7 +149,9 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const text = row.text
     const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
     const open =
-      pending && pending.expires > now() && row.created >= pending.expires - 300_000
+      pending &&
+      (isAsyncPrompt(pending) ? pending.expires > 0 : pending.expires > now()) &&
+      row.created >= pending.expires - 300_000
         ? pending
         : null
     if (bot.paused) {
@@ -182,20 +186,18 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         await seam.cancel(host, key, row.key)
       }
     } else if (!open || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
-      const asker = {
-        userId: generation,
-        role: 'owner' as const,
-        text,
-        place: { kind: 'direct_message' as const, id: account },
-        context: []
-      }
-      const reply = { account }
       const result = await deliverLocalMessage(seam, host, key, row.key, {
         agent: bot.agent,
         target: { kind: 'bot', botId },
         prompt: text,
-        asker,
-        reply
+        asker: {
+          userId: generation,
+          role: 'owner',
+          text,
+          place: { kind: 'direct_message', id: account },
+          context: []
+        },
+        reply: { account }
       })
       if (result.outcome !== 'accepted') {
         console.warn('[imessage] admission failed', result.outcome, result.reason)

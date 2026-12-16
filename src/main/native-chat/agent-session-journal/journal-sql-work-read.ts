@@ -30,7 +30,8 @@ import { readJournalSqlInput } from './journal-sql-input-reads'
 export function readJournalSqlWorkState(
   context: JournalSqlStatusContext,
   work: StructuredAgentSessionWorkPolicy,
-  authority: JournalCurrentWorkAuthority
+  authority: JournalCurrentWorkAuthority,
+  hasOpenAsyncQuestion = false
 ): JournalObserverResult['work'] {
   const boundary = context.select({ kind: 'boundary' })[Symbol.iterator]().next().value?.item
   const actionablePrompts = [...context.select({ kind: 'pending-prompts' })].flatMap(({ item }) => {
@@ -64,6 +65,7 @@ export function readJournalSqlWorkState(
       ])
     )
   }
+  const opener = work.activeTurn() || hasOpenAsyncQuestion ? newestTurnOpener(context) : null
   return {
     promptStandings,
     commandAdmission: {
@@ -78,7 +80,8 @@ export function readJournalSqlWorkState(
     owedEnteredSubmissions: owedPhaseSubmissions(context, work, 'entered-submissions'),
     owedSendingSubmissions: owedPhaseSubmissions(context, work, 'sending-submissions'),
     activeTurn: work.activeTurn(),
-    activeTurnOpener: work.activeTurn() ? newestTurnOpener(context) : null,
+    activeTurnOpener: work.activeTurn() ? opener : null,
+    ...(hasOpenAsyncQuestion ? { asyncQuestionOpener: opener } : {}),
     latestTurn: work.publishedLatestTurn(
       latestStructuredAgentSessionTurn(boundary ? [boundary] : [])
     ),

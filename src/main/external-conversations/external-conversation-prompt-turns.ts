@@ -8,6 +8,7 @@ import type { ExternalConversationLink } from '../../shared/connectors/external-
 import type { ConversationEvent } from './external-conversation-events'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationPane } from './external-conversation-types'
+import { isAsyncQuestionPrompt } from './external-conversation-chat-prompts'
 import { promptAudience } from './external-conversation-prompt-audience'
 
 export class PromptTurns {
@@ -24,6 +25,7 @@ export class PromptTurns {
     private readonly deps: {
       promptsAudience: () => boolean
       turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+      asyncQuestionOpener?: (sessionId: string) => AgentJournalRenderItem | null
       pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
       keepAdoptedTurn: (
         linked: LinkedConversation,
@@ -66,19 +68,23 @@ export class PromptTurns {
    */
   shownPrompt(linked: LinkedConversation, tellStart: boolean): ConnectorPrompt | null {
     const { link } = linked
-    const heard = this.deps.hears(link)
-    if (!heard && !this.showsUnheard(link)) {
-      return null
-    }
     const prompt = this.deps.pendingPrompt(link)
     if (!prompt) {
       return null
     }
-    const audience = link.bot ? this.audienceOf(link, prompt) : undefined
+    const asyncQuestion = isAsyncQuestionPrompt(prompt)
+    const heard = this.deps.hears(link)
+    if (!asyncQuestion && !heard && !this.showsUnheard(link)) {
+      return null
+    }
+    const opener =
+      this.deps.turnOpener(link.sessionId) ??
+      (asyncQuestion ? (this.deps.asyncQuestionOpener?.(link.sessionId) ?? null) : null)
+    const audience = link.bot ? this.audienceOf(link, prompt, opener) : undefined
     if (audience?.raisedBy === 'orca' && !this.deps.promptsAudience()) {
       return null
     }
-    if (!heard || (audience?.raisedBy === 'orca' && !this.adoptedTurn(link))) {
+    if (!asyncQuestion && (!heard || (audience?.raisedBy === 'orca' && !this.adoptedTurn(link)))) {
       this.adoptFor(linked, tellStart && !heard)
     }
     return audience ? { ...prompt, ...audience } : prompt
@@ -108,13 +114,14 @@ export class PromptTurns {
 
   private audienceOf(
     link: ExternalConversationLink,
-    prompt: PendingPrompt
+    prompt: PendingPrompt,
+    opener: AgentJournalRenderItem | null
   ): ConnectorPromptAudience {
     const known = this.audiences.get(link.paneKey)
     if (known?.promptId === prompt.promptId && known.externalId === link.externalId) {
       return known.audience
     }
-    const audience = promptAudience(link, prompt, this.deps.turnOpener(link.sessionId))
+    const audience = promptAudience(link, prompt, opener)
     this.audiences.set(link.paneKey, {
       promptId: prompt.promptId,
       externalId: link.externalId,

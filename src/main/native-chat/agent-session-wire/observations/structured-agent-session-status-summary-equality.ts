@@ -62,8 +62,7 @@ export function structuredStatusSummariesEqual(
     a.turnOutcome === b.turnOutcome &&
     a.stopping === b.stopping &&
     a.awaitsAnswer === b.awaitsAnswer &&
-    a.awaitsQuestion?.itemId === b.awaitsQuestion?.itemId &&
-    a.awaitsQuestion?.text === b.awaitsQuestion?.text &&
+    awaitedQuestionsEqual(a.awaitsQuestion, b.awaitsQuestion) &&
     a.asyncQuestionsSkippedThrough === b.asyncQuestionsSkippedThrough &&
     a.awaitsApproval?.tool === b.awaitsApproval?.tool &&
     a.awaitsApproval?.input === b.awaitsApproval?.input &&
@@ -72,6 +71,24 @@ export function structuredStatusSummariesEqual(
     agentSessionBackgroundTasksEqual(a.backgroundTasks, b.backgroundTasks) &&
     structuredStatusChildrenEqual(a.children, b.children) &&
     agentProviderSessionsEqual(undefined, a.providerSession, b.providerSession)
+  )
+}
+
+function awaitedQuestionsEqual(
+  a: AgentSessionStatusSummary['awaitsQuestion'],
+  b: AgentSessionStatusSummary['awaitsQuestion']
+): boolean {
+  return (
+    a?.itemId === b?.itemId &&
+    a?.text === b?.text &&
+    a?.singlePick === b?.singlePick &&
+    a?.header === b?.header &&
+    (a?.options?.length ?? 0) === (b?.options?.length ?? 0) &&
+    (a?.options?.every(
+      (opt, i) =>
+        opt.label === b?.options?.[i]?.label && opt.description === b?.options?.[i]?.description
+    ) ??
+      true)
   )
 }
 

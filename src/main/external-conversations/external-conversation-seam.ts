@@ -110,7 +110,8 @@ export class ExternalConversationSeam {
     promptId: string,
     answer: string | ConnectorAnswer
   ): Promise<Delivery> {
-    return answerConversation(host, { ...this.deps, events: this.events }, key, {
+    const seam = { ...this.deps, events: this.events, send: this.send.bind(this) }
+    return answerConversation(host, seam, key, {
       promptId,
       ...(typeof answer === 'string' ? { optionId: answer } : answer),
       signal: this.abort.signal

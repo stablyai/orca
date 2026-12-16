@@ -51,6 +51,11 @@ export function readJournalSqlObserver(
     ),
     usageLimitCut,
     signedOutContinue: readJournalSqlSignedOutContinue(context, 0, latest, usageLimitCut),
-    work: readJournalSqlWorkState(context, work, input.authority)
+    work: readJournalSqlWorkState(
+      context,
+      work,
+      input.authority,
+      Boolean(state.summary.openAsyncQuestion)
+    )
   }
 }

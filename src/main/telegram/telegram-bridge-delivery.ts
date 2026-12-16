@@ -99,7 +99,7 @@ export async function postTelegramPrompt(
       : prompt.header
         ? `${prompt.header}\n\n${prompt.question}`
         : prompt.question
-  const options = prompt.options.map((o) => ({ id: o.id, label: o.label }))
+  const options = prompt.options.map(({ id, label }) => ({ id, label }))
   const msg = await client.sendMessage({
     chatId: target.chatId,
     text: sliceAtCodeUnitLimit(text, TELEGRAM_MAX_MESSAGE_CHARS),
@@ -159,7 +159,12 @@ export async function resolveTelegramCallback(params: {
   }
   const pending = prompts.find(cb.token)
   if (!pending || answering.has(cb.token)) {
-    await answer('This prompt has already been answered.')
+    const closed = 'This prompt is no longer pending.'
+    await answer(answering.has(cb.token) ? undefined : closed)
+    const m = !pending ? cb.query.message : undefined
+    if (m?.text && !m.text.endsWith(closed)) {
+      await editPromptStatus(client, m.chat.id, m.message_id, m.text, closed)
+    }
     return
   }
   const opt = pending.options[cb.optionIndex ?? -1]
@@ -185,15 +190,13 @@ export async function resolveTelegramCallback(params: {
   }
   prompts.drop(pending)
   const verb = pending.isApproval ? opt.label : `Selected: ${opt.label}`
-  const text = promptWithStatus(pending.promptText, `✓ ${verb} by ${cb.senderName}`)
-  await client
-    .editMessageText({
-      chatId: pending.chatId,
-      messageId: pending.messageId,
-      text,
-      parseMode: 'HTML'
-    })
-    .catch(() => undefined)
+  await editPromptStatus(
+    client,
+    pending.chatId,
+    pending.messageId,
+    pending.promptText,
+    `✓ ${verb} by ${cb.senderName}`
+  )
 }
 
 /** A prompt card's text plus a status line, clipped so the edit still fits one message. */
@@ -202,29 +205,29 @@ function promptWithStatus(promptText: string, status: string): string {
   return `${escapeTelegramHtml(sliceAtCodeUnitLimit(promptText, room))}\n\n${escapeTelegramHtml(status)}`
 }
 
+const editPromptStatus = (
+  c: TelegramBotApiClient,
+  chatId: number,
+  messageId: number,
+  t: string,
+  s: string
+) =>
+  c
+    .editMessageText({ chatId, messageId, text: promptWithStatus(t, s), parseMode: 'HTML' })
+    .catch(() => undefined)
+
 /** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */
 export async function retireTelegramPrompts(
   client: TelegramBotApiClient,
   prompts: readonly PendingTelegramPrompt[],
   why: PromptCardRetirement
 ): Promise<void> {
-  for (const entry of prompts) {
+  for (const e of prompts) {
     const how =
       why.kind === 'closed'
         ? 'This prompt is no longer pending.'
-        : `✓ ${
-            why.answeredWith
-              ? `${entry.isApproval ? '' : 'Selected: '}${why.answeredWith} in Orca`
-              : 'Answered in Orca'
-          }`
-    await client
-      .editMessageText({
-        chatId: entry.chatId,
-        messageId: entry.messageId,
-        text: promptWithStatus(entry.promptText, how),
-        parseMode: 'HTML'
-      })
-      .catch(() => undefined)
+        : `✓ ${why.answeredWith ? `${e.isApproval ? '' : 'Selected: '}${why.answeredWith} in Orca` : 'Answered in Orca'}`
+    await editPromptStatus(client, e.chatId, e.messageId, e.promptText, how)
   }
 }
 
@@ -255,9 +258,7 @@ export async function deliverTelegramAnswer(p: {
   const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
   const footer = isPrivateTelegramChatId(p.target.chatId)
     ? ''
-    : `
-
-<i>${escapeTelegramHtml(p.botName)}${dur}</i>`
+    : `\n\n<i>${escapeTelegramHtml(p.botName)}${dur}</i>`
   const chunks = chunkTelegramHtml(
     `${markdownToTelegramHtml(p.markdown)}${footer}`,
     TELEGRAM_MAX_MESSAGE_CHARS

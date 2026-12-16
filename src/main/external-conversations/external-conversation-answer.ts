@@ -1,14 +1,19 @@
+import { randomUUID } from 'node:crypto'
 import type { ConnectorAnswer } from '../../shared/connectors/connector-cloud-contract'
 import { currentChat } from './external-conversation-chat'
 import { answerChatPrompt } from './external-conversation-chat-prompts'
 import type { ConversationEvents } from './external-conversation-events'
 import { requireLink } from './external-conversation-links'
 import type { ExternalConversationHost } from './external-conversation-host'
-import type { ExternalConversationSeamDeps } from './external-conversation-seam'
+import type {
+  ExternalConversationSeam,
+  ExternalConversationSeamDeps
+} from './external-conversation-seam'
 import { refused, type ConversationKey, type Delivery } from './external-conversation-types'
 
 export type AnswerSeam = Pick<ExternalConversationSeamDeps, 'store'> & {
   events: ConversationEvents | null
+  send?: ExternalConversationSeam['send']
 }
 
 /** A connector's answer to the prompt its conversation's agent shows. */
@@ -27,15 +32,28 @@ export async function answerConversation(
   if (botRefusal) {
     return refused(botRefusal)
   }
+  const deliverMessage = seam.send
+    ? (text: string) =>
+        seam.send!(host, key, `prompt-answer:${answer.promptId}:${randomUUID()}`, { text }).catch(
+          () => refused('prompt_not_pending')
+        )
+    : undefined
   // The cloud knows of its own answer, so it is never told as answered in Orca. Taken before the
   // agent hears it: the agent may work on before the answer settles.
   let keep: (() => void) | undefined
   // Kept unless it surely landed: an unproven one at worst reads answered in Orca, as before.
   let outcome: Delivery | null = null
   try {
-    outcome = await answerChatPrompt(currentChat(host.chat), link, answer, (promptId) => {
-      keep = seam.events?.answering(link.paneKey, promptId)
-    })
+    const chat = currentChat(host.chat) ?? (await host.chat?.ensure()) ?? null
+    outcome = await answerChatPrompt(
+      chat,
+      link,
+      answer,
+      (promptId) => {
+        keep = seam.events?.answering(link.paneKey, promptId)
+      },
+      deliverMessage
+    )
     return outcome
   } finally {
     if (outcome?.outcome !== 'accepted') {
