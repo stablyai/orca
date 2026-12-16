@@ -1,3 +1,4 @@
+import { MAX_WORKER_AUTO_CLOSE_MINUTES } from '../../../../../shared/orchestration/workers/worker-auto-close'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
@@ -13,6 +14,8 @@ import {
   getNestedWorkerDepthTitle
 } from './nested-worker-depth-copy'
 import {
+  getWorkerAutoReleaseDelayDescription,
+  getWorkerAutoReleaseDelayTitle,
   getWorkerAutoReleaseDescription,
   getWorkerAutoReleaseTitle
 } from './worker-auto-release-copy'
@@ -48,6 +51,10 @@ export function OrchestrationHostWorkerSettings({
     ...host,
     settingKey: 'orchestrationWorkerAutoReleaseEnabled'
   })
+  const autoReleaseDelay = useHostSetting({
+    ...host,
+    settingKey: 'orchestrationWorkerAutoReleaseMinutes'
+  })
   const approvals = useHostSetting({
     ...host,
     settingKey: 'orchestrationCoordinatorApprovalsEnabled'
@@ -65,6 +72,9 @@ export function OrchestrationHostWorkerSettings({
         : undefined
   const depthState = depth.readOnly ? 'read-only' : depth.setting.state
   const autoReleaseState = autoRelease.readOnly ? 'read-only' : autoRelease.setting.state
+  const autoReleaseDelayState = autoReleaseDelay.readOnly
+    ? 'read-only'
+    : autoReleaseDelay.setting.state
   const approvalsState = approvals.readOnly ? 'read-only' : approvals.setting.state
   return (
     <>
@@ -88,6 +98,16 @@ export function OrchestrationHostWorkerSettings({
             void autoRelease.update(!autoRelease.setting.value)
           }
         }}
+      />
+      <NumberField
+        label={getWorkerAutoReleaseDelayTitle(t)}
+        description={note(autoReleaseDelayState) ?? getWorkerAutoReleaseDelayDescription(t)}
+        value={'value' in autoReleaseDelay.setting ? autoReleaseDelay.setting.value : undefined}
+        min={1}
+        max={MAX_WORKER_AUTO_CLOSE_MINUTES}
+        integer
+        disabled={autoReleaseDelayState !== 'ready' || !hostScope.available}
+        onChange={(minutes) => void autoReleaseDelay.update(minutes)}
       />
       <SettingsSwitchRow
         label={getCoordinatorApprovalsTitle(t)}

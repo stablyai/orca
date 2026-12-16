@@ -3,7 +3,6 @@ import { workerKeepOpenLabel } from '@/runtime/agent-orchestration/worker-auto-c
 import type { Translate } from '@/i18n/use-translate'
 import {
   formatWorkerAutoCloseCountdown,
-  WORKER_AUTO_CLOSE_GRACE_MS,
   type WorkerAutoCloseState
 } from '../../../../../shared/orchestration/workers/worker-auto-close'
 import type { PaneTopBannerProps } from '../appearance/pane-top-banner/PaneTopWarningBanner'
@@ -20,7 +19,6 @@ export function workerAutoCloseBannerProps(
   if (!state || state.kept) {
     return null
   }
-  const minutes = Math.round(WORKER_AUTO_CLOSE_GRACE_MS / 60_000)
   const countdown =
     state.closesAt === null ? null : formatWorkerAutoCloseCountdown(state.closesAt, nowMs)
   const boundTo = state.boundTo
@@ -33,9 +31,8 @@ export function workerAutoCloseBannerProps(
     />
   ) : countdown === null ? (
     t(
-      'components.orchestration.workerAutoClose.bannerRunning',
-      'Closes {{minutes}} min after finishing',
-      { minutes }
+      'components.orchestration.workerAutoClose.bannerAutoCloseOnFinish',
+      'Closes automatically after finishing'
     )
   ) : (
     t(

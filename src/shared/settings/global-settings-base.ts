@@ -71,8 +71,17 @@ type DesktopWindowSettings = {
   linuxTilingWindowMode?: boolean
 }
 
+type OrchestrationWorkerSettings = {
+  /** Close a finished worker's terminal or chat after a grace period; absent means on. */
+  orchestrationWorkerAutoReleaseEnabled?: boolean
+  orchestrationWorkerAutoReleaseMinutes?: number
+  /** Coordinator agents may allow workers' permission prompts on this machine; absent means off. Not in any agent-writable settings RPC. */
+  orchestrationCoordinatorApprovalsEnabled?: boolean
+}
+
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
+  OrchestrationWorkerSettings &
   PairingInterfaceSettings &
   DefaultWorktreeHostSettings &
   UncHostGlobalSettings &
