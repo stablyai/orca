@@ -30193,7 +30193,10 @@
         "issuePermissionDenied": "Bu sorunu düzenleme izniniz yok. GitLab belirtecinizin kapsamlarını kontrol edin.",
         "jobLogPermissionDenied": "Bu işin günlüğünü okuma izniniz yok. GitLab belirtecinizin kapsamlarını kontrol edin.",
         "jobProjectNotFound": "Bu işin GitLab projesi bulunamadı.",
-        "jobLogFailed": "İş günlüğü yüklenemedi: {{detail}}"
+        "jobLogFailed": "İş günlüğü yüklenemedi: {{detail}}",
+        "issueSearchUpdateRequired": "Sorunları aramak için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin.",
+        "mrInvolvementUpdateRequired": "Merge request’leri katılımınıza göre filtrelemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin.",
+        "readyForReviewUpdateRequired": "Bir merge request’i hazır olarak işaretlemek için daha yeni bir Orca sunucusu gerekir. Sunucuyu güncelleyip yeniden deneyin."
       }
     },
     "startPoint": {
@@ -35554,5 +35557,14 @@
       "hostAsleep": "{{host}} uyku modunda. Uyandırıldığında bu yönlendirmeler tekrar çalışır: uyandırmak için üzerinde bir terminal açın.",
       "hostNeedsUpdate": "Bu yönlendirmelerin çalışması için {{machine}} üzerinde {{host}} güncellenmelidir."
     }
+  },
+  "projectSetup": {
+    "absolutePath": "Proje yolu mutlak bir yol olmalıdır",
+    "folderAlreadyLinked": "Bu klasör zaten başka bir projeye bağlı.",
+    "folderRequired": "Bir klasör projesi, seçili ana bilgisayardaki bir klasöre bağlanmalıdır.",
+    "ambiguousSourceFolder": "Tek bir kaynak klasör belirlenemiyor. Projeyi yeniden seçin.",
+    "destinationLinkUnconfirmed": "Hedef ana bilgisayardaki klasör bağlantısı doğrulanamadı.",
+    "sourceLinkUnconfirmed": "Hedef eklendi ancak kaynak bağlantısı doğrulanamadı. Kaynağa yeniden bağlanıp bu kurulumu tekrar deneyin.",
+    "folderLinkUpdateRequired": "Klasör projelerini bağlamak için bu ana bilgisayarda Orca’yı güncelleyin."
   }
 }

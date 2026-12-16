@@ -30438,7 +30438,10 @@
         "issuePermissionDenied": "You don't have permission to edit this issue. Check your GitLab token scopes.",
         "jobLogPermissionDenied": "You don't have permission to read this job's log. Check your GitLab token scopes.",
         "jobProjectNotFound": "Could not find this job's GitLab project.",
-        "jobLogFailed": "Failed to load the job log: {{detail}}"
+        "jobLogFailed": "Failed to load the job log: {{detail}}",
+        "issueSearchUpdateRequired": "Searching issues requires a newer Orca server. Update the server and try again.",
+        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
+        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Orca server. Update the server and try again."
       }
     },
     "startPoint": {
@@ -35680,5 +35683,14 @@
   "rightSidebar": {
     "loadingNamedPanel": "Loading {{panel}}…",
     "loadingPanel": "Loading panel…"
+  },
+  "projectSetup": {
+    "absolutePath": "Project path must be an absolute path",
+    "folderAlreadyLinked": "This folder is already linked to another project.",
+    "folderRequired": "A folder project must link to a folder on the selected host.",
+    "ambiguousSourceFolder": "Cannot identify a unique source folder. Select the project again.",
+    "destinationLinkUnconfirmed": "Could not confirm the folder link on the destination host.",
+    "sourceLinkUnconfirmed": "The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.",
+    "folderLinkUpdateRequired": "Update Orca on this host to link folder projects."
   }
 }
