@@ -61,10 +61,10 @@ const IMAGE_STRIP_PX = 88
 const TOOL_RUN_CHROME_PX = 16
 /** A reasoning row draws only its one-line trigger (`min-h-6`) until opened; opening remeasures it. */
 const COLLAPSED_REASONING_PX = 24
-/** A collapsed one-line event, agent mail, handoff, or bot update fold row (`h-6` / `min-h-6`). */
-export const NATIVE_CHAT_ONE_LINE_ROW_PX = 24
-/** One clamped `Needs you` row (`py-1` + `Button size="xs"` `h-6`) and the `gap-1.5` between items. */
-const NEEDS_YOU_ROW_PX = 32
+/** A collapsed one-line event, agent mail, handoff, or bot update fold row (`h-7` / `min-h-7`). */
+export const NATIVE_CHAT_ONE_LINE_ROW_PX = 28
+/** One clamped `Needs you` row (`min-h-7`, matching other timeline rows) and the `gap-1.5` between items. */
+const NEEDS_YOU_ROW_PX = NATIVE_CHAT_ONE_LINE_ROW_PX
 const NEEDS_YOU_GAP_PX = 6
 const SUBAGENT_ROW_PX = 32
 export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX

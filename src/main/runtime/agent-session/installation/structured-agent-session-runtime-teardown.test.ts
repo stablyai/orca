@@ -119,6 +119,7 @@ async function seedLiveChat(
   await store.proveOwner({
     sessionId,
     fence,
+    launchAccount: { kind: 'untracked' },
     ...(handle
       ? {
           link: {

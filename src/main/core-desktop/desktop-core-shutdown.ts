@@ -207,10 +207,10 @@ export function beginDesktopCoreShutdown(
         ]).then(() =>
           native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
         )
-      : daemon.disconnectDaemon({
-          stopLocalDaemonsForProfile: getCanonicalUserDataPath(),
-          deadlineAt: daemonStopDeadlineAt
-        })
+      : import('../daemon/launch/complete-quit-daemon-stop').then(
+          ({ stopDesktopProfileTerminalDaemons }) =>
+            stopDesktopProfileTerminalDaemons(daemonStopDeadlineAt, true)
+        )
   const finalStore = profile.store
   const beginSshShutdownAndFinalSave = (removalStopped: boolean) => {
     // Mark SSH leases detached synchronously immediately before final flush; no await may separate mutation from save.
@@ -242,10 +242,13 @@ export function beginDesktopCoreShutdown(
     return { sshShutdown, watcherShutdown, storeFlush }
   }
   // Removal writers and pending pane grids must settle before the profile freezes.
+  const pendingDisabledAutomationPersistence = core.pendingDisabledPluginAutomationPersistence
+  core.pendingDisabledPluginAutomationPersistence = null
   const finalSaves = Promise.all([
     paneGridFlush,
     paintLedgerSave,
     removalQuiescence,
+    pendingDisabledAutomationPersistence?.catch(() => {}),
     profileCheckpoint.catch(() => {})
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)

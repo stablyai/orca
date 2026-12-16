@@ -69,12 +69,12 @@ export function NativeChatFileCard({
         )}
       </span>
       {row ? (
-        <>
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
           {/* The directory gives way first, then the name; meta always stays whole. */}
           <span className="min-w-0 truncate font-mono text-chat-foreground">{name}</span>
           <span className="min-w-0 flex-1 truncate text-right font-mono">{detail}</span>
-          <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">{meta}</span>
-        </>
+          <span className="flex shrink-0 items-baseline gap-1 whitespace-nowrap">{meta}</span>
+        </span>
       ) : (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm text-chat-foreground">{name}</span>

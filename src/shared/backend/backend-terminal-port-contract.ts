@@ -1,5 +1,5 @@
-import type { BackendPort } from './backend-port-rpc'
-import type { BackendDocumentBinding } from './backend-service-contract'
+import type { BackendPort } from './backend-port-rpc-core'
+import type { BackendDocumentBinding } from './backend-service-constants'
 
 export type BackendStreamFrame = { t: 'pty' | 'tp'; c: string; p?: unknown }
 type Direction = 'toBackend' | 'toRenderer'

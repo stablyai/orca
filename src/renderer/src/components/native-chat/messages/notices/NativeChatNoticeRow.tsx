@@ -50,7 +50,6 @@ import {
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
-import { agentSessionRestartFailureDetail } from './agent-session-restart-note-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
@@ -153,18 +152,15 @@ export function NativeChatNoticeRow({
   }
   if (block.botContext) {
     const { botId, changed } = block.botContext
+    const text = changed.map((change) => BOT_CONTEXT_WORDS[change]()).join(' · ')
     return (
       <NativeChatEventRow
         icon={<Notebook aria-hidden className="size-3.5" />}
+        label={text}
         timestamp={timestamp}
+        onOpen={() => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)}
       >
-        <button
-          type="button"
-          onClick={() => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)}
-          className="truncate rounded-sm text-left hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {changed.map((change) => BOT_CONTEXT_WORDS[change]()).join(' · ')}
-        </button>
+        {text}
       </NativeChatEventRow>
     )
   }
@@ -289,12 +285,7 @@ export function NativeChatNoticeRow({
     return <NativeChatNoticeAuthRecovery block={block} agentName={agentName} standalone />
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
-  const shownDetail = agentSessionRestartFailureDetail(
-    block.text,
-    failure,
-    detail && nativeChatHostDetailText(detail, t),
-    agentName
-  )
+  const shownDetail = detail && nativeChatHostDetailText(detail, t)
   const tone = named ? 'notice' : look.kind === 'line' ? look.tone : null
   const Icon =
     tone === 'warning'
@@ -305,7 +296,7 @@ export function NativeChatNoticeRow({
           ? Info
           : null
   const details =
-    block.providerFrame || shownDetail ? (
+    block.providerFrame || detail ? (
       <Details.ProviderFrameRow
         block={block}
         detail={shownDetail}

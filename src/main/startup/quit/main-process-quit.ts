@@ -1,7 +1,13 @@
 import { app, dialog, type Event } from 'electron'
 import type { browserManager as BrowserManagerInstance } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
-import { markHostShuttingDown } from './host-shutdown-state'
+import {
+  clearHostQuitPending,
+  isCompleteQuitRequested,
+  markHostQuitPending,
+  markHostShuttingDown,
+  requestCompleteQuit
+} from './host-shutdown-state'
 import {
   finishQuitTeardown,
   quitDiagnosticsDeadlineMs,
@@ -29,23 +35,22 @@ import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
 import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
-import { stopQuitService } from './quit-service-stop'
+import { clearQuitBrowserWindowHandlers, stopQuitService } from './quit-service-stop'
 import { installedBundleRestart } from './installed-bundle-restart'
 import { explainIncompleteDaemonStop } from './quit-and-stop-all-sessions-prompt'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
-let completeQuitInProgress = false
 
 export function quitCompletely(): void {
   // Keep the confirmed choice if the macOS update guard defers before-quit.
-  completeQuitInProgress = true
+  requestCompleteQuit()
   app.quit()
 }
 
 export function abortMainProcessQuit(): void {
+  clearHostQuitPending()
   state.isQuitting = false
-  completeQuitInProgress = false
   quitAttemptCoordinator.abortAttempt()
   clearExpectedRendererReload()
   appWindowList.resumeAfterQuitAborted()
@@ -66,6 +71,7 @@ function installBeforeQuitHandler(): void {
         message: 'before-quit allowed for update install'
       })
     }
+    markHostQuitPending()
     state.isQuitting = true
     if (isNativeUpdateInstallUnderWay() || isSystemSessionEnding()) {
       quitAttemptCoordinator.clearActiveAttempt()
@@ -117,12 +123,7 @@ function retireBrowsers(browserManager: typeof BrowserManagerInstance | null): N
     import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
       .then((routes) => routes.closeAllLocalSshBrowserRoutes())
       .catch(() => {})
-  if (browserManager) {
-    browserManager.setBrowserGuestStateChangedListener(null)
-    browserManager.setWindowPageRowChangedListener(null)
-    browserManager.setOffscreenTabOpener(null)
-    browserManager.setServerPagePopupPresenter(null)
-  }
+  clearQuitBrowserWindowHandlers(browserManager)
   return [
     { name: 'browser', promise: browserShutdown },
     { name: 'browser-session-cookies', promise: browserSessionCookieFlush },
@@ -148,7 +149,7 @@ function installWillQuitHandler(): void {
     stopQuitService('keep-awake', () => state.agentAwakeService?.dispose())
     state.agentAwakeService = null
     const updateQuitInProgress = isQuittingForUpdate()
-    const completeQuit = completeQuitInProgress
+    const completeQuit = isCompleteQuitRequested()
     const deadlineAt = Date.now() + quitTeardownDeadlineMs(updateQuitInProgress)
     const isBackendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
     const hasDesktopCore = !isBackendOwned && Boolean(state.core.runtime || state.store)
@@ -219,12 +220,7 @@ function installWillQuitHandler(): void {
           // Backend-owned or early pre-store quit: avoid desktop-core chunks and keep any startup admission held until exit.
           markHostShuttingDown()
           stopNativeObserversAndTray(updateQuitInProgress, completeQuit)
-          if (browserManager) {
-            browserManager.setBrowserGuestStateChangedListener(null)
-            browserManager.setWindowPageRowChangedListener(null)
-            browserManager.setOffscreenTabOpener(null)
-            browserManager.setServerPagePopupPresenter(null)
-          }
+          clearQuitBrowserWindowHandlers(browserManager)
           const backendStop = state.backend?.stop() ?? Promise.resolve()
           coreTeardowns = [{ name: 'backend', promise: backendStop }]
           if (completeQuit) {
@@ -232,7 +228,7 @@ function installWillQuitHandler(): void {
               name: 'daemon',
               promise: backendStop.then(async () => {
                 const { stopDesktopProfileTerminalDaemons } =
-                  await import('../../daemon/launch/local-terminal-daemon-stop')
+                  await import('../../daemon/launch/complete-quit-daemon-stop')
                 await stopDesktopProfileTerminalDaemons(deadlineAt)
               })
             })

@@ -19,7 +19,6 @@ import { dispatchWasWithdrawn } from '../../requests/structured-agent-session-di
 import { projectStructuredAgentSessionMessages } from '../structured-agent-session-message-projection'
 import { projectNativeChatTranscriptMessages } from '../../../native-chat/transcript/native-chat-transcript-projection'
 import { nativeChatTurnMembership } from '../../../native-chat/transcript/turns/native-chat-turn-membership'
-import { isClippedRestartContinuationInstruction } from '../../lifecycle/stopping/agent-session-restart-continuation'
 
 /** Cap previews on the host because the rail hides prose beyond two lines. */
 export const AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS = 200
@@ -149,29 +148,9 @@ export function truncateOutlinePreview(text: string, maxChars: number): string {
   return text.slice(0, end).trimEnd()
 }
 
-/** Stored outline rows keep a user message's text only in its projected message, clipped. */
-function restartInstructionIds(
-  items: readonly AgentJournalRenderItem[],
-  projectItems?: (items: readonly AgentJournalRenderItem[]) => NativeChatMessage[]
-): ReadonlySet<string> {
-  const users = items.filter((item) => item.body.kind === 'message' && item.body.role === 'user')
-  const ids = new Set<string>()
-  for (const message of projectStructuredAgentSessionMessages(users, [], [], projectItems)) {
-    const [block] = message.blocks
-    if (
-      message.blocks.length === 1 &&
-      block?.type === 'text' &&
-      isClippedRestartContinuationInstruction(block.text)
-    ) {
-      ids.add(message.id)
-    }
-  }
-  return ids
-}
-
 /** Project the whole journal: neighbours decide whether a user row survives, and journal position sets its order. Leave previews uncut for the reply bound. */
 export function projectAgentSessionConversationOutline(
-  journal: readonly AgentJournalRenderItem[],
+  items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
   readReplies: (
     messages: readonly NativeChatMessage[],
@@ -182,9 +161,6 @@ export function projectAgentSessionConversationOutline(
     userPreview: (message: NativeChatMessage) => NativeChatUserMessagePreview
   }
 ): AgentSessionConversationOutlineEntry[] {
-  // Orca's resume instruction shows as a restart row, not a message: it ticks nothing and opens no turn.
-  const resumes = restartInstructionIds(journal, facts?.projectItems)
-  const items = resumes.size === 0 ? journal : journal.filter((item) => !resumes.has(item.itemId))
   const sequences = new Map<string, number>()
   for (const item of items) {
     if (item.body.kind === 'message' && item.body.role === 'user') {

@@ -3,7 +3,7 @@ import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
   getExperimentalSearchEntry,
@@ -88,7 +88,7 @@ export function ExperimentalPane({
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'auto.components.settings.ExperimentalPane.ca2219fe5e',
-                    'Shows a small animated pet pinned to the bottom-right corner. Pick a character (Claudino, OpenCode, Gremlin) or upload your own PNG, APNG, GIF, WebP, JPG, or SVG from the status-bar pet menu. Hide it any time from the same menu without disabling this setting.'
+                    'Show a pet in the bottom right. Use the status bar pet menu to change it, upload an image or hide it.'
                   )}
                 </p>
               </div>
@@ -107,11 +107,11 @@ export function ExperimentalPane({
           <SearchableSetting
             title={t(
               'auto.components.settings.ExperimentalPane.agentHibernation.title',
-              'Agent sleep'
+              'Put idle agents to sleep'
             )}
             description={t(
               'auto.components.settings.ExperimentalPane.agentHibernation.description',
-              'Stops idle background agent terminals after the configured idle window and resumes supported sessions when you open them again.'
+              'Stop idle background agent terminals after a delay. Reopen to resume supported sessions.'
             )}
             keywords={getExperimentalSearchEntry().agentHibernation.keywords}
             className="space-y-3 py-3"
@@ -122,13 +122,13 @@ export function ExperimentalPane({
                 <Label>
                   {t(
                     'auto.components.settings.ExperimentalPane.agentHibernation.title',
-                    'Agent sleep'
+                    'Put idle agents to sleep'
                   )}
                 </Label>
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'auto.components.settings.ExperimentalPane.agentHibernation.copy',
-                    'Stops idle background agent terminals after the configured idle window and resumes supported sessions when you open them again. Agent sleep preserves launch options for agents started by Orca. Manually started agents may resume with your current Orca defaults. Experimental while we tune the safety model.'
+                    'Stop idle background agent terminals after a delay. Reopen to resume supported sessions. Agents started by Orca keep their launch options. Others may use current defaults. Experimental.'
                   )}
                 </p>
               </div>
@@ -146,7 +146,7 @@ export function ExperimentalPane({
               />
             </div>
             {agentHibernationEnabled ? (
-              <div className="ml-4 space-y-3 border-l border-border pl-4">
+              <SettingsGroupNestedRows className="space-y-3">
                 <NumberField
                   className="py-0"
                   label={t(
@@ -155,7 +155,7 @@ export function ExperimentalPane({
                   )}
                   description={t(
                     'auto.components.settings.ExperimentalPane.agentHibernation.idleMinutesDescription',
-                    'How many idle minutes a completed background agent must wait before Orca can sleep it.'
+                    'Idle time after a background agent finishes.'
                   )}
                   value={agentHibernationIdleMinutes}
                   min={MIN_AGENT_HIBERNATION_IDLE_MS / MS_PER_MINUTE}
@@ -171,7 +171,7 @@ export function ExperimentalPane({
                     })
                   }
                 />
-              </div>
+              </SettingsGroupNestedRows>
             ) : null}
           </SearchableSetting>
         ) : null}
@@ -184,7 +184,7 @@ export function ExperimentalPane({
             )}
             description={t(
               'auto.components.settings.ExperimentalPane.sharedCodexServers.description',
-              'Codex chats with the same setup share one background process instead of starting one per chat.'
+              'Run Codex chats with matching settings in one process.'
             )}
             keywords={getExperimentalSearchEntry().sharedCodexServers.keywords}
             className="space-y-3 py-3"
@@ -201,7 +201,7 @@ export function ExperimentalPane({
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'auto.components.settings.ExperimentalPane.sharedCodexServers.copy',
-                    'Uses less memory and starts new chats faster. If a shared process crashes, all of its chats reconnect. Applies to chats on this computer started after you change it; remote and WSL hosts keep one process per chat.'
+                    'New local chats start faster and use less memory. If the process crashes, all shared chats reconnect. Remote and WSL chats keep separate processes.'
                   )}
                 </p>
               </div>
@@ -232,7 +232,9 @@ export function ExperimentalPane({
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
 
-        <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        {optInOnlyExperimentRows.bunAotRuntime ? (
+          <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
       </SettingsGroup>
 
       {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}

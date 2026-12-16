@@ -60,16 +60,10 @@ export function useMobileStructuredAgentSession(
   const { agent, client, pairedHostClient: paired, connected, sessionId, enabled } = args
   const { sourceIdentity = '', onSendError, hostSupport, onCommandsChanged } = args
   const queueCapable = hostSupport?.queuedMessages === true
-  const queueFollowUps = useQueueFollowUps(
-    client,
-    connected && enabled,
-    sessionId,
-    paired,
-    enabled,
-    args.botChat
-  )
+  const online = enabled && connected
+  const queueFollowUps = useQueueFollowUps(client, online, sessionId, paired, enabled, args.botChat)
   const sessionKey = structuredChatTranscriptIdentity(sourceIdentity, sessionId)
-  const statusFeedEnabled = enabled && connected && hostSupport?.statusFeed === true
+  const statusFeedEnabled = online && hostSupport?.statusFeed === true
   const { effectiveAgent, stagedTargetSelection, hostStopping } =
     useMobileStructuredSessionHostContext({
       ...args,
@@ -212,6 +206,7 @@ export function useMobileStructuredAgentSession(
     composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText }
   })
   const busy = isWorking || queueSendsNext
+  const liveQueue = online && state.status === 'ready' && savedAt === null
   const queued = useMobileStructuredQueuedMessageControls({
     ...args,
     ...queuedMessageControlHostFlags(hostSupport),
@@ -222,6 +217,8 @@ export function useMobileStructuredAgentSession(
     journalItems: state.items,
     transcriptShown: messages.length > 0,
     queueCurrent: state.status !== 'loading' && savedAt === null,
+    nextWhileMonitoring:
+      liveQueue && backgroundTasks.view.isMonitoring ? state.nextQueuedMessageId : null,
     batchWorking: busy || sendsOut.sending(),
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,
     batchStopping: turnIndicator.stopping,
@@ -230,7 +227,7 @@ export function useMobileStructuredAgentSession(
     submissions: state.submissions,
     agentWorking: isWorking,
     chatActive: enabled,
-    enabled: enabled && connected,
+    enabled: online,
     mutate
   })
   const requestCancel = useMobileStructuredRequestCancel(common)
@@ -292,7 +289,7 @@ export function useMobileStructuredAgentSession(
       busy: busy || sendsOut.sending(),
       send: rewindState.sendWithOutcome
     }),
-    unresolvedFailureRows: useMobileUnresolvedFailureRows(transcriptItems),
+    unresolvedFailureRows: useMobileUnresolvedFailureRows(state.items),
     promptSuggestion: sessionState.promptSuggestion,
     preWorkAgent: preWorkAgent(sessionState, transcript, busy, queued, harnessSwitchBase),
     harnessSwitch: {
