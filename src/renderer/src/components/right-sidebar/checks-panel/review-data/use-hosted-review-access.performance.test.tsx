@@ -29,10 +29,11 @@ afterEach(() => {
 
 it('reads access once per review state, never again for visibility or merged reviews', async () => {
   mocks.read.mockResolvedValue({ canClose: true, canReopen: true, canChangeDraft: true })
+  const initial: { state: HostedReviewState; visible: boolean } = { state: 'open', visible: true }
   const { rerender, result } = renderHook(
     ({ state, visible }: { state: HostedReviewState; visible: boolean }) =>
       useHostedReviewAccess(repo, { provider: 'github', number: 7, state }, prRepo, visible),
-    { initialProps: { state: 'open' as HostedReviewState, visible: true } }
+    { initialProps: initial }
   )
   await act(async () => {})
   expect(mocks.read).toHaveBeenCalledTimes(1)

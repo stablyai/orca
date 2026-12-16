@@ -111,7 +111,10 @@ export function useHostedReviewStatusAction({
   setActionError: (message: string | null) => void
 }) {
   const [statusPending, setStatusPending] = useState<PullRequestStatusTarget | null>(null)
-  const live = useRef({ mounted: true, handleSetStatus: null as null | typeof handleSetStatus })
+  const live = useRef<{
+    mounted: boolean
+    handleSetStatus: ((target: PullRequestStatusTarget, stillAllowed: () => boolean) => void) | null
+  }>({ mounted: true, handleSetStatus: null })
   useEffect(() => {
     const scope = live.current
     scope.mounted = true
@@ -132,37 +135,33 @@ export function useHostedReviewStatusAction({
         stillAllowed() &&
         void live.current.handleSetStatus?.(target, stillAllowed)
       const retryLabel = translate('pullRequestSidebar.retry', 'Retry')
-      try {
-        await runPullRequestStatusChange({
-          target,
-          write: () => writeHostedReviewStatus({ review, githubPR, repo, isGitLab }, target),
-          refresh,
-          setPending: (next) => live.current.mounted && setStatusPending(next),
-          onWriteFailed: (message) =>
-            toast.error(
-              translate('pullRequestSidebar.statusChangeFailed', "Couldn't change status"),
-              {
-                description: message ?? undefined,
-                // A switched page has nothing to retry against, so its toast offers no dead button.
-                action: live.current.mounted
-                  ? { label: retryLabel, onClick: retryWrite }
-                  : undefined
-              }
-            ),
-          onReadFailed: () =>
-            toast.error(
-              translate('pullRequestSidebar.statusRefreshFailed', "Couldn't refresh status"),
-              {
-                action: live.current.mounted ? { label: retryLabel, onClick: retryRead } : undefined
-              }
-            )
-        })
-      } finally {
-        lock.release()
-      }
+      await runPullRequestStatusChange({
+        target,
+        write: () => writeHostedReviewStatus({ review, githubPR, repo, isGitLab }, target),
+        refresh,
+        setPending: (next) => live.current.mounted && setStatusPending(next),
+        onWriteFailed: (message) =>
+          toast.error(
+            translate('pullRequestSidebar.statusChangeFailed', "Couldn't change status"),
+            {
+              description: message ?? undefined,
+              // A switched page has nothing to retry against, so its toast offers no dead button.
+              action: live.current.mounted ? { label: retryLabel, onClick: retryWrite } : undefined
+            }
+          ),
+        onReadFailed: () =>
+          toast.error(
+            translate('pullRequestSidebar.statusRefreshFailed', "Couldn't refresh status"),
+            {
+              action: live.current.mounted ? { label: retryLabel, onClick: retryRead } : undefined
+            }
+          )
+      }).finally(lock.release)
     },
     [blocked, githubPR, isGitLab, onRefreshReview, repo, review, setActionError, lock]
   )
-  live.current.handleSetStatus = handleSetStatus
+  useEffect(() => {
+    live.current.handleSetStatus = handleSetStatus
+  })
   return { statusPending, handleSetStatus }
 }

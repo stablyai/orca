@@ -16748,7 +16748,6 @@
             "markingReady": "Marquage prêt....",
             "markReady": "Marquer comme prêt à être examiné",
             "readyToast": "{{value0}} marqué prêt à être examiné",
-            "closeReview": "Fermer {{review}}",
             "closeReviewConfirmTitle": "Fermer {{review}} ?",
             "reopenReviewConfirmTitle": "Rouvrir {{review}} ?",
             "closeConfirm": "Fermer",

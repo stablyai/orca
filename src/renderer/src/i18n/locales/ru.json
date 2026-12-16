@@ -17458,7 +17458,6 @@
             "markingReady": "Подготовка к ревью…",
             "markReady": "Отметить готовым к ревью",
             "readyToast": "{{value0}} отмечен готовым к ревью",
-            "closeReview": "Закрыть {{review}}",
             "closeReviewConfirmTitle": "Закрыть {{review}}?",
             "reopenReviewConfirmTitle": "Открыть {{review}} снова?",
             "closeConfirm": "Закрыть",

@@ -16940,7 +16940,6 @@
             "markingReady": "İncelemeye hazır olarak işaretleniyor...",
             "markReady": "İncelemeye hazır olarak işaretle",
             "readyToast": "{{value0}} incelemeye hazır olarak işaretlendi",
-            "closeReview": "{{review}} kapat",
             "closeReviewConfirmTitle": "{{review}} kapatılsın mı?",
             "reopenReviewConfirmTitle": "{{review}} yeniden açılsın mı?",
             "closeConfirm": "Kapat",

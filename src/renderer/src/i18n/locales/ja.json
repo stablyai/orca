@@ -15878,7 +15878,6 @@
             "markingReady": "マーキング準備完了…",
             "markReady": "レビュー準備完了としてマークを付ける",
             "readyToast": "{{value0}} はレビュー準備完了としてマークされています",
-            "closeReview": "{{review}} をクローズ",
             "closeReviewConfirmTitle": "{{review}} をクローズしますか？",
             "reopenReviewConfirmTitle": "{{review}} を再オープンしますか？",
             "closeConfirm": "クローズ",

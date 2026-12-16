@@ -16125,7 +16125,6 @@
             "markingReady": "Marcado listo...",
             "markReady": "Marcar listo para revisión",
             "readyToast": "{{value0}} marcado como listo para revisión",
-            "closeReview": "Cerrar {{review}}",
             "closeReviewConfirmTitle": "¿Cerrar {{review}}?",
             "reopenReviewConfirmTitle": "¿Reabrir {{review}}?",
             "closeConfirm": "Cerrar",

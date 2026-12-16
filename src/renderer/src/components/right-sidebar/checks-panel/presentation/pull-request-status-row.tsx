@@ -90,7 +90,7 @@ export function PullRequestStatusRow({
     const target = pullRequestStatusMenuTarget(item)
     const [ItemIcon, itemTone] = getPullRequestStateIcon(target, review.provider)
     return (
-      <DropdownMenuItem key={item} className="h-7 text-xs" onSelect={() => select(item)}>
+      <DropdownMenuItem key={item} onSelect={() => select(item)}>
         <ItemIcon className={cn('size-3.5', item === 'close' ? 'text-destructive' : itemTone)} />
         <span className="min-w-0 flex-1 truncate">{itemLabel(item)}</span>
         {(item === 'draft' || item === 'ready') && target === review.state && (
