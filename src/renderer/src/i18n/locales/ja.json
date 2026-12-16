@@ -21215,6 +21215,7 @@
         "streamConnectionUnreachable": "リモートサーバーにアクセスできません。",
         "streamRestartFailed": "リモートブラウザストリームの再起動に失敗しました。",
         "streamCapabilityUnsupported": "選択したランタイムは、リモートブラウザストリーミングをサポートしていません。",
+        "streamBrowserConnectionLost": "リモートブラウザとの接続が切れました。",
         "streamBrowserUnavailable": "リモートブラウザを利用できません。サーバーでのセットアップを確認してください。"
       },
       "native": {

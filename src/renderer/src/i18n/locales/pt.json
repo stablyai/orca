@@ -23570,6 +23570,7 @@
         "streamConnectionUnreachable": "Não é possível alcançar o servidor remoto.",
         "streamRestartFailed": "Falha ao reiniciar o stream do navegador remoto.",
         "streamCapabilityUnsupported": "O runtime selecionado não suporta streaming de navegador remoto.",
+        "streamBrowserConnectionLost": "A conexão com o navegador remoto foi perdida.",
         "streamBrowserUnavailable": "O navegador remoto está indisponível. Verifique sua configuração no servidor."
       },
       "NewWorkspaceComposerModal": {

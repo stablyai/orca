@@ -22114,6 +22114,7 @@
       "BrowserPane": {
         "streamConnectionLost": "Uzak sunucuyla bağlantı kesildi.",
         "streamConnectionUnreachable": "Uzak sunucuya ulaşılamıyor.",
+        "streamBrowserConnectionLost": "Uzak tarayıcıyla bağlantı kesildi.",
         "streamBrowserUnavailable": "Uzak tarayıcı kullanılamıyor. Sunucudaki kurulumunu kontrol edin.",
         "streamRestartFailed": "Uzak tarayıcı akışı yeniden başlatılamadı.",
         "streamCapabilityUnsupported": "Seçilen çalışma zamanı uzak tarayıcı akışını desteklemiyor."

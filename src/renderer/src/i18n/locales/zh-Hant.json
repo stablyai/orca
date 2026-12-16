@@ -22114,6 +22114,7 @@
       "BrowserPane": {
         "streamConnectionLost": "已與遠端伺服器斷線。",
         "streamConnectionUnreachable": "無法連線至遠端伺服器。",
+        "streamBrowserConnectionLost": "與遠端瀏覽器的連線已中斷。",
         "streamBrowserUnavailable": "遠端瀏覽器不可用。請檢查其在伺服器上的設定。",
         "streamRestartFailed": "無法重新啟動遠端瀏覽器串流。",
         "streamCapabilityUnsupported": "選取的執行環境不支援遠端瀏覽器串流。"
