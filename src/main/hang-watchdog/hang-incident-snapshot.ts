@@ -1,7 +1,10 @@
 import { open } from 'node:fs/promises'
 import { freemem, loadavg, totalmem } from 'node:os'
+import { parentPort, resourceLimits, SHARE_ENV } from 'node:worker_threads'
 import { sanitizeCrashReportString } from '../../shared/crash-reporting/crash-report-redaction'
 import { redactString } from '../../shared/observability/redactor'
+import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
+import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import type { CompletedHangContext, HangMachineSnapshot } from './hang-observations'
 
 function numberMatch(text: string, expression: RegExp): number | null {
@@ -46,8 +49,68 @@ export function parseMacHangPressure(
   }
 }
 
+type PressureReply = { id: number; pressure: ReturnType<typeof parseMacHangPressure> | null }
+
+let pressureQueue: WorkerThreadRequestQueue<{ id: number }, PressureReply> | undefined
+
+function pressureWorker(
+  entryPath: string
+): WorkerThreadRequestQueue<{ id: number }, PressureReply> {
+  // A stalled posix_spawn must not stop the watchdog recording or escalating the next hang.
+  return (pressureQueue ??= new WorkerThreadRequestQueue({
+    factory: () =>
+      spawnWorkerThread(entryPath, {
+        name: 'orca-hang-pressure',
+        workerData: 'orca-hang-pressure',
+        env: SHARE_ENV,
+        resourceLimits
+      }),
+    idleTeardownMs: 1_000,
+    awaitRetirement: true,
+    maxConsecutiveDeaths: 1,
+    createUnavailableError: (message) => new Error(message),
+    describeTimeout: () => 'Pressure probe timed out',
+    describeExit: (code) => `Pressure probe exited (${code})`,
+    describeCrashLoop: (message) => message,
+    onUnavailable: () => {}
+  }))
+}
+
+export function serveMacPressureProbes(): void {
+  parentPort?.on('message', ({ id }: { id: number }) => {
+    void probeMacPressure().then(
+      (pressure) => parentPort?.postMessage({ id, pressure }),
+      () => parentPort?.postMessage({ id, pressure: null })
+    )
+  })
+}
+
+async function probeMacPressure(): Promise<ReturnType<typeof parseMacHangPressure>> {
+  const { runProcess } = await import('@orca/process-host')
+  const commands = await Promise.allSettled([
+    runProcess({
+      program: '/usr/sbin/sysctl',
+      args: ['vm.swapusage', 'kern.memorystatus_level', 'kern.memorystatus_vm_pressure_level'],
+      timeoutMs: 2_000,
+      maxOutputBytes: 32 * 1024
+    }),
+    runProcess({
+      program: '/usr/bin/vm_stat',
+      timeoutMs: 2_000,
+      maxOutputBytes: 32 * 1024
+    })
+  ])
+  const outputs = commands.map((result) =>
+    result.status === 'fulfilled' && !result.value.timedOut && !result.value.outputTruncated
+      ? result.value.stdout
+      : ''
+  )
+  return parseMacHangPressure(outputs[0], outputs[1])
+}
+
 export async function collectHangMachineSnapshot(
-  signal: AbortSignal
+  signal: AbortSignal,
+  entryPath: string
 ): Promise<HangMachineSnapshot> {
   const loads = loadavg()
   const snapshot: HangMachineSnapshot = {
@@ -65,28 +128,12 @@ export async function collectHangMachineSnapshot(
     load15: process.platform === 'win32' ? null : loads[2]
   }
   if (process.platform === 'darwin' && !signal.aborted) {
-    const { runProcess } = await import('@orca/process-host')
-    const commands = await Promise.allSettled([
-      runProcess({
-        program: '/usr/sbin/sysctl',
-        args: ['vm.swapusage', 'kern.memorystatus_level', 'kern.memorystatus_vm_pressure_level'],
-        timeoutMs: 2_000,
-        maxOutputBytes: 32 * 1024,
-        signal
-      }),
-      runProcess({
-        program: '/usr/bin/vm_stat',
-        timeoutMs: 2_000,
-        maxOutputBytes: 32 * 1024,
-        signal
-      })
-    ])
-    const outputs = commands.map((result) =>
-      result.status === 'fulfilled' && !result.value.timedOut && !result.value.outputTruncated
-        ? result.value.stdout
-        : ''
-    )
-    Object.assign(snapshot, parseMacHangPressure(outputs[0], outputs[1]))
+    const result = await pressureWorker(entryPath)
+      .dispatch((id) => ({ id }), 2_500, signal)
+      .catch(() => null)
+    if (result?.pressure) {
+      Object.assign(snapshot, result.pressure)
+    }
   }
   snapshot.completedAt = Date.now()
   return snapshot

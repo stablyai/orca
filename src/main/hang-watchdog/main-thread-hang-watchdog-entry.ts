@@ -1,4 +1,8 @@
-import { isHangWatchdogWorkerData } from './hang-watchdog-worker-protocol'
+import {
+  isHangWatchdogWorkerData,
+  type HangWatchdogPort,
+  type HangWatchdogWorkerData
+} from './hang-watchdog-worker-protocol'
 import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { createHangWatchdogDetectionLoop } from './hang-watchdog-detection-loop'
 import * as hangMarker from './hang-detection-marker'
@@ -23,17 +27,6 @@ import {
   tierForSilence,
   type ObserveOptions
 } from './hang-stall-tier'
-import type {
-  HangWatchdogToMainMessage,
-  HangWatchdogWorkerData,
-  MainToHangWatchdogWorkerMessage
-} from './hang-watchdog-worker-protocol'
-
-type HangWatchdogPort = {
-  on: (event: 'message', listener: (message: MainToHangWatchdogWorkerMessage) => void) => unknown
-  close: () => void
-  postMessage?: (message: HangWatchdogToMainMessage) => void
-}
 
 export function runWatchdog(
   config: HangWatchdogWorkerData,
@@ -113,7 +106,7 @@ export function runWatchdog(
             update(record.id, { completedSpans })
           }
         }
-        const machine = await incident.collectHangMachineSnapshot(controller.signal)
+        const machine = await incident.collectHangMachineSnapshot(controller.signal, __filename)
         if (!controller.signal.aborted && !stopped) {
           update(record.id, { machine })
         }
@@ -308,4 +301,8 @@ export function runWatchdog(
 
 if (!isMainThread && isHangWatchdogWorkerData(workerData)) {
   runWatchdog(workerData)
+} else if (!isMainThread && workerData === 'orca-hang-pressure') {
+  void import('./hang-incident-snapshot')
+    .then(({ serveMacPressureProbes }) => serveMacPressureProbes())
+    .catch(() => parentPort?.close())
 }
