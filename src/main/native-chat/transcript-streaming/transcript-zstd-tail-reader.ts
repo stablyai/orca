@@ -35,6 +35,8 @@ type CachedScan = DecodedScan & {
   decode: NativeChatLineDecoder
   decodeLifecycle: unknown
   maxRecordBytes: number
+  /** Undefined when the full file was scanned; otherwise the exclusive byte offset covered from byte 0. */
+  coveredEndOffset?: number
   lastAccessedAt: number
 }
 const tailCache = new Map<string, CachedScan>()
@@ -140,8 +142,13 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
     pruneIdleTailCache()
   }
   const hit = canCache ? tailCache.get(key) : undefined
+  const coversRequest =
+    hit !== undefined &&
+    (hit.coveredEndOffset === undefined ||
+      (endOffset !== undefined && endOffset <= hit.coveredEndOffset))
   if (
-    hit?.decode === decode &&
+    coversRequest &&
+    hit.decode === decode &&
     hit.decodeLifecycle === decodeLifecycle &&
     hit.maxRecordBytes === maxRecordBytes &&
     (!boundary || !hit.boundary || hit.boundary === boundary)
@@ -158,7 +165,8 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
   let entries: DecodedScan['entries'] = []
   const observed: [string, string, number, NativeChatMessage | null][] = []
   const cap = Math.max(limit + 1, 1)
-  let caching = canCache && endOffset === undefined
+  // Cache both full scans and decoded [0, endOffset) prefixes so idle offset paging never rescans from byte 0.
+  let caching = canCache
   let [hasEarlier, malformed, oversized, lineOffset, latest] = [false, 0, 0, 0, -Infinity]
   let lifecycle: L | undefined
   let lifecycleLine: [string, string] | undefined
@@ -167,6 +175,9 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
     for await (const rawLine of lines) {
       signal?.throwIfAborted()
       const offset = lineOffset
+      if (endOffset !== undefined && offset >= endOffset) {
+        break
+      }
       lineOffset += rawLine.byteLength
       if (caching && lineOffset > MAX_CACHE_BYTES) {
         caching = false
@@ -175,9 +186,6 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
       }
       if (!rawLine.terminated && !includeTrailing) {
         continue
-      }
-      if (endOffset !== undefined && offset >= endOffset) {
-        break
       }
       if (rawLine.line === OVERSIZED_SENTINEL) {
         oversized++
@@ -224,7 +232,13 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
   }
   const scan = { entries, fileSize, latest, malformed, oversized, lifecycleLine, boundary }
   if (caching) {
-    setCache(key, { ...scan, decode, decodeLifecycle, maxRecordBytes })
+    setCache(key, {
+      ...scan,
+      decode,
+      decodeLifecycle,
+      maxRecordBytes,
+      ...(endOffset !== undefined ? { coveredEndOffset: endOffset } : {})
+    })
   } else if (onDecodedLine) {
     observed.toReversed().forEach((item) => onDecodedLine(...item))
   }
