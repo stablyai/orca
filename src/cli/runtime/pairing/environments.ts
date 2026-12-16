@@ -1,5 +1,6 @@
 import {
   addEnvironmentFromPairingCode as addEnvironmentFromPairingCodeInStore,
+  parseRemotePairingCode,
   removeEnvironment as removeEnvironmentFromStore,
   resolveEnvironment as resolveEnvironmentFromStore,
   resolveEnvironmentPairingOffer as resolveEnvironmentPairingOfferFromStore
@@ -21,6 +22,15 @@ export type EnvironmentAddResult = {
 
 export type EnvironmentRemoveResult = {
   removed: PublicKnownRuntimeEnvironment
+}
+
+export async function preflightEnvironmentAddition(
+  userDataPath: string,
+  args: { name: string; pairingCode: string }
+): Promise<void> {
+  await translateStoreError(() =>
+    parseRemotePairingCode(userDataPath, args.pairingCode, { kind: 'add', name: args.name })
+  )
 }
 
 export async function addEnvironmentFromPairingCode(

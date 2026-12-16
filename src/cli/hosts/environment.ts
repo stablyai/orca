@@ -54,9 +54,13 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
   'environment add': async ({ flags, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     refuseReservedEnvironmentName(name)
-    const pairingCode = await exchangeCliPairingCode(getRequiredStringFlag(flags, 'pairing-code'))
+    const userDataPath = getDefaultUserDataPath()
+    const pairingCode = await exchangeCliPairingCode(userDataPath, {
+      name,
+      pairingCode: getRequiredStringFlag(flags, 'pairing-code')
+    })
     const environment = redactRuntimeEnvironment(
-      await addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
+      await addEnvironmentFromPairingCode(userDataPath, {
         name,
         pairingCode
       })

@@ -78,13 +78,12 @@ export function addOrUpdateEnvironmentFromPairingCode(
   return saveEnvironmentFromPairingCode(userDataPath, args, true)
 }
 
-function saveEnvironmentFromPairingCode(
+function resolvePairingAddition(
   userDataPath: string,
-  args: AddEnvironmentArgs,
+  offer: PairingOffer,
+  args: Pick<AddEnvironmentArgs, 'name' | 'source'>,
   refreshSameServer: boolean
-): AddEnvironmentOutcome {
-  const offer = parseRemotePairingCode(userDataPath, args.pairingCode)
-  const now = args.now ?? Date.now()
+) {
   const store = readPersistedEnvironmentStore(userDataPath, { recoverBlankStore: true })
   const samePersisted = findEnvironmentWithHostKey(store.environments, offer.publicKeyB64)
   // Why the overlaid entry: SSH access or a deployment lives only there, and the guard reads it.
@@ -96,6 +95,24 @@ function saveEnvironmentFromPairingCode(
   }
   if (samePaired) {
     assertPairingReplaceableByAdd(samePaired, args.source, refreshSameServer)
+    return { store, samePaired }
+  }
+  const existing = findCollidingEnvironmentName(store.environments, args.name)
+  if (existing) {
+    throw remoteServerPairingStoreError('nameTaken', { name: existing.name })
+  }
+  return { store, samePaired }
+}
+
+function saveEnvironmentFromPairingCode(
+  userDataPath: string,
+  args: AddEnvironmentArgs,
+  refreshSameServer: boolean
+): AddEnvironmentOutcome {
+  const offer = parseRemotePairingCode(userDataPath, args.pairingCode)
+  const now = args.now ?? Date.now()
+  const { store, samePaired } = resolvePairingAddition(userDataPath, offer, args, refreshSameServer)
+  if (samePaired) {
     const sameSpelling = { ...offer, publicKeyB64: savedHostKeySpelling(samePaired, offer) }
     const environment = replaceEnvironmentPairing(userDataPath, samePaired.id, sameSpelling, {
       now,
@@ -103,10 +120,6 @@ function saveEnvironmentFromPairingCode(
       connectionDependency: args.connectionDependency
     })
     return { environment, updatedExisting: true }
-  }
-  const existing = findCollidingEnvironmentName(store.environments, args.name)
-  if (existing) {
-    throw remoteServerPairingStoreError('nameTaken', { name: existing.name })
   }
   const environment = createEnvironmentFromPairingOffer({
     id: randomUUID(),
@@ -128,7 +141,11 @@ function saveEnvironmentFromPairingCode(
   return { environment, updatedExisting: false }
 }
 
-export function parseRemotePairingCode(userDataPath: string, pairingCode: string): PairingOffer {
+export function parseRemotePairingCode(
+  userDataPath: string,
+  pairingCode: string,
+  preflight?: { kind: 'add' | 'addOrUpdate'; name: string } | { kind: 'repair'; selector: string }
+): PairingOffer {
   const offer = parsePairingCode(pairingCode)
   if (!offer) {
     throw remoteServerPairingStoreError('invalidPairingCode')
@@ -137,12 +154,25 @@ export function parseRemotePairingCode(userDataPath: string, pairingCode: string
   if (isProfileRuntimePublicKey(userDataPath, offer.publicKeyB64)) {
     throw remoteServerPairingStoreError('selfPairingCode')
   }
+  if (preflight?.kind === 'repair') {
+    resolveUnmanagedEnvironment(userDataPath, preflight.selector)
+  } else if (preflight) {
+    resolvePairingAddition(userDataPath, offer, preflight, preflight.kind === 'addOrUpdate')
+  }
   return offer
 }
 
-export function removeEnvironment(userDataPath: string, selector: string): KnownRuntimeEnvironment {
+function resolveUnmanagedEnvironment(
+  userDataPath: string,
+  selector: string
+): KnownRuntimeEnvironment {
   const environment = resolveEnvironmentFromStore(readEnvironmentStore(userDataPath), selector)
   assertNoIndependentSshAccess(environment)
+  return environment
+}
+
+export function removeEnvironment(userDataPath: string, selector: string): KnownRuntimeEnvironment {
+  const environment = resolveUnmanagedEnvironment(userDataPath, selector)
   const store = readPersistedEnvironmentStore(userDataPath)
   const persisted = resolveEnvironmentFromStore(store, environment.id)
   const remaining = store.environments.filter((entry) => entry.id !== environment.id)
@@ -158,8 +188,7 @@ export function updateEnvironmentFromPairingCode(
   args: { pairingCode: string; now?: number; runtimeId?: string }
 ): KnownRuntimeEnvironment {
   const offer = parseRemotePairingCode(userDataPath, args.pairingCode)
-  const current = resolveEnvironmentFromStore(readEnvironmentStore(userDataPath), selector)
-  assertNoIndependentSshAccess(current)
+  const current = resolveUnmanagedEnvironment(userDataPath, selector)
   return replaceEnvironmentPairing(userDataPath, selector, offer, {
     now: args.now ?? Date.now(),
     runtimeId: args.runtimeId,

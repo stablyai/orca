@@ -6,6 +6,7 @@ import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeClientError } from '../connection/types'
+import { preflightEnvironmentAddition } from './environments'
 
 // `environment add` works offline; a short probe keeps an unreachable host from stalling it.
 const STATUS_PROBE_TIMEOUT_MS = 5_000
@@ -19,9 +20,11 @@ function pairingCodeRefused(): RuntimeClientError {
 
 /** Best effort: the pairing code to save, exchanged for a token only this machine holds when the host supports it. */
 export async function exchangeCliPairingCode(
-  pairingCode: string,
+  userDataPath: string,
+  args: { name: string; pairingCode: string },
   send: typeof sendRemoteRuntimeRequestOnSocket = sendRemoteRuntimeRequestOnSocket
 ): Promise<string> {
+  const { pairingCode } = args
   const offer = parsePairingCode(pairingCode)
   if (!offer) {
     // The store reports the invalid code.
@@ -34,6 +37,7 @@ export async function exchangeCliPairingCode(
       'This link grants mobile-only access. Generate a link for another Orca client.'
     )
   }
+  await preflightEnvironmentAddition(userDataPath, args)
   let status: RuntimeRpcResponse<RuntimeStatus>
   try {
     status = await send<RuntimeStatus>(
