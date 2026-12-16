@@ -1,3 +1,4 @@
+import { readCodexRolloutPath } from './readers/codex-rollout-path'
 import type {
   ForeignSqliteReaderRequest,
   ForeignSqliteReaderResponse
@@ -20,6 +21,12 @@ export function handleForeignSqliteReaderRequest(
   const { id, kind } = request
   try {
     switch (kind) {
+      case 'codexRolloutPath':
+        return {
+          id,
+          ok: true,
+          value: readCodexRolloutPath(request.codexHome, request.threadId, request.sqliteHomeEnv)
+        }
       case 'cursorProfile':
         return { id, ok: true, value: readCursorProfile(request.dbPath) }
       case 'openCodeBinderSessions':

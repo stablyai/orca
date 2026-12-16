@@ -33,6 +33,14 @@ export function readReceiverThreadIds(item: CodexThreadItem | undefined): string
     : []
 }
 
+function collabPrompt(item: CodexThreadItem | undefined): string | null {
+  return (
+    [readString(item ?? {}, 'prompt'), readString(item ?? {}, 'message')].find((value) =>
+      value?.trim()
+    ) ?? null
+  )
+}
+
 /** Retain initial receivers when completion names fewer, e.g. none on a timed-out wait. */
 export function readCodexCollabAgentToolCall(
   item: CodexThreadItem,
@@ -55,7 +63,7 @@ export function readCodexCollabAgentToolCall(
     helperThreadIds: receiverThreadIds.filter(
       (threadId) => readString(readRecord(snapshots[threadId]), 'status') !== 'notFound'
     ),
-    prompt: readString(item, 'prompt'),
+    prompt: collabPrompt(item) ?? collabPrompt(started),
     model: readString(item, 'model'),
     reasoningEffort: readString(item, 'reasoningEffort'),
     states
