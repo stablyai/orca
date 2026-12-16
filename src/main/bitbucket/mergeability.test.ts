@@ -80,6 +80,14 @@ test('only explicit blocking checks block; incomplete reads never establish read
 test('contradictory or missing check details never establish readiness', () => {
   expect(
     parseBitbucketMergeability({
+      values: [
+        ...passed.slice(0, 2),
+        { ...passed[2], status: 'FAILED', required: false, reason: 'conflicts' }
+      ]
+    }).state
+  ).toBe('unknown')
+  expect(
+    parseBitbucketMergeability({
       values: [...passed.slice(0, 2), { ...passed[2], reason: 'conflicts' }]
     }).state
   ).toBe('unknown')

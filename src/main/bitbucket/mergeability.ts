@@ -139,6 +139,9 @@ export function parseBitbucketMergeability(value: unknown): BitbucketMergeabilit
     const name = providerText(definition?.name)
     const detail = providerText(raw.message)
     const conflicts = type === 'git_mergeability_check' && raw.reason === 'conflicts'
+    if (conflicts && !raw.blocking) {
+      complete = false
+    }
     const queue = record(raw.merge_queue)
     const requirement = facts(raw.requirement)
     const observed = facts(raw.observed)
