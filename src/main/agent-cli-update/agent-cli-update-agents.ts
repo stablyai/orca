@@ -94,14 +94,6 @@ function manualCodexUpdateCommand(realPath: string): string {
   )
 }
 
-// Volta runs the copy it installed: its Windows shims are .cmd scripts in its bin folder, its other
-// shims link to volta-shim. The CLI's own update changes npm's copy instead, or refuses.
-function voltaInstallCommand(pkg: string, realPath: string): string | null {
-  return /[/\\]volta[/\\]bin[/\\][^/\\]+\.cmd$|(?:^|[/\\])volta-shim(?:\.exe)?$/i.test(realPath)
-    ? `volta install ${pkg}@latest`
-    : null
-}
-
 // `opencode upgrade` stays on the installed major: 1.x ships as opencode-ai, 2.x as @opencode/cli.
 const opencodePackage = (installed: string): string =>
   compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'
@@ -142,10 +134,9 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     plan: (installed, realPath) =>
       isCodexDesktopAppBinaryPath(realPath)
         ? { runnable: false, command: 'https://chatgpt.com/codex' }
-        : (packageManagerPlan(voltaInstallCommand('@openai/codex', realPath)) ??
-          (compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
-            ? { runnable: true, args: ['update'] }
-            : { runnable: false, command: manualCodexUpdateCommand(realPath) }))
+        : compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
+          ? { runnable: true, args: ['update'] }
+          : { runnable: false, command: manualCodexUpdateCommand(realPath) }
   },
   // Stock `grok update` follows npm's latest tag; unified agent-host installs (and Windows copies
   // whose config selects a unified channel) follow the unified feed.
@@ -161,19 +152,11 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   opencode: {
     staysOnMajor: true,
     latest: (installed) => npm(opencodePackage(installed)),
-    plan: (installed, realPath) =>
-      packageManagerPlan(voltaInstallCommand(opencodePackage(installed), realPath)) ?? {
-        runnable: true,
-        args: ['upgrade']
-      }
+    plan: selfUpdate('upgrade')
   },
   opencode2: {
     latest: () => npm('@opencode/cli'),
-    plan: (_installed, realPath) =>
-      packageManagerPlan(voltaInstallCommand('@opencode/cli', realPath)) ?? {
-        runnable: true,
-        args: ['upgrade']
-      }
+    plan: selfUpdate('upgrade')
   },
   omp: { latest: () => npm('@oh-my-pi/pi-coding-agent'), plan: selfUpdate('update') },
   // An npm install's loader runs the newest copy in Copilot's package cache.

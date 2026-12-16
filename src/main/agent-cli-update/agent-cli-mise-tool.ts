@@ -12,7 +12,7 @@ import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-c
 export type MiseTool = {
   installedVersion: string
   /** Null while mise can't reach the tool's releases, or runs another version from the home folder. */
-  candidateVersion: () => Promise<string | null>
+  candidateVersion: (installed: string) => Promise<string | null>
   upgradeCommand: string
   /** The command replaces the exact version the user pinned. */
   overridesPin?: boolean

@@ -26,6 +26,7 @@ import {
   miseToolFor,
   type MiseTool
 } from './agent-cli-mise-tool'
+import { voltaShim } from './agent-cli-volta-package'
 
 export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   Partial<
@@ -36,7 +37,10 @@ export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   >
 
 /** What its package manager says of an install: its version, the one on offer, and the upgrade. */
-export type ManagedPackage = MiseTool
+export type ManagedPackage = Omit<MiseTool, 'installedVersion'> & {
+  /** Absent when the manager names the command itself, so versions needn't match to prove it. */
+  installedVersion?: string
+}
 
 export type OwnAgentCli = {
   program: string
@@ -49,7 +53,7 @@ export type OwnAgentCli = {
   version: { prefixArgs: readonly string[]; env: Record<string, string> }
   /** The folder holding the installed file, when this account can't write to it. */
   unwritableDirectory?: string
-  /** Set when mise or a Linux system package manager owns the installed file. */
+  /** Set when mise, Volta or a Linux system package manager owns the installed file. */
   managedPackage?: ManagedPackage
 }
 
@@ -125,7 +129,9 @@ export async function findOwnAgentCli(
           ...(homePath ? { homePath } : {})
         })
   }
-  const realPath = await installedFile(program, findMise, env)
+  const volta = await voltaShim(program, await realpath(program).catch(() => ''), env)
+  const realPath =
+    (volta && (await packagedFile(volta.target))) ?? (await installedFile(program, findMise, env))
   // Orca's own copies live in its data folder and update without asking.
   if (
     !realPath ||
@@ -135,7 +141,9 @@ export async function findOwnAgentCli(
   }
   const unwritableDirectory = await unwritableInstallDirectory(realPath)
   const managedPackage =
-    (await miseToolFor(realPath, findMise, env)) ?? (await systemPackageOf(realPath))
+    volta?.managedPackage ??
+    (await miseToolFor(realPath, findMise, env)) ??
+    (await systemPackageOf(realPath))
   return {
     program,
     realPath,
@@ -152,7 +160,7 @@ async function systemPackageOf(realPath: string): Promise<ManagedPackage | null>
   return found && { ...found, candidateVersion: async () => found.candidateVersion }
 }
 
-// A Volta shim, or a mise one with no active version, resolves to that manager's own binary.
+// A shim its manager has no version for resolves to that manager's own binary.
 const SHIM_LAUNCHER = /\/(?:mise|volta-shim)$/
 
 const managedElsewhere = (realPath: string): boolean =>
