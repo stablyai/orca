@@ -7,6 +7,7 @@ import type {
   WorkspacePortProbe,
   WorkspacePortScanResult
 } from '../../shared/workspace/ports/workspace-ports'
+import { advertisedUrlWatcher } from './advertised-url-watcher'
 import { normalizeWorkspacePortProbes } from './local-workspace-port-attribution'
 import { scanWorkspacePorts } from './local-workspace-port-scanner'
 import type { WorkspacePortScanOptions } from './local-workspace-port-scan-state'
@@ -104,8 +105,12 @@ export function filterWorkspacePortProbes(
   })
 }
 
+type WorkspacePortProbeSource =
+  | readonly WorkspacePortProbe[]
+  | (() => Promise<readonly WorkspacePortProbe[]>)
+
 export async function killWorkspacePort(
-  worktrees: readonly WorkspacePortProbe[],
+  source: WorkspacePortProbeSource,
   args: WorkspacePortKillRequest
 ): Promise<WorkspacePortKillResult> {
   if (!Number.isSafeInteger(args.pid) || args.pid <= 0 || !Number.isSafeInteger(args.port)) {
@@ -113,7 +118,7 @@ export async function killWorkspacePort(
   }
 
   // Stop authorization needs fresh owner metadata, even during background skip cycles (#11161).
-  const scan = await scanWorkspacePorts([...worktrees], undefined, { requireMetadata: true })
+  const scan = await scanWorkspacePortProbes(source, { requireMetadata: true })
   const port = scan.ports.find(
     (candidate) => candidate.pid === args.pid && candidate.port === args.port
   )
@@ -146,8 +151,18 @@ export async function killWorkspacePort(
 }
 
 export async function scanWorkspacePortProbes(
-  worktrees: readonly WorkspacePortProbe[],
+  source: WorkspacePortProbeSource,
   options?: WorkspacePortScanOptions
 ): Promise<WorkspacePortScanResult> {
-  return scanWorkspacePorts(worktrees, undefined, options)
+  if (typeof source !== 'function') {
+    return scanWorkspacePorts(source, undefined, options)
+  }
+  // A removal can invalidate the runtime catalog before the listener scan starts.
+  for (;;) {
+    const generation = advertisedUrlWatcher.worktreeRemovalGeneration
+    const probes = await source()
+    if (generation === advertisedUrlWatcher.worktreeRemovalGeneration) {
+      return scanWorkspacePorts(probes, undefined, options)
+    }
+  }
 }

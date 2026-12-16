@@ -1,6 +1,11 @@
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { authorityKey } from '../../../../shared/execution-host/host-authority'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
+import { blocksFolderWorkspaceActivation } from '../../../../shared/folder-workspaces/folder-workspace-path-status'
+import { getRuntimeEnvironmentIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { resolveOwner, resolveOwnerOfRoute } from '@/lib/workspace/ownership/resolve-owner'
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import { routeForOwner } from '@/lib/workspace/ownership/worktree-owner-route'
@@ -91,7 +96,8 @@ export function workspacePortScanTargets(
 
 /** A streamed browser tab must name a workspace on the endpoint that reported the listener. */
 export function workspaceForExternalPort(
-  state: WorktreeRuntimeOwnerState & Pick<AppState, 'getKnownWorktreeById'>,
+  state: WorktreeRuntimeOwnerState &
+    Pick<AppState, 'getKnownWorktreeById' | 'getFreshFolderWorkspacePathStatus'>,
   host: ExecutionHostId
 ): string | null {
   const canActivate = (workspaceId: string): boolean => {
@@ -104,7 +110,24 @@ export function workspaceForExternalPort(
     const owner = route?.runtimeEnvironmentId
       ? resolveOwnerOfRoute(state, workspaceId, route)
       : resolveOwner(state, { workspaceId, hostId: row.hostId })
-    return owner.kind === 'resolved' && authorityKey(owner.owner) === host
+    if (owner.kind !== 'resolved' || authorityKey(owner.owner) !== host) {
+      return false
+    }
+    const scope = parseWorkspaceKey(workspaceId)
+    if (scope?.type !== 'folder') {
+      return true
+    }
+    const { folderWorkspaceId } = scope
+    const runtimeEnvironmentId = getRuntimeEnvironmentIdForFolderWorkspace(
+      state,
+      folderWorkspaceId,
+      host
+    )
+    const status = state.getFreshFolderWorkspacePathStatus(
+      { scope: 'folder-workspace', folderWorkspaceId },
+      { runtimeEnvironmentId }
+    )
+    return !blocksFolderWorkspaceActivation(status)
   }
   const active = state.activeWorktreeId
   if (active && canActivate(active)) {

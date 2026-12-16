@@ -10,7 +10,8 @@ import {
   makeRepo,
   testState
 } from '../persistence/persistence-test-harness'
-import { AdvertisedUrlWatcher } from './advertised-url-watcher'
+import { advertisedUrlWatcher, AdvertisedUrlWatcher } from './advertised-url-watcher'
+import { scanWorkspacePortsOnExecutionHost } from './workspace-port-execution-host'
 import * as portAttribution from './local-workspace-port-attribution'
 import {
   getCachedStoreWorkspacePortProbes,
@@ -395,6 +396,20 @@ describe('workspace-port-probe-cache', () => {
     expect(reconcileSpy.mock.calls[1]?.[0]?.has(activeId)).toBe(true)
   })
 
+  it('rechecks the runtime catalog when removal overlaps probe discovery', async () => {
+    const id = `repo::${workDir}`
+    let catalog = [{ id, repoId: 'repo', displayName: 'App', path: workDir }]
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockResolvedValue({
+      metadataAvailable: true,
+      ports: [{ host: '127.0.0.1', port: 5173, pid: 42, cwd: workDir }]
+    })
+    const scan = scanWorkspacePortsOnExecutionHost('local', { getLocalProbes: async () => catalog })
+    catalog = []
+    advertisedUrlWatcher.forgetWorktree(id)
+    expect((await scan).ports[0]?.kind).toBe('external')
+    expect(advertisedUrlWatcher.getTrackedWorktreeIds().has(id)).toBe(false)
+  })
+
   it('does not restore local listener evidence after a worktree disappears mid-scan', async () => {
     const watcher = new AdvertisedUrlWatcher()
     const id = `repo::${workDir}`
@@ -409,6 +424,24 @@ describe('workspace-port-probe-cache', () => {
     })
     expect((await scan).ports[0]?.kind).toBe('workspace')
     expect(watcher.hasLocalScanEvidence()).toBe(false)
+  })
+
+  it('does not pin a recreated workspace banner to the removed listener', async () => {
+    const watcher = new AdvertisedUrlWatcher()
+    const id = `repo::${workDir}`
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockResolvedValue({
+      metadataAvailable: true,
+      ports: [{ host: '127.0.0.1', port: 5173, pid: 42, cwd: workDir }]
+    })
+    const scan = scanWorkspacePorts(
+      [{ id, repoId: 'repo', displayName: 'App', path: workDir }],
+      watcher
+    )
+    watcher.forgetWorktree(id)
+    watcher.bindPty('new-pty', id)
+    watcher.ingest('new-pty', 'ready on http://new.local:5173\n')
+    expect((await scan).ports[0]).not.toHaveProperty('advertisedUrl')
+    expect(watcher.lookup(id, 5173, 84)?.origin).toBe('http://new.local:5173')
   })
 
   it('prunes orphaned local snapshots only after a complete full scan and preserves SSH', async () => {

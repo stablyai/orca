@@ -21,14 +21,14 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { RuntimeWorkspaceSleepOperations } from '../sleep/runtime-workspace-sleep-operations'
 export abstract class RuntimeWorkspacePortOperations extends RuntimeWorkspaceSleepOperations {
   async scanWorkspacePorts(repoId?: string, background = false): Promise<WorkspacePortScanResult> {
-    return scanWorkspacePortProbes(await this.getWorkspacePortProbes(repoId), {
+    return scanWorkspacePortProbes(() => this.getWorkspacePortProbes(repoId), {
       background,
       repoId
     })
   }
 
   async killWorkspacePort(args: WorkspacePortKillRequest): Promise<WorkspacePortKillResult> {
-    return killWorkspacePort(await this.getWorkspacePortProbes(args.repoId), args)
+    return killWorkspacePort(() => this.getWorkspacePortProbes(args.repoId), args)
   }
 
   // Why the workspace, not a client-named host: this server resolves where the workspace runs.

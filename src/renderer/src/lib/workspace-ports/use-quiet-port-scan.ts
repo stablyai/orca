@@ -86,7 +86,7 @@ export function useVisiblePortScanAdditions(
   refresh: (options: {
     force: true
     targets: RuntimeClientTarget[]
-    freshKeys: ReadonlySet<string>
+    pendingRelayKeys: Set<string>
   }) => Promise<void>
 ): void {
   const waitingRelays = useRef(new Set<string>())
@@ -102,25 +102,22 @@ export function useVisiblePortScanAdditions(
         return true
       }
       const ready = isFollowableRelayedWslHost(relay)
-      if (!ready || waitingRelays.current.has(relay.environmentId)) {
-        waiting.add(relay.environmentId)
+      const key = workspacePortScanKeyForTarget(target)
+      if (!ready || waitingRelays.current.has(key)) {
+        waiting.add(key)
       }
       return ready
     })
     waitingRelays.current = waiting
     const refreshVisible = (): void => {
       const scans = useAppStore.getState().workspacePortScansByKey
-      const freshKeys = new Set<string>()
       const additions = followable.filter((target) => {
         const key = workspacePortScanKeyForTarget(target)
-        // A pre-recovery request can still be returning an unavailable result.
-        if (target.kind === 'environment' && waiting.delete(target.environmentId)) {
-          freshKeys.add(key)
-        }
-        return (freshKeys.has(key) || !scans[key]) && isPortScanVisible(key)
+        return (waiting.has(key) || !scans[key]) && isPortScanVisible(key)
       })
       if (additions.length) {
-        void refresh({ force: true, targets: additions, freshKeys })
+        // A host change can discard this batch. Carry each recovery forward until it publishes.
+        void refresh({ force: true, targets: additions, pendingRelayKeys: waiting })
       }
     }
     if (isWindowVisible()) {

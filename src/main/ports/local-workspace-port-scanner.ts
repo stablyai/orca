@@ -69,6 +69,9 @@ export async function scanWorkspacePorts(
   }
 
   const removalGeneration = urlWatcher.worktreeRemovalGeneration
+  const isCurrent = (): boolean =>
+    removalGeneration === urlWatcher.worktreeRemovalGeneration &&
+    (!options.probeCache || options.probeCache.isCurrent())
   try {
     const { ports: rawPorts, metadataAvailable } = await scanPlatformListeningPorts(options)
     recordWorkspacePortScanSuccess()
@@ -86,7 +89,8 @@ export async function scanWorkspacePorts(
         metadataAvailable &&
         complete &&
         rawPorts.length > 0 &&
-        urlWatcher.getTrackedWorktreeIds
+        urlWatcher.getTrackedWorktreeIds &&
+        isCurrent()
       ) {
         const refreshed = await refreshMissingTrackedWorktreeAliases(
           options.probeCache,
@@ -112,10 +116,7 @@ export async function scanWorkspacePorts(
       attributedPorts = attributePortsToWorkspaces(rawPorts, normalizedWorktrees)
     }
     // Missing metadata cannot prove listener loss; eviction would discard URLs only PTY output can restore (#11161).
-    const current =
-      removalGeneration === urlWatcher.worktreeRemovalGeneration &&
-      (!options.probeCache || options.probeCache.isCurrent())
-    if (metadataAvailable && complete && current) {
+    if (metadataAvailable && complete && isCurrent()) {
       const fullScan = !options.requireMetadata && !options.repoId && !options.probeCache?.repoId
       reconcileAdvertisedUrls(
         attributedPorts,
@@ -126,7 +127,7 @@ export async function scanWorkspacePorts(
       )
     }
     const ports = attributedPorts
-      .map((port) => enrichPort(port, urlWatcher))
+      .map((port) => enrichPort(port, isCurrent() ? urlWatcher : undefined))
       .sort(compareWorkspacePorts)
       .slice(0, MAX_PORTS)
     return { platform: process.platform, scannedAt: Date.now(), ports }

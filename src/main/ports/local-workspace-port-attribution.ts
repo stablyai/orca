@@ -129,7 +129,7 @@ export function attributePortsToWorkspaces(
 
 export function enrichPort(
   { port, owner }: AttributedListeningPort,
-  urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'>
+  urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'> | undefined
 ): WorkspacePort {
   const base = {
     id: `${port.host}:${port.port}:${port.pid ?? 'unknown'}`,
@@ -143,7 +143,7 @@ export function enrichPort(
 
   if (owner) {
     // Limit URL enrichment to workspace-owned ports so unrelated terminals cannot label external/container ports.
-    const advertised = urlWatcher.lookup(owner.worktreeId, port.port, port.pid)
+    const advertised = urlWatcher?.lookup(owner.worktreeId, port.port, port.pid)
     return {
       ...base,
       protocol: advertised?.protocol ?? base.protocol,

@@ -53,7 +53,7 @@ const WORKSPACE_PORT_ADVERTISED_URL_SETTLE_MS = 1_000
 type WorkspacePortScannerRefreshOptions = {
   force?: boolean
   activation?: boolean
-  freshKeys?: ReadonlySet<string>
+  pendingRelayKeys?: Set<string>
   targets?: readonly RuntimeClientTarget[]
 }
 // Why: keep live ports through one dropped SSH/IPC scan while reachable empty scans clear now.
@@ -169,7 +169,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
           const request = startWorkspacePortScan(target, {
             mode,
             polling: true,
-            fresh: options.freshKeys?.has(key)
+            fresh: options.pendingRelayKeys?.has(key)
           })
           if (!request) {
             return null
@@ -232,6 +232,11 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
               sourceChanged ? scansByKey : publishedScans,
               merged ? { key: projectionKey, result: merged } : null
             )
+          }
+          if (options.pendingRelayKeys) {
+            for (const { key } of reconciled) {
+              options.pendingRelayKeys.delete(key)
+            }
           }
         }
       })
