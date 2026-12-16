@@ -91,16 +91,13 @@ export async function releaseStaleChild(
     return null
   }
   // Only reuse the preflight journal decision. The post-drain check always reads fresh.
-  const initialCheck = async (idle: () => boolean, read: () => Promise<boolean>) => {
+  const initialCheck = async (read: () => Promise<boolean>) => {
     const cached = settlement.journalIdle?.()
-    if (cached === false || !idle()) {
-      return false
-    }
-    if (cached === true) {
-      return true
+    if (cached !== undefined) {
+      return cached
     }
     const free = await read()
-    if (idle()) {
+    if (current()) {
       settlement.journalIdle = () => (unchanged() ? free : undefined)
     }
     return free
@@ -119,6 +116,7 @@ export async function releaseStaleChild(
   })
   if (
     !revalidate ||
+    settlement.journalIdle?.() === false ||
     settlement.dispatchBlocked?.() ||
     !current() ||
     !(await retireIdleChild(context.tasks, id, current, revalidate, initialCheck)) ||

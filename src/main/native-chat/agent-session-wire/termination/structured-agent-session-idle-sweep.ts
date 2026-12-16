@@ -150,7 +150,7 @@ export class StructuredAgentSessionIdleSweep {
     id: string,
     current: () => boolean,
     revalidate: (signal?: AbortSignal) => Promise<boolean>,
-    initialCheck: (idle: () => boolean, read: () => Promise<boolean>) => Promise<boolean>
+    initialCheck: (read: () => Promise<boolean>) => Promise<boolean>
   ): Promise<boolean> => {
     const { deps } = this
     const session = deps.sessions.get(id)
@@ -162,15 +162,16 @@ export class StructuredAgentSessionIdleSweep {
     if (!session?.child) {
       return false
     }
+    const journalFree = async (signal?: AbortSignal) =>
+      !(await this.owesWork(id, session, signal, true)) &&
+      !signal?.aborted &&
+      !(await session.journal.reads.pendingSubmissions()).length
     const free = async (signal?: AbortSignal) =>
       !signal?.aborted &&
       idle() &&
-      !(await this.owesWork(id, session, signal)) &&
-      !signal?.aborted &&
-      !(await session.journal.reads.pendingSubmissions()).length &&
+      (signal ? await journalFree(signal) : await initialCheck(journalFree)) &&
       idle()
-    const confirmed =
-      (await initialCheck(idle, free)) && ((await deps.confirmIdle(id)) ?? 'idle') === 'idle'
+    const confirmed = (await free()) && ((await deps.confirmIdle(id)) ?? 'idle') === 'idle'
     if (!confirmed || !idle() || !(await revalidate())) {
       return false
     }
@@ -273,6 +274,7 @@ export class StructuredAgentSessionIdleSweep {
       session.child &&
       session.child.phase !== 'starting' &&
       ((!releasing && this.deps.childWorkOpen(sessionId)) ||
+        this.deps.deliveryActive(sessionId) ||
         (await this.owesWork(sessionId, session)))
     ) {
       this.deps.sessions.touch(sessionId)
@@ -332,20 +334,18 @@ export class StructuredAgentSessionIdleSweep {
 
   /** Without a child, leftover turns/prompts are history and cannot retain the handle. */
   private async owesWork(
-    sessionId: string,
+    id: string,
     session: StructuredAgentSessionHostSession,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    journalOnly = false
   ): Promise<boolean> {
-    return (
-      this.deps.deliveryActive(sessionId) ||
-      (await session.journal.reads.input({ kind: 'recoverable-submissions' })).submissions.some(
-        isQueuedAgentJournalSubmission
-      ) ||
-      signal?.aborted === true ||
-      structuredAgentSessionChildHasOpenWork(
-        this.workReads(sessionId),
-        await readHostWork(this.deps, sessionId, { kind: 'child-work' }, signal)
-      )
-    )
+    const { submissions } = await session.journal.reads.input({ kind: 'recoverable-submissions' })
+    if (signal?.aborted || submissions.some(isQueuedAgentJournalSubmission)) {
+      return true
+    }
+    const work = await readHostWork(this.deps, id, { kind: 'child-work' }, signal)
+    return journalOnly
+      ? work.activeTurn || work.actionablePrompt
+      : structuredAgentSessionChildHasOpenWork(this.workReads(id), work)
   }
 }

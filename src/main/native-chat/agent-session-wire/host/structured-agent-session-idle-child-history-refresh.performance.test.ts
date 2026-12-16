@@ -7,6 +7,8 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/jou
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { encodeClaudeProjectPath } from '../../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { createClaudeAtRestHistoryReconciler } from '../../../claude/transcripts/claude-at-rest-history'
+import { OrchestrationDb } from '../../../runtime/orchestration/db/orchestration-db'
+import { structuredWorkerOwesWork } from '../../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import {
   claudeTurn,
   claudeReply,
@@ -454,5 +456,37 @@ it('skips the publication scan on a provider without warm proofs unless a listen
   } finally {
     unwatch()
     unsubscribe()
+  }
+})
+
+it('checks dispatch custody once at each side of the journal preflight and rechecks after drain', async () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const { rig, refresh, session, write } = await warmChat((record) =>
+      structuredWorkerOwesWork(db, record)
+    )
+    await write(outside)
+    const queries = vi.spyOn(db.db, 'prepare')
+    const reads = () =>
+      queries.mock.calls.filter(([sql]) => sql.includes('FROM worker_terminal_resources')).length
+    let beforeConfirm = -1
+    let afterDrain = -1
+    rig.adapter.confirmIdle.mockImplementationOnce(async () => {
+      beforeConfirm = reads()
+      return 'idle' as const
+    })
+    const runtime = rig.host.collaboratorsForTests().runtimeState
+    const flush = runtime.flushEventSink.bind(runtime)
+    vi.spyOn(runtime, 'flushEventSink').mockImplementationOnce(async (...args) => {
+      const result = await flush(...args)
+      afterDrain = reads()
+      return result
+    })
+    await refresh()
+    expect(session.child).toBeNull()
+    expect(beforeConfirm).toBe(2)
+    expect(reads() - afterDrain).toBe(3)
+  } finally {
+    db.close()
   }
 })
