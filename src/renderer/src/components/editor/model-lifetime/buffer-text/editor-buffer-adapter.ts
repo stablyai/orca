@@ -86,6 +86,21 @@ export function updateStaleEditorText(
   return next
 }
 
+/** Keep supplies fresh disk text even for a shared view whose last read failed. */
+export function withKeptEditorText(
+  cache: Record<string, FileContent>,
+  fileId: string,
+  content: string
+): Record<string, FileContent> {
+  const loaded = cache[fileId]
+  const entry = savedEditorText(loaded, content) ?? {
+    content,
+    isBinary: false,
+    readOnly: loaded?.readOnly
+  }
+  return { ...cache, [fileId]: entry.isStale ? { ...entry, isStale: undefined } : entry }
+}
+
 export function withDiffDiskText(
   cache: Record<string, DiffContent>,
   fileId: string,

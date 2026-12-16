@@ -21,6 +21,7 @@ import {
   externalChangeRecordViewIds,
   updateStaleEditorText,
   withDiffDiskText,
+  withKeptEditorText,
   withRecordDiskText
 } from '../model-lifetime/buffer-text/editor-buffer-adapter'
 
@@ -212,14 +213,17 @@ export function useEditorPanelExternalContentEvents({
           setDiffContents((prev) => withDiffDiskText(prev, fileId, content, 'keep'))
           return
         }
-        setFileContents((prev) => updateStaleEditorText(prev, fileId, content))
         // Keep already read the file. A second read can replace a dirty tab with a load error.
         if (
+          file?.mode === 'edit' &&
+          event.detail.reason === 'keep' &&
           typeof content === 'string' &&
           useAppStore.getState().editorDrafts[fileId] !== undefined
         ) {
+          setFileContents((prev) => withKeptEditorText(prev, fileId, content))
           return
         }
+        setFileContents((prev) => updateStaleEditorText(prev, fileId, content))
         // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         if (file && isVisibleRef.current && fileId === activeContentFileIdRef.current) {
           void loadFileContent(file.filePath, file.id, file.worktreeId, file.relativePath, {

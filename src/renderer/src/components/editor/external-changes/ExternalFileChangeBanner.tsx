@@ -17,11 +17,14 @@ import { attemptEditorFileSave } from '../save/commands/editor-file-save-attempt
 import {
   editorModelDraftHolder,
   editorModelSiblingTabs,
-  isEditorBaselineRestampSuperseded,
+  isEditorBaselineRestampCurrent,
   isEditorModelDirty,
   setEditorDiskBaseline,
   trackEditorBaselineRestamp
 } from '../save/queue/editor-save-disk-precondition'
+import { isEditorContentAtBaseline } from '../model-lifetime/buffer-text/editor-content-dirty-state'
+import { captureEditorViewEditGeneration } from '../save/flush/editor-discard-epoch'
+import { editorSaveResourceKey } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import { hasPendingEditorBufferChange } from '../save/flush/editor-pending-flush'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
@@ -99,7 +102,9 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     return
   }
   // Track the read so an immediate save compares against the disk the user chose to overwrite.
-  const restamp = readRuntimeFileContent({
+  const generation = captureEditorViewEditGeneration(file.id)
+  const resource = editorSaveResourceKey(file, state)
+  const restamp: Promise<void> = readRuntimeFileContent({
     target,
     filePath: file.filePath,
     relativePath: file.relativePath,
@@ -118,8 +123,10 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     // Only stamp if dismissal still stands; newer conflicts and completed saves own the baseline.
     if (
       !liveFile ||
-      liveFile.externalMutation === 'changed' ||
-      isEditorBaselineRestampSuperseded(file.id)
+      liveFile.externalMutation !== undefined ||
+      generation.discarded ||
+      resource !== editorSaveResourceKey(liveFile, current) ||
+      !isEditorBaselineRestampCurrent(file.id, restamp)
     ) {
       return
     }
@@ -130,14 +137,19 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
       for (const tab of editorModelSiblingTabs(current, liveFile)) {
         // A custom editor may still own unflushed input with no text draft to shadow the cache.
         if (current.editorDrafts[tab.id] !== undefined) {
-          notifyEditorFileCacheStale(tab.id, result.content)
+          notifyEditorFileCacheStale(tab.id, result.content, 'keep')
         }
       }
+      const draft = current.editorDrafts[file.id]
       if (
-        current.editorDrafts[file.id] === result.content &&
+        draft !== undefined &&
+        isEditorContentAtBaseline(draft, result, false) &&
         !hasPendingEditorBufferChange(current, file.id)
       ) {
         current.markFileDirty(file.id, false)
+        if (liveFile.mode === 'edit') {
+          current.clearEditorDraft(file.id)
+        }
       }
       return
     }
@@ -148,7 +160,7 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
       }
     }
   })
-  trackEditorBaselineRestamp(file.id, restamp)
+  trackEditorBaselineRestamp(state, file.id, restamp)
 }
 
 /** The banner's Overwrite: the one explicit consent to replace the newer disk content. */

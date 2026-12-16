@@ -3,7 +3,11 @@ import { requestEditorFileSave } from '../../autosave/editor-autosave'
 import { attachEditorAutosaveController } from '../../autosave/editor-autosave-controller'
 import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
 import { createEditorStore } from '../../autosave/editor-autosave-controller-test-fixture'
-import { overwriteDiskWithTabEdits } from '../../external-changes/ExternalFileChangeBanner'
+import { waitForEditorBaselineRestamp } from './editor-save-disk-precondition'
+import {
+  keepTabEditsOverExternalChange,
+  overwriteDiskWithTabEdits
+} from '../../external-changes/ExternalFileChangeBanner'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 
 import { GUARDED_PATH, openGuardedFile, stubGuardedDisk } from './editor-save-guarded-disk-fixture'
@@ -45,6 +49,37 @@ describe('editor saves guarded by the disk precondition', () => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     __clearSelfWriteRegistryForTests()
+  })
+
+  it('keeps a draft that matches a superseded Keep read but not the current disk', async () => {
+    stubGuardedDisk({ [PATH]: 'newer' })
+    const store = createEditorStore()
+    storeRef.current = store
+    openFile(store, { baseline: 'original', draft: 'mine' })
+    let release = (): void => undefined
+    const first = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    mocks.readRuntimeFileContent
+      .mockResolvedValueOnce(first.then(() => ({ content: 'mine', isBinary: false })))
+      .mockResolvedValueOnce({ content: 'newer', isBinary: false })
+
+    const keep = (): void => {
+      store.getState().setExternalMutation(PATH, 'changed')
+      keepTabEditsOverExternalChange(store.getState().openFiles[0])
+    }
+    keep()
+    const earlier = waitForEditorBaselineRestamp(PATH)
+    keep()
+    await waitForEditorBaselineRestamp(PATH)
+    release()
+    await earlier
+
+    expect(store.getState().editorDrafts[PATH]).toBe('mine')
+    expect(store.getState().openFiles[0].isDirty).toBe(true)
+    expect(store.getState().openFiles[0].lastKnownDiskSignature).toBe(
+      getDiskBaselineSignature('newer')
+    )
   })
 
   // Why: a granted host path must never become a write of this computer's same path.
