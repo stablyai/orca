@@ -29,7 +29,7 @@ export function newBotRecord(
     ...(input.avatarColor ? { avatarColor: input.avatarColor } : {}),
     ...(input.avatarOutfit ? { avatarOutfit: input.avatarOutfit } : {}),
     ...(input.projectId ? { projectId: input.projectId } : {}),
-    paused: false,
+    paused: input.startPaused === true,
     notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
     members: [],
     slack: null,
