@@ -1,5 +1,6 @@
 import type { Terminal } from '@xterm/xterm'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
+import { guardParserHandler } from '../../emulation/terminal-parser-handler-guard'
 import { terminalSelectionExceedsPrimaryLimit } from './terminal-primary-selection-limit'
 
 type Point = [number, number]
@@ -21,6 +22,7 @@ type SnapshotSelection = {
 }
 
 const pending = new WeakMap<Terminal, SnapshotSelection>()
+let latestSelection = 0
 
 type StableSelectionReader = (read: () => void) => void
 
@@ -30,29 +32,30 @@ export function onStableTerminalSelectionChange(
   publish: (whenStable: StableSelectionReader) => void
 ) {
   let disposed = false
-  const whenStable: StableSelectionReader = (read) => {
-    if (disposed) {
-      return
-    }
-    const selection = pending.get(terminal)
-    if (selection?.shifted()) {
-      // A timer for an earlier release must not replace the latest selection change.
-      selection.publish ??= () => {
-        if (!disposed) {
-          read()
-        }
-      }
-      return
-    }
-    read()
-  }
-  const changed = (): void => publish(whenStable)
   const subscription = terminal.onSelectionChange(() => {
-    const selection = pending.get(terminal)
-    if (selection) {
-      selection.publish = undefined
+    const prior = pending.get(terminal)
+    if (prior) {
+      prior.publish = undefined
     }
-    whenStable(changed)
+    if (!terminal.hasSelection()) {
+      return
+    }
+    const revision = ++latestSelection
+    let deferred = false
+    const whenStable: StableSelectionReader = (read) => {
+      // Both clipboards are shared. A deferred release cannot supersede a newer pane’s copy.
+      if (disposed || (deferred && revision !== latestSelection)) {
+        return
+      }
+      const selection = pending.get(terminal)
+      if (selection?.shifted()) {
+        deferred = true
+        selection.publish ??= () => whenStable(read)
+        return
+      }
+      read()
+    }
+    whenStable(() => publish(whenStable))
   })
   return {
     dispose() {
@@ -73,17 +76,30 @@ export function preserveSnapshotSelection(
   }
   let selection: SnapshotSelection | undefined
   let finished = false
-  // A press or the first scrollback row can arrive after enqueue and before replay parses.
+  let handler: { dispose(): void } | undefined
+  // A drag can move even after the parse barrier. Capture immediately before replay's 2J + 3J.
   writeXtermParseBarrier(terminal, () => {
-    if (!finished) {
-      selection = captureSelection(terminal, service)
-      if (selection) {
-        pending.set(terminal, selection)
-      }
+    if (finished) {
+      return
     }
+    let sawErase = false
+    handler = terminal.parser?.registerCsiHandler?.(
+      { final: 'J' },
+      guardParserHandler('csi-snapshot-selection', (params) => {
+        if (!sawErase && params[0] === 2) {
+          sawErase = true
+          selection = captureSelection(terminal, service)
+          if (selection) {
+            pending.set(terminal, selection)
+          }
+        }
+        return false
+      })
+    )
   })
   return (valid) => {
     finished = true
+    handler?.dispose()
     if (!selection || pending.get(terminal) !== selection) {
       return
     }
