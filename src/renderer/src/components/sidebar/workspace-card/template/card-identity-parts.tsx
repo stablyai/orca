@@ -1,4 +1,7 @@
 import React from 'react'
+import { Pin } from 'lucide-react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isPinnedToProject } from '../../../../../../shared/sidebar-list/sections/section-order'
 import { useWslHostDistro, WslHostMark } from '@/components/wsl-host-mark/WslHostMark'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import CacheTimer from '../activity/CacheTimer'
@@ -74,7 +77,9 @@ function CardTitle({
   const isWindowMarker = Boolean(card.windowMarkerOwnerKey || card.windowMarkerLabel)
   // Bold and the unread dot are one signal: any unread the card speaks for, its own or a hidden one.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
-  return (
+  const pinDefaultBranch = useAppStoreKey('settings', (s) => s?.pinDefaultBranchToProject === true)
+  const groupedByProject = useAppStoreKey('groupBy', (groupBy) => groupBy === 'repo')
+  const title = (
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
       disabled={card.isDeleting || affiliateListMode}
@@ -90,6 +95,20 @@ function CardTitle({
         affiliateListMode ? undefined : () => card.setRenamingWorktreeId(null)
       }
     />
+  )
+  // Why: a sidebar pin takes precedence, so its project pin stays hidden until it leaves the sidebar.
+  const showProjectPin =
+    groupedByProject &&
+    !card.worktree.isPinned &&
+    isPinnedToProject(card.worktree, pinDefaultBranch)
+  // Same shape either way, so a pin change never remounts an open rename.
+  return (
+    <>
+      {showProjectPin ? (
+        <Pin className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+      ) : null}
+      {title}
+    </>
   )
 }
 

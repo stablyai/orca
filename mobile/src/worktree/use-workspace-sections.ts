@@ -33,6 +33,8 @@ export function useWorkspaceSections(args: {
   groupMode: WorkspaceGroupBy
   pinnedIds: Set<string>
   showPinnedInGroups: boolean
+  /** Desktop setting: each project's default branch sorts first in its project. */
+  pinDefaultBranchToProject: boolean
   projectCatalog: ProjectSectionCatalog
   /** Every catalog repo on every host, which is what the desktop's filter lists. */
   filterCatalogRepos: readonly SectionRepo[]
@@ -59,6 +61,7 @@ export function useWorkspaceSections(args: {
     groupMode,
     pinnedIds,
     showPinnedInGroups,
+    pinDefaultBranchToProject,
     projectCatalog,
     filterCatalogRepos,
     collapsedGroups,
@@ -92,7 +95,8 @@ export function useWorkspaceSections(args: {
         undefined,
         showPinnedInGroups,
         repoHostIdByRepoId,
-        lineageStores
+        lineageStores,
+        pinDefaultBranchToProject
       ),
     [
       repoHostIdByRepoId,
@@ -107,6 +111,7 @@ export function useWorkspaceSections(args: {
       projectCatalog,
       workspaceStatuses,
       showPinnedInGroups,
+      pinDefaultBranchToProject,
       t
     ]
   )

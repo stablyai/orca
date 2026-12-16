@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Bell, BellOff, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { WorktreeRowOpenInSubMenu } from '../open/WorktreeRowOpenInSubMenu'
 import { WorktreeDeveloperMenu } from '../open/WorktreeDeveloperMenu'
 import { WorkspaceSleepMenuItems } from '../sleep/WorkspaceSleepMenuItems'
@@ -77,6 +78,7 @@ export function WorktreeContextMenuPopup({
     handleSleepSubtree,
     handleSleepSubtreeWithVm,
     handleTogglePin,
+    handleTogglePinInProject,
     handleToggleRead,
     showsUnread,
     hasAnyContextLineage,
@@ -94,6 +96,12 @@ export function WorktreeContextMenuPopup({
     workspaceStatuses
   } = model
   const t = useTranslate()
+  // The setting pins every default branch, so a per-row toggle would do nothing.
+  const defaultBranchPinnedBySetting =
+    useAppStoreKey('settings', (s) => s?.pinDefaultBranchToProject === true) &&
+    worktree.isMainWorktree
+  // Project pins only reorder Project grouping, so the action is offered only there.
+  const groupedByProject = useAppStoreKey('groupBy', (groupBy) => groupBy === 'repo')
   useWorktreeContextMenuDeleteShortcut({
     enabled:
       menuOpen &&
@@ -200,9 +208,33 @@ export function WorktreeContextMenuPopup({
               <DropdownMenuItem onSelect={handleTogglePin} disabled={isDeleting}>
                 {worktree.isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
                 {worktree.isPinned
-                  ? t('auto.components.sidebar.WorktreeContextMenu.697d0f6e1b', 'Unpin')
-                  : t('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
+                  ? t(
+                      'auto.components.sidebar.WorktreeContextMenu.unpinFromSidebar',
+                      'Unpin from Sidebar'
+                    )
+                  : t('auto.components.sidebar.WorktreeContextMenu.pinToSidebar', 'Pin to Sidebar')}
               </DropdownMenuItem>
+              {!groupedByProject ||
+              folderWorkspaceId ||
+              worktree.isPinned ||
+              defaultBranchPinnedBySetting ? null : (
+                <DropdownMenuItem onSelect={handleTogglePinInProject} disabled={isDeleting}>
+                  {worktree.isPinnedInProject ? (
+                    <PinOff className="size-3.5" />
+                  ) : (
+                    <Pin className="size-3.5" />
+                  )}
+                  {worktree.isPinnedInProject
+                    ? t(
+                        'auto.components.sidebar.WorktreeContextMenu.unpinFromProject',
+                        'Unpin from Project'
+                      )
+                    : t(
+                        'auto.components.sidebar.WorktreeContextMenu.pinToProject',
+                        'Pin to Project'
+                      )}
+                </DropdownMenuItem>
+              )}
             </>
           )}
           <WorktreeStatusMenuItems

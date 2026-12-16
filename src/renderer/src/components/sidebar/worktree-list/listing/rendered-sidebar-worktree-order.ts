@@ -178,6 +178,7 @@ export function computeRenderedSidebarRows(
     // Why no hostLabelById: it only feeds display-only host context labels, never row order.
     defaultHostId,
     pinnedDisplayPolicy,
+    pinDefaultBranchToProject: state.settings?.pinDefaultBranchToProject === true,
     filterRepoIds: effectiveFilterRepoIds,
     hiddenProjects
   })

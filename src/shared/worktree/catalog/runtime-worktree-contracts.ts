@@ -131,6 +131,7 @@ export type RuntimeWorktreePsSummary = {
   linkedItems?: Worktree['linkedItems']
   comment: string
   isPinned: boolean
+  isPinnedInProject?: boolean
   isActive: boolean
   unread: boolean
   liveTerminalCount: number

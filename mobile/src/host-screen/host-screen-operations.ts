@@ -65,6 +65,26 @@ export const hostViewSettingsWrite = bindDeferredRpcOperation(
   })
 )
 
+export const hostPinDefaultBranchWrite = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'settings.update-pin-default-branch-or-skip',
+    method: 'settings.update',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('pin-default-branch-written', hostScreenUnreadReplySchema)
+  })
+)
+
+export const worktreeProjectPinWrite = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'worktree.set-project-pinned-or-skip',
+    method: 'worktree.set',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('project-pin-written', hostScreenUnreadReplySchema)
+  })
+)
+
 export const hostCardLayoutWrite = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.update-card-layout-or-skip',

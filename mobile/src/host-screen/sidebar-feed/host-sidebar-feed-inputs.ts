@@ -62,6 +62,7 @@ export function buildHostFeedView(args: {
     visibleWorkspaceHostIds: view.filters.visibleHostIds,
     workspaceStatuses: view.workspaceStatuses,
     pinnedDisplayPolicy: desktop?.showPinnedInGroups ? 'duplicate-in-groups' : 'single-location',
+    pinDefaultBranchToProject: view.pinDefaultBranchToProject,
     defaultHostId: normalizeExecutionHostId(desktop?.focusedHostId) ?? LOCAL_EXECUTION_HOST_ID,
     hostLabelOverrides,
     // Null platform names no OS ("This computer"); the phone's own never stands in for it.

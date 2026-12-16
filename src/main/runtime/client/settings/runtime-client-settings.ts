@@ -50,6 +50,7 @@ import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-t
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
+import { projectWorkspaceViewSettings } from './runtime-workspace-view-change-events'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
 /** Which Orca cloud services this host registered; headless hosts register none. */
@@ -114,11 +115,7 @@ export class RuntimeClientSettingsController {
         ? settings.defaultLinearTeamSelection.filter((id): id is string => typeof id === 'string')
         : null,
       githubProjects: settings.githubProjects,
-      experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
-      experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
-      worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
-      worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
-      compactWorktreeCards: settings.compactWorktreeCards === true,
+      ...projectWorkspaceViewSettings(settings),
       showPinnedWorktreesInGroups: settings.showPinnedWorktreesInGroups === true,
       minimaxGroupId: settings.minimaxGroupId ?? '',
       minimaxUsageModels: settings.minimaxUsageModels ?? 'general',

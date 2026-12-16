@@ -121,6 +121,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       visibleWorkspaceHostIds: filterState.visibleWorkspaceHostIds,
       workspaceStatuses: args.workspaceStatuses,
       pinnedDisplayPolicy: args.pinnedDisplayPolicy,
+      pinDefaultBranchToProject: settings?.pinDefaultBranchToProject === true,
       defaultHostId,
       hostLabelOverrides: getHostDisplayLabelOverrides(settings),
       localHostLabel: getLocalExecutionHostLabel(),
@@ -151,9 +152,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const { visibleWorkspaceHostIds, workspaceHostScope } = filterState
   const visibleReposForRows = useMemo(() => {
     const visibleHosts = getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope)
-    const hostRepos = filterReposForVisibleHosts(repos, visibleHosts, defaultHostId)
     return withoutPoppedOutRepos(
-      hostRepos,
+      filterReposForVisibleHosts(repos, visibleHosts, defaultHostId),
       hidePoppedOutWorkspaces,
       ownershipIndex,
       defaultHostId,

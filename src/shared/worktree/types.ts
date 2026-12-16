@@ -134,6 +134,8 @@ export type Worktree = {
   isArchived: boolean
   isUnread: boolean
   isPinned: boolean
+  /** Sorts the row to the top of its own project section. Missing means false. */
+  isPinnedInProject?: boolean
   sortOrder: number
   /** User-authored sidebar ordering. Higher values render earlier in Manual sort. */
   manualOrder?: number

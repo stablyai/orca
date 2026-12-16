@@ -118,6 +118,11 @@ export const WORKSPACE_VIEW_OPTIONS = [
   { key: 'hosts', section: 'show', label: 'Hosts' },
   { key: 'projects', section: 'show', label: 'Projects' },
   { key: 'groupBy', section: 'group', label: 'Group by' },
+  {
+    key: 'pinDefaultBranchToProject',
+    section: 'group',
+    label: 'Pin default branch to project'
+  },
   { key: 'sortBy', section: 'arrange', label: 'Sort by' },
   { key: 'projectOrderBy', section: 'arrange', label: 'Project order' },
   { key: 'cardLayout', section: 'arrange', label: 'Card layout' },
@@ -164,6 +169,8 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
   hosts: (context) => context.hasRemoteHosts,
   projects: (context) => context.projectCount > 1,
   groupBy: () => true,
+  // Why: project pins only reorder rows inside project sections.
+  pinDefaultBranchToProject: (context) => context.groupBy === 'repo',
   sortBy: () => true,
   projectOrderBy: (context) => context.groupBy === 'repo',
   cardLayout: (context) => !context.newCardStyle,

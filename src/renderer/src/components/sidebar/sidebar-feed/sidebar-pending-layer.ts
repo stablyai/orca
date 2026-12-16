@@ -31,6 +31,7 @@ const ROW_WRITE_FIELDS = [
   'manualOrder',
   'workspaceStatus',
   'isPinned',
+  'isPinnedInProject',
   'isArchived',
   'isUnread',
   'displayName'
