@@ -19,6 +19,7 @@ import { useBotToolCredentialsRoot } from '../bot-tool-credentials'
 import { BotShareCandidates } from './bot-package-export'
 import { BOT_TRANSPORT_MANIFEST_PATH, botPackageDigest } from './bot-package-transport'
 import { botShareCloudRefusal, BotShareClient } from './bot-share-client'
+import { classifyBotShareReviewFailure } from './bot-share-receive'
 import { BotShareService } from './bot-share-service'
 import { readBotShareable } from './bot-share-sources'
 
@@ -76,26 +77,68 @@ it("never lets an older build's preview replace the newer one's", async () => {
   }
 })
 
-it('maps cloud 429, 5xx and transport failures to unreachable while preserving 404, 409 and unavailable', () => {
+it('classifies receive failures by category while leaving unknown, existing, and sharer errors alone', () => {
   for (const error of [
     new SkillCloudRequestError(429, 'skill_rate_limit_exceeded', 'Too many requests'),
     new SkillCloudRequestError(503, 'skill_download_disabled', 'Downloads disabled'),
     new SkillCloudRequestError(502, SKILL_CLOUD_UNCODED_ERROR, 'The skill Cloud request failed.'),
+    new Error('skill-download-transport-failed'),
     new Error('skill-cloud-request-timeout'),
     new TypeError('fetch failed'),
-    new Error('net::ERR_PROXY_CONNECTION_FAILED')
+    new Error('net::ERR_PROXY_CONNECTION_FAILED'),
+    new Error('net::ERR_CERT_AUTHORITY_INVALID'),
+    new Error('Proxy settings are invalid'),
+    Object.assign(new TypeError('fetch failed'), {
+      cause: Object.assign(new Error('self-signed'), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' })
+    })
   ]) {
-    const mapped = botShareCloudRefusal(error)
-    expect(mapped).toBeInstanceOf(Error)
+    const mapped = classifyBotShareReviewFailure(error)
     expect(mapped instanceof Error ? mapped.message : '').toBe(BOT_SHARE_ERRORS.unreachable)
   }
 
-  const notFound = new SkillCloudRequestError(404, 'skill_share_not_found', 'Not found')
-  expect(botShareCloudRefusal(notFound)).toBe(notFound)
+  const newer = new Error(BOT_PACKAGE_NEWER_ERROR)
+  expect(classifyBotShareReviewFailure(newer)).toBe(newer)
 
-  const conflict = new SkillCloudRequestError(409, 'share_version_changed', 'Moved')
-  expect(botShareCloudRefusal(conflict)).toBe(conflict)
+  for (const code of [
+    'skill-download-size-mismatch',
+    'skill-download-size-limit',
+    'skill-download-archive-digest-mismatch',
+    'skill-download-content-type-invalid',
+    'skill-download-origin-rejected',
+    'skill-download-url-rejected',
+    'skill-download-grant-expired',
+    'bot-package-invalid',
+    'bot-package-digest-mismatch',
+    'bot-package-identity-mismatch',
+    'bot-package-transport-invalid',
+    'bot-package-soul-invalid',
+    'bot-package-undeclared-part',
+    'skill-package-tar-truncated',
+    'skill-package-file-digest-mismatch'
+  ]) {
+    const mapped = classifyBotShareReviewFailure(new Error(code))
+    expect(mapped instanceof Error ? mapped.message : '').toBe(BOT_SHARE_ERRORS.packageInvalid)
+  }
 
+  // Unknown, local disk, and existing share codes stay untouched.
+  for (const error of [
+    new SkillCloudRequestError(400, 'skill_share_request_invalid', 'Bad request'),
+    new Error('skill-download-write-failed'),
+    new Error('skill-package-extraction-write-failed'),
+    Object.assign(new Error('disk full'), { code: 'ENOSPC' }),
+    new Error('unexpected failure'),
+    new Error(BOT_SHARE_ERRORS.unavailable)
+  ]) {
+    expect(classifyBotShareReviewFailure(error)).toBe(error)
+  }
+
+  // Sharer-side cloud refusal mapping stays unchanged for 429/5xx/fetch errors.
+  const rateLimited = new SkillCloudRequestError(429, 'skill_rate_limit_exceeded', 'Slow down')
+  const serverError = new SkillCloudRequestError(503, 'skill_download_disabled', 'Unavailable')
+  const fetchError = new TypeError('fetch failed')
+  expect(botShareCloudRefusal(rateLimited)).toBe(rateLimited)
+  expect(botShareCloudRefusal(serverError)).toBe(serverError)
+  expect(botShareCloudRefusal(fetchError)).toBe(fetchError)
   const disabled = botShareCloudRefusal(
     new SkillCloudRequestError(503, 'skill_package_bot_sharing_disabled', 'Disabled')
   )
@@ -248,7 +291,7 @@ it('logs only step and sanitized status or code on review failure without URLs, 
       })
     }, downloadRoot)
     await expect(downloadFail.review('share_fake_2')).rejects.toThrow(
-      'skill-download-content-type-invalid'
+      BOT_SHARE_ERRORS.packageInvalid
     )
     expect(warn).toHaveBeenCalledTimes(1)
     const downloadLog = String(warn.mock.calls[0]?.[0] ?? '')

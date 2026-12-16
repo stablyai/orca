@@ -3,7 +3,6 @@
 import { translate } from '@/i18n/i18n'
 import {
   BOT_SHARE_ERRORS,
-  classifyBotShareError,
   type BotShareErrorCode
 } from '../../../../../shared/bots/bot-share-errors'
 import { botErrorMessage } from '../bot-presentation'
@@ -71,9 +70,12 @@ function copyFor(code: BotShareErrorCode): string {
   }
 }
 
+const CODES = Object.values(BOT_SHARE_ERRORS)
+
 /** The share code a failure carries, whichever host or wrapper it came through. */
 export function botShareErrorCode(cause: unknown): BotShareErrorCode | null {
-  return classifyBotShareError(cause)
+  const message = cause instanceof Error ? cause.message : ''
+  return CODES.find((code) => message.includes(code)) ?? null
 }
 
 export function botShareErrorMessage(cause: unknown): string {

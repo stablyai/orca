@@ -25,6 +25,7 @@ import {
   type BotShareReview
 } from '../../../shared/bots/bot-share-received'
 import {
+  classifyBotShareReviewFailure,
   fetchSharedBot,
   reviewFailureLogDetail,
   unpackFetchedSharedBot,
@@ -129,7 +130,7 @@ export class BotShareService {
       return reviewOf(recipient, this.reviews.put(recipient))
     } catch (error) {
       console.warn(`[bot-share] review failed (${reviewFailureLogDetail(step, error)})`)
-      throw error
+      throw classifyBotShareReviewFailure(error)
     }
   }
 
