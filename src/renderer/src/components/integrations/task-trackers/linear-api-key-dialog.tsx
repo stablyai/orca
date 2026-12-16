@@ -10,7 +10,7 @@ import {
   buildLinearWorkspaceApiSettingsUrl
 } from '../../../../../shared/linear/links'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -66,7 +66,7 @@ export function LinearApiKeyDialog({
   host
 }: LinearApiKeyDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const connectLinear = appStoreActions.connectLinear
   const mountedRef = useMountedRef()
   const apiKeyInputId = useId()

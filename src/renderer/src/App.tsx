@@ -1,5 +1,6 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
+import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -11,6 +12,7 @@ import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/l
 import { SkillFreshnessNudge } from './components/skills/freshness/SkillFreshnessNudge'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
+import BotFollowUpsChangeDialog from './components/bots/BotFollowUpsChangeDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
@@ -53,8 +55,15 @@ import { PluginShotReplayMount } from './components/plugins/view/PluginShotRepla
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
-import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
-import { useAppStore } from './store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+
+const ManagedSignInGate = lazy(
+  () =>
+    import('./components/orca-profiles/ManagedSignInGate').then((module) => ({
+      default: module.ManagedSignInGate
+    })),
+  { reloadKey: 'managed-signin-gate' }
+)
 
 // Local browser pages and the Space window have no event source on paired web clients.
 const desktop = !isWebClientLocation()
@@ -78,13 +87,15 @@ function PersistedUIWriter(): null {
 
 function App(): React.JSX.Element {
   const layout = useAppChromeLayout()
-  const tilingWindowMode = useAppStore(
-    (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
+  const tilingWindowMode = useAppStoreKey(
+    'settings',
+    (settings) => supportsLinuxTilingWindowMode && settings?.linuxTilingWindowMode === true
   )
-  const managedAuthBlocked = useAppStore(
-    (s) =>
-      isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
-      (window.api.orcaProfiles?.initialManagedDevice === true && s.orcaProfileAuthStatus === null)
+  const managedAuthBlocked = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) =>
+      isManagedAuthBlocked(orcaProfileAuthStatus) ||
+      (window.api.orcaProfiles?.initialManagedDevice === true && orcaProfileAuthStatus === null)
   )
   const nativeControls = useWindowControlsOverlay()
   // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
@@ -150,7 +161,9 @@ function App(): React.JSX.Element {
       <PersistedUIWriter />
       <TooltipProvider>
         {managedAuthBlocked ? (
-          <ManagedSignInGate />
+          <Suspense fallback={<div className="flex flex-1 bg-background" />}>
+            <ManagedSignInGate />
+          </Suspense>
         ) : (
           <>
             <ConfirmationDialogProvider>
@@ -193,6 +206,7 @@ function App(): React.JSX.Element {
           <SkillFreshnessNudge />
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
           <WorktreeBaseFallbackDialog />
+          <BotFollowUpsChangeDialog />
           <AccountSwitchDialog agent="claude" />
           <AccountSwitchDialog agent="antigravity" />
           <PinnedTabCloseDialog />

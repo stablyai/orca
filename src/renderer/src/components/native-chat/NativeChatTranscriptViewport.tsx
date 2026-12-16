@@ -71,12 +71,13 @@ export function NativeChatTranscriptViewport({
   return (
     <NativeChatDisclosureContext.Provider value={disclosures}>
       <NativeChatForwardedGestureContext.Provider value={forwardedGesture}>
-        {/* Never shorter than the worker chip that sits on its end (0 without one). */}
+        {/* Never shorter than the worker chip that sits on its end (0 without one). An inline-size
+            container, so the scroller's 100cqi is its own outer width in every host. */}
         <div
           ref={viewportRef}
           data-native-chat-viewport={extendBehindDock ? '' : undefined}
           onCopy={copyNativeChatTranscriptSelection}
-          className="relative min-h-[var(--native-chat-worker-chip-room,0px)] flex-1"
+          className="relative min-h-[var(--native-chat-worker-chip-room,0px)] flex-1 [container-type:inline-size]"
         >
           <div
             ref={scrollRef}

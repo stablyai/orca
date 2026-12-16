@@ -16,12 +16,7 @@ export async function findCodexStoreRollout(
   threadId: string,
   options: { strictErrors?: boolean; assertCurrent?: () => void } = {}
 ): Promise<string | null> {
-  const found = await resolveSessionFilePath('codex', threadId, {
-    codexSessionsDirs: [sessionsDir],
-    assertCurrent: options.assertCurrent,
-    strictErrors: options.strictErrors,
-    includeCompressedCodex: !isLegacySharedCodexHome(dirname(sessionsDir))
-  })
+  const found = await findSingleHomeRollout(sessionsDir, threadId, options)
   if (!found?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
     return found
   }
@@ -41,4 +36,22 @@ export async function findCodexStoreRollout(
     [plain, found].map((path) => stat(path, { bigint: true }).catch(() => null))
   )
   return plainStats && compressedStats && plainWins(plainStats, compressedStats) ? null : found
+}
+
+export function findSingleHomeRollout(
+  sessionsDir: string,
+  threadId: string,
+  options: { strictErrors?: boolean; assertCurrent?: () => void; signal?: AbortSignal }
+) {
+  return resolveSessionFilePath(
+    'codex',
+    threadId,
+    {
+      codexSessionsDirs: [sessionsDir],
+      assertCurrent: options.assertCurrent,
+      strictErrors: options.strictErrors,
+      includeCompressedCodex: !isLegacySharedCodexHome(dirname(sessionsDir))
+    },
+    options.signal
+  )
 }

@@ -31,7 +31,7 @@ import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 // The host's at-rest scheduler holds the read permit and keeps one flight per chat.
 const TOTAL_DEADLINE_MS = 10_000
 
-async function isSourceStillCurrent(
+export async function isSourceStillCurrent(
   record: StructuredAgentSessionGoneRun['record'],
   providerSessionId: string,
   source: Awaited<ReturnType<typeof findAntigravityTranscriptSource>> & { kind: 'found' },
@@ -82,6 +82,7 @@ async function runReconcile(
     () => controller.abort(new Error('reconcile-deadline')),
     TOTAL_DEADLINE_MS
   )
+  timer.unref?.()
   const closed = () => controller.abort(input.signal?.reason)
   input.signal?.addEventListener('abort', closed, { once: true })
   try {
@@ -121,6 +122,8 @@ async function runReconcile(
       controller.signal
     )
     if (found.kind === 'missing') {
+      input.signal?.throwIfAborted()
+      storeReconcileCooldown(record.sessionId, providerSessionId, 'missing', currentCursor)
       return
     }
     if (found.kind === 'too-large') {

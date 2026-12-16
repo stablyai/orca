@@ -170,15 +170,21 @@ export function useNativeChatMessageRail({
       return
     }
     const readable = nativeChatReadableViewport(element) ?? element
-    const measure = (): void => {
+    // Unrounded content width, as the CSS container query sees it: clientWidth rounds 511.5 up to 512.
+    const measure = (contentWidth?: number): void => {
       if (element.clientWidth <= 0 || readable.clientHeight <= 0) {
         return
       }
-      setWideEnough(element.clientWidth >= NATIVE_CHAT_RAIL_MIN_WIDTH_PX)
+      const width =
+        contentWidth ??
+        element.getBoundingClientRect().width - (element.offsetWidth - element.clientWidth)
+      setWideEnough(width >= NATIVE_CHAT_RAIL_MIN_WIDTH_PX)
       setMaxTicks(nativeChatRailTickCapacity(readable.clientHeight))
     }
     measure()
-    const observer = new ResizeObserver(() => flushSync(measure))
+    const observer = new ResizeObserver((entries) =>
+      flushSync(() => measure(entries.find((entry) => entry.target === element)?.contentRect.width))
+    )
     observer.observe(element)
     if (readable !== element) {
       observer.observe(readable)

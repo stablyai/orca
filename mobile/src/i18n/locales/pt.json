@@ -2334,6 +2334,16 @@
         "role": {
           "generalPurpose": "Uso geral"
         }
+      },
+      "botContext": {
+        "soul": "Alma atualizada aplicada",
+        "memory": "Memória editada fora deste chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} mudança",
+        "changes_other": "{{count}} mudanças",
+        "tidiedMemory": "Memória organizada",
+        "changes_many": "{{count}} mudanças"
       }
     },
     "hostOfflineBanner": {
@@ -4359,6 +4369,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "Somente CLI",
+      "chatOnly": "Somente chat",
       "saveChangesTo": "Salvar alterações em {{name}}?",
       "saveChangesToNotes": "Salvar alterações em {{count}} notas?",
       "editsOnPhone": "Suas edições estão somente neste celular.",
@@ -7383,7 +7394,8 @@
       "action": "Novo chat principal",
       "hint": "recomeça do zero",
       "title": "Iniciar um novo chat principal?",
-      "description": "{{name}} mantém a alma e a memória, mas não esta conversa."
+      "description": "{{name}} mantém a alma e a memória, mas não esta conversa.",
+      "sheetLabel": "Chat principal"
     },
     "sideChatsWith": "Chats paralelos com {{name}}",
     "newAgentChat": "Novo chat do {{agent}}",
@@ -7534,7 +7546,8 @@
       "stopValue": "Parar {{value0}}",
       "peerNeedsNewerOrca": "Adicionar os bots dele a um grupo requer uma versão mais recente.",
       "stoppedBeforeReply": "Interrompido antes de responder",
-      "noReply": "Encerrado sem resposta"
+      "noReply": "Encerrado sem resposta",
+      "continuedInNextMessage": "Continuou com a sua próxima mensagem"
     },
     "templates": {
       "title": "Modelos de bots",
@@ -8609,7 +8622,13 @@
     },
     "agentSwitch": {
       "title": "Mudar {{name}} para {{agent}}?",
-      "action": "Mudar para {{agent}}"
+      "action": "Mudar para {{agent}}",
+      "changesHeading": "Alterações",
+      "homeChatContinuesOn": "O chat principal continua em {{agent}}",
+      "newChatsUse": "Novos chats e automações usam {{agent}}",
+      "staysSameHeading": "Permanece igual",
+      "keptItems": "Histórico do chat principal, memória, habilidades e ferramentas",
+      "otherChatsKeep": "Outros chats mantêm seu agente"
     },
     "tools": {
       "add": "Adicionar uma ferramenta",

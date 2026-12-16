@@ -10,7 +10,13 @@ import {
 } from './markdown-escaping'
 import { routeMarkdownHref } from '../../markdown/links/markdown-href-routing'
 import { flanking, isSpaceAt } from './markdown-emphasis-boundaries'
-import { scanUrl, scanImg, scanLink, type SearchCursor } from './markdown-inline-scanners'
+import {
+  createParenCloseLookup,
+  scanUrl,
+  scanImg,
+  scanLink,
+  type SearchCursor
+} from './markdown-inline-scanners'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
 
@@ -52,7 +58,7 @@ function formatCodeSpan(rawCode: string): string {
 const CLEAR_REGEXP_INPUT = /^/
 const LARGE_INPUT_THRESHOLD = 4096
 
-// Single-pass O(n) inline tokenizer with online CommonMark emphasis resolution and O(n)-total image/link/URL scans.
+// Single-pass O(n) inline tokenizer with online CommonMark emphasis resolution and linear-bounded image/link/URL scans.
 export function renderInline(text: string, allowLineBreaks = false, insideLink = false): string {
   const pattern = /\\[\\*_[](?:\\[\\*_[])*|`+|https?:\/\/|<[bB][rR][ \t]*\/?>|\*+|_+|~~+|!\[|\[/g
   const firstMatch = pattern.exec(text)
@@ -67,7 +73,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
   let failedCodeSpans: Set<number> | null = null
   let stream: InlineDelimiterStream | null = null
   const bracketCursor: SearchCursor = [-2, text.length]
-  const parenCursor: SearchCursor = [-2, text.length]
+  const closeParenFor = createParenCloseLookup(text)
   let output = ''
   let lineId = 0
   let underscoreId = 0
@@ -136,7 +142,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       lastWasBreak = false
       pattern.lastIndex = lastIndex = spanEnd
     } else if (code0 === 33 /* ! */) {
-      const img = scanImg(text, start, bracketCursor, parenCursor)
+      const img = scanImg(text, start, bracketCursor, closeParenFor)
       if (!img) {
         continue
       }
@@ -148,7 +154,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       if (insideLink) {
         continue
       }
-      const [link, crossed] = scanLink(text, start, getCodeSpans, parenCursor, failedCodeSpans)
+      const [link, crossed] = scanLink(text, start, getCodeSpans, closeParenFor, failedCodeSpans)
       if (!link) {
         if (crossed) {
           failedCodeSpans ??= new Set()
