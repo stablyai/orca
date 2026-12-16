@@ -11,6 +11,27 @@ import { botSessionAgent } from './bot-preamble'
 type TrackedRecord = Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'location'>
 
 const MAX_SYNC_WAIT_MS = 2_000
+const MAX_CONCURRENT_SYNC_BOTS = 4
+let activeSyncBots = 0
+const syncWaiters: (() => void)[] = []
+
+async function runWithSyncSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (activeSyncBots >= MAX_CONCURRENT_SYNC_BOTS || syncWaiters.length > 0) {
+    await new Promise<void>((resolve) => syncWaiters.push(resolve))
+  } else {
+    activeSyncBots += 1
+  }
+  try {
+    return await task()
+  } finally {
+    const next = syncWaiters.shift()
+    if (next) {
+      next()
+    } else {
+      activeSyncBots -= 1
+    }
+  }
+}
 
 function waitWithTimeout(
   promise: Promise<void>,
@@ -29,7 +50,7 @@ function waitWithTimeout(
     const timer = setTimeout(finish, waitMs)
     timer.unref?.()
     signal?.addEventListener('abort', finish, { once: true })
-    void promise.finally(finish)
+    void promise.then(finish, finish)
   })
 }
 
@@ -45,7 +66,7 @@ export function createBotOwnSkillsTurnSync(deps: {
   const sessionProviders = new BoundedMap<string, { botId: string; provider: string }>({
     maxEntries: 2_000
   })
-  const unsyncedSessions = new BoundedMap<string, true>({ maxEntries: 2_000 })
+  const dirtySessions = new BoundedMap<string, true>({ maxEntries: 2_000 })
   const inFlightByBot = new Map<string, Promise<void>>()
 
   const noteSession = (record: TrackedRecord): Bot | null => {
@@ -64,9 +85,7 @@ export function createBotOwnSkillsTurnSync(deps: {
     const tracked = sessionProviders.get(sessionId)
     const bot = liveRecord
       ? deps.botOfRecord(liveRecord)
-      : tracked
-        ? (deps.botById(tracked.botId) ?? null)
-        : null
+      : (tracked && deps.botById(tracked.botId)) || null
     if (!bot) {
       return null
     }
@@ -76,12 +95,14 @@ export function createBotOwnSkillsTurnSync(deps: {
 
   const startCopySync = (bot: Bot): Promise<void> => {
     const home = botHomeFolder(bot)
-    const run = linkBotOwnSkills(home, {
-      agent: 'antigravity',
-      platform: deps.platform,
-      agentsFolderOnly: true,
-      createMissingSkillsDir: false
-    }).catch((error: unknown) => {
+    const run = runWithSyncSlot(() =>
+      linkBotOwnSkills(home, {
+        agent: 'antigravity',
+        platform: deps.platform,
+        agentsFolderOnly: true,
+        createMissingSkillsDir: false
+      })
+    ).catch((error: unknown) => {
       if (!isDefinitiveAbsence(error) && deps.botById(bot.id)) {
         console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
       }
@@ -98,7 +119,7 @@ export function createBotOwnSkillsTurnSync(deps: {
   return {
     noteSession,
     prepareSessionLaunch: async (record: AgentSessionRecord): Promise<void> => {
-      unsyncedSessions.delete(record.sessionId)
+      dirtySessions.delete(record.sessionId)
       const bot = noteSession(record)
       if (!bot) {
         return
@@ -111,23 +132,18 @@ export function createBotOwnSkillsTurnSync(deps: {
         }
       )
     },
-    beforeHandover: (sessionId: string, signal?: AbortSignal): Promise<void> | null => {
-      if (signal?.aborted) {
-        return null
-      }
-      const bot = copyModeBotOf(sessionId)
+    beforeHandover: (sessionId: string, signal?: AbortSignal, keepDirty = false) => {
+      const bot = signal?.aborted ? null : copyModeBotOf(sessionId)
       if (!bot) {
         return null
       }
-      if (unsyncedSessions.delete(sessionId)) {
-        return waitWithTimeout(startCopySync(bot), waitMs, signal)
-      }
-      const pending = inFlightByBot.get(bot.id)
+      const isDirty = keepDirty ? dirtySessions.has(sessionId) : dirtySessions.delete(sessionId)
+      const pending = isDirty ? startCopySync(bot) : inFlightByBot.get(bot.id)
       return pending ? waitWithTimeout(pending, waitMs, signal) : null
     },
-    turnTaken: (sessionId: string): void => {
+    handedOver: (sessionId: string): void => {
       if (copyModeBotOf(sessionId)) {
-        unsyncedSessions.set(sessionId, true)
+        dirtySessions.set(sessionId, true)
       }
     },
     turnReplied: (sessionId: string): void => {
@@ -135,7 +151,7 @@ export function createBotOwnSkillsTurnSync(deps: {
       if (!bot) {
         return
       }
-      unsyncedSessions.delete(sessionId)
+      dirtySessions.delete(sessionId)
       void startCopySync(bot)
     }
   }

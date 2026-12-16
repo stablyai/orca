@@ -76,7 +76,7 @@ export async function prepareManagedSkillCopy(args: {
     }
     mode = 'replace-link'
   } else if (destState.stat.isDirectory()) {
-    if (!recorded || !sameSkillPath(await realpath(dest).catch(() => null), dest, platform)) {
+    if (!recorded) {
       return (await verifyParent()) ? { status: 'user-owned' } : { status: 'skipped' }
     }
     const cleanRecord =
@@ -113,6 +113,12 @@ export async function prepareManagedSkillCopy(args: {
       const persistDest = shouldPersistStatUpdate(recorded.destStat, current.stat)
       const persistSource = shouldPersistStatUpdate(recorded.sourceStat, sourceResult.stat)
       if (!cleanRecord || recorded.digest !== liveDigest || persistDest || persistSource) {
+        if (!(await verifyParent())) {
+          return { status: 'skipped' }
+        }
+        if (!sameSkillPath(await realpath(dest).catch(() => null), dest, platform)) {
+          return { status: 'user-owned' }
+        }
         const destStat = persistDest ? current.stat : recorded.destStat
         const sourceStat = persistSource ? sourceResult.stat : recorded.sourceStat
         return {
@@ -129,6 +135,9 @@ export async function prepareManagedSkillCopy(args: {
     }
     if (!(await verifyParent())) {
       return { status: 'skipped' }
+    }
+    if (!sameSkillPath(await realpath(dest).catch(() => null), dest, platform)) {
+      return { status: 'user-owned' }
     }
     mode = 'replace-copy'
   } else {

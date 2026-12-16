@@ -12,7 +12,7 @@ import {
   type ManagedSkillCopyEntry,
   type ManagedSkillCopyMap
 } from './bot-skill-copy-manifest'
-import { prepareManagedSkillCopy } from './bot-skill-copy-prepare'
+import { prepareManagedSkillCopy, type PrepareManagedCopyResult } from './bot-skill-copy-prepare'
 import { removeStagedDirContained } from './bot-skill-copy-staging-guard'
 import { readSkillTreeDigestFast } from './bot-skill-copy-stat-cache'
 import {
@@ -27,10 +27,21 @@ export { prepareManagedSkillCopy, type PrepareManagedCopyResult } from './bot-sk
 export { recoverPendingSkillCopyBackups } from './bot-skill-copy-recovery'
 export { pruneOrphanedSkillCopies } from './bot-skill-copy-staging-guard'
 
-// Flushing once staged bytes reach 32 MiB keeps peak scratch <= 64 MiB (each valid skill <= 32 MiB)
-// while keeping normal launches at O(1) manifest writes.
+// Flush between chunks once staged bytes reach 32 MiB to bound scratch while keeping normal
+// launches at O(1) manifest writes.
 const MAX_STAGED_BATCH_BYTES = 64 * 1024 * 1024
 const FLUSH_STAGED_BATCH_THRESHOLD = MAX_STAGED_BATCH_BYTES - SKILL_COPY_LIMITS.maximumTotalBytes
+const SKILL_COPY_PREPARE_CONCURRENCY = 4
+
+async function* mapInChunks<T, R>(items: readonly T[], size: number, run: (item: T) => Promise<R>) {
+  for (let i = 0; i < items.length; i += size) {
+    const chunk = items.slice(i, i + size)
+    const results = await Promise.all(chunk.map(run))
+    for (let j = 0; j < chunk.length; j += 1) {
+      yield { item: chunk[j], result: results[j], chunkEnd: j === chunk.length - 1 }
+    }
+  }
+}
 
 /** Coordinates batched staging, O(1) manifest persistence, and fallback linking for `.agents/skills`. */
 export async function syncManagedAgentSkillsFolder(args: {
@@ -82,7 +93,36 @@ export async function syncManagedAgentSkillsFolder(args: {
     manifestDirty = false
   }
   try {
-    for (const skill of skills) {
+    const startPrepare = (skill: {
+      entry: string
+    }): Promise<PrepareManagedCopyResult | { error: unknown } | null> => {
+      const existingRecord = recordedByKey?.get(normalizeSkillEntryKey(skill.entry, platform))
+      if (
+        !recorded ||
+        !parentIdentity ||
+        existingRecord?.record.pendingBackup ||
+        (!copyAgentsFolder && !existingRecord)
+      ) {
+        return Promise.resolve(null)
+      }
+      return prepareManagedSkillCopy({
+        home,
+        realHome,
+        source: join(realHome, BOT_OWN_SKILLS_FOLDER, skill.entry),
+        agentSkillsDir: targetDir,
+        agentSkillsDirIdentity: parentIdentity,
+        entry: skill.entry,
+        previousName: existingRecord?.name,
+        recorded: existingRecord?.record,
+        createIfMissing: copyAgentsFolder,
+        platform
+      }).catch((error: unknown) => ({ error }))
+    }
+    for await (const { item: skill, result, chunkEnd } of mapInChunks(
+      skills,
+      SKILL_COPY_PREPARE_CONCURRENCY,
+      startPrepare
+    )) {
       const source = join(realHome, BOT_OWN_SKILLS_FOLDER, skill.entry)
       const target = join(targetDir, skill.entry)
       const existingRecord = recordedByKey?.get(normalizeSkillEntryKey(skill.entry, platform))
@@ -97,25 +137,13 @@ export async function syncManagedAgentSkillsFolder(args: {
         console.warn('[bots] skill copy manifest unreadable; skipping sync', folder, skill.entry)
         continue
       }
-      try {
-        const outcome = await prepareManagedSkillCopy({
-          home,
-          realHome,
-          source,
-          agentSkillsDir: targetDir,
-          agentSkillsDirIdentity: parentIdentity,
-          entry: skill.entry,
-          previousName: existingRecord?.name,
-          recorded: existingRecord?.record,
-          createIfMissing: copyAgentsFolder,
-          platform
-        })
+      if (result && 'error' in result) {
+        console.warn('[bots] a skill copy could not be staged', folder, skill.entry, result.error)
+      } else if (result) {
+        const outcome = result
         if (outcome.status === 'staged') {
           stagedCopies.push(outcome.copy)
           stagedBytes += outcome.copy.totalBytes
-          if (stagedBytes >= FLUSH_STAGED_BATCH_THRESHOLD) {
-            await flushBatch()
-          }
         } else if (outcome.status === 'limit-exceeded') {
           console.warn(
             '[bots] skill copy skipped: exceeds size or file limits',
@@ -147,8 +175,9 @@ export async function syncManagedAgentSkillsFolder(args: {
             missingLinks.push({ source, target, entry: skill.entry })
           }
         }
-      } catch (error) {
-        console.warn('[bots] a skill copy could not be staged', folder, skill.entry, error)
+      }
+      if (chunkEnd && stagedBytes >= FLUSH_STAGED_BATCH_THRESHOLD) {
+        await flushBatch()
       }
     }
     await flushBatch()

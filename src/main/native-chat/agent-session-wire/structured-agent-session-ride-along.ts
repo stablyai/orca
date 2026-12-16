@@ -52,11 +52,12 @@ export function structuredAgentSessionRideAlong(
 ): StructuredAgentSessionRideAlong {
   // Every message that starts a turn names it, attachments or not; the plan rides only on some.
   const readPlan = (scope: AgentJournalTurnScope, signal?: AbortSignal) => {
-    if (scope.kind !== 'thread') {
-      return Promise.resolve(null)
-    }
     const run = () => {
       if (signal?.aborted) {
+        return Promise.resolve(null)
+      }
+      synced = true
+      if (scope.kind !== 'thread') {
         return Promise.resolve(null)
       }
       ctx.turnContext?.handedOver?.(ctx.sessionId, body)
@@ -72,13 +73,16 @@ export function structuredAgentSessionRideAlong(
         ? Promise.resolve(null)
         : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held) ?? Promise.resolve(null))
     }
-    const ready = signal?.aborted ? null : ctx.turnContext?.beforeHandover?.(ctx.sessionId, signal)
+    const ready =
+      synced || signal?.aborted
+        ? null
+        : ctx.turnContext?.beforeHandover?.(ctx.sessionId, signal, scope.kind !== 'thread')
     return ready ? ready.then(run) : run()
   }
   // Whether the whole ride-along goes with this send; otherwise only the host's context update
   // (`launchUpdate`), kept apart from the message's own blocks.
   let carried = false
-  let claimedThreadScope = false
+  let synced = false
   let plan: Awaited<ReturnType<typeof readPlan>> = null
   let results: AutomationResultNote[] = []
   let mentions: string | null = null
@@ -92,7 +96,6 @@ export function structuredAgentSessionRideAlong(
   let catchUp: Awaited<ReturnType<typeof readReplacementCatchUp>> = null
   return {
     claim: async (fence, scope, signal) => {
-      claimedThreadScope = scope.kind === 'thread'
       const record = ctx.record?.()
       const link = owedHistoryCatchUp(record)
       if (
@@ -169,9 +172,6 @@ export function structuredAgentSessionRideAlong(
       )
     },
     taken: async (fence) => {
-      if (claimedThreadScope) {
-        ctx.turnContext?.turnTaken?.(ctx.sessionId)
-      }
       if (catchUp) {
         await markReplacementCaughtUp(
           ctx.journal,

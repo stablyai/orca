@@ -299,8 +299,8 @@ export function botStructuredSessionWiring(
       ...turnContext,
       mentions,
       beforeHandover: ownSkills.beforeHandover,
-      turnTaken: ownSkills.turnTaken,
       handedOver: (sessionId, message) => {
+        ownSkills.handedOver(sessionId)
         deps.work.handedOver(sessionId, message)
         turnContext.handedOver?.(sessionId, message)
       },

@@ -149,17 +149,21 @@ async function ownSkillEntries(
     return []
   }
   const skillsDir = join(realHome, BOT_OWN_SKILLS_FOLDER)
-  const entries = await readdir(skillsDir, { withFileTypes: true })
-  const skills = await Promise.all(
-    entries
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
-      .map(async (entry) => {
+  const dirs = (await readdir(skillsDir, { withFileTypes: true })).filter(
+    (entry) => entry.isDirectory() && !entry.name.startsWith('.')
+  )
+  const skills: BotOwnSkills['skills'] = []
+  for (let i = 0; i < dirs.length; i += 8) {
+    const batch = await Promise.all(
+      dirs.slice(i, i + 8).map(async (entry) => {
         const expected = join(skillsDir, entry.name)
         const skill = await readAdmittedOwnSkillFast(join(expected, 'SKILL.md'), expected, platform)
         return skill ? [{ ...skill, entry: entry.name }] : []
       })
-  )
-  return skills.flat().sort((a, b) => a.name.localeCompare(b.name))
+    )
+    skills.push(...batch.flat())
+  }
+  return skills.sort((a, b) => a.name.localeCompare(b.name))
 }
 
 /** skills/'s own skill folders, resolved, for an agent that is handed them rather than reading the
@@ -270,17 +274,17 @@ export async function linkBotOwnSkills(
       if (agentsFolderOnly && found !== 'agents') {
         continue
       }
+      if (found === 'agents' && shouldCopyAgentsFolder && recorded === null) {
+        console.warn('[bots] skill copy manifest unreadable; skipping sync', folder)
+        continue
+      }
       const segments = folder.split('/')
       const targetDir = join(realHome, ...segments)
       let manifestDirty = false
       if (found === 'agents' && recorded && recorded.size > 0) {
         const base = { home, realHome, agentSkillsDir: targetDir, recorded, platform }
-        if (await recoverPendingSkillCopyBackups(base)) {
-          manifestDirty = true
-        }
-        if (await pruneOrphanedSkillCopies({ ...base, activeKeys })) {
-          manifestDirty = true
-        }
+        const recovered = await recoverPendingSkillCopyBackups(base)
+        manifestDirty = (await pruneOrphanedSkillCopies({ ...base, activeKeys })) || recovered
       }
       const { state, linked: dirLinked } = await syncSkillsDirLink(home, realHome, folder, {
         canLink: skillsState !== 'other',
