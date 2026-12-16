@@ -4,6 +4,7 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import {
   automaticAccountSwitchAfter,
+  mergeAutomaticAccountSwitchHandledCuts,
   readAutomaticAccountSwitchHandledCuts,
   restoreAutomaticAccountSwitchProviderMap,
   type AutomaticAccountSwitchProvider,
@@ -20,8 +21,6 @@ import {
   type SwitchDestinationAccount
 } from '../../../shared/agent-accounts/switch-destination'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
-
-const MAX_HANDLED_SWITCH_CUTS = 64
 
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<
@@ -79,13 +78,10 @@ export function recordHandledSwitchCuts(
   handledCutIds: readonly string[]
 ): Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'> {
   const seen = readAutomaticAccountSwitchHandledCuts(settings, provider)
-  for (const id of handledCutIds) {
-    seen.add(id)
-  }
   return {
     automaticAccountSwitchHandledCuts: {
       ...settings.automaticAccountSwitchHandledCuts,
-      [provider]: [...seen].slice(-MAX_HANDLED_SWITCH_CUTS)
+      [provider]: mergeAutomaticAccountSwitchHandledCuts(seen, handledCutIds)
     }
   }
 }
@@ -99,13 +95,20 @@ export function restoreAutomaticSwitchStatePatch(
     AutomaticAccountSwitchSettings,
     'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
   >,
-  recorded: Pick<AutomaticAccountSwitchSettings, 'accountCooldowns'>,
+  recorded: Pick<
+    AutomaticAccountSwitchSettings,
+    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+  >,
   provider: AutomaticAccountSwitchProvider
 ): Pick<
   AutomaticAccountSwitchSettings,
   'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
 > | null {
-  if (latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider]) {
+  if (
+    latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider] ||
+    latest.automaticAccountSwitchHandledCuts?.[provider] !==
+      recorded.automaticAccountSwitchHandledCuts?.[provider]
+  ) {
     return null
   }
   return {
@@ -291,13 +294,14 @@ export function stopOnwardSwitchCuts<T>(
   hop: number | undefined,
   saveState: (
     patch: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>
-  ) => void
+  ) => void,
+  stopEntryOf?: (cut: T) => string
 ) {
   saveState(
     recordHandledSwitchCuts(
       settings,
       provider,
-      cuts.map((c) => `${cutIdOf(c)}:stop`)
+      cuts.map((c) => (stopEntryOf ? stopEntryOf(c) : `${cutIdOf(c)}:stop`))
     )
   )
   return {

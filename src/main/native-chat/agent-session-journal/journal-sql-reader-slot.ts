@@ -1,3 +1,4 @@
+import { collectProviderHistory } from './journal-provider-history-pages'
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import { JournalSqlConversionReader, JournalSqlForkReader } from './journal-sql-reader-reservations'
 import { JournalReaderRunningRecord } from './journal-sql-reader-running'
@@ -179,7 +180,7 @@ export class ReaderSlot {
   }
   /** `chat` names a reservation step's chat, which its operation doesn't carry. */
   request(operation: JournalSqlReaderOperation, options: ReaderSlotRequestOptions = {}) {
-    return this.send(operation, options).result
+    return collectProviderHistory(this, operation, this.send(operation, options), options.signal)
   }
 
   private send(

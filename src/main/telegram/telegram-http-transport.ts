@@ -1,5 +1,6 @@
 // Low-level HTTPS JSON, multipart upload, and file download transport for Telegram Bot API.
 import { mainSessionFetch } from '../network/main-session-fetch'
+import { isPrivateTelegramChatId } from './telegram-addressing'
 import {
   TelegramApiError,
   redactTelegramTokenFromText,
@@ -17,18 +18,6 @@ export type TelegramFetchFn = (input: string | URL, init?: RequestInit) => Promi
 export type TelegramReplyParameters = {
   message_id: number
   allow_sending_without_reply: true
-}
-
-function isPrivateTelegramChatId(chatId: number | string): boolean {
-  if (typeof chatId === 'number') {
-    return Number.isSafeInteger(chatId) && chatId > 0
-  }
-  const trimmed = chatId.trim()
-  if (!/^[+-]?\d+$/.test(trimmed)) {
-    return false
-  }
-  const parsed = Number(trimmed)
-  return Number.isSafeInteger(parsed) && parsed > 0
 }
 
 /** Private chats omit quote-replies; groups and supergroups keep the reply target. */
