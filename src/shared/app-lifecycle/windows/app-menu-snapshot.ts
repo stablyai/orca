@@ -22,8 +22,4 @@ export type AppMenuActivation = {
   /** Item indexes from the top-level menu down to the activated item. */
   readonly path: readonly number[]
   readonly label: string
-  readonly shiftKey: boolean
-  readonly ctrlKey: boolean
-  readonly altKey: boolean
-  readonly metaKey: boolean
 }

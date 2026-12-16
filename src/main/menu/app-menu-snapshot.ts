@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, webContents } from 'electron'
 import type {
   AppMenuActivation,
   AppMenuSnapshot,
@@ -91,12 +91,11 @@ export function activateAppMenuItem(
   if (!item || item.submenu || !item.enabled || item.label !== activation.label) {
     return
   }
-  const event = {
-    triggeredByAccelerator: false,
-    shiftKey: activation.shiftKey === true,
-    ctrlKey: activation.ctrlKey === true,
-    altKey: activation.altKey === true,
-    metaKey: activation.metaKey === true
+  // Edit items prefer the focused WebContents; keep renderer-chosen Paste off embedded guest pages.
+  if (webContents.getFocusedWebContents() !== window.webContents) {
+    window.webContents.focus()
   }
+  // No modifiers: renderer-supplied ones could pick exceptional variants (prerelease update checks).
+  const event = { triggeredByAccelerator: false }
   item.click(event, window, window.webContents)
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type Ref } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -47,17 +47,9 @@ function AppMenuItems({
         </DropdownMenuSub>
       )
     }
-    // Keyboard activation also arrives as a click, so this covers both and keeps modifier-clicks (Check for Updates).
+    // Keyboard activation also arrives as a click, so this covers both.
     const onClick = item.enabled
-      ? (event: MouseEvent) =>
-          onActivate({
-            path: itemPath,
-            label: item.label,
-            shiftKey: event.shiftKey,
-            ctrlKey: event.ctrlKey,
-            altKey: event.altKey,
-            metaKey: event.metaKey
-          })
+      ? () => onActivate({ path: itemPath, label: item.label })
       : undefined
     const content = (
       <>
