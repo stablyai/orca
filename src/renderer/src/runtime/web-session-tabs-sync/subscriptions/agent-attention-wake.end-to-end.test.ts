@@ -55,6 +55,9 @@ vi.mock(
 )
 
 const { installGlobalSessionTabsSubscriptions } = await import('./global-session-subscription')
+const { useAppStore } = await import('@/store')
+const { acceptedAgentStatuses } =
+  await import('@/store/slices/agent-status/status-ownership/accepted-agent-statuses')
 const { subscribeRuntimeClientEvents } =
   await import('../../rpc/subscriptions/runtime-client-events')
 const { emitRuntimeClientWindowEvent } =
@@ -117,9 +120,9 @@ function setVisible(visible: boolean): void {
 const mirrorStreams = (): Stream[] =>
   streams.filter((stream) => stream.args.method === 'session.tabs.subscribeAll')
 
-async function minimizedAfterWorking(): Promise<() => void> {
+function installMirror(): () => void {
   const ref = <T>(current: T) => ({ current })
-  const dispose = installGlobalSessionTabsSubscriptions({
+  return installGlobalSessionTabsSubscriptions({
     runtimeSessionMirrorEnvironmentKey: `${ENV_ID}\u0001\u00011\u0001`,
     workspaceSessionReady: true,
     refs: {
@@ -132,8 +135,14 @@ async function minimizedAfterWorking(): Promise<() => void> {
       ownerRevisions: ref(new Map())
     }
   })!
+}
+
+async function minimizedAfter(
+  row: Partial<AgentStatusEntry> = { state: 'working' }
+): Promise<() => void> {
+  const dispose = installMirror()
   await vi.advanceTimersByTimeAsync(0)
-  inventory(mirrorStreams()[0]!, 1, surface({ state: 'working' }))
+  inventory(mirrorStreams()[0]!, 1, surface(row))
   await vi.advanceTimersByTimeAsync(0)
   setVisible(false)
   await vi.advanceTimersByTimeAsync(500)
@@ -160,6 +169,8 @@ describe('agent attention while the window is minimized', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW })
     resetWebSessionTabsSyncTestState()
+    // Each case starts from a window that has seen nothing of this pane.
+    useAppStore.setState({ agentStatusByPaneKey: acceptedAgentStatuses([]) })
     visibility.visible = true
     visibility.listeners.clear()
     streams.length = 0
@@ -174,7 +185,7 @@ describe('agent attention while the window is minimized', () => {
     ['waiting', { state: 'waiting', toolName: 'AskUserQuestion' }],
     ['blocked', { state: 'blocked', toolName: 'Bash' }]
   ] as const)('delivers a %s edge from the woken inventory', async (state, row) => {
-    const dispose = await minimizedAfterWorking()
+    const dispose = await minimizedAfter()
     await hostRaisesAttention()
 
     const woken = mirrorStreams()[1]
@@ -200,4 +211,57 @@ describe('agent attention while the window is minimized', () => {
     expect(observe).toHaveBeenCalledTimes(1)
     dispose()
   })
+
+  it('announces no old rows when a mirror installed while hidden first hydrates on a wake', async () => {
+    setVisible(false)
+    const dispose = installMirror()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mirrorStreams()).toHaveLength(0)
+    await hostRaisesAttention()
+    const woken = mirrorStreams()[0]!
+    expect(woken.args.background).toBe(true)
+    const longAgo = NOW - 20 * 60 * 60 * 1000
+    woken.onResponse({
+      id: 'session.tabs.subscribeAll',
+      ok: true,
+      result: {
+        type: 'snapshots',
+        authoritative: true,
+        snapshots: [
+          makeSnapshot(
+            [
+              surface({
+                state: 'done',
+                lastAssistantMessage: 'Done yesterday.',
+                updatedAt: longAgo,
+                stateStartedAt: longAgo
+              })
+            ],
+            { snapshotVersion: 1 }
+          )
+        ]
+      },
+      _meta: { runtimeId: RUNTIME_ID }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(observe).not.toHaveBeenCalled()
+    dispose()
+  })
+
+  it.each([
+    ['done', { state: 'done', lastAssistantMessage: 'Built it.' }],
+    ['waiting', { state: 'waiting', toolName: 'AskUserQuestion' }]
+  ] as const)(
+    'announces no %s row the window saw before hiding, re-stamped while parked',
+    async (_state, row) => {
+      const seen = { ...row, updatedAt: NOW, stateStartedAt: NOW - 60_000 }
+      const dispose = await minimizedAfter(seen)
+      await hostRaisesAttention()
+      const woken = mirrorStreams()[1]!
+      inventory(woken, 2, { ...surface({ ...seen, updatedAt: NOW + 5_000 }), title: 'Renamed' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(observe).not.toHaveBeenCalled()
+      dispose()
+    }
+  )
 })

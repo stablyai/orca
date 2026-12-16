@@ -25,6 +25,8 @@ export type WindowVisibilitySubscriptionContext = {
   visibilityGeneration: number
   /** Opened by a wake, not by the user: the host must count neither it nor its end as use. */
   background?: boolean
+  /** With `background`: when the window was hidden, so the woken inventory announces only news. */
+  wakeHiddenSinceMs?: number
   /** Resubscribe host-ended/error streams on backoff. Transport drops are reconnect replay’s responsibility; lost contact alone is no stream end. */
   ended: () => void
 }
@@ -65,11 +67,14 @@ export function installWindowVisibilitySubscriptionParking(
   let parkTimer: ReturnType<typeof setTimeout> | null = null
   let currentParkDelayMs = parkDelayMs
   let hiddenSinceMs: number | null = null
+  // A window hidden from the start has no hide event; its mirrors' rows predate this at most.
+  const installedAtMs = Date.now()
   const entries = specs.map(createWindowVisibilitySubscriptionEntry)
   const wakes = createWindowVisibilityWakes({
     entries,
     // A shown window's streams are live and park on their own grace once it hides.
     canWake: () => !disposed && !getWindowParkVisible(),
+    hiddenSinceMs: () => hiddenSinceMs ?? installedAtMs,
     visibilityGeneration: () => visibilityGeneration,
     isEffectivelyVisible: () => effectiveVisible,
     onVisibilityResume: options.onVisibilityResume,
@@ -130,6 +135,7 @@ export function installWindowVisibilitySubscriptionParking(
       subscription = spec.subscribe(isCurrent, {
         visibilityGeneration: entry.visibilityGeneration,
         background: entry.background,
+        ...(entry.background ? { wakeHiddenSinceMs: entry.wakeHiddenSinceMs } : {}),
         ended: () => endEntry(entry, spec, generation)
       })
     } catch (error) {
@@ -184,6 +190,8 @@ export function installWindowVisibilitySubscriptionParking(
   }
 
   const startAll = (isVisibilityResume: boolean): void => {
+    // A shown window's streams are the user's again, including ones a wake opened.
+    entries.forEach((entry) => (entry.background = false))
     const restartingSpecIndexes = entries.flatMap((entry, index) => (entry.desired ? [] : [index]))
     if (isVisibilityResume && restartingSpecIndexes.length > 0) {
       options.onVisibilityResume?.({ visibilityGeneration, restartingSpecIndexes })
@@ -191,7 +199,6 @@ export function installWindowVisibilitySubscriptionParking(
     for (const index of restartingSpecIndexes) {
       const entry = entries[index]
       entry.visibilityGeneration = visibilityGeneration
-      entry.background = false
       entry.desired = true
     }
     const startOrder = isVisibilityResume

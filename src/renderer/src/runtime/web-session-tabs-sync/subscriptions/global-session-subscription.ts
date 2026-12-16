@@ -128,7 +128,7 @@ export function installGlobalSessionTabsSubscriptions({
     const expectedTrackingGeneration = getWebSessionTabsTrackingGeneration(environmentId)
     environmentIdBySpec.push(environmentId)
     subscriptionSpecs.push({
-      subscribe: (isCurrent, { visibilityGeneration, background, ended }) => {
+      subscribe: (isCurrent, { visibilityGeneration, background, wakeHiddenSinceMs, ended }) => {
         const awaitingVisibilityResumeInventory = { value: visibilityGeneration > 0 }
         // A wake's stream answers with its own inventory; the bootstrap read would count as use.
         if (!requestedInitialLoad && !background) {
@@ -169,7 +169,7 @@ export function installGlobalSessionTabsSubscriptions({
                 expectedEnvironmentPairingRevision,
                 expectedTrackingGeneration,
                 visibilityGeneration,
-                background: background === true,
+                ...(background && wakeHiddenSinceMs !== undefined ? { wakeHiddenSinceMs } : {}),
                 isCurrent,
                 event: response.ok
                   ? response.result

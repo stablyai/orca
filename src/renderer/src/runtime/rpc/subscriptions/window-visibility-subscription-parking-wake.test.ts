@@ -174,6 +174,30 @@ describe('window visibility subscription parking wake', () => {
     parking()
   })
 
+  it("treats a woken stream as the user's once the window is shown", async () => {
+    const ends: (() => void)[] = []
+    const starts: (boolean | undefined)[] = []
+    const spec: WindowVisibilitySubscriptionSpec = {
+      subscribe: vi.fn(async (_isCurrent, { background, ended }) => {
+        starts.push(background)
+        ends.push(ended)
+        return { unsubscribe: () => {} }
+      })
+    }
+    const parking = installWindowVisibilitySubscriptionParking([spec])
+    setVisible(false)
+    await vi.advanceTimersByTimeAsync(500)
+    parking.wakeWhileHidden([0], 10_000)
+    await vi.advanceTimersByTimeAsync(0)
+    setVisible(true)
+    await vi.advanceTimersByTimeAsync(0)
+    // The woken stream ends while shown; its resubscribe is an ordinary one.
+    ends.at(-1)!()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(starts).toEqual([false, true, false])
+    parking()
+  })
+
   it('cancels a pending hold on dispose', async () => {
     const { spec, unsubscribe } = liveSpec()
     const parking = installWindowVisibilitySubscriptionParking([spec])

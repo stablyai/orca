@@ -7,6 +7,8 @@ export type SubscriptionEntry = {
   visibilityGeneration: number
   /** Started by a wake while hidden; its subscribe and cleanup are background traffic. */
   background: boolean
+  /** With `background`: when the window was hidden at the wake. */
+  wakeHiddenSinceMs: number
   pending: Promise<void> | null
   retryAttempt: number
   /** Consecutive short-lived streams; resets only once one stays up past the retry ceiling. */
@@ -23,6 +25,7 @@ export function createWindowVisibilitySubscriptionEntry(): SubscriptionEntry {
     generation: 0,
     visibilityGeneration: 0,
     background: false,
+    wakeHiddenSinceMs: 0,
     pending: null,
     retryAttempt: 0,
     endedStreak: 0,

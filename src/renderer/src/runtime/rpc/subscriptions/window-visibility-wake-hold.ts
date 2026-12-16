@@ -17,6 +17,7 @@ export type WindowVisibilityWakes = {
 export function createWindowVisibilityWakes(deps: {
   entries: readonly SubscriptionEntry[]
   canWake: () => boolean
+  hiddenSinceMs: () => number
   visibilityGeneration: () => number
   /** Whether the window is shown, or still inside its hide grace with every stream live. */
   isEffectivelyVisible: () => boolean
@@ -62,6 +63,7 @@ export function createWindowVisibilityWakes(deps: {
         const entry = deps.entries[index]
         entry.visibilityGeneration = visibilityGeneration
         entry.background = true
+        entry.wakeHiddenSinceMs = deps.hiddenSinceMs()
         entry.desired = true
         deps.start(index)
       }
