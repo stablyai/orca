@@ -1,10 +1,12 @@
 // Lazy host coordinator for Telegram: owns bots.enc, state.json, pollers, router, and bridge.
 import type { Bot } from '../../shared/bot-types'
-import type { ConnectorTelegramBotStatus } from '../../shared/connector-bot-telegram-contract'
+import {
+  BOT_TELEGRAM_OFF,
+  type ConnectorTelegramBotStatus
+} from '../../shared/connector-bot-telegram-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
 import { displayNameOf } from './telegram-addressing'
@@ -16,8 +18,9 @@ import {
   TelegramCredentialStore,
   type TelegramBotCredential
 } from './telegram-credential-store'
+import { disableTelegramGroupPrivacy } from './telegram-group-privacy'
 import { TelegramPollerManager, type TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
-import { telegramOwnerEdit } from './telegram-link-record'
+import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
 import type { UpdateBotFn } from './telegram-setup-service'
@@ -58,8 +61,10 @@ export class TelegramHostService {
     this.isEnabled = deps.isEnabled ?? telegramConnectorOn
     this.claimCodes = new TelegramClaimCodes(deps.now)
     this.credentialStore =
-      deps.credentialStore ?? new TelegramCredentialStore(defaultTelegramCredentialStorePath())
-    this.stateStore = deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath())
+      deps.credentialStore ??
+      new TelegramCredentialStore(defaultTelegramCredentialStorePath(deps.userDataPath))
+    this.stateStore =
+      deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath(deps.userDataPath))
     const findBot = (botId: string) => deps.getBots().find((b) => b.id === botId) ?? null
     this.bridge = new TelegramBridge({
       seam: deps.seam,
@@ -70,13 +75,6 @@ export class TelegramHostService {
       getBotForTelegramId: (id) => {
         const cred = this.botsCache.get(id)
         return cred ? findBot(cred.botId) : null
-      },
-      saveFile: async (name, bytes) => {
-        const attachments = getAgentSessionAttachmentStore()
-        if (!attachments) {
-          throw new Error('no attachment store')
-        }
-        return await attachments.storeFile(name, bytes)
       },
       replyJournal:
         deps.replyJournal ??
@@ -107,10 +105,16 @@ export class TelegramHostService {
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {
-            await this.clients
+            const sent = await this.clients
               .get(cred.telegramBotId)
               ?.sendMessage(d)
-              .catch(() => undefined)
+              .then(
+                () => true,
+                () => false
+              )
+            if (!sent) {
+              d.unsent?.()
+            }
           }
         } catch (error) {
           const msg = redactTelegramTokenFromText(
@@ -143,6 +147,9 @@ export class TelegramHostService {
       // Token file is machine-wide: an unknown record may be another profile's, so skip it.
       if (known.has(cred.botId)) {
         this.activateCredential(cred)
+        if (cred.canReadAllGroupMessages !== true) {
+          this.disableGroupPrivacy(cred.telegramBotId)
+        }
       }
     }
     if (!this.started) {
@@ -160,6 +167,21 @@ export class TelegramHostService {
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
     }
+  }
+
+  disableGroupPrivacy(telegramBotId: string): void {
+    const client = this.clients.get(telegramBotId)
+    if (!client || !this.started) {
+      return
+    }
+    disableTelegramGroupPrivacy({
+      client,
+      isActive: () => this.started && this.botsCache.has(telegramBotId),
+      needsMetadataUpdate: () =>
+        this.botsCache.get(telegramBotId)?.canReadAllGroupMessages !== true,
+      markDisabled: () => this.updateBotMetadata(telegramBotId, { canReadAllGroupMessages: true }),
+      recordError: (err) => this.poller.recordApiError(telegramBotId, err)
+    })
   }
 
   private startPoller(c: TelegramBotCredential): boolean {
@@ -187,9 +209,26 @@ export class TelegramHostService {
     }
   }
 
+  private isLive(): boolean {
+    return this.started && this.isEnabled()
+  }
+
   async attachBot(cred: TelegramBotCredential): Promise<ConnectorTelegramBotStatus> {
+    if (!this.isLive()) {
+      throw new Error(BOT_TELEGRAM_OFF)
+    }
     await this.stateStore.load()
+    if (!this.isLive()) {
+      throw new Error(BOT_TELEGRAM_OFF)
+    }
+    const existed = this.botsCache.has(cred.telegramBotId)
     await this.credentialStore.saveBot(cred)
+    if (!this.isLive()) {
+      if (!existed) {
+        await this.credentialStore.deleteBot(cred.telegramBotId).catch(() => undefined)
+      }
+      throw new Error(BOT_TELEGRAM_OFF)
+    }
     this.activateCredential(cred)
     this.bridge.startWatching()
     this.deps.onStateChanged?.()
@@ -256,7 +295,7 @@ export class TelegramHostService {
 
   retryPoller(telegramBotId: string): boolean {
     const cred = this.botsCache.get(telegramBotId)
-    if (!cred || !this.isEnabled()) {
+    if (!cred || !this.isLive()) {
       return false
     }
     this.poller.stopBot(telegramBotId)
@@ -274,22 +313,6 @@ export class TelegramHostService {
   }
   deliverScheduledReply = (id: string, md: string): Promise<boolean> =>
     this.bridge.deliverScheduledReply(id, md)
-
-  toStatus(c: TelegramBotCredential): ConnectorTelegramBotStatus {
-    const d = this.poller.getDiagnostics(c.telegramBotId)
-    return {
-      telegramBotId: c.telegramBotId,
-      botId: c.botId,
-      botUsername: c.botUsername,
-      botName: c.botName,
-      ownerTelegramUserId: c.ownerUserId,
-      ownerName: c.ownerName,
-      ownerUsername: c.ownerUsername,
-      canReadAllGroupMessages: c.canReadAllGroupMessages,
-      canJoinGroups: c.canJoinGroups,
-      hasTopicsEnabled: c.hasTopicsEnabled,
-      pollState: d?.pollState ?? 'disconnected',
-      lastError: d?.lastError
-    }
-  }
+  toStatus = (c: TelegramBotCredential): ConnectorTelegramBotStatus =>
+    toTelegramBotStatus(c, this.poller.getDiagnostics(c.telegramBotId))
 }

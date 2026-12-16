@@ -6,6 +6,7 @@ import type {
 import {
   clearRememberedChangeScope,
   commitScopeFromPage,
+  filterHistoryCommits,
   readRememberedChangeScope,
   rememberChangeScope,
   provesPickedCommitGone,
@@ -51,6 +52,29 @@ function pickFrom(source: GitHistoryResult, id: string) {
   }
   return scope
 }
+
+describe('filterHistoryCommits', () => {
+  const commits: GitHistoryItem[] = [
+    { id: 'a1b2c3d', parentIds: [], subject: 'Café 한글 fix', message: '', author: 'José' },
+    {
+      id: 'e4f5a6b',
+      parentIds: [],
+      subject: 'Crème fix'.normalize('NFD'),
+      message: '',
+      author: 'Zoë'.normalize('NFD')
+    }
+  ]
+  const ids = (query: string) => filterHistoryCommits(commits, query).map((commit) => commit.id)
+
+  it('matches subjects and authors across composed and decomposed spellings', () => {
+    expect(ids('café'.normalize('NFD'))).toEqual(['a1b2c3d'])
+    expect(ids('한글'.normalize('NFD'))).toEqual(['a1b2c3d'])
+    expect(ids('josé'.normalize('NFD'))).toEqual(['a1b2c3d'])
+    expect(ids('crème')).toEqual(['e4f5a6b'])
+    expect(ids('zoë')).toEqual(['e4f5a6b'])
+    expect(ids('other')).toEqual([])
+  })
+})
 
 describe('provesPickedCommitGone', () => {
   const picked = pickFrom(page(['c2', 'c1'], { baseOid: 'b1' }), 'c1')

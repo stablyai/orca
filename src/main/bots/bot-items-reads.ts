@@ -27,6 +27,8 @@ export type BotItemListQuery = {
   statuses: readonly BotItemStatus[]
   /** Only these chats' items, counts included. */
   chatIds?: readonly string[]
+  /** Also include Home Chat handoffs originated from `chatIds` (`made_by.chatId`): group panel only. */
+  viaHandoff?: boolean
   /** Only these people's items (`botItemListScope`): those acting for any of these teammates'
    *  accounts, or null for the owner's; absent: everyone's. */
   actsForAccounts?: readonly string[] | null
@@ -72,7 +74,7 @@ export class BotItemsReads extends BotItemsTables {
     }
     return this.db
       .prepare(
-        `SELECT * FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`
+        `SELECT ${this.columns.link} FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`
       )
       .all(kind, JSON.stringify(refs))
       .flatMap((row) => linkRecordOf(row) ?? [])
@@ -157,15 +159,20 @@ export class BotItemsReads extends BotItemsTables {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
   } {
-    const chat = query.chatIds ? ' AND chat_id IN (SELECT value FROM json_each(?))' : ''
+    const chat = !query.chatIds
+      ? ''
+      : query.viaHandoff
+        ? " AND (chat_id IN (SELECT value FROM json_each(?)) OR (json_extract(source, '$.kind') = 'home' AND json_extract(made_by, '$.chatId') IN (SELECT value FROM json_each(?))))"
+        : ' AND chat_id IN (SELECT value FROM json_each(?))'
     const link = query.link
       ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref = ?)'
       : ''
     const person = peopleScope(query)
     const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
+    const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
-      ...(query.chatIds ? [JSON.stringify(query.chatIds)] : []),
+      ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
       ...(query.link ? [query.link.kind, query.link.ref] : [])
     ]
@@ -206,7 +213,7 @@ export class BotItemsReads extends BotItemsTables {
     if (!query.cursor) {
       const items = this.db
         .prepare(
-          `SELECT items.* FROM ${baseWhere}${activeAtMost}
+          `SELECT ${this.columns.items} FROM ${baseWhere}${activeAtMost}
            ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
         )
         .all(...baseArgs, ...activeAtMostArgs, query.limit)
@@ -218,7 +225,7 @@ export class BotItemsReads extends BotItemsTables {
       query.activeAtMost === undefined || query.cursor.at <= query.activeAtMost
         ? this.db
             .prepare(
-              `SELECT items.* FROM ${baseWhere} AND ${activity} = ? AND number ${cmp} ?
+              `SELECT ${this.columns.items} FROM ${baseWhere} AND ${activity} = ? AND number ${cmp} ?
                ORDER BY number ${dir} LIMIT ?`
             )
             .all(...baseArgs, query.cursor.at, query.cursor.number, query.limit)
@@ -229,7 +236,7 @@ export class BotItemsReads extends BotItemsTables {
       (!asc || query.activeAtMost === undefined || query.cursor.at < query.activeAtMost)
         ? this.db
             .prepare(
-              `SELECT items.* FROM ${baseWhere} AND ${activity} ${cmp} ?${activeAtMost}
+              `SELECT ${this.columns.items} FROM ${baseWhere} AND ${activity} ${cmp} ?${activeAtMost}
                ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
             )
             .all(...baseArgs, query.cursor.at, ...activeAtMostArgs, remaining)
@@ -287,7 +294,7 @@ export class BotItemsReads extends BotItemsTables {
     const closes: Record<string, BotItemClose> = {}
     for (const row of this.db
       .prepare(
-        `SELECT * FROM item_events WHERE id IN (SELECT (SELECT id FROM item_events
+        `SELECT ${this.columns.event} FROM item_events WHERE id IN (SELECT (SELECT id FROM item_events
            WHERE item_uid = json_extract(named.value, '$.uid') AND kind = 'status'
              AND created_at = json_extract(named.value, '$.closedAt')
              AND json_extract(data, '$.to') IN ('done', 'canceled')
@@ -319,7 +326,8 @@ export class BotItemsReads extends BotItemsTables {
       uids,
       (item) => this.waitingAsk(item),
       withWaitingAsks,
-      viewer
+      viewer,
+      this.canMutateSchema
     )
   }
 
@@ -336,7 +344,9 @@ export class BotItemsReads extends BotItemsTables {
     try {
       return { rows: this.viewRows([uid]), events: this.events(uid, afterId, limit) }
     } finally {
-      this.db.exec('ROLLBACK')
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
     }
   }
 }

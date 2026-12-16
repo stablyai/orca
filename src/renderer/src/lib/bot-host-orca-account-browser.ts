@@ -1,25 +1,17 @@
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseRoutableExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   isOrcaAccountApprovalPrompt,
   isOrcaCloudSignInPage,
   type OrcaAccountApprovalPrompt,
   type OrcaAccountSignInStatus
 } from '../../../shared/orca-account-server-sign-in'
-import {
-  isWslHostRuntimeEnvironment,
-  type PublicKnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
-import { openBotHostPage, openBotHostPageOrSay } from './bot-host-page'
-import { botHostTarget, type BotRef } from './bot-hosts'
+import { openSystemHttpLinkReportingOutcome } from './browser/navigation/http-link-routing'
+import { botHostTarget } from './bot-hosts'
 
 const TERMINAL_WAIT_ERROR_CODES = new Set([
   'runtime_idle_stopped',
@@ -37,34 +29,15 @@ const MAX_WAIT_FAILURES = 3
 // Local elapsed ceiling for following a sign-in flow; avoids comparing against remote host clocks.
 export const MAX_SIGN_IN_FOLLOW_MS = 15 * 60_000
 
-function matchesManagedWslHost(
-  runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[],
-  hostId: ExecutionHostId
-): boolean {
-  const parsed = parseRoutableExecutionHostId(hostId)
-  if (parsed?.kind !== 'runtime') {
-    return false
-  }
-  return runtimeEnvironments.some(
-    (env) => env.id === parsed.environmentId && isWslHostRuntimeEnvironment(env)
-  )
-}
-
-/** Whether `hostId` is a managed WSL host on this Windows machine (shares this computer's browser). */
-export function isManagedWslExecutionHost(hostId: ExecutionHostId): boolean {
-  return matchesManagedWslHost(useAppStore.getState().runtimeEnvironments, hostId)
-}
-
-/** Reactive equivalent of `isManagedWslExecutionHost`, so UI copy and page routing always agree. */
-export function useIsManagedWslExecutionHost(hostId: ExecutionHostId): boolean {
-  return useAppStore((state) => matchesManagedWslHost(state.runtimeEnvironments, hostId))
-}
-
 export type OpenApprovalPageResult = { ok: true } | { ok: false; error: string | null }
 
-/** Only Orca Cloud's own page may open in the Windows default browser for a managed WSL host. */
-export function validateManagedWslApprovalUrl(url: string): OpenApprovalPageResult {
-  if (!isOrcaCloudSignInPage(url)) {
+/** Only Orca Cloud's own page may open in this computer's default browser for a remote host. */
+export function validateBotHostApprovalUrl(
+  url: string,
+  configuredSignInOrigin: string | null | undefined = useAppStore.getState().orcaProfileAuthStatus
+    ?.signInOrigin
+): OpenApprovalPageResult {
+  if (!isOrcaCloudSignInPage(url, configuredSignInOrigin)) {
     return {
       ok: false,
       error: translate(
@@ -76,43 +49,44 @@ export function validateManagedWslApprovalUrl(url: string): OpenApprovalPageResu
   return { ok: true }
 }
 
-/** Validates a host-supplied approval URL before showing or opening it. */
-export function validateBotHostApprovalUrl(
-  hostId: ExecutionHostId,
-  url: string
-): OpenApprovalPageResult {
-  return isManagedWslExecutionHost(hostId) ? validateManagedWslApprovalUrl(url) : { ok: true }
+async function loadConfiguredSignInOrigin(): Promise<string | undefined> {
+  const loaded = useAppStore.getState().orcaProfileAuthStatus
+  if (loaded) {
+    return loaded.signInOrigin
+  }
+  const authStatus = await window.api?.orcaProfiles?.authStatus?.().catch(() => null)
+  if (authStatus) {
+    useAppStore.setState({ orcaProfileAuthStatus: authStatus, orcaProfileAuthStatusError: null })
+    return authStatus.signInOrigin
+  }
+  return undefined
 }
 
-/** Opens a host's approve-in-browser URL: Windows browser for managed WSL hosts, host browser otherwise. */
-export function openBotHostApprovalPage(
-  hostId: ExecutionHostId,
-  url: string,
-  bot: BotRef | undefined
-): OpenApprovalPageResult {
-  if (isManagedWslExecutionHost(hostId)) {
-    const check = validateManagedWslApprovalUrl(url)
-    if (!check.ok) {
-      return check
-    }
-    openBotHostPage(LOCAL_EXECUTION_HOST_ID, url, { local: 'system' })
-    return { ok: true }
+/** Opens a host's approve-in-browser URL in this computer's default browser after validating its origin. */
+export async function openBotHostApprovalPage(url: string): Promise<OpenApprovalPageResult> {
+  const check = validateBotHostApprovalUrl(url, await loadConfiguredSignInOrigin())
+  if (!check.ok) {
+    return check
   }
-  // Only the server's own session: this computer's browser has this computer's logins.
-  return openBotHostPageOrSay(hostId, url, { bot, local: 'system' }) === 'unrouted'
-    ? { ok: false, error: null }
-    : { ok: true }
+  const opened = await openSystemHttpLinkReportingOutcome(url)
+  return opened
+    ? { ok: true }
+    : {
+        ok: false,
+        error: translate(
+          'bots.host.signIn.openBrowserFailed',
+          'Couldn’t open your browser. Try again.'
+        )
+      }
 }
 
 /** Validates a waiting approval URL on every revision, and opens the browser on the first. */
-export function ensureBotHostApprovalPrompt(
-  hostId: ExecutionHostId,
+export async function ensureBotHostApprovalPrompt(
   url: string,
-  bot: BotRef | undefined,
   opened: boolean
-): OpenApprovalPageResult {
-  const check = validateBotHostApprovalUrl(hostId, url)
-  return !check.ok || opened ? check : openBotHostApprovalPage(hostId, url, bot)
+): Promise<OpenApprovalPageResult> {
+  const check = validateBotHostApprovalUrl(url, await loadConfiguredSignInOrigin())
+  return !check.ok || opened ? check : await openBotHostApprovalPage(url)
 }
 
 /** Message shown when a host returns a sign-in prompt older than approve-in-browser. */
@@ -131,20 +105,19 @@ export type WaitingPromptAction =
   | { kind: 'show'; prompt: OrcaAccountApprovalPrompt }
 
 /** Validates a waiting sign-in prompt, opens the browser on the first prompt, and dedupes unchanged repeats. */
-export function resolveWaitingSignInPrompt(
+export async function resolveWaitingSignInPrompt(
   hostId: ExecutionHostId,
   flow: OrcaAccountSignInStatus,
-  bot: BotRef | undefined,
   opened: boolean,
   lastPrompt: OrcaAccountApprovalPrompt | null
-): WaitingPromptAction {
+): Promise<WaitingPromptAction> {
   if (flow.phase !== 'waiting' || !flow.prompt) {
     return { kind: 'ignore' }
   }
   if (!isOrcaAccountApprovalPrompt(flow.prompt)) {
     return { kind: 'fail', error: botHostUpdateRequiredError(hostId) }
   }
-  const result = ensureBotHostApprovalPrompt(hostId, flow.prompt.verificationUrl, bot, opened)
+  const result = await ensureBotHostApprovalPrompt(flow.prompt.verificationUrl, opened)
   if (!result.ok) {
     return { kind: 'fail', error: result.error }
   }

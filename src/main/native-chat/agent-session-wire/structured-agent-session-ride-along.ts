@@ -67,8 +67,8 @@ export function structuredAgentSessionRideAlong(
       ? Promise.resolve(null)
       : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held) ?? Promise.resolve(null))
   }
-  // Whether the whole ride-along goes with this send; otherwise only a launch update, kept apart from
-  // the message's own blocks.
+  // Whether the whole ride-along goes with this send; otherwise only the host's context update
+  // (`launchUpdate`), kept apart from the message's own blocks.
   let carried = false
   let plan: Awaited<ReturnType<typeof readPlan>> = null
   let results: AutomationResultNote[] = []

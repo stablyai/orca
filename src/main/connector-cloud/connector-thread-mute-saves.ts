@@ -63,14 +63,20 @@ export function threadMuteSaves(
     // in memory): nothing new to write, but it is answered only once a flush says it is on disk.
     if (!writeLinkFact(store, key, { muted: muted ? true : undefined, leaveLine })) {
       try {
-        await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+        await store.flushPendingOrThrowAsync?.({
+          drainToStableGeneration: false,
+          trackedOnly: true
+        })
       } catch (error) {
         throw new ThreadMuteUnconfirmedError(error)
       }
       return
     }
     const id = idOf(key)
-    const flushed = store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+    const flushed = store.flushPendingOrThrowAsync?.({
+      drainToStableGeneration: false,
+      trackedOnly: true
+    })
     const settled = Promise.resolve(flushed).catch(() => undefined)
     saving.set(id, settled)
     try {

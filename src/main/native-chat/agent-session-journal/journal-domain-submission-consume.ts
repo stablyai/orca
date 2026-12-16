@@ -1,3 +1,4 @@
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import { QUEUE_CARD_SENDER_KIND_SQL } from './database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
@@ -5,7 +6,6 @@ import { journalMailSenderKey, type JournalMailCustody } from './journal-writer-
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from './queued-messages/queued-message-consume-error'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type {
   JournalDomainSubmissionFacts,
@@ -26,10 +26,11 @@ import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
 type JournalDomainQueueSelection = {
-  reopenFloor: AgentJournalCursor | null
+  reopenFloor: JournalReopenFloor | null
   /** Wall-clock milliseconds that decide which persisted edit holds are live. */
   now: number
   steer: boolean
+  activeTurnItemId?: string
   /** Manual sends pass edit holds; automatic delivery waits behind them. */
   automatic: boolean
   mail?: JournalMailCustody
@@ -146,6 +147,14 @@ export function nextJournalDomainQueueCard(
           pastWaitingPick = true
           continue
         }
+      }
+      // A delayed follow-up may only join the turn its sender checked.
+      if (
+        steer &&
+        card.steerIntoTurnItemId &&
+        card.steerIntoTurnItemId !== selection.activeTurnItemId
+      ) {
+        continue
       }
       const joins = card.deliveryMode === 'steer' || (mail && selection.mailJoinsTurn !== false)
       if (steer && (card.body.command || !joins)) {

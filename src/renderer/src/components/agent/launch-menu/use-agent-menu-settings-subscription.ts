@@ -1,4 +1,4 @@
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 
 /** Re-renders a picker when a desktop setting its rows read changes, and nothing else. */

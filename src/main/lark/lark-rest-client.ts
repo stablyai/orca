@@ -10,7 +10,7 @@ import {
   type LarkRawRecord,
   type LarkRestClientOptions
 } from './lark-http-transport'
-import { classifyProbeError } from './lark-probe-error'
+import { probeLarkAccess } from './lark-probe-error'
 
 export {
   isLarkAuthError,
@@ -42,10 +42,11 @@ export type LarkListedMessage = {
   bodyContent?: string
 }
 export type LarkAccessProbeResult = {
-  status: 'connected' | 'pending_admin' | 'auth_error'
+  status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
   botOpenId?: string
   botName?: string
   groupMsgStatus: LarkGroupMsgStatus
+  appEnabled?: boolean
   errorCode?: number | null
 }
 
@@ -103,6 +104,9 @@ export class LarkRestClient {
   }
   getTenantAccessToken(forceRefresh = false): Promise<string> {
     return this.transport.getTenantAccessToken(forceRefresh)
+  }
+  authedGet(path: string): Promise<LarkRawRecord> {
+    return this.transport.authedJson('GET', path)
   }
 
   async getBotInfo(): Promise<LarkBotInfo> {
@@ -233,9 +237,12 @@ export class LarkRestClient {
     messageId: string
     fileKey: string
     type: 'image' | 'file'
+    maxBytes: number
+    signal?: AbortSignal
   }): Promise<{ bytes: Buffer; contentType?: string }> {
     return this.transport.authedBinary(
-      `/open-apis/im/v1/messages/${enc(input.messageId)}/resources/${enc(input.fileKey)}?type=${enc(input.type)}`
+      `/open-apis/im/v1/messages/${enc(input.messageId)}/resources/${enc(input.fileKey)}?type=${enc(input.type)}`,
+      { maxBytes: input.maxBytes, signal: input.signal }
     )
   }
 
@@ -260,10 +267,8 @@ export class LarkRestClient {
       { member_id_type: 'open_id', page_size: String(options.pageSize ?? 100) },
       options.pageToken
     )
-    const res = await this.transport.authedJson(
-      'GET',
-      `/open-apis/im/v1/chats/${enc(chatId)}/members?${q}`
-    )
+    const path = `/open-apis/im/v1/chats/${enc(chatId)}/members?${q}`
+    const res = await this.transport.authedJson('GET', path)
     return mapPageItems(asLarkRecord(res.data), (rec) => {
       const openId = asLarkString(rec.member_id)
       return openId ? { openId, name: asLarkString(rec.name) ?? openId } : null
@@ -274,11 +279,10 @@ export class LarkRestClient {
     appId: string = this.appId
   ): Promise<{ creatorId?: string; appName?: string } | null> {
     try {
-      const res = await this.transport.authedJson(
-        'GET',
-        `/open-apis/application/v6/applications/${enc(appId)}?lang=en_us`
+      const path = `/open-apis/application/v6/applications/${enc(appId)}?lang=en_us`
+      const app = asLarkRecord(
+        asLarkRecord((await this.transport.authedJson('GET', path)).data)?.app
       )
-      const app = asLarkRecord(asLarkRecord(res.data)?.app)
       return app
         ? { creatorId: asLarkString(app.creator_id), appName: asLarkString(app.app_name) }
         : null
@@ -287,33 +291,7 @@ export class LarkRestClient {
     }
   }
 
-  async probeAccess(): Promise<LarkAccessProbeResult> {
-    let info: LarkBotInfo
-    try {
-      info = await this.getBotInfo()
-    } catch (error) {
-      const failed = classifyProbeError(error, {})
-      if (failed) {
-        return failed
-      }
-      throw error
-    }
-    const id = { botOpenId: info.openId || undefined, botName: info.appName || undefined }
-    if (info.activateStatus !== 2) {
-      return { status: 'pending_admin', ...id, groupMsgStatus: 'pending_admin' }
-    }
-    try {
-      const chat = (await this.listChats({ pageSize: 1 })).items[0]
-      if (!chat) {
-        // No chat to read from: group messages are untested, not working.
-        return { status: 'connected', ...id, groupMsgStatus: 'unknown' }
-      }
-      await this.listMessages({ containerId: chat.chatId, pageSize: 1 })
-      return { status: 'connected', ...id, groupMsgStatus: 'active' }
-    } catch (error) {
-      return (
-        classifyProbeError(error, id) ?? { status: 'connected', ...id, groupMsgStatus: 'unknown' }
-      )
-    }
+  probeAccess(): Promise<LarkAccessProbeResult> {
+    return probeLarkAccess(this)
   }
 }

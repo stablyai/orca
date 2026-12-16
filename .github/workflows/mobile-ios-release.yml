@@ -63,7 +63,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
-          check-latest: true
+          package-manager-cache: false
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -100,12 +100,10 @@ jobs:
           ORCA_IOS_APS_ENVIRONMENT: production
         run: npx expo prebuild --platform ios --no-install
 
-      - name: Install CocoaPods
-        working-directory: mobile/ios
-        run: bundle exec pod install
-
-      # Import exported distribution .p12 into ephemeral runner keychain: provisioning updates/API key cannot recreate its private key.
+      # Import exported distribution .p12 into ephemeral runner keychain in parallel with CocoaPods install.
       - name: Import distribution certificate
+        id: import-cert
+        background: true
         env:
           IOS_DIST_CERT_P12: ${{ secrets.IOS_DIST_CERT_P12 }}
           IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
@@ -129,6 +127,20 @@ jobs:
           # Put our keychain in the search list so xcodebuild can find the identity.
           security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
           rm -f "$CERT_PATH"
+
+      - name: Cache CocoaPods downloads
+        uses: actions/cache@v5
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: ios-cocoapods-v1-${{ hashFiles('mobile/pnpm-lock.yaml', 'mobile/app.json', 'mobile/plugins/**') }}
+          restore-keys: |
+            ios-cocoapods-v1-
+
+      - name: Install CocoaPods
+        working-directory: mobile/ios
+        run: bundle exec pod install
+
+      - wait: import-cert
 
       - name: Build and upload to TestFlight
         env:

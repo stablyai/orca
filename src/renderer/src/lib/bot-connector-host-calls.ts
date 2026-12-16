@@ -64,6 +64,8 @@ const TRIP_WAIT_TIMEOUT_MS = 60_000
 export const CONNECTOR_TRIP_EXPIRED = 'expired'
 export const CONNECTOR_TRIP_CANCELLED = 'cancelled'
 
+export { call as connectorHostCall }
+
 /** An unreachable host, or one too old to have the method, reads as the cloud's plain failure. */
 function call<T>(
   hostId: ExecutionHostId,
@@ -193,8 +195,11 @@ export function botDiscordCalls(hostId: ExecutionHostId) {
 export function botTelegramCalls(hostId: ExecutionHostId) {
   return {
     state: () => call<ConnectorTelegramState>(hostId, 'bots.telegram.state'),
-    startPairing: (args: { botId: string; replaceTelegramBotId?: string }) =>
-      call<ConnectorTelegramPairingStartResult>(hostId, 'bots.telegram.startPairing', args),
+    startPairing: (args: {
+      botId: string
+      replaceTelegramBotId?: string
+      profilePhotoJpeg?: string
+    }) => call<ConnectorTelegramPairingStartResult>(hostId, 'bots.telegram.startPairing', args),
     pollPairing: (args: { pairingId: string }) =>
       call<ConnectorTelegramPairingPollResult>(hostId, 'bots.telegram.pollPairing', args),
     cancelPairing: (args: { pairingId: string }) =>

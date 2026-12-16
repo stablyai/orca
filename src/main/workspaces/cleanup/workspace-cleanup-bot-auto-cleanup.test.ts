@@ -247,10 +247,10 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
     expect(defaults.botWorkspaces.enabled).toBe(true)
     expect(defaults.merged.enabled).toBe(false)
     expect(defaults.unchanged.enabled).toBe(false)
-    expect(defaults.inactive.enabled).toBe(false)
+    expect(defaults.inactive).toEqual({ enabled: false, afterDays: 30, action: 'delete' })
     expect(defaults.automationRuns.enabled).toBe(false)
     expect(defaults.orchestrationWorkers.enabled).toBe(false)
-    expect(defaults.keepWhen).toBe('any-local-files')
+    expect(defaults.keepWhen).toBe('uncommitted')
   })
 
   it('preserves explicit botWorkspaces opt-out across normalization and 5-rule paired-client writes', () => {
@@ -265,44 +265,44 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
       orchestrationWorkers: { enabled: false },
       keepWhen: 'any-local-files' as const
     }
-    const mergedGlobal = mergeWorkspaceCleanupRulesInput(optedOut, legacyWrite)
-    expect(mergedGlobal.botWorkspaces.enabled).toBe(false)
-    expect(mergedGlobal.merged.enabled).toBe(true)
-
-    const mergedRepo = normalizeRepoWorkspaceCleanupPolicy(
-      { mode: 'custom', rules: legacyWrite },
-      { mode: 'custom', rules: optedOut }
-    )
-    expect(mergedRepo).toEqual({
-      mode: 'custom',
-      rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
-    })
-
+    const expectedLegacyRules = {
+      ...legacyWrite,
+      inactive: { enabled: false, afterDays: 30, action: 'delete' as const },
+      botWorkspaces: { enabled: false }
+    }
+    const expectedRepo = { mode: 'custom' as const, rules: expectedLegacyRules }
+    expect(mergeWorkspaceCleanupRulesInput(optedOut, legacyWrite)).toEqual(expectedLegacyRules)
+    expect(
+      normalizeRepoWorkspaceCleanupPolicy(
+        { mode: 'custom', rules: legacyWrite },
+        { mode: 'custom', rules: optedOut }
+      )
+    ).toEqual(expectedRepo)
     // Older 5-rule client switching from inherited global opt-out or from 'off' must NOT silently re-enable botWorkspaces.
-    const fromGlobalOptOut = normalizeRepoWorkspaceCleanupPolicy(
-      { mode: 'custom', rules: legacyWrite },
-      undefined,
-      optedOut
-    )
-    expect(fromGlobalOptOut).toEqual({
-      mode: 'custom',
-      rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
-    })
-    const fromOff = normalizeRepoWorkspaceCleanupPolicy(
-      { mode: 'custom', rules: legacyWrite },
-      { mode: 'off' },
-      getDefaultWorkspaceCleanupRules()
-    )
-    expect(fromOff).toEqual({
-      mode: 'custom',
-      rules: { ...legacyWrite, botWorkspaces: { enabled: false } }
-    })
+    expect(
+      normalizeRepoWorkspaceCleanupPolicy(
+        { mode: 'custom', rules: legacyWrite },
+        undefined,
+        optedOut
+      )
+    ).toEqual(expectedRepo)
+    expect(
+      normalizeRepoWorkspaceCleanupPolicy(
+        { mode: 'custom', rules: legacyWrite },
+        { mode: 'off' },
+        getDefaultWorkspaceCleanupRules()
+      )
+    ).toEqual(expectedRepo)
   })
 
   it('allows ignored files and named-branch unpushed commits for botWorkspaces while keeping human rules protected', () => {
     const policy = {
       source: 'global' as const,
-      rules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
+      rules: {
+        ...getDefaultWorkspaceCleanupRules(),
+        merged: { enabled: true },
+        keepWhen: 'any-local-files' as const
+      },
       inactiveActionSupported: true
     }
     const base = {

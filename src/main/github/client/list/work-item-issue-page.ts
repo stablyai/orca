@@ -19,6 +19,7 @@ type IssueNode = {
   number: number
   title: string
   state: string
+  stateReason?: string | null
   url: string
   createdAt: string
   updatedAt: string
@@ -27,7 +28,7 @@ type IssueNode = {
   assignees: { nodes: Actor[]; pageInfo: { hasNextPage: boolean } }
 }
 const ISSUE_NODE_SELECTION = `__typename ... on Issue {
-  number title state url createdAt updatedAt
+  number title state stateReason url createdAt updatedAt
   author { __typename login avatarUrl }
   labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
   assignees(first: 100) { nodes { __typename login avatarUrl } pageInfo { hasNextPage } }

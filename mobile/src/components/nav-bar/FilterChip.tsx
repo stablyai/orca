@@ -62,7 +62,10 @@ export function FilterChip({
         ]}
       >
         {Icon ? <Icon size={15} color={color} strokeWidth={2.2} /> : null}
-        <Text style={[styles.label, { color }]} numberOfLines={1}>
+        <Text
+          style={[styles.label, variant !== 'filter' && styles.wrap, { color }]}
+          numberOfLines={variant === 'filter' ? 1 : undefined}
+        >
           {label}
         </Text>
         {menu ? <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
@@ -77,8 +80,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 44,
     justifyContent: 'center'
   },
+  // An answer is the decision itself: it wraps inside its row rather than running past it.
   fit: {
-    flexGrow: 0
+    flexGrow: 0,
+    flexShrink: 1,
+    maxWidth: '100%',
+    paddingVertical: spacing.xsm
   },
   disabled: {
     opacity: feedback.disabledOpacity
@@ -106,14 +113,24 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // bgRaised would match a grouped row in dark.
   answer: {
+    height: 'auto',
+    minHeight: 32,
+    paddingVertical: spacing.xsm,
+    // Half the one-line height: still a pill on one line, a rounded box once it wraps.
+    borderRadius: radii.surface,
     backgroundColor: colors.translucentFill
   },
   quiet: {
+    height: 'auto',
+    minHeight: 32,
     backgroundColor: 'transparent',
     paddingHorizontal: 0
   },
   pressed: {
     opacity: feedback.pressedOpacity
+  },
+  wrap: {
+    flexShrink: 1
   },
   label: {
     fontSize: 14,

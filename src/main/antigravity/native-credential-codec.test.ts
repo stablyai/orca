@@ -1,6 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import { antigravityAccountState } from './native-account-state'
-import { readAgyCredentialEmail, resolveStoredAntigravityEmail } from './native-credential-codec'
+import {
+  parseAntigravityNativeCredential,
+  readAgyCredentialEmail,
+  resolveStoredAntigravityEmail
+} from './native-credential-codec'
+
+it('keeps which slot a login belongs to and rejects a malformed unified marker', () => {
+  const token = { access_token: 'synthetic' }
+  const unified = JSON.stringify({ auth_method: 'business', unified: true, token })
+  expect(parseAntigravityNativeCredential(unified)).toMatchObject({
+    contents: unified,
+    authMethod: 'business',
+    unified: true
+  })
+  expect(
+    parseAntigravityNativeCredential(JSON.stringify({ auth_method: 'consumer', token })).unified
+  ).toBe(false)
+  expect(parseAntigravityNativeCredential(JSON.stringify(token)).unified).toBe(false)
+  expect(() =>
+    parseAntigravityNativeCredential(JSON.stringify({ auth_method: '', unified: 'yes', token }))
+  ).toThrow('could not be decoded')
+  // A unified login is never read as a legacy one, even with its token at the top level.
+  expect(() =>
+    parseAntigravityNativeCredential(JSON.stringify({ ...token, unified: true }))
+  ).toThrow('could not be decoded')
+})
 
 describe('readAgyCredentialEmail', () => {
   it('reads trimmed top-level id_token_email and rejects invalid or missing values', () => {

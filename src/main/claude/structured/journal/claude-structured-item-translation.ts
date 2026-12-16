@@ -1,6 +1,6 @@
 import type {
-  AgentJournalItemBody,
-  AgentJournalMessageItem
+  AgentJournalMessageItem,
+  AgentJournalToolCallItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
@@ -185,7 +185,7 @@ export function claudeThinkingText(envelope: ClaudeMessageEnvelope): string | nu
 export function claudeToolBody(input: {
   tool: ClaudeToolUse
   result?: ClaudeToolResult
-}): AgentJournalItemBody {
+}): AgentJournalToolCallItem {
   return {
     kind: 'tool-call',
     name: input.tool.name,

@@ -12,6 +12,7 @@ import type {
   GoogleSetupFoundKey
 } from '../../shared/google/google-setup-ipc-types'
 import { findGoogleKeyInFolder, watchFolderForGoogleKey } from '../google/google-key-download-watch'
+import { translateMain } from '../i18n/main-i18n'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 const FindKeyArgs = lazyZodSchema(() =>
   z.object({
@@ -26,12 +27,16 @@ const SaveArgs = lazyZodSchema(() =>
   })
 )
 
-const TOO_LARGE = "This file is too large to be your team's Google app file."
-
 async function readClientFile(path: string): Promise<GoogleSetupFileResult> {
   const info = await stat(path)
   if (info.size > GOOGLE_CLIENT_FILE_MAX_BYTES) {
-    return { ok: false, message: TOO_LARGE }
+    return {
+      ok: false,
+      message: translateMain(
+        'bots.google.setup.teamFileTooLarge',
+        "This file is too large to be your team's Google app file."
+      )
+    }
   }
   return { ok: true, text: await readFile(path, 'utf8') }
 }

@@ -11,12 +11,13 @@ import {
   AccountRuntimeToggle,
   CodexRestartStatusPrompt
 } from '../composition/StatusBarAccountControls'
-import { AccountUsageGauge } from './AccountUsageGauge'
 import {
-  InlineUsageSignInAction,
-  InlineUsageSkeleton,
-  isUnavailableInactiveUsage
-} from '../usage/InlineProviderUsage'
+  AccountUsageGauge,
+  AccountUsageReading,
+  AccountUsageUnavailable
+} from './AccountUsageGauge'
+import { InlineUsageSignInAction, isUnavailableInactiveUsage } from '../usage/InlineProviderUsage'
+import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { canOfferReset } from '../usage/usage-row-actions'
 import { AccountSwitchSection } from './AccountSwitchList'
@@ -28,7 +29,9 @@ import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/h
 import { getCodexStatusRuntimeKey } from './status-bar-runtime-targets'
 import { scopeCodexAuthFailure } from './status-bar-codex-accounts'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getAccountOwnerKey } from './owner-account-rows'
+import { isAccountPaused, useHostPausedAccounts } from './use-host-paused-accounts'
 
 type CodexSwitcherProps = {
   codex: ProviderRateLimits
@@ -98,6 +101,10 @@ function CodexSwitcherForOwner({
     skipFutureResetConfirm,
     switchGroups
   } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu)
+  const pausedAccounts = useHostPausedAccounts(
+    runtimeTargetEnvironmentId(owner.target),
+    open && owner.wslHostDistro === null
+  )
 
   const isBusy = isSwitching || reauthenticatingAccountId !== null
   const signInRequired = codex.status === 'error' && isCodexUsageSignInRequired(codex)
@@ -128,7 +135,7 @@ function CodexSwitcherForOwner({
         ? activeSignInRequired && canSignInLocally
         : isUnavailableInactiveUsage(limits) ||
           (limits?.status === 'error' && isCodexUsageSignInRequired(limits)))
-    return { target, inactiveUsage, showSignInAction }
+    return { target, inactiveUsage, showSignInAction, usageId }
   })
   // The active row stays in place; only inactive rows move under "Usage unavailable".
   const isUnavailableUsageRow = (row: (typeof rows)[number]): boolean =>
@@ -137,12 +144,17 @@ function CodexSwitcherForOwner({
   const renderRow = ({
     target,
     inactiveUsage,
-    showSignInAction
+    showSignInAction,
+    usageId
   }: (typeof rows)[number]): React.JSX.Element => (
     <AccountSwitchRowItem
       label={target.name}
       detail={target.detail}
       active={target.active}
+      paused={
+        target.runtimeTarget.runtime === 'host' &&
+        isAccountPaused(pausedAccounts, 'codex', target.id)
+      }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       onSelect={(event) => {
         // Why: keep the menu open so the follow-up "restart live Codex tabs" prompt stays in this interaction.
@@ -167,12 +179,13 @@ function CodexSwitcherForOwner({
         ) : undefined
       }
     >
-      {showSignInAction ? null : renderUsage(target.active, inactiveUsage)}
+      {showSignInAction ? null : renderUsage(target.active, inactiveUsage, usageId)}
     </AccountSwitchRowItem>
   )
   function renderUsage(
     active: boolean,
-    inactiveUsage: (typeof rows)[number]['inactiveUsage']
+    inactiveUsage: (typeof rows)[number]['inactiveUsage'],
+    usageId: string | null
   ): React.ReactNode {
     if (active) {
       return (
@@ -183,16 +196,17 @@ function CodexSwitcherForOwner({
         />
       )
     }
-    if (inactiveUsage?.isFetching && !inactiveUsage.rateLimits) {
-      return <InlineUsageSkeleton />
+    const limits = inactiveUsage?.rateLimits
+    // A login with no usage to read (API key, Bedrock) is a finished read without a reading.
+    const hasReading = limits && (limits.status !== 'unavailable' || hasUsageData(limits))
+    if (inactiveUsage?.isFetching && !hasReading) {
+      return <AccountUsageReading />
     }
-    return inactiveUsage?.rateLimits ? (
-      <AccountUsageGauge
-        limits={inactiveUsage.rateLimits}
-        isFetching={inactiveUsage.isFetching}
-        detailed
-      />
-    ) : null
+    if (hasReading) {
+      return <AccountUsageGauge limits={limits} isFetching={inactiveUsage.isFetching} detailed />
+    }
+    // Why: a remote host may predate per-account readings, and an unread id is never read.
+    return hasActiveRuntimeEnvironment || !usageId ? null : <AccountUsageUnavailable />
   }
 
   const showRowReset =

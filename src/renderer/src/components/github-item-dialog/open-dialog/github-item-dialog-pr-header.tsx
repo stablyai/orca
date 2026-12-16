@@ -48,7 +48,7 @@ export function GitHubItemDialogPRHeader({
   const Icon = workItem.type === 'pr' ? GitPullRequest : CircleDot
 
   return (
-    <div className="flex-none border-b border-border/60 bg-card/80 px-4 py-3 shadow-xs backdrop-blur supports-[backdrop-filter]:bg-card/70">
+    <div className="flex-none border-b border-border/60 bg-card/70 px-4 py-3 shadow-xs">
       <div className="flex items-start gap-3">
         <Button
           type="button"

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { usesCustomNotificationSound } from '../../../../../shared/notifications/notification-settings-types'
@@ -49,6 +49,7 @@ export function NotificationSoundSection({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const [isPickingSound, setIsPickingSound] = useState(false)
+  const soundLabelId = useId()
 
   const previewSound = async (
     customSoundId: GlobalSettings['notifications']['customSoundId']
@@ -102,7 +103,7 @@ export function NotificationSoundSection({
       <div className="space-y-0.5">
         <div className="flex items-center gap-2">
           <FileAudio className="size-4" />
-          <Label>
+          <Label id={soundLabelId}>
             {t('auto.components.settings.NotificationsPane.b3c7207c8f', 'Notification sound')}
           </Label>
         </div>
@@ -118,7 +119,7 @@ export function NotificationSoundSection({
         disabled={!notificationsEnabled || isPickingSound}
         onValueChange={(value) => void handleSoundSelect(value as NotificationSoundSelectValue)}
       >
-        <SelectTrigger className="w-full max-w-[360px]" size="sm">
+        <SelectTrigger className="w-full max-w-[360px]" size="sm" aria-labelledby={soundLabelId}>
           <SelectValue
             placeholder={t(
               'auto.components.settings.NotificationsPane.c258cb96dc',

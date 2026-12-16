@@ -95,6 +95,9 @@ export const BotMemoryUndo = lazyZodSchema(() =>
   BotChat.extend({ id: requiredString('Missing change id') })
 )
 
+/** The calling bot's own asks, named by its run's token; there is no way to name another bot's. */
+export const BotAsks = lazyZodSchema(() => z.object({ botToken: OptionalString }))
+
 /** A bot's chats; from a bot's own chat with no botId, that bot's, with the calling chat marked. */
 export const BotChats = lazyZodSchema(() =>
   z.object({
@@ -166,7 +169,12 @@ export type BotHostUpdates = BotUpdateParams['updates'] &
   Pick<Bot, 'google' | 'googleAccounts' | 'hostMcpServers'> &
   Pick<
     Bot,
-    'acceptedOffers' | 'handedPairedWorkspaces' | 'itemsSeen' | 'itemActivityMarks' | 'shares'
+    | 'acceptedOffers'
+    | 'handedPairedWorkspaces'
+    | 'itemsSeen'
+    | 'itemsCleared'
+    | 'itemActivityMarks'
+    | 'shares'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait

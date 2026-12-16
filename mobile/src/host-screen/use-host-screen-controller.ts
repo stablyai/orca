@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useState } from 'react'
+import { useEffect, useMemo, useReducer, useState } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useLocalSearchParams, usePathname } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -58,7 +58,7 @@ export function useHostScreenController({
   const hostId = hostIdProp ?? params.hostId
   const [dismissedNotice, setDismissedNotice] = useState<string | null>(null)
   const noticeParam = params.notice?.trim()
-  const routeNotice = visibleHostRouteNotice(embedded, noticeParam, dismissedNotice)
+  const routeNotice = visibleHostRouteNotice(t, embedded, noticeParam, dismissedNotice)
   // Use route handoff so the shell opens routes absent from the page instead of pushing them into this document.
   const router = useRouteHandoff()
   const pathname = usePathname()
@@ -174,6 +174,10 @@ export function useHostScreenController({
     router,
     state
   })
+  const { navigationSeqRef } = actions
+  useEffect(() => {
+    navigationSeqRef.current += 1
+  }, [navigationSeqRef, pathname])
 
   const hostPlatform = useResolvedHostPlatform(state, hostId)
   const { worktrees: displayWorktrees, hostContextOf } = useHostDisplayWorktrees(
@@ -186,21 +190,33 @@ export function useHostScreenController({
     () => displayWorktrees.map((row) => `${row.hostId ?? ''}|${row.worktreeId}`).join('\n'),
     [displayWorktrees]
   )
-  const bots = useHostBots({
+  const hostBots = useHostBots({
     client,
     pairedHostId: hostId,
     connState,
     hostCapabilities,
     hostLabel: state.hostName,
     serverHosts: state.serverWorkspaces.hosts,
+    confirmedServerHosts: catalog.relayHostsSnapshot,
     rowsKey: botRowsKey,
     changeKey: botsChangeKeys['every-host'],
     pairedChangeKey:
       botsChangeKeys.host + botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
     pairedThreadsKey: botsChangeKeys['host-threads'],
     pairedOwnWorkKey: botsChangeKeys['host-threads'] + botsChangeKeys['host-own-work'],
+    refreshGeneration: catalog.refreshGeneration,
     paused: hidden
   })
+  const bots = hostBots.listings
+  const botsLoading =
+    !hidden &&
+    connState === 'connected' &&
+    !hostBots.botsOff &&
+    (hostBots.pending ||
+      catalog.relayDiscoveryPending ||
+      (catalog.initialCatalogPending && !hostBots.localConfirmedEmpty))
+  const botsDiscoveryFailed =
+    !hidden && connState === 'connected' && !hostBots.botsOff && catalog.relayDiscoveryFailed
   const sectionsResult = useHostListSections({
     client,
     connected: connState === 'connected',
@@ -213,6 +229,8 @@ export function useHostScreenController({
     hostCapabilities,
     state,
     bots,
+    botsLoading,
+    botsDiscoveryFailed,
     capBots: !embedded && !isWideLayout,
     refreshGeneration: catalog.refreshGeneration,
     hidden

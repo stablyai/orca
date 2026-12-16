@@ -153,22 +153,24 @@ export function NativeChatTurnDiffRollup({
               type="button"
               className="group flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 text-left hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <span className="min-w-0 truncate">
-                {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
-                  count: diff.files.length,
-                  defaultValue_one: '{{count}} changed file'
-                })}
+              <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
+                <span className="min-w-0 truncate">
+                  {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
+                    count: diff.files.length,
+                    defaultValue_one: '{{count}} changed file'
+                  })}
+                </span>
+                <DiffLineCounts added={diff.added} removed={diff.removed} />
+                {diff.truncated ? (
+                  <span className="max-w-1/2 shrink-0 truncate">
+                    {t('components.native-chat.turnDiff.partial', 'Partial diff')}
+                  </span>
+                ) : null}
               </span>
-              <DiffLineCounts added={diff.added} removed={diff.removed} />
               <ChevronRight
                 aria-hidden
                 className="size-3.5 shrink-0 text-chat-foreground-faint transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
               />
-              {diff.truncated ? (
-                <span className="max-w-1/2 shrink-0 truncate">
-                  {t('components.native-chat.turnDiff.partial', 'Partial diff')}
-                </span>
-              ) : null}
             </button>
           </CollapsibleTrigger>
           <NativeChatCardHideButton

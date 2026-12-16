@@ -1,9 +1,5 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import {
-  normalizeWorkspaceCleanupBrowseState,
-  type WorkspaceCleanupBrowseState
-} from '../../workspace-cleanup/workspace-cleanup-browse-state'
 
 export const WorkspaceCleanupDismissal = lazyZodSchema(() =>
   z.object({
@@ -15,16 +11,9 @@ export const WorkspaceCleanupDismissal = lazyZodSchema(() =>
   })
 )
 
-/** Normalize filters field by field: strict/enumerated input would reject all ui.set state when newer clients add filters. */
-export const WorkspaceCleanupBrowse = lazyZodSchema(() =>
-  z
-    .custom<WorkspaceCleanupBrowseState>()
-    .transform((value) => normalizeWorkspaceCleanupBrowseState(value))
-)
-
 export const WorkspaceCleanup = lazyZodSchema(() =>
   z.object({
-    dismissals: z.record(z.string(), WorkspaceCleanupDismissal),
-    browse: WorkspaceCleanupBrowse.optional()
+    // Why no `browse`: older clients still send saved filters; the object schema drops them.
+    dismissals: z.record(z.string(), WorkspaceCleanupDismissal)
   })
 )

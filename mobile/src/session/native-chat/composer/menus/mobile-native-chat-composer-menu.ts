@@ -44,7 +44,7 @@ export type MobileComposerStructuredCatalog = {
   mcpPanel?: boolean
   /** `/fork` forks the chat, and `/side` and `/btw` are Orca's, as on desktop. */
   fork?: boolean
-  /** `/usage` opens the chat's Codex account usage. */
+  /** `/usage` opens the chat's account usage. */
   accountUsage?: boolean
 }
 
@@ -79,14 +79,11 @@ export function mobileComposerCatalog({
   const commands = structured
     ? withMobileOrcaCommands(
         localizeMobileStructuredSlashCommands(
-          structuredSessionSlashCommands(
-            agent,
-            structured.conversationCommands,
-            reported,
-            structured.compactInstructions,
+          structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
+            compactInstructions: structured.compactInstructions,
             interactionModeSupported,
-            structured.mcpPanel
-          ),
+            mcpPanel: structured.mcpPanel
+          }),
           t,
           structured.conversationCommands
         ),
@@ -115,7 +112,7 @@ function withMobileOrcaCommands(
       ? {
           usage: t(
             'components.native-chat.usage.description',
-            'Show usage for this chat’s Codex account'
+            'Show account and usage for this chat'
           )
         }
       : {}),

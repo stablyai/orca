@@ -11,9 +11,28 @@ import {
   type BotOthersWorkScope
 } from '../../../shared/bots/bot-others-work'
 import { BOT_CHATS_OWN_MAX_IDS } from '../../../shared/rpc-contract/bots-params'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../shared/worktree/types'
+import { readHostBots } from './bot-catalog-snapshot'
 import { createBotHostPerBotRead } from './bot-host-per-bot-read'
 import type { BotRef } from './bot-hosts'
+import { isWorkspaceOwnedByThisWindow } from './workspace/ownership/window-ownership-client'
+
+function isBotOwnedByThisWindow(hostId: ExecutionHostId, botId: string): boolean {
+  const bot = readHostBots(hostId).find((entry) => entry.id === botId)
+  return !bot || isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), hostId)
+}
+
+function ownsAnyBotOnHost(hostId: ExecutionHostId): boolean {
+  const bots = readHostBots(hostId)
+  return (
+    bots.length === 0 ||
+    bots.some((bot) =>
+      isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), hostId)
+    )
+  )
+}
 
 export type BotOwnWork = {
   /** Its own side chats; undefined when it has none. */
@@ -40,7 +59,9 @@ const ownWork = createBotHostPerBotRead<BotOwnWork, Answer>({
     )
   },
   same: (a, b) => sameJson(a.chats, b.chats) && sameJson(a.others, b.others),
-  scoped: { maxIds: BOT_CHATS_OWN_MAX_IDS }
+  scoped: { maxIds: BOT_CHATS_OWN_MAX_IDS },
+  shouldReadBot: isBotOwnedByThisWindow,
+  shouldReadHost: ownsAnyBotOnHost
 })
 
 /** Undefined until read, and from a host without the method. */
@@ -68,13 +89,13 @@ const placeOf = (worker: Pick<Worktree, 'id' | 'hostId'>) => ({
 
 /** The workers among `workers` whose status the agent shows its reader (`botStatusWorkers`). */
 export function useBotStatusWorkers<W extends Pick<Worktree, 'id' | 'hostId'>>(
-  bot: BotRef,
+  bot: BotRef | null,
   workers: readonly W[]
 ): readonly W[] {
   const scope = useBotOthersWorkScope(bot)
   return useMemo(
-    () => botStatusWorkers(workers, placeOf, bot.hostId, scope),
-    [workers, bot.hostId, scope]
+    () => (bot ? botStatusWorkers(workers, placeOf, bot.hostId, scope) : workers),
+    [workers, bot, scope]
   )
 }
 
@@ -82,7 +103,8 @@ export function useBotStatusWorkers<W extends Pick<Worktree, 'id' | 'hostId'>>(
 export function useBotsStatusWorkers<W extends Pick<Worktree, 'id' | 'hostId'>>(
   entries: readonly { bot: BotRef | null; workers: readonly W[] }[]
 ): (readonly W[])[] {
-  const all = ownWork.useAll()
+  const hasOwnedBots = entries.some((entry) => entry.bot !== null)
+  const all = ownWork.useAll(hasOwnedBots)
   return useMemo(
     () =>
       entries.map(({ bot, workers }) =>

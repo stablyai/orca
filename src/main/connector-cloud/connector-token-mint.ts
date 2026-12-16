@@ -1,6 +1,7 @@
 // Connector tokens for the desktop's signed-in Orca account, fetched the way relay tokens are.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { mainSessionFetch } from '../network/main-session-fetch'
 import type { OrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-store'
 import {
@@ -171,7 +172,7 @@ export function desktopConnectorTokenMint(
   authConfig: OrcaCloudAuthConfig,
   userDataPath: string,
   account: string,
-  fetchImpl: typeof globalThis.fetch = globalThis.fetch
+  fetchImpl: typeof globalThis.fetch = mainSessionFetch
 ): ConnectorTokenMint {
   return async () => {
     const active = ensureActiveOrcaProfile(userDataPath)

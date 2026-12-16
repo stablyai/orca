@@ -32,6 +32,13 @@ describe('agentMessagePreviewLine', () => {
     expect(agentMessagePreviewLine('5 * 3 is 15')).toEqual({ line: '5 * 3 is 15', more: false })
   })
 
+  it('reads a multi-backtick code span whole instead of single ticks', () => {
+    expect(agentMessagePreviewLine('Run `` `git status` `` first')).toEqual({
+      line: 'Run `git status` first',
+      more: true
+    })
+  })
+
   it('keeps the stars of globs, dropping only marks paired around words', () => {
     expect(agentMessagePreviewLine('Lint src/**/*.ts and **/*.js, then *.ts,*.js').line).toBe(
       'Lint src/**/*.ts and **/*.js, then *.ts,*.js'

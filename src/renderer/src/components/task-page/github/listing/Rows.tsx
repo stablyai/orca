@@ -1,7 +1,11 @@
+import { useMemo } from 'react'
+import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
-import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
-import { findGithubWorkItemWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
+import {
+  buildGithubWorkItemWorkspaceAttachmentIndex,
+  findGithubWorkItemWorkspaceAttachment
+} from '@/lib/work-items/github/github-work-item-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { formatPRDelta } from '../../task-page-pr-delta-summary'
 import {
@@ -65,13 +69,20 @@ export function TaskPageGitHubRows({
     handleUseWorkItem,
     handleOpenOrUseGitHubWorkItem
   } = model
+  const indexAttachments = !showGitHubTaskSkeletons && filteredWorkItems.length > 1
+  const attachmentIndex = useMemo(
+    () => (indexAttachments ? buildGithubWorkItemWorkspaceAttachmentIndex(allWorktrees) : null),
+    [allWorktrees, indexAttachments]
+  )
   return (
     <div className="divide-y divide-border/40">
       {!showGitHubTaskSkeletons &&
         filteredWorkItems.map((item) => {
           const itemRepo = getWorkItemRepo(repos, item) ?? null
           const attachedWorkspace = findGithubWorkItemWorkspaceAttachment(
-            allWorktrees,
+            attachmentIndex
+              ? (attachmentIndex.get(`${item.type}:${item.number}`) ?? [])
+              : allWorktrees,
             item.repoId,
             item.type,
             item.number,

@@ -52,4 +52,23 @@ describe('getMarkdownDocCompletionDocuments', () => {
       })
     ])
   })
+
+  it('prefers a POSIX name with a literal backslash over folding it into a slash path', () => {
+    const literal: MarkdownDocument = {
+      filePath: '/repo/notes\\2024.md',
+      relativePath: 'notes\\2024.md',
+      basename: 'notes\\2024.md',
+      name: 'notes\\2024'
+    }
+    const slashed: MarkdownDocument = {
+      filePath: '/repo/notes/2024.md',
+      relativePath: 'notes/2024.md',
+      basename: '2024.md',
+      name: '2024'
+    }
+
+    expect(getMarkdownDocCompletionDocuments([literal, slashed], 'notes\\')).toEqual([literal])
+    // A Windows-spelled prefix still finds the slash path when no name contains a backslash.
+    expect(getMarkdownDocCompletionDocuments([slashed], 'notes\\')).toEqual([slashed])
+  })
 })

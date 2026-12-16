@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { LarkAppCredential } from './lark-credential-store'
-import { larkConversationExternalId, LarkRouter, type LarkRoutedMessage } from './lark-router'
+import {
+  DEFAULT_PAIRING_CODE_TTL_MS,
+  larkConversationExternalId,
+  LarkRouter,
+  type LarkRoutedMessage
+} from './lark-router'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_A = 'cli_a1b2c3d4e5f60001'
@@ -47,6 +52,7 @@ describe('LarkRouter', () => {
     })
     const routed: LarkRoutedMessage[] = []
     const notices: { appId: string; sender: string; text: string }[] = []
+    const notes: { appId: string; sender: string; text: string }[] = []
     const paired: { appId: string; ownerOpenId: string }[] = []
     const stops: { appId: string; externalId: string }[] = []
     let nowMs = 1_700_000_000_000
@@ -56,8 +62,10 @@ describe('LarkRouter', () => {
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
       onAuthorizedMessage: async (msg) => void routed.push(msg),
-      sendUnauthorizedNotice: async (app, ev, text) =>
+      sendNotice: async (app, ev, text) =>
         void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
+      sendNote: async (app, ev, text) =>
+        void notes.push({ appId: app.appId, sender: ev.senderOpenId, text }),
       onOwnerPaired: async (app, ownerOpenId) =>
         void paired.push({ appId: app.appId, ownerOpenId }),
       onStopRequested: async (appId, externalId) => {
@@ -71,6 +79,7 @@ describe('LarkRouter', () => {
       stateStore,
       routed,
       notices,
+      notes,
       paired,
       stops,
       advanceMs: (ms: number) => {
@@ -112,6 +121,34 @@ describe('LarkRouter', () => {
     expect(routed[0]?.app.appId).toBe(APP_A)
     expect(notices).toHaveLength(1)
     expect(notices[0]).toMatchObject({ appId: APP_B, sender: 'ou_member_sam' })
+  })
+
+  it('routes authorized attachment-only DMs while refusing strangers', async () => {
+    const { router, routed, notices } = setup([makeApp({ appId: APP_A })])
+    const imageDm = (messageId: string, senderOpenId: string) => ({
+      appId: APP_A,
+      messageId,
+      chatId: `oc_dm_${senderOpenId}`,
+      chatType: 'p2p',
+      msgType: 'image',
+      content: JSON.stringify({ image_key: 'img_v2_fixture' }),
+      senderOpenId,
+      senderType: 'user',
+      mentions: []
+    })
+
+    await router.handleMessage(imageDm('om_img_1', 'ou_member_sam'))
+    await router.handleMessage(imageDm('om_img_2', 'ou_stranger'))
+
+    expect(routed).toHaveLength(1)
+    expect(routed[0]).toMatchObject({ text: '', role: 'member' })
+    expect(notices).toEqual([
+      {
+        appId: APP_A,
+        sender: 'ou_stranger',
+        text: 'Only the owner or invited people can ask Scout.'
+      }
+    ])
   })
 
   it('ignores unmentioned top-level group messages even from the owner', async () => {
@@ -223,7 +260,7 @@ describe('LarkRouter', () => {
     })
     expect(valid.paired).toEqual([{ appId: APP_A, ownerOpenId: 'ou_owner_ada' }])
 
-    // 5) Bare 6-digit code also pairs the owner.
+    // 5) Only the shown `pair <code>` command pairs: a bare code is an ordinary message.
     const bare = setup([makeApp({ appId: APP_A, ownerOpenId: undefined })])
     bare.router.setPairingCode(APP_A, '778899')
     await bare.router.handleMessage({
@@ -237,7 +274,24 @@ describe('LarkRouter', () => {
       senderType: 'user',
       mentions: []
     })
-    expect(bare.paired).toEqual([{ appId: APP_A, ownerOpenId: 'ou_owner_maya' }])
+    expect(bare.paired).toEqual([])
+    expect(bare.router.getActivePairingCode(APP_A)).toBe('778899')
+
+    // 6) Active pairing code stays valid up to DEFAULT_PAIRING_CODE_TTL_MS (1h) and expires past it.
+    let clock = 1_700_000_000_000
+    const expiring = new LarkRouter({
+      stateStore: new LarkStateStore(':memory:'),
+      getApp: () => makeApp({ appId: APP_A, ownerOpenId: undefined }),
+      getBot: () => makeTestBot({ id: 'bot-scout', name: 'Scout' }),
+      onAuthorizedMessage: async () => undefined,
+      sendNotice: async () => undefined,
+      now: () => clock
+    })
+    expiring.setPairingCode(APP_A, '112233')
+    clock += DEFAULT_PAIRING_CODE_TTL_MS - 1_000
+    expect(expiring.getActivePairingCode(APP_A)).toBe('112233')
+    clock += 2_000
+    expect(expiring.getActivePairingCode(APP_A)).toBeUndefined()
   })
 
   it('rejects Stop card clicks whose externalId belongs to a different app', async () => {
@@ -254,6 +308,27 @@ describe('LarkRouter', () => {
     })
     expect(stops).toHaveLength(0)
 
+    const strangerStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_stranger_nora',
+      openMessageId: 'om_status',
+      openChatId: 'oc_1',
+      actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    })
+    expect(strangerStop).toEqual({
+      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+    })
+    expect(stops).toHaveLength(0)
+
+    const memberStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_member_sam',
+      openMessageId: 'om_status',
+      openChatId: 'oc_1',
+      actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    })
+    expect(memberStop).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
+
     const sameApp = await router.handleCardAction({
       appId: APP_A,
       operatorOpenId: 'ou_owner_ada',
@@ -262,7 +337,79 @@ describe('LarkRouter', () => {
       actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
     })
     expect(sameApp).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
-    expect(stops).toEqual([{ appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }])
+    expect(stops).toEqual([
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') },
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    ])
     vi.restoreAllMocks()
+  })
+
+  it('keeps buffered teammate context when an authorized member sends a sticker in a group thread', async () => {
+    const { router, stateStore, routed, notes } = setup([makeApp({ appId: APP_A })])
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'omt_thread_1',
+      rootMessageId: 'om_root_1',
+      chatId: 'oc_grp_1',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+
+    // Non-member teammate comment is buffered for the next authorized ask.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_mate_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'staging deploy finished at 10:05' }),
+      senderOpenId: 'ou_teammate_lin',
+      senderType: 'user',
+      mentions: []
+    })
+
+    // Sticker posts the unsupported note without dispatching a turn or clearing buffered context.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_sticker_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'sticker',
+      content: JSON.stringify({ file_key: 'file_v2_sticker' }),
+      senderOpenId: 'ou_member_sam',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(0)
+    expect(notes).toEqual([
+      {
+        appId: APP_A,
+        sender: 'ou_member_sam',
+        text: 'Skipped unsupported attachment (images, documents, audio, and video are supported).'
+      }
+    ])
+
+    // Next real question still receives the teammate's buffered line.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_ask_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'check staging health' }),
+      senderOpenId: 'ou_member_sam',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(1)
+    expect(routed[0]!.teammateContext).toEqual([
+      { userId: 'ou_teammate_lin', text: 'staging deploy finished at 10:05' }
+    ])
   })
 })

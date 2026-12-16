@@ -36,6 +36,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   readonly leases = new Set<CodexSharedServerLease>()
   /** Not offered to new chats; stops once its last chat leaves. */
   draining = false
+  initializeResult: unknown
   private hasExited = false
   private reaping: Promise<void> | null = null
   /** Threads a leaving chat is still cleaning up; a chat resuming one waits for that. */
@@ -301,11 +302,14 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     await this.physicalConnection.close()
   }
 
-  /** Whether the process's descendants (the chats' commands) were proven gone when it closed. */
+  /** Whether the process's descendants (the chats' commands) were proven gone when it closed. A
+   *  relayed close reports an exited tree for a lost relay or a hand-off too, but nothing was seen. */
   workloadVerdict = (): DescendantTreeVerdict =>
-    this.physicalConnection
-      ? (this.physicalConnection.closeResult?.tree ?? 'unverifiable')
-      : 'exited'
+    this.keep.exitUnobserved
+      ? 'unverifiable'
+      : this.physicalConnection
+        ? (this.physicalConnection.closeResult?.tree ?? 'unverifiable')
+        : 'exited'
 
   /** Settles once an exited server's process tree has been reaped and judged. */
   afterReap = (): Promise<void> => this.reaping ?? Promise.resolve()

@@ -1,76 +1,91 @@
-import { beforeEach, expect, it, vi } from 'vitest'
-import type { WebContents } from 'electron'
-
-type OrcaWindows = {
-  byId: Map<number, WebContents>
-  space: WebContents | null
-  popout: WebContents | null
-}
-
-const windows = vi.hoisted<OrcaWindows>(() => ({ byId: new Map(), space: null, popout: null }))
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { BrowserWindow, WebContents } from 'electron'
 
 vi.mock('electron', () => ({
-  BrowserWindow: {},
-  ipcMain: {},
-  webContents: { fromId: (id: number) => windows.byId.get(id) }
-}))
-vi.mock('../../window/workspace-space-window', () => ({
-  isWorkspaceSpaceWindowRenderer: (sender: WebContents) => sender === windows.space
-}))
-vi.mock('../../window/dashboard-popout-window', () => ({
-  isDashboardPopoutRenderer: (sender: WebContents) => sender === windows.popout
+  BrowserWindow: { getFocusedWindow: () => null }
 }))
 
-const { setTrustedUIRendererWebContentsId } = await import('../ui')
+const { registerAppWindow, resetAppWindowRegistryForTests } =
+  await import('../../window/app-window-registry')
 const { isOrcaAppWindowRenderer, routeAppRestartRequest } = await import('./app-restart-request')
 
-function renderer(id: number, type: ReturnType<WebContents['getType']> = 'window') {
+function fakeWindow(id: number, type: ReturnType<WebContents['getType']> = 'window') {
+  let destroyed = false
   const send = vi.fn()
-  const contents: Partial<WebContents> = {
+  const contents = {
     id,
     send,
-    isDestroyed: () => false,
+    isDestroyed: () => destroyed,
     getType: () => type,
-    getURL: () => 'file:///orca/index.html'
+    getURL: () => 'file:///orca/index.html',
+    once: vi.fn()
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the members read by the trust checks are stubbed.
-  return { contents: contents as WebContents, send }
+  const win = {
+    webContents: contents,
+    isDestroyed: () => destroyed,
+    isFocused: () => false,
+    on: vi.fn(),
+    off: vi.fn(),
+    once: vi.fn()
+  }
+  return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub BrowserWindow with only the members read by app-window-registry.
+    win: win as unknown as BrowserWindow,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub WebContents with only the members read by trust checks.
+    contents: contents as unknown as WebContents,
+    send,
+    destroy: () => {
+      destroyed = true
+    }
+  }
 }
 
-const main = renderer(1)
-const space = renderer(2)
-const popout = renderer(3)
-const guest = renderer(4, 'webview')
+let main = fakeWindow(1)
+let space = fakeWindow(2)
+let popout = fakeWindow(3)
+let workspace = fakeWindow(4)
+const guest = fakeWindow(5, 'webview')
 
 beforeEach(() => {
-  main.send.mockClear()
-  windows.byId = new Map([[1, main.contents]])
-  windows.space = space.contents
-  windows.popout = popout.contents
-  setTrustedUIRendererWebContentsId(1)
+  resetAppWindowRegistryForTests()
+  main = fakeWindow(1)
+  space = fakeWindow(2)
+  popout = fakeWindow(3)
+  workspace = fakeWindow(4)
+  registerAppWindow(main.win, { kind: 'main', restore: 'none' })
+  registerAppWindow(space.win, { kind: 'space', restore: 'own' })
+  registerAppWindow(popout.win, { kind: 'dashboard', restore: 'own' })
+  registerAppWindow(workspace.win, { kind: 'workspace', restore: 'window-list', windowKey: 'w-1' })
+})
+
+afterEach(() => {
+  resetAppWindowRegistryForTests()
 })
 
 it('accepts only Orca app windows, never guest content', () => {
   expect(isOrcaAppWindowRenderer(main.contents)).toBe(true)
   expect(isOrcaAppWindowRenderer(space.contents)).toBe(true)
   expect(isOrcaAppWindowRenderer(popout.contents)).toBe(true)
+  expect(isOrcaAppWindowRenderer(workspace.contents)).toBe(true)
   expect(isOrcaAppWindowRenderer(guest.contents)).toBe(false)
   expect(() => routeAppRestartRequest(guest.contents)).toThrow('Unauthorized app restart request')
 })
 
-it('hands a space or pop-out restart to the main window, which owns the close guards', () => {
+it('hands a companion or secondary window restart to the main window, which owns the close guards', () => {
   expect(routeAppRestartRequest(space.contents)).toBe('handed-to-main-window')
   expect(routeAppRestartRequest(popout.contents)).toBe('handed-to-main-window')
-  expect(main.send).toHaveBeenCalledTimes(2)
+  expect(routeAppRestartRequest(workspace.contents)).toBe('handed-to-main-window')
+  expect(main.send).toHaveBeenCalledTimes(3)
   expect(main.send).toHaveBeenCalledWith('app:restartRequested')
 
   expect(routeAppRestartRequest(main.contents)).toBe('restart')
-  expect(main.send).toHaveBeenCalledTimes(2)
+  expect(main.send).toHaveBeenCalledTimes(3)
 })
 
 it('restarts directly when no main window is left to veto the quit', () => {
-  windows.byId.clear()
+  main.destroy()
 
   expect(routeAppRestartRequest(space.contents)).toBe('restart')
+  expect(routeAppRestartRequest(workspace.contents)).toBe('restart')
   expect(main.send).not.toHaveBeenCalled()
 })

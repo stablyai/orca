@@ -9,6 +9,7 @@ import {
 } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { onRunningWslDistrosStopped } from '../../../wsl/discovery/wsl-running-distro-cache'
 import { readWslDistroBootId } from '../../../wsl/discovery/wsl-distro-boot-id'
+import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 export type WslBridgeBootIdentityDeps = {
   isRunning: (distro: string) => Promise<boolean>
@@ -17,7 +18,7 @@ export type WslBridgeBootIdentityDeps = {
   /** Confirmed running lists that no longer name a distro; returns an unsubscribe. */
   onDistrosStopped?: (listener: (stopped: string[]) => void) => () => void
   /** A bridge exit may be its distro stopping: later background reads must start after it settles. */
-  noteMayHaveStopped?: (distro: string) => void
+  noteMayHaveStopped?: (distro: string, options: { shellExit: boolean }) => void
 }
 
 export const PRODUCTION_WSL_BRIDGE_BOOT_IDENTITY_DEPS: WslBridgeBootIdentityDeps = {
@@ -70,9 +71,12 @@ export class WslBridgeBootIdentity {
    * Synchronous, as the exit arrives: it may be the first of a reboot's, so a spawn during its
    * verdict must not inherit the old boot's id. It may also be the distro stopping (E9): until that
    * settles, a stopping distro WSL still lists must not pass the gate into a boot-id exec.
+   * An exit whose cause says the guest shell reported it (a terminate kills the shell first) needs
+   * only the stop's settle, not its confirm window.
    */
-  noteExit(distro: string): void {
-    this.deps.noteMayHaveStopped?.(distro)
+  noteExit(distro: string, exit: { cause?: TerminalExitCause } = {}): void {
+    const shellExit = exit.cause?.kind === 'exited' && exit.cause.wslShellReportedExit === true
+    this.deps.noteMayHaveStopped?.(distro, { shellExit })
     this.dropBootId(distro)
   }
 
@@ -84,8 +88,8 @@ export class WslBridgeBootIdentity {
    * An exit of an incarnation the session already replaced: the respawn that beat it took the
    * cached id, which may be the old boot's, so the current incarnation reads it again.
    */
-  noteStaleExit(sessionId: string, distro: string): void {
-    this.noteExit(distro)
+  noteStaleExit(sessionId: string, distro: string, exit: { cause?: TerminalExitCause } = {}): void {
+    this.noteExit(distro, exit)
     const current = this.bySession.get(sessionId)
     if (current?.distro === distroKey(distro)) {
       current.bootId = this.distroBootId(distro)
