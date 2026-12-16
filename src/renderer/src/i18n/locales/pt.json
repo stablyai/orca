@@ -25591,7 +25591,17 @@
         "renameSessionTerminal": "Renomear a sessão no terminal",
         "timelineTerminal": "Explorar a linha do tempo da sessão no terminal",
         "exportTerminal": "Exportar a sessão no terminal",
-        "buildSwitch": "Mudar para o modo Build"
+        "buildSwitch": "Mudar para o modo Build",
+        "antigravityBoost": "Acionar o orquestrador multiagente Boost para tarefas complexas",
+        "antigravityBrowser": "Acionar um agente de navegador para tarefas na web",
+        "antigravityCompact": "Compactar a conversa agora (resumir o histórico para liberar a janela de contexto)",
+        "antigravityGoal": "Executar até concluir totalmente o objetivo especificado",
+        "antigravityGrillMe": "Fazer perguntas para alinhar um plano",
+        "antigravityLearn": "Analisar acertos ou correções recentes para registrar skills ou regras reutilizáveis",
+        "antigravityPlan": "Planejar com cuidado antes de executar uma tarefa",
+        "antigravitySchedule": "Executar uma instrução em um agendamento recorrente ou como temporizador único",
+        "antigravityTeamwork": "Acionar uma equipe de agentes para conduzir projetos grandes com autonomia",
+        "antigravityUsage": "Mostrar o uso de tokens da sessão e a cota da conta"
       },
       "transcript": {
         "imageFallback": "Imagem"
