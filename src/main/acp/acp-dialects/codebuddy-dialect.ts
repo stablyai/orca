@@ -101,7 +101,11 @@ export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
           : 'failed'
     }
   },
-  modelEfforts: (model) => {
+  modelEfforts: (model, hasModelOption) => {
+    // Only a config switch returns the new thought_level menu before a send sets its effort.
+    if (!hasModelOption) {
+      return undefined
+    }
     const options = effortOptionsSchema.safeParse(model._meta?.effortOptions).data
     if (!options) {
       return undefined

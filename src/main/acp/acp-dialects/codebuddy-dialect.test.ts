@@ -26,6 +26,21 @@ it('reads CodeBuddy’s partial ACP levels without replacing a live menu or reti
       }
     ]
   })
+  expect(session.read().models[1]!.chatEfforts).toBeUndefined()
+  session.adoptConfigOptions([
+    {
+      type: 'select',
+      id: 'model',
+      category: 'model',
+      name: 'Model',
+      currentValue: 'glm-5.3',
+      options: [
+        { value: 'glm-5.3', name: 'GLM' },
+        { value: 'hy4std', name: 'HY' }
+      ]
+    },
+    ...session.configOptions
+  ])
   const { models } = session.read()
   expect(models[0]!.efforts.map(({ value }) => value)).toEqual(['high', 'enabled'])
   expect(models[1]!.efforts).toEqual([])
