@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { estimateNativeChatTextLines } from './native-chat-row-height-estimate'
 import { hasUnseenScrollWrite } from './use-native-chat-scroll-margin'
 
 // Why: when an over-estimated row above the reader shrinks to its real height, the browser clamps
@@ -29,4 +30,8 @@ it('allows compensation when DOM scrollTop is clamped at the scroll end, and blo
   expect(
     hasUnseenScrollWrite(1000, { scrollTop: 1001, scrollHeight: 5000, clientHeight: 800 })
   ).toBe(false)
+})
+
+it('accounts for wide glyphs when estimating mixed-script wrapping', () => {
+  expect(estimateNativeChatTextLines('abcd한글', 6)).toBe(2)
 })
