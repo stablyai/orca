@@ -396,6 +396,12 @@ describe('rich markdown ordered list start numbers', () => {
     expect(roundTripMarkdown(once)).toBe(expected)
   })
 
+  it('keeps a leading code block and its prose below a two-digit marker', () => {
+    const source =
+      '10. \n    ```ts\n    read()\n    ```\n\n    See [[Guide]] and List<T>.\n11. next'
+    expect(roundTripMarkdown(source)).toBe(source)
+  })
+
   it('falls back to 1 when the start is not a number', () => {
     // An HTML paste of <ol start="x"> parses its start as NaN.
     const editor = new Editor({

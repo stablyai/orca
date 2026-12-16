@@ -26,6 +26,10 @@ function isOrderedListItem(line: string): boolean {
   return content.length < rest.length && !lineTerminator.test(content)
 }
 
+// Tiptap always treats the marker line as prose. Let Marked parse the block below it.
+const separateMarker =
+  /^ {0,3}\d{1,9}\. \n[ \t]+(?:```|~~~|#{1,6}(?:[ \t]|$)|>|[-+*][ \t]|\*\*\*$|\d{1,9}\. )/m
+const baseParser = OrderedList.config.parseMarkdown
 const baseTokenizer = OrderedList.config.markdownTokenizer as MarkdownTokenizer
 
 /** The base tokenizer splits all remaining source into lines for every list, which is quadratic in
@@ -63,6 +67,24 @@ export const RichMarkdownOrderedList = OrderedList.extend({
     const { type: _letteredType, ...attributes } = this.parent?.() ?? {}
     return attributes
   },
+  parseMarkdown(token, helpers) {
+    if (
+      token.ordered &&
+      token.items?.some(
+        (item) => item.text !== undefined && item.raw && separateMarker.test(item.raw)
+      )
+    ) {
+      const content = helpers.parseChildren(
+        token.items.map((item) =>
+          item.tokens?.[0]?.type === 'space' && item.raw && separateMarker.test(item.raw)
+            ? { ...item, tokens: item.tokens.slice(1) }
+            : item
+        )
+      )
+      return { type: 'orderedList', attrs: { start: token.start ?? 1 }, content }
+    }
+    return baseParser?.(token, helpers) ?? []
+  },
   markdownTokenizer: {
     ...baseTokenizer,
     tokenize(src, tokens, lexer) {
@@ -75,7 +97,11 @@ export const RichMarkdownOrderedList = OrderedList.extend({
       if (!isOrderedListItem(firstLineEnd === -1 ? src : src.slice(0, firstLineEnd))) {
         return undefined
       }
-      return baseTokenizer.tokenize(boundOrderedListSource(src), tokens, lexer)
+      const source = boundOrderedListSource(src)
+      if (/^ {0,3}\d{1,9}[.)][ \t]/.test(source) && separateMarker.test(source)) {
+        return undefined
+      }
+      return baseTokenizer.tokenize(source, tokens, lexer)
     }
   }
 })

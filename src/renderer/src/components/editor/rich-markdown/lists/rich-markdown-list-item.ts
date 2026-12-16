@@ -11,7 +11,7 @@ const baseRenderMarkdown = ListItem.config.renderMarkdown
 
 const DASH_ONLY_FIRST_LINE = /^-[- ]*(?:\n|$)/
 
-const LEADING_BLOCKS = new Set(['code', 'heading', 'list', 'hr', 'blockquote'])
+const LEADING_BLOCKS = new Set(['code', 'heading', 'list', 'taskList', 'hr', 'blockquote'])
 
 export const RichMarkdownListItem = ListItem.extend({
   content: NESTED_LIST_ITEM_CONTENT,
@@ -64,8 +64,15 @@ export const RichMarkdownListItem = ListItem.extend({
     if (!baseRenderMarkdown || !renderChild) {
       return baseRenderMarkdown?.(node, helpers, context) ?? ''
     }
-    const item = unwrapLeadingBlock(node)
+    const unwrapped = unwrapLeadingBlock(node)
+    const orderedBlock = unwrapped !== node && context.parentType === 'orderedList'
+    const item = orderedBlock
+      ? { ...unwrapped, content: [{ type: 'paragraph' }, ...(unwrapped.content ?? [])] }
+      : unwrapped
     const renderItemChild: typeof renderChild = (child, index) => {
+      if (orderedBlock && index === 1 && child.type === 'horizontalRule') {
+        return '***'
+      }
       const markdown = renderChild(child, index)
       const previous = item.content?.[index - 1]
       // Why: directly under text, an empty bullet's `- ` or a `---` rule is a setext underline that makes the text a heading.
@@ -75,7 +82,7 @@ export const RichMarkdownListItem = ListItem.extend({
         ? `\n${markdown}`
         : markdown
     }
-    const renderer = item === node ? helpers : indentFirstBlock(item, helpers)
+    const renderer = item === node || orderedBlock ? helpers : indentFirstBlock(item, helpers)
     return baseRenderMarkdown(item, { ...renderer, renderChild: renderItemChild }, context)
   }
 })
