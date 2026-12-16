@@ -8,6 +8,11 @@ export function cookieImportTarget(targetPartition: string): CookieImportTarget 
     partition: targetPartition,
     mutationLockOwner: targetSession,
     openWriteStore: (options) => openCookieClearStore(targetSession, options),
+    clearPendingImport: async () => {
+      const { browserSessionRegistry } =
+        await import('../../sessions/profiles/browser-session-registry')
+      await browserSessionRegistry.clearPendingCookieImport(targetPartition)
+    },
     flushStore: () => targetSession.cookies.flushStore()
   }
 }

@@ -1,6 +1,7 @@
 /** Main's on-demand move registration without pulling startup recovery modules. */
 import {
   clientHostCookieTargetKey,
+  readCookieImportPartitionGeneration,
   readCookieTargetEpoch
 } from '../../../browser/cookies/refresh/browser-cookie-import-record'
 import { BrowserWindow } from 'electron'
@@ -35,6 +36,7 @@ export function productionWslMoveBrowserCookieCopyDependencies(
       const epoch = readCookieTargetEpoch(key)
       return () => readCookieTargetEpoch(key) === epoch
     },
+    readPartitionGeneration: readCookieImportPartitionGeneration,
     copyCookies: async (...args) =>
       (
         await import('../../../browser/cookies/browser-partition-cookie-copy')

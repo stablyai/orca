@@ -10,13 +10,12 @@ import {
 import { normalizeCookieImportDomain } from '../policy/cookie-domain'
 import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { acquireCookieMutationLock, isCookieSessionRetired } from '../mutation/cookie-mutation-lock'
+import { isCookieSessionRetired, withCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import {
   emptyImportWritePhase,
   isExpiredImportRow,
   planImportWrites,
-  writeImportedCookies,
-  type ImportWritePhase
+  writeImportedCookies
 } from '../browser-cookie-import-write'
 import type { ProtectedCookieSlot } from '../browser-cookie-coordinate'
 import { diag } from '../browser-cookie-import-diagnostics'
@@ -96,17 +95,13 @@ export async function importValidatedCookies(
   }
   const invalidPairRejected = plan.writes.length - writable.length
   skipped += invalidPairRejected
-  let phase: ImportWritePhase = emptyImportWritePhase()
   const canWrite = (): boolean =>
     !options.signal?.aborted &&
     !isCookieSessionRetired(target.mutationLockOwner) &&
     (!options.shouldWrite || options.shouldWrite())
-  const cookieClearStore =
-    writable.length > 0 ? target.openWriteStore({ signal: options.signal, canWrite }) : null
-
-  if (cookieClearStore) {
-    const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
-    try {
+  const result = await withCookieMutationLock(
+    target.mutationLockOwner,
+    async (): Promise<BrowserCookieImportResult> => {
       if (!canWrite()) {
         return options.signal?.aborted
           ? { ok: false, reason: 'Import was canceled.' }
@@ -115,48 +110,56 @@ export async function importValidatedCookies(
       if (options.canRefresh && !(await options.canRefresh())) {
         return browserCookieImportFailure('noRefreshSource')
       }
-      phase = await writeImportedCookies(cookieClearStore, writable, {
-        log: diag,
-        protectedSlots,
-        shouldContinue: canWrite
-      })
+      let phase = emptyImportWritePhase()
+      if (writable.length > 0) {
+        const store = target.openWriteStore({ signal: options.signal, canWrite })
+        try {
+          phase = await writeImportedCookies(store, writable, {
+            log: diag,
+            protectedSlots,
+            shouldContinue: canWrite
+          })
+        } finally {
+          store.dispose()
+        }
+      }
+      if (phase.importedCount > 0 || !phase.aborted) {
+        await target.clearPendingImport?.()
+      }
       if (phase.aborted) {
         return options.signal?.aborted
           ? { ok: false, reason: 'Import was canceled.' }
           : browserCookieImportFailure('noRefreshSource')
       }
       skipped += phase.writeRejected + phase.expired + phase.slotCollisions
-    } finally {
-      try {
-        cookieClearStore.dispose()
-      } finally {
-        releaseMutationLock()
-      }
-    }
-  }
 
-  if (phase.importedCount > 0) {
+      diag(
+        `importValidatedCookies result: imported=${phase.importedCount} skipped=${skipped} partition-unreadable=${partitionSkipped} invalid-name-or-value=${invalidPairRejected} domains=${phase.domains.size}`
+      )
+
+      const writeRejected = phase.writeRejected + invalidPairRejected
+      const summary: BrowserCookieImportSummary = {
+        totalCookies: totalInput,
+        importedCookies: phase.importedCount,
+        skippedCookies: skipped,
+        ...(writeRejected > 0 ? { writeRejectedCookies: writeRejected } : {}),
+        ...(googleCookiesSkipped > 0 ? { googleCookiesSkipped } : {}),
+        ...summarizePartitionSkips(plan.skips),
+        domains: [...phase.domains].sort()
+      }
+
+      const imported = { ok: true as const, profileId: '', summary }
+      return phase.importedCount > 0 && options.finishWrite
+        ? options.finishWrite(imported)
+        : imported
+    }
+  )
+  if (result.ok && result.summary.importedCookies > 0) {
     try {
       await target.flushStore?.()
     } catch (error) {
       diag(`  cookie flush failed: ${String(error)}`)
     }
   }
-
-  diag(
-    `importValidatedCookies result: imported=${phase.importedCount} skipped=${skipped} partition-unreadable=${partitionSkipped} invalid-name-or-value=${invalidPairRejected} domains=${phase.domains.size}`
-  )
-
-  const writeRejected = phase.writeRejected + invalidPairRejected
-  const summary: BrowserCookieImportSummary = {
-    totalCookies: totalInput,
-    importedCookies: phase.importedCount,
-    skippedCookies: skipped,
-    ...(writeRejected > 0 ? { writeRejectedCookies: writeRejected } : {}),
-    ...(googleCookiesSkipped > 0 ? { googleCookiesSkipped } : {}),
-    ...summarizePartitionSkips(plan.skips),
-    domains: [...phase.domains].sort()
-  }
-
-  return { ok: true, profileId: '', summary }
+  return result
 }

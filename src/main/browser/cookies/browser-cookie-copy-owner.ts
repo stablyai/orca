@@ -14,7 +14,12 @@ import { isBrowserRoutePartition } from '../routing/partitions/browser-route-ide
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { isBrowserCookieShuttingDown } from './session-restore/browser-cookie-shutdown-signal'
 
-export function captureCookieCopyOwner(partition: string): {
+export type CookieCopyGenerations = { source: number; destination: number }
+
+export function captureCookieCopyOwner(
+  partition: string,
+  generation: number
+): {
   owner: Session
   isCurrent: () => boolean
 } {
@@ -29,7 +34,6 @@ export function captureCookieCopyOwner(partition: string): {
   if (isRoute ? !binding : profileId === null) {
     throw new Error('browser_partition_cookie_copy_unavailable')
   }
-  const generation = readCookieImportPartitionGeneration(partition)
   const owner = session.fromPartition(partition)
   const isCurrent = (): boolean => {
     if (

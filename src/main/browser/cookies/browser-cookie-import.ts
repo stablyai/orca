@@ -51,18 +51,38 @@ export async function importCookiesFromBrowser(
   }
   const shouldWrite = (): boolean =>
     !options.signal?.aborted && admission.revalidate({ isRefresh }) === null
-  const effectiveOptions: CookieImportOptions = refreshPlan
-    ? {
-        ...options,
-        refresh: undefined,
-        sites: refreshPlan.targets,
-        canRefresh: () => canApplyCookieRefresh(targetPartition, refreshPlan),
-        shouldWrite
+  const effectiveOptions: CookieImportOptions = {
+    ...options,
+    shouldWrite,
+    ...(refreshPlan
+      ? {
+          refresh: undefined,
+          sites: refreshPlan.targets,
+          canRefresh: () => canApplyCookieRefresh(targetPartition, refreshPlan)
+        }
+      : {}),
+    finishWrite: async (imported) => {
+      const invalid = admission.revalidate({ isRefresh })
+      if (invalid) {
+        return invalid
       }
-    : {
-        ...options,
-        shouldWrite
+      if (refreshPlan) {
+        return finishCookieRefresh(targetPartition, refreshPlan, imported, shouldWrite)
       }
+      try {
+        await recordBrowserCookieImport(
+          browser,
+          targetPartition,
+          effectiveOptions,
+          imported.summary.domains,
+          admission.generation
+        )
+      } catch {
+        // The import landed; losing its record only loses Refresh for it.
+      }
+      return imported
+    }
+  }
   const result: BrowserCookieImportResult | null =
     refreshPlan && refreshPlan.targets.length === 0
       ? null
@@ -76,10 +96,8 @@ export async function importCookiesFromBrowser(
     return postWriteInvalid
   }
   if (result?.ok && result.summary.importedCookies > 0) {
-    if (!(await saveSessionCookiesAfterImport(targetPartition))) {
-      return { ok: false, reason: 'Import was canceled.' }
-    }
-    const afterSaveInvalid = admission.revalidate({ isRefresh })
+    const saveFailure = await saveSessionCookiesAfterImport(targetPartition)
+    const afterSaveInvalid = admission.revalidate({ isRefresh }) ?? saveFailure
     if (afterSaveInvalid) {
       return afterSaveInvalid
     }
@@ -98,35 +116,9 @@ export async function importCookiesFromBrowser(
       }
     }
   }
-  if (refreshPlan) {
-    const beforeRefreshInvalid = admission.revalidate({ isRefresh: true })
-    if (beforeRefreshInvalid) {
-      return beforeRefreshInvalid
-    }
+  if (refreshPlan && (!result?.ok || result.summary.importedCookies === 0)) {
     const refreshed = await finishCookieRefresh(targetPartition, refreshPlan, result, shouldWrite)
-    const afterRefreshInvalid = admission.revalidate({ isRefresh: true })
-    return afterRefreshInvalid ?? refreshed
-  }
-  if (result?.ok && result.summary.importedCookies > 0) {
-    const beforeRecordInvalid = admission.revalidate({ isRefresh: false })
-    if (beforeRecordInvalid) {
-      return beforeRecordInvalid
-    }
-    try {
-      await recordBrowserCookieImport(
-        browser,
-        targetPartition,
-        effectiveOptions,
-        result.summary.domains,
-        admission.generation
-      )
-    } catch {
-      // The import landed; losing its record only loses Refresh for it.
-    }
-    const afterRecordInvalid = admission.revalidate({ isRefresh: false })
-    if (afterRecordInvalid) {
-      return afterRecordInvalid
-    }
+    return admission.revalidate({ isRefresh }) ?? refreshed
   }
   return result ?? { ok: false, reason: 'Import did not produce a result.' }
 }

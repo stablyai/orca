@@ -4,6 +4,7 @@
  * host starts on a fresh partition instead. Browser profiles are global, not per project, so each
  * profile's whole jar is copied, once per host partition, by the first move into that host.
  */
+import type { CookieCopyGenerations } from '../../../browser/cookies/browser-cookie-copy-owner'
 import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   emptyWslMoveBrowserCookieCopyCounts,
@@ -42,10 +43,12 @@ export type WslMoveBrowserCookieCopyDependencies = {
   ) => WslHostBrowserRouteStorageResult
   bindHostPartition: (storage: WslHostBrowserRouteStorage, browserProfileId: string) => string
   captureHostEpoch: (environmentId: string) => () => boolean
+  readPartitionGeneration: (partition: string) => number
   copyCookies: (
     sourcePartition: string,
     destinationPartition: string,
-    isHostCurrent: () => boolean
+    isHostCurrent: () => boolean,
+    generations: CookieCopyGenerations
   ) => Promise<WslMoveBrowserCookieCopyCounts>
   flushCookies: (partition: string) => Promise<void>
 }
@@ -137,12 +140,24 @@ export async function runWslMoveBrowserCookieCopy(
     return []
   }
   const profiles = dependencies.listBrowserProfiles()
-  let destinations: string[]
+  let copies: {
+    profile: (typeof profiles)[number]
+    destinationPartition: string
+    generations: CookieCopyGenerations
+  }[]
   try {
     // Every binding before any copy, so a conflict copies nothing; bindings match what a page makes.
-    destinations = profiles.map((profile) =>
-      dependencies.bindHostPartition(storage.storage, profile.id)
-    )
+    copies = profiles.map((profile) => {
+      const destinationPartition = dependencies.bindHostPartition(storage.storage, profile.id)
+      return {
+        profile,
+        destinationPartition,
+        generations: {
+          source: dependencies.readPartitionGeneration(profile.partition),
+          destination: dependencies.readPartitionGeneration(destinationPartition)
+        }
+      }
+    })
   } catch (error) {
     if (error instanceof Error && error.message === 'browser_route_partition_binding_conflict') {
       recordOutcome(dependencies.userDataPath, cutover.migrationId, {
@@ -156,17 +171,18 @@ export async function runWslMoveBrowserCookieCopy(
   const alreadyCopied = partitionsCopiedByEarlierMoves(dependencies.userDataPath, cutover)
   const written: string[] = []
   const results: Extract<WslMoveBrowserCookieCopy, { outcome: 'copied' }>['profiles'] = []
-  for (const [index, profile] of profiles.entries()) {
-    const destinationPartition = destinations[index]
-    if (!destinationPartition) {
-      continue
-    }
-    // Why once per partition: a second copy would revive logins the user signed out of there.
-    if (alreadyCopied.has(destinationPartition)) {
+  for (const { profile, destinationPartition, generations } of copies) {
+    // A previous move or a clear while another profile copied must win, including on ledger retries.
+    const copiedBefore = alreadyCopied.has(destinationPartition)
+    if (
+      copiedBefore ||
+      dependencies.readPartitionGeneration(profile.partition) !== generations.source ||
+      dependencies.readPartitionGeneration(destinationPartition) !== generations.destination
+    ) {
       results.push({
         browserProfileId: profile.id,
         destinationPartition,
-        alreadyCopied: true,
+        alreadyCopied: copiedBefore,
         counts: emptyWslMoveBrowserCookieCopyCounts()
       })
       continue
@@ -174,7 +190,8 @@ export async function runWslMoveBrowserCookieCopy(
     const counts = await dependencies.copyCookies(
       profile.partition,
       destinationPartition,
-      isHostCurrent
+      isHostCurrent,
+      generations
     )
     written.push(destinationPartition)
     results.push({

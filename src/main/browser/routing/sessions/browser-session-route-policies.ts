@@ -14,8 +14,11 @@ export async function installBrowserRoutePartitionPolicies(
   partition: string,
   {
     sitePermissions,
-    clipboardRead
-  }: Pick<BrowserSessionPermissionOptions, 'sitePermissions' | 'clipboardRead'> = {}
+    clipboardRead,
+    retryWait
+  }: Pick<BrowserSessionPermissionOptions, 'sitePermissions' | 'clipboardRead'> & {
+    retryWait?: boolean
+  } = {}
 ): Promise<void> {
   if (!isBrowserRoutePartition(partition)) {
     throw new Error('browser_route_partition_profile_unavailable')
@@ -26,7 +29,7 @@ export async function installBrowserRoutePartitionPolicies(
       { applyAppWideProxy: false, fileSystemAccess: false, sitePermissions, clipboardRead }
     ),
     // Gate route partition admission on bounded cookie restoration so timeout/failure surfaces as retryable.
-    whenBrowserRoutePartitionCookiesReady(partition)
+    whenBrowserRoutePartitionCookiesReady(partition, { retryWait })
   ])
 }
 

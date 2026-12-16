@@ -108,11 +108,8 @@ export async function importCookiesFromFile(
     return postWriteInvalid
   }
   if (result.ok && result.summary.importedCookies > 0) {
-    const saved = await saveSessionCookiesAfterImport(targetPartition)
-    if (!saved) {
-      return { ok: false, reason: 'Import was canceled.' }
-    }
-    const afterSaveInvalid = admission.revalidate()
+    const saveFailure = await saveSessionCookiesAfterImport(targetPartition)
+    const afterSaveInvalid = admission.revalidate() ?? saveFailure
     if (afterSaveInvalid) {
       return afterSaveInvalid
     }

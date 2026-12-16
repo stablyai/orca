@@ -94,12 +94,13 @@ export async function deleteBrowserSessionProfile(
   if (ctx.profiles.get(profileId)?.partition !== profile.partition) {
     return false
   }
-  // Keep the profile available for retry if the vault or the atomic metadata write fails.
   const meta = ctx.loadPersistedMeta(true)
+  ctx.persistMeta(forgetBrowserSessionProfileMeta(meta, profile), true)
   if (!stores.forgetBrowserPasswordVault(profileId)) {
+    // Restore the complete profile and extension settings for a deletion retry.
+    ctx.persistMeta(meta, true)
     return false
   }
-  ctx.persistMeta(forgetBrowserSessionProfileMeta(meta, profile), true)
   ctx.profiles.delete(profileId)
   const pendingCookieRestore = ctx.lazyInit.forget(profile.partition)
   const fenced = retirement.fenceDeletedBrowserSessionProfileSync(profile)

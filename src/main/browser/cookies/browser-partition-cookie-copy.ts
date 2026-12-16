@@ -15,7 +15,7 @@ import {
   identityFromCdpCookie,
   openCookieClearStore
 } from './browser-cookie-clear-store'
-import { captureCookieCopyOwner } from './browser-cookie-copy-owner'
+import { captureCookieCopyOwner, type CookieCopyGenerations } from './browser-cookie-copy-owner'
 import { withCookieMutationLock } from './mutation/cookie-mutation-lock'
 import type { CookieClearIdentity } from './storage/cookie-store-contracts'
 import {
@@ -114,7 +114,8 @@ async function ensurePartitionCookiesRestored(partition: string): Promise<void> 
 export async function copyBrowserPartitionCookies(
   sourcePartition: string,
   destinationPartition: string,
-  isHostCurrent: () => boolean
+  isHostCurrent: () => boolean,
+  generations: CookieCopyGenerations
 ): Promise<WslMoveBrowserCookieCopyCounts> {
   if (sourcePartition === destinationPartition) {
     throw new Error('browser_partition_cookie_copy_same_partition')
@@ -126,8 +127,8 @@ export async function copyBrowserPartitionCookies(
   if (!isHostCurrent()) {
     throw new Error('browser_partition_cookie_copy_canceled')
   }
-  const from = captureCookieCopyOwner(sourcePartition)
-  const to = captureCookieCopyOwner(destinationPartition)
+  const from = captureCookieCopyOwner(sourcePartition, generations.source)
+  const to = captureCookieCopyOwner(destinationPartition, generations.destination)
   const isCopyAuthorized = (): boolean => isHostCurrent() && from.isCurrent() && to.isCurrent()
   const assertCopyAuthorized = (): void => {
     if (isBrowserCookieShuttingDown() || shutdownSignal.aborted) {

@@ -1,3 +1,4 @@
+import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { CookieImportRecord } from '../refresh/cookie-import-record-model'
 import type { EncryptionKeyResult } from '../sources/chromium-encryption-key-contract'
 import type { CookieClearStore, CookieImportWriteStore } from '../storage/cookie-store-contracts'
@@ -13,6 +14,7 @@ export type CookieImportTarget = {
     signal?: AbortSignal
     canWrite?: () => boolean
   }) => CookieImportSessionStore
+  clearPendingImport?: () => Promise<void>
   flushStore?: () => Promise<void>
 }
 
@@ -28,6 +30,10 @@ export type CookieImportOptions = {
   refresh?: { includeChanged: boolean; record: CookieImportRecord }
   /** Recheck the approved record and live sign-ins under the mutation lock. */
   canRefresh?: () => Promise<boolean>
+  /** Record the jar before releasing the writer's lock to another import. */
+  finishWrite?: (
+    result: Extract<BrowserCookieImportResult, { ok: true }>
+  ) => Promise<BrowserCookieImportResult>
   /** Optional fence checked inside the jar mutation lock right before writing cookies. */
   shouldWrite?: () => boolean
   /** Pre-captured partition import generation from request entry so mid-flight clears invalidate older imports. */

@@ -191,7 +191,11 @@ export async function finishCookieRefresh(
   ) {
     return imported
   }
-  const after = await readJarSiteFingerprints(partition, new Set(plan.targets))
+  // An empty refresh owns no writes and must never claim another import's login.
+  const after =
+    imported?.ok && imported.summary.importedCookies > 0
+      ? await readJarSiteFingerprints(partition, new Set(plan.targets))
+      : plan.before
   const refreshedSites = plan.targets.filter((s) =>
     siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [])
   )

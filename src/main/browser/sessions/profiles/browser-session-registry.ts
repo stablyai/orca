@@ -267,7 +267,10 @@ class BrowserSessionRegistry {
 
   setupRoutePartitionPolicies(partition: string, browserProfileId: string): Promise<void> {
     this.requireRouteBrowserProfile(browserProfileId)
-    return installBrowserRoutePartitionPolicies(this.profiles.get(browserProfileId)!, partition)
+    // SSH drops failed preparations, so a new preparation gets a fresh bounded wait.
+    return installBrowserRoutePartitionPolicies(this.profiles.get(browserProfileId)!, partition, {
+      retryWait: true
+    })
   }
 
   requireRouteBrowserProfile(browserProfileId: string): void {

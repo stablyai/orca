@@ -1,4 +1,5 @@
 import { session } from 'electron'
+import type { BrowserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   flushBrowserSessionCookiesOnQuit,
@@ -21,15 +22,26 @@ const EXIT_FLUSH_DEADLINE_MS = 5_000
 /**
  * Saves a jar right after an import wrote to it, reading all of it: quit keeps only scopes already
  * saved, so imported cookies would otherwise be lost to a quit before the next 30 s save.
- * Returns false when shutdown skipped durability so callers do not publish success for an unsaved import.
  */
-export async function saveSessionCookiesAfterImport(partition: string): Promise<boolean> {
+export async function saveSessionCookiesAfterImport(
+  partition: string
+): Promise<BrowserCookieImportFailure | null> {
   try {
     await saveSessionCookiesDurablyOrThrow(partition)
-    return !isBrowserCookieShuttingDown()
+    return null
   } catch (error) {
+    if (isBrowserCookieShuttingDown()) {
+      return { ok: false, reason: 'Import was canceled.' }
+    }
     console.warn('[browser-session-cookies] Save failed:', error)
-    return false
+    const keychainUnavailable =
+      error instanceof Error && error.message === 'browser_session_cookie_seal_unavailable'
+    return {
+      ok: false,
+      reason: keychainUnavailable
+        ? 'Cookies were imported, but the system keychain was unavailable. Session cookies may be lost on restart.'
+        : 'Cookies were imported, but Orca could not save the session cookies to disk. They may be lost on restart.'
+    }
   }
 }
 
