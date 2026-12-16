@@ -1,3 +1,4 @@
+import { hostedReviewRefreshIdentity } from '@/store/slices/hosted-review/hosted-review-refresh-guard'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { BitbucketChecks } from './presentation/bitbucket-checks'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
@@ -99,17 +100,19 @@ export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.J
       ? t('checksPanel.commentsUnavailable', 'Could not load comments.')
       : null)
   const coldComments = canShowLoading && !model.commentsLoaded && !commentsError
-  if (showActive && model.activeReview?.provider === 'bitbucket') {
+  const bitbucketReview = model.activeReview?.provider === 'bitbucket' ? model.activeReview : null
+  if (showActive && bitbucketReview) {
     return (
       <BitbucketChecks
-        key={`${model.hostedReviewCacheKey}::${model.activeReview.number}`}
+        key={`${model.hostedReviewCacheKey}::${hostedReviewRefreshIdentity(bitbucketReview)}`}
+        providerReadGeneration={model.hostedReviewProviderReadGeneration}
         worktreeId={model.activeWorktreeId}
-        review={model.activeReview}
+        review={bitbucketReview}
         onRefresh={async () => {
           if (!model.repo || !model.branch) {
             return
           }
-          const review = await refreshHostedReviewCard(model.fetchHostedReviewForBranch, {
+          await refreshHostedReviewCard(model.fetchHostedReviewForBranch, {
             repoPath: model.repo.path,
             branch: model.branch,
             userRefresh: true,
@@ -118,12 +121,10 @@ export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.J
               model.repo,
               model.activeWorktree
             ),
-            linkedBitbucketPR: model.linkedBitbucketPR,
+            linkedBitbucketPR: bitbucketReview.number,
+            expectedReview: bitbucketReview,
             currentHeadOid: model.activeWorktree?.head ?? null
           })
-          if (!review || review.provider !== 'bitbucket') {
-            throw new Error('Bitbucket review unavailable')
-          }
         }}
       />
     )

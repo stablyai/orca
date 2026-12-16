@@ -172,7 +172,20 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
             target,
             { repo: repo?.id ?? options?.repoId ?? repoPath, repoPath, ...args },
             { repoPath, ...hostedReviewOwnerIpcArgs(options), ...args },
-            options?.background
+            options?.background,
+            options?.expectedReview
+              ? {
+                  expected: options.expectedReview,
+                  isCurrent: () =>
+                    requestGenerations.get(cacheKey) === generation &&
+                    !hasNewerHostedReviewCacheEntry(
+                      get().hostedReviewCache,
+                      cacheKey,
+                      requestStartedAt,
+                      requestStartedEntry
+                    )
+                }
+              : undefined
           )
           if (requestGenerations.get(cacheKey) === generation) {
             set((state) => {

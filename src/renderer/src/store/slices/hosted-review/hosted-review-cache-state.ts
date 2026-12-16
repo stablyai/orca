@@ -1,3 +1,8 @@
+import {
+  withHostedReviewRefreshGuard,
+  type HostedReviewRefreshGuard,
+  type HostedReviewRefreshIdentity
+} from './hosted-review-refresh-guard'
 import type { LinkedReviewHints } from './hosted-review-cache-identity'
 import {
   type CreateHostedReviewInput,
@@ -29,6 +34,7 @@ export type HostedReviewCacheEntry<T> = {
 export type HostedReviewCache = Record<string, HostedReviewCacheEntry<HostedReviewInfo>>
 
 export type HostedReviewFetchOptions = {
+  expectedReview?: HostedReviewRefreshIdentity
   taskFolderRoute?: { target: RuntimeClientTarget; worktreeId: string }
   /** Source-qualified exact lookup; does not replace the branch’s selected review. */
   exactReviewKey?: string
@@ -270,18 +276,23 @@ export async function requestHostedReviewForBranch(
   target: RuntimeClientTarget,
   runtimeParams: Record<string, unknown>,
   ipcArgs: HostedReviewForBranchArgs,
-  background?: boolean
+  background?: boolean,
+  guard?: HostedReviewRefreshGuard
 ): Promise<HostedReviewForBranchOutcome> {
-  return hostedReviewForBranchOutcome(
-    target.kind === 'environment'
-      ? await callRuntimeRpc<HostedReviewForBranchReply>(
-          target,
-          'hostedReview.forBranch',
-          runtimeParams,
-          // Remote git/gh, especially Windows paths, can be slow; main queue bounds concurrency so longer timeout cannot cause stampedes.
-          { timeoutMs: 30_000, background }
-        )
-      : await window.api.hostedReview.forBranch(ipcArgs)
+  return withHostedReviewRefreshGuard(
+    async () =>
+      hostedReviewForBranchOutcome(
+        target.kind === 'environment'
+          ? await callRuntimeRpc<HostedReviewForBranchReply>(
+              target,
+              'hostedReview.forBranch',
+              runtimeParams,
+              // Remote git/gh, especially Windows paths, can be slow; main queue bounds concurrency so longer timeout cannot cause stampedes.
+              { timeoutMs: 30_000, background }
+            )
+          : await window.api.hostedReview.forBranch(ipcArgs)
+      ),
+    guard
   )
 }
 

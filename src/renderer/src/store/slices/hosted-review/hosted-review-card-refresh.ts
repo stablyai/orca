@@ -14,6 +14,7 @@ type RefreshHostedReviewCardArgs = {
   branch: string
   /** The active worktree's HEAD; repoPath's own HEAD may be another branch's checkout. */
   currentHeadOid?: string | null
+  expectedReview?: HostedReviewFetchOptions['expectedReview']
   userRefresh?: boolean
   admissionTier?: 'interactive' | 'status' | 'background'
   linkedGitHubPR?: number | null
@@ -32,6 +33,7 @@ export function refreshHostedReviewCard(
   const fallbackGitHubPR = args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null
   return fetchHostedReviewForBranch(args.repoPath, args.branch, {
     force: true,
+    ...(args.expectedReview ? { expectedReview: args.expectedReview } : {}),
     ...(args.userRefresh === true ? { userRefresh: true } : {}),
     repoId: args.repoId,
     currentHeadOid: args.currentHeadOid ?? null,

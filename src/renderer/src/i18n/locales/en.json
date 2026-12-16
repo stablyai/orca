@@ -423,7 +423,8 @@
     "stopped": "Stopped",
     "running": "Running",
     "pending": "Pending",
-    "unknown": "Unknown"
+    "unknown": "Unknown",
+    "refreshUnavailable": "Fresh build results are unavailable. Showing the last reported results."
   },
   "browser": {
     "googleCookieClear": {

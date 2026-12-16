@@ -205,6 +205,9 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
   const hostedReviewEntryData = useAppStoreKey('hostedReviewCache', (hostedReviewCache) =>
     hostedReviewCacheKey ? (hostedReviewCache[hostedReviewCacheKey]?.data ?? null) : null
   )
+  const hostedReviewProviderReadGeneration = useAppStoreKey('hostedReviewCache', (cache) =>
+    hostedReviewCacheKey ? cache[hostedReviewCacheKey]?.providerReadGeneration : undefined
+  )
   // A merged review cached before HEAD moved is not this branch's review; it would block Create as "already exists".
   const hostedReview = isStaleMergedGitHubReviewForHead(
     { data: hostedReviewEntryData },
@@ -344,6 +347,7 @@ export function useChecksPanelContextState(model: ChecksPanelContextStateInput) 
     pr,
     prCachedHasPR,
     hostedReview,
+    hostedReviewProviderReadGeneration,
     linkedReviewNumber,
     linkedPR,
     suppressedGitHubPR,

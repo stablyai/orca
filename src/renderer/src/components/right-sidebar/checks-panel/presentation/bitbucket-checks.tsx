@@ -1,5 +1,9 @@
-import { runWithFinally } from '@/lib/run-with-finally'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  HostedReviewRefreshSupersededError,
+  HostedReviewRefreshUnavailableError,
+  hostedReviewRefreshIdentity
+} from '@/store/slices/hosted-review/hosted-review-refresh-guard'
 import { CircleCheck, CircleDashed, CircleX, ExternalLink, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,15 +17,34 @@ import type { HostedReviewInfo } from '../../../../../../shared/source-control/h
 export function BitbucketChecks({
   review,
   onRefresh,
-  worktreeId
+  worktreeId,
+  providerReadGeneration
 }: {
   review: HostedReviewInfo
+  providerReadGeneration?: number
   worktreeId?: string | null
   onRefresh: () => Promise<unknown>
 }) {
   const t = useTranslate()
-  const [refreshing, setRefreshing] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const identity = hostedReviewRefreshIdentity(review)
+  const attemptRef = useRef(0)
+  const [refresh, setRefresh] = useState<{
+    identity: string
+    generation: number
+    state: 'loading' | 'failed' | 'unavailable'
+  } | null>(null)
+  useEffect(
+    () => () => {
+      attemptRef.current += 1
+    },
+    [identity]
+  )
+  const currentRefresh = refresh?.identity === identity ? refresh : null
+  const refreshing = currentRefresh?.state === 'loading'
+  const feedback =
+    currentRefresh && !refreshing && (providerReadGeneration ?? 0) <= currentRefresh.generation
+      ? currentRefresh.state
+      : null
   const builds = review.bitbucketBuilds
   const reviewLabel = t('bitbucketChecks.review', 'Bitbucket PR #{{number}}', {
     number: review.number
@@ -49,15 +72,24 @@ export function BitbucketChecks({
             className="w-20"
             disabled={refreshing}
             aria-busy={refreshing}
-            onClick={async () => {
-              setRefreshing(true)
-              setFailed(false)
-              await runWithFinally(
-                () =>
-                  onRefresh().catch(() => {
-                    setFailed(true)
-                  }),
-                () => setRefreshing(false)
+            onClick={() => {
+              const attempt = ++attemptRef.current
+              const pending = { identity, generation: providerReadGeneration ?? 0 }
+              setRefresh({ ...pending, state: 'loading' })
+              const finish = (state: 'failed' | 'unavailable') => {
+                if (attempt === attemptRef.current) {
+                  setRefresh({ ...pending, state })
+                }
+              }
+              void onRefresh().then(
+                () => finish('unavailable'),
+                (error: unknown) =>
+                  finish(
+                    error instanceof HostedReviewRefreshSupersededError ||
+                      error instanceof HostedReviewRefreshUnavailableError
+                      ? 'unavailable'
+                      : 'failed'
+                  )
               )
             }}
           >
@@ -68,12 +100,24 @@ export function BitbucketChecks({
         </div>
         <div className="text-sm font-medium">{review.title}</div>
       </div>
-      {failed && (
-        <div role="alert" className="px-3 py-2 text-xs text-destructive">
-          {t(
-            'bitbucketChecks.refreshFailed',
-            'Could not refresh builds. Showing the last reported results.'
-          )}
+      {feedback && (
+        <div
+          role="status"
+          className={
+            feedback === 'failed'
+              ? 'px-3 py-2 text-xs text-destructive'
+              : 'px-3 py-2 text-xs text-muted-foreground'
+          }
+        >
+          {feedback === 'failed'
+            ? t(
+                'bitbucketChecks.refreshFailed',
+                'Could not refresh builds. Showing the last reported results.'
+              )
+            : t(
+                'bitbucketChecks.refreshUnavailable',
+                'Fresh build results are unavailable. Showing the last reported results.'
+              )}
         </div>
       )}
       {!builds || !builds.complete ? (
