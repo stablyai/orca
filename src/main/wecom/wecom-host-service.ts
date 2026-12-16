@@ -1,7 +1,7 @@
 // Host coordinator for WeCom AI bots: one long connection per BotID, on the host that owns the
 // credential file. The SDK owns heartbeats and backoff, so this class never schedules a retry of
 // its own and a network close can never become two competing backoffs.
-import { reconcileWeComBinding } from './wecom-catalog'
+import { recoverWeComBindings, reconcileWeComBinding } from './wecom-catalog'
 import type { ConnectorWeComBotStatus } from '../../shared/connector-bot-wecom-contract'
 import { WeComScheduledDelivery } from './wecom-scheduled-delivery'
 import { WeComFollowups } from './wecom-followups'
@@ -128,19 +128,21 @@ export class WeComHostService {
       return
     }
     const epoch = this.epoch
-    for (const credential of await this.credentialStore.listBots()) {
-      if (this.closed || !this.isEnabled()) {
+    for await (const credential of recoverWeComBindings(this.deps, this.credentialStore)) {
+      if (this.closed || !this.isEnabled() || this.epoch !== epoch) {
         return
       }
-      if ((await reconcileWeComBinding(this.deps, credential)) && this.epoch === epoch) {
-        this.connectBot(credential)
-      }
+      this.connectBot(credential)
     }
   }
 
   /** Idempotent: a second call for the same BotID keeps the live connection instead of re-subscribing. */
   connectBot(credential: WeComBotCredential): void {
-    if (this.closed || !this.isEnabled()) {
+    if (
+      this.closed ||
+      !this.isEnabled() ||
+      !this.deps.getBots().some((bot) => bot.id === credential.botId)
+    ) {
       return
     }
     const existing = this.live.get(credential.wecomBotId)
@@ -257,19 +259,26 @@ export class WeComHostService {
   /** A deleted bot takes its connections and its saved Secrets with it. */
   async forgetBot(botId: string): Promise<string[]> {
     this.epoch++
-    const active = [...this.live.values()]
-      .filter((entry) => entry.credential.botId === botId)
-      .map((entry) => entry.credential.wecomBotId)
-    for (const wecomBotId of active) {
-      this.detach(wecomBotId)
+    const removed = new Set<string>()
+    const closeOwned = () => {
+      for (const [id, node] of this.live) {
+        if (node.credential.botId === botId) {
+          removed.add(id)
+          this.detach(id)
+        }
+      }
     }
-    let stored: string[] = []
+    closeOwned()
     try {
-      stored = await this.credentialStore.deleteBotsForBot(botId)
+      for (const id of await this.credentialStore.deleteBotsForBot(botId)) {
+        removed.add(id)
+      }
     } finally {
+      // Setup may have finished while the credential file was being rewritten.
+      closeOwned()
       this.deps.onStateChanged?.()
     }
-    return [...new Set([...active, ...stored])]
+    return [...removed]
   }
 
   /** Called after the shared journal fills rows for this connector's bots. */

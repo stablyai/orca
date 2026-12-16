@@ -157,7 +157,9 @@ export function BotWeComCard({
             </div>
           </BotConnectorSection>
         ) : null}
-        {owner ? <WeComMembers bot={bot} link={{ ...link, ownerWecomUserId: owner }} /> : null}
+        {face.kind !== 'off' && owner ? (
+          <WeComMembers bot={bot} link={{ ...link, ownerWecomUserId: owner }} />
+        ) : null}
         {needsCredential ? (
           <form
             className="space-y-3"

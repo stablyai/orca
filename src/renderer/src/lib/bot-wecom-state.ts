@@ -45,8 +45,8 @@ const wecom = createConnectorHostState<BotWeComView>({
           ])
         ),
   returnUrl: () => null,
-  // A failed read tries again too, so the card recovers once the host answers; off hosts are skipped.
-  followBotsSettings: (view) => view.status === 'ready' || view.status === 'failed'
+  // Existing cards remain available for disconnect while the connector is off.
+  followBotsSettings: (view) => view.status !== 'loading'
 })
 
 export const readBotWeCom = wecom.read

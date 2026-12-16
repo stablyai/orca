@@ -70,7 +70,7 @@ export type BotControllerDependencies = {
   filesystem: BotHomeFilesystem
   /** The Orca account signed in now, recorded on the links a bot gets. */
   accountUserId?: () => string | null
-  removeConnectorBindings?: (bot: Bot) => Promise<void>
+  prepareConnectorRemoval?: (bot: Bot) => Promise<(() => Promise<void>) | undefined>
   /** Drops what this host keeps for a bot outside its record (its Look around), once it is deleted;
    *  the delete answers after it, so teammates' devices are ended by then. */
   forgetBot?: (botId: string) => Promise<void>
@@ -112,8 +112,7 @@ export class BotController {
     seen: number,
     epoch?: string
   ): Promise<BotPictureRevision> {
-    const store = requireBotStore(this.deps.getStore())
-    const listed = requireStoredBot(store, botId)
+    const listed = requireStoredBot(requireBotStore(this.deps.getStore()), botId)
     const home = await readBotHomePicture(this.deps, listed)
     return this.serialize(async () => {
       const currentStore = requireBotStore(this.deps.getStore())
@@ -333,13 +332,13 @@ export class BotController {
       if (deleteFolder) {
         await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
       }
+      const finishRemoval = await this.deps.prepareConnectorRemoval?.(bot)
       // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
       await this.deps.deleteBotAutomations(botId)
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
       await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.
       const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
-      await this.deps.removeConnectorBindings?.(bot)
       if (workspace) {
         // Stops the workspace's processes, which could otherwise hold the folder open.
         await this.deps.deleteFolderWorkspace(workspace.id)
@@ -350,6 +349,7 @@ export class BotController {
       }
       store.removeBot(bot)
       await persistBotStore(store)
+      await finishRemoval?.()
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)

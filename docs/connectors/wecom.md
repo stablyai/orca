@@ -8,7 +8,7 @@ Use **Bots → Connectors → Add → WeCom (企业微信)** to connect an exist
 2. Enable **API 模式 → 长连接** for the smart bot in the WeCom admin console. Enter the BotID and long-connection Secret in Orca on the intended host.
 3. Send the pairing command from the Orca card to the smart bot in a **direct message**. Treat the code as private. It expires in an hour and is only accepted in a DM.
 4. Send a test question in that DM. Then mention the bot in a group and check the reply stays in the group. Use different BotIDs for additional connections.
-5. To switch back, disconnect the native connector before restarting the plugin. Disconnecting deletes the stored Secret and pending reminders for that connection.
+5. To switch back, disconnect the native connector before restarting the plugin. Disconnecting deletes the stored Secret and pending reminders for that connection. If the connector is already off, open the saved WeCom card and choose **Disconnect**. This keeps the Orca Bot and does not open a new socket.
 
 ## Access and messages
 

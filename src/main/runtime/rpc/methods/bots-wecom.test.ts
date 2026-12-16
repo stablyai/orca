@@ -112,6 +112,23 @@ describe('bots.wecom RPC over the real host', () => {
     return { server, ctx, bots, credentialStore, service }
   }
 
+  it('allows offline unlink only for the bot that owns the credential', async () => {
+    const { ctx, credentialStore, bots, server } = await setup()
+    Object.assign(ctx.runtime, {
+      wecomHost: null,
+      wecomHostLifecycle: { credentialFilePath: () => credentialStore.path }
+    })
+    bots[0]!.wecomBots = [{ wecomBotId: BOT_ID }]
+    await credentialStore.saveBot({ botId: 'bot-a', wecomBotId: BOT_ID, secret: 'test-only' })
+    await credentialStore.saveBot({ botId: 'bot-b', wecomBotId: 'other', secret: 'test-other' })
+    const unlink = handlerOf<ConnectorWeComResult<unknown>>('bots.wecom.disconnect')
+    expect((await unlink({ botId: 'bot-a', wecomBotId: 'other' }, ctx)).ok).toBe(false)
+    expect((await unlink({ botId: 'bot-a', wecomBotId: BOT_ID }, ctx)).ok).toBe(true)
+    expect(bots[0]!.wecomBots).toEqual([])
+    expect((await credentialStore.listBots()).map((entry) => entry.wecomBotId)).toEqual(['other'])
+    expect(server.connections).toHaveLength(0)
+  })
+
   it('does not publish credentials for a failed catalog update or rotate the previous secret', async () => {
     const { ctx, credentialStore, service } = await setup(async () => {
       throw new Error('read-only')

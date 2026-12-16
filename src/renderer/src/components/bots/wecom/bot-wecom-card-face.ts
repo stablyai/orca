@@ -11,6 +11,7 @@ import {
 } from '../bot-connector-status'
 
 export type WeComCardKind =
+  | 'off'
   | 'connected'
   | 'reconnecting'
   | 'taken-over'
@@ -66,6 +67,16 @@ export function weComCardFace(link: BotWeComLink, view: BotWeComView): WeComCard
         })
   const pairingCode = live?.pairingCode ?? null
 
+  if (view.status === 'off') {
+    return {
+      kind: 'off',
+      description,
+      live: null,
+      pairingCode: null,
+      hint: null,
+      status: { label: translate('bots.settingsPage.off', 'Off'), tone: 'neutral' }
+    }
+  }
   if (view.status === 'loading') {
     return {
       kind: 'loading',

@@ -24,24 +24,35 @@ export function forgetLocalConnectorBots(hosts: LocalConnectorHosts, botId: stri
   void hosts.larkHost?.forgetBot(botId).catch(() => undefined)
 }
 
-// The catalog must retain the bot for retry until its encrypted connection and queue are gone.
-export async function removeWeComBindings(
+// Only finish after the catalog removal is durable. Failed folder deletion leaves all jobs intact.
+export async function prepareWeComRemoval(
   hosts: LocalConnectorHosts,
   bot: Pick<Bot, 'id' | 'wecomBots'>
-): Promise<void> {
+): Promise<(() => Promise<void>) | undefined> {
   const lifecycle = hosts.wecomHostLifecycle
-  try {
-    if (hosts.wecomHost) {
-      await hosts.wecomHost.forgetBot(bot.id)
-    } else if (lifecycle) {
-      await new WeComCredentialStore(lifecycle.credentialFilePath()).deleteBotsForBot(bot.id)
-    } else if (bot.wecomBots?.length) {
+  const store =
+    hosts.wecomHost?.credentialStore ??
+    (lifecycle ? new WeComCredentialStore(lifecycle.credentialFilePath()) : null)
+  if (!store) {
+    if (bot.wecomBots?.length) {
       throw new Error('wecom_host_unavailable')
     }
+    return undefined
+  }
+  try {
+    await store.stageRemoval(bot.id)
   } catch (error) {
     if (bot.wecomBots?.length) {
       throw error
     }
     console.warn('[wecom] could not check for legacy credentials on an unlinked bot')
+    return undefined
+  }
+  return async () => {
+    try {
+      await (hosts.wecomHost ? hosts.wecomHost.forgetBot(bot.id) : store.deleteBotsForBot(bot.id))
+    } catch {
+      console.warn('[wecom] retrying pending credential removal at next startup')
+    }
   }
 }

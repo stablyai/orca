@@ -130,7 +130,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       this.servedOrcaProfileId
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
-    removeConnectorBindings: (bot) => localConnectors.removeWeComBindings(this, bot),
+    prepareConnectorRemoval: (bot) => localConnectors.prepareWeComRemoval(this, bot),
     forgetBot: async (botId) => {
       const pendingPicks = this.botSharePicks()
       void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)

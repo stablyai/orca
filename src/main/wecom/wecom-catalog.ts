@@ -1,4 +1,4 @@
-import type { WeComBotCredential } from './wecom-credential-store'
+import type { WeComBotCredential, WeComCredentialStore } from './wecom-credential-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { WeComHostServiceDeps } from './wecom-host-service-types'
 
@@ -50,5 +50,28 @@ export async function reconcileWeComBinding(
   } catch {
     console.warn('[wecom] could not restore one binding; reconnect to retry')
     return false
+  }
+}
+
+export async function* recoverWeComBindings(
+  deps: WeComHostServiceDeps,
+  store: WeComCredentialStore
+): AsyncGenerator<WeComBotCredential> {
+  for (const entry of await store.listBots()) {
+    if (entry.pendingRemoval && !deps.getBots().some((bot) => bot.id === entry.botId)) {
+      try {
+        await store.deleteBot(entry.wecomBotId, entry.installationId)
+      } catch {
+        console.warn('[wecom] could not finish pending removal')
+      }
+      continue
+    }
+    if (await reconcileWeComBinding(deps, entry)) {
+      // A disabled host can be unlinked while startup is repairing its catalog.
+      const current = await store.getBot(entry.wecomBotId)
+      if (current?.botId === entry.botId && current.installationId === entry.installationId) {
+        yield current
+      }
+    }
   }
 }

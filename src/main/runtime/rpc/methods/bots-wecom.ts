@@ -14,7 +14,10 @@ import {
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { createLocalConnectorRpc } from '../../../connector-cloud/local-connector-host-rpc'
 import { BOT_MAX_CONNECTOR_WORKSPACES } from '../../../../shared/bots/bot-record-schemas'
-import type { WeComBotCredential } from '../../../wecom/wecom-credential-store'
+import {
+  WeComCredentialStore,
+  type WeComBotCredential
+} from '../../../wecom/wecom-credential-store'
 import type { WeComHostService } from '../../../wecom/wecom-host-service'
 import { weComConnectorOn } from '../../../wecom/wecom-switch'
 import type { RpcContext } from '../core'
@@ -188,25 +191,39 @@ export const BOT_WECOM_METHODS = [
     share: 'not-shared',
     params: BotWeComBot,
     handler: ({ botId, wecomBotId }, ctx) =>
-      changeConnection(() =>
-        weComRpc.withHost(ctx, async (host) => {
-          const saved = await host.credentialStore.getBot(wecomBotId)
+      changeConnection(async () => {
+        const host = ctx.runtime.wecomHost
+        const lifecycle = ctx.runtime.wecomHostLifecycle
+        const store =
+          host?.credentialStore ??
+          (lifecycle ? new WeComCredentialStore(lifecycle.credentialFilePath()) : null)
+        if (!store) {
+          return fail('wecom_host_unavailable')
+        }
+        // Removing a registration never requires starting a socket, even when the connector is off.
+        try {
+          const saved = await store.getBot(wecomBotId)
           if (saved && saved.botId !== botId) {
             return fail('wecom_bot_not_found')
           }
-          await host.disconnectBot(wecomBotId, { deleteCredentials: true })
-          try {
-            await ctx.runtime.bots.update(botId, (bot) => ({
-              members: bot.members.filter(
-                (m) => m.source !== 'wecom' || m.workspaceId !== wecomBotId
-              ),
-              wecomBots: (bot.wecomBots ?? []).filter((entry) => entry.wecomBotId !== wecomBotId)
-            }))
-          } catch {
-            return fail('wecom_catalog_update_failed')
+          if (saved && !(await store.deleteBot(wecomBotId, saved.installationId))) {
+            return fail('wecom_binding_changed')
           }
-          return ok(undefined)
-        })
-      )
+          await ctx.runtime.wecomHost?.disconnectBot(wecomBotId)
+        } catch {
+          return fail('wecom_disconnect_failed')
+        }
+        try {
+          await ctx.runtime.bots.update(botId, (bot) => ({
+            members: bot.members.filter(
+              (m) => m.source !== 'wecom' || m.workspaceId !== wecomBotId
+            ),
+            wecomBots: (bot.wecomBots ?? []).filter((entry) => entry.wecomBotId !== wecomBotId)
+          }))
+        } catch {
+          return fail('wecom_catalog_update_failed')
+        }
+        return ok(undefined)
+      })
   })
 ]

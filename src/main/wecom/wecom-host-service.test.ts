@@ -265,6 +265,44 @@ describe('WeComHostService', () => {
     })
   })
 
+  it('closes a connection created while the credential deletion is pending', async () => {
+    const { service, credentialStore } = await setup()
+    const saved = await credentialStore.saveBot({
+      botId: 'bot-a',
+      wecomBotId: 'late',
+      secret: 'test-only'
+    })
+    const cleanup = service.forgetBot('bot-a')
+    service.connectBot(saved)
+    expect(service.getClient('late')).not.toBeNull()
+    await cleanup
+    expect(service.getClient('late')).toBeNull()
+  })
+
+  it('recovers interrupted deletes only for bots gone from the catalog', async () => {
+    const { service, credentialStore } = await setup()
+    const jobs = [
+      {
+        id: 'job',
+        sender: 'owner',
+        externalId: 'msg',
+        text: 'check',
+        due: Date.parse(FIXED_AT) + 60000,
+        acknowledged: 0
+      }
+    ]
+    for (const id of ['bot-a', 'gone', 'unmarked']) {
+      await credentialStore.saveBot({ botId: id, wecomBotId: id, secret: 'test-only', jobs })
+      if (id !== 'unmarked') {
+        await credentialStore.stageRemoval(id)
+      }
+    }
+    await service.syncSavedBots()
+    expect(await credentialStore.getBot('bot-a')).toMatchObject({ secret: 'test-only', jobs })
+    expect(await credentialStore.getBot('gone')).toBeNull()
+    expect(await credentialStore.getBot('unmarked')).toMatchObject({ jobs })
+  })
+
   it('drops connections and saved Secrets when the Orca bot is deleted', async () => {
     const { server, service, credentialStore } = await setup()
     await credentialStore.saveBot({

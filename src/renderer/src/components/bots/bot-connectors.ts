@@ -205,7 +205,7 @@ export function useBotConnectorState(bot: Bot): {
         (connector.id !== 'webhooks' || webhooks !== null) &&
         (connector.id !== 'telegram' || accountAvailable(connector)) &&
         (connector.id !== 'lark' || accountAvailable(connector)) &&
-        (connector.id !== 'wecom' || accountAvailable(connector))
+        (connector.id !== 'wecom' || accountAvailable(connector) || botWeComBots(bot).length > 0)
     ),
     available: (connector) =>
       connector.id === 'webhooks'

@@ -29,6 +29,7 @@ const WeComBotCredentialSchema = lazyZodSchema(() =>
       .array(z.object({ id: z.string(), at: z.number(), result: z.string() }))
       .max(1000)
       .optional(),
+    pendingRemoval: z.literal(true).optional(),
     jobs: z.array(WeComJobSchema).max(100).optional(),
     installationId: z.string().min(1).optional(),
     updatedAt: z.string().min(1)
@@ -53,6 +54,7 @@ export type WeComBotCredential = {
   ownerName?: string
   botName?: string
   receipts?: { id: string; at: number; result: string }[]
+  pendingRemoval?: true
   jobs?: WeComJob[]
   installationId?: string
   updatedAt: string
@@ -70,7 +72,7 @@ export type WeComBotCredentialPatch = Partial<
 /** What a client may see: everything but the Secret. */
 export type WeComBotPublic = Omit<
   WeComBotCredential,
-  'receipts' | 'jobs' | 'secret' | 'installationId' | 'updatedAt'
+  'pendingRemoval' | 'receipts' | 'jobs' | 'secret' | 'installationId' | 'updatedAt'
 >
 
 export type WeComBotRuntimeFace = {
@@ -130,6 +132,7 @@ export class WeComCredentialStore {
         saved.installationId = prior.installationId ?? saved.installationId
         saved.ownerWecomUserId = prior.ownerWecomUserId
         saved.ownerName = prior.ownerName
+        saved.pendingRemoval = prior.pendingRemoval
         saved.jobs = prior.jobs
         saved.receipts = prior.receipts
       } else if (input.installationId) {
@@ -202,6 +205,20 @@ export class WeComCredentialStore {
       delete map[wecomBotId]
       await this.writeMap(map)
       return true
+    })
+  }
+
+  stageRemoval(botId: string): Promise<void> {
+    return this.serialized(async () => {
+      const map = await this.readMap()
+      const owned = Object.values(map).filter((entry) => entry.botId === botId)
+      if (!owned.length) {
+        return
+      }
+      for (const entry of owned) {
+        entry.pendingRemoval = true
+      }
+      await this.writeMap(map)
     })
   }
 

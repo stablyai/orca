@@ -21,6 +21,7 @@ export function weComStatus(
 ): ConnectorWeComBotStatus[] {
   return stored.map(
     ({
+      pendingRemoval: _pendingRemoval,
       receipts: _receipts,
       jobs: _jobs,
       secret: _secret,
