@@ -27,6 +27,9 @@ export type OpenHttpLinkOptions = {
   /** The caller asked for a browser (an "Open in Jira" action or a destination the person picked), so a Jira issue address is not opened in Tasks. */
   explicitBrowser?: boolean
   sourceOwner?: HttpLinkSourceOwner
+  /** The host that showed the link, when `sourceOwner` is only the browser that opens it. A Jira
+   *  issue address is read with this host's Jira connection instead. */
+  jiraSourceOwner?: HttpLinkSourceOwner
   linkContext?: BrowserLinkOpenContext
   onBrowserOpenComplete?: (result: HttpLinkBrowserCompletion) => void
   /** Runs right after a Jira issue address opened in Tasks, so the surface the click came from can close as it does when a browser page opens. Not for a click a newer request replaced, a failed read, or a window other than the main one. */

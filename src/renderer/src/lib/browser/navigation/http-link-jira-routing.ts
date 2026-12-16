@@ -46,7 +46,7 @@ export function tryOpenJiraIssueLinkInTasks(
         isCurrentRequest: opts.linkContext?.isCurrentRequest,
         canReveal: opts.linkContext?.canReveal,
         onOpened: opts.onOpenedInTasks,
-        sourceOwner: opts.sourceOwner
+        sourceOwner: opts.jiraSourceOwner ?? opts.sourceOwner
       }
     )
   })

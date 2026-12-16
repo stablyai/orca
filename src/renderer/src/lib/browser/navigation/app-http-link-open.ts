@@ -47,9 +47,11 @@ export function openAppHttpLink(
   }
   const state = appStateAccessor?.()
   const hostWorktreeId = options.worktreeId || state?.activeWorktreeId
+  const linkOwner =
+    state && hostWorktreeId ? resolveNativeChatHttpLinkSourceOwner(state, hostWorktreeId) : null
   const host =
-    state && hostWorktreeId
-      ? resolveBrowserHost(state, hostWorktreeId, options.localSource === true)
+    state && hostWorktreeId && linkOwner
+      ? resolveBrowserHost(state, hostWorktreeId, linkOwner, options.localSource === true)
       : null
   if (options.destination === 'system') {
     return openOwnedHttpLink(url, {
@@ -72,6 +74,9 @@ export function openAppHttpLink(
   return openOwnedHttpLink(url, {
     worktreeId: host?.worktreeId ?? null,
     sourceOwner: host?.owner ?? LOCAL_OWNER,
+    // Why: when the workspace browser cannot host the link, the browser owner falls back to this
+    // desktop, but the workspace's host still owns the Jira connection that reads the issue.
+    jiraSourceOwner: options.localSource ? LOCAL_OWNER : (linkOwner ?? LOCAL_OWNER),
     allowRemoteInApp: true,
     modifierHeld: isEscapeModifierClick(options.event),
     ...(options.forceInApp ? { forceInApp: true } : {}),
@@ -85,9 +90,9 @@ const LOCAL_OWNER: HttpLinkSourceOwner = { kind: 'local' }
 function resolveBrowserHost(
   state: AppState,
   worktreeId: string,
+  owner: HttpLinkSourceOwner,
   localSource: boolean
 ): { worktreeId: string; owner: HttpLinkSourceOwner } | null {
-  const owner = resolveNativeChatHttpLinkSourceOwner(state, worktreeId)
   // Why: a remote workspace browser browses from its host, which may not reach this computer's
   // localhost, intranet or VPN hosts.
   if (localSource && owner.kind !== 'local') {
