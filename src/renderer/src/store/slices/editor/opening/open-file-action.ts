@@ -36,6 +36,7 @@ export function createOpenFileAction(
     const scratch: OpenFileApplyScratch = {
       editorItemFileId: file.filePath,
       editorItemTargetGroupId: options?.targetGroupId,
+      editorItemSplit: undefined,
       editorItemIsPreview: false,
       refused: false
     }
@@ -53,10 +54,12 @@ export function createOpenFileAction(
       return { fileId: scratch.editorItemFileId, result: null }
     }
     // Why: a reentrant update may remove the chosen group after selection; never recreate it.
+    const requiredGroupId =
+      scratch.editorItemSplit?.sourceGroupId ?? scratch.editorItemTargetGroupId
     if (
       linkIntent &&
-      scratch.editorItemTargetGroupId &&
-      !isLiveEditorOpenGroup(get(), editorItemWorktreeId, scratch.editorItemTargetGroupId)
+      requiredGroupId &&
+      !isLiveEditorOpenGroup(get(), editorItemWorktreeId, requiredGroupId)
     ) {
       intent.finish(null)
       return { fileId: scratch.editorItemFileId, result: null }
@@ -72,7 +75,8 @@ export function createOpenFileAction(
           scratch.editorItemIsPreview,
           scratch.editorItemTargetGroupId,
           options?.selection,
-          options?.groupIndex
+          options?.groupIndex,
+          scratch.editorItemSplit
         )
       ) ?? scratch.editorItemFileId
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }

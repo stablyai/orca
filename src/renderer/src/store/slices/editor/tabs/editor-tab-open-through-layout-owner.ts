@@ -11,6 +11,8 @@ import {
   isPendingTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
+import { contentTabOpenPlacement } from '../../tabs/content-tab-open-placement'
+import type { TabSplitTarget } from '../../tabs/tabs-slice-contract'
 import type { AppState } from '../../../types'
 import type { EditorTabSelection, OpenFile } from '../types/open-file'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
@@ -32,6 +34,8 @@ type EditorTabOpen = {
   isPreview: boolean
   /** The group the window resolved; a dead or missing one falls back as today's create does. */
   groupId: string | undefined
+  /** A new split group created atomically with the tab instead of targeting an existing group. */
+  split?: TabSplitTarget
   selection: EditorTabSelection
   index?: number
   /** Today's draw, for a twin main may route to a paired server. */
@@ -87,14 +91,22 @@ export function openEditorTabThroughLayoutOwner(
     return null
   }
   const tabId = open.fixedTabId ?? createBrowserUuid()
-  const groupId = placementGroupId(state, worktreeId, open.groupId)
+  const splitPlacement = open.split
+    ? contentTabOpenPlacement(state, worktreeId, tabId, { split: open.split })
+    : null
+  const groupId = splitPlacement?.groupId ?? placementGroupId(state, worktreeId, open.groupId)
+  const split = splitPlacement?.split
+    ? { split: splitPlacement.split }
+    : groupId
+      ? newGroupSplitOf(state, worktreeId, groupId, tabId)
+      : null
   const command: WindowLayoutCommand = {
     type: 'openEditorTab',
     tabId,
     fileId,
     contentType: open.contentType,
     ...editorTabContent(file, worktreeId),
-    ...(groupId ? { groupId, ...newGroupSplitOf(state, worktreeId, groupId, tabId) } : {}),
+    ...(groupId ? { groupId, ...split } : {}),
     ...(open.index !== undefined ? { index: open.index } : {}),
     // Main stamps the tab's time (ledger L186); the frame draws it.
     ...(open.isPreview ? { preview: true } : {})
