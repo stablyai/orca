@@ -61,6 +61,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
   | { kind: 'imessage'; imessage: IMessageCard }
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
+  | { kind: 'dingtalk' }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -122,6 +123,7 @@ type ConnectorBot = Pick<
   | 'discordServers'
   | 'telegramBots'
   | 'larkApps'
+  | 'dingtalkApp'
   | 'members'
   | 'github'
   | 'google'
@@ -227,6 +229,12 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         needsOwner: facts.telegramNeedsOwner?.(tg) ?? false
       },
       { service: 'Telegram', place: `@${tg.botUsername.replace(/^@+/, '')}` }
+    )
+  }
+  if (bot.dingtalkApp) {
+    add(
+      { kind: 'dingtalk', key: `dingtalk:${bot.dingtalkApp.clientId}`, needsOwner: false },
+      { service: 'DingTalk', place: null, hints: [bot.dingtalkApp.clientId] }
     )
   }
   for (const app of botLarkApps(bot)) {

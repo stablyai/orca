@@ -1,7 +1,8 @@
 // The desktop's reads of a bot's connectors, as the shared list (src/shared/bots/bot-connector-entries). Settings
 // and the bot page's Connectors tab list these rows; Needs you and the tab count the ones that need the owner.
 import { useMemo } from 'react'
-import { useIMessageSupported } from './bot-connectors'
+import { localConnectorAvailable, useIMessageSupported } from './bot-connectors'
+import { useBotDingTalk } from '@/lib/bot-dingtalk-state'
 import { imessageState } from '@/lib/bot-imessage-state'
 import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -84,6 +85,7 @@ export function useBotConnectorInventory(
   const imessage = supported && card?.botId === bot?.id ? card : null
   const telegram = useBotTelegram(hostId, shown)
   const lark = useBotLark(hostId, shown)
+  const dingtalk = useBotDingTalk(hostId, Boolean(bot?.dingtalkApp))
   const github = useBotGitHub(hostId, shown)
   // No bot shown (or one without Google) reads nothing, so the host it would read is only a placeholder.
   const google = useGoogleHost(bot ? botTarget(bot) : ownBotHost().target, bot?.google === true)
@@ -97,6 +99,9 @@ export function useBotConnectorInventory(
       return EMPTY_INVENTORY
     }
     const unresolved: string[] = []
+    if (bot.dingtalkApp && dingtalk.status === 'loading') {
+      unresolved.push('dingtalk')
+    }
     if (bot.google && google.status !== 'ready') {
       unresolved.push('google')
     }
@@ -113,7 +118,7 @@ export function useBotConnectorInventory(
       bot,
       { slack, linear, discord, telegram, lark, github, google, composio, tools },
       t
-    )
+    ).filter((entry) => entry.kind !== 'dingtalk' || localConnectorAvailable(dingtalk))
     if (imessage) {
       entries.push({
         kind: 'imessage',
@@ -124,7 +129,21 @@ export function useBotConnectorInventory(
       })
     }
     return { entries, unresolved }
-  }, [bot, imessage, slack, linear, discord, telegram, lark, github, google, composio, tools, t])
+  }, [
+    bot,
+    imessage,
+    slack,
+    linear,
+    discord,
+    telegram,
+    lark,
+    dingtalk,
+    github,
+    google,
+    composio,
+    tools,
+    t
+  ])
 }
 
 /** The list itself, from the bot and its sources. */
