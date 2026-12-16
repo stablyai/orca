@@ -1,6 +1,6 @@
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isListedModel } from '../../../../../../../native-chat/agent-model-catalog/listed-model-match'
+import { matchListedModel } from '../../../../../../../native-chat/agent-model-catalog/listed-model-match'
 import { stripAnsiEscapeSequences } from '../../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../../../../../../shared/text/display-text-safety'
 import { ellipsizeCodeUnits } from '../../../../../../../../shared/text/surrogate-safe-text-slice'
@@ -77,9 +77,12 @@ function sessionCatalogModelStatus(
   if (!models || models.length === 0) {
     return 'unknown'
   }
-  return isListedModel(agent, requestedModel, models, { allowClaudeDefaultAlias: true })
-    ? 'listed'
-    : 'missing'
+  const listed =
+    (agent === 'claude' &&
+      (requestedModel === 'default' ||
+        models.some((row) => 'resolvedModel' in row && row.resolvedModel === requestedModel))) ||
+    matchListedModel(agent, requestedModel, models) !== null
+  return listed ? 'listed' : 'missing'
 }
 
 export function isModelNotFoundProviderRejection(message: string): boolean {

@@ -134,10 +134,6 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
       ok: false,
       error: { code: 'invalid_argument', message: expect.stringContaining('claude') }
     })
-    expect(await set('--agent', 'pi', '--model', 'bare-model')).toMatchObject({
-      ok: false,
-      error: { code: 'invalid_argument', message: expect.stringContaining('provider/id') }
-    })
     for (const blank of ['', ' ']) {
       const invalidChoice = { ok: false, error: { code: 'invalid_argument' } }
       expect(await set('--agent', blank)).toMatchObject(invalidChoice)

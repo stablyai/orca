@@ -1,23 +1,23 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import type { AgentSessionModelCatalogResult } from '../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { BotUpdateParams } from '../../shared/rpc-contract/bots-params'
+import { BotUpdate, type BotUpdateParams } from '../../shared/rpc-contract/bots-params'
+import * as botAgentChoicesModule from '../runtime/rpc/methods/bots-agent-choices'
 import type { HostBotAgentChoices } from '../runtime/rpc/methods/bots-agent-choices'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import * as botHomeModule from './bot-home'
 import { prepareBotAgentSetupUpdate } from './bot-agent-setup-validation'
 import { makeTestBot } from './bot.test-fixture'
+
+const efforts = (...values: string[]) => values.map((value) => ({ value, label: value }))
 
 const CLAUDE_MODELS: AgentSessionModelOption[] = [
   {
     id: 'claude-sonnet-4-6',
     label: 'Sonnet 4.6',
     isDefault: true,
-    efforts: [
-      { value: 'low', label: 'Low' },
-      { value: 'medium', label: 'Medium' },
-      { value: 'high', label: 'High' }
-    ],
+    efforts: efforts('low', 'medium', 'high'),
     supportsFastMode: false
   },
   {
@@ -25,10 +25,7 @@ const CLAUDE_MODELS: AgentSessionModelOption[] = [
     resolvedModel: 'claude-opus-4-6',
     label: 'Opus 4.6',
     isDefault: false,
-    efforts: [
-      { value: 'medium', label: 'Medium' },
-      { value: 'high', label: 'High' }
-    ],
+    efforts: efforts('medium', 'high'),
     supportsFastMode: true
   },
   {
@@ -45,29 +42,30 @@ const AGY_MODELS: AgentSessionModelOption[] = [
     id: 'gemini-4-neon',
     label: 'Gemini 4 Neon',
     isDefault: true,
-    efforts: [
-      { value: 'low', label: 'Low' },
-      { value: 'medium', label: 'Medium' },
-      { value: 'high', label: 'High' }
-    ]
+    efforts: efforts('low', 'medium', 'high')
   }
 ]
 
-function liveCatalog(models: AgentSessionModelOption[]): AgentSessionModelCatalogResult {
-  return { origin: 'probe', fetchedAt: 1, models, fastModeSupport: { supported: true } }
-}
+const CURSOR_MODELS: AgentSessionModelOption[] = [
+  { id: 'gpt-5', label: 'GPT-5', isDefault: true, efforts: efforts('low', 'medium', 'high') }
+]
 
-function makeChoices(
+const liveCatalog = (models: AgentSessionModelOption[]): AgentSessionModelCatalogResult => ({
+  origin: 'probe',
+  fetchedAt: 1,
+  models,
+  fastModeSupport: { supported: true }
+})
+
+const makeChoices = (
   runnable: readonly BotAgent[],
   unavailable: HostBotAgentChoices['unavailable'] = {}
-): HostBotAgentChoices {
-  return {
-    agents: [...runnable],
-    defaultAgent: runnable[0],
-    newChatAgents: runnable.map((agent) => ({ agent })),
-    unavailable
-  }
-}
+): HostBotAgentChoices => ({
+  agents: [...runnable],
+  defaultAgent: runnable[0],
+  newChatAgents: runnable.map((agent) => ({ agent })),
+  unavailable
+})
 
 function makeHarness(args: {
   bot: Bot
@@ -78,10 +76,10 @@ function makeHarness(args: {
     async ({ agent }: { agent: string }): Promise<AgentSessionModelCatalogResult> =>
       args.catalogs?.[agent] ?? { origin: 'unknown' }
   )
-  const readChoices = vi.fn(
-    async (): Promise<HostBotAgentChoices> =>
-      args.choices ?? makeChoices(['claude', 'codex', 'antigravity'])
+  vi.spyOn(botAgentChoicesModule, 'hostBotAgentChoices').mockResolvedValue(
+    args.choices ?? makeChoices(['claude', 'codex', 'antigravity', 'cursor', 'pi'])
   )
+  vi.spyOn(botHomeModule, 'botHomeFolder').mockImplementation((b) => `/bots/${b.folder}`)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow runtime subset exercised by prepareBotAgentSetupUpdate.
   const runtime = {
     bots: { list: () => [args.bot] },
@@ -89,15 +87,30 @@ function makeHarness(args: {
     requireStore: () => ({ getSettings: () => ({}) })
   } as unknown as OrcaRuntimeService
   const prepare = (updates: BotUpdateParams['updates']) =>
-    prepareBotAgentSetupUpdate(runtime, args.bot.id, updates, {
-      agentChoices: readChoices,
-      homeFolder: (b) => `/bots/${b.folder}`
-    })
-  return { prepare, readCatalog, readChoices }
+    prepareBotAgentSetupUpdate(runtime, args.bot.id, updates)
+  return { prepare, readCatalog }
 }
 
+afterEach(() => vi.restoreAllMocks())
+
 describe('bot-agent-setup-validation', () => {
-  it('rejects cross-agent models with actionable hints and lists valid IDs', async () => {
+  it('enforces the setupEdit wire contract on BotUpdate', () => {
+    expect(BotUpdate.safeParse({ botId: 'b1', updates: { setupEdit: {} } }).success).toBe(false)
+    expect(
+      BotUpdate.safeParse({
+        botId: 'b1',
+        updates: { setupEdit: { agent: 'codex' }, agent: 'codex' }
+      }).success
+    ).toBe(false)
+    expect(
+      BotUpdate.safeParse({
+        botId: 'b1',
+        updates: { setupEdit: { model: 'opus' }, launch: { model: 'opus' } }
+      }).success
+    ).toBe(false)
+  })
+
+  it('rejects cross-agent models, literal default, nested options.model, and bare Pi models on host', async () => {
     const bot = makeTestBot({ id: 'b1', agent: 'claude' })
     const { prepare } = makeHarness({ bot, catalogs: { claude: liveCatalog(CLAUDE_MODELS) } })
 
@@ -111,6 +124,10 @@ describe('bot-agent-setup-validation', () => {
     await expect(
       prepare({ launch: { model: 'claude-sonnet-4-6', options: { model: 'evil' } } })
     ).rejects.toThrow(/nested "model"/)
+
+    const pi = makeHarness({ bot: makeTestBot({ id: 'b-pi', agent: 'pi' }) })
+    await expect(pi.prepare({ setupEdit: { model: 'bare-model' } })).rejects.toThrow(/provider\/id/)
+    await expect(pi.prepare({ launch: { model: 'bare-model' } })).rejects.toThrow(/provider\/id/)
   })
 
   it('rejects unavailable agents on switch with reason and available host agents', async () => {
@@ -123,7 +140,6 @@ describe('bot-agent-setup-validation', () => {
         opencode: 'too-old'
       })
     })
-
     await expect(prepare({ setupEdit: { agent: 'antigravity' } })).rejects.toThrow(
       /antigravity.*not installed.*Available agents on this host: claude, codex/
     )
@@ -132,20 +148,40 @@ describe('bot-agent-setup-validation', () => {
     expect(readCatalog).not.toHaveBeenCalled()
   })
 
-  it('accepts Claude aliases and resolvedModel IDs, and rejects unsupported effort', async () => {
-    const bot = makeTestBot({ id: 'b1', agent: 'claude' })
+  it('accepts Claude aliases/resolvedModel, reconciles carried options on raw launch switches, and rejects explicit invalid effort', async () => {
+    const bot = makeTestBot({
+      id: 'b1',
+      agent: 'claude',
+      launch: { model: 'claude-opus-4-6', options: { effort: 'high', fastMode: 'true' } }
+    })
     const { prepare } = makeHarness({ bot, catalogs: { claude: liveCatalog(CLAUDE_MODELS) } })
 
-    const byAlias = await prepare({ setupEdit: { model: 'opus', effort: 'high' } })
-    expect(byAlias.resolve(bot)).toEqual({
-      launch: { model: 'opus', options: { effort: 'high' } }
+    expect((await prepare({ setupEdit: { model: 'opus', effort: 'high' } })).resolve(bot)).toEqual({
+      launch: { model: 'opus', options: { effort: 'high', fastMode: 'true' } }
     })
-
-    const byResolved = await prepare({ setupEdit: { model: 'claude-opus-4-6', effort: 'medium' } })
-    expect(byResolved.resolve(bot)).toEqual({
-      launch: { model: 'claude-opus-4-6', options: { effort: 'medium' } }
+    expect(
+      (await prepare({ setupEdit: { model: 'claude-opus-4-6', effort: 'medium' } })).resolve(bot)
+    ).toEqual({
+      launch: { model: 'claude-opus-4-6', options: { effort: 'medium', fastMode: 'true' } }
     })
+    expect(
+      (
+        await prepare({
+          launch: { model: 'claude-haiku-4-5', options: { effort: 'high', fastMode: 'true' } }
+        })
+      ).resolve(bot)
+    ).toEqual({ launch: { model: 'claude-haiku-4-5' } })
+    expect(
+      (
+        await prepare({
+          launch: { model: 'claude-sonnet-4-6', options: { effort: 'high', fastMode: 'true' } }
+        })
+      ).resolve(bot)
+    ).toEqual({ launch: { model: 'claude-sonnet-4-6', options: { effort: 'high' } } })
 
+    await expect(
+      prepare({ launch: { model: 'claude-sonnet-4-6', options: { effort: 'xhigh' } } })
+    ).rejects.toThrow(/Supported efforts: low, medium, high/)
     await expect(
       prepare({ setupEdit: { model: 'claude-haiku-4-5', effort: 'high' } })
     ).rejects.toThrow(/does not support reasoning effort/)
@@ -154,36 +190,44 @@ describe('bot-agent-setup-validation', () => {
     )
   })
 
-  it('accepts Antigravity family+effort and leveled IDs, drops inherited effort, and rejects conflicting effort', async () => {
-    const bot = makeTestBot({
+  it('handles Antigravity and Cursor leveled IDs, drops inherited effort, and rejects conflicting effort', async () => {
+    const agyBot = makeTestBot({
       id: 'b1',
       agent: 'antigravity',
       launch: { model: 'gemini-4-neon', options: { effort: 'low' } }
     })
-    const { prepare } = makeHarness({
-      bot,
-      catalogs: { antigravity: liveCatalog(AGY_MODELS) }
-    })
-
-    const family = await prepare({ setupEdit: { model: 'gemini-4-neon', effort: 'high' } })
-    expect(family.resolve(bot)).toEqual({
-      launch: { model: 'gemini-4-neon', options: { effort: 'high' } }
-    })
-
-    const leveled = await prepare({ setupEdit: { model: 'gemini-4-neon-high' } })
-    expect(leveled.resolve(bot)).toEqual({
-      launch: { model: 'gemini-4-neon-high' }
-    })
-
+    const agy = makeHarness({ bot: agyBot, catalogs: { antigravity: liveCatalog(AGY_MODELS) } })
+    expect(
+      (await agy.prepare({ setupEdit: { model: 'gemini-4-neon', effort: 'high' } })).resolve(agyBot)
+    ).toEqual({ launch: { model: 'gemini-4-neon', options: { effort: 'high' } } })
+    expect(
+      (await agy.prepare({ setupEdit: { model: 'gemini-4-neon-high' } })).resolve(agyBot)
+    ).toEqual({ launch: { model: 'gemini-4-neon-high' } })
     await expect(
-      prepare({ setupEdit: { model: 'gemini-4-neon-high', effort: 'low' } })
+      agy.prepare({ setupEdit: { model: 'gemini-4-neon-high', effort: 'low' } })
     ).rejects.toThrow(/already includes effort "high"/)
     await expect(
-      prepare({ launch: { model: 'gemini-4-neon-high', options: { effort: 'low' } } })
+      agy.prepare({ launch: { model: 'gemini-4-neon-high', options: { effort: 'medium' } } })
+    ).rejects.toThrow(/already includes effort "high"/)
+
+    const cursorBot = makeTestBot({
+      id: 'b2',
+      agent: 'cursor',
+      launch: { model: 'gpt-5', options: { effort: 'low' } }
+    })
+    const cursor = makeHarness({ bot: cursorBot, catalogs: { cursor: liveCatalog(CURSOR_MODELS) } })
+    expect(
+      (await cursor.prepare({ setupEdit: { model: 'gpt-5-high' } })).resolve(cursorBot)
+    ).toEqual({ launch: { model: 'gpt-5-high' } })
+    await expect(
+      cursor.prepare({ setupEdit: { model: 'gpt-5-high', effort: 'low' } })
+    ).rejects.toThrow(/already includes effort "high"/)
+    await expect(
+      cursor.prepare({ launch: { model: 'gpt-5-high', options: { effort: 'medium' } } })
     ).rejects.toThrow(/already includes effort "high"/)
   })
 
-  it('fails closed when a catalog-capable agent listing fails, while agent-only switch and default reset work offline', async () => {
+  it('fails closed on listing errors while agent-only switch and default reset work offline', async () => {
     const bot = makeTestBot({
       id: 'b1',
       agent: 'claude',
@@ -194,29 +238,24 @@ describe('bot-agent-setup-validation', () => {
       catalogs: { claude: { origin: 'unknown', waitExpired: true } },
       choices: makeChoices(['claude', 'codex'])
     })
-
     await expect(prepare({ setupEdit: { model: 'claude-opus-4-6' } })).rejects.toThrow(
       /Timed out waiting for claude/
     )
-
     readCatalog.mockClear()
-    const switchOnly = await prepare({ setupEdit: { agent: 'codex' } })
-    expect(switchOnly.resolve(bot)).toEqual({ agent: 'codex', launch: null })
-    expect(readCatalog).not.toHaveBeenCalled()
-
-    const resetOnly = await prepare({ setupEdit: { model: null } })
-    expect(resetOnly.resolve(bot)).toEqual({ launch: null })
+    expect((await prepare({ setupEdit: { agent: 'codex' } })).resolve(bot)).toEqual({
+      agent: 'codex',
+      launch: null
+    })
+    expect((await prepare({ setupEdit: { model: null } })).resolve(bot)).toEqual({ launch: null })
     expect(readCatalog).not.toHaveBeenCalled()
   })
 
-  it('uses static seed catalogs for gemini/codebuddy and uncatalogued restingOptions validation for cline/droid', async () => {
+  it('uses static seed catalogs for gemini/codebuddy and uncatalogued restingOptions validation for cline', async () => {
     const geminiBot = makeTestBot({ id: 'b-gem', agent: 'gemini' })
     const gemini = makeHarness({ bot: geminiBot })
     expect(
       (await gemini.prepare({ setupEdit: { model: 'gemini-2.5-pro' } })).resolve(geminiBot)
-    ).toEqual({
-      launch: { model: 'gemini-2.5-pro' }
-    })
+    ).toEqual({ launch: { model: 'gemini-2.5-pro' } })
     await expect(gemini.prepare({ setupEdit: { model: 'not-a-gemini-model' } })).rejects.toThrow(
       /not available for gemini/
     )
@@ -248,12 +287,20 @@ describe('bot-agent-setup-validation', () => {
     await expect(cline.prepare({ launch: { model: 'default' } })).rejects.toThrow(/--model default/)
   })
 
-  it('refuses cleanly without mutating when the bot agent drifts concurrently between probe and commit', async () => {
-    const bot = makeTestBot({ id: 'b1', agent: 'claude' })
-    const { prepare } = makeHarness({ bot, catalogs: { claude: liveCatalog(CLAUDE_MODELS) } })
+  it('refuses cleanly on concurrent agent drift or launch drift when no catalog was loaded', async () => {
+    const bot = makeTestBot({ id: 'b1', agent: 'claude', launch: { model: 'claude-sonnet-4-6' } })
+    const { prepare, readCatalog } = makeHarness({
+      bot,
+      catalogs: { claude: liveCatalog(CLAUDE_MODELS) }
+    })
+    const prepared = await prepare({ setupEdit: { model: 'claude-opus-4-6' } })
+    expect(() => prepared.resolve({ ...bot, agent: 'codex' })).toThrow(/changed concurrently/)
 
-    const prepared = await prepare({ setupEdit: { model: 'claude-sonnet-4-6' } })
-    const drifted: Bot = { ...bot, agent: 'codex' }
-    expect(() => prepared.resolve(drifted)).toThrow(/changed concurrently/)
+    readCatalog.mockClear()
+    const noop = await prepare({ setupEdit: { model: 'claude-sonnet-4-6' } })
+    expect(readCatalog).not.toHaveBeenCalled()
+    expect(() => noop.resolve({ ...bot, launch: { model: 'claude-opus-4-6' } })).toThrow(
+      /launch settings changed concurrently/
+    )
   })
 })

@@ -4,13 +4,14 @@ import {
   sameBotAgentSetup,
   type BotAgentSetup
 } from '../../shared/bots/bot-agent-setup'
-import { botLaunchFromChoices, type BotLaunch } from '../../shared/bots/bot-launch'
+import { BotLaunchSchema, botLaunchFromChoices, type BotLaunch } from '../../shared/bots/bot-launch'
 import type { BotUpdateParams } from '../../shared/rpc-contract/bots-params'
 import type { AgentSessionModelCatalogResult } from '../../shared/agent-session/agent-session-wire'
 import { optionCatalogAgent } from '../../shared/agent-session/options/option-catalog-agent'
 import { finishedListingIds } from '../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 import { keptSetupCatalog } from '../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
 import { getAgentSessionOptionLaunchCatalog } from '../../shared/agent-session/options/agent-session-option-catalog'
+import { piModelOptionIdRefusal } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { readAgentSessionUnavailable } from '../../shared/agent-session/failures/agent-session-availability'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import {
@@ -26,12 +27,8 @@ import {
   type CatalogContext
 } from './bot-agent-setup-catalog-rules'
 
-export type BotSetupValidationDeps = {
-  agentChoices?: (runtime: OrcaRuntimeService) => Promise<HostBotAgentChoices>
-  homeFolder?: (bot: Pick<Bot, 'folder'>) => string
-}
-export type PreparedBotAgentSetupUpdate = {
-  resolve: (current: Bot) => { agent?: BotAgent; launch?: BotLaunch | null } | null
+function invalid(message: string): never {
+  throw new InvalidArgumentError(message)
 }
 
 const setupOf = (bot: Pick<Bot, 'agent' | 'launch'>): BotAgentSetup => ({
@@ -44,11 +41,10 @@ function isModelDiscoveryUnavailable(agent: string): boolean {
   if (!spec) {
     return false
   }
-  const specs = [
-    spec,
-    ...(spec.hostBackend ? [spec.hostBackend.spec, ...(spec.hostBackend.otherSpecs ?? [])] : [])
-  ]
-  return specs.every((entry) => entry.modelDiscovery.kind === 'unavailable')
+  const host = spec.hostBackend
+    ? [spec.hostBackend.spec, ...(spec.hostBackend.otherSpecs ?? [])]
+    : []
+  return [spec, ...host].every((entry) => entry.modelDiscovery.kind === 'unavailable')
 }
 
 const UNAVAILABLE_REASONS: Readonly<Record<string, string>> = {
@@ -68,7 +64,7 @@ function assertAgentRunnable(agent: BotAgent, choices: HostBotAgentChoices): voi
   const note = runnable.length
     ? `Available agents on this host: ${runnable.join(', ')}.`
     : 'No runnable bot agents are currently available on this host.'
-  throw new InvalidArgumentError(
+  invalid(
     `Bot agent "${agent}" ${UNAVAILABLE_REASONS[reason] ?? 'cannot run bot chats on this host'}. ${note}`
   )
 }
@@ -78,13 +74,13 @@ function describeCatalogFailure(agent: BotAgent, catalog: AgentSessionModelCatal
     return `Timed out waiting for ${agent} to list available models on this host. Try again, or use --model default to reset.`
   }
   const reason = readAgentSessionUnavailable(catalog.unavailable)?.reason
-  const byReason: Record<string, string> = {
-    cliMissing: `the ${agent} CLI is missing on this host`,
-    agentCommandNotRunnable: `the configured ${agent} command cannot run on this host`,
-    notSignedIn: `the ${agent} account is signed out on this host`
-  }
   const detail =
-    (reason && byReason[reason]) ||
+    (reason &&
+      {
+        cliMissing: `the ${agent} CLI is missing on this host`,
+        agentCommandNotRunnable: `the configured ${agent} command cannot run on this host`,
+        notSignedIn: `the ${agent} account is signed out on this host`
+      }[reason]) ||
     (catalog.listingInProgress
       ? 'model discovery is still in progress on this host. Try again'
       : `the host could not load its model catalog. Check that ${agent} is signed in and working, or use --model default to reset`)
@@ -111,7 +107,13 @@ async function loadCatalogContext(
   if (raw.origin !== 'unknown' && verifiedIds?.length) {
     const filtered = keptSetupCatalog(catalogAgent, raw)
     if (filtered.origin !== 'unknown') {
-      return { kind: 'live', catalogAgent, catalog: filtered, verifiedIds }
+      const verifiedIdSet = new Set(verifiedIds)
+      return {
+        kind: 'live',
+        catalogAgent,
+        fastModeSupported: filtered.fastModeSupport?.supported !== false,
+        verifiedModels: filtered.models.filter((row) => verifiedIdSet.has(row.id))
+      }
     }
   }
   if (isModelDiscoveryUnavailable(catalogAgent)) {
@@ -120,30 +122,42 @@ async function loadCatalogContext(
       ? { kind: 'static', catalogAgent, staticCatalog }
       : { kind: 'uncatalogued', catalogAgent }
   }
-  throw new InvalidArgumentError(describeCatalogFailure(agent, raw))
+  invalid(describeCatalogFailure(agent, raw))
+}
+
+function finalizeSetup(agent: BotAgent, launch: BotLaunch | undefined, validateLaunch: boolean) {
+  if (launch && !BotLaunchSchema.safeParse(launch).success) {
+    invalid('Invalid launch choice')
+  }
+  const piRefusal =
+    validateLaunch && agent === 'pi' && launch?.model
+      ? piModelOptionIdRefusal(launch.model)
+      : undefined
+  if (piRefusal) {
+    invalid(piRefusal)
+  }
+  return { agent, launch, validateLaunch }
 }
 
 function computeNextSetup(
   current: Pick<Bot, 'agent' | 'launch'>,
   updates: Pick<BotUpdateParams['updates'], 'setupEdit' | 'agent' | 'launch'>,
-  ctx: CatalogContext
-): { agent: BotAgent; launch: BotLaunch | undefined; validateLaunch: boolean } {
+  ctx: CatalogContext | null
+) {
   if (updates.setupEdit) {
     const edit = updates.setupEdit
     const merged = mergeBotAgentSetup(setupOf(current), edit, {
-      reconcileModelOptions:
-        ctx.kind === 'none' ? undefined : (a, m, c) => reconcileCarriedOptions(a, m, c, ctx)
+      reconcileModelOptions: ctx ? (a, m, c) => reconcileCarriedOptions(a, m, c, ctx) : undefined
     })
     if (!merged.ok) {
-      throw new InvalidArgumentError(merged.message)
+      invalid(merged.message)
     }
-    return {
-      agent: merged.setup.agent ?? current.agent,
-      launch: merged.setup.launch,
-      validateLaunch:
-        merged.setup.launch !== undefined &&
-        (typeof edit.model === 'string' || typeof edit.effort === 'string')
-    }
+    const { agent = current.agent, launch } = merged.setup
+    return finalizeSetup(
+      agent,
+      launch,
+      launch !== undefined && (typeof edit.model === 'string' || typeof edit.effort === 'string')
+    )
   }
   const agent = updates.agent ?? current.agent
   if (updates.launch === null || (updates.launch === undefined && agent !== current.agent)) {
@@ -153,42 +167,57 @@ function computeNextSetup(
     return { agent, launch: current.launch, validateLaunch: false }
   }
   if (updates.launch.options && 'model' in updates.launch.options) {
-    throw new InvalidArgumentError(
-      'Launch options cannot contain nested "model"; set model at the top level.'
-    )
+    invalid('Launch options cannot contain nested "model"; set model at the top level.')
   }
-  const normalized = botLaunchFromChoices(updates.launch)
+  let launch = botLaunchFromChoices(updates.launch)
   if (
-    (updates.launch.model !== undefined && normalized?.model !== updates.launch.model) ||
-    Object.entries(updates.launch.options ?? {}).some(([k, v]) => normalized?.options?.[k] !== v)
+    (updates.launch.model !== undefined && launch?.model !== updates.launch.model) ||
+    Object.entries(updates.launch.options ?? {}).some(([k, v]) => launch?.options?.[k] !== v)
   ) {
-    throw new InvalidArgumentError('Invalid launch choice')
+    invalid('Invalid launch choice')
   }
-  return { agent, launch: normalized, validateLaunch: normalized !== undefined }
+  const prev = current.launch?.options
+  if (
+    ctx &&
+    agent === current.agent &&
+    launch?.model &&
+    launch.model !== current.launch?.model &&
+    launch.options &&
+    prev
+  ) {
+    const entries = Object.entries(launch.options)
+    const carried = Object.fromEntries(entries.filter(([k, v]) => prev[k] === v))
+    if (Object.keys(carried).length) {
+      const explicit = Object.fromEntries(entries.filter(([k, v]) => prev[k] !== v))
+      launch = botLaunchFromChoices({
+        model: launch.model,
+        options: { ...reconcileCarriedOptions(agent, launch.model, carried, ctx), ...explicit }
+      })
+    }
+  }
+  return finalizeSetup(agent, launch, launch !== undefined)
 }
 
 /** Runs host-side eligibility/catalog checks outside BotController's lock, then resolves inside the lock. */
 export async function prepareBotAgentSetupUpdate(
   runtime: OrcaRuntimeService,
   botId: string,
-  updates: Pick<BotUpdateParams['updates'], 'setupEdit' | 'agent' | 'launch'>,
-  deps: BotSetupValidationDeps = {}
-): Promise<PreparedBotAgentSetupUpdate> {
+  updates: Pick<BotUpdateParams['updates'], 'setupEdit' | 'agent' | 'launch'>
+) {
   const snapshot = runtime.bots.list().find((entry) => entry.id === botId)
   if (!snapshot) {
     throw new Error('bot_not_found')
   }
-  const resolveHome = deps.homeFolder ?? botHomeFolder
-  const boundHome = resolveHome(snapshot)
+  const boundHome = botHomeFolder(snapshot)
   const boundSetup = setupOf(snapshot)
-  const tentative = computeNextSetup(snapshot, updates, { kind: 'none' })
+  const tentative = computeNextSetup(snapshot, updates, null)
   const agentSwitch = tentative.agent !== snapshot.agent
   if (agentSwitch) {
-    assertAgentRunnable(tentative.agent, await (deps.agentChoices ?? hostBotAgentChoices)(runtime))
+    assertAgentRunnable(tentative.agent, await hostBotAgentChoices(runtime))
   }
-  let ctx: CatalogContext = { kind: 'none' }
+  let ctx: CatalogContext | null = null
   const validate = (agent: BotAgent, launch: BotLaunch) =>
-    validateBotLaunch(agent, launch, ctx, runtime.requireStore().getSettings())
+    ctx && validateBotLaunch(agent, launch, ctx, runtime.requireStore().getSettings())
   if (
     (agentSwitch || !sameBotAgentSetup(boundSetup, setupOf(tentative))) &&
     tentative.validateLaunch
@@ -200,24 +229,16 @@ export async function prepareBotAgentSetupUpdate(
     }
   }
   return {
-    resolve: (current) => {
-      if (current.agent !== snapshot.agent || resolveHome(current) !== boundHome) {
-        throw new InvalidArgumentError(
-          'Bot agent or home folder changed concurrently; retry your update.'
-        )
+    resolve: (current: Bot): { agent?: BotAgent; launch?: BotLaunch | null } | null => {
+      if (current.agent !== snapshot.agent || botHomeFolder(current) !== boundHome) {
+        invalid('Bot agent or home folder changed concurrently; retry your update.')
       }
       const currentSetup = setupOf(current)
       const resolved = computeNextSetup(current, updates, ctx)
-      if (
-        resolved.validateLaunch &&
-        ctx.kind === 'none' &&
-        !sameBotAgentSetup(boundSetup, currentSetup)
-      ) {
-        throw new InvalidArgumentError(
-          'Bot launch settings changed concurrently; retry your update.'
-        )
+      if (resolved.validateLaunch && !ctx && !sameBotAgentSetup(boundSetup, currentSetup)) {
+        invalid('Bot launch settings changed concurrently; retry your update.')
       }
-      if (resolved.validateLaunch && resolved.launch && ctx.kind !== 'none') {
+      if (resolved.validateLaunch && resolved.launch) {
         validate(resolved.agent, resolved.launch)
       }
       return sameBotAgentSetup(currentSetup, setupOf(resolved))

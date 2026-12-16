@@ -22,6 +22,8 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 
+const efforts = (...values: string[]) => values.map((value) => ({ value, label: value }))
+
 const TEST_CATALOGS = {
   claude: {
     origin: 'probe' as const,
@@ -32,21 +34,14 @@ const TEST_CATALOGS = {
         id: 'claude-sonnet-4-6',
         label: 'Sonnet 4.6',
         isDefault: true,
-        efforts: [
-          { value: 'low', label: 'Low' },
-          { value: 'medium', label: 'Medium' },
-          { value: 'high', label: 'High' }
-        ],
+        efforts: efforts('low', 'medium', 'high'),
         supportsFastMode: false
       },
       {
         id: 'claude-opus-4-6',
         label: 'Opus 4.6',
         isDefault: false,
-        efforts: [
-          { value: 'medium', label: 'Medium' },
-          { value: 'high', label: 'High' }
-        ],
+        efforts: efforts('medium', 'high'),
         supportsFastMode: true
       }
     ]
@@ -55,15 +50,7 @@ const TEST_CATALOGS = {
     origin: 'probe' as const,
     fetchedAt: 1,
     models: [
-      {
-        id: 'gemini-4-neon',
-        label: 'Neon',
-        isDefault: true,
-        efforts: [
-          { value: 'medium', label: 'Medium' },
-          { value: 'high', label: 'High' }
-        ]
-      }
+      { id: 'gemini-4-neon', label: 'Neon', isDefault: true, efforts: efforts('medium', 'high') }
     ]
   }
 }
@@ -98,6 +85,7 @@ describe('bot launch settings apply on the next turn', () => {
         edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)
       ) => {
         const u = typeof edit === 'function' ? edit(saved) : edit
+        expect(u && 'setupEdit' in u).toBeFalsy()
         saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
         return saved
       }
@@ -257,6 +245,7 @@ describe('bot launch settings apply on the next turn', () => {
         edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)
       ) => {
         const u = typeof edit === 'function' ? edit(saved) : edit
+        expect(u && 'setupEdit' in u).toBeFalsy()
         saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
         return saved
       }
@@ -279,6 +268,7 @@ describe('bot launch settings apply on the next turn', () => {
 
       // Same-agent model change keeps compatible effort and drops unsupported fastMode.
       await updateBot({ botId: saved.id, updates: { setupEdit: { model: sonnet } } }, ctx)
+      expect('setupEdit' in saved).toBe(false)
       expect(saved.launch).toEqual({ model: sonnet, options: { effort: 'high' } })
       expect(cur.store.getRecord('home-chat-se')?.options).toEqual({
         model: sonnet,

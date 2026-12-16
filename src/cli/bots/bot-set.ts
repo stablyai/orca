@@ -1,5 +1,4 @@
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
-import { piModelOptionIdRefusal } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -8,27 +7,23 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots, findBot } from './bot'
 
 const defaultToNull = (value: string) => (value.toLowerCase() === 'default' ? null : value)
+function invalid(message: string): never {
+  throw new RuntimeClientError('invalid_argument', message)
+}
 
 function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdit {
   const rawAgent = getPresentNonBlankStringFlag(flags, 'agent')
   const rawModel = getPresentNonBlankStringFlag(flags, 'model')
   const rawEffort = getPresentNonBlankStringFlag(flags, 'effort')
   if (rawAgent === undefined && rawModel === undefined && rawEffort === undefined) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Pass --agent, --model, --effort, or a combination.'
-    )
+    invalid('Pass --agent, --model, --effort, or a combination.')
   }
   if (rawAgent === 'bot') {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `--agent bot is only for bot automations; pass one of: ${BOT_AGENTS.join(', ')}.`
-    )
+    invalid(`--agent bot is only for bot automations; pass one of: ${BOT_AGENTS.join(', ')}.`)
   }
   if (rawAgent !== undefined && !isBotAgent(rawAgent)) {
     const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === rawAgent)
-    throw new RuntimeClientError(
-      'invalid_argument',
+    invalid(
       `Bots can't run on ${rawAgent}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
     )
   }
@@ -38,10 +33,7 @@ function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdi
     ...(rawEffort !== undefined ? { effort: defaultToNull(rawEffort) } : {})
   })
   if (!parsed.success) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      parsed.error.issues[0]?.message ?? 'Invalid launch choice'
-    )
+    invalid(parsed.error.issues[0]?.message ?? 'Invalid launch choice')
   }
   return parsed.data
 }
@@ -55,14 +47,6 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
     const setupEdit = parseBotSetSetupEdit(flags)
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
-    const targetAgent = setupEdit.agent ?? bot.agent
-    const piRefusal =
-      targetAgent === 'pi' && typeof setupEdit.model === 'string'
-        ? piModelOptionIdRefusal(setupEdit.model)
-        : undefined
-    if (piRefusal) {
-      throw new RuntimeClientError('invalid_argument', piRefusal)
-    }
     let result: Awaited<ReturnType<typeof callBots<{ bot: Bot }>>>
     try {
       result = await callBots<{ bot: Bot }>(client, 'bots.update', {
