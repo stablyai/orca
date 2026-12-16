@@ -215,14 +215,13 @@ export async function recordAntigravityUsageReading(
     throw signal.reason ?? new Error('Aborted')
   }
   if (!after.login) {
-    // An unreadable login neither proves nor rules out a switch: keep only a quota-free reading such as a sign-in hold.
-    return after.unreadable && limits.status !== 'ok'
-      ? null
-      : {
-          switched: true,
-          account: null,
-          accounts: buildAntigravityAccountUsageList(vault, target, null)
-        }
+    // An unreadable login neither proves nor rules out a switch: keep a quota-free reading such as a sign-in
+    // hold, and drop quota without a roster so the generation and saved accounts stay put.
+    if (after.unreadable) {
+      return limits.status === 'ok' ? { switched: true, account: null, accounts: null } : null
+    }
+    const accounts = buildAntigravityAccountUsageList(vault, target, null)
+    return { switched: true, account: null, accounts }
   }
   let account: { id: string | null; email: string | null } | null = null
   if (before.kind === 'credential') {

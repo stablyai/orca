@@ -107,6 +107,10 @@ export class UsageService extends RateLimitService {
   supersede() {
     this.antigravityFetchGeneration++
   }
+
+  generation() {
+    return this.antigravityFetchGeneration
+  }
 }
 
 export function createDirectHost(fetchMock: Mock<typeof realFetch>) {

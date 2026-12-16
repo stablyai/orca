@@ -298,9 +298,9 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, snapshotGen)
     }
     if (finish.switched) {
-      // Login changed mid-fetch; drop the stale reading and queue one fresh read for the new login.
-      // A vault error (no roster) proves no change, so lanes joined to this generation reuse that read.
+      // Drop the unverified reading and queue one re-read; only a confirmed switch (roster) moves the generation.
       this.antigravityFetchGeneration += finish.accounts ? 1 : 0
+      this.antigravitySwitchesSeen += 1
       const enabled = this.isProviderUsageEnabled('antigravity')
       this.updateState({ ...this.state, antigravity: this.pendingAntigravitySnapshot(enabled) })
       if (enabled && !options?.switchRetry) {

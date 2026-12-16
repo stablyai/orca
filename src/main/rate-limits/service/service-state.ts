@@ -146,6 +146,8 @@ export abstract class RateLimitServiceState {
   protected zcodeFetchGeneration = 0
   protected deepseekFetchGeneration = 0
   protected antigravityFetchGeneration = 0
+  // Counts dropped mid-fetch readings so joined target reads know the lane already spent its re-read.
+  protected antigravitySwitchesSeen = 0
   protected antigravitySnapshotGeneration = 0
   protected antigravityUsageAbortController = new AbortController()
   protected lastOpencodeConfigHash = ''

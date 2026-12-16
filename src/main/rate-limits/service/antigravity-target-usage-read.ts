@@ -36,6 +36,7 @@ export type AntigravityTargetUsageExecutionContext = {
   isStoppedOrDisabled: () => boolean
   getLiveFetchTarget: () => RateLimitRuntimeTarget
   getLiveGeneration: () => number
+  getLiveSwitches: () => number
   isLiveLaneFetching: () => boolean
   waitForLiveLaneIdle: () => Promise<void>
   shouldRefreshLiveLaneNow: () => boolean
@@ -101,6 +102,7 @@ export async function executeAntigravityTargetUsageRead(
     const beforeConcreteKey = concreteReadingTargetKey(beforeSnapshot.reading)
     if (beforeConcreteKey === null || beforeConcreteKey === ctx.targetKey) {
       const liveGen = ctx.getLiveGeneration()
+      const liveSwitches = ctx.getLiveSwitches()
       if (ctx.isLiveLaneFetching()) {
         const wait = ctx.explicit ? ctx.fetchLiveLane(true) : ctx.waitForLiveLaneIdle()
         await raceDeadline(wait, combinedSignal).catch(() => {})
@@ -112,11 +114,16 @@ export async function executeAntigravityTargetUsageRead(
       }
       const afterSnapshot = ctx.readLiveLaneSnapshot()
       const afterConcreteKey = concreteReadingTargetKey(afterSnapshot.reading)
+      // A lane that dropped a switched reading already spent its one re-read on this target; never read a third time.
+      const laneRead = ctx.getLiveGeneration() === liveGen || ctx.getLiveSwitches() !== liveSwitches
       const stillSameTarget =
-        ctx.getLiveGeneration() === liveGen &&
+        laneRead &&
         (await isSameResolvedWslDistro(ctx.targetKey, ctx.getLiveFetchTarget(), combinedSignal))
       if (stillSameTarget && (afterConcreteKey === null || afterConcreteKey === ctx.targetKey)) {
-        return afterSnapshot
+        // A lane left pending after its last re-read has no result to cache yet.
+        return afterSnapshot.reading?.status === 'fetching'
+          ? { reading: null, accounts: afterSnapshot.accounts, switched: true }
+          : afterSnapshot
       }
     }
   }
