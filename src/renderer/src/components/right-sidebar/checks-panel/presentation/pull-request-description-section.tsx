@@ -184,7 +184,7 @@ export function PullRequestDescriptionSection(props: {
                 data-description-clamped={!expanded && overflow ? '' : undefined}
                 className={cn(
                   'native-chat-appearance',
-                  !expanded && 'max-h-[240px] overflow-hidden',
+                  !expanded && 'max-h-[160px] overflow-hidden',
                   !expanded && overflow && CLAMP_MASK
                 )}
                 onBlur={(event) => {
