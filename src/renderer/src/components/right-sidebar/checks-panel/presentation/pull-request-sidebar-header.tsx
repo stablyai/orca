@@ -134,7 +134,7 @@ export function PullRequestSidebarHeader(props: {
     )
 
   return (
-    <div className="flex flex-col px-4 pt-[13px] pb-[14px]">
+    <div className="flex flex-col px-4 pt-1 pb-[14px]">
       <div className="flex min-h-[22px] items-center gap-[5px] text-xs">
         {props.onBack && (
           <Button
