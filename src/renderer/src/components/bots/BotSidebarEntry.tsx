@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
@@ -19,7 +19,6 @@ import {
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
-import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import type { BotLineLive } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
@@ -42,6 +41,15 @@ import {
   type BotWindowEntryWorkersHandler
 } from './bot-window-scope'
 import { appStoreActions } from '@/store/actions'
+
+const BotSidebarChats = lazyWithPreload(() =>
+  import('./BotSidebarChats').then((module) => ({ default: module.BotSidebarChats }))
+)
+const AttachedWorktreeCards = lazyWithPreload(() =>
+  import('@/components/sidebar/AttachedWorktreeCards').then((module) => ({
+    default: module.AttachedWorktreeCards
+  }))
+)
 
 // The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
 export const BOT_WORKSPACE_LINE_INDENT = 19
@@ -178,18 +186,20 @@ export function BotSidebarEntry({
               : BOT_WORKSPACE_LINE_INDENT
           }}
         >
-          <BotSidebarList
-            bot={bot}
-            workspaces={workspaces}
-            allWorkspaces={ordered}
-            lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-            activeLine={activeLine}
-            lineLive={lineLive}
-            allowFold={!alwaysExpanded}
-            onFoldBot={alwaysExpanded ? undefined : () => toggleCollapsedGroup(groupKey)}
-            onOpen={onOpen}
-            onShortcutWorkersChange={onShortcutWorkersChange}
-          />
+          <React.Suspense fallback={null}>
+            <BotSidebarList
+              bot={bot}
+              workspaces={workspaces}
+              allWorkspaces={ordered}
+              lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+              activeLine={activeLine}
+              lineLive={lineLive}
+              allowFold={!alwaysExpanded}
+              onFoldBot={alwaysExpanded ? undefined : () => toggleCollapsedGroup(groupKey)}
+              onOpen={onOpen}
+              onShortcutWorkersChange={onShortcutWorkersChange}
+            />
+          </React.Suspense>
         </div>
       )}
     </BotSidebarDragFrame>
@@ -224,6 +234,14 @@ export function BotSidebarList({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const chatTree = useBotOwnChatTree(bot)
+  useEffect(() => {
+    if (chatTree.state === 'loading') {
+      BotSidebarChats.preload()
+      if (workspaces.length > 0) {
+        AttachedWorktreeCards.preload()
+      }
+    }
+  }, [chatTree.state, workspaces.length])
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
     if (chatTree.state === 'ready') {

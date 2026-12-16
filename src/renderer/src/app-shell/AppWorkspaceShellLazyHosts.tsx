@@ -109,12 +109,13 @@ export function RightSidebarLoadingFallback({
     selectWorktreeCreationSurfaceShown
   )
   const panel = pendingBot ? 'bot-chats' : creatingWorktree ? null : effectiveTab
+  const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
   const isFolderWorkspace = items.activeFolderWorkspaceKey !== null
   useEffect(() => {
-    if (panel && !onRetry) {
+    if (panel && !onRetry && (panel !== 'explorer' || hasWorkspace)) {
       preloadRightSidebarPanel(panel, isFolderWorkspace)
     }
-  }, [isFolderWorkspace, onRetry, panel])
+  }, [hasWorkspace, isFolderWorkspace, onRetry, panel])
   const activityBarPosition = useAppStoreKey('activityBarPosition')
   const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar

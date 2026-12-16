@@ -1,6 +1,6 @@
 import { useRuntimeProjectViewport } from '@/hooks/ipc-events/workspace-catalog/runtime-project-viewport'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
@@ -26,13 +26,13 @@ import { useWorktreeDragSession } from '../drag/use-session'
 import { useWorktreeDocumentDrop } from '../drag/use-document-drop'
 import { useWorktreeLineageDropCommit } from '../drag/use-lineage-drop-commit'
 import { withKeyboardPreview } from '../navigation/use-keyboard'
-import { useWorktreeViewportKeyboardNavigation } from './use-keyboard-navigation'
+import type { useWorktreeViewportKeyboardNavigation } from './use-keyboard-navigation'
 import { useWorktreeRowGeometry } from './use-row-geometry'
 import { useWorktreeListVirtualizer } from './use-virtualizer'
 import { useWorktreeNativeDrag } from '../drag/use-native-drag'
 import { useWorktreePointerDrag } from '../drag/use-pointer-drag'
 import { useWorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
-import { useWorktreeSidebarScrollSuppression } from './use-scroll-suppression'
+import type { WorktreeSidebarScrollSuppression } from './use-scroll-suppression'
 import { EMPTY_PROJECT_GROUPS, type VirtualizedWorktreeViewportProps } from './viewport-props'
 import { useWorktreeDropCommitContext } from '../drag/use-drop-commit-context'
 import { buildWorktreeVirtualRowContext } from './virtual-row-context'
@@ -50,9 +50,17 @@ const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
 
 const EMPTY_DRAG_UNITS_BY_ROW: ReadonlyMap<number, { identity: string }> = new Map()
 
-export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktreeViewport(
-  props: VirtualizedWorktreeViewportProps
-) {
+export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktreeViewport({
+  viewport: props,
+  scrollRef,
+  scrollSuppression,
+  keyboardNav
+}: {
+  viewport: VirtualizedWorktreeViewportProps
+  scrollRef: React.RefObject<HTMLDivElement | null>
+  scrollSuppression: WorktreeSidebarScrollSuppression
+  keyboardNav: ReturnType<typeof useWorktreeViewportKeyboardNavigation>
+}) {
   const t = useTranslate()
   useUiLanguageRevision()
   const {
@@ -70,7 +78,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     scrollOffsetRef,
     scrollAnchorRef
   } = props
-  const scrollRef = useRef<HTMLDivElement>(null)
   // Why: callback-ref only mutates scrollRef; state re-runs the scroll-to-top listener attach.
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const settings = useAppStoreKey('settings')
@@ -89,15 +96,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const projectActions = useRepoHeaderProjectActions(props, settings)
 
   const reveal = useSidebarRevealHighlight()
-  const scrollSuppression = useWorktreeSidebarScrollSuppression(scrollRef)
   const { markDirectScrollInput } = scrollSuppression
   const programmaticScrollMarks = useMemo(() => createProgrammaticScrollMarks(), [])
-
-  const keyboardNav = useWorktreeViewportKeyboardNavigation({
-    props,
-    scrollRef,
-    markDirectScrollInput
-  })
 
   const rowProps = useMemo(
     () => withKeyboardPreview(props, keyboardNav.keyboardPreview),
@@ -302,7 +302,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
       cancelPendingRevealFrames,
       clearRevealHighlightFrame,
       clearRevealHighlightTimeout,
-      clearWorktreeDrag
+      clearWorktreeDrag,
+      scrollRef
     ]
   )
   const handleScrollPointerDown = useCallback(

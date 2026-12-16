@@ -10,7 +10,6 @@ import {
 } from '@/components/editor/check-details/actions/check-run-details-tab'
 import { isSameGitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-project-ref'
 import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/views/editor-tab-view-types'
-import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import type { OpenFile } from '../types/open-file'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
@@ -266,14 +265,17 @@ export function createCheckRunDetailsActions(
         const repoOwnerExecutionHostId = forgeOwnerHostIdForWorkspace(repo, worktree)
         // GitLab jobs require GitLab trace; GitHub check-runs returns null and blanks the refreshed tab.
         const details = check.gitlabJobId
-          ? await loadGitLabJobLogDetails({
-              repoPath: repo.path,
-              repoId: repo.id,
-              repoOwnerExecutionHostId,
-              check,
-              // Why: a fork MR's job lives in the source project, not the repo's own.
-              projectRef: checkRunDetails.gitlabProjectRef ?? null
-            })
+          ? await import('@/runtime/repository-gitlab/gitlab-job-trace-client').then(
+              ({ loadGitLabJobLogDetails }) =>
+                loadGitLabJobLogDetails({
+                  repoPath: repo.path,
+                  repoId: repo.id,
+                  repoOwnerExecutionHostId,
+                  check,
+                  // Why: a fork MR's job lives in the source project, not the repo's own.
+                  projectRef: checkRunDetails.gitlabProjectRef ?? null
+                })
+            )
           : await get().fetchPRCheckDetails(
               repo.path,
               {

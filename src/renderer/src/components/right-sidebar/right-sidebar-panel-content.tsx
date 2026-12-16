@@ -1,12 +1,13 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { EmptyFileExplorer } from './file-explorer/panel/EmptyFileExplorer'
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import { rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
+import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
 import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
 
-const FileExplorer = lazy(rightSidebarPanelLoaders.explorer)
 const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceControl)
 const SourceControl = lazy(rightSidebarPanelLoaders.sourceControl)
 const ChecksPanel = lazy(rightSidebarPanelLoaders.checks)
@@ -18,6 +19,13 @@ const BotActivityPanel = lazy(rightSidebarPanelLoaders.botActivity)
 const BotConnectorsPanel = lazy(rightSidebarPanelLoaders.botConnectors)
 const BotChatsPanel = lazy(rightSidebarPanelLoaders.botChats)
 const BotPeoplePanel = lazy(rightSidebarPanelLoaders.botPeople)
+
+function ExplorerPanel(): React.JSX.Element {
+  const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
+  // Retain the explorer's SSH generations and cache guards through transient gaps in ownership.
+  const mounted = useLatchedOpen(hasWorkspace)
+  return mounted ? <FileExplorer /> : <EmptyFileExplorer />
+}
 
 type RightSidebarPanelContentProps = {
   effectiveTab: ActiveRightSidebarTab
@@ -44,7 +52,7 @@ export function RightSidebarPanelContent({
       data-right-sidebar-panel=""
     >
       <Suspense fallback={<RightSidebarPanelLoadingState tab={effectiveTab} title={tabTitle} />}>
-        {effectiveTab === 'explorer' && <FileExplorer />}
+        {effectiveTab === 'explorer' && <ExplorerPanel />}
         {effectiveTab === 'source-control' &&
           (isFolderWorkspace ? (
             rightSidebarOpen && <FolderWorkspaceSourceControl />

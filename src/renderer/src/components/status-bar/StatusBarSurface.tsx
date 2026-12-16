@@ -1,3 +1,4 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { PanelsTopLeft } from 'lucide-react'
 import React from 'react'
@@ -37,6 +38,19 @@ const SshStatusSegment = lazyWithRetry(() =>
     default: module.SshStatusSegment
   }))
 )
+
+function RemoteHostStatus(): React.JSX.Element | null {
+  const hasHosts = useAppStoreFields(
+    ['sshTargetLabels', 'runtimeEnvironments'],
+    ({ sshTargetLabels, runtimeEnvironments }) =>
+      sshTargetLabels.size > 0 || runtimeEnvironments.length > 0
+  )
+  return hasHosts ? (
+    <React.Suspense fallback={null}>
+      <SshStatusSegment />
+    </React.Suspense>
+  ) : null
+}
 
 export type StatusBarProps = {
   floatingTerminalOpen: boolean
@@ -102,7 +116,7 @@ export function StatusBarSurface({
             {petEnabled ? <PetStatusSegment /> : null}
             {showResourceUsage ? <ResourceUsageStatusSegment /> : null}
             {showPorts ? <PortsStatusSegment /> : null}
-            {showSsh ? <SshStatusSegment /> : null}
+            {showSsh ? <RemoteHostStatus /> : null}
           </React.Suspense>
           {showFloatingTerminalToggle && (
             <FloatingTerminalIconContextMenu currentLocation="status-bar" className="relative">

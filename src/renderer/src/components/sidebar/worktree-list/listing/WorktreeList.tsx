@@ -30,7 +30,7 @@ import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { SidebarWorktreeListDialogs } from '../rows/ProjectGroupDialogs'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
-import { VirtualizedWorktreeViewport } from '../viewport/VirtualizedWorktreeViewport'
+import { WorktreeViewport } from '../viewport/WorktreeViewport'
 import { selectSidebarCycleOrigin } from '../navigation/sidebar-keyboard-cycle-state'
 import { markSidebarWorktreeActiveImmediately } from '../rows/option-dom'
 import { EMPTY_PROJECT_GROUPS } from '../viewport/viewport-props'
@@ -323,7 +323,7 @@ const WorktreeList = React.memo(function WorktreeList({
         }}
         onOpenWorktreeVisibility={handleOpenWorktreeVisibility}
       />
-      <VirtualizedWorktreeViewport
+      <WorktreeViewport
         // Wake moves status headers; preserve viewport identity across those changes.
         key={`group:${groupBy}:host:${filterState.visibleWorkspaceHostIds?.join(',') ?? 'all'}:lineage`}
         rows={markedSectionRows}
