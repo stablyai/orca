@@ -2210,7 +2210,17 @@
         "model": "Modell auswählen",
         "effort": "Denkaufwand auswählen",
         "planSwitch": "In den Planmodus wechseln",
-        "buildSwitch": "In den Build-Modus wechseln"
+        "buildSwitch": "In den Build-Modus wechseln",
+        "antigravityBoost": "Boost-Multi-Agenten-Orchestrator für komplexe Aufgaben aufrufen",
+        "antigravityBrowser": "Browser-Agenten für Webaufgaben aufrufen",
+        "antigravityCompact": "Gespräch jetzt komprimieren (Verlauf zusammenfassen, um das Kontextfenster freizugeben)",
+        "antigravityGoal": "Ausführen, bis das angegebene Ziel vollständig erreicht ist",
+        "antigravityGrillMe": "Durch Rückfragen gemeinsam einen Plan abstimmen",
+        "antigravityLearn": "Aktuelle Erfolge oder Korrekturen auswerten, um wiederverwendbare Skills oder Regeln festzuhalten",
+        "antigravityPlan": "Vor dem Ausführen einer Aufgabe sorgfältig planen",
+        "antigravitySchedule": "Anweisung nach wiederkehrendem Zeitplan oder als einmaligen Timer ausführen",
+        "antigravityTeamwork": "Ein Agenten-Team aufrufen, um große Projekte eigenständig zu bearbeiten",
+        "antigravityUsage": "Token-Nutzung der Sitzung und Kontokontingent anzeigen"
       },
       "turnDiff": {
         "changed_one": "{{count}} geänderte Datei",

@@ -3,6 +3,8 @@ import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
 // Launch admission opens the single-writer store before chat-host installation; both must reuse this instance.
 
 import { existsSync } from 'node:fs'
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { hasStartupJournalFiles } from './persisted-agent-session-database-file'
 import {
   journalDatabasePath,
   journalDomainDatabasePath
@@ -31,6 +33,7 @@ export type AgentSessionRecordStoreLocation = {
 >
 
 export type OpenedAgentSessionRecordStore = {
+  hasSavedChats: boolean
   journalDatabase: JournalSqlDatabase
   store: AgentSessionRecordStore
 }
@@ -48,6 +51,7 @@ type RecordStoreSlot = {
 }
 
 let opening: RecordStoreSlot | null = null
+let retirementGeneration = 0
 const pendingDatabaseClose = new Set<JournalSqlDatabase>()
 
 /** Keep failed standalone/open-failure closes owned until a later stop or open retries them. */
@@ -61,6 +65,23 @@ export async function closeAgentSessionRecordStoreDatabase(
     await pending.close()
     pendingDatabaseClose.delete(pending)
   }
+}
+
+/** An asynchronous startup probe must not resurrect a retired store. */
+export async function openPersistedAgentSessionRecordStore(
+  location: AgentSessionRecordStoreLocation
+): Promise<boolean> {
+  const generation = retirementGeneration
+  if (
+    !(await hasStartupJournalFiles(location.stateDirectory)) ||
+    isHostShuttingDown() ||
+    generation !== retirementGeneration ||
+    opening?.retire
+  ) {
+    return false
+  }
+  const opened = await openAgentSessionRecordStoreOnce(location)
+  return generation === retirementGeneration && !isHostShuttingDown() && opened.hasSavedChats
 }
 
 export function openAgentSessionRecordStoreOnce(
@@ -157,10 +178,12 @@ async function openRecordStore(
       closeFailedOpen: closeAgentSessionRecordStoreDatabase
     })
   try {
-    const { deletedChats, ...records } = installed
+    const { deletedChats, hasSavedChats, ...records } = installed
     setStage('reading deleted chats')
     return {
       journalDatabase,
+      // Unreconciled/read-only fallback cannot establish that the journal was empty.
+      hasSavedChats: hasSavedChats ?? true,
       store: AgentSessionRecordStore.open({
         journalDatabase,
         records,
@@ -180,6 +203,7 @@ async function openRecordStore(
 export function retireAgentSessionRecordStore(
   retire: (opened: OpenedAgentSessionRecordStore | null) => Promise<void>
 ): Promise<void> {
+  retirementGeneration++
   const slot = opening
   if (!slot) {
     return retire(null)

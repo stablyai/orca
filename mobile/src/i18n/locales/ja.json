@@ -2206,7 +2206,17 @@
         "model": "モデルを選択",
         "effort": "推論レベルを選択",
         "planSwitch": "プランモードに切り替え",
-        "buildSwitch": "ビルドモードに切り替え"
+        "buildSwitch": "ビルドモードに切り替え",
+        "antigravityBoost": "複雑なタスク向けに Boost マルチ Agent オーケストレーターを呼び出す",
+        "antigravityBrowser": "Web タスク向けにブラウザ Agent を呼び出す",
+        "antigravityCompact": "今すぐ会話を圧縮（履歴を要約してコンテキストウィンドウを解放）",
+        "antigravityGoal": "指定された目標が完全に完了するまで実行",
+        "antigravityGrillMe": "質問を通じて計画の認識を合わせる",
+        "antigravityLearn": "最近の成功や修正を振り返り、再利用可能なスキルやルールとして記録",
+        "antigravityPlan": "タスクを実行する前に慎重に計画を立てる",
+        "antigravitySchedule": "定期スケジュールまたは 1 回限りのタイマーで指示を実行",
+        "antigravityTeamwork": "Agent チームを呼び出して大規模プロジェクトを自律的に進める",
+        "antigravityUsage": "セッションのトークン使用量とアカウントのクォータを表示"
       },
       "turnDiff": {
         "changed_one": "変更されたファイル {{count}} 個",

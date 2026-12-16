@@ -1,5 +1,14 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefCallback
+} from 'react'
 import { observeElementOffset, observeElementRect, type Range } from '@tanstack/react-virtual'
+import { useLoadingPlaceholder } from '@/components/sidebar/SidebarLoadingStatus'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { useSidebarRowsVirtualizer } from '@/components/sidebar/worktree-list/viewport/use-virtualizer'
 import {
@@ -13,6 +22,10 @@ import {
 import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
 
 const ESTIMATED_ENTRY_HEIGHT = 48
+
+function sidebarList(node: HTMLDivElement | null): HTMLDivElement | null {
+  return node?.closest<HTMLDivElement>('[data-bot-sidebar-list]') ?? null
+}
 
 // Search hides the same list. Keep its last viewport and scroll offset while results are showing.
 const observeListRect: typeof observeElementRect = (instance, report) =>
@@ -29,27 +42,32 @@ const observeListOffset: typeof observeElementOffset = (instance, report) =>
     }
   })
 
-export function BotSidebarVirtualRows<Entry extends { id: string }>({
+export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' | 'group' }>({
   entries,
+  getPendingEntry,
   draggingId,
   revealId,
   previewId,
   renderEntry
 }: {
   entries: readonly Entry[]
+  getPendingEntry?: () => Promise<unknown> | null
   draggingId: string | null
   revealId: string | undefined
   previewId?: string
-  renderEntry: (entry: Entry, index: number) => ReactNode
+  renderEntry: (
+    entry: Entry,
+    index: number,
+    fallback: ReactNode,
+    previewRef?: RefCallback<HTMLDivElement>
+  ) => ReactNode
 }): React.JSX.Element {
+  const placeholderRef = useLoadingPlaceholder(getPendingEntry)
   const [focusedId, setFocusedId] = useState<string | null>(null)
   // Not the list's ref: when the list and rows mount together (sidebar reopen, or the first lazy
   // mount with bots already loaded), it attaches after these layout effects, so nothing is measured.
   const rowsRef = useRef<HTMLDivElement>(null)
-  const getList = useCallback(
-    () => rowsRef.current?.closest<HTMLDivElement>('[data-bot-sidebar-list]') ?? null,
-    []
-  )
+  const getList = useCallback(() => sidebarList(rowsRef.current), [])
   const indexById = useMemo(() => new Map(entries.map(({ id }, index) => [id, index])), [entries])
   const rangeExtractor = useCallback(
     (range: Range) =>
@@ -102,16 +120,20 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
       botSidebarVirtualScrollers.delete(list)
     }
   }, [getList, indexById, virtualizer])
-  useLayoutEffect(() => {
-    const list = previewId ? getList() : null
-    if (previewId && list && list.clientHeight > 0) {
-      // The pinned row and its current spacers are committed before we measure and scroll.
-      const row = findBotsRevealElement(list, { entryKey: previewId }, 1)
-      if (row) {
-        revealElementInScrollContainer(list, row, 'instant')
+  // An equally tall lazy row can mount without a range change. Reveal on mount and on spacer changes.
+  const revealPreview = useCallback(
+    (node: HTMLDivElement | null) => {
+      const list = previewId ? sidebarList(node) : null
+      if (previewId && list && list.clientHeight > 0) {
+        const row = findBotsRevealElement(list, { entryKey: previewId }, 1)
+        if (row) {
+          revealElementInScrollContainer(list, row, 'instant')
+        }
       }
-    }
-  }, [getList, previewId, virtualRows])
+    },
+    [previewId]
+  )
+  useLayoutEffect(() => revealPreview(rowsRef.current), [revealPreview, virtualRows])
 
   // Rendered entries sit in normal flow, with spacers standing in for the rows not rendered. A
   // bot's entry grows after its first measure (its chats load, it unfolds); placed at a measured
@@ -141,7 +163,12 @@ export function BotSidebarVirtualRows<Entry extends { id: string }>({
               }
             }}
           >
-            {renderEntry(entry, index)}
+            {renderEntry(
+              entry,
+              index,
+              <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
+              entry.id === previewId ? revealPreview : undefined
+            )}
           </div>
         ]
       })}

@@ -9,7 +9,9 @@ import type { WorkspaceShare } from '../../../shared/window-ownership/window-gro
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { WindowGroupShareProjector } from '../terminal/surface/window-layout-group-share'
+import { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
+import { createDesktopOnlyHeldOutsideWindowCheck } from './remote-server-overlay-drafts'
 import { RemoteServerWindowFanout } from './remote-server-window-fanout'
 
 const ENV = 'env-fanout-1'
@@ -162,5 +164,118 @@ describe('RemoteServerWindowFanout (ipc#8 and ipc#10)', () => {
     expect(forgetSpy).toHaveBeenCalledWith(WS_B)
 
     sub.unsubscribe()
+  })
+
+  it('preserves and attaches desktop-overlay pages across slow pop-out, return, cache reads, and close', () => {
+    const cache = new RemoteServerLayoutCache(ENV)
+    const overlayStore = new RemoteServerDesktopOverlayStore()
+    const base = makeLayout(WS_A)
+    const layout: PublishedWorkspaceLayout = {
+      ...base,
+      groups: [
+        { id: 'g-1', tabIds: ['tab-1'] },
+        { id: 'g-2', tabIds: ['tab-br-doc'] }
+      ],
+      tabs: [
+        base.tabs[0]!,
+        {
+          id: 'tab-br-doc',
+          kind: 'browser',
+          entityId: 'br-doc',
+          executionHostId: 'local',
+          createdAt: 2,
+          customTitle: null,
+          color: null
+        }
+      ],
+      browserTabs: [
+        {
+          id: 'br-doc',
+          sessionProfileId: null,
+          pageIds: ['page-doc'],
+          createdAt: 2,
+          clientHost: { browserHostClientId: 'host-a', desktopOnly: true, savedAt: 2 }
+        }
+      ]
+    }
+    const overlayPage = {
+      id: 'page-doc',
+      workspaceId: 'br-doc',
+      worktreeId: WS_A,
+      url: 'about:blank',
+      title: 'report.html',
+      loading: false,
+      faviconUrl: null,
+      canGoBack: false,
+      canGoForward: false,
+      loadError: null,
+      createdAt: 2,
+      browserRuntimeEnvironmentId: null
+    }
+    let mainShare: WorkspaceShare = { kind: 'groups', groupIds: new Set(['g-1']) }
+    let popoutShare: WorkspaceShare = { kind: 'groups', groupIds: new Set(['g-2']) }
+    const shareFor = (w: string) => (w === MAIN_WINDOW_KEY ? mainShare : popoutShare)
+    const fanout = new RemoteServerWindowFanout(
+      cache,
+      shareFor,
+      () => {},
+      () => overlayStore.getMerged(ENV)
+    )
+    const snap = cache.applyFrame({
+      type: 'snapshot',
+      epoch: 'ep-1',
+      seq: 1,
+      workspaces: [{ key: WS_A, layout }]
+    })
+    if (snap.kind !== 'resync') {
+      fanout.fanout(snap)
+    }
+    overlayStore.applyPatch(ENV, MAIN_WINDOW_KEY, { browserPagesSet: { 'br-doc': [overlayPage] } })
+    expect(overlayStore.getMerged(ENV)).toBe(overlayStore.getMerged(ENV))
+    const removeFromMain = () =>
+      overlayStore.applyPatch(
+        ENV,
+        MAIN_WINDOW_KEY,
+        { browserPagesRemove: ['br-doc'] },
+        undefined,
+        createDesktopOnlyHeldOutsideWindowCheck(cache, shareFor, ENV, MAIN_WINDOW_KEY)
+      )
+    // Source window drops the popped-out tab before the booting pop-out window subscribes.
+    removeFromMain()
+    expect(overlayStore.getMerged(ENV)?.browserPagesByWorkspace?.['br-doc']).toEqual([overlayPage])
+
+    const mainFrames: WorkspaceLayoutStreamFrame[] = []
+    const popoutFrames: WorkspaceLayoutStreamFrame[] = []
+    const subMain = fanout.subscribe({
+      subscriptionId: 's1',
+      windowKey: MAIN_WINDOW_KEY,
+      emit: (f) => mainFrames.push(f)
+    })
+    const subPop = fanout.subscribe({
+      subscriptionId: 's2',
+      windowKey: 'win-pop',
+      emit: (f) => popoutFrames.push(f)
+    })
+    expect(
+      popoutFrames[0]?.type === 'snapshot' &&
+        popoutFrames[0].workspaces[0]?.layout.browserPagesByWorkspace?.['br-doc']
+    ).toEqual([overlayPage])
+
+    // Returning g-2 to main upgrades the owner-change delta to a layout carrying overlay pages.
+    mainShare = { kind: 'groups', groupIds: new Set(['g-1', 'g-2']) }
+    popoutShare = { kind: 'none' }
+    fanout.publishOwnerChange([workspaceIdentityOf(HOST_ID, WS_A)])
+    const returned = mainFrames.at(-1)
+    const wsChange = returned?.type === 'records' ? returned.workspaces[0] : undefined
+    expect(
+      wsChange?.change === 'layout' && wsChange.layout.browserPagesByWorkspace?.['br-doc']
+    ).toEqual([overlayPage])
+
+    // Closing the tab while main owns its group removes it from the overlay and invalidates cache.
+    removeFromMain()
+    expect(overlayStore.getMerged(ENV)).toBeNull()
+    subMain.unsubscribe()
+    subPop.unsubscribe()
+    overlayStore.dispose()
   })
 })
