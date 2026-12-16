@@ -12,33 +12,27 @@ export type InFlightTerminalSwitch = {
 }
 
 export async function joinOrRunTerminalSwitch(
-  args: Parameters<typeof runTerminalSwitch>[0] & {
+  args: Omit<Parameters<typeof runTerminalSwitch>[0], 'hostLaunchHome'> & {
     inFlightMap: Map<AutomaticSwitchProvider, InFlightTerminalSwitch>
     resetAt: number
-    deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now'>
+    deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now' | 'hostLaunchHome'>
     deadline: number
   }
 ) {
   const { inFlightMap, adapter, account, limit, resetAt, onward, deps, isCurrent, deadline } = args
-  const terminal = adapter.terminal!
-  const joinProvider = adapter.provider !== 'antigravity'
+  const { provider } = adapter
+  const shared = provider !== 'antigravity' ? inFlightMap : undefined
   const needsSwitch = () =>
     limit.cause === 'prediction-denied' ||
     onward !== undefined ||
     resetAt > deps.now() ||
-    isTerminalAccountSpent(
-      adapter,
-      account,
-      deps.readCooldowns(adapter.provider),
-      deps.now(),
-      limit.group
-    )
+    isTerminalAccountSpent(adapter, account, deps.readCooldowns(provider), deps.now(), limit.group)
   for (
     let attempt = 0;
-    attempt < 2 && terminal.hostAccount() === account && needsSwitch();
+    attempt < 2 && adapter.terminal!.hostAccount() === account && needsSwitch();
     attempt++
   ) {
-    const inFlight = joinProvider ? inFlightMap.get(adapter.provider) : undefined
+    const inFlight = shared?.get(provider)
     if (inFlight) {
       const joined = await awaitWithinDeadline(inFlight.promise, deadline, deps.now)
       if (!joined.ok || (inFlight.account === account && joined.value !== undefined)) {
@@ -46,24 +40,25 @@ export async function joinOrRunTerminalSwitch(
       }
       continue
     }
-    if (!isCurrent()) {
+    let active = isCurrent()
+    if (!active) {
       return { ok: false as const }
     }
-    let active = true
-    const promise = runTerminalSwitch({ ...args, isCurrent: () => active && isCurrent() })
-    const entry: InFlightTerminalSwitch = { account, promise }
-    if (joinProvider) {
-      inFlightMap.set(adapter.provider, entry)
-    }
-    const cleanup = () => {
-      if (inFlightMap.get(adapter.provider) === entry) {
-        inFlightMap.delete(adapter.provider)
+    const promise = runTerminalSwitch({
+      ...args,
+      hostLaunchHome: deps.hostLaunchHome,
+      isCurrent: () => active && isCurrent()
+    })
+    shared?.set(provider, { account, promise })
+    const release = () => {
+      if (shared?.get(provider)?.promise === promise) {
+        shared.delete(provider)
       }
     }
-    void promise.then(cleanup, cleanup)
-    const settled = await awaitWithinDeadline(promise, deadline, deps.now)
+    void promise.then(release, release)
+    const result = await awaitWithinDeadline(promise, deadline, deps.now)
     active = false
-    return settled
+    return result
   }
   return { ok: true as const, value: undefined }
 }

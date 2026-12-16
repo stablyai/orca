@@ -7,10 +7,7 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type {
-  AgentPaneRestartResult,
-  OrcaRuntimeWithRestartAgentPaneInPlace
-} from './restart-agent-pane-in-place'
+import type { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pane-in-place'
 import { AutomaticPaneHolderStore } from './automatic-pane-holders'
 
 export type AutomaticPaneMoveDeps = {
@@ -19,17 +16,21 @@ export type AutomaticPaneMoveDeps = {
   phaseOf: (paneKey: string) => AgentPhase
   restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
   restartAgentPaneInPlace: (
-    ptyId: string,
-    session: Parameters<OrcaRuntimeWithRestartAgentPaneInPlace['restartAgentPaneInPlace']>[1],
-    stillCurrent: () => boolean | Promise<boolean>,
-    beforeStop: (current: RuntimePtyWorktreeRecord) => boolean
-  ) => Promise<AgentPaneRestartResult>
-  now?: () => number
+    ...args: Required<Parameters<OrcaRuntimeWithRestartAgentPaneInPlace['restartAgentPaneInPlace']>>
+  ) => ReturnType<OrcaRuntimeWithRestartAgentPaneInPlace['restartAgentPaneInPlace']>
 }
 
 export type AutomaticPaneMoveResult =
   | { moved: true; ptyId?: string; followupAccepted?: Promise<boolean> }
   | { moved: false; reason: string }
+
+type MoveOptions = {
+  target?: string | null
+  deadline?: number
+  now?: () => number
+  isCurrent?: () => boolean
+  canContinue?: () => boolean
+}
 
 export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
   return phase === 'rest' || phase === 'done'
@@ -37,34 +38,38 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
 
 export const TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS = 90_000
 
-/** Moves one usage-limited local terminal pane onto the host's eligible current account. */
+type Provider = AutomaticSwitchProvider
 export class AutomaticPaneMover {
   private readonly holders = new AutomaticPaneHolderStore()
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
 
-  clearHolderSnapshots(provider?: AutomaticSwitchProvider): void {
-    this.holders.clear(provider)
-  }
+  clearHolderSnapshots = (provider?: Provider) => this.holders.clear(provider)
 
-  notePtyExited(ptyId: string): void {
-    this.holders.notePtyExited(ptyId)
-  }
+  notePtyExited = (ptyId: string) => this.holders.notePtyExited(ptyId)
 
-  /** Moves one already-idle limited pane onto the host's current eligible account. */
   async movePane(
     provider: AutomaticSwitchProvider,
     terminal: AutomaticSwitchTerminalAdapter,
     pane: AutomaticSwitchTerminalPane,
-    options?: {
-      target?: string | null
-      deadline?: number
-      now?: () => number
-      isCurrent?: () => boolean
-      canContinue?: () => boolean
-    }
+    options?: MoveOptions
   ): Promise<AutomaticPaneMoveResult> {
-    const now = options?.now ?? this.deps.now ?? Date.now
+    const now = options?.now ?? Date.now
+    const move = this.move(provider, terminal, pane, now, options)
+    if (options?.deadline === undefined) {
+      return move
+    }
+    const result = await awaitWithinDeadline(move, options.deadline, now)
+    return result.ok ? result.value : { moved: false, reason: 'timeout' }
+  }
+
+  private async move(
+    provider: AutomaticSwitchProvider,
+    terminal: AutomaticSwitchTerminalAdapter,
+    pane: AutomaticSwitchTerminalPane,
+    now: () => number,
+    options?: MoveOptions
+  ): Promise<AutomaticPaneMoveResult> {
     const deadline = options?.deadline
     try {
       const target = options?.target !== undefined ? options.target : terminal.hostAccount()
@@ -75,38 +80,23 @@ export class AutomaticPaneMover {
         this.holders.clear(provider)
         return { moved: false, reason: 'disabled' }
       }
-      if (deadline !== undefined && now() >= deadline) {
-        return { moved: false, reason: 'timeout' }
-      }
-      const account = terminal.paneAccount(pane)
-      if (account === undefined) {
-        return { moved: false, reason: 'unknown_account' }
-      }
-      if (account === target) {
-        return { moved: false, reason: 'same_account' }
-      }
       if (!terminal.resumes || pane.cannotFollow) {
         return { moved: false, reason: 'cannot_follow' }
       }
-      if (!isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))) {
-        return { moved: false, reason: 'not_idle' }
+      const account = terminal.paneAccount(pane)
+      if (
+        account === undefined ||
+        account === target ||
+        !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
+      ) {
+        return { moved: false, reason: 'not_eligible' }
       }
       const refusal = this.deps.restartRefusalBeforeStop(pane.pty)
       if (refusal !== null) {
         return { moved: false, reason: refusal }
       }
-      if (pane.session) {
-        const scan = this.holders.isShared(provider, terminal, pane, target)
-        const shared =
-          deadline === undefined
-            ? { ok: true as const, value: await scan }
-            : await awaitWithinDeadline(scan, deadline, now)
-        if (!shared.ok) {
-          return { moved: false, reason: 'timeout' }
-        }
-        if (shared.value) {
-          return { moved: false, reason: 'shared_session' }
-        }
+      if (pane.session && (await this.holders.isShared(provider, terminal, pane, target))) {
+        return { moved: false, reason: 'shared_session' }
       }
       const revision = terminal.accountRevision?.()
       const sameAccount = () =>
@@ -115,14 +105,17 @@ export class AutomaticPaneMover {
         this.deps.isSwitchingEnabled() &&
         terminal.resumes &&
         sameAccount() &&
-        isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) &&
         options?.isCurrent?.() !== false &&
-        (deadline === undefined || now() < deadline)
+        (deadline === undefined || now() < deadline) &&
+        isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
       const followupPrompt =
         this.deps.continuesAfterUsageLimit?.() === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
-      const restart = this.deps.restartAgentPaneInPlace(
+      if (!canMoveNow()) {
+        return { moved: false, reason: 'superseded' }
+      }
+      const result = await this.deps.restartAgentPaneInPlace(
         pane.pty.ptyId,
         {
           agent: pane.agent,
@@ -164,32 +157,24 @@ export class AutomaticPaneMover {
         },
         canMoveNow
       )
-      // The runtime owns the restart until it settles, even if this caller stops waiting.
-      const completion = restart.then((result): AutomaticPaneMoveResult => {
-        if (!result.ok || result.keptOldAccount) {
-          return { moved: false, reason: result.ok ? 'kept_old_account' : result.reason }
-        }
-        const launchAccount = sameAccount() ? target : undefined
-        if (launchAccount !== undefined || provider === 'claude') {
-          terminal.noteRestarted?.(result.ptyId, launchAccount, {
-            previousPtyId: pane.pty.ptyId,
-            session: pane.session
-          })
-        }
-        this.holders.noteRestarted(
-          provider,
-          pane.pty.ptyId,
-          result.ptyId,
-          pane.paneKey,
-          pane.session?.id ?? null
-        )
-        return { moved: true, ptyId: result.ptyId, followupAccepted: result.followupAccepted }
-      })
-      if (deadline === undefined) {
-        return await completion
+      if (!result.ok || result.keptOldAccount) {
+        return { moved: false, reason: result.ok ? 'kept_old_account' : result.reason }
       }
-      const waited = await awaitWithinDeadline(completion, deadline, now)
-      return waited.ok ? waited.value : { moved: false, reason: 'timeout' }
+      const launchAccount = sameAccount() ? target : undefined
+      if (launchAccount !== undefined || provider === 'claude') {
+        terminal.noteRestarted?.(result.ptyId, launchAccount, {
+          previousPtyId: pane.pty.ptyId,
+          session: pane.session
+        })
+      }
+      this.holders.noteRestarted(
+        provider,
+        pane.pty.ptyId,
+        result.ptyId,
+        pane.paneKey,
+        pane.session?.id ?? null
+      )
+      return { moved: true, ptyId: result.ptyId, followupAccepted: result.followupAccepted }
     } catch (error) {
       console.warn('[runtime] could not move a terminal after automatic account switch', {
         provider,

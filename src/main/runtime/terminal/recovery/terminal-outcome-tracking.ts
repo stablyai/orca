@@ -9,8 +9,10 @@ import {
 } from '../identity/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
+import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
 export type TerminalOutcomeEntry = {
+  onward?: ActiveTerminalOnward | null
   stateStartedAt: number
   turnEndedAt: number
   promise: Promise<TerminalLimitSwitchOutcome>

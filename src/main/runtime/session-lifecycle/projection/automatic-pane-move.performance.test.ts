@@ -45,8 +45,8 @@ function createMover(deps: AutomaticPaneMoveDeps) {
     instance,
     movePane: async (...args: Parameters<AutomaticPaneMover['movePane']>) =>
       (await instance.movePane(...args)).moved,
-    clearHolderSnapshots: instance.clearHolderSnapshots.bind(instance),
-    notePtyExited: instance.notePtyExited.bind(instance)
+    clearHolderSnapshots: instance.clearHolderSnapshots,
+    notePtyExited: instance.notePtyExited
   }
 }
 
@@ -197,12 +197,8 @@ it('scans once per switch across N=50 and N=300 tracked panes while preserving i
     })
 
     // #69135 shares the first inventory scan across simultaneous per-pane moves.
-    await Promise.all(
-      Array.from({ length: 5 }, (_, i) => {
-        const paneKey = `t:${i}`
-        return mover.movePane('claude', adapter, panesByKey.get(paneKey)!)
-      })
-    )
+    const first = [...panesByKey.values()].slice(0, 5)
+    await Promise.all(first.map((pane) => mover.movePane('claude', adapter, pane)))
     expect(restarted).toHaveLength(5)
     expect(scans).toBe(1)
     expect(claudePaneOfCalls).toBe(totalPanes)
@@ -215,7 +211,6 @@ it('scans once per switch across N=50 and N=300 tracked panes while preserving i
     }
     expect(restarted).toHaveLength(5 + completions)
     expect(scans).toBe(1)
-    // 1 coalesced scan visits all N panes; subsequent movePane calls do zero extra paneForKey lookups.
     expect(claudePaneOfCalls).toBe(totalPanes)
   }
 
@@ -275,7 +270,7 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
     }
   })
 
-  // First shared-session refusal performs one cold scan; repeated refusals confirm in O(1) via paneForKey.
+  // Repeated shared-session refusals confirm in O(1) via paneForKey with zero rescans or PTY traversals.
   phases.set('t:1', 'done')
   expect(await mover.movePane('claude', adapter, panes[0])).toBe(false)
   expect(scans).toBe(1)
@@ -306,7 +301,6 @@ it('rescans once on shared sessions, new ptys, or hook session rows without movi
   panes.push(p6)
   livePtyIds.add('p6')
   accounts.set('p6', 'acct-a')
-
   // A hook moves an existing pane onto s-4: exactly one rescan, p4 does not move.
   rowPaneKeysBySession.set('s-4', ['t:hook'])
   panes.push(makePane('p-hook', 't:hook', 's-4'))
@@ -388,7 +382,7 @@ it('fails closed and rescans when optional live guards are absent on an adapter'
     isSwitchingEnabled: () => true,
     phaseOf: () => phase,
     restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: restartIfCurrent
+    restartAgentPaneInPlace: async (ptyId) => ({ ok: true, ptyId: `${ptyId}-next` })
   })
   phase = 'done'
   expect(await mover.movePane('claude', adapter, panes[0])).toBe(true)
@@ -428,7 +422,6 @@ it('prunes stale shared-holder keys in O(1) amortized and drops pending scans cl
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: restartIfCurrent
   })
-  // Warm snapshot via first refusal, then prune stale keys in O(1) amortized.
   expect(await mover.movePane('claude', adapter, panes[0])).toBe(false)
   for (let i = 1; i < 99; i += 1) {
     byKey.set(`t:${i}`, makePane(`p-${i}`, `t:${i}`, `other-${i}`))

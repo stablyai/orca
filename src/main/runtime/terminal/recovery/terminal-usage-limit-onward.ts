@@ -197,21 +197,6 @@ export function resolveTerminalOnwardAccount(
   )
 }
 
-export const mayFollowAgyTerminalMove = (
-  adapter: AutomaticSwitchAdapter,
-  paneKey: string,
-  account: string | null,
-  cut: AutomaticAccountSwitchCut['cut'],
-  onward: boolean
-): boolean => {
-  const root = automaticSwitchCutIdentity(`terminal:${paneKey}`, cut)
-  return (
-    !!account &&
-    (adapter.followHostMove?.(root, account, cut.turnEndedAt, onward, true) ??
-      adapter.terminal!.hostAccount() !== account)
-  )
-}
-
 export async function moveLimitedTerminalPane(args: {
   adapter: AutomaticSwitchAdapter
   pane: AutomaticSwitchTerminalPane
@@ -224,16 +209,11 @@ export async function moveLimitedTerminalPane(args: {
   canContinue?: () => boolean
 }): Promise<TerminalLimitSwitchOutcome> {
   const { adapter, pane, account, limit, mover, deps, deadline, isCurrent } = args
-  if (isCurrent && !isCurrent()) {
-    return { outcome: 'unmoved' }
-  }
   const terminal = adapter.terminal!
   const target = terminal.hostAccount()
   const cooldowns = deps.readCooldowns(adapter.provider)
   const now = deps.now()
-  const targetSpent = isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)
-  const sameAccount = target === account
-  if (targetSpent || sameAccount) {
+  if (target === account || isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)) {
     return { outcome: 'unmoved' }
   }
   const moveResult = await mover.movePane(adapter.provider, terminal, pane, {

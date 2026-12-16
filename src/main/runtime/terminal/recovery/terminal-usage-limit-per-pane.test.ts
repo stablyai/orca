@@ -25,7 +25,7 @@ function harness(count: number, warm?: () => Promise<boolean>, now = () => NOW) 
   }))
   const rows = new Map<string, AgentStatusIpcPayload>()
   const cooldowns: Record<string, number> = {}
-  const accounts = new Map(panes.map((pane) => [pane.pty.ptyId, 'a']))
+  const accounts = new Map<string, string>()
   const slowFirst = Promise.withResolvers<void>()
   const restarted: string[] = []
   const mover = new AutomaticPaneMover({
@@ -44,10 +44,10 @@ function harness(count: number, warm?: () => Promise<boolean>, now = () => NOW) 
       return { ok: true, ptyId: pty.ptyId, followupAccepted: Promise.resolve(true) }
     }
   })
-  const switchAccount = vi.fn<AutomaticSwitchAdapter['switch']>(async ({ cuts }) => {
+  const switchAccount = vi.fn<AutomaticSwitchAdapter['switch']>(async ({ cuts: [cut] }) => {
     cooldowns[host] = NOW + 3600_000
     host = host === 'a' ? 'b' : 'c'
-    return { ...cuts[0], movedTo: host }
+    return { ...cut, movedTo: host }
   })
   const adapter: AutomaticSwitchAdapter = {
     provider: 'claude',
@@ -64,7 +64,7 @@ function harness(count: number, warm?: () => Promise<boolean>, now = () => NOW) 
       panes: async () => panes,
       paneForKey: (key) => panes.find((pane) => pane.paneKey === key) ?? null,
       hostAccount: () => host,
-      paneAccount: (pane) => accounts.get(pane.pty.ptyId),
+      paneAccount: (pane) => accounts.get(pane.pty.ptyId) ?? 'a',
       noteRestarted: (id, account) => accounts.set(id, account!)
     }
   }
@@ -88,19 +88,13 @@ function harness(count: number, warm?: () => Promise<boolean>, now = () => NOW) 
     rows.set(paneKey, row)
     if (restored) {
       trigger.reconcileHydratedPane(paneKey)
-    } else {
-      trigger.observe(movedToDone({ paneKey, transition: failed ? 'errored' : 'turn-finished' }))
+      return trigger.awaitLimitSwitch(paneKey, at)
     }
+    trigger.observe(movedToDone({ paneKey, transition: failed ? 'errored' : 'turn-finished' }))
     return trigger.awaitLimitSwitch(paneKey, at)
   }
-  return {
-    stop,
-    slowFirst,
-    restarted,
-    switchAccount,
-    expireA: () => delete cooldowns.a,
-    account: (i: number) => accounts.get(panes[i].pty.ptyId)
-  }
+  const account = (i: number) => accounts.get(panes[i].pty.ptyId) ?? 'a'
+  return { stop, slowFirst, restarted, switchAccount, cooldowns, account }
 }
 
 const continued = { outcome: 'moved', continued: true }
@@ -118,14 +112,10 @@ it('moves ten limited panes independently, leaves healthy panes on A and handles
   h.slowFirst.resolve()
   expect(await first[0]).toEqual(continued)
   expect(h.switchAccount).toHaveBeenCalledTimes(1)
-  expect(h.account(10)).toBe('a')
-  expect(h.stop(11, NOW, false)).toBeNull()
-  expect(h.account(11)).toBe('a')
-  expect(await h.stop(1, NOW - 500)).toEqual(continued)
-  expect(h.account(1)).toBe('c')
-  h.expireA()
-  expect(await h.stop(10, NOW - 200)).toEqual(continued)
-  expect(h.account(10)).toBe('c')
+  expect([h.account(10), h.stop(11, NOW, false), h.account(11)]).toEqual(['a', null, 'a'])
+  expect([await h.stop(1, NOW - 500), h.account(1)]).toEqual([continued, 'c'])
+  delete h.cooldowns.a
+  expect([await h.stop(10, NOW - 200), h.account(10)]).toEqual([continued, 'c'])
   expect(h.switchAccount).toHaveBeenCalledTimes(2)
 })
 
@@ -143,11 +133,9 @@ it.each(['restored', 'live', 'rejected', 'denied'] as const)(
     expect(await result).toEqual({ outcome: 'unmoved' })
     expect(h.switchAccount).not.toHaveBeenCalled()
     const failed = denied || kind === 'rejected'
-    if (failed) {
-      read.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
-    } else {
-      read.resolve('')
-    }
+    const readError = Object.assign(new Error('denied'), { code: 'EACCES' })
+    const settle = failed ? () => read.reject(readError) : () => read.resolve('')
+    settle()
     await vi.advanceTimersByTimeAsync(0)
     expect(readFile).toHaveBeenCalledTimes(denied ? 1 : 0)
     expect(h.restarted).toEqual(failed ? [] : ['pty-0'])
@@ -156,9 +144,7 @@ it.each(['restored', 'live', 'rejected', 'denied'] as const)(
 )
 
 it('consumes an already-started rejection at the deadline', async () => {
-  expect(await awaitWithinDeadline(Promise.reject(new Error('expired')), 0, () => 0)).toEqual({
-    ok: false
-  })
-  // Vitest fails the suite if the rejection escapes on the next turn.
+  const rejected = Promise.reject(new Error('expired'))
+  expect(await awaitWithinDeadline(rejected, 0, () => 0)).toEqual({ ok: false })
   await new Promise<void>((resolve) => setImmediate(resolve))
 })

@@ -73,14 +73,21 @@ export function noteFreshOffHostLimit(
   return true
 }
 
-export const canMoveExpiredTerminalLimit = (
+export const canActOnTerminalLimit = (
   adapter: AutomaticSwitchAdapter,
   account: string | null,
   limit: AutomaticSwitchTerminalLimit,
   ended: number,
+  reset: number,
   now: number,
   deps: Pick<TerminalUsageLimitDeps, 'readCooldowns'>
-): boolean =>
-  adapter.provider !== 'antigravity' &&
-  isFreshTerminalLimit(adapter, ended, now, now, true) &&
-  isTerminalAccountSpent(adapter, account, deps.readCooldowns(adapter.provider), now, limit.group)
+): boolean => {
+  const fresh = isFreshTerminalLimit(adapter, ended, reset, now, true)
+  if (!fresh || limit.cause === 'prediction-denied' || reset > now) {
+    return fresh
+  }
+  return (
+    adapter.provider !== 'antigravity' &&
+    isTerminalAccountSpent(adapter, account, deps.readCooldowns(adapter.provider), now, limit.group)
+  )
+}

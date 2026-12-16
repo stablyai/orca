@@ -96,7 +96,8 @@ export const liveSnapshotGuards = (
 })
 
 export function createClaudeAutomaticTerminalAdapter(
-  rt: AutomaticTerminalRuntime
+  rt: AutomaticTerminalRuntime,
+  accountRevision?: () => number
 ): AutomaticSwitchTerminalAdapter {
   let cachedKey: string | null = null
   let cachedSnapshot: ClaudeRateLimitAccountsState | null = null
@@ -128,7 +129,7 @@ export function createClaudeAutomaticTerminalAdapter(
     resumes: true,
     limit: detectClaudeTerminalUsageLimit,
     noteOffHostLimit: offHostLimitRecorder(rt.store, 'claude'),
-    accountRevision: rt.getClaudeSelectionEpoch,
+    accountRevision,
     hostAccount: () => {
       const host = getSnapshot()
       return claudeLaunchAccountId(host, host.activeAccountId)

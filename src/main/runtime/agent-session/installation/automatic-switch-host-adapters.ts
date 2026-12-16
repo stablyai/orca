@@ -1,3 +1,5 @@
+import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { switchTargetHold } from './switch-target-hold'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
@@ -62,6 +64,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   requireStore: () => {
     getSettings: () => AccountSwitchSettings
+    onSettingsChanged?: RuntimeStore['onSettingsChanged']
     updateSettings?: (patch: AccountSwitchStatePatch) => void
     flushPendingOrThrowAsync?: (opts: {
       drainToStableGeneration: boolean
@@ -88,7 +91,16 @@ export function createHostAutomaticSwitchAdapters(
           agentHookServer
         )
       }
-  const claudeTerminal = createClaudeAutomaticTerminalAdapter(terminalRuntime)
+  let host = hostSelectionId('claude', deps.settings())
+  let revision = 0
+  deps.requireStore().onSettingsChanged?.((_updates, settings) => {
+    const selected = hostSelectionId('claude', settings)
+    if (selected !== host) {
+      host = selected
+      revision += 1
+    }
+  })
+  const claudeTerminal = createClaudeAutomaticTerminalAdapter(terminalRuntime, () => revision)
   const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime)
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
 

@@ -332,18 +332,21 @@ describe('automatic-switch-onward invariants', () => {
     let activeHost = 'a'
     let currentPane = { ...pane, pty: { ptyId: 'pty-a', incarnationId: 'inc-1' } }
     const switchFn = vi.fn<AutomaticSwitchAdapter['switch']>(async () => {
-      activeHost = 'b'
+      activeHost = activeHost === 'a' ? 'b' : 'c'
       return {
         id: 'terminal:tab:leaf',
         cut: orig,
         home: { variable: 'CODEX_HOME' as const, path: '/tmp/a' },
-        movedTo: 'b',
+        movedTo: activeHost,
         handled: []
       }
     })
     let followupResult = false
+    let now = NOW + 1_000
+    let warm = async () => true
     const tul = new TerminalUsageLimit({
-      now: () => NOW + 1_000,
+      now: () => now,
+      attemptTimeoutMs: 50,
       isSwitchingEnabled: () => true,
       readHookRow: () =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook row fixture for TerminalUsageLimit
@@ -355,7 +358,7 @@ describe('automatic-switch-onward invariants', () => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal mover stub for TerminalUsageLimit
         ({
           movePane: async () => {
-            currentPane = { ...pane, pty: { ptyId: 'pty-b', incarnationId: 'inc-2' } }
+            currentPane = { ...pane, pty: { ptyId: `pty-${activeHost}`, incarnationId: 'inc-2' } }
             return { moved: true, followupAccepted: Promise.resolve(followupResult) }
           },
           clearHolderSnapshots: () => {}
@@ -371,6 +374,7 @@ describe('automatic-switch-onward invariants', () => {
               terminal: {
                 agents: ['codex'],
                 resumes: true,
+                warm: () => warm(),
                 hostAccount: () => activeHost,
                 limit: (r) =>
                   r.mainAgent?.failure?.error === 'usage_limit' ? { resetsAt: NOW + HOUR } : null,
@@ -421,13 +425,28 @@ describe('automatic-switch-onward invariants', () => {
     await tul.awaitLimitSwitch('tab:leaf', NOW + 1_000)
     expect(switchFn).toHaveBeenCalledTimes(2)
     hookRow = { ...row, stateStartedAt: NOW + 1_500 }
+    const ready = Promise.withResolvers<boolean>()
+    warm = () => {
+      now = NOW + 1_550
+      return ready.promise
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane change stub
     tul.observe(doneChange as never)
     // Worker turn-stop reports wait on this registered onward outcome.
     const onwardOutcome = tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)
     expect(onwardOutcome).not.toBeNull()
-    await onwardOutcome
+    expect(await onwardOutcome).toEqual({ outcome: 'unmoved' })
+    expect(switchFn).toHaveBeenCalledTimes(2)
+    warm = async () => true
+    ready.resolve(true)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(await tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)).toEqual({
+      outcome: 'moved',
+      continued: true
+    })
     expect(switchFn).toHaveBeenCalledTimes(3)
+    expect(currentPane.pty.ptyId).toBe('pty-c')
     expect(switchFn.mock.calls[2][0].cuts[0].onward).toEqual({
       accountId: 'b',
       signedOutAt: NOW + 500
