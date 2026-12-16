@@ -1,7 +1,11 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import * as systemBoot from '../../../system/system-boot'
+import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import { prepareDaemonReplacement } from '../../launch/daemon-replacement-preflight'
 import * as retiredMac from '../../executable-host/macos/macos-retired-primary'
 import * as launcher from '../../launch/daemon-out-of-process-launcher'
 import { getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
@@ -25,6 +29,57 @@ import {
   registerDeferredDaemonProviderInitializer,
   shutdownDaemon
 } from './daemon-provider-state'
+
+it('reclaims reused primary and relay PIDs only when their records predate this boot', async () => {
+  const runtimeDir = await mkdtemp(join(tmpdir(), 'orca-restart-'))
+  const relayDir = relayRuntimeDirFor(runtimeDir)
+  const pidPath = getDaemonPidPath(runtimeDir)
+  const relayPidPath = getDaemonPidPath(relayDir)
+  const owner = { pid: process.pid, startedAtMs: 1, launchNonce: 'primary' }
+  const prepare = () =>
+    prepareDaemonReplacement({
+      runtimeDir,
+      socketPath: getDaemonSocketPath(runtimeDir),
+      tokenPath: getDaemonTokenPath(runtimeDir),
+      entryPath: 'daemon-entry.js',
+      recoveryDeadlineMs: Number.POSITIVE_INFINITY,
+      attributedReason: null,
+      initialOwner: owner,
+      restartOwner: null,
+      adoptionIdentity: null,
+      releaseAdoptionClient: () => {},
+      takeAdoptionClient: () => null,
+      preserveDaemon: async () => {
+        throw new Error('Unexpected adoption')
+      },
+      launchNonce: 'fresh'
+    })
+  const boot = vi.spyOn(systemBoot, 'readSystemBootId').mockResolvedValue('first')
+  try {
+    await mkdir(relayDir)
+    const record = JSON.stringify({ ...owner, bootId: 'first' })
+    await writeFile(pidPath, record)
+    await writeFile(
+      relayPidPath,
+      JSON.stringify({ ...owner, launchNonce: 'relay', bootId: 'first' })
+    )
+    await expect(prepare()).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+    expect(await readFile(pidPath, 'utf8')).toBe(record)
+
+    boot.mockResolvedValue('second')
+    await expect(prepare()).resolves.toBeNull()
+    await expect(cleanupCurrentProtocolRelayDaemon(runtimeDir, () => false, null)).resolves.toEqual(
+      {
+        killedCount: 0
+      }
+    )
+    await expect(readFile(pidPath)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(readFile(relayPidPath)).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
+    boot.mockRestore()
+    await rm(runtimeDir, { recursive: true, force: true })
+  }
+})
 
 it('keeps local shells on the fallback until a deferred restart passes PTY health', async () => {
   const fallback = getLocalPtyProvider()

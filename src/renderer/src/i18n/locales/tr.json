@@ -1219,7 +1219,8 @@
           "maximum": "en fazla",
           "pty": "pty",
           "capacity": "kapasite"
-        }
+        },
+        "deferred": "Bu sınırı değiştirdiğinizde terminalin arka plan süreci başlar."
       },
       "wordSeparators": {
         "description": "Boşluklar dahil bu karakterler, çift tıkladığınızda sözcükleri ayırır.",
@@ -1228,6 +1229,9 @@
       "fontSize": {
         "decrease": "Yazı boyutunu küçült",
         "increase": "Yazı boyutunu büyüt"
+      },
+      "manageSessions": {
+        "degraded": "Orca’dan çıktığınızda yeni yerel kabuklar kapanır. Terminallerin Orca kapandıktan sonra da çalışması için arka plan sürecini yeniden başlatın."
       }
     },
     "appearance": {
@@ -2046,7 +2050,8 @@
         "stillInstalledUnits": "Hâlâ kurulu: {{units}}",
         "stillUsedByAgents": "Hâlâ {{names}} tarafından kullanılıyor.",
         "unverifiedDaemon": "Orca işlem kimliğini doğrulayamadı. Terminalin arka plan işlemini elle durdurun."
-      }
+      },
+      "planChanged": "Kaldırma planı değişti. Planı gözden geçirip tekrar onaylayın."
     },
     "notifications": {
       "perfNotices": {

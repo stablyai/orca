@@ -172,7 +172,8 @@
           "maximum": "最大",
           "pty": "pty",
           "capacity": "容量"
-        }
+        },
+        "deferred": "この上限を変更すると、ターミナルデーモンが起動します。"
       },
       "wordSeparators": {
         "description": "ダブルクリック時に、スペースを含むこれらの文字を単語の区切りとして扱います。",
@@ -181,6 +182,9 @@
       "fontSize": {
         "decrease": "フォントサイズを小さくする",
         "increase": "フォントサイズを大きくする"
+      },
+      "manageSessions": {
+        "degraded": "新しいローカルシェルは Orca を終了すると閉じます。Orca を終了してもターミナルを維持するには、デーモンを再起動してください。"
       }
     },
     "appearance": {
@@ -1219,7 +1223,8 @@
         "stillInstalledUnits": "まだインストールされています: {{units}}",
         "stillUsedByAgents": "{{names}} が引き続き使用しています。",
         "unverifiedDaemon": "Orca はプロセス ID を確認できませんでした。ターミナルのバックグラウンドプロセスを手動で停止してください。"
-      }
+      },
+      "planChanged": "アンインストールの内容が変更されました。内容を確認し、もう一度確定してください。"
     },
     "notifications": {
       "perfNotices": {

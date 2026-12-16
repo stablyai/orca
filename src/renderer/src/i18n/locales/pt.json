@@ -2640,7 +2640,8 @@
           "maximum": "máximo",
           "pty": "pty",
           "capacity": "capacidade"
-        }
+        },
+        "deferred": "Alterar esse limite inicia o daemon do terminal."
       },
       "wordSeparators": {
         "description": "Estes caracteres, incluindo espaços, separam palavras ao clicar duas vezes.",
@@ -2649,6 +2650,9 @@
       "fontSize": {
         "decrease": "Diminuir tamanho da fonte",
         "increase": "Aumentar tamanho da fonte"
+      },
+      "manageSessions": {
+        "degraded": "Os novos shells locais serão encerrados quando você sair do Orca. Reinicie o daemon para voltar a usar terminais persistentes."
       }
     },
     "agents": {
@@ -3321,7 +3325,8 @@
         "stillInstalledUnits": "Ainda instalados: {{units}}",
         "stillUsedByAgents": "Ainda usado por {{names}}.",
         "unverifiedDaemon": "O Orca não conseguiu verificar o ID do processo. Pare manualmente o processo em segundo plano do terminal."
-      }
+      },
+      "planChanged": "O plano de desinstalação mudou. Revise-o e confirme novamente."
     },
     "notifications": {
       "perfNotices": {

@@ -1219,7 +1219,8 @@
           "maximum": "最大值",
           "pty": "pty",
           "capacity": "容量"
-        }
+        },
+        "deferred": "變更此上限會啟動終端機常駐程式。"
       },
       "wordSeparators": {
         "description": "按兩下時，以這些字元（包括空格）分隔字詞。",
@@ -1228,6 +1229,9 @@
       "fontSize": {
         "decrease": "減小字型大小",
         "increase": "增大字型大小"
+      },
+      "manageSessions": {
+        "degraded": "結束 Orca 時，新開啟的本機 Shell 工作階段也會結束。請重新啟動常駐程式，讓終端機工作階段在結束 Orca 後仍能繼續執行。"
       }
     },
     "appearance": {
@@ -2446,7 +2450,8 @@
         "stillInstalledUnits": "仍處於安裝狀態：{{units}}",
         "stillUsedByAgents": "{{names}} 仍在使用。",
         "unverifiedDaemon": "Orca 無法驗證行程 ID。請手動停止終端機背景行程。"
-      }
+      },
+      "planChanged": "解除安裝計畫已變更。請檢閱並再次確認。"
     },
     "notifications": {
       "perfNotices": {

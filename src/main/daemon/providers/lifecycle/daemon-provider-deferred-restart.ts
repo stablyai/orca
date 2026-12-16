@@ -43,7 +43,12 @@ import {
   assertDaemonEndpointOwner,
   DaemonEndpointOwnershipError
 } from '../../launch/daemon-endpoint-adoption'
-import { getDaemonPidPath, type DaemonProcessHandle } from '../../launch/daemon-spawner'
+import { reclaimPreviousBootDaemonPid } from '../../launch/daemon-replacement-preflight'
+import {
+  getDaemonPidPath,
+  getDaemonSocketPath,
+  type DaemonProcessHandle
+} from '../../launch/daemon-spawner'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
@@ -123,8 +128,16 @@ export async function cleanupCurrentProtocolRelayDaemon(
   isCanceled: () => boolean,
   approved: RestartRelay
 ): Promise<{ killedCount: number; failure?: 'stale' | 'partial' }> {
+  const relayDir = relayRuntimeDirFor(runtimeDir)
+  if (!approved) {
+    await reclaimPreviousBootDaemonPid(
+      getDaemonPidPath(relayDir),
+      getDaemonSocketPath(relayDir),
+      isCanceled
+    )
+  }
   const relayCleanup = await cleanupDaemonForProtocol(
-    relayRuntimeDirFor(runtimeDir),
+    relayDir,
     PROTOCOL_VERSION,
     approved?.identity,
     { isCanceled, idleOnly: !approved }

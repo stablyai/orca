@@ -14,6 +14,13 @@ import {
   probeDaemonSocket as probeSocket
 } from './daemon-launch-paths'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
+import { readSystemBootId } from '../../system/system-boot'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
+import { readPidRecord } from './daemon-cleanup-probes'
+import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
@@ -72,6 +79,26 @@ type ReplacementPreflightOptions = {
   }) => Promise<LiveHandoverAttemptResult>
   launchNonce: string
   signal?: AbortSignal
+}
+
+export async function reclaimPreviousBootDaemonPid(
+  pidPath: string,
+  socketPath: string,
+  isCanceled: () => boolean,
+  expected?: DaemonPidOwner
+): Promise<boolean> {
+  const record = await readPidRecord(pidPath)
+  if (!record?.owner.bootId || (expected && !sameEndpointIdentity(expected, record.owner))) {
+    return false
+  }
+  const bootId = await readSystemBootId()
+  if (!bootId || bootId === record.owner.bootId || isCanceled()) {
+    return false
+  }
+  return (
+    endpointIsProvenDead(await probeSocketConnect(socketPath)) &&
+    claimAndUnlinkDaemonPidFile(pidPath, (text) => text === record.contents && !isCanceled())
+  )
 }
 
 export async function prepareDaemonReplacement(
@@ -258,12 +285,18 @@ export async function prepareDaemonReplacement(
   // Only an unresponsive or rejecting incumbent can need process-level recovery.
   releaseAdoptionClient()
   options.signal?.throwIfAborted()
+  const isAborted = () => options.signal?.aborted === true
   // Discovery may reclaim a dead record, but a PID snapshot is never a new approval.
-  if (!mayReplace() && incumbent && inspectProcessLiveness(incumbent.pid).status !== 'exited') {
+  if (
+    !mayReplace() &&
+    incumbent &&
+    !(await reclaimPreviousBootDaemonPid(pidPath, socketPath, isAborted, incumbent)) &&
+    inspectProcessLiveness(incumbent.pid).status !== 'exited'
+  ) {
     throw new DaemonEndpointOwnershipError('Terminal daemon recovery requires a new confirmation')
   }
   const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, undefined, {
-    isCanceled: () => options.signal?.aborted === true,
+    isCanceled: isAborted,
     maySignal: mayReplace,
     expectedOwner: incumbent
   })

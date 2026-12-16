@@ -795,7 +795,8 @@
           "maximum": "maximum",
           "pty": "pty",
           "capacity": "capacité"
-        }
+        },
+        "deferred": "La modification de cette limite démarre le daemon du terminal."
       },
       "wordSeparators": {
         "description": "Ces caractères, espaces compris, séparent les mots lors d’un double-clic.",
@@ -804,6 +805,9 @@
       "fontSize": {
         "decrease": "Réduire la taille de police",
         "increase": "Augmenter la taille de police"
+      },
+      "manageSessions": {
+        "degraded": "Les nouveaux shells locaux se fermeront quand vous quitterez Orca. Redémarrez le daemon pour rétablir la persistance des terminaux."
       }
     },
     "appearance": {
@@ -1681,7 +1685,8 @@
         "stillInstalledUnits": "Toujours installés : {{units}}",
         "stillUsedByAgents": "Toujours utilisé par {{names}}.",
         "unverifiedDaemon": "Orca n’a pas pu vérifier l’identifiant du processus. Arrêtez manuellement le processus d’arrière-plan du terminal."
-      }
+      },
+      "planChanged": "Le plan de désinstallation a changé. Vérifiez-le et confirmez-le à nouveau."
     },
     "notifications": {
       "perfNotices": {

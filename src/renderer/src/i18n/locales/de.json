@@ -1223,11 +1223,15 @@
           "maximum": "Maximum",
           "pty": "pty",
           "capacity": "Kapazität"
-        }
+        },
+        "deferred": "Wenn du dieses Limit änderst, startet der Terminal-Daemon."
       },
       "fontSize": {
         "decrease": "Schrift verkleinern",
         "increase": "Schrift vergrößern"
+      },
+      "manageSessions": {
+        "degraded": "Neue lokale Shells werden beim Beenden von Orca geschlossen. Starte den Daemon neu, damit deine Terminals auch nach dem Beenden von Orca weiterlaufen."
       }
     },
     "appearance": {
@@ -2249,7 +2253,8 @@
         "stillInstalledUnits": "Noch installiert: {{units}}",
         "stillUsedByAgents": "Noch verwendet von {{names}}.",
         "unverifiedDaemon": "Orca konnte die Prozess-ID nicht überprüfen. Beende den Hintergrundprozess des Terminals manuell."
-      }
+      },
+      "planChanged": "Der Deinstallationsplan hat sich geändert. Prüfe und bestätige ihn erneut."
     },
     "notifications": {
       "perfNotices": {

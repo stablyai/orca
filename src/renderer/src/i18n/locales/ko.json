@@ -172,7 +172,8 @@
           "maximum": "최대",
           "pty": "pty",
           "capacity": "용량"
-        }
+        },
+        "deferred": "이 한도를 변경하면 터미널 데몬이 시작됩니다."
       },
       "wordSeparators": {
         "description": "공백을 포함한 이 문자들이 더블클릭 시 단어를 구분합니다.",
@@ -181,6 +182,9 @@
       "fontSize": {
         "decrease": "글꼴 크기 줄이기",
         "increase": "글꼴 크기 늘리기"
+      },
+      "manageSessions": {
+        "degraded": "Orca를 종료하면 새 로컬 셸도 종료됩니다. Orca를 종료한 후에도 터미널 세션을 유지하려면 데몬을 다시 시작하세요."
       }
     },
     "appearance": {
@@ -1017,7 +1021,8 @@
         "stillInstalledUnits": "아직 설치됨: {{units}}",
         "stillUsedByAgents": "{{names}}에서 계속 사용 중입니다.",
         "unverifiedDaemon": "Orca에서 프로세스 ID를 확인하지 못했습니다. 터미널 백그라운드 프로세스를 직접 중지하세요."
-      }
+      },
+      "planChanged": "제거 계획이 변경되었습니다. 내용을 검토한 후 다시 확인하세요."
     },
     "notifications": {
       "perfNotices": {
