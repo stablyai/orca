@@ -1,8 +1,8 @@
 // Drives the real desktop create path (createWebRuntimeSessionBrowserTabOnHost,
 // Server (streamed) placement) with a synthetic RPC transport and store.
-// Explicit staged closes go through the store close entry, which forwards
-// remote handles through the production close router. No real client,
-// runtime, or host is contacted.
+// Explicit staged closes go through closeWorkspaceBrowserTab, the funnel the
+// tab strip X, keyboard close commands, and bulk closes all share. No real
+// client, runtime, or host is contacted.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
@@ -12,14 +12,12 @@ import type {
   CreateWebRuntimeSessionBrowserTabArgs,
   WebRuntimeBrowserCreationFailureInfo
 } from './web-runtime-browser-creation-context'
-import type { closeRemoteBrowserPageInOwningEnvironment as CloseRemoteBrowserPageInOwningEnvironmentFn } from '@/store/slices/browser/hosts/browser-remote-close'
 import type * as FrameDrawnCreate from './web-runtime-browser-frame-drawn-create'
 
 type Handle = { environmentId: string; remotePageId: string; staged?: true }
 type RpcParams = { page?: string; [key: string]: unknown }
 type RpcCall = { method: string; params: RpcParams }
 type RpcArgs = { method: string; params: RpcParams }
-type CloseRemote = typeof CloseRemoteBrowserPageInOwningEnvironmentFn
 
 type FakePage = { id: string; url?: string; worktreeId?: string }
 type FakeUnifiedTab = {
@@ -51,6 +49,9 @@ type FakeState = {
   setRemoteBrowserPageHandle: (pageId: string, handle: Handle) => void
   removeRemoteBrowserPageHandle: (pageId: string) => void
   closeBrowserTab: (workspaceId: string, options?: { reason?: string }) => void
+  closeUnifiedTab: (tabId: string, options?: unknown) => void
+  recordClientHostedBrowserCloseIntents: (closes: unknown[]) => void
+  removedRuntimeEnvironmentIds: string[]
   setActiveWorktree: () => void
   closeEmptyGroup: () => void
 }
@@ -64,7 +65,6 @@ const H = vi.hoisted(() => {
     rpcImpl: undefined as ((args: RpcArgs) => Promise<unknown>) | undefined,
     refreshImpl: undefined as ((...args: unknown[]) => void | Promise<void>) | undefined,
     settleHook: undefined as (() => void | Promise<void>) | undefined,
-    closeRemote: undefined as CloseRemote | undefined,
     lastProvisional: undefined as string | undefined,
     notify: () => {
       if (!holder.state) {
@@ -160,24 +160,22 @@ function makeState(): FakeState {
     removeRemoteBrowserPageHandle: (pageId) => {
       delete state.remoteBrowserPageHandlesByPageId[pageId]
     },
-    // Mirrors the production close entry: a non-cleanup close forwards each
-    // remote handle through the production close router before local removal;
-    // a cleanup close only removes local rows.
-    closeBrowserTab: (workspaceId, options) => {
-      if (options?.reason !== 'cleanup') {
-        const worktreeId = Object.keys(state.browserTabsByWorktree).find((wt) =>
-          (state.browserTabsByWorktree[wt] ?? []).some((tab) => tab.id === workspaceId)
-        )
-        for (const page of state.browserPagesByWorkspace[workspaceId] ?? []) {
-          const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-          if (handle && worktreeId) {
-            H.closeRemote?.(worktreeId, handle, () => {})
-          }
-        }
-      }
+    // Local row removal only; host retirement is the create checkpoint's job
+    // for staged tabs, exactly as the production plan intends.
+    closeBrowserTab: (workspaceId) => {
       removeWorkspace(workspaceId)
       H.notify()
     },
+    closeUnifiedTab: (tabId) => {
+      for (const worktreeId of Object.keys(state.unifiedTabsByWorktree)) {
+        state.unifiedTabsByWorktree[worktreeId] = (
+          state.unifiedTabsByWorktree[worktreeId] ?? []
+        ).filter((tab) => tab.id !== tabId)
+      }
+      H.notify()
+    },
+    recordClientHostedBrowserCloseIntents: () => {},
+    removedRuntimeEnvironmentIds: [],
     setActiveWorktree: () => {},
     closeEmptyGroup: () => {}
   }
@@ -202,14 +200,12 @@ vi.mock('../../web-session-tabs-sync/inventory/web-runtime-session-snapshot', ()
     await H.refreshImpl?.(...args)
   }
 }))
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async (_target: unknown, method: string, params: RpcParams) => {
-    H.rpcCalls.push({ method, params })
-    if (!H.rpcImpl) {
-      throw new Error('rpcImpl not installed')
-    }
-    return H.rpcImpl({ method, params })
-  }
+// Webview DOM disposal is outside the cancellation behavior under test.
+vi.mock('@/store/slices/browser/cleanup/browser-webview-cleanup', () => ({
+  destroyWorkspaceWebviews: () => {},
+  destroyWebviewsRemovedFromStore: (previousIds: ReadonlySet<string>) => new Set(previousIds),
+  destroyRemovedBrowserWebview: () => {},
+  collectBrowserWebviewIds: () => new Set<string>()
 }))
 vi.mock('./web-runtime-browser-frame-drawn-create', async (importOriginal) => {
   const actual = await importOriginal<typeof FrameDrawnCreate>()
@@ -224,9 +220,8 @@ vi.mock('./web-runtime-browser-frame-drawn-create', async (importOriginal) => {
 })
 
 const { createWebRuntimeSessionBrowserTabOnHost } = await import('./web-runtime-browser-creation')
-const { closeRemoteBrowserPageInOwningEnvironment } =
-  await import('@/store/slices/browser/hosts/browser-remote-close')
-H.closeRemote = closeRemoteBrowserPageInOwningEnvironment
+const { closeWorkspaceBrowserTab } =
+  await import('@/lib/browser/workspace/workspace-browser-tab-close')
 const { setFrameDrawnServerWorkspaces } =
   await import('../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set')
 const { bindAppRuntimeStatusStore } =
@@ -246,13 +241,23 @@ function stagedWorkspaceFor(provisionalPageId: string): string | undefined {
   return undefined
 }
 
-/** Explicit user X on the staged tab, through the store close entry. */
+/** Explicit user X on the staged tab, through the workspace close funnel. */
 function userCloseStaged(provisionalPageId: string): void {
   const workspaceId = stagedWorkspaceFor(provisionalPageId)
   if (!workspaceId) {
     throw new Error(`no staged workspace for ${provisionalPageId}`)
   }
-  fakeState().closeBrowserTab(workspaceId)
+  const state = fakeState()
+  const worktreeId = Object.keys(state.browserTabsByWorktree).find((wt) =>
+    (state.browserTabsByWorktree[wt] ?? []).some((tab) => tab.id === workspaceId)
+  )
+  if (!worktreeId) {
+    throw new Error(`no worktree for staged workspace ${workspaceId}`)
+  }
+  const tabId = state.unifiedTabsByWorktree[worktreeId]?.find(
+    (tab) => tab.entityId === workspaceId
+  )?.id
+  closeWorkspaceBrowserTab(worktreeId, workspaceId, tabId)
 }
 
 function addRow(args: {
@@ -428,10 +433,10 @@ it('P1: X, then same-create snapshot adoption, then create reply still cancels a
   expect(result).toBe(false)
   expect(materialized).toEqual([])
   expect(failures).toEqual([{ stage: 'materialize', code: 'closed_before_open' }])
-  // The X itself targeted the provisional id; the checkpoint cleanup must
+  // The X sends no host close for a staged tab; checkpoint cleanup must
   // retire the adopted host page exactly once.
   expect(tabClosePages().filter((page) => page === 'M')).toEqual(['M'])
-  expect(tabClosePages()).toEqual([lastProvisional(), 'M'])
+  expect(tabClosePages()).toEqual(['M'])
 }, 15000)
 
 it('no X: adoption landing mid-RPC (host-minted id) still succeeds with no tabClose', async () => {
@@ -462,7 +467,7 @@ it('genuine user close mid-RPC still cancels and closes the host page', async ()
   const { result, failures } = await runCreate()
   expect(result).toBe(false)
   expect(failures).toEqual([{ stage: 'materialize', code: 'closed_before_open' }])
-  expect(tabClosePages()).toEqual([lastProvisional(), 'M'])
+  expect(tabClosePages()).toEqual(['M'])
 }, 15000)
 
 it('service failure: an adopted provisional page is closed by cleanup, not retained', async () => {
@@ -525,7 +530,7 @@ it('P1 frame-drawn: X before adoption still cancels at the first checkpoint', as
   const { result, failures } = await runCreate()
   expect(result).toBe(false)
   expect(failures).toEqual([{ stage: 'materialize', code: 'closed_before_open' }])
-  expect(tabClosePages()).toEqual([lastProvisional(), 'M'])
+  expect(tabClosePages()).toEqual(['M'])
 }, 15000)
 
 it('X then create RPC rejection: cleanup still retires the provisional page', async () => {
@@ -540,7 +545,7 @@ it('X then create RPC rejection: cleanup still retires the provisional page', as
   const { result, failures } = await runCreate()
   expect(result).toBe(false)
   expect(failures).toEqual([{ stage: 'create', code: 'runtime_error' }])
-  expect(tabClosePages()).toEqual([lastProvisional(), lastProvisional()])
+  expect(tabClosePages()).toEqual([lastProvisional()])
 }, 15000)
 
 it('X during snapshot refresh, then refresh throws: failure cleanup still retires the host page', async () => {
@@ -557,8 +562,7 @@ it('X during snapshot refresh, then refresh throws: failure cleanup still retire
   const { result, failures } = await runCreate()
   expect(result).toBe(false)
   expect(failures).toEqual([{ stage: 'materialize', code: 'runtime_error' }])
-  // X closed M once; failure cleanup closed it again (idempotent on the host).
-  expect(tabClosePages()).toEqual(['M', 'M'])
+  expect(tabClosePages()).toEqual(['M'])
 }, 15000)
 
 it('initial navigation: X during the follow-up goto cancels at the post-navigation checkpoint', async () => {
@@ -578,7 +582,39 @@ it('initial navigation: X during the follow-up goto cancels at the post-navigati
   })
   expect(result).toBe(false)
   expect(failures).toEqual([{ stage: 'materialize', code: 'closed_before_open' }])
-  expect(tabClosePages()).toEqual([lastProvisional(), 'M'])
+  expect(tabClosePages()).toEqual(['M'])
+}, 15000)
+
+it('X then adoption, cleanup tabClose fails: cancel info is recorded and the recovery error surfaces', async () => {
+  const failures: WebRuntimeBrowserCreationFailureInfo[] = []
+  installRpc(async (args) => {
+    if (args.method === 'browser.tabCreate') {
+      const provisional = captureProvisional(args)
+      userCloseStaged(provisional)
+      adoptInto({ provisionalPageId: provisional, remotePageId: 'M' })
+      return { ok: true, result: { browserPageId: 'M' } }
+    }
+    if (args.method === 'browser.tabClose' && args.params.page === 'M') {
+      throw Object.assign(new Error('host exploded'), { code: 'runtime_error' })
+    }
+    return okCreate('M')(args)
+  })
+  await expect(
+    createWebRuntimeSessionBrowserTabOnHost(
+      {
+        worktreeId: 'wt-1',
+        environmentId: 'env-1',
+        placementPreference: 'server',
+        focusOnCreate: false,
+        selectWorktree: false,
+        url: 'about:blank',
+        onFailure: (info) => failures.push(info)
+      },
+      'env-1'
+    )
+  ).rejects.toThrow('could not recover')
+  expect(failures).toEqual([{ stage: 'materialize', code: 'closed_before_open' }])
+  expect(tabClosePages()).toEqual(['M'])
 }, 15000)
 
 it('two concurrent creates: X on one does not cancel the other', async () => {

@@ -5,7 +5,6 @@ import { isDurableClientHostedBrowserHandle } from '@/runtime/browser/closing/cl
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import type { PendingClientHostedBrowserClose } from '@/runtime/browser/closing/client-hosted-browser-close-intents'
 import type { RemoteBrowserPageHandle } from '../browser-slice-contract'
-import { recordWebRuntimeBrowserCreateUserClose } from '@/runtime/browser/creation/web-runtime-browser-create-cancellation'
 
 export function closeRemoteBrowserPageInOwningEnvironment(
   worktreeId: string,
@@ -13,12 +12,6 @@ export function closeRemoteBrowserPageInOwningEnvironment(
   // Inject recorder callback: module scope runs while its owning slice is still being defined.
   recordCloseIntents: (closes: readonly PendingClientHostedBrowserClose[]) => void
 ): void {
-  // An explicit user close is the only event that may cancel an in-flight create of this page.
-  recordWebRuntimeBrowserCreateUserClose({
-    environmentId: handle.environmentId,
-    worktreeId,
-    remotePageId: handle.remotePageId
-  })
   const target: RuntimeClientTarget = { kind: 'environment', environmentId: handle.environmentId }
   void callRuntimeRpc(
     target,
