@@ -96,11 +96,10 @@ export class StatusPorcelainParser {
         records.push(record)
         continue
       }
-      for (const path of files) {
-        records.push({ type: 'entry', entry: { path, status: 'untracked', area: 'untracked' } })
-        if (records.length >= cap) {
-          break
-        }
+      const take = Math.min(files.length, cap - records.length)
+      for (let i = 0; i < take; i++) {
+        const entry = { path: files[i], status: 'untracked', area: 'untracked' } as const
+        records.push({ type: 'entry', entry })
       }
     }
     // Untracked rows follow every changed row and count one each, so -uall stops at exactly limit + 1.
@@ -181,19 +180,23 @@ export class StatusPorcelainParser {
   private parseChangedEntry(line: string): void {
     // Changed entries: "1 XY sub mH mI mW hH hI path" or
     // "2 XY sub mH mI mW hH hI X<score> path\torigPath"
-    const parts = line.split(' ')
-    const xy = parts[1]
-    const indexStatus = xy[0]
-    const worktreeStatus = xy[1]
-    const indexOid = parts[7]
+    const indexStatus = line[2]
+    const worktreeStatus = line[3]
+    const submoduleEnd = line.indexOf(' ', 5)
+    const submodule = line.slice(5, submoduleEnd)
+    let start = submoduleEnd + 1
+    // Skip mH, mI, mW and hH. Hash widths differ between SHA-1 and SHA-256.
+    for (let field = 0; field < 4; field++) {
+      start = line.indexOf(' ', start) + 1
+    }
+    const oidEnd = line.indexOf(' ', start)
+    const indexOid = line.slice(start, oidEnd)
+    start = oidEnd + 1
 
     if (line.startsWith('2 ')) {
       // Type-2 paths follow nine fixed fields, with oldPath after TAB; retain spaces for row actions and numstat keys.
-      const tab = line.indexOf('\t')
-      let start = 0
-      for (let field = 0; field < 9; field++) {
-        start = line.indexOf(' ', start) + 1
-      }
+      const tab = line.indexOf('\t', start)
+      start = line.indexOf(' ', start) + 1
       const path = decodeGitCQuotedPath(line.slice(start, tab < 0 ? undefined : tab))
       const oldPath = tab < 0 ? '' : decodeGitCQuotedPath(line.slice(tab + 1))
       if (indexStatus !== '.') {
@@ -203,7 +206,7 @@ export class StatusPorcelainParser {
           area: 'staged',
           oldPath,
           indexOid,
-          ...submoduleStatusField(parts[2], indexStatus)
+          ...submoduleStatusField(submodule, indexStatus)
         })
       }
       if (worktreeStatus !== '.') {
@@ -213,20 +216,20 @@ export class StatusPorcelainParser {
           area: 'unstaged',
           oldPath,
           indexOid,
-          ...submoduleStatusField(parts[2], worktreeStatus)
+          ...submoduleStatusField(submodule, worktreeStatus)
         })
       }
       return
     }
 
-    const path = decodeGitCQuotedPath(parts.slice(8).join(' '))
+    const path = decodeGitCQuotedPath(line.slice(start))
     if (indexStatus !== '.') {
       this.push({
         path,
         status: parseStatusChar(indexStatus),
         area: 'staged',
         indexOid,
-        ...submoduleStatusField(parts[2], indexStatus)
+        ...submoduleStatusField(submodule, indexStatus)
       })
     }
     if (worktreeStatus !== '.') {
@@ -235,7 +238,7 @@ export class StatusPorcelainParser {
         status: parseStatusChar(worktreeStatus),
         area: 'unstaged',
         indexOid,
-        ...submoduleStatusField(parts[2], worktreeStatus)
+        ...submoduleStatusField(submodule, worktreeStatus)
       })
     }
   }
