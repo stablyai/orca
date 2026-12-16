@@ -106,7 +106,11 @@ export function getDefaultRightSidebarActivityItems({
       id: 'vault',
       icon: AgentSessionHistoryIcon,
       title: t('auto.components.right.sidebar.index.aiVaultSessionHistory', 'Agents'),
-      shortcut: ''
+      shortcut: '',
+      // A Home Chat's turns before its latest /clear are not in its Chats row;
+      // Agent Session History still lists them.
+      onBotPage: true,
+      labeledTab: isBot
     },
     {
       id: 'workspaces',
