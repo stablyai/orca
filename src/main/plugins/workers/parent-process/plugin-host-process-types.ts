@@ -39,6 +39,12 @@ export type PluginWorkerHandle = {
   /** A panel's `plugin.request`; rejects with a {@link PluginWorkerRequestError}. */
   requestFromPanel(request: PluginWorkerPanelRequest): Promise<unknown>
   /** One hook's handlers; resolves with the worker's raw decision, which the host validates. */
+  memoryTurn?(
+    phase: 'beforeTurn' | 'afterTurn',
+    botId: string,
+    text: string,
+    timeoutMs: number
+  ): Promise<unknown>
   runHook(event: PluginHookName, payload: unknown, timeoutMs: number): Promise<unknown>
   /** Fire-and-forget: the worker's `storage`/`settings` `onDidChange` listeners. */
   notifyDataChanged(change: PluginDataChanged): void

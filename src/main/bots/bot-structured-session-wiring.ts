@@ -1,4 +1,5 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
+import { createBotPluginMemory } from './bot-plugin-memory'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import {
   createBotProviderSwitchWiring,
@@ -112,7 +113,7 @@ export function botStructuredSessionWiring(
   >
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
-  const botById = (botId: string): Bot | undefined => lookup.byId(botId)
+  const botById = (botId: string) => lookup.byId(botId)
   /** The projects & disabled skills each session's launch scanned, so a later change is detected. */
   const launchScans = new Map<
     string,
@@ -164,7 +165,9 @@ export function botStructuredSessionWiring(
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId) => botById(botId)?.name ?? null,
+    undefined,
+    createBotPluginMemory(botById)
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
@@ -177,8 +180,7 @@ export function botStructuredSessionWiring(
         )
       )
   })
-  const botOfRecord = (record: AgentSessionRecord): Bot | null =>
-    lookup.byHome(record.location.workspaceId)
+  const botOfRecord = (record: AgentSessionRecord) => lookup.byHome(record.location.workspaceId)
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
   const syncLinkedSkills = async (bot: Bot) => {
     const store = deps.store()
@@ -309,7 +311,7 @@ export function botStructuredSessionWiring(
       turnEnded: (sessionId, turnId, readItems, writeNote, ended) => {
         deps.work.turnEnded(sessionId)
         deps.requestTurnEnded?.(sessionId, turnId, ended)
-        turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
+        turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote, ended)
       },
       turnReplied: (sessionId, turnId, readItems) => {
         turnContext.turnReplied?.(sessionId, turnId, readItems)

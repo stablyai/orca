@@ -55,11 +55,13 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model or reasoning effort an existing bot uses',
-    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    summary: 'Set a bot’s model, reasoning effort or memory plugin',
+    usage:
+      'orca bot set --bot <name> [--memory-plugin publisher.id|off] [--model <id>] [--effort <level>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'memory-plugin'],
     notes: [
-      'Pass --model, --effort or both. A choice you leave out keeps its current value.',
+      'Owners can set --memory-plugin separately. This shares private Home Chat message text with that approved worker, which may store or forward it. Use off to disconnect. Native memory stays on.',
+      'For model changes pass --model, --effort or both. A choice you leave out keeps its current value.',
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },

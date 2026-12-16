@@ -1,3 +1,4 @@
+import { isQualifiedPluginKey } from '../plugins/frames/plugin-tab-key'
 import * as z from 'zod'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
@@ -247,6 +248,13 @@ export const BotSchema = lazyZodSchema(() =>
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
     // A malformed value reads as unset rather than losing the whole bot.
     lookAround: BotLookAroundSchema.optional().catch(undefined),
+    memoryPlugin: z
+      .string()
+      .max(256)
+      .refine(isQualifiedPluginKey)
+      .nullable()
+      .optional()
+      .catch(undefined),
     /** Nightly Tidy-up of its memory, once turned off (by its owner, or after it kept failing);
      *  absent is on. Older hosts drop it. */
     tidyUp: BotTidyUpSchema.optional().catch(undefined),

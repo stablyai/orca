@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
   pluginWorkerDeliverParamsSchema,
+  pluginMemoryTurnSchema,
   pluginWorkerInitSchema,
   pluginWorkerInvokeParamsSchema,
   pluginWorkerFatal,
@@ -157,6 +158,24 @@ export function createPluginWorkerRuntime(
         send(pluginResult(request.id, value))
       } catch (error) {
         send(pluginFailure(request.id, pluginError('action_failed', toWorkerErrorMessage(error))))
+      }
+      return
+    }
+    if (request.method === WORKER_METHODS.memoryTurn) {
+      try {
+        const { phase, ...input } = pluginMemoryTurnSchema.parse(request.params)
+        const provider = tables.memoryProvider
+        const value = await withCancelSignal(request.id, async (signal) => {
+          if (phase === 'afterTurn') {
+            await provider?.afterTurn?.(input, signal)
+            return null
+          }
+          const note = await provider?.beforeTurn(input, signal)
+          return typeof note === 'string' ? note.slice(0, 4000) : null
+        })
+        send(pluginResult(request.id, value))
+      } catch {
+        send(pluginFailure(request.id, pluginError('action_failed', 'Memory provider failed')))
       }
       return
     }

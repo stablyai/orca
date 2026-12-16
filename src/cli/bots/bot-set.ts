@@ -9,6 +9,26 @@ import { callBots, findBot } from './bot'
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
     const selector = getRequiredStringFlag(flags, 'bot')
+    if (flags.has('memory-plugin')) {
+      const value = getRequiredStringFlag(flags, 'memory-plugin')
+      if (flags.has('model') || flags.has('effort')) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'Set --memory-plugin separately from model changes.'
+        )
+      }
+      const bot = await findBot(client, selector)
+      const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
+        botId: bot.id,
+        updates: { memoryPlugin: value === 'off' ? null : value }
+      })
+      printResult(
+        result,
+        json,
+        ({ bot: updated }) => `Memory plugin for ${updated.name}: ${updated.memoryPlugin ?? 'off'}.`
+      )
+      return
+    }
     const edit = getBotAgentSetupEdit(flags)
     if (edit?.kind !== 'set') {
       throw new RuntimeClientError('invalid_argument', 'Pass --model, --effort or both.')
