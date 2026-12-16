@@ -22,12 +22,22 @@ import {
 } from './native-chat-image-gallery-capture'
 import { joinSentences } from '../../../../../../../shared/text/sentence-joining'
 import { NativeChatImageGalleryDialog } from './NativeChatImageGalleryDialog'
+import { useGalleryHistory, type GalleryPaging, type GalleryScan } from './use-gallery-history'
+import { hasOtherImageCandidates } from './native-chat-gallery-history'
+import type { NativeChatTranscriptSlot } from '../../../conversation/slots/native-chat-transcript-slots'
+import { NativeChatVisualOwnerContext } from '../../visuals/native-chat-visual-owner'
+
+export type { GalleryPaging }
 
 const FENCE_ACCESS = chatImageAccess()
 
 export type NativeChatGalleryCloseReason = 'user' | 'handoff' | 'hidden' | 'image' | 'chat'
 
-type GallerySession = {
+export type GallerySession = {
+  scan?: GalleryScan
+  oldest?: string
+  /** Remaining automatic pages after this one. Undefined stops an earlier-image search. */
+  pages?: number
   entries: NativeChatGalleryEntry[]
   index: number
   announcement: string
@@ -81,12 +91,15 @@ function shown(owner: NativeChatMarkdownImageOwner | null, root: Element | null)
   return owner?.isVisible !== false && root !== null && !root.closest('[inert]')
 }
 
-/** Steps a tab chat's settled images across messages; one message keeps its own viewer. The rows
- *  it wraps mark their root with `NATIVE_CHAT_GALLERY_ROOT_ATTRIBUTE`. */
+/** Browse settled images without mounting offscreen transcript rows. */
 export function NativeChatImageGallery({
   loadedMessageIds,
+  slots,
+  loadEarlier,
+  retainHistory,
   children
-}: {
+}: GalleryPaging & {
+  slots?: readonly NativeChatTranscriptSlot[]
   loadedMessageIds: ReadonlySet<string>
   children: React.ReactNode
 }): React.JSX.Element {
@@ -96,11 +109,14 @@ export function NativeChatImageGallery({
   const fence = owner ? galleryFence(owner) : null
   const [records] = useState(() => new WeakMap<Element, NativeChatGalleryRecord>())
   const [session, setSession] = useState<GallerySession | null>(null)
-  const latest = useRef({ fence, owner })
+  const visuals = Boolean(useContext(NativeChatVisualOwnerContext))
+  const history = { slots, loadedMessageIds, owner, visuals, loadEarlier, retainHistory }
+  const { previousPage, busy } = useGalleryHistory(session, setSession, history)
+  const latest = useRef({ fence, ...history })
   const notice = useRef<string | number | undefined>(undefined)
 
   useLayoutEffect(() => {
-    latest.current = { fence, owner }
+    latest.current = { fence, ...history }
   })
 
   const controller = useMemo<NativeChatGalleryController>(
@@ -108,11 +124,25 @@ export function NativeChatImageGallery({
       register: (element, record) => records.set(element, record),
       tryOpen: (element, block) => {
         const root = element.closest(`[${NATIVE_CHAT_GALLERY_ROOT_ATTRIBUTE}]`)
-        const { fence: currentFence, owner: currentOwner } = latest.current
-        if (!root || !shown(currentOwner, root) || currentFence === null) {
+        const current = latest.current
+        const { fence: currentFence, owner: currentOwner } = current
+        if (!root || !shown(currentOwner, root) || !currentOwner || currentFence === null) {
           return false
         }
-        const capture = captureNativeChatGallery(root, records, element, block)
+        const scan = current.slots
+          ? {
+              slots: current.slots,
+              owner: currentOwner,
+              visuals: current.visuals,
+              loaded: current.loadedMessageIds
+            }
+          : undefined
+        const capture = captureNativeChatGallery(root, records, element, block, () =>
+          Boolean(
+            current.loadEarlier ||
+            (scan && hasOtherImageCandidates(scan.slots, records.get(element)?.messageId))
+          )
+        )
         if (!capture) {
           return false
         }
@@ -120,6 +150,7 @@ export function NativeChatImageGallery({
         const active = document.activeElement
         setSession({
           ...capture,
+          scan,
           announcement: '',
           open: true,
           opener: active && element.contains(active) ? active : element,
@@ -187,9 +218,11 @@ export function NativeChatImageGallery({
     if (useAppStore.getState().activeModal !== 'none') {
       return
     }
-    const openerAt = current.entries.findIndex(({ trigger }) => trigger.contains(current.opener))
+    const openerAt = current.entries.findIndex(({ trigger }) => trigger?.contains(current.opener))
     const nearest = current.entries
-      .map((entry, at) => ({ entry, distance: Math.abs(at - Math.max(openerAt, 0)) }))
+      .flatMap((entry, at) =>
+        entry.trigger ? [{ entry, distance: Math.abs(at - Math.max(openerAt, 0)) }] : []
+      )
       .sort((a, b) => a.distance - b.distance)
     const target =
       focusable(current.opener) ??
@@ -205,7 +238,8 @@ export function NativeChatImageGallery({
       {children}
       {session ? (
         <NativeChatImageGalleryDialog
-          open={session.open}
+          open={session.open && session.fence === fence}
+          busy={busy}
           entry={session.entries[session.index]}
           position={live.slice(0, session.index + 1).filter(Boolean).length}
           count={live.filter(Boolean).length}
@@ -213,9 +247,12 @@ export function NativeChatImageGallery({
           fileLinkContext={nativeChatImageFileLinkContext(owner)}
           onStep={(direction) => {
             const to = direction === 'previous' ? previous : next
-            if (to >= 0) {
+            if (direction === 'previous' && to < 0) {
+              previousPage?.()
+            } else if (to >= 0) {
               setSession({
                 ...session,
+                pages: undefined,
                 index: to,
                 direction,
                 announcement: stepAnnouncement(t, live, to, session.entries[to].image.title)
@@ -234,6 +271,7 @@ export function NativeChatImageGallery({
             const index = to > session.index ? to - 1 : to
             setSession({
               ...session,
+              pages: undefined,
               entries: remaining,
               index,
               announcement: stepAnnouncement(
@@ -244,7 +282,10 @@ export function NativeChatImageGallery({
               )
             })
           }}
-          canStep={{ previous: previous >= 0, next: next >= 0 }}
+          canStep={{
+            previous: !session.scan && (previous >= 0 || !!previousPage),
+            next: next >= 0 && (!session.scan || session.scan.prepend === true)
+          }}
           onClose={close}
           onCloseAutoFocus={(event) => {
             event.preventDefault()

@@ -11,7 +11,7 @@ export type NativeChatGalleryEntry = {
   messageId: string
   image: NativeChatGalleryImage
   /** The control that opens this image in the chat, for returning focus near it on close. */
-  trigger: Element
+  trigger?: Element
   /** Hands this image to its message's viewer with notes; false when nothing on screen took it.
    *  Absent for images notes can't be drawn on. */
   annotate?: () => boolean
@@ -21,13 +21,13 @@ export type NativeChatGalleryCapture = { entries: NativeChatGalleryEntry[]; inde
 
 let nextEntryKey = 0
 
-/** The images near the open chat, in transcript order, when they span more than one message. One
- *  message's images keep its own viewer; a lone image keeps the single preview. */
+/** Capture the clicked occurrence and the controls that can still take focus or annotations. */
 export function captureNativeChatGallery(
   root: Element,
   records: WeakMap<Element, NativeChatGalleryRecord>,
   clicked: Element,
-  clickedBlock?: NativeChatGalleryBlock
+  clickedBlock?: NativeChatGalleryBlock,
+  hasHistory: () => boolean = () => false
 ): NativeChatGalleryCapture | null {
   const candidates: { element: Element; record: NativeChatGalleryRecord }[] = []
   for (const element of root.querySelectorAll(`[${NATIVE_CHAT_GALLERY_ITEM_ATTRIBUTE}]`)) {
@@ -36,7 +36,7 @@ export function captureNativeChatGallery(
     if (
       record &&
       (record.kind === 'image'
-        ? record.near && record.ready
+        ? record.ready || !record.near
         : record.images.length > 0 && element.querySelector('button') !== null)
     ) {
       candidates.push({ element, record })
@@ -82,6 +82,6 @@ export function captureNativeChatGallery(
       })
     })
   }
-  const messages = new Set(entries.map(({ messageId }) => messageId))
-  return index < 0 || entries.length < 2 || messages.size < 2 ? null : { entries, index }
+  // One attachment group already has its own viewer. Separate Markdown triggers do not.
+  return index < 0 || (members.length < 2 && !hasHistory()) ? null : { entries, index }
 }

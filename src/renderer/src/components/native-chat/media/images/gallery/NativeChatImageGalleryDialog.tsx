@@ -1,3 +1,4 @@
+import { useGalleryMarkdownSource } from './use-gallery-markdown-source'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
@@ -44,6 +45,7 @@ function recoverFocus(content: HTMLElement, direction: StepDirection | null): vo
 
 export function NativeChatImageGalleryDialog({
   open,
+  busy,
   entry,
   position,
   count,
@@ -56,6 +58,7 @@ export function NativeChatImageGalleryDialog({
   onCloseAutoFocus
 }: {
   open: boolean
+  busy: boolean
   entry: NativeChatGalleryEntry
   /** Among images whose messages are still loaded. */
   position: number
@@ -75,7 +78,11 @@ export function NativeChatImageGalleryDialog({
   const handingOff = useRef(false)
   const stepDirection = useRef<StepDirection | null>(null)
   const menuWasOpen = useRef(false)
-  const { image } = entry
+  const { image, failed: resolutionFailed } = useGalleryMarkdownSource(
+    entry.image,
+    fileLinkContext,
+    open
+  )
   const local = open && image.source.kind === 'local' ? image.source : null
   const read = useLocalImageSrcResult(
     local?.rawSrc,
@@ -100,7 +107,7 @@ export function NativeChatImageGalleryDialog({
   const decoded = !readable || readable !== undecodable
   const src = decoded ? readable : undefined
   const readFailed = local !== null && read.status === 'failed'
-  const failed = blocked || !decoded || readFailed
+  const failed = resolutionFailed || blocked || !decoded || readFailed
   const rejected = blocked || (!decoded && image.label !== undefined && !image.validatedSrc)
   useLayoutEffect(() => {
     if (open && rejected && !hasDecoded) {
@@ -165,8 +172,9 @@ export function NativeChatImageGalleryDialog({
   }
   const help = t(
     'components.native-chat.imageGallery.scopeHelp',
-    "Images near this part of the chat when you opened the preview. Images further up or down aren't included. Close and reopen to update."
+    'Images from loaded chat messages. At the first image, use Previous to search earlier messages.'
   )
+  const single = count === 1 && !busy && !canStep.previous && !canStep.next
   const chip = (text: string, status: boolean): React.ReactNode => (
     <span
       role={status ? 'status' : undefined}
@@ -250,8 +258,8 @@ export function NativeChatImageGalleryDialog({
       loadingFallback={src && /^https?:/i.test(src) ? loading : undefined}
       data-native-chat-copy-image-src={copyableNativeChatImageSrc(loadedOriginal)}
       onInteractOutside={keepPreviewOpenForChatMenu}
-      onPrevious={canStep.previous ? () => step('previous') : null}
-      onNext={canStep.next ? () => step('next') : null}
+      onPrevious={single ? undefined : canStep.previous ? () => step('previous') : null}
+      onNext={single ? undefined : canStep.next ? () => step('next') : null}
       onKeyDown={(event) => {
         if (
           annotate &&
@@ -283,10 +291,16 @@ export function NativeChatImageGalleryDialog({
           title={help}
           className="px-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
         >
-          {position}
-          <span className="max-[420px]:hidden"> </span>/
-          <span className="max-[420px]:hidden"> </span>
-          {count}
+          {busy ? (
+            t('components.native-chat.loadingEarlier', 'Loading…')
+          ) : (
+            <>
+              {position}
+              <span className="max-[420px]:hidden"> </span>/
+              <span className="max-[420px]:hidden"> </span>
+              {count}
+            </>
+          )}
         </span>
       }
       liveContent={

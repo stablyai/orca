@@ -38,6 +38,7 @@ export const NativeChatGalleryCoveredFocusContext = createContext<
 
 export type NativeChatGalleryImageSource =
   | { kind: 'url'; url: string }
+  | { kind: 'markdown'; href: string }
   | {
       kind: 'local'
       rawSrc: string
