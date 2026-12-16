@@ -3,6 +3,7 @@
 import { translate } from '@/i18n/i18n'
 import {
   BOT_SHARE_ERRORS,
+  classifyBotShareError,
   type BotShareErrorCode
 } from '../../../../../shared/bots/bot-share-errors'
 import { botErrorMessage } from '../bot-presentation'
@@ -55,15 +56,24 @@ function copyFor(code: BotShareErrorCode): string {
       return translate('bots.share.signIn', 'Sign in to Orca to share.')
     case BOT_SHARE_ERRORS.reconnect:
       return translate('bots.share.reconnect', 'Sign in to Orca again to share.')
+    case BOT_SHARE_ERRORS.unreachable:
+      return translate(
+        'bots.share.error.unreachable',
+        "Couldn't reach Orca Cloud. Check your connection and try again."
+      )
+    case BOT_SHARE_ERRORS.newerSchema:
+      return translate('bots.share.error.newerSchema', 'Update Orca to open this shared bot.')
+    case BOT_SHARE_ERRORS.packageInvalid:
+      return translate(
+        'bots.share.error.packageInvalid',
+        "This shared bot couldn't be opened. Ask the person who shared it for a new link."
+      )
   }
 }
 
-const CODES = Object.values(BOT_SHARE_ERRORS)
-
 /** The share code a failure carries, whichever host or wrapper it came through. */
 export function botShareErrorCode(cause: unknown): BotShareErrorCode | null {
-  const message = cause instanceof Error ? cause.message : ''
-  return CODES.find((code) => message.includes(code)) ?? null
+  return classifyBotShareError(cause)
 }
 
 export function botShareErrorMessage(cause: unknown): string {

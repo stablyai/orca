@@ -4,6 +4,7 @@ import * as z from 'zod'
 import { BotShareOutsidePickSchema } from '../../../../src/shared/bots/bot-share-skill-picks'
 import {
   BOT_SHARE_ERRORS,
+  classifyBotShareError,
   type BotShareErrorCode
 } from '../../../../src/shared/bots/bot-share-errors'
 import type { BotOwnedShare } from '../../../../src/shared/bots/bot-share-status'
@@ -240,12 +241,9 @@ export async function stopPhoneBotShare(
   )
 }
 
-const CODES = Object.values(BOT_SHARE_ERRORS)
-
 /** The share code a failure carries, whichever host or wrapper it came through. */
 export function botShareErrorCode(cause: unknown): BotShareErrorCode | null {
-  const message = cause instanceof Error ? cause.message : ''
-  return CODES.find((code) => message.includes(code)) ?? null
+  return classifyBotShareError(cause)
 }
 
 export function isBotShareSignIn(cause: unknown): boolean {
