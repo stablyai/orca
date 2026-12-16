@@ -152,6 +152,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       change: {
         sessionId: getPresentStringFlag(flags, 'chat'),
         revision: getPresentStringFlag(flags, 'revision'),
+        scope: getPresentStringFlag(flags, 'scope'),
         agent: getPresentStringFlag(flags, 'agent'),
         model: getPresentStringFlag(flags, 'model'),
         effort: getPresentStringFlag(flags, 'effort')

@@ -1,6 +1,7 @@
 import React from 'react'
 import {
   AppWindow,
+  ArrowLeftRight,
   Bell,
   BellMinus,
   BellOff,
@@ -202,11 +203,13 @@ export function BotRowMenuItems({
   bot,
   home,
   offline,
+  onSwitch,
   onShare
 }: {
   bot: Bot
   home: FolderWorkspace
   offline: boolean
+  onSwitch?: () => void
   onShare?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -215,6 +218,12 @@ export function BotRowMenuItems({
   }
   return (
     <>
+      {onSwitch && bot.hostId === LOCAL_EXECUTION_HOST_ID && (
+        <ContextMenuItem disabled={offline || bot.paused} onSelect={onSwitch}>
+          <ArrowLeftRight className="size-3.5" />
+          {t('bots.row.switchProvider', 'Switch provider…')}
+        </ContextMenuItem>
+      )}
       <ContextMenuItem onSelect={() => openBotSettings(bot.id)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}

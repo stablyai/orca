@@ -31585,6 +31585,11 @@
       "markRead": "标记为已读",
       "markUnread": "标记为未读",
       "delete": "删除 bot",
+      "switchProvider": "切换提供商…",
+      "switchInfo": "更新机器人、已打开的聊天、群组和自动化。发送下一条消息时，新提供商可能会收到聊天记录。",
+      "switchFailed": "无法确认切换。请检查聊天后重试。",
+      "switchEmpty": "没有打开的聊天",
+      "switchBusy": "请等待所有聊天完成。",
       "settings": "Bot 设置…",
       "share": "共享…",
       "permissionNeeded": "需要权限"

@@ -85,6 +85,7 @@ declare module 'orca' {
     wrap?: boolean
   }
   export type TextProps = WithChildren & {
+    botAvatarId?: string
     tone?: Tone
     muted?: boolean
     size?: Size

@@ -11,10 +11,10 @@ export const BOT_CHAT_TARGET_SPECS: CommandSpec[] = [
     path: ['bot', 'chats', 'stage'],
     summary: 'Stage a different provider for the next regular message in one idle bot chat',
     usage:
-      'orca bot chats stage --chat <session-id> --revision <revision> --agent <agent> [--model <model>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'chat', 'revision', 'agent', 'model', 'effort'],
+      'orca bot chats stage --chat <session-id> [--scope bot|chat] --revision <revision> --agent <agent> [--model <model>] [--effort <level>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'chat', 'scope', 'revision', 'agent', 'model', 'effort'],
     notes: [
-      'Use the session id and revision from bot chats targets. The new provider can receive history. Switching Home can change future defaults. This sends no message.'
+      'Use --scope bot with the home session and botRevision to update this bot and its available chats. Otherwise use the session id and revision from bot chats targets. The new provider can receive history. Switching Home can change future defaults. This sends no message.'
     ]
   }
 ]

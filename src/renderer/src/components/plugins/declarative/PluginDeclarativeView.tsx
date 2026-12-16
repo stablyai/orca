@@ -1,3 +1,6 @@
+import { BotAvatar } from '@/components/bots/BotAvatar'
+import { useBots } from '@/lib/bot-catalog'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -93,6 +96,13 @@ function renderChildren(children: PluginDeclarativeChild[], context: RenderConte
   })
 }
 
+// Render locally. No picture bytes or filesystem paths go to the plugin.
+function LocalBotPicture({ id }: { id: string }) {
+  const bot = useBots().find((b) => b.id === id && b.hostId === LOCAL_EXECUTION_HOST_ID)
+  return bot ? (
+    <BotAvatar bot={bot} className="mr-2 inline-flex size-8 align-middle rounded-lg" />
+  ) : null
+}
 function PluginDeclarativeNodeView({
   node,
   context
@@ -166,6 +176,7 @@ function PluginDeclarativeNodeView({
           data-inline={context.inline}
           className="min-w-0 break-words text-foreground data-[inline=false]:block data-[size=md]:text-base data-[size=sm]:text-sm data-[size=xs]:text-xs data-[tone=accent]:text-primary data-[tone=danger]:text-destructive data-[tone=muted]:text-muted-foreground data-[tone=success]:text-status-success data-[tone=warning]:text-status-warning-text data-[truncate=true]:truncate data-[weight=medium]:font-medium data-[weight=semibold]:font-semibold"
         >
+          {node.props.botAvatarId && <LocalBotPicture id={node.props.botAvatarId} />}
           {children}
         </span>
       )

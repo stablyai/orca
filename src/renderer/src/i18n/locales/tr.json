@@ -31318,6 +31318,11 @@
       "markRead": "Okundu Olarak İşaretle",
       "markUnread": "Okunmadı Olarak İşaretle",
       "delete": "Botu sil",
+      "switchProvider": "Sağlayıcıyı değiştir…",
+      "switchInfo": "Botu, açık sohbetleri, grupları ve otomasyonları günceller. Yeni sağlayıcı sonraki mesajla sohbet geçmişini alabilir.",
+      "switchFailed": "Değişiklik onaylanamadı. Sohbetleri kontrol edip yeniden deneyin.",
+      "switchEmpty": "Açık sohbet yok",
+      "switchBusy": "Tüm sohbetlerin bitmesini bekleyin.",
       "settings": "Bot ayarları…",
       "share": "Paylaş…",
       "permissionNeeded": "İzin gerekiyor"

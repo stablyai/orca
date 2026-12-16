@@ -1,0 +1,193 @@
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
+import { callBotRpc } from '@/lib/bot-hosts'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { type Bot, isBotAgent } from '../../../../shared/bot-types'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { BotAgentLaunchPicker, type BotAgentSetup } from './BotAgentLaunchPicker'
+import { BotAvatar } from './BotAvatar'
+import { useBotAgentMenu } from './use-bot-agent-choices'
+
+type Chat = {
+  id: string
+  bot: string
+  botRevision: string
+  scope: string
+  roomName?: string
+  state: string
+  current: { agent: string; model?: string; effort?: string }
+}
+export function BotSwitchDialog({
+  bot,
+  close
+}: {
+  bot: Bot
+  close: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [rows, setRows] = useState<Chat[]>()
+
+  const [pick, setPick] = useState<BotAgentSetup>()
+  const [saving, save] = useState(false)
+  const [error, fail] = useState(false)
+  const [attempt, retry] = useState(0)
+  const target = rows?.find((c) => c.scope === 'home')
+  const menu = useBotAgentMenu(bot.hostId, true, bot.agent, true)
+  const { id, hostId } = bot
+  useEffect(() => {
+    let active = true
+    void callBotRpc<{ chats: Chat[] }>({ hostId }, 'bots.chatTargets', {})
+      .then(({ chats }) => {
+        if (!active) {
+          return
+        }
+        const mine = chats.filter((c) => c.bot === id)
+        setRows(mine)
+      })
+      .catch(() => {
+        if (active) {
+          fail(true)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [id, hostId, attempt])
+  const current = target?.current
+  const setup: BotAgentSetup =
+    current && isBotAgent(current.agent)
+      ? {
+          agent: current.agent,
+          launch: {
+            model: current.model,
+            options: current.effort ? { effort: current.effort } : undefined
+          }
+        }
+      : { agent: bot.agent }
+  const ready =
+    target &&
+    rows?.every((c) => c.state === 'idle') &&
+    pick &&
+    (pick.agent !== bot.agent || rows.some((c) => c.current.agent !== pick.agent)) &&
+    !saving &&
+    !error
+  async function apply(): Promise<void> {
+    if (!ready || !target || !pick) {
+      return
+    }
+    save(true)
+    try {
+      const result = await callBotRpc<{ status: string }>(bot, 'bots.chatTargets', {
+        change: {
+          sessionId: target.id,
+          scope: 'bot',
+          revision: target.botRevision,
+          agent: pick.agent,
+          model: pick.launch?.model,
+          effort: pick.launch?.options?.effort
+        }
+      })
+      if (result.status !== 'applied') {
+        fail(true)
+        save(false)
+        return
+      }
+      toast.success([bot.name, pick.agent, t('settings.bots.saved', 'Saved')].join(' · '))
+      close()
+    } catch {
+      fail(true)
+    }
+    save(false)
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) {
+          close()
+        }
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            <span className="flex items-center gap-2">
+              <BotAvatar bot={bot} className="size-7 rounded-md" />
+              {bot.name}
+            </span>
+          </DialogTitle>
+          <DialogDescription>
+            {t(
+              'bots.row.switchInfo',
+              'Update the bot, its open chats, groups and automations. The new provider may receive chat history on the next message.'
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        {error ? (
+          <>
+            <p className="text-sm text-destructive">
+              {t(
+                'bots.row.switchFailed',
+                'Could not confirm the switch. Check the chats and try again.'
+              )}
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => {
+                fail(false)
+                setRows(undefined)
+                setPick(undefined)
+                retry((n) => n + 1)
+              }}
+            >
+              {t('bots.chats.searchRetry', 'Try again')}
+            </Button>
+          </>
+        ) : !rows ? (
+          '…'
+        ) : !target ? (
+          t('bots.row.switchEmpty', 'No open chats')
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">
+              {t('bots.chats.title', 'Chats')} · {rows.length}
+            </p>
+            <BotAgentLaunchPicker
+              key={target.id}
+              model={menu.model}
+              choices={menu.choices}
+              value={pick ?? setup}
+              worktreeId={folderWorkspaceKey(bot.folderWorkspaceId)}
+              withPermission={false}
+              variant="switcher"
+              disabled={saving || rows.some((c) => c.state !== 'idle')}
+              onChange={setPick}
+            />
+            {rows.some((c) => c.state !== 'idle') && (
+              <p className="text-xs text-muted-foreground">
+                {t('bots.row.switchBusy', 'Wait for all chats to finish.')}
+              </p>
+            )}
+          </>
+        )}
+        <DialogFooter>
+          <Button variant="outline" disabled={saving} onClick={close}>
+            {t('common.cancel', 'Cancel')}
+          </Button>
+          <Button disabled={!ready} onClick={() => void apply()}>
+            {t('bots.access.fixAskAction', 'Switch')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
