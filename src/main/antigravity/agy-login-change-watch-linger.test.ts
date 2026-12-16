@@ -15,21 +15,26 @@ const state = vi.hoisted(() => {
     flagGate: Promise.resolve(),
     ready: Promise.resolve(),
     published,
-    flagLost: false,
+    epoch: 0,
     watches: 0,
     open: 0,
     change: (_name: string | null): void => {},
-    fail: (): void => {}
+    fail: (): void => {},
+    failFlag: (): void => {}
   }
 })
 
 vi.mock('../filesystem/directory-entry-watch', () => ({
   watchDirectoryEntries: (
-    _dir: string,
+    dir: string,
     _names: readonly string[],
     onChange: (name: string | null) => void,
     onError: () => void
   ) => {
+    if (dir.endsWith('.gemini')) {
+      state.failFlag = onError
+      return { close: () => {}, ready: Promise.resolve() }
+    }
     state.watches += 1
     state.open += 1
     let open = true
@@ -45,15 +50,18 @@ vi.mock('../filesystem/directory-entry-watch', () => ({
   }
 }))
 
-vi.mock('./agy-unified-flag-watch', () => ({
-  attachAgyUnifiedFlagWatch: async () => {},
-  releaseAgyUnifiedFlagWatch: () => {},
+// The flag watch is real, so its own error callback runs; only the slot it reads is driven here.
+vi.mock('./agy-unified-flag-watch', async (original) => ({
+  ...(await original<object>()),
   readAgyUnifiedFlagChange: async () => {
     await state.flagGate
   },
-  agyUnifiedSlotEpoch: () => 0,
-  agyUnifiedFlagLost: () => state.flagLost,
-  syncAgyUnifiedFlagSlot: async () => {}
+  agyUnifiedSlotEpoch: () => state.epoch
+}))
+
+vi.mock('./native-file-credentials', async (original) => ({
+  ...(await original<object>()),
+  antigravityUsesFileStoreAsync: async () => false
 }))
 
 vi.mock('./agy-login-store-snapshot', () => ({
@@ -70,10 +78,14 @@ vi.mock('./agy-login-store-snapshot', () => ({
     state.published.push(effective?.contents ?? 'none')
     return true
   },
-  reconcileInAppAgyDirectLogin: async () => false
+  reconcileInAppAgyDirectLogin: async (sync: (snapshots: Map<string, unknown>) => void) => {
+    sync(new Map([[state.store, { contents: state.login }]]))
+    return false
+  }
 }))
 
-const { followAgyLoginChanges } = await import('./agy-login-change-watch')
+const { followAgyLoginChanges, reconcileAgyLoginWatchAfterInAppSignIn } =
+  await import('./agy-login-change-watch')
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -81,7 +93,7 @@ beforeEach(async () => {
   state.store = join(state.home, 'store')
   await mkdir(state.store)
   Object.assign(state, { login: 'A', reads: 0, gate: Promise.resolve(), published: [], watches: 0 })
-  Object.assign(state, { open: 0, flagLost: false, flagGate: Promise.resolve() })
+  Object.assign(state, { open: 0, epoch: 0, flagGate: Promise.resolve() })
   state.ready = Promise.resolve()
 })
 
@@ -151,12 +163,45 @@ it('stops rather than watching further down when a folder on the way appears whi
   expect([state.open, vi.getTimerCount()]).toEqual([0, 0])
 })
 
-it('stops rather than lingers once the unified flag watch was lost', async () => {
-  state.flagLost = true
+it('stops a lingering watch when the unified flag watch fails', async () => {
   const first = followAgyLoginChanges(() => {}, 30_000)
   await first.ready
   first.release()
+  state.failFlag()
   expect([state.open, vi.getTimerCount()]).toEqual([0, 0])
+})
+
+it('stops a lingering watch when an in-app sign-in reconciles', async () => {
+  const first = followAgyLoginChanges(() => {}, 30_000)
+  await first.ready
+  first.release()
+  await reconcileAgyLoginWatchAfterInAppSignIn()
+  expect([state.open, vi.getTimerCount()]).toEqual([0, 0])
+})
+
+it('stops rather than lingers while a change a moved slot left unread is queued', async () => {
+  const first = followAgyLoginChanges(() => {}, 30_000)
+  await first.ready
+  let flagRead!: () => void
+  state.flagGate = new Promise((resolve) => (flagRead = resolve))
+  state.change('token')
+  await vi.advanceTimersByTimeAsync(500)
+  state.epoch += 1
+  flagRead()
+  await new Promise((resolve) => setImmediate(resolve))
+  first.release()
+  expect([state.open, vi.getTimerCount()]).toEqual([0, 0])
+})
+
+it('reads nothing for a setup a stop overtook', async () => {
+  let watchReady!: () => void
+  state.ready = new Promise((resolve) => (watchReady = resolve))
+  const first = followAgyLoginChanges(() => {}, 30_000)
+  await vi.waitFor(() => expect(state.watches).toBe(1))
+  first.release()
+  watchReady()
+  await first.ready
+  expect(state.reads).toBe(0)
 })
 
 it('stops rather than lingers while a failed watch is being set up again', async () => {
