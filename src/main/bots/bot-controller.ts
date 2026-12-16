@@ -104,7 +104,7 @@ export class BotController {
   }
 
   list(): Bot[] {
-    return this.edits.visible(this.deps.getStore()?.getBots?.() ?? [])
+    return this.edits.visible(this.deps.getStore()?.getBots?.() ?? [], 'effective')
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -138,7 +138,7 @@ export class BotController {
   /** The list with what a client needs to draw it as this host's own sidebar does. */
   listing(): { bots: Bot[]; botsEnabled: boolean; hideBotCreatedWorkspaces: boolean } {
     return {
-      bots: this.list(),
+      bots: this.edits.visible(this.deps.getStore()?.getBots?.() ?? [], 'confirmed'),
       botsEnabled: this.enabled(),
       hideBotCreatedWorkspaces: this.deps.getStore()?.getUI?.().hideBotCreatedWorkspaces !== false
     }

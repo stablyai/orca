@@ -81,12 +81,12 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
 }
 
 export class BotRecordEdits {
-  // The controller serializes edits, but token checks can read the list during a save.
-  private beforeGrant?: Bot
+  // During a serialized save, token checks must honor a revocation before owners can see it.
+  private pending?: { confirmed: Bot; effective: Bot }
 
-  visible(bots: Bot[]): Bot[] {
-    const prior = this.beforeGrant
-    return prior ? bots.map((bot) => (bot.id === prior.id ? prior : bot)) : bots
+  visible(bots: Bot[], view: 'confirmed' | 'effective'): Bot[] {
+    const record = this.pending?.[view]
+    return record ? bots.map((bot) => (bot.id === record.id ? record : bot)) : bots
   }
 
   async save(store: BotStore, prior: Bot, next: Bot, updates: BotHostUpdates): Promise<void> {
@@ -103,9 +103,7 @@ export class BotRecordEdits {
     if (!store.runDurableMutation) {
       throw new Error('runtime_unavailable')
     }
-    if (updates.allowChatDeletion) {
-      this.beforeGrant = prior
-    }
+    this.pending = { confirmed: prior, effective: updates.allowChatDeletion ? prior : next }
     try {
       await store.runDurableMutation(() => {
         write(next)
@@ -117,7 +115,7 @@ export class BotRecordEdits {
         }
       })
     } finally {
-      this.beforeGrant = undefined
+      this.pending = undefined
     }
   }
 }

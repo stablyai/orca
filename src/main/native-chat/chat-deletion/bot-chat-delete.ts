@@ -1,4 +1,7 @@
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId
+} from '../../../shared/agent-session/identity/orca-session-address'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseMayBeHeld } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { isAgentSessionThreadGoalOpen } from '../../../shared/agent-session/thread-goals/agent-session-thread-goal'
@@ -50,10 +53,24 @@ export function botChatDeletionGuard(
   }
   const stamps = ids.map(store.recordStamp)
   const itemRevision = runtime.botItems.itemWrites.value
-  const owesHandoff = (): boolean => {
+  const askers = JSON.stringify(ids.map(formatOrcaSessionAddress))
+  const hasPendingMail = (): boolean => {
     const db = runtime.getExistingOrchestrationDb()
-    const open = db?.listOpenBotHandoffs(botId)
-    if (!db || !open?.length) {
+    if (!db) {
+      return false
+    }
+    if (
+      db.db
+        .prepare(
+          `SELECT 1 FROM peer_questions_out
+           WHERE awaiting = 1 AND asker IN (SELECT value FROM json_each(?)) LIMIT 1`
+        )
+        .get(askers)
+    ) {
+      return true
+    }
+    const open = db.listOpenBotHandoffs(botId)
+    if (!open.length) {
       return false
     }
     return ids.some((id) => {
@@ -107,7 +124,7 @@ export function botChatDeletionGuard(
         )
       }) &&
       sideChatOwesNothingSync(runtime, botId, ids, targets) &&
-      !owesHandoff()
+      !hasPendingMail()
     )
   }
   if (!stillAllowed()) {

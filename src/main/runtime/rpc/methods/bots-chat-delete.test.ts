@@ -33,6 +33,12 @@ import {
 } from '../../../persistence/persistence-test-harness'
 import { fixture as delayedProfile } from '../../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { clientEnvironmentId } from '../../orchestration/federation/client-asks/client-ask-environment'
+import { queueClientItem } from '../../orchestration/federation/client-asks/client-ask-queue'
+import {
+  recordPeerQuestionOut,
+  settlePeerQuestionsOut
+} from '../../orchestration/federation/peer-mail/peer-questions-out'
 import type { RpcContext } from '../core'
 import { updateBot } from './bots-update'
 
@@ -89,33 +95,33 @@ it.each([true, false])(
   }
 )
 
-it('never exposes an uncommitted grant and reports failed permission writes', async () => {
-  const { store, authority, readState } = await delayedProfile()
-  profile = store
-  testState.dir = store.getProfileStorageDirectory()
-  profile.saveBot(bot)
-  await setPermission(false)
-  const gate = authority.pause()
-  authority.failNextWrite()
-  const grant = setPermission(true)
-  try {
-    await Promise.race([gate.started.promise, grant])
-    expect(bots.list()[0]?.allowChatDeletion).toBe(false)
-  } finally {
+it.each([true, false])(
+  'lists the confirmed permission and blocks deletion while saving allowChatDeletion=%s',
+  async (enabled) => {
+    const { store, authority, readState } = await delayedProfile()
+    profile = store
+    testState.dir = store.getProfileStorageDirectory()
+    profile.saveBot(bot)
+    await setPermission(!enabled)
+    const gate = authority.pause()
+    authority.failNextWrite()
+    const edit = setPermission(enabled)
+    await Promise.race([gate.started.promise, edit])
+    const listed = bots.listing().bots[0]?.allowChatDeletion
+    const effective = bots.list()[0]?.allowChatDeletion
     gate.finish.resolve()
+    await expect(edit).rejects.toThrow('profile_state_write_failed')
+    expect(listed).toBe(!enabled)
+    expect(effective).toBe(false)
+    expect(bots.listing().bots[0]?.allowChatDeletion).toBe(!enabled)
+    expect(bots.list()[0]?.allowChatDeletion).toBe(!enabled)
+    expect(readState().bots[0].allowChatDeletion).toBe(!enabled)
+    await setPermission(enabled)
+    expect(bots.listing().bots[0]?.allowChatDeletion).toBe(enabled)
+    expect(bots.list()[0]?.allowChatDeletion).toBe(enabled)
+    expect(readState().bots[0].allowChatDeletion).toBe(enabled)
   }
-  await expect(grant).rejects.toThrow('profile_state_write_failed')
-  expect(bots.list()[0]?.allowChatDeletion).toBe(false)
-  expect(readState().bots[0].allowChatDeletion).toBe(false)
-
-  await setPermission(true)
-  authority.failNextWrite()
-  await expect(setPermission(false)).rejects.toThrow('profile_state_write_failed')
-  expect(bots.list()[0]?.allowChatDeletion).toBe(true)
-  expect(readState().bots[0].allowChatDeletion).toBe(true)
-  await setPermission(false)
-  expect(readState().bots[0].allowChatDeletion).toBe(false)
-})
+)
 
 async function setupDeletion() {
   setupProfile()
@@ -221,6 +227,45 @@ it.each(['chat', 'run'])(
     expect(await remove()).toEqual({ chatId: TASK_CHAT })
   }
 )
+
+it('keeps a question queued during deletion until the paired computer answers', async () => {
+  const { host, store, db, hooks, remove } = await setupDeletion()
+  await setPermission(true)
+  await host.setSessionTabVisibility(TASK_CHAT, false, undefined, { background: true })
+  await host.releaseIdleSession(TASK_CHAT)
+  const pairing = { environmentId: clientEnvironmentId('device', 'desktop'), peerFingerprint: 'fp' }
+  const conversation = (localParty: string) =>
+    db.openHomePeerMailConversation({ ...pairing, localParty, localPaneKey: null }).conversation_id
+  const home = `orca_session_id:${HOME}`
+  recordPeerQuestionOut(db, {
+    ...pairing,
+    conversationId: conversation(home),
+    messageId: 'msg_other',
+    asker: home
+  })
+  const asker = `orca_session_id:${TASK_CHAT}`
+  const conversationId = conversation(asker)
+  const messageId = 'msg_question'
+  hooks.duringRead = async () => {
+    recordPeerQuestionOut(db, { ...pairing, conversationId, messageId, asker })
+    queueClientItem(db, { conversationId, messageId, kind: 'client_ask', payload: {} })
+  }
+  await expect(remove()).rejects.toThrow(/inactive/)
+  const settle = () =>
+    settlePeerQuestionsOut(db, conversationId, { replyTo: messageId, threadId: messageId })
+  hooks.duringRead = async () => settle()
+  await expect(remove()).rejects.toThrow(/inactive/)
+  delete hooks.duringRead
+  expect(store.deletedChats.hasSession(TASK_CHAT)).toBe(false)
+  expect(
+    db.db.prepare('SELECT awaiting FROM peer_questions_out WHERE message_id = ?').get(messageId)
+  ).toEqual({ awaiting: 1 })
+  expect(
+    db.listFederationRelay({ dispatchId: conversationId, direction: 'to_worker', afterSequence: 0 })
+  ).toMatchObject([{ message_id: messageId, acked_at: null }])
+  settle()
+  expect(await remove()).toEqual({ chatId: TASK_CHAT })
+})
 
 it('only tombstones an idle side chat while its own bot still has permission', async () => {
   const { host, store, items, hooks, remove, token } = await setupDeletion()
