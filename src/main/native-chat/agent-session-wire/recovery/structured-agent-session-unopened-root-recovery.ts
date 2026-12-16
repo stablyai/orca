@@ -21,11 +21,18 @@ import { readRunningRootCandidateSessions } from './structured-agent-session-usa
 
 const UNINDEXED_POINT_FALLBACK_LIMIT = 8
 const RECOVERY_CONCURRENCY = 2
+type Flight = { tokens: Set<string | null>; handle?: string }
 
 export type UnopenedRootRecoveryDeps = {
   openDeps: StructuredAgentSessionConversationOpenDeps
-  store: Parameters<typeof isUsageLimitChatOpen>[0] &
-    Pick<StructuredAgentSessionHostDeps['store'], 'getConversation'>
+  store: Pick<
+    StructuredAgentSessionHostDeps['store'],
+    | 'getConversation'
+    | 'isSessionTabVisible'
+    | 'isSessionInBackground'
+    | 'listVisibleSessionIds'
+    | 'listBackgroundSessionIds'
+  >
   now?: () => number
   onRecordsChanged?: StructuredAgentSessionHostDeps['store']['onRecordsChanged']
   hasUnreconciled?: () => boolean
@@ -54,7 +61,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
   let rerun = false
   const dirtyIds = new Set<string>()
   const unindexedTail = new Set<string>()
-  const inFlight = new Map<string, Set<string | null>>()
+  const inFlight = new Map<string, Flight>()
   const observations = new Map<string, string>()
   const delayed = new Map<string, RecoveryRetry>()
   const classifying = new Set<string>()
@@ -62,11 +69,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
   let classificationRetry: RecoveryRetry | undefined
   let leaseUnreconciled = false
   const now = deps.now ?? Date.now
-  const relays = unopenedRelays(now, (id) => {
-    mark(id)
-    rerun = true
-    tick()
-  })
+  const relays = unopenedRelays(now, (id) => schedule([id], true))
 
   const eligible = (id: string) =>
     !disposed && !deps.sessions.has(id) && isUsageLimitChatOpen(deps.store, id)
@@ -85,18 +88,8 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
       error
     })
 
-  const pickCandidates = async (unloaded: readonly string[]): Promise<string[]> => {
-    const db = deps.openDeps.journalDatabase
-    const indexed = await readRunningRootCandidateSessions(db, unloaded)
-    const current = (id: string) => classifying.has(id) && eligible(id)
-    if (indexed !== null) {
-      return indexed.filter(current)
-    }
-    for (const id of unloaded.slice(UNINDEXED_POINT_FALLBACK_LIMIT).filter(current)) {
-      unindexedTail.add(id)
-    }
-    return unloaded.slice(0, UNINDEXED_POINT_FALLBACK_LIMIT).filter(current)
-  }
+  const hasExternalCommit = (attempt?: Flight) =>
+    attempt && [...attempt.tokens].some((token) => token !== attempt.handle)
 
   const recoverOne = async (sessionId: string): Promise<void> => {
     const retry = delayed.get(sessionId)
@@ -105,17 +98,16 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     if (!eligible(sessionId) || dirtyIds.has(sessionId)) {
       return
     }
-    const tokens = new Set<string | null>()
-    inFlight.set(sessionId, tokens)
+    const attempt: Flight = { tokens: new Set() }
+    inFlight.set(sessionId, attempt)
     observations.set(sessionId, rootOwnerObservation(deps.store.getConversation(sessionId)))
-    const current = () => eligible(sessionId) && inFlight.get(sessionId) === tokens
-    let handle: string | undefined
+    const current = () => eligible(sessionId) && inFlight.get(sessionId) === attempt
     let parked = false
     try {
       const result = await recoverUnopenedRoot(deps, sessionId, {
         current,
         observed: (token) => {
-          handle = token
+          attempt.handle = token
         },
         warn: (error) => warn(error, sessionId),
         retry: Boolean(retry)
@@ -143,11 +135,11 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
         }
       }
     } finally {
-      if (inFlight.get(sessionId) === tokens) {
-        inFlight.delete(sessionId)
-        if (eligible(sessionId) && [...tokens].some((token) => token !== handle)) {
-          deps.onExternalCommit?.(sessionId)
+      if (inFlight.get(sessionId) === attempt) {
+        if (hasExternalCommit(attempt) && eligible(sessionId)) {
           mark(sessionId)
+        } else {
+          inFlight.delete(sessionId)
         }
       }
       if (!parked && !delayed.has(sessionId)) {
@@ -158,15 +150,15 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
 
   const runBatch = async (): Promise<void> => {
     const at = now()
-    if (leaseRetry && leaseRetry.due > at) {
+    if ((leaseRetry?.due ?? at) > at) {
       return
     }
-    const ready = new Set<string>()
+    let ready: string[] = []
     for (const [id, retry] of delayed) {
       if (!eligible(id)) {
         clear(id)
       } else if (retry.due <= at) {
-        ready.add(id)
+        ready.push(id)
       }
     }
     if (!classificationRetry || classificationRetry.due <= at) {
@@ -175,7 +167,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
       dirtyIds.clear()
       unloaded.forEach((id) => classifying.add(id))
     }
-    if (!classifying.size && !ready.size) {
+    if (!classifying.size && !ready.length) {
       return
     }
     const hadUnreconciled = (leaseUnreconciled = deps.hasUnreconciled?.() === true)
@@ -201,9 +193,15 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     leaseRetry = undefined
     try {
       if (classifying.size) {
-        for (const id of await pickCandidates([...classifying])) {
-          ready.add(id)
+        const selected = await readRunningRootCandidateSessions(deps.openDeps.journalDatabase, [
+          ...classifying
+        ])
+        const current = (id: string) => classifying.has(id) && eligible(id)
+        const ids = (selected ?? [...classifying]).filter(current)
+        if (selected === null) {
+          ids.splice(UNINDEXED_POINT_FALLBACK_LIMIT).forEach((id) => unindexedTail.add(id))
         }
+        ready = ready.concat(ids)
         classificationRetry = undefined
       }
     } catch (error) {
@@ -215,7 +213,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     } finally {
       classifying.clear()
     }
-    await mapWithConcurrency([...ready], RECOVERY_CONCURRENCY, recoverOne)
+    await mapWithConcurrency(ready, RECOVERY_CONCURRENCY, recoverOne)
   }
 
   const drain = async (): Promise<void> => {
@@ -237,12 +235,12 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     }
   }
 
-  const schedule = (ids?: readonly string[]): void => {
+  const schedule = (ids?: readonly string[], relayWake = false): void => {
     if (disposed || deps.openDeps.journalDatabase.readOnly || ids?.length === 0) {
       return
     }
     for (const id of ids ?? openUsageLimitChats(deps.store)) {
-      if (!delayed.has(id) && !observations.has(id)) {
+      if (relayWake || (!delayed.has(id) && !observations.has(id))) {
         mark(id)
       }
     }
@@ -252,9 +250,10 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
 
   const queues = [dirtyIds, unindexedTail, classifying, inFlight, observations, delayed]
   const clear = (id: string): void => {
-    for (const queue of queues) {
-      queue.delete(id)
+    if (hasExternalCommit(inFlight.get(id))) {
+      deps.onExternalCommit?.(id)
     }
+    queues.forEach((queue) => queue.delete(id))
     relays.clear(id)
   }
 
@@ -290,9 +289,9 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
       if (!eligible(sessionId)) {
         return
       }
-      const tokens = inFlight.get(sessionId)
-      if (tokens) {
-        tokens.add(ownerToken ?? null)
+      const attempt = inFlight.get(sessionId)
+      if (attempt) {
+        attempt.tokens.add(ownerToken ?? null)
       } else {
         deps.onExternalCommit?.(sessionId)
         mark(sessionId)
@@ -305,9 +304,7 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
     clear,
     dispose: () => {
       disposed = true
-      for (const queue of queues) {
-        queue.clear()
-      }
+      queues.forEach((queue) => queue.clear())
       relays.dispose()
       stopRecords?.()
     }

@@ -39,8 +39,7 @@ export function unopenedRelays(now: () => number, wake: (id: string) => void) {
     if (!daemon.byRelay.size) {
       daemon.unwatch()
       daemons.delete(daemon.instance)
-    }
-    if (!daemon.kept.size && daemon.due !== undefined) {
+    } else if (!daemon.kept.size && daemon.due !== undefined) {
       daemon.due = Infinity
     }
   }
@@ -65,6 +64,9 @@ export function unopenedRelays(now: () => number, wake: (id: string) => void) {
     try {
       const clients = await providerRelayRoute()?.all()
       const client = clients?.find((c) => c.getDaemonIdentity()?.launchNonce === instance)
+      if (!client && daemons.get(instance) === daemon) {
+        daemon.byRelay.forEach((group) => group.forEach(wake))
+      }
       const generation = client?.getAuthenticatedConnectionGeneration()
       if (!client || generation == null || daemons.get(instance) !== daemon) {
         return
@@ -88,7 +90,7 @@ export function unopenedRelays(now: () => number, wake: (id: string) => void) {
         }
       }
     } catch {
-      // A failed listing leaves parked runs eligible for a later poll.
+      // Retry on the next deadline.
     } finally {
       daemon.due = kept.size ? deadline : Infinity
     }

@@ -1,6 +1,6 @@
 import { SqlJournalAppends } from '../../native-chat/agent-session-journal/journal-sql-appends'
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -32,6 +32,8 @@ import { ReaderSlot } from '../../native-chat/agent-session-journal/journal-sql-
 import * as readerSpawn from '../../native-chat/agent-session-journal/journal-sql-reader-spawn'
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
+
+vi.mock('node:fs/promises', { spy: true })
 
 // A Claude run kept by the terminal host while Orca was closed, then ended before Orca came back.
 // Its transcript decides the turn: finished there, it is not cut, offered or resumed.
@@ -352,10 +354,11 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   expect(syncHomes).not.toHaveBeenCalled()
   expect(asyncHomes).toHaveBeenCalledTimes(1)
 
+  vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
+  expect((await relaunchAfter(finished, { background: true })).state).toBe('running')
   const lookup = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockResolvedValue(null)
-  lookup.mockRejectedValueOnce(new Error('lookup unavailable'))
   asyncHomes.mockRejectedValueOnce(new Error('roster unavailable'))
-  for (const state of ['running', 'running', 'interrupted']) {
+  for (const state of ['running', 'interrupted']) {
     expect((await relaunchAfter([], { background: true })).state).toBe(state)
   }
   expect(asyncHomes).toHaveBeenLastCalledWith({ strictErrors: true })
@@ -363,30 +366,25 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
 })
 
 it('admits no terminal append when retirement races the exact turn read', async () => {
-  let retired = false
+  const retired = new AbortController()
   using append = vi.spyOn(SqlJournalAppends.prototype, 'appendLifecycleBatch')
   const transcript = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
   const opened = await relaunchAfter(transcript, {
     background: true,
     catchUp: async (input) => {
-      const { reads } = input.journal
-      const item = reads.item
-      using _read = vi.spyOn(reads, 'item').mockImplementationOnce(async (id) => {
+      const { item } = input.journal.reads
+      using _read = vi.spyOn(input.journal.reads, 'item').mockImplementationOnce(async (id) => {
         const held = await item(id)
-        retired = true
+        retired.abort()
         return held
       })
       return await catchUpClaudeGoneRun({
         ...input,
-        assertCurrent: () => {
-          if (retired) {
-            throw new Error('retired')
-          }
-        }
+        assertCurrent: () => retired.signal.throwIfAborted()
       })
     }
   })
-  expect(retired).toBe(true)
+  expect(retired.signal.aborted).toBe(true)
   expect(opened.state).toBe('running')
   const writes = append.mock.calls.map(([batch]) => batch.settlementId)
   expect(writes.filter((id) => id.startsWith('claude-transcript-turn-end:'))).toEqual([])

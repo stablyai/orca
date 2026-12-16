@@ -16,7 +16,7 @@ export function recoverUnopenedRoot(
     retry: boolean
   }
 ) {
-  const { current } = attempt
+  const { current, retry, warn, observed } = attempt
   return deps.serialize(id, async () => {
     const view = deps.store.getConversation(id)
     if (!view || !current()) {
@@ -25,16 +25,6 @@ export function recoverUnopenedRoot(
     if (!isOwnerObservationAtRest(view.ownerObservation)) {
       return 'parked' as const
     }
-    const placement = currentPlacement(view)
-    if (placement?.kind === 'relayed') {
-      const verdict = await providerRelayRunLiveness(view, { waitMs: 1_500, fresh: true })
-      if (!current()) {
-        return
-      }
-      if (verdict !== 'gone') {
-        return { placement, kept: verdict === 'kept' }
-      }
-    }
     const db = deps.openDeps.journalDatabase
     const epoch = await db.sessionEpoch(id)
     const turn =
@@ -42,12 +32,23 @@ export function recoverUnopenedRoot(
     if (!turn || !current()) {
       return
     }
-    const openDeps = attempt.retry
+    const placement = currentPlacement(view)
+    const verdict =
+      placement?.kind === 'relayed'
+        ? await providerRelayRunLiveness(view, { waitMs: 1_500, fresh: true })
+        : 'gone'
+    if (!current()) {
+      return
+    }
+    if (placement?.kind === 'relayed' && verdict !== 'gone') {
+      return { placement, kept: verdict === 'kept' }
+    }
+    const openDeps = retry
       ? { ...deps.openDeps, logger: { ...deps.logger, warn: () => {} } }
       : deps.openDeps
     const opened = await openStructuredAgentSessionConversationJournal(openDeps, view, {
       skipStaleOnIncomplete: true,
-      onJournalOpened: (journal) => attempt.observed(journal.observationHandle()),
+      onJournalOpened: (journal) => observed(journal.observationHandle()),
       assertGoneRunCurrent: () => {
         if (!current()) {
           throw new Error('Unopened root changed during recovery')
@@ -55,22 +56,20 @@ export function recoverUnopenedRoot(
       }
     })
     await opened.session.journal.close().catch((error: unknown) => {
-      if (current() && (!attempt.retry || !opened.incomplete)) {
-        attempt.warn(error)
+      if (current() && (!retry || !opened.incomplete)) {
+        warn(error)
       }
     })
     return opened.incomplete ? ('retry' as const) : ('recovered' as const)
   })
 }
 export function rootOwnerObservation(view: AgentSessionConversationView | null): string {
-  if (!view) {
-    return ''
-  }
-  const { ownerObservation: owner } = view
-  return JSON.stringify([
-    isOwnerObservationAtRest(owner),
-    owner.ownerProcess,
-    view.currentFence,
-    currentPlacement(view)
-  ])
+  return view
+    ? JSON.stringify([
+        isOwnerObservationAtRest(view.ownerObservation),
+        view.ownerObservation.ownerProcess,
+        view.currentFence,
+        currentPlacement(view)
+      ])
+    : ''
 }

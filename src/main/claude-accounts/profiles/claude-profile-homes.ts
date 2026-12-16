@@ -146,13 +146,12 @@ export class ClaudeProfileHomesCache {
       return read(this.pendingHomes.promise)
     }
     const promise = listClaudeProfileHomesWithCompletenessAsync(this.dataRoot)
-      .then((result) => {
-        const { homes, complete } = result
-        homes.sort()
+      .then(({ homes, complete, failure }) => {
+        const sorted = homes.sort()
         if (this.generation === generation) {
-          this.cachedHomes = complete ? { generation, signature, homes } : null
+          this.cachedHomes = complete ? { generation, signature, homes: sorted } : null
         }
-        return result
+        return { homes: sorted, complete, failure }
       })
       .finally(() => {
         if (this.pendingHomes?.promise === promise) {

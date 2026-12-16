@@ -33,7 +33,7 @@ export class UsageLimitColdCuts {
   private readonly delayed = new Map<string, PointRetry>()
   private readonly sweepFailures = new Set<string>()
   private filterRetry?: RecoveryRetry
-  private readonly activeReads = new Map<Set<string>, ReadonlySet<string>>()
+  private readonly activeReads = new Map<Set<string>, readonly string[]>()
   private readonly points = new Map<string, Promise<HostUsageLimitCut | null>>()
 
   constructor(private readonly deps: Deps) {}
@@ -64,7 +64,7 @@ export class UsageLimitColdCuts {
 
   private isOpen = (id: string) => this.deps.isOpen?.(id) ?? true
 
-  private readJournal(id: string, cold: boolean): Promise<HostUsageLimitCut | null> {
+  private readJournal(id: string, cold: boolean, sweep = false): Promise<HostUsageLimitCut | null> {
     const loaded = this.deps.sessions.has(id)
     if (!loaded && (this.cuts.has(id) || !cold)) {
       const cut = this.cuts.get(id)
@@ -72,7 +72,7 @@ export class UsageLimitColdCuts {
     }
     const retry = loaded ? undefined : this.delayed.get(id)
     const existing = this.points.get(id)
-    if (existing || (!loaded && retry && retry.due > this.now())) {
+    if (existing || (sweep && retry && retry.due > this.now())) {
       return existing ?? Promise.resolve(null)
     }
     const session = this.deps.sessions.get(id)
@@ -83,6 +83,7 @@ export class UsageLimitColdCuts {
       this.deps.sessions.get(id) === session &&
       (loaded || !shown || this.isOpen(id))
     this.candidates.delete(id)
+    this.delayed.delete(id)
     this.unpromoted.delete(id)
     const read = Promise.resolve().then(async () => {
       try {
@@ -96,7 +97,6 @@ export class UsageLimitColdCuts {
         if (!loaded && shown) {
           this.cuts.set(id, cut)
         }
-        this.delayed.delete(id)
         this.sweepFailures.delete(id)
         this.promoteRetries()
         return cut
@@ -105,7 +105,6 @@ export class UsageLimitColdCuts {
           return null
         }
         if (!loaded) {
-          this.delayed.delete(id)
           if (isPermanentJournalFailure(error)) {
             this.cuts.set(id, 'damage')
           } else {
@@ -118,7 +117,6 @@ export class UsageLimitColdCuts {
             }
           }
         }
-        this.warnRead(id, error)
         throw error
       } finally {
         if (this.points.get(id) === read) {
@@ -130,24 +128,26 @@ export class UsageLimitColdCuts {
     return read
   }
 
-  private warnRead(id: string, error: unknown): void {
-    if (!this.sweepFailures.has(id)) {
-      this.sweepFailures.add(id)
-      this.deps.logger.warn('usage-limit continue could not read a chat', {
-        scope: 'usage-limit-continue',
-        sessionId: id,
-        error
-      })
-    }
-  }
-
+  /** One chat that can't be read (a corrupt journal) is skipped this pass instead of failing it. */
   async readForSweep(id: string, cold = false): Promise<HostUsageLimitCut | null | 'unreadable'> {
-    return this.readJournal(id, cold).catch(() => 'unreadable')
+    try {
+      return await this.readJournal(id, cold, true)
+    } catch (error) {
+      if (!this.sweepFailures.has(id)) {
+        this.sweepFailures.add(id)
+        this.deps.logger.warn('usage-limit continue could not read a chat', {
+          scope: 'usage-limit-continue',
+          sessionId: id,
+          error
+        })
+      }
+      return 'unreadable'
+    }
   }
 
   async readUnread(visible: readonly string[], recovered?: ReadonlySet<string>): Promise<void> {
     const forgotten = new Set<string>()
-    this.activeReads.set(forgotten, new Set(visible))
+    this.activeReads.set(forgotten, visible)
     const unread = (id: string) =>
       this.activeReads.has(forgotten) &&
       !forgotten.has(id) &&
@@ -157,16 +157,16 @@ export class UsageLimitColdCuts {
       !this.points.has(id)
     const now = this.now()
     try {
-      for (const [id, retry] of this.delayed) {
+      this.delayed.forEach((retry, id) => {
         if (retry.due <= now && unread(id)) {
           this.candidates.add(id)
         }
-      }
-      for (const id of recovered ?? []) {
+      })
+      recovered?.forEach((id) => {
         if (unread(id) && !this.delayed.has(id)) {
           this.candidates.add(id)
         }
-      }
+      })
       const unclassified = visible.filter(
         (id) => unread(id) && !this.candidates.has(id) && !this.delayed.has(id)
       )
@@ -177,12 +177,12 @@ export class UsageLimitColdCuts {
           if (unclassified.some(unread)) {
             this.filterRetry = undefined
             this.promoteRetries()
-            const matches = result && new Set(result)
-            for (const id of unclassified.filter(unread)) {
-              if (this.delayed.has(id)) {
+            const matched = result && new Set(result)
+            for (const id of unclassified) {
+              if (!unread(id) || this.delayed.has(id)) {
                 continue
               }
-              if (!matches || matches.has(id)) {
+              if (matched?.has(id) !== false) {
                 this.candidates.add(id)
               } else {
                 this.cuts.set(id, null)
@@ -205,12 +205,11 @@ export class UsageLimitColdCuts {
       let remaining = 3
       const fallback = !filter || this.filterRetry ? unclassified : []
       for (const id of [...this.candidates, ...fallback]) {
-        if (remaining === 0) {
-          break
-        }
         if (unread(id)) {
-          remaining--
           await this.readForSweep(id, true)
+          if (--remaining === 0) {
+            break
+          }
         }
       }
     } finally {
@@ -236,9 +235,7 @@ export class UsageLimitColdCuts {
   }
 
   forget(id: string): void {
-    for (const forgotten of this.activeReads.keys()) {
-      forgotten.add(id)
-    }
+    this.activeReads.forEach((_ids, forgotten) => forgotten.add(id))
     this.caches.forEach((cache) => cache.delete(id))
   }
 

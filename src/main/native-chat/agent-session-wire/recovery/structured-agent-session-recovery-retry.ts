@@ -5,14 +5,11 @@ import {
 } from '../../agent-session-journal/replay/journal-open-failure'
 import { JournalOutcomeDecodeError } from '../../agent-session-journal/writing/journal-write-guards'
 
-export function isPermanentJournalFailure(error: unknown): boolean {
-  return (
-    journalSqlSourceFailure(error).sourceContent !== undefined ||
-    classifyJournalOpenFailure(error) === 'journalCorrupt' ||
-    isJournalWrittenByNewerOrca(error) ||
-    error instanceof JournalOutcomeDecodeError
-  )
-}
+export const isPermanentJournalFailure = (error: unknown): boolean =>
+  journalSqlSourceFailure(error).sourceContent !== undefined ||
+  classifyJournalOpenFailure(error) === 'journalCorrupt' ||
+  isJournalWrittenByNewerOrca(error) ||
+  error instanceof JournalOutcomeDecodeError
 
 export type RecoveryRetry = { delay: number; due: number }
 

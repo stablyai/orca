@@ -135,10 +135,13 @@ async function findTranscript(
   ])
   return withTimeoutSignal(FIND_MS, parentSignal, async (signal) => {
     const probe = (home: string) =>
-      resolveSessionFilePath(
-        'claude',
-        providerSessionId,
-        { claudeProjectsDir: join(home, 'projects'), cwd, strictErrors: true },
+      waitForPromiseWithSignal(
+        resolveSessionFilePath(
+          'claude',
+          providerSessionId,
+          { claudeProjectsDir: join(home, 'projects'), cwd, strictErrors: true },
+          signal
+        ),
         signal
       )
 
@@ -152,8 +155,10 @@ async function findTranscript(
     if (!router) {
       return null
     }
-    const fallbacks = await router.accountHomesAsync({ strictErrors: true })
-    signal.throwIfAborted()
+    const fallbacks = await waitForPromiseWithSignal(
+      router.accountHomesAsync({ strictErrors: true }),
+      signal
+    )
     for (const home of new Set(fallbacks)) {
       if (known.has(home)) {
         continue
@@ -176,8 +181,7 @@ async function withTimeoutSignal<T>(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), ms)
   try {
-    const signal = parent ? AbortSignal.any([controller.signal, parent]) : controller.signal
-    return await waitForPromiseWithSignal(run(signal), signal)
+    return await run(parent ? AbortSignal.any([controller.signal, parent]) : controller.signal)
   } finally {
     clearTimeout(timer)
   }
