@@ -145,11 +145,12 @@ export function createGuestProtectionRefresher(args: {
       !waitingForLoad &&
       (hadPictureInPicture || episode !== undefined) &&
       next.protection === 'discardable' &&
+      !args.guest.isLoading() &&
       !hasRecentBrowserGuestAudio(args.guest, publish)
     const cleared = hadPictureInPicture && clean
     if (cleared) {
       cancelRetry()
-    } else if (episode && clean && !retry && canRetry(episode) && !args.guest.isLoading()) {
+    } else if (episode && clean && !retry && canRetry(episode)) {
       // Clean reports can request one new admission, never authorize the interrupted attempt.
       retry = setTimeout(() => {
         retry = undefined
@@ -204,7 +205,8 @@ export function createGuestProtectionRefresher(args: {
     return true
   }
   const noteIdleDiscard = (protection = published): void => {
-    if (protection?.reason === 'frames' && !finish) {
+    const reason = protection?.reason
+    if (!finish && (reason === 'frames' || (reason === 'clean' && args.guest.isLoading()))) {
       rememberInterruption(readBrowserGuestHiddenEpisode(args.guest))
     }
   }
