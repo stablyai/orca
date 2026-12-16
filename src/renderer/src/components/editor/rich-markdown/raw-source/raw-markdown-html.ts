@@ -1,9 +1,6 @@
+import { createNestedCodeEndCursor } from './nested-markdown-code-lines'
 import { createDetailsMatcher, isEditableDetailsHtmlBlock } from '../details/details-markdown-html'
-import {
-  formatMarkdownDocLinkBody,
-  parseMarkdownDocLink,
-  type ParsedMarkdownDocLink
-} from '../../markdown/documents/markdown-doc-links'
+import { parseMarkdownDocLink } from '../../markdown/documents/markdown-doc-links'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
@@ -38,24 +35,17 @@ function findLineContentEnd(content: string, start: number): number {
   return content[lineEnd - 1] === '\r' ? lineEnd - 1 : lineEnd
 }
 
-function isLineOnlyHtml(line: string): boolean {
-  const trimmed = line.trim()
-  if (!trimmed.startsWith('<')) {
-    return false
-  }
-
-  if (trimmed.startsWith('<!--')) {
-    return trimmed.includes('-->')
-  }
-
-  return /^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>$/.test(trimmed)
-}
-
 function matchBlockHtml(content: string, start: number): string | null {
   // Keep a CRLF's CR outside the envelope so CRLF and LF sources parse to the same node.
-  const lineEnd = findLineContentEnd(content, start)
-  const line = content.slice(start, lineEnd)
-  return isLineOnlyHtml(line) ? line : null
+  const line = content.slice(start, findLineContentEnd(content, start))
+  const trimmed = line.trim()
+  if (!trimmed.startsWith('<')) {
+    return null
+  }
+  const match = trimmed.startsWith('<!--')
+    ? trimmed.includes('-->')
+    : /^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>$/.test(trimmed)
+  return match ? line : null
 }
 
 type RawMarkdownHtmlEncodeOptions = { htmlSuperscriptLinks?: boolean }
@@ -66,10 +56,12 @@ type RawMarkdownAtomScan = {
   nextDocLinkClose: number
 }
 
+type RawMarkdownSource = RawMarkdownAtom | { kind: 'literal' | 'block-html'; end: number }
+
 type RawMarkdownAtom =
   | { kind: 'html-superscript-link'; end: number; superscriptLink: HtmlSuperscriptLinkSource }
   | { kind: 'inline-html'; end: number }
-  | { kind: 'document-link'; end: number; link: ParsedMarkdownDocLink }
+  | { kind: 'document-link'; end: number }
 
 export function createRawMarkdownAtomScan(
   source: string,
@@ -113,8 +105,8 @@ export function matchRawMarkdownAtomAt(
     }
     const rawTarget = source.slice(index + 2, closingIndex)
     const link = parseMarkdownDocLink(rawTarget)
-    return link && !isReservedRichMarkdownTransportBody(rawTarget)
-      ? { kind: 'document-link', end: closingIndex + 2, link }
+    return link && !isReservedRichMarkdownTransportBody(rawTarget.trimStart())
+      ? { kind: 'document-link', end: closingIndex + 2 }
       : null
   }
   return null
@@ -141,14 +133,16 @@ export function encodeRawMarkdownHtmlWithEnvelopeEnds(
   return { encoded: encodeMarkdownSource(content, codec, options, envelopeEnds), envelopeEnds }
 }
 
-function formatRawMarkdownAtomBody(source: string, start: number, atom: RawMarkdownAtom): string {
+function formatRawMarkdownAtomBody(source: string, start: number, atom: RawMarkdownSource): string {
   switch (atom.kind) {
     case 'html-superscript-link':
       return JSON.stringify(atom.superscriptLink)
+    case 'literal':
+    case 'block-html':
     case 'inline-html':
       return source.slice(start, atom.end)
     case 'document-link':
-      return formatMarkdownDocLinkBody(atom.link.target, atom.link.alias)
+      return source.slice(start + 2, atom.end - 2)
   }
 }
 
@@ -172,9 +166,14 @@ function encodeMarkdownSource(
   options: RawMarkdownHtmlEncodeOptions,
   envelopeEnds?: RawMarkdownHtmlEnvelopeEnd[]
 ): string {
+  let codeEndAt: ((offset: number) => number) | undefined
   const matchDetails = createDetailsMatcher(source)
   const atomScan = createRawMarkdownAtomScan(source, options)
   const { transport } = codec
+  // A literal with this editor’s key cannot be distinguished from generated text in a code token.
+  if (source.includes(transport.authoredPrefix)) {
+    codec.hasAuthoredEnvelopes = true
+  }
   let index = 0
   let activeFence: '`' | '~' | null = null
   let activeFenceLength = 0
@@ -296,6 +295,7 @@ function encodeMarkdownSource(
       continue
     }
 
+    let atom: RawMarkdownSource | null = null
     if (isLineStart) {
       const detailsHtml = matchDetails(index)
       if (detailsHtml && isEditableDetailsHtmlBlock(detailsHtml)) {
@@ -305,37 +305,33 @@ function encodeMarkdownSource(
         continue
       }
 
-      if (detailsHtml) {
-        result += transport.create('block-html', detailsHtml.raw)
-        index += detailsHtml.raw.length
-        envelopeEnds?.push({ encoded: result.length, source: index })
-        continue
-      }
-
-      const blockHtml = matchBlockHtml(source, index)
-      if (blockHtml) {
-        result += transport.create('block-html', blockHtml)
-        index += blockHtml.length
-        envelopeEnds?.push({ encoded: result.length, source: index })
-        continue
+      const block = detailsHtml?.raw ?? matchBlockHtml(source, index)
+      if (block) {
+        atom = { kind: 'block-html', end: index + block.length }
       }
     }
 
-    // Keep authored random-envelope prefixes literal, including after edits and in HTML-free documents.
-    if (source.startsWith(transport.authoredPrefix, index)) {
-      const authoredEnd = source.indexOf(']]', index + transport.authoredPrefix.length)
-      const authoredOccurrence =
-        authoredEnd === -1 ? transport.authoredPrefix : source.slice(index, authoredEnd + 2)
-      result += transport.create('literal', authoredOccurrence)
-      index += authoredOccurrence.length
-      envelopeEnds?.push({ encoded: result.length, source: index })
-      continue
+    // Keep authored random-envelope prefixes literal, even after edits.
+    if (!atom && source.startsWith(transport.authoredPrefix, index)) {
+      const prefixEnd = index + transport.authoredPrefix.length
+      const close = source.indexOf(']]', prefixEnd)
+      atom = { kind: 'literal', end: close === -1 ? prefixEnd : close + 2 }
     }
 
-    // Match atoms only after excluding fenced and inline code from semantic preprocessing.
-    const atom = matchRawMarkdownAtomAt(source, index, atomScan)
+    atom ??= matchRawMarkdownAtomAt(source, index, atomScan)
     if (atom) {
-      result += transport.create(atom.kind, formatRawMarkdownAtomBody(source, index, atom))
+      const body = formatRawMarkdownAtomBody(source, index, atom)
+      // Keep indent and continuation prefixes visible for Marked to remove inside code.
+      if ((atom.kind === 'block-html' && /^[ \t]/.test(body)) || body.includes('\n')) {
+        codeEndAt ??= createNestedCodeEndCursor(source)
+        const end = codeEndAt(index)
+        if (end > index) {
+          result += source.slice(index, end)
+          index = end
+          continue
+        }
+      }
+      result += transport.create(atom.kind, body)
       index = atom.end
       envelopeEnds?.push({ encoded: result.length, source: index })
       continue
