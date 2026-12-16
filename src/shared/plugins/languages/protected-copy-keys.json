@@ -2022,6 +2022,7 @@
     "hostCopy.googleSignInPortUnavailable",
     "hostCopy.googleSignInRefused",
     "hostCopy.googleSignInSaveFailed",
+    "hostCopy.orcaAccountCertificateFailed",
     "hostCopy.orcaAccountOrgNotApproved",
     "hostCopy.orcaAccountOrgPolicyInvalid",
     "installDirAcl.cause",
