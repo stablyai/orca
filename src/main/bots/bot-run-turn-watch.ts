@@ -223,14 +223,14 @@ export function watchBotTurnEnds(
       wake()
     }
   })
-  const dispose = (): void => (
-    (ended = true),
-    abort.abort(stopped()),
-    turnEnds.clear(),
-    disposeJournal(),
-    wake(),
+  const dispose = (): void => {
+    ended = true
+    abort.abort(stopped())
+    turnEnds.clear()
+    disposeJournal()
+    wake()
     unsubscribeCompletions()
-  )
+  }
   return {
     dispose,
     next: async (send, nextOptions) => {
@@ -281,12 +281,12 @@ export function watchBotTurnEnds(
           }
         })
         .catch(() => () => {})
-      disposeJournal = () => (
-        (disposeJournal = () => {}),
-        journalChanged.dispose(),
-        bgWait.stop(),
+      disposeJournal = () => {
+        disposeJournal = () => {}
+        journalChanged.dispose()
+        bgWait.stop()
         unsubscribe()
-      )
+      }
       const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
       try {
         while (!ended) {

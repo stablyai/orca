@@ -48,20 +48,7 @@ const CONNECTOR_DISPATCHES_SQL = `
     )
    WHERE d.creator_turn_source = 'connector'`
 
-const DISPATCHES_SINCE_SQL = `
-  SELECT s.value AS session_id, d.id AS dispatch_id
-    FROM json_each(?1) s
-    JOIN dispatch_contexts d ON d.rowid IN (
-      SELECT rowid FROM dispatch_contexts
-       WHERE creator_orca_session_id = s.value AND status IN ('pending', 'dispatched')
-      UNION
-      SELECT rowid FROM (
-        SELECT rowid FROM dispatch_contexts
-         WHERE creator_orca_session_id = s.value
-         ORDER BY rowid DESC LIMIT ?2
-      )
-    )
-   WHERE d.created_at >= ?3`
+const DISPATCHES_SINCE_SQL = `SELECT s.value AS session_id, d.id AS dispatch_id FROM json_each(?1) s JOIN dispatch_contexts d ON d.rowid IN (SELECT rowid FROM dispatch_contexts WHERE creator_orca_session_id = s.value AND status IN ('pending', 'dispatched') UNION SELECT rowid FROM (SELECT rowid FROM dispatch_contexts WHERE creator_orca_session_id = s.value ORDER BY rowid DESC LIMIT ?2)) WHERE d.created_at >= ?3`
 
 /**
  * These chats' connector-started workers that may still run. A worker settled by its stop or its
@@ -172,20 +159,27 @@ const MESSAGES_BY_ID_SQL = `SELECT id, from_handle, payload FROM messages WHERE 
 const UNREAD_MAIL_SQL = `SELECT from_handle, payload FROM messages WHERE to_handle IN (SELECT value FROM json_each(?1)) AND read = 0`
 const READ_MAIL_SQL = `SELECT from_handle, payload FROM (SELECT from_handle, payload, created_at FROM messages WHERE to_handle = ?1 AND read = 1 AND type != 'heartbeat' ORDER BY sequence DESC LIMIT ?3) WHERE created_at >= ?2`
 
-/** Format a Unix ms timestamp as SQLite datetime('now') UTC text (second precision). */
 export function sqliteUtcDateTime(ms: number): string {
   return new Date(Math.floor(ms / 1000) * 1000).toISOString().slice(0, 19).replace('T', ' ')
 }
 
 function payloadDispatchId(payload: unknown): string | null {
   try {
-    const p: unknown = typeof payload === 'string' && payload ? JSON.parse(payload) : null
-    return p && typeof p === 'object' && 'dispatchId' in p && typeof p.dispatchId === 'string'
-      ? p.dispatchId
-      : null
+    const p =
+      typeof payload === 'string' && payload
+        ? (JSON.parse(payload) as { dispatchId?: unknown })
+        : null
+    return typeof p?.dispatchId === 'string' ? p.dispatchId : null
   } catch {
     return null
   }
+}
+
+const EMPTY_RUN_MAIL: BotRunWorkerMailResult = {
+  hasDispatches: false,
+  matchedMessageIds: [],
+  hasUnreadMail: false,
+  hasUnreportedOpenDispatch: false
 }
 
 export function readBotRunWorkerMail(
@@ -196,12 +190,7 @@ export function readBotRunWorkerMail(
     .prepare(RUN_DISPATCHES_SQL)
     .all(args.sessionId, args.since, ORCHESTRATION_SESSION_WORKERS_LIMIT)
   if (dispatches.length === 0) {
-    return {
-      hasDispatches: false,
-      matchedMessageIds: [],
-      hasUnreadMail: false,
-      hasUnreportedOpenDispatch: false
-    }
+    return EMPTY_RUN_MAIL
   }
   const dispatchIds = new Set<string>()
   const handles = new Set<string>()
@@ -252,8 +241,8 @@ export function readBotRunWorkerMail(
         const pd = payloadDispatchId(r.payload)
         if (pd) {
           reportedDispatch.add(pd)
-        } else if (typeof r.from_handle === 'string') {
-          reportedFrom.add(r.from_handle)
+        } else {
+          add(reportedFrom, r.from_handle)
         }
       }
     }

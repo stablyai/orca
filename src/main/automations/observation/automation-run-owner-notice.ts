@@ -45,10 +45,6 @@ export function automationRunBlockedNoticeId(runId: string, blockedReason: strin
   return `automation-run:${runId}:blocked:${blockedReason}`
 }
 
-export function automationRunStillWaitingNoticeId(runId: string, turnItemId: string): string {
-  return `automation-run:${runId}:still-waiting:${turnItemId}`
-}
-
 /** Derived recipient: the chat that manually started the run; else a bot automation's Home Chat
  *  when the run is in a different conversation; else nobody. Never mails the run's own chat. */
 export function resolveAutomationRunNoticeRecipient(
@@ -232,7 +228,7 @@ export function notifyAutomationRunStillWaiting(
 ): AutomationRunNoticeSendResult {
   const headline = `${automationName} is still waiting on its workers.`
   return sendNotice(deps, recipientSessionId, {
-    id: automationRunStillWaitingNoticeId(run.id, turnItemId),
+    id: `automation-run:${run.id}:still-waiting:${turnItemId}`,
     subject: headline,
     body: `${headline}\n\n${automationCommands(run.automationId, run.id)}`,
     payload: {

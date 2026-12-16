@@ -1,4 +1,3 @@
-// Mail/worker snapshot reading and still-waiting owner alerts for bot runs.
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem,
@@ -87,35 +86,38 @@ export async function readRunBackgroundInputs(
 export function runtimeBotRunWorkerReader(
   runtime: OrcaRuntimeService
 ): BotRunWorkersReader | undefined {
-  return typeof runtime.getOrchestrationDb !== 'function'
-    ? undefined
-    : async (sessionId, since, messageIds) => {
-        const db = runtime.getOrchestrationDb()
-        const mail = db
-          ? await orchestrationReader().read(db, 'botRunWorkerMail', {
-              sessionId,
-              since,
-              messageIds
-            })
-          : null
-        if (!mail?.hasDispatches) {
-          return NO_WORKERS
-        }
-        const acts = await readConnectorWorkerActivity(runtime, [sessionId], { since })
-        const raw = workerActivityOf(acts.get(sessionId) ?? []).activity
-        return {
-          workerActivity: raw === 'idle' && mail.hasUnreportedOpenDispatch ? 'working' : raw,
-          matchedMailMessageIds: new Set(mail.matchedMessageIds),
-          hasUnreadMail: mail.hasUnreadMail
-        }
-      }
+  if (typeof runtime.getOrchestrationDb !== 'function') {
+    return undefined
+  }
+  return async (sessionId, since, messageIds) => {
+    const db = runtime.getOrchestrationDb()
+    const mail = db
+      ? await orchestrationReader().read(db, 'botRunWorkerMail', { sessionId, since, messageIds })
+      : null
+    if (!mail?.hasDispatches) {
+      return NO_WORKERS
+    }
+    const raw = workerActivityOf(
+      (await readConnectorWorkerActivity(runtime, [sessionId], { since })).get(sessionId) ?? []
+    ).activity
+    return {
+      workerActivity: raw === 'idle' && mail.hasUnreportedOpenDispatch ? 'working' : raw,
+      matchedMailMessageIds: new Set(mail.matchedMessageIds),
+      hasUnreadMail: mail.hasUnreadMail
+    }
+  }
 }
 
 export async function runtimeBotRunStillWaiting(
   runtime: OrcaRuntimeService,
-  input: Parameters<NonNullable<BotRunResults['stillWaiting']>>[0]
+  {
+    automation,
+    run,
+    bot,
+    sessionId,
+    turnItemId
+  }: Parameters<NonNullable<BotRunResults['stillWaiting']>>[0]
 ): Promise<void> {
-  const { automation, run, bot, sessionId, turnItemId } = input
   const recipient = resolveAutomationRunNoticeRecipient(run, automation, runtime.bots?.list() ?? [])
   const body = botOwnerNoticeText('stillWaiting', { automation: automation.name })
   const sent = recipient
@@ -128,8 +130,9 @@ export async function runtimeBotRunStillWaiting(
       ) === 'sent'
     : await requireStructuredHost(runtime)
         .then(async (host) => {
-          const { journal } = await host.conversation(sessionId)
-          const res = await journal.appendItem(
+          const res = await (
+            await host.conversation(sessionId)
+          ).journal.appendItem(
             { provider: 'orca', clientMessageId: `still-waiting:${run.id}:${turnItemId}` },
             { kind: 'status', text: body },
             {
@@ -140,10 +143,7 @@ export async function runtimeBotRunStillWaiting(
           return res.revision === 1
         })
         .catch(
-          (err: unknown) => (
-            console.warn('[bots] could not write still-waiting note in run chat', err),
-            false
-          )
+          (err: unknown) => (console.warn('[bots] could not write still-waiting note', err), false)
         )
   if (sent) {
     notifyBotCouldNotFinish(

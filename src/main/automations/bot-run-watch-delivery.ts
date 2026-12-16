@@ -59,15 +59,8 @@ export async function watchAndDeliverBotRun({
       signal.throwIfAborted()
     }
     const ended = await turns.next(send, {
-      onStillWaiting: (turnItemId) => {
-        void results.stillWaiting?.({
-          automation,
-          run,
-          bot,
-          sessionId: send.sessionId,
-          turnItemId
-        })
-      }
+      onStillWaiting: (turnItemId) =>
+        void results.stillWaiting?.({ automation, run, bot, sessionId: send.sessionId, turnItemId })
     })
     signal?.throwIfAborted()
     // A run that timed out before its prompt landed has already failed; nothing posts for it.

@@ -129,16 +129,11 @@ export function registerSettlingBotRunPlace(sessionId: string, place: string | n
   if (!place) {
     return () => {}
   }
-  const stack = settlingBotRunPlaces.get(sessionId) ?? []
   const registration = { place }
+  const stack = settlingBotRunPlaces.get(sessionId) ?? []
   stack.push(registration)
   settlingBotRunPlaces.set(sessionId, stack)
-  let released = false
   return () => {
-    if (released) {
-      return
-    }
-    released = true
     const cur = settlingBotRunPlaces.get(sessionId)
     const idx = cur ? cur.indexOf(registration) : -1
     if (cur && idx !== -1 && (cur.splice(idx, 1), cur.length === 0)) {

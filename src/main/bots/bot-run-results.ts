@@ -133,9 +133,9 @@ export async function deliverBotRunResult(
   result: BotRunResult
 ): Promise<BotRunCompletion> {
   const { automation, bot, target, ended } = result
+  let outputSnapshot: BotRunCompletion['outputSnapshot'] = null
   const failNotDelivered = async (
     error: string,
-    outputSnapshot: BotRunCompletion['outputSnapshot'],
     options?: { skipNote?: boolean }
   ): Promise<BotRunCompletion> => {
     notifyBotCouldNotFinish(
@@ -154,10 +154,11 @@ export async function deliverBotRunResult(
     return { status: 'dispatch_failed', outputSnapshot, error }
   }
   if ('unavailable' in ended && ended.unavailable === 'shared') {
+    // Its prompt was handled in that turn; only its own result post is skipped.
     return { status: 'completed', outputSnapshot: null, error: COPY.unavailable.shared }
   }
   if ('unavailable' in ended) {
-    return failNotDelivered(COPY.unavailable[ended.unavailable], null)
+    return failNotDelivered(COPY.unavailable[ended.unavailable])
   }
   if (ended.outcome !== 'success') {
     notifyBotCouldNotFinish(
@@ -182,7 +183,7 @@ export async function deliverBotRunResult(
   const raw = ended.message.trim()
   const quiet = isQuietBotResult(raw)
   const message = quiet ? '' : quietBotResultText(raw)
-  const outputSnapshot = message
+  outputSnapshot = message
     ? { format: 'plain_text' as const, content: message, capturedAt: Date.now(), truncated: false }
     : null
   const completed: BotRunCompletion = { status: 'completed', outputSnapshot }
@@ -191,14 +192,14 @@ export async function deliverBotRunResult(
   }
   const { resultsTo } = target
   if (missedItsThread(automation, result.run, resultsTo)) {
-    return failNotDelivered(COPY.notInThread, outputSnapshot)
+    return failNotDelivered(COPY.notInThread)
   }
   // A run with nowhere to post or already running in the Chat needs no delivery.
   if (resultsTo === 'none' || (resultsTo === 'chat' && target.runsIn === 'chat')) {
     return completed
   }
   if (!message) {
-    return failNotDelivered(COPY.emptyResult, outputSnapshot)
+    return failNotDelivered(COPY.emptyResult)
   }
   if (resultsTo === 'thread') {
     if (target.threadPost) {
@@ -210,7 +211,7 @@ export async function deliverBotRunResult(
         await deps.turnForOf(result.sessionId)
       )
       if (!posted?.ok) {
-        return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff, outputSnapshot)
+        return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
       }
       await resultNote.noteNotices(deps.noteToRun, result, posted.value.notices)
     }
@@ -218,9 +219,7 @@ export async function deliverBotRunResult(
   }
   if (resultNote.takesNote(target)) {
     const noted = await resultNote.leave(deps, result, 'finished', message)
-    return noted.error
-      ? failNotDelivered(noted.error, outputSnapshot, { skipNote: true })
-      : completed
+    return noted.error ? failNotDelivered(noted.error, { skipNote: true }) : completed
   }
   if (resultsTo === 'chat') {
     try {
@@ -234,7 +233,7 @@ export async function deliverBotRunResult(
       return completed
     } catch (error) {
       console.warn('[bots] could not send a run result to the Chat', error)
-      return failNotDelivered(COPY.chatFailed, outputSnapshot)
+      return failNotDelivered(COPY.chatFailed)
     }
   }
   const text = capAnswer(message, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
@@ -253,7 +252,7 @@ export async function deliverBotRunResult(
       .catch((noteError: unknown) =>
         console.warn('[bots] could not note an unposted result in its run', noteError)
       )
-    return failNotDelivered(error, outputSnapshot)
+    return failNotDelivered(error)
   }
   const turnFor = 'channel' in resultsTo ? await deps.turnForOf(result.sessionId) : undefined
   const posted = await deps.postAsBot(
@@ -265,7 +264,7 @@ export async function deliverBotRunResult(
         : { postId, issue: place, text }
   )
   if (!posted?.ok) {
-    return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff, outputSnapshot)
+    return failNotDelivered(posted ? COPY.postFailed : COPY.cloudOff)
   }
   await resultNote.noteNotices(deps.noteToRun, result, posted.value?.notices)
   return completed

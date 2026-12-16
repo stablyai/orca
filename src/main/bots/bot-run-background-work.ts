@@ -44,9 +44,6 @@ export type RunBackgroundWaiting = {
   tasks: boolean
 }
 
-type ArmedClock = { key: string; stop: () => void }
-
-/** Awake-time still-waiting clocks (workers, unverifiable, tasks), clear subscription, and 10 s worker poll. */
 export function createBackgroundWait(
   subscribe: ((fn: LiveBackgroundWorkListener, id?: string) => () => void) | undefined,
   sessionId: string,
@@ -65,7 +62,7 @@ export function createBackgroundWait(
     wallNow: opts.power?.wallNow ?? Date.now
   }
   const alerted = new Set<string>()
-  const clocks: Partial<Record<'w' | 'u' | 't', ArmedClock>> = {}
+  const clocks: Partial<Record<'w' | 'u' | 't', { key: string; stop: () => void }>> = {}
   let pollTimer: ReturnType<typeof setTimeout> | undefined
   let unverifiableStreak = 0
   const stopPoll = () => (clearTimeout(pollTimer), (pollTimer = undefined))
@@ -95,13 +92,11 @@ export function createBackgroundWait(
       .then((r) => r === 'timed_out' && alert(id))
     clocks[slot] = { key: id, stop: () => done.resolve() }
   }
-  const clearAll = () => {
-    for (const k of ['w', 'u', 't'] as const) {
-      setClock(k, false, '', 0)
-    }
-    stopPoll()
-    unverifiableStreak = 0
-  }
+  const clearAll = () => (
+    (['w', 'u', 't'] as const).forEach((k) => setClock(k, false, '', 0)),
+    stopPoll(),
+    void (unverifiableStreak = 0)
+  )
   return {
     sync: (w: RunBackgroundWaiting | null) => {
       if (!opts.enabled || !w) {
@@ -147,14 +142,13 @@ export function isRestartContinuationBody(body: AgentJournalItemBody): boolean {
 }
 
 export function resolveRunBackgroundWork(
-  journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
+  { items, submissions }: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   sent: { itemId: string; turn: AgentJournalTurnLifecycle },
   state: RunBackgroundWorkState
 ) {
-  const { items } = journal
   const openerByTurn = new Map<string, string>()
   const openerByProviderId = new Map<string, string>()
-  for (const s of journal.submissions) {
+  for (const s of submissions) {
     if (s.dispatchState === 'rejected') {
       continue
     }
@@ -208,21 +202,15 @@ export function resolveRunBackgroundWork(
     ) {
       chain.push({ itemId: item.itemId, turn })
       chainIds.add(item.itemId)
-      if (turn.userItemId) {
-        openedOpeners.add(turn.userItemId)
-      }
-      if (opener) {
-        openedOpeners.add(opener.itemId)
-      }
+      ;[turn.userItemId, opener?.itemId].forEach((k) => k && openedOpeners.add(k))
       cut = isCut(turn)
     } else {
       cut = false
     }
   }
   const last = chain.at(-1)!
-  const lastIdx = indexById.get(last.itemId) ?? -1
   const hasPending = (afterIdx: number, check: (k: string, b: AgentJournalItemBody) => boolean) =>
-    journal.submissions.some((s) => {
+    submissions.some((s) => {
       const k = agentJournalSubmissionKey(s.clientMessageId)
       const opener = userItems.get(k)
       return (
@@ -236,7 +224,7 @@ export function resolveRunBackgroundWork(
   const pendingCont =
     cut &&
     (state.queuedContinuation === true ||
-      hasPending(lastIdx, (_, b) => isRestartContinuationBody(b)))
+      hasPending(indexById.get(last.itemId) ?? -1, (_, b) => isRestartContinuationBody(b)))
 
   const workers =
     state.workerActivity === 'working' || state.workerActivity === 'unverifiable'
@@ -279,11 +267,8 @@ export function resolveRunBackgroundWork(
         : {})
     }
   }
-  // A5: once the chain has a wake or continuation turn, never fall back to Turn 1's hand-off line.
-  const prose =
-    chain
-      .slice(chain.length > 1 ? 1 : 0)
-      .findLast((e) => e.turn.state !== 'running' && replyOf(e.itemId, 'success').trim().length > 0)
-      ?.itemId ?? null
-  return { outcome: 'success' as const, message: prose ? replyOf(prose, 'success') : '' }
+  const prose = chain
+    .slice(chain.length > 1 ? 1 : 0)
+    .findLast((e) => e.turn.state !== 'running' && replyOf(e.itemId, 'success').trim().length > 0)
+  return { outcome: 'success' as const, message: prose ? replyOf(prose.itemId, 'success') : '' }
 }

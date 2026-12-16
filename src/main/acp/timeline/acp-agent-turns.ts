@@ -75,7 +75,6 @@ export class AcpAgentTurns {
     }
   }
 
-  /** Opens a prompt turn or stamps `originTurn` on a reactive wake turn. */
   openTurn(
     prompts: {
       current?: { turn: string }
