@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useCallback, useMemo, useRef, useState } from 'react'
+import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
 import { usePanZoomManualView } from './use-pan-zoom-manual-view'
 import {
   type PanZoomCursor,
@@ -55,7 +56,7 @@ export function usePanZoomViewport({
   zoomedDragPans = false,
   metaWheelZooms = false,
   cacheKey,
-  cacheOwnerId,
+  cacheOwner,
   onClickOutsideContent
 }: {
   content: PanZoomSize | null
@@ -75,8 +76,7 @@ export function usePanZoomViewport({
   metaWheelZooms?: boolean
   /** Optional per-pane cache key to preserve pan/zoom transforms across unmount/remount. */
   cacheKey?: string | null
-  /** Optional open-tab owner ID so the pan/zoom cache stays pinned while the tab is open. */
-  cacheOwnerId?: string
+  cacheOwner?: EditorTabViewStateOwner
   /** A click (not a drag) beside the content runs this instead of toggling zoom. */
   onClickOutsideContent?: () => void
 }): PanZoomViewport {
@@ -85,7 +85,7 @@ export function usePanZoomViewport({
   const gestureRef = useRef<PointerGesture | null>(null)
   const viewport = usePanZoomViewportSize(canvas)
   // null is the fitted view, so it follows the canvas as it resizes.
-  const [manualView, setManualView] = usePanZoomManualView(content, cacheKey, cacheOwnerId)
+  const [manualView, setManualView] = usePanZoomManualView(content, cacheKey, cacheOwner)
   const [dragging, setDragging] = useState(false)
   const [altHeld, setAltHeld] = usePanZoomAltHeld(canvas !== null)
 

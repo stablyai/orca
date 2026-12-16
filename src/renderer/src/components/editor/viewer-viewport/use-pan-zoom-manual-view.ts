@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  type EditorTabViewStateOwner,
   imagePanZoomCache,
   setWithLRU
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
@@ -22,7 +23,7 @@ function recallCachedManualView(
 export function usePanZoomManualView(
   content: PanZoomSize | null,
   cacheKey?: string | null,
-  cacheOwnerId?: string
+  cacheOwner?: EditorTabViewStateOwner
 ): [PanZoomView | null, React.Dispatch<React.SetStateAction<PanZoomView | null>>] {
   const [manualView, setManualView] = useState<PanZoomView | null>(() =>
     recallCachedManualView(cacheKey, content)
@@ -45,17 +46,11 @@ export function usePanZoomManualView(
       return
     }
     if (manualView) {
-      setWithLRU(
-        imagePanZoomCache,
-        cacheKey,
-        { content, view: manualView },
-        undefined,
-        cacheOwnerId
-      )
+      setWithLRU(imagePanZoomCache, cacheKey, { content, view: manualView }, undefined, cacheOwner)
     } else {
       imagePanZoomCache.delete(cacheKey)
     }
-  }, [cacheKey, cacheOwnerId, content, manualView])
+  }, [cacheKey, cacheOwner, content, manualView])
 
   return [manualView, setManualView]
 }

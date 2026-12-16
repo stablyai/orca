@@ -5,6 +5,7 @@ import { useActiveEditorTransientDraft } from '@/components/diff-comments/active
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 import { BinaryFileDefaultAppButton } from './BinaryFileDefaultAppButton'
 import {
+  type EditorTabViewStateOwner,
   mediaPlaybackStateCache,
   mediaVolumePreference,
   setWithLRU
@@ -16,7 +17,7 @@ export default function MediaViewer({
   filePath,
   source,
   playbackCacheKey = null,
-  playbackOwnerId = null
+  viewStateOwner
 }: {
   src: string
   mimeType: string
@@ -24,7 +25,7 @@ export default function MediaViewer({
   /** Where the bytes were read from; a remote file is downloaded before the default app opens it. */
   source?: RuntimeFileReadArgs
   playbackCacheKey?: string | null
-  playbackOwnerId?: string | null
+  viewStateOwner?: EditorTabViewStateOwner
 }): React.JSX.Element {
   const t = useTranslate()
   const containerRef = useRef<HTMLDivElement>(null)
@@ -91,14 +92,14 @@ export default function MediaViewer({
             playbackRate: media.playbackRate
           },
           undefined,
-          playbackOwnerId ?? undefined
+          viewStateOwner
         )
       }
       media.pause()
       media.removeAttribute('src')
       media.load()
     }
-  }, [src, playbackCacheKey, playbackOwnerId])
+  }, [src, playbackCacheKey, viewStateOwner])
 
   const playerProps = {
     ref: (element: HTMLMediaElement | null): void => {

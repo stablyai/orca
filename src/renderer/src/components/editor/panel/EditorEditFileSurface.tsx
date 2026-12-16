@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
@@ -14,7 +15,7 @@ import {
   MonacoEditor,
   MediaViewer
 } from '../editor-lazy-views'
-import type { EditorConflictNavigation } from '../conflict-review/useEditorConflictNavigation'
+import type { useEditorConflictNavigation } from '../conflict-review/useEditorConflictNavigation'
 import { EditorFileLoadErrorView } from '../loading/EditorFileLoadErrorView'
 import { RecoverableRenderErrorBoundary } from '../../error-boundaries/RecoverableRenderErrorBoundary'
 import {
@@ -105,11 +106,7 @@ export function EditorEditFileSurface({
   markdownAnnotationsEnabled: boolean
   pendingEditorReveal: PendingEditorReveal | null
   markdownDocuments: MarkdownDocumentsController
-  getConflictNavigation: (
-    file: OpenFile,
-    content: string,
-    viewStateId: string
-  ) => EditorConflictNavigation | undefined
+  getConflictNavigation: ReturnType<typeof useEditorConflictNavigation>
   getMarkdownSourceLineOffset: (frontMatterRaw: string) => number
   handleContentChange: (content: string) => void
   handleDirtyStateHint: (dirty: boolean) => void
@@ -117,6 +114,10 @@ export function EditorEditFileSurface({
   reloadContent: (file: OpenFile, options?: ReloadContentOptions) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const viewStateOwner = useMemo(
+    () => ({ fileId: activeFile.id, tabId: viewStateScopeId }),
+    [activeFile.id, viewStateScopeId]
+  )
   if (activeFile.conflict?.kind === 'conflict-placeholder') {
     return <ConflictPlaceholderView file={activeFile} />
   }
@@ -170,7 +171,7 @@ export function EditorEditFileSurface({
           mimeType={fileContent.mimeType ?? 'video/mp4'}
           filePath={activeFile.filePath}
           playbackCacheKey={pdfViewStateKey}
-          playbackOwnerId={activeFile.id}
+          viewStateOwner={viewStateOwner}
           source={fileContent.byteSource}
         />
       )
@@ -196,7 +197,7 @@ export function EditorEditFileSurface({
               preferenceKey={pdfPreferenceKey}
               scrollCacheKey={pdfViewStateKey}
               panZoomCacheKey={pdfViewStateKey}
-              panZoomOwnerId={activeFile.id}
+              viewStateOwner={viewStateOwner}
               focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
               editFileId={isEditorWritableView(activeFile) ? activeFile.id : null}
             />
@@ -340,7 +341,7 @@ export function EditorEditFileSurface({
       filePath={activeFile.filePath}
       mimeType="image/svg+xml"
       panZoomCacheKey={`${editorViewStateKey}:svg`}
-      panZoomOwnerId={activeFile.id}
+      viewStateOwner={viewStateOwner}
     />
   ) : isMermaid && mdViewMode === 'rich' ? (
     <MermaidViewer
@@ -357,7 +358,7 @@ export function EditorEditFileSurface({
       runtimeEnvironmentId={activeFile.runtimeEnvironmentId}
       preferenceKey={pdfPreferenceKey}
       viewStateKey={`${editorViewStateKey}:csv`}
-      fileId={activeFile.id}
+      viewStateOwner={viewStateOwner}
       isDirty={activeFile.isDirty}
       onDirtyStateHint={activeFile.readOnly ? undefined : handleDirtyStateHint}
       onContentChange={activeFile.readOnly ? undefined : handleContentChange}

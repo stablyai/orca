@@ -145,11 +145,13 @@ export function restoreDiffViewStateWhileLayoutSettles(
 export function snapshotDiffViewState(
   diffEditor: editor.IStandaloneDiffEditor | null,
   modelKey: string,
-  ownerId?: string
+  fileId: string | undefined,
+  tabId: string | undefined
 ): void {
   const currentViewState = diffEditor?.saveViewState()
   if (currentViewState) {
-    setWithLRU(diffViewStateCache, modelKey, currentViewState, undefined, ownerId)
+    const owner = fileId && tabId ? { fileId, tabId } : undefined
+    setWithLRU(diffViewStateCache, modelKey, currentViewState, undefined, owner)
   }
 }
 

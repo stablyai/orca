@@ -11,6 +11,7 @@ import {
   type PdfScalePreference
 } from './pdf-scale-preference'
 import {
+  type EditorTabViewStateOwner,
   pdfViewPositionCache,
   setWithLRU
 } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
@@ -44,7 +45,7 @@ export function createPdfViewerSession({
   viewerDiv,
   doc,
   scrollCacheKey,
-  scrollOwnerId = null,
+  viewStateOwner,
   formsEditable,
   getScalePreference,
   scaleBounds,
@@ -55,7 +56,7 @@ export function createPdfViewerSession({
   viewerDiv: HTMLDivElement
   doc: pdfjsLib.PDFDocumentProxy
   scrollCacheKey: string | null
-  scrollOwnerId?: string | null
+  viewStateOwner?: EditorTabViewStateOwner
   formsEditable: boolean
   getScalePreference: () => PdfScalePreference
   scaleBounds: { min: number; max: number }
@@ -121,7 +122,7 @@ export function createPdfViewerSession({
     ? createPdfViewPositionRecorder({
         key: scrollCacheKey,
         write: (key, position) =>
-          setWithLRU(pdfViewPositionCache, key, position, undefined, scrollOwnerId ?? undefined)
+          setWithLRU(pdfViewPositionCache, key, position, undefined, viewStateOwner)
       })
     : null
 

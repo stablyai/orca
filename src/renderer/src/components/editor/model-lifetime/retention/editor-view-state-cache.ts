@@ -4,7 +4,7 @@ import type {
   PanZoomView
 } from '../../../../../../shared/document-preview/pan-zoom-view'
 
-// Open views are never evicted.
+// Pinned views do not count against the unpinned entry limit.
 const CACHE_MAX_ENTRIES = 64
 
 type MapPinState = {
@@ -21,7 +21,8 @@ type PinnedCacheEntry = {
 
 const mapPinStateByMap = new WeakMap<object, MapPinState>()
 const pinnedEntriesByOwner = new Map<string, PinnedCacheEntry[]>()
-export type EditorViewStateOwner = string | { fileId: string; tabId: string }
+export type EditorTabViewStateOwner = { fileId: string; tabId: string }
+export type EditorViewStateOwner = string | EditorTabViewStateOwner
 type OwnerResolver = (owner: EditorViewStateOwner) => string | undefined
 const liveOwnerResolvers = new Set<OwnerResolver>()
 
@@ -46,8 +47,7 @@ function liveOwnerKey(owner: EditorViewStateOwner): string | undefined {
 }
 
 function evictOverflowUnpinned(state: MapPinState): void {
-  const entries = monacoSnapshotCaches.has(state.map) ? state.map : state.unpinnedKeys
-  while (state.unpinnedKeys.size > 0 && entries.size > state.maxEntries) {
+  while (state.unpinnedKeys.size > state.maxEntries) {
     const oldest = state.unpinnedKeys.values().next().value
     state.unpinnedKeys.delete(oldest)
     state.map.delete(oldest)
@@ -170,13 +170,6 @@ export const diffViewStateCache = new EditorViewStateCache<editor.IDiffEditorVie
 
 // Full Monaco view state carries folds and horizontal scroll that scrollTop/selection caches miss.
 export const editorViewStateCache = new EditorViewStateCache<editor.ICodeEditorViewState>()
-
-// Monaco counts live snapshots toward the budget, evicting only closed views.
-const monacoSnapshotCaches = new Set<Map<unknown, unknown>>([
-  editorViewStateCache,
-  scrollTopCache,
-  editorSelectionCache
-])
 
 // Preserve per-pane image pan/zoom transforms across parking remounts until the tab closes.
 export type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }

@@ -365,8 +365,8 @@ export default function DiffViewer({
     focus: focusMountedDiffEditor
   })
   useLayoutEffect(
-    () => () => snapshotDiffViewState(diffEditorRef.current, modelKey, modelOwnerKey),
-    [modelKey, modelOwnerKey]
+    () => () => snapshotDiffViewState(diffEditorRef.current, modelKey, modelOwnerKey, viewStateId),
+    [modelKey, modelOwnerKey, viewStateId]
   )
   useDiffViewerOptionSync({
     diffEditorRef,
