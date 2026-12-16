@@ -110,14 +110,29 @@ export async function killStaleDaemon(
       return { killed: false, liveOwnerSurvived: true }
     }
     if (parsedPid && identity === 'match') {
+      const { pid, startedAtMs } = parsedPid
+      const recheckIdentity = () =>
+        inspectDaemonProcessIdentity(
+          pid,
+          socketPath,
+          tokenPath,
+          startedAtMs,
+          parsedPid.launchSocketPath,
+          parsedPid.launchTokenPath,
+          options?.requiredLaunchNonce
+        )
       const stillOwned = async (): Promise<boolean> => {
         const current = await readDaemonPidRecordAsync(pidPath)
-        return current !== null && sameEndpointIdentity(parsedPid, current)
+        // The PID can be recycled during the read without changing the record.
+        return (
+          current !== null &&
+          sameEndpointIdentity(parsedPid, current) &&
+          (await recheckIdentity()) === 'match'
+        )
       }
       if (!(await stillOwned()) || isCanceled?.() || options?.maySignal?.() === false) {
         return { killed: false, liveOwnerSurvived: true }
       }
-      const { pid, startedAtMs } = parsedPid
       try {
         process.kill(pid, 'SIGTERM')
       } catch (error) {
@@ -129,15 +144,7 @@ export async function killStaleDaemon(
       let exited = await waitForProcessExit(pid, KILL_WAIT_MS)
       if (!exited) {
         // Recheck identity after waiting so PID reuse cannot direct SIGKILL at an unrelated process.
-        const recheck = await inspectDaemonProcessIdentity(
-          pid,
-          socketPath,
-          tokenPath,
-          startedAtMs,
-          parsedPid.launchSocketPath,
-          parsedPid.launchTokenPath,
-          options?.requiredLaunchNonce
-        )
+        const recheck = await recheckIdentity()
         if (options?.requiredLaunchNonce !== undefined && recheck !== 'match') {
           return { killed: false, liveOwnerSurvived: true }
         }
