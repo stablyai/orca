@@ -4,11 +4,11 @@ import {
   onTeamCapabilitiesInvalidated
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { PluginService } from '../../plugins/plugin-service'
+import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type {
   PluginMarketplaceInstallPreview,
   PluginMarketplacePreviewIdentity
 } from '../../plugins/catalog/plugin-marketplace-installer'
-import type { ApproveRequiredPlugin } from '../../plugins/catalog/required-team-plugin-installation'
 import { BrowserWindow } from 'electron'
 import { recordRequiredPluginFailures } from '../../plugins/catalog/required-plugin-failures'
 import type { Store } from '../../persistence/loading-store/store'
@@ -36,10 +36,13 @@ export function teamPluginPolicySnapshot(): string | undefined {
     : undefined
 }
 
-type PendingApproval = Pick<
-  PluginMarketplaceInstallPreview,
-  'consentFingerprint' | 'contentHash' | 'source' | 'marketplaceSourceId' | 'marketplaceCommit'
-> & { required: () => boolean }
+type PendingApproval = PluginMarketplacePreviewIdentity &
+  Pick<PluginMarketplaceInstallPreview, 'contentHash' | 'consentFingerprint' | 'source'> & {
+    required: () => boolean
+    scanId: number
+  }
+
+type RequiredPreview = PluginMarketplacePreviewIdentity & { source?: PendingApproval['source'] }
 
 export type WatchTeamPluginPolicyOptions = {
   /** Shared initial discovery promise so an immediate policy wake reuses it instead of queueing a second pass. */
@@ -64,11 +67,9 @@ export function watchTeamPluginPolicy(
   const pendingApprovals = new Map<string, PendingApproval>()
   let pendingInitialRefresh = options?.initialRefresh ?? null
   let initialRefreshFailed = false
-  if (pendingInitialRefresh) {
-    void pendingInitialRefresh.promise.catch(() => {
-      initialRefreshFailed = true
-    })
-  }
+  void pendingInitialRefresh?.promise.catch(() => {
+    initialRefreshFailed = true
+  })
   let refreshStaleCatalogs: ((staleAfterMs: number) => Promise<void>) | null = null
 
   const publish = (
@@ -93,8 +94,7 @@ export function watchTeamPluginPolicy(
   }
 
   const reconcile = (): void => {
-    const team = getActiveTeamCapabilities()
-    const policy = team?.teamPolicy
+    const policy = getActiveTeamCapabilities()?.teamPolicy
     const scope = getActiveTeamProfileScope()
     const snapshot = teamPluginPolicySnapshot()
     const discovery = currentDiscovery()
@@ -164,14 +164,14 @@ export function watchTeamPluginPolicy(
           { marketplace, installer },
           { installRequiredTeamPlugins },
           { enableIfDataPlugin },
-          { marketplaceSourceId },
+          { marketplaceInstallOf },
           { createStaleMarketplaceRefresh, MISSING_SNAPSHOT_RETRY_MS },
-          { applyPluginConsent }
+          { applyPluginConsent, pluginConsentRevision }
         ] = await Promise.all([
           getMarketplaceServices(),
           import('../../plugins/catalog/required-team-plugin-installation'),
           import('../../plugins/catalog/plugin-one-click-enable'),
-          import('../../plugins/catalog/plugin-marketplace-store'),
+          import('../../plugins/catalog/plugin-marketplace-install-origin'),
           import('../../plugins/catalog/plugin-marketplace-stale-refresh'),
           import('../../plugins/activation/plugin-enablement')
         ])
@@ -183,70 +183,82 @@ export function watchTeamPluginPolicy(
           refreshSource: marketplace.refreshSourceShared
         })
         const refreshStale = refreshStaleCatalogs
-        const matchesInstall = (pluginKey: string): boolean => {
-          const approval = pendingApprovals.get(pluginKey)
-          const plugin = plugins.findValidPlugin(pluginKey)
-          const source = plugin?.teamPolicyInstall?.source
-          if (!approval || !plugin || source?.kind !== 'marketplace') {
-            return false
-          }
-          const { url, ref, resolvedCommit } = source.marketplace
+        const matchesInstall = (key: string, entry?: PluginLockEntry): boolean => {
+          const approval = pendingApprovals.get(key)
+          const source = marketplaceInstallOf(entry ?? null)
           return (
-            !policy?.blockedPlugins?.includes(pluginKey) &&
-            plugin.consentFingerprint === approval.consentFingerprint &&
-            plugin.contentHash === approval.contentHash &&
-            resolvedCommit === approval.marketplaceCommit &&
-            marketplaceSourceId({ kind: 'git', url, ref }) === approval.marketplaceSourceId &&
+            approval?.required() === true &&
+            !policy?.blockedPlugins?.includes(key) &&
+            entry?.contentHash === approval.contentHash &&
+            entry.consentFingerprint === approval.consentFingerprint &&
+            entry.resolvedCommit === approval.resolvedCommit &&
+            source?.sourceId === approval.marketplaceSourceId &&
+            source.marketplace.resolvedCommit === approval.marketplaceCommit &&
             source.plugin.url === approval.source.url &&
             source.plugin.ref === approval.source.ref &&
             source.plugin.path === approval.source.path
           )
         }
-        const approve: ApproveRequiredPlugin = (pluginKey, reviewedFingerprint, required) =>
-          applyPluginConsent({
+        const approve = async (pluginKey: string, reviewedFingerprint: string): Promise<void> => {
+          await applyPluginConsent({
             store,
             pluginService: plugins,
             pluginKey,
             reviewedFingerprint,
             decision: 'approve',
-            teamRequirementStillApplies: () =>
-              stillAllowed() && required() && matchesInstall(pluginKey)
+            teamRequirementStillApplies: (entry) =>
+              stillAllowed() && matchesInstall(pluginKey, entry)
           })
-        // A published install is already compliant, so the next pass skips its approval.
-        if (discovery.enabled) {
-          for (const [pluginKey, { consentFingerprint, required }] of pendingApprovals) {
-            await enableIfDataPlugin({
-              pluginKey,
-              installedFingerprint: consentFingerprint,
-              findValidPlugin: (key) => plugins.findValidPlugin(key),
-              approve: (key, reviewed) => approve(key, reviewed, required)
-            })
-            if (!stillAllowed()) {
-              return
-            }
+          if (plugins.options.getPluginConsents()[pluginKey] === reviewedFingerprint) {
             pendingApprovals.delete(pluginKey)
           }
         }
+        // A compliant lock entry suppresses reinstallation, even when its discovery failed.
+        if (discovery.enabled && pendingApprovals.size) {
+          const lock = await installer.readInstallLockfile()
+          for (const [pluginKey, approval] of pendingApprovals) {
+            if (!stillAllowed()) {
+              return
+            }
+            if (discovery.scanId < approval.scanId) {
+              continue
+            }
+            const plugin = plugins.findValidPlugin(pluginKey)
+            if (!matchesInstall(pluginKey, lock.plugins[pluginKey])) {
+              pendingApprovals.delete(pluginKey)
+            } else if (plugin?.contentHash === approval.contentHash) {
+              const { needsReview } = await enableIfDataPlugin({
+                pluginKey,
+                installedFingerprint: approval.consentFingerprint,
+                findValidPlugin: () => plugin,
+                approve
+              })
+              if (needsReview) {
+                pendingApprovals.delete(pluginKey)
+              }
+            }
+          }
+        }
         const scopedInstaller: typeof installer = Object.create(installer)
-        scopedInstaller.install = async (
-          preview: PluginMarketplacePreviewIdentity & { source?: PendingApproval['source'] },
-          options
-        ) => {
+        scopedInstaller.install = async (preview: RequiredPreview, options) => {
           const required = options?.stillAllowed
           const allowed = () => stillAllowed() && required?.() !== false
           if (!allowed()) {
             throw new Error('Required plugin installation was superseded')
           }
+          const consentRevision = pluginConsentRevision(store, preview.pluginKey)
           const result = await installer.install(preview, { ...options, stillAllowed: allowed })
           // Data releases can share a fingerprint, even across repositories.
           if (result.ok && !result.repositoryMoved && preview.source && required?.()) {
             pendingApprovals.set(result.pluginKey, {
-              consentFingerprint: result.consentFingerprint,
-              contentHash: result.contentHash,
+              ...result,
               source: { ...preview.source },
               marketplaceSourceId: preview.marketplaceSourceId,
               marketplaceCommit: preview.marketplaceCommit,
-              required
+              resolvedCommit: preview.resolvedCommit,
+              scanId: plugins.getLatestEnqueuedScanId() + 1,
+              required: () =>
+                required() && pluginConsentRevision(store, result.pluginKey) === consentRevision
             })
           }
           return result
@@ -259,11 +271,6 @@ export function watchTeamPluginPolicy(
           approve
         )
         if (stillAllowed()) {
-          if (discovery.enabled) {
-            pendingApprovals.clear()
-          } else if (pendingApprovals.size) {
-            pendingScan = { scanId: plugins.getLatestEnqueuedScanId() + 1, inFlight: false }
-          }
           publish(scope, failures)
         }
       })
@@ -271,9 +278,13 @@ export function watchTeamPluginPolicy(
         console.warn('[plugins] could not apply the team plugin policy:', error)
       })
       .finally(() => {
-        if (pending === installation && policyIsCurrent() && !stillAllowed() && !pendingScan) {
-          pendingScan = { scanId: discovery.scanId + 1, inFlight: false }
-          reconcile()
+        if (pending === installation && policyIsCurrent() && !pendingScan) {
+          const current = stillAllowed()
+          if (!current || pendingApprovals.size) {
+            const last = current && !discovery.enabled ? currentDiscovery() : discovery
+            pendingScan = { scanId: (last ?? discovery).scanId + 1, inFlight: false }
+            reconcile()
+          }
         }
       })
     pending = installation
