@@ -14,7 +14,7 @@ import {
   SecondaryStarNagRunObserver,
   StarNagAgentValueMomentObserver
 } from '../components/star-nag/StarNagAgentValueMomentObserver'
-import { NativeChatResumeToasts } from '../components/native-chat-recovery/toast/NativeChatResumeToastHost'
+import { LazyBackgroundService } from './LazyBackgroundService'
 import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
 import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
 import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
@@ -73,6 +73,12 @@ import {
   WorkspaceCleanupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
 
+// Headless toast driver over async-loaded restart offers.
+const NativeChatResumeToasts = lazyWithRetry(() =>
+  import('../components/native-chat-recovery/toast/NativeChatResumeToastHost').then((module) => ({
+    default: module.NativeChatResumeToasts
+  }))
+)
 const WorkspaceCleanupSetupDialog = lazyWithRetry(
   () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
   { reloadKey: 'workspace-cleanup-setup-dialog' }
@@ -276,7 +282,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         onboardingClosedAt={onboardingGate.onboarding?.closedAt}
       />
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
-        <NativeChatResumeToasts />
+        <LazyBackgroundService boundaryId="app.background.native-chat-resume-toasts">
+          <NativeChatResumeToasts />
+        </LazyBackgroundService>
         <McpStaleTerminalsStartupOffer />
       </OverlayBoundary>
       {isSecondaryAppWindow() ? (
