@@ -26521,7 +26521,8 @@
         "notHeld": "Não foi possível enviar novamente"
       },
       "needsYou": {
-        "tag": "Precisa de você"
+        "tag": "Precisa de você",
+        "answered": "Respondida"
       },
       "botFold": {
         "count": "{{count}} atualizações",
