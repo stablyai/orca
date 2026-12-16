@@ -1,4 +1,4 @@
-import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
+import { reserveMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import {
@@ -234,7 +234,7 @@ export async function dispatchCodexTurn(
     answeredAt = session.dispatchEchoes.tick()
   }
   // Taken only once the write may have reached Codex; a send admitted again carries it then.
-  const context = peekMcpAppModelContext(input.sessionId)
+  using context = reserveMcpAppModelContext(input.sessionId)
   try {
     answer = await startCodexTurn(session, {
       ...input,
