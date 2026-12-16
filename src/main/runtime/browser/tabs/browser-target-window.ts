@@ -15,31 +15,22 @@ export type BrowserTargetWindowHost = Pick<
   'getAuthoritativeWindowId' | 'ownerWindowKeyForBrowserTarget'
 >
 
-export type BrowserTargetWindowResolution =
-  | { kind: 'live-owner'; windowKey: string; windowId: number; isMain: boolean }
-  | { kind: 'owner-unavailable'; windowKey: string; isMain: boolean }
-  | { kind: 'fallback'; windowId: number }
-
 const NO_WINDOW = 'No renderer window available'
 const MAX_TRANSFER_HOPS = 3
 
-/** Resolve the window for a browser target without misrouting an owned workspace to an unrelated window. */
-export function resolveBrowserTargetWindow(
-  host: BrowserTargetWindowHost,
-  target: BrowserOwnerWindowTarget
-): BrowserTargetWindowResolution {
+function resolveWindow(host: BrowserTargetWindowHost, target: BrowserOwnerWindowTarget) {
   const desktop = getRuntimeDesktopSurface()
   const envId = !target.hostId ? remoteCliBrowserScopeController()?.environmentId : undefined
   const scoped = envId ? { ...target, hostId: toRuntimeExecutionHostId(envId) } : target
   const windowKey = host.ownerWindowKeyForBrowserTarget?.(scoped) ?? null
   if (windowKey === null || !desktop.windowIdOfKey) {
-    return { kind: 'fallback', windowId: host.getAuthoritativeWindowId() }
+    return { windowId: host.getAuthoritativeWindowId(), waitMain: true }
   }
   const windowId = desktop.windowIdOfKey(windowKey)
   if (windowId !== null && desktop.hasLiveRenderer(windowId)) {
-    return { kind: 'live-owner', windowKey, windowId, isMain: windowKey === MAIN_WINDOW_KEY }
+    return { windowId, waitMain: windowKey === MAIN_WINDOW_KEY }
   }
-  return { kind: 'owner-unavailable', windowKey, isMain: windowKey === MAIN_WINDOW_KEY }
+  throw new Error(NO_WINDOW)
 }
 
 /** Window whose renderer handles a browser tab request; throws when the target's owning window is closed or crashed. */
@@ -47,11 +38,7 @@ export function resolveBrowserTargetWindowId(
   host: BrowserTargetWindowHost,
   target: BrowserOwnerWindowTarget
 ): number {
-  const resolved = resolveBrowserTargetWindow(host, target)
-  if (resolved.kind === 'owner-unavailable') {
-    throw new Error(NO_WINDOW)
-  }
-  return resolved.windowId
+  return resolveWindow(host, target).windowId
 }
 
 /** Resolve the owning window and wait for its renderer to accept tab requests, following mid-wait ownership moves. */
@@ -62,18 +49,15 @@ export async function resolveReadyBrowserTargetWindowId(
   waitForMainWindowReady?: () => Promise<unknown>
 ): Promise<number> {
   const desktop = getRuntimeDesktopSurface()
-  const resolved = resolveBrowserTargetWindow(host, target)
-  if (resolved.kind === 'owner-unavailable') {
-    throw new Error(NO_WINDOW)
-  }
+  const initial = resolveWindow(host, target)
   if (!desktop.whenBrowserTabsReady) {
-    if (waitForMainWindowReady && (resolved.kind === 'fallback' || resolved.isMain)) {
+    if (waitForMainWindowReady && initial.waitMain) {
       await waitForMainWindowReady()
-      return resolveBrowserTargetWindowId(host, target)
+      return resolveWindow(host, target).windowId
     }
-    return resolved.windowId
+    return initial.windowId
   }
-  let windowId = resolved.windowId
+  let windowId = initial.windowId
   if (desktop.isBrowserTabsReady?.(windowId)) {
     return windowId
   }
@@ -84,7 +68,7 @@ export async function resolveReadyBrowserTargetWindowId(
       return windowId
     }
     await desktop.whenBrowserTabsReady(windowId, remaining)
-    const nextId = resolveBrowserTargetWindowId(host, target)
+    const nextId = resolveWindow(host, target).windowId
     if (nextId === windowId) {
       return nextId
     }
@@ -109,7 +93,7 @@ export function createBrowserTargetWindowMessenger(
     try {
       const target = { worktreeId: worktreeId ?? worktreeIdOfPage(pageId), browserPageId: pageId }
       getRuntimeDesktopSurface().sendToWindow(
-        resolveBrowserTargetWindowId(host, target),
+        resolveWindow(host, target).windowId,
         channel,
         payload
       )
@@ -125,22 +109,21 @@ export function createBrowserTargetWindowMessenger(
       browserPageId?: string
       hostId?: ExecutionHostId
     }): Promise<void> => {
-      const target = {
-        worktreeId: worktreeId ?? (browserPageId ? worktreeIdOfPage(browserPageId) : undefined),
-        hostId,
-        browserPageId
-      }
       const windowId = await resolveReadyBrowserTargetWindowId(
         host,
-        target,
+        {
+          worktreeId: worktreeId ?? (browserPageId ? worktreeIdOfPage(browserPageId) : undefined),
+          hostId,
+          browserPageId
+        },
         readinessTimeoutMs,
         waitForMainWindowReady
       )
-      const payload = {
+      const ok = getRuntimeDesktopSurface().sendToWindow(windowId, 'browser:activateView', {
         ...(worktreeId ? { worktreeId } : {}),
         ...(browserPageId ? { browserPageId } : {})
-      }
-      if (!getRuntimeDesktopSurface().sendToWindow(windowId, 'browser:activateView', payload)) {
+      })
+      if (!ok) {
         throw new Error(NO_WINDOW)
       }
     },

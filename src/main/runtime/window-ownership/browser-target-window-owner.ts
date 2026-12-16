@@ -47,12 +47,9 @@ function nonMainClaimsForWorktree(
 ): readonly WorkspaceIdentity[] {
   let cache = nonMainIndexByOwnership.get(ownership)
   if (!cache) {
-    cache = { index: null }
-    const ref = cache
-    ownership.onStateChanged(() => {
-      ref.index = null
-    })
-    nonMainIndexByOwnership.set(ownership, cache)
+    const entry: { index: Map<string, WorkspaceIdentity[]> | null } = { index: null }
+    ownership.onStateChanged(() => void (entry.index = null))
+    nonMainIndexByOwnership.set(ownership, (cache = entry))
   }
   if (!cache.index) {
     const index = new Map<string, WorkspaceIdentity[]>()
@@ -82,13 +79,13 @@ function isKnownStoreWorkspace(
     return false
   }
   const scope = parseWorkspaceKey(worktreeId)
-  return scope?.type === 'folder'
-    ? Boolean(store.getFolderWorkspace?.(scope.folderWorkspaceId))
-    : Boolean(
-        store.getRepo?.(
+  return Boolean(
+    scope?.type === 'folder'
+      ? store.getFolderWorkspace?.(scope.folderWorkspaceId)
+      : store.getRepo?.(
           getRepoIdFromWorktreeId(scope?.type === 'worktree' ? scope.worktreeId : worktreeId)
         )
-      )
+  )
 }
 
 function matchTwinWorkspace(
@@ -100,18 +97,18 @@ function matchTwinWorkspace(
 ): WorkspaceIdentity | null {
   const remote = runtime.remoteServerLayouts
   const { groups } = runtime.windowOwnership
-  for (const ws of nonMainForWt) {
+  const pureEnvs = groups.hasNonMainClaim(direct) ? remote?.partitions?.activePureEnvs : undefined
+  const candidates = pureEnvs?.size
+    ? [
+        ...nonMainForWt,
+        ...Array.from(pureEnvs, (envId) =>
+          workspaceIdentityOf(toRuntimeExecutionHostId(envId), worktreeId)
+        )
+      ]
+    : nonMainForWt
+  for (const ws of candidates) {
     const layout =
       ws !== direct ? (remote?.readWorkspace(ws) ?? groups.readWorkspaceLayout(ws)) : undefined
-    if (layout && match(layout)) {
-      return ws
-    }
-  }
-  for (const envId of groups.hasNonMainClaim(direct)
-    ? (remote?.partitions?.activePureEnvs ?? [])
-    : []) {
-    const ws = workspaceIdentityOf(toRuntimeExecutionHostId(envId), worktreeId)
-    const layout = ws !== direct ? remote?.readWorkspace(ws) : undefined
     if (layout && match(layout)) {
       return ws
     }
@@ -135,16 +132,13 @@ export function resolveBrowserTargetOwnerWindowKey(
   }
   const { groups } = windowOwnership
   const nonMainForWt = worktreeId ? nonMainClaimsForWorktree(windowOwnership, worktreeId) : []
-  const direct = worktreeId
-    ? (() => {
-        const resolved = runtime.resolveWorkspaceIdentity(worktreeId, hostId)
-        return hostId ||
-          groups.hasNonMainClaim(resolved) ||
-          isKnownStoreWorkspace(store, worktreeId)
-          ? resolved
-          : (nonMainForWt[0] ?? resolved)
-      })()
-    : null
+  const resolved = worktreeId ? runtime.resolveWorkspaceIdentity(worktreeId, hostId) : null
+  const direct =
+    resolved && worktreeId
+      ? hostId || groups.hasNonMainClaim(resolved) || isKnownStoreWorkspace(store, worktreeId)
+        ? resolved
+        : (nonMainForWt[0] ?? resolved)
+      : null
   const resolveScoped = (
     match: (layout: WorkspaceLayout) => boolean,
     findUnscoped: () => WorkspaceIdentity | null

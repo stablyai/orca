@@ -26,11 +26,9 @@ export function watchBrowserWindowReadiness(
   }
   const isMain = options?.isMain === true
   const windowId = typeof window.id === 'number' ? window.id : null
-  if (windowId !== null) {
-    watchedById.get(windowId)?.cleanup()
-  }
   const entry: WatchedEntry = { window, ready: false, waiters: new Set(), cleanup: () => {} }
   if (windowId !== null) {
+    watchedById.get(windowId)?.cleanup()
     watchedById.set(windowId, entry)
   }
   if (isMain) {
@@ -43,16 +41,12 @@ export function watchBrowserWindowReadiness(
       return
     }
     entry.ready = true
-    for (const resolve of entry.waiters) {
-      resolve(true)
-    }
+    entry.waiters.forEach((resolve) => resolve(true))
     if (isMain && watchedWindow === window) {
       readyWindow = window
       // Why: the guests a reload destroyed were not closes; their pages are restored, unloaded.
       forgetBrowserPageGuestsGone()
-      for (const resolve of waiters) {
-        resolve(window)
-      }
+      waiters.forEach((resolve) => resolve(window))
     }
   }
   const reset = (): void => {
@@ -71,9 +65,7 @@ export function watchBrowserWindowReadiness(
     if (windowId !== null && watchedById.get(windowId) === entry) {
       watchedById.delete(windowId)
     }
-    for (const resolve of entry.waiters) {
-      resolve(false)
-    }
+    entry.waiters.forEach((resolve) => resolve(false))
     if (!window.isDestroyed?.()) {
       window.off?.('closed', cleanup)
     }

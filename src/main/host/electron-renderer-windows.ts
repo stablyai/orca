@@ -47,6 +47,7 @@ export const electronRendererWindows: Pick<
   | 'holdRendererPublication'
   | 'rendererIdOfWindow'
   | 'windowIdOfKey'
+  | 'isBrowserTabsReady'
   | 'whenBrowserTabsReady'
 > = {
   hasWindow: (windowId) => {
