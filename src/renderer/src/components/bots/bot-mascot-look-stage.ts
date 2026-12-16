@@ -252,20 +252,17 @@ export function useMascotTileLayers({
   }, [visible])
 
   // Verify the actual images before paint in case the browser evicted a previously decoded sheet.
-  const checkCachedLayer = useCallback(
-    (node: HTMLSpanElement | null) => {
-      if (!node || !visible) {
+  const checkCachedLayer = useCallback((node: HTMLSpanElement | null) => {
+    if (!node) {
+      return
+    }
+    for (const image of node.querySelectorAll<HTMLImageElement>('img[data-mascot-slot]')) {
+      if (!image.complete || !image.naturalWidth) {
+        setTileState((prev) => (prev.visible?.id === 0 ? { ...prev, visible: null } : prev))
         return
       }
-      for (const image of node.querySelectorAll<HTMLImageElement>('img[data-mascot-slot]')) {
-        if (!image.complete || !image.naturalWidth) {
-          setTileState((prev) => (prev.visible === visible ? { ...prev, visible: null } : prev))
-          return
-        }
-      }
-    },
-    [visible]
-  )
+    }
+  }, [])
 
   return {
     visible,

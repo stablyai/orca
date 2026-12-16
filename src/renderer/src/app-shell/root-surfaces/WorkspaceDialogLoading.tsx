@@ -23,12 +23,14 @@ export function WorkspaceDialogLoading({
           }
         }}
       >
-        <DialogTitle className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
           <LoadingSpinner className="size-4" />
-          {modal === 'worktree-palette'
-            ? t('auto.components.WorktreeJumpPalette.4ee378034d', 'Jump to...')
-            : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')}
-        </DialogTitle>
+          <DialogTitle>
+            {modal === 'worktree-palette'
+              ? t('auto.components.WorktreeJumpPalette.4ee378034d', 'Jump to...')
+              : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')}
+          </DialogTitle>
+        </div>
       </DialogContent>
     </Dialog>
   )
