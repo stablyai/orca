@@ -180,13 +180,22 @@ function NativeChatImageTileContent({
     : block.path && wasStagedPath === block.path
       ? null
       : runtimeContext
-  const { source, displaySrc, originalSrc } = useTranscriptImageSrc(block, effectiveContext, active)
+  const read = useTranscriptImageSrc(block, effectiveContext, active)
+  const { source, cacheKey } = read
   const thumbnailGeometry = resolveNativeChatTileGeometry(
     className,
     imageClassName,
     measuredTileSize
   )
-  const thumbnail = useNativeChatImageThumbnail(displaySrc, active, thumbnailGeometry)
+  const thumbnail = useNativeChatImageThumbnail(
+    read.displaySrc,
+    active,
+    thumbnailGeometry,
+    cacheKey
+  )
+  // A retained thumbnail validates only its own original, never the replacement still being checked.
+  const displaySrc = thumbnail.previousSrc ?? read.displaySrc
+  const originalSrc = thumbnail.previousSrc ? undefined : read.originalSrc
   const renderedSrc =
     thumbnail.src && fallbackToOriginalSrc === displaySrc ? displaySrc : thumbnail.src
   const label = nativeChatImageLabel(block)

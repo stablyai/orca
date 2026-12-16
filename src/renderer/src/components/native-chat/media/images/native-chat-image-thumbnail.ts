@@ -232,20 +232,24 @@ export function acquireNativeChatImageThumbnail(
 export function useNativeChatImageThumbnail(
   src: string | undefined,
   active: boolean,
-  geometry: ThumbnailGeometry
-): { src: string | undefined; originalBlob?: Blob; blocked: boolean } {
+  geometry: ThumbnailGeometry,
+  cacheKey: string | null
+): { src: string | undefined; previousSrc?: string; originalBlob?: Blob; blocked: boolean } {
   const eligible = active && needsNativeChatImageInspection(src)
+  const identity = cacheKey ?? src
   const geometryKey = formatThumbnailGeometryKey(geometry)
   const activeHandleRef = useRef<{
     src: string
     geometryKey: string
     release: () => void
   } | null>(null)
-  const [retained, setRetained] = useState<(ThumbnailHandle & { src: string }) | null>(null)
+  const [retained, setRetained] = useState<
+    (ThumbnailHandle & { src: string; identity: string }) | null
+  >(null)
   const { targetWidth, targetHeight, crop } = geometry
 
-  // Clear state only when deactivated or source changes; keep prior same-source thumbnail while resizing.
-  if (retained !== null && (!eligible || retained.src !== src)) {
+  // A reread changes the blob URL, but the tile still owns its last thumbnail until the swap.
+  if (retained !== null && (!eligible || retained.identity !== identity)) {
     setRetained(null)
   }
 
@@ -255,7 +259,7 @@ export function useNativeChatImageThumbnail(
       activeHandleRef.current = null
       current?.release()
     }
-  }, [eligible, src])
+  }, [eligible, identity])
 
   useEffect(() => {
     if (!eligible) {
@@ -276,14 +280,14 @@ export function useNativeChatImageThumbnail(
       }
       const previous = activeHandleRef.current
       activeHandleRef.current = { src, geometryKey, release: handle.release }
-      setRetained({ src, ...handle })
+      setRetained({ src, identity: cacheKey ?? src, ...handle })
       previous?.release()
     })
     return () => {
       cancelled = true
       request.cancelWait()
     }
-  }, [crop, eligible, geometryKey, src, targetHeight, targetWidth])
+  }, [cacheKey, crop, eligible, geometryKey, src, targetHeight, targetWidth])
 
   if (!eligible) {
     return { src: active ? src : undefined, blocked: false }
@@ -293,6 +297,9 @@ export function useNativeChatImageThumbnail(
       return { src: undefined, blocked: true }
     }
     return { src: retained.url ?? src, originalBlob: retained.originalBlob, blocked: false }
+  }
+  if (retained?.url && retained.identity === identity) {
+    return { src: retained.url, previousSrc: retained.src, blocked: false }
   }
   return { src: undefined, blocked: false }
 }

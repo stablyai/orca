@@ -1,3 +1,5 @@
+import { useLayoutEffect } from 'react'
+import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { NativeChatMediaMarks } from './NativeChatMediaMarks'
@@ -16,6 +18,12 @@ export function nativeChatVideoElementClass(capturing: boolean): string {
     'pointer-events-none size-full object-contain',
     capturing ? 'rounded-none' : 'rounded-md shadow-floating'
   )
+}
+
+// A refocus can retire the URL while only Undo or Redo still needs it.
+function NoteImageLease({ src }: { src: string }): null {
+  useLayoutEffect(() => holdLocalImageUrl(src), [src])
+  return null
 }
 
 export function NativeChatMediaViewerPicture({
@@ -83,6 +91,9 @@ export function NativeChatMediaViewerPicture({
   const shownPending = pending && (!isVideo || onShownFrame([pending]).length > 0) ? pending : null
   return (
     <>
+      {editor.imageSources.map((url) =>
+        url.startsWith('blob:') ? <NoteImageLease key={url} src={url} /> : null
+      )}
       {/* A video's element reads its own size, so it is mounted (unseen) before it is laid out. */}
       {(laidOut || isVideo) && shown ? (
         <div className={cn('absolute top-0 left-0', className)} style={style}>

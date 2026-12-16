@@ -131,13 +131,13 @@ function ViewerBody({
   frozenDockTop: number | null
   onFreezeDockTop: (top: number | null) => void
 }): React.JSX.Element {
-  const editor = useNativeChatNotesEditor({ notes: initialNotes ?? [], offset })
+  const editor = useNativeChatNotesEditor({ notes: initialNotes, offset, imageSrc: frame?.src })
   const [wantsAnnotating, setAnnotating] = useState(
     Boolean(initialNotes?.length) || (startAnnotating && annotatable)
   )
   const [panelHidden, setPanelHidden] = useState(false)
   const isVideo = kind === 'video'
-  const src = originalSrc ?? previewSrc ?? null
+  const src = editor.imageSrc ?? originalSrc ?? previewSrc ?? null
   const layout = useNativeChatMediaViewerLayout(isVideo)
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null)
   // Set when the close or Clear prompt is answered: it goes on once the answered note is settled.
@@ -157,8 +157,10 @@ function ViewerBody({
   const failed = !isVideo && (imageFailed || broken)
   const hasNotes = Boolean(editor.pending || editor.notes.length)
   const keepImage = hasNotes || editor.canUndo || editor.canRedo
-  const imageLoaded =
-    keepImage || frame?.src === previewSrc || (originalSrc && !failed) ? frame : null
+  const showFrame = editor.imageSrc
+    ? frame?.src === editor.imageSrc
+    : keepImage || frame?.src === previewSrc || (originalSrc && !failed)
+  const imageLoaded = showFrame ? frame : null
   const originalLoaded = isVideo || imageLoaded?.src === originalSrc
   const reject = failed && !keepImage ? onImageRejected : undefined
   useLayoutEffect(() => {
@@ -171,18 +173,15 @@ function ViewerBody({
   // Phones view sent notes; making notes needs a pointer and a keyboard, so they get no Annotate.
   const phone = window.matchMedia('(pointer: coarse)').matches
   // A video's frames are screen captures, never larger than notes images: its size isn't checked.
-  const allowNotes = annotatable && (originalLoaded || keepImage)
+  const allowNotes = annotatable && (originalLoaded || hasNotes)
   const annotateReason =
-    video.annotateReason ??
-    nativeChatAnnotateReason(t, allowNotes, isVideo ? undefined : loaded?.size)
+    video.annotateReason ?? nativeChatAnnotateReason(t, allowNotes, imageLoaded?.size)
   const canAnnotate = annotateReason === null && Boolean(loaded) && !phone && !annotateHidden
   // An image too large to draw on, found once it loads, stays view-only even when opened to annotate.
   const annotating = wantsAnnotating && annotateReason === null
   // Where the notes panel shows now: beside the picture (wide or compact), as a sheet, or not at all.
-  const panelShown =
-    !panelHidden && (annotating || editor.confirm || editor.status?.kind === 'error')
-      ? layout
-      : null
+  const showNotes = annotating || editor.confirm || editor.status?.kind === 'error'
+  const panelShown = !panelHidden && showNotes ? layout : null
   const { notes } = editor
   // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(() => {
@@ -304,7 +303,7 @@ function ViewerBody({
   // A video's dock stays at the bottom with its playback bar; an image's follows the picture.
   const pictureBottom =
     viewOffset && loaded && !isVideo ? viewOffset.y + loaded.size.height * scale : null
-  const onPlace = isVideo ? video.placeOnFrame : place
+  const onPlace = isVideo ? video.placeOnFrame : originalLoaded ? place : NOOP
 
   return (
     <>
@@ -360,7 +359,7 @@ function ViewerBody({
         >
           <NativeChatMediaViewerPicture
             kind={kind}
-            src={keepImage && imageLoaded ? imageLoaded.src : src}
+            src={hasNotes && imageLoaded ? imageLoaded.src : src}
             title={title}
             broken={broken}
             view={loaded && viewOffset ? { size: loaded.size, scale, offset: viewOffset } : null}
@@ -370,7 +369,7 @@ function ViewerBody({
             )}
             {...video.picture}
             editor={editor}
-            annotating={annotating}
+            annotating={annotating && originalLoaded}
             onPlace={onPlace}
             onOpenNote={(id) => {
               if (canAnnotate) {
