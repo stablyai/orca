@@ -1,6 +1,7 @@
 {
   "manifestVersion": 2,
   "execution": "trusted-worker",
+  "botMemoryProvider": true,
   "id": "bot-memory",
   "name": "Bot memory example",
   "version": "1.0.0",

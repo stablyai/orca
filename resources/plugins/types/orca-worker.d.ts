@@ -100,7 +100,7 @@ declare module 'orca/worker' {
         handler: (payload: PluginEvents[E]) => void | Promise<void>
       ): Disposable
     }
-    /** Register one provider per worker. Only bots whose owner selected this plugin call it. */
+    /** Declare `botMemoryProvider: true` in manifest v2 and register once. Only bots whose owner selected this plugin call it. */
     readonly memoryProviders: { register(provider: BotMemoryProvider): Disposable }
     readonly hooks: {
       /** Only hooks listed in `contributes.hooks` run. Return `next(event)` to go on (with the

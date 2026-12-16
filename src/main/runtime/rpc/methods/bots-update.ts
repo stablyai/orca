@@ -26,6 +26,12 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
+  if (
+    u.memoryPlugin !== undefined &&
+    (context.caller?.kind !== 'desktop' || context.plugin || isTeammate)
+  ) {
+    throw new InvalidArgumentError('Only the owner can select a memory plugin on the host desktop.')
+  }
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)
@@ -48,7 +54,6 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.addMembers !== undefined ||
     u.removeMember !== undefined ||
     u.removeMembers !== undefined ||
-    u.memoryPlugin !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined

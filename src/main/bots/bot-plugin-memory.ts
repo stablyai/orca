@@ -55,6 +55,7 @@ function bindProvider(
     !service ||
     plugin.manifest.manifestVersion !== 2 ||
     plugin.manifest.execution !== 'trusted-worker' ||
+    !plugin.manifest.botMemoryProvider ||
     !plugin.manifest.main
   ) {
     return null
@@ -132,9 +133,14 @@ export function withBotPluginMemory(context: BotTurnContext, botById: BotLookup)
         return plan
       }
       const recalled = untrustedContent('Recalled bot memory', sliceAtCodeUnitLimit(note, 4000))
-      return plan
-        ? { ...plan, text: [plan.text, recalled].filter(Boolean).join('\n\n') }
-        : { text: recalled, given: () => {} }
+      return {
+        ...(plan ?? { given: () => {} }),
+        // The sender can still be preparing history when the owner disconnects the provider.
+        get text() {
+          const base = plan?.text ?? ''
+          return binding.current() ? [base, recalled].filter(Boolean).join('\n\n') : base
+        }
+      }
     },
     turnEnded(sessionId, turnId, readItems, writeNote, ended) {
       context.turnEnded?.(sessionId, turnId, readItems, writeNote, ended)

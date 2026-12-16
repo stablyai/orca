@@ -5,7 +5,6 @@ import {
 } from '../../shared/connector-action-contract'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
-import { BOT_MEMORY_COMMAND_SPECS } from './bot-memory'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
@@ -108,7 +107,17 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'The old chat stays in history. Run from a bot’s Home Chat it starts that bot’s, once its owner asks.'
     ]
   },
-  ...BOT_MEMORY_COMMAND_SPECS,
+  {
+    path: ['bot', 'memory', 'forget'],
+    hidden: true,
+    summary: 'Take a fact out of MEMORY.md',
+    usage: 'orca bot memory forget --fact <text> [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'fact', 'bot'],
+    notes: [
+      'Pass the fact’s words, or its whole line. Every line stating it goes.',
+      'Use it to remove or replace a line: one taken out of MEMORY.md any other way is put back when the turn ends.'
+    ]
+  },
   {
     path: ['bot', 'suggest'],
     hidden: true,
