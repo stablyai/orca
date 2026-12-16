@@ -7,6 +7,7 @@ import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/p
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { createProviderRecoveryCheck } from '../../../../shared/settings/account-fallback-cooldowns'
 import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
@@ -101,8 +102,21 @@ export function createHostAutomaticSwitchAdapters(
       revision += 1
     }
   })
-  const claudeTerminal = createClaudeAutomaticTerminalAdapter(terminalRuntime, () => revision)
-  const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime)
+  // Same fresh recovery predicate the structured switcher uses for guessed
+  // cooldowns (successful-turn tracker plus qualifying usage reading), so a
+  // terminal guessed hold cannot reinstall a cooldown after recovery.
+  const recoveryFor = (provider: OrderedAccountProvider) => (key: string, since: number) =>
+    createProviderRecoveryCheck(
+      provider,
+      deps.usageRateLimits()?.cachedAccountUsage(provider, true),
+      deps.hasRecoveredAfter ? (k, s) => deps.hasRecoveredAfter!(provider, k, s) : undefined
+    )(key, since)
+  const claudeTerminal = createClaudeAutomaticTerminalAdapter(
+    terminalRuntime,
+    () => revision,
+    recoveryFor('claude')
+  )
+  const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime, recoveryFor('codex'))
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
 
   const managedAdapter = (
