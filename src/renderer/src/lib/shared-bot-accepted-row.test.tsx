@@ -359,6 +359,8 @@ describe('opening it from anywhere while it connects', () => {
           shortcut: ''
         })),
         isBotPage: false,
+        isGroupHome: false,
+        groupMembers: [],
         activeFolderWorkspaceKey: null,
         pluginSystemEnabled: false,
         pluginFetchStatus: 'ready',
