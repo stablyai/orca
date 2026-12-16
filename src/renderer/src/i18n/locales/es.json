@@ -23397,8 +23397,6 @@
         "openRun": "Abrir ejecución",
         "notRead": "{{name}} aún no ha leído esto. Se enviará con tu próximo mensaje.",
         "read": "{{name}} leyó esto con tu siguiente mensaje.",
-        "sentWithOne": "Enviado con 1 resultado de automatización",
-        "sentWithMany": "Enviado con {{count}} resultados de automatización",
         "cleared": "Llegó antes de que se borrara el chat. No se enviará a {{name}}."
       },
       "slashCommandDescriptions": {
@@ -24439,7 +24437,8 @@
         "notHeld": "No se pudo volver a enviar"
       },
       "needsYou": {
-        "tag": "Te necesita"
+        "tag": "Te necesita",
+        "answered": "Respondida"
       },
       "botFold": {
         "count": "{{count}} actualizaciones",
