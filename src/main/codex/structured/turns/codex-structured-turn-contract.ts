@@ -29,8 +29,6 @@ export type CodexTurnHost = {
 }
 
 export type CodexTurnInput = {
-  /** A live batch may only be delivered to this turn. */
-  liveTurnId?: string
   clientMessageId: string
   body: AgentJournalMessageItem
   requestedAt?: number

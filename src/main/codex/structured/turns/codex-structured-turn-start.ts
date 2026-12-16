@@ -24,10 +24,12 @@ import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 
+type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
+
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
   host: CodexTurnHost,
-  input: CodexTurnInput & {
+  input: TargetedTurnInput & {
     timeoutMs?: number
     onReply?: () => void
   }
@@ -236,7 +238,7 @@ export async function startCodexTurn(
 /** Replies establish admission; exact echoes establish identity. Timeouts cannot disprove delivery. */
 export async function dispatchCodexTurn(
   session: CodexTurnHost,
-  input: CodexTurnInput & { sessionId: string },
+  input: TargetedTurnInput & { sessionId: string },
   timeoutMs: number | undefined
 ): Promise<AgentSessionDispatchOutcome> {
   let answer: { turnId: string | null; via: AgentJournalTurnJoin } | false

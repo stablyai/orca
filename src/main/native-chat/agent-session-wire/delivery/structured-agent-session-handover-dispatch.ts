@@ -4,9 +4,10 @@ import { isWorkspaceRestoreWaitTimeoutError } from '../../checkpoints/rewind-che
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
-import type {
-  AgentSessionPrependedContext,
-  StructuredAgentSessionDispatchInput
+import {
+  refuseLiveInput,
+  type AgentSessionPrependedContext,
+  type StructuredAgentSessionDispatchInput
 } from '../providers/structured-agent-session-dispatch-input'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { messageWords } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
@@ -45,8 +46,15 @@ export async function dispatchSafely(
       ...(signal ? { signal } : {}),
       ...(admitFreshInput
         ? {
-            admitFreshInput: (enqueue, _signal, kind) =>
-              admitFreshInput(enqueue, signal, prepare, kind)
+            admitFreshInput: (enqueue, _signal, kind) => {
+              const pending = admitFreshInput(enqueue, signal, prepare, kind)
+              if (liveTurnId === undefined) {
+                return pending
+              }
+              return pending.then((result) =>
+                result.kind === 'acquire' ? refuseLiveInput() : result
+              )
+            }
           }
         : {}),
       isCurrent,

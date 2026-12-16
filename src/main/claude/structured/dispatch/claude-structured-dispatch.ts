@@ -1,7 +1,4 @@
-import {
-  assertLiveInputTurn,
-  type StructuredAgentSessionDispatchInput
-} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
+import * as dispatchInput from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { withClaudeMcpAppContext } from '../mcp-apps/claude-mcp-apps'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import { randomUUID } from 'node:crypto'
@@ -52,10 +49,7 @@ import {
   keptClaudeAgentRelay,
   noteClaudeAgentReplaced
 } from '../../relay/claude-kept-agent-connection'
-import {
-  admitStructuredAgentSessionInput,
-  StructuredAgentSessionInputNotAdmitted
-} from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import * as admission from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 
 const MAX_ACTIVE_DISPATCH_WAITERS = 64
 
@@ -136,7 +130,7 @@ function claudeWriteFailureRejection(error: unknown): AgentJournalDispatchReject
 
 export async function dispatchClaudeTurn(
   session: ClaudeSession,
-  input: Partial<StructuredAgentSessionDispatchInput> & {
+  input: Partial<dispatchInput.StructuredAgentSessionDispatchInput> & {
     body: AgentJournalMessageItem
     sentUuid?: string
   },
@@ -202,17 +196,21 @@ export async function dispatchClaudeTurn(
     session_id: session.providerSessionId,
     ...(clientComposed ? { client_composed: true } : {})
   }
+  const checkTarget = () => {
+    const turn = session.translator
+    const active = turn?.openTurnHasInputWork ? turn.currentTurnId : null
+    dispatchInput.assertLiveInputTurn(input.liveTurnId, active)
+  }
   const pending = { replay: beforeDispatch ? undefined : arm() }
   const authorize = beforeDispatch
     ? async () => {
+        checkTarget()
         const { steers } = await beforeDispatch()
-        await admitStructuredAgentSessionInput(input.admitFreshInput, () => {
+        await admission.admitStructuredAgentSessionInput(input.admitFreshInput, () => {
           if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
           }
-          const turn = session.translator
-          const active = turn?.openTurnHasInputWork ? turn.currentTurnId : null
-          assertLiveInputTurn(input.liveTurnId, active)
+          checkTarget()
           pending.replay = arm()
           if (steers) {
             // `now` ends the running step at once; its open turn carries on with this message. It
@@ -237,7 +235,7 @@ export async function dispatchClaudeTurn(
       // Preserve pre-dispatch aborts for the host's Stop settlement.
       if (
         error instanceof AgentSessionPreDispatchError ||
-        error instanceof StructuredAgentSessionInputNotAdmitted ||
+        error instanceof admission.StructuredAgentSessionInputNotAdmitted ||
         isAbortSignalReason(input.signal, error)
       ) {
         throw error
@@ -321,5 +319,5 @@ async function replaceClaudeAgent(
     return { state: 'rejected', ...claudeWriteFailureRejection(error) }
   }
   noteClaudeAgentReplaced(session)
-  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+  throw new admission.StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
 }

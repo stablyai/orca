@@ -1,3 +1,7 @@
+import { PiRpcTurns } from '../../../../pi/rpc/rpc-turns'
+import { dispatchPiRpcMessage } from '../../../../pi/rpc/rpc-message-dispatch'
+import type { PiRpcSession } from '../../../../pi/rpc/rpc-session'
+import { recordingStructuredAgentSessionLogger } from './structured-agent-session-logger.test-fixture'
 import { dispatchCodexTurn } from '../../../../codex/structured/turns/codex-structured-turn-start'
 import { createCodexDispatchEchoes } from '../../../../codex/structured/turns/codex-structured-dispatch-echo'
 import { createCodexTurnOpenWaits } from '../../../../codex/structured/turns/codex-structured-turn-open-wait'
@@ -110,92 +114,86 @@ it('admits all 51 published cards once and preserves byte-for-byte text order', 
   expect(rig!.dispatch).toHaveBeenCalledTimes(2)
 })
 
-it.each(['idle', 'live'])(
-  '%s returns every original card after a proven rejection and leaves them available for explicit retry',
-  async (mode) => {
-    const image = { type: 'image-ref' as const, path: '/fixture/picture.png' }
-    const skill = { name: 'review', path: '/fixture/review/SKILL.md' }
-    const finish = await seedQueue([
-      { ...hostTestMessage(''), blocks: [image] },
-      {
-        ...hostTestMessage(''),
-        blocks: [
-          { type: 'text', text: 'check' },
-          { type: 'text', text: 'this with $review' }
-        ],
-        typedBy: {
-          by: 'device',
-          deviceId: 'fixture-device',
-          account: 'Jamie',
-          accountId: 'fixture-account',
-          own: false
-        },
-        skills: [skill]
-      }
-    ])
-    if (mode === 'idle') {
-      await finish()
-    }
-    const batch = mode === 'idle' ? await snapshot() : await liveBatch()
-    const before = await journal().queuedMessages.list()
-    rig!.dispatch.mockResolvedValueOnce({
-      state: 'rejected',
-      ...agentSessionFailureWords(agentSessionFailureFact('attachmentInvalid'), {
-        surface: 'rejection'
-      })
-    })
-    const id = hostTestOperationId()
-    expect(await sendAll(batch, id)).toMatchObject({ ok: true })
-    await eventually(async () =>
-      expect(await rig!.drafts()).toEqual(
-        batch.messageIds.map((messageId) => ({ messageId, state: 'returned' }))
-      )
-    )
-    expect(rig!.dispatch.mock.calls[1]![0].body).toMatchObject({
+it.each(['idle', 'live'])('%s restores rejected cards in order for retry', async (mode) => {
+  const image = { type: 'image-ref' as const, path: '/fixture/picture.png' }
+  const skill = { name: 'review', path: '/fixture/review/SKILL.md' }
+  const finish = await seedQueue([
+    { ...hostTestMessage(''), blocks: [image] },
+    {
+      ...hostTestMessage(''),
       blocks: [
-        { type: 'text', text: 'Queued #1\n\n' },
-        image,
-        { type: 'text', text: '\n\n---\n\nQueued #2 (from Jamie)\n\ncheck\nthis with $review' }
+        { type: 'text', text: 'check' },
+        { type: 'text', text: 'this with $review' }
       ],
+      typedBy: {
+        by: 'device',
+        deviceId: 'fixture-device',
+        account: 'Jamie',
+        accountId: 'fixture-account',
+        own: false
+      },
       skills: [skill]
-    })
-    const body = rig!.dispatch.mock.calls[1]![0].body
-    expect(typedOnAnotherDevice({ body })).toBe(true)
-    expect(await journal().queuedMessages.list()).toMatchObject(
-      before.map(({ body, messageId, position }) => ({ body, messageId, position }))
-    )
-    expect(rig!.dispatch).toHaveBeenCalledTimes(2)
-    expect(await rig!.sendNow(batch.messageIds[0]!)).toMatchObject({ ok: true })
-    await eventually(() => expect(rig!.dispatch).toHaveBeenCalledTimes(3))
-    expect(rig!.dispatch.mock.calls[2]![0].body.blocks).toEqual([image])
-  }
-)
-
-it.each(['idle', 'live'])(
-  '%s keeps provider-ambiguous batches out of the queue and never dispatches the replay',
-  async (mode) => {
-    const finish = await seedQueue(['one', 'two'].map(hostTestMessage))
-    if (mode === 'idle') {
-      await finish()
     }
-    rig!.dispatch.mockResolvedValueOnce({
-      state: 'unknown',
-      reason: 'fixture acknowledgement lost'
-    })
-    const batch = mode === 'idle' ? await snapshot() : await liveBatch()
-    const id = hostTestOperationId()
-    expect(await sendAll(batch, id)).toMatchObject({ ok: true })
-    await eventually(async () => expect((await rig!.submission(id))?.dispatchState).toBe('unknown'))
-    await rig!.resume()
-    expect(await rig!.drafts()).toEqual([])
-    expect(await sendAll(batch, id)).toMatchObject({
-      ok: true,
-      replayed: true,
-      value: { clientMessageId: id }
-    })
-    expect(rig!.dispatch).toHaveBeenCalledTimes(2)
+  ])
+  if (mode === 'idle') {
+    await finish()
   }
-)
+  const batch = mode === 'idle' ? await snapshot() : await liveBatch()
+  const before = await journal().queuedMessages.list()
+  rig!.dispatch.mockResolvedValueOnce({
+    state: 'rejected',
+    ...agentSessionFailureWords(agentSessionFailureFact('attachmentInvalid'), {
+      surface: 'rejection'
+    })
+  })
+  const id = hostTestOperationId()
+  expect(await sendAll(batch, id)).toMatchObject({ ok: true })
+  await eventually(async () =>
+    expect(await rig!.drafts()).toEqual(
+      batch.messageIds.map((messageId) => ({ messageId, state: 'returned' }))
+    )
+  )
+  expect(rig!.dispatch.mock.calls[1]![0].body).toMatchObject({
+    blocks: [
+      { type: 'text', text: 'Queued #1\n\n' },
+      image,
+      { type: 'text', text: '\n\n---\n\nQueued #2 (from Jamie)\n\ncheck\nthis with $review' }
+    ],
+    skills: [skill]
+  })
+  const body = rig!.dispatch.mock.calls[1]![0].body
+  expect(typedOnAnotherDevice({ body })).toBe(true)
+  expect(await journal().queuedMessages.list()).toMatchObject(
+    before.map(({ body, messageId, position }) => ({ body, messageId, position }))
+  )
+  expect(rig!.dispatch).toHaveBeenCalledTimes(2)
+  expect(await rig!.sendNow(batch.messageIds[0]!)).toMatchObject({ ok: true })
+  await eventually(() => expect(rig!.dispatch).toHaveBeenCalledTimes(3))
+  expect(rig!.dispatch.mock.calls[2]![0].body.blocks).toEqual([image])
+})
+
+it.each(['idle', 'live'])('%s keeps uncertain batches consumed on replay', async (mode) => {
+  const finish = await seedQueue(['one', 'two'].map(hostTestMessage))
+  if (mode === 'idle') {
+    await finish()
+  }
+  rig!.dispatch.mockResolvedValueOnce({
+    state: 'unknown',
+    reason: 'fixture acknowledgement lost'
+  })
+  const batch = mode === 'idle' ? await snapshot() : await liveBatch()
+  const id = hostTestOperationId()
+  expect(await sendAll(batch, id)).toMatchObject({ ok: true })
+  await eventually(async () => expect((await rig!.submission(id))?.dispatchState).toBe('unknown'))
+  await rig!.resume()
+  expect(await rig!.drafts()).toEqual([])
+  expect(await sendAll(batch, id)).toMatchObject({
+    ok: true,
+    replayed: true,
+    value: { clientMessageId: id }
+  })
+  expect(rig!.dispatch).toHaveBeenCalledTimes(2)
+})
 
 it('sends returned cards without options superseded by a provider switch', async () => {
   const finish = await seedQueue(
@@ -458,7 +456,16 @@ it.each([
   expect(await journal().queuedMessages.list()).toEqual(before)
 })
 
-it.each(['ended', 'changed', 'provider changed', 'replacement', 'refused', 'lost'])(
+it.each([
+  'ended',
+  'changed',
+  'provider changed',
+  'replacement',
+  'refused',
+  'lost',
+  'Pi settling',
+  'Pi retry'
+])(
   'keeps an admitted batch bound through enqueue when the turn or reply is %s',
   async (scenario) => {
     const finish = await seedQueue(['one', 'two'].map(hostTestMessage))
@@ -479,6 +486,49 @@ it.each(['ended', 'changed', 'provider changed', 'replacement', 'refused', 'lost
           undefined,
           'steer'
         )
+      }
+      const retry = scenario === 'Pi retry'
+      if (scenario === 'Pi settling' || retry) {
+        const settled = Promise.withResolvers<Awaited<ReturnType<typeof dispatchPiRpcMessage>>>()
+        const lane = { openTurnId: batch.liveTurnId }
+        const turns = new PiRpcTurns({
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adopted turn remains open while the idle observation is held.
+          lane: lane as PiRpcSession['lane'],
+          generation: 'g',
+          request: () => new Promise(() => {}),
+          send: async () => {
+            writes.push('prompt')
+            turns.receive({
+              type: 'response',
+              command: 'prompt',
+              success: false,
+              error: 'No API key found for Pi'
+            })
+            turns.receive({ type: 'agent_settled' })
+          },
+          settled: (_, outcome) => settled.resolve(outcome),
+          idle: () => {},
+          showsIdleRow: () => false,
+          failed: () => {}
+        })
+        turns.markAdopted(batch.liveTurnId)
+        const session = {
+          lane,
+          turns,
+          connection: { closed: false },
+          optionProof: { current: new Map() },
+          submit: turns.submit.bind(turns)
+        }
+        const outcome = await dispatchPiRpcMessage(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: text-only dispatch uses the real turn and prompt queues without a child.
+          session as unknown as PiRpcSession,
+          retry
+            ? input
+            : { ...input, beforeDispatch: async () => turns.receive({ type: 'agent_settled' }) },
+          recordingStructuredAgentSessionLogger().logger,
+          () => true
+        )
+        return outcome.state === 'admitted' ? settled.promise : outcome
       }
       const activeTurnIds = new Set([scenario === 'provider changed' ? 'B' : batch.liveTurnId])
       return dispatchCodexTurn(
@@ -514,7 +564,8 @@ it.each(['ended', 'changed', 'provider changed', 'replacement', 'refused', 'lost
           : { dispatchState: 'rejected', rejection: { neverReachedAgent: true } }
       )
     )
-    expect(writes).toEqual(lost || scenario === 'refused' ? [['turn/steer', batch.liveTurnId]] : [])
+    const expected = lost || scenario === 'refused' ? [['turn/steer', batch.liveTurnId]] : []
+    expect(writes).toEqual(scenario === 'Pi retry' ? ['prompt'] : expected)
     expect(await rig!.drafts()).toEqual(
       lost ? [] : batch.messageIds.map((messageId) => ({ messageId, state: 'returned' }))
     )

@@ -120,7 +120,10 @@ async function submitPiRpcPrompt(
     liveTurnId === undefined
       ? before
       : Object.assign(before, {
-          canWrite: () => session.turns.working && session.lane.openTurnId === liveTurnId
+          canWrite: () =>
+            session.turns.working &&
+            !session.turns.settlingTurn &&
+            session.lane.openTurnId === liveTurnId
         })
   )
   return outcome.state === 'accepted' || outcome.state === 'admitted'

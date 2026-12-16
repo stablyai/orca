@@ -205,7 +205,10 @@ export class PiRpcPromptDelivery {
           if (submission.canWrite && !submission.canWrite()) {
             this.remove(submission)
             this.deps.settled(submission.id, liveInputNotDelivered())
-            this.deps.refused?.(submission.held)
+            // No retry ran. Leave the existing turn's idle confirmation intact.
+            if (submission.held.length) {
+              this.deps.refused?.(submission.held)
+            }
             return
           }
           submission.signInRefusal = undefined
