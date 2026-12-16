@@ -60,7 +60,8 @@ export function PullRequestStatusRow({
     liveRef.current = { items, state: review.state }
   })
   const busy = Boolean(
-    actions && (pending || actions.merging || actions.readying || actions.stateUpdating)
+    actions &&
+    (pending || actions.writing || actions.merging || actions.readying || actions.stateUpdating)
   )
   const word = (
     <>

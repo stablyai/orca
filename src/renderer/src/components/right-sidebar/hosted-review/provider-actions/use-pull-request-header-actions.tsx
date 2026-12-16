@@ -49,7 +49,10 @@ export function usePullRequestHeaderActions(props: {
   const t = useTranslate()
   const { mergePresentation, mergeMethods, selectedMergeMethod, setSelectedMergeMethod } = actions
   const menuDisabled =
-    actions.merging || actions.stateUpdating !== null || actions.statusPending !== null
+    actions.merging ||
+    actions.writing ||
+    actions.stateUpdating !== null ||
+    actions.statusPending !== null
   const aiButton = aiBlocker ? <AiBlockerActionButton action={aiBlocker} /> : null
   const { isGitLab, readying, stateUpdating, actionError } = actions
   if (review.state !== 'open') {
@@ -87,7 +90,8 @@ export function usePullRequestHeaderActions(props: {
       const readyLabel = readying
         ? t('auto.components.right.sidebar.HostedReviewActions.markingReady', 'Marking ready...')
         : t('pullRequestSidebar.readyForReview', 'Ready for review')
-      const readyDis = readying || stateUpdating !== null || actions.statusPending !== null
+      const readyDis =
+        readying || actions.writing || stateUpdating !== null || actions.statusPending !== null
       const ReadyIcon = readying ? LoaderCircle : isGitLab ? GitMerge : GitPullRequestArrow
       const readyBtn = (
         <Button

@@ -1,4 +1,3 @@
-import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -19,6 +18,7 @@ import {
   type PullRequestStatusTarget
 } from './pull-request-status-change'
 import type { HostedReviewActionInfo } from './use-hosted-review-actions'
+import type { HostedReviewWriteLock } from './use-hosted-review-write-lock'
 
 type StatusWriteArgs = {
   review: HostedReviewActionInfo
@@ -35,7 +35,7 @@ export function writeHostedReviewState(
     return updateGitHubHostedReviewState({
       repo,
       prNumber: review.number,
-      prRepo: githubPR?.prRepo ?? null,
+      prRepo: githubPR?.prRepo ?? review.githubRepository ?? null,
       nextState
     })
   }
@@ -101,12 +101,12 @@ export function useHostedReviewStatusAction({
   repo,
   isGitLab,
   blocked,
-  statusBusy,
+  lock,
   onRefreshReview,
   setActionError
 }: StatusWriteArgs & {
   blocked: boolean
-  statusBusy: React.MutableRefObject<boolean>
+  lock: HostedReviewWriteLock
   onRefreshReview: () => Promise<boolean | void>
   setActionError: (message: string | null) => void
 }) {
@@ -121,10 +121,9 @@ export function useHostedReviewStatusAction({
   }, [])
   const handleSetStatus = useCallback(
     async (target: PullRequestStatusTarget, stillAllowed: () => boolean) => {
-      if (statusBusy.current || blocked) {
+      if (blocked || !lock.take()) {
         return
       }
-      statusBusy.current = true
       setActionError(null)
       const refresh = async () => (await onRefreshReview()) !== false
       const retryRead = () => void (live.current.mounted && refresh())
@@ -159,10 +158,10 @@ export function useHostedReviewStatusAction({
             )
         })
       } finally {
-        statusBusy.current = false
+        lock.release()
       }
     },
-    [blocked, githubPR, isGitLab, onRefreshReview, repo, review, setActionError, statusBusy]
+    [blocked, githubPR, isGitLab, onRefreshReview, repo, review, setActionError, lock]
   )
   live.current.handleSetStatus = handleSetStatus
   return { statusPending, handleSetStatus }

@@ -103,7 +103,8 @@ export function useHostedReviewAccess(
   const sameReview = Boolean(reviewKey && st.key?.startsWith(`${reviewKey}:`))
   // A state change re-reads access; the previous answer stands until the new one lands.
   // Without an exact target there is nothing to ask, so the existing writes stay offered as before.
-  const unresolved = !reviewKey && repo?.kind !== 'folder' && isForge(review?.provider)
+  const unresolved =
+    Boolean(repo) && !reviewKey && repo?.kind !== 'folder' && isForge(review?.provider)
   return {
     access: unresolved ? 'legacy' : sameReview ? st.access : null,
     error: st.key === reqKey && st.error,

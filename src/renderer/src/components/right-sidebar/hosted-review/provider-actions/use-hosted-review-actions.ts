@@ -1,6 +1,6 @@
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import type { GitHubPRAutoMergeAction } from '@/components/github/github-pr-merge-state'
@@ -18,6 +18,7 @@ import { translate } from '@/i18n/i18n'
 import { getHostedReviewStateChangeCopy } from './hosted-review-state-change-copy'
 import { buildGitHubPRStackMergeConfirmation } from './github-pr-stack-confirmation'
 import { useReadyHostedReviewAction } from './use-ready-hosted-review-action'
+import { useHostedReviewWriteLock } from './use-hosted-review-write-lock'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { PullRequestStatusTarget } from './pull-request-status-change'
@@ -69,6 +70,7 @@ export function useHostedReviewActions({
   readying: boolean
   stateUpdating: 'open' | 'closed' | null
   statusPending: PullRequestStatusTarget | null
+  writing: boolean
   handleSetStatus: (target: PullRequestStatusTarget, stillAllowed: () => boolean) => Promise<void>
   actionError: string | null
   handleMerge: (method?: GitHubPRMergeMethod) => Promise<void>
@@ -81,10 +83,9 @@ export function useHostedReviewActions({
   const [merging, setMerging] = useState(false)
   const [stateUpdating, setStateUpdating] = useState<'open' | 'closed' | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  // Held for a whole status change, so no other write starts before React commits its pending state.
-  const statusBusy = useRef(false)
+  const lock = useHostedReviewWriteLock()
   const { readying, handleMarkReadyForReview } = useReadyHostedReviewAction({
-    isBlocked: () => statusBusy.current,
+    lock,
     reviewNumber: review.number,
     gitlabProject: review.gitlabProject,
     githubPR,
@@ -98,7 +99,7 @@ export function useHostedReviewActions({
 
   const handleMerge = useCallback(
     async (method: GitHubPRMergeMethod = defaultMergeMethod) => {
-      if (statusBusy.current) {
+      if (lock.isHeld()) {
         return
       }
       if (!isGitLab && githubPR?.stack) {
@@ -115,6 +116,9 @@ export function useHostedReviewActions({
         if (!confirmed) {
           return
         }
+      }
+      if (!lock.take()) {
+        return
       }
       setMerging(true)
       setActionError(null)
@@ -145,10 +149,12 @@ export function useHostedReviewActions({
       } finally {
         setMerging(false)
         await onRefreshReview().catch(() => {})
+        lock.release()
       }
     },
     [
       confirm,
+      lock,
       githubPR?.headSha,
       githubPR?.prRepo,
       githubPR?.mergeQueueRequired,
@@ -164,7 +170,7 @@ export function useHostedReviewActions({
   )
 
   const handleAutoMerge = useCallback(async () => {
-    if (isGitLab || !autoMergeAction || statusBusy.current) {
+    if (isGitLab || !autoMergeAction || !lock.take()) {
       return
     }
     const enabled = autoMergeAction.kind === 'enable'
@@ -186,8 +192,10 @@ export function useHostedReviewActions({
     } finally {
       setMerging(false)
       await onRefreshReview().catch(() => {})
+      lock.release()
     }
   }, [
+    lock,
     githubPR?.prRepo,
     isGitLab,
     autoMergeAction,
@@ -199,7 +207,7 @@ export function useHostedReviewActions({
 
   const handleReviewStateChange = useCallback(
     async (nextState: 'open' | 'closed') => {
-      if (stateUpdating || statusBusy.current) {
+      if (stateUpdating || lock.isHeld()) {
         return
       }
       const isClosing = nextState === 'closed'
@@ -211,7 +219,7 @@ export function useHostedReviewActions({
         confirmLabel: copy.confirmLabel,
         confirmVariant: isClosing ? 'destructive' : 'default'
       })
-      if (!confirmed) {
+      if (!confirmed || !lock.take()) {
         return
       }
       setStateUpdating(nextState)
@@ -244,9 +252,11 @@ export function useHostedReviewActions({
       } finally {
         setStateUpdating(null)
         await onRefreshReview().catch(() => {})
+        lock.release()
       }
     },
     [
+      lock,
       confirm,
       githubPR,
       isGitLab,
@@ -265,7 +275,7 @@ export function useHostedReviewActions({
     repo,
     isGitLab,
     blocked: merging || readying || stateUpdating !== null,
-    statusBusy,
+    lock,
     onRefreshReview,
     setActionError
   })
@@ -283,6 +293,7 @@ export function useHostedReviewActions({
     readying,
     stateUpdating,
     statusPending,
+    writing: lock.writing,
     handleSetStatus,
     actionError,
     handleMerge,
