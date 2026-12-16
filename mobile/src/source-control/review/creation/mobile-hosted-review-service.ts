@@ -252,7 +252,7 @@ export async function createMobileHostedReview(
         (_key, _fallback, values) =>
           translate(
             'sourceControl.bitbucketDraftExistingUnconfirmed',
-            'A pull request already exists, but its draft state was not confirmed. Check {{url}} before trying again.',
+            'A pull request already exists, but Orca could not verify that it is the requested draft. Check {{url}} before trying again.',
             values
           )
       )

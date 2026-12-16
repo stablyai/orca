@@ -1,3 +1,4 @@
+import { BITBUCKET_DRAFT_CREATION_REPLY_TIMEOUT_MS } from '../../../../../shared/source-control/hosted-review/bitbucket-draft-creation-budget'
 import type { AppState } from '../../types'
 import type { HostedReviewSlice } from './hosted-review'
 import { translate } from '@/i18n/i18n'
@@ -77,6 +78,9 @@ async function callHostedReviewCreation<T>(
     },
     {
       timeoutMs,
+      ...(needsDraftSupport
+        ? { responseTimeoutMs: BITBUCKET_DRAFT_CREATION_REPLY_TIMEOUT_MS }
+        : {}),
       expectedEnvironmentPairingRevision: proof?.pairingRevision,
       expectedEnvironmentRuntimeId: proof?.runtimeId
     }

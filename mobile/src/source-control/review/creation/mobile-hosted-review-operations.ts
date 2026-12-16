@@ -1,3 +1,4 @@
+import { BITBUCKET_DRAFT_CREATION_REPLY_TIMEOUT_MS } from '../../../../../src/shared/source-control/hosted-review/bitbucket-draft-creation-budget'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
@@ -107,6 +108,9 @@ export async function sendMobileHostedReviewCreate(
     return await hostedReviewCreateRun.request(client, request, {
       ...options,
       timeoutMs: 60_000,
+      ...(needsDraftSupport
+        ? { responseTimeoutMs: BITBUCKET_DRAFT_CREATION_REPLY_TIMEOUT_MS }
+        : {}),
       envelope: { expectedRuntimeSource: { sourceId, runtimeId: status.runtimeId } }
     })
   } finally {

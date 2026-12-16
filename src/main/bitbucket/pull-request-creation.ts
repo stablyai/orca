@@ -21,7 +21,14 @@ import { mapBitbucketPullRequest, type RawBitbucketPullRequest } from './pull-re
 import { getBitbucketRepoRef, type BitbucketRepoRef } from './repository-ref'
 import type { HostedReviewExecutionOptions } from '../source-control/hosted-review-git-options'
 import { getHostedReviewLocalGitOptions } from '../source-control/hosted-review-git-options'
-import { reconcileBitbucketDraftCreation } from './draft-pull-request-recovery'
+import {
+  assertBitbucketDraftCreationBudget,
+  boundBitbucketDraftCreation
+} from './draft-creation-budget'
+import {
+  reconcileBitbucketDraftCreation,
+  verifyExistingBitbucketDraft
+} from './draft-pull-request-recovery'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
 
@@ -127,7 +134,7 @@ function confirmedCreationResult(
   return { ok: true, number: review.number, url: review.url }
 }
 
-export async function createBitbucketPullRequest(
+async function createBitbucketPullRequestInternal(
   repoPath: string,
   input: CreateHostedReviewInput,
   executionHostId: ExecutionHostId,
@@ -202,6 +209,7 @@ export async function createBitbucketPullRequest(
   }
 
   try {
+    assertBitbucketDraftCreationBudget(options)
     const raw = await requestHostedReviewJson<RawBitbucketPullRequest>(
       new URL(
         `${config.baseUrl.replace(/\/+$/, '')}/repositories/${encodedRepoPath(repo)}/pullrequests`
@@ -215,15 +223,27 @@ export async function createBitbucketPullRequest(
         },
         body: JSON.stringify(requestBody)
       },
-      CREATE_REQUEST_TIMEOUT_MS
+      options.bitbucketDraftDeadline === undefined
+        ? CREATE_REQUEST_TIMEOUT_MS
+        : Math.min(
+            CREATE_REQUEST_TIMEOUT_MS,
+            Math.max(1, options.bitbucketDraftDeadline - Date.now())
+          )
     )
     const created = raw && mapBitbucketPullRequest(raw, 'neutral')
-    if (created) {
+    if (created && !(input.draft && raw.draft == null)) {
       return confirmedCreationResult(created, input.draft === true)
     }
     if (input.draft) {
-      return await reconcileBitbucketDraftCreation(config, repo, head, base, raw, () =>
-        findExistingPullRequest(repoPath, head, connectionId, options)
+      assertBitbucketDraftCreationBudget(options)
+      return await reconcileBitbucketDraftCreation(
+        config,
+        repo,
+        head,
+        base,
+        raw,
+        () => findExistingPullRequest(repoPath, head, connectionId, options),
+        options.bitbucketDraftDeadline
       )
     }
     const found = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
@@ -240,8 +260,20 @@ export async function createBitbucketPullRequest(
   } catch (error) {
     const classified = classifyCreateError(error)
     if (!classified.ok && input.draft && classified.code === 'unknown_completion') {
-      return reconcileBitbucketDraftCreation(config, repo, head, base, undefined, () =>
-        findExistingPullRequest(repoPath, head, connectionId, options)
+      if (
+        options.bitbucketDraftDeadline !== undefined &&
+        Date.now() >= options.bitbucketDraftDeadline
+      ) {
+        return classified
+      }
+      return reconcileBitbucketDraftCreation(
+        config,
+        repo,
+        head,
+        base,
+        undefined,
+        () => findExistingPullRequest(repoPath, head, connectionId, options),
+        options.bitbucketDraftDeadline
       )
     }
     if (
@@ -252,8 +284,15 @@ export async function createBitbucketPullRequest(
         () => null
       )
       if (existing) {
-        if (input.draft && existing.state !== 'draft') {
-          return confirmedCreationResult(existing, true)
+        if (input.draft) {
+          return verifyExistingBitbucketDraft(
+            config,
+            repo,
+            head,
+            base,
+            existing,
+            options.bitbucketDraftDeadline
+          )
         }
         return {
           ok: false,
@@ -271,3 +310,7 @@ export async function createBitbucketPullRequest(
     return classified
   }
 }
+
+export const createBitbucketPullRequest = boundBitbucketDraftCreation(
+  createBitbucketPullRequestInternal
+)

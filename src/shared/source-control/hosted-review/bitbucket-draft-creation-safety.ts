@@ -1,5 +1,6 @@
 import { englishTranslate, type CopyTranslate } from '../../i18n/english-translate'
-import type { CreateHostedReviewResult } from './hosted-review-contracts'
+import { normalizeHostedReviewBaseRef, normalizeHostedReviewHeadRef } from './hosted-review-refs'
+import type { HostedReviewSummary, CreateHostedReviewResult } from './hosted-review-contracts'
 
 export function isBitbucketDraftCreation(input: unknown): boolean {
   return (
@@ -13,22 +14,36 @@ export function isBitbucketDraftCreation(input: unknown): boolean {
 }
 
 export function rejectUnconfirmedBitbucketDraftResult<
-  T extends { ok: boolean; code?: string; existingReview?: { url: string; state?: string } }
+  T extends { ok: boolean; code?: string; existingReview?: HostedReviewSummary }
 >(
   input: unknown,
   result: T,
   t: CopyTranslate = englishTranslate
 ): T | Extract<CreateHostedReviewResult, { ok: false }> {
   if (isBitbucketDraftCreation(input) && !result.ok && result.existingReview?.url) {
-    if (result.code === 'already_exists' && result.existingReview.state === 'draft') {
+    const identity = result.existingReview.bitbucketDraftIdentity
+    if (
+      result.code === 'already_exists' &&
+      result.existingReview.state === 'draft' &&
+      identity?.repository &&
+      typeof input === 'object' &&
+      input !== null &&
+      'head' in input &&
+      typeof input.head === 'string' &&
+      identity.head === normalizeHostedReviewHeadRef(input.head) &&
+      'base' in input &&
+      typeof input.base === 'string' &&
+      identity.base === normalizeHostedReviewBaseRef(input.base)
+    ) {
       return result
     }
     return {
       ok: false,
       code: 'validation',
+      candidateReview: { number: result.existingReview.number, url: result.existingReview.url },
       error: t(
         'sourceControl.bitbucketDraftExistingUnconfirmed',
-        'A pull request already exists, but its draft state was not confirmed. Check {{url}} before trying again.',
+        'A pull request already exists, but Orca could not verify that it is the requested draft. Check {{url}} before trying again.',
         { url: result.existingReview.url }
       )
     }

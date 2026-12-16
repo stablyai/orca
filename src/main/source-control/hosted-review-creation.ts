@@ -1,3 +1,8 @@
+import { boundBitbucketDraftCreation } from '../bitbucket/draft-creation-budget'
+import {
+  summarizeCreationReview,
+  verifyExistingDraftForCreation
+} from '../bitbucket/verify-existing-draft'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type {
   CreateHostedReviewInput,
@@ -8,8 +13,6 @@ import type {
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { supportsHostedReviewCreation } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { normalizeHostedReviewBaseRef } from '../../shared/source-control/hosted-review/hosted-review-refs'
-import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
-import { isDefaultGitHubHost } from '../../shared/github/repositories/repository-identity-key'
 import {
   detectHostedReviewProvider,
   getForgeProviderForRepository
@@ -27,8 +30,11 @@ import {
   stripRefPrefix,
   type HostedReviewBaseProbe
 } from './hosted-review-creation-git-state'
-import { isProviderAuthenticated, reviewCopy } from './hosted-review-creation-provider'
-import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
+import {
+  isProviderAuthenticated,
+  reviewCopy,
+  supportsStackedCreation
+} from './hosted-review-creation-provider'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -105,6 +111,15 @@ async function prepareHostedReviewBase(
         reason: 'review_lookup_unavailable'
       }
     }
+    if (input.provider === 'bitbucket' && input.draft && eligibility.review) {
+      return await verifyExistingDraftForCreation(
+        repoPath,
+        input,
+        eligibility.review,
+        executionHostId,
+        options
+      )
+    }
     return blocked ?? baseProbe.ref
   } catch (error) {
     console.warn('Hosted review creation preflight failed:', error)
@@ -175,26 +190,17 @@ export async function getHostedReviewCreationEligibility(
     : lookupFailed
       ? 'unavailable'
       : 'not_found'
-  const githubRepository =
-    provider === 'github'
-      ? await getRepoSlug(
-          args.repoPath,
-          hostedReviewSshConnectionId(args.executionHostId),
-          args
-        ).catch(() => null)
-      : null
+  const stackedCreationSupported = await supportsStackedCreation(provider, args)
   const baseResult = {
     provider,
-    review: review ? { number: review.number, url: review.url } : null,
+    review: summarizeCreationReview(provider, review),
     reviewLookupOutcome,
     defaultBaseRef,
     head: branch || null,
     ...(provider === 'bitbucket'
       ? { bitbucketDraftCreationSupported: true, bitbucketDraftOptInSupported: true }
       : {}),
-    ...(githubRepository && isDefaultGitHubHost(githubRepository.host)
-      ? { stackedCreationSupported: true }
-      : {})
+    ...(stackedCreationSupported ? { stackedCreationSupported: true } : {})
   }
 
   if (!branch || branch === 'HEAD') {
@@ -274,7 +280,7 @@ export const UNSUPPORTED_HOSTED_REVIEW_PROVIDER: CreateHostedReviewResult = {
   reason: 'provider_not_supported'
 }
 
-export async function createHostedReview(
+async function createHostedReviewInternal(
   repoPath: string,
   input: CreateHostedReviewInput,
   executionHostId: ExecutionHostId,
@@ -304,7 +310,7 @@ export async function createHostedReview(
   const resolvedInput = { ...input, base }
   const localGitOptions = getHostedReviewLocalGitOptions(options)
   const result =
-    Object.keys(localGitOptions).length > 0
+    Object.keys(localGitOptions).length > 0 || options.bitbucketDraftDeadline !== undefined
       ? await provider.createReview(repoPath, resolvedInput, executionHostId, options)
       : await provider.createReview(repoPath, resolvedInput, executionHostId)
   if (result.ok) {
@@ -313,3 +319,5 @@ export async function createHostedReview(
   }
   return result
 }
+
+export const createHostedReview = boundBitbucketDraftCreation(createHostedReviewInternal)

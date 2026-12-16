@@ -5093,7 +5093,7 @@
   },
   "sourceControl": {
     "inspectMatchingDraft": "Inspect matching draft",
-    "bitbucketDraftExistingUnconfirmed": "A pull request already exists, but its draft state was not confirmed. Check {{url}} before trying again.",
+    "bitbucketDraftExistingUnconfirmed": "A pull request already exists, but Orca could not verify that it is the requested draft. Check {{url}} before trying again.",
     "bitbucketDraftUnavailable": "This host cannot create a Bitbucket draft. Update the host, or turn off Create as draft to create a regular PR.",
     "hostedReview": {
       "prCopy": {

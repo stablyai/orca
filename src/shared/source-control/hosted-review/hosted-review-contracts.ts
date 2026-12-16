@@ -118,6 +118,7 @@ export type HostedReviewSummary = {
   number?: number
   url: string
   state?: HostedReviewState
+  bitbucketDraftIdentity?: { repository: string; head: string; base: string }
 }
 
 export type CreateHostedReviewInput = {

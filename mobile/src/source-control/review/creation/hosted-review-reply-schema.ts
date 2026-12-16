@@ -17,7 +17,11 @@ export const hostedReviewEligibilitySchema = z.looseObject({
 const hostedReviewSummarySchema = z.looseObject({
   url: z.string(),
   number: z.number().optional(),
-  state: salvagedOptional('state', z.enum(['open', 'closed', 'merged', 'draft']))
+  state: salvagedOptional('state', z.enum(['open', 'closed', 'merged', 'draft'])),
+  bitbucketDraftIdentity: salvagedOptional(
+    'bitbucketDraftIdentity',
+    z.object({ repository: z.string(), head: z.string(), base: z.string() })
+  )
 })
 
 // Success needs number/url for linking; failure error is read unguarded. Existing-review hints remain optional.
