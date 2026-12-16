@@ -34,7 +34,8 @@ export type AutomationUsageSummary = {
   lastRunSetupSkippedContent?: SetupTrustMismatch
 }
 
-/** A run resumed when an earlier retained run already used its provider session. */
+/** A run resumed when its collector saw it continue a provider session; otherwise when an earlier
+ *  retained run used its session (retention can drop that earlier run, so the collector's word wins). */
 function automationPromptCacheRuns(runs: readonly AutomationRun[]): PromptCacheRun[] {
   const known = runs
     .filter((run) => run.usage?.status === 'known')
@@ -43,7 +44,7 @@ function automationPromptCacheRuns(runs: readonly AutomationRun[]): PromptCacheR
   return known.map((run) => {
     const usage = run.usage!
     const sessionId = usage.providerSessionId
-    const resumed = sessionId !== null && seenSessions.has(sessionId)
+    const resumed = usage.continuedSession ?? (sessionId !== null && seenSessions.has(sessionId))
     if (sessionId !== null) {
       seenSessions.add(sessionId)
     }

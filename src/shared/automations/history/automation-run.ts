@@ -100,6 +100,9 @@ export type AutomationRunUsage = {
   collectedAt: number
   unavailableReason: AutomationRunUsageUnavailableReason | null
   unavailableMessage: string | null
+  /** Whether the run continued a provider session that existed before it, as known when its usage
+   *  was collected; absent when the collector could not tell. */
+  continuedSession?: boolean
 }
 
 export type AutomationRunOutputSnapshot = {
