@@ -1,7 +1,11 @@
 // Reconciles an at-rest Antigravity chat journal against agy's transcript on disk when the
 // conversation was rewound or continued externally (e.g. via `agy -r`), preserving untouched turns.
 
-import { hasAntigravityAdvance } from './antigravity-transcript-advance-proof'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import {
+  hasAntigravityAdvance,
+  recheckAntigravityAdvance
+} from './antigravity-transcript-advance-proof'
 import { buildAtRestHistoryIdentityKey } from '../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { activeProviderContext } from '../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -79,9 +83,10 @@ async function runReconcile(
   const { record, journal } = input
   const deadline = Date.now() + TOTAL_DEADLINE_MS
   const controller = new AbortController()
-  const timer = settlement
-    ? undefined
-    : setTimeout(() => controller.abort(new Error('reconcile-deadline')), TOTAL_DEADLINE_MS)
+  const timer = setTimeout(
+    () => controller.abort(new Error('reconcile-deadline')),
+    TOTAL_DEADLINE_MS
+  )
   timer?.unref?.()
   const closed = () => controller.abort(input.signal?.reason)
   input.signal?.addEventListener('abort', closed, { once: true })
@@ -103,13 +108,19 @@ async function runReconcile(
       incarnation: record.currentFence,
       epoch: journal.cursor().epoch
     })
+    const boundary = settlement
+      ? JSON.stringify([journal.cursor(), journal.physicalCursor()])
+      : undefined
     const cached = getReconcileCacheEntry(record.sessionId)
     if (
       cached?.identityKey === identityKey &&
-      (cached.outcome === 'ok' || (cached.expiresAt ?? 0) > Date.now()) &&
+      (cached.outcome !== 'cooldown' || (cached.expiresAt ?? 0) > Date.now()) &&
+      (cached.boundary === undefined || cached.boundary === boundary) &&
       (!cached.source || (await isSourceStillCurrent(cached.source, controller.signal)))
     ) {
-      return
+      return cached.outcome === 'advanced' && cached.source
+        ? recheckAntigravityAdvance(cached.source, deadline, input.signal)
+        : undefined
     }
 
     const found = await findAntigravityTranscriptSource(
@@ -143,20 +154,21 @@ async function runReconcile(
       record.providerContextBoundary !== undefined ||
       record.providerHandoff !== undefined
 
-    if (settlement) {
-      const advanced = await hasAntigravityAdvance({
-        ...input,
-        settlement,
-        signal: controller.signal,
-        source,
-        identityKey,
-        providerSessionId,
-        hasPriorConversation
-      })
-      return advanced
-        ? (signal?: AbortSignal) =>
-            isSourceStillCurrent(source, signal ?? input.signal ?? controller.signal)
-        : undefined
+    if (settlement && boundary) {
+      const advanced = await waitForPromiseWithSignal(
+        hasAntigravityAdvance({
+          boundary,
+          ...input,
+          settlement,
+          signal: controller.signal,
+          source,
+          identityKey,
+          providerSessionId,
+          hasPriorConversation
+        }),
+        controller.signal
+      )
+      return advanced ? recheckAntigravityAdvance(source, deadline, input.signal) : undefined
     }
 
     let cacheOutcome: 'ok' | 'cooldown' | null = null
