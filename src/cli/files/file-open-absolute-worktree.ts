@@ -47,11 +47,20 @@ export async function resolveFileOpenTarget(
 ): Promise<FileOpenTarget> {
   // `./` is cwd-relative on local calls; an absolute result is outside the selected worktree.
   const resolved = await resolveFilePath(ctx, worktree, path)
-  if (!isRuntimePathAbsolute(resolved)) {
+  if (explicitWorktree) {
+    if (isRuntimePathAbsolute(resolved)) {
+      throw outsideSelectedWorktree(ctx.client.isRemote)
+    }
     return { worktree, relativePath: resolved }
   }
-  if (explicitWorktree) {
-    throw outsideSelectedWorktree(ctx.client.isRemote)
+  // Absolute opens omit --worktree: deepest containing registered worktree wins even when
+  // the cwd worktree also contains the path (parent + nested registrations).
+  if (isRuntimePathAbsolute(path)) {
+    const absolute = isRuntimePathAbsolute(resolved) ? resolved : path
+    return listContainingFileOpenTarget(ctx, absolute)
+  }
+  if (!isRuntimePathAbsolute(resolved)) {
+    return { worktree, relativePath: resolved }
   }
   return listContainingFileOpenTarget(ctx, resolved)
 }
@@ -118,10 +127,12 @@ function pickContainingWorktree(
       continue
     }
     // taskFolderRoot is the multi-member envelope; path is the anchor checkout only.
-    const storedRoots = [candidate.path]
-    if (candidate.taskFolderRoot && candidate.taskFolderRoot !== candidate.path) {
-      storedRoots.push(candidate.taskFolderRoot)
-    }
+    // Match only the envelope when present so relativePath stays member-qualified
+    // (anchor-only matching would send `lib/x.ts` and runtime joins taskFolderRoot → wrong file).
+    const storedRoots =
+      candidate.taskFolderRoot && candidate.taskFolderRoot !== candidate.path
+        ? [candidate.taskFolderRoot]
+        : [candidate.path]
     for (const storedRoot of storedRoots) {
       const root = normalizeFileOpenPath(storedRoot, storedRoot, local)
       const direct = relativePathInsideRoot(root, toWorktreeRootPathFlavor(root, cwd, path))
