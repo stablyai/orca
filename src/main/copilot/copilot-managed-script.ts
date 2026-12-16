@@ -1,12 +1,15 @@
-import { getSharedManagedScriptPath } from '../agent-hooks/installer-utils'
+import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD
-} from '../agent-hooks/hook-stdin-contract'
+  buildWindowsHookEnvironmentGuardLines
+} from '../agent-hooks/installation/scripts/hook-stdin-contract'
 
 export function getManagedScriptFileName(): string {
-  return process.platform === 'win32' ? 'copilot-hook.ps1' : 'copilot-hook.sh'
+  return process.platform === 'win32' ? 'copilot-hook.cmd' : 'copilot-hook.sh'
 }
 
 export function getManagedScriptPath(): string {
@@ -16,39 +19,19 @@ export function getManagedScriptPath(): string {
 export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
-      "Write-Output '{}'",
-      // Why: endpoint.cmd is cmd syntax, not PowerShell. Parse its `set KEY=...`
-      // lines so surviving PTYs can refresh to the current Orca server.
-      'if ($env:ORCA_AGENT_HOOK_ENDPOINT -and (Test-Path -LiteralPath $env:ORCA_AGENT_HOOK_ENDPOINT)) {',
-      '  try {',
-      '    Get-Content -LiteralPath $env:ORCA_AGENT_HOOK_ENDPOINT | ForEach-Object {',
-      "      if ($_ -match '^set ([A-Za-z0-9_]+)=(.*)$') {",
-      "        [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')",
-      '      }',
-      '    }',
-      '  } catch {}',
-      '}',
-      // Why (#11549 class): missing Orca context means a user-wide hook fired outside an
-      // Orca pane. ReadToEnd blocks forever if that caller abandons the pipe, so the guard
-      // must run before the hook owns stdin; the payload would be discarded anyway.
-      WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD,
-      '$inputData = [Console]::In.ReadToEnd()',
-      'if ([string]::IsNullOrWhiteSpace($inputData)) { exit 0 }',
-      'try {',
-      '  $payload = $inputData | ConvertFrom-Json',
-      '  $body = @{',
-      '    paneKey = $env:ORCA_PANE_KEY',
-      '    launchToken = $env:ORCA_AGENT_LAUNCH_TOKEN',
-      '    tabId = $env:ORCA_TAB_ID',
-      '    worktreeId = $env:ORCA_WORKTREE_ID',
-      '    hookEventName = $env:ORCA_COPILOT_HOOK_EVENT',
-      '    env = $env:ORCA_AGENT_HOOK_ENV',
-      '    version = $env:ORCA_AGENT_HOOK_VERSION',
-      '    payload = $payload',
-      '  } | ConvertTo-Json -Depth 100',
-      "  Invoke-WebRequest -UseBasicParsing -Method Post -Uri ('http://127.0.0.1:' + $env:ORCA_AGENT_HOOK_PORT + '/hook/copilot') -Headers @{ 'Content-Type'='application/json'; 'X-Orca-Agent-Hook-Token'=$env:ORCA_AGENT_HOOK_TOKEN } -Body $body -TimeoutSec 2 | Out-Null",
-      '} catch {}',
-      'exit 0',
+      '@echo off',
+      'setlocal DisableDelayedExpansion',
+      // Why: Copilot consumes stdout for some hooks, so answer before any guard can exit.
+      'echo {}',
+      // Why: the direct registration passes the event as %1; the encoded fallback sets the env var.
+      'if not "%~1"=="" set "ORCA_COPILOT_HOOK_EVENT=%~1"',
+      // Why: refresh endpoint coordinates for PTYs surviving an Orca restart.
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
+      ...buildWindowsHookEnvironmentGuardLines(),
+      buildWindowsAgentHookPostCommand('copilot', [
+        '  --data-urlencode "hookEventName=%ORCA_COPILOT_HOOK_EVENT%" ^'
+      ]),
+      'exit /b 0',
       ''
     ].join('\r\n')
   }
@@ -58,8 +41,7 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     "printf '{}\\n'",
     ...buildPosixHookPayloadCapture(),
     ...buildPosixHookSpoolLines('copilot'),
-    // Why: Copilot consumes stdout for some hooks, so stdout is emitted before
-    // endpoint refresh, stdin parsing, or the network POST can fail.
+    // Answer Copilot before endpoint refresh, stdin parsing or posting can fail.
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
     'fi',
@@ -67,21 +49,20 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     '  spool_hook_event',
     '  exit 0',
     'fi',
-    // Why: pipe payload to curl's stdin (`payload@-`) instead of an inline
-    // `payload=$VALUE` arg, so tens-of-KB tool output stays off the curl
-    // command line (EDR command-line false positives). Wire body is identical.
-    'printf \'%s\' "$payload" | curl -sS -X POST "http://127.0.0.1:${ORCA_AGENT_HOOK_PORT}/hook/copilot" \\',
-    '  --connect-timeout 0.5 --max-time 1.5 \\',
-    '  -H "Content-Type: application/x-www-form-urlencoded" \\',
-    '  -H "X-Orca-Agent-Hook-Token: ${ORCA_AGENT_HOOK_TOKEN}" \\',
-    '  --data-urlencode "paneKey=${ORCA_PANE_KEY}" \\',
-    '  --data-urlencode "tabId=${ORCA_TAB_ID}" \\',
-    '  --data-urlencode "launchToken=${ORCA_AGENT_LAUNCH_TOKEN}" \\',
-    '  --data-urlencode "worktreeId=${ORCA_WORKTREE_ID}" \\',
-    '  --data-urlencode "hookEventName=${ORCA_COPILOT_HOOK_EVENT}" \\',
-    '  --data-urlencode "env=${ORCA_AGENT_HOOK_ENV}" \\',
-    '  --data-urlencode "version=${ORCA_AGENT_HOOK_VERSION}" \\',
-    '  --data-urlencode "payload@-" >/dev/null 2>&1 || spool_hook_event',
+    // Keep large tool payloads and tokens off curl's command line.
+    ...buildPosixFormHookPostCommand({
+      pathname: '/hook/copilot',
+      includeLaunchToken: true,
+      dataUrlencodeFields: [
+        'paneKey=${ORCA_PANE_KEY}',
+        'tabId=${ORCA_TAB_ID}',
+        'worktreeId=${ORCA_WORKTREE_ID}',
+        'hookEventName=${ORCA_COPILOT_HOOK_EVENT}',
+        'env=${ORCA_AGENT_HOOK_ENV}',
+        'version=${ORCA_AGENT_HOOK_VERSION}'
+      ],
+      suffix: ' >/dev/null 2>&1 || spool_hook_event'
+    }),
     'exit 0',
     ''
   ].join('\n')

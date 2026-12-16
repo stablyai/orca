@@ -1,9 +1,8 @@
 import type { ChildProcess } from 'node:child_process'
 import type { FileHandle } from 'node:fs/promises'
-import type { Store } from '../../persistence'
-import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/commit-message-agent-environment'
-import type { SenderScopedRequestCancellations } from '../sender-scoped-request-cancellation'
-import { cleanupLocalTransferPath } from './filesystem-download-promotion'
+import type { Store } from '../../persistence/loading-store/store'
+import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
+import type { SenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
 
 export type DownloadSession = {
   destinationPath: string
@@ -11,11 +10,13 @@ export type DownloadSession = {
   destinationExisted: boolean
   handle: FileHandle
   cleanupTimer: ReturnType<typeof setTimeout>
-  senderId: number
+  disposeRendererLifetime: () => void
 }
 
 export type FilesystemHandlerContext = {
   store: Store
+  /** Before a local file save: what records it once it lands (a bot's MEMORY.md); null for others. */
+  beforeEditorSave?: (path: string) => Promise<((saved: string) => void) | null>
   commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
   activeTextSearches: Map<string, ChildProcess>
   downloadSessions: Map<string, DownloadSession>
@@ -25,7 +26,6 @@ export type FilesystemHandlerContext = {
     transferId: string,
     cleanupTemp: boolean
   ) => Promise<DownloadSession | null>
-  cleanupDownloadSessionsForSender: (senderId: number) => void
 }
 
 export function createFilesystemHandlerContext(
@@ -46,20 +46,24 @@ export function createFilesystemHandlerContext(
       return null
     }
     downloadSessions.delete(transferId)
+    session.disposeRendererLifetime()
     clearTimeout(session.cleanupTimer)
-    await session.handle.close().catch(() => {})
+    try {
+      await session.handle.close()
+    } catch (error) {
+      // Why: close can report a lost write (e.g. EIO on network mounts); never promote that file.
+      if (!cleanupTemp) {
+        const { cleanupLocalTransferPath } =
+          await import('./downloads/filesystem-download-promotion')
+        await cleanupLocalTransferPath(session.tempPath)
+        throw error
+      }
+    }
     if (cleanupTemp) {
+      const { cleanupLocalTransferPath } = await import('./downloads/filesystem-download-promotion')
       await cleanupLocalTransferPath(session.tempPath)
     }
     return session
-  }
-
-  const cleanupDownloadSessionsForSender = (senderId: number): void => {
-    for (const [transferId, session] of Array.from(downloadSessions)) {
-      if (session.senderId === senderId) {
-        void closeDownloadSession(transferId, true)
-      }
-    }
   }
 
   return {
@@ -69,7 +73,6 @@ export function createFilesystemHandlerContext(
     downloadSessions,
     listFilesCancellations,
     gitStatusCancellations,
-    closeDownloadSession,
-    cleanupDownloadSessionsForSender
+    closeDownloadSession
   }
 }

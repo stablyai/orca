@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-type UseSidebarResizeOptions = {
+type UseSidebarResizeOptions<T extends HTMLElement> = {
   isOpen: boolean
   width: number
   minWidth: number
@@ -9,6 +9,17 @@ type UseSidebarResizeOptions = {
   renderedExtraWidth?: number
   setWidth: (width: number) => void
   onDraftWidthChange?: (width: number) => void
+  /** 'y' resizes a stacked section's height; `width` options then mean height. */
+  axis?: 'x' | 'y'
+  /** Content-sized sections start a drag from what is on screen, not the saved size. */
+  measureStartSize?: (container: T) => number
+  /** Read at drag start from live layout, so the limit never trails the space actually free. */
+  measureMaxSize?: (container: T) => number
+  applyRenderedSize?: (container: T, size: number) => void
+  /** Every drag's end, after the final size is applied and before `setWidth`: the size the drag
+   *  ended at, or null when it ended where it started. `setWidth` alone skips a drag that ends at the
+   *  current size. */
+  onResizeEnd?: (movedTo: number | null) => void
 }
 
 type UseSidebarResizeResult<T extends HTMLElement> = {
@@ -56,13 +67,19 @@ export function useSidebarResize<T extends HTMLElement>({
   deltaSign,
   renderedExtraWidth = 0,
   setWidth,
-  onDraftWidthChange
-}: UseSidebarResizeOptions): UseSidebarResizeResult<T> {
+  onDraftWidthChange,
+  axis = 'x',
+  measureStartSize,
+  measureMaxSize,
+  applyRenderedSize,
+  onResizeEnd
+}: UseSidebarResizeOptions<T>): UseSidebarResizeResult<T> {
   const containerRef = useRef<T | null>(null)
-  const isResizingRef = useRef(false)
+  const dragRef = useRef<AbortController | null>(null)
   const startXRef = useRef(0)
   const startWidthRef = useRef(width)
   const draftWidthRef = useRef(width)
+  const measuredMaxWidthRef = useRef<number | null>(null)
   const frameRef = useRef<number | null>(null)
   const overlayRef = useRef<HTMLDivElement | null>(null)
   const [isResizing, setIsResizing] = useState(false)
@@ -88,17 +105,18 @@ export function useSidebarResize<T extends HTMLElement>({
         return
       }
 
-      // Why: sidebar containers intentionally keep live drag width out of
-      // React props. Any unrelated rerender during a drag would otherwise
-      // snap the DOM width back to the last persisted store value and make the
-      // handle feel like it is lagging behind the pointer.
+      if (applyRenderedSize) {
+        applyRenderedSize(container, nextWidth)
+        return
+      }
+      // Keep live drag width out of React props so unrelated renders cannot reset it to the persisted width.
       container.style.width = getRenderedSidebarWidthCssValue(isOpen, nextWidth, renderedExtraWidth)
     },
-    [isOpen, renderedExtraWidth]
+    [applyRenderedSize, isOpen, renderedExtraWidth]
   )
 
   useLayoutEffect(() => {
-    if (isResizingRef.current) {
+    if (dragRef.current) {
       return
     }
 
@@ -108,11 +126,12 @@ export function useSidebarResize<T extends HTMLElement>({
   }, [applyRenderedWidth, onDraftWidthChange, width])
 
   const stopResize = useCallback(() => {
-    if (!isResizingRef.current) {
+    if (!dragRef.current) {
       return
     }
 
-    isResizingRef.current = false
+    dragRef.current.abort()
+    dragRef.current = null
     setIsResizing(false)
 
     if (frameRef.current !== null) {
@@ -122,27 +141,40 @@ export function useSidebarResize<T extends HTMLElement>({
 
     resetDocumentStyles()
 
-    const finalWidth = draftWidthRef.current
+    // A press without movement (or a double-click) must not save the measured start size.
+    const moved = draftWidthRef.current !== startWidthRef.current
+    // The limit can drop mid-drag, such as when the other sidebar opens.
+    const limit = measuredMaxWidthRef.current ?? maxWidth
+    const finalWidth = moved ? Math.min(limit, draftWidthRef.current) : width
     applyRenderedWidth(finalWidth)
     onDraftWidthChange?.(finalWidth)
+    onResizeEnd?.(moved ? finalWidth : null)
     if (finalWidth !== width) {
       setWidth(finalWidth)
     }
-  }, [applyRenderedWidth, onDraftWidthChange, resetDocumentStyles, setWidth, width])
+  }, [
+    applyRenderedWidth,
+    maxWidth,
+    onDraftWidthChange,
+    onResizeEnd,
+    resetDocumentStyles,
+    setWidth,
+    width
+  ])
 
   const handleMouseMove = useCallback(
     (event: MouseEvent) => {
-      if (!isResizingRef.current) {
+      if (!dragRef.current) {
         return
       }
 
       const nextWidth = getNextSidebarResizeWidth({
-        clientX: event.clientX,
+        clientX: axis === 'y' ? event.clientY : event.clientX,
         startX: startXRef.current,
         startWidth: startWidthRef.current,
         deltaSign,
         minWidth,
-        maxWidth
+        maxWidth: measuredMaxWidthRef.current ?? maxWidth
       })
       if (nextWidth === draftWidthRef.current) {
         return
@@ -159,59 +191,66 @@ export function useSidebarResize<T extends HTMLElement>({
         onDraftWidthChange?.(draftWidthRef.current)
       })
     },
-    [applyRenderedWidth, deltaSign, maxWidth, minWidth, onDraftWidthChange]
+    [applyRenderedWidth, axis, deltaSign, maxWidth, minWidth, onDraftWidthChange]
   )
 
+  // Stable listeners read the latest handlers, so a re-render mid-drag neither tears the gesture down nor leaves it on stale props.
+  const dragHandlersRef = useRef({ move: handleMouseMove, stop: stopResize })
+  useLayoutEffect(() => {
+    dragHandlersRef.current = { move: handleMouseMove, stop: stopResize }
+  })
+
   useEffect(() => {
-    window.addEventListener('mousemove', handleMouseMove)
-    window.addEventListener('mouseup', stopResize)
-    window.addEventListener('blur', stopResize)
-
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove)
-      window.removeEventListener('mouseup', stopResize)
-      window.removeEventListener('blur', stopResize)
-
+      if (!dragRef.current) {
+        return
+      }
+      dragRef.current.abort()
+      dragRef.current = null
       if (frameRef.current !== null) {
         cancelAnimationFrame(frameRef.current)
         frameRef.current = null
       }
-
-      isResizingRef.current = false
       resetDocumentStyles()
     }
-  }, [handleMouseMove, resetDocumentStyles, stopResize])
+  }, [resetDocumentStyles])
 
   const onResizeStart = useCallback(
     (event: React.MouseEvent) => {
       event.preventDefault()
-      isResizingRef.current = true
+      const container = containerRef.current
+      const startWidth = container && measureStartSize ? measureStartSize(container) : width
+      measuredMaxWidthRef.current = container && measureMaxSize ? measureMaxSize(container) : null
+      const cursor = axis === 'y' ? 'row-resize' : 'col-resize'
+      dragRef.current?.abort()
+      const drag = new AbortController()
+      dragRef.current = drag
+      const { signal } = drag
+      const stop = (): void => dragHandlersRef.current.stop()
+      window.addEventListener('mousemove', (move) => dragHandlersRef.current.move(move), { signal })
+      window.addEventListener('mouseup', stop, { signal })
+      window.addEventListener('blur', stop, { signal })
       setIsResizing(true)
-      startXRef.current = event.clientX
-      startWidthRef.current = width
-      draftWidthRef.current = width
-      onDraftWidthChange?.(width)
-      document.body.style.cursor = 'col-resize'
+      startXRef.current = axis === 'y' ? event.clientY : event.clientX
+      startWidthRef.current = startWidth
+      draftWidthRef.current = startWidth
+      onDraftWidthChange?.(startWidth)
+      document.body.style.cursor = cursor
       document.body.style.userSelect = 'none'
 
-      // Why: native plugins like Chromium's PDF <embed> capture pointer events
-      // internally, so dragging across them swallows the `mouseup` on the
-      // window and the resize never stops — the sidebar ends up following the
-      // cursor indefinitely. A full-viewport transparent overlay above all
-      // content keeps mouse events flowing to the window listeners for the
-      // duration of the drag.
+      // A viewport overlay captures mouseup over native plugins such as PDF embeds, preventing a stuck resize.
       if (!overlayRef.current) {
         const overlay = document.createElement('div')
         overlay.style.position = 'fixed'
         overlay.style.inset = '0'
         overlay.style.zIndex = '2147483647'
-        overlay.style.cursor = 'col-resize'
+        overlay.style.cursor = cursor
         overlay.style.background = 'transparent'
         document.body.appendChild(overlay)
         overlayRef.current = overlay
       }
     },
-    [onDraftWidthChange, width]
+    [axis, measureMaxSize, measureStartSize, onDraftWidthChange, width]
   )
 
   return { containerRef, isResizing, onResizeStart }

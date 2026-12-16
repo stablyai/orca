@@ -1,90 +1,120 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-
-import { decodeBrowserScreencastFrame } from '../../../../../shared/browser-screencast-protocol'
-import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser-screencast-protocol'
-import type { BrowserTabInfo } from '../../../../../shared/runtime-types'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
-import type {
-  RemoteBrowserStreamToken,
-  RemoteBrowserViewportSize
+import {
+  areRemoteViewportSizesNear,
+  type RemoteBrowserStreamToken,
+  type RemoteBrowserViewportSize
 } from './remote-browser-stream-tokens'
+import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { getBrowserViewportPreset } from '../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
 import { useRemoteBrowserStreamActivation } from './use-remote-browser-stream-activation'
 import {
-  decodeRemoteBrowserFrameUrl,
-  getRemoteBrowserDeviceScaleFactor,
-  readRemoteCssViewportSize,
-  type RemoteBrowserPaneNotice,
-  type RemoteBrowserRuntimeTarget,
-  type RemoteBrowserStreamBridge
+  createRemoteBrowserFrameDecodePacer,
+  type RemoteBrowserFrameDecodePacer
+} from './remote-browser-frame-decode-pacer'
+import type { RemoteBrowserFrameState } from './use-remote-browser-frame-state'
+import type {
+  RemoteBrowserPaneNotice,
+  RemoteBrowserRuntimeTarget,
+  RemoteBrowserStreamBridge
 } from './remote-browser-page-input-model'
+import { RemoteBrowserCssViewportSync } from './remote-browser-css-viewport-sync'
 
 export function useRemoteBrowserPageStream({
   activeRuntimeEnvironmentId,
-  browserPageId,
+  page,
   isActive,
   lifecycle,
   stagedPage,
   runtimeWorktree,
   runtimeTarget,
   remoteViewportRef,
+  imageRef,
   remoteViewportSizeRef,
   remoteCssViewportSizeRef,
   remoteViewportTimerRef,
-  streamFrameUrlRef,
-  pendingFrameDecodeRef,
+  frameState,
   streamBridgeRef,
   isActiveRef,
   applyTabInfo,
   clearStreamFrame,
   closeMissingRemotePage,
-  clearPendingRemoteWheel,
+  clearPendingRemoteInput,
   setPaneNotice,
-  setPaneBusy,
-  setFrameUrl,
-  setFrameMetadata
+  setPaneBusy
 }: {
   activeRuntimeEnvironmentId: string
-  browserPageId: string
+  page: Pick<BrowserPage, 'id' | 'viewportPresetId'>
   isActive: boolean
   lifecycle: RemoteBrowserStreamLifecycle
   stagedPage: boolean
   runtimeWorktree: string
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
+  imageRef: React.RefObject<HTMLImageElement | null>
   remoteViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
   remoteCssViewportSizeRef: React.MutableRefObject<RemoteBrowserViewportSize | null>
   remoteViewportTimerRef: React.MutableRefObject<number | null>
-  streamFrameUrlRef: React.MutableRefObject<string | null>
-  pendingFrameDecodeRef: React.MutableRefObject<number>
+  frameState: RemoteBrowserFrameState
   streamBridgeRef: React.MutableRefObject<RemoteBrowserStreamBridge>
   isActiveRef: React.RefObject<boolean>
-  applyTabInfo: (tab: Pick<BrowserTabInfo, 'url' | 'title'>) => void
+  applyTabInfo: (tab: BrowserTabInfo) => void
   clearStreamFrame: () => void
   closeMissingRemotePage: (remotePageId?: string | null) => void
-  clearPendingRemoteWheel: () => void
+  clearPendingRemoteInput: () => void
   setPaneNotice: (notice: RemoteBrowserPaneNotice | null) => void
   setPaneBusy: (busy: boolean) => void
-  setFrameUrl: (url: string | null) => void
-  setFrameMetadata: (metadata: BrowserScreencastFrameMetadata | null) => void
 }): {
   reconnectRemoteStream: () => void
+  /** Re-reads the page's CSS viewport, which this pane's own zoom just changed. */
+  resyncRemoteViewport: () => void
 } {
-  // Bumped by Reconnect to re-run the open effect from scratch. See reconnectRemoteStream.
+  const { id: browserPageId } = page
+  const viewportPresetId = page.viewportPresetId ?? null
   const [reopenNonce, setReopenNonce] = useState(0)
+  const lastFrameDeviceSizeRef = useRef<string | null>(null)
+  const decodePacerRef = useRef<RemoteBrowserFrameDecodePacer | null>(null)
+  const runtimeTargetRef = useRef(runtimeTarget)
+  const runtimeWorktreeRef = useRef(runtimeWorktree)
+  const readRemoteViewportSizeRef = useRef<() => RemoteBrowserViewportSize | null>(() => null)
+  const cssViewportSyncRef = useRef<RemoteBrowserCssViewportSync | null>(null)
+  const getCssViewportSync = useCallback((): RemoteBrowserCssViewportSync => {
+    if (!cssViewportSyncRef.current) {
+      cssViewportSyncRef.current = new RemoteBrowserCssViewportSync({
+        readTarget: () => runtimeTargetRef.current(),
+        readWorktree: () => runtimeWorktreeRef.current,
+        readViewportSize: () => readRemoteViewportSizeRef.current(),
+        createOperationToken: (pageId) => lifecycle.tokens.createOperationToken(pageId),
+        isCurrentOperationToken: (token) => lifecycle.tokens.isCurrent(token),
+        evalCssViewport: (target, worktree, pageId) =>
+          callRuntimeRpc(
+            target,
+            'browser.eval',
+            {
+              worktree,
+              page: pageId,
+              expression: 'JSON.stringify({ width: window.innerWidth, height: window.innerHeight })'
+            },
+            { timeoutMs: 15_000, suppressFeatureInteraction: true }
+          ),
+        setCssViewportSize: (size) => {
+          remoteCssViewportSizeRef.current = size
+        }
+      })
+    }
+    return cssViewportSyncRef.current
+  }, [lifecycle, remoteCssViewportSizeRef])
 
   const rememberRemoteViewportSize = useCallback(
     (next: RemoteBrowserViewportSize): RemoteBrowserViewportSize => {
       const prev = remoteViewportSizeRef.current
-      if (
-        !prev ||
-        Math.abs(prev.width - next.width) > 3 ||
-        Math.abs(prev.height - next.height) > 3
-      ) {
-        remoteViewportSizeRef.current = next
-        return next
+      if (prev && areRemoteViewportSizesNear(prev, next)) {
+        return prev
       }
-      return prev
+      remoteViewportSizeRef.current = next
+      return next
     },
     [remoteViewportSizeRef]
   )
@@ -98,11 +128,17 @@ export function useRemoteBrowserPageStream({
     if (rect.width <= 0 || rect.height <= 0) {
       return null
     }
+    // A preset replaces the pane-fitted size, as it replaces a local page box's.
+    const preset = getBrowserViewportPreset(viewportPresetId)
+    if (preset) {
+      const { width, height, deviceScaleFactor, mobile } = preset
+      return { width, height, device: { deviceScaleFactor, mobile } }
+    }
     return {
       width: Math.max(320, Math.round(rect.width)),
       height: Math.max(240, Math.round(rect.height))
     }
-  }, [remoteViewportRef])
+  }, [remoteViewportRef, viewportPresetId])
 
   const readRemoteViewportSize = useCallback((): RemoteBrowserViewportSize | null => {
     const next = readCurrentRemoteViewportSize()
@@ -123,44 +159,15 @@ export function useRemoteBrowserPageStream({
       return readRemoteViewportSize()
     }, [readCurrentRemoteViewportSize, readRemoteViewportSize, rememberRemoteViewportSize])
 
+  useLayoutEffect(() => {
+    runtimeTargetRef.current = runtimeTarget
+    runtimeWorktreeRef.current = runtimeWorktree
+    readRemoteViewportSizeRef.current = readRemoteViewportSize
+  }, [readRemoteViewportSize, runtimeTarget, runtimeWorktree])
+
   const syncRemoteViewport = useCallback(
-    async (pageId: string): Promise<void> => {
-      const target = runtimeTarget()
-      const size = readRemoteViewportSize()
-      if (!target || !size) {
-        return
-      }
-      await callRuntimeRpc(
-        target,
-        'browser.viewport',
-        {
-          worktree: runtimeWorktree,
-          page: pageId,
-          width: size.width,
-          height: size.height,
-          deviceScaleFactor: getRemoteBrowserDeviceScaleFactor(),
-          mobile: false
-        },
-        { timeoutMs: 15_000, suppressFeatureInteraction: true }
-      )
-      try {
-        // Why: the streamed bitmap can include the host compositor surface, but CDP input wants the guest page's CSS viewport coords.
-        const viewport = await callRuntimeRpc(
-          target,
-          'browser.eval',
-          {
-            worktree: runtimeWorktree,
-            page: pageId,
-            expression: 'JSON.stringify({ width: window.innerWidth, height: window.innerHeight })'
-          },
-          { timeoutMs: 15_000, suppressFeatureInteraction: true }
-        )
-        remoteCssViewportSizeRef.current = readRemoteCssViewportSize(viewport) ?? size
-      } catch {
-        remoteCssViewportSizeRef.current = size
-      }
-    },
-    [readRemoteViewportSize, remoteCssViewportSizeRef, runtimeTarget, runtimeWorktree]
+    (pageId: string): Promise<void> => getCssViewportSync().sync(pageId),
+    [getCssViewportSync]
   )
 
   useEffect(() => {
@@ -182,9 +189,12 @@ export function useRemoteBrowserPageStream({
         if (!pageId || !isActiveRef.current) {
           return
         }
-        void syncRemoteViewport(pageId)
-          .then(() => lifecycle.restartForViewport(pageId))
-          .catch(() => {})
+        // Restart or binary UpdateViewport applies emulation before confirmation re-reads CSS size; reading now sees the old viewport.
+        if (lifecycle.restartForViewport(pageId)) {
+          getCssViewportSync().invalidate()
+        } else {
+          void syncRemoteViewport(pageId).catch(() => {})
+        }
       }, 150)
     }
     scheduleSync()
@@ -198,6 +208,7 @@ export function useRemoteBrowserPageStream({
       }
     }
   }, [
+    getCssViewportSync,
     isActive,
     isActiveRef,
     lifecycle,
@@ -207,61 +218,65 @@ export function useRemoteBrowserPageStream({
     syncRemoteViewport
   ])
 
+  const { commitDecodedFrame, pendingFrameDecodeRef } = frameState
+  const syncRemoteViewportRef = useRef(syncRemoteViewport)
+  useLayoutEffect(() => {
+    syncRemoteViewportRef.current = syncRemoteViewport
+  }, [syncRemoteViewport])
   const updateStreamFrame = useCallback(
     (token: RemoteBrowserStreamToken, bytes: Uint8Array<ArrayBufferLike>): void => {
-      if (!lifecycle.tokens.isCurrentStreamToken(token)) {
-        return
-      }
-      const frame = decodeBrowserScreencastFrame(bytes)
-      if (!frame) {
-        return
-      }
-      const imageBuffer = frame.image.buffer.slice(
-        frame.image.byteOffset,
-        frame.image.byteOffset + frame.image.byteLength
-      ) as ArrayBuffer
-      const nextUrl = URL.createObjectURL(
-        new Blob([imageBuffer], { type: `image/${frame.format}` })
-      )
-      const decodeGeneration = pendingFrameDecodeRef.current + 1
-      pendingFrameDecodeRef.current = decodeGeneration
-      void decodeRemoteBrowserFrameUrl(nextUrl)
-        .then(() => {
-          if (
-            pendingFrameDecodeRef.current !== decodeGeneration ||
-            !lifecycle.tokens.isCurrentStreamToken(token)
-          ) {
-            URL.revokeObjectURL(nextUrl)
-            return
-          }
-          const prevUrl = streamFrameUrlRef.current
-          streamFrameUrlRef.current = nextUrl
-          setFrameMetadata(frame.metadata)
-          setFrameUrl(nextUrl)
-          setPaneBusy(false)
-          if (prevUrl) {
-            URL.revokeObjectURL(prevUrl)
+      if (!decodePacerRef.current) {
+        decodePacerRef.current = createRemoteBrowserFrameDecodePacer({
+          isCurrentToken: (candidate) => lifecycle.tokens.isCurrentStreamToken(candidate),
+          nextGeneration: () => {
+            pendingFrameDecodeRef.current += 1
+            return pendingFrameDecodeRef.current
+          },
+          isCurrentGeneration: (generation) => pendingFrameDecodeRef.current === generation,
+          onDecoded: (nextUrl, metadata) => {
+            const imageNode = imageRef.current
+            if (imageNode) {
+              imageNode.src = nextUrl
+            }
+            // A refit painted viewport or a page zoom (from any viewer, or a site's saved zoom) changes the CSS size.
+            const deviceSize = `${metadata.deviceWidth}x${metadata.deviceHeight}@${metadata.zoomFactor ?? 1}`
+            const previousDeviceSize = lastFrameDeviceSizeRef.current
+            lastFrameDeviceSizeRef.current = deviceSize
+            if (previousDeviceSize !== null && previousDeviceSize !== deviceSize) {
+              getCssViewportSync().invalidate()
+              const pageId = lifecycle.tokens.remotePage
+              if (pageId) {
+                void syncRemoteViewportRef.current(pageId).catch(() => {})
+              }
+            }
+            commitDecodedFrame(nextUrl, metadata)
+            setPaneBusy(false)
           }
         })
-        .catch(() => {
-          URL.revokeObjectURL(nextUrl)
-        })
+      }
+      decodePacerRef.current.enqueue(token, bytes)
     },
     [
+      commitDecodedFrame,
+      getCssViewportSync,
+      imageRef,
       lifecycle,
       pendingFrameDecodeRef,
-      setFrameMetadata,
-      setFrameUrl,
-      setPaneBusy,
-      streamFrameUrlRef
+      setPaneBusy
     ]
   )
+
+  const clearStreamFrameWithQueue = useCallback((): void => {
+    decodePacerRef.current?.clear()
+    getCssViewportSync().invalidate()
+    clearStreamFrame()
+  }, [clearStreamFrame, getCssViewportSync])
 
   // Publish only callbacks from a committed render.
   useLayoutEffect(() => {
     streamBridgeRef.current = {
       applyTabInfo,
-      clearFrame: clearStreamFrame,
+      clearFrame: clearStreamFrameWithQueue,
       handleFrameBytes: updateStreamFrame,
       closeMissingRemotePage,
       waitForViewportSize: waitForRemoteViewportSize,
@@ -269,7 +284,7 @@ export function useRemoteBrowserPageStream({
     }
   }, [
     applyTabInfo,
-    clearStreamFrame,
+    clearStreamFrameWithQueue,
     closeMissingRemotePage,
     streamBridgeRef,
     syncRemoteViewport,
@@ -278,19 +293,15 @@ export function useRemoteBrowserPageStream({
   ])
 
   const reconnectRemoteStream = useCallback((): void => {
-    // No status write here: bumping the nonce re-runs the open effect, and open() publishes
-    // 'opening'. Setting it from two places is how the old three-variable version drifted.
+    // open() owns status; re-running its effect also recovers failed initial creation when no stream exists to resume.
     setPaneNotice(null)
-    // Why re-run the whole open effect rather than resume the stream: reconnect has to work in the
-    // cases where there is nothing to resume — the remote page was never created, or the very first
-    // open failed. Resuming a token only covers a stream that once existed.
     setReopenNonce((nonce) => nonce + 1)
   }, [setPaneNotice])
 
   useRemoteBrowserStreamActivation({
     activeRuntimeEnvironmentId,
     browserPageId,
-    clearPendingRemoteWheel,
+    clearPendingRemoteInput,
     isActive,
     lifecycle,
     reopenNonce,
@@ -298,5 +309,14 @@ export function useRemoteBrowserPageStream({
     stagedPage
   })
 
-  return { reconnectRemoteStream }
+  const resyncRemoteViewport = useCallback((): void => {
+    const pageId = lifecycle.tokens.remotePage
+    if (pageId) {
+      // The frame after a zoom re-reads too, in case this read beat the guest's relayout.
+      lastFrameDeviceSizeRef.current = ''
+      void syncRemoteViewport(pageId).catch(() => {})
+    }
+  }, [lifecycle, syncRemoteViewport])
+
+  return { reconnectRemoteStream, resyncRemoteViewport }
 }

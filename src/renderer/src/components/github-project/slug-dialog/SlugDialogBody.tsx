@@ -1,38 +1,44 @@
-/* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: slug dialog details are loaded through GitHub IPC and must clear stale request state before each lookup. */
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CircleDot, ExternalLink, GitPullRequest, LoaderCircle, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import CommentMarkdown from '@/components/sidebar/CommentMarkdown'
-import { useAppStore } from '@/store'
-import { callRuntimeRpc, getActiveRuntimeTarget } from '@/runtime/runtime-rpc-client'
-import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-item-types'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { GitHubItemDialogProjectOrigin } from '@/components/GitHubItemDialog'
+import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { useGitHubTaskProjectTable } from '@/lib/work-items/github/useGitHubTaskItems'
+import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
+import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubItemDialogProjectOrigin } from '@/components/github-item-dialog/load-item-details/github-item-dialog-types'
 import { LabelsEditor } from './LabelsEditor'
 import { AssigneesEditor } from './AssigneesEditor'
 import { CommentsList, NewCommentForm } from './Comments'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { appStoreActions } from '@/store/actions'
 
 export function SlugDialogBody({
   projectOrigin,
-  sourceSettings,
+  sourceTarget,
   onClose
 }: {
   projectOrigin: GitHubItemDialogProjectOrigin
-  sourceSettings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null | undefined
+  sourceTarget: RuntimeClientTarget
   onClose: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const { owner, repo, host, number, type, cacheKey } = projectOrigin
-  const patchProjectIssueOrPr = useAppStore((s) => s.patchProjectIssueOrPr)
-  const projectViewCache = useAppStore((s) => s.projectViewCache)
+  const patchProjectIssueOrPr = appStoreActions.patchProjectIssueOrPr
+  const table = useGitHubTaskProjectTable(
+    useAppStoreEntry('projectViewCache', cacheKey, (entry) => entry?.data ?? null),
+    sourceTarget
+  )
 
-  // Why: the Project row is the source of truth for the list-side columns;
-  // reading it reactively here keeps the dialog in sync with optimistic
-  // patches applied by the table (e.g. inline assignee edits).
+  // Read Project rows reactively so optimistic table edits also update the open dialog.
   const row = useMemo(() => {
-    const table = projectViewCache[cacheKey]?.data
     if (!table) {
       return null
     }
@@ -43,7 +49,7 @@ export function SlugDialogBody({
           r.content.repository?.toLowerCase() === `${owner}/${repo}`.toLowerCase()
       ) ?? null
     )
-  }, [projectViewCache, cacheKey, owner, repo, number])
+  }, [table, owner, repo, number])
 
   const [details, setDetails] = useState<GitHubWorkItemDetails | null>(null)
   const [loading, setLoading] = useState(false)
@@ -56,18 +62,15 @@ export function SlugDialogBody({
     setLoading(true)
     setError(null)
     setDetails(null)
-    const target = getActiveRuntimeTarget(sourceSettings)
-    const request =
-      target.kind === 'environment'
-        ? callRuntimeRpc<
-            { ok: true; details: GitHubWorkItemDetails } | { ok: false; error: { message: string } }
-          >(
-            target,
-            'github.project.workItemDetailsBySlug',
-            { owner, repo, host, number, type },
-            { timeoutMs: 30_000 }
-          )
-        : window.api.gh.projectWorkItemDetailsBySlug({ owner, repo, host, number, type })
+    const request = gitHubSlugApiForTarget(sourceTarget).projectWorkItemDetailsBySlug({
+      owner,
+      repo,
+      host,
+      number,
+      type,
+      // Opening an item is a click (E9).
+      wakeWslDistro: true
+    })
     request
       .then((res) => {
         if (rid !== requestIdRef.current) {
@@ -76,14 +79,18 @@ export function SlugDialogBody({
         if (res.ok) {
           setDetails(res.details)
         } else {
-          setError(res.error.message)
+          setError(projectViewErrorMessage(res.error))
         }
       })
       .catch((err) => {
         if (rid !== requestIdRef.current) {
           return
         }
-        setError(err instanceof Error ? err.message : 'Failed to load details')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('projectViews.picker.detailsFailed', 'Failed to load details')
+        )
       })
       .finally(() => {
         if (rid !== requestIdRef.current) {
@@ -91,7 +98,7 @@ export function SlugDialogBody({
         }
         setLoading(false)
       })
-  }, [owner, repo, host, number, type, sourceSettings])
+  }, [owner, repo, host, number, type, sourceTarget])
 
   const title = row?.content.title ?? details?.item.title ?? ''
   const url = row?.content.url ?? details?.item.url ?? null
@@ -99,44 +106,64 @@ export function SlugDialogBody({
 
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
+  const [titleSaving, setTitleSaving] = useState(false)
+  const titleSaveInFlightRef = useRef(false)
 
   const commitTitle = useCallback(async () => {
+    // Why: a click-away blur during an in-flight Enter save must not send a second patch.
+    if (titleSaveInFlightRef.current) {
+      return
+    }
     const next = titleDraft.trim()
-    setEditingTitle(false)
-    if (!next || next === title) {
+    // Missing rows cannot be addressed; avoid mutation helpers that would only toast Row not found.
+    if (!next || next === title || !row) {
+      setEditingTitle(false)
       return
     }
-    // Why: without a row id we can't address the project item — the helper
-    // would just return "Row not found" and toast-spam the user. The title
-    // button is also disabled in this case (see render below).
-    if (!row) {
-      return
+    titleSaveInFlightRef.current = true
+    setTitleSaving(true)
+    try {
+      const res = await patchProjectIssueOrPr(cacheKey, row.id, { title: next })
+      if (res.ok) {
+        setEditingTitle(false)
+      } else {
+        toast.error(projectViewErrorMessage(res.error))
+      }
+    } catch (err) {
+      toast.error(errorMessage(err))
     }
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { title: next })
-    if (!res.ok) {
-      toast.error(res.error.message)
-    }
+    titleSaveInFlightRef.current = false
+    setTitleSaving(false)
   }, [titleDraft, title, patchProjectIssueOrPr, cacheKey, row])
 
   const [editingBody, setEditingBody] = useState(false)
   const [bodyDraft, setBodyDraft] = useState('')
+  const [bodySaving, setBodySaving] = useState(false)
   const body = details?.body ?? ''
   const commitBody = useCallback(async () => {
-    setEditingBody(false)
-    if (bodyDraft === body) {
+    if (bodyDraft === body || !row) {
+      setEditingBody(false)
       return
     }
-    // Why: same reason as commitTitle — bail rather than ask the helper to
-    // patch a missing row. The body button is also disabled when row is null.
-    if (!row) {
+    setBodySaving(true)
+    const res = await patchProjectIssueOrPr(cacheKey, row.id, { body: bodyDraft }).catch(
+      (err: unknown) => {
+        toast.error(errorMessage(err))
+        return null
+      }
+    )
+    setBodySaving(false)
+    if (!res) {
       return
     }
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { body: bodyDraft })
     if (!res.ok) {
-      toast.error(res.error.message)
+      toast.error(projectViewErrorMessage(res.error))
       return
     }
-    setDetails((prev) => (prev ? { ...prev, body: bodyDraft } : prev))
+    setEditingBody(false)
+    setDetails((prev) =>
+      prev ? { ...prev, body: bodyDraft, bodyImageUrls: res.bodyImageUrls } : prev
+    )
   }, [bodyDraft, body, patchProjectIssueOrPr, cacheKey, row])
 
   const labels = row?.content.labels.map((l) => l.name) ?? []
@@ -156,6 +183,9 @@ export function SlugDialogBody({
             {editingTitle ? (
               <Input
                 autoFocus
+                data-project-item-title-editor
+                aria-label={t('auto.components.TaskPage.16cba35bee', 'Title')}
+                readOnly={titleSaving}
                 value={titleDraft}
                 onChange={(e) => setTitleDraft(e.target.value)}
                 onBlur={() => void commitTitle()}
@@ -165,7 +195,9 @@ export function SlugDialogBody({
                     void commitTitle()
                   } else if (e.key === 'Escape') {
                     e.preventDefault()
-                    setEditingTitle(false)
+                    if (!titleSaving) {
+                      setEditingTitle(false)
+                    }
                   }
                 }}
                 className="mt-1 h-8"
@@ -181,7 +213,7 @@ export function SlugDialogBody({
                 }}
               >
                 {title ||
-                  translate(
+                  t(
                     'auto.components.github.project.slug.dialog.SlugDialogBody.7c302f8174',
                     'Untitled'
                   )}
@@ -194,8 +226,8 @@ export function SlugDialogBody({
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7"
-                onClick={() => void window.api.shell.openUrl(url)}
-                aria-label={translate(
+                onClick={(event) => openAppHttpLink(url, { event })}
+                aria-label={t(
                   'auto.components.github.project.slug.dialog.SlugDialogBody.69caf40ae8',
                   'Open in GitHub'
                 )}
@@ -208,7 +240,7 @@ export function SlugDialogBody({
               size="icon"
               className="h-7 w-7"
               onClick={onClose}
-              aria-label={translate(
+              aria-label={t(
                 'auto.components.github.project.slug.dialog.SlugDialogBody.ae98897edf',
                 'Close'
               )}
@@ -224,10 +256,8 @@ export function SlugDialogBody({
             host={host}
             selected={labels}
             disabled={!row}
-            sourceSettings={sourceSettings}
+            sourceTarget={sourceTarget}
             onChange={async (add, remove) => {
-              // Why: bail rather than call the helper with an empty id —
-              // see commitTitle above. Trigger is also disabled when !row.
               if (!row) {
                 return
               }
@@ -236,7 +266,7 @@ export function SlugDialogBody({
                 ...(remove.length ? { removeLabels: remove } : {})
               })
               if (!res.ok) {
-                toast.error(res.error.message)
+                toast.error(projectViewErrorMessage(res.error))
               }
             }}
           />
@@ -246,7 +276,7 @@ export function SlugDialogBody({
             host={host}
             selected={assignees}
             disabled={!row}
-            sourceSettings={sourceSettings}
+            sourceTarget={sourceTarget}
             onChange={async (add, remove) => {
               if (!row) {
                 return
@@ -256,7 +286,7 @@ export function SlugDialogBody({
                 ...(remove.length ? { removeAssignees: remove } : {})
               })
               if (!res.ok) {
-                toast.error(res.error.message)
+                toast.error(projectViewErrorMessage(res.error))
               }
             }}
           />
@@ -267,13 +297,10 @@ export function SlugDialogBody({
         {loading && !details ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />{' '}
-            {translate(
-              'auto.components.github.project.slug.dialog.SlugDialogBody.e4ef8281e9',
-              'Loading…'
-            )}
+            {t('auto.components.github.project.slug.dialog.SlugDialogBody.e4ef8281e9', 'Loading…')}
           </div>
         ) : error ? (
-          <div className="text-sm text-destructive">{error}</div>
+          <div className="text-sm text-destructive wrap-anywhere">{error}</div>
         ) : details ? (
           <div className="flex flex-col gap-4">
             <section>
@@ -281,19 +308,26 @@ export function SlugDialogBody({
                 <div className="flex flex-col gap-2">
                   <textarea
                     autoFocus
+                    aria-label={t('auto.components.GitHubItemDialog.52b20b56f7', 'Description')}
+                    disabled={bodySaving}
                     value={bodyDraft}
                     onChange={(e) => setBodyDraft(e.target.value)}
                     className="min-h-[140px] w-full rounded border border-border/50 bg-background p-2 text-sm"
                   />
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={() => void commitBody()}>
-                      {translate(
+                    <Button size="sm" disabled={bodySaving} onClick={() => void commitBody()}>
+                      {t(
                         'auto.components.github.project.slug.dialog.SlugDialogBody.e64f6c3eff',
                         'Save'
                       )}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditingBody(false)}>
-                      {translate(
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={bodySaving}
+                      onClick={() => setEditingBody(false)}
+                    >
+                      {t(
                         'auto.components.github.project.slug.dialog.SlugDialogBody.a91735d19f',
                         'Cancel'
                       )}
@@ -310,7 +344,11 @@ export function SlugDialogBody({
                     setEditingBody(true)
                   }}
                 >
-                  <CommentMarkdown content={body} variant="document" />
+                  <CommentMarkdown
+                    content={body}
+                    bodyImageUrls={details?.bodyImageUrls}
+                    variant="document"
+                  />
                 </button>
               ) : (
                 <button
@@ -322,7 +360,7 @@ export function SlugDialogBody({
                     setEditingBody(true)
                   }}
                 >
-                  {translate(
+                  {t(
                     'auto.components.github.project.slug.dialog.SlugDialogBody.41169e41fb',
                     'Add a description…'
                   )}
@@ -331,7 +369,7 @@ export function SlugDialogBody({
             </section>
             <section className="flex flex-col gap-3">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {translate(
+                {t(
                   'auto.components.github.project.slug.dialog.SlugDialogBody.598ad6a517',
                   'Comments'
                 )}
@@ -341,15 +379,17 @@ export function SlugDialogBody({
                 repo={repo}
                 host={host}
                 comments={details.comments}
-                sourceSettings={sourceSettings}
-                onChange={(next) => setDetails((d) => (d ? { ...d, comments: next } : d))}
+                sourceTarget={sourceTarget}
+                onChange={(update) =>
+                  setDetails((d) => (d ? { ...d, comments: update(d.comments) } : d))
+                }
               />
               <NewCommentForm
                 owner={owner}
                 repo={repo}
                 host={host}
                 number={number}
-                sourceSettings={sourceSettings}
+                sourceTarget={sourceTarget}
                 onAdded={(c) => setDetails((d) => (d ? { ...d, comments: [...d.comments, c] } : d))}
               />
             </section>

@@ -1,9 +1,9 @@
 import { LoaderCircle, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TabsContent } from '@/components/ui/tabs'
-import { translate } from '@/i18n/i18n'
-import { hasBoundedCommentBodyText } from '@/lib/comment-body-submit-state'
-import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
+import { useTranslate } from '@/i18n/use-translate'
+import { hasBoundedCommentBodyText } from '@/lib/source-control/review/comments/comment-body-submit-state'
+import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 
@@ -14,6 +14,7 @@ type Props = {
 }
 
 export function GitLabFilesTab({ item, state, reviewActions }: Props) {
+  const t = useTranslate()
   if (item.type !== 'mr') {
     return null
   }
@@ -29,6 +30,8 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
     setInlineCommentLine
   } = state
   const canSubmitInlineComment = hasBoundedCommentBodyText(inlineCommentBody)
+  const lineLabel = t('auto.components.GitLabItemDialog.7a7204417f', 'Line')
+  const inlineCommentLabel = t('auto.components.GitLabItemDialog.21f8dde18a', 'Inline comment')
   return (
     <TabsContent value="files" className="mt-0 space-y-3">
       {loading && !details ? (
@@ -42,11 +45,10 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
               <select
                 value={inlineCommentFilePath}
                 onChange={(event) => setInlineCommentFilePath(event.target.value)}
+                aria-label={t('auto.components.GitLabItemDialog.ceb08a733d', 'File')}
                 className="h-8 min-w-0 rounded-md border border-input bg-background px-2 text-xs text-foreground"
               >
-                <option value="">
-                  {translate('auto.components.GitLabItemDialog.ceb08a733d', 'File')}
-                </option>
+                <option value="">{t('auto.components.GitLabItemDialog.ceb08a733d', 'File')}</option>
                 {details.files.map((file) => (
                   <option key={file.path} value={file.path}>
                     {file.path}
@@ -57,7 +59,8 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
                 value={inlineCommentLine}
                 onChange={(event) => setInlineCommentLine(event.target.value)}
                 inputMode="numeric"
-                placeholder={translate('auto.components.GitLabItemDialog.7a7204417f', 'Line')}
+                aria-label={lineLabel}
+                placeholder={lineLabel}
                 className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
               />
             </div>
@@ -65,10 +68,8 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
               value={inlineCommentBody}
               onChange={(event) => setInlineCommentBody(event.target.value)}
               rows={2}
-              placeholder={translate(
-                'auto.components.GitLabItemDialog.21f8dde18a',
-                'Inline comment'
-              )}
+              aria-label={inlineCommentLabel}
+              placeholder={inlineCommentLabel}
               className="mt-2 w-full resize-none rounded-md border border-input bg-background px-2.5 py-1.5 text-sm shadow-xs focus:border-ring focus:outline-none focus:ring-[3px] focus:ring-ring/50"
             />
             <div className="mt-2 flex justify-end">
@@ -88,7 +89,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
                 ) : (
                   <Send className="size-3.5" />
                 )}
-                {translate('auto.components.GitLabItemDialog.84012fa8fb', 'Comment')}
+                {t('auto.components.GitLabItemDialog.84012fa8fb', 'Comment')}
               </Button>
             </div>
           </div>
@@ -100,8 +101,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
                     <div className="break-all font-mono text-xs text-foreground">{file.path}</div>
                     {file.oldPath ? (
                       <div className="break-all font-mono text-[11px] text-muted-foreground">
-                        {translate('auto.components.GitLabItemDialog.a7eb4f4916', 'from')}{' '}
-                        {file.oldPath}
+                        {t('auto.components.GitLabItemDialog.a7eb4f4916', 'from')} {file.oldPath}
                       </div>
                     ) : null}
                   </div>
@@ -116,10 +116,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
                   </pre>
                 ) : (
                   <div className="px-3 py-3 text-xs text-muted-foreground">
-                    {translate(
-                      'auto.components.GitLabItemDialog.007423f585',
-                      'Diff content unavailable.'
-                    )}
+                    {t('auto.components.GitLabItemDialog.007423f585', 'Diff content unavailable.')}
                   </div>
                 )}
               </div>
@@ -128,7 +125,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
         </>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {translate('auto.components.GitLabItemDialog.808b1ca1ba', 'No changed files.')}
+          {t('auto.components.GitLabItemDialog.808b1ca1ba', 'No changed files.')}
         </p>
       )}
     </TabsContent>

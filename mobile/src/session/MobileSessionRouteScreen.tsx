@@ -1,20 +1,39 @@
 import { MobileSessionSurface } from './MobileSessionSurface'
 import { useMobileSessionController } from './use-mobile-session-controller'
+import { View } from 'react-native'
+import { MobileStateView } from '../components/feedback/MobileStateView'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { stylesSheet } from './mobile-session-styles'
+import { useThemedStyles } from '../theme/themed-styles'
+import { SessionShellRequestScope } from './session-shell-request'
 
-/**
- * The session screen as a component rather than a route module, which is what lets a switch hold it.
- *
- * `useMobileSessionController` is 32 hooks deep and opens the terminal, chat and tab subscriptions;
- * hooks cannot be conditional, so a route file that both read the flag and called it would run all
- * of that behind the page as well as in front of it. As an element passed for `fallback` it is
- * created and not mounted, which is `MobileDiffReviewRouteScreen`'s reason and the explorer
- * switch's before it.
- *
- * The params are read below this file — the controller's own foundation hook reads them, as does
- * the notification pane hook — so nothing is handed down and the two route files above are the
- * switch and its web sibling.
- */
+// Keep the screen importable by the page; native route modules mount the shell.
 export function MobileSessionRouteScreen() {
+  return (
+    <SessionShellRequestScope>
+      <MobileSessionRouteContent />
+    </SessionShellRequestScope>
+  )
+}
+
+function MobileSessionRouteContent() {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const controller = useMobileSessionController()
+  // Readiness stays true on refocus so returning from Settings preserves mounted panes.
+  if (
+    !controller.terminalPreferencesReady ||
+    !controller.accessoryPreferencesReady ||
+    !controller.nativeChatController.sessionViewReady
+  ) {
+    return (
+      <View style={styles.container}>
+        <MobileStateView
+          loading
+          title={t('session.routeScreen.openingWorkspace', 'Opening workspace')}
+        />
+      </View>
+    )
+  }
   return <MobileSessionSurface controller={controller} />
 }

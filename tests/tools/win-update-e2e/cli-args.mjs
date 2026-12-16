@@ -1,8 +1,4 @@
-// Argument parsing for `node run.mjs`.
-//
-// Two installer sources are accepted per side: a local path (--from/--to) or a
-// GitHub release tag (--from-release/--to-release) that the harness downloads
-// via `gh release download`. Exactly one profile (--expect) is required.
+// Accept local installer or gh release tag per side; require one --expect profile.
 
 import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
@@ -24,34 +20,40 @@ Installer source (version N, then N+1) — path or release tag on each side:
 
 Required:
   --expect <profile>       Assertion profile: "cold-restore" or "survival"
-                           cold-restore = today's behavior (daemon killed by the
-                             installer sweep, app cold-restores scrollback, no
-                             flashing). survival = Phase 1 target (daemon PID
-                             unchanged, sessions still interactive).
+                           cold-restore = daemon killed by the installer sweep,
+                             app cold-restores scrollback, no flashing.
+                           survival = daemon PID unchanged, sessions still
+                             interactive.
 
 Options:
   --install-dir <path>     Isolated-install mode: install the test build into
-                           <path> instead of the default per-user location,
-                           leaving a developer's REAL Orca install untouched.
+                           <path> instead of the default per-user location.
+                           Refused while a per-user Orca install is registered
+                           elsewhere: the installer would uninstall it first.
                            The path must be absolute and contain NO SPACES (the
                            NSIS /D override cannot be quoted), must not be the
                            default install location, and must not point at a
                            non-empty directory that is not a prior harness
                            install. Isolated mode snapshots and restores the
                            shared per-user registry keys + shortcuts at teardown
-                           so the real install's "next update" target is
-                           preserved. See README "Isolated install mode".
+                           so no registration is left pointing at the test
+                           directory. See README "Isolated install mode".
   --allow-existing-install Proceed even if an Orca install already exists. The
                            run overwrites it with the --from/--to versions and
                            leaves the --to version installed (your prior build
                            is NOT restored). Without this flag the harness
                            refuses to run when an install exists, to protect a
                            developer's real Orca. Clean machines (CI/VM) never
-                           need it. Ignored in --install-dir mode, which never
-                           touches the real install.
+                           need it. In --install-dir mode it only allows
+                           overwriting a prior harness install in that dir.
   --keep-install           Skip teardown/uninstall (leaves the app installed)
   --asset-pattern <glob>   gh release asset glob (default: *windows-setup.exe)
   --soak-seconds <n>       Post-relaunch window watch duration (default: 180)
+  --updated                Run the update installer as electron-updater does
+                           (--updated /S) instead of as a manual /S install
+  --daemon-fallback        Launch the app with a LOCALAPPDATA too deep for the
+                           relocated daemon host, so the terminal daemon runs
+                           from the install folder's Orca.exe
   -h, --help               Show this help
 `
 
@@ -71,6 +73,8 @@ export function parseArgs(argv) {
     installDir: takeValue(argv, '--install-dir'),
     keepInstall: argv.includes('--keep-install'),
     allowExistingInstall: argv.includes('--allow-existing-install'),
+    updated: argv.includes('--updated'),
+    daemonFallback: argv.includes('--daemon-fallback'),
     usage: USAGE
   }
 
@@ -108,12 +112,7 @@ function looksLikeHarnessInstall(dir) {
   return existsSync(path.join(dir, 'Orca.exe')) && existsSync(path.join(dir, 'Uninstall Orca.exe'))
 }
 
-/**
- * Validate --install-dir for isolated-install mode. The NSIS /D override must be
- * the last, unquoted argument, so the path cannot contain spaces. It must also
- * not overlap the default install location (that would defeat isolation) and
- * must not clobber an unrelated non-empty directory.
- */
+// Isolated /D must be last/unquoted, spaces-free, disjoint from the real install and not an unrelated nonempty directory.
 export function validateInstallDir(installDir) {
   const errors = []
   if (!path.isAbsolute(installDir)) {
@@ -130,8 +129,7 @@ export function validateInstallDir(installDir) {
   if (pathsOverlap(installDir, defaultInstallDir())) {
     errors.push(
       `--install-dir "${installDir}" overlaps the default install location ` +
-        `"${defaultInstallDir()}". Isolated mode must target a separate directory so the ` +
-        `real install is never touched.`
+        `"${defaultInstallDir()}". Isolated mode must target a separate directory.`
     )
   }
   if (existsSync(installDir)) {
@@ -139,8 +137,7 @@ export function validateInstallDir(installDir) {
     try {
       entries = readdirSync(installDir)
     } catch (err) {
-      // Fail closed: an unreadable existing directory must not be treated as
-      // empty/safe to overwrite.
+      // Refuse unreadable existing directories rather than assume they are safe to overwrite.
       errors.push(
         `--install-dir "${installDir}" could not be read (${err.message}). ` +
           `Refusing to treat an unreadable directory as safe to overwrite.`

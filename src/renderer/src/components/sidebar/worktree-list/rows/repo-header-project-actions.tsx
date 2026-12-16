@@ -1,61 +1,35 @@
-import React from 'react'
-import {
-  CircleX,
-  Ellipsis,
-  Eye,
-  FolderInput,
-  FolderTree,
-  Plus,
-  // `Shapes` is lucide-react's own export name; exempted in config/oxlint-anti-slop.json.
-  Shapes,
-  SlidersHorizontal,
-  Trash2
-} from 'lucide-react'
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
+import { Ellipsis, Plus } from 'lucide-react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-import { cn } from '@/lib/utils'
-import { translate } from '@/i18n/i18n'
-import { getRepositoryIconSectionId } from '@/components/settings/repository-settings-targets'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
-import type { Repo } from '../../../../../../shared/repo-types'
-import type { WorktreeVisibilityDefaults } from '../../../../../../shared/global-settings-types'
-import { isGitRepoKind } from '../../../../../../shared/repo-kind'
-import {
-  effectiveExternalWorktreeVisibility,
-  isLegacyRepoForExternalWorktreeVisibility
-} from '../../../../../../shared/worktree/ownership'
-import {
-  REPO_HEADER_ACTION_BUTTON_CLASS,
-  REPO_HEADER_ACTION_REVEAL_CLASS
-} from '../../repo-header-action-button-class'
-import type { getRepoHeaderCreateState } from '../../repo-header-create-state'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useTranslate } from '@/i18n/use-translate'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type {
+  Repo,
+  WorktreeVisibilityDefaults
+} from '../../../../../../shared/repository/repo-types'
+import { REPO_HEADER_ACTION_BUTTON_CLASS } from './repo-header-action-button-class'
+import { getRepoHeaderCreateState } from './repo-header-create-state'
 import {
   handleRepoHeaderActionPointerDown,
-  stopRepoHeaderKeyboardToggle,
-  stopRepoHeaderMenuEvent
+  stopRepoHeaderKeyboardToggle
 } from './header-event-guards'
+import {
+  getProjectHeaderWindowEntries,
+  type ResolvedProjectWindowEntry
+} from './RepoHeaderWindowMenuItems'
 
-function getWorktreeVisibilityMenuLabel(
-  repo: Repo,
-  visibilityDefaults?: WorktreeVisibilityDefaults
-): string {
-  const visibility = effectiveExternalWorktreeVisibility(
-    repo,
-    isLegacyRepoForExternalWorktreeVisibility(repo),
-    visibilityDefaults
-  )
-  return visibility === 'show' ? 'Hide non-Orca worktrees' : 'Show hidden worktrees'
-}
+const LazyRepoHeaderProjectActionsMenuContent = lazyWithRetry(
+  () =>
+    import('./RepoHeaderProjectActionsMenuContent').then((module) => ({
+      default: module.RepoHeaderProjectActionsMenuContent
+    })),
+  { reloadKey: 'repo-header-project-actions-menu-content' }
+)
 
 export type RepoHeaderProjectActions = {
   getWorktreeVisibilityDefaults: (repo: Repo) => WorktreeVisibilityDefaults | undefined
@@ -65,22 +39,165 @@ export type RepoHeaderProjectActions = {
   onMoveProjectToGroup: (repo: Repo, groupId: string) => void
   onRemoveProjectFromGroup: (repo: Repo) => void
   onRemoveProject: (repo: Repo) => void
-  onCreateForRepo: (projectId: string) => void
+  /** `pinHost`: the header's rows all sit on its repo's host; `hostLocalized`: header is scoped under a host section. */
+  onCreateForRepo: (repo: Repo, options: { pinHost: boolean; hostLocalized?: boolean }) => void
 }
 
-export function RepoHeaderProjectActionsMenu({
+type RepoHeaderMenuContextValue = {
+  readonly buttonMenuOpen: boolean
+  readonly onButtonOpenChange: (open: boolean) => void
+  readonly resolvedWindowEntries: readonly ResolvedProjectWindowEntry[] | null
+}
+
+const RepoHeaderMenuContext = createContext<RepoHeaderMenuContextValue | null>(null)
+
+export function RepoHeaderMenuScope({
   repo,
+  hostRepos,
+  label,
+  projectGroups,
+  actions,
+  children
+}: {
+  repo: Repo | null
+  hostRepos?: ReadonlyMap<string, Repo>
+  label: string
+  projectGroups: readonly ProjectGroup[]
+  actions: RepoHeaderProjectActions
+  children: React.ReactNode
+}): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const [anchorPoint, setAnchorPoint] = useState<{ x: number; y: number } | null>(null)
+  const [resolvedWindowEntries, setResolvedWindowEntries] = useState<
+    readonly ResolvedProjectWindowEntry[] | null
+  >(null)
+  const hasOpenedContextMenu = useLatchedOpen(open && anchorPoint !== null)
+
+  const requestOpen = useCallback(
+    (point: { x: number; y: number } | null): void => {
+      if (!repo) {
+        return
+      }
+      setResolvedWindowEntries(getProjectHeaderWindowEntries(repo, hostRepos))
+      setAnchorPoint(point)
+      setOpen(true)
+    },
+    [hostRepos, repo]
+  )
+
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean): void => {
+      if (!nextOpen) {
+        setOpen(false)
+        setAnchorPoint(null)
+        setResolvedWindowEntries(null)
+        return
+      }
+      requestOpen(null)
+    },
+    [requestOpen]
+  )
+
+  const buttonMenuOpen = open && anchorPoint === null
+  const contextValue = useMemo<RepoHeaderMenuContextValue>(
+    () => ({
+      buttonMenuOpen,
+      onButtonOpenChange: handleOpenChange,
+      resolvedWindowEntries
+    }),
+    [buttonMenuOpen, handleOpenChange, resolvedWindowEntries]
+  )
+
+  if (!repo) {
+    return <>{children}</>
+  }
+
+  const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    const isKeyboardTrigger = event.clientX === 0 && event.clientY === 0
+    if (isKeyboardTrigger) {
+      requestOpen(null)
+      return
+    }
+    const bounds = event.currentTarget.getBoundingClientRect()
+    requestOpen({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+  }
+
+  return (
+    <RepoHeaderMenuContext.Provider value={contextValue}>
+      <div className="relative" onContextMenu={handleContextMenu}>
+        {children}
+        {anchorPoint !== null ? (
+          <DropdownMenu modal={false} open={open} onOpenChange={handleOpenChange}>
+            <DropdownMenuTrigger asChild>
+              <button
+                aria-hidden
+                tabIndex={-1}
+                className="pointer-events-none absolute size-px opacity-0"
+                style={{ left: anchorPoint.x, top: anchorPoint.y }}
+              />
+            </DropdownMenuTrigger>
+            {hasOpenedContextMenu ? (
+              <React.Suspense fallback={null}>
+                <LazyRepoHeaderProjectActionsMenuContent
+                  repo={repo}
+                  hostRepos={hostRepos}
+                  label={label}
+                  projectGroups={projectGroups}
+                  actions={actions}
+                  resolvedWindowEntries={resolvedWindowEntries}
+                  align="start"
+                  sideOffset={0}
+                />
+              </React.Suspense>
+            ) : null}
+          </DropdownMenu>
+        ) : null}
+      </div>
+    </RepoHeaderMenuContext.Provider>
+  )
+}
+
+// Memoized: the sidebar re-renders every header row when the active workspace changes.
+export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjectActionsMenu({
+  repo,
+  hostRepos,
   label,
   projectGroups,
   actions
 }: {
   repo: Repo
+  /** A header spanning hosts: every copy it shows, which Hide hides together. */
+  hostRepos?: ReadonlyMap<string, Repo>
   label: string
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
+  const t = useTranslate()
+  const scope = useContext(RepoHeaderMenuContext)
+  const [localOpen, setLocalOpen] = useState(false)
+  const [localResolved, setLocalResolved] = useState<readonly ResolvedProjectWindowEntry[] | null>(
+    null
+  )
+
+  const handleLocalOpenChange = (nextOpen: boolean): void => {
+    if (!nextOpen) {
+      setLocalOpen(false)
+      setLocalResolved(null)
+      return
+    }
+    setLocalResolved(getProjectHeaderWindowEntries(repo, hostRepos))
+    setLocalOpen(true)
+  }
+
+  const open = scope ? scope.buttonMenuOpen : localOpen
+  const onOpenChange = scope ? scope.onButtonOpenChange : handleLocalOpenChange
+  const resolvedWindowEntries = scope ? scope.resolvedWindowEntries : localResolved
+  const hasOpened = useLatchedOpen(open)
+
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
@@ -90,7 +207,8 @@ export function RepoHeaderProjectActionsMenu({
               size="icon-xs"
               className={REPO_HEADER_ACTION_BUTTON_CLASS}
               data-repo-header-action=""
-              aria-label={translate(
+              data-repo-header-actions-menu-trigger=""
+              aria-label={t(
                 'auto.components.sidebar.WorktreeList.609633a9e6',
                 'Project actions for {{value0}}',
                 { value0: label }
@@ -104,89 +222,80 @@ export function RepoHeaderProjectActionsMenu({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
-          {translate('auto.components.sidebar.WorktreeList.2ef41bf9a7', 'Project actions')}
+          {t('auto.components.sidebar.WorktreeList.2ef41bf9a7', 'Project actions')}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent
-        align="end"
-        side="bottom"
-        sideOffset={6}
-        // Why: Radix portals keep React bubbling through the project header; block menu events from arming row drag/collapse.
-        onPointerDown={stopRepoHeaderMenuEvent}
-        onMouseDown={stopRepoHeaderMenuEvent}
-        onPointerUp={stopRepoHeaderMenuEvent}
-        onMouseUp={stopRepoHeaderMenuEvent}
-        onClick={stopRepoHeaderMenuEvent}
-        onKeyDown={stopRepoHeaderMenuEvent}
-      >
-        <DropdownMenuItem onSelect={() => actions.onOpenRepoSettings(repo.id)}>
-          <SlidersHorizontal className="size-3.5" />
-          {translate('auto.components.sidebar.WorktreeList.2cdffbc728', 'Project Settings')}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => actions.onOpenRepoSettings(repo.id, getRepositoryIconSectionId(repo.id))}
-        >
-          <Shapes className="size-3.5" />
-          {translate('auto.components.sidebar.WorktreeList.e82d3589a1', 'Change Project Icon')}
-        </DropdownMenuItem>
-        {isGitRepoKind(repo) ? (
-          <DropdownMenuItem onSelect={() => actions.onOpenWorktreeVisibility(repo)}>
-            <Eye className="size-3.5" />
-            {getWorktreeVisibilityMenuLabel(repo, actions.getWorktreeVisibilityDefaults(repo))}
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem onSelect={() => actions.onCreateGroupFromRepo(repo)}>
-          {/* Not FolderPlus: that now means "Add project" in the sidebar header above. */}
-          <FolderTree className="size-3.5" />
-          {translate('auto.components.sidebar.WorktreeList.cbfd565f83', 'New group from project')}
-        </DropdownMenuItem>
-        {projectGroups.length > 0 ? (
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <FolderInput className="size-3.5" />
-              {translate('auto.components.sidebar.WorktreeList.4a08fb55f2', 'Move to group')}
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {projectGroups.map((group) => (
-                <DropdownMenuItem
-                  key={group.id}
-                  disabled={repo.projectGroupId === group.id}
-                  onSelect={() => actions.onMoveProjectToGroup(repo, group.id)}
-                >
-                  <span className="max-w-48 truncate">{group.name}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        ) : null}
-        {repo.projectGroupId ? (
-          <DropdownMenuItem onSelect={() => actions.onRemoveProjectFromGroup(repo)}>
-            <CircleX className="size-3.5" />
-            {translate('auto.components.sidebar.WorktreeList.64e55f7f01', 'Remove from group')}
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => actions.onRemoveProject(repo)}>
-          <Trash2 className="size-3.5" />
-          {translate('auto.components.sidebar.WorktreeList.c83968f87f', 'Remove Project')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
+      {hasOpened ? (
+        <React.Suspense fallback={null}>
+          <LazyRepoHeaderProjectActionsMenuContent
+            repo={repo}
+            hostRepos={hostRepos}
+            label={label}
+            projectGroups={projectGroups}
+            actions={actions}
+            resolvedWindowEntries={resolvedWindowEntries}
+          />
+        </React.Suspense>
+      ) : null}
     </DropdownMenu>
+  )
+})
+
+export function RepoHeaderRepoButtons({
+  repo,
+  hostRepos,
+  label,
+  pinHost,
+  hostLocalized,
+  projectGroups,
+  actions
+}: {
+  repo: Repo
+  hostRepos?: ReadonlyMap<string, Repo>
+  label: string
+  pinHost: boolean
+  hostLocalized: boolean
+  projectGroups: readonly ProjectGroup[]
+  actions: RepoHeaderProjectActions
+}): React.JSX.Element {
+  return (
+    <>
+      <RepoHeaderProjectActionsMenu
+        repo={repo}
+        hostRepos={hostRepos}
+        label={label}
+        projectGroups={projectGroups}
+        actions={actions}
+      />
+      <RepoHeaderCreateWorkspaceButton
+        key={`${repo.executionHostId ?? 'local'}:${repo.connectionId ?? ''}`}
+        repo={repo}
+        label={label}
+        pinHost={pinHost}
+        hostLocalized={hostLocalized}
+        onCreateForRepo={actions.onCreateForRepo}
+      />
+    </>
   )
 }
 
-export function RepoHeaderCreateWorkspaceButton({
+export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCreateWorkspaceButton({
   repo,
   label,
-  createState,
+  pinHost = false,
+  hostLocalized = false,
   onCreateForRepo
 }: {
   repo: Repo
   label: string
-  createState: ReturnType<typeof getRepoHeaderCreateState> | null
-  onCreateForRepo: (projectId: string) => void
+  pinHost?: boolean
+  hostLocalized?: boolean
+  onCreateForRepo: RepoHeaderProjectActions['onCreateForRepo']
 }): React.JSX.Element {
-  const fallbackLabel = translate(
+  const t = useTranslate()
+  const sshGate = useRepoSshGate(repo)
+  const createState = getRepoHeaderCreateState({ repo, label, sshGate }, t)
+  const fallbackLabel = t(
     'auto.components.sidebar.WorktreeList.bb85cd86ba',
     'Create workspace for {{value0}}',
     { value0: label }
@@ -196,10 +305,7 @@ export function RepoHeaderCreateWorkspaceButton({
       <TooltipTrigger asChild>
         {createState?.disabled ? (
           <span
-            className={cn(
-              'inline-flex cursor-not-allowed transition-[margin,max-width,opacity]',
-              REPO_HEADER_ACTION_REVEAL_CLASS
-            )}
+            className="inline-flex size-5 shrink-0 cursor-not-allowed"
             data-repo-header-action=""
             tabIndex={0}
             aria-label={createState.ariaLabel}
@@ -231,7 +337,7 @@ export function RepoHeaderCreateWorkspaceButton({
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
-              onCreateForRepo(repo.id)
+              onCreateForRepo(repo, { pinHost, hostLocalized })
             }}
           >
             <Plus className="size-3" />
@@ -243,4 +349,4 @@ export function RepoHeaderCreateWorkspaceButton({
       </TooltipContent>
     </Tooltip>
   )
-}
+})

@@ -1,12 +1,16 @@
 import { basename } from '@/lib/path'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git-diff-compare-types'
-import type { DiffSection } from '../../diff-section-types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard-text'
+import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 import {
   buildSourceControlTree,
   compactSourceControlTree,
   flattenSourceControlTree
-} from '@/components/right-sidebar/source-control-tree'
+} from '../../../../../../shared/source-control/listing/source-control-tree'
 import {
   getCombinedDiffFileTreeSectionKey,
   isGitStatusEntry,
@@ -45,10 +49,7 @@ function getEntrySearchText(entry: CombinedDiffFileTreeEntry): string {
     .toLowerCase()
 }
 
-/**
- * Applies filters that describe the file set itself. Viewed state is deliberately not included:
- * section loading changes viewed flags without changing the tree's path structure.
- */
+/** Exclude volatile viewed flags from structural filtering so section loads cannot rebuild the path tree. */
 export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
   entries,
   query,
@@ -61,15 +62,16 @@ export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
   if (isCombinedDiffFileTreeQueryTooLarge(query)) {
     return []
   }
-  const normalizedQuery = query.trim().toLowerCase()
-  if (normalizedQuery.length === 0 && excludedExtensions.size === 0) {
+  const composedQuery = toComposedSearchQuery(query.trim())
+  const hasQuery = composedQuery.lower.length > 0
+  if (!hasQuery && excludedExtensions.size === 0) {
     return entries
   }
   return entries.filter((entry) => {
     if (excludedExtensions.size > 0 && excludedExtensions.has(getEntryExtension(entry))) {
       return false
     }
-    return normalizedQuery.length === 0 || getEntrySearchText(entry).includes(normalizedQuery)
+    return !hasQuery || includesComposedSearchText(getEntrySearchText(entry), composedQuery)
   })
 }
 

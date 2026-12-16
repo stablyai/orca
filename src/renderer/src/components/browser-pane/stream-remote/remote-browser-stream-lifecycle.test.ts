@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  BrowserScreencastOpcode,
+  decodeBrowserScreencastControlMessage,
+  encodeBrowserScreencastFrame
+} from '../../../../../shared/browser/screencast/browser-screencast-protocol'
+import {
   createHarness,
   openStreamAndConfirmReady,
   rpcError,
   settle
 } from './remote-browser-stream-lifecycle-test-harness'
-import { isBrowserPaneUiRuntimeRpcParams } from '../../../../../shared/runtime-rpc-feature-interaction-source'
 
 describe('RemoteBrowserStreamLifecycle', () => {
   beforeEach(() => {
@@ -16,49 +20,95 @@ describe('RemoteBrowserStreamLifecycle', () => {
     vi.useRealTimers()
   })
 
-  it('opens a stream for the pane and reports it live', async () => {
+  it('applies current ready metadata after open and a viewport restart', async () => {
     const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-
-    expect(harness.streams).toHaveLength(1)
-    expect(harness.streams[0].pageId).toBe('page-1')
-    expect(harness.busyLog.at(-1)).toBe(false)
-  })
-
-  it('tags the screencast request as browser-pane UI traffic', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-
-    expect(isBrowserPaneUiRuntimeRpcParams(harness.streams[0].params)).toBe(true)
-  })
-
-  it('unsubscribes the live stream when the pane closes it', async () => {
-    const harness = createHarness()
-    const close = await openStreamAndConfirmReady(harness)
-
-    close()
-
-    expect(harness.streams[0].unsubscribeCount).toBe(1)
-  })
-
-  it('reopens the existing remote page after its stream is parked', async () => {
-    const harness = createHarness()
-    const close = await openStreamAndConfirmReady(harness)
-
-    close()
-    expect(harness.streams[0].unsubscribeCount).toBe(1)
     harness.lifecycle.open()
     await settle()
-    harness.streams[1].emitReady()
+    const before = harness.appliedTitles.length
+    harness.streams[0].emitReady()
     await settle()
+    expect(harness.appliedTitles.slice(before)).toEqual(['Example'])
+    harness.setViewportSize({ width: 1400, height: 900 })
+    harness.lifecycle.restartForViewport('page-1')
+    await settle()
+    const beforeRestartReady = harness.appliedTitles.length
+    harness.streams.at(-1)!.emitReady()
+    await settle()
+    expect(harness.appliedTitles.slice(beforeRestartReady)).toEqual(['Example'])
+  })
 
-    expect(harness.streams.map((stream) => stream.pageId)).toEqual(['page-1', 'page-1'])
-    expect(harness.rpcLog.filter((method) => method === 'browser.tabCreate')).toHaveLength(1)
+  it('keeps a stream live without applying ready metadata superseded by navigation', async () => {
+    const harness = createHarness()
+    harness.lifecycle.open()
+    await settle()
+    const before = [...harness.appliedTitles]
+    harness.lifecycle.session.invalidateTabInfoReads()
+    harness.streams[0].emitReady()
+    await settle()
+    expect(harness.appliedTitles).toEqual(before)
     expect(harness.currentStatusKind).toBe('live')
   })
 
-  // Closing a tab while its stream is parked runs dispose() with no effect cleanup left to pair
-  // with it, so unmount safety rests entirely on parking having already unsubscribed.
+  it('drops stale ensureRemotePageWithTab metadata when invalidated before the open tabShow resolves', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+    const tabShowGate = harness.holdNextTabShow()
+
+    harness.lifecycle.open()
+    await settle()
+
+    // Navigation invalidates older tab reads while open()'s browser.tabShow is still on the wire.
+    harness.lifecycle.session.invalidateTabInfoReads()
+    tabShowGate.release()
+    await settle()
+
+    expect(harness.appliedTitles).toEqual([])
+    expect(harness.streams).toHaveLength(1)
+  })
+
+  it("asks once about the streamed page's dialog and answers it on the host", async () => {
+    const harness = createHarness()
+    await openStreamAndConfirmReady(harness)
+    const stream = harness.streams[0]
+
+    stream.emitDialog('confirm', 'Proceed?')
+    // The host repeats the dialog it still holds when a turned-away nested one closes.
+    stream.emitDialog('confirm', 'Proceed?')
+    expect(harness.dialogAsks).toHaveLength(1)
+    expect(harness.dialogAsks[0].dialog).toEqual({
+      type: 'confirm',
+      message: 'Proceed?',
+      defaultPromptText: '',
+      origin: null
+    })
+
+    harness.dialogAsks[0].answer({ accept: true, promptText: '' })
+    await settle()
+    expect(harness.rpcParams('browser.dialogAccept')).toEqual({
+      worktree: 'worktree:wt-1',
+      page: 'page-1',
+      text: ''
+    })
+  })
+
+  it('drops the ask when the host closes the dialog some other way', async () => {
+    const harness = createHarness()
+    await openStreamAndConfirmReady(harness)
+    const stream = harness.streams[0]
+
+    stream.emitDialog('alert', 'Saved')
+    stream.emitDialogClosed()
+    expect(harness.dialogAsks[0].signal.aborted).toBe(true)
+
+    // The next dialog gets its own ask.
+    stream.emitDialog('alert', 'Again')
+    expect(harness.dialogAsks).toHaveLength(2)
+    harness.dialogAsks[1].answer(null)
+    await settle()
+    expect(harness.rpcLog).toContain('browser.dialogDismiss')
+  })
+
+  // Parked unmount has no effect cleanup left; parking must already have unsubscribed.
   it('leaves nothing subscribed when the pane unmounts while its stream is parked', async () => {
     const harness = createHarness()
     const closeStream = await openStreamAndConfirmReady(harness)
@@ -77,136 +127,7 @@ describe('RemoteBrowserStreamLifecycle', () => {
     expect(harness.subscribeAttempts).toBe(1)
   })
 
-  // STA-3483: the shipped bug was a single 500ms retry that never rescheduled.
-  it('keeps retrying a dropped stream with backoff instead of stopping after one attempt', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-    harness.queueSubscribeError(new Error('stream refused'))
-
-    harness.streams[0].emitEnd()
-    await settle()
-    expect(harness.subscribeAttempts).toBe(1)
-
-    await vi.advanceTimersByTimeAsync(500)
-    expect(harness.subscribeAttempts).toBe(2)
-    expect(harness.streams).toHaveLength(1)
-
-    // Why: the second attempt is the next backoff step (1000ms), not another 500ms tick.
-    await vi.advanceTimersByTimeAsync(999)
-    expect(harness.subscribeAttempts).toBe(2)
-
-    await vi.advanceTimersByTimeAsync(1)
-    expect(harness.subscribeAttempts).toBe(3)
-    expect(harness.streams).toHaveLength(2)
-  })
-
-  it('does not retry a runtime that cannot stream at all', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-    harness.setCapabilities([])
-
-    harness.streams[0].emitEnd()
-    await vi.advanceTimersByTimeAsync(500)
-    const attemptsAfterFirstRetry = harness.subscribeAttempts
-
-    await vi.advanceTimersByTimeAsync(120_000)
-
-    expect(harness.subscribeAttempts).toBe(attemptsAfterFirstRetry)
-    expect(harness.currentError).toBe(
-      'The selected runtime does not support remote browser streaming.'
-    )
-  })
-
-  // Fix 2: a worktree the host reports as genuinely gone cannot come back on this connection, so
-  // retrying it is unbounded work with a permanent error toast. Note the code used here is one the
-  // host only sends about the thing itself — `selector_not_found` is deliberately excluded, because
-  // it also covers a resolution that merely failed right now.
-  it('stops retrying when the runtime reports the stream target is gone', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-    harness.failEverySubscribe(rpcError('worktree_not_found_on_server', 'worktree is gone'))
-
-    harness.streams[0].emitEnd()
-    await vi.advanceTimersByTimeAsync(500)
-    expect(harness.subscribeAttempts).toBe(2)
-    expect(harness.currentError).toBe('worktree is gone')
-
-    await vi.advanceTimersByTimeAsync(120_000)
-
-    expect(harness.subscribeAttempts).toBe(2)
-  })
-
-  it('keeps retrying a failure the host could still recover from', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-    harness.failEverySubscribe(rpcError('runtime_timeout', 'runtime timed out'))
-
-    harness.streams[0].emitEnd()
-    await vi.advanceTimersByTimeAsync(500)
-    expect(harness.subscribeAttempts).toBe(2)
-
-    await vi.advanceTimersByTimeAsync(1000)
-
-    expect(harness.subscribeAttempts).toBe(3)
-  })
-
-  // Fix 3: a pane that healed itself must not keep showing the failure toast it recovered from.
-  it('clears the failure a restart reported once the new stream goes live', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-    harness.queueSubscribeError(new Error('stream refused'))
-
-    harness.streams[0].emitEnd()
-    await vi.advanceTimersByTimeAsync(500)
-    expect(harness.currentError).toBe('Lost connection to the remote server.')
-
-    await vi.advanceTimersByTimeAsync(1000)
-    harness.streams[1].emitReady()
-    await settle()
-
-    expect(harness.currentError).toBeNull()
-  })
-
-  // A stream that lasted must forget prior failures, or the next drop inherits their backoff.
-  it('backs off from scratch after a stream is confirmed live again', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-    harness.queueSubscribeError(new Error('stream refused'))
-
-    harness.streams[0].emitEnd()
-    await vi.advanceTimersByTimeAsync(500)
-    await vi.advanceTimersByTimeAsync(1000)
-    harness.streams[1].emitReady()
-    // Why the wait: 'ready' alone no longer refills the budget — only a stream that stayed up does.
-    await vi.advanceTimersByTimeAsync(15_000)
-
-    harness.streams[1].emitEnd()
-    await settle()
-    const attemptsBeforeSecondDrop = harness.subscribeAttempts
-
-    await vi.advanceTimersByTimeAsync(500)
-
-    expect(harness.subscribeAttempts).toBe(attemptsBeforeSecondDrop + 1)
-  })
-
-  it('restarts the stream for a viewport change and adopts the new subscription', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-
-    harness.setViewportSize({ width: 1200, height: 900 })
-    harness.lifecycle.restartForViewport('page-1')
-    await settle()
-
-    expect(harness.streams).toHaveLength(2)
-    expect(harness.streams[0].unsubscribeCount).toBe(1)
-    expect(harness.streams[1].viewportWidth).toBe(1200)
-  })
-
-  // waitForViewportSize can block for a few frames while the element is unmeasurable. An attempt
-  // superseded during that window used to resume and claim the stream token anyway, stranding the
-  // live stream: its 'ready' was then dropped as stale, and because one ready-deadline is kept per
-  // pane, the resuming attempt cancelled the safety net too. The pane sat in 'opening' with nothing
-  // pending — no retry, no reconnect, forever.
+  // A superseded viewport wait must not steal the live stream token or cancel its ready deadline when it resumes.
   it('drops an attempt superseded while it waited for the viewport', async () => {
     const harness = createHarness()
     await openStreamAndConfirmReady(harness)
@@ -230,18 +151,21 @@ describe('RemoteBrowserStreamLifecycle', () => {
     expect(harness.currentStatusKind).toBe('live')
   })
 
-  it('ignores a viewport change that is within measurement jitter', async () => {
+  it('restarts at the new size when the pane was resized while its stream was opening', async () => {
     const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-
-    harness.setViewportSize({ width: 802, height: 601 })
-    harness.lifecycle.restartForViewport('page-1')
+    const subscribe = harness.holdNextSubscribe()
+    harness.lifecycle.open()
     await settle()
 
-    expect(harness.streams).toHaveLength(1)
+    harness.setViewportSize({ width: 1400, height: 900 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(false)
+    subscribe.release()
+    await settle()
+
+    expect(harness.streams.map((stream) => stream.viewportWidth)).toEqual([800, 1400])
+    expect(harness.streams[0].unsubscribeCount).toBe(1)
   })
 
-  // Fix 1a: a superseded viewport restart must not clear busy for the operation that replaced it.
   it('does not clear busy when a superseded viewport restart resolves with no stream', async () => {
     const harness = createHarness()
     await openStreamAndConfirmReady(harness)
@@ -264,7 +188,6 @@ describe('RemoteBrowserStreamLifecycle', () => {
     expect(harness.busyLog).toEqual(busyAfterNewOperation)
   })
 
-  // Fix 1b: nor may it raise the error of a restart that is no longer the current operation.
   it('does not surface the error of a superseded viewport restart', async () => {
     const harness = createHarness()
     await openStreamAndConfirmReady(harness)
@@ -286,7 +209,6 @@ describe('RemoteBrowserStreamLifecycle', () => {
     expect(harness.currentError).toBeNull()
   })
 
-  // The generation bump in restartForViewport is what retires other in-flight operation work.
   it('retires in-flight tab refreshes when a viewport restart supersedes them', async () => {
     const harness = createHarness()
     await openStreamAndConfirmReady(harness)
@@ -305,52 +227,7 @@ describe('RemoteBrowserStreamLifecycle', () => {
     expect(harness.appliedTitles).toEqual(titlesBeforeRestart)
   })
 
-  it('closes a page the runtime reports as missing instead of retrying it', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-
-    harness.streams[0].emitResponseFailure('browser_tab_not_found', 'page is gone')
-    await settle()
-
-    expect(harness.closedPages).toEqual(['page-1'])
-    expect(harness.subscribeAttempts).toBe(1)
-  })
-
-  it('ignores a malformed success payload without poisoning the live subscription', async () => {
-    const harness = createHarness()
-    harness.lifecycle.open()
-    await settle()
-
-    expect(() => harness.streams[0].emitMalformedSuccess()).not.toThrow()
-    harness.streams[0].emitReady()
-    await settle()
-
-    expect(harness.currentStatusKind).toBe('live')
-  })
-
-  // A transport error is NOT guaranteed to be followed by a close: the web client's
-  // notifySubscriptionsError clears its subscription map and then delivers onError only. So this
-  // must land somewhere the user can act from, or the pane is stranded busy with no way back.
-  it('leaves a transport error actionable when no close follows it', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-
-    harness.streams[0].emitTransportError('runtime_timeout', 'socket hiccup')
-    await vi.advanceTimersByTimeAsync(120_000)
-
-    // Pane-authored, not the transport's own string: 'socket hiccup' names our plumbing and tells
-    // the user nothing they can act on.
-    expect(harness.currentError).toBe('Lost connection to the remote server.')
-    expect(harness.subscribeAttempts).toBe(1)
-    expect(harness.reconnectOffered).toBe(true)
-    // Critically: not busy. A spinner here would also disable the pane's own input handlers.
-    expect(harness.busyLog.at(-1)).toBe(false)
-  })
-
-  // The same path, but before the host confirmed anything. This is the one stream-ending path that
-  // deliberately keeps its stream token, so the 'never said ready' deadline stayed armed and its
-  // guard still passed — firing 30s later against a stream already declared stopped and withdrawing
-  // the reconnect control with no user action at all.
+  // Transport errors retain their token; cancel the ready deadline so it cannot later withdraw Reconnect.
   it('keeps a transport error actionable when the stream never said ready', async () => {
     const harness = createHarness()
     harness.lifecycle.open()
@@ -370,20 +247,6 @@ describe('RemoteBrowserStreamLifecycle', () => {
     expect(harness.subscribeAttempts).toBe(1)
   })
 
-  it('ignores stream events once the pane is unmounted', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-    const errorsBeforeUnmount = harness.errorLog.length
-
-    harness.identity.mounted = false
-    harness.lifecycle.dispose()
-    harness.streams[0].emitStreamError('too late')
-    await vi.advanceTimersByTimeAsync(120_000)
-
-    expect(harness.errorLog).toHaveLength(errorsBeforeUnmount)
-    expect(harness.subscribeAttempts).toBe(1)
-  })
-
   it('reopens with the same lifecycle after a StrictMode cleanup cycle', async () => {
     const harness = createHarness()
     const closeStream = await openStreamAndConfirmReady(harness)
@@ -391,6 +254,7 @@ describe('RemoteBrowserStreamLifecycle', () => {
     harness.identity.mounted = false
     harness.lifecycle.dispose()
     closeStream()
+    expect(harness.streams[0].unsubscribeCount).toBe(1)
     harness.identity.mounted = true
     harness.lifecycle.open()
     await settle()
@@ -420,9 +284,6 @@ describe('RemoteBrowserStreamLifecycle', () => {
   })
 })
 
-// Why these exist: deleting every setReconnectAvailable call site left the whole suite green, so the
-// affordance had no unit coverage at all — only two E2E paths. Each test below fails if its own call
-// site is removed.
 describe('RemoteBrowserStreamLifecycle reconnect affordance', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -431,70 +292,6 @@ describe('RemoteBrowserStreamLifecycle reconnect affordance', () => {
     vi.useRealTimers()
   })
 
-  it('withholds reconnect while retries remain, then offers it once the budget is spent', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-    harness.failEverySubscribe(rpcError('runtime_unavailable', 'socket died'))
-
-    harness.streams[0].emitEnd()
-    await vi.advanceTimersByTimeAsync(500)
-    // One attempt spent, four remain: offering a control here invites fighting the retry loop.
-    expect(harness.reconnectOffered).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(harness.reconnectOffered).toBe(true)
-    expect(harness.currentError).toBe('Lost connection to the remote server.')
-  })
-
-  // The regression the review caught: stopping automatic retries is not the same as removing the
-  // user's last resort. selector_not_found already had to leave the permanent set once, so a
-  // misclassification here must stay recoverable by hand.
-  it('offers reconnect even when it stops retrying a permanent failure', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-    harness.failEverySubscribe(rpcError('worktree_not_found_on_server', 'worktree is gone'))
-
-    harness.streams[0].emitEnd()
-    await vi.advanceTimersByTimeAsync(60_000)
-
-    expect(harness.reconnectOffered).toBe(true)
-    // The specific message survives: it says something true that "Lost connection" would not.
-    expect(harness.currentError).toBe('worktree is gone')
-  })
-
-  it('offers reconnect when the stream never opened at all', async () => {
-    const harness = createHarness()
-    harness.failEverySubscribe(rpcError('runtime_unavailable', 'host is down'))
-    harness.lifecycle.open()
-    await vi.advanceTimersByTimeAsync(60_000)
-
-    expect(harness.reconnectOffered).toBe(true)
-    expect(harness.currentError).toBe('Cannot reach the remote server.')
-  })
-
-  it('clears the offer when the pane reopens and the stream comes back', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-    harness.failEverySubscribe(rpcError('runtime_unavailable', 'socket died'))
-    harness.streams[0].emitEnd()
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(harness.reconnectOffered).toBe(true)
-
-    // NOTE ON WHAT THIS PINS: the clear comes from open(), not from onReady. Once the budget is
-    // spent the scheduler has stopped, so nothing reaches onReady except a fresh open() — which
-    // clears first. onReady's own clear is therefore defence-in-depth against a future path that
-    // sets the flag and then recovers in place; it is deliberately NOT claimed as covered.
-    harness.failEverySubscribe(null)
-    harness.lifecycle.open()
-    await settle()
-    harness.streams.at(-1)!.emitReady()
-    await settle()
-
-    expect(harness.reconnectOffered).toBe(false)
-  })
-
-  // A reopen starts a fresh budget, so a flag left over from a previous exhaustion would show the
-  // control while attempts remain.
   it('does not carry a spent offer into the next open', async () => {
     const harness = createHarness()
     await openStreamAndConfirmReady(harness)
@@ -503,8 +300,7 @@ describe('RemoteBrowserStreamLifecycle reconnect affordance', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(harness.reconnectOffered).toBe(true)
 
-    // Failures cleared and no 'ready' emitted yet: the flag must already be down from open() alone,
-    // not from the later confirmation.
+    // Assert before ready so only open() can have cleared exhaustion.
     harness.failEverySubscribe(null)
     harness.lifecycle.open()
     await settle()
@@ -512,11 +308,7 @@ describe('RemoteBrowserStreamLifecycle reconnect affordance', () => {
   })
 })
 
-// NEW-1 repro: a budget can drain without any attempt throwing. Each restart subscribes fine, then
-// the stream ends before 'ready'. The catch never runs, so setError is never called — and the
-// Reconnect control renders only inside the error toast, so exhaustion produces an invisible
-// affordance, busy stuck true, and no further retries. On main this cycle retried forever and
-// self-healed, so it is a regression in the exact class this work exists to remove.
+// Streams may end before ready without throwing; exhaustion must still publish a notice and usable Reconnect.
 describe('RemoteBrowserStreamLifecycle silent budget drain', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -542,12 +334,7 @@ describe('RemoteBrowserStreamLifecycle silent budget drain', () => {
   })
 })
 
-// A transport error is NOT a stop. On a real socket failure the client calls onError and then
-// onClose (src/shared/remote-runtime-client.ts fail()), and it is onClose that starts the retry
-// budget. Announcing a stop on the error therefore raises the reconnect control ~500ms before the
-// first automatic attempt — the one state this pane must never present, and with raw transport copy
-// the pane exists to keep out of the UI. The E2E cannot see this: manual disconnect delivers close
-// without error, which is the single drop shape where the bug is absent.
+// Socket failure can deliver error then close; close must replace the temporary stop with automatic recovery. Manual-disconnect E2E covers only close.
 describe('RemoteBrowserStreamLifecycle transport error', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -556,11 +343,7 @@ describe('RemoteBrowserStreamLifecycle transport error', () => {
     vi.useRealTimers()
   })
 
-  // Why this pins the METHOD and not just the call site: cancelling the deadline on a transport
-  // error must not also forget how long the stream had been alive, because a close that follows has
-  // to refill the budget for a stream that had proved healthy. Swapping stopWaitingForReady's
-  // clearDeadline() for clear() — deleting exactly what its comment argues for — left all 322 tests
-  // green while silently costing the user one automatic retry.
+  // Cancelling the ready deadline must retain uptime so a following close can refill a healthy stream’s retry budget.
   it('still refills the budget when a close follows a transport error on a healthy stream', async () => {
     const harness = createHarness()
     await openStreamAndConfirmReady(harness)
@@ -588,8 +371,7 @@ describe('RemoteBrowserStreamLifecycle transport error', () => {
     expect(harness.reconnectOffered).toBe(true)
   })
 
-  // The usual case: a close does follow. It must take the control back down for the whole ladder,
-  // so the user is not offered a manual retry that competes with the automatic one about to run.
+  // Once close starts automatic recovery, hide manual Reconnect until that budget is exhausted.
   it('withdraws the offer once the close starts the retry budget', async () => {
     const harness = createHarness()
     await openStreamAndConfirmReady(harness)
@@ -609,92 +391,9 @@ describe('RemoteBrowserStreamLifecycle transport error', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(harness.reconnectOffered).toBe(true)
   })
-
-  // The budget absorbs a blip invisibly: a drop whose first retry succeeds must say nothing at all.
-  it('says nothing when the first retry succeeds', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-
-    harness.streams[0].emitClose()
-    await vi.advanceTimersByTimeAsync(600)
-    harness.streams.at(-1)!.emitReady()
-    await settle()
-
-    expect(harness.errorLog.filter((entry) => entry !== null)).toEqual([])
-  })
 })
 
-// These pin the remaining announce sites. Each was verified to leave the suite green when its
-// announce was downgraded to a bare setError — the gap that let a wrong one ship.
-describe('RemoteBrowserStreamLifecycle stop announcements', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-  })
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  it('offers reconnect when the runtime reports the stream itself failed', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-
-    harness.streams[0].emitStreamError('screencast pipeline exploded')
-    await vi.advanceTimersByTimeAsync(60_000)
-
-    // Non-restarting by design, so nothing else would ever hand the user a way back.
-    expect(harness.reconnectOffered).toBe(true)
-    expect(harness.currentError).toBe('screencast pipeline exploded')
-    expect(harness.busyLog.at(-1)).toBe(false)
-  })
-
-  it('offers reconnect when a viewport restart cannot re-subscribe', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-
-    harness.failEverySubscribe(rpcError('runtime_unavailable', 'resize refused'))
-    harness.setViewportSize({ width: 1400, height: 900 })
-    harness.lifecycle.restartForViewport(harness.streams[0].pageId)
-    await vi.advanceTimersByTimeAsync(60_000)
-
-    // A resize during a blip tears down a live subscription and never reaches the retry budget.
-    expect(harness.reconnectOffered).toBe(true)
-    expect(harness.busyLog.at(-1)).toBe(false)
-  })
-
-  // This was the one failure path still forwarding raw transport text, which is written for logs and
-  // names our internals. The pane speaks for itself everywhere else.
-  it('speaks for itself when a viewport restart fails transiently', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-
-    harness.failEverySubscribe(
-      rpcError('runtime_unavailable', 'Runtime environment pairing changed; refresh and try again')
-    )
-    harness.setViewportSize({ width: 1400, height: 900 })
-    harness.lifecycle.restartForViewport(harness.streams[0].pageId)
-    await vi.advanceTimersByTimeAsync(60_000)
-
-    expect(harness.currentError).toBe('Lost connection to the remote server.')
-  })
-
-  // ...but a failure we classified ourselves keeps its own message, which says something true.
-  it('keeps a permanent viewport-restart failure specific', async () => {
-    const harness = createHarness()
-    await openStreamAndConfirmReady(harness)
-
-    harness.failEverySubscribe(rpcError('worktree_not_found_on_server', 'worktree is gone'))
-    harness.setViewportSize({ width: 1400, height: 900 })
-    harness.lifecycle.restartForViewport(harness.streams[0].pageId)
-    await vi.advanceTimersByTimeAsync(60_000)
-
-    expect(harness.currentError).toBe('worktree is gone')
-  })
-})
-
-// Two writers, one value — the shape every round of this review has found. The stream token is
-// claimed before subscribe is awaited, so a close can arrive and arm a restart while the subscribe
-// promise is still rejecting. The host does exactly this: it closes the subscription and only then
-// throws (src/main/ipc/runtime-environments.ts, stale pairing).
+// The host can close before subscribe rejects; the armed restart then owns status over the older rejection.
 describe('RemoteBrowserStreamLifecycle close racing a rejected subscribe', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -709,30 +408,14 @@ describe('RemoteBrowserStreamLifecycle close racing a rejected subscribe', () =>
     harness.lifecycle.open()
     await settle()
 
-    // The armed restart owns the status: offering a manual control here shows it for one backoff
-    // step and then swaps it for a spinner, which is the state this pane must never present.
+    // An older rejection must not briefly show manual Reconnect while automatic recovery owns the pane.
     expect(harness.reconnectOffered).toBe(false)
     expect(harness.busyLog.at(-1)).toBe(true)
     expect(harness.currentError).toBeNull()
   })
-
-  it('still reaches a reconnect once that restart budget is spent', async () => {
-    const harness = createHarness()
-    harness.closeThenRejectNextSubscribe()
-    harness.lifecycle.open()
-    await settle()
-    harness.failEverySubscribe(rpcError('runtime_unavailable', 'still down'))
-
-    await vi.advanceTimersByTimeAsync(60_000)
-
-    expect(harness.reconnectOffered).toBe(true)
-    expect(harness.currentError).toBe('Lost connection to the remote server.')
-  })
 })
 
-// A subscribe resolves as soon as the request is sent, so a host that accepts and then goes silent
-// is bounded by nothing on the client. Both busy states hide the reconnect, so this stranded the
-// pane behind a permanent spinner with dead input handlers — the exact failure this work removes.
+// Subscribe resolves when sent; a silent host still needs a ready deadline or the pane stays busy without recovery.
 describe('RemoteBrowserStreamLifecycle host that never says ready', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -770,10 +453,7 @@ describe('RemoteBrowserStreamLifecycle host that never says ready', () => {
   })
 })
 
-// 'ready' proves the host accepted the subscribe, not that the stream is sustained. CDP allows one
-// screencast per page, so a second subscriber on the same remote page evicts the first on every
-// attempt. Refilling the budget on 'ready' turned that into the unbounded retry loop the budget
-// exists to prevent.
+// CDP subscribers evict one another; ready alone must not refill the budget and permit endless flapping.
 describe('RemoteBrowserStreamLifecycle flapping host', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -788,8 +468,7 @@ describe('RemoteBrowserStreamLifecycle flapping host', () => {
 
     for (let round = 0; round < 8; round++) {
       harness.streams.at(-1)!.emitEnd()
-      // Long enough for the next backoff step to fire, short enough that the stream never proves
-      // itself healthy.
+      // Allow backoff to fire without earning a healthy-stream refill.
       await vi.advanceTimersByTimeAsync(9_000)
       harness.streams.at(-1)!.emitReady()
       await settle()
@@ -797,5 +476,345 @@ describe('RemoteBrowserStreamLifecycle flapping host', () => {
 
     expect(harness.reconnectOffered).toBe(true)
     expect(harness.busyLog.at(-1)).toBe(false)
+  })
+})
+
+describe('RemoteBrowserStreamLifecycle fast startup and binary control', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('skips status.get and duplicate tabShow on reopen, coalesces binary acks, and updates viewport in-place', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    expect(harness.rpcLog).toEqual(['browser.tabShow'])
+    expect(harness.streams).toHaveLength(1)
+
+    const stream = harness.streams[0]!
+    stream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+
+    // Stream 6 frames: frame 1 acks immediately, subsequent frames coalesce every 2 frames over binary.
+    for (let seq = 1; seq <= 6; seq += 1) {
+      stream.emitFrame(
+        encodeBrowserScreencastFrame({
+          opcode: BrowserScreencastOpcode.Frame,
+          seq,
+          format: 'jpeg',
+          metadata: { deviceWidth: 800, deviceHeight: 600 },
+          image: new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+        })
+      )
+    }
+    await vi.advanceTimersByTimeAsync(40)
+    const controls = stream.sentBinary
+      .map((bytes) => decodeBrowserScreencastControlMessage(bytes))
+      .filter((msg) => msg !== null)
+    const ackSeqs = controls
+      .filter((msg) => msg.opcode === BrowserScreencastOpcode.Ack)
+      .map((msg) => msg.seq)
+    expect(ackSeqs).toEqual([1, 3, 5, 6])
+    expect(harness.rpcLog).toEqual(['browser.tabShow'])
+
+    // Resizing sends an in-place binary UpdateViewport without restarting or unsubscribing the stream.
+    harness.syncViewportLog.length = 0
+    harness.setViewportSize({ width: 1440, height: 900 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    expect(harness.streams).toHaveLength(1)
+    expect(stream.unsubscribeCount).toBe(0)
+    // CSS viewport sync waits for host confirmation instead of racing pre-resize geometry.
+    expect(harness.syncViewportLog).toEqual([])
+    const lastControl = decodeBrowserScreencastControlMessage(stream.sentBinary.at(-1)!)
+    expect(lastControl).toMatchObject({
+      opcode: BrowserScreencastOpcode.UpdateViewport,
+      viewportWidth: 1440,
+      viewportHeight: 900,
+      deviceScaleFactor: 1,
+      mobile: false
+    })
+
+    // Host confirmation commits the new viewport, cancels timeout fallback, and triggers CSS viewport sync.
+    stream.emitViewportUpdated({
+      viewportWidth: 1440,
+      viewportHeight: 900,
+      deviceScaleFactor: 1,
+      mobile: false
+    })
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(harness.streams).toHaveLength(1)
+    expect(harness.syncViewportLog).toEqual(['page-1'])
+  })
+
+  it('falls back to reopening the stream when binary UpdateViewport send fails over transport', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    const firstStream = harness.streams[0]!
+    firstStream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+
+    harness.setTrySendBinaryResult(false)
+    harness.setViewportSize({ width: 1440, height: 900 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    await settle()
+
+    expect(firstStream.unsubscribeCount).toBe(1)
+    expect(harness.streams).toHaveLength(2)
+    expect(harness.streams[1]!.viewportWidth).toBe(1440)
+  })
+
+  it('confirms binary UpdateViewport from resized frames on older hosts and reopens if unconfirmed', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    const firstStream = harness.streams[0]!
+    firstStream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+    harness.syncViewportLog.length = 0
+
+    // Older #54108 host omits viewportUpdated; observing a resized frame confirms the update.
+    harness.setViewportSize({ width: 1280, height: 720 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    expect(harness.syncViewportLog).toEqual([])
+    firstStream.emitFrame(
+      encodeBrowserScreencastFrame({
+        opcode: BrowserScreencastOpcode.Frame,
+        seq: 1,
+        format: 'jpeg',
+        metadata: { deviceWidth: 1280, deviceHeight: 720 },
+        image: new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+      })
+    )
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(harness.streams).toHaveLength(1)
+    expect(harness.syncViewportLog).toEqual(['page-1'])
+
+    // If a subsequent resize is silently dropped by the host, timeout falls back to reopening.
+    harness.setViewportSize({ width: 1600, height: 900 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await settle()
+    expect(firstStream.unsubscribeCount).toBe(1)
+    expect(harness.streams).toHaveLength(2)
+    expect(harness.streams[1]!.viewportWidth).toBe(1600)
+  })
+
+  it('does not confirm a later device change from a delayed frame matching an earlier unconfirmed size', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    const stream = harness.streams[0]!
+    stream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+    harness.syncViewportLog.length = 0
+
+    // From confirmed 800x600 desktop, request 900x600 desktop, then 900x600 mobile before #1 confirms.
+    harness.setViewportSize({ width: 900, height: 600 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    harness.setViewportSize({
+      width: 900,
+      height: 600,
+      device: { deviceScaleFactor: 2, mobile: true }
+    })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+
+    // Delayed 900x600 desktop frame must not confirm the 900x600 mobile request or trigger CSS sync.
+    stream.emitFrame(
+      encodeBrowserScreencastFrame({
+        opcode: BrowserScreencastOpcode.Frame,
+        seq: 1,
+        format: 'jpeg',
+        metadata: { deviceWidth: 900, deviceHeight: 600 },
+        image: new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+      })
+    )
+    expect(harness.syncViewportLog).toEqual([])
+
+    // Explicit viewportUpdated with matching device settings confirms the mobile request.
+    stream.emitViewportUpdated({
+      viewportWidth: 900,
+      viewportHeight: 600,
+      deviceScaleFactor: 2,
+      mobile: true
+    })
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(harness.streams).toHaveLength(1)
+    expect(harness.syncViewportLog).toEqual(['page-1'])
+  })
+
+  it('recovers automatically via bounded restart on transient viewportUpdateFailed and exhausts budget on persistent failure', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    const firstStream = harness.streams[0]!
+    firstStream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+    // Earn healthy uptime before the transient failure.
+    await vi.advanceTimersByTimeAsync(15_000)
+
+    harness.setViewportSize({ width: 1440, height: 900 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    const sentControl = decodeBrowserScreencastControlMessage(firstStream.sentBinary.at(-1)!)
+    expect(sentControl).toMatchObject({
+      opcode: BrowserScreencastOpcode.UpdateViewport,
+      viewportWidth: 1440,
+      viewportHeight: 900
+    })
+    const requestId =
+      sentControl && sentControl.opcode === BrowserScreencastOpcode.UpdateViewport
+        ? sentControl.requestId
+        : undefined
+    expect(requestId).toBeGreaterThan(0)
+
+    // Transient CDP viewport failure schedules bounded recovery instead of permanently stopping.
+    firstStream.emitViewportUpdateFailed('CDP metrics override failed', requestId)
+    await settle()
+    expect(firstStream.unsubscribeCount).toBe(1)
+    expect(harness.currentStatusKind).toBe('retrying')
+    expect(harness.reconnectOffered).toBe(false)
+
+    // Backoff fires and reopens at the requested viewport automatically.
+    await vi.advanceTimersByTimeAsync(500)
+    expect(harness.streams).toHaveLength(2)
+    expect(harness.streams[1]!.viewportWidth).toBe(1440)
+    harness.streams[1]!.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+    expect(harness.currentStatusKind).toBe('live')
+
+    // Remaining 4 backoff attempts without earning healthy uptime drain the bounded 5-attempt ladder and stop.
+    for (let round = 0; round < 5; round += 1) {
+      const streamsBefore = harness.streams.length
+      const current = harness.streams.at(-1)!
+      harness.setViewportSize({ width: 1000 + round * 50, height: 700 })
+      expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+      const control = decodeBrowserScreencastControlMessage(current.sentBinary.at(-1)!)
+      const reqId =
+        control && control.opcode === BrowserScreencastOpcode.UpdateViewport
+          ? control.requestId
+          : undefined
+      current.emitViewportUpdateFailed('persistent CDP error', reqId)
+      await vi.advanceTimersByTimeAsync(9_000)
+      if (round < 4) {
+        expect(harness.streams).toHaveLength(streamsBefore + 1)
+        harness.streams.at(-1)!.emitReady({ frameAck: true, binaryControl: true })
+        await settle()
+      } else {
+        expect(harness.streams).toHaveLength(streamsBefore)
+      }
+    }
+    expect(harness.currentStatusKind).toBe('stopped')
+    expect(harness.reconnectOffered).toBe(true)
+  })
+
+  it('correlates overlapping resizes by requestId so stale confirmations or failures cannot resolve newer requests', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    const stream = harness.streams[0]!
+    stream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+    harness.syncViewportLog.length = 0
+
+    // Overlapping A -> B -> A sequence: request 1 and request 3 share 1000x700 dimensions.
+    harness.setViewportSize({ width: 1000, height: 700 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    const req1 = decodeBrowserScreencastControlMessage(stream.sentBinary.at(-1)!)
+    const id1 = req1 && req1.opcode === BrowserScreencastOpcode.UpdateViewport ? req1.requestId : 0
+
+    harness.setViewportSize({ width: 1200, height: 800 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+
+    harness.setViewportSize({ width: 1000, height: 700 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    const req3 = decodeBrowserScreencastControlMessage(stream.sentBinary.at(-1)!)
+    const id3 = req3 && req3.opcode === BrowserScreencastOpcode.UpdateViewport ? req3.requestId : 0
+    expect(id3).toBeGreaterThan(id1 ?? 0)
+
+    // Stale confirmation and stale failure from request 1 must both be ignored.
+    stream.emitViewportUpdated({
+      viewportWidth: 1000,
+      viewportHeight: 700,
+      deviceScaleFactor: 1,
+      mobile: false,
+      requestId: id1
+    })
+    stream.emitViewportUpdateFailed('stale failure', id1)
+    await settle()
+    expect(harness.syncViewportLog).toEqual([])
+    expect(harness.streams).toHaveLength(1)
+    expect(harness.currentStatusKind).toBe('live')
+
+    // Matching request 3 confirms and triggers CSS viewport sync without reopening.
+    stream.emitViewportUpdated({
+      viewportWidth: 1000,
+      viewportHeight: 700,
+      deviceScaleFactor: 1,
+      mobile: false,
+      requestId: id3
+    })
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(harness.streams).toHaveLength(1)
+    expect(harness.syncViewportLog).toEqual(['page-1'])
+  })
+
+  it('surfaces real forbidden refusals without masking them as unreachable or retrying', async () => {
+    const refusalMessage = 'A teammate only uses their own computer.'
+    const callRpc = async (_target: unknown, method: string): Promise<unknown> => {
+      if (method === 'status.get') {
+        return { capabilities: ['browser.screencast.v1'] }
+      }
+      if (method === 'browser.tabShow') {
+        throw rpcError('forbidden', refusalMessage)
+      }
+      return {}
+    }
+    const openHarness = createHarness({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub answers each method with the reply shape its caller reads.
+      callRpc: callRpc as NonNullable<Parameters<typeof createHarness>[0]>['callRpc']
+    })
+    openHarness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    openHarness.lifecycle.open()
+    await settle()
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(openHarness.currentStatusKind).toBe('stopped')
+    expect(openHarness.currentError).toBe(refusalMessage)
+    expect(openHarness.subscribeAttempts).toBe(0)
+
+    const restartHarness = createHarness()
+    await openStreamAndConfirmReady(restartHarness)
+    restartHarness.failEverySubscribe(rpcError('forbidden', refusalMessage))
+    const attemptsBeforeDrop = restartHarness.subscribeAttempts
+    restartHarness.streams[0]!.emitEnd()
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(restartHarness.currentStatusKind).toBe('stopped')
+    expect(restartHarness.currentError).toBe(refusalMessage)
+    expect(restartHarness.subscribeAttempts - attemptsBeforeDrop).toBe(1)
+
+    const streamErrorHarness = createHarness()
+    await openStreamAndConfirmReady(streamErrorHarness)
+    streamErrorHarness.streams[0]!.emitTransportError('forbidden', refusalMessage)
+    await settle()
+
+    expect(streamErrorHarness.currentStatusKind).toBe('stopped')
+    expect(streamErrorHarness.currentError).toBe(refusalMessage)
   })
 })

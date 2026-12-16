@@ -1,8 +1,32 @@
-import type { CoordinatorStatus, CoordinatorRun } from '../../types'
+import type { CoordinatorStatus } from '../orchestration-records'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
+import { everyColumnOf } from '../row-column-lists'
 
-// ── Coordinator Runs ──
+export type CoordinatorRun = {
+  id: string
+  spec: string
+  status: CoordinatorStatus
+  coordinator_handle: string
+  poll_interval_ms: number
+  created_at: string
+  completed_at: string | null
+  scheduler_lost_at: string | null
+  /** Whose Run it is (`DispatchStarter`), stamped when it was made; null from before. */
+  starter_person: string | null
+}
+
+const COORDINATOR_RUN_COLUMN_LIST = everyColumnOf<CoordinatorRun>()([
+  'id',
+  'spec',
+  'status',
+  'coordinator_handle',
+  'poll_interval_ms',
+  'created_at',
+  'completed_at',
+  'scheduler_lost_at',
+  'starter_person'
+])
 
 export function createCoordinatorRun(
   this: OrchestrationDb,
@@ -10,21 +34,27 @@ export function createCoordinatorRun(
     spec: string
     coordinatorHandle: string
     pollIntervalMs?: number
+    /** Whose Run it is (`startingDispatchCreator`), stamped once; its Dispatches carry it. */
+    starter?: string
   }
 ): CoordinatorRun {
   const id = generateId('run')
   this.db
     .prepare(
-      "INSERT INTO coordinator_runs (id, spec, status, coordinator_handle, poll_interval_ms) VALUES (?, ?, 'running', ?, ?)"
+      "INSERT INTO coordinator_runs (id, spec, status, coordinator_handle, poll_interval_ms, starter_person) VALUES (?, ?, 'running', ?, ?, ?)"
     )
-    .run(id, run.spec, run.coordinatorHandle, run.pollIntervalMs ?? 2000)
-  return this.db.prepare('SELECT * FROM coordinator_runs WHERE id = ?').get(id) as CoordinatorRun
+    .run(id, run.spec, run.coordinatorHandle, run.pollIntervalMs ?? 2000, run.starter ?? null)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COORDINATOR_RUN_COLUMN_LIST names every CoordinatorRun column.
+  return this.db
+    .prepare(`SELECT ${COORDINATOR_RUN_COLUMN_LIST} FROM coordinator_runs WHERE id = ?`)
+    .get(id) as CoordinatorRun
 }
 
 export function getCoordinatorRun(this: OrchestrationDb, id: string): CoordinatorRun | undefined {
-  return this.db.prepare('SELECT * FROM coordinator_runs WHERE id = ?').get(id) as
-    | CoordinatorRun
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COORDINATOR_RUN_COLUMN_LIST names every CoordinatorRun column.
+  return this.db
+    .prepare(`SELECT ${COORDINATOR_RUN_COLUMN_LIST} FROM coordinator_runs WHERE id = ?`)
+    .get(id) as CoordinatorRun | undefined
 }
 
 export function updateCoordinatorRun(
@@ -43,14 +73,13 @@ export function updateCoordinatorRun(
 }
 
 export function getActiveCoordinatorRun(this: OrchestrationDb): CoordinatorRun | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COORDINATOR_RUN_COLUMN_LIST names every CoordinatorRun column.
   return this.db
     .prepare(
-      "SELECT * FROM coordinator_runs WHERE status = 'running' ORDER BY created_at DESC LIMIT 1"
+      `SELECT ${COORDINATOR_RUN_COLUMN_LIST} FROM coordinator_runs WHERE status = 'running' ORDER BY created_at DESC LIMIT 1`
     )
     .get() as CoordinatorRun | undefined
 }
-
-// ── Queries for Coordinator ──
 
 export function getIdleTerminals(this: OrchestrationDb, excludeHandles: string[] = []): string[] {
   const active = this.db
@@ -62,7 +91,6 @@ export function getIdleTerminals(this: OrchestrationDb, excludeHandles: string[]
   for (const h of excludeHandles) {
     busyHandles.add(h)
   }
-  // Return handles from message history that aren't busy
   const allHandles = this.db
     .prepare(
       // Why: alias the UNION column — otherwise the row shape depends on the first branch's column name.

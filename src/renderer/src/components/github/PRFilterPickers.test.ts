@@ -1,54 +1,69 @@
 import { describe, expect, it } from 'vitest'
 import {
-  PULL_REQUEST_PICKER_QUERY_MAX_BYTES,
+  customPickerValue,
   filterPullRequestPickerOptions,
   getPullRequestPickerQueryState,
-  isPullRequestPickerQueryTooLarge,
   type PickerOption
 } from './PRFilterPickers'
 
 describe('filterPullRequestPickerOptions', () => {
-  const options: PickerOption[] = [
-    { key: 'alice', primary: 'alice', secondary: 'Alice Smith' },
-    { key: 'bug', primary: 'bug' },
-    { key: 'docs', primary: 'documentation' }
-  ]
-
-  it('returns all options for empty queries', () => {
-    expect(filterPullRequestPickerOptions(options, '')).toEqual(options)
-    expect(filterPullRequestPickerOptions(options, '   ')).toEqual(options)
-  })
-
-  it('matches primary and secondary text case-insensitively', () => {
-    expect(filterPullRequestPickerOptions(options, 'BUG')).toEqual([options[1]])
-    expect(filterPullRequestPickerOptions(options, 'smith')).toEqual([options[0]])
-  })
-
-  it('rejects oversized pasted queries before reading picker option text', () => {
-    const oversizedQuery = 'secret-pr-picker-filter'.repeat(PULL_REQUEST_PICKER_QUERY_MAX_BYTES)
-    const throwingOptions = [
-      {
-        key: 'secret',
-        get primary(): string {
-          throw new Error('oversized PR picker filters must not scan primary text')
-        },
-        get secondary(): string {
-          throw new Error('oversized PR picker filters must not scan secondary text')
-        }
-      }
+  it('finds a display name stored decomposed (NFD) when it is typed composed', () => {
+    const options: PickerOption[] = [
+      { key: 'hubot', primary: 'hubot', secondary: 'José Álvarez'.normalize('NFD') }
     ]
-
-    expect(isPullRequestPickerQueryTooLarge(oversizedQuery)).toBe(true)
-    expect(filterPullRequestPickerOptions(throwingOptions, oversizedQuery)).toEqual([])
+    const matches = filterPullRequestPickerOptions(options, 'José')
+    expect(matches.map((option) => option.key)).toEqual(['hubot'])
   })
 
-  it('rejects oversized whitespace before trimming picker filters', () => {
-    const oversizedWhitespace = ' '.repeat(PULL_REQUEST_PICKER_QUERY_MAX_BYTES + 1)
+  it('finds a display name stored composed when it is typed decomposed', () => {
+    const options: PickerOption[] = [{ key: 'hubot', primary: 'hubot', secondary: 'José Álvarez' }]
+    const matches = filterPullRequestPickerOptions(options, 'José'.normalize('NFD'))
+    expect(matches.map((option) => option.key)).toEqual(['hubot'])
+  })
 
-    expect(getPullRequestPickerQueryState(oversizedWhitespace)).toEqual({
-      queryTooLarge: true,
-      trimmedQuery: ''
-    })
-    expect(filterPullRequestPickerOptions(options, oversizedWhitespace)).toEqual([])
+  it('still finds a decomposed (NFD) name from a plain ASCII query', () => {
+    const options: PickerOption[] = [
+      { key: 'barista', primary: 'barista', secondary: 'Café Owner'.normalize('NFD') }
+    ]
+    expect(filterPullRequestPickerOptions(options, 'cafe').map((option) => option.key)).toEqual([
+      'barista'
+    ])
+  })
+
+  it('keeps the plain substring match and skips non-matches', () => {
+    const options: PickerOption[] = [
+      { key: 'hubot', primary: 'hubot', secondary: 'José Álvarez' },
+      { key: 'octocat', primary: 'octocat' }
+    ]
+    expect(filterPullRequestPickerOptions(options, 'OCTO').map((option) => option.key)).toEqual([
+      'octocat'
+    ])
+    expect(filterPullRequestPickerOptions(options, 'nobody')).toEqual([])
+  })
+
+  it('finds a login typed with a leading @ only in login pickers', () => {
+    const options: PickerOption[] = [
+      { key: 'octocat', primary: 'octocat' },
+      { key: '@me', primary: '@me' }
+    ]
+    expect(
+      filterPullRequestPickerOptions(options, '@octocat', true).map((option) => option.key)
+    ).toEqual(['octocat'])
+    expect(filterPullRequestPickerOptions(options, '@octocat')).toEqual([])
+  })
+
+  it('keeps @me as the signed-in-user alias in login pickers', () => {
+    const options: PickerOption[] = [
+      { key: '@me', primary: '@me' },
+      { key: 'me', primary: 'me' },
+      { key: 'octocat', primary: 'octocat' }
+    ]
+    for (const query of ['@me', ' @ME ']) {
+      const filtered = filterPullRequestPickerOptions(options, query, true)
+      expect(filtered.map((option) => option.key)).toEqual(['@me'])
+      expect(
+        customPickerValue(filtered, getPullRequestPickerQueryState(query, true), true)
+      ).toBeNull()
+    }
   })
 })

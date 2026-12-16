@@ -1,15 +1,15 @@
-import type { GitBranchChangeEntry } from '../../../../../../shared/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git-status-types'
+import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import {
   getDiscardAllPaths,
   getUnstageAllPaths,
   isStageableStatusEntry
-} from '../commit/discard-all-sequence'
+} from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import {
   collectSourceControlTreeFileEntries,
   type SourceControlTreeNode
-} from '../../source-control-tree'
-import type { SourceControlSectionArea } from './section-order'
+} from '../../../../../../shared/source-control/listing/source-control-tree'
+import type { SourceControlSectionArea } from '../../../../../../shared/source-control/listing/source-control-section-order'
 
 export type GitStatusSourceControlTreeNode = SourceControlTreeNode<
   GitStatusEntry,
@@ -31,11 +31,20 @@ export type SourceControlDirectoryActionPaths = {
   discardPaths: string[]
 }
 
+const directoryActionPathsCache = new WeakMap<
+  SourceControlTreeDirectoryNode,
+  SourceControlDirectoryActionPaths
+>()
+
 export function getSourceControlDirectoryActionPaths(
   node: SourceControlTreeDirectoryNode
 ): SourceControlDirectoryActionPaths {
+  const cached = directoryActionPathsCache.get(node)
+  if (cached) {
+    return cached
+  }
   const entries = collectSourceControlTreeFileEntries(node)
-  return {
+  const paths: SourceControlDirectoryActionPaths = {
     stagePaths: entries.filter(isStageableStatusEntry).map((entry) => entry.path),
     unstagePaths: getUnstageAllPaths(entries),
     discardPaths:
@@ -43,4 +52,6 @@ export function getSourceControlDirectoryActionPaths(
         ? getDiscardAllPaths(entries, node.area)
         : []
   }
+  directoryActionPathsCache.set(node, paths)
+  return paths
 }

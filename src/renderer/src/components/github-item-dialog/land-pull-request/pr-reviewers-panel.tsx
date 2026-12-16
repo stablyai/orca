@@ -1,29 +1,28 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { LoaderCircle, Pencil } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAppStore } from '@/store'
-import { getActiveRuntimeTarget } from '@/runtime/runtime-rpc-client'
-import { useRepoAssignees } from '@/hooks/useIssueMetadata'
-import { useRepoAssigneesBySlug } from '@/hooks/useGitHubSlugMetadata'
-import { getGitHubPRReviewerRows } from '@/components/github-pr-reviewer-display'
+import { useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
+import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
+import { getGitHubPRReviewerRows } from '../../../../../shared/github/pull-requests/pr-reviewer-display'
 import {
   filterGitHubPRReviewerCandidates,
   getGitHubPRReviewerQueryState
 } from '@/components/github/github-pr-reviewer-candidate-filter'
-import { getTaskSourceRuntimeSettings } from '../../../../../shared/task-source-context'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/task-source-context'
-import { translate } from '@/i18n/i18n'
-import { getSettingsForRepoRuntimeOwner } from '@/lib/repo-runtime-owner'
+import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { useTranslate } from '@/i18n/use-translate'
+import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import { mergeReviewerSuggestions } from '@/components/github/work-item-state-presentation'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
 import { PRReviewersPickerList } from './pr-reviewers-picker-row'
 import { PRReviewersRequestedList } from './pr-reviewers-requested-list'
 import { removePRReviewers, requestPRReviewers } from './pr-reviewers-request-actions'
+import { appStoreActions } from '@/store/actions'
 
 export function PRReviewersPanel({
   item,
@@ -31,7 +30,8 @@ export function PRReviewersPanel({
   repoPath,
   sourceContext,
   projectOrigin,
-  onReviewersRequested
+  onReviewersRequested,
+  onMutated
 }: {
   item: GitHubWorkItem
   loading: boolean
@@ -39,7 +39,9 @@ export function PRReviewersPanel({
   sourceContext?: TaskSourceContext | null
   projectOrigin?: GitHubItemDialogProjectOrigin
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
+  onMutated: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [reviewerInput, setReviewerInput] = useState('')
   const [activeReviewerCursor, setActiveReviewerCursor] = useState({
@@ -55,19 +57,9 @@ export function PRReviewersPanel({
     repoId: item.repoId,
     reviewRequests: item.reviewRequests
   }))
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
-  const repoOwnerSettings = useAppStore(
-    useShallow((s) => getSettingsForRepoRuntimeOwner(s, item.repoId ?? null))
-  )
-  const sourceSettings = useMemo(
-    () =>
-      sourceContext?.provider === 'github'
-        ? ({
-            ...repoOwnerSettings,
-            ...getTaskSourceRuntimeSettings(sourceContext)
-          } as typeof repoOwnerSettings)
-        : repoOwnerSettings,
-    [repoOwnerSettings, sourceContext]
+  const patchWorkItem = appStoreActions.patchWorkItem
+  const ownerTarget = useAppStore(
+    useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )
   const reviewerInputRef = useRef<HTMLInputElement | null>(null)
   const reviewerInputFocusFrameRef = useRef<number | null>(null)
@@ -145,13 +137,13 @@ export function PRReviewersPanel({
     open && reviewRepo ? reviewRepo.owner : null,
     open && reviewRepo ? reviewRepo.repo : null,
     reviewerSeedUsers.map((user) => user.login),
-    sourceSettings,
+    ownerTarget,
     reviewRepo?.host
   )
   const reviewerMetadataByPath = useRepoAssignees(
     open && !reviewRepo ? repoPath : null,
     open && !reviewRepo ? item.repoId : null,
-    sourceSettings
+    { target: ownerTarget, ownerRepo: reviewRepo }
   )
   const reviewerMetadata = reviewRepo ? reviewerMetadataBySlug : reviewerMetadataByPath
   const displayItem = { ...item, reviewRequests: localReviewRequests }
@@ -241,14 +233,13 @@ export function PRReviewersPanel({
     localReviewRequests.length > 0 ||
     item.reviewRequests !== undefined ||
     item.latestReviews !== undefined
-  const canRequestReview =
-    !!repoPath || getActiveRuntimeTarget(sourceSettings).kind === 'environment'
+  const canRequestReview = !!repoPath || ownerTarget.kind === 'environment'
 
   const actionArgs = {
     submitting,
     selectedReviewerLogins,
     localReviewRequests,
-    sourceSettings,
+    ownerTarget,
     repoPath,
     sourceContext,
     item,
@@ -259,7 +250,8 @@ export function PRReviewersPanel({
     setLocalReviewRequests,
     setReviewerInput,
     patchWorkItem,
-    onReviewersRequested
+    onReviewersRequested,
+    onMutated
   }
 
   const handleRequestReview = async (requestedLogins?: string[]): Promise<void> => {
@@ -289,13 +281,13 @@ export function PRReviewersPanel({
   return (
     <section>
       <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        <span>{translate('auto.components.GitHubItemDialog.dc8a092c57', 'Reviewers')}</span>
+        <span>{t('auto.components.GitHubItemDialog.dc8a092c57', 'Reviewers')}</span>
         <Popover open={open} onOpenChange={handleReviewerPickerOpenChange}>
           <PopoverTrigger asChild>
             <button
               type="button"
               disabled={submitting || !canRequestReview}
-              aria-label={translate('auto.components.GitHubItemDialog.934add88b6', 'Reviewer')}
+              aria-label={t('auto.components.GitHubItemDialog.934add88b6', 'Reviewer')}
               className="rounded p-0.5 text-muted-foreground transition hover:bg-accent hover:text-foreground disabled:opacity-50"
             >
               {submitting ? (
@@ -320,11 +312,11 @@ export function PRReviewersPanel({
                 value={reviewerInput}
                 onChange={(event) => setReviewerInput(event.target.value)}
                 disabled={submitting || !canRequestReview}
-                placeholder={translate(
+                placeholder={t(
                   'auto.components.GitHubItemDialog.bb42774171',
                   'Type or choose a user'
                 )}
-                aria-label={translate('auto.components.GitHubItemDialog.934add88b6', 'Reviewer')}
+                aria-label={t('auto.components.GitHubItemDialog.934add88b6', 'Reviewer')}
                 aria-expanded={open}
                 aria-haspopup="listbox"
                 className="h-8 min-w-0 cursor-text rounded-md border-border/50 bg-background text-xs"

@@ -1,37 +1,36 @@
 import { translate } from '@/i18n/i18n'
-import { resolveBlockedCreateReviewNoticeMessage } from '../../source-control-create-review-blocked-action'
+import { resolveBlockedCreateReviewNoticeMessage } from './source-control-create-review-blocked-action'
+import { resolveCreatePrIntentRemoteStep } from '../../../../../../shared/source-control/decisions/source-control-create-review-intent'
 import {
-  resolveCreatePrIntentRemoteStep,
   shouldAttemptCreateHostedReviewForIntent,
   type CreatePrIntentRunToken
 } from './create-pr-intent-flow'
 import type { SourceControlOperationTarget } from '../listing/operation-target'
-import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
+import type { CreatePrIntentNotice } from '../commit/commit-area-types'
 import type { SourceControlRemoteActionRunner } from '../sync/use-remote-action-runner'
 import type { CreatePrIntentRunSnapshot } from './create-pr-intent-run-snapshot'
 import type { SourceControlCreatePrIntentProbes } from './use-create-pr-intent-probes'
 import type { SourceControlCreatePrIntentReview } from './use-create-pr-intent-review'
 
-/**
- * Reads eligibility on the prepared branch, and when it is still blocked, performs the one remote
- * step that would unblock it before re-reading — nothing here merges or rewrites history unasked.
- */
+/** Prepare only the remote step needed to unblock eligibility; never merge or rewrite history without an explicit request. */
 export async function runCreatePrIntentReviewStep({
+  allowForcePush = true,
   createHostedReviewForCreatePrIntent,
   operationTarget,
   readHostedReviewCreationEligibilityForIntent,
   refreshBranchCompareForCreatePrIntent,
   runRemoteAction,
-  setCreatePrIntentNoticeForWorktree,
+  setCreatePrIntentNotice,
   snapshot,
   token
 }: {
+  allowForcePush?: boolean
   createHostedReviewForCreatePrIntent: SourceControlCreatePrIntentReview['createHostedReviewForCreatePrIntent']
   operationTarget: SourceControlOperationTarget
   readHostedReviewCreationEligibilityForIntent: SourceControlCreatePrIntentProbes['readHostedReviewCreationEligibilityForIntent']
   refreshBranchCompareForCreatePrIntent: SourceControlCreatePrIntentProbes['refreshBranchCompareForCreatePrIntent']
   runRemoteAction: SourceControlRemoteActionRunner['runRemoteAction']
-  setCreatePrIntentNoticeForWorktree: SourceControlWorktreeOperationState['setCreatePrIntentNoticeForWorktree']
+  setCreatePrIntentNotice: (notice: CreatePrIntentNotice | null) => void
   snapshot: CreatePrIntentRunSnapshot
   token: CreatePrIntentRunToken
 }): Promise<void> {
@@ -46,7 +45,7 @@ export async function runCreatePrIntentReviewStep({
     return
   }
   if (!eligibility) {
-    setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+    setCreatePrIntentNotice({
       tone: 'destructive',
       message: translate(
         'auto.components.right.sidebar.SourceControl.d7492cafce',
@@ -63,7 +62,7 @@ export async function runCreatePrIntentReviewStep({
     return
   }
   if (eligibility.blockedReason === 'existing_review') {
-    setCreatePrIntentNoticeForWorktree(token.worktreeId, null)
+    setCreatePrIntentNotice(null)
     return
   }
 
@@ -81,9 +80,9 @@ export async function runCreatePrIntentReviewStep({
     hasCurrentBranch: Boolean(token.branch)
   })
   if (remoteStep === 'blocked' || remoteStep === 'none') {
-    setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+    setCreatePrIntentNotice({
       tone: 'muted',
-      // Why: a diverged branch is deliberately not auto-prepared (would merge without consent), so keep explicit sync-first guidance.
+      // Diverged branches require explicit sync; automatic preparation would merge without consent.
       message:
         eligibility.blockedReason === 'needs_sync'
           ? translate(
@@ -98,9 +97,23 @@ export async function runCreatePrIntentReviewStep({
     return
   }
 
-  setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+  // The branch was rewritten after a click that offered a plain push; rewriting the remote needs Force Push.
+  if (remoteStep === 'force_push' && !allowForcePush) {
+    setCreatePrIntentNotice({
+      tone: 'destructive',
+      message:
+        resolveBlockedCreateReviewNoticeMessage(eligibility, undefined, snapshot.upstreamStatus) ??
+        translate(
+          'auto.components.right.sidebar.SourceControl.createPrIntentNeedsSync',
+          'Sync this branch before creating a review.'
+        )
+    })
+    return
+  }
+
+  setCreatePrIntentNotice({
     tone: 'muted',
-    // Why: keep each translate() key a string literal so the localization-catalog verifier can statically detect it.
+    // Keep translation keys literal so catalog verification can find them statically.
     message:
       remoteStep === 'publish'
         ? translate(
@@ -129,12 +142,16 @@ export async function runCreatePrIntentReviewStep({
   if (abortIfStale()) {
     return
   }
-  // Superseded by a newer remote action — drop quietly, same as target drift.
   if (remoteResult.status === 'superseded') {
     return
   }
+  // Declining Force Push ends preparation quietly; any commit already made stays.
+  if (remoteResult.status === 'cancelled') {
+    setCreatePrIntentNotice(null)
+    return
+  }
   if (remoteResult.status !== 'ok') {
-    setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+    setCreatePrIntentNotice({
       tone: 'destructive',
       message: translate(
         'auto.components.right.sidebar.SourceControl.createPrIntentRemoteFailed',
@@ -165,9 +182,13 @@ export async function runCreatePrIntentReviewStep({
     }
     return
   }
-  // Why: prefer the blocked-reason notice (incl. unavailable lookup) over a generic stop.
-  const blockedNotice = resolveBlockedCreateReviewNoticeMessage(eligibility)
-  setCreatePrIntentNoticeForWorktree(token.worktreeId, {
+  // Prefer actionable blocked-reason guidance over a generic stop, including unavailable lookups.
+  const blockedNotice = resolveBlockedCreateReviewNoticeMessage(
+    eligibility,
+    undefined,
+    snapshot.upstreamStatus
+  )
+  setCreatePrIntentNotice({
     tone: blockedNotice ? 'destructive' : 'muted',
     message:
       blockedNotice ??

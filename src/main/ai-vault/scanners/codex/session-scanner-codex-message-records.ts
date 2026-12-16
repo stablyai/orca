@@ -1,0 +1,91 @@
+import {
+  publishCodexResponseTool,
+  publishCodexCompletedTool
+} from './session-scanner-codex-tool-records'
+import { normalizePromptField } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+import { addSessionContent } from '../../parsing/session-scanner-messages'
+import type { SessionAccumulator } from '../../session-scanner-types'
+import { asRecord } from '../../parsing/session-record-fields'
+import {
+  extractContentText,
+  extractPreviewContentText
+} from '../../parsing/session-scanner-text-normalization'
+import { codexUserRequestContent } from './session-scanner-codex-request-text'
+
+export function consumeCodexResponseMessage(
+  accumulator: SessionAccumulator,
+  payload: Record<string, unknown>,
+  timestamp: unknown
+): boolean {
+  publishCodexResponseTool(accumulator, payload, timestamp)
+  if (payload.type !== 'message') {
+    return false
+  }
+  accumulator.messageCount++
+  const role =
+    payload.role === 'assistant' ? 'assistant' : payload.role === 'user' ? 'user' : 'unknown'
+  const setTitle = role === 'user' && !accumulator.title
+  const request = role === 'user' ? codexUserRequestContent(payload.content) : payload.content
+  if (setTitle) {
+    accumulator.title = extractContentText(request)
+  }
+  addSessionContent(accumulator, role, payload.content, timestamp, { displayContent: request })
+  return setTitle && Boolean(accumulator.title)
+}
+
+export function consumeCodexCompletedMessage(
+  accumulator: SessionAccumulator,
+  payload: Record<string, unknown>,
+  timestamp: unknown
+): boolean {
+  publishCodexCompletedTool(accumulator, payload, timestamp)
+  const item = asRecord(payload.item)
+  if (!item) {
+    return false
+  }
+  const isUser = item.type === 'UserMessage' || item.type === 'user_message'
+  const isAssistant = item.type === 'AgentMessage' || item.type === 'agent_message'
+  if (!isUser && !isAssistant) {
+    return false
+  }
+  accumulator.messageCount++
+  const setTitle = isUser && !accumulator.title
+  const request = isUser ? codexUserRequestContent(item.content) : item.content
+  if (isUser) {
+    const prompt = normalizePromptField(extractPreviewContentText(request))
+    if (prompt) {
+      accumulator.lastUserPrompt = prompt
+    }
+    if (setTitle) {
+      accumulator.title = extractContentText(request)
+    }
+  }
+  addSessionContent(accumulator, isUser ? 'user' : 'assistant', item.content, timestamp, {
+    displayContent: request
+  })
+  return setTitle && Boolean(accumulator.title)
+}
+
+export function consumeCodexLegacyEventMessage(
+  accumulator: SessionAccumulator,
+  payload: Record<string, unknown>,
+  timestamp: unknown
+): boolean {
+  const isUser = payload.type === 'user_message'
+  accumulator.messageCount++
+  const setTitle = isUser && !accumulator.title
+  const request = isUser ? codexUserRequestContent(payload.message) : payload.message
+  if (isUser) {
+    const prompt = normalizePromptField(request)
+    if (prompt) {
+      accumulator.lastUserPrompt = prompt
+    }
+    if (setTitle) {
+      accumulator.title = extractContentText(request)
+    }
+  }
+  addSessionContent(accumulator, isUser ? 'user' : 'assistant', payload.message, timestamp, {
+    displayContent: request
+  })
+  return setTitle && Boolean(accumulator.title)
+}

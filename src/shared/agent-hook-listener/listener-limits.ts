@@ -1,6 +1,7 @@
-import { ORCA_HOOK_PROTOCOL_VERSION } from '../agent-hook-types'
-import { REMOTE_AGENT_HOOK_ENV } from '../agent-hook-relay'
+import { ORCA_HOOK_PROTOCOL_VERSION } from './configuration/agent-hook-types'
+import { REMOTE_AGENT_HOOK_ENV } from './transport/agent-hook-relay'
 import type { HookListenerState } from './listener-state'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 /** Bound the warn-once Sets so a client varying `version`/`env` per request can't grow them unbounded. */
 const MAX_WARNED_KEYS = 32
@@ -12,12 +13,10 @@ export const HOOK_REQUEST_SLOWLORIS_MS = 5_000
 export const OPENCODE_HOOK_TEXT_MAX_CHARS = 8_000
 
 export function capOpenCodeHookText(text: string): string {
-  return text.length > OPENCODE_HOOK_TEXT_MAX_CHARS
-    ? text.slice(0, OPENCODE_HOOK_TEXT_MAX_CHARS)
-    : text
+  return sliceAtCodeUnitLimit(text, OPENCODE_HOOK_TEXT_MAX_CHARS)
 }
 
-/** Bound paneKey size (real keys are well under 200); caps per-pane caches against pathological input. Exported so non-HTTP ingest (`ingestRemote`) applies the same cap as defense-in-depth. */
+/** Bound pane keys/caches to 200 chars on both HTTP and remote ingest. */
 export const MAX_PANE_KEY_LEN = 200
 export const AMP_THREAD_ID_MAX_LENGTH = 256
 export const AMP_MAX_SCOPED_THREAD_CACHE_KEYS = 32
@@ -50,7 +49,7 @@ export function normalizeGrokPromptId(value: unknown): string | undefined {
   }
   return normalized
 }
-/** Warn-once on cross-build (`version`) and dev-vs-prod (`env`) mismatches; the relay's "remote" env marker is a location tag, not a build env, so it must not warn as a stale local hook. */
+/** Warn once on build/env mismatches; relay remote marks location, not a stale local build env. */
 export function warnOnHookEnvOrVersionMismatch(
   state: HookListenerState,
   fields: { version?: string; env?: string; expectedEnv: string }

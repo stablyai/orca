@@ -1,9 +1,24 @@
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { isSettingsNavigationTarget } from '../../../lib/settings-navigation-types'
+import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
+import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 
 export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
     openSettingsPage: () => {
+      if (!isMainWindow()) {
+        // Settings opens in the main window for all secondary windows (plan §1.3), re-creating main if closed.
+        const target = get().settingsNavigationTarget
+        if (target) {
+          set({ settingsNavigationTarget: null })
+        }
+        routeAppViewToMainWindow({
+          view: 'settings',
+          ...(target ? { settingsTarget: target } : {})
+        })
+        return
+      }
       // Why: settings search is a transient filter; opening Settings shouldn't inherit hidden sections from last visit.
       get().setSettingsSearchQuery('')
       set((state) => ({
@@ -25,31 +40,38 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
         }
         return
       }
+      // New profiles never get this section, so a link to it falls back to the default section.
+      if (target.pane === 'floating-workspace' && !isFloatingWorkspaceInSettings(get().settings)) {
+        set({ settingsNavigationTarget: null })
+        return
+      }
       set({ settingsNavigationTarget: target })
     },
     clearSettingsTarget: () => set({ settingsNavigationTarget: null }),
     settingsProjectHostSelection: {},
     settingsProjectSetupSelection: {},
-    // Why: renderer-only, never persisted — no window.api.ui.set, and absent from the debounced UI writer in App.tsx.
-    setSettingsProjectHostSelection: (projectId, hostId, setupId) =>
+    // Keep project host selection renderer-only; neither direct nor debounced persistence includes it.
+    setSettingsProjectHostSelection: (selectionKey, hostId, setupId) =>
       set((s) => {
         const nextSetupSelections = { ...s.settingsProjectSetupSelection }
         if (setupId) {
-          nextSetupSelections[projectId] = setupId
+          nextSetupSelections[selectionKey] = setupId
         } else {
-          delete nextSetupSelections[projectId]
+          delete nextSetupSelections[selectionKey]
         }
         if (
-          s.settingsProjectHostSelection[projectId] === hostId &&
-          s.settingsProjectSetupSelection[projectId] === setupId
+          s.settingsProjectHostSelection[selectionKey] === hostId &&
+          s.settingsProjectSetupSelection[selectionKey] === setupId &&
+          Object.keys(s.settingsProjectHostSelection).at(-1) === selectionKey
         ) {
           return s
         }
+        // Reinsert so equivalent project/checkout keys resolve to the latest explicit pick.
+        const nextHostSelections = { ...s.settingsProjectHostSelection }
+        delete nextHostSelections[selectionKey]
+        nextHostSelections[selectionKey] = hostId
         return {
-          settingsProjectHostSelection: {
-            ...s.settingsProjectHostSelection,
-            [projectId]: hostId
-          },
+          settingsProjectHostSelection: nextHostSelections,
           settingsProjectSetupSelection: nextSetupSelections
         }
       }),

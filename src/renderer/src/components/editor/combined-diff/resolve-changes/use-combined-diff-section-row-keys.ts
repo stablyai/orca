@@ -1,14 +1,13 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import type { DiffSection } from '../../diff-section-types'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 
 export type CombinedDiffSectionRowKeys = {
+  baselineReloads: readonly number[]
   allSectionsCollapsed: boolean
   /** Virtualizer item key per section index, pre-built so `getItemKey` is an array read. */
   rowKeys: readonly string[]
-  /**
-   * Bumps only when a row key actually changes. Scroll-anchor restore gates on this constant-size
-   * token instead of re-joining every section key on every section load.
-   */
+  /** Constant-size restore token that changes with row keys or refreshed content, avoiding full key joins per load. */
   structureRevision: number
 }
 
@@ -20,12 +19,13 @@ type CombinedDiffSectionRowKeyCache = {
 }
 
 export function buildCombinedDiffSectionRowKey(section: DiffSection, generation: number): string {
-  // Why: contentGeneration is per-section, so a single row's reload remounts only that row.
-  return `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}:${generation}:${section.contentGeneration ?? 0}`
+  // Content refreshes remount the Monaco body, leaving the row’s draft owner alive.
+  return `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}:${generation}`
 }
 
 const EMPTY_ROW_KEYS: CombinedDiffSectionRowKeys = {
   allSectionsCollapsed: true,
+  baselineReloads: [],
   rowKeys: [],
   structureRevision: 0
 }
@@ -43,8 +43,7 @@ function scanCombinedDiffSectionRowKeys(
     return { collapsedCount: 0, generation, sections, value }
   }
 
-  // Why: a section load rewrites exactly one element of a `prev.map(...)` copy, so object
-  // identity is a sound (and allocation-free) test for "this row's key cannot have moved".
+  // Loads replace one section, so sibling identity proves their row keys are unchanged without allocation.
   const patchable =
     previous !== null &&
     previous.generation === generation &&
@@ -52,6 +51,7 @@ function scanCombinedDiffSectionRowKeys(
   const previousCache = patchable ? previous! : null
   const previousRowKeys = previousCache?.value.rowKeys ?? null
   const rowKeys: string[] = Array.from({ length: sections.length })
+  let baselineReloads: number[] | undefined
   let collapsedCount = previousCache?.collapsedCount ?? 0
   let changed = previousCache === null
   for (let index = 0; index < sections.length; index += 1) {
@@ -59,6 +59,14 @@ function scanCombinedDiffSectionRowKeys(
     if (previousCache !== null && previousCache.sections[index] === section) {
       rowKeys[index] = previousRowKeys![index]!
       continue
+    }
+    // Only a transition into clean + stale needs a reload. Typing again re-arms it.
+    if (section.baselineStale && !hasUnsavedEdit(section)) {
+      const prior = previous?.sections[index]
+      if (prior?.key !== section.key || !prior.baselineStale || hasUnsavedEdit(prior)) {
+        baselineReloads ??= []
+        baselineReloads.push(index)
+      }
     }
     if (previousCache?.sections[index]?.collapsed === true) {
       collapsedCount -= 1
@@ -68,19 +76,32 @@ function scanCombinedDiffSectionRowKeys(
     }
     const rowKey = buildCombinedDiffSectionRowKey(section, generation)
     rowKeys[index] = rowKey
-    if (rowKey !== previousRowKeys?.[index]) {
+    if (
+      rowKey !== previousRowKeys?.[index] ||
+      section.contentGeneration !== previousCache?.sections[index]?.contentGeneration
+    ) {
       changed = true
     }
   }
 
   if (!changed && previousCache !== null) {
-    return { collapsedCount, generation, sections, value: previousCache.value }
+    const value = previousCache.value
+    if (!baselineReloads && !value.baselineReloads.length) {
+      return { collapsedCount, generation, sections, value }
+    }
+    return {
+      collapsedCount,
+      generation,
+      sections,
+      value: { ...value, baselineReloads: baselineReloads ?? [] }
+    }
   }
   return {
     collapsedCount,
     generation,
     sections,
     value: {
+      baselineReloads: baselineReloads ?? EMPTY_ROW_KEYS.baselineReloads,
       allSectionsCollapsed: collapsedCount === sections.length,
       rowKeys,
       structureRevision: (previous?.value.structureRevision ?? 0) + 1
@@ -88,14 +109,7 @@ function scanCombinedDiffSectionRowKeys(
   }
 }
 
-/**
- * One incremental pass over `sections` feeding every consumer that needs per-row identity.
- *
- * On-demand section loads replace the sections array once per loaded file, so each independent
- * `sections.map(...).join()` / `every(...)` consumer turns opening a review into O(N^2) work and
- * O(N^2) transient strings. This scan patches index by index — an unchanged row costs one pointer
- * compare and no property read — and returns the previous result unchanged when no row key moved.
- */
+/** Share incremental row-key derivation across consumers; untouched rows need only pointer comparisons, avoiding quadratic scans and transient strings. */
 export function useCombinedDiffSectionRowKeys({
   generation,
   sections
@@ -109,9 +123,7 @@ export function useCombinedDiffSectionRowKeys({
     [generation, sections]
   )
 
-  // Why a committed write and not a render-phase one: React can discard a render, and a cache
-  // seeded from abandoned work would let a later render patch against sections that never existed.
-  // Layout, not passive, so a synchronous re-render inside the same commit still sees this cache.
+  // Cache only committed sections; abandoned renders must not seed later patches. Layout timing supports same-commit rerenders.
   useLayoutEffect(() => {
     cacheRef.current = cache
   }, [cache])

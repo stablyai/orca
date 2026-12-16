@@ -1,32 +1,32 @@
-import { decodeTerminalStreamJson } from '../../../../../shared/terminal-stream-protocol'
+import { decodeTerminalStreamJson } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { TerminalMultiplexSubscribeFrame } from './stream-schemas'
-import type {
-  TerminalMultiplexConnection,
-  TerminalMultiplexSlotFramesStage
-} from './terminal-multiplex-connection'
+import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { resolveMultiplexSubscribePty } from './terminal-multiplex-subscribe-resolution'
 import { initializeMultiplexStream } from './terminal-multiplex-stream-initialization'
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import { activateMultiplexStream } from './terminal-multiplex-live-stream'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 
-export function installMultiplexSubscribeFrame(
-  build: TerminalMultiplexSlotFramesStage
-): asserts build is TerminalMultiplexConnection {
-  const state = build as TerminalMultiplexConnection
+export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnection): void {
   state.handleSubscribeFrame = async (payload) => {
     const raw = decodeTerminalStreamJson<unknown>(payload)
     const parsed = TerminalMultiplexSubscribeFrame.safeParse(raw)
     if (!parsed.success) {
       return
     }
-    const request = parsed.data
+    const canonicalClient = canonicalMobileViewportClient(parsed.data.client, state.pairedDeviceId)
+    const request =
+      canonicalClient === parsed.data.client
+        ? parsed.data
+        : { ...parsed.data, client: canonicalClient }
     const resolution = resolveMultiplexSubscribePty(state, request)
     const ptyId =
       typeof resolution === 'string' || resolution === null ? resolution : await resolution
     if (!ptyId) {
       return
     }
+    const incarnationId = state.runtime.getPtyExecutionHostMetadata(ptyId).incarnationId
     let stream: TerminalMultiplexStream | null = null
     let installedStream: TerminalMultiplexStream | null = null
     try {
@@ -52,7 +52,7 @@ export function installMultiplexSubscribeFrame(
       return
     }
     try {
-      const published = await publishMultiplexInitialSnapshot(state, request, stream)
+      const published = await publishMultiplexInitialSnapshot(state, request, stream, incarnationId)
       if (!published) {
         return
       }

@@ -1,0 +1,39 @@
+import type { Duplex, Readable, Writable } from 'node:stream'
+import type { SshRemoteFileOptions } from '../../ssh/file-transfer/ssh-remote-file-options'
+import type { SshExecOptions } from '../../ssh/connection/ssh-exec-options'
+
+type RemoteFileWriteOptions = SshRemoteFileOptions & { signal?: AbortSignal }
+
+/** exit reports the host status; close follows when the channel is gone. */
+export type RemoteCommandChannel = Duplex & {
+  readonly stdin: Writable
+  readonly stderr: Readable
+  close(): void
+}
+
+export type RemoteInstallTransport = {
+  readonly operationSignal?: AbortSignal
+  /** Local work can be cancelled while owner-checked lock release still needs to run. */
+  readonly cleanupTransport?: RemoteInstallTransport
+  exec(command: string, options?: SshExecOptions): Promise<RemoteCommandChannel>
+  /** For commands that send no input; WSL can reuse a process. */
+  execWithClosedStdin?(command: string, options?: SshExecOptions): Promise<RemoteCommandChannel>
+  usesSystemSshTransport(): boolean
+  /** Changes whenever the underlying transport is replaced; scopes per-transport verdicts. */
+  getConnectGeneration(): number
+  writeFile(remotePath: string, contents: string, options?: RemoteFileWriteOptions): Promise<void>
+  uploadDirectory(
+    localDir: string,
+    remoteDir: string,
+    options?: RemoteFileWriteOptions
+  ): Promise<void>
+}
+
+export function combineInstallSignals(
+  operation?: AbortSignal,
+  signal?: AbortSignal
+): AbortSignal | undefined {
+  return operation && signal && operation !== signal
+    ? AbortSignal.any([operation, signal])
+    : (operation ?? signal)
+}

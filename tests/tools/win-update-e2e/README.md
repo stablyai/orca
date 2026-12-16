@@ -11,24 +11,19 @@ the update — and whether any console/terminal window flashes.
 > the shared modules in this directory (app driver, daemon discovery, PowerShell
 > runner, platform guard, table renderer).
 
-It is the Phase 0 "proof harness" deliverable from
-[`docs/windows-terminal-update-survival-plan.md`](../../docs/windows-terminal-update-survival-plan.md).
-It exists specifically because the July 2026 attempt shipped four broken RCs
-without ever installing the packaged artifact (see
-[`docs/windows-terminal-update-survival-postmortem.md`](../../docs/windows-terminal-update-survival-postmortem.md),
-"Why verification missed every one of these"). Its design refuses to repeat
-those verification failures:
+Source checks alone cannot establish what an installed Windows update does to
+live terminals. This harness checks the packaged artifacts with independent
+instruments:
 
 - **Window visibility is measured by window enumeration + owner/canary
-  attribution — never by conhost command-line heuristics.** The post-mortem
-  proved conhost flags invert with parent console state and `MainWindowHandle`
-  is `0` for Windows-Terminal-hosted consoles. See `window-enum.ps1`.
+  attribution — never by conhost command-line heuristics.** See the native
+  enumeration in `window-enum.ps1`.
 - **Interactivity is proven by execution, not by result-shape.** Typed commands
   write sentinel **files**; the harness checks the files. A command that "runs
   and returns correct output" but flashes a window is still caught, because the
   window watch runs independently.
 - **The daemon is identified by command-line marker, never by exe name.** With
-  `ELECTRON_RUN_AS_NODE` the daemon image is `Orca.exe`; a relocated Phase 1
+  `ELECTRON_RUN_AS_NODE` the daemon image is `Orca.exe`; a relocated
   host may be a differently-named copied binary. See `daemon-processes.mjs`.
 - **Each run uses an isolated userData dir** so its daemon's socket/token path
   is unique and never collides with the many other daemons a dev box or CI
@@ -58,20 +53,19 @@ Or directly: `node tests/tools/win-update-e2e/run.mjs --from ... --to ... --expe
 
 ### Profiles
 
-- **`cold-restore`** — **today's** behavior and the baseline that must keep
-  passing against current `main`. The installer's path sweep kills the in-dir
-  daemon, so: old daemon PID is **dead**, a **fresh** daemon exists, scrollback
-  is cold-restored (best-effort), a new terminal is interactive, and **zero**
-  unexpected console/terminal windows appear.
-- **`survival`** — the Phase 1 target. Daemon PID **unchanged** across the
-  update, marker process **still alive**, the pre-update session still
-  interactive (typed input echoes, Ctrl+C interrupts), and **zero** unexpected
-  windows.
+- **`cold-restore`** — the installer's path sweep kills the in-dir daemon, so:
+  old daemon PID is **dead**, a **fresh** daemon exists, a new terminal is
+  interactive, and **zero** unexpected console/terminal windows appear.
+- **`survival`** — daemon PID **unchanged** across the update, marker process
+  **still alive**, the pre-update session still interactive (typed input
+  echoes, Ctrl+C interrupts), and **zero** unexpected windows.
+
+Pick the profile that matches the base/update pair under test (e.g. `--expect survival`).
 
 ## Safety
 
-This harness installs, overwrites, and can uninstall a real app. Two guards
-protect a developer's machine; a clean CI/VM is unaffected by either:
+This harness installs, overwrites, and can uninstall a real app. These guards
+protect a developer's machine; a clean CI/VM is unaffected by them:
 
 - **Pre-existing app process → hard refusal.** If an Orca _app_ process (not a
   daemon) is already running, the run aborts and prints the offending PIDs. The
@@ -80,6 +74,8 @@ protect a developer's machine; a clean CI/VM is unaffected by either:
   Orca install already exists under `%LOCALAPPDATA%\Programs`, the run refuses,
   because installing N then N+1 would silently overwrite that build and leave
   the `--to` version behind. Pass `--allow-existing-install` to proceed anyway.
+- **Registered per-user install + `--install-dir` → hard refusal.** See
+  [Isolated install mode](#isolated-install-mode).
 
 Uninstall behavior at teardown follows ownership:
 
@@ -90,20 +86,28 @@ Uninstall behavior at teardown follows ownership:
   wrong. It prints a prominent note that the machine now has the `--to` version
   and the prior build was not restored.
 
-## Isolated install mode (developer machines)
+## Isolated install mode
 
 On a clean CI/VM the harness installs into the default per-user location
-(`%LOCALAPPDATA%\Programs\Orca`). A developer's box already has a real Orca there,
-and the safety guards above would (correctly) refuse to run. **Isolated mode**
-(`--install-dir <path>`) lets the harness run on that box without disturbing the
-real install.
+(`%LOCALAPPDATA%\Programs\Orca`). **Isolated mode** (`--install-dir <path>`)
+installs into a separate directory instead.
+
+**It does not protect a real install.** Before installing to `/D`, the oneClick
+installer uninstalls the per-user install registered in HKCU: on a developer's box
+that deletes the real Orca and stops its running app. Preflight therefore refuses
+isolated mode while an uninstaller is registered whose target is outside
+`--install-dir` (the same values `uninstallOldVersion` in
+`node_modules/app-builder-lib/templates/nsis/include/installUtil.nsh` acts on), and
+fails closed if the registry query fails. It does not check that the uninstaller
+still exists, so a stale registration also refuses until its HKCU keys are removed by
+hand. Run the harness on a CI runner or VM.
 
 **The /D mechanism.** electron-builder's NSIS honors the standard NSIS `/D=<path>`
 override for the install _directory_ (`node_modules/app-builder-lib/templates/nsis/multiUser.nsh`).
 `/D` is special: it must be the **last** argument and **cannot be quoted**, so the
 path must be absolute and **spaces-free** (validated by `validateInstallDir`). The
-installer's kill-sweep only matches processes under its own `$INSTDIR`, so a
-separate directory never touches the real install's app or daemon processes.
+installer's kill-sweep only matches processes under its own `$INSTDIR`, but the
+uninstall of the registered install described above still reaches that install.
 
 **Why registry/shortcut backup-restore exists.** `/D` relocates _files only_.
 Regardless of `/D`, the installer writes `InstallLocation` + the uninstall entry to
@@ -111,8 +115,9 @@ the **same per-user HKCU keys** as the real install
 (`HKCU\Software\<APP_GUID>` and
 `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\<key>`,
 `node_modules/app-builder-lib/templates/nsis/include/installer.nsh`) and rewrites the
-Start Menu / Desktop shortcuts. Left hijacked, the user's **next real update would
-install into the test directory**. So isolated mode, before installing:
+Start Menu / Desktop shortcuts. Left behind, those entries would point at the test
+directory (preflight refuses any registration outside `--install-dir`, so what is
+backed up is a prior harness install). So isolated mode, before installing:
 
 1. **Snapshots** the shared state (`registry-shortcut-backup.mjs`): `reg export`s
    each existing key to `.reg` files, copies the Orca `*.lnk` shortcuts, and records
@@ -154,7 +159,8 @@ node tests/tools/win-update-e2e/registry-shortcut-backup.mjs
 1. **Preflight** — assert win32; warn if elevated; **refuse** to run if a
    pre-existing Orca _app_ process (not a daemon) is running that the harness
    did not start (it is printed and the run aborts — the harness never kills a
-   user's processes); snapshot the baseline set of visible top-level windows.
+   user's processes); with `--install-dir`, **refuse** if a per-user install is
+   registered outside it; snapshot the baseline set of visible top-level windows.
 2. **Install N** silently (`<setup.exe> /S`) and locate `Orca.exe`.
 3. **Launch** the installed app (Playwright `_electron`, isolated userData),
    create ≥2 terminals, start a **marker** in one: a `powershell` loop that sets
@@ -210,12 +216,23 @@ powershell -File tests/tools/win-update-e2e/window-enum.ps1
 
 ## Known limitations
 
-- **Scrollback fidelity is best-effort.** A production build renders the
-  terminal with WebGL, so xterm text is not reliably in the DOM and the e2e
-  `SerializeAddon` is not exposed. When text cannot be read the check reports
-  `INFO` (unknown), never a false `FAIL`.
-- **Daemon file log** does not exist yet in packaged builds (the fork's stdio is
-  suppressed). The "daemon log free of ERROR lines" assertion is `INFO` until
-  Phase 0 daemon logging lands, then it reads `<userData>/logs/daemon.log`.
+- The daemon-log assertion is informational when `<userData>/logs/daemon.log`
+  is absent. When present, it fails on `uncaught-exception-fatal` records,
+  `client-hello-rejected` records with reason `invalid-token`, and non-JSON
+  lines containing `FATAL`. Suppressed exceptions are only counted.
 - The harness assumes the packaged main honors `ORCA_E2E_USER_DATA_DIR` to
   relocate userData; verify this against a real packaged build.
+
+## Update scenario matrix
+
+No workflow runs this matrix any more (the branch-build workflow that did was retired). To run it,
+build this branch's installers (N, N+1, N+2, one with main's process check, one with the check
+trace), then run `scenarios.mjs` plus two `run.mjs` passes on a disposable runner. Every update
+runs the real setup.exe as electron-updater does (`--updated /S`; `--force-run` is left out because
+it would start the app with the runner's real profile, so each step launches the installed app
+itself). It covers: a transitional update from a release, one leftover install-folder process
+(main's check vs this branch's), a fallback daemon in the install folder (`--daemon-fallback`), the
+relocated daemon surviving (`--updated`), a process the installer cannot end, two updates in a
+row, and a manual install with Orca running (the prompt is answered through
+`installer-dialog.ps1`). `scenarios.mjs` writes `scenarios.md`/`scenarios.json` to `--out`
+(default `artifacts/scenarios`).

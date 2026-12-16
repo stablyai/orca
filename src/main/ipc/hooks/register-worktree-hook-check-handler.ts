@@ -1,23 +1,38 @@
-import { ipcMain } from 'electron'
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import { isFolderRepo } from '../../../shared/repo-kind'
-import { getSshFilesystemProvider } from '../../providers/ssh-filesystem-dispatch'
-import { joinWorktreeRelativePath } from '../../runtime/runtime-relative-paths'
-import { parseOrcaYaml, hasHooksFile, loadHooks, hasUnrecognizedOrcaYamlKeys } from '../../hooks'
-import { isENOENT } from '../filesystem-path-containment'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import {
+  getRepoDialableSshTargetId,
+  isRepoOnCatalogHost,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
 import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
+import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
+import { readCreateSourceSetupHooks } from '../../workspace-hooks/create-source-setup-hooks'
+import { getWorktreeCreatePrefetchGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 
-export function registerWorktreeHookCheckHandler(context: WorktreeIpcContext): void {
-  const { store } = context
+export function registerWorktreeHookCheckHandler(
+  context: Pick<WorktreeIpcContext, 'store' | 'runtime'>,
+  ipc: IpcHandleRegistrar
+): void {
+  const { store, runtime } = context
 
-  ipcMain.handle(
+  ipc.handle(
     'hooks:check',
-    async (_event, args: { repoId: string; hostId?: ExecutionHostId }) => {
+    async (
+      _event,
+      args: {
+        repoId: string
+        hostId?: ExecutionHostId
+        background?: boolean
+        createSource?: SetupHooksCreateSource
+      }
+    ) => {
       const repo = resolveRepoForExecutionHost(store, args.repoId, args.hostId)
       if (!repo) {
         const repoIdExists = store.getRepos().some((candidate) => candidate.id === args.repoId)
-        // Why: callers treat inspection errors as "skip", so a requested/ambiguous host must report error (fail closed), not hook-free.
+        // Ambiguous/requested hosts must report error, not hook-free success, so callers cannot skip inspection.
         return {
           status: args.hostId || repoIdExists ? 'error' : 'ok',
           hasHooks: false,
@@ -25,43 +40,38 @@ export function registerWorktreeHookCheckHandler(context: WorktreeIpcContext): v
           mayNeedUpdate: false
         }
       }
-      if (isFolderRepo(repo)) {
+      // A folder owned by another host has no hooks here; its own host reports them.
+      if (isFolderRepo(repo) && !isRepoOnCatalogHost(repo)) {
         return { status: 'ok', hasHooks: false, hooks: null, mayNeedUpdate: false }
       }
 
-      if (repo.connectionId) {
-        const fsProvider = getSshFilesystemProvider(repo.connectionId)
-        if (!fsProvider) {
-          return { status: 'error', hasHooks: false, hooks: null, mayNeedUpdate: false }
+      if (getRepoDialableSshTargetId(repo)) {
+        return {
+          status: 'error',
+          hasHooks: false,
+          hooks: null,
+          mayNeedUpdate: false
         }
-        try {
-          const result = await fsProvider.readFile(joinWorktreeRelativePath(repo.path, 'orca.yaml'))
+      }
+
+      if (args.createSource && !args.background) {
+        const created = await readCreateSourceSetupHooks({
+          repo,
+          source: args.createSource,
+          runtime,
+          gitOptions: getWorktreeCreatePrefetchGitOptions(store, repo)
+        })
+        if (created) {
           return {
             status: 'ok',
-            hasHooks: !result.isBinary,
-            hooks: result.isBinary ? null : parseOrcaYaml(result.content),
-            mayNeedUpdate: false
-          }
-        } catch (error) {
-          return {
-            status: isENOENT(error) ? 'ok' : 'error',
-            hasHooks: false,
-            hooks: null,
+            hasHooks: created.hooks !== null,
+            hooks: created.hooks,
             mayNeedUpdate: false
           }
         }
       }
 
-      const has = hasHooksFile(repo.path)
-      const hooks = has ? loadHooks(repo.path) : null
-      // Why: unrecognised top-level keys mean the file is well-formed but from a newer Orca; suggest updating rather than "could not be parsed".
-      const mayNeedUpdate = has && !hooks && hasUnrecognizedOrcaYamlKeys(repo.path)
-      return {
-        status: 'ok',
-        hasHooks: has,
-        hooks,
-        mayNeedUpdate
-      }
+      return inspectWorkspaceHooks(repo, args.background)
     }
   )
 }

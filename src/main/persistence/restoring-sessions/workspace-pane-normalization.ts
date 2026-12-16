@@ -1,20 +1,26 @@
-import type { LegacyPaneKeyAliasEntry, PersistedState } from '../../../shared/persisted-state-types'
-import type { TerminalLayoutSnapshot } from '../../../shared/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
-import type { MigrationUnsupportedPtyEntry } from '../../../shared/agent-status-types'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host'
-import type { SshRemotePtyLease } from '../../../shared/ssh-types'
-import { isTerminalLeafId, parsePaneKey } from '../../../shared/stable-pane-id'
+import type {
+  LegacyPaneKeyAliasEntry,
+  PersistedState
+} from '../../../shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionPartitionId as PartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import type { TerminalLayoutSnapshot } from '../../../shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { MigrationUnsupportedPtyEntry } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+// oxfmt-ignore
+import { LOCAL_EXECUTION_HOST_ID, toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { SshRemotePtyLease } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { isTerminalLeafId, parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { findCrossHostPaneTabIds, withoutPaneTabIds } from './cross-host-pane-tab-ids'
 import {
   createLazyTerminalTabLookup,
-  registerLegacyPaneKeyAliasesForTab
+  collectLegacyPaneKeyAliasesForTab,
+  type PaneAliasNormalizationOptions
 } from './pane-identity-migration'
-import { normalizeTerminalLayoutSnapshotForPersistence } from './terminal-layout-normalization'
+import {
+  isNormalizedTerminalLayoutSnapshot,
+  normalizeTerminalLayoutSnapshotForPersistence
+} from './terminal-layout-normalization'
 import {
   legacyMigrationUnsupportedRowsToAliasEntries,
   legacyPaneKeyAliasEntriesEqual,
@@ -22,58 +28,83 @@ import {
   migrationUnsupportedEntriesEqual,
   normalizeLegacyPaneKeyAliasEntries
 } from './pane-alias-normalization'
-import {
-  remapAcknowledgedAgentPaneKeys,
-  remapActivityClearedAtPaneKeys,
-  remapManuallyUnreadTurnPaneKeys
-} from './pane-key-remapping'
+import { remapActivityMarkPaneKeys } from './pane-key-remapping'
 
-export {
-  remapAcknowledgedAgentPaneKeys,
-  remapActivityClearedAtPaneKeys,
-  remapManuallyUnreadTurnPaneKeys
-} from './pane-key-remapping'
+const normalizedLayoutRecords = new WeakSet<Record<string, TerminalLayoutSnapshot>>()
 
 export function normalizeWorkspaceSessionPaneIdentities(
   session: WorkspaceSessionState,
   priorLayoutsByTabId: Record<string, TerminalLayoutSnapshot> = {},
-  options: { skipAliasTabIds?: ReadonlySet<string> } = {}
+  options: PaneAliasNormalizationOptions & {
+    skipAliasTabIds?: ReadonlySet<string>
+    skipUnchangedNormalized?: boolean
+    remapTabIds?: ReadonlySet<string>
+  } = {}
 ): {
   session: WorkspaceSessionState
   changed: boolean
+  /** The tabs whose layouts it rewrote; nothing else in the session changes. */
+  changedTabIds: string[]
   leafIdByInputLeafIdByTabId: Map<string, Map<string, string>>
   leafIdByPtyIdByTabId: Map<string, Map<string, string>>
   migrationUnsupportedEntries: MigrationUnsupportedPtyEntry[]
   legacyPaneKeyAliasEntries: LegacyPaneKeyAliasEntry[]
 } {
-  let changed = false
+  const layoutsRecord = session.terminalLayoutsByTabId
+  const changedTabIds: string[] = []
   const leafIdByInputLeafIdByTabId = new Map<string, Map<string, string>>()
   const leafIdByPtyIdByTabId = new Map<string, Map<string, string>>()
-  // Why always empty: legacy numeric pane keys are bridged by aliases now, not persisted as
-  // restart-required rows; the field stays so callers keep clearing stale rows written by old builds.
-  const migrationUnsupportedEntries: MigrationUnsupportedPtyEntry[] = []
   const legacyPaneKeyAliasEntries: LegacyPaneKeyAliasEntry[] = []
-  const terminalLayoutsByTabId: Record<string, TerminalLayoutSnapshot> = {}
+  let terminalLayoutsByTabId: Record<string, TerminalLayoutSnapshot> | null = null
   let tabsById: ReturnType<typeof createLazyTerminalTabLookup> | null = null
-  for (const [tabId, layout] of Object.entries(session.terminalLayoutsByTabId ?? {})) {
+  const skipWholeRecord =
+    options.skipUnchangedNormalized &&
+    layoutsRecord &&
+    layoutsRecord === priorLayoutsByTabId &&
+    normalizedLayoutRecords.has(layoutsRecord) &&
+    !options.remapTabIds?.size
+  for (const [tabId, layout] of skipWholeRecord ? [] : Object.entries(layoutsRecord ?? {})) {
+    if (
+      options.skipUnchangedNormalized &&
+      layout === priorLayoutsByTabId[tabId] &&
+      isNormalizedTerminalLayoutSnapshot(layout) &&
+      !options.remapTabIds?.has(tabId)
+    ) {
+      continue
+    }
     const normalized = normalizeTerminalLayoutSnapshotForPersistence(
       layout,
       priorLayoutsByTabId[tabId]
     )
-    terminalLayoutsByTabId[tabId] = normalized.snapshot
+    if (normalized.changed) {
+      terminalLayoutsByTabId ??= { ...layoutsRecord }
+      terminalLayoutsByTabId[tabId] = normalized.snapshot
+      changedTabIds.push(tabId)
+    }
     leafIdByInputLeafIdByTabId.set(tabId, normalized.leafIdByInputLeafId)
     if (!options.skipAliasTabIds?.has(tabId)) {
       tabsById ??= createLazyTerminalTabLookup(session)
-      const tabAliasEntries = registerLegacyPaneKeyAliasesForTab({
+      const tabAliasEntries = collectLegacyPaneKeyAliasesForTab({
         tabId,
         tab: tabsById.get(tabId),
         inputLayout: layout,
         normalizedLayout: normalized.snapshot,
         leafIdByInputLeafId: normalized.leafIdByInputLeafId
       })
-      // Why: old split layouts can generate enough alias rows to exceed V8's argument limit if spread into push().
+      // Split layouts can exceed V8's argument limit if aliases are spread into push.
       for (const entry of tabAliasEntries) {
-        legacyPaneKeyAliasEntries.push(entry)
+        if (options.registerAliases !== false) {
+          agentHookServer.registerPaneKeyAlias(
+            entry.legacyPaneKey,
+            entry.stablePaneKey,
+            entry.ptyId
+          )
+        }
+        if (entry.ptyId) {
+          legacyPaneKeyAliasEntries.push({ ...entry, ptyId: entry.ptyId })
+        } else {
+          options.collectUnboundPaneAlias?.(entry)
+        }
       }
     }
     const leafIdByPtyId = new Map<string, string>()
@@ -90,14 +121,21 @@ export function normalizeWorkspaceSessionPaneIdentities(
       leafIdByPtyId.set(ptyId, leafId)
     }
     leafIdByPtyIdByTabId.set(tabId, leafIdByPtyId)
-    changed ||= normalized.changed
+  }
+  const changed = changedTabIds.length > 0
+  if (changed && terminalLayoutsByTabId) {
+    normalizedLayoutRecords.add(terminalLayoutsByTabId)
+  } else if (layoutsRecord) {
+    normalizedLayoutRecords.add(layoutsRecord)
   }
   return {
-    session: changed ? { ...session, terminalLayoutsByTabId } : session,
+    session: changed && terminalLayoutsByTabId ? { ...session, terminalLayoutsByTabId } : session,
     changed,
+    changedTabIds,
     leafIdByInputLeafIdByTabId,
     leafIdByPtyIdByTabId,
-    migrationUnsupportedEntries,
+    // Alias replacement still requires callers to clear the legacy restart-required field.
+    migrationUnsupportedEntries: [],
     legacyPaneKeyAliasEntries
   }
 }
@@ -109,8 +147,8 @@ export type WorkspaceSessionPaneIdentityRemap = {
 
 export function remapSshRemotePtyLeaseLeafIds(
   leases: SshRemotePtyLease[],
-  remapsByHostId: ReadonlyMap<ExecutionHostId, WorkspaceSessionPaneIdentityRemap>,
-  hostIdsWithWorkspaceSessions: ReadonlySet<ExecutionHostId> = new Set(remapsByHostId.keys())
+  remapsByHostId: ReadonlyMap<PartitionId, WorkspaceSessionPaneIdentityRemap>,
+  hostIdsWithWorkspaceSessions: ReadonlySet<PartitionId> = new Set(remapsByHostId.keys())
 ): { leases: SshRemotePtyLease[]; changed: boolean } {
   let changed = false
   const nextLeases = leases.map((lease) => {
@@ -118,7 +156,7 @@ export function remapSshRemotePtyLeaseLeafIds(
       return lease
     }
     const hostId = toSshExecutionHostId(lease.targetId)
-    // Legacy unpartitioned state kept SSH panes in local; only fall back when this host has no partition.
+    // Legacy SSH panes spill into local only when their host partition is absent.
     const remap =
       remapsByHostId.get(hostId) ??
       (hostIdsWithWorkspaceSessions.has(hostId)
@@ -143,14 +181,14 @@ export function remapSshRemotePtyLeaseLeafIds(
     }
     changed = true
     const next = { ...lease }
-    // Why: unmatched legacy leaf ids are ambiguous after migration; don't re-persist them as durable pane identity.
+    // Unmatched legacy leaf IDs cannot safely become durable pane identities.
     delete next.leafId
     return next
   })
   return { leases: nextLeases, changed }
 }
 
-/** Acknowledgement keys lack host metadata, so an already-mapped tab keeps its mapping. */
+/** Hostless acknowledgement keys must keep their first tab mapping. */
 function mergeAcknowledgementLeafIdMapsByTabId(
   target: Map<string, Map<string, string>>,
   source: Map<string, Map<string, string>>
@@ -163,7 +201,10 @@ function mergeAcknowledgementLeafIdMapsByTabId(
   return merged
 }
 
-export function normalizePersistedPaneIdentityState(state: PersistedState): {
+export function normalizePersistedPaneIdentityState(
+  state: PersistedState,
+  options: PaneAliasNormalizationOptions = {}
+): {
   state: PersistedState
   changed: boolean
   migrationUnsupportedEntries: MigrationUnsupportedPtyEntry[]
@@ -174,16 +215,16 @@ export function normalizePersistedPaneIdentityState(state: PersistedState): {
     state.workspaceSession,
     {},
     {
+      ...options,
       skipAliasTabIds: crossHostTabIds
     }
   )
   let acknowledgementLeafIdByInputLeafIdByTabId = normalizedSession.leafIdByInputLeafIdByTabId
-  const remapsByHostId = new Map<ExecutionHostId, WorkspaceSessionPaneIdentityRemap>([
+  const remapsByHostId = new Map<PartitionId, WorkspaceSessionPaneIdentityRemap>([
     [LOCAL_EXECUTION_HOST_ID, normalizedSession]
   ])
   const hostSessionLegacyPaneKeyAliasEntries: LegacyPaneKeyAliasEntry[] = []
-  // Why: SSH/runtime hosts keep their own session blob, and their legacy leaves need the same UUID
-  // rewrite — otherwise their leases and read markers still point at `pane:1` after migration.
+  // Remote partitions need UUID migration too or leases/read markers keep legacy pane IDs.
   const normalizedHostSessions = state.workspaceSessionsByHostId
     ? { ...state.workspaceSessionsByHostId }
     : undefined
@@ -200,6 +241,7 @@ export function normalizePersistedPaneIdentityState(state: PersistedState): {
         hostSession,
         {},
         {
+          ...options,
           skipAliasTabIds: crossHostTabIds
         }
       )
@@ -225,18 +267,10 @@ export function normalizePersistedPaneIdentityState(state: PersistedState): {
     ...legacyMigrationUnsupportedRowsToAliasEntries(state.migrationUnsupportedPtyEntries ?? []),
     ...normalizedSession.legacyPaneKeyAliasEntries,
     ...hostSessionLegacyPaneKeyAliasEntries
-    // Rows an older build wrote for a now-colliding tab id would keep the ambiguous routing alive.
+    // Filter old aliases too so preexisting cross-host tab collisions cannot preserve ambiguous routes.
   ]).filter((entry) => !crossHostTabIds.has(parsePaneKey(entry.stablePaneKey)?.tabId ?? ''))
-  const remappedAcknowledgements = remapAcknowledgedAgentPaneKeys(
-    state.ui?.acknowledgedAgentsByPaneKey,
-    withoutPaneTabIds(acknowledgementLeafIdByInputLeafIdByTabId, crossHostTabIds)
-  )
-  const remappedActivityCutoffs = remapActivityClearedAtPaneKeys(
-    state.ui?.activityClearedAtByPaneKey,
-    withoutPaneTabIds(acknowledgementLeafIdByInputLeafIdByTabId, crossHostTabIds)
-  )
-  const remappedManualUnread = remapManuallyUnreadTurnPaneKeys(
-    state.ui?.manuallyUnreadTurnsByPaneKey,
+  const remappedUi = remapActivityMarkPaneKeys(
+    state.ui,
     withoutPaneTabIds(acknowledgementLeafIdByInputLeafIdByTabId, crossHostTabIds)
   )
   const migrationUnsupportedChanged = !migrationUnsupportedEntriesEqual(
@@ -253,9 +287,7 @@ export function normalizePersistedPaneIdentityState(state: PersistedState): {
     !remappedLeases.changed &&
     !migrationUnsupportedChanged &&
     !legacyAliasesChanged &&
-    !remappedAcknowledgements.changed &&
-    !remappedActivityCutoffs.changed &&
-    !remappedManualUnread.changed
+    remappedUi === state.ui
   ) {
     return {
       state,
@@ -272,24 +304,7 @@ export function normalizePersistedPaneIdentityState(state: PersistedState): {
       sshRemotePtyLeases: remappedLeases.leases,
       migrationUnsupportedPtyEntries: mergedMigrationUnsupportedEntries,
       legacyPaneKeyAliasEntries: mergedLegacyPaneKeyAliasEntries,
-      ...(remappedAcknowledgements.changed ||
-      remappedActivityCutoffs.changed ||
-      remappedManualUnread.changed
-        ? {
-            ui: {
-              ...state.ui,
-              ...(remappedAcknowledgements.changed
-                ? { acknowledgedAgentsByPaneKey: remappedAcknowledgements.acknowledgements }
-                : {}),
-              ...(remappedActivityCutoffs.changed
-                ? { activityClearedAtByPaneKey: remappedActivityCutoffs.cutoffs }
-                : {}),
-              ...(remappedManualUnread.changed
-                ? { manuallyUnreadTurnsByPaneKey: remappedManualUnread.turns }
-                : {})
-            }
-          }
-        : {})
+      ...(remappedUi && remappedUi !== state.ui ? { ui: remappedUi } : {})
     },
     changed: true,
     migrationUnsupportedEntries: mergedMigrationUnsupportedEntries,

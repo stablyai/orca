@@ -1,72 +1,146 @@
-import type { AgentType } from '../../shared/native-chat-types'
+import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
+import { BoundedMap } from '../../shared/collections/bounded-map'
+import { readOpenCodeNativeChatTranscriptFull } from './transcript-history/opencode/transcript-opencode'
+import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
+import {
+  InFlightPromiseDedupe,
+  stableInFlightKey
+} from '../../shared/concurrency/in-flight-promise-dedupe'
 import { resolveSessionFilePath } from './session-file-resolver'
 import { readNativeChatTranscript, type ReadTranscriptResult } from './transcript-reader'
-import { wslGatedStat } from './wsl-transcript-fs-access'
+import { wslGatedStat } from './transcript-filesystem/wsl-transcript-fs-access'
 import {
   isWslTranscriptFsRefusalMessage,
   WslTranscriptFsError,
   wslTranscriptFsRefusal
-} from './wsl-transcript-fs-error'
+} from './transcript-filesystem/wsl-transcript-fs-error'
+import { isZstdTranscriptPath } from './transcript-streaming/transcript-zstd-decompression'
 
-// Why: both the desktop IPC handler and the runtime RPC handler read the same
-// host-filesystem transcript, so a single process-global cache keyed by the
-// RESOLVED transcript file path maximizes the hit rate across desktop + every
-// paired web/mobile client (all clients of one session resolve the same path
-// against this runtime's home). Keying by connection instead would defeat the
-// multi-client case this feature targets and multiply memory by the connection
-// count. The key is the resolved file path, NOT `agent:sessionId`: two panes can
-// share one sessionId yet resolve to DIFFERENT files (the same session resumed
-// into a second worktree, which writes a new transcript file), and a
-// sessionId-only key let one worktree's cached parse be served to another when
-// their file mtimes momentarily coincided (#7326). The cache stores ONE
-// canonical, unwindowed parse; windowing and per-surface truncation stay in the
-// callers so the same parse is reused across all `limit` values and every client kind.
+// Share one unwindowed parse per resolved path across desktop and paired clients.
+// Session IDs can resolve to different worktree files; connection keys would duplicate memory.
 
 type CachedTranscript = {
   result: ReadTranscriptResult
-  /** mtime of the resolved file when cached; a newer mtime invalidates it. */
   mtimeMs: number
-  /** On-disk byte size of the resolved file — a cheap, monotonic proxy for this
-   *  entry's parsed memory footprint, used to bound the cache by total bytes. */
+  /** Disk bytes for freshness checks; compressed transcripts charge decoded memory separately. */
   bytes: number
+  weightBytes: number
+  readOrder: number
+  lastHitAt: number
 }
 
 const cache = new Map<string, CachedTranscript>()
+const inFlightReads = new InFlightPromiseDedupe<ReadTranscriptResult>()
+let cacheEpoch = 0
+let nextReadOrder = 0
+// Preserves per-key read-order monotonicity across eviction without letting unrelated paths supersede each other.
+const latestReadOrderByKey = new BoundedMap<string, number>({ maxEntries: 512 })
+const activeReadsByKey = new Map<string, { count: number; maxWrittenOrder: number }>()
+let idleEvictTimer: ReturnType<typeof setTimeout> | null = null
 
-// Why: cap the cache so a long-lived process browsing many sessions can't grow
-// it unbounded. Map preserves insertion order, so evicting the first key drops
-// the oldest entry (a simple LRU once re-inserts bump recency; see setCached).
 const MAX_CACHE_ENTRIES = 50
-// Why: a heavy Claude/Codex coding session's JSONL is routinely tens of MB (tool
-// results embed whole file contents, command output, and diffs), and each cached
-// entry is the full unwindowed parse. The count cap alone let 50 such entries
-// retain multiple GB in the one process that now serves desktop + every paired
-// web/mobile client. Bound total cached file bytes too; we always keep the most-
-// recent entry (see setCached) so an active transcript is never re-parsed on
-// every read, which caps the regression to extra re-parses only past this budget.
-const MAX_CACHE_BYTES = 128 * 1024 * 1024
-// Overridable only from tests so the byte-eviction path can be exercised without
-// writing hundreds of MB of fixtures; production always uses MAX_CACHE_BYTES.
+// Count alone permits gigabytes of full transcripts; also cap bytes while retaining the active entry.
+const MAX_CACHE_BYTES = 48 * 1024 * 1024
+// Evict idle transcripts (including oversized active ones) after 3 minutes with no hits.
+const IDLE_TTL_MS = 3 * 60_000
 let maxCacheBytes = MAX_CACHE_BYTES
 
-function setCached(key: string, value: CachedTranscript): void {
-  // Re-insert moves the key to the most-recent position for LRU eviction.
-  cache.delete(key)
-  cache.set(key, value)
-  let totalBytes = 0
-  for (const entry of cache.values()) {
-    totalBytes += entry.bytes
+function monotonicNow(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now()
+}
+
+function minReadOrderFor(key: string): number {
+  return Math.max(
+    activeReadsByKey.get(key)?.maxWrittenOrder ?? 0,
+    latestReadOrderByKey.peek(key) ?? 0,
+    cache.get(key)?.readOrder ?? 0
+  )
+}
+
+function beginActiveRead(key: string): () => void {
+  const existing = activeReadsByKey.get(key)
+  const record = existing ?? { count: 0, maxWrittenOrder: latestReadOrderByKey.peek(key) ?? 0 }
+  record.count += 1
+  if (!existing) {
+    activeReadsByKey.set(key, record)
   }
-  // Evict oldest until within BOTH caps, but never drop the most-recent entry
-  // (cache.size > 1): a single active transcript larger than the whole budget
-  // must stay cached or every read would re-parse the full file.
-  while (cache.size > 1 && (cache.size > MAX_CACHE_ENTRIES || totalBytes > maxCacheBytes)) {
-    const oldest = cache.keys().next().value
-    if (oldest === undefined) {
+  return () => {
+    record.count -= 1
+    if (record.count <= 0 && activeReadsByKey.get(key) === record) {
+      activeReadsByKey.delete(key)
+    }
+  }
+}
+
+function clearIdleEvictTimer(): void {
+  if (idleEvictTimer !== null) {
+    clearTimeout(idleEvictTimer)
+    idleEvictTimer = null
+  }
+}
+
+function scheduleIdleEviction(): void {
+  clearIdleEvictTimer()
+  const oldest = cache.values().next().value
+  if (!oldest) {
+    return
+  }
+  const delayMs = Math.max(
+    1,
+    Math.min(IDLE_TTL_MS, oldest.lastHitAt + IDLE_TTL_MS - monotonicNow())
+  )
+  idleEvictTimer = setTimeout(evictExpiredTranscripts, delayMs)
+  idleEvictTimer.unref?.()
+}
+
+function evictExpiredTranscripts(): void {
+  idleEvictTimer = null
+  const cutoff = monotonicNow() - IDLE_TTL_MS
+  for (const [key, entry] of cache) {
+    if (entry.lastHitAt <= cutoff) {
+      cache.delete(key)
+    } else {
+      // Cache is ordered by lastHitAt ascending (MRU at tail).
       break
     }
-    totalBytes -= cache.get(oldest)?.bytes ?? 0
-    cache.delete(oldest)
+  }
+  scheduleIdleEviction()
+}
+
+function setCached(key: string, value: CachedTranscript): void {
+  const now = monotonicNow()
+  const cutoff = now - IDLE_TTL_MS
+  for (const [candidateKey, candidate] of cache) {
+    if (candidateKey === key) {
+      continue
+    }
+    if (candidate.lastHitAt <= cutoff) {
+      cache.delete(candidateKey)
+    } else {
+      break
+    }
+  }
+  const unchanged = cache.get(key) === value
+  value.lastHitAt = now
+  cache.delete(key)
+  cache.set(key, value)
+  if (!unchanged) {
+    let totalBytes = 0
+    for (const entry of cache.values()) {
+      totalBytes += entry.weightBytes
+    }
+    // Keep the newest while active even over budget to avoid reparsing a single large transcript on every read.
+    while (cache.size > 1 && (cache.size > MAX_CACHE_ENTRIES || totalBytes > maxCacheBytes)) {
+      const oldest = cache.keys().next().value
+      if (oldest === undefined) {
+        break
+      }
+      totalBytes -= cache.get(oldest)?.weightBytes ?? 0
+      cache.delete(oldest)
+    }
+  }
+  if (idleEvictTimer === null) {
+    scheduleIdleEviction()
   }
 }
 
@@ -79,8 +153,7 @@ async function fileStat(filePath: string): Promise<{ mtimeMs: number; bytes: num
     const stats = await wslGatedStat(filePath, 'exact')
     return { mtimeMs: stats.mtimeMs, bytes: stats.size }
   } catch (err) {
-    // Why: swallowing a gate refusal into an unknown mtime falls through to a
-    // full read that burns a second deadline. Let the caller report it instead.
+    // Preserve gate refusal; falling through would spend another deadline on a full read.
     if (err instanceof WslTranscriptFsError) {
       throw err
     }
@@ -88,76 +161,126 @@ async function fileStat(filePath: string): Promise<{ mtimeMs: number; bytes: num
   }
 }
 
-/**
- * Read the full transcript for an agent + session, returning the cached parse on
- * an mtime hit and re-reading (and re-caching) when the file changed. Returns the
- * canonical, unwindowed result; callers apply their own windowing/truncation.
- */
+/** Cache by mtime/size; callers apply their own windows to the canonical full parse. */
 export async function readNativeChatTranscriptCached(
   agent: AgentType,
   sessionId: string,
-  /** Hook-reported authoritative transcript path, preferred over the id glob. */
   transcriptPath?: string
 ): Promise<ReadTranscriptResult> {
+  if (resolveNativeChatTranscriptAgent(agent) === 'opencode') {
+    return readOpenCodeNativeChatTranscriptFull(
+      sessionId,
+      {},
+      undefined,
+      agent === 'zcode' ? 'zcode' : undefined
+    )
+  }
+  const epoch = cacheEpoch
   let filePath: string | null
   try {
-    filePath = await resolveSessionFilePath(agent, sessionId, { transcriptPath })
+    filePath = await resolveSessionFilePath(agent, sessionId, {
+      transcriptPath,
+      includeCompressedCodex: true
+    })
   } catch (err) {
-    // Why: gate refusal is transient unavailability — report it without caching
-    // or `notFound` so the next call re-resolves.
+    // Unavailability is neither cached nor marked missing; the next call must resolve again.
     return { error: wslTranscriptFsRefusal(err).message }
   }
   if (!filePath) {
-    // Not cached (see below): a not-yet-flushed transcript should be re-checked
-    // on the next call, not pinned as a settled miss (#8401).
+    // First flush may not have happened; never cache a missing transcript.
     return { error: `No transcript found for ${agent} session ${sessionId}`, notFound: true }
   }
 
   const key = cacheKey(agent, filePath)
-  const cached = cache.get(key)
-  let mtimeMs: number
-  let bytes: number
+  const endActiveRead = beginActiveRead(key)
   try {
-    ;({ mtimeMs, bytes } = await fileStat(filePath))
-  } catch (err) {
-    // Why: the refusal says the distro stalled, not that this parse went stale —
-    // a complete cached transcript beats a retry banner. With nothing cached the
-    // error stands, and no `notFound`, so the next call re-stats a woken distro.
-    if (cached) {
-      // Bump recency so a session read through a stall survives eviction.
+    let cached = epoch === cacheEpoch ? cache.get(key) : undefined
+    let mtimeMs: number
+    let bytes: number
+    try {
+      ;({ mtimeMs, bytes } = await fileStat(filePath))
+    } catch (err) {
+      // Failed stat cannot prove the cached parse stale; keep complete content visible through a distro stall,
+      // unless a newer parse already superseded the captured entry before it was evicted.
+      const current = epoch === cacheEpoch ? cache.get(key) : undefined
+      const fallback =
+        current ??
+        (epoch === cacheEpoch && cached && cached.readOrder >= minReadOrderFor(key)
+          ? cached
+          : undefined)
+      if (fallback) {
+        setCached(key, fallback)
+        return fallback.result
+      }
+      return { error: wslTranscriptFsRefusal(err).message }
+    }
+    cached = epoch === cacheEpoch ? cache.get(key) : undefined
+    if (
+      cached &&
+      Number.isFinite(mtimeMs) &&
+      cached.mtimeMs === mtimeMs &&
+      cached.bytes === bytes
+    ) {
       setCached(key, cached)
       return cached.result
     }
-    return { error: wslTranscriptFsRefusal(err).message }
-  }
-  if (cached && Number.isFinite(mtimeMs) && cached.mtimeMs === mtimeMs) {
-    // Bump recency so a frequently-read session survives eviction.
-    setCached(key, cached)
-    return cached.result
-  }
 
-  const result = await readNativeChatTranscript(agent, sessionId, { filePath })
-  // Why: a body-read refusal is transient unavailability, but the file's mtime
-  // is unchanged by it — caching it would serve the retryable error to every
-  // later call until the transcript itself changes, even after the distro woke.
-  if (Number.isFinite(mtimeMs) && !isGateRefusal(result)) {
-    setCached(key, { result, mtimeMs, bytes })
+    if (!Number.isFinite(mtimeMs) || epoch !== cacheEpoch) {
+      return await readNativeChatTranscript(agent, sessionId, { filePath })
+    }
+
+    return await inFlightReads.run(stableInFlightKey([key, mtimeMs, bytes, epoch]), async () => {
+      const readOrder = ++nextReadOrder
+      let decodedBytes = 0
+      const result = await readNativeChatTranscript(agent, sessionId, {
+        filePath,
+        onDecodedBytes: (n) => {
+          decodedBytes = n
+        }
+      })
+      // Late parses must not overwrite a newer completed read (even if evicted) or repopulate a cleared cache.
+      if (
+        epoch === cacheEpoch &&
+        minReadOrderFor(key) < readOrder &&
+        !isRetryableReadError(result)
+      ) {
+        latestReadOrderByKey.set(key, readOrder)
+        const active = activeReadsByKey.get(key)
+        if (active && readOrder > active.maxWrittenOrder) {
+          active.maxWrittenOrder = readOrder
+        }
+        const fallbackDecoded =
+          !decodedBytes && isZstdTranscriptPath(filePath) && 'messages' in result
+            ? Buffer.byteLength(JSON.stringify(result.messages))
+            : 0
+        const weightBytes = Math.max(bytes, decodedBytes || fallbackDecoded)
+        setCached(key, {
+          result,
+          mtimeMs,
+          bytes,
+          weightBytes,
+          readOrder,
+          lastHitAt: monotonicNow()
+        })
+      }
+      return result
+    })
+  } finally {
+    endActiveRead()
   }
-  return result
 }
 
-// The reader flattens a refusal into its message, so that is the only handle
-// this layer has on one.
-function isGateRefusal(result: ReadTranscriptResult): boolean {
-  return 'error' in result && isWslTranscriptFsRefusalMessage(result.error)
+function isRetryableReadError(result: ReadTranscriptResult): boolean {
+  return (
+    'error' in result && (result.notFound === true || isWslTranscriptFsRefusalMessage(result.error))
+  )
 }
 
-/** Test-only: drop the transcript parse cache between runs. */
 export function clearNativeChatTranscriptCache(): void {
+  cacheEpoch += 1
+  latestReadOrderByKey.clear()
+  activeReadsByKey.clear()
+  clearIdleEvictTimer()
+  inFlightReads.clear()
   cache.clear()
-}
-
-/** Test-only: override the byte budget (pass no arg to restore the default). */
-export function setNativeChatTranscriptCacheMaxBytesForTests(bytes?: number): void {
-  maxCacheBytes = bytes ?? MAX_CACHE_BYTES
 }

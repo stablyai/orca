@@ -1,36 +1,74 @@
-import { focusPanePreservingOverlays } from './pane-overlay-focus'
-import type { ManagedPane, ManagedPaneInternal, PaneManagerOptions } from './pane-manager-types'
+import { focusPanePreservingOverlays } from './pane-focus/pane-overlay-focus'
+import type {
+  ManagedPane,
+  ManagedPaneInternal,
+  PaneManagerOptions,
+  PaneActivationOptions
+} from './pane-manager-types'
 import type { PaneManagerHost } from './pane-manager-host'
-import { applyPaneOpacity } from './pane-divider'
-import { createPaneDOM, openTerminal } from './pane-lifecycle'
-import { suspendTerminalCursorBlink } from './pane-cursor-blink-suspension'
-import { shouldFollowMouseFocus } from './focus-follows-mouse'
+import { applyActivePaneStyles, applyRootBackground } from './pane-layout/pane-divider'
+import { openTerminal } from './pane-lifecycle'
+import { applyPaneRootFillStyle } from './pane-layout/pane-tree-ops'
+import { createPaneDOM } from '@/lib/pane-manager/pane-dom-creation'
+import { shouldFollowMouseFocus } from './pane-focus/focus-follows-mouse'
 import { toPublicPane } from './pane-public-view'
+
+export function applyManagedPaneStyles(host: PaneManagerHost): void {
+  applyActivePaneStyles(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())
+  applyRootBackground(host.root, host.getStyleOptions())
+}
+
+export function activateManagedPane(
+  host: PaneManagerHost,
+  pane: ManagedPaneInternal,
+  opts?: PaneActivationOptions
+): void {
+  const changed = host.getActivePaneId() !== pane.id
+  host.setActivePaneId(pane.id)
+  applyActivePaneStyles(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())
+
+  if (opts?.focus !== false) {
+    if (opts?.interaction === 'hover' && host.options.withHoverFocus) {
+      host.options.withHoverFocus(() => focusPanePreservingOverlays(pane))
+    } else {
+      focusPanePreservingOverlays(pane)
+    }
+  }
+
+  if (changed) {
+    host.options.onActivePaneChange?.(toPublicPane(pane), opts?.interaction)
+  }
+  if (
+    host.options.onPaneActivation &&
+    (changed ||
+      opts?.interaction === 'user' ||
+      (opts?.interaction === 'hover' &&
+        pane.container.contains(pane.container.ownerDocument.activeElement))) &&
+    host.getActivePaneId() === pane.id
+  ) {
+    host.options.onPaneActivation(pane.leafId, opts?.interaction, changed)
+  }
+}
 
 export function createInitialManagedPane(
   host: PaneManagerHost,
   opts?: { focus?: boolean; leafId?: string }
 ): ManagedPane {
   const pane = host.createPaneInternal(opts?.leafId)
-  Object.assign(pane.container.style, {
-    width: '100%',
-    height: '100%',
-    position: 'relative',
-    overflow: 'hidden'
-  })
+  applyPaneRootFillStyle(pane.container)
   host.root.appendChild(pane.container)
   openTerminal(pane, {
     ligatures: host.options.terminalLigaturesEnabled?.(),
     inlineImages: host.options.terminalInlineImagesEnabled?.()
   })
   host.setActivePaneId(pane.id)
-  applyPaneOpacity(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())
+  applyActivePaneStyles(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())
 
   if (opts?.focus !== false) {
     focusPanePreservingOverlays(pane)
   }
 
-  host.publishPaneCreated(pane)
+  host.publishPaneCreated(pane, { placement: { kind: 'new-tab' } })
   return toPublicPane(pane)
 }
 
@@ -46,22 +84,21 @@ export function createManagedPaneInternal(
     host.options,
     host.dragState,
     host.getDragCallbacks(),
-    // Why: always re-focus even if already active — after splits the
-    // browser's real textarea focus can lag the manager's activePaneId.
+    // Refocus even when already active: browser textarea focus can lag activePaneId after splits.
     (paneId, options) => {
       if (!host.isDestroyed()) {
-        host.setActivePane(paneId, { focus: options?.focusTerminal !== false })
+        host.setActivePane(paneId, {
+          focus: options?.focusTerminal !== false,
+          interaction: 'user'
+        })
       }
     },
     (paneId, event) => {
       handleManagedPaneMouseEnter(host, paneId, event)
     }
   )
+  // A pane mounted behind a hidden surface defers WebGL, so its DOM blink stays focus-gated and needs no suspension.
   pane.webglAttachmentDeferred = host.isRenderingSuspended()
-  if (host.isRenderingSuspended()) {
-    // A pane that mounts behind a hidden surface never sees suspendPaneRendering().
-    suspendTerminalCursorBlink(pane.terminal)
-  }
   host.panes.set(id, pane)
   host.identities.register(id, leafId)
   return pane
@@ -72,8 +109,7 @@ export function publishManagedPaneCreated(
   pane: ManagedPaneInternal,
   spawnHints?: Parameters<NonNullable<PaneManagerOptions['onPaneCreated']>>[1]
 ): void {
-  // Why: onPaneCreated wires PTY/status identity synchronously. After this
-  // point, replacing the leaf id would fork ORCA_PANE_KEY from layout state.
+  // onPaneCreated binds PTY/status identity synchronously; later leaf replacement would fork ORCA_PANE_KEY from layout state.
   host.identities.markPublished(pane.id)
   void host.options.onPaneCreated?.(toPublicPane(pane), spawnHints)
 }
@@ -83,16 +119,22 @@ function handleManagedPaneMouseEnter(
   paneId: number,
   event: MouseEvent
 ): void {
+  const pane = host.panes.get(paneId)
+  if (!pane) {
+    return
+  }
+  const focusedPane = document.activeElement?.closest('.pane[data-pane-id]')
   if (
     shouldFollowMouseFocus({
       featureEnabled: host.getStyleOptions().focusFollowsMouse ?? false,
       activePaneId: host.getActivePaneId(),
       hoveredPaneId: paneId,
+      focusInOtherPane: focusedPane != null && focusedPane !== pane.container,
       mouseButtons: event.buttons,
       windowHasFocus: document.hasFocus(),
       managerDestroyed: host.isDestroyed()
     })
   ) {
-    host.setActivePane(paneId, { focus: true })
+    host.setActivePane(paneId, { focus: true, interaction: 'hover' })
   }
 }
