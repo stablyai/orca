@@ -99,7 +99,10 @@ export function createRemoteServerUpdateRuns(
               get,
               set,
               own,
-              keepFailure ? { ...entry, phase: 'failed', error: previousEntry.error } : entry
+              keepFailure
+                ? // Retry never carries a hold's consent past live terminals.
+                  { ...entry, phase: 'failed', error: previousEntry.error, updateAnyway: undefined }
+                : entry
             )
           })
         )

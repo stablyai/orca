@@ -492,25 +492,28 @@ it('updates an SSH-managed server over SSH, holds it for terminals, and sends Up
   await state().startRemoteServerUpdates(undefined, check)
   expect(update).toHaveBeenCalledOnce()
 
-  // Reopening the dialog rebuilds the row from the host's recorded hold.
+  // A reopened dialog never grants consent from the host's stored, possibly stale hold.
+  const deferral = await update.mock.results[0]!.value
   managedStatus.mockResolvedValue({
     activeVersion: 'build-a',
     recovery: null,
     migration: null,
-    deferredUpdate: {
-      ...(await update.mock.results[0]!.value),
-      deferredAt: '2026-01-01T00:00:00.000Z'
-    },
+    deferredUpdate: { ...deferral, deferredAt: '2026-01-01T00:00:00.000Z' },
     availableUpdate: 'build-b'
   })
-  const reopened = (await state().refreshRemoteServerUpdates())!
-  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
-    phase: 'available',
-    updateAnyway: { incumbentVersion: 'build-a' },
-    error: '2 live terminals will reconnect after restart.'
+  let reopened = (await state().refreshRemoteServerUpdates())!
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'available', error: null })
+  expect(state().remoteServerUpdates.get(HOST)?.updateAnyway).toBeUndefined()
+  update.mockResolvedValueOnce(deferral)
+  await state().startRemoteServerUpdates([HOST], reopened, { updateAnyway: true })
+  expect(update).toHaveBeenLastCalledWith({ selector: HOST })
+  expect(state().remoteServerUpdates.get(HOST)?.updateAnyway).toEqual({
+    incumbentVersion: 'build-a'
   })
-  await state().startRemoteServerUpdates(undefined, reopened)
-  expect(update).toHaveBeenCalledOnce()
+  reopened = (await state().refreshRemoteServerUpdates())!
+  update.mockResolvedValueOnce(deferral)
+  await state().startRemoteServerUpdates([HOST], reopened)
+  expect(update).toHaveBeenCalledTimes(3)
 
   update.mockResolvedValueOnce({ outcome: 'updated', environment: {}, activeVersion: 'build-b' })
   await state().startRemoteServerUpdates([HOST], reopened, { updateAnyway: true })

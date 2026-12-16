@@ -57,19 +57,10 @@ export async function inspectManagedRemoteServerUpdate(
   }
   try {
     const status = await transport.getManagedStatus(entry.environmentId)
-    if (!orcadManagedStatusOffersUpdate(status)) {
-      return null
-    }
-    const available: RemoteServerUpdateEntry = {
-      ...entry,
-      phase: 'available',
-      targetVersion: entry.clientVersion ?? null
-    }
-    return (
-      (status.deferredUpdate &&
-        heldForTerminals(available, status.deferredUpdate, status.activeVersion, transport)) ||
-      available
-    )
+    // A stored hold can be hours old; Update anyway comes only from this desktop's fresh attempt.
+    return orcadManagedStatusOffersUpdate(status)
+      ? { ...entry, phase: 'available', targetVersion: entry.clientVersion ?? null }
+      : null
   } catch (error) {
     return {
       ...entry,
