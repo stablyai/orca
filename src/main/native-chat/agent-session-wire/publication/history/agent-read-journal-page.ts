@@ -5,6 +5,7 @@ import {
   type AgentSessionLatestTurn
 } from '../../../../../shared/agent-session/agent-session-wire'
 import { isAgentSessionContextClear } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentStatusState } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { readAgentJournalTurnOutcome } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -233,12 +234,14 @@ function entryOf(
   if (!entry) {
     return null
   }
+  // Bounded as the too-large marker's is, so an entry that outgrows a page keeps its id.
+  const origin = { id: boundJournalKeyComponent(item.itemId), observedAt: item.observedAt }
   // A tool entry shows only the tool's name and state, never the output the wire form cut; its
   // name ends with the wire form's mark once that cut it.
   const shown: AgentReadEntry =
     item.shortened && (entry.kind !== 'tool' || entry.name.endsWith(ELLIPSIS))
-      ? { ...entry, shortened: true }
-      : entry
+      ? { ...entry, shortened: true, ...origin }
+      : { ...entry, ...origin }
   if (entryBytes(shown) <= HISTORY_PAGE_CONTENT_BUDGET_BYTES) {
     return shown
   }
@@ -247,7 +250,8 @@ function entryOf(
     kind: 'message',
     role: 'system',
     text: marker.kind === 'status' ? String(marker.text) : '',
-    shortened: true
+    shortened: true,
+    ...origin
   }
 }
 
