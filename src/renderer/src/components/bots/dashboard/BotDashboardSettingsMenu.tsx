@@ -1,5 +1,5 @@
 import { Settings } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,7 +22,7 @@ export function BotDashboardSettingsMenu({
   onOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const mode = useAppStore((s) => s.settings?.botDashboardMode ?? 'in-window')
+  const mode = useAppStoreKey('settings', (settings) => settings?.botDashboardMode ?? 'in-window')
   const updateSettings = appStoreActions.updateSettings
   const handleModeChange = (next: AgentDashboardMode): void => {
     if (next === mode) {
