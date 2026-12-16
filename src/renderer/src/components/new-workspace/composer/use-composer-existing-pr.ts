@@ -7,13 +7,14 @@ import { findComposerPrWorkspaces } from '@/lib/work-items/github/composer-pr-wo
 import { getProvenWorkspaceReferenceIdentity } from '../../../../../shared/workspace-attachments/workspace-reference-identity'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function useComposerExistingPr(
   props: ComposerCardProps,
   onOpened: () => void,
   preferNew: boolean
 ) {
+  const t = useTranslate()
   const { repoId, selectedRepoExecutionHostId: hostId, linkedWorkItem: item } = props
   const enabled =
     !preferNew &&
@@ -39,15 +40,31 @@ export function useComposerExistingPr(
         : [],
     [worktrees, repoId, hostId, reference]
   )
-  const [choice, setChoice] = useState({ context: '', offered: false, selected: '' })
+  const [choice, setChoice] = useState({
+    context: '',
+    offered: false,
+    selected: '',
+    createNew: false
+  })
   const offered = candidates.length > 0
   if (choice.context !== context || (!choice.offered && offered)) {
-    setChoice({ context, offered, selected: candidates.length === 1 ? candidates[0].id : '' })
+    setChoice({
+      context,
+      offered,
+      selected: candidates.length === 1 ? candidates[0].id : '',
+      createNew: false
+    })
   }
-  const current = choice.context === context ? choice : { offered, selected: '' }
-  const opening = Boolean(context && current.offered && current.selected !== 'new')
+  const current = choice.context === context ? choice : { offered, selected: '', createNew: false }
+  const opening = Boolean(context && current.offered && !current.createNew)
   const selected = candidates.find((candidate) => candidate.id === current.selected)
-  const select = (id: string): void => setChoice({ context, offered: true, selected: id })
+  const select = (id: string): void =>
+    setChoice((previous) => ({
+      context,
+      offered: true,
+      createNew: id === 'new',
+      selected: id === 'new' ? (previous.context === context ? previous.selected : '') : id
+    }))
   const open = (): void => {
     if (!enabled || !reference || !opening || !selected) {
       return
@@ -68,7 +85,7 @@ export function useComposerExistingPr(
       }) === false
     ) {
       toast.error(
-        translate(
+        t(
           'workspace.existingPr.unavailable',
           'This workspace is no longer available. Choose another workspace or create a new one.'
         )

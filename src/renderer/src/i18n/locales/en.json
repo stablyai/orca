@@ -28707,11 +28707,13 @@
       "suspendFailed": "Failed to suspend VM workspace"
     },
     "existingPr": {
-      "found": "This pull request already has a workspace.",
       "choose": "Choose existing workspace",
       "open": "Open workspace",
-      "openInstead": "Open existing workspace instead",
-      "unavailable": "This workspace is no longer available. Choose another workspace or create a new one."
+      "unavailable": "This workspace is no longer available. Choose another workspace or create a new one.",
+      "title": "Workspace for this pull request",
+      "existing": "Existing workspace",
+      "new": "New workspace",
+      "newHint": "Create another worktree for this pull request."
     }
   },
   "tabHoverCard": {
