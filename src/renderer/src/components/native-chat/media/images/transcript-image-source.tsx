@@ -85,10 +85,12 @@ export function transcriptImageLocalRawSrc(block: ImageRef | undefined): string 
 export function useTranscriptImageSrc(
   block: ImageRef | undefined,
   runtimeContext: RuntimeFileOperationArgs | null | undefined,
-  active: boolean
+  active: boolean,
+  validatedSrc?: string
 ): {
   source: string | undefined
   displaySrc: string | undefined
+  originalSrc: string | undefined
   external: boolean
   failed: boolean
   cacheKey: string | null
@@ -105,11 +107,15 @@ export function useTranscriptImageSrc(
     filePath,
     runtimeContext?.connectionId,
     runtimeContext,
-    TRANSCRIPT_IMAGE_ACCESS
+    TRANSCRIPT_IMAGE_ACCESS,
+    undefined,
+    validatedSrc
   )
+  const displaySrc = external && active ? source : local.src
   return {
     source: external || runtimeContext != null ? source : undefined,
-    displaySrc: external && active ? source : local.status === 'ready' ? local.src : undefined,
+    displaySrc,
+    originalSrc: external || local.status === 'ready' ? displaySrc : undefined,
     external,
     cacheKey: local.cacheKey,
     retry: local.cacheKey ? local.retry : undefined,

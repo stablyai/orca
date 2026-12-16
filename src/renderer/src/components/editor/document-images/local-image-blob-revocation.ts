@@ -50,8 +50,8 @@ export function scheduleBlobUrlRevocation(entries: [string, string][]): void {
 }
 
 /** True while an invalidated blob URL is still inside its revocation grace window and safe to display. */
-export function isPendingLocalImageRevocation(url: string): boolean {
-  return pendingBlobUrlRevocations.has(url)
+export function isPendingLocalImageRevocation(url: string, key: string): boolean {
+  return pendingBlobUrlRevocations.get(url)?.key === key
 }
 
 export function revokeAllPendingBlobUrls(): void {

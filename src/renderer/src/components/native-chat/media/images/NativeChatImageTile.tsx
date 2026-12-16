@@ -180,7 +180,7 @@ function NativeChatImageTileContent({
     : block.path && wasStagedPath === block.path
       ? null
       : runtimeContext
-  const { source, displaySrc } = useTranscriptImageSrc(block, effectiveContext, active)
+  const { source, displaySrc, originalSrc } = useTranscriptImageSrc(block, effectiveContext, active)
   const thumbnailGeometry = resolveNativeChatTileGeometry(
     className,
     imageClassName,
@@ -278,7 +278,7 @@ function NativeChatImageTileContent({
         type="button"
         aria-label={`${viewImageLabel}: ${label}`}
         title={tooltip}
-        data-native-chat-copy-image-src={copyableNativeChatImageSrc(displaySrc)}
+        data-native-chat-copy-image-src={copyableNativeChatImageSrc(originalSrc)}
         onClick={onOpen}
         className={cn(
           'flex size-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -289,10 +289,10 @@ function NativeChatImageTileContent({
           src={renderedSrc}
           alt={label}
           decoding="async"
-          draggable
+          draggable={Boolean(originalSrc)}
           onDragStart={(event) => {
-            if (displaySrc && renderedSrc !== displaySrc && thumbnail.originalBlob) {
-              dragOriginalImage(event, displaySrc, thumbnail.originalBlob, source, label)
+            if (originalSrc && renderedSrc !== originalSrc && thumbnail.originalBlob) {
+              dragOriginalImage(event, originalSrc, thumbnail.originalBlob, source, label)
             }
           }}
           onError={() => {

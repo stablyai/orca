@@ -248,11 +248,12 @@ function NativeChatImageThumbnail({
     chatImageAccess()
   )
   const preview = useNativeChatImageOriginal(attachment.previewUrl)
-  const file = useNativeChatImageOriginal(local.status === 'ready' ? local.src : undefined)
+  const file = useNativeChatImageOriginal(local.src)
   const [rejectedSrc, setRejectedSrc] = useState<string>()
   const decodeFailed = file.src !== undefined && file.src === rejectedSrc
-  const fileSrc = decodeFailed ? undefined : file.src
-  const thumbnailSrc = preview.src ?? fileSrc
+  const availableSrc = decodeFailed ? undefined : file.src
+  const fileSrc = local.status === 'ready' ? availableSrc : undefined
+  const thumbnailSrc = preview.src ?? availableSrc
   const fileKey = isPending ? null : (local.cacheKey ?? attachment.path)
   const readFailed = !isPending && (local.status === 'failed' || decodeFailed)
   const imageFailed = isPending ? preview.blocked : file.blocked || readFailed
@@ -319,6 +320,7 @@ function NativeChatImageThumbnail({
             <img
               src={thumbnailSrc}
               alt={label}
+              draggable={Boolean(fileSrc || preview.src)}
               className={`size-full object-cover transition-opacity duration-200${isPending || uploadProgress !== undefined || uploadFailed ? ' opacity-55' : ''}`}
             />
           ) : isPending ? (
@@ -346,7 +348,7 @@ function NativeChatImageThumbnail({
         onOpenChange={setIsOpen}
         src={fileSrc ?? null}
         validatedSrc={fileSrc}
-        validatedPreviewSrc={preview.src}
+        validatedPreviewSrc={thumbnailSrc}
         imageKey={JSON.stringify([attachment.id, notesScopeKey, fileKey])}
         imageFailed={imageFailed}
         onImageRejected={fileSrc && preview.src ? () => setRejectedSrc(fileSrc) : undefined}

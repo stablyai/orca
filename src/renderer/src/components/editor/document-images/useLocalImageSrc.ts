@@ -62,7 +62,8 @@ export function useLocalImageSrcResult(
   connectionId?: string | null,
   runtimeContext?: LocalImageRuntimeContext | null,
   access?: LocalFileAccess,
-  retryKey?: number
+  retryKey?: number,
+  previewSrc?: string
 ): {
   src: string | undefined
   status: LocalImageSrcStatus
@@ -95,10 +96,12 @@ export function useLocalImageSrcResult(
     return () => unpinLocalImageCache(cacheKey)
   }, [cacheKey])
 
-  const [display, setDisplay] = useState<{ key: string; url: string } | undefined>(() => {
-    const cached = !externalSrc && cacheKey ? blobUrlCache.get(cacheKey) : undefined
-    return cached && cacheKey ? { key: cacheKey, url: cached } : undefined
-  })
+  const [display, setDisplay] = useState<{ key: string; url: string | undefined } | undefined>(
+    () => {
+      const cached = !externalSrc && cacheKey ? blobUrlCache.get(cacheKey) : undefined
+      return cached && cacheKey ? { key: cacheKey, url: cached } : undefined
+    }
+  )
   const [outcome, setOutcome] = useState<LocalImageSrcOutcome | undefined>(() =>
     !externalSrc && cacheKey && blobUrlCache.has(cacheKey)
       ? { key: cacheKey, generation, found: true }
@@ -121,7 +124,8 @@ export function useLocalImageSrcResult(
     const effectGeneration = generation
     const settle = (url: string | null): void => {
       const current = getLocalImageCacheGeneration() === effectGeneration
-      setDisplay(current && url ? { key: cacheKey, url } : undefined)
+      // Remember a failed key so Retry cannot restore a borrowed preview.
+      setDisplay({ key: cacheKey, url: current && url ? url : undefined })
       // A read from a superseded generation decides nothing; the rerun for the new one does.
       setOutcome({ key: cacheKey, generation: effectGeneration, found: current && Boolean(url) })
     }
@@ -163,15 +167,6 @@ export function useLocalImageSrcResult(
     setDisplay({ key: cacheKey, url: cachedSrc })
     setOutcome({ key: cacheKey, generation, found: true })
   }
-  const retainedSrc = useSyncExternalStore(keySubscribe, () =>
-    !externalSrc &&
-    !cachedSrc &&
-    cacheKey &&
-    display?.key === cacheKey &&
-    isPendingLocalImageRevocation(display.url)
-      ? display.url
-      : undefined
-  )
   const status = localImageSrcStatus({
     external: Boolean(externalSrc),
     cacheKey,
@@ -179,6 +174,16 @@ export function useLocalImageSrcResult(
     generation,
     owned: Boolean(cachedSrc)
   })
+  // A viewer opened mid-reread can borrow its tile's URL until this read settles.
+  const previousSrc = display?.key === cacheKey ? display.url : previewSrc
+  const retainedSrc = useSyncExternalStore(keySubscribe, () =>
+    status === 'loading' &&
+    cacheKey &&
+    previousSrc &&
+    isPendingLocalImageRevocation(previousSrc, cacheKey)
+      ? previousSrc
+      : undefined
+  )
   const retry = (): void => {
     if (cacheKey && cachedSrc) {
       discardFailedLocalImage(cacheKey, cachedSrc)

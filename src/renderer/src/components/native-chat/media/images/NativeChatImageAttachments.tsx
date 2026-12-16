@@ -114,8 +114,12 @@ export function NativeChatImageViewer({
     : stagedExpired
       ? null
       : runtimeContext
-  const read = useTranscriptImageSrc(block, effectiveContext, block !== undefined && !stagedExpired)
-  const { displaySrc } = read
+  const read = useTranscriptImageSrc(
+    block,
+    effectiveContext,
+    block !== undefined && !stagedExpired,
+    validatedSrc
+  )
   const label = block ? nativeChatImageLabel(block) : ''
   const step = (by: number) => {
     if (index === null || blocks.length < 2) {
@@ -128,8 +132,9 @@ export function NativeChatImageViewer({
     <NativeChatMediaViewer
       open={block !== undefined}
       onOpenChange={(open) => !open && onIndexChange(null)}
-      src={displaySrc ?? null}
+      src={read.originalSrc ?? null}
       validatedSrc={validatedSrc}
+      validatedPreviewSrc={read.displaySrc === validatedSrc ? validatedSrc : undefined}
       imageKey={
         read.cacheKey ? JSON.stringify([sessionId, stagedScope, read.cacheKey]) : read.source
       }
@@ -148,7 +153,7 @@ export function NativeChatImageViewer({
       onNext={step(1)}
       position={index === null ? undefined : { index, count: blocks.length }}
       onInteractOutside={keepPreviewOpenForChatMenu}
-      copySrc={copyableNativeChatImageSrc(displaySrc)}
+      copySrc={copyableNativeChatImageSrc(read.originalSrc)}
       fallback={<ImageLabelChip label={label} />}
     />
   )

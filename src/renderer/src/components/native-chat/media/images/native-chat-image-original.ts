@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
+import type { NativeChatMediaViewerProps } from '../notes/native-chat-media-viewer-props'
 import type { NativeChatMediaLoaded } from '../notes/native-chat-notes-handoff'
 import { useNativeChatFollowedImage } from './native-chat-captured-image'
 import type { ImageRef } from './transcript-image-source'
@@ -42,11 +43,17 @@ type ViewerPicture = {
   key: string
   stepped: boolean
   frame: ImageFrame | null
-  copyable?: boolean
 }
 
-/** The picture and its copy permission change together, only after a successful decode. */
-export function useNativeChatImageFrame(key: string, copySrc?: string) {
+/** Only a decoded frame matching the current original can be copied. */
+export function useNativeChatImageFrame(
+  key: string,
+  { kind, src, validatedSrc, copySrc }: NativeChatMediaViewerProps
+) {
+  const image = useNativeChatImageOriginal(
+    kind === 'video' ? undefined : (src ?? undefined),
+    validatedSrc
+  )
   const [state, setState] = useState<ViewerPicture>({ key, stepped: false, frame: null })
   if (state.key !== key) {
     setState({ key, stepped: true, frame: null })
@@ -58,10 +65,18 @@ export function useNativeChatImageFrame(key: string, copySrc?: string) {
     }
     return undefined
   }, [frame])
-  const onImageLoaded = (loaded: ImageFrame): void => {
-    setState({ key, stepped, frame: loaded, copyable: loaded.src === copySrc })
+  const onImageLoaded = useCallback(
+    (loaded: ImageFrame | null) => setState({ key, stepped, frame: loaded }),
+    [key, stepped]
+  )
+  return {
+    frame,
+    stepped,
+    onImageLoaded,
+    src: kind === 'video' ? src : (image.src ?? null),
+    blocked: image.blocked,
+    copySrc: frame?.src === copySrc && image.src === copySrc ? copySrc : undefined
   }
-  return { frame, stepped, onImageLoaded, copySrc: state.copyable ? frame?.src : undefined }
 }
 
 export type TilePreview = {

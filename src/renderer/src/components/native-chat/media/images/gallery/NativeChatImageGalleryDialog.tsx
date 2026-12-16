@@ -81,10 +81,12 @@ export function NativeChatImageGalleryDialog({
     local?.filePath ?? '',
     local?.connectionId,
     local?.runtimeContext,
-    local?.access
+    local?.access,
+    undefined,
+    image.validatedSrc
   )
-  const original =
-    image.source.kind === 'url' ? image.source.url : read.status === 'ready' ? read.src : undefined
+  const original = image.source.kind === 'url' ? image.source.url : read.src
+  const previewOnly = local !== null && read.status !== 'ready'
   const { src: readable, blocked } = useNativeChatImageOriginal(original, image.validatedSrc)
   // The payload that would not decode, not the image: a reread brings a new URL and another try.
   const [undecodable, setUndecodable] = useState<string | null>(null)
@@ -100,10 +102,8 @@ export function NativeChatImageGalleryDialog({
   }, [onBlocked, open, rejected])
   // Copy waits for this entry's image to load: a loading or failed image offers none.
   const [loaded, setLoaded] = useState<{ key: string; src: string } | null>(null)
-  const copySrc =
-    src && loaded?.key === entry.key && loaded.src === src
-      ? copyableNativeChatImageSrc(src)
-      : undefined
+  const loadedOriginal =
+    !previewOnly && loaded?.key === entry.key && loaded.src === src ? src : undefined
 
   // Pin the next image before the previous one lets go: releasing can prune and revoke it.
   const lease = useRef<(() => void) | undefined>(undefined)
@@ -176,7 +176,9 @@ export function NativeChatImageGalleryDialog({
   const loading = chip(t('components.native-chat.imageGallery.loading', 'Loading image…'), false)
   // Notes need a pointer and a keyboard, so phones view images only, as in the message's own viewer.
   const annotate =
-    src && entry.annotate && !window.matchMedia('(pointer: coarse)').matches ? entry.annotate : null
+    loadedOriginal && entry.annotate && !window.matchMedia('(pointer: coarse)').matches
+      ? entry.annotate
+      : null
   const startAnnotating = (): void => {
     if (!annotate) {
       return
@@ -204,6 +206,7 @@ export function NativeChatImageGalleryDialog({
   return (
     <PanZoomImageDialog
       gallery
+      canCopy={Boolean(loadedOriginal)}
       data-native-chat-image-gallery=""
       aria-describedby={descriptionId}
       open={open}
@@ -228,7 +231,7 @@ export function NativeChatImageGalleryDialog({
       }
       // A download takes a while; an in-memory local image shows within a frame, so no chip flashes.
       loadingFallback={src && /^https?:/i.test(src) ? loading : undefined}
-      data-native-chat-copy-image-src={copySrc}
+      data-native-chat-copy-image-src={copyableNativeChatImageSrc(loadedOriginal)}
       onInteractOutside={keepPreviewOpenForChatMenu}
       onPrevious={canStep.previous ? () => step('previous') : null}
       onNext={canStep.next ? () => step('next') : null}
