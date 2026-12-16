@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { setWithLRU } from '../model-lifetime/retention/editor-view-state-cache'
+import {
+  EditorViewStateCache,
+  setWithLRU
+} from '../model-lifetime/retention/editor-view-state-cache'
 import { detectCsvDelimiter } from './document/csv-delimiter-detection'
 import { CsvDelimiterPicker, type CsvDelimiterChoice } from './csv-delimiter-picker'
 import { CsvGrid } from './grid/CsvGrid'
@@ -22,7 +25,7 @@ type CsvViewState = {
 }
 
 // Preserve CSV filter/sort/delimiter across hidden worktree parking remounts.
-const csvViewStateCache = new Map<string, CsvViewState>()
+const csvViewStateCache = new EditorViewStateCache<CsvViewState>()
 
 export default function CsvViewer({
   content,

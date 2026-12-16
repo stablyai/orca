@@ -132,31 +132,44 @@ export function setWithLRU<K, V>(
   evictOverflowUnpinned(state)
 }
 
+// Caches that pin views have a separate eviction order even when callers delete entries directly.
+export class EditorViewStateCache<V> extends Map<string, V> {
+  override delete(key: string): boolean {
+    mapPinStateByMap.get(this)?.unpinnedKeys.delete(key)
+    return super.delete(key)
+  }
+
+  override clear(): void {
+    mapPinStateByMap.get(this)?.unpinnedKeys.clear()
+    super.clear()
+  }
+}
+
 // Module maps preserve positions across remount without broadcasting store updates on every scroll.
-export const scrollTopCache = new Map<string, number>()
+export const scrollTopCache = new EditorViewStateCache<number>()
 
 // Keep cursor/selection changes outside Zustand for the same no-rerender reason.
-export const editorSelectionCache = new Map<string, readonly ISelection[]>()
+export const editorSelectionCache = new EditorViewStateCache<readonly ISelection[]>()
 
 // Store pdf.js user-space locations; pixel offsets drift when pane width/zoom rebuilds page layout.
 export type PdfViewPosition = { pageNumber: number; top: number; left: number }
-export const pdfViewPositionCache = new Map<string, PdfViewPosition>()
+export const pdfViewPositionCache = new EditorViewStateCache<PdfViewPosition>()
 
 // Persist per-clip position and speed across media-tab unmounts so return does not restart the clip.
-export const mediaPlaybackStateCache = new Map<
-  string,
-  { currentTime: number; playbackRate: number }
->()
+export const mediaPlaybackStateCache = new EditorViewStateCache<{
+  currentTime: number
+  playbackRate: number
+}>()
 
 // One volume/mute choice shared by every media preview so new previews open at the user's last level.
 export const mediaVolumePreference = { volume: 1, muted: false }
 
 // Monaco diff view state includes both cursors/selections and model state; preserve that context beyond numeric scrolling, as VS Code does.
-export const diffViewStateCache = new Map<string, editor.IDiffEditorViewState>()
+export const diffViewStateCache = new EditorViewStateCache<editor.IDiffEditorViewState>()
 
 // Full Monaco view state carries folds and horizontal scroll that scrollTop/selection caches miss.
-export const editorViewStateCache = new Map<string, editor.ICodeEditorViewState>()
+export const editorViewStateCache = new EditorViewStateCache<editor.ICodeEditorViewState>()
 
 // Preserve per-pane image pan/zoom transforms across parking remounts until the tab closes.
 export type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
-export const imagePanZoomCache = new Map<string, ImagePanZoomSnapshot>()
+export const imagePanZoomCache = new EditorViewStateCache<ImagePanZoomSnapshot>()
