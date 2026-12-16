@@ -27,3 +27,48 @@ describe('routeDesktopBrowserBridgeRpc browser.wait', () => {
     expect(events).toEqual([])
   })
 })
+
+it('refuses to guess between paired desktops and resumes with a single desktop', async () => {
+  const registry = new DesktopBrowserBridgeRegistry()
+  const destinations: string[] = []
+  const attach = (pairedDeviceId: string, connectionId: string) => {
+    const caller = { pairedDeviceId, connectionId }
+    const attachment = registry.attach({
+      ...caller,
+      emit(event) {
+        if (event.type === 'request') {
+          destinations.push(connectionId)
+          registry.settle(caller, {
+            attachmentId: attachment.attachmentId,
+            requestId: event.requestId,
+            ok: true,
+            result: connectionId
+          })
+        }
+      }
+    })
+    return attachment
+  }
+  const route = () =>
+    routeDesktopBrowserBridgeRpc({
+      method: 'browser.wait',
+      params: {},
+      caller: { kind: 'local-cli' },
+      hostEnabled: true,
+      registry,
+      localBrowserAvailable: true,
+      resolveWorkspace: async (selector) => ({ id: selector })
+    })
+  const first = attach('desktop-a', 'first')
+  await expect(route()).resolves.toEqual({ handled: true, result: 'first' })
+  const second = attach('desktop-b', 'second')
+  await expect(route()).rejects.toMatchObject({ code: 'desktop_browser_bridge_ambiguous' })
+  expect(destinations).toEqual(['first'])
+  second.detach()
+  const reconnected = attach('desktop-a', 'reconnected')
+  await expect(route()).resolves.toEqual({ handled: true, result: 'reconnected' })
+  reconnected.detach()
+  await expect(route()).resolves.toEqual({ handled: true, result: 'first' })
+  expect(destinations).toEqual(['first', 'reconnected', 'first'])
+  first.detach()
+})

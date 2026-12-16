@@ -1,8 +1,7 @@
-/** orcad forwards through its newest desktop attachment; older ones resume only after it detaches. */
 import { randomUUID } from 'node:crypto'
 import { BrowserError } from '../../browser/browser-error'
 import {
-  DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES,
+  DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
   type DesktopBrowserBridgeEvent,
@@ -77,31 +76,34 @@ export class DesktopBrowserBridgeRegistry {
     return this.attachments.length > 0
   }
 
-  /** Commands go to the newest attachment only, so an older one behind it can't help. */
-  newestAttachmentEnforcesExpectUrl(): boolean {
-    return this.attachments.at(-1)?.enforcesExpectUrl === true
+  forwardingCapabilities(): Pick<Attachment, 'enforcesExpectUrl' | 'capabilities'> {
+    return this.requireForwardingAttachment()
   }
 
-  newestAttachmentServes(method: string): boolean {
-    const required = DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES.get(method)
-    return !required || this.newestAttachmentDeclares(required)
+  private requireForwardingAttachment(): Attachment {
+    const attachment = this.attachments.at(-1)
+    if (!attachment) {
+      throw unavailableError()
+    }
+    // The host-local CLI authenticates to orcad, but it carries no originating desktop identity.
+    if (this.attachments.some((entry) => entry.pairedDeviceId !== attachment.pairedDeviceId)) {
+      throw new BrowserError(
+        DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_CODE,
+        'More than one Orca desktop is sharing its browser with this host. Leave browser sharing enabled only on the intended desktop, then retry.'
+      )
+    }
+    return attachment
   }
 
-  newestAttachmentDeclares(capability: string): boolean {
-    return this.attachments.at(-1)?.capabilities?.includes(capability) ?? false
-  }
-
-  forward(
+  async forward(
     request: DesktopBrowserBridgeForward,
     options: { timeoutMs: number; signal?: AbortSignal }
   ): Promise<unknown> {
-    const attachment = this.attachments.at(-1)
-    if (!attachment) {
-      return Promise.reject(unavailableError())
-    }
+    const attachment = this.requireForwardingAttachment()
     if (this.pendingCount(attachment.attachmentId) >= MAX_PENDING_PER_ATTACHMENT) {
-      return Promise.reject(
-        new BrowserError('browser_busy', 'Too many browser commands are waiting on the desktop.')
+      throw new BrowserError(
+        'browser_busy',
+        'Too many browser commands are waiting on the desktop.'
       )
     }
     if (request.downloadPath === undefined) {

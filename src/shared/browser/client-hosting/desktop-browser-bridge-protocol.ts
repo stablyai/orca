@@ -36,6 +36,7 @@ export const DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES = [
 ] as const
 
 export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE = 'desktop_browser_bridge_unavailable'
+export const DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_CODE = 'desktop_browser_bridge_ambiguous'
 export const DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE = 'desktop_browser_bridge_not_forwarded'
 export const DESKTOP_BROWSER_BRIDGE_SCOPE_CODE = 'desktop_browser_bridge_out_of_scope'
 export const DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE = 'desktop_browser_bridge_unrouted'
