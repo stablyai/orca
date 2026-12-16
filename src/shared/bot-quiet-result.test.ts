@@ -46,6 +46,59 @@ it('reads a marker with junk glued to its end as only the marker', () => {
   ).toEqual({ quiet: true, words: '', nothingToReport: true })
 })
 
+it('reads a marker stacked over its glued variant as only the marker', () => {
+  // High-throughput bots fuse a stray token onto one line and repeat the bare marker on the next.
+  for (const text of [
+    'NO_REPLYrefresh_thought\nNO_REPLY',
+    'NO_REPLYqc\n\nNO_REPLY\n',
+    '**NO_REPLY**\nNO_REPLY志\n',
+    'NO_REPLY\nNO_REPLY'
+  ]) {
+    expect(isQuietBotResult(text)).toBe(true)
+  }
+  expect(
+    quietBotAnswer('NO_REPLYrefresh_thought\nNO_REPLY', {
+      botAnswer: true,
+      streaming: false,
+      inAutomationTurn: false,
+      inActingTurn: false
+    })
+  ).toEqual({ quiet: true, words: '', nothingToReport: true })
+  expect(
+    quietBotAnswer('NO_REPLYrefresh_thought\nNO_REPLY', {
+      botAnswer: true,
+      streaming: true,
+      inAutomationTurn: false,
+      inActingTurn: false
+    })
+  ).toEqual({ quiet: false, words: '', nothingToReport: false })
+})
+
+it('reads a message as quiet exactly when every non-blank line is only a marker', () => {
+  const onlyMarker = /^[`*_]*NO_REPLY(?:[`*_.!]*|[^\s_]\S{0,15})$/u
+  const lineByLine = (message: string) => {
+    const lines = message
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+    return lines.length > 0 && lines.every((line) => onlyMarker.test(line))
+  }
+  const pieces = ['NO_REPLY', '**', '_', 'gm', '志', ' ', '\t', '\r', '\n', '\n\n', 'x y', '.']
+  let seed = 68678
+  const nextPiece = () => {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+    return pieces[(seed >>> 16) % pieces.length]!
+  }
+  for (let sample = 0; sample < 5000; sample++) {
+    let message = ''
+    for (let piece = sample % 9; piece > 0; piece--) {
+      message += nextPiece()
+    }
+    expect(isQuietBotResult(message), JSON.stringify(message)).toBe(lineByLine(message))
+  }
+  expect(isQuietBotResult(`${'NO_REPLY**\n'.repeat(40)}Done.`)).toBe(false)
+})
+
 it.each([
   ['Checked it.\n\nNO_REPLY', 'Checked it.'],
   ['Checked it.\n\nNO_REPLYgm', 'Checked it.'],
@@ -141,5 +194,4 @@ it('renders repeated marker-only blocks like one marker block', () => {
     blocks: [],
     nothingToReport: false
   })
-  expect(isQuietBotResult('NO_REPLY\nNO_REPLY')).toBe(false)
 })

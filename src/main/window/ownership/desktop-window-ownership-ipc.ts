@@ -24,6 +24,7 @@ import {
 } from './ownership-release-response-parser'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
+import { resolveWindowDropTarget } from './window-drop-target'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
@@ -193,6 +194,10 @@ export function installDesktopWindowOwnershipIpc(deps: {
     return runtime.windowOwnership.claimsSnapshot()
   })
 
+  bindHandler('ownership:dropTarget', (event, x: number, y: number) => {
+    assertFullTrust('ownership:dropTarget', event.sender)
+    return resolveWindowDropTarget(windowOfSender(event.sender), x, y)
+  })
   bindHandler('ownership:listOtherWindowTabs', (event) => {
     assertFullTrust('ownership:listOtherWindowTabs', event.sender)
     const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? MAIN_WINDOW_KEY

@@ -1,7 +1,6 @@
 import { launchSessionForkInWindow } from '@/components/terminal-pane/session-fork/terminal-agent-session-fork-launch'
 import { translate } from '@/i18n/i18n'
 import { launchWorkItemDirectFromCrossWindowPayload } from '@/lib/workspace/creation/work-item/launch-work-item-direct-cross-window'
-import { applyCrossWindowWorktreeChatInputSync } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
 import { launchCreatedWorktreeFromCrossWindowPayload } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import {
   isWorkspaceOwnedByThisWindow,
@@ -62,10 +61,10 @@ async function executeOwnerWindowAgentLaunch(
       })
       return accepted ? { ok: true } : { ok: false }
     }
+    case 'worktree-creation-prepare':
+      return { ok: true }
     case 'worktree-creation':
       return await launchCreatedWorktreeFromCrossWindowPayload(worktreeId, hostId, request.payload)
-    case 'worktree-creation-input-sync':
-      return applyCrossWindowWorktreeChatInputSync(request.payload)
   }
 }
 
@@ -161,13 +160,16 @@ export function createWindowOwnershipAgentLaunchHandler(
   }
 }
 
-/** Receive main-routed cross-window agent launches for workspaces owned by this window. */
-export function installWindowOwnershipAgentLaunchListener(unsubs: (() => void)[]): void {
-  const ownership = typeof window !== 'undefined' ? window.api?.ownership : undefined
-  if (!ownership?.onLaunchAgent || !ownership?.replyLaunchAgentResult) {
-    return
-  }
-  const handler = createWindowOwnershipAgentLaunchHandler({
+type OwnerWindowLaunchBridge = Pick<
+  NonNullable<Window['api']['ownership']>,
+  'get' | 'replyLaunchAgentResult'
+>
+
+/** The handler for main-routed cross-window agent launches into workspaces this window owns. */
+export function createOwnerWindowAgentLaunchHandler(
+  ownership: OwnerWindowLaunchBridge
+): ReturnType<typeof createWindowOwnershipAgentLaunchHandler> {
+  return createWindowOwnershipAgentLaunchHandler({
     isWorkspaceOwned: (workspace) =>
       isWorkspaceOwnedByThisWindow(workspace.workspaceKey, workspace.hostId),
     isWorkspaceReleasing: (identity) => isWorkspaceReleasingInThisWindow(identity),
@@ -192,9 +194,4 @@ export function installWindowOwnershipAgentLaunchListener(unsubs: (() => void)[]
     executeLaunch: executeOwnerWindowAgentLaunch,
     reply: (ack) => ownership.replyLaunchAgentResult(ack)
   })
-  unsubs.push(
-    ownership.onLaunchAgent((request) => {
-      void handler.handle(request)
-    })
-  )
 }

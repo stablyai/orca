@@ -10,16 +10,18 @@ function startsFresh(record: BotSessionLaunch): boolean {
 }
 
 /** Orca's Tools and Rules reach the context only when its prompt is built now: a fork may carry on
- *  its source's thread, so only an agent that rebuilds its prompt counts it as given. */
+ *  its source's thread, so only an agent that rebuilds its prompt or switched harness counts it as given. */
 function rulesDelivered(record: BotSessionLaunch): boolean {
   return (
-    record.instructionsEachStart || (record.providerHandleChain.length === 0 && !record.forkedFrom)
+    record.instructionsEachStart ||
+    (record.providerHandleChain.length === 0 &&
+      (!record.forkedFrom || record.providerSwitchedAtFence !== undefined))
   )
 }
 
 type BotSessionLaunch = Pick<
   AgentSessionRecord,
-  'sessionId' | 'provider' | 'instructionsKey' | 'forkedFrom'
+  'sessionId' | 'provider' | 'instructionsKey' | 'forkedFrom' | 'providerSwitchedAtFence'
 > & {
   location: Pick<AgentSessionRecord['location'], 'workspaceId'>
   /** Empty until the provider has a conversation to resume. */

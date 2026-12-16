@@ -126,6 +126,37 @@ export function opensConversationReport(
   return isConversationReport(body) || claimsConversationReport(body, link)
 }
 
+/** The single connector delivery id a turn opener answers (direct delivery, report mail, or continuation). */
+export function openerAnswerDeliveryId(
+  body: AgentJournalRenderItem['body'] | undefined,
+  conversation: { source: string; externalId: string }
+): string | undefined {
+  if (body?.kind !== 'message') {
+    return undefined
+  }
+  const matching = [
+    ...(body.connectorDelivery ? [body.connectorDelivery] : []),
+    ...(body.connectorClaim?.origin ?? [])
+  ]
+    .filter(
+      (stamp) =>
+        stamp.conversation.source === conversation.source &&
+        stamp.conversation.externalId === conversation.externalId
+    )
+    .map((stamp) => stamp.deliveryId)
+  if (matching.length > 0) {
+    return new Set(matching).size === 1 ? matching[0] : undefined
+  }
+  if (claimsConversationReport(body, conversation)) {
+    return body.connectorClaim?.reportAnswerDeliveryId
+  }
+  if (!isConversationReport(body)) {
+    return undefined
+  }
+  const ids = (body.from?.senders ?? []).map((sender) => sender.answerDeliveryId)
+  return ids.length > 0 && ids[0] && ids.every((id) => id === ids[0]) ? ids[0] : undefined
+}
+
 /** The latest turn's opening message, by position: the fallback when its id can't be resolved. */
 export function latestTurnOpener(
   items: readonly AgentJournalRenderItem[]

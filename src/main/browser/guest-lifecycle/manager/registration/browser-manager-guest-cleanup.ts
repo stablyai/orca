@@ -2,6 +2,7 @@ import { BrowserManagerGuestNavigationPolicy } from '../navigation/browser-manag
 import { webContents } from 'electron'
 import { clearBrowserGuestUserAgentDemand } from '../../../identity/requests/browser-session-ua-demand'
 import { clearBrowserPageMemoryInvalidation } from '../../browser-page-memory'
+import { clearBrowserGuestHttpAuthCredentials } from '../../prompts/browser-http-auth-credentials'
 
 export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavigationPolicy {
   protected completeGuestCleanup(stage: string, cleanup: () => void): void {
@@ -33,6 +34,7 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
     this.pageInitiatedTabBudgetByRootGuestId.delete(guestWebContentsId)
     this.cdpUserAgentOverrideStateByGuestId.delete(guestWebContentsId)
     clearBrowserGuestUserAgentDemand(guestWebContentsId)
+    clearBrowserGuestHttpAuthCredentials(guestWebContentsId)
     this.pendingNavigationByGuestId.delete(guestWebContentsId)
     // Revoke popup authorization as soon as the owner retires, before child destruction.
     if (isPrimaryGuest) {
