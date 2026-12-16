@@ -1,7 +1,4 @@
-/// The headers one served asset answers with.
-///
-/// The policy header rides the document and nothing else: on a script or a stylesheet response it
-/// is inert, and sending it everywhere would hide which response is the one that has to carry it.
+/// CSP belongs only on the document response; it is inert on subresources.
 enum MobileWebShellResponseHeaders {
   static func forPath(
     _ path: String,
@@ -16,6 +13,12 @@ enum MobileWebShellResponseHeaders {
     ]
     if path == "/" {
       headers["Content-Security-Policy"] = MobileWebShellCsp.header
+      // HTTPS images can expose session identity: Android uses a hashed host, iOS the verbatim id.
+      // WebKit srcdoc images leaked the embedder origin despite iframe referrerPolicy; set the document header.
+      headers["Referrer-Policy"] = "no-referrer"
+    } else if path == MobileWebShellChatVisualFrame.path {
+      headers["Content-Security-Policy"] = MobileWebShellChatVisualFrame.csp
+      headers["Referrer-Policy"] = "no-referrer"
     }
     return headers
   }

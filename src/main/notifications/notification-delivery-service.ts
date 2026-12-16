@@ -1,28 +1,37 @@
-/**
- * Desktop delivery policy for dispatched notifications.
- *
- * Lifted out of the `notifications:dispatch` IPC closure so the ordering that matters —
- * tray attention before the gates, mobile fan-out before the desktop early returns — is
- * expressed once against injected collaborators instead of ambient Electron singletons.
- */
+// Set tray attention before gates and fan out to phones before desktop early returns.
 import type { BrowserWindow } from 'electron'
 import type {
   NotificationDispatchRequest,
   NotificationDispatchResult,
   NotificationSettings
-} from '../../shared/notification-settings-types'
+} from '../../shared/notifications/notification-settings-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { buildNotificationOptions } from '../ipc/notification-options'
-import { reserveNotificationCooldown } from '../ipc/notification-burst-cooldown'
+import {
+  buildNotificationOptions,
+  notificationNeedsSlackReplyCheck
+} from '../ipc/notifications/notification-options'
+import { translateMain } from '../i18n/main-i18n'
+import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
+import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
+import { isQuietBotResult } from '../../shared/bot-quiet-result'
+import {
+  alertsOnViewedPrompts,
+  isNotificationSourceEnabled
+} from '../../shared/notifications/notification-source-gate'
+import { notificationDeliveryId } from '../../shared/notifications/notification-delivery-id'
+import { unscopeSharedFolderWorkspaceKey } from '../../shared/workspace/identity/shared-folder-workspace-id'
+
+type NativeNotificationReservation = {
+  isCurrent: () => boolean
+  release: () => void
+}
 
 export type NotificationDeliveryDependencies = {
   readNotificationSettings: () => NotificationSettings
-  /** The window the user would see the banner on, or null when none is open. */
-  findActiveWindow: () => BrowserWindow | null
+  findActiveWindow: (request?: NotificationDispatchRequest) => BrowserWindow | null
   isWindowVisible: (window: BrowserWindow | null) => boolean
   setTrayAttention: (attention: boolean) => void
   isNotificationSupported: () => boolean
-  /** Null when no runtime is paired, so mobile fan-out is skipped entirely. */
   dispatchMobileNotification: OrcaRuntimeService['dispatchMobileNotification'] | null
   readAuthorizationStatus: () => Promise<
     'authorized' | 'denied' | 'not-determined' | 'unknown' | null
@@ -35,6 +44,18 @@ export type NotificationDeliveryDependencies = {
   ) => NotificationDispatchResult | Promise<NotificationDispatchResult>
   platform: NodeJS.Platform
   now: () => number
+  reserveNative?: (
+    request: NotificationDispatchRequest
+  ) => NativeNotificationReservation | undefined
+  wasRead?: (request: NotificationDispatchRequest) => boolean
+  /** The prompt was answered before its dispatch arrived, so a viewer has no banner to keep. */
+  promptWasSettled?: (request: NotificationDispatchRequest) => boolean
+  /** Called for each actual desktop banner or mobile alert. */
+  recordAnnounced?: (request: NotificationDispatchRequest) => void
+  /** Whether the chat behind a structured notification answers a Slack thread. */
+  repliesInSlack?: (sessionId: string) => boolean
+  /** Authoritative local check for bot chats when the renderer's bot catalog is not yet hydrated. */
+  isBotSession?: (request: NotificationDispatchRequest) => boolean
 }
 
 export type NotificationDeliveryService = {
@@ -49,29 +70,114 @@ export function createNotificationDeliveryService(
   const recentDesktopNotifications = new Map<string, number>()
   const recentMobileNotifications = new Map<string, number>()
 
+  // Keyed news is announced once by its producer, so only its own repeat may collapse it.
   const dedupeKeyFor = (request: NotificationDispatchRequest): string =>
-    request.worktreeId ?? request.worktreeLabel ?? 'global'
+    JSON.stringify([
+      request.executionHost,
+      request.attentionKey ?? request.worktreeId ?? request.worktreeLabel ?? 'global'
+    ])
+
+  const deliverNativeAndRecord = (
+    request: NotificationDispatchRequest,
+    options: ReturnType<typeof buildNotificationOptions>,
+    settings: NotificationSettings,
+    reservation?: NativeNotificationReservation
+  ): NotificationDispatchResult | Promise<NotificationDispatchResult> => {
+    const recordIfDelivered = (result: NotificationDispatchResult): NotificationDispatchResult => {
+      if (result.delivered && reservation?.isCurrent() === false) {
+        return { delivered: false, reason: 'already-read' }
+      }
+      if (result.delivered) {
+        deps.recordAnnounced?.(request)
+      }
+      return result
+    }
+    const result = deps.deliverNative(request, options, settings)
+    return result instanceof Promise ? result.then(recordIfDelivered) : recordIfDelivered(result)
+  }
 
   return {
     dispatch: (request) => {
-      // Why: light the tray attention dot before the cooldown/focus/enabled gates so they
-      // can't hold it back (clears on window show/restore; see index.ts).
+      if (request.executionHost && request.notificationId) {
+        request = {
+          ...request,
+          notificationId: notificationDeliveryId(request.notificationId, request.executionHost)
+        }
+      }
+      const settings = deps.readNotificationSettings()
+      if (
+        request.viewedPrompt &&
+        (!alertsOnViewedPrompts(settings) ||
+          request.structuredOrigin?.cause.kind !== 'prompt' ||
+          deps.promptWasSettled?.(request))
+      ) {
+        request = { ...request, viewedPrompt: undefined }
+      }
+      const alreadyRead = deps.wasRead?.(request) === true
+      if (alreadyRead && !request.viewedPrompt) {
+        return { delivered: false, reason: 'already-read' }
+      }
+      const isBotSession =
+        request.source === 'agent-task-complete' &&
+        (request.agentBotSession === true || deps.isBotSession?.(request) === true)
+      if (
+        isBotSession &&
+        request.agentState === 'done' &&
+        (request.agentTurnOutcome === undefined || request.agentTurnOutcome === 'success') &&
+        request.agentLastAssistantMessage &&
+        isQuietBotResult(request.agentLastAssistantMessage)
+      ) {
+        return { delivered: false, reason: 'quiet-bot-reply' }
+      }
+      // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
-        if (!deps.isWindowVisible(deps.findActiveWindow())) {
+        if (!deps.isWindowVisible(deps.findActiveWindow(request))) {
           deps.setTrayAttention(true)
         }
       }
 
-      const settings = deps.readNotificationSettings()
-      const desktopAllowed =
-        settings.enabled &&
-        (request.source !== 'agent-task-complete' || settings.agentTaskComplete) &&
-        (request.source !== 'terminal-bell' || settings.terminalBell)
+      const hostMuted =
+        request.notificationSourceId !== undefined &&
+        settings.mutedNotificationSourceIds.includes(request.notificationSourceId)
+      // Machine mutes leave mobile eligibility and its cooldown unchanged.
+      const desktopAllowed = isNotificationSourceEnabled(
+        settings,
+        request.source,
+        request.agentState
+      )
 
-      const notificationOptions = buildNotificationOptions(request)
+      let notificationOptions: ReturnType<typeof buildNotificationOptions> | undefined
+      const readNotificationOptions = (): ReturnType<typeof buildNotificationOptions> => {
+        if (!notificationOptions) {
+          const sessionId = request.structuredOrigin?.sessionId
+          const agentRepliesInSlack =
+            sessionId &&
+            notificationNeedsSlackReplyCheck(request) &&
+            deps.repliesInSlack?.(sessionId)
+              ? true
+              : undefined
+          notificationOptions = buildNotificationOptions(
+            agentRepliesInSlack || (isBotSession && !request.agentBotSession)
+              ? {
+                  ...request,
+                  ...(agentRepliesInSlack ? { agentRepliesInSlack: true as const } : {}),
+                  ...(isBotSession ? { agentBotSession: true as const } : {})
+                }
+              : request,
+            translateMain
+          )
+        }
+        return notificationOptions
+      }
 
-      // Why: desktop focus only means this computer sees the worktree; the paired phone may still need the alert.
-      if (deps.dispatchMobileNotification && request.source !== 'test') {
+      // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
+      // A viewed prompt the user already read alerts only this desktop, never phones.
+      if (
+        !request.mobileDeliveredByHost &&
+        !alreadyRead &&
+        deps.dispatchMobileNotification &&
+        request.source !== 'test'
+      ) {
         if (
           reserveNotificationCooldown(
             recentMobileNotifications,
@@ -84,39 +190,68 @@ export function createNotificationDeliveryService(
             deps.now()
           )
         ) {
+          const options = readNotificationOptions()
+          const mobileWorktreeId = request.worktreeId
+            ? unscopeSharedFolderWorkspaceKey(request.worktreeId)
+            : request.worktreeId
+          const mobileStructuredOrigin = request.structuredOrigin
+            ? {
+                ...request.structuredOrigin,
+                scope: {
+                  ...request.structuredOrigin.scope,
+                  workspaceId: unscopeSharedFolderWorkspaceKey(
+                    request.structuredOrigin.scope.workspaceId
+                  )
+                }
+              }
+            : undefined
           deps.dispatchMobileNotification({
             type: 'notification',
             emittedAt: deps.now(),
             source: request.source,
             ...(!desktopAllowed ? { desktopAllowed: false } : {}),
-            title: notificationOptions.title,
-            body: notificationOptions.body,
-            worktreeId: request.worktreeId,
+            title: options.title,
+            body: options.body,
+            worktreeId: mobileWorktreeId,
+            ...(request.workspaceExecutionHostId !== undefined
+              ? { workspaceExecutionHostId: request.workspaceExecutionHostId }
+              : {}),
+            // The phone asks the execution host for tabs, which never name this window's mirror tabs.
+            ...(request.paneKey ? { paneKey: toHostSessionPaneKey(request.paneKey) } : {}),
+            ...(request.executionHost ? { executionHost: request.executionHost } : {}),
             ...(request.notificationId ? { notificationId: request.notificationId } : {}),
-            // Why: background push needs the agent's real state to pick "needs input"
-            // vs "finished" — and to stay silent while the agent is still working.
-            ...(request.agentState ? { agentState: request.agentState } : {})
+            // Push needs real agent state to distinguish input/completion and silence running agents.
+            ...(request.agentState ? { agentState: request.agentState } : {}),
+            ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
+            ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
           })
+          deps.recordAnnounced?.(request)
         }
       }
 
-      if (!desktopAllowed) {
-        return { delivered: false, reason: settings.enabled ? 'source-disabled' : 'disabled' }
+      if (!desktopAllowed || hostMuted) {
+        return {
+          delivered: false,
+          reason: !settings.enabled ? 'disabled' : hostMuted ? 'host-muted' : 'source-disabled'
+        }
       }
 
-      const browserWindow = deps.findActiveWindow()
+      const browserWindow = deps.findActiveWindow(request)
       if (
         settings.suppressWhenFocused &&
         request.isActiveWorktree &&
         browserWindow &&
+        // Why: Windows can report a minimized window as focused; only a shown window hides news,
+        // by the same visibility rule as tray attention.
+        deps.isWindowVisible(browserWindow) &&
         browserWindow.isFocused()
       ) {
         return { delivered: false, reason: 'suppressed-focus' }
       }
 
-      // Why: the Settings test button is an explicit, often-repeated user action, so it bypasses burst dedupe.
+      // Explicit Settings tests bypass burst deduplication.
       if (request.source !== 'test') {
-        // Dedupe by worktree, not source — agent-finish and terminal-bell often fire in one chunk; surface only the first.
+        // Collapse unkeyed worktree events across sources; attention keys isolate their own repeats.
         if (
           !reserveNotificationCooldown(
             recentDesktopNotifications,
@@ -132,17 +267,36 @@ export function createNotificationDeliveryService(
         return { delivered: false, reason: 'not-supported' }
       }
 
-      if (deps.platform !== 'darwin') {
-        return deps.deliverNative(request, notificationOptions, settings)
-      }
-      // Why: macOS silently swallows notifications while permission is denied/undecided (verified macOS 26); skip so the renderer can show a fallback.
-      return deps.readAuthorizationStatus().then((authorization) => {
-        if (authorization === 'denied' || authorization === 'not-determined') {
-          deps.recordDeliveryOutcome('failed')
-          return { delivered: false, reason: 'blocked-by-system' }
+      const reservation = deps.reserveNative?.(request)
+      const deliverNative = () =>
+        deliverNativeAndRecord(request, readNotificationOptions(), settings, reservation)
+      try {
+        // macOS swallows denied/undecided notifications; allow the renderer fallback instead.
+        const result =
+          deps.platform !== 'darwin'
+            ? deliverNative()
+            : deps.readAuthorizationStatus().then((authorization) => {
+                if (
+                  (!request.viewedPrompt && deps.wasRead?.(request)) ||
+                  reservation?.isCurrent() === false
+                ) {
+                  return { delivered: false, reason: 'already-read' } as const
+                }
+                if (authorization === 'denied' || authorization === 'not-determined') {
+                  deps.recordDeliveryOutcome('failed')
+                  return { delivered: false, reason: 'blocked-by-system' } as const
+                }
+                return deliverNative()
+              })
+        if (result instanceof Promise) {
+          return result.finally(() => reservation?.release())
         }
-        return deps.deliverNative(request, notificationOptions, settings)
-      })
+        reservation?.release()
+        return result
+      } catch (error) {
+        reservation?.release()
+        throw error
+      }
     }
   }
 }

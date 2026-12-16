@@ -1,8 +1,9 @@
-import { getPtyIpc } from '../../pty-host-bindings'
+import { getPtyIpc } from '../pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { PtyMainBufferSnapshot } from '../../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import { tryGetProviderForPty } from '../provider/registry'
 import { providerSnapshotRequiredPtys } from '../delivery/visibility-state'
-import type { PtyPendingDataDrainQueue } from '../../pty-pending-data-drain-queue'
+import type { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
 import {
   getPtyRendererDeliveryDebugSnapshot,
   installPowerSignalBreadcrumbs,
@@ -29,22 +30,7 @@ export function installPtySnapshotIpcHandlers(deps: {
     async (
       _event,
       args: { id?: unknown; opts?: { scrollbackRows?: unknown } }
-    ): Promise<{
-      data: string
-      frameRestoreAnsi?: string
-      cols: number
-      rows: number
-      cwd?: string | null
-      lastTitle?: string
-      seq?: number
-      pendingDeliveryStartSeq?: number
-      source?: 'headless' | 'renderer'
-      alternateScreen?: boolean
-      scrollbackAnsi?: string
-      pendingEscapeTailAnsi?: string
-      kittyKeyboardFlags?: number
-      terminalOwner?: 'shell'
-    } | null> => {
+    ): Promise<PtyMainBufferSnapshot | null> => {
       if (!runtime || typeof args?.id !== 'string' || args.id.length === 0) {
         return null
       }
@@ -57,28 +43,36 @@ export function installPtySnapshotIpcHandlers(deps: {
               scrollbackRows
             })
           : null
-        // Why: after a data gap main holds only the retained tail; returning it as a full snapshot would erase older scrollback.
+        // Main's retained tail cannot replace full history after a data gap.
         if (providerSnapshotRequired && !providerSnapshot) {
           return null
         }
-        const snapshot =
+        const image =
           providerSnapshot ??
           (await runtime.serializeHiddenOutputRecoveryBuffer(args.id, {
             scrollbackRows
           }))
-        if (!snapshot || typeof snapshot.seq !== 'number') {
+        if (!image) {
+          return null
+        }
+        // Images drop OSC palette mutations whatever their source; main's model also tracks theme pushes (#58726).
+        const colorState = runtime.readHeadlessTerminalColorState(args.id, runtimeSeqBeforeSnapshot)
+        const snapshot = colorState ? { ...image, colorState } : image
+        if (typeof snapshot.seq !== 'number') {
           return snapshot
         }
-        // Why: the renderer's post-restore dedupe needs this pending-queue bound, or a stale baseline swallows new chunks whose seq sits below the snapshot counter.
+        // Include the pending-queue boundary so restore deduplication cannot swallow unseen live chunks.
         const pending = pendingData.get(args.id)
         if (pending && typeof pending.startSeq !== 'number') {
-          // Why: a seq-less backlog cannot be bounded — stay conservative.
           return snapshot
         }
+        // Runtime recovery can return a provider snapshot ahead of main's stream; floor with
+        // runtimeSeqBeforeSnapshot so the renderer keeps its dedup baseline for undelivered bytes.
         return {
           ...snapshot,
           pendingDeliveryStartSeq: Math.min(
-            pending?.startSeq ?? (providerSnapshot ? runtimeSeqBeforeSnapshot : snapshot.seq),
+            pending?.startSeq ?? runtimeSeqBeforeSnapshot,
+            runtimeSeqBeforeSnapshot,
             snapshot.seq
           )
         }
@@ -88,7 +82,7 @@ export function installPtySnapshotIpcHandlers(deps: {
     }
   )
 
-  // Why: main owns side effects, so this replay restores title state only — never historical bells/completions (no-attention-replay rule, terminal-side-effect-authority.md).
+  // Restore title only; replay must not repeat historical attention effects (terminal-side-effect-authority.md).
   ipcMain.handle('pty:sideEffectSnapshot', (_event, args: { id: string }) => {
     if (!runtime || typeof args?.id !== 'string' || args.id.length === 0) {
       return null

@@ -1,36 +1,14 @@
-import type { ExecutionHostId } from '../../shared/execution-host'
+import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult,
   HostedReviewInfo,
   HostedReviewProvider
-} from '../../shared/hosted-review'
-import {
-  getAzureDevOpsPullRequest,
-  getAzureDevOpsPullRequestForBranchOrThrow,
-  getAzureDevOpsRepoSlug
-} from '../azure-devops/client'
-import { createAzureDevOpsPullRequest } from '../azure-devops/pull-request-creation'
-import {
-  getBitbucketPullRequest,
-  getBitbucketPullRequestForBranchOrThrow,
-  getBitbucketRepoSlug
-} from '../bitbucket/client'
-import { createBitbucketPullRequest } from '../bitbucket/pull-request-creation'
-import {
-  getGiteaPullRequest,
-  getGiteaPullRequestForBranchOrThrow,
-  getGiteaRepoSlug
-} from '../gitea/client'
-import { createGiteaPullRequest } from '../gitea/pull-request-creation'
-import {
-  createGitHubPullRequest,
-  getGitHubPRLookupRateLimitBlock,
-  getPRForBranchOutcome,
-  getRepoSlug
-} from '../github/client'
-import { getMergeRequest, getMergeRequestForBranchOrThrow, getProjectSlug } from '../gitlab/client'
-import { createGitLabMergeRequest } from '../gitlab/merge-request-creation'
+} from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import { createGitHubPullRequest } from '../github/client/create/create-github-pull-request'
+import { getGitHubPRLookupRateLimitBlock } from '../github/client/lookup/pr-lookup-rate-limit'
+import { getPRForBranchOutcome } from '../github/client/lookup/pr-for-branch-outcome'
+import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
 import {
   mapAzureDevOpsReview,
   mapBitbucketReview,
@@ -55,11 +33,12 @@ export type ForgeProviderRepositoryContext = HostedReviewExecutionOptions & {
 
 export type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
   branch: string
+  creationBaseBranch?: string
   linkedReviewNumber?: number | null
   fallbackReviewNumber?: number | null
-  // GitHub-only: lets the GitHub provider keep merged-at-head PRs visible using
-  // the inspected worktree HEAD. Ignored by other providers.
-  githubCurrentHeadOid?: string | null
+  // The inspected checkout HEAD scopes implicit merged-review visibility.
+  currentHeadOid?: string | null
+  userRefresh?: boolean
 }
 
 export type ForgeReviewByNumberInput = ForgeProviderRepositoryContext & {
@@ -80,7 +59,7 @@ export type ForgeProvider = {
   ): Promise<CreateHostedReviewResult>
 }
 
-/** The forge CLIs (`gh`, `glab`, the REST clients) run here; only their git reads are host-routed. */
+/** Forge CLIs/API clients run here; only their Git reads route to SSH. */
 function forgeConnectionId(context: ForgeProviderRepositoryContext): string | null {
   return hostedReviewSshConnectionId(context.executionHostId)
 }
@@ -96,26 +75,29 @@ function hostedReviewExecutionArgs(
 const gitLabForgeProvider = {
   id: 'gitlab',
   supportsReviewCreation: true,
-  resolveRepository: (context) =>
-    getProjectSlug(
+  resolveRepository: async (context) => {
+    const { getProjectSlug } = await import('../gitlab/merge-requests/merge-request-lookup')
+    return getProjectSlug(
       context.repoPath,
       forgeConnectionId(context),
       ...hostedReviewExecutionArgs(context)
-    ),
+    )
+  },
   async getReviewForBranch(input) {
-    // Why: throw (not null) on a real lookup failure so eligibility records
-    // `unavailable`, never a false "No merge request found" — same contract the
-    // GitHub adapter uses so hosted-review callers preserve last-known state.
+    // Preserve lookup failure as unavailable so callers retain last-known review state.
+    const { getMergeRequestForBranchOrThrow } =
+      await import('../gitlab/merge-requests/merge-request-lookup')
     const mr = await getMergeRequestForBranchOrThrow(
       input.repoPath,
       input.branch,
       input.linkedReviewNumber ?? null,
       forgeConnectionId(input),
-      ...hostedReviewExecutionArgs(input)
+      { ...input, currentHeadOid: input.currentHeadOid }
     )
     return mr ? mapGitLabReview(mr) : null
   },
   async getReviewByNumber(input) {
+    const { getMergeRequest } = await import('../gitlab/merge-requests/merge-request-lookup')
     const mr = await getMergeRequest(
       input.repoPath,
       input.number,
@@ -124,13 +106,13 @@ const gitLabForgeProvider = {
     )
     return mr ? mapGitLabReview(mr) : null
   },
-  createReview: createGitLabMergeRequest
+  createReview: async (...args) =>
+    (await import('../gitlab/merge-requests/merge-request-creation')).createGitLabMergeRequest(
+      ...args
+    )
 } satisfies ForgeProvider
 
-// Why: collapsing an upstream error into a null "no review" lets a transient
-// gh/git failure poison the sidebar's hosted-review cache with a definitive
-// miss. Surface the error so callers can preserve the last known review state,
-// mirroring how the PR refresh coordinator keeps cache on upstream-error.
+// Upstream errors must not poison caches with authoritative no-review answers.
 function unwrapGitHubPRForBranchOutcome(
   outcome: Awaited<ReturnType<typeof getPRForBranchOutcome>>
 ): HostedReviewInfo | null {
@@ -140,12 +122,7 @@ function unwrapGitHubPRForBranchOutcome(
   return outcome.kind === 'found' ? mapGitHubReview(outcome.pr) : null
 }
 
-/**
- * Why (#11532): hosted-review lookups reach GitHub outside the PR refresh
- * coordinator's paced queue, so they need the same rate-limit floor. Throwing
- * (rather than returning null) keeps a low budget from reading as "no pull
- * request" — callers preserve the last known review and back off.
- */
+/** Hosted lookups bypass the paced PR queue but share its rate-limit floor; throw on low budget to preserve cached answers (#11532). */
 async function assertGitHubReviewRateLimitBudget(
   input: ForgeProviderRepositoryContext
 ): Promise<void> {
@@ -166,9 +143,7 @@ async function assertGitHubReviewRateLimitBudget(
 const gitHubForgeProvider = {
   id: 'github',
   supportsReviewCreation: true,
-  // Why: getRepoSlug resolves hosted identities — GHES remotes are claimed when
-  // gh is authenticated to their host (the same signal GitLab uses for
-  // self-hosted instances), so detection never falls through to Gitea (#8312).
+  // Authenticated GHES resolves as GitHub, preventing Gitea fallback (#8312).
   resolveRepository: async (context) =>
     getRepoSlug(
       context.repoPath,
@@ -188,8 +163,9 @@ const gitHubForgeProvider = {
       fallbackReviewNumber,
       {
         ...executionArgs[0],
+        ...(input.userRefresh === true ? { userRefresh: true } : {}),
         ...(fallbackReviewNumber !== null ? { acceptMergedFallbackPR: true } : {}),
-        currentHeadOid: input.githubCurrentHeadOid ?? null
+        currentHeadOid: input.currentHeadOid ?? null
       }
     )
     return unwrapGitHubPRForBranchOutcome(outcome)
@@ -216,15 +192,15 @@ const gitHubForgeProvider = {
 const bitbucketForgeProvider = {
   id: 'bitbucket',
   supportsReviewCreation: true,
-  resolveRepository: (context) =>
-    getBitbucketRepoSlug(
+  resolveRepository: async (context) =>
+    (await import('../bitbucket/client')).getBitbucketRepoSlug(
       context.repoPath,
       forgeConnectionId(context),
       ...hostedReviewExecutionArgs(context)
     ),
   async getReviewForBranch(input) {
-    // Why: surface a real lookup failure so eligibility records `unavailable`
-    // instead of a false "No pull request found".
+    // Lookup failure is unavailable, never proof no review exists.
+    const { getBitbucketPullRequestForBranchOrThrow } = await import('../bitbucket/client')
     const pr = await getBitbucketPullRequestForBranchOrThrow(
       input.repoPath,
       input.branch,
@@ -235,6 +211,7 @@ const bitbucketForgeProvider = {
     return pr ? mapBitbucketReview(pr) : null
   },
   async getReviewByNumber(input) {
+    const { getBitbucketPullRequest } = await import('../bitbucket/client')
     const pr = await getBitbucketPullRequest(
       input.repoPath,
       input.number,
@@ -243,31 +220,33 @@ const bitbucketForgeProvider = {
     )
     return pr ? mapBitbucketReview(pr) : null
   },
-  createReview: createBitbucketPullRequest
+  createReview: async (...args) =>
+    (await import('../bitbucket/pull-request-creation')).createBitbucketPullRequest(...args)
 } satisfies ForgeProvider
 
 const azureDevOpsForgeProvider = {
   id: 'azure-devops',
   supportsReviewCreation: true,
-  resolveRepository: (context) =>
-    getAzureDevOpsRepoSlug(
+  resolveRepository: async (context) =>
+    (await import('../azure-devops/client')).getAzureDevOpsRepoSlug(
       context.repoPath,
       forgeConnectionId(context),
       ...hostedReviewExecutionArgs(context)
     ),
   async getReviewForBranch(input) {
-    // Why: surface a real lookup failure so eligibility records `unavailable`
-    // instead of a false "No pull request found".
+    // Lookup failure is unavailable, never proof no review exists.
+    const { getAzureDevOpsPullRequestForBranchOrThrow } = await import('../azure-devops/client')
     const pr = await getAzureDevOpsPullRequestForBranchOrThrow(
       input.repoPath,
       input.branch,
       input.linkedReviewNumber ?? null,
       forgeConnectionId(input),
-      ...hostedReviewExecutionArgs(input)
+      input
     )
     return pr ? mapAzureDevOpsReview(pr) : null
   },
   async getReviewByNumber(input) {
+    const { getAzureDevOpsPullRequest } = await import('../azure-devops/client')
     const pr = await getAzureDevOpsPullRequest(
       input.repoPath,
       input.number,
@@ -276,31 +255,33 @@ const azureDevOpsForgeProvider = {
     )
     return pr ? mapAzureDevOpsReview(pr) : null
   },
-  createReview: createAzureDevOpsPullRequest
+  createReview: async (...args) =>
+    (await import('../azure-devops/pull-request-creation')).createAzureDevOpsPullRequest(...args)
 } satisfies ForgeProvider
 
 const giteaForgeProvider = {
   id: 'gitea',
   supportsReviewCreation: true,
-  resolveRepository: (context) =>
-    getGiteaRepoSlug(
+  resolveRepository: async (context) =>
+    (await import('../gitea/client')).getGiteaRepoSlug(
       context.repoPath,
       forgeConnectionId(context),
       ...hostedReviewExecutionArgs(context)
     ),
   async getReviewForBranch(input) {
-    // Why: surface a real lookup failure so eligibility records `unavailable`
-    // instead of a false "No pull request found".
+    // Lookup failure is unavailable, never proof no review exists.
+    const { getGiteaPullRequestForBranchOrThrow } = await import('../gitea/client')
     const pr = await getGiteaPullRequestForBranchOrThrow(
       input.repoPath,
       input.branch,
       input.linkedReviewNumber ?? null,
       forgeConnectionId(input),
-      ...hostedReviewExecutionArgs(input)
+      { ...hostedReviewExecutionArgs(input)[0], creationBaseBranch: input.creationBaseBranch }
     )
     return pr ? mapGiteaReview(pr) : null
   },
   async getReviewByNumber(input) {
+    const { getGiteaPullRequest } = await import('../gitea/client')
     const pr = await getGiteaPullRequest(
       input.repoPath,
       input.number,
@@ -309,11 +290,11 @@ const giteaForgeProvider = {
     )
     return pr ? mapGiteaReview(pr) : null
   },
-  createReview: createGiteaPullRequest
+  createReview: async (...args) =>
+    (await import('../gitea/pull-request-creation')).createGiteaPullRequest(...args)
 } satisfies ForgeProvider
 
-// Why: provider order preserves existing branch-status behavior when remotes
-// could be interpreted by more than one hosting integration.
+// Preserve precedence when multiple providers can interpret a remote.
 export const FORGE_PROVIDERS = [
   gitLabForgeProvider,
   gitHubForgeProvider,
@@ -324,21 +305,4 @@ export const FORGE_PROVIDERS = [
 
 export function getForgeProviderById(id: ForgeProviderId): ForgeProvider {
   return FORGE_PROVIDERS.find((provider) => provider.id === id) ?? gitHubForgeProvider
-}
-
-export async function getForgeProviderForRepository(
-  context: ForgeProviderRepositoryContext
-): Promise<ForgeProvider | null> {
-  for (const provider of FORGE_PROVIDERS) {
-    if (await provider.resolveRepository(context)) {
-      return provider
-    }
-  }
-  return null
-}
-
-export async function detectHostedReviewProvider(
-  context: ForgeProviderRepositoryContext
-): Promise<HostedReviewProvider> {
-  return (await getForgeProviderForRepository(context))?.id ?? 'unsupported'
 }

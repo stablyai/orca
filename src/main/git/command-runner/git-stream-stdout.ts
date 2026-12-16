@@ -1,19 +1,17 @@
-import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
+import type { SpawnOptions } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
-import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
-import {
-  isWslLinkedWorktreeGitRoutingCandidate,
-  prepareWslLinkedWorktreeGitRouting
-} from '../wsl-linked-worktree-git-routing'
-import { createAbortError } from './abort-error'
-import { killSpawnedCommandTree } from './spawned-command-tree-kill'
-import type { ResolvedCommand } from './wsl-command-resolution'
+import { createAbortError } from './process-capture/abort-error'
+import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
+import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import {
   DEFAULT_GIT_MAX_BUFFER,
-  type GitAdmissionTier,
-  type GitExecOptions
+  type GitExecOptions,
+  type GitStreamOptions,
+  type GitStreamResult
 } from './git-exec-options'
+
 import {
   pendingWslDirectGitReadEnvironment,
   directWslGitExitCode,
@@ -21,58 +19,59 @@ import {
   invalidateMissingDirectWslGit,
   resolveGitCommand,
   resolveGitCommandWithoutProbe
-} from './git-command-resolution'
-import { prepareWindowsHostGitEnvironment } from './windows-host-git-environment'
-import { nonInteractiveGitEnv, untranslatedGitOutputEnv } from './git-process-env'
-import { gitSpawn } from './git-spawn'
-import { acquireGitAdmission } from './git-subprocess-admission'
-import { GitCommandTimeoutError, gitCommandTimeoutMs } from './git-command-timeout'
+} from './host-routing/git-command-resolution'
+import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
+import {
+  gitOptionalLocksDisabledEnv,
+  nonInteractiveGitEnv,
+  type GitEnvRecipe
+} from './git-environment/git-process-env'
+import { attachGitStreamChildTermination, spawnGitStreamChild } from './git-stream-child-spawn'
+import { acquireGitAdmission } from './admission/git-subprocess-admission'
+import {
+  GitCommandTimeoutError,
+  gitCommandTimeoutMs
+} from '../../../shared/git/commands/git-command-timeout'
+import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
+import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
+import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
+import { gitRunsIn } from './host-routing/git-runs-in'
 
-/** Result of a streamed git command; `stoppedEarly` is true when onStdout asked to stop before the child exited. */
-export type GitStreamResult = { stoppedEarly: boolean }
+export type { GitStreamResult, GitStreamOptions } from './git-exec-options'
 
-export type GitStreamOptions = {
-  cwd: string
-  env?: NodeJS.ProcessEnv
-  wslDistro?: string
-  preferWslDirectGit?: boolean
-  signal?: AbortSignal
-  /** Byte backstop; defaults to DEFAULT_GIT_MAX_BUFFER. */
-  maxBuffer?: number
-  /** Explicit wall-clock deadline; read commands default to the production backstop. */
-  timeoutMs?: number
-  /** Overrides only the default read deadline in tests. */
-  timeoutMsForTest?: number
-  admissionTier?: GitAdmissionTier
-  /**
-   * Called for each decoded stdout chunk. Return true to stop: the child is
-   * killed and the promise resolves with stoppedEarly=true.
-   */
-  onStdout: (chunk: string) => boolean | void
-}
-
-/**
- * Stream a git command's stdout incrementally instead of buffering it whole.
- *
- * Why: output larger than V8's max string (e.g. status on a repo with a huge
- * un-ignored folder) crashes the process when buffered; streaming keeps memory
- * bounded and lets the parser stop git early. Built on gitSpawn for WSL routing.
- */
+/** Stream bounded stdout so large repositories cannot overflow V8 and parsers can stop early. */
 export async function gitStreamStdout(
   args: string[],
-  options: GitStreamOptions
+  callerOptions: GitStreamOptions
 ): Promise<GitStreamResult> {
+  const options = routeLocalGitOptions(callerOptions)
   const maxBuffer = options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER
   const timeoutMs = gitCommandTimeoutMs(args, options.timeoutMs, options.timeoutMsForTest)
-  return withGitSpan({ args, cwd: options.cwd }, async (span) => {
-    if (isWslLinkedWorktreeGitRoutingCandidate(options.cwd, options.wslDistro)) {
-      await prepareWslLinkedWorktreeGitRouting(options.cwd, options.wslDistro, {
-        signal: options.signal
-      })
+  return runAdmittedWslGit(options, () => streamInSpan(args, options, maxBuffer, timeoutMs))
+}
+
+function streamInSpan(
+  args: string[],
+  options: GitStreamOptions,
+  maxBuffer: number,
+  timeoutMs: number | undefined
+): Promise<GitStreamResult> {
+  const meta = { args, cwd: options.cwd, admissionTier: options.admissionTier }
+  return withGitSpan(meta, async (span) => {
+    const checkoutRoutingReady = pendingWslDriveCheckoutGitRouting(args, options)
+    if (checkoutRoutingReady) {
+      await checkoutRoutingReady
     }
+    const disableOptionalLocks =
+      options.optionalLocksDisabled ?? classifyGitCommand(args) === 'read'
+    // WSL command resolution forwards GIT_OPTIONAL_LOCKS from gitOptions.env into the guest command.
+    const initialEnv =
+      disableOptionalLocks && (options.wslDistro || isWslUncPath(options.cwd))
+        ? gitOptionalLocksDisabledEnv(options.env)
+        : options.env
     const gitOptions: GitExecOptions = {
       cwd: options.cwd,
-      ...(options.env ? { env: options.env } : {}),
+      ...(initialEnv ? { env: initialEnv } : {}),
       ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
       ...(options.preferWslDirectGit ? { preferWslDirectGit: true } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
@@ -100,6 +99,7 @@ export async function gitStreamStdout(
       signal: options.signal
     })
     span?.setAttribute('git.queue_wait_ms', grant.queueWaitMs)
+    span?.setAttribute('git.runs_in', gitRunsIn(resolved))
     const terminationState: { current: Promise<void> | null } = { current: null }
     const stream = (command: ResolvedCommand): Promise<GitStreamResult> =>
       new Promise<GitStreamResult>((resolve, reject) => {
@@ -108,42 +108,51 @@ export async function gitStreamStdout(
           return
         }
         const stdio: SpawnOptions['stdio'] = ['ignore', 'pipe', 'pipe']
+        const gitEnvRecipe: GitEnvRecipe | undefined =
+          gitOptions.env === undefined
+            ? {
+                nonInteractive: true,
+                ...(disableOptionalLocks ? { optionalLocksDisabled: true } : {})
+              }
+            : undefined
+        const env =
+          gitOptions.env === undefined
+            ? undefined
+            : disableOptionalLocks
+              ? gitOptionalLocksDisabledEnv(nonInteractiveGitEnv(gitOptions.env))
+              : nonInteractiveGitEnv(gitOptions.env)
         const spawnOptions = {
+          ...(gitOptions.admissionTier ? { admissionTier: gitOptions.admissionTier } : {}),
           cwd: options.cwd,
-          env: nonInteractiveGitEnv(gitOptions.env),
+          ...(env !== undefined ? { env } : {}),
+          ...(gitEnvRecipe ? { gitEnvRecipe } : {}),
           stdio,
           wslDistro: options.wslDistro,
           windowsHide: true
         }
-        let child: ChildProcess
-        if (command.wslMode === 'direct-git') {
-          const spawnStartedAt = performance.now()
-          child = spawn(command.binary, command.args, {
-            cwd: command.cwd,
-            env: untranslatedGitOutputEnv(spawnOptions.env),
-            stdio: spawnOptions.stdio,
-            windowsHide: true
-          })
-          recordSubprocessSpawn(command.binary, command.args, performance.now() - spawnStartedAt)
-        } else {
-          child = gitSpawn(args, spawnOptions)
+        try {
+          throwIfWslStopTripped()
+        } catch (error) {
+          reject(error)
+          return
         }
-        let terminationReported = false
-        terminationState.current = new Promise<void>((resolveTermination) => {
-          const reportTermination = (): void => {
-            if (terminationReported) {
-              return
-            }
-            terminationReported = true
-            resolveTermination()
+        const spawned = spawnGitStreamChild(command, args, spawnOptions)
+        const { child } = spawned
+        let stopping = false
+        const lifecycle = attachGitStreamChildTermination(spawned, () => stopping)
+        terminationState.current = lifecycle.terminated
+
+        // Retain an error observer after parser cleanup, including failed-spawn races.
+        child.on('error', () => {})
+        child.stdout?.on('error', () => {})
+        child.stderr?.on('error', () => {})
+        const stopChild = (): void => {
+          if (stopping) {
+            return
           }
-          child.once('close', reportTermination)
-          child.once('error', () => {
-            if (!child.pid) {
-              reportTermination()
-            }
-          })
-        })
+          stopping = true
+          lifecycle.stop()
+        }
 
         let settled = false
         let timeoutTimer: ReturnType<typeof setTimeout> | null = null
@@ -151,7 +160,7 @@ export async function gitStreamStdout(
         let stdoutBytes = 0
         let stderr = ''
         let stderrBytes = 0
-        // Why: decode statefully so a multibyte UTF-8 char split across chunks isn't corrupted into replacement chars.
+        // Decode across chunk boundaries to preserve split UTF-8 characters.
         const stdoutDecoder = new StringDecoder('utf8')
         const stderrDecoder = new StringDecoder('utf8')
 
@@ -162,10 +171,12 @@ export async function gitStreamStdout(
           }
           child.stdout?.off('data', onStdoutData)
           child.stderr?.off('data', onStderrData)
+          if ('discardOutput' in child) {
+            child.discardOutput()
+          }
           child.off('error', onError)
           child.off('close', onClose)
           options.signal?.removeEventListener('abort', onAbort)
-          // Flush any bytes the decoders were holding for an incomplete sequence.
           stdoutDecoder.end()
           stderrDecoder.end()
         }
@@ -185,7 +196,7 @@ export async function gitStreamStdout(
         function onStdoutData(chunk: Buffer): void {
           stdoutBytes += chunk.byteLength
           if (stdoutBytes > maxBuffer) {
-            void killSpawnedCommandTree(child)
+            stopChild()
             finish(new Error('git stdout exceeded maxBuffer.'))
             return
           }
@@ -193,32 +204,37 @@ export async function gitStreamStdout(
           if (decoded.length === 0) {
             return
           }
-          // Why: a throw from the caller's parser would escape this event handler and crash main; convert to a rejection.
+          // Reject parser failures rather than letting stream callbacks crash main.
           let shouldStop: boolean | void
           try {
             shouldStop = options.onStdout(decoded)
           } catch (error) {
-            void killSpawnedCommandTree(child)
+            stopChild()
             finish(error instanceof Error ? error : new Error(String(error)))
             return
           }
           if (shouldStop === true) {
-            // Parser hit its limit: kill git and resolve cleanly with the partial output.
             stoppedEarly = true
-            void killSpawnedCommandTree(child)
+            stopChild()
             finish(null)
           }
         }
         function onStderrData(chunk: Buffer): void {
           stderrBytes += chunk.byteLength
-          if (stderrBytes > maxBuffer) {
-            void killSpawnedCommandTree(child)
+          if (stderrBytes > (options.maxStderrBuffer ?? maxBuffer)) {
+            stopChild()
             finish(new Error('git stderr exceeded maxBuffer.'))
             return
           }
           stderr += stderrDecoder.write(chunk)
         }
         function onError(error: Error): void {
+          if (lifecycle.shouldIgnoreError(error)) {
+            return
+          }
+          if (lifecycle.shouldStopOnError(error)) {
+            stopChild()
+          }
           finish(error)
         }
         function onClose(code: number | null): void {
@@ -229,16 +245,12 @@ export async function gitStreamStdout(
           finish(Object.assign(new Error(`git exited with ${code}: ${stderr}`), { code }))
         }
         function onAbort(): void {
-          if (!child.pid) {
-            // Why: failed spawn reports ENOENT after abort cleanup; retain a listener so it cannot crash main.
-            child.once('error', () => {})
-          }
-          void killSpawnedCommandTree(child)
+          stopChild()
           finish(createAbortError())
         }
 
         function onTimeout(): void {
-          void killSpawnedCommandTree(child)
+          stopChild()
           finish(new GitCommandTimeoutError(timeoutMs as number))
         }
 

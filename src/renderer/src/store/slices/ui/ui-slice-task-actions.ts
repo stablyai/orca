@@ -1,14 +1,25 @@
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { findPrevLiveNonTaskStackHistoryIndex } from '../worktree-nav-history'
-import { hasFeatureInteraction } from '../../../../../shared/feature-interactions'
+import { findPrevLiveNonTaskStackHistoryIndex } from './workspace-navigation-history'
+import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import {
   normalizeVisibleTaskProviders,
   restoreAvailableDefaultTaskProvider,
   resolveVisibleTaskProvider
-} from '../../../../../shared/task-providers'
-import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items'
-import { isGitRepoKind } from '../../../../../shared/repo-kind'
-import { presetToQuery } from './ui-slice-hydration-sanitizers'
+} from '../../../../../shared/work-items/task-providers'
+import {
+  CROSS_REPO_DISPLAY_LIMIT,
+  getTaskPagePerRepoLimit,
+  PER_REPO_FETCH_LIMIT
+} from '../../../../../shared/work-items/work-item-pagination'
+import {
+  getInitialTaskRepoSelection,
+  getTaskEligibleRepos
+} from '../../../../../shared/work-items/task-repo-selection'
+import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query'
+import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
+import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
 
@@ -24,6 +35,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     pendingSkillShareId: null,
     pendingSkillsSharedView: false,
     previousViewBeforeMobile: 'terminal',
+    previousViewBeforePlugins: 'terminal',
     previousViewBeforeArtifacts: 'terminal',
     setActiveView: (view) => set({ activeView: view }),
     taskPageData: {},
@@ -32,6 +44,10 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     githubTaskDrawerWorkItem: null,
     newWorkspaceDraft: null,
     openTaskPage: (data = {}, options = {}) => {
+      if (!isMainWindow()) {
+        routeAppViewToMainWindow({ view: 'tasks' })
+        return
+      }
       if (options.recordTasksInteraction !== false) {
         const wasTasksPreviouslyInteracted = hasFeatureInteraction(
           get().featureInteractions,
@@ -104,7 +120,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
           state.activeView === 'tasks' ? state.previousViewBeforeTasks : state.activeView,
         taskPageData: data
       }))
-      // Why: prefetch the work-item list during first render so the page's effect hits a warm/in-flight SWR cache (~300–800ms win).
+      // Warm work-item SWR cache during first render so the page effect joins it (~300–800ms saved).
       const state = get()
       const preferredVisibleTaskProviders = normalizeVisibleTaskProviders(
         state.settings?.visibleTaskProviders
@@ -123,38 +139,37 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
       )
       const resolvedMode = state.taskResumeState?.githubMode ?? 'items'
       if (resolvedSource === 'github' && resolvedMode === 'items') {
-        const eligibleRepos = state.repos.filter((repo) => isGitRepoKind(repo) && repo.path)
-        const selectedRepos = (() => {
-          const preferred = data.preselectedRepoId
-          if (preferred) {
-            const repo = eligibleRepos.find((r) => r.id === preferred)
-            return repo ? [repo] : []
+        const eligibleRepos = getTaskEligibleRepos(state.repos)
+        const selection = getInitialTaskRepoSelection(
+          eligibleRepos,
+          data.preselectedRepoId,
+          state.settings?.defaultRepoSelection
+        )
+        const selectedRepos = eligibleRepos.filter((repo) => selection.has(repo.id))
+        const query = stripRepoQualifiers(
+          getGitHubLandingQuery(state.taskResumeState, state.settings?.defaultTaskViewPreset)
+        )
+        const limit = getTaskPagePerRepoLimit(
+          selectedRepos.length,
+          PER_REPO_FETCH_LIMIT,
+          CROSS_REPO_DISPLAY_LIMIT
+        )
+        const requests = selectedRepos.map((repo) => ({
+          repo,
+          sourceContext: getTaskPageRepoSourceContext(repo, 'github')
+        }))
+        // Why: the page force-probes every repo when any has cached rows, so a plain prefetch would only delay that probe.
+        const pageProbesCache = requests.some(
+          ({ repo, sourceContext }) =>
+            state.getCachedWorkItems(repo.id, limit, query, repo.path, sourceContext) !== null
+        )
+        if (!pageProbesCache) {
+          for (const { repo, sourceContext } of requests) {
+            state.prefetchWorkItems(repo.id, repo.path, limit, query, {
+              sourceContext,
+              wakeWslDistro: selectedRepos.length === 1
+            })
           }
-          const persisted = state.settings?.defaultRepoSelection
-          if (Array.isArray(persisted)) {
-            const selected = eligibleRepos.filter((repo) => persisted.includes(repo.id))
-            if (selected.length > 0) {
-              return selected
-            }
-          }
-          return eligibleRepos
-        })()
-
-        const resume = state.taskResumeState
-        const defaultPreset = state.settings?.defaultTaskViewPreset ?? 'all'
-        // Why: must match the query TaskPage's resume effect mounts with, else the warm cache key misses and prefetch is wasted.
-        const query =
-          resume?.githubItemsPreset === null
-            ? (resume.githubItemsQuery ?? '').trim()
-            : presetToQuery(resume?.githubItemsPreset ?? defaultPreset)
-        for (const repo of selectedRepos) {
-          state.prefetchWorkItems(repo.id, repo.path, PER_REPO_FETCH_LIMIT, query, {
-            sourceContext:
-              data.openGitHubSourceContext?.provider === 'github' &&
-              data.openGitHubSourceContext.repoId === repo.id
-                ? data.openGitHubSourceContext
-                : null
-          })
         }
       }
       if (resolvedSource === 'linear' && typeof state.prefetchLinearIssues === 'function') {
@@ -190,7 +205,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     setGithubTaskDrawerWorkItem: (item) => set({ githubTaskDrawerWorkItem: item }),
     closeTaskPage: () =>
       set((state) => {
-        // Why: if parked on a 'tasks' entry, rewind the history index so Back/Forward aren't no-ops; keep 0 if it's the only entry.
+        // Leaving Tasks must rewind its parked history entry or Back/Forward does nothing; retain index zero if alone.
         const currentEntry = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
         let nextHistoryIndex = state.worktreeNavHistoryIndex
         if (

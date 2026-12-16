@@ -1,10 +1,14 @@
 import { useEffect, useRef } from 'react'
-import { reuseArrayIfEqual } from '../../worktree-agent-row-selectors'
+import { reuseArrayIfEqual } from '../../workspace-card/activity/worktree-agent-row-selectors'
 
-// Why: epoch-driven recomputes often produce arrays whose contents and order are unchanged; reusing the previous identity when element-wise equal keeps downstream memos and React.memo'd cards bailing out. Safe only because elements (Worktree objects / id strings) are immutably REPLACED on change — never wrap arrays of mutated-in-place objects.
+function reuseSameOrEqualArray<T>(previous: T[], next: T[]): T[] {
+  return previous === next ? previous : reuseArrayIfEqual(previous, next)
+}
+
+// Reuse equal arrays for downstream memos; elements must be replaced immutably, never mutated in place.
 export function useReusedArrayIdentity<T>(next: T[]): T[] {
   const previousRef = useRef<T[]>(next)
-  const result = reuseArrayIfEqual(previousRef.current, next)
+  const result = reuseSameOrEqualArray(previousRef.current, next)
   // Why effect: React can replay or discard render, so a render-time ref write can leak a discarded identity.
   useEffect(() => {
     previousRef.current = result

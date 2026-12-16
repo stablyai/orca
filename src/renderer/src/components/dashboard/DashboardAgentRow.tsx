@@ -1,45 +1,94 @@
 import React, { useState, useCallback } from 'react'
-import { cn } from '@/lib/utils'
-import { AgentStateDot, agentStateLabel, type AgentDotState } from '@/components/AgentStateDot'
-import { AgentIcon } from '@/lib/agent-catalog'
-import { agentTypeToIconAgent, formatAgentTypeLabel } from '@/lib/agent-status'
+import { cn } from '@/lib/class-names'
+import {
+  opensClaudeParentConversation,
+  viewClaudeAgentFromRow
+} from '@/lib/agent-session/navigation/claude-agent-row-view'
+import { useClaudeAgentRowView } from './rows/use-claude-agent-row-view'
+import { useAgentSendTargetRow } from './rows/use-agent-send-target-row'
+import {
+  AgentStateDot,
+  agentStateLabel,
+  agentStateProgressLabel,
+  type AgentDotState
+} from '@/components/agent/status/AgentStateDot'
+import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { DashboardAgentChildDisclosure } from './DashboardAgentChildDisclosure'
-import { DashboardAgentRowMessage } from './DashboardAgentRowMessage'
-import { DashboardAgentRowTrailingControls } from './DashboardAgentRowTrailingControls'
-import { DashboardAgentRowToolStep } from './DashboardAgentRowToolStep'
-import { showsAgentToolPreview } from '@/lib/agent-row-tool-preview'
-import { agentNoUpdateLabel, formatCompactDuration } from '@/lib/agent-row-decay-state'
-import { agentRowDotState as asDotState } from '@/lib/agent-row-dot-state'
-import type { DashboardAgentRow as DashboardAgentRowData } from './useDashboardData'
-import { getAgentRowPrimaryText } from '@/lib/agent-row-primary-text'
-import { useAgentRowConversationName } from './use-agent-row-conversation-name'
-import { lastEnteredDoneAt } from './agent-finished-timestamp'
+import { DashboardAgentRowMessage } from './rows/DashboardAgentRowMessage'
+import { DashboardAgentRowTrailingControls } from './rows/DashboardAgentRowTrailingControls'
+import { DashboardAgentRowToolStep } from './rows/DashboardAgentRowToolStep'
+import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from './rows/agent-row-title-floor'
+import { programStatusAttentionLine } from '../../../../shared/program-status/presentation'
+import {
+  agentRowToolInput,
+  showsAgentToolPreview
+} from '../../../../shared/agent-status/presentation/agent-row-tool-preview'
+import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
+import { agentRowStoppingLabel } from '@/lib/agent-status/presentation/agent-row-stopping-label'
+import { formatCompactDuration } from '../../../../shared/agent-status/presentation/agent-row-decay-state'
+import { agentStatusEvidenceObservedAt } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import {
+  agentRowDisplayDotState,
+  agentRowDotState as asDotState
+} from '../../../../shared/agent-row-dot-state'
+import {
+  agentMainAgentVerdict,
+  agentVerdictDisplayMark
+} from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { agentToolDisplayName } from '../../../../shared/agent-status/presentation/agent-tool-preview'
+import type { DashboardAgentRow as DashboardAgentRowData } from './rows/dashboard-agent-row'
+import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
+import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
+import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-row-text'
+import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useAgentRowMenuTrigger } from '@/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
 
-function formatTimeAgo(ts: number, now: number): string {
+function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {
   const delta = now - ts
   if (delta < 60_000) {
-    return 'just now'
+    return t('auto.components.dashboard.DashboardAgentRow.justNow', 'just now')
   }
-  return `${formatCompactDuration(delta)} ago`
+  return t('auto.components.dashboard.DashboardAgentRow.timeAgo', '{{duration}} ago', {
+    duration: formatCompactDuration(delta)
+  })
+}
+
+// A child row's silence is the model's, on the clock its compact row and the strip read.
+// Worded here, not by shared agentNoUpdateLabel, so it is translated.
+function rowNoUpdateLabel(agent: DashboardAgentRowData, now: number, t: Translate): string {
+  const observedAt = agentStatusEvidenceObservedAt(
+    agent.childRow ? { updatedAt: agent.childRow.recencyAt } : agent.entry
+  )
+  return t('auto.components.dashboard.DashboardAgentRow.noUpdateIn', 'No update in {{duration}}', {
+    duration: formatCompactDuration(now - observedAt)
+  })
 }
 
 function stateDotTooltipLabel(
   agent: DashboardAgentRowData,
   dotState: AgentDotState,
-  now: number
+  now: number,
+  t: Translate
 ): string {
-  if (agent.entry.interrupted === true) {
-    return 'Interrupted by user'
+  if (dotState === 'interrupted') {
+    // Shared agentVerdictStatusLine's choice, translated: only a user Stop has its own wording.
+    return agentVerdictDisplayMark(agent.entry) === 'interrupted' &&
+      agentMainAgentVerdict(agent.entry) === 'cancellation'
+      ? t('auto.components.dashboard.DashboardAgentRowMessage.1ec01cef03', 'Interrupted by user')
+      : agentStateLabel(dotState, t)
   }
-  // Why: report the observation, not a verdict on the agent — the elapsed gap is what
-  // lets the user apply context Orca has no way to know (a long build, a slow download).
+  // Report the observed silence; only the user knows whether a long build or download explains it.
   return dotState === 'unverifiable'
-    ? agentNoUpdateLabel(agent.entry, now)
-    : agentStateLabel(dotState)
+    ? rowNoUpdateLabel(agent, now, t)
+    : agentStateLabel(dotState, t)
 }
 
 type Props = {
+  showModel?: boolean
   agent: DashboardAgentRowData
   onDismiss: (paneKey: string) => void
   /** Navigate to this agent's tab; paneKey lets the caller mark-visit the exact clicked row. */
@@ -55,12 +104,12 @@ type Props = {
   hideExpand?: boolean
   /** Reuse the row's hover tint to show the focused terminal pane's agent. */
   isFocusedPane?: boolean
-  // Why: inline-card orchestration rows fold children under a leading chevron.
+  // Why: inline-card orchestration rows can fold their child agents.
   childAgentCount?: number
   childAgentsExpanded?: boolean
+  // Shown beside the collapsed count so hidden child work stays visible.
+  collapsedChildAgentsState?: AgentDotState
   onToggleChildAgents?: () => void
-  // Why: leaf siblings reserve the chevron gutter so state dots align.
-  reserveDisclosureGutter?: boolean
   // Why: chevron indentation replaces fixed-offset lineage connector art.
   hideLineageConnectors?: boolean
   // Why: send-popover target mode makes row clicks send/no-op instead of navigating.
@@ -71,6 +120,7 @@ type Props = {
 
 const DashboardAgentRow = React.memo(function DashboardAgentRow({
   agent,
+  showModel = true,
   onDismiss,
   onActivate,
   now,
@@ -81,13 +131,17 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   isFocusedPane = false,
   childAgentCount,
   childAgentsExpanded = false,
+  collapsedChildAgentsState,
   onToggleChildAgents,
-  reserveDisclosureGutter = false,
   hideLineageConnectors = false,
   sendTargetStatus,
   sendTargetDisabledReason,
   onSendTargetClick
 }: Props) {
+  const t = useTranslate()
+  useUiLanguageRevision()
+  const view = useClaudeAgentRowView(agent)
+  const highlighted = view ? view.current && view.focused : isFocusedPane
   const hasChildDisclosure =
     typeof childAgentCount === 'number' &&
     childAgentCount > 0 &&
@@ -98,92 +152,130 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   }, [])
   // Why: stop propagation so the surrounding card's click handler can't override our tab activation.
   const handleActivate = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
-      // Why: subagent rows have no pane of their own, so focus the spawning parent's pane.
+    (e?: React.MouseEvent) => {
+      e?.stopPropagation()
       onActivate(agent.tab.id, agent.activationPaneKey ?? agent.paneKey)
+      void viewClaudeAgentFromRow(agent)
     },
-    [onActivate, agent.tab.id, agent.activationPaneKey, agent.paneKey]
+    [onActivate, agent]
   )
-  const handleSendTargetClickCapture = useCallback(
-    (e: React.MouseEvent) => {
-      if (!sendTargetStatus) {
-        return
-      }
-      const target = e.target
-      if (
-        target instanceof Element &&
-        target.closest('button, a, input, textarea, select, [role="button"]')
-      ) {
-        return
-      }
-      e.preventDefault()
-      e.stopPropagation()
-      if (sendTargetStatus === 'eligible') {
-        onSendTargetClick?.(agent.paneKey)
-      }
-    },
-    [agent.paneKey, onSendTargetClick, sendTargetStatus]
-  )
+  const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
+  const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const startedAt = agent.startedAt > 0 ? agent.startedAt : null
   const doneAt = lastEnteredDoneAt(agent)
   const conversationName = useAgentRowConversationName(agent)
   const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
   // Why: prompt is '' when unknown, so fall back to the state label to keep the row labeled.
-  const displayLabel = prompt || agentStateLabel(asDotState(agent.state, agent.entry.workingMode))
+  const displayLabel =
+    prompt ||
+    agentStateLabel(
+      agent.childRow?.displayState ?? asDotState(agent.state, agent.entry.workingMode),
+      t
+    )
   const model = agent.entry.model?.trim() ?? ''
   const isMonitoring = agent.state === 'working' && agent.entry.workingMode === 'monitoring'
   const isWorking = agent.state === 'working' && !isMonitoring
-  // Why: 'working' names the running tool and 'waiting' names what an approval is blocked on;
-  // anywhere else a leftover tool line reads as still-running. See showsAgentToolPreview.
-  // Monitoring is excluded too: the lead turn is over, so its last tool line is stale.
-  const showsTool = showsAgentToolPreview(agent.state) && !isMonitoring
-  const toolName = showsTool ? (agent.entry.toolName?.trim() ?? '') : ''
-  const toolInput = showsTool ? (agent.entry.toolInput?.trim() ?? '') : ''
-  const lastAssistantMessage = agent.entry.lastAssistantMessage?.trim() ?? ''
-  const isInterrupted = agent.entry.interrupted === true
+  // Show tool details only for working/approval waits; ended or monitoring turns have stale last-tool metadata.
+  const stoppingLabel = agentRowStoppingLabel(agent.entry, agent.state, t)
+  const showsTool = showsAgentToolPreview(agent.state) && !isMonitoring && stoppingLabel === null
+  const { presentation, dotStateOverride } = resolveRowProgramStatus(agent)
+  const toolName = showsTool ? agentToolDisplayName(agent.entry.toolName) : ''
+  // Why the fallback: a hook-owned row without a tool line still shows what the program says it does.
+  const toolInput = showsTool
+    ? agentRowToolInput(agent.entry, agent.state) || presentation.message || ''
+    : ''
+  // Why: a child row's message line is the model's, so a child that ended without an outcome says so.
+  const lastAssistantMessage = agent.childRow
+    ? agentChildRowMessageLine(agent.childRow, t)
+    : (agent.entry.lastAssistantMessage?.trim() ?? '')
+  const isInterrupted = agentVerdictDisplayMark(agent.entry) === 'interrupted'
   const lineage = agent.lineage
   const isLineageChild = lineage?.depth === 1
   const lineageChildCount = lineage?.childCount ?? 0
   const participatesInLineage = isLineageChild || lineageChildCount > 0
   const identityTitle =
     lineageChildCount > 0
-      ? `${formatAgentTypeLabel(agent.agentType)} - dispatched ${lineageChildCount} ${
-          lineageChildCount === 1 ? 'agent' : 'agents'
-        }`
+      ? t(
+          'auto.components.dashboard.DashboardAgentRow.dispatchedAgents',
+          '{{agentType}} - dispatched {{count}} agents',
+          {
+            agentType: formatAgentTypeLabel(agent.agentType),
+            count: lineageChildCount,
+            defaultValue_one: '{{agentType}} - dispatched {{count}} agent'
+          }
+        )
       : [formatAgentTypeLabel(agent.agentType), model].filter(Boolean).join(' · ')
-  // Why: interrupted is a terminal outcome, so surface it in the leading state dot.
-  const dotState: AgentDotState = isInterrupted
-    ? 'interrupted'
-    : asDotState(agent.state, agent.entry.workingMode)
-  const dotTooltipLabel = stateDotTooltipLabel(agent, dotState, now)
-  // Why: the elapsed gap is the whole content of an `unverifiable` row, so it rides the
-  // row's own timestamp slot rather than hiding in a hover tooltip.
-  const noUpdateLabel = dotState === 'unverifiable' ? agentNoUpdateLabel(agent.entry, now) : null
+  // Surface failed main-agent outcomes even while subagents continue running.
+  const dotState: AgentDotState = dotStateOverride ?? agentRowDisplayDotState(agent)
+  const dotStatusLabel = agentStateProgressLabel(
+    dotState,
+    presentation.progress,
+    stateDotTooltipLabel(agent, dotState, now, t)
+  )
+  const dotTooltipLabel =
+    isUnvisited && dotState === 'done'
+      ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: dotStatusLabel })
+      : dotStatusLabel
+  // Unverifiable rows expose elapsed silence in their timestamp slot; do not hide their only content in a tooltip.
+  const noUpdateLabel = dotState === 'unverifiable' ? rowNoUpdateLabel(agent, now, t) : null
 
-  // Why: always show the chevron so the row's right edge doesn't flicker as content grows/shrinks.
-
-  const startedTimeAgo = startedAt !== null ? formatTimeAgo(startedAt, now) : null
-  const doneTimeAgo = doneAt !== null ? formatTimeAgo(doneAt, now) : null
+  const startedTimeAgo = startedAt !== null ? formatTimeAgo(startedAt, now, t) : null
+  const doneTimeAgo = doneAt !== null ? formatTimeAgo(doneAt, now, t) : null
   const relativeTimestamp = noUpdateLabel ?? doneTimeAgo ?? startedTimeAgo
   const tsParts: string[] = noUpdateLabel ? [noUpdateLabel] : []
   if (startedTimeAgo !== null) {
-    tsParts.push(`started ${startedTimeAgo}`)
+    tsParts.push(
+      t('auto.components.dashboard.DashboardAgentRow.startedAgo', 'started {{time}}', {
+        time: startedTimeAgo
+      })
+    )
   }
   if (doneTimeAgo !== null) {
-    tsParts.push(`done ${doneTimeAgo}`)
+    tsParts.push(
+      t('auto.components.dashboard.DashboardAgentRow.doneAgo', 'done {{time}}', {
+        time: doneTimeAgo
+      })
+    )
   }
 
   const titleParts = sendTargetDisabledReason ? [sendTargetDisabledReason, ...tsParts] : tsParts
 
+  // Why: interpolate-size:allow-keywords is the only way to animate height to/from auto without measuring in JS; falls back to an instant swap where unsupported.
+  const label = (
+    <span
+      className={cn(
+        'block min-w-0 flex-1 overflow-hidden text-[11px] leading-snug',
+        showModel && model && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP,
+        'transition-[height] duration-200 ease-out [interpolate-size:allow-keywords]',
+        expanded ? 'h-auto whitespace-pre-wrap break-words' : 'h-[1lh] truncate',
+        isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground',
+        // Why: the selected-row fill washes out muted text — keep it readable.
+        highlighted && !isUnvisited && 'text-foreground/90'
+      )}
+      title={displayLabel}
+    >
+      {displayLabel}
+    </span>
+  )
+  // Why: "+N" shows the hidden child count when collapsed; it sits left of the model chip so the chip column stays aligned.
+  const childCountBadge = hasChildDisclosure && !childAgentsExpanded && (
+    <span className="inline-flex shrink-0 items-center gap-0.5 text-3xs font-normal leading-none text-muted-foreground/70 tabular-nums">
+      {collapsedChildAgentsState && (
+        <AgentStateDot state={collapsedChildAgentsState} size="sm" tooltipSide="right" />
+      )}
+      <span aria-hidden>+{childAgentCount}</span>
+    </span>
+  )
+
   return (
     // Why: no role="button" — nested interactive children (buttons, tooltip triggers) would violate ARIA nesting rules.
     <div
-      onClickCapture={handleSendTargetClickCapture}
+      onClickCapture={sendTargetRow.onClickCapture}
+      onMouseDown={sendTargetRow.onMouseDown}
       onClick={handleActivate}
       className={cn(
         // Why: named group scopes the X-reveal to this row, not every row in the card.
-        'group/agent-row relative flex flex-col -ml-2 py-1',
+        'agent-disclosure-row group/agent-row relative -ml-2 flex flex-col py-1',
         isLineageChild ? 'pl-5 pr-2' : 'px-2',
         // Why: hover wash stays softer than the enclosing card's highlight.
         'cursor-pointer rounded-sm worktree-agent-row-hover',
@@ -192,7 +284,16 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
         sendTargetStatus === 'sending' && 'cursor-progress opacity-75',
         sendTargetStatus === 'disabled' && 'cursor-default opacity-60'
       )}
-      data-focused-agent-pane={isFocusedPane ? 'true' : undefined}
+      data-workspace-agent-row=""
+      {...menuTrigger}
+      data-focused-agent-pane={highlighted ? 'true' : undefined}
+      data-current={view?.current ? 'true' : undefined}
+      aria-current={view?.current ? 'true' : undefined}
+      aria-description={
+        opensClaudeParentConversation(agent)
+          ? t('auto.lib.claudeAgentRowView.openParentConversation', 'Open parent conversation')
+          : undefined
+      }
       data-agent-send-target={sendTargetStatus}
       title={titleParts.length > 0 ? titleParts.join(' • ') : undefined}
       role={participatesInLineage ? 'treeitem' : undefined}
@@ -226,12 +327,6 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
         </span>
       ) : null}
       <div className="flex items-center gap-1.5">
-        <DashboardAgentChildDisclosure
-          childAgentCount={childAgentCount}
-          childAgentsExpanded={childAgentsExpanded}
-          onToggleChildAgents={onToggleChildAgents}
-          reserveDisclosureGutter={reserveDisclosureGutter}
-        />
         {/* Why: state dot sits in the leading gutter so the eye can scan one column for row state. */}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -239,53 +334,49 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
               className="inline-flex shrink-0 items-center justify-center"
               aria-label={dotTooltipLabel}
             >
-              <AgentStateDot state={dotState} size={stateDotSize} title={null} />
+              <AgentStateDot
+                state={dotState}
+                size={stateDotSize}
+                title={null}
+                progress={presentation.progress}
+                unread={isUnvisited}
+              />
             </span>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
             {dotTooltipLabel}
           </TooltipContent>
         </Tooltip>
-        {/* Why: subagent rows skip the icon — agentType holds a child name, not an iconable agent, so it would render the unknown "?" glyph. */}
+        {/* Why: subagent rows skip the icon — agentType holds a child's name, which AgentTypeIcon would draw as a misleading letter; nesting conveys identity. */}
         {!hideIdentityIcon && agent.rowSource !== 'subagent' && (
           <span className="inline-flex shrink-0" title={identityTitle}>
-            <AgentIcon agent={agentTypeToIconAgent(agent.agentType)} size={14} />
+            <AgentTypeIcon agentType={agent.agentType} size={14} />
           </span>
         )}
-        {/* Why: interpolate-size:allow-keywords is the only way to animate height to/from auto without measuring in JS; falls back to an instant swap where unsupported. */}
-        <span
-          className={cn(
-            'block min-w-0 flex-1 overflow-hidden text-[11px] leading-snug',
-            'transition-[height] duration-200 ease-out [interpolate-size:allow-keywords]',
-            expanded ? 'h-auto whitespace-pre-wrap break-words' : 'h-[1lh] truncate',
-            isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground',
-            // Why: the selected-row fill washes out muted text — keep it readable.
-            isFocusedPane && !isUnvisited && 'text-foreground/90'
-          )}
-          title={displayLabel}
-        >
-          {displayLabel}
-        </span>
-        {model && (
-          <span
-            className="max-w-24 shrink-0 truncate font-mono text-[10px] text-muted-foreground/70"
-            title={model}
-          >
-            {model}
+        {showModel && model ? (
+          // Why: title and chip split only what the fixed controls leave, so neither can push out the Send button.
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            {label}
+            {childCountBadge}
+            <span
+              className="min-w-0 max-w-24 truncate font-mono text-3xs text-muted-foreground/70"
+              title={model}
+            >
+              {model}
+            </span>
           </span>
-        )}
-        {/* Why: "+N" badge shows the hidden child count when collapsed; redundant once children are expanded below. */}
-        {hasChildDisclosure && !childAgentsExpanded && (
-          <span
-            className="shrink-0 text-[10px] font-normal leading-none text-muted-foreground/70 tabular-nums"
-            aria-hidden
-          >
-            +{childAgentCount}
-          </span>
+        ) : (
+          <>
+            {label}
+            {childCountBadge}
+          </>
         )}
         <DashboardAgentRowTrailingControls
           paneKey={agent.paneKey}
           relativeTimestamp={relativeTimestamp}
+          childAgentCount={childAgentCount}
+          childAgentsExpanded={childAgentsExpanded}
+          onToggleChildAgents={onToggleChildAgents}
           expanded={expanded}
           hideExpand={hideExpand}
           hideDismiss={agent.rowSource === 'subagent'}
@@ -301,10 +392,22 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
         reservesHeight={isWorking}
         toolName={toolName}
         toolInput={toolInput}
+        statusLabel={
+          stoppingLabel ??
+          (presentation.attention ? programStatusAttentionLine(presentation.attention) : null) ??
+          // A blocked row (auth) shows no tool line, so the program's block stands in for it.
+          (agent.state === 'blocked' && agent.entry.programStatus?.state === 'blocked'
+            ? programStatusAttentionLine({
+                ...(agent.entry.programStatus.kind ? { kind: agent.entry.programStatus.kind } : {}),
+                ...(presentation.message ? { message: presentation.message } : {})
+              })
+            : null)
+        }
       />
       <DashboardAgentRowMessage
         expanded={expanded}
         isInterrupted={isInterrupted}
+        stoppedByUser={agentMainAgentVerdict(agent.entry) === 'cancellation'}
         lastAssistantMessage={lastAssistantMessage}
       />
     </div>

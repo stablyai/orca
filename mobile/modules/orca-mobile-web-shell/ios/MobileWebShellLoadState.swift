@@ -11,23 +11,41 @@ enum MobileWebShellFailureReason: String {
 struct MobileWebShellLoadEmission: Equatable {
   let state: String
   let reason: String?
+  /// Renderer losses only: Orca was off screen, so the OS reclaimed the process rather than the page failing.
+  var background: Bool? = nil
+
+  var payload: [String: Any] {
+    var payload: [String: Any] = ["state": state]
+    if let reason {
+      payload["reason"] = reason
+    }
+    if let background {
+      payload["background"] = background
+    }
+    return payload
+  }
 }
 
-/// What a mount is still allowed to report. A failure is terminal: a rule list can fail to compile
-/// long after the generation was already refused, and WebKit still reports a navigation outcome
-/// after a response was cancelled, so without this a second reason or a `ready` lands on top of a
-/// failure the caller has already acted on. Consecutive duplicates are dropped as well.
-///
-/// Pure, and the same rule as the Kotlin copy, so `swiftc` can check it without a device.
+/// Failure is terminal and duplicate reports are dropped: late error-document/rule-list callbacks must never restore ready.
 final class MobileWebShellLoadStateMachine {
-  private var isTerminal = false
+  private(set) var isTerminal = false
   private var last: MobileWebShellLoadEmission?
 
-  /// Whether a document under the current prop triple has committed. The document a load replaces
-  /// stays alive between `stopLoading` and the next commit, and it is same-origin whenever only the
-  /// directory or the bridge prop changed, so without this it passes every origin check and speaks
-  /// for a load the caller has already been told is `loading`.
+  /// Accept messages only after the current props’ document commits; the replaced same-origin document can still speak before then.
   private(set) var hasCommittedDocument = false
+
+  /// Keep the own-load flag in the state machine so every document-ending path clears it.
+  private(set) var isShellLoad = false
+
+  /// The view is about to load the document itself. The only thing that raises the flag.
+  func shellLoadStarted() {
+    isShellLoad = true
+  }
+
+  /// Spend the own-load flag at the policy decision: WebKit may decide a second action before the first commits.
+  func shellLoadConsumed() {
+    isShellLoad = false
+  }
 
   /// A new prop pair. Nothing else reopens a terminal state: a retry is a remount.
   func reset() {
@@ -37,6 +55,7 @@ final class MobileWebShellLoadStateMachine {
   }
 
   func committed() {
+    isShellLoad = false
     guard !isTerminal else { return }
     hasCommittedDocument = true
   }
@@ -44,24 +63,26 @@ final class MobileWebShellLoadStateMachine {
   /// The committed document is gone: a new load, a failure, or a renderer that died.
   func documentEnded() {
     hasCommittedDocument = false
+    isShellLoad = false
   }
 
   func started() -> MobileWebShellLoadEmission? {
     emit(MobileWebShellLoadEmission(state: "loading", reason: nil))
   }
 
-  /// A load that never committed did not finish.
-  ///
-  /// This is the whole guard, and it is deliberately not the document's URL: the page rewrites its
-  /// own path with `history.replaceState` before its first render, so the document that committed
-  /// at "/" reports finishing at "/h/<hostId>". Reading the path here withheld `ready` forever.
+  /// Require a commit, not URL equality: history.replaceState changes / to /h/<hostId> before finish, otherwise ready never arrives.
   func finished() -> MobileWebShellLoadEmission? {
     guard hasCommittedDocument else { return nil }
     return emit(MobileWebShellLoadEmission(state: "ready", reason: nil))
   }
 
-  func failed(_ reason: MobileWebShellFailureReason) -> MobileWebShellLoadEmission? {
-    let emission = emit(MobileWebShellLoadEmission(state: "failed", reason: reason.rawValue))
+  func failed(
+    _ reason: MobileWebShellFailureReason,
+    background: Bool? = nil
+  ) -> MobileWebShellLoadEmission? {
+    let emission = emit(
+      MobileWebShellLoadEmission(state: "failed", reason: reason.rawValue, background: background)
+    )
     isTerminal = true
     documentEnded()
     return emission
@@ -74,15 +95,7 @@ final class MobileWebShellLoadStateMachine {
   }
 }
 
-/// A navigation WebKit reports as failed but which is not a failure of the document.
-///
-/// `stopLoading` on a prop update, and every navigation the policy delegate refuses, arrive at the
-/// failure delegates as errors. Reporting those would fail a healthy page, swallow its `ready`, and
-/// send the caller off to delete a cached generation that is fine.
-///
-/// The WebKit constant is written out because the iOS SDK exports no symbol for it: `WKErrorCode`
-/// stops at the content-rule-list and app-bound-domain errors, and the frame-load codes live in the
-/// legacy `WebKitErrorDomain`, which WKWebView still reports a policy-cancelled frame load under.
+/// Ignore stopLoading/policy cancellations so healthy generations are not redownloaded. Legacy WebKitErrorDomain frame-load codes lack iOS SDK symbols.
 enum MobileWebShellNavigationError {
   static let webKitDomain = "WebKitErrorDomain"
   static let frameLoadInterruptedByPolicyChange = 102

@@ -1,13 +1,34 @@
 import { useCallback, useRef, useState } from 'react'
-import { toPng } from 'html-to-image'
 import { Check, Copy, Share2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '../ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { ShareUsageCard, type ShareUsageCardProps } from './ShareUsageCard'
-import { translate } from '@/i18n/i18n'
+import { formatTokens } from './usage-formatters'
+import { useTranslate } from '@/i18n/use-translate'
 
 type ShareUsageButtonProps = ShareUsageCardProps
+
+async function captureCardImageToClipboard(
+  getCardNode: () => HTMLDivElement | null
+): Promise<'copied' | 'unmounted' | 'failed'> {
+  try {
+    const { toPng } = await import('html-to-image')
+    const cardNode = getCardNode()
+    if (!cardNode) {
+      return 'unmounted'
+    }
+    const dataUrl = await toPng(cardNode, {
+      pixelRatio: 2,
+      backgroundColor: undefined
+    })
+    await window.api.ui.writeClipboardImage(dataUrl)
+    return 'copied'
+  } catch {
+    return 'failed'
+  }
+}
 
 function XIcon(): React.JSX.Element {
   return (
@@ -18,12 +39,12 @@ function XIcon(): React.JSX.Element {
 }
 
 export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Element {
+  const t = useTranslate()
   const cardRef = useRef<HTMLDivElement>(null)
   const [copied, setCopied] = useState(false)
   const [capturing, setCapturing] = useState(false)
   const copiedResetTimerRef = useRef<number | null>(null)
-  // Why: image capture/clipboard IPC can resolve after dialog teardown; avoid
-  // state writes and reset timers after this control unmounts.
+  // Capture/clipboard IPC may finish after unmount; guard later state writes and reset timers.
   const isMountedRef = useRef(false)
 
   const clearCopiedResetTimer = useCallback((): void => {
@@ -43,24 +64,20 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
     [clearCopiedResetTimer]
   )
 
-  const captureToClipboard = useCallback(async () => {
+  const captureToClipboard = useCallback(async (): Promise<boolean> => {
     if (!cardRef.current || capturing) {
-      return
+      return false
     }
     setCapturing(true)
-    try {
-      const dataUrl = await toPng(cardRef.current, {
-        pixelRatio: 2,
-        backgroundColor: undefined
-      })
-      await window.api.ui.writeClipboardImage(dataUrl)
-      return true
-    } finally {
-      if (isMountedRef.current) {
-        setCapturing(false)
+    const outcome = await captureCardImageToClipboard(() => cardRef.current)
+    if (isMountedRef.current) {
+      setCapturing(false)
+      if (outcome === 'failed') {
+        toast.error(t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy'))
       }
     }
-  }, [capturing])
+    return outcome === 'copied'
+  }, [capturing, t])
 
   const handleCopy = useCallback(async () => {
     const ok = await captureToClipboard()
@@ -95,20 +112,10 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
     const costStr =
       cost === null ? 'n/a' : cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`
 
-    const fmtTokens = (v: number): string => {
-      if (v >= 1_000_000) {
-        return `${(v / 1_000_000).toFixed(1)}M`
-      }
-      if (v >= 1_000) {
-        return `${(v / 1_000).toFixed(1)}k`
-      }
-      return v.toLocaleString()
-    }
-
     const lines = [
       `My ${rangeLabel} ${providerName} usage via @orca_build`,
       '',
-      `${fmtTokens(totalTokens)} tokens · ${costStr} est. cost`,
+      `${formatTokens(totalTokens)} tokens · ${costStr} est. cost`,
       '',
       'github.com/stablyai/orca'
     ]
@@ -118,7 +125,7 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
 
   return (
     <Dialog>
-      <TooltipProvider delayDuration={250}>
+      <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>
             <DialogTrigger asChild>
@@ -126,24 +133,21 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
                 ref={setShareButtonRef}
                 variant="ghost"
                 size="icon-xs"
-                aria-label={translate(
-                  'auto.components.stats.ShareUsageButton.bce08eccb9',
-                  'Share usage'
-                )}
+                aria-label={t('auto.components.stats.ShareUsageButton.bce08eccb9', 'Share usage')}
               >
                 <Share2 className="size-3.5" />
               </Button>
             </DialogTrigger>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={6}>
-            {translate('auto.components.stats.ShareUsageButton.cecefa7c32', 'Share')}
+            {t('auto.components.stats.ShareUsageButton.cecefa7c32', 'Share')}
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
       <DialogContent className="max-w-fit" showCloseButton>
         <DialogHeader>
           <DialogTitle>
-            {translate('auto.components.stats.ShareUsageButton.bce08eccb9', 'Share usage')}
+            {t('auto.components.stats.ShareUsageButton.bce08eccb9', 'Share usage')}
           </DialogTitle>
         </DialogHeader>
         <div className="flex flex-col items-center gap-3 py-2">
@@ -153,12 +157,12 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
               {copied ? (
                 <>
                   <Check className="mr-2 size-4" />
-                  {translate('auto.components.stats.ShareUsageButton.bd82c76a70', 'Copied')}
+                  {t('auto.components.stats.ShareUsageButton.bd82c76a70', 'Copied')}
                 </>
               ) : (
                 <>
                   <Copy className="mr-2 size-4" />
-                  {translate('auto.components.stats.ShareUsageButton.b295c1c75d', 'Copy image')}
+                  {t('auto.components.stats.ShareUsageButton.b295c1c75d', 'Copy image')}
                 </>
               )}
             </Button>
@@ -171,7 +175,7 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
               <span className="mr-2">
                 <XIcon />
               </span>
-              {translate('auto.components.stats.ShareUsageButton.7d6b25323d', 'Share on X')}
+              {t('auto.components.stats.ShareUsageButton.7d6b25323d', 'Share on X')}
             </Button>
           </div>
         </div>

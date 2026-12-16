@@ -1,20 +1,48 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { indexExecutionHostsById } from '../../../../shared/execution-host/managed-orcad-execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { getVisibleWorkspaceHostIdSet } from '../sidebar/visible-worktree-host-scope'
+import type { SidebarHostOption } from '../sidebar/worktree-list/controls/sidebar-host-options'
+import { getVisibleWorkspaceHostIdSet } from '../sidebar/worktree-list/listing/visible-worktree-host-scope'
 import { resolveWorktreeFilterHostId, type PaletteFilterModel } from './palette-filter-options'
 
 export type PaletteFilterField = 'host' | 'repository'
 
-/**
- * Sorted arrays rather than Sets: identity is stable across renders and the
- * serialized form is a cheap memo dependency for the palette's search passes.
- */
+/** Sorted arrays keep identity and serialized memo dependencies stable across renders. */
 export type PaletteFilterState = {
   hostIds: readonly string[]
   repoIds: readonly string[]
 }
 
 export const EMPTY_PALETTE_FILTER: PaletteFilterState = { hostIds: [], repoIds: [] }
+
+export type PaletteFilterSelection =
+  | PaletteFilterState
+  | { hostId: ExecutionHostId }
+  | { sidebar: PaletteFilterState }
+
+export function resolvePaletteFilterSelection(
+  selection: PaletteFilterSelection,
+  hostOptions: readonly Pick<SidebarHostOption, 'id' | 'mergedIntoHostId'>[],
+  pickerHosts: readonly Pick<PaletteFilterModel['hosts'][number], 'id'>[]
+): PaletteFilterState | ExecutionHostId {
+  if ('hostIds' in selection) {
+    return selection
+  }
+  if (pickerHosts.length <= 1) {
+    return EMPTY_PALETTE_FILTER
+  }
+  if ('sidebar' in selection) {
+    return selection.sidebar
+  }
+  const row = indexExecutionHostsById(hostOptions).get(selection.hostId)
+  return row && pickerHosts.some((host) => host.id === row.id) ? row.id : EMPTY_PALETTE_FILTER
+}
+
+export function paletteFilterForResolvedSelection(
+  selection: PaletteFilterState | ExecutionHostId
+): PaletteFilterState {
+  return typeof selection === 'string' ? { hostIds: [selection], repoIds: [] } : selection
+}
 
 export function isPaletteFilterActive(filter: PaletteFilterState): boolean {
   return filter.hostIds.length > 0 || filter.repoIds.length > 0
@@ -57,7 +85,6 @@ function addValues(values: readonly string[], ids: readonly string[]): readonly 
   return [...merged].sort()
 }
 
-/** Bulk-add for "Select all matching"; de-dupes while preserving stable no-ops. */
 export function addPaletteFilterValues(
   filter: PaletteFilterState,
   field: PaletteFilterField,
@@ -89,7 +116,6 @@ function sortedUnique(values: Iterable<string>): string[] {
   return [...new Set(values)].sort()
 }
 
-/** Seeds the palette from the sidebar's exact host and repository scope. */
 export function buildPaletteFilterFromSidebarScope(
   scope: SidebarScopeForPaletteFilter
 ): PaletteFilterState {
@@ -111,10 +137,7 @@ export type PaletteFilterPredicate = {
   matchesGroupHostId: (hostId: ExecutionHostId) => boolean
 }
 
-/**
- * Returns null when no filter is active so callers can skip the pass entirely
- * rather than paying an identity-predicate call per row.
- */
+/** Return null for inactive filtering so callers can skip per-row predicate calls. */
 export function buildPaletteFilterPredicate(
   filter: PaletteFilterState,
   model: PaletteFilterModel
@@ -123,7 +146,16 @@ export function buildPaletteFilterPredicate(
     return null
   }
 
-  const selectedHostIds = filter.hostIds.length > 0 ? new Set(filter.hostIds) : null
+  // Why expand: a merged host row matches workspaces owned by either of its ids.
+  const selectedHostIds =
+    filter.hostIds.length > 0
+      ? new Set(
+          filter.hostIds.flatMap((hostId) => [
+            hostId,
+            ...(model.equivalentHostIdsById?.get(hostId) ?? [])
+          ])
+        )
+      : null
   const selectedRepoIds = filter.repoIds.length > 0 ? new Set(filter.repoIds) : null
   const repoMatchesSelectedHost = (repoId: string): boolean => {
     if (!selectedHostIds) {
@@ -156,14 +188,12 @@ export function buildPaletteFilterPredicate(
       if (!selectedHostIds) {
         return true
       }
-      // Why: worktree.hostId wins over the repo fallback — a runtime-owned
-      // workspace can live on a different host than the repo it came from.
+      // A worktree’s host stamp overrides its repo; runtime-owned workspaces can live elsewhere.
       return selectedHostIds.has(
         resolveWorktreeFilterHostId(worktree, model.repoById, model.defaultHostId)
       )
     },
-    // Why: a group header has no repository, so a repository selection
-    // excludes every group row; only the host axis can keep one.
+    // Group headers belong to no repository; only host-only filters may retain them.
     matchesGroupHostId: (hostId) =>
       selectedRepoIds === null && (!selectedHostIds || selectedHostIds.has(hostId))
   }

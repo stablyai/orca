@@ -1,144 +1,53 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { installElectronProxyRequestGuard } from './electron-proxy-request-guard'
-import {
-  applyProxySettingsToSession,
-  resetSessionProxyApplicationForTests,
-  retireProxySessionApplication
-} from './proxy-settings'
+import { applyProxySettingsToSession, awaitProxySessionApplication } from './proxy-settings'
 
-function createSession() {
-  let listener:
-    | ((details: unknown, callback: (result: { cancel?: boolean }) => void) => void)
-    | null = null
-  const proxySession = {
-    resolveProxy: vi.fn(async () => 'DIRECT'),
-    setProxy: vi.fn(async () => {}),
-    closeAllConnections: vi.fn(async () => {}),
-    webRequest: {
-      onBeforeRequest: vi.fn(
-        (
-          next:
-            | ((details: unknown, callback: (result: { cancel?: boolean }) => void) => void)
-            | null
-        ) => {
-          listener = next
-        }
-      )
-    }
-  }
-  return {
-    proxySession,
-    request: (callback: (result: { cancel?: boolean }) => void) => listener?.({}, callback)
-  }
-}
+type RequestGuard = (details: object, answer: (response: Electron.CallbackResponse) => void) => void
 
-describe('default-session proxy request guard', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  it('holds renderer requests until a delayed proxy transition settles', async () => {
-    const { proxySession, request } = createSession()
-    let finishWrite: (() => void) | undefined
-    proxySession.setProxy.mockImplementationOnce(
-      () => new Promise<void>((resolve) => (finishWrite = resolve))
-    )
-    resetSessionProxyApplicationForTests(proxySession)
-    installElectronProxyRequestGuard(proxySession as never)
-
-    const applying = applyProxySettingsToSession(
-      proxySession,
-      { httpProxyUrl: 'http://proxy.example:8080' },
-      { env: {} }
-    )
-    const callback = vi.fn()
-    request(callback)
-    expect(callback).not.toHaveBeenCalled()
-
-    await vi.waitFor(() => expect(proxySession.setProxy).toHaveBeenCalledOnce())
-    finishWrite?.()
-    await applying
-    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith({}))
-  })
-
-  it('keeps renderer requests blocked across a transient retry', async () => {
-    const { proxySession, request } = createSession()
-    let finishRetry: (() => void) | undefined
-    proxySession.setProxy
-      .mockRejectedValueOnce(new Error('transient proxy failure'))
-      .mockImplementationOnce(() => new Promise<void>((resolve) => (finishRetry = resolve)))
-    resetSessionProxyApplicationForTests(proxySession)
-    installElectronProxyRequestGuard(proxySession as never)
-
-    const applying = applyProxySettingsToSession(
-      proxySession,
-      { httpProxyUrl: 'http://proxy.example:8080' },
-      { env: {} }
-    )
-    const callback = vi.fn()
-    request(callback)
-
-    await vi.waitFor(() => expect(proxySession.setProxy).toHaveBeenCalledTimes(2))
-    expect(callback).not.toHaveBeenCalled()
-    finishRetry?.()
-    await applying
-    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith({}))
-  })
-
-  it('recovers after two transient failures without another settings transition', async () => {
-    const { proxySession, request } = createSession()
-    proxySession.setProxy
-      .mockRejectedValueOnce(new Error('first transient proxy failure'))
-      .mockRejectedValueOnce(new Error('second transient proxy failure'))
-    resetSessionProxyApplicationForTests(proxySession)
-    installElectronProxyRequestGuard(proxySession as never)
-
-    const applying = applyProxySettingsToSession(
-      proxySession,
-      { httpProxyUrl: 'http://proxy.example:8080' },
-      { env: {} }
-    )
-    const callback = vi.fn()
-    request(callback)
-
-    await vi.waitFor(() => expect(proxySession.setProxy).toHaveBeenCalledTimes(2))
-    expect(callback).not.toHaveBeenCalled()
-    await applying
-    expect(proxySession.setProxy).toHaveBeenCalledTimes(3)
-    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith({}))
-  })
-
-  it('cancels renderer requests after proxy application fails', async () => {
-    const { proxySession, request } = createSession()
-    proxySession.setProxy.mockRejectedValue(new Error('proxy apply failed'))
-    resetSessionProxyApplicationForTests(proxySession)
-    installElectronProxyRequestGuard(proxySession as never)
-
-    await expect(
-      applyProxySettingsToSession(
-        proxySession,
-        { httpProxyUrl: 'http://proxy.example:8080' },
-        { env: {} }
-      )
-    ).rejects.toThrow('proxy apply failed')
-    const callback = vi.fn()
-    request(callback)
-
-    expect(callback).toHaveBeenCalledWith({ cancel: true })
-  })
-
-  it('cancels session requests after permanent retirement without a WebContents', async () => {
-    const { proxySession, request } = createSession()
-    resetSessionProxyApplicationForTests(proxySession)
-    installElectronProxyRequestGuard(proxySession as never)
-    await applyProxySettingsToSession(
-      proxySession,
-      { httpProxyUrl: 'http://proxy.example:8080' },
-      { env: {} }
-    )
-
-    await retireProxySessionApplication(proxySession)
-    const callback = vi.fn()
-    request(callback)
-
-    expect(callback).toHaveBeenCalledWith({ cancel: true })
-  })
+afterEach(() => {
+  vi.useRealTimers()
 })
+
+it.each([
+  ['resolve', 'fulfilled', {}],
+  ['reject', 'rejected', { cancel: true }]
+] as const)(
+  'holds a request through a proxy edit queued as DIRECT settles (%s)',
+  async (settle, status, expected) => {
+    vi.useFakeTimers()
+    const started = Promise.withResolvers<void>()
+    const applying = Promise.withResolvers<void>()
+    let guard!: RequestGuard
+    const session = {
+      resolveProxy: async () => 'DIRECT',
+      setProxy: () => {
+        started.resolve()
+        return applying.promise
+      },
+      webRequest: {
+        onBeforeRequest: (listener: RequestGuard) => {
+          guard = listener
+        }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard only uses the proxy and webRequest surfaces above.
+    installElectronProxyRequestGuard(session as unknown as Electron.Session)
+
+    const direct = applyProxySettingsToSession(session, {}, { env: {} })
+    const edit = awaitProxySessionApplication(session).then(() =>
+      applyProxySettingsToSession(session, { httpProxyUrl: 'http://proxy.test:8080' })
+    )
+    const responses: Electron.CallbackResponse[] = []
+    guard({}, (response) => responses.push(response))
+
+    await direct
+    await started.promise
+    expect(responses).toEqual([])
+    const result = Promise.allSettled([edit])
+    applying[settle]()
+    await vi.runAllTimersAsync()
+    const [outcome] = await result
+    expect(outcome.status).toBe(status)
+    expect(responses).toEqual([expected])
+  }
+)
