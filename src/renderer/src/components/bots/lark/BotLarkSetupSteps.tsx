@@ -18,6 +18,7 @@ import {
   larkAdminApprovalUrl,
   larkAppDisplayName,
   larkRegionSupportsQr,
+  type LarkSetupError,
   type LarkSetupStep
 } from './lark-setup-step'
 
@@ -30,32 +31,59 @@ export type LarkStepCommon = {
 }
 
 export function LarkErrorAlert(p: {
-  error: string | null
+  id?: string
+  error: LarkSetupError | null
   service: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!p.error) {
     return null
   }
-  return (
-    <p role="alert" className="text-sm text-destructive">
-      {p.error === LARK_SETUP_ERR.invalidCredentials
+  const duplicateWhere =
+    p.error === LARK_SETUP_ERR.appAlreadyLinked
+      ? 'local'
+      : typeof p.error === 'object' && p.error.code === LARK_SETUP_ERR.appAlreadyLinked
+        ? p.error.where
+        : null
+  const message =
+    duplicateWhere === 'local'
+      ? t(
+          'bots.lark.error.appAlreadyLinkedLocal',
+          'This {{service}} app is already connected on this computer. Disconnect it first, or use a separate app.',
+          { service: p.service }
+        )
+      : duplicateWhere === 'unknown'
         ? t(
-            'bots.lark.error.invalidCredentials',
-            'Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.',
-            p
+            'bots.lark.error.appAlreadyLinked',
+            'This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app.',
+            { service: p.service }
           )
-        : p.error === LARK_SETUP_ERR.denied
+        : duplicateWhere !== null
           ? t(
-              'bots.lark.error.denied',
-              'Sign-in was cancelled in {{service}}. Scan again or set up manually.',
-              p
+              'bots.lark.error.appAlreadyLinkedHost',
+              'This {{service}} app is already connected on {{host}}. Disconnect it there, or use a separate app.',
+              { service: p.service, host: duplicateWhere.host }
             )
-          : t(
-              'bots.lark.error.generic',
-              'Could not connect to {{service}}. Try again or set up manually.',
-              p
-            )}
+          : p.error === LARK_SETUP_ERR.invalidCredentials
+            ? t(
+                'bots.lark.error.invalidCredentials',
+                'Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.',
+                p
+              )
+            : p.error === LARK_SETUP_ERR.denied
+              ? t(
+                  'bots.lark.error.denied',
+                  'Sign-in was cancelled in {{service}}. Scan again or set up manually.',
+                  p
+                )
+              : t(
+                  'bots.lark.error.generic',
+                  'Could not connect to {{service}}. Try again or set up manually.',
+                  p
+                )
+  return (
+    <p id={p.id} role="alert" className="text-sm text-destructive">
+      {message}
     </p>
   )
 }

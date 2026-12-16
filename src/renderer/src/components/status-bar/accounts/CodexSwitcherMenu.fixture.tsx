@@ -163,7 +163,8 @@ function switcherFixture(
   asSubmenu = false,
   staleRestart = false,
   systemDefaultOnly = false,
-  remote = false
+  remote = false,
+  pausedIds: string[] = []
 ) {
   const [active, ...inactive] = accounts
   const codex: ProviderRateLimits = {
@@ -208,7 +209,10 @@ function switcherFixture(
         activeCodexManagedAccountIdsByRuntime: {
           host: systemDefaultOnly ? null : active.id,
           wsl: {}
-        }
+        },
+        ...(pausedIds.length > 0
+          ? { automaticAccountSwitching: true, pausedAccounts: { codex: pausedIds } }
+          : {})
       },
       rateLimits: remote
         ? createEmptyRateLimitState({
@@ -341,3 +345,31 @@ const revokedAccounts = [
 
 export const revokedActiveSignIn = switcherFixture(revokedAccounts, false, true)
 export const revokedRemoteSignIn = switcherFixture(revokedAccounts, false, false, false, true)
+
+const PAUSED_DEMO_ACCOUNTS: SampleAccount[] = [
+  {
+    id: 'prim0001',
+    email: 'Work account',
+    workspace: 'Personal (Pro)',
+    weekly: 35,
+    resetsInDays: 5
+  },
+  {
+    id: 'back0001',
+    email: 'Weekend backup account for overflow tasks',
+    workspace: 'Personal (Plus)',
+    weekly: 62,
+    resetsInDays: 3
+  },
+  {
+    id: 'pers0001',
+    email: 'Side projects',
+    workspace: 'Team',
+    weekly: 18,
+    resetsInDays: 6
+  }
+]
+
+export const pausedAccount = switcherFixture(PAUSED_DEMO_ACCOUNTS, false, false, false, false, [
+  'back0001'
+])

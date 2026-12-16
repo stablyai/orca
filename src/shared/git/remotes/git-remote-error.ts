@@ -226,16 +226,15 @@ export function pullArgsSpecifyReconciliation(pullArgs: string[]): boolean {
 
 // Git 2.27+ divergent-pull refusal without repo policy can retry historical merge behavior.
 // This depends on repo config/branch state, not a stable host capability.
-export async function runPullWithDivergenceFallback(
+export async function runPullWithDivergenceFallback<T>(
   pullArgs: string[],
-  runPull: (effectiveArgs: string[]) => Promise<void>
-): Promise<void> {
+  runPull: (effectiveArgs: string[]) => Promise<T>
+): Promise<T> {
   try {
-    await runPull(pullArgs)
+    return await runPull(pullArgs)
   } catch (error) {
     if (!pullArgsSpecifyReconciliation(pullArgs) && isDivergentPullReconciliationError(error)) {
-      await runPull([...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs])
-      return
+      return runPull([...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs])
     }
     throw error
   }
