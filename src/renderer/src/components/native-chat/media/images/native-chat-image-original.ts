@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNativeChatFollowedImage } from './native-chat-captured-image'
+import type { ImageRef } from './transcript-image-source'
 import {
   generateThumbnailWithSlot,
   needsNativeChatImageInspection
@@ -33,10 +35,18 @@ export function useNativeChatImageOriginal(
   return { src: blocked ? undefined : src, blocked }
 }
 
-/** Only an original its tile has checked can join a new preview or gallery capture. */
-export function useNativeChatImagePreviews() {
-  const [previews, setPreviews] = useState<ReadonlyMap<string, string>>(() => new Map())
-  const register = useCallback((key: string, src: string) => {
+export type TilePreview = {
+  key: string
+  register: (key: string, src: string | null) => () => void
+  mode?: 'viewer' | 'folded'
+}
+
+type ImageTile = { key: string; block: ImageRef }
+
+/** A missing verdict can be a reread. Only a confirmed rejection (null) closes a selected tile. */
+export function useNativeChatImagePreviews(tiles: readonly ImageTile[]) {
+  const [previews, setPreviews] = useState<ReadonlyMap<string, string | null>>(() => new Map())
+  const register = useCallback((key: string, src: string | null) => {
     setPreviews((current) => new Map(current).set(key, src))
     return () => {
       setPreviews((current) => {
@@ -46,5 +56,28 @@ export function useNativeChatImagePreviews() {
       })
     }
   }, [])
-  return { previews, register }
+  const [viewing, setViewing] = useNativeChatFollowedImage(tiles.map(({ block }) => block))
+  const selected = viewing === null ? undefined : tiles[viewing]
+  const validatedSrc = selected && previews.get(selected.key)
+  if (validatedSrc === null) {
+    setViewing(null)
+  }
+  const ready = tiles.flatMap((tile) => {
+    const src = previews.get(tile.key)
+    return src ? [{ ...tile, validatedSrc: src }] : []
+  })
+  const steps = tiles.filter((tile) => tile === selected || previews.get(tile.key))
+  return {
+    ready,
+    register,
+    selected,
+    setViewing,
+    viewer: {
+      blocks: steps.map(({ block }) => block),
+      index: selected ? steps.indexOf(selected) : null,
+      validatedSrc: validatedSrc ?? null,
+      onIndexChange: (index: number | null) =>
+        setViewing(index === null ? null : tiles.indexOf(steps[index]))
+    }
+  }
 }

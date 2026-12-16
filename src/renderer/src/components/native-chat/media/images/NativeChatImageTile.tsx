@@ -5,6 +5,7 @@ import { useTranslate } from '../../../../i18n/use-translate'
 import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
 import { copyableNativeChatImageSrc } from './native-chat-image-copy'
+import { useNativeChatImageOriginal, type TilePreview } from './native-chat-image-original'
 import { nativeChatImageLabel } from './native-chat-image-label'
 import {
   resolveNativeChatTileGeometry,
@@ -32,11 +33,6 @@ import {
   useNativeChatStagedUploadState
 } from '../../drafts/native-chat-staged-uploads'
 
-type TilePreview = {
-  key: string
-  register: (key: string, src: string) => () => void
-}
-
 /** A thumbnail that asks to open the viewer; it reads its image only near the viewport. `className`
  *  sizes the tile (80 px squares by default) and `imageClassName` fits the image in it. */
 export function NativeChatImageTile({
@@ -59,7 +55,7 @@ export function NativeChatImageTile({
   remoteLoaded?: boolean
   className?: string
   imageClassName?: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const remote = classifyRemoteImageRefBlock(block)
   const [localApprovedUrl, setLocalApprovedUrl] = useState<string | null>(null)
   const needsRemoteGate =
@@ -69,6 +65,9 @@ export function NativeChatImageTile({
         localApprovedUrl !== remote.url &&
         !isApprovedRemoteChatImageUrl(remote.url)))
   if (needsRemoteGate) {
+    if (preview?.mode === 'folded') {
+      return null
+    }
     return (
       <NativeChatRemoteImageGate
         key={remote.url}
@@ -121,7 +120,7 @@ function NativeChatImageTileContent({
   preview?: TilePreview
   className?: string
   imageClassName?: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const paneVisible = useNativeChatPaneVisible()
   const [near, setNear] = useState(false)
@@ -135,7 +134,9 @@ function NativeChatImageTileContent({
   if (!paneVisible && near) {
     setNear(false)
   }
-  const active = near && paneVisible
+  const folded = preview?.mode === 'folded'
+  const active = near && paneVisible && !folded
+  const inspectOnly = !active && paneVisible && preview?.mode !== undefined
   if (!active && thumbnailErrorSrc !== null) {
     setThumbnailErrorSrc(null)
   }
@@ -156,7 +157,12 @@ function NativeChatImageTileContent({
     : block.path && wasStagedPath === block.path
       ? null
       : runtimeContext
-  const { source, displaySrc, external } = useTranscriptImageSrc(block, effectiveContext, active)
+  const { source, displaySrc, external, failed } = useTranscriptImageSrc(
+    block,
+    effectiveContext,
+    active || inspectOnly
+  )
+  const original = useNativeChatImageOriginal(inspectOnly ? displaySrc : undefined)
   const thumbnailGeometry = resolveNativeChatTileGeometry(
     className,
     imageClassName,
@@ -175,7 +181,7 @@ function NativeChatImageTileContent({
 
   const isCoverTile = /\bobject-cover\b/.test(imageClassName)
   useEffect(() => {
-    const element = paneVisible ? ref.current : null
+    const element = paneVisible && !folded ? ref.current : null
     if (!element) {
       return
     }
@@ -200,18 +206,24 @@ function NativeChatImageTileContent({
       stopVisibility()
       observer.disconnect()
     }
-  }, [isCoverTile, paneVisible])
+  }, [folded, isCoverTile, paneVisible])
 
   const previewable = Boolean(source) && (external || effectiveContext !== null)
   const showPreview = previewable && active && renderedSrc && displaySrc !== thumbnailErrorSrc
   const { register, key } = preview ?? {}
+  const rejected =
+    failed || thumbnail.blocked || original.blocked || displaySrc === thumbnailErrorSrc
+  const verdict = rejected ? null : showPreview ? displaySrc : original.src
   useLayoutEffect(() => {
-    if (showPreview && displaySrc && register && key) {
-      return register(key, displaySrc)
+    if (register && key && verdict !== undefined) {
+      return register(key, verdict)
     }
     return undefined
-  }, [displaySrc, key, register, showPreview])
+  }, [key, register, verdict])
 
+  if (folded) {
+    return null
+  }
   if (!previewable) {
     return (
       <div ref={ref} className="min-w-0">

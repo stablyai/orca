@@ -82,6 +82,7 @@ export function installBrowserGuestDiscardProtection(
   }
   owners.set(guest, owner)
   const refresher = createGuestProtectionRefresher({
+    guest,
     changed,
     readProtection: () => readBrowserGuestDiscardProtection(guest),
     challengeAllFrames: (): boolean => {

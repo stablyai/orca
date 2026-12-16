@@ -158,7 +158,7 @@ function ViewerBody({
     place: (mark, time) => void (annotating && place(mark, time)),
     showPanel: () => setPanelHidden(false)
   })
-  const loaded = isVideo ? video.loaded : imageLoaded
+  const loaded = isVideo ? video.loaded : imageLoaded?.src === src ? imageLoaded : null
   const broken = src !== null && (isVideo ? video.player.broken : brokenSrc === src)
   // Phones view sent notes; making notes needs a pointer and a keyboard, so they get no Annotate.
   const phone = window.matchMedia('(pointer: coarse)').matches

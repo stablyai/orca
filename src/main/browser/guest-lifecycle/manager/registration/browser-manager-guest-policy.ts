@@ -17,6 +17,7 @@ import {
   installBrowserGuestDiscardProtection,
   readBrowserGuestDiscardProtection
 } from './browser-guest-discard-protection'
+import { readBrowserGuestSemanticVisibility } from './browser-guest-idle-protection'
 import { getBrowserPageIdleDiscard } from '../../browser-page-idle-discard'
 import { readBrowserMemoryPageDiscardProtection } from '../../browser-page-memory'
 import { isBrowserClientPageGuest } from '../../../client-pages/lifecycle/browser-client-page-memory-registry'
@@ -51,7 +52,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     const disposeFileProtocolGate = attachGuestFileProtocolRequestGate(guest)
     const disposeDiscardProtection = installBrowserGuestDiscardProtection(guest, (pipCleared) => {
       this.invalidateGuestMemoryProtection(guest)
-      if (pipCleared) {
+      if (pipCleared && readBrowserGuestSemanticVisibility(guest) === false) {
         const pageId = this.tabIdByWebContentsId.get(guest.id)
         if (pageId && this.webContentsIdByTabId.get(pageId) === guest.id) {
           getBrowserPageIdleDiscard().rearm(pageId)

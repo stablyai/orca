@@ -1,4 +1,5 @@
 import type { BrowserGuestDiscardProtection } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import { hasRecentBrowserGuestAudio } from './browser-guest-idle-protection'
 import { readBrowserGuestCurrentFormDataCount } from './browser-page-state-form-data'
 import {
   readSubframesDiscardProtection,
@@ -111,6 +112,7 @@ type FrameReport = Pick<ProtectionOwner, 'generation' | 'dirty' | 'pictureInPict
 
 /** Validate each reply in constant time. Only the last clean reply needs the current live tree. */
 export function createGuestProtectionRefresher(args: {
+  guest: Electron.WebContents
   readProtection: () => BrowserGuestDiscardProtection
   challengeAllFrames: () => boolean
   changed: (pictureInPictureCleared: boolean) => void
@@ -119,7 +121,10 @@ export function createGuestProtectionRefresher(args: {
   let hadPictureInPicture = false
   const publish = (invalidateDocument = false): BrowserGuestDiscardProtection => {
     const next = args.readProtection()
-    const cleared = hadPictureInPicture && next.protection === 'discardable'
+    const cleared =
+      hadPictureInPicture &&
+      next.protection === 'discardable' &&
+      !hasRecentBrowserGuestAudio(args.guest, publish)
     if (
       !cleared &&
       !invalidateDocument &&

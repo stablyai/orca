@@ -168,13 +168,18 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
     })
   }, [visible])
   const imageSrc = external || attachment ? src : leaseActive ? loadedSrc : undefined
-  const { src: displaySrc } = useNativeChatImageOriginal(
+  const { src: displaySrc, blocked } = useNativeChatImageOriginal(
     imageSrc === failedSrc ? undefined : imageSrc
   )
-  if (footprint && leaseActive && localSrc && localImageStatus === 'failed') {
+  if (footprint && leaseActive && localSrc && (blocked || localImageStatus === 'failed')) {
     setFootprint(undefined)
   }
-  const holdFootprint = Boolean(footprint && localSrc && !imageSrc)
+  if (!displaySrc && loadedImageSrc) {
+    setLoadedImageSrc(undefined)
+  }
+  const holdFootprint = Boolean(
+    footprint && localSrc && (!displaySrc || displaySrc !== loadedImageSrc)
+  )
   const onFileLinkClick = useNativeChatFileLinkClick(fileLinkContext)
   // The image's own name, when it has one; a failure in the image set names it.
   const name = alt?.trim() || (target ? basename(target.absolutePath) : '') || undefined
@@ -269,9 +274,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
         'data-native-chat-gallery-item': gallery ? '' : undefined
       }}
       triggerRef={triggerRef}
-      triggerStyle={
-        holdFootprint || (displaySrc && displaySrc !== loadedImageSrc) ? footprint : undefined
-      }
+      triggerStyle={holdFootprint ? footprint : undefined}
       // Wrapping fallback text must not grow the measured box and bring it back into view.
       triggerClassName={holdFootprint ? '[contain:size] overflow-clip' : undefined}
       onClick={(event) => {

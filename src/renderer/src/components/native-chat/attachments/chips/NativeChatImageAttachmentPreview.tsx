@@ -3,8 +3,9 @@ import { FileText, Image as ImageIcon, ImageOff, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
-import { useLocalImageSrc } from '@/components/editor/document-images/useLocalImageSrc'
+import { useLocalImageSrcResult } from '@/components/editor/document-images/useLocalImageSrc'
 import { localImagePathToSrc } from '@/components/editor/document-images/local-image-src-path'
+import { useNativeChatImageOriginal } from '../../media/images/native-chat-image-original'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
@@ -223,7 +224,7 @@ function NativeChatImageThumbnail({
         : undefined,
     [expectedEnvironmentPairingRevision, readEnvironmentId]
   )
-  const localSrc = useLocalImageSrc(
+  const local = useLocalImageSrcResult(
     !isPending && (isNearViewport || isOpen) ? localImagePathToSrc(attachment.path) : undefined,
     attachment.path,
     attachment.connectionId,
@@ -231,9 +232,16 @@ function NativeChatImageThumbnail({
     // Why chat-image: a draft handed off from the host queue may carry paths a paired client chose.
     chatImageAccess()
   )
-  // Use the immediate clipboard preview for thumbnails and prefer the stored file for full-size viewing.
-  const thumbnailSrc = attachment.previewUrl ?? localSrc
-  const fullSizeSrc = localSrc ?? attachment.previewUrl
+  const localSrc = local.status === 'ready' ? local.src : undefined
+  const chipSrc = attachment.previewUrl ?? localSrc
+  const chip = useNativeChatImageOriginal(chipSrc)
+  const file = useNativeChatImageOriginal(localSrc === chipSrc ? undefined : localSrc)
+  const thumbnailSrc = chip.src
+  const fullSizeSrc = isPending || localSrc === chipSrc ? chip.src : chip.src && file.src
+  if (isOpen && (chip.blocked || file.blocked || (!isPending && local.status === 'failed'))) {
+    setIsOpen(false)
+  }
+  const canRetry = uploadFailedState && uploadCtx === null
   const filename = attachmentLabel(attachment.path, t)
   const converting =
     attachment.pendingName !== undefined && isAgentConvertibleImagePath(attachment.pendingName)
@@ -258,7 +266,7 @@ function NativeChatImageThumbnail({
     !isAgentInlineImagePath(attachment.pendingName)
   const KindIcon = isFile ? FileText : ImageIcon
   // The thumbnail may be the downscaled clipboard preview; copy only the file.
-  const copySrc = copyableNativeChatImageSrc(localSrc)
+  const copySrc = copyableNativeChatImageSrc(localSrc && fullSizeSrc)
 
   return (
     <>
@@ -277,6 +285,7 @@ function NativeChatImageThumbnail({
             t
           )}
           aria-busy={isPending}
+          disabled={!canRetry && !fullSizeSrc}
           title={
             uploadFailedState && uploadCtx === null
               ? uploadFailedState.reason
@@ -286,9 +295,7 @@ function NativeChatImageThumbnail({
           }
           data-native-chat-copy-image-src={copySrc}
           onClick={() =>
-            uploadFailedState && uploadCtx === null && uploadFailedState.retryable !== false
-              ? retryNativeChatStagedUpload(attachment.path)
-              : setIsOpen(true)
+            canRetry ? retryNativeChatStagedUpload(attachment.path) : setIsOpen(true)
           }
           className={`flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
@@ -322,6 +329,7 @@ function NativeChatImageThumbnail({
         open={isOpen}
         onOpenChange={setIsOpen}
         src={fullSizeSrc ?? null}
+        validatedSrc={fullSizeSrc}
         title={label}
         source={{
           path: attachment.path,

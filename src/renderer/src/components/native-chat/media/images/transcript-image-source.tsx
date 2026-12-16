@@ -2,7 +2,7 @@ import { Image as ImageIcon } from 'lucide-react'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import {
   getLocalImageCacheKey,
-  useLocalImageSrc
+  useLocalImageSrcResult
 } from '../../../editor/document-images/useLocalImageSrc'
 import { localImagePathToSrc } from '../../../editor/document-images/local-image-src-path'
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
@@ -37,7 +37,7 @@ export function renderableImageSource(source: string | undefined): boolean {
   return Boolean(source && /^(?:https?|data|blob):/i.test(source))
 }
 
-export function transcriptImageIdentity(
+function transcriptImageIdentity(
   block: ImageRef,
   runtimeContext: RuntimeFileOperationArgs | null | undefined
 ): string {
@@ -56,6 +56,19 @@ export function transcriptImageIdentity(
   }`
 }
 
+export function transcriptImageTiles(
+  images: readonly ImageRef[],
+  contextOf: (block: ImageRef) => RuntimeFileOperationArgs | null | undefined
+) {
+  const counts = new Map<string, number>()
+  return images.map((block) => {
+    const identity = transcriptImageIdentity(block, contextOf(block))
+    const occurrence = counts.get(identity) ?? 0
+    counts.set(identity, occurrence + 1)
+    return { block, key: `${identity}\0${occurrence}` }
+  })
+}
+
 export function transcriptImageLocalRawSrc(block: ImageRef | undefined): string | undefined {
   if (classifyRemoteImageRefBlock(block)) {
     return undefined
@@ -72,20 +85,30 @@ export function useTranscriptImageSrc(
   block: ImageRef | undefined,
   runtimeContext: RuntimeFileOperationArgs | null | undefined,
   active: boolean
-): { source: string | undefined; displaySrc: string | undefined; external: boolean } {
+): {
+  source: string | undefined
+  displaySrc: string | undefined
+  external: boolean
+  failed: boolean
+} {
   const remote = classifyRemoteImageRefBlock(block)
   const source = remote ? remote.url : block?.url?.trim() || block?.path
   const filePath = block?.path ?? source ?? ''
   const external = renderableImageSource(source)
   const localRawSrc = transcriptImageLocalRawSrc(block)
-  const localSrc = useLocalImageSrc(
+  const local = useLocalImageSrcResult(
     active && !external && runtimeContext !== undefined ? localRawSrc : undefined,
     filePath,
     runtimeContext?.connectionId,
     runtimeContext,
     TRANSCRIPT_IMAGE_ACCESS
   )
-  return { source, displaySrc: external && active ? source : localSrc, external }
+  return {
+    source,
+    displaySrc: external && active ? source : local.status === 'ready' ? local.src : undefined,
+    external,
+    failed: active && !external && runtimeContext !== undefined && local.status === 'failed'
+  }
 }
 
 export function ImageLabelChip({
