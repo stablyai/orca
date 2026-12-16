@@ -50,6 +50,9 @@ export type BotTurnGiven = BotTurnSkills & {
   /** The newest compaction row (its journal sequence) whose effect on the files is already applied,
    *  so a turn end that reads it again does not drop the files the agent was given since. */
   compactedThrough?: number | null
+  /** Counts each time the files' copies were made unknown (a compaction applied, or a turn end that
+   *  could not read whether one happened), so a turn planned before it doesn't mark them known. */
+  filesDropped?: number
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
@@ -113,7 +116,8 @@ export function launchedBotTurnGiven(launch: {
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules),
     thread: thread ?? kept?.thread ?? null,
-    compactedThrough: prior?.compactedThrough ?? null
+    compactedThrough: prior?.compactedThrough ?? null,
+    filesDropped: prior?.filesDropped ?? 0
   }
 }
 
@@ -128,20 +132,21 @@ export function compactedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
-    }
+    },
+    filesDropped: (entry.filesDropped ?? 0) + 1
   }
 }
 
-/** What a taken turn gave of the home files. A compaction applied after the turn was planned (a turn
- *  end slower than its wait) dropped the copies the plan counted on, so the files stay unknown and
- *  the next turn sends them; the handled-compaction mark stays, so a retried memory step does not
- *  drop them again. */
+/** What a taken turn gave of the home files. Copies dropped after the turn was planned (a turn end
+ *  slower than its wait applied a compaction, or failed to read whether there was one) leave the
+ *  files unknown, so the next turn sends them; the handled-compaction mark stays, so a retried
+ *  memory step does not drop them again. */
 export function homeGivenSince(
-  planned: Pick<BotTurnGiven, 'compactedThrough'>,
-  now: Pick<BotTurnGiven, 'compactedThrough'> | undefined,
+  planned: Pick<BotTurnGiven, 'filesDropped'>,
+  now: Pick<BotTurnGiven, 'filesDropped'> | undefined,
   fields: Partial<BotTurnGiven>
 ): Partial<BotTurnGiven> {
-  if ((now?.compactedThrough ?? null) === (planned.compactedThrough ?? null)) {
+  if ((now?.filesDropped ?? 0) === (planned.filesDropped ?? 0)) {
     return fields
   }
   const { soul: _soul, memory: _memory, memoryText: _memoryText, ...rest } = fields

@@ -486,3 +486,36 @@ it("a resume while a turn end runs past an earlier turn's wait sends the files",
   release()
   await new Promise((resolve) => setTimeout(resolve, 0))
 })
+
+it.each(['person', 'mail'] as const)(
+  'a %s turn planned before a turn end whose journal read fails does not mark the files known',
+  async (kind) => {
+    let n = 0
+    const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', kind, {
+      recentChats: async () => ({ key: `recent-${++n}`, text: `Recent chats ${n}` }),
+      unanswered: async () =>
+        kind === 'mail' ? { text: `Still open ${++n}`, given: () => {} } : null,
+      turnEndWaitMs: 5
+    })
+    await chat.started()
+    await chat.turn()
+    await chat.ended(false)
+    // The turn end's journal read runs past the next turn's wait, then fails.
+    let fail = (): void => {}
+    const gate = new Promise<void>((_, reject) => {
+      fail = () => reject(new Error('journal unavailable'))
+    })
+    gate.catch(() => {})
+    await chat.ended(true, gate)
+    const plan = await chat.send(false)
+    expect(plan?.text).not.toContain('Be brief.')
+    fail()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    // Taken after the failed read made the copies unknown: it carried no files.
+    plan?.given(TAKEN)
+    await chat.resumed()
+    const first = await chat.send()
+    expect(first?.text).toContain('Be brief.')
+    expect(first?.text).toContain('- 2026-11-01 ships on Fridays')
+  }
+)
