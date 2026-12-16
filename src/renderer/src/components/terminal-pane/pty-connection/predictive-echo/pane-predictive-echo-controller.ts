@@ -56,7 +56,7 @@ export function installPanePredictiveEcho(
   let armedDeadlineAt: number | null = null
   let forwardedInputDepth = 0
   let unsubscribeSettings: (() => void) | null = null
-  /** Input the engine never saw, until an engine takes it: where it ended the command line, or null. */
+  /** Unseen input, until an engine takes it: where it ended the command line, or null. */
   let unseenInput: ReturnType<typeof unseenLineEnd> | undefined
 
   const readHostParams = () => ({
@@ -127,7 +127,7 @@ export function installPanePredictiveEcho(
   // write that bypassed key input) may leave text on the command line, so its start is unknown until
   // the next Enter or Ctrl+C. Such input that ends in Enter or Ctrl+C ends the line like a seen one.
   const onBoundaryInput = (data = ''): void => {
-    unseenInput = unseenLineEnd(data, session.pane.terminal.buffer.active)
+    unseenInput = unseenLineEnd(data, snapshot ?? createXtermGridSnapshot(session.pane.terminal))
     reset()
   }
 

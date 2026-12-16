@@ -24,7 +24,7 @@ import {
   type ActiveRowState,
   type IdleAnchor
 } from './grid-anchor'
-import { CommandStart, type CursorCell } from './command-start'
+import { CommandStart, type LineEnd } from './command-start'
 import {
   DEFAULT_EXCLUDED_PROGRAMS,
   MAX_PENDING_OPS,
@@ -121,8 +121,8 @@ export class PredictiveEchoEngine {
     return this.overlay
   }
 
-  /** `lineEnd`: where input it did not see ended the command line, if it did (Enter or Ctrl+C). */
-  reset(lineEnd: CursorCell | null = null): PredictiveEchoOverlayState {
+  /** `lineEnd`: where input it did not see ended the command line, if it did. */
+  reset(lineEnd: LineEnd | null = null): PredictiveEchoOverlayState {
     this.viewportPinned = true
     this.commandStart.noteUnseenInput(lineEnd)
     return this.invalidateConfidence()

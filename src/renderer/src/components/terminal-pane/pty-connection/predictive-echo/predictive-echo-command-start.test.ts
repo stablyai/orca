@@ -241,12 +241,21 @@ describe.each(['bash', 'zsh'] as const)('predictive echo at a %s command start',
 })
 
 /**
- * Synthetic steps from a `$ ` prompt on row 3, each echoed before the next: a key and the reply it
- * gets, output written with no key, or `null` for a write that bypasses key input (a paste).
+ * Synthetic steps from a `$ ` prompt after `pane.lines` line feeds (row 3 by default), each echoed
+ * before the next: a key and the reply it gets, output written with no key, or `null` for a write
+ * that bypasses key input (a paste).
  */
-async function replayRows(steps: (string | null | [key: string, reply: string])[]) {
-  const terminal = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
-  await write(terminal, '\r\n\r\n\r\n$ ')
+async function replayRows(
+  steps: (string | null | [key: string, reply: string])[],
+  pane: { rows: number; scrollback: number; lines: number } = {
+    rows: 24,
+    scrollback: 1000,
+    lines: 3
+  }
+) {
+  const { rows, scrollback, lines } = pane
+  const terminal = new Terminal({ cols: 80, rows, scrollback, allowProposedApi: true })
+  await write(terminal, `${'\r\n'.repeat(lines)}$ `)
   const snapshot = createXtermGridSnapshot(terminal)
   const engine = new PredictiveEchoEngine({ mode: 'always' })
   const frames: PredictiveEchoOverlayState[] = []
@@ -323,6 +332,44 @@ describe('predictive echo learning where the command line starts', () => {
     expect(frames[10]).toMatchObject({ visible: true, cursorRow: 4, cursorCol: 2 })
     // Learning at `x` would take the old line `$ :` as the prompt, which the new row does not show.
     expect(insidePrompt).toEqual([])
+  })
+
+  it('keeps the start when the echo of a command arrives after its Enter', async () => {
+    // `ls` and Enter are typed before any echo. The echo of `ls` arrives, then `l` is typed before
+    // the echo of Enter, which arrives with the new prompt and `l`. Then `s`, and Backspace.
+    const { frames } = await replayRows([
+      ['l', ''],
+      ['s', ''],
+      ['\r', ''],
+      'ls',
+      ['l', '\r\nnotes.txt\r\n$ l'],
+      ['s', 's'],
+      [BACKSPACE, '\x08\x1b[K']
+    ])
+    // Before: the echo of `ls` moved the cursor along the old row, so `l` learned `$ ls` as the
+    // prompt, and this Backspace on the new line `$ ls` was held.
+    expect(frames[10]).toMatchObject({ visible: true, cursorRow: 5, cursorCol: 3 })
+  })
+
+  it('learns the start of a new prompt on the bottom row of a full scrollback', async () => {
+    // The scrollback is full, so the new line keeps the row number of the old one. `cd sub` runs
+    // and the prompt becomes `~/sub $ `. Then `a`, Backspace erases it, and the shell refuses two.
+    const { frames } = await replayRows(
+      [
+        ['c', 'c'],
+        ['d', 'd'],
+        ['\r', '\r\n~/sub $ '],
+        ['a', 'a'],
+        [BACKSPACE, '\x08\x1b[K'],
+        [BACKSPACE, '\x07'],
+        [BACKSPACE, '\x07']
+      ],
+      { rows: 5, scrollback: 3, lines: 12 }
+    )
+    // Learning only on a new row number would keep `$ `, which this row no longer shows, so the
+    // refused Backspaces would be drawn into `~/sub $ `, at columns 7 and 6.
+    const drawn = frames.slice(8).filter((frame) => frame.visible)
+    expect(drawn.map((frame) => frame.cursorCol)).toEqual([8])
   })
 
   it('does not take text pasted at a new prompt as part of the prompt', async () => {

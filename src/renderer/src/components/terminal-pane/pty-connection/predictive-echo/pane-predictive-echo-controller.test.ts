@@ -50,10 +50,14 @@ afterEach(() => {
 const write = (terminal: Terminal, data: string): Promise<void> =>
   new Promise((resolve) => terminal.write(data, resolve))
 
-/** An SSH pane at the prompt, connected as panes connect: reset() before its first key. */
-async function openPane(): Promise<Pane> {
-  const terminal = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
-  await write(terminal, PROMPT)
+/**
+ * An SSH pane at the prompt after `size.lines` line feeds, connected as panes connect: reset()
+ * before its first key.
+ */
+async function openPane(size = { rows: 24, scrollback: 1000, lines: 0 }): Promise<Pane> {
+  const { rows, scrollback, lines } = size
+  const terminal = new Terminal({ cols: 80, rows, scrollback, allowProposedApi: true })
+  await write(terminal, `${'\r\n'.repeat(lines)}${PROMPT}`)
   const stub = {
     pane: { id: 1, terminal },
     transport: { isConnected: () => true, sendInput: () => true },
@@ -213,5 +217,36 @@ describe('predictive echo after input it did not see', () => {
     await type(pane, BACKSPACE)
     // Before: the engine took `ls` on the old line as part of the prompt and held this Backspace.
     expect(drawnRow(pane)).toBe(`${PROMPT}l @22`)
+  })
+
+  it('does not learn the command start from a late echo after an Enter it did not see', async () => {
+    const pane = await openPane()
+    // `ls` and Enter typed while prediction was off, before any echo; then the echo of `ls`.
+    await type(pane, 'l')
+    await type(pane, 's')
+    await type(pane, '\r')
+    await write(pane.terminal, 'ls')
+    pane.controller.setMode('always')
+    await type(pane, 'l', `\r\nnotes.txt\r\n${PROMPT}l`)
+    await type(pane, 's', 's')
+    await type(pane, BACKSPACE)
+    // Before: the echo of `ls` moved the cursor along the old row, so the engine took `ls` there as
+    // part of the prompt and held this Backspace.
+    expect(drawnRow(pane)).toBe(`${PROMPT}l @22`)
+  })
+
+  it('learns the start on the same row of a full scrollback after an unseen Enter', async () => {
+    // 5 rows and 3 lines of scrollback, full: the next line keeps the row number of the last one.
+    const pane = await openPane({ rows: 5, scrollback: 3, lines: 12 })
+    await typeEchoed(pane, 'cd sub')
+    await type(pane, '\r', `\r\n${SUB_PROMPT}`)
+    pane.controller.setMode('always')
+    await type(pane, 'x', 'x')
+    for (let refused = 0; refused < 4; refused += 1) {
+      await type(pane, BACKSPACE)
+    }
+    // Before: with no start learned yet, only another row ended the line, so none was learned
+    // here, and the Backspaces past `x` were drawn into the prompt, down to column 22.
+    expect(drawnRow(pane)).toBe(`${SUB_PROMPT}@25`)
   })
 })
