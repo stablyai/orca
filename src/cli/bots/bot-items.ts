@@ -16,7 +16,7 @@ import {
 } from '../arguments/flags'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
-import { outputOffset, printLiveOutputPage } from '../output/live-output-page'
+import { outputPosition, printLiveOutputPage } from '../output/live-output-page'
 import {
   botItemJsonView,
   type BotItemsView,
@@ -244,18 +244,19 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     print(result, json, (value) => formatBotItemList(value, Date.now()))
   },
   'bot item show': async ({ flags, client, json }) => {
-    const offset = outputOffset(flags)
+    const position = outputPosition(flags)
     const result = await callBots<BotItemShowView>(client, 'bots.items.show', {
       ...callerChat(),
       item: itemId(flags),
       ...optional('after', getOptionalStringFlag(flags, 'after'))
     })
-    if (offset !== undefined) {
+    if (position) {
+      const at = json ? undefined : (position.at ?? Date.now())
       printLiveOutputPage(
         json
           ? JSON.stringify({ ...result, result: botItemJsonView(result.result) }, null, 2)
-          : formatBotItemShow(result.result),
-        offset,
+          : formatBotItemShow(result.result, at),
+        { offset: position.offset, at },
         json
       )
       return

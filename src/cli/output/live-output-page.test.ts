@@ -168,22 +168,31 @@ it.each([
       expect(full).toContain(tail)
       expect(Buffer.from(full).subarray(0, 4096).toString()).not.toContain(tail)
       const fragments: string[] = []
-      let offset: number | null = 0
+      let offset: string | null = '0'
       while (offset !== null) {
         expect(fragments.length).toBeLessThan(64)
         rpc.mockClear()
-        const output = await run([...command, '--output-offset', String(offset)])
+        const output = await run([...command, '--output-offset', offset])
         expect(rpc.mock.calls.filter(([method]) => method === read)).toEqual([[read, params]])
         expect(Buffer.byteLength(`${output}\n`)).toBeLessThan(4096)
         if (json) {
-          const page: { text: string; nextOffset: number | null } = JSON.parse(output)
+          const page: { text: string; nextOffset: number | null; nextAt?: number } =
+            JSON.parse(output)
           fragments.push(page.text)
-          offset = page.nextOffset
+          offset = page.nextOffset === null ? null : String(page.nextOffset)
+          if (offset !== null && read === 'worktree.ps') {
+            expect(page.nextAt).toBe(NOW + 10 * 60_000)
+            offset = `${offset}:${page.nextAt}`
+          } else {
+            expect(page.nextAt).toBeUndefined()
+          }
         } else {
-          const footer = /\n\n(?:More: --output-offset (\d+)|End of output\.)$/.exec(output)
+          const footer = /\n\n(?:More: --output-offset (\d+(?::\d+)?)|End of output\.)$/.exec(
+            output
+          )
           expect(footer).not.toBeNull()
           fragments.push(output.slice(0, footer!.index))
-          offset = footer![1] === undefined ? null : Number(footer![1])
+          offset = footer![1] ?? null
           if (workspaceText) {
             clock.mockReturnValue(NOW + 10 * 60_000)
           }
@@ -200,6 +209,97 @@ it.each([
         expect(later).toContain(', 10m ago')
       }
     }
+  }
+)
+
+it.each([
+  {
+    args: ['worktree', 'ps', '--since', '7d'],
+    method: 'worktree.ps',
+    expiringText: 'Expiring workspace',
+    tail: 'WORKSPACE_TAIL_MARKER',
+    result: {
+      ...workspaceView,
+      worktrees: [
+        {
+          ...workspace,
+          displayName: 'Expiring workspace',
+          lastActivityAt: NOW - 604_800_000,
+          agents: []
+        },
+        {
+          ...workspaceView.worktrees[1],
+          lastActivityAt: NOW - 604_860_000,
+          preview: 'Retained 🧪'.repeat(500),
+          agents: [
+            {
+              ...workspace.agents[0],
+              state: 'working',
+              lastAssistantMessage: 'WORKSPACE_TAIL_MARKER'
+            }
+          ],
+          displayName: 'Retained workspace'
+        }
+      ]
+    }
+  },
+  {
+    args: ['bot', 'item', 'show', '1', '--after', 'e1'],
+    method: 'bots.items.show',
+    expiringText: 'Snoozed by your owner',
+    tail: 'ITEM_TAIL_MARKER',
+    result: {
+      ...itemView,
+      item: { ...item, snoozedUntil: NOW + 1, description: 'Description 🧪'.repeat(500) }
+    }
+  }
+])(
+  'keeps $method page boundaries across expiration',
+  async ({ args, method, expiringText, tail, result }) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
+    vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async (name) => {
+      if (name !== method) {
+        throw new Error(`unexpected RPC: ${name}`)
+      }
+      return { id: 'call', ok: true, result, _meta: { runtimeId: 'fixture' } }
+    })
+    const stdout = vi.spyOn(console, 'log').mockImplementation(() => {})
+    async function collect(advanceClock: boolean): Promise<string> {
+      clock.mockReturnValue(NOW)
+      const fragments: string[] = []
+      let next = ['--output-offset', '0']
+      while (next.length) {
+        expect(fragments.length).toBeLessThan(64)
+        stdout.mockClear()
+        await runCliMain([...args, ...next], process.cwd())
+        expect(process.exitCode).toBeUndefined()
+        expect(stdout).toHaveBeenCalledTimes(1)
+        const output = String(stdout.mock.calls[0][0])
+        expect(Buffer.byteLength(`${output}\n`)).toBeLessThan(4096)
+        const footer = /\n\n(?:More: (--output-offset \d+(?::\d+)?)|End of output\.)$/.exec(output)
+        expect(footer).not.toBeNull()
+        fragments.push(output.slice(0, footer!.index))
+        next = footer![1]?.split(' ') ?? []
+        if (advanceClock) {
+          clock.mockReturnValue(NOW + 1)
+        }
+      }
+      return fragments.join('')
+    }
+    const baseline = await collect(false)
+    expect(Buffer.byteLength(baseline)).toBeGreaterThan(4096)
+    expect(baseline).toContain(expiringText)
+    expect(baseline.split(tail)).toHaveLength(2)
+    const actual = await collect(true)
+    expect({ bytes: Buffer.byteLength(actual), tailCount: actual.split(tail).length - 1 }).toEqual({
+      bytes: Buffer.byteLength(baseline),
+      tailCount: 1
+    })
+    expect(actual).toBe(baseline)
+    stdout.mockClear()
+    await runCliMain(args, process.cwd())
+    expect(String(stdout.mock.calls[0][0])).not.toContain(expiringText)
   }
 )
 

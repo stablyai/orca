@@ -121,7 +121,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['worktree', 'ps'],
     summary: 'Show a compact orchestration summary across worktrees',
     usage:
-      'orca worktree ps [--since <age>] [--limit <n>] [--agent-wait] [--output-offset <bytes>] [--json]',
+      'orca worktree ps [--since <age>] [--limit <n>] [--agent-wait] [--output-offset <bytes[:timestamp-ms]>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'since', 'limit', 'agent-wait', OUTPUT_OFFSET_FLAG],
     notes: [
       ...WORKTREE_LISTING_SCOPE_NOTES,

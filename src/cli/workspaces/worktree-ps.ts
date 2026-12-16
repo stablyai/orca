@@ -7,7 +7,7 @@ import { callerChat } from '../automations/automation-caller-chat'
 import { getOptionalPositiveIntegerFlag } from '../arguments/flags'
 import { formatWorktreePs } from './worktree-ps-format'
 import { printResult } from '../output/command-result-output'
-import { outputOffset, printLiveOutputPage } from '../output/live-output-page'
+import { outputPosition, printLiveOutputPage } from '../output/live-output-page'
 import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
@@ -22,7 +22,7 @@ import {
 } from './worktree-ps-recent'
 
 export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => {
-  const offset = outputOffset(flags)
+  const position = outputPosition(flags)
   const since = getOptionalDurationFlag(flags, 'since')
   const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
   const params = {
@@ -36,8 +36,9 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
       ? await client.call<WithAnnotatedHostScope<RuntimeWorktreePsResult>>('worktree.ps', params)
       : await readWorktreePsAcrossServers(client, params)
   await annotateOmittedHostScope(result.result, client.environmentSelector)
+  const at = position?.at ?? Date.now()
   const listed =
-    since === undefined ? result.result : recentWorktreePs(result.result, Date.now() - since, limit)
+    since === undefined ? result.result : recentWorktreePs(result.result, at - since, limit)
   // Addresses name the client's own environment, so rows read across paired servers go without.
   const annotate =
     since === undefined
@@ -54,11 +55,15 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
     formatWorktreePs(
       { ...listed, worktrees: annotate(listed.worktrees) },
       // Relative ages can shift a byte offset even when the data is unchanged.
-      offset === undefined ? Date.now() : 'absolute',
+      position === undefined ? Date.now() : 'absolute',
       otherBots
     )
-  if (offset !== undefined) {
-    printLiveOutputPage(json ? JSON.stringify(response, null, 2) : format(), offset, json)
+  if (position) {
+    printLiveOutputPage(
+      json ? JSON.stringify(response, null, 2) : format(),
+      { offset: position.offset, at: since === undefined ? undefined : at },
+      json
+    )
     return
   }
   printResult(response, json, format)
