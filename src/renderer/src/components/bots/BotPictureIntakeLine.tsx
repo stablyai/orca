@@ -46,8 +46,8 @@ export function BotPictureIntakeLine({
   const t = useTranslate()
   const errorMessage = useIntakeErrorMessage()
   return (
-    <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-      <div className="flex min-h-7 flex-wrap items-center justify-center gap-1.5">
+    <div className="mt-4 space-y-1 text-xs text-muted-foreground">
+      <div className="flex min-h-8 flex-wrap items-center justify-center gap-1">
         {line.kind === 'drop'
           ? t('bots.avatar.intake.dropLine', 'Drop to use this image')
           : children}

@@ -3721,7 +3721,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Orca での Linear の仕組み、セットアップチェックリスト、Agent スキル、プロンプト例。",
         "pluginsTitle": "プラグイン",
-        "pluginsDescription": "Orca プラグインをインストール・管理します（アルファ版）。",
+        "pluginsDescription": "Orca プラグインをインストール・管理します。",
         "tasksDescription": "プロバイダーを接続し、Linear スキルをインストールして、タスクに表示する項目を選択します。",
         "artifactsTitle": "アーティファクト",
         "artifactsDescription": "HTML および Markdown ファイルをチームと共有し、パブリックリンクを管理します。",
@@ -4772,6 +4772,8 @@
         "linearModeHasWorktree": "ワークスペースあり",
         "linearModeHasWorktreeTooltip": "Orca ワークスペースにリンクされた Linear チケット",
         "linearEmptyHasWorktree": "Orca ワークスペースにリンクされた Linear チケットはまだありません。Linear の Issue から作業を開始すると、ここに表示されます。",
+        "linearDueDate": "期限 {{date}}",
+        "linearOverdue": "期限超過 · {{date}}",
         "linearOpenAttachedWorkspace": "{{value0}} にリンクされたワークスペースを開く",
         "linearWorktreesColumn": "ワークスペース",
         "jiraSortAscending": "昇順",
@@ -13443,12 +13445,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "リモートサーバー: {{value0}}",
-          "remoteServerRateLimit": "{{value0}} の API 予算はこのリモートサーバー上の CLI から取得しています。別のホストの予算を見るには、設定上部のホストメニューで選択してください。",
-          "localRateLimit": "{{value0}} の API 予算はこのデスクトップクライアント上の CLI から取得しています。サーバーの予算を見るには、設定上部のホストメニューで選択してください。",
           "remoteServerCredentialsDefaultHost": "このプロバイダーの認証情報とアカウント確認はこのリモートサーバーが管理します。別のホストを使うには、「設定 > リモート Orca サーバー」で既定のホストを変更してください。",
-          "localCredentialsDefaultHost": "このプロバイダーの認証情報とアカウント確認はこのデスクトップクライアントが管理します。サーバーを使うには、「設定 > リモート Orca サーバー」で既定のホストを変更してください。",
-          "remoteServerIntegration": "このアカウントはこのリモートサーバーに保存されており、ここでの変更はそのサーバーに反映されます。別のホストを選ぶには、設定の上部にあるホストメニューを使用してください。",
-          "localIntegration": "このアカウントはこのデスクトップクライアントに保存されています。別のサーバーのアカウントを見るには、設定の上部にあるホストメニューからサーバーを選択してください。"
+          "localCredentialsDefaultHost": "このプロバイダーの認証情報とアカウント確認はこのデスクトップクライアントが管理します。サーバーを使うには、「設定 > リモート Orca サーバー」で既定のホストを変更してください。"
         },
         "settingOwnership": {
           "clientDefault": "クライアントのデフォルト",
@@ -14062,7 +14060,6 @@
           "settingsUpdateFailed": "プラグイン設定を保存できませんでした。",
           "install": "プラグインをインストール",
           "title": "プラグイン",
-          "alpha": "アルファ版",
           "description": "テーマ、言語、コマンドなど。",
           "logsFailed": "プラグインログをロードできませんでした。",
           "rollbackFailed": "このプラグインを以前のバージョンに戻せませんでした。",
@@ -14167,7 +14164,7 @@
         "plugins": {
           "search": {
             "title": "プラグイン",
-            "description": "Orca プラグインをインストール・管理します（アルファ版）。",
+            "description": "Orca プラグインをインストール・管理します。",
             "install": "プラグインをインストール",
             "permissions": "プラグイン権限",
             "logs": "プラグインログ",
@@ -15402,9 +15399,6 @@
           "inUse": "使用中",
           "useName": "{{value0}} を使用",
           "use": "使用"
-        },
-        "PluginsAlphaNotice": {
-          "body": "プラグインのインターフェースは変更される可能性があります。細かな違いが生じることがあります。"
         },
         "PluginStatus": {
           "needsReview": "レビュー待ち",
@@ -21217,6 +21211,7 @@
         "streamConnectionUnreachable": "リモートサーバーにアクセスできません。",
         "streamRestartFailed": "リモートブラウザストリームの再起動に失敗しました。",
         "streamCapabilityUnsupported": "選択したランタイムは、リモートブラウザストリーミングをサポートしていません。",
+        "streamBrowserConnectionLost": "リモートブラウザとの接続が切れました。",
         "streamBrowserUnavailable": "リモートブラウザを利用できません。サーバーでのセットアップを確認してください。"
       },
       "native": {
@@ -23387,9 +23382,7 @@
         "copyFailed": "コピーできませんでした",
         "copyIdentity": "{{value0}} をコピー",
         "detachedCommit": "コミット {{head}}（ブランチではありません）",
-        "mainCheckout": "メインチェックアウト",
-        "turnWorking": "このターンの完了を待ってください。",
-        "worktree": "ワークツリー"
+        "turnWorking": "このターンの完了を待ってください。"
       },
       "creationChatNotOpened": "ワークツリーの準備はできましたが、チャットを開けませんでした。メッセージを含めてチャットを開くには、再試行してください。",
       "explicitChatWindows": "この Agent のチャットはまだ Windows では利用できません。ターミナルで開いてください。",
@@ -23474,12 +23467,12 @@
         "recover": "作成状態を確認"
       },
       "usage": {
-        "description": "このチャットの Codex アカウントの使用量を表示",
-        "loading": "Codex の使用量を読み込み中…",
-        "failed": "Codex の使用量を読み込めませんでした。もう一度お試しください。",
+        "description": "このチャットのアカウントと使用量を表示",
+        "loading": "{{provider}} の使用量を読み込み中…",
+        "failed": "{{provider}} の使用量を読み込めませんでした。",
         "codexVersion": "このバージョンの Codex は使用量を報告しません。Codex を更新してください。",
         "apiKeyAuth": "APIキーでは Codex の使用量を確認できません。使用量を表示するには、ChatGPT アカウントで Codex にサインインしてください。",
-        "title": "Codex の使用量",
+        "title": "{{provider}} の使用量",
         "account": "このチャットで使用するアカウント",
         "retry": "再試行",
         "resetFailed": "Codex の制限をリセットできませんでした。もう一度お試しください。",
@@ -23490,7 +23483,14 @@
           "nothingToReset": "現在リセットできるものはありません。",
           "noCredit": "このアカウントには Codex のリセット枠が残っていません。",
           "alreadyRedeemed": "そのリセット枠はすでに使用されています。"
-        }
+        },
+        "noQuota": "このアカウントの利用枠は確認できません。",
+        "claudeAccount": "Claude アカウント",
+        "googleAccount": "保存済みの Google アカウント",
+        "customAuth": "API キーまたはカスタムエンドポイント",
+        "geminiKey": "Gemini API キー",
+        "signedOut": "未ログイン",
+        "unknown": "アカウントを確認できません"
       },
       "cardKindHidden": {
         "description": "いつでも次の場所で変更できます：",
@@ -24147,8 +24147,7 @@
         "notHeld": "再送信できませんでした"
       },
       "needsYou": {
-        "tag": "要確認",
-        "open": "開く"
+        "tag": "要確認"
       },
       "botFold": {
         "count": "{{count}} 件の更新",
@@ -27701,7 +27700,6 @@
       "switched": "{{account}} に切り替えました",
       "switchedDescription": "新規チャットではすぐに使用されます。ターンを実行中のチャットは、次のメッセージから切り替わります。",
       "switchFailedToast": "Antigravity アカウントを更新できませんでした。",
-      "authMethod": "サインイン方法",
       "personal": "Google アカウント",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google Cloud プロジェクト",
@@ -27755,8 +27753,6 @@
       "description": "チャットとターミナルの agy は、agy の Google アカウントを共有します。チャットは代わりに Gemini API キーまたは gcloud でサインインすることもできます。",
       "descriptionWindows": "チャットとターミナルの agy は、agy の Google アカウントを共有します。切り替えはホストのデフォルトの agy 認証情報に適用されます。チャットは代わりに Gemini API キーまたは gcloud でサインインすることもできます。",
       "signInGoogle": "Google でサインイン",
-      "addAccount": "アカウントを追加",
-      "addAccountInApp": "別の Google アカウントにサインインします。両方ともここに保存され、切り替えられます。",
       "chatCancelSignIn": "サインインをキャンセル",
       "chatCopied": "コピーしました",
       "chatCopySignInLink": "サインインリンクをコピー",
@@ -27810,7 +27806,6 @@
       "terminalAccountFallbackDescription": "{{selected}} を使用できませんでした：{{reason}}",
       "errors": {
         "accountsLoadFailed": "Antigravity アカウントを読み込めませんでした。",
-        "incompleteAuthConfig": "Antigravity アカウントの設定が不完全です。アカウントの種類を選択し、Gemini Enterprise 用の Google Cloud プロジェクトとロケーションを入力してください。",
         "missingGcpFields": "Google Cloud プロジェクトとロケーションを入力してください。"
       },
       "addAdc": "このホストでは gcloud が使用されています。Google アカウントを追加するには AGY_ADC_AUTH を解除してください。",
@@ -32331,9 +32326,7 @@
         "change": "変更",
         "answeredSkippedCount": "{{count}} 件回答済み、{{skipped}} 件スキップ",
         "skip": "スキップ",
-        "skipQuestion": "この質問をスキップ",
-        "gotIt": "了解",
-        "navigateTip": "移動"
+        "skipQuestion": "この質問をスキップ"
       },
       "readMoreClosedFailed": "クローズ済みの項目をさらに読み込めませんでした",
       "wait": {
@@ -34658,15 +34651,9 @@
       "sameOwner": "この Mac のアカウントとは別のアドレスを使用してください。"
     },
     "homeAgentSwitch": {
-      "continuesOn": "このホームチャットは、このコンピューターの {{agent}} アカウントを使って {model} で続行します",
-      "changes": "変更点",
-      "default": "オートメーション、新しい Slack スレッド、見回り、メモリーのメンテナンス、新しいサイドチャットにおけるボットのデフォルトになります",
-      "staysSame": "変更されないもの",
-      "kept": "この会話、メモリー、スキル、ツール、項目",
-      "others": "他のチャットや Slack スレッドは現在の Agent を維持します",
-      "continuesOnRemote": "このホームチャットは、そのコンピューターの {{agent}} アカウントを使って {model} で続行します",
       "title": "{{name}} を {{agent}} に切り替えますか？",
-      "action": "{{agent}} に切り替える"
+      "action": "{{agent}} に切り替える",
+      "body": "このチャット、新しいチャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
     },
     "followUpsChangeNotice": {
       "title": "新機能：ボットがメッセージを早めに読みます",
