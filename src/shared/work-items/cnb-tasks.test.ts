@@ -14,7 +14,14 @@ it('only routes a local cnb.cool Git remote to the desktop CLI', () => {
   expect(localCnbProject({ ...repo, executionHostId: 'runtime:other' })).toBeNull()
   expect(localCnbProject({ ...repo, connectionId: 'remote' })).toBeNull()
   expect(localCnbProject({ ...repo, executionHostId: 'local', connectionId: 'remote' })).toBeNull()
+  expect(
+    localCnbProject({
+      ...repo,
+      gitRemoteIdentity: { ...repo.gitRemoteIdentity, remoteUrl: 'cnb.cool:org/team/demo.git' }
+    })
+  ).toBe('org/team/demo')
   for (const remoteUrl of [
+    'other.cnb.cool:org/demo.git',
     'https://cnb.cool.example.org/org/demo',
     'https://cnb.cool@other.example/org/demo',
     'git@cnb.cool:org/../demo',

@@ -6,6 +6,7 @@ import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 export const HOSTED_REVIEW_IPC_CHANNELS = [
   'hostedReview:listCnbTasks',
+  'hostedReview:cancelCnbTasks',
   'hostedReview:forBranch',
   'hostedReview:getCreationEligibility',
   'hostedReview:create',

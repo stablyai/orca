@@ -5,12 +5,14 @@ import type { Repo } from '../repository/repo-types'
 
 export type CnbTaskQuery = {
   repoId: string
+  project: string
   kind: 'issues' | 'pulls'
   state: 'open' | 'closed'
   page: number
 }
 
 export type CnbTaskPage = {
+  project: string
   total: number
   items: { number: string; title: string; author: string; url: string }[]
 }
@@ -24,7 +26,7 @@ export function localCnbProject(
     return null
   }
   const url = repo.gitRemoteIdentity?.remoteUrl
-  if (!url || !/^(?:https:\/\/|ssh:\/\/|git@cnb\.cool:)/i.test(url)) {
+  if (!url || !/^(?:https:\/\/|ssh:\/\/|(?:git@)?cnb\.cool:)/i.test(url)) {
     return null
   }
   const key = normalizeGitRemoteUrl(url)

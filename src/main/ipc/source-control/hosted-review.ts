@@ -1,3 +1,4 @@
+import { registerCnbTaskHandlers } from './cnb-task-handlers'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { readTaskFolderReview } from '../../source-control/task-folder-review'
 import { posix, resolve } from 'node:path'
@@ -137,10 +138,7 @@ export function registerHostedReviewHandlers(
   stats: StatsCollector,
   ipc: IpcHandleRegistrar
 ): void {
-  ipc.handle('hostedReview:listCnbTasks', async (_event, input: unknown) => {
-    const { listCnbTasks } = await import('../../source-control/cnb-tasks')
-    return listCnbTasks(store, input)
-  })
+  registerCnbTaskHandlers(store, ipc)
   ipc.handle('hostedReview:forBranch', async (_event, args: HostedReviewForBranchArgs) => {
     if (args.taskFolderWorktreeId) {
       if (args.repoId || args.repoOwnerExecutionHostId) {
