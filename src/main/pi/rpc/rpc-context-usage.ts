@@ -21,6 +21,8 @@ export class PiRpcContextUsage {
   private compactedTokens?: number
   /** Whether the last `setModel` named another model, which makes earlier usage unknown. */
   modelChanged = false
+  /** How many usages Pi's messages have carried. */
+  measurements = 0
 
   compacting(): ProviderTimelineEvent[] {
     this.compactedTokens = undefined
@@ -53,6 +55,7 @@ export class PiRpcContextUsage {
     if (!usage.success || Object.values(usage.data).every((tokens) => tokens === 0)) {
       return []
     }
+    this.measurements++
     this.compactedTokens = undefined
     return [
       {

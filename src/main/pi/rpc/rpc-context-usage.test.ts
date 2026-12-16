@@ -42,6 +42,7 @@ function chat(opening?: Model) {
       throw new Error(reason)
     }
   })
+  let onIdle = () => {}
   const turns = new PiRpcTurns({
     lane,
     generation: 'g',
@@ -60,15 +61,19 @@ function chat(opening?: Model) {
         : {}
     },
     settled: () => {},
-    idle: () => {},
+    idle: () => onIdle(),
     showsIdleRow: () => false,
     failed: (error) => {
       throw error
     }
   })
-  lane.apply(turns.context.setModel(opening, Date.now()))
+  lane.apply(turns.context.setModel(opening, 0))
   return {
     pi,
+    turns,
+    onIdle: (run: () => void) => {
+      onIdle = run
+    },
     ring: () => selectStructuredAgentContextUsage([], facts),
     async turn(tokens: number) {
       turns.receive({ type: 'agent_start' })
@@ -112,4 +117,26 @@ it('shows usage after a switch to a model with the same window', async () => {
   await session.turn(50_000)
 
   expect(session.ring()).toMatchObject({ usedTokens: 50_000, windowTokens: 100_000 })
+})
+
+it('keeps a new run’s usage when an older report arrives after it', async () => {
+  const session = chat(SMALL)
+  session.pi.model = SAME_WINDOW
+  session.onIdle(() =>
+    queueMicrotask(() => {
+      session.turns.receive({ type: 'agent_start' })
+      session.turns.receive({
+        type: 'message_update',
+        message: {
+          role: 'assistant',
+          content: '',
+          usage: { input: 60_000, output: 0, cacheRead: 0, cacheWrite: 0 }
+        }
+      })
+    })
+  )
+
+  await session.turn(50_000)
+
+  expect(session.ring()).toMatchObject({ usedTokens: 60_000, windowTokens: 100_000 })
 })

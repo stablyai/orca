@@ -304,14 +304,15 @@ export class PiRpcTurns {
     }
   }
 
-  private refreshUsage(): void {
+  private refreshUsage(asked = this.context.measurements): void {
     if (this.deps.endedReplay) {
       return
     }
     void this.deps
       .request('get_session_stats')
       .then((value) => {
-        if (!this.ended) {
+        // Why: a new run may have measured since; its usage is newer than this reply.
+        if (!this.ended && asked === this.context.measurements) {
           this.deps.lane.apply(this.context.stats(value, Date.now()))
         }
       })
