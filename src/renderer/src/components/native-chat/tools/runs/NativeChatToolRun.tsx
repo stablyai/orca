@@ -148,6 +148,8 @@ export function NativeChatToolRun({
   const stepLabel = stepFacts ? stepLabeler(stepFacts, NATIVE_CHAT_LIVE_STEP_WORDS, t) : null
   // Between calls the run reads settled; the bottom line says the turn still works.
   const pulses = live && !gap
+  // An open live run keeps its header under the output, between calls too, so settling never moves the output.
+  const headerAtEnd = open && (stepFacts !== null || gap)
   const viewedImages = useMemo(() => nativeChatToolRunViewedImages(headerBlocks), [headerBlocks])
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
@@ -173,8 +175,8 @@ export function NativeChatToolRun({
   }
 
   return (
-    // While open, the running step sits after its output, at the live end; one button keeps focus.
-    <div className={cn(spacing, open && stepFacts && 'flex flex-col')}>
+    // One button moves with CSS order, so it keeps focus.
+    <div className={cn(spacing, headerAtEnd && 'flex flex-col')}>
       {standaloneRows.length > 0 ? (
         <div className={cn(WORK_ROWS_CLASS, 'mb-2')}>{standaloneRows}</div>
       ) : null}
@@ -188,7 +190,7 @@ export function NativeChatToolRun({
         />
       ) : null}
       {!showsHeader ? null : (
-        <div className={cn('flex items-start gap-1', open && stepFacts && 'order-last')}>
+        <div className={cn('flex items-start gap-1', headerAtEnd && 'order-last')}>
           {/* Keep one header across live/settled states; summary line-height aligns marks and wrapped text. */}
           <button
             type="button"
@@ -200,8 +202,8 @@ export function NativeChatToolRun({
             }}
             className={cn(
               'group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-              // Under open output it is the live line's height, so "Working…" replaces it without moving the output.
-              open && stepFacts ? 'items-center' : 'py-0.5'
+              // Under open output it is the Working line's height, so the two swap without moving anything.
+              headerAtEnd ? 'items-center' : 'py-0.5'
             )}
             aria-expanded={open}
             title={stepFacts?.title ?? undefined}
