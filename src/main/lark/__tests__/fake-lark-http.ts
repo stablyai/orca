@@ -11,23 +11,15 @@ export type FakeLarkAppConfig = {
   replyInThreadUnsupported?: boolean
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }
+  patchError?: { httpStatus: number; code: number; msg: string }
+  sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
 }
 
 /** Subset of official Lark emoji_type keys from /server-docs/im-v1/message-reaction/emojis-introduce. */
-const VALID_LARK_EMOJI_TYPES = new Set([
-  'OK',
-  'THUMBSUP',
-  'DONE',
-  'SMILE',
-  'THINKING',
-  'GLANCE',
-  'Typing',
-  'Get',
-  'OnIt',
-  'CheckMark',
-  'HEART'
-])
+const VALID_LARK_EMOJI_TYPES = new Set(
+  'OK THUMBSUP DONE SMILE THINKING GLANCE Typing Get OnIt CheckMark HEART'.split(' ')
+)
 
 export type RecordedMessageOp = {
   kind: 'send' | 'reply' | 'patch' | 'delete'
@@ -50,6 +42,24 @@ export type FakeLarkEndpointOverride =
   | { httpStatus: number; body?: unknown }
   | { code: number; msg?: string }
 
+export type FakeLarkPushAck = {
+  ackCode: number
+  ackData: unknown
+  latencyMs: number
+  bizRt?: string
+  seqId: bigint
+  logId: bigint
+  payloadEncoding?: string
+  payloadType?: string
+}
+
+export type FakeLarkResource = {
+  bytes: Buffer
+  contentType?: string
+  status?: number
+  headers?: Record<string, string>
+}
+
 export type FakeLarkHttpState = {
   baseUrl: string
   port: number
@@ -58,6 +68,8 @@ export type FakeLarkHttpState = {
   ops: RecordedMessageOp[]
   reactions: { messageId: string; emojiType: string }[]
   uploads: { fileName: string; fileKey: string }[]
+  resources: Map<string, FakeLarkResource>
+  resourceRequests: { messageId: string; fileKey: string; type?: string }[]
   nextMessageId: (prefix: string) => string
   wsClientConfig: FakeLarkWsClientConfig
   endpointOverrides: FakeLarkEndpointOverride[]
@@ -152,6 +164,13 @@ export function handleFakeLarkHttp(
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'POST') {
     const data = readFakeRecord(body)
+    const msgType = str(data.msg_type)
+    const errIdx = app.sendErrors?.findIndex((e) => !e.msgType || e.msgType === msgType) ?? -1
+    if (errIdx !== -1) {
+      const err = app.sendErrors!.splice(errIdx, 1)[0]!
+      sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+      return
+    }
     const messageId = state.nextMessageId('om_out')
     state.ops.push({
       kind: 'send',
@@ -219,8 +238,31 @@ export function handleFakeLarkHttp(
     sendJson(res, 200, { code: 0, data: { reaction_id: `rx_${state.reactions.length}` } })
     return
   }
+  const resourceMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/resources\/([^/]+)$/.exec(path)
+  if (resourceMatch && req.method === 'GET') {
+    const messageId = decodeURIComponent(resourceMatch[1]!)
+    const fileKey = decodeURIComponent(resourceMatch[2]!)
+    const type = new URL(req.url ?? '/', state.baseUrl).searchParams.get('type') ?? undefined
+    state.resourceRequests.push({ messageId, fileKey, type })
+    const resource = state.resources.get(`${messageId}:${fileKey}`)
+    if (!resource) {
+      return sendJson(res, 404, { code: 234008, msg: 'resource not found' })
+    }
+    res.writeHead(resource.status ?? 200, {
+      'Content-Type': resource.contentType ?? 'application/octet-stream',
+      ...resource.headers
+    })
+    return void res.end(resource.bytes)
+  }
   const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(path)
   if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
+    if (req.method === 'PATCH' && app.patchError) {
+      sendJson(res, app.patchError.httpStatus, {
+        code: app.patchError.code,
+        msg: app.patchError.msg
+      })
+      return
+    }
     const data = req.method === 'PATCH' ? readFakeRecord(body) : {}
     state.ops.push({
       kind: req.method === 'PATCH' ? 'patch' : 'delete',

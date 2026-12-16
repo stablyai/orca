@@ -5,6 +5,7 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { showsProjectRuntimeSetting } from '../repository/runtime/project-runtime-setting-visibility'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
+import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import { RepositoryPane } from '../repository/RepositoryPane'
 import {
   formatProjectHeaderSummary,
@@ -26,6 +27,14 @@ export function renderProjectSettingsSections(
   t: Translate = translate
 ): React.ReactNode {
   const { model, navigation, terminal, view, interactions, actions } = context
+  const subPage =
+    model.projectSubPage && !model.settingsSearchQuery.trim() ? model.projectSubPage : null
+  const projectSettingsBack = {
+    label: t('settings.breadcrumb.back', 'Back to {{label}}', {
+      label: t('settings.breadcrumb.projectSettings', 'Project Settings')
+    }),
+    onBack: () => void actions.scrollToSection(PROJECT_SETTINGS_SECTION_ID)
+  }
   return (
     <>
       <SettingsSection
@@ -33,7 +42,7 @@ export function renderProjectSettingsSections(
         title={t('settings.breadcrumb.projectSettings', 'Project Settings')}
         description={t(
           'settings.projects.overviewDescription',
-          'Choose a project to configure its repositories, secrets, hooks, and workspace defaults.'
+          'Choose a project to edit repositories, secrets, hooks and workspace defaults.'
         )}
         searchEntries={navigation.getSectionSearchEntries(PROJECT_SETTINGS_SECTION_ID)}
       >
@@ -57,6 +66,7 @@ export function renderProjectSettingsSections(
           <SettingsSection
             key={id}
             id={id}
+            back={projectSettingsBack}
             title={group.settingsLabel ?? group.name}
             description={owner.path}
             searchEntries={navigation.getSectionSearchEntries(id)}
@@ -97,16 +107,30 @@ export function renderProjectSettingsSections(
           <SettingsSection
             key={repoSectionId}
             id={repoSectionId}
+            back={
+              subPage
+                ? {
+                    label: t('settings.breadcrumb.back', 'Back to {{label}}', {
+                      label: projectTitle
+                    }),
+                    onBack: () => model.setProjectSubPage(null)
+                  }
+                : projectSettingsBack
+            }
             title={
-              <>
-                <RepoIconGlyph
-                  repoIcon={repo.repoIcon}
-                  color={repo.badgeColor}
-                  className="size-6 shrink-0 text-muted-foreground"
-                  iconClassName="size-5"
-                />
-                <span>{projectTitle}</span>
-              </>
+              subPage ? (
+                getProjectSubPageTitle(subPage, t)
+              ) : (
+                <>
+                  <RepoIconGlyph
+                    repoIcon={repo.repoIcon}
+                    color={repo.badgeColor}
+                    className="size-6 shrink-0 text-muted-foreground"
+                    iconClassName="size-5"
+                  />
+                  <span>{projectTitle}</span>
+                </>
+              )
             }
             description={formatProjectHeaderSummary(project, repo, t)}
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}

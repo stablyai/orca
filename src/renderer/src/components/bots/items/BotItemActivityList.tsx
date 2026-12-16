@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { Play } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -165,7 +165,10 @@ export function BotItemActivityList({
   initialScrollPosition?: BotItemInitialScrollPosition
 }): React.JSX.Element {
   const t = useTranslate()
-  const storedScrollPosition = useAppStore((state) => state.settings?.botItemInitialScrollPosition)
+  const storedScrollPosition = useAppStoreKey(
+    'settings',
+    (settings) => settings?.botItemInitialScrollPosition
+  )
   const initialScrollPosition =
     initialScrollPositionProp ?? normalizeBotItemInitialScrollPosition(storedScrollPosition)
   const entries = botItemActivity(item, events)

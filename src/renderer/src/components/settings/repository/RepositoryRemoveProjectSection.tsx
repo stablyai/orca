@@ -23,6 +23,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { countOpenRepoTerminalTabs } from '@/store/repos/repo-removal'
@@ -146,7 +147,7 @@ export function RepositoryRemoveProjectSection({
   const setupWorktrees = useAppStore(
     useShallow((state) => setups.map((setup) => selectWorktreesByRepo(state)[setup.repoId]))
   )
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   // Removal can destroy a recipe VM, where "files stay on disk" would be false.
   const removesRecipeVm = useMemo(
     () =>

@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import { randomUUID } from 'node:crypto'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SparsePreset } from '../../../shared/worktree/create-types'
@@ -11,11 +12,12 @@ import {
   type SparsePresetFailure
 } from '../../../shared/worktree/creation/sparse-preset-failure'
 import { assertWslMoveProjectWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
 
 export function registerSparsePresetHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   store: Store,
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('sparsePresets:list', (_event, args: { repoId: string }) => {
     return store.getSparsePresets(args.repoId)
@@ -72,8 +74,6 @@ export function registerSparsePresetHandlers(
   })
 }
 
-function notifySparsePresetsChanged(mainWindow: BrowserWindow, repoId: string): void {
-  if (!mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('sparsePresets:changed', { repoId })
-  }
+function notifySparsePresetsChanged(mainWindow: BroadcastableWindow | null, repoId: string): void {
+  broadcastToFullWindowsOrFallback(mainWindow, 'sparsePresets:changed', { repoId })
 }

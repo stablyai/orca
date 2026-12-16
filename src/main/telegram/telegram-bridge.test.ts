@@ -193,12 +193,50 @@ describe('TelegramBridge', () => {
     expect(startSpy).toHaveBeenCalledTimes(1)
     expect(sendSpy).not.toHaveBeenCalled()
 
-    // Stop button cancels via seam.
+    // Stop button refuses strangers and lets owner or invited members cancel via seam.
+    bot.members = [
+      { id: '600001', name: 'Sam Rivera', source: 'telegram', workspaceId: '100001001' }
+    ]
     const workingMsg = fake.recordedCalls.find(
       (c) => c.method === 'sendMessage' && c.body.text === 'Working on it…'
     )
     const stopData = extractFirstCallbackData(workingMsg?.body.reply_markup)
     expect(stopData).toMatch(/^s:/)
+    const strangerStop = await router.routeUpdate(CRED, {
+      update_id: 20,
+      callback_query: {
+        id: 'cb-stop-stranger',
+        from: { id: 999999, is_bot: false, first_name: 'Stranger' },
+        data: stopData
+      }
+    })
+    if (strangerStop.kind === 'callback') {
+      await bridge.handleCallback(strangerStop)
+    }
+    expect(cancelSpy).toHaveBeenCalledTimes(0)
+    expect(
+      fake.recordedCalls.some(
+        (c) =>
+          c.method === 'answerCallbackQuery' &&
+          c.body.callback_query_id === 'cb-stop-stranger' &&
+          c.body.text === 'Only the owner or invited people can stop this.' &&
+          c.body.show_alert === true
+      )
+    ).toBe(true)
+
+    const memberStop = await router.routeUpdate(CRED, {
+      update_id: 21,
+      callback_query: {
+        id: 'cb-stop-member',
+        from: { id: 600001, is_bot: false, first_name: 'Sam', last_name: 'Rivera' },
+        data: stopData
+      }
+    })
+    if (memberStop.kind === 'callback') {
+      await bridge.handleCallback(memberStop)
+    }
+    expect(cancelSpy).toHaveBeenCalledTimes(1)
+
     const stopCb = await router.routeUpdate(CRED, {
       update_id: 2,
       callback_query: {
@@ -210,7 +248,7 @@ describe('TelegramBridge', () => {
     if (stopCb.kind === 'callback') {
       await bridge.handleCallback(stopCb)
     }
-    expect(cancelSpy).toHaveBeenCalledTimes(1)
+    expect(cancelSpy).toHaveBeenCalledTimes(2)
 
     // Two journal rows sharing answerDeliveryId are delivered ONCE and both acked.
     const extId = 'telegram:100001001:500001:dm'
@@ -548,8 +586,11 @@ describe('TelegramBridge', () => {
     expect(onRetryAfter).toHaveBeenCalledWith(15_000)
   })
 
-  it('masks raisedBy=orca prompts in groups, enforces owner-only approvals, and delivers scheduled replies', async () => {
+  it('masks raisedBy=orca prompts in groups, lets invited members approve, refuses strangers, and delivers scheduled replies', async () => {
     const { fake, stateStore, client, bot, router } = await createHarness()
+    bot.members = [
+      { id: '600001', name: 'Sam Rivera', source: 'telegram', workspaceId: '100001001' }
+    ]
     let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
     const answerSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
     const seamStub: Pick<ExternalConversationSeam, 'watch' | 'answer'> = {
@@ -600,7 +641,7 @@ describe('TelegramBridge', () => {
     // A prompt longer than one Telegram message is cut to fit instead of being rejected.
     watchListener!({
       kind: 'prompt',
-      conversation: { source: 'telegram', externalId: 'telegram:100001001:500001:dm' },
+      conversation: { source: 'telegram', externalId: 'telegram:100001001:500009:dm' },
       worktreeId: 'ws-scout',
       paneKey: 'pane-1',
       prompt: {
@@ -620,7 +661,7 @@ describe('TelegramBridge', () => {
       ).toBe(true)
     })
 
-    // Conversation DM prompt shows summary and allows only the owner to approve.
+    // Conversation DM prompt shows summary, refuses strangers, and allows owner or invited members to approve.
     watchListener!({
       kind: 'prompt',
       conversation: { source: 'telegram', externalId: 'telegram:100001001:500001:dm' },
@@ -673,6 +714,7 @@ describe('TelegramBridge', () => {
         (c) =>
           c.method === 'answerCallbackQuery' &&
           c.body.callback_query_id === 'cb-unauth' &&
+          c.body.text === 'Only the owner or invited people can answer this.' &&
           c.body.show_alert === true
       )
     ).toBe(true)
@@ -710,6 +752,60 @@ describe('TelegramBridge', () => {
       'prompt-1',
       'allow'
     )
+
+    // Invited member can approve an approval prompt in a group thread; stranger is refused.
+    watchListener!({
+      kind: 'prompt',
+      conversation: { source: 'telegram', externalId: 'telegram:100001001:-100500:chain:1' },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane-1',
+      prompt: {
+        kind: 'approval',
+        promptId: 'prompt-member',
+        tool: 'bash',
+        summary: 'Deploy staging?',
+        raisedBy: 'conversation',
+        options: [
+          { id: 'allow', label: 'Approve' },
+          { id: 'deny', label: 'Deny' }
+        ]
+      }
+    })
+    await vi.waitFor(() => {
+      expect(
+        fake.recordedCalls.some(
+          (c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('Deploy staging?')
+        )
+      ).toBe(true)
+    })
+    const memberPrompt = fake.recordedCalls.find(
+      (c) => c.method === 'sendMessage' && String(c.body.text ?? '').includes('Deploy staging?')
+    )
+    const memberApproveData = extractFirstCallbackData(memberPrompt?.body.reply_markup)
+    const memberTap = await router.routeUpdate(CRED, {
+      update_id: 905,
+      callback_query: {
+        id: 'cb-member',
+        from: { id: 600001, is_bot: false, first_name: 'Sam', last_name: 'Rivera' },
+        data: memberApproveData
+      }
+    })
+    if (memberTap.kind === 'callback') {
+      await bridge.handleCallback(memberTap)
+    }
+    expect(answerSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      { source: 'telegram', externalId: 'telegram:100001001:-100500:chain:1' },
+      'prompt-member',
+      'allow'
+    )
+    expect(
+      fake.recordedCalls.some(
+        (c) =>
+          c.method === 'editMessageText' &&
+          String(c.body.text ?? '').includes('✓ Approve by Sam Rivera')
+      )
+    ).toBe(true)
 
     expect(
       await bridge.deliverScheduledReply('telegram:100001001:500001:dm', '**Daily summary**')

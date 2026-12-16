@@ -2,6 +2,8 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session
 import { z } from 'zod'
 import type { OrchestrationMethodAccessDeclaration } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayBlock } from '../../../../../shared/text/display-text-safety'
 import {
   RemoteRuntimeClientError,
   type RemoteRuntimePairingStage
@@ -19,6 +21,41 @@ const WorktreeEffects = lazyZodSchema(() =>
 const WorktreeEffect = lazyZodSchema(() =>
   z.object({ kind: z.literal('worktree'), id: z.string().min(1) })
 )
+
+/** A server's receipt for a worker start: the Dispatch it started, for which Task and Run. */
+export const StartedOnServer = lazyZodSchema(() =>
+  z.object({
+    dispatchId: z.string().min(1),
+    taskId: z.string().min(1).optional(),
+    run: z.object({ id: z.string().min(1) }).optional(),
+    agent: z.string().nullable().optional(),
+    launch: z.unknown().optional(),
+    state: z.string().optional()
+  })
+)
+
+// Only a failed start's answer names the stage that failed; an unknown outcome waits for the queue.
+const FailedStart = lazyZodSchema(() =>
+  z.object({
+    state: z.literal('failed'),
+    failedStage: z.string().trim().min(1),
+    lastError: z.unknown().optional()
+  })
+)
+
+/** A peer's error is stored as the attempt's failure and its Task's result here. */
+const START_FAILURE_MAX_CHARS = 4_000
+
+/** A failed start's error, display-safe and bounded, when the receipt proves the start failed
+ *  there. Read apart from the receipt's identity, so a malformed diagnostic never costs it. */
+export function failedStartError(receipt: unknown): string | undefined {
+  const failed = FailedStart.safeParse(receipt)
+  if (!failed.success) {
+    return undefined
+  }
+  const error = typeof failed.data.lastError === 'string' ? failed.data.lastError : ''
+  return toSafeDisplayBlock(stripAnsiEscapeSequences(error)).slice(0, START_FAILURE_MAX_CHARS)
+}
 
 /** This Orca's caller, Run, server and local question fields mean nothing there: the server names the caller itself. */
 export function paramsForServer(

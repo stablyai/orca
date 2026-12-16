@@ -356,16 +356,16 @@ function PrivacyDiagnosticsRow({
     <div
       id={PRIVACY_SETTING_ANCHORS.diagnostics}
       data-settings-row=""
-      className="flex items-center justify-between gap-4 py-2"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
     >
-      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+      <div className="flex min-w-0 grow basis-56 items-start gap-2.5">
         <div className="mt-0.5 text-muted-foreground">{icon}</div>
         <div className="min-w-0 space-y-0.5">
           <Label className="text-sm">{title}</Label>
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{children}</div>
+      <div className="flex max-w-full flex-wrap items-center gap-2">{children}</div>
     </div>
   )
 }

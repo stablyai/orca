@@ -1,6 +1,7 @@
 // Fill unsaved choices from execution evidence, never startup/config reports or host defaults; and
 // receipt the host instructions a taken turn carried.
 
+import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type {
@@ -36,6 +37,7 @@ const childRuns = new WeakMap<
     owed?: StructuredAgentSessionHandedOptions
     permission?: string | null
     fallbackModel?: string
+    steering?: AgentSessionCapabilities['steering']
   }
 >()
 
@@ -51,6 +53,15 @@ export function structuredAgentSessionRuntimeFallbackModel(
   return child.phase === 'ready' ? childRuns.get(child)?.fallbackModel : undefined
 }
 
+/** Moves the option stamp when live command discovery changes steering. */
+export function structuredAgentSessionRuntimeSteering(
+  child: StructuredAgentSessionProviderChild
+): AgentSessionCapabilities['steering'] | undefined {
+  return child.phase === 'ready' && childRuns.get(child)?.steering === 'inject'
+    ? 'inject'
+    : undefined
+}
+
 /** The current child's startup report or applied evidence; never saved intent or send authority. */
 export function structuredAgentSessionRuntimePermission(
   child: StructuredAgentSessionProviderChild | undefined
@@ -62,7 +73,8 @@ export function structuredAgentSessionRuntimePermission(
 export function noteStructuredAgentSessionRuntimeOptions(
   child: StructuredAgentSessionProviderChild,
   reported: AgentSessionOptionsResult['current'],
-  initial = false
+  initial = false,
+  steering?: AgentSessionCapabilities['steering']
 ): void {
   const previous = childRuns.get(child)
   if ('fallbackModel' in reported) {
@@ -73,6 +85,9 @@ export function noteStructuredAgentSessionRuntimeOptions(
     (!initial || previous?.permission === undefined)
   ) {
     childRuns.set(child, { ...childRuns.get(child), permission: reported.reportedPermissionMode })
+  }
+  if (steering !== undefined && (!initial || previous?.steering === undefined)) {
+    childRuns.set(child, { ...childRuns.get(child), steering })
   }
 }
 

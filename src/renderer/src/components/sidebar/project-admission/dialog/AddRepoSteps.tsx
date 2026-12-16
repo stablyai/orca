@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
 import { connectRuntimeEnvironmentSshTarget } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
@@ -83,9 +84,9 @@ export function useRemoteRepo(
     [serverEnvironmentId, setStep]
   )
 
-  const serverSshStates = useAppStore((s) =>
+  const serverSshStates = useAppStoreKey('sshStateByEnvironment', (sshStateByEnvironment) =>
     serverEnvironmentId
-      ? s.sshStateByEnvironment.get(serverEnvironmentId)?.connectionStates
+      ? sshStateByEnvironment.get(serverEnvironmentId)?.connectionStates
       : undefined
   )
   // Derive display from pushed server SSH state while the step remains open.

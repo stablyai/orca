@@ -30,9 +30,11 @@ export function configure(forwards: PairedSavedPortForward[], marker = false, fa
   }
   configurePairedPortForwards({
     resolveConnection: async () => ({
-      endpoint: 'ws://127.0.0.1:9',
-      hostPublicKeyB64: HOST_KEY,
-      credential: { kind: 'token', deviceToken: 'device-token' }
+      connection: {
+        endpoint: 'ws://127.0.0.1:9',
+        hostPublicKeyB64: HOST_KEY,
+        credential: { kind: 'token', deviceToken: 'device-token' }
+      }
     }),
     onChanged: () => {},
     saved: {

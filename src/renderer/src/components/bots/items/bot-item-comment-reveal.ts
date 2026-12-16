@@ -1,7 +1,7 @@
 // Brings an Activity comment card into view: centred, so the sticky header never covers it. A quote's
 // jump focuses the card; the comment box's "Replying to" only lights it, so typing stays in the box.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botItemActivity, botItemWaitEntryKey } from '../../../../../shared/bots/bot-item-activity'
 import {
   normalizeBotItemInitialScrollPosition,
@@ -102,7 +102,10 @@ export function useScrollToInitialBotItemQuestion(
   scrollToTop?: () => void,
   initialScrollPositionOverride?: BotItemInitialScrollPosition
 ): RefObject<HTMLDivElement | null> {
-  const storedScrollPosition = useAppStore((state) => state.settings?.botItemInitialScrollPosition)
+  const storedScrollPosition = useAppStoreKey(
+    'settings',
+    (settings) => settings?.botItemInitialScrollPosition
+  )
   const initialScrollPosition =
     initialScrollPositionOverride ?? normalizeBotItemInitialScrollPosition(storedScrollPosition)
   const { events, eventsRead, refreshed, hasEarlier, loadEarlier } = view

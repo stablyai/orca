@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   INITIAL_LARK_SETUP_STEP,
   LARK_INTERNATIONAL_QR_ENABLED,
+  LARK_SETUP_ERR,
   formatLarkPairingCommand,
+  isLarkAppAlreadyLinkedError,
   larkAdminApprovalUrl,
   larkDeveloperConsoleUrl,
   larkManualPermissionsJson,
@@ -42,6 +44,9 @@ describe('lark-setup-step', () => {
 
     step = reduceLarkSetupStep(step, { type: 'qr_domain_switched', region: 'feishu' })
     expect(step.kind === 'qr' && step.region).toBe('feishu')
+
+    step = reduceLarkSetupStep(step, { type: 'pending_enable', app: SAMPLE_APP })
+    expect(step.kind).toBe('pending-enable')
 
     step = reduceLarkSetupStep(step, { type: 'pending_admin', app: SAMPLE_APP })
     expect(step.kind).toBe('pending-admin')
@@ -146,5 +151,20 @@ describe('lark-setup-step', () => {
     expect(connected.kind === 'connected' && connected.error).toBe('disconnect_failed')
 
     expect(reduceLarkSetupStep(connected, { type: 'reset' })).toEqual(INITIAL_LARK_SETUP_STEP)
+  })
+
+  it('clears errors with clear_error and identifies app_already_linked errors', () => {
+    const duplicate = { code: LARK_SETUP_ERR.appAlreadyLinked, where: { host: 'Mac Studio' } }
+    let manual = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, { type: 'open_manual' })
+    expect(reduceLarkSetupStep(manual, { type: 'clear_error' })).toBe(manual)
+
+    manual = reduceLarkSetupStep(manual, { type: 'error', error: duplicate })
+    expect(isLarkAppAlreadyLinkedError(manual.error)).toBe(true)
+    expect(isLarkAppAlreadyLinkedError(LARK_SETUP_ERR.appAlreadyLinked)).toBe(true)
+    expect(isLarkAppAlreadyLinkedError(LARK_SETUP_ERR.invalidCredentials)).toBe(false)
+    expect(isLarkAppAlreadyLinkedError(null)).toBe(false)
+
+    manual = reduceLarkSetupStep(manual, { type: 'clear_error' })
+    expect(manual.error).toBeNull()
   })
 })
