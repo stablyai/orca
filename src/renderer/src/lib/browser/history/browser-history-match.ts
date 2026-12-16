@@ -5,8 +5,7 @@ import {
 } from '../../../../../shared/workspace/ports/localhost-worktree-labels'
 import { formatBrowserPaletteUrl } from '../palette/browser-palette-search'
 import {
-  includesComposedSearchText,
-  matchComposedSearchText,
+  composeQuickOpenText,
   toComposedSearchQuery,
   type ComposedSearchQuery
 } from '../../../../../shared/quick-open/quick-open-path-search'
@@ -98,35 +97,87 @@ function frecencyScore(prepared: PreparedBrowserHistoryEntry, now: number): numb
   )
 }
 
-function matchesPrefix(text: string, query: ComposedSearchQuery): boolean {
+type ComposedFieldKey = 'lowerUrl' | 'lowerTitle' | 'lowerHost' | 'lowerRawHost'
+type ComposedFieldCache = Partial<Record<ComposedFieldKey, string>>
+
+const composedFieldCache = new WeakMap<PreparedBrowserHistoryEntry, ComposedFieldCache>()
+
+// Composed forms are populated lazily so ASCII typing pays nothing and repeated non-ASCII keystrokes avoid re-normalizing.
+function getComposedField(prepared: PreparedBrowserHistoryEntry, field: ComposedFieldKey): string {
+  let cache = composedFieldCache.get(prepared)
+  if (cache === undefined) {
+    cache = {}
+    composedFieldCache.set(prepared, cache)
+  }
+  let composed = cache[field]
+  if (composed === undefined) {
+    composed = composeQuickOpenText(prepared[field])
+    cache[field] = composed
+  }
+  return composed
+}
+
+// Plain match first keeps ASCII hits like 'cafe' in NFD 'Café'; composed fallback matches NFC/NFD pairs.
+function matchesFieldPrefix(
+  prepared: PreparedBrowserHistoryEntry,
+  field: ComposedFieldKey,
+  query: ComposedSearchQuery
+): boolean {
+  const lower = prepared[field]
+  if (lower.startsWith(query.lower)) {
+    return true
+  }
+  if (query.composed === null) {
+    return false
+  }
+  const composed = getComposedField(prepared, field)
   return (
-    matchComposedSearchText(text, query, (candidate, needle) =>
-      candidate.startsWith(needle) ? true : null
-    ) !== null
+    !(composed === lower && query.composed === query.lower) && composed.startsWith(query.composed)
+  )
+}
+
+function matchesFieldSubstring(
+  prepared: PreparedBrowserHistoryEntry,
+  field: ComposedFieldKey,
+  query: ComposedSearchQuery
+): boolean {
+  const lower = prepared[field]
+  if (lower.includes(query.lower)) {
+    return true
+  }
+  if (query.composed === null) {
+    return false
+  }
+  const composed = getComposedField(prepared, field)
+  return (
+    !(composed === lower && query.composed === query.lower) && composed.includes(query.composed)
   )
 }
 
 function matchTier(
   prepared: PreparedBrowserHistoryEntry,
   query: ComposedSearchQuery,
-  queryHasWww: boolean
+  queryHasWww: boolean,
+  includeUrlTail: boolean
 ): BrowserHistoryMatchTier | null {
   // Why the raw host for www. queries: stripping the query instead would let every non-www host
   // sharing the rest of the prefix outrank the www site the user is typing.
-  const host = queryHasWww ? prepared.lowerRawHost : prepared.lowerHost
-  // Workspace-doc URLs are filesystem paths; their deliberate path prefixes deserve the host-prefix tier.
-  const prefixTarget = host === '' ? prepared.lowerUrl : host
-  // Preserve full-URL matching while ranking bare hosts by host.
-  if (matchesPrefix(prefixTarget, query) || matchesPrefix(prepared.lowerUrl, query)) {
+  const hostField: ComposedFieldKey = queryHasWww ? 'lowerRawHost' : 'lowerHost'
+  const hasHost = prepared[hostField] !== ''
+  // Preserve full-URL matching while ranking bare hosts by host; workspace-doc paths have no host.
+  if (
+    (hasHost && matchesFieldPrefix(prepared, hostField, query)) ||
+    matchesFieldPrefix(prepared, 'lowerUrl', query)
+  ) {
     return 'host-prefix'
   }
-  if (includesComposedSearchText(host, query)) {
+  if (hasHost && matchesFieldSubstring(prepared, hostField, query)) {
     return 'host-substring'
   }
-  if (includesComposedSearchText(prepared.lowerTitle, query)) {
+  if (matchesFieldSubstring(prepared, 'lowerTitle', query)) {
     return 'title'
   }
-  return includesComposedSearchText(prepared.lowerUrl, query) ? 'url-tail' : null
+  return includeUrlTail && matchesFieldSubstring(prepared, 'lowerUrl', query) ? 'url-tail' : null
 }
 
 export function matchBrowserHistory({
@@ -150,8 +201,8 @@ export function matchBrowserHistory({
   const queryHasWww = foldedQuery.lower.startsWith('www.')
   const matches: BrowserHistoryMatch[] = []
   for (const candidate of prepared) {
-    const tier = matchTier(candidate, foldedQuery, queryHasWww)
-    if (tier === null || (tier === 'url-tail' && !includeUrlTail)) {
+    const tier = matchTier(candidate, foldedQuery, queryHasWww, includeUrlTail)
+    if (tier === null) {
       continue
     }
     matches.push({ entry: candidate.entry, tier, score: frecencyScore(candidate, now) })
