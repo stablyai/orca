@@ -23,10 +23,6 @@ import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentat
 import { CheckRunTime } from './check-run-time'
 import { useChecksListState } from '../refresh/use-checks-list-state'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
-import {
-  AiBlockerActionButton,
-  type PullRequestPrimaryAiAction
-} from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { GHOST_TRIGGER, PropertyRow } from './pull-request-property-grid'
 
@@ -58,12 +54,8 @@ function checkRank(c: PRCheckDetail): number {
 
 type Model = Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
 
-export function ChecksPropertyRow(p: {
-  model: Model
-  coldChecks: boolean
-  fixChecksAction?: PullRequestPrimaryAiAction | null
-}) {
-  const { model, coldChecks, fixChecksAction } = p
+export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
+  const { model, coldChecks } = p
   const t = useTranslate()
   const listId = useId()
   // A toggle holds until the review changes (this row is keyed per review); otherwise the default follows live state.
@@ -290,7 +282,7 @@ export function ChecksPropertyRow(p: {
           )}
         </div>
       )}
-      {open && (canRerun || fixChecksAction) && (
+      {open && canRerun && (
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {canRerun && (
             <Button type="button" variant="outline" size="xs" disabled={rerunning} onClick={rerun}>
@@ -298,7 +290,6 @@ export function ChecksPropertyRow(p: {
               {t('pullRequestSidebar.rerunFailed', 'Rerun failed')}
             </Button>
           )}
-          {fixChecksAction && <AiBlockerActionButton action={fixChecksAction} inline />}
         </div>
       )}
     </PropertyRow>
