@@ -221,7 +221,8 @@ export function applyJournalDomainItem(
           writtenSequence: sequence,
           stopSettle,
           ownerFence: row.ownerFence!,
-          executionOwner
+          executionOwner,
+          ...(input.options.recovered ? { recovered: true as const } : {})
         })
   if (!input.options.recovered) {
     const storedItem = items.find((item) => item.itemId === itemId)

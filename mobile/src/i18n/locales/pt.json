@@ -596,7 +596,8 @@
       "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
       "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
       "verifyGoogleAccount": "Verificar conta do Google",
-      "googleVerificationHelp": "Ajuda com a verificação do Google"
+      "googleVerificationHelp": "Ajuda com a verificação do Google",
+      "harnessSwitched": "Mudou de {{from}} para {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI falhando em",
@@ -771,7 +772,9 @@
       "onAttach": "Aplica-se quando o chat se conectar",
       "heldPickRefused": "{{picked}} não está disponível neste chat. {{kept}} foi mantido.",
       "searchModels": "Buscar modelos",
-      "noModelsMatch": "Nenhum modelo corresponde a “{{query}}”"
+      "noModelsMatch": "Nenhum modelo corresponde a “{{query}}”",
+      "agent": "Agente",
+      "agentLabel": "Agente, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Padrão",
@@ -1629,6 +1632,17 @@
       "runCommandTitle": "Executar um comando?",
       "approveActionTitle": "Aprovar esta ação?",
       "allowToolCallTitle": "Permitir esta chamada de ferramenta?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Muda para {{agent}} na sua próxima mensagem",
+      "queuedMessageSwitchesTo": "A mensagem na fila muda para {{agent}}",
+      "currentAgent": "Atual",
+      "pillLabelWithModel": "Muda para {{agent}} na sua próxima mensagem, {{model}}",
+      "hostOutdated": "Trocar de agente requer uma versão mais recente em {{host}}",
+      "hostUnsupported": "{{host}} ainda não pode trocar de agente",
+      "serverUnsupported": "Este servidor ainda não pode trocar de agente",
+      "hostUnreachable": "Não é possível alcançar {{host}}",
+      "loadFailed": "Não foi possível carregar os agentes"
     }
   },
   "common": {
@@ -2260,15 +2274,23 @@
         "commandDescription": "Criar uma ramificação deste chat a partir da resposta mais recente"
       },
       "usage": {
-        "description": "Mostrar o uso da conta Codex deste chat",
+        "description": "Mostrar a conta e o uso deste chat",
         "sharedAccount": "Conta compartilhada atual",
-        "failed": "O uso do Codex não pôde ser carregado. Tente novamente.",
+        "failed": "Não foi possível carregar o uso de {{provider}}.",
         "codexVersion": "Esta versão do Codex não informa o uso. Atualize o Codex.",
         "apiKeyAuth": "O uso do Codex não está disponível com uma chave de API. Faça login no Codex com uma conta ChatGPT para visualizar o uso.",
-        "title": "Uso do Codex",
-        "loading": "Carregando uso do Codex…",
+        "title": "Uso de {{provider}}",
+        "loading": "Carregando o uso de {{provider}}…",
         "account": "Conta usada por este chat",
-        "retry": "Tentar novamente"
+        "retry": "Tentar novamente",
+        "noQuota": "A cota não está disponível para esta conta.",
+        "claudeAccount": "Conta do Claude",
+        "googleAccount": "Conta do Google salva",
+        "customAuth": "Chave de API ou endpoint personalizado",
+        "geminiKey": "Chave de API do Gemini",
+        "signedOut": "Sem sessão iniciada",
+        "unknown": "Conta indisponível",
+        "payPerUse": "Pagamento por uso"
       },
       "workerDock": {
         "coordinator": "Aguardando o coordenador",
@@ -2320,6 +2342,16 @@
         "role": {
           "generalPurpose": "Uso geral"
         }
+      },
+      "botContext": {
+        "soul": "Alma atualizada aplicada",
+        "memory": "Memória editada fora deste chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} mudança",
+        "changes_other": "{{count}} mudanças",
+        "tidiedMemory": "Memória organizada",
+        "changes_many": "{{count}} mudanças"
       }
     },
     "hostOfflineBanner": {
@@ -4345,6 +4377,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "Somente CLI",
+      "chatOnly": "Somente chat",
       "saveChangesTo": "Salvar alterações em {{name}}?",
       "saveChangesToNotes": "Salvar alterações em {{count}} notas?",
       "editsOnPhone": "Suas edições estão somente neste celular.",
@@ -7369,7 +7402,8 @@
       "action": "Novo chat principal",
       "hint": "recomeça do zero",
       "title": "Iniciar um novo chat principal?",
-      "description": "{{name}} mantém a alma e a memória, mas não esta conversa."
+      "description": "{{name}} mantém a alma e a memória, mas não esta conversa.",
+      "sheetLabel": "Chat principal"
     },
     "sideChatsWith": "Chats paralelos com {{name}}",
     "newAgentChat": "Novo chat do {{agent}}",
@@ -7520,7 +7554,8 @@
       "stopValue": "Parar {{value0}}",
       "peerNeedsNewerOrca": "Adicionar os bots dele a um grupo requer uma versão mais recente.",
       "stoppedBeforeReply": "Interrompido antes de responder",
-      "noReply": "Encerrado sem resposta"
+      "noReply": "Encerrado sem resposta",
+      "continuedInNextMessage": "Continuou com a sua próxima mensagem"
     },
     "templates": {
       "title": "Modelos de bots",
@@ -8596,8 +8631,12 @@
     "agentSwitch": {
       "title": "Mudar {{name}} para {{agent}}?",
       "action": "Mudar para {{agent}}",
-      "continueDescription": "O Home Chat de {{name}} continua no {{agent}}. {{agent}} também se torna o padrão para automações, novas threads do Slack, Dar uma olhada, Manutenção da memória e novos chats paralelos.",
-      "staysSame": "Permanece igual: esta conversa, memória, skills, ferramentas e itens. Outros chats e threads do Slack mantêm seu agente."
+      "changesHeading": "Alterações",
+      "homeChatContinuesOn": "O chat principal continua em {{agent}}",
+      "newChatsUse": "Novos chats e automações usam {{agent}}",
+      "staysSameHeading": "Permanece igual",
+      "keptItems": "Histórico do chat principal, memória, habilidades e ferramentas",
+      "otherChatsKeep": "Outros chats mantêm seu agente"
     },
     "tools": {
       "add": "Adicionar uma ferramenta",

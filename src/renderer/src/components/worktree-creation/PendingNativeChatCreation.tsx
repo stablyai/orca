@@ -1,5 +1,6 @@
 import React from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import {
   normalizeSyntaxColorScheme,
@@ -73,7 +74,7 @@ export default function PendingNativeChatCreation({
   reserveCollapsedSidebarHeaderSpace?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const entry = useAppStore((s) => s.pendingWorktreeCreations[creationId])
+  const entry = useAppStoreEntry('pendingWorktreeCreations', creationId)
   const sourceWorktreeId = useAppStore(
     (s) => pendingChatAccountOwner(s, creationId).sourceWorktreeId
   )

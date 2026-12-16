@@ -9,7 +9,7 @@ import type { ProviderProcessCloseOptions } from '../../../provider-process/prov
 import type { NativeCopyCoverage } from '../../agent-session-journal/context-epochs/journal-history-origin'
 import type { StructuredAgentSessionConversationCopyInput } from './structured-agent-session-conversation-copy-input'
 import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import type { AgentSessionLaunchAccountProof } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
 import type { StructuredAgentSessionDispatchInput } from './structured-agent-session-dispatch-input'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
@@ -61,23 +61,15 @@ import type {
 } from '../options/structured-agent-session-option-models'
 
 export type AgentSessionAcquisition = {
-  accountRecipe?: ClaudeAccountRecipe
   process: AgentSessionProcessIdentity
   /** Spawn-time handles only; protocol handles come from open. */
   link?: AgentSessionProviderHandleLink
   /** Exact host-local child identity, even when acquisitions reuse a durable fence. */
   acquisitionGeneration: string
-  /** The account home this child launched under, when its launch follows the selection. */
-  accountHome?: AgentSessionAccountHome
-  /** A kept agent was reattached: it still runs under the account of its own launch. */
-  reattached?: true
-  /** The home a chat with no conversation yet moved to at this launch, which it keeps. */
-  movedAccountHome?: AgentSessionAccountHome
-  /** Which saved account this child launched on, when the home alone can't say (see
-   *  `launchAccountKey`). */
+  /** Required discriminated account proof from the winning connection or reattach. */
+  launchAccount: AgentSessionLaunchAccountProof
+  /** Operational saved-account key when the home alone can't say (see `launchAccountKey`). */
   accountKey?: string
-  /** Billing/auth identity recorded on `launchedAccount.accountId` when distinct from `accountKey`. */
-  launchedAccountId?: string
 }
 
 /** The host creates the command’s running turn; the child translator ends it and writes its result. */
