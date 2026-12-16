@@ -228,8 +228,17 @@ export function shouldSuppressTerminalInterruptKeyup(event: XtermBypassEvent): b
   )
 }
 
-export function shouldSuppressTerminalModifierKeyboardEvent(event: XtermBypassEvent): boolean {
-  return isXtermHandledKeyEvent(event.type) && TERMINAL_MODIFIER_KEYS.has(event.key)
+export function shouldSuppressTerminalModifierKeyboardEvent(
+  event: XtermBypassEvent,
+  kittyKeyboardFlags: number
+): boolean {
+  if (!isXtermHandledKeyEvent(event.type) || !TERMINAL_MODIFIER_KEYS.has(event.key)) {
+    return false
+  }
+  // Why: in legacy mode xterm arms its dead-key state on the AltGraph keydown; without it, AltGr dead keys
+  // whose keydown reports a printable key (AZERTY AltGr+2 is `é`) let the next key be sent twice (#71037).
+  // Kitty mode would encode this keydown as a key report, so keep suppressing it there.
+  return !(event.type === 'keydown' && event.key === 'AltGraph' && kittyKeyboardFlags === 0)
 }
 
 // Key equivalents of the native macOS menu items (src/main/menu/); no page handler claims them.

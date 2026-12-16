@@ -174,7 +174,7 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       pane.terminal.input(nonLatinControlChord)
       return false
     }
-    if (shouldSuppressTerminalModifierKeyboardEvent(event)) {
+    if (shouldSuppressTerminalModifierKeyboardEvent(event, getKittyKeyboardFlags())) {
       return false
     }
     const jisYenInput = resolveTerminalJisYenInput(event, {
