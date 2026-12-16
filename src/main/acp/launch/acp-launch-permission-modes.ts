@@ -7,7 +7,8 @@ import type {
   AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
-import { isBuiltinAcpAgent, type AcpLaunchSpec } from './acp-launch-contract'
+import type { AcpLaunchSpec } from './acp-launch-contract'
+import { isBuiltinAcpAgent } from './acp-agent-id'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { acpSelectChoices } from '../options/acp-select-choices'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'

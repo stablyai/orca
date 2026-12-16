@@ -10,7 +10,8 @@ import {
   type AgentCliVersionCheck,
   type AgentCliVersionReader
 } from '../../agent-launch/preflight/agent-cli-version-probe'
-import { isBuiltinAcpAgent, type AcpLaunchSpec } from './acp-launch-contract'
+import type { AcpLaunchSpec } from './acp-launch-contract'
+import { isBuiltinAcpAgent } from './acp-agent-id'
 import { resolveAcpPermissionModeSpec } from './acp-launch-permission-modes'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import { noteAcpForkVersion } from '../capabilities/acp-fork-support'
