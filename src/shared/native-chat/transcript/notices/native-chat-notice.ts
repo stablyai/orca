@@ -105,7 +105,9 @@ export function nativeChatNoticeBlock(
       block.type === 'text' &&
       ((block.presentation !== undefined &&
         block.presentation !== NATIVE_CHAT_ADVISOR_PRESENTATION) ||
-        block.tone !== undefined)
+        block.tone !== undefined ||
+        (block.presentation === undefined &&
+          block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE))
   )
 }
 
