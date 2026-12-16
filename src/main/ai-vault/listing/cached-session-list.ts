@@ -18,6 +18,10 @@ import {
 } from '../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
 import { AiVaultScanCoordinator } from '../scan-lifecycle/ai-vault-scan-coordinator'
 import {
+  advanceAiVaultSessionListCacheGeneration,
+  aiVaultSessionListCacheGeneration
+} from './session-list-cache-generation'
+import {
   resetAiVaultSessionSourcesForTests,
   resolveLocalAiVaultScanRoots
 } from '../discovery/ai-vault-scan-roots'
@@ -63,8 +67,6 @@ const cachedLists = new Map<string, CachedAiVaultList>()
 // One per cached list, cleared whenever the list leaves the cache.
 const expiryTimers = new Map<string, NodeJS.Timeout>()
 let scanCoordinator = new AiVaultScanCoordinator()
-// Reject cache writes from scans that began before invalidation, or late results can resurrect deleted sessions.
-let cacheGeneration = 0
 // Advances on each forced refresh, so a scan that began before one cannot cache its older result.
 let forcedRefreshEpoch = 0
 
@@ -87,7 +89,7 @@ export async function listAiVaultSessions(
     return truncateAiVaultListResult(cachedList.result, depth, args?.scopePaths)
   }
   // Capture before the coordinator's start microtask so intervening invalidation still rejects the result.
-  const startGeneration = cacheGeneration
+  const startGeneration = aiVaultSessionListCacheGeneration()
   const startForcedRefresh = forcedRefreshEpoch
   let progress: LocalAiVaultScanProgressHandle | null = null
   return scanCoordinator.run({
@@ -146,7 +148,7 @@ export async function listAiVaultSessions(
         result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
       if (
         !scanSignal.aborted &&
-        startGeneration === cacheGeneration &&
+        startGeneration === aiVaultSessionListCacheGeneration() &&
         startForcedRefresh === forcedRefreshEpoch
       ) {
         const current = cachedLists.get(key)
@@ -226,13 +228,11 @@ function rememberCachedList(entry: CachedAiVaultList): void {
   }
 }
 
-export function aiVaultSessionListCacheGeneration(): number {
-  return cacheGeneration
-}
+export { aiVaultSessionListCacheGeneration }
 
 // Invalidate cached results and disarm in-flight cache writes after deletion.
 export function invalidateAiVaultSessionListCache(): void {
-  cacheGeneration++
+  advanceAiVaultSessionListCacheGeneration()
   forgetAllCachedLists()
   // A deleted WSL session must not come back as a carried-over row.
   resetAiVaultWslSessionCarryover()
