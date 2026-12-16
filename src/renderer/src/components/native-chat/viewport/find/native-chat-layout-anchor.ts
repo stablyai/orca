@@ -51,11 +51,17 @@ export function captureNativeChatLayoutAnchor(
     mode === 'zoom' && previous?.viewport.width && previous.viewport.width !== scroll.clientWidth
       ? previous.virtualItems
       : undefined
-  // Widening a short list can clamp scrollTop before the virtualizer gets the resize.
-  const offset =
-    beforeResize && (clamped || scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 1)
-      ? Math.max(scroll.scrollTop, previous?.viewport.offset ?? 0)
-      : scroll.scrollTop
+  let offset = scroll.scrollTop
+  if (beforeResize && previous) {
+    const measured = previous.viewport.offset
+    if (clamped || offset + scroll.clientHeight >= scroll.scrollHeight - 1) {
+      // Widening a short list can clamp scrollTop before the virtualizer gets the resize.
+      offset = Math.max(offset, measured)
+    } else if (Math.round(measured) === offset) {
+      // Rounding a fractional scroll target again on each resize can drift a pixel per zoom cycle.
+      offset = measured
+    }
+  }
   const position = (row: HTMLElement): { top: number; bottom: number } => {
     const item = beforeResize?.find((item) => item.key === row.dataset.nativeChatRowKey)
     if (item) {
