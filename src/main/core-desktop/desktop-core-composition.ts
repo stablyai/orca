@@ -29,7 +29,7 @@ import {
 } from '../startup/runtime-startup/main-process-runtime-service'
 import { createRuntimeAutomationService } from '../automations/runtime-automation-service'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
-import { initializeMainProcessPlugins } from '../startup/plugin-startup/main-process-plugins'
+import { setupMainProcessPlugins } from '../startup/plugin-startup/lazy-main-process-plugins'
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
 import {
   registerDeferredDesktopCoreServices,
@@ -63,6 +63,8 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   const { native, paths } = deps
   core.uninstallRepoMaintenanceIdleGate = installRepoMaintenanceIdleGate({
     isQuitting: native.isQuitting,
+    isOnBatteryPower: native.isOnBatteryPower,
+    subscribeBattery: native.subscribeBattery,
     getWorkingAgentCount: native.getWorkingAgentCount,
     getActiveAgentWorktreeIds: native.getMaintenanceActiveWorktreeIds,
     getRepoPathById: (repoId) => store.getRepo(repoId)?.path
@@ -231,7 +233,7 @@ export async function composeDesktopCore(
   })
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   installAgentTurnWorktreeActivity()
-  await initializeMainProcessPlugins(core, store)
+  await setupMainProcessPlugins(core, store)
   startBrowserAutomation(core, runtime, native, paths.userData)
   let releaseProviderMaintenance: () => void = () => {}
   const providerMaintenanceReady = new Promise<void>((resolve) => {

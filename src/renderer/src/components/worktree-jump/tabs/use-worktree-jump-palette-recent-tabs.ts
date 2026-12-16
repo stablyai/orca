@@ -14,6 +14,7 @@ import {
   type PaletteItem
 } from '../worktree-jump-palette-model'
 import { shouldIncludeOpenTabInRecentSection } from './worktree-jump-palette-recent-inclusion'
+import type { WorktreeJumpPaletteFilter } from '../results/use-worktree-jump-palette-filter'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteOpenTabs } from './use-worktree-jump-palette-open-tabs'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
@@ -27,10 +28,8 @@ import { encodePaletteIdentity } from '../../../../../shared/palette-match/palet
 type WorktreeJumpPaletteRecentTabsInput = WorktreeJumpPaletteStoreState &
   WorktreeJumpPaletteOpenTabs &
   Pick<WorktreeJumpPaletteWorktrees, 'resolveWorktree' | 'hasQuery'> &
-  Pick<
-    WorktreeJumpPaletteLocalState,
-    'query' | 'filter' | 'autoSelectedItemIdRef' | 'setSelectedItemId'
-  >
+  Pick<WorktreeJumpPaletteFilter, 'filter'> &
+  Pick<WorktreeJumpPaletteLocalState, 'query' | 'autoSelectedItemIdRef' | 'setSelectedItemId'>
 
 type RecentTabOrderSnapshot = {
   order: readonly string[]
