@@ -39,6 +39,18 @@ type BrowserRouteSessionPolicyDependencies = {
   clearPolicies(input: { partition: string; session: BrowserRouteElectronSession }): void
 }
 
+type PolicyState = {
+  tail: Promise<void>
+  pending: number
+  installed: boolean
+}
+
+const policies = new Map<string, PolicyState>()
+
+export function releaseBrowserRouteSessionPolicyOwnership(partition: string): void {
+  policies.delete(partition)
+}
+
 export async function prepareBrowserRouteSessionPolicy(input: {
   profileMetadata?: BrowserClientProfileMetadata
   partition: string
@@ -50,13 +62,31 @@ export async function prepareBrowserRouteSessionPolicy(input: {
 }): Promise<BrowserRouteElectronSession> {
   const session = input.dependencies.getSession(input.partition)
   const viewer = input.viewer ?? 'own-computer'
-  let proxySetup: Promise<void> | null = null
+  let state = policies.get(input.partition)
+  if (!state) {
+    state = { tail: Promise.resolve(), pending: 0, installed: false }
+    policies.set(input.partition, state)
+  }
+  state.pending += 1
+  const previous = state.tail
+  let unlock!: () => void
+  state.tail = new Promise<void>((resolve) => {
+    unlock = resolve
+  })
+  await previous
+  const owns = (): boolean => policies.get(input.partition) === state
   try {
-    proxySetup = session.setProxy({
+    if (!owns()) {
+      throw new Error('browser_route_partition_retired')
+    }
+    await session.setProxy({
       mode: 'fixed_servers',
       proxyRules: `socks5://${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`,
       proxyBypassRules: browserRouteProxyBypassRules(viewer)
     })
+    if (!owns()) {
+      throw new Error('browser_route_partition_retired')
+    }
     await input.dependencies.setupPolicies({
       ...(input.profileMetadata ? { profileMetadata: input.profileMetadata } : {}),
       partition: input.partition,
@@ -64,7 +94,6 @@ export async function prepareBrowserRouteSessionPolicy(input: {
       session,
       viewer
     })
-    await proxySetup
     await session.closeAllConnections()
     const socks = `SOCKS5 ${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`
     const [loopback, other] = await Promise.all([
@@ -74,21 +103,30 @@ export async function prepareBrowserRouteSessionPolicy(input: {
     if (loopback.trim() !== socks || other.trim() !== (viewer === 'teammate' ? 'DIRECT' : socks)) {
       throw new Error('browser_route_partition_proxy_verification_failed')
     }
-  } catch (error) {
-    await proxySetup?.catch(() => {})
-    try {
-      await session.closeAllConnections()
-    } catch {
-      // The partition remains outside admission even when connection cleanup fails.
+    if (!owns()) {
+      throw new Error('browser_route_partition_retired')
     }
-    try {
-      input.dependencies.clearPolicies({ partition: input.partition, session })
-    } catch {
-      // The partition remains outside the allowlist even if policy cleanup fails.
+    state.installed = true
+    return session
+  } finally {
+    if (owns() && !state.installed && state.pending === 1) {
+      try {
+        await session.closeAllConnections()
+      } catch {
+        // A failed connection cleanup still leaves the partition outside admission.
+      }
+      if (owns() && state.pending === 1) {
+        policies.delete(input.partition)
+        try {
+          input.dependencies.clearPolicies({ partition: input.partition, session })
+        } catch {
+          // Failed attempts never enter the allowlist.
+        }
+      }
     }
-    throw error
+    state.pending -= 1
+    unlock()
   }
-  return session
 }
 
 export function assertBrowserRouteProxyEndpoint(

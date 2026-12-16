@@ -97,15 +97,16 @@ export async function importValidatedCookies(
   const invalidPairRejected = plan.writes.length - writable.length
   skipped += invalidPairRejected
   let phase: ImportWritePhase = emptyImportWritePhase()
-  const cookieClearStore = writable.length > 0 ? target.openWriteStore() : null
+  const canWrite = (): boolean =>
+    !options.signal?.aborted &&
+    !isCookieSessionRetired(target.mutationLockOwner) &&
+    (!options.shouldWrite || options.shouldWrite())
+  const cookieClearStore =
+    writable.length > 0 ? target.openWriteStore({ signal: options.signal, canWrite }) : null
 
   if (cookieClearStore) {
     const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
     try {
-      const canWrite = (): boolean =>
-        !options.signal?.aborted &&
-        !isCookieSessionRetired(target.mutationLockOwner) &&
-        (!options.shouldWrite || options.shouldWrite())
       if (!canWrite()) {
         return options.signal?.aborted
           ? { ok: false, reason: 'Import was canceled.' }

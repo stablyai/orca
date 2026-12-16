@@ -1,5 +1,6 @@
 import type { Cookie, Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
+import type { SessionCookieSnapshotUnreadReason } from './browser-session-cookie-snapshot-file'
 import {
   liveCookieScopeKey,
   liveCookieSignature,
@@ -27,6 +28,8 @@ export type SessionCookieTracker = {
    * this launch writes over it only for a full clear (or removes it with the profile).
    */
   savedFile: 'same' | 'stale' | 'unread'
+  /** Typed cause when `savedFile === 'unread'` so the UI can offer targeted recovery. */
+  unreadReason: SessionCookieSnapshotUnreadReason | null
   /** Set once the one timer retry of a failed clear's rewrite has run: later saves write only real changes. */
   rewriteRetried: boolean
   /** Consecutive autonomous capture failures without a new cookie event. */
@@ -107,6 +110,7 @@ export function createSessionCookieTracker(
     saved: new Map(),
     alternates: [],
     savedFile: 'same',
+    unreadReason: null,
     rewriteRetried: false,
     captureFailures: 0,
     reading: false,

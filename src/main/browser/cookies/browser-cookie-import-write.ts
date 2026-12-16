@@ -150,6 +150,9 @@ export async function writeImportedCookies(
           confirm(current)
           break
         } catch (err) {
+          if (!shouldContinue()) {
+            return
+          }
           // A dead debugger session invalidates all remaining writes; fail loud instead of truncating.
           if (isFatalCookieStoreError(err)) {
             throw err
@@ -198,6 +201,9 @@ export async function writeImportedCookies(
         await store.writeCookieIdentities(liveChunk.map((item) => item.identity))
         batchSubmitted.push(...liveChunk)
       } catch (err) {
+        if (!shouldContinue()) {
+          break
+        }
         if (isFatalCookieStoreError(err)) {
           throw err
         }
@@ -243,7 +249,8 @@ export async function writeImportedCookies(
     options.protectedSlots,
     caches,
     options.log,
-    postWriteSnapshot
+    postWriteSnapshot,
+    shouldContinue
   )
 
   return phase

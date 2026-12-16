@@ -7,10 +7,9 @@ import { session, type Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
-import {
-  restoreLeftoverCookies,
-  restoreUnpartitionedCookies
-} from './browser-session-cookie-unpartitioned-restore'
+import { drainActiveNativeRestoreWrites } from './browser-session-cookie-unpartitioned-restore'
+import { readCookieImportPartitionGeneration } from '../refresh/browser-cookie-import-record'
+import { runRestoreSnapshotTargets } from './browser-session-cookie-restore-run'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import {
   groupByScope,
@@ -28,7 +27,6 @@ import {
 } from './browser-cookie-shutdown-signal'
 import {
   canSealSessionCookies,
-  readSessionCookieSnapshotState,
   snapshotPath,
   writeSessionCookieSnapshot
 } from './browser-session-cookie-snapshot-file'
@@ -80,6 +78,14 @@ export async function restoreSnapshotTargets(targets: readonly SnapshotTarget[])
   }
   const prepared = targets.map((snapshotTarget) => {
     const target = session.fromPartition(snapshotTarget.partition)
+    const existing = trackers.get(snapshotTarget.filePath)
+    // Retry only missing exact identities when a prior restore already loaded the snapshot cleanly.
+    const retryMissingOnly =
+      existing !== undefined &&
+      existing.target === target &&
+      existing.savedFile !== 'unread' &&
+      !existing.reading &&
+      existing.unrestored.size > 0
     // Why before the read: a restored tab's cookie change during a slow read must still be seen.
     const tracker = track(snapshotTarget.filePath, target)
     tracker.reading = true
@@ -88,114 +94,21 @@ export async function restoreSnapshotTargets(targets: readonly SnapshotTarget[])
       ...snapshotTarget,
       target,
       tracker,
+      retryMissingOnly,
+      restoreGeneration: readCookieImportPartitionGeneration(snapshotTarget.partition),
       priorRemoval: pendingSnapshotRemoval(snapshotTarget.filePath)
     }
   })
-  const run = runRestoreSnapshotTargets(prepared)
+  const run = runRestoreSnapshotTargets(prepared, {
+    isCurrentTracker,
+    acquireRestoreSlot: () => acquireHelperSlot(RESTORE_PRIORITY),
+    scheduleSave
+  })
   const restored = run.catch(() => {})
   for (const { tracker } of prepared) {
     tracker.restored = restored
   }
   await run
-}
-
-async function runRestoreSnapshotTargets(
-  prepared: readonly (SnapshotTarget & {
-    target: Session
-    tracker: SessionCookieTracker
-    priorRemoval: Promise<void> | undefined
-  })[]
-): Promise<void> {
-  const restores = await Promise.all(
-    prepared.map(async ({ label, filePath, target, tracker, priorRemoval }) => {
-      // A retirement still removing the file finishes first, so this reads nothing it removed.
-      await priorRemoval
-      const snapshot = await readSessionCookieSnapshotState(filePath)
-      const saved = snapshot?.cookies ?? []
-      tracker.saved = groupByScope(saved, cdpCookieScopeKey)
-      tracker.alternates = snapshot?.alternates ?? []
-      tracker.savedFile = snapshot === null ? 'unread' : 'same'
-      if (snapshot === null) {
-        // Nothing is saved over it this launch, so changes seen so far have nowhere to go.
-        tracker.changedScopes.clear()
-        tracker.pendingOverwrite = null
-        console.warn(
-          '[browser-session-cookies] Could not read saved cookies for',
-          label,
-          '- keeping the file; a full cookie clear resets it'
-        )
-      }
-      return { label, target, saved, tracker }
-    })
-  )
-  // A route partition cleared or app quitting while its restore ran must not repopulate cookies or open helpers.
-  try {
-    await Promise.all(
-      restores
-        .filter(({ saved }) => saved.length > 0)
-        .map(async ({ label, target, saved, tracker }) => {
-          if (!isCurrentTracker(tracker)) {
-            if (isBrowserCookieShuttingDown()) {
-              tracker.restoreAborted = true
-            }
-            return
-          }
-          let leftovers = saved
-          try {
-            leftovers = await restoreUnpartitionedCookies(target, saved)
-          } catch (error) {
-            console.warn('[browser-session-cookies] Restore failed for', label, error)
-          }
-          if (leftovers.length === 0) {
-            return
-          }
-          if (!isCurrentTracker(tracker)) {
-            if (isBrowserCookieShuttingDown()) {
-              tracker.restoreAborted = true
-            }
-            return
-          }
-          // Shared with saves, so route partitions opening at once can't multiply hidden helpers.
-          const release = await acquireHelperSlot(RESTORE_PRIORITY)
-          if (!release) {
-            if (isBrowserCookieShuttingDown()) {
-              tracker.restoreAborted = true
-            }
-            return
-          }
-          try {
-            if (!isCurrentTracker(tracker)) {
-              if (isBrowserCookieShuttingDown()) {
-                tracker.restoreAborted = true
-              }
-              return
-            }
-            // Kept as saved: a live read can't show them, and dropping them would sign those sites out.
-            const missing = await restoreLeftoverCookies(
-              target,
-              leftovers,
-              label,
-              getBrowserCookieShutdownSignal()
-            )
-            if (isBrowserCookieShuttingDown()) {
-              tracker.restoreAborted = true
-            } else if (isCurrentTracker(tracker)) {
-              groupByScope(missing, cdpCookieScopeKey, tracker.unrestored)
-            }
-          } finally {
-            release()
-          }
-        })
-    )
-  } finally {
-    // Only now may a save or quit compare against the file: before, the jar was still filling.
-    for (const { tracker } of restores) {
-      tracker.reading = false
-      if (tracker.changedScopes.size > 0) {
-        scheduleSave(tracker)
-      }
-    }
-  }
 }
 
 /** Writes the file, then records what it holds: a failed write must leave the next save something to write. */
@@ -208,6 +121,7 @@ export async function writeTrackedSnapshot(
   tracker.saved = groupByScope(cookies, cdpCookieScopeKey)
   tracker.alternates = [...alternates]
   tracker.savedFile = 'same'
+  tracker.unreadReason = null
 }
 
 /** For a profile created after launch: nothing to restore yet. */
@@ -232,7 +146,7 @@ export function scheduleSave(tracker: SessionCookieTracker): void {
 
 export async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> {
   tracker.timer = null
-  if (tracker.savedFile === 'unread') {
+  if (tracker.savedFile === 'unread' || tracker.reading) {
     return
   }
   // A failed clear's rewrite gets this one retry; after it, only a real change is written.
@@ -357,5 +271,5 @@ export async function flushBrowserSessionCookiesOnQuit(): Promise<void> {
       console.warn('[browser-session-cookies] Final save failed:', error)
     )
   })
-  await Promise.all([...removals, ...flushes])
+  await Promise.all([drainActiveNativeRestoreWrites(), ...removals, ...flushes])
 }

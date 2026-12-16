@@ -16,14 +16,37 @@ export function createAgentLaunchRecordWarmupGate(args: {
   let startupSettled = false
   let launchClientReady = false
   let cancelled = false
+  let warming = false
   const warmIfUseful = (): void => {
-    if (cancelled || !startupSettled || !launchClientReady || isShuttingDown() || args.isOpen()) {
+    if (
+      cancelled ||
+      warming ||
+      !startupSettled ||
+      !launchClientReady ||
+      isShuttingDown() ||
+      args.isOpen()
+    ) {
       return
     }
-    args.open().catch((error: unknown) => {
-      // Admission retries the open if warmup fails.
-      console.warn('[agent-launch] could not open the launch record ahead of a launch', error)
-    })
+    warming = true
+    void (async () => {
+      const { hasExistingChatJournal } =
+        await import('../agent-session/records/agent-session-record-store-serving')
+      if (!(await hasExistingChatJournal())) {
+        return
+      }
+      if (cancelled || isShuttingDown() || args.isOpen()) {
+        return
+      }
+      await args.open()
+    })()
+      .catch((error: unknown) => {
+        // Admission retries the open if warmup fails.
+        console.warn('[agent-launch] could not open the launch record ahead of a launch', error)
+      })
+      .finally(() => {
+        warming = false
+      })
   }
   return {
     startupSettled: () => {

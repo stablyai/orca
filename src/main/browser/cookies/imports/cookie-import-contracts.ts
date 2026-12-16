@@ -8,7 +8,10 @@ export type CookieImportTarget = {
   partition: string
   // Reuse the Electron Session as the lock key across import paths; a fresh adapter would not serialize.
   mutationLockOwner: object
-  openWriteStore: () => CookieImportSessionStore
+  openWriteStore: (options?: {
+    signal?: AbortSignal
+    canWrite?: () => boolean
+  }) => CookieImportSessionStore
   flushStore?: () => Promise<void>
 }
 

@@ -257,9 +257,8 @@ export async function handleStructuredAgentSessionCreateSupport(
         : undefined
     ])
   }
-  // Optional: older clients ignore it, and a client seeds its picker with what create will use.
-  if (support.supported && !isHostShuttingDown()) {
-    // Explicit chat intent: overlap cold journal creation with the picker or create round-trip.
+  // Capability probes also come from Settings. Only a handoff signals launch intent.
+  if (support.supported && params.resumeFrom && !isHostShuttingDown()) {
     void ctx.runtime.openAgentSessionRecordStore().catch(() => {})
   }
   const seedOptions = support.supported

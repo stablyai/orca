@@ -1,6 +1,10 @@
 import { boundRoutePartition } from './browser-client-route-cookie-import'
 import { forgetClientRouteCookieImportSource } from './client-route-cookie-import-source-store'
 import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import {
+  bumpCookieTargetEpoch,
+  clientCookieTargetKey
+} from '../refresh/browser-cookie-import-record'
 import { clearRoutePartitionCookies } from '../route-partition/browser-route-partition-cookie-clear'
 
 /** Clears the jar a server profile's This-device pages use on this desktop; null when this desktop doesn't host them. */
@@ -12,12 +16,11 @@ export async function clearClientRouteProfileCookies(
   if (!routeIdentity) {
     return null
   }
+  bumpCookieTargetEpoch(clientCookieTargetKey(environmentId, profileId))
   const partition = boundRoutePartition(routeIdentity, profileId)
-  // Badge first, like the local clear, so quitting mid-clear can't leave "Imported from" behind.
-  await forgetClientRouteCookieImportSource({ route: environmentId, profileId })
-  // No page or import has bound this profile's jar: it holds nothing.
-  if (partition !== null) {
-    await clearRoutePartitionCookies(partition)
-  }
+  const clearBadge = () => forgetClientRouteCookieImportSource({ route: environmentId, profileId })
+  await (partition !== null
+    ? clearRoutePartitionCookies(partition, { afterWipe: clearBadge })
+    : clearBadge())
   return true
 }

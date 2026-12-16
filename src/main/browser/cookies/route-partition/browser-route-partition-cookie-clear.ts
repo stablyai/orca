@@ -1,25 +1,39 @@
 import { session } from 'electron'
-import { restoreBrowserRoutePartitionSessionCookies } from '../session-restore/browser-session-cookie-route-restore'
+import { waitForBrowserRoutePartitionRetirement } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import { routeSnapshotPath } from '../session-restore/browser-session-cookie-snapshot-file'
 import { boundLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partition-bindings'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import {
+  beginCookiePartitionClear,
+  bumpCookieTargetEpoch,
+  deleteCookieImportRecord,
+  sshCookieTargetKey
+} from '../refresh/browser-cookie-import-record'
 import {
   forgetClientRouteCookieImportSource,
   sshCookieImportRoute
 } from '../client-route/client-route-cookie-import-source-store'
 
-/** Clears a route jar (SSH or This-device pages) durably; throws when it couldn't. */
-export async function clearRoutePartitionCookies(partition: string): Promise<void> {
-  // Forget first, like the badge, so quitting mid-clear can't leave a Refresh behind.
-  const { forgetCookieImportRecord } = await import('../refresh/browser-cookie-import-record')
-  await forgetCookieImportRecord(partition)
-  // A route jar restores its saved session cookies lazily; a later restore would undo this clear.
-  await restoreBrowserRoutePartitionSessionCookies(partition, { allowUnreadSnapshot: true })
-  const { clearBrowserCookieJar } = await import('../session-restore/browser-session-cookie-clear')
-  await clearBrowserCookieJar(session.fromPartition(partition), routeSnapshotPath(partition))
-  void import('../sign-in-import/browser-sign-in-import-memory')
-    .then(({ forgetSignInImportPartition }) => forgetSignInImportPartition(partition, false))
-    .catch(() => {})
+/** Clears a route jar (SSH or This-device pages) durably; keeps Refresh/badge metadata if the wipe fails. */
+export async function clearRoutePartitionCookies(
+  partition: string,
+  options?: { afterWipe?: () => Promise<void> }
+): Promise<void> {
+  // Reserve the clear and bump generation immediately so concurrent imports/restores cannot land mid-wipe.
+  const releaseClear = beginCookiePartitionClear(partition)
+  try {
+    await waitForBrowserRoutePartitionRetirement(partition)
+    const { clearBrowserCookieJar } =
+      await import('../session-restore/browser-session-cookie-clear')
+    await clearBrowserCookieJar(session.fromPartition(partition), routeSnapshotPath(partition))
+    await deleteCookieImportRecord(partition)
+    await options?.afterWipe?.()
+    void import('../sign-in-import/browser-sign-in-import-memory')
+      .then(({ forgetSignInImportPartition }) => forgetSignInImportPartition(partition, false))
+      .catch(() => {})
+  } finally {
+    releaseClear()
+  }
 }
 
 /** Clears the jar this SSH host's pages of one local profile use, on this computer. */
@@ -30,13 +44,14 @@ export async function clearSshRouteProfileCookies(
   if (!browserSessionRegistry.getProfile(profileId)) {
     return false
   }
+  // Advance the logical target epoch synchronously so an unbound picker/discovery cannot bind afterward.
+  bumpCookieTargetEpoch(sshCookieTargetKey(targetId, profileId))
   // Read before the badge goes, so a binding conflict fails with the badge still telling the truth.
   const partition = boundLocalSshBrowserPartition(targetId, profileId)
-  // Badge first, like the local clear, so quitting mid-clear can't leave "Imported from" behind.
-  await forgetClientRouteCookieImportSource({ route: sshCookieImportRoute(targetId), profileId })
-  // No page or import has bound this host's jar for the profile: it holds nothing.
-  if (partition !== null) {
-    await clearRoutePartitionCookies(partition)
-  }
+  const clearBadge = () =>
+    forgetClientRouteCookieImportSource({ route: sshCookieImportRoute(targetId), profileId })
+  await (partition !== null
+    ? clearRoutePartitionCookies(partition, { afterWipe: clearBadge })
+    : clearBadge())
   return true
 }

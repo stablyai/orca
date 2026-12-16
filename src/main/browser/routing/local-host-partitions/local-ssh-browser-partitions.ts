@@ -12,6 +12,10 @@ import {
   prepareBrowserRouteSessionPolicy,
   type BrowserRouteProxyEndpoint
 } from '../sessions/browser-route-session-policy'
+import {
+  bumpCookieTargetEpoch,
+  sshHostCookieTargetKey
+} from '../../cookies/refresh/browser-cookie-import-record'
 import { enforceBrowserRouteWebRtcPolicy } from '../../network/egress/browser-route-webrtc-policy'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import {
@@ -124,6 +128,9 @@ export async function prepareLocalSshBrowserPartition(input: {
     })
   }
   const prepared = await pending.promise
+  if (pending.state.cancelled) {
+    throw new Error('browser_local_route_cancelled')
+  }
   browserSessionRegistry.requireRouteBrowserProfile(input.browserProfileId)
   return { partition: prepared.partition }
 }
@@ -177,9 +184,8 @@ async function prepareFresh(
       getSession: (partition) => session.fromPartition(partition),
       setupPolicies: ({ partition, browserProfileId }) =>
         browserSessionRegistry.setupRoutePartitionPolicies(partition, browserProfileId),
-      clearPolicies: ({ partition }) => {
+      clearPolicies: ({ partition }) =>
         browserSessionRegistry.clearRoutePartitionPolicies(partition)
-      }
     }
   })
   if (state.cancelled) {
@@ -198,9 +204,16 @@ async function prepareFresh(
   return prepared
 }
 
+const isPartitionOwned = (partition: string): boolean =>
+  [...preparedByIdentityKey.values()].some((pending) => pending.state.partition === partition)
+
 function cleanupPreparedLocalSshPartition(partition: string): void {
+  if (isPartitionOwned(partition)) {
+    return
+  }
   preparedByPartition.delete(partition)
   const partitionSession = session.fromPartition(partition)
+  partitionBySession.delete(partitionSession)
   for (const contents of webContents.getAllWebContents()) {
     if (!contents.isDestroyed() && contents.session === partitionSession) {
       closeRouteGuest(contents)
@@ -208,16 +221,13 @@ function cleanupPreparedLocalSshPartition(partition: string): void {
   }
   try {
     browserSessionRegistry.clearRoutePartitionPolicies(partition)
-  } catch {
-    // Best-effort cleanup for late-settling cancelled preparation.
-  }
+  } catch {}
 }
 
 export function enforceLocalSshWebRtcPolicyForGuest(guest: WebContents): void {
-  if (!localSshBrowserPartitionForSession(guest.session)) {
-    return
+  if (localSshBrowserPartitionForSession(guest.session)) {
+    enforceBrowserRouteWebRtcPolicy(guest, () => {})
   }
-  enforceBrowserRouteWebRtcPolicy(guest, () => {})
 }
 
 let webRtcGuardInstalled = false
@@ -227,31 +237,32 @@ function ensureLocalSshWebRtcGuard(): void {
   }
   webRtcGuardInstalled = true
   // Cover guests created outside the explicit route-attachment paths.
-  app.on('web-contents-created', (_event, contents) => {
+  app.on('web-contents-created', (_event, contents) =>
     enforceLocalSshWebRtcPolicyForGuest(contents)
-  })
+  )
 }
 
 /** Stops guests and releases route records; the caller clears storage afterward. */
 export async function releaseLocalSshBrowserPartitionsForTarget(targetId: string): Promise<void> {
+  bumpCookieTargetEpoch(sshHostCookieTargetKey(targetId))
   await closeLocalSshBrowserRouteForTarget(targetId)
   await releasePreparedPartitions((pending) => pending.targetId === targetId)
 }
 
 function scheduleLatePreparedCleanup(pending: PendingLocalSshPartition): void {
-  const cleanup = (partition: string | null): Promise<void> | undefined => {
+  const finish = (partition: string | null): void => {
     if (!partition) {
-      return undefined
+      return
     }
     cleanupPreparedLocalSshPartition(partition)
-    return releaseEvictedBrowserRoutePartitionStorage(
+    void releaseEvictedBrowserRoutePartitionStorage(
       [partition],
       isBrowserRoutePartitionRetainedByAnyOwner
     )
   }
   void pending.promise.then(
-    (late) => cleanup(late.partition),
-    () => cleanup(pending.state.partition)
+    (late) => finish(late.partition),
+    () => finish(pending.state.partition)
   )
 }
 
@@ -273,27 +284,18 @@ async function releasePreparedPartitions(
       pending.promise.catch(() => null),
       RELEASE_PENDING_PREPARE_BOUND_MS
     )
-    if (pending.state.partition) {
-      released.add(pending.state.partition)
+    const partition = pending.state.partition
+    if (partition) {
+      released.add(partition)
     }
     if (!outcome.ok) {
       scheduleLatePreparedCleanup(pending)
-      if (pending.state.partition) {
-        cleanupPreparedLocalSshPartition(pending.state.partition)
+      if (partition) {
+        cleanupPreparedLocalSshPartition(partition)
       }
-      continue
-    }
-    const prepared = outcome.value
-    if (prepared) {
+    } else if (outcome.value) {
       try {
-        preparedByPartition.delete(prepared.partition)
-        const partitionSession = session.fromPartition(prepared.partition)
-        for (const contents of webContents.getAllWebContents()) {
-          if (!contents.isDestroyed() && contents.session === partitionSession) {
-            closeRouteGuest(contents)
-          }
-        }
-        browserSessionRegistry.clearRoutePartitionPolicies(prepared.partition)
+        cleanupPreparedLocalSshPartition(outcome.value.partition)
       } catch (error) {
         failure ??= error
       }
@@ -304,11 +306,7 @@ async function releasePreparedPartitions(
   }
 }
 
-registerBrowserRoutePartitionRetentionProbe(
-  (partition) =>
-    preparedByPartition.has(partition) ||
-    [...preparedByIdentityKey.values()].some((pending) => pending.state.partition === partition)
-)
+registerBrowserRoutePartitionRetentionProbe(isPartitionOwned)
 
 // Registry stays routing-agnostic; this module installs its own profile-deletion hook.
 browserSessionRegistry.onProfileDeleted = async (profileId) => {

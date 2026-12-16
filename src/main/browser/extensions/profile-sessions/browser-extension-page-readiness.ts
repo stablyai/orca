@@ -42,6 +42,6 @@ export async function whenBrowserPartitionReadyForPage(
   if (!profileId) {
     return
   }
-  browserSessionRegistry.attachExtensions(profileId)
+  await browserSessionRegistry.attachExtensions(profileId)
   await whenBrowserExtensionsStartFor(profileId)
 }

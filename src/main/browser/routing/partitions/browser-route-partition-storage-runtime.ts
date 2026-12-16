@@ -1,3 +1,8 @@
+import { pendingRoutePartitionCleanup } from './browser-route-partition-blocked-cleanup'
+import {
+  bumpCookieTargetEpoch,
+  clientHostCookieTargetKey
+} from '../../cookies/refresh/browser-cookie-import-record'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   deriveBrowserRoutePartitionStorageScope,
@@ -40,6 +45,11 @@ export async function collectOrphanedBrowserRoutePartitionStorage(
     isBrowserRoutePartitionRetainedByAnyOwner,
     'cold'
   )
+  const pending = await pendingRoutePartitionCleanup()
+  if (pending.length > 0) {
+    const retried = await releaseBrowserRoutePartitionStorage(dependencies, pending)
+    reportStorageFailures('blocked partition cleanup', retried.failures)
+  }
   reportStorageFailures(
     'deferred folder deletion',
     await deletePendingBrowserRoutePartitionDirectories({
@@ -84,6 +94,7 @@ export async function collectOrphanedBrowserRoutePartitionStorage(
 export async function clearBrowserRoutePartitionStorageForEnvironment(
   environmentId: string
 ): Promise<BrowserRoutePartitionStorageClear> {
+  bumpCookieTargetEpoch(clientHostCookieTargetKey(environmentId))
   const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
   if (!orcaProfileId) {
     return { clearedPartitions: [], livePartitions: [] }

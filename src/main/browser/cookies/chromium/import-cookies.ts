@@ -59,7 +59,12 @@ export async function importChromiumCookies(
             ? { ok: false, reason: 'Import was canceled.' }
             : browserCookieImportFailure('noRefreshSource')
         }
-        return await finalizeChromiumCookieImport(context, targetPartition, canWrite)
+        return await finalizeChromiumCookieImport(
+          context,
+          targetPartition,
+          canWrite,
+          options.signal
+        )
       } catch (err) {
         diag(`  SQLite import failed: ${String(err)}`)
         return browserCookieImportFailure(

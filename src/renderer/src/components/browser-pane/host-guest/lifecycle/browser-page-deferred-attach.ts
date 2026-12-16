@@ -1,15 +1,68 @@
 import type { MutableRefObject } from 'react'
 import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
+import { webviewRegistry } from '../webview-registry'
 import { takeKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 
-const failureHandlersByWebview = new WeakMap<Electron.WebviewTag, () => void>()
+const issuedMarkers = new WeakMap<Electron.WebviewTag, string>()
+const failureHandlersByWebview = new WeakMap<Electron.WebviewTag, (reason?: string) => void>()
+let attachFailedSubscriptionInstalled = false
+
+function notifyWebviewAttachFailure(webview: Electron.WebviewTag, reason?: string): void {
+  delete webview.dataset.orcaAttachWaiting
+  delete webview.dataset.orcaAttachRequestedUrl
+  delete webview.dataset.orcaAttachPending
+  delete webview.dataset.orcaAttachMarker
+  const currentFailureHandler = failureHandlersByWebview.get(webview)
+  if (currentFailureHandler && webview.isConnected) {
+    delete webview.dataset.orcaAttachFailed
+    delete webview.dataset.orcaAttachFailedReason
+    currentFailureHandler(reason)
+  } else {
+    webview.dataset.orcaAttachFailed = 'true'
+    if (reason) {
+      webview.dataset.orcaAttachFailedReason = reason
+    }
+  }
+}
+
+function ensureMainAttachFailedSubscription(): void {
+  if (attachFailedSubscriptionInstalled || typeof window === 'undefined') {
+    return
+  }
+  const subscribe = window.api?.browser?.onPageAttachFailed
+  if (typeof subscribe !== 'function') {
+    return
+  }
+  attachFailedSubscriptionInstalled = true
+  subscribe(({ browserPageId, attachToken, webContentsId, reason }) => {
+    const webview = webviewRegistry.get(browserPageId)
+    if (
+      !webview ||
+      issuedMarkers.get(webview) !== `data:text/html,orca-browser-attach-${attachToken}`
+    ) {
+      return
+    }
+    if (webContentsId !== undefined && webview.isConnected) {
+      try {
+        if (webview.getWebContentsId() !== webContentsId) {
+          return
+        }
+      } catch {
+        // The marker still identifies this guest while Electron finishes attaching it.
+      }
+    }
+    issuedMarkers.delete(webview)
+    notifyWebviewAttachFailure(webview, reason)
+  })
+}
 
 /** Binds the currently mounted failure handler for a persistent webview; returns an unbind cleanup. */
 export function bindBrowserPageDeferredAttachFailureHandler(
   webview: Electron.WebviewTag,
-  onFailed: () => void
+  onFailed: (reason?: string) => void
 ): () => void {
+  ensureMainAttachFailedSubscription()
   failureHandlersByWebview.set(webview, onFailed)
   return () => {
     if (failureHandlersByWebview.get(webview) === onFailed) {
@@ -19,12 +72,16 @@ export function bindBrowserPageDeferredAttachFailureHandler(
 }
 
 /** Consumes a deferred-attach failure that landed while this persistent webview was parked. */
-export function consumeParkedBrowserPageAttachFailure(webview: Electron.WebviewTag): boolean {
+export function consumeParkedBrowserPageAttachFailure(
+  webview: Electron.WebviewTag
+): { failed: true; reason?: string } | { failed: false } {
   if (webview.dataset.orcaAttachFailed !== 'true') {
-    return false
+    return { failed: false }
   }
+  const reason = webview.dataset.orcaAttachFailedReason
   delete webview.dataset.orcaAttachFailed
-  return true
+  delete webview.dataset.orcaAttachFailedReason
+  return { failed: true, reason }
 }
 
 /**
@@ -46,9 +103,11 @@ export function startBrowserPageDeferredAttach({
   initialUrl: string
   lastKnownWebviewUrlRef: MutableRefObject<string | null>
   retry?: boolean
-  onFailed: () => void
+  onFailed: (reason?: string) => void
 }): void {
+  ensureMainAttachFailedSubscription()
   delete webview.dataset.orcaAttachFailed
+  delete webview.dataset.orcaAttachFailedReason
   webview.dataset.orcaAttachWaiting = 'true'
   if (!failureHandlersByWebview.has(webview)) {
     failureHandlersByWebview.set(webview, onFailed)
@@ -77,8 +136,10 @@ export function startBrowserPageDeferredAttach({
   }
   void prepareLatest()
     .then((marker) => {
+      issuedMarkers.set(webview, marker)
       delete webview.dataset.orcaAttachWaiting
       delete webview.dataset.orcaAttachFailed
+      delete webview.dataset.orcaAttachFailedReason
       // Why not the component's ref: a workspace switch remounts this tab onto the same webview.
       if (webview.isConnected) {
         issueBrowserGuestNavigation(webview, () => {
@@ -88,16 +149,9 @@ export function startBrowserPageDeferredAttach({
         webview.dataset.orcaAttachMarker = marker
       }
     })
-    .catch(() => {
-      delete webview.dataset.orcaAttachWaiting
-      delete webview.dataset.orcaAttachRequestedUrl
-      delete webview.dataset.orcaAttachPending
-      const currentFailureHandler = failureHandlersByWebview.get(webview)
-      if (currentFailureHandler && webview.isConnected) {
-        currentFailureHandler()
-      } else {
-        webview.dataset.orcaAttachFailed = 'true'
-      }
+    .catch((error: unknown) => {
+      const reason = error instanceof Error && error.message ? error.message : String(error)
+      notifyWebviewAttachFailure(webview, reason)
     })
 }
 
@@ -114,6 +168,30 @@ export function resumeParkedBrowserPageAttach(webview: Electron.WebviewTag): voi
     issueBrowserGuestNavigation(webview, () => {
       webview.src = marker
     })
+  }
+}
+
+/** Handles non-initial remounts: replays parked failures/markers or settles/recovers an active guest. */
+export function resumeMountedBrowserPageAttach(args: {
+  webview: Electron.WebviewTag
+  isPaintable: boolean
+  isRendererRecoveryPending: boolean
+  onFailed: (reason?: string) => void
+  onRecoverRenderer: () => void
+  onValidateAfterResume: () => void
+}): void {
+  const parkedFailure = consumeParkedBrowserPageAttachFailure(args.webview)
+  if (parkedFailure.failed) {
+    args.onFailed(parkedFailure.reason)
+  } else if (args.webview.dataset.orcaAttachMarker) {
+    resumeParkedBrowserPageAttach(args.webview)
+  } else if (args.isPaintable && !isBrowserPageAttachWaiting(args.webview)) {
+    settleParkedBrowserPageAttach(args.webview)
+    if (args.isRendererRecoveryPending) {
+      args.onRecoverRenderer()
+    } else {
+      args.onValidateAfterResume()
+    }
   }
 }
 

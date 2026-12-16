@@ -47,9 +47,8 @@ import {
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
 import {
-  holdWebviewFirstLoadUntilReady,
-  isWebviewFirstLoadHeldForSessionInit,
-  resolveWebviewSessionReady
+  gateWebviewAttachForSessionInit,
+  isWebviewFirstLoadHeldForSessionInit
 } from './webview-first-load-hold'
 import { hardenPluginFrameGuestPreferences } from './plugin-frame-guest-preferences'
 import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
@@ -58,7 +57,6 @@ import {
   admitBrowserExtensionSidePanelAttachIfLoaded,
   associateBrowserExtensionSidePanelGuestIfLoaded,
   getBrowserExtensionSessionForProfileIfLoaded,
-  holdWebviewFirstLoadForExtensionsIfLoaded,
   isBrowserExtensionEnabledInProfileIfLoaded,
   isBrowserExtensionSidePanelAttachMarkerIfLoaded,
   linkBrowserExtensionsToRouteSessionIfLoaded,
@@ -250,29 +248,19 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     // Preserve only the registry-validated partition so isolated profiles keep their storage.
     webPreferences.partition = partition
     // Materialize deferred profile policies synchronously and gate profile/route loads on cookie/proxy readiness.
-    const resolved = resolveWebviewSessionReady({
-      partition,
-      isProfilePartition,
-      isRoutePartition,
-      isLocalSshPartition
-    })
-    if (resolved.blocked) {
-      event.preventDefault()
-      return
-    }
-    const sessionReady = resolved.ready
-    // A profile starts its extensions with its first tab, after deferred cookies/proxy settle.
-    if (sessionReady) {
-      holdWebviewFirstLoadUntilReady(
-        mainWindow.webContents,
+    if (
+      !gateWebviewAttachForSessionInit({
+        embedder: mainWindow.webContents,
         params,
-        sessionReady,
+        partition,
+        attachArgument,
         extensionProfileId,
-        { deferredPageAttach: Boolean(attachArgument) }
-      )
-    } else if (extensionProfileId) {
-      browserSessionRegistry.attachExtensions(extensionProfileId)
-      holdWebviewFirstLoadForExtensionsIfLoaded(mainWindow.webContents, extensionProfileId, params)
+        isProfilePartition,
+        isRoutePartition,
+        isLocalSshPartition
+      })
+    ) {
+      event.preventDefault()
     }
   })
 

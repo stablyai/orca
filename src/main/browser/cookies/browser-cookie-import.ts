@@ -21,7 +21,8 @@ export async function importCookiesFromBrowser(
   const admission = await admitBrowserCookieImportTarget(targetPartition, {
     isRefresh,
     expectedGeneration: options.expectedGeneration,
-    signal: options.signal
+    signal: options.signal,
+    shouldWrite: options.shouldWrite
   })
   if (!admission.ok) {
     return admission.result
@@ -49,11 +50,8 @@ export async function importCookiesFromBrowser(
   if (preWriteInvalid) {
     return preWriteInvalid
   }
-  const baseShouldWrite = options.shouldWrite
   const shouldWrite = (): boolean =>
-    !options.signal?.aborted &&
-    admission.revalidate({ isRefresh }) === null &&
-    (!baseShouldWrite || baseShouldWrite())
+    !options.signal?.aborted && admission.revalidate({ isRefresh }) === null
   const effectiveOptions: CookieImportOptions = refreshPlan
     ? {
         ...options,
@@ -79,7 +77,10 @@ export async function importCookiesFromBrowser(
   }
   if (result?.ok && result.summary.importedCookies > 0) {
     if (options.saveSessionCookies !== false) {
-      await saveSessionCookiesAfterImport(targetPartition)
+      const saved = await saveSessionCookiesAfterImport(targetPartition)
+      if (!saved) {
+        return { ok: false, reason: 'Import was canceled.' }
+      }
     }
     const afterSaveInvalid = admission.revalidate({ isRefresh })
     if (afterSaveInvalid) {
@@ -105,7 +106,7 @@ export async function importCookiesFromBrowser(
     if (beforeRefreshInvalid) {
       return beforeRefreshInvalid
     }
-    const refreshed = await finishCookieRefresh(targetPartition, refreshPlan, result)
+    const refreshed = await finishCookieRefresh(targetPartition, refreshPlan, result, shouldWrite)
     const afterRefreshInvalid = admission.revalidate({ isRefresh: true })
     return afterRefreshInvalid ?? refreshed
   }
@@ -118,7 +119,7 @@ export async function importCookiesFromBrowser(
       await recordBrowserCookieImport(
         browser,
         targetPartition,
-        options,
+        effectiveOptions,
         result.summary.domains,
         admission.generation
       )

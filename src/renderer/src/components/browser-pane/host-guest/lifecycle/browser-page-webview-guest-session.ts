@@ -6,7 +6,6 @@ import type {
   BrowserLoadError,
   BrowserViewportPresetId
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
 import {
@@ -16,6 +15,7 @@ import {
 } from '../recovery/browser-page-guest-recovery'
 import {
   isBrowserGuestDiscardPending,
+  markBrowserPageExplicitAttachRetry,
   registeredWebContentsIds,
   webviewRegistry
 } from '../webview-registry'
@@ -27,6 +27,10 @@ import type {
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
 import { isBrowserPageAttachWaiting } from './browser-page-deferred-attach'
+import {
+  classifyAttachFailureCause,
+  describeAttachFailure
+} from './browser-session-attach-failure-copy'
 
 export type BrowserPageWebviewGuestSessionArgs = {
   webview: Electron.WebviewTag
@@ -188,17 +192,17 @@ export function createBrowserPageWebviewGuestSession({
       return ownsGuest(webContentsId) ? repaired : null
     },
     replaceGuest: () => replacePersistentWebview(browserTabId),
+    onExplicitRetry: () => markBrowserPageExplicitAttachRetry(browserTabId),
     onReplacementReady: () => setGuestRecoveryGeneration((generation) => generation + 1),
-    onRecoveryFailed: () => {
-      const loadError = {
+    onRecoveryFailed: (reason?: string) => {
+      const cause = classifyAttachFailureCause(reason)
+      const loadError: BrowserLoadError = {
         code: BROWSER_GUEST_RECOVERY_ERROR_CODE,
-        description: translate(
-          'browser.guestRecovery.failed',
-          'The browser page stopped unexpectedly. Retry to restore it.'
-        ),
+        description: describeAttachFailure(cause),
         validatedUrl: redactKagiSessionToken(
           browserTabUrlRef.current || addressBarValueRef.current || 'about:blank'
-        )
+        ),
+        ...(cause ? { cause } : {})
       }
       activeLoadFailureRef.current = loadError
       onUpdatePageStateRef.current(browserTabId, { loading: false, loadError })

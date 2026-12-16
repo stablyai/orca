@@ -35,16 +35,9 @@ import {
   clearBrowserRoutePartitionPolicies,
   installBrowserRoutePartitionPolicies
 } from '../../routing/sessions/browser-session-route-policies'
-import { trackAttachedBrowserExtensionSessionIdle } from '../../extensions/profile-sessions/browser-extension-idle-tracking'
-import {
-  attachBrowserExtensionsToProfileSession,
-  getBrowserExtensionSessionForProfile
-} from '../../extensions/profile-sessions/browser-extension-session-loader'
-import {
-  browserExtensionRouteSessionProfile as routeSessionProfile,
-  browserExtensionSourceProfileId as sourceProfileId
-} from '../../extensions/profile-sessions/browser-extension-route-profiles'
-import { isBrowserExtensionSupportEnabled } from '../../extensions/browser-extension-support'
+import { browserExtensionSourceProfileId as sourceProfileId } from '../../extensions/profile-sessions/browser-extension-route-profiles'
+import { attachBrowserExtensionsToProfileSession } from '../../extensions/profile-sessions/browser-extension-session-loader'
+import { attachProfileExtensions } from './browser-session-extension-attach'
 
 type ExtensionIdListUpdate = (byProfile: Record<string, string[]>) => Record<string, string[]>
 
@@ -99,16 +92,20 @@ class BrowserSessionRegistry {
     )
   }
 
-  private persistMeta(updates: Partial<BrowserSessionMeta>): void {
-    persistBrowserSessionMeta(() => this.metadataPath, this.defaultPartition, updates)
+  private persistMeta(updates: Partial<BrowserSessionMeta>, strict = false): void {
+    persistBrowserSessionMeta(() => this.metadataPath, this.defaultPartition, updates, { strict })
   }
 
   private persistProfiles(): void {
-    this.persistMeta({ profiles: [...this.profiles.values()].filter((p) => p.id !== 'default') })
+    this.persistMeta({
+      profiles: [...this.profiles.values()].filter(
+        (p) => p.id !== 'default' && p.partition.startsWith('persist:')
+      )
+    })
   }
 
-  private loadPersistedMeta(): BrowserSessionMeta {
-    return loadBrowserSessionMeta(() => this.metadataPath, this.defaultPartition)
+  private loadPersistedMeta(strict = false): BrowserSessionMeta {
+    return loadBrowserSessionMeta(() => this.metadataPath, this.defaultPartition, { strict })
   }
 
   // Restore persisted profile metadata without eagerly materializing Chromium StoragePartitions.
@@ -152,50 +149,13 @@ class BrowserSessionRegistry {
    * they stop once it has none. A local profile, or an SSH or This-device page's session running a
    * local profile's extensions; never a doc preview.
    */
-  attachExtensions(profileId: string): void {
-    const localProfile = this.profiles.get(profileId)
-    const profile = localProfile ?? routeSessionProfile(profileId)
-    if (
-      !profile ||
-      !isBrowserExtensionSupportEnabled() ||
-      getBrowserExtensionSessionForProfile(profileId)
-    ) {
-      return
-    }
-    const attach = (): void => {
-      const sess = attachBrowserExtensionsToProfileSession(
-        profile,
-        this.getEnabledExtensionIds(profileId)
-      )
-      if (sess) {
-        trackAttachedBrowserExtensionSessionIdle(profileId, sess, () =>
-          this.attachExtensions(profileId)
-        )
-      }
-    }
-    const sessionWait = this.lazyInit.pendingExtensionAttachWait(
-      profile.partition,
-      localProfile !== undefined
-    )
-    if (sessionWait) {
-      void sessionWait.then(
-        () => {
-          const current = this.profiles.get(profileId) ?? routeSessionProfile(profileId)
-          if (
-            current?.partition === profile.partition &&
-            isBrowserExtensionSupportEnabled() &&
-            !getBrowserExtensionSessionForProfile(profileId)
-          ) {
-            attach()
-          }
-        },
-        (error: unknown) => {
-          console.warn('[browser-session] Deferred session init failed on extension attach:', error)
-        }
-      )
-      return
-    }
-    attach()
+  attachExtensions(profileId: string): Promise<boolean> {
+    return attachProfileExtensions(profileId, {
+      profiles: this.profiles,
+      lazyInit: this.lazyInit,
+      attach: (profile) =>
+        attachBrowserExtensionsToProfileSession(profile, this.getEnabledExtensionIds(profile.id))
+    })
   }
 
   /** A remote page's session uses its local profile's list. */
@@ -227,8 +187,8 @@ class BrowserSessionRegistry {
     return {
       profiles: this.profiles,
       lazyInit: this.lazyInit,
-      loadPersistedMeta: () => this.loadPersistedMeta(),
-      persistMeta: (updates) => this.persistMeta(updates),
+      loadPersistedMeta: (strict) => this.loadPersistedMeta(strict),
+      persistMeta: (updates, strict) => this.persistMeta(updates, strict),
       persistProfiles: () => this.persistProfiles(),
       clearPendingCookieImport: (partition) => this.clearPendingCookieImport(partition),
       onProfilesChanged: () => this.onProfilesChanged?.(),
@@ -326,9 +286,10 @@ class BrowserSessionRegistry {
   createProfile(
     scope: BrowserSessionProfileScope,
     label: string,
-    owner?: BrowserSessionProfile['owner']
+    owner?: BrowserSessionProfile['owner'],
+    temporary = false
   ): Promise<BrowserSessionProfile | null> {
-    return createBrowserSessionProfile(this.lifecycleContext(), scope, label, owner)
+    return createBrowserSessionProfile(this.lifecycleContext(), scope, label, owner, temporary)
   }
 
   updateProfileSource(

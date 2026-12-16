@@ -1,5 +1,6 @@
 import type { Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   cdpCookieScopeKey,
   cookieScopeKey,
@@ -16,6 +17,24 @@ import {
   liveCookieScopeKey
 } from './browser-session-cookie-scopes'
 
+const activeNativeRestoreWrites = new Set<Promise<unknown>>()
+const NATIVE_WRITE_DRAIN_DEADLINE_MS = 500
+
+/** Bounds the drain of already-issued native `cookies.set` calls during quit shutdown. */
+export async function drainActiveNativeRestoreWrites(
+  deadlineMs = NATIVE_WRITE_DRAIN_DEADLINE_MS
+): Promise<void> {
+  if (activeNativeRestoreWrites.size === 0) {
+    return
+  }
+  await withTimeout(Promise.allSettled(activeNativeRestoreWrites), deadlineMs, undefined)
+}
+
+export type UnpartitionedRestoreResult = {
+  leftovers: CdpCookie[]
+  aborted: boolean
+}
+
 /**
  * Why Electron's cookies API: it needs no hidden renderer per profile, which made launch wait
  * about 70 ms per profile. It drops partition keys, so it returns what only CDP can write:
@@ -23,44 +42,64 @@ import {
  */
 export async function restoreUnpartitionedCookies(
   target: Session,
-  saved: CdpCookie[]
-): Promise<CdpCookie[]> {
+  saved: CdpCookie[],
+  options: { canContinue?: () => boolean } = {}
+): Promise<UnpartitionedRestoreResult> {
+  const canContinue = options.canContinue ?? (() => true)
+  if (!canContinue()) {
+    return { leftovers: saved, aborted: true }
+  }
   return withCookieMutationLock(target, async () => {
+    if (!canContinue()) {
+      return { leftovers: saved, aborted: true }
+    }
     const present = new Set((await target.cookies.get({})).map(liveCookieScopeKey))
+    if (!canContinue()) {
+      return { leftovers: saved, aborted: true }
+    }
     const { writes } = planBrowserPartitionCookieCopy(
       saved.filter((cookie) => !cookie.partitionKey),
       [],
       { sameJar: true }
     )
     const restored = new Set<string>()
-    await Promise.all(
-      writes.map(
-        async ({ url, name, value, domain, hostOnly, path, secure, httpOnly, sameSite }) => {
-          const key = cookieScopeKey(name, domain, path, hostOnly ?? false)
-          if (!key || present.has(key)) {
-            return
-          }
-          try {
-            await target.cookies.set({
-              url,
-              name,
-              value,
-              ...(hostOnly ? {} : { domain }),
-              path,
-              secure,
-              httpOnly,
-              sameSite
-            })
-            restored.add(key)
-          } catch (error) {
-            console.warn('[browser-session-cookies] Could not restore cookie', name, error)
-          }
-        }
-      )
-    )
-    return saved.filter(
+    let aborted = false
+    for (const { url, name, value, domain, hostOnly, path, secure, httpOnly, sameSite } of writes) {
+      if (!canContinue()) {
+        aborted = true
+        break
+      }
+      const key = cookieScopeKey(name, domain, path, hostOnly ?? false)
+      if (!key || present.has(key)) {
+        continue
+      }
+      const writePromise = target.cookies.set({
+        url,
+        name,
+        value,
+        ...(hostOnly ? {} : { domain }),
+        path,
+        secure,
+        httpOnly,
+        sameSite
+      })
+      activeNativeRestoreWrites.add(writePromise)
+      try {
+        await writePromise
+        restored.add(key)
+      } catch (error) {
+        console.warn('[browser-session-cookies] Could not restore cookie', name, error)
+      } finally {
+        activeNativeRestoreWrites.delete(writePromise)
+      }
+    }
+    if (!canContinue()) {
+      aborted = true
+    }
+    const leftovers = saved.filter(
       (cookie) => cookie.partitionKey || !restored.has(cdpCookieScopeKey(cookie) ?? '')
     )
+    return { leftovers, aborted }
   })
 }
 
@@ -74,32 +113,41 @@ export async function restoreLeftoverCookies(
   target: Session,
   saved: CdpCookie[],
   label: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  canContinue?: () => boolean
 ): Promise<CdpCookie[]> {
-  if (signal?.aborted) {
+  const isStopped = (): boolean => Boolean(signal?.aborted || (canContinue && !canContinue()))
+  if (isStopped()) {
     return []
   }
   try {
-    const { copied } = await mergeCdpCookiesIntoSession(saved, target, { sameJar: true, signal })
-    if (signal?.aborted || copied === saved.length) {
+    const { copied } = await mergeCdpCookiesIntoSession(saved, target, {
+      sameJar: true,
+      signal,
+      isAuthorized: canContinue
+    })
+    if (isStopped() || copied === saved.length) {
       return []
     }
   } catch (error) {
-    if (signal?.aborted) {
+    if (isStopped()) {
       return []
     }
     console.warn('[browser-session-cookies] Restore failed for', label, error)
   }
-  if (signal?.aborted) {
+  if (isStopped()) {
     return []
   }
   const restorable = saved.filter((cookie) => exactCookieIdentity(cookie) !== null)
   try {
-    const store = openCookieClearStore(target)
+    const store = openCookieClearStore(target, { signal, canWrite: canContinue })
     const onAbort = (): void => store.dispose()
     signal?.addEventListener('abort', onAbort, { once: true })
     try {
       const live = await store.readAllCdpCookies()
+      if (isStopped()) {
+        return []
+      }
       const present = exactCookieIdentitySet(live)
       return restorable.filter((cookie) => !present.has(exactCookieIdentity(cookie) ?? ''))
     } finally {
@@ -107,6 +155,6 @@ export async function restoreLeftoverCookies(
       store.dispose()
     }
   } catch {
-    return signal?.aborted ? [] : restorable
+    return isStopped() ? [] : restorable
   }
 }

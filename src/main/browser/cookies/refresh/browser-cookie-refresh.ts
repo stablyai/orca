@@ -126,7 +126,8 @@ export async function recordBrowserCookieImport(
     full: options.sites === undefined,
     at,
     sites: siteRecords(await readJarSiteFingerprints(partition, sites), sites, () => at),
-    expectedGeneration
+    expectedGeneration,
+    isAuthorized: options.shouldWrite
   })
 }
 
@@ -160,7 +161,8 @@ export async function prepareCookieRefresh(
 export async function finishCookieRefresh(
   partition: string,
   plan: CookieRefreshPlan,
-  imported: BrowserCookieImportResult | null
+  imported: BrowserCookieImportResult | null,
+  isAuthorized?: () => boolean
 ): Promise<BrowserCookieImportResult> {
   // A source that signed out or expired leaves Orca's jar alone rather than failing Refresh.
   if (
@@ -192,6 +194,7 @@ export async function finishCookieRefresh(
       refreshed.has(site) ? plan.now : (plan.record.sites[site]?.importedAt ?? plan.now)
     ),
     expectedGeneration: plan.generation,
+    isAuthorized,
     requireMatchingSource: true
   })
   const summary = imported?.ok

@@ -4,7 +4,10 @@ import {
   flushBrowserSessionCookiesOnQuit,
   saveSessionCookies
 } from './browser-session-cookie-restore'
-import { canSealSessionCookies } from './browser-session-cookie-snapshot-file'
+import {
+  canSealSessionCookies,
+  type SessionCookieSnapshotUnreadReason
+} from './browser-session-cookie-snapshot-file'
 import { isBrowserCookieShuttingDown } from './browser-cookie-shutdown-signal'
 import {
   admittedSessionCookieTracker,
@@ -18,40 +21,49 @@ const EXIT_FLUSH_DEADLINE_MS = 5_000
 /**
  * Saves a jar right after an import wrote to it, reading all of it: quit keeps only scopes already
  * saved, so imported cookies would otherwise be lost to a quit before the next 30 s save.
+ * Returns false when shutdown skipped durability so callers do not publish success for an unsaved import.
  */
-export async function saveSessionCookiesAfterImport(partition: string): Promise<void> {
-  const tracker = admittedSessionCookieTracker(session.fromPartition(partition))
-  if (!tracker) {
-    return
+export async function saveSessionCookiesAfterImport(partition: string): Promise<boolean> {
+  try {
+    await saveSessionCookiesDurablyOrThrow(partition)
+    return !isBrowserCookieShuttingDown()
+  } catch (error) {
+    console.warn('[browser-session-cookies] Save failed:', error)
+    return false
   }
-  // Once quit starts, the save returns without reading and quit's own save follows in this queue.
-  await queueSnapshotWrite(tracker, async () => {
-    await tracker.restored
-    cancelPendingSave(tracker)
-    // Set here, not before queueing: a save already running clears it when it finishes.
-    tracker.fullRead = true
-    await saveSessionCookies(tracker)
-  }).catch((error: unknown) => console.warn('[browser-session-cookies] Save failed:', error))
 }
 
-export type SessionCookieRestoreOutcome = 'complete' | 'unread' | 'aborted'
+export type SessionCookieRestoreOutcome = 'complete' | 'unread' | 'aborted' | 'incomplete'
+
+export type SessionCookieRestoreDetail = {
+  outcome: SessionCookieRestoreOutcome
+  unreadReason: SessionCookieSnapshotUnreadReason | null
+}
+
+/** Inspects a partition's settled launch restore outcome and typed unread cause. */
+export function readSessionCookieRestoreDetail(partition: string): SessionCookieRestoreDetail {
+  if (isBrowserCookieShuttingDown()) {
+    return { outcome: 'aborted', unreadReason: null }
+  }
+  const tracker = admittedSessionCookieTracker(session.fromPartition(partition))
+  if (!tracker) {
+    return { outcome: 'complete', unreadReason: null }
+  }
+  if (tracker.restoreAborted) {
+    return { outcome: 'aborted', unreadReason: null }
+  }
+  if (tracker.savedFile === 'unread') {
+    return { outcome: 'unread', unreadReason: tracker.unreadReason }
+  }
+  if (tracker.unrestored.size > 0) {
+    return { outcome: 'incomplete', unreadReason: null }
+  }
+  return { outcome: 'complete', unreadReason: null }
+}
 
 /** Inspects a partition's settled launch restore outcome without throwing on unread snapshots. */
 export function readSessionCookieRestoreOutcome(partition: string): SessionCookieRestoreOutcome {
-  if (isBrowserCookieShuttingDown()) {
-    return 'aborted'
-  }
-  const tracker = admittedSessionCookieTracker(session.fromPartition(partition))
-  if (!tracker) {
-    return 'complete'
-  }
-  if (tracker.restoreAborted) {
-    return 'aborted'
-  }
-  if (tracker.savedFile === 'unread') {
-    return 'unread'
-  }
-  return 'complete'
+  return readSessionCookieRestoreDetail(partition).outcome
 }
 
 /** Throws unless the partition's session-cookie tracker is admitted and its launch restore succeeded. */

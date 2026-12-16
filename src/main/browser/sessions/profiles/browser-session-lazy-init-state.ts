@@ -29,7 +29,27 @@ type BoundedOutcome<T> =
   | { status: 'rejected'; error: unknown }
   | { status: 'timeout' }
 
+import type { SessionCookieSnapshotUnreadReason } from '../../cookies/session-restore/browser-session-cookie-snapshot-file'
+
 export const COOKIE_RESTORE_UNREAD_ERROR = 'browser_session_cookie_restore_unread'
+export const COOKIE_RESTORE_INCOMPLETE_ERROR = 'browser_session_cookie_restore_incomplete'
+
+export function formatCookieRestoreUnreadError(
+  reason: SessionCookieSnapshotUnreadReason | null
+): string {
+  return reason ? `${COOKIE_RESTORE_UNREAD_ERROR}:${reason}` : COOKIE_RESTORE_UNREAD_ERROR
+}
+
+export function isCookieRestoreRecoverableByClearError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false
+  }
+  return (
+    error.message === COOKIE_RESTORE_UNREAD_ERROR ||
+    error.message.startsWith(`${COOKIE_RESTORE_UNREAD_ERROR}:`) ||
+    error.message === COOKIE_RESTORE_INCOMPLETE_ERROR
+  )
+}
 
 export function createPartitionInitState(
   deferred: boolean,
@@ -110,11 +130,14 @@ export function startPartitionCookieRestore(args: {
       throw new Error('browser_profile_deleted')
     }
     await restoreBrowserSessionCookies([profile])
-    const outcome = saveNow.readSessionCookieRestoreOutcome?.(profile.partition) ?? 'complete'
-    if (outcome === 'unread') {
-      throw new Error(COOKIE_RESTORE_UNREAD_ERROR)
+    const detail = saveNow.readSessionCookieRestoreDetail(profile.partition)
+    if (detail.outcome === 'unread') {
+      throw new Error(formatCookieRestoreUnreadError(detail.unreadReason))
     }
-    if (outcome === 'aborted') {
+    if (detail.outcome === 'incomplete') {
+      throw new Error(COOKIE_RESTORE_INCOMPLETE_ERROR)
+    }
+    if (detail.outcome === 'aborted') {
       throw new Error('browser_session_cookie_restore_aborted')
     }
   })()

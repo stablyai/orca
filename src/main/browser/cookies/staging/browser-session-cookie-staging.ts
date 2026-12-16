@@ -22,15 +22,19 @@ function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
-function unlinkStagedCookieDb(stagedPath: string, throwOnError = false): void {
+function unlinkStagedCookieDb(stagedPath: string): void {
+  let failure: unknown
   for (const suffix of ['', '.consumed', '-wal', '-shm']) {
     try {
       unlinkSync(stagedPath + suffix)
     } catch (error) {
-      if (throwOnError && !isMissingFileError(error)) {
-        throw error
+      if (!isMissingFileError(error)) {
+        failure ??= error
       }
     }
+  }
+  if (failure) {
+    throw failure
   }
 }
 
@@ -57,19 +61,16 @@ function partitionCookiesPath(partition: string): string {
   return resolveChromiumCookiesPath(partitionDir) ?? join(partitionDir, 'Cookies')
 }
 
-function consumeStagedCookieImport(stagedPath: string, throwOnError = false): void {
-  // Consume before updating metadata so a failed metadata write cannot replay stale cookies.
-  const consumedPath = `${stagedPath}.consumed`
-  renameFileWithWindowsRetry(stagedPath, consumedPath)
-  for (const path of [consumedPath, `${stagedPath}-wal`, `${stagedPath}-shm`]) {
-    try {
-      unlinkSync(path)
-    } catch (error) {
-      if (throwOnError && !isMissingFileError(error)) {
-        throw error
-      }
+function consumeStagedCookieImport(stagedPath: string): void {
+  // A failed metadata write must never replay cookies from a consumed stage.
+  try {
+    renameFileWithWindowsRetry(stagedPath, `${stagedPath}.consumed`)
+  } catch (error) {
+    if (!isMissingFileError(error)) {
+      throw error
     }
   }
+  unlinkStagedCookieDb(stagedPath)
 }
 
 // Replay before session.fromPartition opens CookieMonster's in-memory DB.
@@ -79,7 +80,7 @@ export function applyPendingBrowserCookieImports({
   activeOrcaProfileId
 }: PendingCookieImportTarget & { activeOrcaProfileId: string }): void {
   try {
-    const meta = loadBrowserSessionMeta(resolveMetadataPath, defaultPartition)
+    const meta = loadBrowserSessionMeta(resolveMetadataPath, defaultPartition, { strict: true })
     const pendingEntries = Object.entries(meta.pendingCookieImports)
     if (pendingEntries.length === 0) {
       return
@@ -92,12 +93,17 @@ export function applyPendingBrowserCookieImports({
       }
     }
     const remainingEntries = { ...meta.pendingCookieImports }
+    const discardEntry = (partition: string, path: string): void => {
+      try {
+        unlinkStagedCookieDb(path)
+        delete remainingEntries[partition]
+      } catch {}
+    }
 
     for (const [partition, pendingEntry] of pendingEntries) {
       if (!knownPartitions.has(partition)) {
-        // Dropping metadata must not orphan a plaintext cookie DB, even for an unknown format.
-        unlinkStagedCookieDb(typeof pendingEntry === 'string' ? pendingEntry : pendingEntry.path)
-        delete remainingEntries[partition]
+        // Dropping metadata must not orphan a plaintext cookie DB or sidecar; retain until all four files are absent.
+        discardEntry(partition, typeof pendingEntry === 'string' ? pendingEntry : pendingEntry.path)
         continue
       }
       const scopedPath = scopedPendingPath(pendingEntry)
@@ -106,15 +112,19 @@ export function applyPendingBrowserCookieImports({
       if (!stagedPath) {
         continue
       }
-      if (!existsSync(stagedPath)) {
-        delete remainingEntries[partition]
+      let modifiedAt: number
+      try {
+        modifiedAt = statSync(stagedPath).mtimeMs
+      } catch (error) {
+        if (isMissingFileError(error)) {
+          discardEntry(partition, stagedPath)
+        }
         continue
       }
 
       const liveCookiesPath = partitionCookiesPath(partition)
-      let expired = false
+      const expired = Date.now() - modifiedAt >= 14 * 24 * 60 * 60 * 1_000
       try {
-        expired = Date.now() - statSync(stagedPath).mtimeMs >= 14 * 24 * 60 * 60 * 1_000
         mkdirSync(join(liveCookiesPath, '..'), { recursive: true })
         // A scoped stage is a complete image; copy it if no live DB exists to merge into.
         const liveCookiesExist = existsSync(liveCookiesPath)
@@ -129,8 +139,7 @@ export function applyPendingBrowserCookieImports({
           if (!expired) {
             continue
           }
-          unlinkStagedCookieDb(stagedPath)
-          delete remainingEntries[partition]
+          discardEntry(partition, stagedPath)
           continue
         }
         const copiedScopedImage = !liveCookiesExist && markedScopedImage
@@ -169,8 +178,7 @@ export function applyPendingBrowserCookieImports({
       } catch (error) {
         // Retry transient failures for fourteen days without persisting another lifetime field.
         if (isPermanentStagedCookieImportFailure(error) || expired) {
-          unlinkStagedCookieDb(stagedPath)
-          delete remainingEntries[partition]
+          discardEntry(partition, stagedPath)
         }
       }
     }
@@ -187,7 +195,8 @@ export function clearPendingBrowserCookieImport({
   defaultPartition,
   partition
 }: PendingCookieImportTarget & { partition: string }): void {
-  const meta = loadBrowserSessionMeta(resolveMetadataPath, defaultPartition)
+  // Strict read prevents transient I/O errors (e.g. EBUSY) from looking like an empty pending map.
+  const meta = loadBrowserSessionMeta(resolveMetadataPath, defaultPartition, { strict: true })
   if (!(partition in meta.pendingCookieImports)) {
     return
   }
@@ -195,14 +204,15 @@ export function clearPendingBrowserCookieImport({
   const pendingEntry = pendingCookieImports[partition]
   const stagedPath = typeof pendingEntry === 'string' ? pendingEntry : pendingEntry.path
   // Remove staged DB and sidecars before discarding metadata so cleanup failure never orphans credentials.
-  if (existsSync(stagedPath)) {
-    consumeStagedCookieImport(stagedPath, true)
-  } else {
-    unlinkStagedCookieDb(stagedPath, true)
-  }
+  consumeStagedCookieImport(stagedPath)
   delete pendingCookieImports[partition]
-  persistBrowserSessionMeta(resolveMetadataPath, defaultPartition, {
-    pendingCookieImports,
-    pendingCookieDbPath: legacyPendingPath(pendingCookieImports[defaultPartition])
-  })
+  persistBrowserSessionMeta(
+    resolveMetadataPath,
+    defaultPartition,
+    {
+      pendingCookieImports,
+      pendingCookieDbPath: legacyPendingPath(pendingCookieImports[defaultPartition])
+    },
+    { strict: true }
+  )
 }

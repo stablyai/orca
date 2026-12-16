@@ -14,7 +14,8 @@ import type { ChromiumImportContext } from './import-context'
 export async function finalizeChromiumCookieImport(
   context: ChromiumImportContext,
   targetPartition: string,
-  shouldContinue?: () => boolean
+  shouldContinue?: () => boolean,
+  signal?: AbortSignal
 ): Promise<BrowserCookieImportResult> {
   if (context.decryptedCookies.length === 0) {
     const zeroPathWarning = context.undecryptableWarning
@@ -37,7 +38,11 @@ export async function finalizeChromiumCookieImport(
     }
   }
 
-  const cookieClearStore = openCookieClearStore(context.targetSession)
+  const cookieClearStore = openCookieClearStore(context.targetSession, {
+    signal,
+    canWrite: shouldContinue
+  })
+  let wroteAny = false
   try {
     const writable: SourceCookieToWrite[] = []
     const protectedSlots = [...context.protectedSlots]
@@ -61,8 +66,11 @@ export async function finalizeChromiumCookieImport(
       protectedSlots,
       shouldContinue
     })
+    wroteAny = phase.importedCount > 0
     if (phase.aborted) {
-      return browserCookieImportFailure('noRefreshSource')
+      return signal?.aborted
+        ? { ok: false, reason: 'Import was canceled.' }
+        : browserCookieImportFailure('noRefreshSource')
     }
     context.memoryLoaded = phase.importedCount
     context.domainSet = phase.domains
@@ -71,7 +79,9 @@ export async function finalizeChromiumCookieImport(
   } finally {
     cookieClearStore.dispose()
     // Even a degraded or partial write must clear a legacy pending stage so it cannot overwrite later.
-    await browserSessionRegistry.clearPendingCookieImport(targetPartition).catch(() => {})
+    if (wroteAny || !signal?.aborted) {
+      await browserSessionRegistry.clearPendingCookieImport(targetPartition).catch(() => {})
+    }
   }
 
   diag(

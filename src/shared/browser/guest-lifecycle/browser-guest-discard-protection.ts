@@ -29,6 +29,13 @@ export type BrowserGuestDiscardProtectionChange = BrowserGuestDiscardProtection 
   browserPageId: string
 }
 
+export type BrowserPageAttachFailedEvent = {
+  browserPageId: string
+  attachToken: string
+  webContentsId?: number
+  reason: string
+}
+
 export type BrowserGuestDiscardApi = {
   reportGuestVisibility: (report: BrowserGuestVisibilityReport) => void
   onGuestIdleDiscardDue: (callback: (request: BrowserGuestIdleDiscardRequest) => void) => () => void
@@ -42,6 +49,7 @@ export type BrowserGuestDiscardApi = {
     /** Explicit user retry after a prior attach/restore timeout: allow a fresh wait window. */
     retry?: boolean
   }) => Promise<string>
+  onPageAttachFailed: (callback: (event: BrowserPageAttachFailedEvent) => void) => () => void
   reserveGuestDiscard: (args: {
     browserPageId: string
     webContentsId: number

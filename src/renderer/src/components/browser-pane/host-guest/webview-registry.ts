@@ -33,6 +33,7 @@ let dragListenerRetainers = 0
 let nativeDragPassthroughRelease: (() => void) | null = null
 const dragPassthroughPreviousPointerEvents = new Map<Electron.WebviewTag, string>()
 const rendererRecoveryPendingPageIds = new Set<string>()
+const explicitAttachRetryPageIds = new Set<string>()
 const webviewLifecycleListeners = new Map<
   string,
   {
@@ -240,6 +241,15 @@ export function retainWebviewDragListeners(): () => void {
 
 export function isBrowserPageRendererRecoveryPending(browserTabId: string): boolean {
   return rendererRecoveryPendingPageIds.has(browserTabId)
+}
+
+/** Carries a one-shot explicit Retry intent across persistent webview replacement. */
+export function markBrowserPageExplicitAttachRetry(browserTabId: string): void {
+  explicitAttachRetryPageIds.add(browserTabId)
+}
+
+export function consumeBrowserPageExplicitAttachRetry(browserTabId: string): boolean {
+  return explicitAttachRetryPageIds.delete(browserTabId)
 }
 
 export function isBrowserGuestDiscardPending(webview: Electron.WebviewTag): boolean {

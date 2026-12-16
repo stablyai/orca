@@ -166,6 +166,24 @@ export function formatLoadFailureTitle(
     return t('browser.loadFailure.connectionNotSecure', "Connection isn't secure")
   }
   if (loadError.code === BROWSER_GUEST_RECOVERY_ERROR_CODE) {
+    if (loadError.cause === 'keychain_locked') {
+      return t('browser.guestRecovery.keychainLockedTitle', 'Keychain is locked')
+    }
+    if (loadError.cause === 'unsupported_format') {
+      return t(
+        'browser.guestRecovery.unsupportedFormatTitle',
+        'Saved session requires a newer version of Orca'
+      )
+    }
+    if (loadError.cause === 'snapshot_io' || loadError.cause === 'cookies_incomplete') {
+      return t('browser.guestRecovery.sessionRestoreFailedTitle', 'Could not restore saved session')
+    }
+    if (loadError.cause === 'proxy_failed') {
+      return t('browser.guestRecovery.proxyFailedTitle', 'Proxy settings failed')
+    }
+    if (loadError.cause === 'timeout') {
+      return t('browser.guestRecovery.timeoutTitle', 'Browser session timed out')
+    }
     return t('browser.guestRecovery.title', 'Browser page stopped')
   }
   return formatLoadFailureNetworkText(loadError, failure).title

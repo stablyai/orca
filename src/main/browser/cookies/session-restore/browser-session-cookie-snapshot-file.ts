@@ -90,27 +90,38 @@ function tryUnsealBlobs(blobs: readonly string[]): UnsealBlobsResult {
   return { status: 'none-unsealed' }
 }
 
+export type SessionCookieSnapshotUnreadReason =
+  | 'keychain_locked'
+  | 'unsupported_format'
+  | 'io_error'
+  | 'invalid_rows'
+
+export type SessionCookieSnapshotReadOutcome =
+  | { ok: true; snapshot: SessionCookieSnapshot }
+  | { ok: false; reason: SessionCookieSnapshotUnreadReason }
+
 /**
  * A missing file reads as no saved cookies, and so does one that isn't JSON: no key or later Orca
- * can read those bytes, so live cookies may replace them. null means a file that might read on a
- * later launch (an I/O error, a newer format, mixed/unusable rows, a decrypt refused for now): it
- * must be kept. A file sealed only by other keychains starts a fresh slot when a real OS keychain
- * proves it works, while keeping up to three prior sealed blobs so switching keychains restores them.
+ * can read those bytes, so live cookies may replace them. `{ ok: false, reason }` means a file that
+ * might read on a later launch (an I/O error, a newer format, mixed/unusable rows, or a locked
+ * keychain): it must be kept and its cause surfaced to the user.
  */
-export async function readSessionCookieSnapshotState(
+export async function readSessionCookieSnapshotOutcome(
   filePath: string
-): Promise<SessionCookieSnapshot | null> {
+): Promise<SessionCookieSnapshotReadOutcome> {
   let raw: string
   try {
     raw = await readFile(filePath, 'utf8')
   } catch (error) {
-    return isRecord(error) && error.code === 'ENOENT' ? { cookies: [], alternates: [] } : null
+    return isRecord(error) && error.code === 'ENOENT'
+      ? { ok: true, snapshot: { cookies: [], alternates: [] } }
+      : { ok: false, reason: 'io_error' }
   }
   let persisted: unknown
   try {
     persisted = JSON.parse(raw)
   } catch {
-    return { cookies: [], alternates: [] }
+    return { ok: true, snapshot: { cookies: [], alternates: [] } }
   }
   if (
     !isRecord(persisted) ||
@@ -118,7 +129,7 @@ export async function readSessionCookieSnapshotState(
     typeof persisted.cookies !== 'string' ||
     (persisted.alternates !== undefined && !isStringArray(persisted.alternates))
   ) {
-    return null
+    return { ok: false, reason: 'unsupported_format' }
   }
   const rawAlternates = persisted.alternates
     ? persisted.alternates.slice(0, MAX_ALTERNATE_SNAPSHOTS)
@@ -126,26 +137,36 @@ export async function readSessionCookieSnapshotState(
   const blobs = uniqueNonEmptyBlobs([persisted.cookies, ...rawAlternates])
   const first = tryUnsealBlobs(blobs)
   if (first.status === 'opened') {
-    return first.snapshot
+    return { ok: true, snapshot: first.snapshot }
   }
   if (first.status === 'invalid-rows') {
-    return null
+    return { ok: false, reason: 'invalid_rows' }
   }
   // Read again once the store proves it works, so a passing refusal cannot sideline a readable file.
   if (!keychainSealsAndOpens()) {
-    return null
+    return { ok: false, reason: 'keychain_locked' }
   }
   const retry = tryUnsealBlobs(blobs)
   if (retry.status === 'opened') {
-    return retry.snapshot
+    return { ok: true, snapshot: retry.snapshot }
   }
   if (retry.status === 'invalid-rows') {
-    return null
+    return { ok: false, reason: 'invalid_rows' }
   }
   console.warn(
     '[browser-session-cookies] Saved cookies could not be unsealed with the current keychain; starting a separate slot'
   )
-  return { cookies: [], alternates: blobs.slice(0, MAX_ALTERNATE_SNAPSHOTS) }
+  return {
+    ok: true,
+    snapshot: { cookies: [], alternates: blobs.slice(0, MAX_ALTERNATE_SNAPSHOTS) }
+  }
+}
+
+export async function readSessionCookieSnapshotState(
+  filePath: string
+): Promise<SessionCookieSnapshot | null> {
+  const outcome = await readSessionCookieSnapshotOutcome(filePath)
+  return outcome.ok ? outcome.snapshot : null
 }
 
 export async function readSessionCookieSnapshot(filePath: string): Promise<CdpCookie[] | null> {

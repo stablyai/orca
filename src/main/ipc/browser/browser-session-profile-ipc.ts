@@ -1,3 +1,4 @@
+import { isBrowserCookieShuttingDown } from '../../browser/cookies/session-restore/browser-cookie-shutdown-signal'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { registerGoogleCookieClearHandlers } from './browser-google-cookie-clear-ipc'
@@ -67,12 +68,17 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     'browser:session:createProfile',
     async (
       event,
-      args: { scope: BrowserSessionProfileScope; label: string }
+      args: { scope: BrowserSessionProfileScope; label: string; temporary?: boolean }
     ): Promise<BrowserSessionProfile | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return null
       }
-      return await browserSessionRegistry.createProfile(args.scope, args.label)
+      return browserSessionRegistry.createProfile(
+        args.scope,
+        args.label,
+        undefined,
+        args.scope === 'isolated' && args.temporary === true
+      )
     }
   )
 
@@ -128,7 +134,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
           {
             sshTargetId,
             browserProfileId: args.profileId,
-            targetRegistered: await isRegisteredSshTarget(sshTargetId)
+            isTargetRegistered: () => isRegisteredSshTarget(sshTargetId)
           },
           () => pickCookieFile(parent)
         )
@@ -148,7 +154,10 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
         if (browserSessionRegistry.profileIdForPartition(profile.partition) !== args.profileId) {
           return browserCookieImportFailure('profileNotFound')
         }
-        if (readCookieImportPartitionGeneration(profile.partition) !== expectedGeneration) {
+        if (
+          isBrowserCookieShuttingDown() ||
+          readCookieImportPartitionGeneration(profile.partition) !== expectedGeneration
+        ) {
           return { ok: false, reason: 'Import was canceled.' }
         }
         browserSessionRegistry.updateProfileSource(args.profileId, {

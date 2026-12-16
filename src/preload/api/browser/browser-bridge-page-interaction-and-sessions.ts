@@ -231,8 +231,11 @@ export const browserPageInteractionAndSessionsApi = {
     skipProbe?: boolean
   }): Promise<{ partition: string }> =>
     ipcRenderer.invoke('browser:prepareSshWorkspacePartition', args),
-  sessionCreateProfile: (args: { scope: 'default' | 'isolated' | 'imported'; label: string }) =>
-    ipcRenderer.invoke('browser:session:createProfile', args),
+  sessionCreateProfile: (args: {
+    scope: 'default' | 'isolated' | 'imported'
+    label: string
+    temporary?: boolean
+  }) => ipcRenderer.invoke('browser:session:createProfile', args),
   sessionEnsureManagedProfile: (args: { owner: ManagedBrowserProfileOwner; label: string }) =>
     ipcRenderer.invoke('browser:session:ensureManagedProfile', args),
   identityGet: () => ipcRenderer.invoke('browser:identity:get'),

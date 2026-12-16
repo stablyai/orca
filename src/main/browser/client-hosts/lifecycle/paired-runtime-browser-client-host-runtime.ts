@@ -59,6 +59,8 @@ import {
 } from '../../routing/sessions/browser-route-session-runtime'
 import {
   clientHostRouteIdentities,
+  forgetClientHostRouteIdentity,
+  setClientHostRouteIdentity,
   configurePairedRuntimeBrowserClientHostsForOrcaProfile,
   getActivePairedRuntimeBrowserOrcaProfileId,
   getPairedRuntimeBrowserClientRouteIdentity,
@@ -227,9 +229,7 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     viewer: sharedHostKey(options.environment.id) ? 'teammate' : 'own-computer',
     ...authorityIdentity
   })
-  const previous = clientHostRouteIdentities.get(options.environment.id)
-  clientHostRouteIdentities.set(options.environment.id, routeIdentity)
-  if (JSON.stringify(previous) !== JSON.stringify(routeIdentity)) {
+  if (setClientHostRouteIdentity(options.environment.id, routeIdentity)) {
     notifyRouteProfilesChanged()
   }
   return authority
@@ -239,7 +239,7 @@ export function closePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
-  if (clientHostRouteIdentities.delete(environmentId)) {
+  if (forgetClientHostRouteIdentity(environmentId)) {
     notifyRouteProfilesChanged()
   }
   return browserClientHosts.closeEnvironment(environmentId, error)
@@ -250,7 +250,7 @@ export function retirePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
-  if (clientHostRouteIdentities.delete(environmentId)) {
+  if (forgetClientHostRouteIdentity(environmentId)) {
     notifyRouteProfilesChanged()
   }
   return browserClientHosts.retireEnvironment(environmentId, error)
@@ -258,7 +258,9 @@ export function retirePairedRuntimeBrowserClientHostEnvironment(
 
 export function shutdownPairedRuntimeBrowserClientHosts(): Promise<void> {
   if (clientHostRouteIdentities.size > 0) {
-    clientHostRouteIdentities.clear()
+    for (const environmentId of clientHostRouteIdentities.keys()) {
+      forgetClientHostRouteIdentity(environmentId)
+    }
     notifyRouteProfilesChanged()
   }
   return browserClientHosts.close()

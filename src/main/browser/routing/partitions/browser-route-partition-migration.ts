@@ -12,6 +12,7 @@ export type BrowserRoutePartitionMigrationStore = {
 
 export type BrowserRoutePartitionMigration = {
   bindings: BrowserRoutePartitionMigrationStore
+  readOnly?: boolean
   identity: BrowserRoutePartitionIdentity
   /** Keep the older build's fingerprint so downgrades reopen the same storage. */
   compatibleIdentity?: BrowserRoutePartitionIdentity
@@ -43,6 +44,9 @@ export function resolveBrowserRoutePartitionBinding(
       holder === null || holder === partition
         ? compatible.bindingFingerprint
         : (bindings.get(partition) ?? compatible.bindingFingerprint)
+    if (migration.readOnly) {
+      return { partition, bindingFingerprint: bindings.get(partition) ?? fingerprint }
+    }
     bindings.rebind(partition, fingerprint, storageScope, alias)
     return { partition, bindingFingerprint: fingerprint }
   }
@@ -68,6 +72,9 @@ export function resolveBrowserRoutePartitionBinding(
       legacy.partition !== derived.partition &&
       bindings.get(legacy.partition) === legacy.bindingFingerprint
     ) {
+      if (migration.readOnly) {
+        return legacy
+      }
       bindings.rebind(legacy.partition, compatible.bindingFingerprint, storageScope, alias)
       return { partition: legacy.partition, bindingFingerprint: compatible.bindingFingerprint }
     }

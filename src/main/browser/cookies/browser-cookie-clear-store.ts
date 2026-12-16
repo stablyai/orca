@@ -1,5 +1,6 @@
 import type { Cookie, Session } from 'electron'
 import {
+  CookieSessionFatalError,
   openCookieDebuggerSession,
   type CookieClearDebugger
 } from './browser-cookie-debugger-session'
@@ -189,10 +190,22 @@ async function writeIdentityWithCdp(
   }
 }
 
+export type CookieClearStoreOptions = {
+  signal?: AbortSignal
+  canWrite?: () => boolean
+}
+
 export function openCookieClearStore(
-  targetSession: Session
+  targetSession: Session,
+  options?: CookieClearStoreOptions
 ): CookieClearStore & CookieImportWriteStore & CookieJarCdpReadStore & { dispose: () => void } {
-  const { attach, dispose } = openCookieDebuggerSession(targetSession)
+  const { attach, dispose } = openCookieDebuggerSession(targetSession, { signal: options?.signal })
+  const assertCanWrite = (): void => {
+    if (options?.signal?.aborted || (options?.canWrite && !options.canWrite())) {
+      dispose()
+      throw new CookieSessionFatalError('Cookie mutation was canceled')
+    }
+  }
   return {
     get: (filter) => targetSession.cookies.get(filter),
     remove: (url, name) => targetSession.cookies.remove(url, name),
@@ -200,19 +213,23 @@ export function openCookieClearStore(
       snapshotClearIdentitiesFromCdp((await attach()).debugger, cookies),
     restoreClearIdentities: async (identities) => {
       const cookieDebugger = (await attach()).debugger
-      await restoreEveryCookieIdentity(identities, (identity) =>
-        writeIdentityWithCdp(cookieDebugger, identity, 'restore')
-      )
+      await restoreEveryCookieIdentity(identities, (identity) => {
+        assertCanWrite()
+        return writeIdentityWithCdp(cookieDebugger, identity, 'restore')
+      })
     },
-    writeCookieIdentity: async (identity) =>
-      writeIdentityWithCdp((await attach()).debugger, identity, 'import'),
+    writeCookieIdentity: async (identity) => {
+      const cookieDebugger = (await attach()).debugger
+      assertCanWrite()
+      return writeIdentityWithCdp(cookieDebugger, identity, 'import')
+    },
     writeCookieIdentities: async (identities) => {
       if (identities.length === 0) {
         return
       }
-      await (
-        await attach()
-      ).debugger.sendCommand('Network.setCookies', {
+      const cookieDebugger = (await attach()).debugger
+      assertCanWrite()
+      await cookieDebugger.sendCommand('Network.setCookies', {
         cookies: identities.map(cdpSetCookieParamsFromIdentity)
       })
     },
@@ -220,7 +237,9 @@ export function openCookieClearStore(
       requireCdpCookies(await (await attach()).debugger.sendCommand('Network.getAllCookies')),
     // Matches name, exact domain spelling, path and partition only; never a wider family.
     deleteCdpCookie: async (slot) => {
-      await (await attach()).debugger.sendCommand('Network.deleteCookies', { ...slot })
+      const cookieDebugger = (await attach()).debugger
+      assertCanWrite()
+      await cookieDebugger.sendCommand('Network.deleteCookies', { ...slot })
     },
     dispose
   }

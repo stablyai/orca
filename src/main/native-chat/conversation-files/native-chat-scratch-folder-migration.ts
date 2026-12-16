@@ -16,6 +16,7 @@ const SCOPE = 'nativeChatVisuals.migration'
 
 type ActiveMigration = {
   controller: AbortController
+  consumers: Set<symbol>
   promise: Promise<void>
 }
 const activeMigrations = new Map<string, ActiveMigration>()
@@ -77,19 +78,35 @@ async function mergeFolder(from: string, to: string): Promise<void> {
   }
 }
 
-/** Best effort: failed work stays at its source for the next install to retry. Shares one tracked run per state directory. */
-export function migrateLegacyNativeChatVisualsFolders(
+export type LegacyNativeChatVisualsMigrationHandle = {
+  token: symbol
+  promise: Promise<void>
+  wasAborted: () => boolean
+}
+
+/**
+ * Joins or starts the tracked legacy visuals migration for `stateDirectory` under a per-attempt
+ * consumer token. Aborting a failed attempt cancels the migration only when no surviving consumer remains.
+ */
+export function acquireLegacyNativeChatVisualsMigration(
   stateDirectory: string,
   logger: StructuredAgentSessionLogger
-): Promise<void> {
+): LegacyNativeChatVisualsMigrationHandle {
+  const token = Symbol('legacy-visuals-migration-consumer')
   const existing = activeMigrations.get(stateDirectory)
   if (existing && !existing.controller.signal.aborted) {
-    return existing.promise
+    existing.consumers.add(token)
+    return {
+      token,
+      promise: existing.promise,
+      wasAborted: () => existing.controller.signal.aborted
+    }
   }
   const prior = existing?.promise ?? Promise.resolve()
   const controller = new AbortController()
   const entry: ActiveMigration = {
     controller,
+    consumers: new Set([token]),
     promise: Promise.resolve()
   }
   entry.promise = prior
@@ -115,10 +132,57 @@ export function migrateLegacyNativeChatVisualsFolders(
       }
     })
   activeMigrations.set(stateDirectory, entry)
-  return entry.promise
+  return {
+    token,
+    promise: entry.promise,
+    wasAborted: () => controller.signal.aborted
+  }
 }
 
-/** Cancels and drains tracked legacy visuals migration(s) so retries and shutdown never overlap with disk moves. */
+/** Releases one consumer; aborts and drains only when the last consumer exits. */
+export async function releaseLegacyNativeChatVisualsMigration(
+  stateDirectory: string,
+  token: symbol
+): Promise<void> {
+  const entry = activeMigrations.get(stateDirectory)
+  if (!entry) {
+    return
+  }
+  if (!entry.consumers.delete(token) || entry.consumers.size > 0) {
+    return
+  }
+  entry.controller.abort()
+  await entry.promise.catch(() => {})
+}
+
+/** Tracks a single install attempt's visuals migration, restarting if an earlier abort hit while it survived. */
+export function trackLegacyNativeChatVisualsMigration(
+  stateDirectory: string,
+  logger: StructuredAgentSessionLogger
+): { awaitReady: (isAbandoned: () => boolean) => Promise<void>; release: () => Promise<void> } {
+  let handle = acquireLegacyNativeChatVisualsMigration(stateDirectory, logger)
+  void handle.promise.catch(() => {})
+  return {
+    awaitReady: async (isAbandoned) => {
+      await handle.promise
+      while (!isAbandoned() && handle.wasAborted()) {
+        handle = acquireLegacyNativeChatVisualsMigration(stateDirectory, logger)
+        await handle.promise
+      }
+    },
+    release: () => releaseLegacyNativeChatVisualsMigration(stateDirectory, handle.token)
+  }
+}
+
+/** Best effort: failed work stays at its source for the next install to retry. Shares one tracked run per state directory. */
+export function migrateLegacyNativeChatVisualsFolders(
+  stateDirectory: string,
+  logger: StructuredAgentSessionLogger
+): Promise<void> {
+  return acquireLegacyNativeChatVisualsMigration(stateDirectory, logger).promise
+}
+
+/** Unconditionally cancels and drains tracked legacy visuals migration(s) during shutdown. */
 export async function drainLegacyNativeChatVisualsMigrations(
   stateDirectory?: string
 ): Promise<void> {
@@ -129,6 +193,7 @@ export async function drainLegacyNativeChatVisualsMigrations(
         )
       : [...activeMigrations.values()]
   for (const entry of targets) {
+    entry.consumers.clear()
     entry.controller.abort()
   }
   await Promise.allSettled(targets.map((entry) => entry.promise))

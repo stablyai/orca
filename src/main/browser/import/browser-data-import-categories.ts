@@ -1,3 +1,4 @@
+import { isBrowserCookieShuttingDown } from '../cookies/session-restore/browser-cookie-shutdown-signal'
 import type {
   BrowserCookiesImportCategoryResult,
   BrowserHistoryImportCategoryResult,
@@ -6,7 +7,10 @@ import type {
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
-import { readCookieImportPartitionGeneration } from '../cookies/refresh/browser-cookie-import-record'
+import {
+  isCookiePartitionClearing,
+  readCookieImportPartitionGeneration
+} from '../cookies/refresh/browser-cookie-import-record'
 import { retainLocalGoogleCookieClearTarget } from '../cookies/browser-google-cookie-clear-target'
 import {
   CHROMIUM_BROWSERS,
@@ -34,9 +38,20 @@ export async function importCookiesCategory(
   getSharedKey: (() => Promise<EncryptionKeyResult | null>) | undefined,
   signal?: AbortSignal,
   sites?: readonly string[],
-  expectedGeneration?: number
+  entryEpochs?: {
+    expectedPartition?: string | null
+    profilePartition?: string
+    expectedGeneration?: number
+    expectedSshTargetEpoch?: number
+    expectedSshHostEpoch?: number
+  }
 ): Promise<BrowserCookiesImportCategoryResult> {
-  if (signal?.aborted) {
+  if (
+    signal?.aborted ||
+    isBrowserCookieShuttingDown() ||
+    (entryEpochs?.profilePartition &&
+      browserSessionRegistry.getProfile(profileId)?.partition !== entryEpochs.profilePartition)
+  ) {
     return {
       status: 'error',
       importedCookies: 0,
@@ -44,6 +59,7 @@ export async function importCookiesCategory(
       error: importCanceledError()
     }
   }
+  const expectedGeneration = entryEpochs?.expectedGeneration
   const cookieImportOptions = {
     canReportPartitionSkippedCookies: true,
     ...(getSharedKey ? { getEncryptionKey: getSharedKey } : {}),
@@ -69,6 +85,16 @@ export async function importCookiesCategory(
       sshTargetId,
       browserProfileId: profileId,
       targetRegistered,
+      expectedPartition: entryEpochs?.expectedPartition,
+      expectedProfilePartition: entryEpochs?.profilePartition,
+      isTargetRegistered: () => isRegisteredSshTarget(sshTargetId),
+      ...(expectedGeneration !== undefined ? { expectedGeneration } : {}),
+      ...(entryEpochs?.expectedSshTargetEpoch !== undefined
+        ? { expectedTargetEpoch: entryEpochs.expectedSshTargetEpoch }
+        : {}),
+      ...(entryEpochs?.expectedSshHostEpoch !== undefined
+        ? { expectedHostEpoch: entryEpochs.expectedSshHostEpoch }
+        : {}),
       browserFamily: browser.family,
       browserProfile: browser.selectedProfile,
       detectedBrowser: browser,
@@ -107,7 +133,12 @@ export async function importCookiesCategory(
           error: sessionProfileNotFoundError()
         }
       }
-      if (readCookieImportPartitionGeneration(profile.partition) !== generation) {
+      if (
+        signal?.aborted ||
+        isBrowserCookieShuttingDown() ||
+        isCookiePartitionClearing(profile.partition) ||
+        readCookieImportPartitionGeneration(profile.partition) !== generation
+      ) {
         return {
           status: 'error',
           importedCookies: 0,

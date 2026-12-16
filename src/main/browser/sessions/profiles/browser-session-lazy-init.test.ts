@@ -37,7 +37,10 @@ vi.mock('../../cookies/session-restore/browser-session-cookie-restore', () => ({
 }))
 
 vi.mock('../../cookies/session-restore/browser-session-cookie-save-now', () => ({
-  readSessionCookieRestoreOutcome: mockState.restoreOutcome
+  readSessionCookieRestoreDetail: () => ({
+    outcome: mockState.restoreOutcome(),
+    unreadReason: null
+  })
 }))
 
 const PROFILE: BrowserSessionProfile = {

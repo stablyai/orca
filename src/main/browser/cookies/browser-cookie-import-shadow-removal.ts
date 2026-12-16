@@ -100,13 +100,17 @@ export async function removeCookiesShadowingImport(
   options?: {
     caches?: CoordinateKeyCaches
     liveCookies?: readonly CdpCookie[]
+    shouldContinue?: () => boolean
   }
 ): Promise<number> {
-  if (written.length === 0) {
+  if (written.length === 0 || (options?.shouldContinue && !options.shouldContinue())) {
     return 0
   }
   const caches = options?.caches ?? newCoordinateKeyCaches()
   const rawLive = options?.liveCookies ?? (await store.readAllCdpCookies())
+  if (options?.shouldContinue && !options.shouldContinue()) {
+    return 0
+  }
   const liveValueByKey = new Map<string, string>()
   const candidates: { cookie: CdpCookie; coordinate: CookieCoordinate }[] = []
   for (const cookie of rawLive) {
@@ -171,6 +175,9 @@ export async function removeCookiesShadowingImport(
   let removed = 0
   let failed = 0
   for (const slot of shadowing) {
+    if (options?.shouldContinue && !options.shouldContinue()) {
+      break
+    }
     try {
       await store.deleteCdpCookie(slot)
       removed += 1
@@ -196,9 +203,15 @@ export async function tidyCookiesShadowingImport(
   protectedSlots: readonly ProtectedCookieSlot[] | undefined,
   caches: CoordinateKeyCaches,
   log: (message: string) => void,
-  liveCookies?: readonly CdpCookie[]
+  liveCookies?: readonly CdpCookie[],
+  shouldContinue?: () => boolean
 ): Promise<void> {
-  if (!store.readAllCdpCookies || !store.deleteCdpCookie || written.length === 0) {
+  if (
+    !store.readAllCdpCookies ||
+    !store.deleteCdpCookie ||
+    written.length === 0 ||
+    (shouldContinue && !shouldContinue())
+  ) {
     return
   }
   const protectedKeys = new Set(writtenKeys.filter((key): key is string => key !== null))
@@ -217,7 +230,7 @@ export async function tidyCookiesShadowingImport(
       written,
       protectedKeys,
       log,
-      { caches, liveCookies }
+      { caches, liveCookies, shouldContinue }
     )
     if (removed > 0) {
       log(`  removed ${removed} older same-name cookies that would shadow the import`)

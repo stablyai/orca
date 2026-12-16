@@ -17,6 +17,48 @@ type StoredRecords = Map<string, CookieImportRecord>
 let loaded: Promise<StoredRecords | null> | null = null
 let changes: Promise<unknown> = Promise.resolve()
 const partitionGeneration = new Map<string, number>()
+const targetEpochs = new Map<string, number>()
+const activePartitionClears = new Map<string, number>()
+
+export const sshHostCookieTargetKey = (sshTargetId: string): string => `ssh-host:${sshTargetId}`
+export const sshCookieTargetKey = (sshTargetId: string, profileId: string): string =>
+  `ssh:${sshTargetId}:${profileId}`
+export const clientHostCookieTargetKey = (environmentId: string): string =>
+  `client-host:${environmentId}`
+export const clientCookieTargetKey = (environmentId: string, profileId: string): string =>
+  `client:${environmentId}:${profileId}`
+
+export const readCookieTargetEpoch = (targetKey: string): number => targetEpochs.get(targetKey) ?? 0
+
+export function bumpCookieTargetEpoch(targetKey: string): number {
+  const next = readCookieTargetEpoch(targetKey) + 1
+  targetEpochs.set(targetKey, next)
+  return next
+}
+
+export function isCookiePartitionClearing(partition: string): boolean {
+  return (activePartitionClears.get(partition) ?? 0) > 0
+}
+
+/** Reserves a partition clear: invalidates concurrent imports/restores until durable wipe and metadata commit finish. */
+export function beginCookiePartitionClear(partition: string): () => void {
+  activePartitionClears.set(partition, (activePartitionClears.get(partition) ?? 0) + 1)
+  invalidateCookieImportPartitionGeneration(partition)
+  let released = false
+  return () => {
+    if (released) {
+      return
+    }
+    released = true
+    const remaining = (activePartitionClears.get(partition) ?? 1) - 1
+    if (remaining <= 0) {
+      activePartitionClears.delete(partition)
+      invalidateCookieImportPartitionGeneration(partition)
+    } else {
+      activePartitionClears.set(partition, remaining)
+    }
+  }
+}
 
 function storePath(): string | null {
   try {
@@ -100,10 +142,16 @@ function load(): Promise<StoredRecords | null> {
   return pending
 }
 
-function change(apply: (records: StoredRecords) => StoredRecords | null): Promise<void> {
+function change(
+  apply: (records: StoredRecords) => StoredRecords | null,
+  strict = false
+): Promise<void> {
   const run = changes.then(async () => {
     const current = await load()
     const path = storePath()
+    if (strict && (!current || !path)) {
+      throw new Error('browser_cookie_import_record_unavailable')
+    }
     const next = current && path ? apply(current) : null
     if (!next || !path) {
       return
@@ -118,8 +166,11 @@ function change(apply: (records: StoredRecords) => StoredRecords | null): Promis
       )
       await renameFileWithWindowsRetryAsync(tmp, path)
       loaded = Promise.resolve(next)
-    } catch {
+    } catch (error) {
       await unlink(tmp).catch(() => {})
+      if (strict) {
+        throw error
+      }
     }
   })
   changes = run.catch(() => {})
@@ -138,6 +189,7 @@ export const recordCookieImport = (
   next: Parameters<typeof mergeCookieImportRecord>[1] & {
     expectedGeneration?: number
     requireMatchingSource?: boolean
+    isAuthorized?: () => boolean
   }
 ): Promise<void> =>
   change((records) => {
@@ -145,6 +197,9 @@ export const recordCookieImport = (
       next.expectedGeneration !== undefined &&
       readCookieImportPartitionGeneration(partition) !== next.expectedGeneration
     ) {
+      return null
+    }
+    if (next.isAuthorized && !next.isAuthorized()) {
       return null
     }
     const existing = records.get(partition) ?? null
@@ -171,7 +226,7 @@ export function deleteCookieImportRecord(partition: string): Promise<void> {
     const next = new Map(records)
     next.delete(partition)
     return next
-  })
+  }, true)
 }
 
 export function forgetCookieImportRecord(partition: string): Promise<void> {

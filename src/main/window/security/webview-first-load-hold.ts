@@ -1,8 +1,12 @@
 import { app } from 'electron'
-import { observeBrowserExtensionGuestIfLoaded } from '../../browser/extensions/browser-extension-runtime-hooks'
+import {
+  holdWebviewFirstLoadForExtensionsIfLoaded,
+  observeBrowserExtensionGuestIfLoaded
+} from '../../browser/extensions/browser-extension-runtime-hooks'
 import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
 import {
   discardPendingBrowserPageAttach,
+  cancelAdmittedBrowserPageAttach,
   startBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-attach'
 import { isBrowserRoutePartition } from '../../browser/routing/partitions/browser-route-identity'
@@ -13,6 +17,45 @@ import {
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 
 const heldDeferredAttachGuests = new WeakSet<Electron.WebContents>()
+
+export function gateWebviewAttachForSessionInit(args: {
+  embedder: Electron.WebContents
+  params: Record<string, string>
+  partition: string
+  attachArgument: string | null
+  extensionProfileId: string | null
+  isProfilePartition: boolean
+  isRoutePartition: boolean
+  isLocalSshPartition: boolean
+}): boolean {
+  const resolved = resolveWebviewSessionReady(args)
+  if (resolved.blocked) {
+    const blockedPageId = args.attachArgument
+      ? cancelAdmittedBrowserPageAttach(args.attachArgument)
+      : null
+    if (blockedPageId && !args.embedder.isDestroyed()) {
+      args.embedder.send('browser:attach-failed', {
+        browserPageId: blockedPageId,
+        attachToken: args.attachArgument,
+        reason: 'browser_session_init_blocked'
+      })
+    }
+    return false
+  }
+  if (resolved.ready) {
+    holdWebviewFirstLoadUntilReady(
+      args.embedder,
+      args.params,
+      resolved.ready,
+      args.extensionProfileId,
+      { attachToken: args.attachArgument }
+    )
+  } else if (args.extensionProfileId) {
+    void browserSessionRegistry.attachExtensions(args.extensionProfileId)
+    holdWebviewFirstLoadForExtensionsIfLoaded(args.embedder, args.extensionProfileId, args.params)
+  }
+  return true
+}
 
 /** Materializes deferred profile policies or returns pending cookie-restore readiness for profile and route partitions. */
 export function resolveWebviewSessionReady(args: {
@@ -54,14 +97,14 @@ export function holdWebviewFirstLoadUntilReady(
   params: Record<string, string>,
   ready: Promise<void>,
   extensionProfileId?: string | null,
-  options?: { deferredPageAttach?: boolean }
+  options?: { attachToken?: string | null }
 ): void {
   // Suppress unhandled rejections if guest creation is cancelled before web-contents-created fires.
   void ready.catch(() => {})
-  const deferredPageAttach = options?.deferredPageAttach === true
+  const deferredPageAttach = Boolean(options?.attachToken)
   const afterReady = extensionProfileId
     ? async (guest: Electron.WebContents): Promise<void> => {
-        browserSessionRegistry.attachExtensions(extensionProfileId)
+        await browserSessionRegistry.attachExtensions(extensionProfileId)
         // Guests created while session init deferred attach missed web-contents-created observation.
         if (!guest.isDestroyed()) {
           observeBrowserExtensionGuestIfLoaded(guest)
@@ -79,6 +122,9 @@ export function holdWebviewFirstLoadUntilReady(
   }
   // Electron creates the guest synchronously right after will-attach-webview.
   const claim = (_event: Electron.Event, guest: Electron.WebContents): void => {
+    if (guest.getType() !== 'webview' || guest.hostWebContents !== embedder) {
+      return
+    }
     app.off('web-contents-created', claim)
     if (deferredPageAttach) {
       heldDeferredAttachGuests.add(guest)
@@ -108,12 +154,13 @@ export function holdWebviewFirstLoadUntilReady(
       guest.once('destroyed', done)
     })
     // Abort held navigation and extension startup on init failure (e.g., deleted profile, cookie restore timeout, or proxy failure).
-    void Promise.all([attached, ready])
+    void attached
+      .then(() => ready)
       .then(async () => {
-        heldDeferredAttachGuests.delete(guest)
         if (!guest.isDestroyed()) {
           await afterReady?.(guest)
         }
+        heldDeferredAttachGuests.delete(guest)
         if (src || deferredPageAttach) {
           guest.off('did-start-navigation', onNavigate)
         }
@@ -138,8 +185,15 @@ export function holdWebviewFirstLoadUntilReady(
         if (src || deferredPageAttach) {
           guest.off('did-start-navigation', onNavigate)
         }
-        if (deferredPageAttach) {
-          discardPendingBrowserPageAttach(guest)
+        const pageId = deferredPageAttach ? discardPendingBrowserPageAttach(guest) : null
+        const reason = error instanceof Error && error.message ? error.message : String(error)
+        if (pageId && !embedder.isDestroyed() && !guest.isDestroyed() && !navigated) {
+          embedder.send('browser:attach-failed', {
+            browserPageId: pageId,
+            attachToken: options?.attachToken,
+            webContentsId: guest.id,
+            reason
+          })
         }
       })
   }

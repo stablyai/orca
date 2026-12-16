@@ -4,7 +4,11 @@ import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
 import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import { groupByScope, noteScopeChange } from './browser-session-cookie-scopes'
 import { scheduleSave, writeTrackedSnapshot } from './browser-session-cookie-restore'
-import { isSessionCookieSnapshotAbsent, snapshotPath } from './browser-session-cookie-snapshot-file'
+import {
+  isSessionCookieSnapshotAbsent,
+  snapshotPath,
+  removeSessionCookieSnapshot
+} from './browser-session-cookie-snapshot-file'
 import {
   admittedSessionCookieTracker,
   pendingSnapshotRemoval,
@@ -40,11 +44,7 @@ export async function clearBrowserProfileCookieJar(
   target: Session,
   profile: { id: string; partition: string }
 ): Promise<void> {
-  const recordStore = await import('../refresh/browser-cookie-import-record').catch(() => null)
-  // Fence concurrent imports and revoke approvals immediately without deleting the Refresh record before clear succeeds.
-  recordStore?.invalidateCookieImportPartitionGeneration(profile.partition)
   await clearBrowserCookieJar(target, snapshotPath(profile.id))
-  await recordStore?.deleteCookieImportRecord(profile.partition).catch(() => {})
 }
 
 /** For a clear already made in the live jar: see `clearCookiesDurably`. */
@@ -97,7 +97,16 @@ export async function clearCookiesDurably<T>(
     if (sessionCookieTrackers.has(filePath) || !isAuthorized()) {
       return { result, persisted: false }
     }
-    return { result, persisted: await isSessionCookieSnapshotAbsent(filePath) }
+    if (!partial && options?.filePath) {
+      await removeSessionCookieSnapshot(filePath)
+    }
+    return {
+      result,
+      persisted:
+        !sessionCookieTrackers.has(filePath) &&
+        isAuthorized() &&
+        (await isSessionCookieSnapshotAbsent(filePath))
+    }
   }
   const { result, persisted } = await queueSnapshotWrite(tracker, async () => {
     await tracker.restored

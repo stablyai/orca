@@ -69,16 +69,21 @@ async function attachCookieClearSession(
   }
 }
 
-export function openCookieDebuggerSession(targetSession: Session) {
+export function openCookieDebuggerSession(
+  targetSession: Session,
+  options?: { signal?: AbortSignal }
+) {
   let attached: CookieClearSession | null = null
   let pendingAttach: Promise<CookieClearSession> | null = null
-  let disposed = isBrowserCookieShuttingDown()
+  const operationSignal = options?.signal
+  let disposed = isBrowserCookieShuttingDown() || operationSignal?.aborted === true
   const retirement = new AbortController()
   let unregisterShutdown: (() => void) | null = null
   const dispose = () => {
     disposed = true
     unregisterShutdown?.()
     unregisterShutdown = null
+    operationSignal?.removeEventListener('abort', dispose)
     try {
       attached?.dispose()
     } finally {
@@ -90,6 +95,7 @@ export function openCookieDebuggerSession(targetSession: Session) {
     retirement.abort()
   } else {
     unregisterShutdown = registerActiveCookieDebuggerStore(dispose)
+    operationSignal?.addEventListener('abort', dispose, { once: true })
   }
   const bounded = async <T>(operation: () => Promise<T>): Promise<T> => {
     if (disposed || isBrowserCookieShuttingDown() || retirement.signal.aborted) {

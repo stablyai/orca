@@ -10,7 +10,6 @@ import {
   clearBrowserSessionPartitionPolicies,
   forgetBrowserSessionPartitionConfiguration,
   installBrowserSessionPartitionPoliciesSync,
-  isBrowserSessionPartitionConfigured,
   retireBrowserSessionUserAgentPolicy
 } from '../partition-policies/browser-session-partition-policies'
 import { invalidateBrowserSessionProxyApplication } from '../proxy/browser-session-proxy'
@@ -43,18 +42,19 @@ export async function retireFailedBrowserSessionProfile(
 export function fenceDeletedBrowserSessionProfileSync(profile: BrowserSessionProfile): boolean {
   invalidateCookieImportPartitionGeneration(profile.partition)
   try {
-    if (!isBrowserSessionPartitionConfigured(profile.partition)) {
-      installBrowserSessionPartitionPoliciesSync(profile, {
-        downloads: 'deny',
-        permissions: 'deny',
-        userAgentExceptions: false
-      })
-    }
     const sess = session.fromPartition(profile.partition)
     markCookieSessionRetired(sess)
     invalidateBrowserSessionProxyApplication(sess)
-    cancelBrowserWebAuthnAccountRequestsForSession(sess)
     void retireProxySessionApplication(sess).catch(warnProxyReleaseFailed(profile.partition))
+    // A previously configured session must replace its allow handlers too.
+    forgetBrowserSessionPartitionConfiguration(profile.partition)
+    installBrowserSessionPartitionPoliciesSync(profile, {
+      downloads: 'deny',
+      permissions: 'deny',
+      userAgentExceptions: false
+    })
+    forgetBrowserSessionPartitionConfiguration(profile.partition)
+    cancelBrowserWebAuthnAccountRequestsForSession(sess)
     return true
   } catch {
     return false

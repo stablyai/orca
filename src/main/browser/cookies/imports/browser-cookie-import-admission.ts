@@ -5,7 +5,11 @@ import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-
 import { isBrowserRoutePartitionRetiring } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { isCookieSessionRetired } from '../mutation/cookie-mutation-lock'
-import { readCookieImportPartitionGeneration } from '../refresh/browser-cookie-import-record'
+import {
+  isCookiePartitionClearing,
+  readCookieImportPartitionGeneration
+} from '../refresh/browser-cookie-import-record'
+import { isBrowserCookieShuttingDown } from '../session-restore/browser-cookie-shutdown-signal'
 
 export type CookieImportAdmission =
   | { ok: false; result: BrowserCookieImportResult }
@@ -13,7 +17,7 @@ export type CookieImportAdmission =
       ok: true
       targetProfileId: string | null
       generation: number
-      /** Returns null while the target profile, route, signal, and import generation remain valid; otherwise the refusal. */
+      /** Returns null while the target profile, route, signal, clear fence, shutdown, and generation remain valid. */
       revalidate: (options?: { isRefresh?: boolean }) => BrowserCookieImportResult | null
     }
 
@@ -23,9 +27,18 @@ export type CookieImportAdmission =
  */
 export async function admitBrowserCookieImportTarget(
   targetPartition: string,
-  options: { isRefresh?: boolean; expectedGeneration?: number; signal?: AbortSignal } = {}
+  options: {
+    isRefresh?: boolean
+    expectedGeneration?: number
+    signal?: AbortSignal
+    shouldWrite?: () => boolean
+  } = {}
 ): Promise<CookieImportAdmission> {
-  if (options.signal?.aborted) {
+  if (
+    options.signal?.aborted ||
+    isBrowserCookieShuttingDown() ||
+    (options.shouldWrite && !options.shouldWrite())
+  ) {
     return { ok: false, result: { ok: false, reason: 'Import was canceled.' } }
   }
   const isRoute = isBrowserRoutePartition(targetPartition)
@@ -36,7 +49,11 @@ export async function admitBrowserCookieImportTarget(
   const generation =
     options.expectedGeneration ?? readCookieImportPartitionGeneration(targetPartition)
   const revalidate = (recheck?: { isRefresh?: boolean }): BrowserCookieImportResult | null => {
-    if (options.signal?.aborted) {
+    if (
+      options.signal?.aborted ||
+      isBrowserCookieShuttingDown() ||
+      (options.shouldWrite && !options.shouldWrite())
+    ) {
       return { ok: false, reason: 'Import was canceled.' }
     }
     if (
@@ -51,7 +68,10 @@ export async function admitBrowserCookieImportTarget(
     if (isCookieSessionRetired(session.fromPartition(targetPartition))) {
       return browserCookieImportFailure('profileNotFound')
     }
-    if (readCookieImportPartitionGeneration(targetPartition) !== generation) {
+    if (
+      isCookiePartitionClearing(targetPartition) ||
+      readCookieImportPartitionGeneration(targetPartition) !== generation
+    ) {
       return (recheck?.isRefresh ?? options.isRefresh)
         ? browserCookieImportFailure('noRefreshSource')
         : { ok: false, reason: 'Import was canceled.' }

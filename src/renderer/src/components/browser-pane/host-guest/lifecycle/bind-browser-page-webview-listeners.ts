@@ -17,6 +17,7 @@ import { subscribeBrowserSystemResume } from '../recovery/browser-system-resume'
 import {
   BROWSER_GUEST_DISCARDED,
   BROWSER_GUEST_LOST_DURING_DISCARD,
+  consumeBrowserPageExplicitAttachRetry,
   isBrowserPageRendererRecoveryPending,
   moveFocusToRendererBeforeWebviewDetach
 } from '../webview-registry'
@@ -24,10 +25,8 @@ import type { AttachBrowserPageWebviewArgs } from './attach-browser-page-webview
 import { createBrowserPageWebviewGuestSession } from './browser-page-webview-guest-session'
 import {
   bindBrowserPageDeferredAttachFailureHandler,
-  consumeParkedBrowserPageAttachFailure,
   isBrowserPageAttachWaiting,
-  resumeParkedBrowserPageAttach,
-  settleParkedBrowserPageAttach,
+  resumeMountedBrowserPageAttach,
   startBrowserPageDeferredAttach
 } from './browser-page-deferred-attach'
 import { createBrowserPageWebviewLoadingHandlers } from './browser-page-webview-loading-handlers'
@@ -235,40 +234,37 @@ export function bindBrowserPageWebviewListeners({
     })
   })
 
-  const unbindDeferredAttachFailure = bindBrowserPageDeferredAttachFailureHandler(webview, () =>
-    guestRecovery.failAttach()
+  const unbindDeferredAttachFailure = bindBrowserPageDeferredAttachFailureHandler(
+    webview,
+    guestRecovery.failAttach
   )
   if (needsInitialNavigation) {
     publishNativeChatVisualGuestTheme()
-    // Why: set src only after listeners attach so a fast localhost failure isn't missed.
     const initialUrl =
       normalizeBrowserGuestSrc(initialBrowserUrlRef.current) ?? ORCA_BROWSER_BLANK_URL
-    const navigationUrl = takeKagiPrivateInitialNavigation(
-      browserTabId,
-      browserTabUrlRef.current,
-      initialUrl
-    )
     lastKnownWebviewUrlRef.current = initialUrl
     webview.dataset.orcaAttachPending = 'true'
     startBrowserPageDeferredAttach({
       webview,
       browserTabId,
-      initialUrl: navigationUrl,
+      initialUrl: takeKagiPrivateInitialNavigation(
+        browserTabId,
+        browserTabUrlRef.current,
+        initialUrl
+      ),
       lastKnownWebviewUrlRef,
-      retry: isBrowserPageRendererRecoveryPending(browserTabId),
-      onFailed: () => guestRecovery.failAttach()
+      retry: consumeBrowserPageExplicitAttachRetry(browserTabId),
+      onFailed: guestRecovery.failAttach
     })
-  } else if (consumeParkedBrowserPageAttachFailure(webview)) {
-    guestRecovery.failAttach()
-  } else if (webview.dataset.orcaAttachMarker) {
-    resumeParkedBrowserPageAttach(webview)
-  } else if (isPaintableRef.current && !isBrowserPageAttachWaiting(webview)) {
-    settleParkedBrowserPageAttach(webview)
-    if (isBrowserPageRendererRecoveryPending(browserTabId)) {
-      guestRecovery.recoverRenderer()
-    } else {
-      guestRecovery.validateAfterResume()
-    }
+  } else {
+    resumeMountedBrowserPageAttach({
+      webview,
+      isPaintable: isPaintableRef.current,
+      isRendererRecoveryPending: isBrowserPageRendererRecoveryPending(browserTabId),
+      onFailed: guestRecovery.failAttach,
+      onRecoverRenderer: guestRecovery.recoverRenderer,
+      onValidateAfterResume: guestRecovery.validateAfterResume
+    })
   }
 
   return () => {

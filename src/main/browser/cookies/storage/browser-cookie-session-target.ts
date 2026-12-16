@@ -7,7 +7,7 @@ export function cookieImportTarget(targetPartition: string): CookieImportTarget 
   return {
     partition: targetPartition,
     mutationLockOwner: targetSession,
-    openWriteStore: () => openCookieClearStore(targetSession),
+    openWriteStore: (options) => openCookieClearStore(targetSession, options),
     flushStore: () => targetSession.cookies.flushStore()
   }
 }

@@ -43,6 +43,8 @@ type BrowserLoadFailureOverlayProps = {
   sshRoutedHint?: boolean
   /** Set when the page's SSH host carries a persisted "Try anyway": undoes it so the connection check runs again. */
   onRecheckSshRoute?: (() => void) | null
+  /** Set when a profile's saved session snapshot cannot be read; opens in a fresh isolated profile without clearing saved logins. */
+  onOpenTemporaryProfile?: (() => void) | null
   /** How the page reaches the network; omit when this pane can't tell. */
   route?: BrowserLoadFailureRoute | null
   /** Set by panes whose Retry goes out the page's own route, so the page can recover by itself. */
@@ -95,6 +97,7 @@ export function BrowserLoadFailureOverlay({
   onProceedCertificate,
   sshRoutedHint,
   onRecheckSshRoute,
+  onOpenTemporaryProfile,
   route = null,
   autoRetry
 }: BrowserLoadFailureOverlayProps): React.JSX.Element {
@@ -245,6 +248,11 @@ export function BrowserLoadFailureOverlay({
               ) : (
                 <>
                   {retryButton}
+                  {onOpenTemporaryProfile ? (
+                    <Button size="sm" variant="outline" onClick={onOpenTemporaryProfile}>
+                      {t('browser.loadFailure.openTemporaryProfile', 'Open in temporary profile')}
+                    </Button>
+                  ) : null}
                   {onRecheckSshRoute ? (
                     <Button
                       size="sm"

@@ -215,6 +215,7 @@ export type BrowserApi = {
     skipProbe?: boolean
   }) => Promise<{ partition: string }>
   sessionCreateProfile: (args: {
+    temporary?: boolean
     scope: BrowserSessionProfileScope
     label: string
   }) => Promise<BrowserSessionProfile | null>

@@ -11,10 +11,19 @@ export type BrowserHistoryEntry = {
   visitCount: number
 }
 
+export type BrowserSessionAttachFailureCause =
+  | 'keychain_locked'
+  | 'unsupported_format'
+  | 'snapshot_io'
+  | 'cookies_incomplete'
+  | 'proxy_failed'
+  | 'timeout'
+
 export type BrowserLoadError = {
   code: number
   description: string
   validatedUrl: string
+  cause?: BrowserSessionAttachFailureCause
 }
 
 export type BrowserCertificateFailure = {

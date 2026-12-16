@@ -14,8 +14,9 @@ type BrowserPageGuestRecoveryOptions = {
   setPending: (pending: boolean) => void
   validateRegistration: () => Promise<boolean | null>
   replaceGuest: () => Promise<void>
+  onExplicitRetry?: () => void
   onReplacementReady: () => void
-  onRecoveryFailed: () => void
+  onRecoveryFailed: (reason?: string) => void
   onRecoverySucceeded: () => void
 }
 
@@ -23,7 +24,7 @@ export type BrowserPageGuestRecovery = {
   confirmRegistration: () => void
   dispose: () => void
   isDisposed: () => boolean
-  failAttach: () => void
+  failAttach: (reason?: string) => void
   finish: () => boolean
   recoverRenderer: () => void
   retryRecovery: () => void
@@ -45,23 +46,25 @@ export function createBrowserPageGuestRecovery(
   let lifecycleGeneration = 0
   let registrationConfirmedGeneration = -1
 
-  const clearRecoveryTimer = (): void => {
-    if (recoveryTimer !== null) {
-      window.clearTimeout(recoveryTimer)
-      recoveryTimer = null
+  const clearTimer = (id: number | null): null => {
+    if (id !== null) {
+      window.clearTimeout(id)
     }
+    return null
+  }
+  const clearRecoveryTimer = (): void => {
+    recoveryTimer = clearTimer(recoveryTimer)
   }
   const clearValidationRetry = (): void => {
-    if (validationRetryTimer !== null) {
-      window.clearTimeout(validationRetryTimer)
-      validationRetryTimer = null
-    }
+    validationRetryTimer = clearTimer(validationRetryTimer)
   }
   const clearValidationTimeout = (): void => {
-    if (validationTimeoutTimer !== null) {
-      window.clearTimeout(validationTimeoutTimer)
-      validationTimeoutTimer = null
-    }
+    validationTimeoutTimer = clearTimer(validationTimeoutTimer)
+  }
+  const clearAllTimers = (): void => {
+    clearRecoveryTimer()
+    clearValidationRetry()
+    clearValidationTimeout()
   }
   const finish = (): boolean => {
     const completedRecovery = recoveryStarted
@@ -78,18 +81,16 @@ export function createBrowserPageGuestRecovery(
     options.setPending(false)
     options.onRecoveryFailed()
   }
-  const failAttach = (): void => {
+  const failAttach = (reason?: string): void => {
     if (disposed || !options.isCurrentWebview() || !options.browserPageExists()) {
       return
     }
     recoveryStarted = false
     replacementRequired = true
     replacementRequested = false
-    clearRecoveryTimer()
-    clearValidationRetry()
-    clearValidationTimeout()
+    clearAllTimers()
     options.setPending(false)
-    options.onRecoveryFailed()
+    options.onRecoveryFailed(reason)
   }
   const watchRecovery = (): void => {
     clearRecoveryTimer()
@@ -275,9 +276,7 @@ export function createBrowserPageGuestRecovery(
     dispose: () => {
       disposed = true
       lifecycleGeneration += 1
-      clearRecoveryTimer()
-      clearValidationRetry()
-      clearValidationTimeout()
+      clearAllTimers()
     },
     isDisposed: () => disposed,
     failAttach,
@@ -295,6 +294,7 @@ export function createBrowserPageGuestRecovery(
       recoveryStarted = false
       options.setPending(false)
       if (replacementRequired) {
+        options.onExplicitRetry?.()
         recoveryStarted = true
         replaceGuest()
         return

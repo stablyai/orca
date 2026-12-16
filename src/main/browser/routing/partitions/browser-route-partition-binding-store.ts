@@ -14,6 +14,12 @@ import {
   type BrowserRoutePartitionBinding
 } from './browser-route-partition-binding-file'
 
+let revision = 0
+
+export function browserRouteBindingRevision(): number {
+  return revision
+}
+
 const DEFAULT_MAX_BINDINGS = 512
 const DEFAULT_MAX_FILE_BYTES = 256 * 1024
 const TOUCH_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -195,6 +201,7 @@ export class BrowserRoutePartitionBindingStore {
   }
 
   private persist(state: BindingState): void {
+    revision += 1
     mkdirSync(dirname(this.options.filePath), { recursive: true })
     this.writeDurably(
       `${JSON.stringify({ version: BINDING_STORE_VERSION, bindings: state.bindings })}\n`

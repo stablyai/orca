@@ -19,6 +19,7 @@ export type BrowserRoutePartitionStorageDependencies = {
   removePartitionDirectory(directory: string): Promise<void>
   /** After retirement settles: partitions this release tried to clear may be restored again. */
   releaseRetiredPartitions?(partitions: readonly string[]): void
+  completePartitionCleanup?(partition: string): Promise<void>
 }
 
 export type BrowserRoutePartitionStorageRelease = {
@@ -129,7 +130,11 @@ export async function releaseBrowserRoutePartitionStorage(
           if (becameLiveAtCommit.has(partition)) {
             return 'aborted'
           }
-          return commitFailed ? 'failed' : 'cleared'
+          if (commitFailed) {
+            return 'failed'
+          }
+          await dependencies.completePartitionCleanup?.(partition)
+          return 'cleared'
         } catch (error) {
           failures.push(error)
           return attemptedClear ? 'failed' : 'live'

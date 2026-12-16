@@ -1,3 +1,8 @@
+import {
+  browserCookieRefreshSource,
+  refreshBrowserCookies
+} from '../../browser/cookies/refresh/browser-cookie-refresh-targets'
+import { isBrowserCookieShuttingDown } from '../../browser/cookies/session-restore/browser-cookie-shutdown-signal'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
@@ -120,7 +125,7 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
         return importCookiesIntoSshRoutePartition({
           sshTargetId,
           browserProfileId: args.profileId,
-          targetRegistered: await isRegisteredSshTarget(sshTargetId),
+          isTargetRegistered: () => isRegisteredSshTarget(sshTargetId),
           browserFamily: args.browserFamily,
           browserProfile: args.browserProfile,
           cookieImportOptions
@@ -144,7 +149,10 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
         if (browserSessionRegistry.profileIdForPartition(profile.partition) !== args.profileId) {
           return browserCookieImportFailure('profileNotFound')
         }
-        if (readCookieImportPartitionGeneration(profile.partition) !== expectedGeneration) {
+        if (
+          isBrowserCookieShuttingDown() ||
+          readCookieImportPartitionGeneration(profile.partition) !== expectedGeneration
+        ) {
           return { ok: false, reason: 'Import was canceled.' }
         }
         browserSessionRegistry.updateProfileSource(args.profileId, {
@@ -164,8 +172,6 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
       if (!isTrustedBrowserRenderer(event.sender) || !target) {
         return { source: null }
       }
-      const { browserCookieRefreshSource } =
-        await import('../../browser/cookies/refresh/browser-cookie-refresh-targets')
       const source = await browserCookieRefreshSource(target)
       return source === undefined ? null : { source }
     }
@@ -185,8 +191,6 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
         typeof args === 'object' && args !== null && 'includeChanged' in args
           ? args.includeChanged === true
           : false
-      const { refreshBrowserCookies } =
-        await import('../../browser/cookies/refresh/browser-cookie-refresh-targets')
       return refreshBrowserCookies(target, includeChanged, isRegisteredSshTarget)
     }
   )

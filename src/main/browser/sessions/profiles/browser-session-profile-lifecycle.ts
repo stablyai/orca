@@ -10,15 +10,18 @@ import {
   forgetBrowserSessionProfileMeta,
   type BrowserSessionMeta
 } from './browser-session-meta-store'
-import { invalidateCookieImportPartitionGeneration } from '../../cookies/refresh/browser-cookie-import-record'
+import {
+  beginCookiePartitionClear,
+  deleteCookieImportRecord
+} from '../../cookies/refresh/browser-cookie-import-record'
 import type { BrowserSessionLazyInitializer } from './browser-session-lazy-init'
 import type { BrowserSessionProfileMap } from './browser-session-profile-map'
 
 export type BrowserSessionProfileLifecycleContext = {
   profiles: BrowserSessionProfileMap
   lazyInit: BrowserSessionLazyInitializer
-  loadPersistedMeta: () => BrowserSessionMeta
-  persistMeta: (updates: Partial<BrowserSessionMeta>) => void
+  loadPersistedMeta: (strict?: boolean) => BrowserSessionMeta
+  persistMeta: (updates: Partial<BrowserSessionMeta>, strict?: boolean) => void
   persistProfiles: () => void
   clearPendingCookieImport: (partition: string) => Promise<void>
   onProfilesChanged: () => void
@@ -30,17 +33,25 @@ export async function createBrowserSessionProfile(
   ctx: BrowserSessionProfileLifecycleContext,
   scope: BrowserSessionProfileScope,
   label: string,
-  owner?: BrowserSessionProfile['owner']
+  owner?: BrowserSessionProfile['owner'],
+  temporary = false
 ): Promise<BrowserSessionProfile | null> {
   // IPC callers can pass values outside the TypeScript scope union.
   if (scope !== 'isolated' && scope !== 'imported') {
     return null
   }
   const id = randomUUID()
-  const partition = getOrcaProfileBrowserSessionPartition(ctx.activeOrcaProfileId, id)
+  const partition = temporary
+    ? `orca-browser-temporary-${id}`
+    : getOrcaProfileBrowserSessionPartition(ctx.activeOrcaProfileId, id)
   const profile: BrowserSessionProfile = { id, scope, partition, label, source: null, owner }
   try {
     await installBrowserSessionPartitionPolicies(profile)
+    if (!temporary) {
+      const { trackBrowserSessionCookies } =
+        await import('../../cookies/session-restore/browser-session-cookie-restore')
+      trackBrowserSessionCookies(profile)
+    }
   } catch (error) {
     const retirement = await import('./browser-session-profile-retirement')
     await retirement.retireFailedBrowserSessionProfile(partition, session.fromPartition(partition))
@@ -48,10 +59,9 @@ export async function createBrowserSessionProfile(
   }
   ctx.profiles.set(profile.id, profile)
   ctx.lazyInit.markCreated(profile.partition, session.fromPartition(profile.partition))
-  ctx.persistProfiles()
-  void import('../../cookies/session-restore/browser-session-cookie-restore')
-    .then(({ trackBrowserSessionCookies }) => trackBrowserSessionCookies(profile))
-    .catch(() => {})
+  if (!temporary) {
+    ctx.persistProfiles()
+  }
   ctx.onProfilesChanged()
   return profile
 }
@@ -89,14 +99,16 @@ export async function deleteBrowserSessionProfile(
   ) {
     return false
   }
+  // Resolve retirement module before deleting so local Session fencing runs synchronously before persistence/notify.
+  const retirement = await import('./browser-session-profile-retirement')
+  if (ctx.profiles.get(profileId)?.partition !== profile.partition) {
+    return false
+  }
   ctx.profiles.delete(profileId)
-  invalidateCookieImportPartitionGeneration(profile.partition)
   const pendingCookieRestore = ctx.lazyInit.forget(profile.partition)
+  const fenced = retirement.fenceDeletedBrowserSessionProfileSync(profile)
   ctx.persistProfiles()
   ctx.onProfilesChanged()
-  // Fence the local Session immediately on removal before any async staged-file or route teardown.
-  const retirement = await import('./browser-session-profile-retirement')
-  const fenced = retirement.fenceDeletedBrowserSessionProfileSync(profile)
   let stagedCleared = true
   try {
     await ctx.clearPendingCookieImport(profile.partition)
@@ -107,11 +119,16 @@ export async function deleteBrowserSessionProfile(
       error
     )
   }
-  ctx.persistMeta(
-    forgetBrowserSessionProfileMeta(ctx.loadPersistedMeta(), profile, ctx.defaultPartition, {
-      keepPendingImport: !stagedCleared
-    })
-  )
+  try {
+    ctx.persistMeta(
+      forgetBrowserSessionProfileMeta(ctx.loadPersistedMeta(true), profile, ctx.defaultPartition, {
+        keepPendingImport: !stagedCleared
+      }),
+      true
+    )
+  } catch (error) {
+    console.warn('[browser-session] Could not prune profile metadata', error)
+  }
   await retirement.retireDeletedBrowserSessionProfile(
     profile,
     onProfileDeleted,
@@ -129,6 +146,8 @@ export async function clearBrowserProfileCookies(
   if (!profile) {
     return false
   }
+  // Hold a clear reservation across restore wait, live wipe, snapshot removal, staged cleanup, and badge commit.
+  const releaseClear = beginCookiePartitionClear(profile.partition)
   try {
     await ctx.lazyInit.ensureInitialized(profile.partition, {
       readiness: 'cookies',
@@ -141,22 +160,31 @@ export async function clearBrowserProfileCookies(
       await import('../../cookies/session-restore/browser-session-cookie-clear')
     await clearBrowserProfileCookieJar(session.fromPartition(profile.partition), profile)
     ctx.lazyInit.markCookiesCleared(profile.partition)
+    await deleteCookieImportRecord(profile.partition)
 
     // Remove staged DB/WAL/SHM files before discarding metadata; surface failure if cleanup throws.
     await ctx.clearPendingCookieImport(profile.partition)
 
     const current = ctx.profiles.get(profileId)
     if (current && current.partition === profile.partition) {
-      ctx.profiles.set(profileId, { ...current, source: null })
+      const updated = { ...current, source: null }
       ctx.persistMeta(
         profileId === 'default'
           ? { defaultSource: null }
-          : { profiles: [...ctx.profiles.values()].filter((p) => p.id !== 'default') }
+          : {
+              profiles: [...ctx.profiles.values()]
+                .filter((p) => p.id !== 'default' && p.partition.startsWith('persist:'))
+                .map((p) => (p.id === profileId ? updated : p))
+            },
+        true
       )
+      ctx.profiles.set(profileId, updated)
       ctx.onProfilesChanged()
     }
     return true
   } catch {
     return false
+  } finally {
+    releaseClear()
   }
 }

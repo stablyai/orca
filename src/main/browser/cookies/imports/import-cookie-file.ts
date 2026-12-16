@@ -89,19 +89,19 @@ export async function importCookiesFromFile(
 
   const admission = await admitBrowserCookieImportTarget(targetPartition, {
     expectedGeneration,
-    signal: options.signal
+    signal: options.signal,
+    shouldWrite: options.shouldWrite
   })
   if (!admission.ok) {
     return admission.result
   }
-  const baseShouldWrite = options.shouldWrite
   const result = await importValidatedCookies(
     validated,
     entries.length,
     cookieImportTarget(targetPartition),
     {
       signal: options.signal,
-      shouldWrite: () => admission.revalidate() === null && (!baseShouldWrite || baseShouldWrite())
+      shouldWrite: () => admission.revalidate() === null
     }
   )
   const postWriteInvalid = admission.revalidate()
@@ -109,7 +109,10 @@ export async function importCookiesFromFile(
     return postWriteInvalid
   }
   if (result.ok && result.summary.importedCookies > 0 && options.saveSessionCookies !== false) {
-    await saveSessionCookiesAfterImport(targetPartition)
+    const saved = await saveSessionCookiesAfterImport(targetPartition)
+    if (!saved) {
+      return { ok: false, reason: 'Import was canceled.' }
+    }
     const afterSaveInvalid = admission.revalidate()
     if (afterSaveInvalid) {
       return afterSaveInvalid

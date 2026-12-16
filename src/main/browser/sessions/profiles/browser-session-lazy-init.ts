@@ -12,11 +12,12 @@ import { holdBrowserSessionRequestGate } from '../requests/browser-session-reque
 import {
   awaitOrRetryPartitionProxy,
   awaitRetainedCookieNavWait,
-  COOKIE_RESTORE_UNREAD_ERROR,
   createPartitionInitState,
+  isCookieRestoreRecoverableByClearError,
   startPartitionCookieRestore,
   type PartitionInitState
 } from './browser-session-lazy-init-state'
+import { isCookiePartitionClearing } from '../../cookies/refresh/browser-cookie-import-record'
 import type { BrowserSessionProfileMap } from './browser-session-profile-map'
 
 export type EnsureBrowserSessionInitOptions = {
@@ -192,6 +193,9 @@ export class BrowserSessionLazyInitializer {
   }
 
   ensureInitialized(partition: string, options?: EnsureBrowserSessionInitOptions): Promise<void> {
+    if (isCookiePartitionClearing(partition) && !options?.allowUnreadSnapshot) {
+      return Promise.reject(new Error('browser_session_cookie_clear_in_progress'))
+    }
     const state = this.states.get(partition)
     const wasLocalProfile = this.profiles.idForPartition(partition) !== null
     if (!state) {
@@ -269,16 +273,22 @@ export class BrowserSessionLazyInitializer {
     if (state.cookieRestoreSettled) {
       return null
     }
-    const run = this.ensureCookieRestoreStarted(partition, state)
+    const run = this.ensureCookieRestoreStarted(partition, state, false)
     return run ? awaitRetainedCookieNavWait(state, run, retryWait) : null
   }
 
   private ensureCookieRestoreStarted(
     partition: string,
-    state: PartitionInitState
+    state: PartitionInitState,
+    allowDuringClear: boolean
   ): Promise<void> | null {
     if (state.cookieRestore) {
       return state.cookieRestore
+    }
+    if (isCookiePartitionClearing(partition)) {
+      return allowDuringClear
+        ? null
+        : Promise.reject(new Error('browser_session_cookie_clear_in_progress'))
     }
     if (!state.cookieRestoreNeedsRetry) {
       return null
@@ -306,12 +316,12 @@ export class BrowserSessionLazyInitializer {
     if (state.cookieRestoreSettled) {
       return null
     }
-    const run = this.ensureCookieRestoreStarted(partition, state)
+    const run = this.ensureCookieRestoreStarted(partition, state, allowUnreadSnapshot)
     if (!run || !allowUnreadSnapshot) {
       return run
     }
     return run.catch((error: unknown) => {
-      if (error instanceof Error && error.message === COOKIE_RESTORE_UNREAD_ERROR) {
+      if (isCookieRestoreRecoverableByClearError(error)) {
         return
       }
       throw error

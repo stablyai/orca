@@ -4,8 +4,11 @@ import {
   type BrowserCookieImportFailure
 } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { recordClientRouteCookieImportSource } from './client-route-cookie-import-source-store'
-import { readCookieImportPartitionGeneration } from '../refresh/browser-cookie-import-record'
-import { isBrowserRoutePartitionRetiring } from '../../routing/partitions/browser-route-partition-retirement-gate'
+import {
+  clientCookieTargetKey,
+  clientHostCookieTargetKey,
+  readCookieTargetEpoch
+} from '../refresh/browser-cookie-import-record'
 import {
   browserCookieImportSource,
   cookieFileImportSource,
@@ -42,7 +45,11 @@ export type ClientRouteCookieImportRequest = ClientRouteCookieImportTarget & {
 export async function importCookiesIntoClientRoutePartition(
   request: ClientRouteCookieImportRequest
 ): Promise<BrowserCookieImportResult | null> {
-  return importIntoClientRoutePartition(request, async () => browserCookieImportSource(request))
+  return importIntoClientRoutePartition(
+    request,
+    async () => browserCookieImportSource(request),
+    request.cookieImportOptions?.expectedGeneration
+  )
 }
 
 /** Null when this desktop does not host the environment's pages; a remote file is never read. */
@@ -55,7 +62,8 @@ export async function importCookieFileIntoClientRoutePartition(
 
 async function importIntoClientRoutePartition(
   target: ClientRouteCookieImportTarget,
-  resolveSource: () => Promise<RouteCookieImportSource | BrowserCookieImportFailure>
+  resolveSource: () => Promise<RouteCookieImportSource | BrowserCookieImportFailure>,
+  expectedGeneration?: number
 ): Promise<BrowserCookieImportResult | null> {
   const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
   if (!routeIdentity) {
@@ -64,18 +72,34 @@ async function importIntoClientRoutePartition(
   }
   const destination =
     target.browserPageId === undefined
-      ? profileJarDestination(routeIdentity, target)
-      : pageJarDestination(routeIdentity, target.environmentId, target.browserPageId)
+      ? profileJarDestination(routeIdentity, target, expectedGeneration)
+      : pageJarDestination(
+          routeIdentity,
+          target.environmentId,
+          target.browserPageId,
+          expectedGeneration
+        )
   if ('reason' in destination) {
     return destination
+  }
+  const hostKey = clientHostCookieTargetKey(target.environmentId)
+  const profileKey = clientCookieTargetKey(target.environmentId, destination.profileId)
+  const hostEpoch = readCookieTargetEpoch(hostKey)
+  const profileEpoch = readCookieTargetEpoch(profileKey)
+  destination.isEpochCurrent = () => {
+    const current = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+    return (
+      current !== null &&
+      sameClientRouteIdentity(current, routeIdentity) &&
+      readCookieTargetEpoch(hostKey) === hostEpoch &&
+      readCookieTargetEpoch(profileKey) === profileEpoch
+    )
   }
   const imported = await importIntoRoutePartition(destination, resolveSource)
   if (!imported.ok) {
     return imported
   }
-  const generationStillValid = (): boolean =>
-    !isBrowserRoutePartitionRetiring(imported.partition) &&
-    readCookieImportPartitionGeneration(imported.partition) === imported.generation
+  const generationStillValid = imported.isCurrent
   if (!generationStillValid()) {
     return { ok: false, reason: 'Import was canceled.' }
   }
@@ -116,9 +140,19 @@ type ClientRouteJarDestination = Parameters<typeof importIntoRoutePartition>[0] 
   label: string | null
 }
 
+function sameClientRouteIdentity(left: ClientRouteIdentity, right: ClientRouteIdentity): boolean {
+  return (
+    left.orcaProfileId === right.orcaProfileId &&
+    left.authorityConnectionIdentity === right.authorityConnectionIdentity &&
+    left.executionHostIdentity === right.executionHostIdentity &&
+    left.storageScope === right.storageScope
+  )
+}
+
 function profileJarDestination(
   routeIdentity: ClientRouteIdentity,
-  target: ClientRouteCookieImportTarget
+  target: ClientRouteCookieImportTarget,
+  expectedGeneration?: number
 ): ClientRouteJarDestination | BrowserCookieImportFailure {
   let label: string
   try {
@@ -127,10 +161,18 @@ function profileJarDestination(
   } catch {
     return browserCookieImportFailure('profileNotFound')
   }
+  const isSamePairing = (): boolean => {
+    const current = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+    return current !== null && sameClientRouteIdentity(current, routeIdentity)
+  }
   return {
     peekPartition: () => boundRoutePartition(routeIdentity, target.browserProfileId),
-    // Bound to the pairing the request saw; a re-pair while picking must not redirect it.
-    bindPartition: () => bindRoutePartition(routeIdentity, target.browserProfileId, target.profile),
+    expectedGeneration,
+    // Bind only while the pairing that initiated this request is still live; never bind a stale pairing.
+    bindPartition: () =>
+      isSamePairing()
+        ? bindRoutePartition(routeIdentity, target.browserProfileId, target.profile)
+        : null,
     currentPartition: () => settledRoutePartition(target),
     // Re-pairing while picking or importing changes the destination; reject a stale success.
     routeChanged: (settled) =>
@@ -145,7 +187,8 @@ function profileJarDestination(
 function pageJarDestination(
   routeIdentity: ClientRouteIdentity,
   environmentId: string,
-  browserPageId: string
+  browserPageId: string,
+  expectedGeneration?: number
 ): ClientRouteJarDestination | BrowserCookieImportFailure {
   const jar = browserClientPageCookieJar(environmentId, browserPageId)
   if (!jar) {
@@ -154,7 +197,9 @@ function pageJarDestination(
   const currentPartition = (): string | null =>
     browserClientPageCookieJar(environmentId, browserPageId)?.partition ?? null
   return {
+    pageOwned: true,
     peekPartition: () => (currentPartition() === jar.partition ? jar.partition : null),
+    expectedGeneration,
     // Pinned to the jar the request saw: a switch while the picker is open must not redirect it.
     bindPartition: () => (currentPartition() === jar.partition ? jar.partition : null),
     currentPartition,
@@ -180,9 +225,7 @@ function profileLabel(target: ClientRouteCookieImportTarget): string {
 
 function settledRoutePartition(target: ClientRouteCookieImportTarget): string | null {
   const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
-  return routeIdentity
-    ? bindRoutePartition(routeIdentity, target.browserProfileId, target.profile)
-    : null
+  return routeIdentity ? boundRoutePartition(routeIdentity, target.browserProfileId) : null
 }
 
 type ClientRouteIdentity = NonNullable<
@@ -192,10 +235,12 @@ type ClientRouteIdentity = NonNullable<
 function deriveRoutePartition(
   routeIdentity: ClientRouteIdentity,
   browserProfileId: string,
-  bindings = currentBrowserRoutePartitionBindingStore()
+  bindings = currentBrowserRoutePartitionBindingStore(),
+  readOnly = true
 ): ReturnType<typeof resolveBrowserRoutePartitionBinding> {
   return resolveBrowserRoutePartitionBinding({
     bindings,
+    readOnly,
     identity: {
       orcaProfileId: routeIdentity.orcaProfileId,
       browserProfileId,
@@ -218,7 +263,7 @@ function deriveRoutePartition(
   })
 }
 
-/** The jar a page or import already bound for this profile on the route; null when none has. Never creates a binding; it migrates an older build's one the same way import does. */
+/** The jar a page or import already bound for this profile on the route; null when none has. Read-only, including for legacy bindings. */
 export function boundRoutePartition(
   routeIdentity: ClientRouteIdentity,
   browserProfileId: string
@@ -244,7 +289,7 @@ export function bindRoutePartition(
   const bindings = currentBrowserRoutePartitionBindingStore({
     isPartitionRetained: isBrowserRoutePartitionRetainedByAnyOwner
   })
-  const derived = deriveRoutePartition(routeIdentity, browserProfileId, bindings)
+  const derived = deriveRoutePartition(routeIdentity, browserProfileId, bindings, false)
   const persisted = bindings.get(derived.partition)
   if (persisted === null) {
     const evicted = bindings.set(

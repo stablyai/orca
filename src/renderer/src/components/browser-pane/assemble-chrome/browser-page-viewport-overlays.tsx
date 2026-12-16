@@ -1,4 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import {
   useCallback,
   type Dispatch,
@@ -190,8 +191,29 @@ function BrowserPageLoadFailure({
   autoRetry: Omit<BrowserLoadFailureAutoRetry, 'loading'>
   onRetry: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const ssh = useSshWorkspaceBrowserLoadFailureRoute(worktreeId)
   const sshPortForwards = useSshRoutedPagePortForwards(worktreeId, sshRouted)
+  const canOpenTemporaryProfile =
+    !sshRouted &&
+    (loadError.cause === 'keychain_locked' ||
+      loadError.cause === 'unsupported_format' ||
+      loadError.cause === 'snapshot_io' ||
+      loadError.cause === 'cookies_incomplete')
+  const openTemporaryProfile = useCallback(() => {
+    const label = t('browser.guestRecovery.temporaryProfileLabel', 'Temporary')
+    void window.api.browser
+      .sessionCreateProfile({ scope: 'isolated', label, temporary: true })
+      .then((profile) => {
+        if (profile) {
+          appStoreActions.switchBrowserTabProfile(
+            browserTab.workspaceId,
+            profile.id,
+            profile.partition
+          )
+        }
+      })
+  }, [browserTab.workspaceId, t])
   return (
     <BrowserLoadFailureOverlay
       loadError={loadError}
@@ -205,6 +227,7 @@ function BrowserPageLoadFailure({
       certificateFailure={certificateFailure}
       sshRoutedHint={sshRouted}
       onRecheckSshRoute={sshRouted ? ssh.recheck : null}
+      onOpenTemporaryProfile={canOpenTemporaryProfile ? openTemporaryProfile : null}
       route={sshRouted ? ssh.route : { routed: false }}
       autoRetry={{ ...autoRetry, loading: browserTab.loading }}
       expectedBrowserPageId={browserTab.id}

@@ -1,3 +1,4 @@
+import { isBrowserCookieShuttingDown } from '../../../browser/cookies/session-restore/browser-cookie-shutdown-signal'
 import { BROWSER_FAMILY_LABELS } from '../../../../shared/browser/browser-family-labels'
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import {
@@ -6,6 +7,10 @@ import {
 } from '../../../../shared/browser/cookies/cookie-import-sites'
 import type { BrowserProfileImportFromBrowserResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { requestAgentCookieApproval } from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
+import {
+  isCookiePartitionClearing,
+  readCookieImportPartitionGeneration
+} from '../../../browser/cookies/refresh/browser-cookie-import-record'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 
 export type RuntimeProfileCookieImportParams = {
@@ -26,6 +31,10 @@ export async function importCookiesIntoRuntimeProfile(
   const profile = browserSessionRegistry.getProfile(params.profileId)
   if (!profile) {
     return browserCookieImportFailure('profileNotFound')
+  }
+  const expectedGeneration = readCookieImportPartitionGeneration(profile.partition)
+  if (isCookiePartitionClearing(profile.partition)) {
+    return { ok: false, reason: 'Import was canceled.' }
   }
   const sites = parseCookieImportSites(params.sites)
   if (!sites.ok) {
@@ -90,10 +99,21 @@ export async function importCookiesIntoRuntimeProfile(
 
   const result = await imp.importCookiesFromBrowser(browser, profile.partition, {
     canReportPartitionSkippedCookies: params.supportsPartitionSkippedCookies === true,
+    expectedGeneration,
     ...(sites.sites ? { sites: sites.sites } : {})
   })
   if (!result.ok) {
     return result
+  }
+  if (browserSessionRegistry.profileIdForPartition(profile.partition) !== params.profileId) {
+    return browserCookieImportFailure('profileNotFound')
+  }
+  if (
+    isBrowserCookieShuttingDown() ||
+    isCookiePartitionClearing(profile.partition) ||
+    readCookieImportPartitionGeneration(profile.partition) !== expectedGeneration
+  ) {
+    return { ok: false, reason: 'Import was canceled.' }
   }
 
   browserSessionRegistry.updateProfileSource(params.profileId, {
@@ -119,11 +139,15 @@ export async function refreshCookiesInRuntimeProfile(
   },
   runtimeId: string
 ): Promise<BrowserProfileImportFromBrowserResult> {
+  const profile = browserSessionRegistry.getProfile(params.profileId)
+  if (!profile) {
+    return browserCookieImportFailure('profileNotFound')
+  }
+  const expectedGeneration = readCookieImportPartitionGeneration(profile.partition)
+  if (isCookiePartitionClearing(profile.partition) || isBrowserCookieShuttingDown()) {
+    return browserCookieImportFailure('noRefreshSource')
+  }
   if (params.agentApproval) {
-    const profile = browserSessionRegistry.getProfile(params.profileId)
-    if (!profile) {
-      return browserCookieImportFailure('profileNotFound')
-    }
     const { readCookieImportRecord } =
       await import('../../../browser/cookies/refresh/browser-cookie-import-record')
     const record = await readCookieImportRecord(profile.partition)
@@ -144,6 +168,13 @@ export async function refreshCookiesInRuntimeProfile(
       if (!approval.approved) {
         return { ok: false, reasonCode: 'notAuthorized', reason: approval.reason }
       }
+      if (
+        isBrowserCookieShuttingDown() ||
+        isCookiePartitionClearing(profile.partition) ||
+        readCookieImportPartitionGeneration(profile.partition) !== expectedGeneration
+      ) {
+        return browserCookieImportFailure('noRefreshSource')
+      }
     }
   }
   const { refreshBrowserCookies } =
@@ -151,7 +182,8 @@ export async function refreshCookiesInRuntimeProfile(
   const result = await refreshBrowserCookies(
     { profileId: params.profileId },
     params.includeChanged === true,
-    async () => false
+    async () => false,
+    { partition: profile.partition, generation: expectedGeneration }
   )
   return result?.ok
     ? { ...result, executorRuntimeId: runtimeId }

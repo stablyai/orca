@@ -109,12 +109,15 @@ export function ensureBrowserExtensionSupportLoaded(options?: {
 function attachExtensionsToOpenContents(): void {
   // Why: pages already open, server, SSH and This-device pages included, were created before extensions ran.
   for (const contents of webContents.getAllWebContents()) {
+    if (contents.isDestroyed()) {
+      continue
+    }
     const profileId =
       browserSessionRegistry.profileIdForSession(contents.session) ??
       linkBrowserExtensionsToRouteSession(contents.session)
     // A hidden helper, such as a cookie save's CDP target, is not a page.
     if (profileId && !isHiddenHelperContents(contents)) {
-      browserSessionRegistry.attachExtensions(profileId)
+      void browserSessionRegistry.attachExtensions(profileId)
     }
     observeExtensionContents(contents)
   }

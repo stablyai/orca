@@ -1,3 +1,4 @@
+import { releaseBrowserRouteSessionPolicyOwnership } from './browser-route-session-policy'
 import { session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserSessionPermissionOptions } from '../../site-settings/permissions/browser-session-permission-handlers'
@@ -33,6 +34,7 @@ export function clearBrowserRoutePartitionPolicies(partition: string): void {
   if (!isBrowserRoutePartition(partition)) {
     return
   }
+  releaseBrowserRouteSessionPolicyOwnership(partition)
   const sess = session.fromPartition(partition)
   clearBrowserSessionPartitionPolicies(partition, sess)
 }

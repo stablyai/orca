@@ -1,3 +1,7 @@
+import {
+  bumpCookieTargetEpoch,
+  clientHostCookieTargetKey
+} from '../../cookies/refresh/browser-cookie-import-record'
 import type { BrowserClientPageAuthorityIdentity } from '../../client-pages/execution/browser-client-page-command-executor-dependencies'
 import { getBrowserClientHostId } from './browser-client-host-id'
 
@@ -53,4 +57,25 @@ export function pairedRuntimeBrowserClientHostsPage(
   browserPageId: string
 ): boolean {
   return hostPageQuery ? hostPageQuery(environmentId, browserPageId) : false
+}
+
+export function forgetClientHostRouteIdentity(environmentId: string): boolean {
+  if (!clientHostRouteIdentities.delete(environmentId)) {
+    return false
+  }
+  bumpCookieTargetEpoch(clientHostCookieTargetKey(environmentId))
+  return true
+}
+
+export function setClientHostRouteIdentity(
+  environmentId: string,
+  routeIdentity: ClientHostRouteIdentity
+): boolean {
+  const previous = clientHostRouteIdentities.get(environmentId)
+  clientHostRouteIdentities.set(environmentId, routeIdentity)
+  if (JSON.stringify(previous) === JSON.stringify(routeIdentity)) {
+    return false
+  }
+  bumpCookieTargetEpoch(clientHostCookieTargetKey(environmentId))
+  return true
 }
