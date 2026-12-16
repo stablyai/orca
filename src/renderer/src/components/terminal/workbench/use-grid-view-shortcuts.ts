@@ -1,3 +1,4 @@
+import { toggleGridCellLater } from '@/lib/workspace/grid-view/grid-view-core-store'
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -68,6 +69,12 @@ export function useGridViewShortcuts(): void {
         toggleGridViewFocus(current === 'grid')
       } else if (shortcut.type === 'move') {
         activateGridNeighbour(shortcut.direction)
+      } else if (shortcut.type === 'toggleLater') {
+        const { activeWorktreeId } = useAppStore.getState()
+        if (activeWorktreeId) {
+          toggleGridCellLater(activeWorktreeId)
+        }
+        return
       } else {
         closeGridView()
         return

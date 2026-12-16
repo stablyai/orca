@@ -66,6 +66,25 @@ export const KEYBINDING_DEFINITIONS_GRID_VIEW: readonly KeybindingDefinition[] =
     allowInTerminal: true,
     searchKeywords: ['shortcut', 'grid', 'view', 'close', 'end'],
     defaultBindings: macOnly('Mod+Alt+W')
+  },
+  {
+    id: 'gridView.toggleLater',
+    title: 'Tag Active Grid Cell to Come Back Later',
+    group: 'Global',
+    scope: 'global',
+    allowInTerminal: true,
+    searchKeywords: [
+      'shortcut',
+      'grid',
+      'view',
+      'cell',
+      'later',
+      'come back',
+      'flag',
+      'tag',
+      'remind'
+    ],
+    defaultBindings: macOnly('Mod+Alt+L')
   }
 ]
 

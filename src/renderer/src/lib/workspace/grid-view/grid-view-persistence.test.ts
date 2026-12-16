@@ -7,8 +7,10 @@ describe('grid view persistence', () => {
       columns: [['a', 'b'], ['c']],
       focused: true,
       returnWorkspaceId: 'b',
-      hostByWorkspaceId: { c: 'ssh:box' as const }
+      hostByWorkspaceId: { c: 'ssh:box' as const },
+      laterByWorkspaceId: { a: true as const }
     }
+    // The "come back later" tags survive a restart with the grid.
     expect(parseGridView(serializeGridView(snapshot))).toEqual(snapshot)
   })
 
@@ -17,13 +19,15 @@ describe('grid view persistence', () => {
       columns: [['a', 'a', 'b', 'c', 'd'], [], [7, 'e'], ['f'], ['g'], ['h'], 'x'],
       focused: 'yes',
       returnWorkspaceId: 'gone',
-      hostByWorkspaceId: { a: 'ssh:box', gone: 'ssh:box', b: 7 }
+      hostByWorkspaceId: { a: 'ssh:box', gone: 'ssh:box', b: 7 },
+      later: ['b', 'gone', 7]
     })
     expect(parseGridView(raw)).toEqual({
       columns: [['a', 'b', 'c'], ['e'], ['f'], ['g']],
       focused: false,
       returnWorkspaceId: null,
-      hostByWorkspaceId: { a: 'ssh:box' }
+      hostByWorkspaceId: { a: 'ssh:box' },
+      laterByWorkspaceId: { b: true }
     })
   })
 

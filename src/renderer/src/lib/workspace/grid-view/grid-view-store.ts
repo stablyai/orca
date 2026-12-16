@@ -16,6 +16,8 @@ import {
   gridViewStore,
   inGrid,
   keepHosts,
+  keepLater,
+  clearGridCellLater,
   shownGridColumns,
   type GridViewState
 } from './grid-view-core-store'
@@ -119,7 +121,8 @@ export function addWorkspaceToGridView(
   gridViewStore.setState({
     columns: next,
     focused: false,
-    hostByWorkspaceId: keepHosts(hosts, next)
+    hostByWorkspaceId: keepHosts(hosts, next),
+    laterByWorkspaceId: keepLater(gridViewStore.getState().laterByWorkspaceId, next)
   })
   return true
 }
@@ -129,7 +132,8 @@ export function setGridViewColumns(columns: GridViewColumns): void {
   gridViewStore.setState({
     columns,
     focused: false,
-    hostByWorkspaceId: keepHosts(hostByWorkspaceId, columns)
+    hostByWorkspaceId: keepHosts(hostByWorkspaceId, columns),
+    laterByWorkspaceId: keepLater(gridViewStore.getState().laterByWorkspaceId, columns)
   })
 }
 
@@ -143,7 +147,8 @@ export function removeWorkspaceFromGridView(workspaceId: string): void {
   }
   gridViewStore.setState({
     columns,
-    hostByWorkspaceId: keepHosts(state.hostByWorkspaceId, columns)
+    hostByWorkspaceId: keepHosts(state.hostByWorkspaceId, columns),
+    laterByWorkspaceId: keepLater(gridViewStore.getState().laterByWorkspaceId, columns)
   })
 }
 
@@ -231,4 +236,18 @@ export function useShownWorkspaceIds(activeWorkspaceId: string | null): Readonly
     () => new Set(getShownWorkspaceIds(state, activeWorkspaceId)),
     [state, activeWorkspaceId]
   )
+}
+
+/** A chat message the user sent is acting on its workspace: that cell's later tag is done. */
+export function clearGridCellLaterForChatSession(sessionId: string): void {
+  const { laterByWorkspaceId } = gridViewStore.getState()
+  if (Object.keys(laterByWorkspaceId).length === 0) {
+    return
+  }
+  const { unifiedTabsByWorktree } = useAppStore.getState()
+  for (const workspaceId of Object.keys(laterByWorkspaceId)) {
+    if (unifiedTabsByWorktree[workspaceId]?.some((tab) => tab.entityId === sessionId)) {
+      clearGridCellLater(workspaceId)
+    }
+  }
 }

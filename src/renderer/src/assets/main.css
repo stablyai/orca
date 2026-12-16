@@ -118,6 +118,7 @@
   --color-ring: var(--ring);
   --color-grid-view-active: var(--grid-view-active);
   --color-grid-view-unread: var(--grid-view-unread);
+  --color-grid-view-later: var(--grid-view-later);
   --color-editor-surface: var(--editor-surface);
   --color-floating-surface: var(--floating-surface);
   --color-panel-surface: var(--panel-surface);
@@ -398,6 +399,8 @@
   --grid-view-active: var(--color-blue-500);
   /* A grid cell with agent output not read since it was last active. */
   --grid-view-unread: var(--color-green-600);
+  /* A grid cell tagged "come back later": a reminder, so it reads apart from unread green. */
+  --grid-view-later: var(--color-yellow-400);
   --ai-action-accent: var(--color-violet-500);
   /* Use one question hue across surfaces, distinct from working-yellow. */
   --agent-question: var(--color-orange-600);
@@ -598,6 +601,7 @@
   --terminal-pane-locate: var(--color-blue-400);
   --grid-view-active: var(--color-blue-400);
   --grid-view-unread: var(--color-green-500);
+  --grid-view-later: var(--color-yellow-300);
   --ai-action-accent: var(--color-violet-400);
   --agent-question: var(--color-orange-500);
   --agent-working-text: var(--color-yellow-400);

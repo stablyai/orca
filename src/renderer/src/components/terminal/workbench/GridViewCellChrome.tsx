@@ -1,5 +1,12 @@
 import type React from 'react'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useStore } from 'zustand'
+import {
+  gridCellHost,
+  gridViewStore,
+  isGridCellLater
+} from '@/lib/workspace/grid-view/grid-view-core-store'
+import { GridCellLaterButton } from './GridCellLaterButton'
 import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWorktreeMap } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -13,7 +20,6 @@ import {
   focusGridCell,
   removeGridCell
 } from '@/lib/workspace/grid-view/grid-view-activation'
-import { gridCellHost } from '@/lib/workspace/grid-view/grid-view-core-store'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { cn } from '@/lib/class-names'
@@ -107,6 +113,9 @@ export function GridViewCellChrome({
   // Green while any tab of the cell's workspace has unread agent output: a tab is read once it is the
   // shown tab of its group in the active cell, so the active cell stays green for an unread background tab.
   const unread = useGridCellUnread(rect.workspaceId) && inGrid
+  // Yellow: tagged "come back later" until the user acts in the cell; green unread wins the header.
+  const later = useStore(gridViewStore, (state) => isGridCellLater(state, rect.workspaceId))
+  const laterShortcut = useOptionalShortcutLabel('gridView.toggleLater')
   const backShortcut = useOptionalShortcutLabel('gridView.toggleFocus')
   const sidebarOpen = useAppStoreKey('sidebarOpen')
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
@@ -127,14 +136,17 @@ export function GridViewCellChrome({
           inGrid && 'cursor-grab',
           unread
             ? 'bg-grid-view-unread/15 font-medium text-foreground'
-            : highlighted || !inGrid
-              ? 'bg-accent font-medium text-foreground'
-              : 'bg-background text-muted-foreground'
+            : later && inGrid
+              ? 'bg-grid-view-later/25 font-medium text-foreground'
+              : highlighted || !inGrid
+                ? 'bg-accent font-medium text-foreground'
+                : 'bg-background text-muted-foreground'
         )}
         style={{ ...box, height: headerHeight(rect) }}
         data-grid-view-cell-header={rect.workspaceId}
         data-current={highlighted ? 'true' : undefined}
         data-unread={unread ? 'true' : undefined}
+        data-later={later ? 'true' : undefined}
         onPointerDown={(event) => {
           activateGridCell(rect.workspaceId)
           if (inGrid) {
@@ -168,9 +180,11 @@ export function GridViewCellChrome({
               'flex h-4 min-w-4 shrink-0 items-center justify-center rounded px-1 text-3xs font-semibold tabular-nums',
               unread
                 ? 'bg-grid-view-unread text-white'
-                : highlighted
-                  ? 'bg-grid-view-active text-white'
-                  : 'bg-muted text-muted-foreground',
+                : later
+                  ? 'bg-grid-view-later text-black/80'
+                  : highlighted
+                    ? 'bg-grid-view-active text-white'
+                    : 'bg-muted text-muted-foreground',
               inGrid && 'hover:bg-grid-view-active hover:text-white'
             )}
             data-grid-view-cell-number={number}
@@ -189,6 +203,13 @@ export function GridViewCellChrome({
         <div
           className={cn('min-w-0 flex-1 self-stretch', titleBarRow && '[-webkit-app-region:drag]')}
         />
+        {number !== null ? (
+          <GridCellLaterButton
+            workspaceId={rect.workspaceId}
+            later={later}
+            shortcut={laterShortcut}
+          />
+        ) : null}
         {inGrid ? (
           <Button
             variant="ghost"

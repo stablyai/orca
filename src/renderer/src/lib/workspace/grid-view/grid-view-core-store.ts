@@ -13,6 +13,8 @@ export type GridViewState = {
   returnWorkspaceId: string | null
   /** The execution host each cell was opened on, so host twins open the chosen one; absent = default. */
   hostByWorkspaceId: Readonly<Record<string, ExecutionHostId>>
+  /** Cells tagged "come back later": kept until the user acts in the cell or untags it. */
+  laterByWorkspaceId: Readonly<Record<string, true>>
 }
 
 const EMPTY: GridViewColumns = []
@@ -20,7 +22,8 @@ export const CLOSED: GridViewState = {
   columns: EMPTY,
   focused: false,
   returnWorkspaceId: null,
-  hostByWorkspaceId: {}
+  hostByWorkspaceId: {},
+  laterByWorkspaceId: {}
 }
 
 export const gridViewStore = createStore<GridViewState>(() => CLOSED)
@@ -75,8 +78,59 @@ export function pruneGridView(isLive: (workspaceId: string) => boolean): void {
       state.returnWorkspaceId !== null && isLive(state.returnWorkspaceId)
         ? state.returnWorkspaceId
         : null,
-    hostByWorkspaceId: keepHosts(state.hostByWorkspaceId, columns)
+    hostByWorkspaceId: keepHosts(state.hostByWorkspaceId, columns),
+    laterByWorkspaceId: keepLater(state.laterByWorkspaceId, columns)
   })
+}
+
+/** Later tags of the cells still in `columns`: a tag belongs to the cell and leaves with it. */
+export function keepLater(
+  later: Readonly<Record<string, true>>,
+  columns: GridViewColumns
+): Record<string, true> {
+  const ids = new Set(gridViewWorkspaceIds(columns))
+  return Object.fromEntries(Object.entries(later).filter(([id]) => ids.has(id)))
+}
+
+/** Whether the cell is tagged "come back later". */
+export function isGridCellLater(state: GridViewState, workspaceId: string): boolean {
+  return state.laterByWorkspaceId[workspaceId] === true && inGrid(state.columns, workspaceId)
+}
+
+/** Tags or untags a cell "come back later" (the header's flag, or its shortcut). */
+export function toggleGridCellLater(workspaceId: string): void {
+  const state = gridViewStore.getState()
+  if (!inGrid(state.columns, workspaceId)) {
+    return
+  }
+  const { [workspaceId]: tagged, ...rest } = state.laterByWorkspaceId
+  gridViewStore.setState({
+    laterByWorkspaceId: tagged ? rest : { ...state.laterByWorkspaceId, [workspaceId]: true }
+  })
+}
+
+/** The user acted in the cell's workspace (ran a command, sent an agent a message): the tag is done. */
+export function clearGridCellLater(workspaceId: string): void {
+  const state = gridViewStore.getState()
+  if (!state.laterByWorkspaceId[workspaceId]) {
+    return
+  }
+  const { [workspaceId]: _cleared, ...rest } = state.laterByWorkspaceId
+  gridViewStore.setState({ laterByWorkspaceId: rest })
+}
+
+/**
+ * Terminal input in a workspace: the user running something (Enter, or a pasted line) acts on the
+ * cell and clears its later tag. Output, and input an agent or a query reply sends, never does.
+ */
+export function noteGridCellTerminalInput(
+  workspaceId: string,
+  data: string,
+  wasUserInput: boolean
+): void {
+  if (wasUserInput && data.includes('\r')) {
+    clearGridCellLater(workspaceId)
+  }
 }
 
 /** Host entries for the cells still in `columns`. */

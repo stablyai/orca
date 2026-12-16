@@ -20,7 +20,7 @@ import {
  */
 export type SidebarGridCellMark = {
   number: number
-  tone: 'active' | 'unread' | 'plain'
+  tone: 'active' | 'unread' | 'later' | 'plain'
   active: boolean
 }
 
@@ -35,6 +35,8 @@ export function sidebarGridCellMark(input: {
   activeWorkspaceId: string | null
   workspaceId: string
   unread: boolean
+  /** Tagged "come back later"; unread green still wins the badge, as it wins the cell header. */
+  later?: boolean
   /** The sidebar row's host, and the host the cell was added from: a twin on another host is no cell. */
   rowHost?: string
   cellHost?: string
@@ -50,7 +52,8 @@ export function sidebarGridCellMark(input: {
     return null
   }
   const active = input.workspaceId === input.activeWorkspaceId
-  return { number, tone: input.unread ? 'unread' : active ? 'active' : 'plain', active }
+  const tone = input.unread ? 'unread' : input.later ? 'later' : active ? 'active' : 'plain'
+  return { number, tone, active }
 }
 
 export function useSidebarGridCellMark(
@@ -61,6 +64,9 @@ export function useSidebarGridCellMark(
   const columns = useStore(gridViewStore, (state) => state.columns)
   const cellHost = useStore(gridViewStore, (state) =>
     workspaceId === null ? undefined : state.hostByWorkspaceId[workspaceId]
+  )
+  const later = useStore(gridViewStore, (state) =>
+    workspaceId === null ? false : state.laterByWorkspaceId[workspaceId] === true
   )
   const activeWorkspaceId = useAppStoreKey('activeWorktreeId')
   const isCell = workspaceId !== null && columns.some((column) => column.includes(workspaceId))
@@ -75,10 +81,11 @@ export function useSidebarGridCellMark(
             activeWorkspaceId,
             workspaceId,
             unread,
+            later,
             rowHost,
             cellHost
           }),
-    [gridViewAvailable, columns, activeWorkspaceId, workspaceId, unread, rowHost, cellHost]
+    [gridViewAvailable, columns, activeWorkspaceId, workspaceId, unread, later, rowHost, cellHost]
   )
 }
 
@@ -99,8 +106,10 @@ export function SidebarGridCellBadge({
           ? 'bg-grid-view-active text-white'
           : mark.tone === 'unread'
             ? 'bg-grid-view-unread text-white'
-            : // The sidebar is already muted: an edge keeps the plain badge visible on it.
-              'bg-muted text-muted-foreground ring-1 ring-inset ring-border'
+            : mark.tone === 'later'
+              ? 'bg-grid-view-later text-black/80'
+              : // The sidebar is already muted: an edge keeps the plain badge visible on it.
+                'bg-muted text-muted-foreground ring-1 ring-inset ring-border'
       )}
       data-sidebar-grid-cell={mark.number}
       data-sidebar-grid-cell-tone={mark.tone}

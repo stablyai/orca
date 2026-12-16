@@ -61,6 +61,7 @@ export type KeybindingActionId =
   | 'gridView.activateUp'
   | 'gridView.activateDown'
   | 'gridView.close'
+  | 'gridView.toggleLater'
   | 'sidebar.focusWorktreeList'
   | 'floatingTerminal.toggle'
   | 'floatingWorkspace.maximize'

@@ -63,7 +63,13 @@ function completionIn(state: AutoAckTargetState, workspaceId: string) {
 
 beforeEach(() => {
   gridViewStore.setState(
-    { columns: [['a'], ['b']], focused: false, returnWorkspaceId: null, hostByWorkspaceId: {} },
+    {
+      columns: [['a'], ['b']],
+      focused: false,
+      returnWorkspaceId: null,
+      hostByWorkspaceId: {},
+      laterByWorkspaceId: {}
+    },
     true
   )
   renderedGridCellsStore.setState({ ids: ['a', 'b'] })

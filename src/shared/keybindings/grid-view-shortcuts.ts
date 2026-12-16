@@ -23,6 +23,7 @@ export type GridViewShortcut =
   | { type: 'toggleFocus' }
   | { type: 'move'; direction: GridViewDirection }
   | { type: 'close' }
+  | { type: 'toggleLater' }
 
 /** The grid chord this key is on the given screen; the arrows only while the grid itself shows. */
 export function matchGridViewShortcut(
@@ -50,6 +51,9 @@ export function matchGridViewShortcut(
   }
   if (keybindingMatchesAction('gridView.close', input, platform, keybindings, options)) {
     return { type: 'close' }
+  }
+  if (keybindingMatchesAction('gridView.toggleLater', input, platform, keybindings, options)) {
+    return { type: 'toggleLater' }
   }
   if (screen !== 'grid') {
     return null

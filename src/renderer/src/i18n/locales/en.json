@@ -28658,7 +28658,9 @@
     "cell": {
       "focus": "Show alone",
       "remove": "Remove from view",
-      "back": "Back to view"
+      "back": "Back to view",
+      "laterClear": "Clear the come-back-later tag",
+      "laterSet": "Come back to this later: the cell stays yellow until you run something or message an agent here"
     },
     "settings": {
       "title": "Grid view",
@@ -29701,6 +29703,7 @@
       "gridViewActivateUp": "Make the grid cell above active",
       "gridViewActivateDown": "Make the grid cell below active",
       "gridViewClose": "Close grid view",
+      "gridViewToggleLater": "Tag active grid cell to come back later",
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
