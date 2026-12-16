@@ -14,6 +14,30 @@ const WITHOUT_APPEND: InitializeResponse = {
 }
 
 describe('acpSessionOpenFields', () => {
+  it('sends the top-level prompt only on a supported new session and keeps additional directories', () => {
+    const launch = {
+      spec: {},
+      systemPrompt: {
+        mode: 'append' as const,
+        content: [{ type: 'text' as const, text: 'STANDING INSTRUCTIONS' }]
+      },
+      additionalDirectories: ['/shared/context']
+    }
+
+    expect(acpSessionOpenFields(launch, { extra: 1 }, false, false)).toEqual({
+      _meta: { extra: 1 },
+      systemPrompt: {
+        mode: 'append',
+        content: [{ type: 'text', text: 'STANDING INSTRUCTIONS' }]
+      },
+      additionalDirectories: ['/shared/context']
+    })
+    expect(acpSessionOpenFields(launch, undefined, false, true)).toEqual({
+      additionalDirectories: ['/shared/context']
+    })
+    expect(acpSessionOpenFields(launch, undefined, true, false)).toEqual({})
+  })
+
   it('merges resolved and launch systemPrompt.append on session/new and omits resolved systemPrompt on resume', () => {
     const resolved = {
       antigravity: { systemPrompt: { append: 'HOST' }, disabledTools: ['t1'] },
