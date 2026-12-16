@@ -113,6 +113,12 @@ type QueuedMessageCardSession = {
   steersInTranscript?: true
 }
 
+type QueuePauseCard = Pick<AgentSessionQueuedMessage, 'queuePaused' | 'unattended'>
+
+function queuedMessageShowsQueuePause(message: QueuePauseCard, queuePaused = false): boolean {
+  return queuePaused && (message.unattended !== true || message.queuePaused !== false)
+}
+
 /** A person's steer the running turn will take in: never a card where the transcript draws it. */
 export function queuedMessageSteersIn(
   message: AgentSessionQueuedMessage,
@@ -124,7 +130,7 @@ export function queuedMessageSteersIn(
     message.state === 'waiting' &&
     !message.paused &&
     session.agentWorking === true &&
-    !(session.queuePaused && message.queuePaused !== false)
+    !session.queuePaused
   )
 }
 
@@ -170,7 +176,7 @@ export function projectQueuedMessageCards(
         ? 'returned'
         : message.paused
           ? 'paused'
-          : session.queuePaused && message.queuePaused !== false
+          : queuedMessageShowsQueuePause(message, session.queuePaused)
             ? 'queue-paused'
             : 'turn'
     const from = readAgentMessageSource(message.body.from)
@@ -223,20 +229,15 @@ export function projectQueuedMessageCards(
 }
 
 export function queuedMessageShowsAsCard(
-  message: Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'body' | 'queuePaused'>,
+  message: QueuePauseCard & Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'body'>,
   queuePaused: boolean
 ): boolean {
+  const { origin } = message.body
   return (
     message.state === 'returned' ||
     !!message.paused ||
-    (queuePaused && message.queuePaused !== false) ||
-    !isOrcaNoticeSend(message.body)
-  )
-}
-
-function isOrcaNoticeSend(body: AgentSessionQueuedMessage['body']): boolean {
-  return (
-    body.origin === 'bot-created' || body.origin === 'card-answer' || body.origin === 'took-over'
+    queuedMessageShowsQueuePause(message, queuePaused) ||
+    (origin !== 'bot-created' && origin !== 'card-answer' && origin !== 'took-over')
   )
 }
 

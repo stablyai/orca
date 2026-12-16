@@ -131,6 +131,24 @@ it('offers Interrupt & send on busy cross-agent cards while keeping idle Send an
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, true)).toBe('interrupt')
 })
 
+it('keeps personal steers and follow-ups in the paused queue while a wake is working', () => {
+  const cards = projectQueuedMessageCards(
+    [
+      message('stopped draft', 0, undefined, { queuePaused: true }),
+      message('new steer', 1, undefined, { steers: true, queuePaused: false }),
+      message('new follow-up', 2, undefined, { queuePaused: false })
+    ],
+    [],
+    { agentWorking: true, queuePaused: true, steersInTranscript: true }
+  )
+
+  expect(cards.map(({ messageId, hold }) => [messageId, hold])).toEqual([
+    ['stopped draft', 'queue-paused'],
+    ['new steer', 'queue-paused'],
+    ['new follow-up', 'queue-paused']
+  ])
+})
+
 it('marks Hermes messages ineligible for /steer as interrupting and gates busy head sends', () => {
   const text = { type: 'text' as const, text: 'Follow up' }
   const image = { type: 'image-ref' as const, path: 'photo.png' }

@@ -7,7 +7,10 @@ import {
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  journalDomainAdmittedPersonal,
+  type QueuedMessageRow
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
   queueBatchRevision,
   queuePauseHolding,
@@ -105,11 +108,11 @@ function computePublishedQueuedMessages(
       row.deliveryMode === 'steer' &&
       row.unattended === false &&
       row.body.command === undefined
+    const { itemOwner } = row.body
+    const returnedRejection = row.state === 'returned' ? row.returnedRejection : null
     let body = row.body
-    let itemOwner = row.body.itemOwner
     if (itemOwner !== undefined) {
-      const { itemOwner: extracted, ...wireBody } = row.body
-      itemOwner = extracted
+      const { itemOwner: _owner, ...wireBody } = body
       body = wireBody
     }
     published.push({
@@ -118,6 +121,7 @@ function computePublishedQueuedMessages(
       body,
       state: row.state,
       queuePaused: queuePauseHolding(pauses, row) !== undefined,
+      ...(!journalDomainAdmittedPersonal(row) ? { unattended: true as const } : {}),
       ...(itemOwner ? { itemOwner } : {}),
       ...(held ? { paused: true as const } : {}),
       // Unknown stored reasons remain plain holds.
@@ -125,9 +129,7 @@ function computePublishedQueuedMessages(
         ? { pausedReason: row.holdReason }
         : {}),
       ...(row.state === 'returned' ? { returnedReason: row.returnedReason } : {}),
-      ...(row.state === 'returned' && row.returnedRejection
-        ? { returnedRejection: row.returnedRejection }
-        : {}),
+      ...(returnedRejection ? { returnedRejection } : {}),
       ...(steers ? { steers: true as const } : {}),
       ...(publishTargetAgent && row.targetSelection
         ? { targetAgent: row.targetSelection.agent }

@@ -24,6 +24,7 @@ import {
 import { JournalSqlScope } from './journal-sql-scope'
 import {
   insertJournalDomainQueueRow,
+  journalDomainAdmittedPersonal,
   replaceJournalDomainQueueRow
 } from './journal-domain-queue-rows'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
@@ -140,7 +141,7 @@ export function admitJournalQueueBatch(
   facts: JournalWriterHostFacts,
   savedAt: number
 ) {
-  const { batch } = operation
+  const { batch, clientMessageId, fence } = operation
   if (facts.send?.handle !== target.ownerToken) {
     refuseBatch('changed')
   }
@@ -173,15 +174,15 @@ export function admitJournalQueueBatch(
   const rows = live.filter(({ card }) => {
     const message = {
       body: card.body,
-      messageId: card.messageId,
-      position: card.position,
       state: card.state === 'returned' ? ('returned' as const) : ('waiting' as const),
+      queuePaused: paused && queuePauseHolding(pauses, card) !== undefined,
+      unattended: journalDomainAdmittedPersonal(card) ? undefined : (true as const),
       ...(card.holdReason !== null && card.state === 'waiting' ? { paused: true as const } : {})
     }
     // Waiting mail is normally drawn in the transcript. If a client shows it as a card,
     // keep that member in the compatibility check so the entire request is refused.
     return (
-      queuedMessageShowsAsCard(message, paused && !!queuePauseHolding(pauses, card)) &&
+      queuedMessageShowsAsCard(message, paused) &&
       (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId))
     )
   })
@@ -215,7 +216,6 @@ export function admitJournalQueueBatch(
   if (!firstRun) {
     throw new Error('queue batch produced no submissions')
   }
-  const { clientMessageId, fence } = operation
   if (runs.length > 1) {
     const later = runs.slice(1).map((run) => ({
       run,
