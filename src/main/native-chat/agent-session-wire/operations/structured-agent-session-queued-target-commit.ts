@@ -122,12 +122,8 @@ export function createHostSwitchHandoverHooks(
           ? input.deps.resolveDefaultTargetSelection?.(record)
           : undefined)
       if (!candidate || candidate.agent === record.provider) {
-        if (
-          lookups.get(sessionId)?.clientMessageId === submission.clientMessageId &&
-          input.deps.sessionMembershipCurrent?.(sessionId) === false
-        ) {
+        if (lookups.get(sessionId)?.clientMessageId === submission.clientMessageId) {
           lookups.delete(sessionId)
-          return 'stop'
         }
         return 'ready'
       }
@@ -264,7 +260,7 @@ export function createHostSwitchHandoverHooks(
         clientMessageId: submission.clientMessageId,
         ...(derived ? { source: 'default-follow' as const } : {})
       })
-      if (!switched || (derived && ctx.deps.sessionMembershipCurrent?.(sessionId) === false)) {
+      if (!switched) {
         return 'stop'
       }
       return 'ready'

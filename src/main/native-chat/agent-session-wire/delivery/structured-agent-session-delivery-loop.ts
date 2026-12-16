@@ -196,6 +196,9 @@ export class StructuredAgentSessionDeliveryLoop {
       return switched === 'stop' ? this.stop(sessionId) : 'continue'
     }
     await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
+    if (this.deps.sessionMembershipCurrent?.(sessionId) === false) {
+      return this.stop(sessionId)
+    }
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }

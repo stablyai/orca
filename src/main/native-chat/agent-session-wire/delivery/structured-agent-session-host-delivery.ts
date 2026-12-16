@@ -125,15 +125,13 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   const toolsRefreshDue = launchToolsRefreshDue(launchTools, owesWork, (id, outdated, owes) =>
     deps.adapter.keptLaunchOutgrown?.(id, outdated, owes)
   )
-  const stopAgent = (sessionId: string, ending: Parameters<typeof input.stopAgent>[1]) =>
-    input.stopAgent(sessionId, ending)
   const retireOutgrownChild = createStructuredAgentSessionOutgrownRetirement({
     deps,
     sessions,
     retainedWork,
     readStopping: input.clientDelivery.readStopping,
     stopOutgrownAgent: (sessionId, onlyIf) =>
-      stopAgent(sessionId, { cause: 'evict', resting: true, ...(onlyIf ? { onlyIf } : {}) })
+      input.stopAgent(sessionId, { cause: 'evict', resting: true, ...(onlyIf ? { onlyIf } : {}) })
   })
   const openConversation = (id: string) =>
     openStructuredAgentSessionConversation({ deps, sessions, adoptOpened }, id)
@@ -156,6 +154,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     childOnOtherAccount: (sessionId) =>
       structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
     switchForSubmission: switchHooks.switchForSubmission,
+    sessionMembershipCurrent: deps.sessionMembershipCurrent,
     clearProviderHandoff,
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
     immediatePermission: (sessionId) => {

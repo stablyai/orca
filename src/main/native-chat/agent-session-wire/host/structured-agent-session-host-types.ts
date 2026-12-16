@@ -187,7 +187,7 @@ export type StructuredAgentSessionHostSession = {
 export type StructuredAgentSessionHostDeps = ProviderSwitchHooks & {
   bindWorkerRuntime?: (id: string) => ((ran?: Record<string, string>) => void) | undefined
   readWorkerDockPresence?: (sessionId: string) => WorkerDockPresence | undefined
-  /** The read gate's group membership, as a non-throwing predicate; absent means every session. */
+  /** Group membership guards reads and delivery. Omit when every session is authorized. */
   sessionMembershipCurrent?: (sessionId: string) => boolean
   store: AgentSessionRecordStore
   adapter: StructuredAgentSessionAdapter
@@ -369,6 +369,7 @@ export type StructuredAgentSessionConversationNaming = {
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
+  sessionMembershipCurrent?: StructuredAgentSessionHostDeps['sessionMembershipCurrent']
   admitFreshInput?: StructuredAgentSessionAdmitHostInput
   continueInput?: StructuredAgentSessionContinueInput
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
