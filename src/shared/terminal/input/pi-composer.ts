@@ -43,10 +43,10 @@ export function readPiComposerDraft(
   if (!span) {
     return null
   }
-  return [...context.typedRows.slice(span.top + 1), ...context.typedRowsBelow.slice(0, span.bottom)]
-    .map((row) => row.trim())
-    .join('\n')
-    .trim()
+  const lines:string[]=[]
+  for(let i=span.top+1;i<context.typedRows.length;i++) lines.push(context.typedRows[i]!.trim())
+  for(let i=0;i<Math.min(span.bottom,context.typedRowsBelow.length);i++) lines.push(context.typedRowsBelow[i]!.trim())
+  return lines.join('\n').trim()
 }
 
 /** Whether Pi's editor shows a typed draft, so mail must wait. False when the cursor is not between
