@@ -1,3 +1,4 @@
+import { offHostLimitRecorder } from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -11,7 +12,6 @@ import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authorit
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
   detectAntigravityTerminalUsageLimit,
-  offHostLimitRecorder,
   detectClaudeTerminalUsageLimit
 } from '../../terminal/recovery/terminal-usage-limit-detect'
 import type {

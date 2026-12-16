@@ -25,6 +25,14 @@ export type BackendDocumentOperation = (
   signal: AbortSignal
 ) => Promise<unknown>
 
+export type BackendDocumentDirect = {
+  onAdmit?(binding: BackendDocumentBinding, send: (frame: BackendStreamFrame) => boolean): void
+  closeRetired?(documentId: string): void
+  invoke: BackendDocumentOperation
+  onRetire?(binding: BackendDocumentBinding, reason: BackendDocumentRetirement['reason']): void
+  onStream(binding: BackendDocumentBinding, frame: BackendStreamFrame): void
+}
+
 /** Public usage operations are available on every admitted document. */
 export function isBackendDocumentMethod(method: string): boolean {
   const [provider, action, ...rest] = method.split(':')
@@ -52,11 +60,7 @@ export class BackendDocumentPeers {
     private readonly incarnation: string,
     private readonly serve: BackendDocumentOperation,
     private readonly rpcOptions?: BackendPortRpcOptions,
-    private readonly direct?: {
-      invoke: BackendDocumentOperation
-      onRetire?(binding: BackendDocumentBinding, reason: BackendDocumentRetirement['reason']): void
-      onStream(binding: BackendDocumentBinding, frame: BackendStreamFrame): void
-    }
+    private readonly direct?: BackendDocumentDirect
   ) {}
 
   get size(): number {
@@ -126,6 +130,9 @@ export class BackendDocumentPeers {
       runtime ? { limits: BACKEND_DOCUMENT_RPC_LIMITS, ...this.rpcOptions } : this.rpcOptions
     )
     this.peers.set(binding.id, { binding, peer, transport, runtime })
+    if (runtime) {
+      this.direct?.onAdmit?.(binding, (frame) => this.sendStream(binding, frame))
+    }
     return true
   }
 
@@ -146,6 +153,8 @@ export class BackendDocumentPeers {
     if (current) {
       current.reason ??= reason
       current.peer.close()
+    } else if (reason === 'closed') {
+      this.direct?.closeRetired?.(documentId)
     }
   }
 

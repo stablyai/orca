@@ -10,7 +10,7 @@ import { hostSelectionId } from '../../../providers/accounts/host-account-mutati
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
-import { agyGroupSpentUntil, agyCooldownUntil } from '../../../antigravity/agy-quota-windows'
+import { agyGroupSpentUntil, agyCooldownUntil } from '../../../antigravity/agy-quota-group'
 
 export function switchTargetHold(
   provider: 'claude' | 'codex' | 'antigravity',

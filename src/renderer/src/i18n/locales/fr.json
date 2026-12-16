@@ -5488,6 +5488,8 @@
         "linearModeHasWorktree": "Avec espace de travail",
         "linearModeHasWorktreeTooltip": "Tickets Linear liés à un espace de travail Orca",
         "linearEmptyHasWorktree": "Aucun ticket Linear n'est encore lié à un espace de travail Orca. Démarrez le travail depuis une issue Linear pour le voir ici.",
+        "linearDueDate": "Échéance le {{date}}",
+        "linearOverdue": "En retard · {{date}}",
         "linearOpenAttachedWorkspace": "Ouvrir l'espace de travail attaché à {{value0}}",
         "linearWorktreesColumn": "Espaces de travail",
         "jiraColumnsPicker": "Colonnes",
@@ -14261,12 +14263,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Serveur distant : {{value0}}",
-          "remoteServerRateLimit": "Le budget d'API de {{value0}} provient de la CLI sur ce serveur distant. Choisissez un autre hôte dans le menu Hôte en haut des Paramètres pour voir son budget.",
-          "localRateLimit": "Le budget d'API de {{value0}} provient de la CLI sur ce client de bureau. Choisissez un serveur dans le menu Hôte en haut des Paramètres pour voir son budget.",
           "remoteServerCredentialsDefaultHost": "Les identifiants et les vérifications de compte de ce fournisseur relèvent de ce serveur distant. Pour utiliser un autre hôte, changez l’hôte par défaut dans Paramètres > Serveurs Orca distants.",
-          "localCredentialsDefaultHost": "Les identifiants et les vérifications de compte de ce fournisseur relèvent de ce client de bureau. Pour utiliser un serveur, changez l’hôte par défaut dans Paramètres > Serveurs Orca distants.",
-          "remoteServerIntegration": "Ce compte est enregistré sur ce serveur distant et les modifications effectuées ici y sont appliquées. Choisissez un autre hôte dans le menu Hôte en haut des Paramètres.",
-          "localIntegration": "Ce compte est enregistré sur ce client de bureau. Choisissez un serveur dans le menu Hôte en haut des Paramètres pour voir son compte."
+          "localCredentialsDefaultHost": "Les identifiants et les vérifications de compte de ce fournisseur relèvent de ce client de bureau. Pour utiliser un serveur, changez l’hôte par défaut dans Paramètres > Serveurs Orca distants."
         },
         "settingOwnership": {
           "clientDefault": "Valeur par défaut du client",
@@ -24280,9 +24278,7 @@
         "copyFailed": "Échec de la copie",
         "copyIdentity": "Copier {{value0}}",
         "detachedCommit": "Commit {{head}} (pas une branche)",
-        "mainCheckout": "Copie principale",
-        "turnWorking": "Attendez la fin de ce tour.",
-        "worktree": "Worktree"
+        "turnWorking": "Attendez la fin de ce tour."
       },
       "creationChatNotOpened": "Votre worktree est prêt, mais le chat n’a pas pu s’ouvrir. Réessayez pour l’ouvrir avec votre message.",
       "explicitChatWindows": "Le chat de cet agent n’est pas encore disponible sous Windows. Ouvrez-le plutôt dans un terminal.",
@@ -24367,12 +24363,12 @@
         "recover": "Vérifier la création"
       },
       "usage": {
-        "description": "Afficher l’utilisation du compte Codex de ce chat",
-        "loading": "Chargement de l’utilisation de Codex…",
-        "failed": "Impossible de charger l’utilisation de Codex. Réessayez.",
+        "description": "Afficher le compte et l’utilisation de cette discussion",
+        "loading": "Chargement de l’utilisation de {{provider}}…",
+        "failed": "Impossible de charger l’utilisation de {{provider}}.",
         "codexVersion": "Cette version de Codex ne communique pas l’utilisation. Mettez Codex à jour.",
         "apiKeyAuth": "L’utilisation de Codex n’est pas disponible avec une clé API. Connectez-vous à Codex avec un compte ChatGPT pour la consulter.",
-        "title": "Utilisation de Codex",
+        "title": "Utilisation de {{provider}}",
         "account": "Compte utilisé par ce chat",
         "retry": "Réessayer",
         "resetFailed": "Impossible de réinitialiser les limites de Codex. Réessayez.",
@@ -24383,7 +24379,14 @@
           "nothingToReset": "Rien à réinitialiser pour le moment.",
           "noCredit": "Il ne reste aucun crédit de réinitialisation Codex sur ce compte.",
           "alreadyRedeemed": "Ce crédit de réinitialisation a déjà été utilisé."
-        }
+        },
+        "noQuota": "Le quota n’est pas disponible pour ce compte.",
+        "claudeAccount": "Compte Claude",
+        "googleAccount": "Compte Google enregistré",
+        "customAuth": "Clé API ou point de terminaison personnalisé",
+        "geminiKey": "Clé API Gemini",
+        "signedOut": "Non connecté",
+        "unknown": "Compte indisponible"
       },
       "cardKindHidden": {
         "description": "Vous pouvez modifier cela à tout moment dans",
@@ -25062,8 +25065,7 @@
         "notHeld": "Impossible de le renvoyer"
       },
       "needsYou": {
-        "tag": "Vous attend",
-        "open": "Ouvrir"
+        "tag": "Vous attend"
       },
       "botFold": {
         "count": "{{count}} mises à jour",
@@ -32594,9 +32596,7 @@
         "change": "Modifier",
         "answeredSkippedCount": "Réponses : {{count}}, ignorées : {{skipped}}",
         "skip": "Ignorer",
-        "skipQuestion": "Ignorer cette question",
-        "gotIt": "Compris",
-        "navigateTip": "Naviguer"
+        "skipQuestion": "Ignorer cette question"
       },
       "readMoreClosedFailed": "Impossible de lire plus d’éléments fermés",
       "link": {
@@ -35205,15 +35205,9 @@
       "sameOwner": "Utilisez une adresse différente de celles des comptes sur ce Mac."
     },
     "homeAgentSwitch": {
-      "continuesOn": "Ce Home Chat continue sur {model}, en utilisant le compte {{agent}} de cet ordinateur",
-      "changes": "Changements",
-      "default": "Devient l’agent par défaut du bot pour les automatisations, les nouveaux fils Slack, Tour d’horizon, Entretien de la mémoire et les nouveaux chats annexes",
-      "staysSame": "Inchangé",
-      "kept": "Cette conversation, la mémoire, les skills, les outils et les éléments",
-      "others": "Les autres chats et fils Slack conservent leur agent",
-      "continuesOnRemote": "Ce Home Chat continue sur {model}, en utilisant le compte {{agent}} de son ordinateur",
       "title": "Passer {{name}} à {{agent}} ?",
-      "action": "Passer à {{agent}}"
+      "action": "Passer à {{agent}}",
+      "body": "Ce chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les autres chats et fils Slack ne changeront pas."
     },
     "followUpsChangeNotice": {
       "title": "Nouveau : les bots lisent plus tôt",

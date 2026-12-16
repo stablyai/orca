@@ -1,3 +1,7 @@
+import {
+  cutRefForMovedCheck,
+  followMove
+} from './structured-agent-session-usage-limit-account-cache'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   cancelsCut,
@@ -6,7 +10,7 @@ import {
 } from './structured-agent-session-usage-limit-disposition'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import {
-  switchFreeIdentity as attemptIdentity,
+  attemptIdentity,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -29,7 +33,8 @@ export function resolveUsageLimitReadState(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is Cut
 }): AgentSessionStatusSummary['usageLimitContinue'] {
   const { deps, holds, attempts, id, active, eligible } = args
-  const cut = active && !active.signedOut ? holds.withSwitchReset(id, active) : null
+  const cut =
+    active && !active.signedOut && !active.switchOnly ? holds.withSwitchReset(id, active) : null
   const now = deps.now()
   if (
     !cut ||
@@ -148,10 +153,14 @@ export function sendSwitchedUsageLimitContinue(args: {
   id: string
   cut: Cut & { resetFromSwitch?: true }
 }): Promise<void> {
-  const { deps, id, cut } = args
-  const switchCut = cut.resetFromSwitch ? { turnItemId: cut.turnItemId } : cut
+  const { deps, holds, id, cut } = args
+  const switchCut = cutRefForMovedCheck(cut)
   return sendUsageLimitContinue({
     ...args,
+    switched:
+      deps.host.store.getRecord(id)?.provider === 'antigravity' &&
+      holds.isSwitchedMove(id, cut) &&
+      (followMove(deps, id, cut, true) || deps.accountSwitch?.isMoved(id, switchCut) === true),
     onAccepted: () => deps.accountSwitch?.confirmContinued(id, switchCut),
     onTerminalFailure: (r) => deps.accountSwitch?.failSwitched(id, switchCut, r)
   })
@@ -207,10 +216,10 @@ export async function runUsageLimitContinueSweep(args: {
       continue
     }
     const rawRead = await cold.readForSweep(id)
-    const read = rawRead === 'unreadable' ? rawRead : activeCut(id, rawRead)
-    if (read === 'unreadable') {
+    if (rawRead === 'unreadable') {
       continue
     }
+    const read = activeCut(id, rawRead)
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
       noteLimitReached?.(id, read)
@@ -222,7 +231,7 @@ export async function runUsageLimitContinueSweep(args: {
         continue
       }
     }
-    noteLimitedCut(id, read?.signedOut ? null : read)
+    noteLimitedCut(id, read?.signedOut || read?.switchOnly ? null : read)
     const cut = read && holds.withSwitchReset(id, read)
     if (!cut || attempts.get(id)?.identity !== attemptIdentity(cut)) {
       attempts.delete(id)
@@ -262,11 +271,9 @@ export async function runUsageLimitContinueSweep(args: {
     }
     if (!canTry || !eligible(id, cut)) {
       if (read && deps.accountSwitch?.isSwitchedPending(id, read)) {
-        await deps.accountSwitch.releaseSwitched(
-          id,
-          read,
-          read.signedOut ? 'signed_out_onward' : 'not_continued'
-        )
+        const signedOut = read.signedOut && (read.signedOut.cause ?? 'signed-out') === 'signed-out'
+        const reason = signedOut ? 'signed_out_onward' : 'not_continued'
+        await deps.accountSwitch.releaseSwitched(id, read, reason)
       }
       continue
     }
