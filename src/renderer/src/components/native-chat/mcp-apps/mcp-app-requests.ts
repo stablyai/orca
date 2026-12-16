@@ -59,7 +59,7 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
   keptDocuments.set(key, read)
   const forget = () => keptDocuments.get(key) === read && keptDocuments.delete(key)
   read.then((snapshot) => {
-    if (!snapshot || snapshot.preview) {
+    if (!snapshot || snapshot.preview || snapshot.unavailable) {
       forget()
     }
   }, forget)

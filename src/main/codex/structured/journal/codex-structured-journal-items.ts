@@ -162,16 +162,12 @@ export class CodexJournalItems {
     if (source === 'live' && translated.body.kind === 'tool-call' && item.type === 'mcpToolCall') {
       translated.body.mcpAppView ??= this.deps.mcpApps?.preview(event, turnId, item.id)
     }
-    const admission = appendCodexTranslatedItem(
-      this.deps.sink,
-      event.method,
-      identity,
-      translated,
-      {
-        ...this.deps.attributionFor(event.threadId, turnId),
-        ...(startedAt === undefined ? {} : { observedAt: startedAt })
-      }
-    )
+    const { sink } = this.deps
+    const options = {
+      ...this.deps.attributionFor(event.threadId, turnId),
+      ...(startedAt === undefined ? {} : { observedAt: startedAt })
+    }
+    const admission = appendCodexTranslatedItem(sink, event.method, identity, translated, options)
     if (!admission.accepted) {
       return { handled: true, admission }
     }
@@ -188,8 +184,10 @@ export class CodexJournalItems {
         const ended = event.method === 'item/completed'
         const running = this.activeItems.get(itemKey)?.item === item
         if (body?.kind === 'tool-call' && (ended || running)) {
-          const options = this.deps.attributionFor(event.threadId, turnId)
-          writeMcpAppRow(this.deps.sink, identity, { ...body, mcpAppView: mcpApp }, options, prior)
+          const attribution = this.deps.attributionFor(event.threadId, turnId)
+          const row = { ...body, mcpAppView: mcpApp }
+          const revision = prior ?? body.mcpAppView?.revision
+          writeMcpAppRow(sink, identity, row, attribution, revision)
         }
       })
     }

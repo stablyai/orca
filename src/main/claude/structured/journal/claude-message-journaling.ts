@@ -262,7 +262,7 @@ export function journalClaudeMessage(
       const withApp = { ...resultBody, mcpAppView: mcpApp }
       // Stamped again: a subagent's attribution may have settled, or still be pending, since then.
       const options = stamp(resultIdentity, withApp, resultOptions.turnScope)
-      writeMcpAppRow(ctx.sink, resultIdentity, withApp, options)
+      writeMcpAppRow(ctx.sink, resultIdentity, withApp, options, preview?.revision)
     })
     if (
       results.length === 1 &&

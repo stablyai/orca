@@ -1,5 +1,15 @@
 import { it, expect } from 'vitest'
-import { encodeMcpAppCall } from './mcp-app-snapshot'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
+import {
+  getAgentSessionAttachmentClaimer,
+  getAgentSessionAttachmentStore,
+  setAgentSessionAttachmentStore
+} from '../agent-session-attachments/agent-session-attachment-store-registry'
+import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
+import { captureMcpAppSnapshot, encodeMcpAppCall, readMcpAppSnapshot } from './mcp-app-snapshot'
 import { McpAppPreviews, resolveMcpAppCompletion } from './mcp-app-previews'
 
 it('never attaches a late preview after its row has completed', async () => {
@@ -169,4 +179,50 @@ it('settles the original revision even when no cancellation write lands', async 
   const orphan = await resolveMcpAppCompletion({ ...original, revision: 'after-restart' })
   expect(orphan.cancelled).toBeUndefined()
   expect(orphan.previewState).toBe('unavailable')
+})
+
+it('publishes a distinct readable revision after a reader consumed the terminal fallback', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-app-revision-'))
+  const previous = getAgentSessionAttachmentStore()
+  const claimer = getAgentSessionAttachmentClaimer()
+  try {
+    setAgentSessionAttachmentStore(
+      new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(dir), {
+        hasSession: () => true
+      })
+    )
+    const previews = new McpAppPreviews()
+    const ready = Promise.withResolvers<void>()
+    const app = await captureMcpAppSnapshot(
+      { server: 's', tool: 't', resourceUri: 'ui://demo', input: {}, result: null },
+      async () => ({ contents: [{ mimeType: 'text/html;profile=mcp-app', text: '<p>Demo</p>' }] })
+    )
+    if (!app) {
+      throw new Error('Missing app')
+    }
+    previews.start(
+      'call',
+      async () => app,
+      () => ready.resolve()
+    )
+    await ready.promise
+    const fallback = previews.completing('call')
+    if (!fallback) {
+      throw new Error('Missing fallback')
+    }
+    expect((await readMcpAppSnapshot(await resolveMcpAppCompletion(fallback)))?.unavailable).toBe(
+      true
+    )
+    const result = { content: [{ type: 'text', text: 'complete' }] }
+    const saved = await previews.finish('call', result, undefined, async () => null)
+    if (!saved) {
+      throw new Error('Missing saved result')
+    }
+    expect(saved.viewId).toBe(fallback.viewId)
+    expect(saved.revision).not.toBe(fallback.revision)
+    expect((await readMcpAppSnapshot(saved))?.result).toEqual(result)
+  } finally {
+    setAgentSessionAttachmentStore(previous, claimer)
+    await rm(dir, { recursive: true, force: true })
+  }
 })

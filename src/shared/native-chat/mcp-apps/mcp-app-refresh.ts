@@ -1,6 +1,6 @@
 import type { McpAppSnapshot } from './native-chat-mcp-app'
 
-type PreviewTerminal = Pick<McpAppSnapshot, 'result' | 'cancelled'>
+type PreviewTerminal = Pick<McpAppSnapshot, 'result' | 'cancelled' | 'unavailable'>
 
 /** One pending retry or refresh per reader. Disposing also invalidates an in-flight read. */
 export function createMcpAppRefresh() {
@@ -36,7 +36,11 @@ export function watchMcpAppPreview(
       return
     }
     if (terminal?.result || terminal?.cancelled) {
-      finish({ result: terminal.result, cancelled: terminal.cancelled })
+      finish({
+        result: terminal.result,
+        cancelled: terminal.cancelled,
+        unavailable: terminal.unavailable
+      })
     } else {
       schedule()
     }

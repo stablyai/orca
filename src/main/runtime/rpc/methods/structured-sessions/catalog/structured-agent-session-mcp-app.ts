@@ -141,7 +141,8 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
             html: '',
             input: null,
             result: snapshot.result,
-            cancelled: snapshot.cancelled
+            cancelled: snapshot.cancelled,
+            unavailable: snapshot.unavailable
           }
         }
       }

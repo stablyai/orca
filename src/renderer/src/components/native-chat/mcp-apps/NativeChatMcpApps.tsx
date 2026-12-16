@@ -170,7 +170,7 @@ function NativeChatMcpApp({
       <div hidden={!expanded}>
         {loaded ? (
           <NativeChatMcpAppFrame
-            key={opened}
+            key={loaded.snapshot.unavailable ? `fallback-${opened}` : opened}
             onRetired={() =>
               setRead((current) =>
                 current.loaded === loaded ? { ...current, loaded: null } : current
