@@ -159,7 +159,7 @@ export function formatElapsed(elapsedMs: number, intlLocale?: string): string {
 }
 
 /** The check's age from the shared 30s clock the panel already ticks on, so rows add no timer. */
-function useCheckRunNow(enabled: boolean): number {
+export function useCheckRunNow(enabled: boolean): number {
   // An idle shared clock still holds its last tick until its subscription effect runs; never paint that.
   const [mountedAt] = useState(() => Date.now())
   return Math.max(useNow(30_000, enabled), mountedAt)

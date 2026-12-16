@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { cn } from '@/lib/class-names'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { useNow } from '@/lib/window-activity/use-now'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -21,7 +20,12 @@ import { appStoreActions } from '@/store/actions'
 import { classifyCheckOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentation'
-import { checkRunDurationMs, formatElapsed, formatRunDuration } from './check-run-time'
+import {
+  checkRunDurationMs,
+  formatElapsed,
+  formatRunDuration,
+  useCheckRunNow
+} from './check-run-time'
 import { useChecksListState } from '../refresh/use-checks-list-state'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
@@ -66,43 +70,46 @@ function checkStatus(
   const dur = ran !== null && ran >= 1000 ? formatRunDuration(ran, intlLocale) : null
   const startedMs = check.startedAt ? Date.parse(check.startedAt) : Number.NaN
   const elapsed = Number.isFinite(startedMs) ? formatElapsed(nowMs - startedMs, intlLocale) : null
-  // GitLab's allowed failures report neutral too; they did run, so they are not "skipped".
+  const conclusion = check.conclusion?.toLowerCase()
+  const failedAfter =
+    dur && t('pullRequestSidebar.checkFailedAfter', 'Failed after {{duration}}', { duration: dur })
+  // Awaiting approval is not queued, and neutral or allowed-failure runs are not skipped: no word.
   const [word, timed] =
-    rank === 0
-      ? [
-          t('pullRequestSidebar.checkFailed', 'Failed'),
-          dur &&
-            t('pullRequestSidebar.checkFailedAfter', 'Failed after {{duration}}', { duration: dur })
-        ]
-      : rank === 1
-        ? [
-            t('pullRequestSidebar.checkRunning', 'Running'),
-            elapsed &&
-              t('pullRequestSidebar.checkRunningFor', 'Running for {{duration}}', {
-                duration: elapsed
-              })
-          ]
-        : rank === 2
-          ? [t('pullRequestSidebar.queued', 'Queued'), null]
-          : rank === 3
+    conclusion === 'action_required'
+      ? [null, null]
+      : check.gitlabAllowedFailure && conclusion === 'neutral'
+        ? [null, failedAfter]
+        : rank === 0
+          ? [t('pullRequestSidebar.checkFailed', 'Failed'), failedAfter]
+          : rank === 1
             ? [
-                t('pullRequestSidebar.checkCancelled', 'Cancelled'),
-                dur &&
-                  t('pullRequestSidebar.checkCancelledAfter', 'Cancelled after {{duration}}', {
-                    duration: dur
+                t('pullRequestSidebar.checkRunning', 'Running'),
+                elapsed &&
+                  t('pullRequestSidebar.checkRunningFor', 'Running for {{duration}}', {
+                    duration: elapsed
                   })
               ]
-            : rank === 4 && !check.gitlabAllowedFailure
-              ? [t('pullRequestSidebar.checkSkipped', 'Skipped'), null]
-              : rank === 5
+            : rank === 2
+              ? [t('pullRequestSidebar.queued', 'Queued'), null]
+              : rank === 3
                 ? [
-                    null,
+                    t('pullRequestSidebar.checkCancelled', 'Cancelled'),
                     dur &&
-                      t('pullRequestSidebar.checkPassedIn', 'Passed in {{duration}}', {
+                      t('pullRequestSidebar.checkCancelledAfter', 'Cancelled after {{duration}}', {
                         duration: dur
                       })
                   ]
-                : [null, null]
+                : rank === 4 && conclusion === 'skipped'
+                  ? [t('pullRequestSidebar.checkSkipped', 'Skipped'), null]
+                  : rank === 5
+                    ? [
+                        null,
+                        dur &&
+                          t('pullRequestSidebar.checkPassedIn', 'Passed in {{duration}}', {
+                            duration: dur
+                          })
+                      ]
+                    : [null, null]
   const commit = check.notLatestCommitSha
     ? t(
         'auto.components.right.sidebar.checks.panel.runTime.notLatestCommitDetail',
@@ -141,10 +148,7 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
   const { rows, detailsByCheckKey, requestCheckDetails, resolvedWorktreeId } = list
   const intlLocale = useIntlLocale()
   // Only a running check's title ages, so the clock runs only while one is listed.
-  const nowMs = useNow(
-    30_000,
-    rows.some((r) => r.check.status === 'in_progress')
-  )
+  const nowMs = useCheckRunNow(rows.some((r) => r.check.status === 'in_progress'))
   const openEditor = (row: (typeof rows)[number]) => {
     if (!resolvedWorktreeId) {
       return
