@@ -76,14 +76,19 @@ export function encodeLiteralEntitiesOutsideCode(value: string): string {
 }
 
 const numericReference = (char: string) => `&#${char.charCodeAt(0)};`
+const encodeReferenceRun = (run: string) => Array.from(run, numericReference).join('')
 
 /**
- * Spells out the brackets that would end or nest a link label on the next read. A code span in the text stays as
- * written; any other backtick is spelled out too, so it cannot pair with one further on and show the references.
+ * Spells out punctuation that would end or nest a link label or become emphasis on the next read. A code span in
+ * the text stays as written; any other backtick is spelled out too, so it cannot pair with one further on and show
+ * the references.
  */
-export function encodeLinkLabelText(value: string): string {
+export function encodeLabelText(value: string, brackets = true): string {
   const encode = (plain: string) =>
-    encodeLiteralEntities(plain).replace(/[[\]`]/g, numericReference)
+    encodeLiteralEntities(plain).replace(
+      brackets ? /[[\]`*_]|~~+/g : /[*_]|~~+/g,
+      encodeReferenceRun
+    )
   return value.includes('`') ? encodeOutsideCode(value, encode) : encode(value)
 }
 

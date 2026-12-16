@@ -100,14 +100,14 @@ export function readsAsLinkLabel(label: string, address = 'x'): boolean {
 // A label is written as it is, or with its brackets spelled out when the reader would not take it back whole.
 export function anchorMd(
   el: Element,
-  label: (spell: boolean) => string,
+  label: (mode: 0 | 1 | 2) => string,
   parts: string[],
   kinds: number[],
   canTouchPrev: boolean,
   hasOddBs: () => boolean
 ): [string, number] {
   if (isBareUrl(el)) {
-    return [label(false), -1]
+    return [label(0), -1]
   }
   let resetBsAt = -1
   if (canTouchPrev) {
@@ -123,10 +123,10 @@ export function anchorMd(
     }
   }
   const href = encodeLiteralEntities(el.getAttribute('href') ?? '')
-  let text = label(false)
+  let text = label(1)
   // A link inside a link reads back as neither, however it is written.
   if (/[[\]]/.test(text) && !el.querySelector('a') && !readsAsLinkLabel(text)) {
-    text = label(true)
+    text = label(2)
   }
   return [`[${text}](${href}${titleMarkdown(el)})`, resetBsAt]
 }
