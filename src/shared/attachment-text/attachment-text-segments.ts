@@ -1,24 +1,24 @@
 export function attachmentTextSegments(text: string): string[] {
   const segments: string[] = []
-  let line = ''
+  let start = 0, end = 0
   let columns = 0
   for (const character of text) {
     // Wrap only when more text follows, so a full row keeps its own newline.
     if (columns === 256 && character !== '\n') {
-      segments.push(line)
-      line = ''
+      segments.push(text.slice(start,end))
+      start=end
       columns = 0
     }
-    line += character
+    end += character.length
     columns++
     if (character === '\n') {
-      segments.push(line)
-      line = ''
+      segments.push(text.slice(start,end))
+      start=end
       columns = 0
     }
   }
-  if (line || !segments.length) {
-    segments.push(line)
+  if (start < end || !segments.length) {
+    segments.push(text.slice(start))
   }
   return segments
 }
