@@ -2238,15 +2238,23 @@
         "commandDescription": "このチャットを最新の応答から分岐"
       },
       "usage": {
-        "description": "このチャットの Codex アカウントの使用量を表示",
+        "description": "このチャットのアカウントと使用量を表示",
         "sharedAccount": "現在の共有アカウント",
-        "failed": "Codex の使用量を読み込めませんでした。もう一度お試しください。",
+        "failed": "{{provider}} の使用量を読み込めませんでした。",
         "codexVersion": "このバージョンの Codex は使用量を報告しません。Codex を更新してください。",
         "apiKeyAuth": "APIキーでは Codex の使用量を確認できません。使用量を表示するには、ChatGPT アカウントで Codex にサインインしてください。",
-        "title": "Codex の使用量",
-        "loading": "Codex の使用量を読み込み中…",
+        "title": "{{provider}} の使用量",
+        "loading": "{{provider}} の使用量を読み込み中…",
         "account": "このチャットで使用するアカウント",
-        "retry": "再試行"
+        "retry": "再試行",
+        "noQuota": "このアカウントの利用枠は確認できません。",
+        "claudeAccount": "Claude アカウント",
+        "googleAccount": "保存済みの Google アカウント",
+        "customAuth": "API キーまたはカスタムエンドポイント",
+        "geminiKey": "Gemini API キー",
+        "signedOut": "未ログイン",
+        "unknown": "アカウントを確認できません",
+        "payPerUse": "従量課金"
       },
       "workerDock": {
         "coordinator": "コーディネーターの応答待ち",
@@ -2292,6 +2300,15 @@
         "role": {
           "generalPurpose": "汎用"
         }
+      },
+      "botContext": {
+        "soul": "更新したソウルを適用しました",
+        "memory": "このチャットの外でメモリーが編集されました"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 件の変更",
+        "changes_other": "{{count}} 件の変更",
+        "tidiedMemory": "メモリーを整理しました"
       }
     },
     "hostOfflineBanner": {

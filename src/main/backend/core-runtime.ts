@@ -1,3 +1,4 @@
+import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { startOrcadWithHost } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { OrcadHandle, OrcadOptions } from '../orcad/serve-startup/orcad-start-contract'
@@ -16,6 +17,7 @@ export type BackendExposedCoreServices = {
 }
 
 export type BackendCoreHost = {
+  desktopTerminal?: BackendTerminalIpcHost['desktopTerminal']
   userDataPath: string
   supervised: boolean
   options: OrcadOptions

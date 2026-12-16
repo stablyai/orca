@@ -22,6 +22,7 @@ export type TerminalHostHandoverBundle =
     }
   | {
       version: 2
+      handoverId?: string
       killedTombstones: string[]
       automaticSessionIds?: string[]
     }

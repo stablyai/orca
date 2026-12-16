@@ -107,18 +107,30 @@ case "${1-}" in
 		;;
 esac
 
-if [ "$USE_ELECTRON_ONLY" -eq 0 ] && [ "${ORCA_DISABLE_BUN_AOT_RUNTIME:-}" != "1" ] &&
-	read_packaged_version "$RESOURCES_DIR/app.asar.unpacked/out/package.json"; then
-	APP_VERSION="$REPLY"
-	for AOT_USER_DATA in "${ORCA_USER_DATA_PATH:-}" "${XDG_CONFIG_HOME:-$HOME/.config}/orca" "${XDG_CONFIG_HOME:-$HOME/.config}/Orca"; do
+if [ "$USE_ELECTRON_ONLY" -eq 0 ] && [ "${ORCA_DISABLE_BUN_AOT_RUNTIME:-}" != "1" ]; then
+	AOT_CANDIDATES=("${ORCA_USER_DATA_PATH:-}")
+	if [ -n "${XDG_CONFIG_HOME:-}${HOME:-}" ]; then
+		AOT_CANDIDATES+=("${XDG_CONFIG_HOME:-$HOME/.config}/orca" "${XDG_CONFIG_HOME:-$HOME/.config}/Orca")
+	fi
+	AOT_ROOTS=()
+	for AOT_USER_DATA in "${AOT_CANDIDATES[@]}"; do
 		[ -n "$AOT_USER_DATA" ] || continue
-		AOT_DIR="$AOT_USER_DATA/runtime/bun-aot/$APP_VERSION"
-		if [ -f "$AOT_DIR/.cli-enabled" ] && [ -x "$AOT_DIR/orca-runtime" ]; then
-			export ORCA_CLI_ELECTRON_EXECUTABLE="$ELECTRON"
-			unset ELECTRON_RUN_AS_NODE BUN_BE_BUN BUN_OPTIONS
-			exec "$AOT_DIR/orca-runtime" --orca-internal-child cli "$@"
+		# Once a root exists, leave later profiles untouched until fallback is needed.
+		if [ "${#AOT_ROOTS[@]}" -gt 0 ] || [ -d "$AOT_USER_DATA/runtime/bun-aot" ]; then
+			AOT_ROOTS+=("$AOT_USER_DATA/runtime/bun-aot")
 		fi
 	done
+	if [ "${#AOT_ROOTS[@]}" -gt 0 ] &&
+		read_packaged_version "$RESOURCES_DIR/app.asar.unpacked/out/package.json"; then
+		for AOT_ROOT in "${AOT_ROOTS[@]}"; do
+			AOT_DIR="$AOT_ROOT/$REPLY"
+			if [ -f "$AOT_DIR/.cli-enabled" ] && [ -x "$AOT_DIR/orca-runtime" ]; then
+				export ORCA_CLI_ELECTRON_EXECUTABLE="$ELECTRON"
+				unset ELECTRON_RUN_AS_NODE BUN_BE_BUN BUN_OPTIONS
+				exec "$AOT_DIR/orca-runtime" --orca-internal-child cli "$@"
+			fi
+		done
+	fi
 fi
 
 ELECTRON_RUN_AS_NODE=1 exec "$ELECTRON" "$CLI" "$@"

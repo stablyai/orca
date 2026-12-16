@@ -217,6 +217,7 @@ export function WorktreeJumpPaletteLoadingFallback(): React.JSX.Element {
               className="flex h-12 min-w-0 flex-1 rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground"
             />
           </div>
+          <div className="mt-2 h-6 shrink-0" aria-hidden="true" />
           <div
             aria-busy="true"
             className="h-[min(406px,600px,calc(100vh-14rem))] overflow-hidden px-2.5 pb-2.5 pt-2"
