@@ -64,7 +64,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
       )}
       description={t(
         'auto.components.settings.AccountsPane.opencodeGo.apiKey.description',
-        'Optional override. Orca otherwise uses the key OpenCode saved when you ran /connect, then OPENCODE_API_KEY.'
+        'Optional override. Orca checks the key saved by /connect first, then OPENCODE_API_KEY.'
       )}
       keywords={getAccountsOpencodeSearchEntries()[2]?.keywords}
       className="space-y-2 py-3"
@@ -126,7 +126,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.AccountsPane.opencodeGo.apiKey.help',
-          'Used for OpenCode Go usage in the status bar. The session cookie below is only needed for legacy console (OpenCode Black) accounts.'
+          'Show OpenCode Go usage in the status bar. Only legacy OpenCode Black accounts need a session cookie.'
         )}
       </p>
     </SearchableSetting>

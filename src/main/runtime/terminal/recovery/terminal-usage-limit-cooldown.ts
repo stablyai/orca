@@ -1,3 +1,4 @@
+import { isTerminalAccountSpent, type TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
 import {
   nextAutomaticAccountSwitchState,
   type AccountCooldowns
@@ -70,4 +71,23 @@ export function noteFreshOffHostLimit(
   }
   adapter.terminal?.noteOffHostLimit?.(account, reset, now, limit.group)
   return true
+}
+
+export const canActOnTerminalLimit = (
+  adapter: AutomaticSwitchAdapter,
+  account: string | null,
+  limit: AutomaticSwitchTerminalLimit,
+  ended: number,
+  reset: number,
+  now: number,
+  deps: Pick<TerminalUsageLimitDeps, 'readCooldowns'>
+): boolean => {
+  const fresh = isFreshTerminalLimit(adapter, ended, reset, now, true)
+  if (!fresh || limit.cause === 'prediction-denied' || reset > now) {
+    return fresh
+  }
+  return (
+    adapter.provider !== 'antigravity' &&
+    isTerminalAccountSpent(adapter, account, deps.readCooldowns(adapter.provider), now, limit.group)
+  )
 }

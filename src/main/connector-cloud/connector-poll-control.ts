@@ -1,3 +1,4 @@
+import * as abortSignal from '../../shared/concurrency/abort-signal-reason'
 import { delayUnlessAborted } from '../../shared/concurrency/abort-aware-delay'
 import { ConnectorPollControl } from '../../shared/connectors/connector-cloud-contract'
 import { isBackgroundRefreshSuspended, onSystemResume } from '../power/system-power-lifecycle'
@@ -129,6 +130,7 @@ export class ConnectorPollBackoff {
   private failures = 0
   private notBefore = 0
   private foregroundWaiters = 0
+  private foregroundHelloPending = false
   private retryWake: AbortController | null = null
   private readonly suspendWakes = new Set<AbortController>()
   private unsubResume: (() => void) | null = null
@@ -144,13 +146,14 @@ export class ConnectorPollBackoff {
   }
 
   reset(): void {
-    this.failures = this.notBefore = 0
+    this.failures = 0
   }
 
   stop(): void {
     this.unsubResume?.()
     this.unsubResume = null
     this.notBefore = 0
+    this.foregroundHelloPending = false
     this.cut()
   }
 
@@ -169,19 +172,45 @@ export class ConnectorPollBackoff {
     this.suspendWakes.clear()
   }
 
-  withForegroundSetup<T>(work: () => Promise<T>): Promise<T> {
+  /** Carries foreground hello intent across a 409 spread into the next cycle and wakes suspend-only waits. */
+  requestForegroundHello(): void {
+    this.foregroundHelloPending = true
+    this.releaseSuspendWait()
+  }
+
+  clearForegroundHello(): void {
+    this.foregroundHelloPending = false
+  }
+
+  waitForegroundUntil(
+    done: () => boolean,
+    saying: () => Promise<unknown>,
+    stoppedSignal: AbortSignal,
+    timeoutMs: number
+  ): Promise<void> {
     this.foregroundWaiters++
     this.releaseSuspendWait()
-    return work().finally(() => {
-      this.foregroundWaiters--
-    })
+    const signal = AbortSignal.any([stoppedSignal, AbortSignal.timeout(timeoutMs)])
+    return abortSignal
+      .waitForPromiseWithSignal(waitUntil(done, saying, signal), signal)
+      .catch((error: unknown) =>
+        abortSignal.isAbortSignalReason(signal, error) ? undefined : Promise.reject(error)
+      )
+      .finally(() => {
+        this.foregroundWaiters--
+      })
   }
 
   async waitUnattendedRehello(needed: boolean, signal: AbortSignal): Promise<void> {
-    if (!needed || this.foregroundWaiters > 0) {
+    if (!needed) {
+      return
+    }
+    if (this.foregroundWaiters > 0 || this.foregroundHelloPending) {
+      this.foregroundHelloPending = false
       return
     }
     await this.waitWhileSuspended(signal)
+    this.foregroundHelloPending = false
   }
 
   private async waitWhileSuspended(signal: AbortSignal): Promise<void> {
