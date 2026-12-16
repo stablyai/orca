@@ -55,6 +55,7 @@ export class AttachmentTextSource {
   size: number | null = null
   snapshot: string | undefined
   private readonly abort = new AbortController()
+  private readonly blockDecoder = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
   private tail: Promise<unknown> = Promise.resolve()
   private readonly blocks = new Map<number, string[]>()
 
@@ -156,7 +157,7 @@ export class AttachmentTextSource {
       }
       const from = boundary(offset - start)
       const to = boundary(offset + ATTACHMENT_TEXT_BLOCK_BYTES - start)
-      const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+      const text = this.blockDecoder.decode(
         bytes.subarray(from, to)
       )
       if (text.includes('\0')) {
