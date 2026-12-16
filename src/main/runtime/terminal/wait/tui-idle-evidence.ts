@@ -141,10 +141,15 @@ export type TuiIdleEvaluationInput = {
   readAgentRuleVerdict: () => AgentStateVerdict | null
   /** Whether an overlay on the agent's screen refuses input; null with no rule or no screen. */
   readScreenInputVeto: () => boolean | null
-  /** Reused-pane waits only: Claude's caught-up composer, painted by the running command, holds no text. */
+  /** Whether a caught-up cursor shows a typed draft in the composer, holding ready verdicts. */
+  readComposerHoldsDraft?: () => boolean
+  /** Reused-pane waits only: Claude's or Antigravity's caught-up empty composer, painted by the running command. */
   readReusableComposer?: () => boolean
+  readLaunchUnexpectedComposerText?: () => boolean
   /** Whether the tail rests at a screen where a human must sign in (agy's login menu). */
   readProgramSignInWaitScreen: () => boolean
+  /** Whether the screen or tail is actively showing agy's transient `Signing in...` splash. */
+  readProgramSigningIn?: () => boolean
   /** When the PTY's own current title was observed; null when it has none or no clock. */
   titleObservedAtEpochMs: number | null
   agent: TuiAgent | null | undefined
@@ -177,6 +182,7 @@ export type TuiIdleVerdict =
 const READY_STRONG: TuiIdleVerdict = { kind: 'ready-strong' }
 const READY_WEAK: TuiIdleVerdict = { kind: 'ready-weak' }
 const WORKING: TuiIdleVerdict = { kind: 'working' }
+const PENDING_CLOSED: TuiIdleVerdict = { kind: 'pending', quietForeground: 'closed' }
 
 /** Require quiet plus body evidence when titles do not announce rest (Muse/Codex). Scope reads so quoted screens from unrelated agents cannot settle the wait. */
 export function hasQuietReadyScreen(
@@ -200,11 +206,19 @@ export function hasQuietReadyScreen(
 /** The one place the tiers are combined; every settle site branches only on the verdict. */
 export function evaluateTuiIdle(input: TuiIdleEvaluationInput): TuiIdleVerdict {
   const verdict = rankTuiIdleEvidence(input)
-  // Why over the verdict rather than per lane: an overlay refuses input whichever lane would
-  // settle, and only a ready verdict pays for the screen read.
-  return isTuiIdleReadyVerdict(verdict) && input.readScreenInputVeto() === true
-    ? { kind: 'pending', quietForeground: 'closed' }
-    : verdict
+  const ready = isTuiIdleReadyVerdict(verdict)
+  // Why over the verdict rather than per lane: an overlay or sign-in splash refuses input whichever lane
+  // would settle, and only a ready verdict pays for the screen read.
+  if (ready && (input.readScreenInputVeto() === true || input.readProgramSigningIn?.() === true)) {
+    return PENDING_CLOSED
+  }
+  if (input.launchReadiness && verdict.kind !== 'blocked' && verdict.kind !== 'working') {
+    const quiet = hasQuietOutput(input.record, input.quiescenceMs)
+    if ((ready || quiet) && input.readLaunchUnexpectedComposerText?.()) {
+      return quiet ? { kind: 'blocked', reason: 'agent-unexpected-composer-text' } : PENDING_CLOSED
+    }
+  }
+  return ready && input.readComposerHoldsDraft?.() === true ? PENDING_CLOSED : verdict
 }
 
 function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
@@ -224,10 +238,16 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
     if (Date.now() < blockedAt) {
       return { kind: 'pending', quietForeground: 'closed', recheckAt: blockedAt }
     }
-    // Why the screen: a slow saved-credential sign-in spins under the same blocked:auth (#44603).
-    return input.readProgramSignInWaitScreen()
-      ? { kind: 'blocked', reason: 'agent-sign-in-prompt' }
-      : { kind: 'pending', quietForeground: 'closed' }
+    const signInAgent =
+      input.agent ??
+      (input.record.lastOscTitle
+        ? resolveTerminalTitlePolicyAgentType(input.record.lastOscTitle)
+        : null)
+    // Why scoped to agy: only agy's slow saved-credential sign-in spins under blocked:auth (#44603).
+    return (signInAgent === 'antigravity' || input.readProgramSigningIn?.() === true) &&
+      !input.readProgramSignInWaitScreen()
+      ? PENDING_CLOSED
+      : { kind: 'blocked', reason: 'agent-sign-in-prompt' }
   }
   // Qoder's title and Hermes's session-start hook can precede input readiness; require the composer.
   if (input.agent === 'qoder' || input.agent === 'qoder-cn' || input.agent === 'hermes') {
@@ -241,13 +261,21 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
         input.firstPartyStatus?.state !== 'working' &&
         input.record.lastAgentStatus !== 'working'
       ) {
-        return { kind: 'pending', quietForeground: 'closed' }
+        return PENDING_CLOSED
       }
       return WORKING
     }
-    return input.readPositiveBodyEvidence()
-      ? READY_STRONG
-      : { kind: 'pending', quietForeground: 'closed' }
+    return input.readPositiveBodyEvidence() ? READY_STRONG : PENDING_CLOSED
+  }
+  // Vibe's OSC 7501 says working while a queued prompt awaits its turn under a spinner-free
+  // composer; on Windows it sends none and its composer rule decides alone (#56911).
+  if (
+    input.agent === 'mistral-vibe' &&
+    ((input.firstPartyStatus?.state === 'working' &&
+      hasFreshWorkingFirstPartyStatus(input.firstPartyStatus)) ||
+      input.record.lastAgentStatus === 'working')
+  ) {
+    return WORKING
   }
   // Both settle at tier 1; prefer memoized title lookup over a multi-KB body scan.
   if (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence()) {
@@ -261,9 +289,7 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
   if (hasFreshWorkingFirstPartyStatus(input.firstPartyStatus)) {
     // Why blocked/waiting stays pending: the agent says it is waiting on the user, which is
     // when a dialog is on screen, so the screen read must still run.
-    return input.firstPartyStatus?.state === 'working'
-      ? WORKING
-      : { kind: 'pending', quietForeground: 'closed' }
+    return input.firstPartyStatus?.state === 'working' ? WORKING : PENDING_CLOSED
   }
   // OMP titles idle before setup opens; require title age and a readable screen clear of the wizard. Output quiet cannot work because paste-mode keepalives repeat each second.
   if (input.agent === 'omp' && isOmpIdleStateTitle(input.record.lastOscTitle)) {
@@ -271,7 +297,7 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
       Date.now() - input.titleObservedAtEpochMs >= input.quiescenceMs &&
       input.readScreenInputVeto() === false
       ? READY_STRONG
-      : { kind: 'pending', quietForeground: 'closed' }
+      : PENDING_CLOSED
   }
   // First-party working outranks body inference; quiet body can outrank a stale spinner title because live spinners keep emitting output.
   if (
@@ -296,9 +322,13 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
       input.quiescenceMs,
       input.launchReadiness || input.statusRetired,
       input.readCommandPainted
-    )
+    ) ||
+      (input.agent === 'antigravity' &&
+        ruled.ruleId === 'composer_not_shown' &&
+        hasQuietOutput(input.record, input.quiescenceMs) &&
+        input.readReusableComposer?.() === true)
       ? READY_WEAK
-      : { kind: 'pending', quietForeground: 'closed' }
+      : PENDING_CLOSED
   }
   if (
     hasSustainedTitleIdle(
@@ -312,7 +342,11 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
     return READY_WEAK
   }
   // A reused Claude can take a brief at its empty composer while its title still names the wrapper.
-  if (input.record.lastAgentStatus === null && input.readReusableComposer?.()) {
+  if (
+    input.agent !== 'antigravity' &&
+    input.record.lastAgentStatus === null &&
+    input.readReusableComposer?.()
+  ) {
     return READY_WEAK
   }
   return {

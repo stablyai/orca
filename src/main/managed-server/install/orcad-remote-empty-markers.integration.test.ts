@@ -118,28 +118,73 @@ describeOnPosix('PID marker writes', () => {
     expect(readFileSync(pidFile, 'utf8')).toBe('4242\n')
   })
 
-  it.each(['nohup', 'setsid'] as const)(
-    'the %s launch drops the old PID first and records the new one atomically',
-    (detach) => {
-      const command = orcadLaunchCommand(
-        host,
-        {
-          remoteInstallDir: versionDir,
-          nodePath: '/usr/bin/node',
-          fullVersion: '0.1.0+old',
-          userDataDir: join(root, '.orca'),
-          bindHost: '127.0.0.1',
-          port: 0,
-          activationRoot: join(root, '.orca-remote')
-        },
-        detach
-      )
-      expect(command).toContain('rm -f "$orcad_pid" &&')
-      expect(command).toContain(
-        detach === 'nohup'
-          ? writeOrcadPidAtomicallyCommand('$!', '$orcad_pid')
-          : writeOrcadPidAtomicallyCommand('$$', '$1')
-      )
+  const launch = (detach: 'nohup' | 'setsid', slot: string): string => {
+    writeFileSync(join(versionDir, 'orcad.js'), slot)
+    return orcadLaunchCommand(
+      host,
+      {
+        remoteInstallDir: versionDir,
+        nodePath: process.execPath,
+        fullVersion: '0.1.0+old',
+        userDataDir: join(root, '.orca'),
+        bindHost: '127.0.0.1',
+        port: 0,
+        activationRoot: join(root, '.orca-remote')
+      },
+      detach
+    )
+  }
+
+  // A failed write must not leave the previous run's PID to be judged instead (#51342).
+  it.each([
+    // The nohup write runs in the launching shell, so a shell function can fail it.
+    ['nohup', 'mv() { return 1; };', false],
+    // The setsid write runs in the detached child; a setsid that never starts it fails it.
+    ['setsid', '', true]
+  ] as const)(
+    'a %s launch whose PID write fails leaves no old PID',
+    (detach, prefix, failSetsid) => {
+      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), '4242')
+      const fakeBin = join(root, 'bin')
+      mkdirSync(fakeBin)
+      writeFileSync(join(fakeBin, 'setsid'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+      const command = launch(detach, 'process.exit(0)')
+      execFileSync('/bin/sh', ['-c', `${prefix} ${command} || :`], {
+        stdio: 'ignore',
+        env: failSetsid ? { ...process.env, PATH: `${fakeBin}:${process.env.PATH}` } : process.env
+      })
+      expect(existsSync(join(versionDir, ORCAD_PID_FILENAME))).toBe(false)
     }
   )
+
+  // nohup backgrounds the launch's whole && chain; a PID removal inside it raced this write.
+  it('a nohup launch keeps the PID file that names its process', async () => {
+    writeFileSync(join(versionDir, ORCAD_PID_FILENAME), '1')
+    const command = launch(
+      'nohup',
+      "process.stdout.write(JSON.stringify({ type: 'orca_server_ready' }) + '\\n'); setTimeout(() => {}, 30000)"
+    )
+    const launched = Number(
+      execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }).trim().split('\n').pop()
+    )
+    try {
+      // The slot prints readiness only after exec, so every launch step has run by then.
+      await expect
+        .poll(() => readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8'), {
+          timeout: 10_000
+        })
+        .toContain('orca_server_ready')
+      expect(readFileSync(join(versionDir, ORCAD_PID_FILENAME), 'utf8').trim()).toBe(
+        String(launched)
+      )
+      expect(probe()).toBe('LIVE')
+    } finally {
+      // Number('') is 0, and kill(0) would signal this test's whole process group.
+      if (Number.isInteger(launched) && launched > 0) {
+        try {
+          process.kill(launched, 'SIGKILL')
+        } catch {}
+      }
+    }
+  })
 })

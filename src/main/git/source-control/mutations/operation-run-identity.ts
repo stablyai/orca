@@ -6,21 +6,70 @@ import {
   type GitConflictOperation
 } from '../../../../shared/git/status/git-status-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import { isMissingGitAdminEntry } from '../../../../shared/git/metadata/git-common-directory'
 import { resolveGitDir } from '../resolve-git-dir'
 
-/** Which rebase directory exists and its inode/birth time; null when no rebase is in progress. */
-export async function readRebaseDirIdentity(gitDir: string): Promise<string | null> {
+/**
+ * The first rebase dir that exists. With `missingOnly`, only a dir that is missing lets the next
+ * one answer; any other error is null, so a failed read can't stand in for the dir Git acts on.
+ */
+async function statRebaseDir(
+  gitDir: string,
+  missingOnly = false
+): Promise<{ dir: string; info: BigIntStats } | null> {
   for (const dir of ['rebase-merge', 'rebase-apply']) {
     try {
-      const info = await stat(path.join(gitDir, dir), { bigint: true })
-      // Never ctime: Git adds and removes files in this dir on every step. Birth time is 0 where
-      // the filesystem lacks it, leaving the inode alone to tell runs apart.
-      return `${dir}:${info.ino}:${info.birthtimeNs}`
-    } catch {
+      return { dir, info: await stat(path.join(gitDir, dir), { bigint: true }) }
+    } catch (error) {
       // Only one backend's directory exists.
+      if (missingOnly && !isMissingGitAdminEntry(error)) {
+        return null
+      }
     }
   }
   return null
+}
+
+/** Which rebase directory exists and its inode/birth time; null when no rebase is in progress. */
+export async function readRebaseDirIdentity(gitDir: string): Promise<string | null> {
+  const found = await statRebaseDir(gitDir)
+  // Never ctime: Git adds and removes files in this dir on every step. Birth time is 0 where
+  // the filesystem lacks it, leaving the inode alone to tell runs apart.
+  return found && `${found.dir}:${found.info.ino}:${found.info.birthtimeNs}`
+}
+
+/**
+ * The paused rebase's run: its dir's inode and birth time. Without a birth time (0, or negative
+ * where a zero FILETIME was converted) a restart can reuse the dir's inode, so head-name, which
+ * Git writes once when the run starts and no step rewrites, adds its inode and times. Any failure
+ * to read head-name (git am, a run being set up) is unreadable, as are whole-second times: a
+ * heuristic for a clock too coarse to tell two starts apart, not a capability probe. Two runs can
+ * still read alike if both inodes are reused and head-name's times repeat exactly, including
+ * when further restarts during the read bring back the first dir's inode.
+ */
+async function readPausedRebaseIdentity(gitDir: string): Promise<string | null> {
+  const found = await statRebaseDir(gitDir, true)
+  if (!found) {
+    return null
+  }
+  const { dir, info } = found
+  if (info.birthtimeNs > 0n) {
+    return `${dir}:${info.ino}:${info.birthtimeNs}`
+  }
+  try {
+    const dirPath = path.join(gitDir, dir)
+    const start = await stat(path.join(dirPath, 'head-name'), { bigint: true })
+    if ([start.ctimeNs, start.mtimeNs].every((t) => t % NS_PER_SECOND === 0n)) {
+      return null
+    }
+    // A restart between the two reads shows as a new dir inode; one that reuses the inode doesn't.
+    if ((await stat(dirPath, { bigint: true })).ino !== info.ino) {
+      return null
+    }
+    return `${dir}:${info.ino}:head-name:${start.ino}:${start.ctimeNs}:${start.mtimeNs}`
+  } catch {
+    return null
+  }
 }
 
 const MARKER_FILES = {
@@ -57,9 +106,7 @@ export async function readOperationRunIdentity(
   }
   const gitDir = await resolveGitDir(worktreePath, options)
   if (operation === 'rebase') {
-    // The dir's own times change on every step, so only its inode and birth time identify a run.
-    const identity = await readRebaseDirIdentity(gitDir)
-    return identity && !identity.endsWith(':0') ? identity : null
+    return readPausedRebaseIdentity(gitDir)
   }
   const marker = MARKER_FILES[operation]
   try {
@@ -82,6 +129,7 @@ export function markerIdentity(marker: string, info: MarkerStat): string | null 
 /**
  * Refuses an abort the user confirmed for an earlier run: the confirmation was bound to the
  * identity Source Control showed, and a different (or unreadable) one means the run changed.
+ * A request without one (an older client) isn't checked.
  * Residual: Orca's locks serialize Orca's own Git work only, so a process outside Orca can still
  * swap runs between this check and Git starting the abort. That interval is usually short but
  * not bounded: routing, environment setup and subprocess admission can queue before Git starts.

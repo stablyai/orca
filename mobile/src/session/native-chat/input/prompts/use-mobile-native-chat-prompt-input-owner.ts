@@ -22,7 +22,7 @@ export function useMobileNativeChatPromptInputOwner(
     micActive?: boolean
     micProcessing?: boolean
   },
-  composerInputRef: RefObject<TextInputInstance | null> | undefined
+  composerInputRef: RefObject<Pick<TextInputInstance, 'blur'> | null> | undefined
 ): boolean {
   const owns =
     promptShown &&

@@ -12,10 +12,12 @@ import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/l
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,
+  repoRootFileLinkHost,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
 import type { FileLinkHost, FileLinkTarget } from './terminal-file-link-target'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
+import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FileOpenFailure } from './terminal-file-open-failure'
@@ -60,7 +62,12 @@ export function openFilePathLinkAtBufferPosition(
     homePath: deps.terminalHomePath,
     homeOnHost: true
   }
-  const readings = findTerminalFileLinksAtBufferPosition(buffer, position, terminalColumns)
+  const readings = findTerminalFileLinksAtBufferPosition(
+    buffer,
+    position,
+    terminalColumns,
+    isWindowsFileLinkHost(deps.startupCwd, deps.worktreePath)
+  )
   // Why: a URL's own fragments parse as paths, but a ',' or ';' path glued on (CSV) stays a file, as before.
   if (
     !readings.links.some((link) => /[,;]/.test(link.logicalLine.text[link.startIndex - 1] ?? '')) &&
@@ -68,12 +75,16 @@ export function openFilePathLinkAtBufferPosition(
   ) {
     return false
   }
+  const repoRootHost = readings.repoRootGuesses.length > 0 ? repoRootFileLinkHost(host) : null
   const links: ClickedFileLink[] = []
-  for (const [parsed, guess] of [
-    ...readings.links.map((link) => [link, false] as const),
-    ...readings.guesses.map((link) => [link, true] as const)
+  for (const [parsed, guess, resolveHost] of [
+    ...readings.links.map((link) => [link, false, host] as const),
+    ...readings.guesses.map((link) => [link, true, host] as const),
+    ...(repoRootHost
+      ? readings.repoRootGuesses.map((link) => [link, true, repoRootHost] as const)
+      : [])
   ]) {
-    const target = resolveFileLinkTarget(parsed, host)
+    const target = resolveFileLinkTarget(parsed, resolveHost)
     const cachedExists =
       target && deps.pathExistsCache
         ? readTerminalPathExistence(deps.pathExistsCache, target.cacheKey)

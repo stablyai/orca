@@ -2,7 +2,7 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { translate } from '../../i18n/mobile-i18n'
 import type { RouteHandoff } from '../../navigation/route-handoff'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMobileCommitMessageGeneration } from '../commits/use-mobile-commit-message-generation'
 import { useMobileSourceControlCommitRunners } from '../commits/use-mobile-source-control-commit-runners'
 import { useMobileSourceControlActionSheetRunners } from './use-mobile-source-control-action-sheet-runners'
@@ -92,6 +92,7 @@ export function useMobileSourceControlRunners(params: Params) {
       setBusyAction(actionId)
       setActionError(null)
       recordCommitFailure(null)
+      triggerSelection()
       try {
         await runner()
         // The commit landed, so its message must not come back, even when the screen has left.
@@ -102,7 +103,6 @@ export function useMobileSourceControlRunners(params: Params) {
         if (!mountedRef.current) {
           return false
         }
-        triggerSuccess()
         await loadStatus({ force: true })
         return true
       } catch (err) {

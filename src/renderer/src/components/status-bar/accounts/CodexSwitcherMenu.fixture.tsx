@@ -9,7 +9,7 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Toaster } from '@/components/ui/sonner'
 import { CodexSwitcherMenu } from './CodexSwitcherMenu'
 import {
@@ -150,7 +150,7 @@ function managed(account: SampleAccount): CodexManagedAccount {
 }
 
 function FixtureSwitcher(props: React.ComponentProps<typeof CodexSwitcherMenu>) {
-  const rateLimits = useAppStore((state) => state.rateLimits)
+  const rateLimits = useAppStoreKey('rateLimits')
   const local = useAccountOwnerUsage({ target: { kind: 'local' }, wslHostDistro: null }, rateLimits)
   if (props.ownerUsage.owner?.target.kind !== 'local' || !local.rateLimits.codex) {
     return <CodexSwitcherMenu {...props} />
@@ -289,6 +289,23 @@ function switcherFixture(
 }
 
 export const sixAccounts = switcherFixture(BASE_ACCOUNTS)
+
+export const resetConfirmation = defineFixture({
+  ...sixAccounts,
+  interact: async (frame) => {
+    await sixAccounts.interact?.(frame)
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const reset = Array.from(frame.ownerDocument.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Use reset'
+      )
+      if (reset) {
+        reset.click()
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+  }
+})
 
 export const systemDefaultOnly = switcherFixture(BASE_ACCOUNTS.slice(1, 2), false, false, true)
 

@@ -13,6 +13,18 @@ import { createLinearTask } from '../../item-detail/mobile-tasks-item-mapping'
 import type { TaskItem } from '../../mobile-tasks-project-workspace-types'
 import { linearIssueSecondaryParts } from '../../item-detail/mobile-tasks-reviewer-linear'
 
+function LinearTaskItemSeparator({
+  leadingItem,
+  trailingItem
+}: {
+  leadingItem?: { type?: string }
+  trailingItem?: { type?: string }
+}) {
+  return leadingItem?.type === 'section' || trailingItem?.type === 'section' ? null : (
+    <MobileTaskRowSeparator />
+  )
+}
+
 export function renderMobileTasksLinearList(
   model: ConnectionPresentationModel,
   colorScheme: MobileColorScheme,
@@ -77,7 +89,9 @@ export function renderMobileTasksLinearList(
                   {issue.title}
                 </Text>
                 <Text style={styles.subtitle} numberOfLines={2}>
-                  {linearIssueSecondaryParts(issue, effectiveLinearDisplayProperties).join(' · ')}
+                  {linearIssueSecondaryParts(t, issue, effectiveLinearDisplayProperties).join(
+                    ' · '
+                  )}
                 </Text>
                 {effectiveLinearDisplayProperties.has('state') ? (
                   <Pressable
@@ -127,11 +141,7 @@ export function renderMobileTasksLinearList(
       keyExtractor={(entry) =>
         entry.type === 'section' ? `linear-section:${entry.section.key}` : entry.issue.id
       }
-      ItemSeparatorComponent={({ leadingItem, trailingItem }) =>
-        leadingItem?.type === 'section' || trailingItem?.type === 'section' ? null : (
-          <MobileTaskRowSeparator />
-        )
-      }
+      ItemSeparatorComponent={LinearTaskItemSeparator}
       contentContainerStyle={{
         paddingBottom: spacing.lg + Math.max(insets.bottom, bottomBarHeight)
       }}
@@ -167,7 +177,7 @@ export function renderMobileTasksLinearList(
             last={edge(linearListEntries[index + 1])}
             meta={[
               effectiveLinearDisplayProperties.has('state') ? issue.state.name : '',
-              ...linearIssueSecondaryParts(issue, effectiveLinearDisplayProperties)
+              ...linearIssueSecondaryParts(t, issue, effectiveLinearDisplayProperties)
             ]
               .filter(Boolean)
               .join(' · ')}

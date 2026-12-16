@@ -39,7 +39,7 @@ export function SearchFilters({
         {t('fileSearch.filters.active', '{{count}} active', { count: activeCount })}
       </span>
       <CollapsibleContent id={regionId} animation="height">
-        <div className="space-y-2 pt-2">
+        <div className="space-y-1.5 pt-1.5">
           <label className="flex flex-col gap-1">
             <span className="text-2xs text-muted-foreground">
               {t('auto.components.right.sidebar.SearchFilters.a69ee1bd0e', 'files to include')}

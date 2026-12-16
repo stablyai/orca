@@ -23,6 +23,7 @@ import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import {
   getMacDaemonBundleRoot,
+  MAC_DAEMON_COPY_PREFIX,
   materializeMacDaemonBundle,
   type MacDaemonBundle
 } from './macos-daemon-bundle'
@@ -31,18 +32,23 @@ import {
   retireUnusedMacDaemonCopy
 } from './macos-daemon-bundle-retirement'
 import {
+  pickStagedMacDaemonLabelSuffix,
   releaseMacDaemonJob,
   readMacDaemonJobState,
   stopMacDaemonJob
 } from './macos-daemon-job-state'
 import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { startBunAotHelperHealthProbe } from '../../../runtime/bun-aot-runtime-health'
 
 type MacDaemonLaunchOptions = Omit<
   DaemonChildSpawnOptions,
   'forkEntryPath' | 'relocatedExecPath'
 > & {
   runtimeDir: string
+  macLaunchdLabelSuffix?: string
+  stagedMacHandover?: boolean
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 }
 
 export type MacStableLaunchFallbackReason =
@@ -101,7 +107,8 @@ function fallBackToFork(
   deadlineMs: number
 ): null {
   if (Date.now() > deadlineMs) {
-    throw error
+    const base = error instanceof Error ? error.message : String(error)
+    throw new Error(`macOS launchd fallback failed (${reason}): ${base}`, { cause: error })
   }
   setLastMacDaemonForkReason(reason)
   console.warn(
@@ -112,12 +119,16 @@ function fallBackToFork(
 }
 
 /** Recover a verified retired service whose occupied label blocks every new launch. */
-async function recoverBlockingMacDaemonJob(options: MacDaemonLaunchOptions): Promise<boolean> {
+async function recoverBlockingMacDaemonJob(
+  options: MacDaemonLaunchOptions,
+  labelSuffix?: string
+): Promise<boolean> {
   try {
     return await recoverRetiredMacDaemonJob(
       options.userDataPath,
       options.runtimeDir,
-      PROTOCOL_VERSION
+      PROTOCOL_VERSION,
+      labelSuffix
     )
   } catch (error) {
     console.warn('[daemon] Could not recover the earlier macOS terminal service', error)
@@ -146,7 +157,29 @@ export async function launchMacDaemonFromStableBundle(
     setLastMacDaemonForkReason('os-too-old')
     return null
   }
-  const label = macDaemonJobLabel(options.userDataPath)
+  let labelSuffix = options.macLaunchdLabelSuffix
+  if (options.stagedMacHandover) {
+    const picked = await pickStagedMacDaemonLabelSuffix(
+      options.userDataPath,
+      PROTOCOL_VERSION,
+      options.macLaunchdLabelSuffix
+    )
+    if (picked) {
+      labelSuffix = picked.suffix
+    } else {
+      const primarySuffix = options.macLaunchdLabelSuffix
+      const standbySuffix = primarySuffix ? `${primarySuffix}-ho` : 'primary-ho'
+      if (await recoverBlockingMacDaemonJob(options, standbySuffix)) {
+        labelSuffix = standbySuffix
+      } else if (await recoverBlockingMacDaemonJob(options, primarySuffix)) {
+        labelSuffix = primarySuffix
+      } else {
+        setLastMacDaemonForkReason('bootstrap-refused')
+        return null
+      }
+    }
+  }
+  const label = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, labelSuffix)
   const domain = `gui/${process.getuid?.()}`
   const service = `${domain}/${label}`
   // Reserve time after preparation for bootstrap and readiness.
@@ -155,15 +188,18 @@ export async function launchMacDaemonFromStableBundle(
   const root = getMacDaemonBundleRoot(options.userDataPath)
   let bundle: MacDaemonBundle
   try {
-    bundle = await materializeMacDaemonBundle(root, prepareSignal)
+    bundle = await materializeMacDaemonBundle(root, prepareSignal, options.entryFileName)
   } catch (error) {
     return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }
-  void retireOtherMacDaemonCopies(root, bundle.directory)
+  if (!options.stagedMacHandover) {
+    void retireOtherMacDaemonCopies(root, bundle.directory, MAC_DAEMON_COPY_PREFIX)
+  }
   // Permit fallback only after proving this job cannot start.
   const abandon = async (reason: MacStableLaunchFallbackReason, error: unknown): Promise<null> => {
     if (!(await releaseMacDaemonJob(service))) {
-      throw error
+      const base = error instanceof Error ? error.message : String(error)
+      throw new Error(`macOS launchd abandon failed (${reason}): ${base}`, { cause: error })
     }
     void retireUnusedMacDaemonCopy(bundle.directory)
     return fallBackToFork(reason, error, deadlineMs)
@@ -174,9 +210,10 @@ export async function launchMacDaemonFromStableBundle(
     Date.now() + DAEMON_SHUTDOWN_TIMEOUT_MS + 2_000,
     deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
   )
+  const canRecoverSlot = !labelSuffix || labelSuffix.endsWith('-ho')
   if (
     !(await releaseMacDaemonJob(service, releaseByMs)) &&
-    !(await recoverBlockingMacDaemonJob(options))
+    (!canRecoverSlot || !(await recoverBlockingMacDaemonJob(options, labelSuffix)))
   ) {
     throw new Error(
       'A macOS terminal service from an earlier launch is still registered. Restart terminals from Settings → Manage Sessions.'
@@ -205,6 +242,7 @@ export async function launchMacDaemonFromStableBundle(
     return fallBackToFork(prepareSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }
   // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
+  const healthProbe = startBunAotHelperHealthProbe('daemon', false)
   const bootstrap = await runProcess({
     program: '/bin/launchctl',
     args: ['bootstrap', domain, jobPath],
@@ -212,7 +250,7 @@ export async function launchMacDaemonFromStableBundle(
     maxOutputBytes: 8192
   }).finally(removeJobFile)
   if (bootstrap.timedOut) {
-    throw new Error('Could not start the macOS terminal service')
+    throw new Error('Could not start the macOS terminal service: launchctl bootstrap timed out')
   }
   if (bootstrap.code !== 0) {
     return await abandon('bootstrap-refused', new Error('launchd refused the terminal service'))
@@ -226,10 +264,13 @@ export async function launchMacDaemonFromStableBundle(
       break
     } catch (error) {
       client.disconnect()
-      // A helper refused at exec cannot answer; fall back once its job stops.
+      // A helper refused at exec cannot answer; fall back once its job stops or readiness times out.
       const state = await readMacDaemonJobState(service)
-      if (state === 'stopped' || state === 'missing' || Date.now() >= readyByMs) {
+      if (state === 'stopped' || state === 'missing') {
         return await abandon('exited-before-ready', error)
+      }
+      if (Date.now() >= readyByMs) {
+        return await abandon('deadline', error)
       }
       await delay(JOB_CHECK_INTERVAL_MS)
     }
@@ -241,6 +282,7 @@ export async function launchMacDaemonFromStableBundle(
     const error = new DaemonEndpointOwnershipError('Another daemon owns the terminal endpoint')
     return fallBackToFork('endpoint-taken', error, deadlineMs)
   }
+  healthProbe.markReady(client.getDaemonIdentity()?.pid)
   return await holdDaemonAdoptionLease(
     { shutdown: () => stopMacDaemonJob(service) },
     {

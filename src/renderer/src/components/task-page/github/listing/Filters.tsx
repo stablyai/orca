@@ -23,11 +23,14 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveNewIssueOpenSeed } from '@/components/task-page/task-page-new-issue-draft'
 import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { hasUpstreamCandidateDivergence, hasDivergentSources } from '../../task-page-draft-storage'
 import IssueSourceIndicator from '@/components/github/IssueSourceIndicator'
-import IssueSourceSelector, { issueSourceChipClass } from '@/components/github/IssueSourceSelector'
+import IssueSourceSelector, {
+  effectiveIssueSource,
+  issueSourceChipClass
+} from '@/components/github/IssueSourceSelector'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { deriveGitHubTaskPreset } from './task-page-preset-highlight'
@@ -107,6 +110,10 @@ export function TaskPageGitHubListChrome({
     handleTaskSearchKeyDown,
     githubTasksBusy
   } = model
+  const searchPlaceholder =
+    activeGithubTaskKind === 'prs'
+      ? t('auto.components.TaskPage.eee4df4c66', 'Search GitHub PRs...')
+      : t('auto.components.TaskPage.b15ceb409d', 'Search GitHub issues...')
   const savedPreset = normalizeGitHubTaskPreset(model.settings?.defaultTaskViewPreset)
   const savedQuery = getTaskPresetQuery(savedPreset)
   const defaultQuery =
@@ -167,6 +174,7 @@ export function TaskPageGitHubListChrome({
                 label={label}
                 active={highlightedPreset === id}
                 onSelect={() => {
+                  model.filteredDraftResumeRef.current = null
                   setTaskSearchInput(query)
                   setAppliedTaskSearch(query)
                   setActiveTaskPreset(id)
@@ -276,7 +284,11 @@ export function TaskPageGitHubListChrome({
               // Why: restore a non-empty draft (accidental dismissal recoverable); empty default guards a stale draft after a repo change.
               const seed = resolveNewIssueOpenSeed({
                 draft: useAppStore.getState().newIssueDraft,
-                selectedRepoIds: selectedRepos.map((r) => r.id)
+                selectedRepoIds: selectedRepos.map((r) => r.id),
+                issueSourceForRepo: (repoId) =>
+                  effectiveIssueSource(
+                    selectedRepos.find((r) => r.id === repoId)?.issueSourcePreference
+                  )
               })
               setNewIssueTitle(seed.title)
               setNewIssueBody(seed.body)
@@ -314,11 +326,8 @@ export function TaskPageGitHubListChrome({
                 value={taskSearchInput}
                 onChange={handleTaskSearchChange}
                 onKeyDown={handleTaskSearchKeyDown}
-                placeholder={
-                  activeGithubTaskKind === 'prs'
-                    ? t('auto.components.TaskPage.eee4df4c66', 'Search GitHub PRs...')
-                    : t('auto.components.TaskPage.b15ceb409d', 'Search GitHub issues...')
-                }
+                aria-label={searchPlaceholder}
+                placeholder={searchPlaceholder}
                 density="compact"
                 surface="background"
                 inset="leadingIcon"

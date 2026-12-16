@@ -1,9 +1,15 @@
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import type { AutomationRunCompletionObservation } from '../observation/run-completion-watcher'
+import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
+import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
   AutomationChatLaunchRequest,
   AutomationChatAgentLaunch
 } from './automation-chat-agent-launch'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AUTOMATION_AGENT_CALLER, automationRunOperationId } from './automation-run-operation'
 import { rpcCallerOperationKey } from '../../runtime/rpc/callers/rpc-caller-identity'
@@ -16,7 +22,7 @@ import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/back
 
 export async function reuseAutomationChat(
   runtime: OrcaRuntimeService,
-  { automation, run, runs }: AutomationChatLaunchRequest
+  { automation, run, runs, gate }: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch | null> {
   let preparationError: { error: unknown } | undefined
   const store = await runtime.openAgentSessionRecordStore().catch((error: unknown) => {
@@ -66,27 +72,37 @@ export async function reuseAutomationChat(
       }
       if (
         current.provider !== automation.agentId ||
-        current.location.workspaceId !== automation.workspaceId
+        // Either drive-separator spelling names the same workspace.
+        !automation.workspaceId ||
+        windowsDriveSeparatorKey(current.location.workspaceId) !==
+          windowsDriveSeparatorKey(automation.workspaceId)
       ) {
         continue
       }
-      target.workspaceId = current.location.workspaceId
       if (preparationError || !host) {
         throw preparationError?.error ?? new Error('Chat host is unavailable')
       }
       const operationId = automationRunOperationId(run, 'reuse-send')
       const callerKey = rpcCallerOperationKey(AUTOMATION_AGENT_CALLER)
+      gate.check()
       const sent = await host.send(
         { callerKey },
-        structuredAgentSessionMessageSendMutation({
-          sessionId: id,
-          clientOperationId: operationId,
-          expectedRuntimeFence: current.currentFence,
-          delivery: 'queue-if-active',
-          body: structuredAgentSessionSendBody(automation.prompt, [])
-        })
+        {
+          ...structuredAgentSessionMessageSendMutation({
+            sessionId: id,
+            clientOperationId: operationId,
+            expectedRuntimeFence: current.currentFence,
+            delivery: 'queue-if-active',
+            body: structuredAgentSessionSendBody(automation.prompt, [])
+          }),
+          // Asked again once a mutation queued ahead of it lets the send run, and as it commits.
+          beforeRun: gate.check,
+          admitting: gate.check,
+          admitted: () => gate.accept({ ...target })
+        }
       )
       if (sent.ok) {
+        gate.accept({ ...target })
         await openReusedAutomationChat(runtime, host, id)
         return target
       }
@@ -103,6 +119,7 @@ export async function reuseAutomationChat(
       }
       throw new Error('send refused')
     } catch (error) {
+      gate.check()
       const accepted = await automationRunAcceptedTarget(
         runtime,
         run,
@@ -110,6 +127,7 @@ export async function reuseAutomationChat(
         error,
         automation.agentId
       )
+      gate.accept({ ...accepted })
       if (host && accepted.chatSessionId) {
         await openReusedAutomationChat(runtime, host, accepted.chatSessionId)
       }
@@ -121,7 +139,7 @@ export async function reuseAutomationChat(
 
 /** A closed chat still receives the queued prompt, so publish that tab without taking focus. */
 async function openReusedAutomationChat(
-  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab'>,
+  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string
 ): Promise<void> {
@@ -130,4 +148,47 @@ async function openReusedAutomationChat(
   } catch (error) {
     console.error('[automations] reused chat tab was not opened:', error)
   }
+}
+
+/** Observe a chat automation run and release an unviewed one-shot session once it settles. */
+export async function observeRuntimeAutomationChatRun(
+  runtime: OrcaRuntimeService,
+  run: AutomationRun,
+  automation: Automation | undefined,
+  signal: AbortSignal
+): Promise<AutomationRunCompletionObservation> {
+  const sentByRun = Boolean(automation?.bot)
+  let observation: AutomationRunCompletionObservation
+  try {
+    const { observeAutomationChatRun } = await import('../observation/runtime-chat-run-observer')
+    if (sentByRun) {
+      const recovery = await import('../observation/self-sent-run-restart-recovery')
+      await recovery.sendRunPromptKeptAtRestart(runtime, run, signal)
+    }
+    observation = await observeAutomationChatRun(runtime, run, signal, sentByRun, {
+      automation
+    })
+  } catch (error) {
+    if (signal.aborted) {
+      throw error
+    }
+    console.error('[automations] chat run observation failed:', error)
+    const agent = tuiAgentDisplayName(automation?.agentId ?? 'Agent') ?? 'Agent'
+    return {
+      status: 'dispatch_failed',
+      ...automationRunFailure('agentStoppedReporting', { agent })
+    }
+  }
+  if (automation && !sentByRun && !automation.reuseSession && run.chatSessionId) {
+    try {
+      void getStructuredAgentSessionHost()
+        ?.releaseIdleSession?.(run.chatSessionId)
+        ?.catch((error: unknown) =>
+          console.warn('[automations] could not release finished chat run:', error)
+        )
+    } catch (error) {
+      console.warn('[automations] could not release finished chat run:', error)
+    }
+  }
+  return observation
 }

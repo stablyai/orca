@@ -58,7 +58,8 @@ export function createManagedOrcadActions(
     releaseHostTransport: releaseUnlinkedHostTransport
   }
   return {
-    status: (selector) => getManagedOrcadRuntimeStatus(userDataPath(), selector),
+    status: (selector, options) =>
+      getManagedOrcadRuntimeStatus(userDataPath(), selector, undefined, options),
     update: (selector, force, pastLiveTerminals, endInProcessTerminals) =>
       asExplicitServerAction(userDataPath(), selector, async () => {
         const result = await updateManagedOrcadEnvironment(userDataPath(), {

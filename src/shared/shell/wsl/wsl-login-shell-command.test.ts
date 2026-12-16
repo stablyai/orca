@@ -171,3 +171,109 @@ describe('in-guest wrapper root resolution', () => {
     expect(result.stdout).toBe('/mnt/c/ud/shell-wrappers/deadbeefdeadbeef/shell-ready')
   })
 })
+
+describe('guest ready marker for a held startup command', () => {
+  const MARKER = '\x1b]777;orca-shell-ready\x07'
+
+  /** Runs the guest script with a stub login shell that reports how it was exec'd. */
+  function runGuestScript(opts: {
+    shellName: string
+    features?: string
+    wrapperRoot?: 'zsh' | 'bash' | 'none'
+  }): { stdout: string; status: number | null } {
+    const root = mkdtempSync(join(tmpdir(), 'orca-wsl-ready-'))
+    try {
+      const bin = join(root, 'bin')
+      const wrappers = join(root, 'wrappers')
+      mkdirSync(bin)
+      mkdirSync(join(wrappers, 'zsh'), { recursive: true })
+      mkdirSync(join(wrappers, 'bash'), { recursive: true })
+      if (opts.wrapperRoot === 'bash') {
+        writeFileSync(join(wrappers, 'bash', 'rcfile'), '# wrapper\n')
+      }
+      const shell = join(bin, opts.shellName)
+      writeFileSync(
+        join(bin, 'getent'),
+        `#!/bin/sh\nprintf '%s\\n' "user:x:1000:1000::/home/user:${shell}"\n`
+      )
+      // fish answers --version before the real exec.
+      writeFileSync(
+        shell,
+        [
+          '#!/bin/sh',
+          'if [ "$1" = "--version" ]; then echo "fish, version 3.7.1"; exit 0; fi',
+          'printf "EXEC features=%s args=%s\\n" "${ORCA_SHELL_FEATURES-unset}" "$*"'
+        ].join('\n')
+      )
+      chmodSync(join(bin, 'getent'), 0o755)
+      chmodSync(shell, 0o755)
+      const env: Record<string, string> = {
+        PATH: `${bin}:/usr/bin:/bin`,
+        HOME: root
+      }
+      if (opts.features !== undefined) {
+        env.ORCA_SHELL_FEATURES = opts.features
+      }
+      if (opts.wrapperRoot && opts.wrapperRoot !== 'none') {
+        env.ORCA_SHELL_READY_ROOT = wrappers
+      } else if (opts.wrapperRoot === 'none') {
+        env.ORCA_SHELL_READY_ROOT = join(root, 'unreachable')
+      }
+      const result = spawnSync('/bin/sh', ['-c', buildWslInteractiveLoginShellCommand()], {
+        encoding: 'utf8',
+        env
+      })
+      return { stdout: result.stdout, status: result.status }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+
+  it.skipIf(process.platform === 'win32')(
+    'leaves the marker to the bash or zsh wrapper and hands it the feature selection',
+    () => {
+      const zsh = runGuestScript({ shellName: 'zsh', features: 'ready', wrapperRoot: 'zsh' })
+      expect(zsh.stdout).not.toContain(MARKER)
+      expect(zsh.stdout).toContain('EXEC features=ready args=-l')
+      const bash = runGuestScript({ shellName: 'bash', features: 'ready', wrapperRoot: 'bash' })
+      expect(bash.stdout).not.toContain(MARKER)
+      expect(bash.stdout).toMatch(/EXEC features=ready args=--rcfile .*\/bash\/rcfile/)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'emits the marker itself before a guest shell that has no wrapper, so nothing waits for the timeout',
+    () => {
+      for (const run of [
+        runGuestScript({ shellName: 'dash', features: 'ready', wrapperRoot: 'zsh' }),
+        runGuestScript({ shellName: 'zsh', features: 'ready', wrapperRoot: 'none' }),
+        runGuestScript({ shellName: 'bash', features: 'ready', wrapperRoot: 'none' })
+      ]) {
+        expect(run.status).toBe(0)
+        expect(run.stdout.indexOf(MARKER)).toBe(0)
+        // The selection is consumed so the guest shell's children never inherit it.
+        expect(run.stdout).toContain('EXEC features=unset args=-l')
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'has fish print the marker after its config, through its -C init',
+    () => {
+      const fish = runGuestScript({ shellName: 'fish', features: 'ready', wrapperRoot: 'zsh' })
+      expect(fish.stdout.startsWith(MARKER)).toBe(false)
+      expect(fish.stdout).toContain('EXEC features=unset args=-l -C')
+      expect(fish.stdout).toMatch(/printf "\\033\]777;orca-shell-ready\\007"\n+$/)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'prints no marker when the host did not ask for one',
+    () => {
+      for (const shellName of ['dash', 'zsh', 'fish']) {
+        const run = runGuestScript({ shellName, wrapperRoot: 'none' })
+        expect(run.stdout).not.toContain('orca-shell-ready')
+      }
+    }
+  )
+})

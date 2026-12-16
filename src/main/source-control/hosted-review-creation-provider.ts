@@ -3,6 +3,7 @@ import type { HostedReviewProvider } from '../../shared/source-control/hosted-re
 import type { HostedReviewCreationProvider } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { getEnterpriseGitHubRepoSlug } from '../github/repositories/github-enterprise-repository'
 import { acquire, release } from '../github/execution/github-operation-slots'
+import { extractExecError } from '../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../git/command-runner/hosted-cli/gh-exec-file'
 import { glabExecFileAsync } from '../git/command-runner/hosted-cli/glab-exec-file'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
@@ -23,13 +24,20 @@ async function isGitHubAuthenticated(
   await acquire()
   try {
     // Scope rate-limit breaker to the probed github.com host, independent of GH_HOST.
-    await ghExecFileAsync(
-      ['auth', 'status', '--hostname', 'github.com'],
-      connectionId
-        ? { host: 'github.com' }
-        : { cwd: repoPath, ...getHostedReviewLocalGitOptions(options), host: 'github.com' }
-    )
-    return true
+    const execOptions = connectionId
+      ? { host: 'github.com' }
+      : { cwd: repoPath, ...getHostedReviewLocalGitOptions(options), host: 'github.com' }
+    try {
+      await ghExecFileAsync(['auth', 'status', '--hostname', 'github.com', '--active'], execOptions)
+      return true
+    } catch (error) {
+      const { stderr } = extractExecError(error)
+      if (/unknown flag:\s*--active/i.test(stderr)) {
+        await ghExecFileAsync(['auth', 'status', '--hostname', 'github.com'], execOptions)
+        return true
+      }
+      return false
+    }
   } catch {
     return false
   } finally {
@@ -96,7 +104,7 @@ export function reviewCopy(provider: HostedReviewProvider): {
       shortLabel: 'PR',
       reviewLabel: 'pull request',
       providerName: 'Gitea',
-      authInstruction: 'Set ORCA_GITEA_TOKEN'
+      authInstruction: 'Set ORCA_GITEA_TOKEN and Gitea server URL in Settings > Integrations'
     }
   }
   if (provider === 'bitbucket') {

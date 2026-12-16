@@ -1,5 +1,5 @@
 import React from 'react'
-import { AlertTriangle, MemoryStick, Terminal } from 'lucide-react'
+import { Activity, AlertTriangle } from 'lucide-react'
 import { PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -19,8 +19,7 @@ export function renderResourceUsageStatusTrigger(
     commitToneClass,
     triggerSessionCount,
     orphanCount,
-    resourceManagerTooltipLines,
-    appMemoryLabel
+    resourceManagerTooltipLines
   }: {
     daemonUnreachable: boolean
     resourceManagerAriaLabel: string
@@ -29,7 +28,6 @@ export function renderResourceUsageStatusTrigger(
     triggerSessionCount: number | null
     orphanCount: number
     resourceManagerTooltipLines: { id: string; text: string; emphasized: boolean }[]
-    appMemoryLabel: string | null
   },
   t: Translate = translate
 ): React.JSX.Element {
@@ -58,16 +56,7 @@ export function renderResourceUsageStatusTrigger(
                 aria-hidden="true"
               />
             ) : null}
-            <MemoryStick className={cn('size-3', commitToneClass ?? 'text-muted-foreground')} />
-            {appMemoryLabel !== null && (
-              // Why: min width keeps neighbours still as the value moves between MB and GB.
-              <span className="min-w-[6ch] text-[11px] tabular-nums text-foreground">
-                {appMemoryLabel}
-              </span>
-            )}
-            <Terminal
-              className={cn('size-3 text-muted-foreground', appMemoryLabel !== null && 'ml-2.5')}
-            />
+            <Activity className={cn('size-3', commitToneClass ?? 'text-muted-foreground')} />
             <span className="text-[11px] tabular-nums text-muted-foreground">
               {triggerSessionCount}
               {orphanCount > 0 && (

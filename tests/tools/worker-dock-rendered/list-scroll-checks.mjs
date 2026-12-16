@@ -15,7 +15,7 @@ export async function runListScrollChecks({ check, scene, assert, shot }) {
         () =>
           scene(sceneName, { width, height }, async (page) => {
             const first = await scrollState(page)
-            assert(first.client <= 6 * 32 + 1, `list is ${first.client}px, more than six rows`)
+            assert(first.client <= 6 * 52 + 1, `list is ${first.client}px, more than six rows`)
             assert(first.height > first.client, `nothing to scroll: ${JSON.stringify(first)}`)
             const box = await region(page).boundingBox()
             await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -37,14 +37,15 @@ export async function runListScrollChecks({ check, scene, assert, shot }) {
               toggle(page).boundingBox(),
               page.locator('[data-fixture-composer]').boundingBox()
             ])
-            // The chip heads the open panel; the panel ends 8px above the message box.
-            assert(Math.abs(pillBox.y - (cardBox.y + 1)) <= 1, 'the chip does not head the panel')
+            // The panel ends 8px above the chip, which sits above the message box.
+            const above = pillBox.y - (cardBox.y + cardBox.height)
+            assert(Math.abs(above - 8) <= 1, `the panel sits ${above}px above the chip`)
             assert(cardBox.y >= 0, 'card runs off the top of the pane')
             const gap = composer.y - (cardBox.y + cardBox.height)
             assert(gap >= 8, `panel sits ${gap}px above the message box`)
             const field = await page.locator('[data-fixture-composer]').locator('..').boundingBox()
             assert(
-              Math.abs(cardBox.x - field.x) <= 1 && Math.abs(cardBox.width - field.width) <= 1,
+              Math.abs(cardBox.width - Math.min(580, field.width)) <= 1,
               `panel is ${cardBox.width}px wide, message box ${field.width}px`
             )
             await shot(page, `bottom-${sceneName}-${height}`)

@@ -113,33 +113,45 @@ export async function probeExactRefsViaForEachRef(
   }
 }
 
-/** Stop scheduling exact lookups once any requested ref is present. */
-export async function probeAnyExactRef(
+/** Stop scheduling exact lookups once any requested ref is present, preserving input-order precedence. */
+export async function probeFirstExactRef(
   runGit: ExactRefProbeExec,
   refs: readonly string[],
   options: ExactRefProbeExecOptions = {}
-): Promise<{ found: boolean; unknown: boolean }> {
+): Promise<{ foundRef: string | null; unknown: boolean }> {
   const uniqueRefs = [...new Set(refs)]
   let nextIndex = 0
-  let found = false
+  let foundIndex = uniqueRefs.length
   let unknown = false
 
   async function probeNext(): Promise<void> {
-    while (!found) {
+    while (nextIndex < foundIndex) {
       const index = nextIndex++
-      if (index >= uniqueRefs.length) {
+      if (index >= foundIndex) {
         return
       }
       const ref = uniqueRefs[index]
       const state = await probeExactRef(runGit, ref, options)
-      found ||= state === 'present'
+      if (state === 'present' && index < foundIndex) {
+        foundIndex = index
+      }
       unknown ||= state === 'unknown'
     }
   }
 
   const workerCount = Math.min(EXACT_REF_PROBE_CONCURRENCY, uniqueRefs.length)
   await Promise.all(Array.from({ length: workerCount }, () => probeNext()))
-  return { found, unknown }
+  return { foundRef: foundIndex < uniqueRefs.length ? uniqueRefs[foundIndex] : null, unknown }
+}
+
+/** Stop scheduling exact lookups once any requested ref is present. */
+export async function probeAnyExactRef(
+  runGit: ExactRefProbeExec,
+  refs: readonly string[],
+  options: ExactRefProbeExecOptions = {}
+): Promise<{ found: boolean; unknown: boolean }> {
+  const result = await probeFirstExactRef(runGit, refs, options)
+  return { found: result.foundRef !== null, unknown: result.unknown }
 }
 
 /** Runs Git with a stdin payload. Only hosts that can feed a child's stdin supply one. */
@@ -149,15 +161,15 @@ export type ExactRefProbeStdinExec = (
 ) => Promise<{ stdout: string }>
 
 /** Batch exact probes in one child; missing refs remain data rather than aborting the batch. */
-export async function probeAnyExactRefBatched(
+export async function probeFirstExactRefBatched(
   runGit: ExactRefProbeStdinExec,
   refs: readonly string[],
   options: ExactRefProbeExecOptions = {}
-): Promise<{ found: boolean; unknown: boolean }> {
+): Promise<{ foundRef: string | null; unknown: boolean }> {
   const uniqueRefs = [...new Set(refs)]
   const safeRefs = uniqueRefs.filter((ref) => isSafeGitRefName(ref))
   if (safeRefs.length === 0) {
-    return { found: false, unknown: uniqueRefs.length > 0 }
+    return { foundRef: null, unknown: uniqueRefs.length > 0 }
   }
   let stdout: string
   try {
@@ -166,7 +178,7 @@ export async function probeAnyExactRefBatched(
       stdin: `${safeRefs.join('\n')}\n`
     }))
   } catch {
-    return { found: false, unknown: true }
+    return { foundRef: null, unknown: true }
   }
   // Trim CRLF so carriage returns cannot become part of the type.
   const lines = stdout
@@ -175,18 +187,28 @@ export async function probeAnyExactRefBatched(
     .filter((line) => line.length > 0)
   // One line per input, in order; a short read means the batch never answered for the rest.
   if (lines.length !== safeRefs.length) {
-    return { found: false, unknown: true }
+    return { foundRef: null, unknown: true }
   }
   let unknown = safeRefs.length !== uniqueRefs.length
-  for (const line of lines) {
-    const [head, type] = line.split(' ')
+  for (let index = 0; index < lines.length; index += 1) {
+    const [head, type] = lines[index].split(' ')
     if (OBJECT_ID_PATTERN.test(head) && type !== undefined && type !== 'missing') {
-      return { found: true, unknown: false }
+      return { foundRef: safeRefs[index], unknown: false }
     }
     if (type !== 'missing') {
       // `ambiguous`, or a spelling this Git reports differently; neither proves absence.
       unknown = true
     }
   }
-  return { found: false, unknown }
+  return { foundRef: null, unknown }
+}
+
+/** Batch exact probes in one child; missing refs remain data rather than aborting the batch. */
+export async function probeAnyExactRefBatched(
+  runGit: ExactRefProbeStdinExec,
+  refs: readonly string[],
+  options: ExactRefProbeExecOptions = {}
+): Promise<{ found: boolean; unknown: boolean }> {
+  const result = await probeFirstExactRefBatched(runGit, refs, options)
+  return { found: result.foundRef !== null, unknown: result.unknown }
 }

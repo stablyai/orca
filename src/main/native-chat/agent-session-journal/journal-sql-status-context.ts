@@ -21,7 +21,6 @@ import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publicati
 import type { JournalStatusItem, JournalStatusItemSelection } from './journal-status-items'
 import { sqlJournalStatusItems, sqlJournalStatusItem } from './journal-sql-status-items'
 import { sqlFailedStatusItems, sqlHasStatusRequestItem } from './journal-sql-status-request-items'
-import { sqlStatusRelatedInputIds } from './journal-sql-status-inputs'
 import { readJournalDomainStopStates } from './journal-domain-item-display'
 import type { JournalDomainSubmissionStoredFacts } from './journal-domain-submission-records'
 import {
@@ -260,8 +259,6 @@ export class JournalSqlStatusContext {
   }
   failedItems = (floor: number) => sqlFailedStatusItems(this.scope, this.item, floor)
   hasRequestItem = () => sqlHasStatusRequestItem(this.scope)
-  relatedInputIds = (start: number, floor: number) =>
-    sqlStatusRelatedInputIds(this.scope, start, floor)
 
   contextFloor = (): number => {
     if (this.rawWorkFloor !== undefined) {

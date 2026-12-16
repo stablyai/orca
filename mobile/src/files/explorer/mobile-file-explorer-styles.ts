@@ -1,4 +1,4 @@
-import { feedback, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, layout, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const fileExplorerStylesSheet = themedStyleSheet((colors) => ({
@@ -21,11 +21,11 @@ export const fileExplorerStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingRight: spacing.lg
+    paddingRight: layout.screenInset
   },
   resultRow: {
     minHeight: 60,
-    paddingLeft: spacing.lg
+    paddingLeft: layout.screenInset
   },
   // A translucent wash: bgRaised is the page's own colour in light mode and on sheets.
   rowPressed: {
@@ -34,36 +34,27 @@ export const fileExplorerStylesSheet = themedStyleSheet((colors) => ({
   rowDisabled: {
     opacity: feedback.disabledOpacity
   },
-  chevronSpacer: {
-    width: 16
+  // The folder's disclosure, trailing; files keep it empty so the git letters line up.
+  disclosureSlot: {
+    width: 16,
+    alignItems: 'center'
   },
   iconSlot: {
     width: 24,
     marginRight: spacing.xs,
     alignItems: 'center'
   },
-  name: {
-    flexDirection: 'row',
-    minWidth: 0
-  },
-  nameStart: {
-    flexShrink: 1
-  },
-  nameEnd: {
-    flexShrink: 0
-  },
   rowTextBlock: {
     flex: 1,
     minWidth: 0
   },
   rowTitle: {
-    color: colors.textPrimary,
-    fontSize: 15
+    ...type.rowTitle,
+    color: colors.textPrimary
   },
   rowFolder: {
-    marginTop: 2,
-    color: colors.textSecondary,
-    fontSize: 13
+    ...type.rowSubtitle,
+    color: colors.textSecondary
   },
   // Desktop sets ignored names in italics as well as dimming them.
   rowTitleIgnored: {
@@ -71,8 +62,8 @@ export const fileExplorerStylesSheet = themedStyleSheet((colors) => ({
   },
   // Same letter badge as the Source Control rows.
   statusLetter: {
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
+    fontFamily: type.codeDense.fontFamily,
+    fontSize: type.codeDense.fontSize,
     fontWeight: '700'
   },
   inlineStatusRow: {
@@ -80,7 +71,7 @@ export const fileExplorerStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingRight: spacing.md
+    paddingRight: layout.screenInset
   },
   inlineStatusText: {
     color: colors.textSecondary,

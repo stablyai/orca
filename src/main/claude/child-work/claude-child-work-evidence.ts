@@ -1,4 +1,3 @@
-import { ORCA_ORCHESTRATION_WAIT_COMMAND } from '../../../shared/cli/orca-cli-invocations'
 import type {
   AgentChildWorkKind,
   AgentChildWorkOperation,
@@ -24,6 +23,8 @@ export type EndedClaudeTask = {
   run: string | undefined
   outcome: AgentChildWorkOutcome
   task?: DecodedClaudeTask
+  /** What the ending said, restated if a wake that guessed past it expires. */
+  reported?: { lastMessage?: string; totalTokens?: number }
 }
 
 export type DecodedClaudeTask = {
@@ -35,8 +36,8 @@ export type DecodedClaudeTask = {
   description?: string
   toolUseId?: string
   parentTaskId?: string
-  /** Runs `orca orchestration check --wait`: waiting on worker agents, so agent work. */
-  awaitsAgents?: true
+  /** Canonical `orca orchestration` wait or worker-start command, when known from its tool call. */
+  orchestrationCommand?: string
   /** A foreground command still live after the call that waited on it ended: maybe running, maybe
    *  its ending was lost. A later live frame from the provider clears it. */
   uncertain?: true
@@ -53,10 +54,10 @@ export function claudeChildWorkObservation(
 ): AgentChildWorkLiveObservation {
   const operation: AgentChildWorkOperation | undefined = facts.toolName
     ? { toolName: facts.toolName, basis: 'reported', observedAt }
-    : task.awaitsAgents
+    : task.orchestrationCommand
       ? {
           toolName: 'Bash',
-          input: ORCA_ORCHESTRATION_WAIT_COMMAND,
+          input: task.orchestrationCommand,
           basis: 'reported',
           observedAt
         }

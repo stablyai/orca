@@ -1,4 +1,9 @@
+import { basename, dirname, join } from 'node:path'
 import { Worker, type WorkerOptions } from 'node:worker_threads'
+import {
+  isBunCompiledExecutable,
+  isBunVirtualPath
+} from '../../shared/runtime/bun-compiled-executable'
 import { ensureWorkerSendLedger, releaseWorkerSendLedgerSlot } from './worker-send-ledger'
 import type { WorkerThreadRole } from './worker-thread-roles'
 
@@ -6,10 +11,16 @@ import type { WorkerThreadRole } from './worker-thread-roles'
  * workers exhaust a `ulimit -v` host (#37538). Worker JIT code stays far below this. */
 export const WORKER_CODE_RANGE_MB = 64
 
+/** Cap each worker's nursery to 4 MB per semi-space (matching the daemon's --max-semi-space-size=4)
+ * so bursty writers don't grow and retain 32+ MB of idle V8 young-generation slack. */
+export const WORKER_MAX_YOUNG_GENERATION_MB = 8
+
 /** Main's isolate and its workers share one V8 cage: an uncapped worker that keeps allocating fills
  * it and aborts the app. Capped, it ends alone with ERR_WORKER_OUT_OF_MEMORY while main has headroom.
  * Measured workers stay under ~100 MB. A launch-time --max-old-space-size V8 flag overrides it. */
 export const MAIN_WORKER_HEAP_LIMIT_MB = 512
+/** Utility hosts run lightweight workers inside a tighter cap so bursts can't bloat RSS. */
+export const UTILITY_WORKER_HEAP_LIMIT_MB = 256
 
 /** Owners of unflushed durable writes: losing one mid-session would drop writes silently. */
 const UNCAPPED_MAIN_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
@@ -19,11 +30,25 @@ const UNCAPPED_MAIN_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
   'orca-profile-state-writer'
 ])
 
-/** Only Electron's main process shares its cage with the app; utility and child processes own theirs. */
+/** Utility workers whose real-world corpora legitimately exceed 512 MB (large usage scans, legacy journal imports, full-transcript forks). */
+const UNCAPPED_UTILITY_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
+  'orca-claude-rewind-transcript',
+  'orca-journal-sql-reader',
+  'orca-usage-scan'
+])
+
+/** Cap workers in Electron main and lightweight utility processes; leave durable writers, heavy corpus roles, and plain CLI/daemon uncapped. */
 function defaultHeapLimit(role: WorkerThreadRole): { maxOldGenerationSizeMb?: number } {
-  return process.type === 'browser' && !UNCAPPED_MAIN_ROLES.has(role)
-    ? { maxOldGenerationSizeMb: MAIN_WORKER_HEAP_LIMIT_MB }
-    : {}
+  if (UNCAPPED_MAIN_ROLES.has(role)) {
+    return {}
+  }
+  if (process.type === 'browser') {
+    return { maxOldGenerationSizeMb: MAIN_WORKER_HEAP_LIMIT_MB }
+  }
+  if (process.type === 'utility' && !UNCAPPED_UTILITY_ROLES.has(role)) {
+    return { maxOldGenerationSizeMb: UTILITY_WORKER_HEAP_LIMIT_MB }
+  }
+  return {}
 }
 
 export type WorkerThreadObserver = {
@@ -62,10 +87,18 @@ export function spawnWorkerThread(
   } catch {
     // Diagnostics never fail a spawn.
   }
-  const worker = new Worker(filename, {
+  const resolvedFilename =
+    !options.eval &&
+    typeof filename === 'string' &&
+    !isBunVirtualPath(filename) &&
+    isBunCompiledExecutable()
+      ? join(dirname(process.execPath), basename(filename))
+      : filename
+  const worker = new Worker(resolvedFilename, {
     ...options,
     resourceLimits: {
       codeRangeSizeMb: WORKER_CODE_RANGE_MB,
+      maxYoungGenerationSizeMb: WORKER_MAX_YOUNG_GENERATION_MB,
       ...defaultHeapLimit(options.name),
       ...options.resourceLimits
     }

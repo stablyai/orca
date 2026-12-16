@@ -1,15 +1,13 @@
-import { ipcMain, type BrowserWindow } from 'electron'
+import { app, ipcMain, type BrowserWindow } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RuntimeWorktreeLifecycleEvent } from '../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 import { createSenderScopedRequestCancellations } from './renderer-requests/sender-scoped-request-cancellation'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { registerDetectedWorktreeHandlers } from './worktrees/listing/register-detected-worktree-handlers'
-import { registerHostCatalogHandlers } from './worktrees/listing/register-host-catalog-handlers'
 import { registerWorktreeCatalogHandlers } from './worktrees/listing/register-worktree-catalog-handlers'
 import { registerDetectedWorktreeScanInvalidation } from './worktrees/listing/register-detected-worktree-scan-invalidation'
 import { registerSparseCheckoutCacheInvalidation } from './worktrees/listing/register-sparse-checkout-cache-invalidation'
-import { registerWorktreeMetadataHandlers } from './worktrees/metadata/register-worktree-metadata-handlers'
 import {
   createWorktreeRemovalRegistry,
   type WorktreeIpcContext
@@ -51,11 +49,22 @@ const WORKTREE_HOOK_CHECK_CHANNELS = ['hooks:check'] as const
 const WORKTREE_HOOK_INSPECTION_CHANNELS = ['hooks:inspectSetupScriptImports'] as const
 const WORKTREE_HOOK_FILE_CHANNELS = ['hooks:readIssueCommand', 'hooks:writeIssueCommand'] as const
 
+const WORKTREE_HOST_CATALOG_CHANNELS = [
+  'worktrees:listKnownForExecutionHost',
+  'worktrees:forgetRemovedForExecutionHost'
+] as const
+const WORKTREE_METADATA_CHANNELS = [
+  'worktrees:updateMeta',
+  'worktrees:listLineage',
+  'worktrees:updateLineage',
+  'worktrees:persistSortOrder',
+  'worktrees:getBranchRenameFailureOutput'
+] as const
+
 const WORKTREE_HANDLER_CHANNELS = [
   'worktrees:listRetiredNames',
   'worktrees:listDetected',
-  'worktrees:listKnownForExecutionHost',
-  'worktrees:forgetRemovedForExecutionHost',
+  ...WORKTREE_HOST_CATALOG_CHANNELS,
   'worktrees:cancelListDetected',
   'worktrees:scanStartingWslDistro',
   ...WORKTREE_CREATE_CHANNELS,
@@ -64,11 +73,7 @@ const WORKTREE_HANDLER_CHANNELS = [
   ...WORKTREE_REMOVAL_CHANNELS,
   ...WORKTREE_SLEEP_CHANNELS,
   ...WORKTREE_FORGET_CHANNELS,
-  'worktrees:updateMeta',
-  'worktrees:listLineage',
-  'worktrees:updateLineage',
-  'worktrees:persistSortOrder',
-  'worktrees:getBranchRenameFailureOutput',
+  ...WORKTREE_METADATA_CHANNELS,
   ...WORKTREE_BRANCH_AUTO_RENAME_RETRY_CHANNELS,
   ...WORKTREE_HOOK_CHECK_CHANNELS,
   ...WORKTREE_HOOK_INSPECTION_CHANNELS,
@@ -100,10 +105,19 @@ export function registerWorktreeHandlers(
     store
   )
 
-  registerWorktreeCatalogHandlers(context)
-  registerHostCatalogHandlers(context)
-  registerDetectedWorktreeHandlers(context)
-  registerWorktreeMetadataHandlers(context)
+  registerWorktreeCatalogHandlers(context, ipcMain)
+  registerDetectedWorktreeHandlers(context, ipcMain)
+
+  registerLazyIpcHandleGroup(WORKTREE_HOST_CATALOG_CHANNELS, async (ipc) => {
+    const { registerHostCatalogHandlers } =
+      await import('./worktrees/listing/register-host-catalog-handlers')
+    registerHostCatalogHandlers(context, ipc)
+  })
+  registerLazyIpcHandleGroup(WORKTREE_METADATA_CHANNELS, async (ipc) => {
+    const { registerWorktreeMetadataHandlers } =
+      await import('./worktrees/metadata/register-worktree-metadata-handlers')
+    registerWorktreeMetadataHandlers(context, ipc)
+  })
 
   registerLazyIpcHandleGroup(WORKTREE_PREFETCH_CHANNELS, async (ipc) => {
     const { registerWorktreePrefetchHandler } =
@@ -113,7 +127,14 @@ export function registerWorktreeHandlers(
   registerLazyIpcHandleGroup(WORKTREE_CREATE_CHANNELS, async (ipc) => {
     const { registerWorktreeCreateHandlers } =
       await import('./worktrees/create/register-worktree-create-handlers')
-    registerWorktreeCreateHandlers(context, ipc)
+    const { windowOfSender } = await import('../window/app-window-registry')
+    const { ownerOf, sendToSenderWindow } = await import('../window/app-window-routing')
+    registerWorktreeCreateHandlers(context, ipc, {
+      resolveSenderWindow: windowOfSender,
+      ownerOf,
+      sendToSenderWindow,
+      getUserDataPath: () => app.getPath('userData')
+    })
   })
   registerLazyIpcHandleGroup(WORKTREE_REVIEW_BASE_CHANNELS, async (ipc) => {
     const { registerReviewBaseHandlers } =
@@ -151,8 +172,11 @@ export function registerWorktreeHandlers(
     registerWorktreeHookInspectionHandler(context, ipc)
   })
   registerLazyIpcHandleGroup(WORKTREE_HOOK_FILE_CHANNELS, async (ipc) => {
-    const { registerWorktreeHookFileHandlers } =
-      await import('./hooks/register-worktree-hook-file-handlers')
-    registerWorktreeHookFileHandlers(context, ipc)
+    const [{ registerWorktreeHookFileHandlers }, { broadcastWhenWslDistroRunning }] =
+      await Promise.all([
+        import('./hooks/register-worktree-hook-file-handlers'),
+        import('./preflight/preflight-wsl-refusal-retry')
+      ])
+    registerWorktreeHookFileHandlers(context, ipc, broadcastWhenWslDistroRunning)
   })
 }

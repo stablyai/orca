@@ -2,6 +2,7 @@ import React, { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import WorktreeCardAgents from '../activity/WorktreeCardAgents'
+import { WorktreeCardAgentMarkStack } from '../activity/WorktreeCardAgentMarkStack'
 import { WorktreeCardLineAgents } from '../activity/worktree-card-line-agents'
 import { WorktreeCardLineAgentMore } from '../activity/worktree-card-line-agent-more'
 import {
@@ -63,8 +64,18 @@ export const CARD_ACTIVITY_PARTS = {
     <WorktreeCardAgents
       worktreeId={card.worktree.id}
       executionHostId={card.worktree.hostId}
+      newCardStyle={card.newCardStyleV2}
       // Why: counterbalance the card stack gap so agents right after the title read as one group.
       className={props.tight === true ? '-mt-1' : 'mt-0'}
+    />
+  )),
+  AgentMarkStack: part(['hasHoverDetails'], (props, _children, card) => (
+    <WorktreeCardAgentMarkStack
+      worktreeId={card.worktree.id}
+      executionHostId={card.worktree.hostId}
+      agents={card.inlineAgentRows}
+      onHoverOpenChange={card.detailsHoverControl.handleHoverOpenChange}
+      hasHoverDetails={props.hasHoverDetails === true}
     />
   )),
   LineAgents: part([], (_props, _children, card) => (
@@ -94,18 +105,21 @@ export const CARD_ACTIVITY_PARTS = {
       />
     </Suspense>
   )),
-  ChildToggle: part([], (_props, _children, card) => (
+  ChildToggle: part(['inline', 'hasHoverDetails'], (props, _children, card) => (
     <WorktreeLineageToggle
-      childWorktreeIds={card.lineageChildWorktreeIds}
+      childRefs={card.lineageChildRefs}
       collapsed={card.lineageCollapsed}
       ariaLabel={card.lineageChildAriaLabel}
       label={card.childWorkspaceShortLabel}
       count={card.lineageChildCount}
+      inline={props.inline === true}
+      card={card}
+      hasHoverDetails={props.hasHoverDetails === true}
       onToggle={card.onLineageToggle}
     />
   )),
-  Indicators: part(['hover'], (props, _children, card) => {
-    const content = renderWorktreeCardIndicators(card)
+  Indicators: part(['hover', 'hasHoverDetails'], (props, _children, card) => {
+    const content = renderWorktreeCardIndicators(card, props.hasHoverDetails === true)
     return content && props.hover === 'meta' ? (
       <WorktreeCardMetaDetailsHover card={card}>{content}</WorktreeCardMetaDetailsHover>
     ) : (

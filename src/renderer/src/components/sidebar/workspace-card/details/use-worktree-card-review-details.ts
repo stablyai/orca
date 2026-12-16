@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { getWorkspaceAttachmentSourceContext } from '../review/workspace-attachment-source-result'
 import { getWorkspaceReferenceLinearWorkspaceId } from '../review/workspace-reference-details'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
-import { useAppStore } from '@/store'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { issueCacheKey as getIssueCacheKey } from '@/store/github/cache/cache-identity'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import {
@@ -25,26 +25,30 @@ export function useWorktreeCardReviewDetails({
   worktree,
   repo,
   settings,
-  projectGroups,
+  hasProjectGroups,
   cardProps,
   newCardStyle
 }: Pick<WorktreeCardProps, 'worktree' | 'repo'> &
-  Pick<Foundation, 'settings' | 'projectGroups' | 'cardProps' | 'newCardStyle'>) {
+  Pick<Foundation, 'settings' | 'hasProjectGroups' | 'cardProps' | 'newCardStyle'>) {
   const t = useTranslate()
   const gitIdentityDisplay = getWorktreeGitIdentityDisplay(worktree)
   const detachedHeadDisplay = gitIdentityDisplay?.kind === 'detached' ? gitIdentityDisplay : null
   const branch = gitIdentityDisplay?.kind === 'branch' ? gitIdentityDisplay.branchName : ''
-  const workspaceScope = parseWorkspaceKey(worktree.id)
-  const folderWorkspaceId =
-    workspaceScope?.type === 'folder' ? workspaceScope.folderWorkspaceId : null
+  const folderWorkspaceId = worktree.id.startsWith('folder:')
+    ? parseWorkspaceKey(worktree.id)?.type === 'folder'
+      ? worktree.id.slice('folder:'.length)
+      : null
+    : null
   const isFolder = repo ? isFolderRepo(repo) : folderWorkspaceId !== null
-  // Why: project groups gate folder workspaces, so folder paths stay hidden from identity surfaces until that capability exists.
-  const hasProjectGroups = projectGroups.length > 0
-  const branchIdentityDisplay = !isFolder && branch.length > 0 ? branch : undefined
-  const folderPathIdentityDisplay =
-    isFolder && hasProjectGroups && worktree.path.trim().length > 0 ? worktree.path : undefined
-  const identityDisplay = branchIdentityDisplay ?? folderPathIdentityDisplay
   const hasPathIdentityEnabled = cardProps.includes('branch')
+  const branchIdentityDisplay = !isFolder && branch.length > 0 ? branch : undefined
+  // Why: without project groups a folder path is opt-in (Card display › Folder path), so hovers and
+  // cards that never showed it keep hiding it until someone turns that row on.
+  const folderPathIdentityDisplay =
+    isFolder && (hasProjectGroups || hasPathIdentityEnabled) && worktree.path.trim().length > 0
+      ? worktree.path
+      : undefined
+  const identityDisplay = branchIdentityDisplay ?? folderPathIdentityDisplay
   const showIdentityInNewCard = newCardStyle && hasPathIdentityEnabled && Boolean(identityDisplay)
   const folderMetaRowContent = newCardStyle
     ? hasPathIdentityEnabled && Boolean(folderPathIdentityDisplay)
@@ -68,7 +72,9 @@ export function useWorktreeCardReviewDetails({
         )
       : ''
   // Saved workspace bindings keep equal Linear identifiers separate.
-  const nextLinearSourceContext = getWorkspaceAttachmentSourceContext('linear', repo, worktree)
+  const nextLinearSourceContext = worktree.linkedLinearIssue
+    ? getWorkspaceAttachmentSourceContext('linear', repo, worktree)
+    : null
   // Preserve equal source-context identity so metadata writes do not retrigger Linear fetches.
   const [linearSourceContext, setLinearSourceContext] = useState(nextLinearSourceContext)
   if (!areTaskSourceContextsEqual(linearSourceContext, nextLinearSourceContext)) {
@@ -87,19 +93,37 @@ export function useWorktreeCardReviewDetails({
       : `${linearWorkspaceId}::${worktree.linkedLinearIssue}`
     : ''
 
-  // Subscribe to ONLY the specific cache entry, not entire review/issue caches.
-  const hostedReviewEntry = useAppStore((s) =>
-    hostedReviewCacheKey ? s.hostedReviewCache[hostedReviewCacheKey] : undefined
+  // Subscribe to ONLY the specific cache key when linked, avoiding subscriptions on unlinked cards.
+  const hostedReviewEntry = useAppStoreKeyWhen(
+    Boolean(hostedReviewCacheKey),
+    'hostedReviewCache',
+    (cache) => cache[hostedReviewCacheKey],
+    undefined
   )
-  const prCacheEntry = useAppStore((s) => (prCacheKey ? s.prCache?.[prCacheKey] : undefined))
-  const issueEntry = useAppStore((s) => (issueCacheKey ? s.issueCache[issueCacheKey] : undefined))
-  const linearIssueEntry = useAppStore((s) =>
-    linearIssueCacheKey ? s.linearIssueCache[linearIssueCacheKey] : undefined
+  const prCacheEntry = useAppStoreKeyWhen(
+    Boolean(prCacheKey),
+    'prCache',
+    (cache) => cache?.[prCacheKey],
+    undefined
   )
-  const linearIssueFallbackEntry = useAppStore((s) =>
-    !linearSourceContext && worktree.linkedLinearIssue
-      ? s.linearIssueCache[worktree.linkedLinearIssue]
-      : undefined
+  const issueEntry = useAppStoreKeyWhen(
+    Boolean(issueCacheKey),
+    'issueCache',
+    (cache) => cache[issueCacheKey],
+    undefined
+  )
+  const linearIssueEntry = useAppStoreKeyWhen(
+    Boolean(linearIssueCacheKey),
+    'linearIssueCache',
+    (cache) => cache[linearIssueCacheKey],
+    undefined
+  )
+  const linkedLinearIssue = worktree.linkedLinearIssue
+  const linearIssueFallbackEntry = useAppStoreKeyWhen(
+    !linearSourceContext && Boolean(linkedLinearIssue),
+    'linearIssueCache',
+    (cache) => (linkedLinearIssue ? cache[linkedLinearIssue] : undefined),
+    undefined
   )
 
   const {

@@ -91,7 +91,7 @@ export function PRCommentsList(
         className={cn(
           presentation.sectionHeader,
           // Keep filters and Add Comment reachable while the sidebar scrolls through long threads.
-          'sticky top-0 z-10 bg-sidebar/95 backdrop-blur-sm'
+          'sticky top-0 z-10 bg-sidebar'
         )}
       >
         <div className="flex min-w-0 items-center gap-2">
@@ -296,9 +296,7 @@ export function PRCommentsList(
           {emptyReadError}
         </div>
       )}
-      {comments.length === 0 && isAddingComment && onAddComment ? (
-        renderAddCommentComposer(true)
-      ) : showLoading ? (
+      {showLoading ? (
         <CommentsListLoading presentation={presentation} />
       ) : comments.length === 0 ? (
         !emptyReadError &&
@@ -356,7 +354,8 @@ export function PRCommentsList(
           )}
         </div>
       )}
-      {onAddComment && comments.length > 0 && isAddingComment && renderAddCommentComposer(false)}
+      {/* One place, so a list that empties or fills keeps the typed text. */}
+      {onAddComment && isAddingComment && renderAddCommentComposer(comments.length === 0)}
     </div>
   )
 }

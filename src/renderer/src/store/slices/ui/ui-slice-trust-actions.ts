@@ -130,15 +130,8 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ statusBarCompactChangeNoticeDismissed: true }).catch(console.error)
         return { statusBarCompactChangeNoticeDismissed: true }
       }),
-    pluginsAlphaNoticeDismissed: false,
-    dismissPluginsAlphaNotice: () =>
-      set((s) => {
-        if (s.pluginsAlphaNoticeDismissed) {
-          return s
-        }
-        window.api.ui.set({ pluginsAlphaNoticeDismissed: true }).catch(console.error)
-        return { pluginsAlphaNoticeDismissed: true }
-      }),
+    // Why default false: no later nudge may show before hydration reads the persisted flag.
+    onboardingSettled: false,
     usageEmptyStateDismissed: false,
     dismissUsageEmptyState: () =>
       set((s) => {
@@ -158,6 +151,25 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ codexTerminalServerIsolationNoticeSeen: true }).catch(console.error)
         return { codexTerminalServerIsolationNoticeSeen: true }
       }),
+    botFollowUpsChangeNoticeSeen: true,
+    markBotFollowUpsChangeNoticeSeen: () =>
+      set((s) => {
+        if (s.botFollowUpsChangeNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ botFollowUpsChangeNoticeSeen: true }).catch(console.error)
+        return { botFollowUpsChangeNoticeSeen: true }
+      }),
+    // Why default true: only a hydrated new profile's explicit false holds back the first prompt.
+    localBaseRefSuggestionFirstSkipped: true,
+    markLocalBaseRefSuggestionFirstSkipped: () =>
+      set((s) => {
+        if (s.localBaseRefSuggestionFirstSkipped) {
+          return s
+        }
+        window.api.ui.set({ localBaseRefSuggestionFirstSkipped: true }).catch(console.error)
+        return { localBaseRefSuggestionFirstSkipped: true }
+      }),
     codexSharedSettingsNoticeSeen: true,
     markCodexSharedSettingsNoticeSeen: () =>
       set((s) => {
@@ -166,15 +178,6 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         }
         window.api.ui.set({ codexSharedSettingsNoticeSeen: true }).catch(console.error)
         return { codexSharedSettingsNoticeSeen: true }
-      }),
-    worktreeCardsUpdateNoticeSeen: true,
-    markWorktreeCardsUpdateNoticeSeen: () =>
-      set((s) => {
-        if (s.worktreeCardsUpdateNoticeSeen) {
-          return s
-        }
-        window.api.ui.set({ worktreeCardsUpdateNoticeSeen: true }).catch(console.error)
-        return { worktreeCardsUpdateNoticeSeen: true }
       }),
     worktreeCardsIntroNoticeSeen: true,
     markWorktreeCardsIntroNoticeSeen: () =>
@@ -185,8 +188,29 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         window.api.ui.set({ worktreeCardsIntroNoticeSeen: true }).catch(console.error)
         return { worktreeCardsIntroNoticeSeen: true }
       }),
+    worktreeCardsV2IntroNoticeSeen: true,
+    markWorktreeCardsV2IntroNoticeSeen: () =>
+      set((s) => {
+        if (s.worktreeCardsV2IntroNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ worktreeCardsV2IntroNoticeSeen: true }).catch(console.error)
+        return { worktreeCardsV2IntroNoticeSeen: true }
+      }),
+    worktreeCardsMinimalDisplayIntroSeen: true,
+    markWorktreeCardsMinimalDisplayIntroSeen: () =>
+      set((s) => {
+        if (s.worktreeCardsMinimalDisplayIntroSeen) {
+          return s
+        }
+        window.api.ui.set({ worktreeCardsMinimalDisplayIntroSeen: true }).catch(console.error)
+        return { worktreeCardsMinimalDisplayIntroSeen: true }
+      }),
     worktreeCardsIntroChoice: null,
     setWorktreeCardsIntroChoice: (choice) => set({ worktreeCardsIntroChoice: choice }),
+    worktreeCardsMinimalDisplayIntroOpen: false,
+    setWorktreeCardsMinimalDisplayIntroOpen: (open) =>
+      set({ worktreeCardsMinimalDisplayIntroOpen: open }),
     worktreeCardsIntroKeptHintOpen: false,
     setWorktreeCardsIntroKeptHintOpen: (open) => set({ worktreeCardsIntroKeptHintOpen: open }),
     claudeDiffPanelNoticeSeen: true,

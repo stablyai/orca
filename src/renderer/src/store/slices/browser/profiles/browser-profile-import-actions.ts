@@ -64,7 +64,7 @@ export function createBrowserProfileImportActions(
             )) ?? remoteCookieImportUnavailable())
           : await window.api.browser.sessionImportCookies({
               profileId,
-              ...(pageRoute?.kind === 'local' && ardiaProfileName ? { ardiaProfileName } : {}),
+              ...(ardiaProfileName ? { ardiaProfileName } : {}),
               ...(parsedHostId?.kind === 'ssh' ? { sshTargetId: parsedHostId.targetId } : {})
             })
         if (result.ok) {
@@ -157,12 +157,7 @@ export function createBrowserProfileImportActions(
         return
       }
       try {
-        const browsers = (await window.api.browser.sessionDetectBrowsers()) as {
-          family: string
-          label: string
-          profiles: { name: string; directory: string }[]
-          selectedProfile: string
-        }[]
+        const browsers = await window.api.browser.sessionDetectBrowsers()
         set((s) =>
           getBrowserSettingsHostId(s) === hostId
             ? {

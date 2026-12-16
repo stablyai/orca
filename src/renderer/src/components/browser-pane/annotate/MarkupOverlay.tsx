@@ -23,11 +23,14 @@ export type MarkupOverlayProps = {
   paletteSlot?: HTMLElement | null
   /** How much room the palette has: all tools, a row plus ⋯, or a minimal row with a short Copy label. */
   paletteDensity?: MarkupPaletteDensity
+  /** Which side of the palette Draw's tooltips and popovers open on, and how far to clear any hint pill. */
+  palettePopupSide?: 'top' | 'bottom'
+  paletteTooltipOffset?: number
   /** Strokes of a reopened drawing. */
   initialShapes?: readonly MarkupShape[]
   /** Latest strokes, so leaving Draw can offer Undo. */
   onShapesChange?: (shapes: readonly MarkupShape[]) => void
-  /** The page this drawing belongs to, for Esc ownership. */
+  /** The page this drawing belongs to; Undo/Redo and Esc act only for keys that resolve to it. */
   ownerPageId?: string
 }
 
@@ -39,6 +42,8 @@ export function MarkupOverlay({
   controlsContainer,
   paletteSlot,
   paletteDensity = 'full',
+  palettePopupSide,
+  paletteTooltipOffset,
   initialShapes,
   onShapesChange,
   ownerPageId
@@ -64,6 +69,8 @@ export function MarkupOverlay({
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       <MarkupPaletteTools
         density={paletteDensity}
+        popupSide={palettePopupSide}
+        tooltipOffset={paletteTooltipOffset}
         tool={editor.tool}
         onToolChange={editor.setTool}
         color={editor.color}
@@ -78,6 +85,7 @@ export function MarkupOverlay({
         onRedo={editor.redo}
         onClear={editor.clear}
         canClear={editor.shapes.length > 0}
+        ownerPageId={ownerPageId}
       />
       {/* Narrow palettes show Copy as an icon, so it stays on the tools' row instead of wrapping alone. */}
       <Button
@@ -123,6 +131,7 @@ export function MarkupOverlay({
           onUndo={editor.undo}
           onRedo={editor.redo}
           onClear={editor.clear}
+          ownerPageId={ownerPageId}
         />
       </div>
       <div className="pointer-events-auto flex items-center gap-2 rounded-md border border-border bg-card/95 p-1.5 shadow-md backdrop-blur">

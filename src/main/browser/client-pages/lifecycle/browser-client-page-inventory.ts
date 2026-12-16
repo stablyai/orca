@@ -7,7 +7,10 @@ import {
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { BrowserClientPageMetadataParams } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import {
+  BrowserClientPageMetadataParams,
+  isChromeExtensionSchemeUrl
+} from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
 import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
@@ -24,7 +27,9 @@ export function createBrowserClientPageInventory(
   const initialUrl =
     event.command.initialUrl === undefined
       ? undefined
-      : redactKagiSessionToken(event.command.initialUrl)
+      : isChromeExtensionSchemeUrl(event.command.initialUrl)
+        ? 'about:blank'
+        : redactKagiSessionToken(event.command.initialUrl)
   return Object.freeze({
     authorityRuntimeId: event.authorityRuntimeId,
     authorityEpoch: event.authorityEpoch,
@@ -174,7 +179,9 @@ export function updateBrowserClientPageInventoryCurrentUrl(
   inventory: BrowserClientHostedPageInventory,
   currentUrl: string
 ): BrowserClientHostedPageInventory {
-  currentUrl = redactKagiSessionToken(currentUrl)
+  currentUrl = isChromeExtensionSchemeUrl(currentUrl)
+    ? 'about:blank'
+    : redactKagiSessionToken(currentUrl)
   if (currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH) {
     return Object.freeze(omitBrowserClientPageInventoryUrl(inventory))
   }

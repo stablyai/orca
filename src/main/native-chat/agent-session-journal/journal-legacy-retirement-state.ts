@@ -6,6 +6,7 @@ import {
   type LegacySourceRefusalReason
 } from './journal-legacy-retention-error'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type { JournalLegacyAbsorbedSource } from './database/journal-legacy-source-receipt'
 
 /**
  * Saved beside the copy receipt. Builds from before on-update retirement read the v1 key, so this
@@ -30,9 +31,7 @@ const RECHECKED_WITHOUT_INVENTORY: readonly LegacySourceRefusalReason[] = [
 export const JOURNAL_LEGACY_ORIGINAL = 'journal.legacy-original:'
 
 /** What the writer reports before an attempt; "retired" itself is the original being absent. */
-export type JournalLegacyRetirementState = {
-  receipt: string | null
-  kept: boolean
+export type JournalLegacyRetirementState = JournalLegacyAbsorbedSource & {
   convertedBy: string | null
   retirement: string | null
   /** What this store last reported about the cleanup, so a repeat isn't sent again. */
@@ -86,13 +85,13 @@ export type LegacySourceRefusal = {
   inventory?: number
 }
 
-/** The proof's page layout; progress saved under another is walked again from the start. */
-export const LEGACY_PROOF_LAYOUT = 1
+/** Layouts 1 and 2 could pass nonempty chats without records. Recheck their progress and holds. */
+export const LEGACY_PROOF_LAYOUT = 3
 /**
  * Progress and retiring records for an original carrying a shape only this build accepts. Builds
  * before it check inventory on the first page alone, so they must never resume such a proof.
  */
-export const LEGACY_PROOF_HISTORICAL_LAYOUT = 2
+export const LEGACY_PROOF_HISTORICAL_LAYOUT = 4
 export type LegacyProofLayout = typeof LEGACY_PROOF_LAYOUT | typeof LEGACY_PROOF_HISTORICAL_LAYOUT
 
 export function isLegacyProofLayout(value: unknown): value is LegacyProofLayout {

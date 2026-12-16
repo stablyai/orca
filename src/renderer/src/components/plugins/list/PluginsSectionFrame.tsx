@@ -40,6 +40,7 @@ export function PluginsSectionFrame({
         {...presentation}
         description={<PluginsSectionDescription text={presentation.description} />}
         hideHeader={pageOpen}
+        fullWidthDescriptionOnNarrow
         bodyClassName="gap-6"
         headerAction={headerAction}
       >

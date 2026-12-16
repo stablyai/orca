@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
-import { BellRing, Bot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import { isMac } from '@/app-shell/chrome/app-window-chrome'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import {
   MacNotificationPermissionCard,
@@ -220,6 +222,23 @@ export function NotificationsPane({
           }
         />
 
+        {isMac && !isWebClientLocation() ? (
+          <NotificationSettingToggle
+            icon={<CircleDot className="size-4" />}
+            label={t('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon')}
+            description={t(
+              'settings.notifications.dockUnreadBadge.description',
+              'Show how many workspaces have unread activity on the Dock icon. Off by default.'
+            )}
+            checked={notificationSettings.dockUnreadBadge}
+            onToggle={() =>
+              void updateNotificationSettings({
+                dockUnreadBadge: !notificationSettings.dockUnreadBadge
+              })
+            }
+          />
+        ) : null}
+
         <NotificationSoundSection
           notificationSettings={notificationSettings}
           notificationsEnabled={notificationSettings.enabled}
@@ -247,7 +266,7 @@ export function NotificationsPane({
           }
         />
 
-        <PerfNoticeToggles settings={settings} updateSettings={updateSettings} />
+        <PerfNoticeToggles settings={settings} />
 
         <div data-settings-row="" className="flex flex-wrap items-center gap-2 py-2">
           <Button
@@ -255,7 +274,7 @@ export function NotificationsPane({
             size="sm"
             disabled={!notificationSettings.enabled}
             onClick={() => void handleSendTestNotification()}
-            className="gap-2"
+            className="h-auto min-h-8 max-w-full whitespace-normal"
           >
             <BellRing className="size-3.5" />
             {t('auto.components.settings.NotificationsPane.f5b0498e1f', 'Send test notification')}

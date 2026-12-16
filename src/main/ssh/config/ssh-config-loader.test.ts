@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os'
 import type * as OsModule from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadUserSshConfig } from './ssh-config-parser'
+import { searchSshConfigHosts } from './ssh-config-host-picker'
+import {
+  loadUserSshConfig,
+  loadUserSshConfigWithText,
+  parseSshConfig,
+  sshConfigHostsToTargets
+} from './ssh-config-parser'
 
 const { homedirMock, hostnameMock, userInfoMock } = vi.hoisted(() => ({
   homedirMock: vi.fn(() => '/home/testuser'),
@@ -159,7 +165,7 @@ Host 'quoted-key' team#1 # comment
     ])
   })
 
-  it('expands Include directives inside Host and Match blocks', () => {
+  it('expands Include directives inside Host and Match blocks and resumes the enclosing block', () => {
     const home = makeHome()
     writeFile(
       home,
@@ -167,25 +173,35 @@ Host 'quoted-key' team#1 # comment
       [
         'Host base',
         '  HostName base.example.com',
-        '  Include nested/inside-host.conf',
+        '  Include nested/inside-host-*.conf',
+        '  User alice',
         'Match host *.internal',
         '  Include nested/inside-match.conf',
+        '  User matchuser',
         'Host after',
         '  HostName after.example.com'
       ].join('\n')
     )
-    writeFile(home, '.ssh/nested/inside-host.conf', 'Host inner\n  HostName inner.example.com\n')
+    writeFile(home, '.ssh/nested/inside-host-a.conf', 'Host inner\n  HostName inner.example.com\n')
+    writeFile(
+      home,
+      '.ssh/nested/inside-host-b.conf',
+      '  Port 2200\nHost inner-b\n  HostName inner-b.example.com\n'
+    )
     writeFile(
       home,
       '.ssh/nested/inside-match.conf',
       'Host matched\n  HostName matched.example.com\n'
     )
 
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual([
-      'base',
-      'inner',
-      'matched',
-      'after'
+    // OpenSSH reads each included file and the lines after the Include in the enclosing block,
+    // so the second file's leading Port and the trailing User stay on base.
+    expect(loadUserSshConfig()).toEqual([
+      { host: 'base', hostname: 'base.example.com', port: 2200, user: 'alice' },
+      { host: 'inner', hostname: 'inner.example.com' },
+      { host: 'inner-b', hostname: 'inner-b.example.com' },
+      { host: 'matched', hostname: 'matched.example.com' },
+      { host: 'after', hostname: 'after.example.com' }
     ])
   })
 
@@ -233,11 +249,232 @@ Host 'quoted-key' team#1 # comment
       'Include recursive.conf\nHost nested\n  HostName nested.example.com\n'
     )
 
-    expect(loadUserSshConfig().map((host) => host.host)).toEqual([
-      'shared',
-      'shared',
-      'nested',
-      'recursive'
+    const { hosts, text } = loadUserSshConfigWithText()
+    expect(text.match(/^Host shared$/gm)).toHaveLength(2)
+    expect(hosts.map((host) => host.host)).toEqual(['shared', 'nested', 'recursive'])
+  })
+})
+
+describe('ssh config proxy opt-out', () => {
+  it('imports ProxyJump/ProxyCommand none as no proxy, even ahead of a later value', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host bastion',
+        '  HostName bastion.example.com',
+        '  ProxyJump none',
+        '  ProxyJump later-jump',
+        'Host direct',
+        '  ProxyCommand None',
+        'Host web',
+        '  ProxyJump bastion'
+      ].join('\n')
+    )
+
+    const expected = [
+      { alias: 'bastion', jumpHost: undefined, proxyCommand: undefined },
+      { alias: 'direct', jumpHost: undefined, proxyCommand: undefined },
+      { alias: 'web', jumpHost: 'bastion', proxyCommand: undefined }
+    ]
+    expect(
+      sshConfigHostsToTargets(hosts, new Set()).map((target) => ({
+        alias: target.label,
+        jumpHost: target.jumpHost,
+        proxyCommand: target.proxyCommand
+      }))
+    ).toEqual(expected)
+    expect(
+      searchSshConfigHosts(hosts, []).hosts.map((summary) => ({
+        alias: summary.alias,
+        jumpHost: summary.jumpHost,
+        proxyCommand: summary.proxyCommand
+      }))
+    ).toEqual(expected)
+  })
+})
+
+describe('ssh config flag values', () => {
+  it('reads true as yes for IdentitiesOnly, GSSAPIAuthentication and ProxyUseFdpass', () => {
+    const [host] = parseSshConfig(
+      [
+        'Host box',
+        '  HostName 1.2.3.4',
+        '  IdentitiesOnly true',
+        '  GSSAPIAuthentication TRUE',
+        '  ProxyUseFdpass True'
+      ].join('\n')
+    )
+
+    expect(host).toMatchObject({
+      identitiesOnly: true,
+      gssapiAuthentication: true,
+      proxyUseFdpass: true
+    })
+  })
+})
+
+describe('ssh config IdentityFile', () => {
+  it('records IdentityFile none unless an explicit key is configured and propagates it to targets', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host no-key',
+        '  HostName no-key.example.com',
+        '  IdentityFile none',
+        'Host no-key-caps',
+        '  IdentityFile None',
+        'Host multi-key',
+        '  IdentityFile /keys/primary',
+        '  IdentityFile /keys/fallback',
+        'Host none-then-key',
+        '  IdentityFile none',
+        '  IdentityFile /keys/explicit',
+        'Host key-then-none',
+        '  IdentityFile /keys/explicit',
+        '  IdentityFile none'
+      ].join('\n')
+    )
+
+    expect(
+      hosts.map((entry) => ({
+        host: entry.host,
+        identityFile: entry.identityFile,
+        identityFileNone: entry.identityFileNone
+      }))
+    ).toEqual([
+      { host: 'no-key', identityFile: undefined, identityFileNone: true },
+      { host: 'no-key-caps', identityFile: undefined, identityFileNone: true },
+      { host: 'multi-key', identityFile: '/keys/primary', identityFileNone: undefined },
+      { host: 'none-then-key', identityFile: '/keys/explicit', identityFileNone: undefined },
+      { host: 'key-then-none', identityFile: '/keys/explicit', identityFileNone: undefined }
+    ])
+
+    expect(
+      sshConfigHostsToTargets(hosts, new Set()).map((target) => ({
+        label: target.label,
+        identityFile: target.identityFile,
+        identityFileNone: target.identityFileNone
+      }))
+    ).toEqual([
+      { label: 'no-key', identityFile: undefined, identityFileNone: true },
+      { label: 'no-key-caps', identityFile: undefined, identityFileNone: true },
+      { label: 'multi-key', identityFile: '/keys/primary', identityFileNone: undefined },
+      { label: 'none-then-key', identityFile: '/keys/explicit', identityFileNone: undefined },
+      { label: 'key-then-none', identityFile: '/keys/explicit', identityFileNone: undefined }
+    ])
+  })
+})
+
+describe('ssh config repeated Host aliases', () => {
+  it('merges every block naming an alias into one entry, first value winning', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host web1',
+        '  HostName 10.0.0.1',
+        '  User admin',
+        'Host web2',
+        '  HostName 10.0.0.2',
+        'Host web1 web2',
+        '  User deploy',
+        '  Port 2200',
+        '  IdentityFile /keys/deploy_ed25519'
+      ].join('\n')
+    )
+
+    expect(
+      hosts.map(({ host, hostname, user, port, identityFile }) => ({
+        host,
+        hostname,
+        user,
+        port,
+        identityFile
+      }))
+    ).toEqual([
+      {
+        host: 'web1',
+        hostname: '10.0.0.1',
+        user: 'admin',
+        port: 2200,
+        identityFile: '/keys/deploy_ed25519'
+      },
+      {
+        host: 'web2',
+        hostname: '10.0.0.2',
+        user: 'deploy',
+        port: 2200,
+        identityFile: '/keys/deploy_ed25519'
+      }
+    ])
+  })
+
+  it('skips a block for an alias its negated pattern matches', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host web1',
+        '  HostName web.example.com',
+        'Host web1 other !web?',
+        '  Port 2200',
+        'Host web2 web3 !WEB?',
+        '  User deploy',
+        'Host Web !web',
+        '  User kept'
+      ].join('\n')
+    )
+
+    expect(hosts.map(({ host, port, user }) => ({ host, port, user }))).toEqual([
+      { host: 'web1', port: undefined, user: undefined },
+      { host: 'other', port: 2200, user: undefined },
+      { host: 'web2', port: undefined, user: 'deploy' },
+      { host: 'web3', port: undefined, user: 'deploy' },
+      { host: 'Web', port: undefined, user: 'kept' }
+    ])
+  })
+
+  it('keeps whichever of ProxyJump and ProxyCommand comes first across blocks', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host jump-first',
+        '  ProxyJump bastion',
+        'Host command-first',
+        '  ProxyCommand nc %h %p',
+        'Host jump-none',
+        '  ProxyJump none',
+        'Host jump-first command-first jump-none',
+        '  ProxyCommand ssh -W %h:%p gateway',
+        '  ProxyJump other-bastion'
+      ].join('\n')
+    )
+
+    expect(
+      sshConfigHostsToTargets(hosts, new Set()).map((target) => ({
+        alias: target.label,
+        jumpHost: target.jumpHost,
+        proxyCommand: target.proxyCommand
+      }))
+    ).toEqual([
+      { alias: 'jump-first', jumpHost: 'bastion', proxyCommand: undefined },
+      { alias: 'command-first', jumpHost: undefined, proxyCommand: 'nc %h %p' },
+      { alias: 'jump-none', jumpHost: undefined, proxyCommand: 'ssh -W %h:%p gateway' }
+    ])
+  })
+})
+
+describe('ssh config HostName tokens', () => {
+  it('expands %h to each lowercased alias and %% to %, leaving plain HostNames unchanged', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host dev1 Dev2',
+        '  HostName %h.corp.example.com',
+        'Host odd',
+        '  HostName 100%%.example.com',
+        'Host plain',
+        '  HostName 10.0.0.5'
+      ].join('\n')
+    )
+
+    expect(hosts.map(({ host, hostname }) => [host, hostname])).toEqual([
+      ['dev1', 'dev1.corp.example.com'],
+      ['Dev2', 'dev2.corp.example.com'],
+      ['odd', '100%.example.com'],
+      ['plain', '10.0.0.5']
     ])
   })
 })

@@ -76,7 +76,7 @@ export async function getTrackedUpstreamHead(
   localGitOptions: HostedReviewLocalGitOptions,
   originHeadRepo: OwnerRepo | null,
   force = false
-): Promise<BranchHead | null> {
+): Promise<BranchHead | 'unresolved-repository' | null> {
   const upstreamBranch = await getTrackedUpstreamBranch(
     repoPath,
     branchName,
@@ -87,15 +87,21 @@ export async function getTrackedUpstreamHead(
   if (!upstreamBranch) {
     return null
   }
-  const upstreamHeadRepo =
-    (await getGitHubApiRepositoryForRemote(
-      repoPath,
-      upstreamBranch.remoteName,
-      connectionId,
-      localGitOptions
-    )) ?? originHeadRepo
-  return upstreamHeadRepo &&
-    shouldRetryTrackedUpstreamBranch(upstreamBranch, branchName, upstreamHeadRepo, originHeadRepo)
+  const upstreamHeadRepo = await getGitHubApiRepositoryForRemote(
+    repoPath,
+    upstreamBranch.remoteName,
+    connectionId,
+    localGitOptions
+  )
+  if (!upstreamHeadRepo) {
+    return 'unresolved-repository'
+  }
+  return shouldRetryTrackedUpstreamBranch(
+    upstreamBranch,
+    branchName,
+    upstreamHeadRepo,
+    originHeadRepo
+  )
     ? { branch: upstreamBranch, headRepo: upstreamHeadRepo }
     : null
 }

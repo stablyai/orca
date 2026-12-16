@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type {
@@ -34,6 +35,7 @@ import {
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
 import { addLocalRepoFromPath } from './local-repo-registration'
+import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { sshHostWithoutServerMessage } from '../../../shared/project/host-setup/project-host-setup-target'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
@@ -51,10 +53,10 @@ function buildProjectHostSetupResult(store: Store, repo: Repo): ProjectHostSetup
 }
 
 export function registerProjectHostSetupHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
   metadata: RepositoryMetadataOwner,
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle(
     'projectHostSetups:create',
@@ -138,7 +140,9 @@ export function registerProjectHostSetupHandlers(
       }
       const result =
         parsedHost.kind === 'local'
-          ? await addLocalRepoFromPath(store, args.path, args.kind)
+          ? await addLocalRepoFromPath(store, args.path, args.kind, undefined, {
+              preserveExistingKind: true
+            })
           : parsedHost.kind === 'ssh'
             ? {
                 error: sshHostWithoutServerMessage(
@@ -182,6 +186,9 @@ export function registerProjectHostSetupHandlers(
       emitRepoAdded('folder_picker', result.alreadyExisted)
       if (result.alreadyExisted) {
         await prepareLocalWorktreeRootForRepo(store, aligned.repo)
+      } else {
+        // Only now: a failed link above deletes the new row without a removal tombstone.
+        void restoreOrphanedChats(store, aligned.repo)
       }
       return aligned
     }

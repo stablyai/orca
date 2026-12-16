@@ -1,7 +1,13 @@
 import type { OrchestrationDb } from '../orchestration-db'
+import {
+  REMOTE_DISPATCH_COLUMNS,
+  REMOTE_DISPATCH_RECORD_COLUMNS,
+  REMOTE_OWNED_QUESTION_COLUMNS
+} from '../remote-row-column-lists'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { RemoteRunLinkRow } from './remote-run-links'
 import { writtenRow } from './written-row'
+import type { RemoteCreatorColumns } from './remote-placement-hold'
 
 export type RemoteDispatchRow = {
   dispatch_id: string
@@ -14,6 +20,8 @@ export type RemoteDispatchRow = {
   last_failure: string | null
   agent: string | null
   last_report: string | null
+  progress_note: string | null
+  progress_updated_at: string | null
   stop_owed: number
   stop_count: number
   stop_attempt: number
@@ -23,10 +31,9 @@ export type RemoteDispatchRow = {
   task_settled_here: number
   created_at: string
   updated_at: string
-  creator_orca_session_id: string | null
-  creator_pane_key: string | null
+  asker_proven: number
   worktree_id: string | null
-}
+} & RemoteCreatorColumns
 
 const SETTLED_WORKER_STATES = ['succeeded', 'failed', 'stopped', 'abandoned']
 /** `task_settled_here` for an attempt abandoned here, which a retry may follow at once. */
@@ -63,10 +70,10 @@ export function getRemoteDispatch(
   db: OrchestrationDb,
   dispatchId: string
 ): RemoteDispatchRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
-  return db.db.prepare('SELECT * FROM remote_dispatches WHERE dispatch_id = ?').get(dispatchId) as
-    | RemoteDispatchRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteDispatchRow.
+  return db.db
+    .prepare(`SELECT ${REMOTE_DISPATCH_COLUMNS} FROM remote_dispatches WHERE dispatch_id = ?`)
+    .get(dispatchId) as RemoteDispatchRow | undefined
 }
 
 type RemoteDispatchListRow = RemoteDispatchRow & {
@@ -80,7 +87,7 @@ export function listRemoteDispatches(
   db: OrchestrationDb,
   scope: { runId?: string; limit: number }
 ): RemoteDispatchListRow[] {
-  const select = `SELECT record.*, link.state AS link_state, link.server_name AS server_name
+  const select = `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS}, link.state AS link_state, link.server_name AS server_name
     FROM remote_dispatches record
     LEFT JOIN remote_run_links link ON link.conversation_id = record.conversation_id`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's columns plus the joined link's state and name.
@@ -103,6 +110,28 @@ export function countRemoteDispatches(db: OrchestrationDb, runId: string | undef
   return row.count
 }
 
+/** This Orca's own receipt of the start proves its placement's asker asked for the attempt, when
+ *  the attempt's record names that asker: only then does its start outcome report where it was
+ *  asked. Adoption alone proves no one. */
+export function markRemoteAskerProven(
+  db: OrchestrationDb,
+  dispatchId: string,
+  placement: RemoteCreatorColumns
+): void {
+  db.db
+    .prepare(
+      `UPDATE remote_dispatches SET asker_proven = 1
+       WHERE dispatch_id = ? AND creator_orca_session_id IS ? AND creator_handle IS ?
+         AND creator_turn_source IS ?`
+    )
+    .run(
+      dispatchId,
+      placement.creator_orca_session_id,
+      placement.creator_handle,
+      placement.creator_turn_source
+    )
+}
+
 /** The server's state for the Dispatch, applied in its queue order. A terminal state sends any stop owed at once: its receipt is now the proof. */
 export function recordRemoteDispatchState(
   db: OrchestrationDb,
@@ -114,7 +143,9 @@ export function recordRemoteDispatchState(
     .prepare(
       `UPDATE remote_dispatches SET
          status = ?, worker_state = ?, last_failure = ?, agent = COALESCE(?, agent),
-         stop_retry_at = CASE WHEN ? THEN NULL ELSE stop_retry_at END,
+         stop_retry_at = CASE WHEN ?5 THEN NULL ELSE stop_retry_at END,
+         progress_note = CASE WHEN ?5 THEN NULL ELSE progress_note END,
+         progress_updated_at = CASE WHEN ?5 THEN NULL ELSE progress_updated_at END,
          updated_at = datetime('now')
        WHERE dispatch_id = ?`
     )
@@ -201,10 +232,10 @@ export function listOwedRemoteStops(
   environmentId: string,
   now: number
 ): RemoteDispatchRow[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteDispatchRow.
   return db.db
     .prepare(
-      `SELECT record.* FROM remote_dispatches record
+      `SELECT ${REMOTE_DISPATCH_RECORD_COLUMNS} FROM remote_dispatches record
        JOIN remote_run_links link
          ON link.conversation_id = record.conversation_id AND link.state = 'open'
        WHERE record.environment_id = ? AND record.stop_owed = 1
@@ -286,9 +317,11 @@ export function getRemoteOwnedQuestion(
   db: OrchestrationDb,
   messageId: string
 ): RemoteOwnedQuestionRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteOwnedQuestionRow.
   return db.db
-    .prepare('SELECT * FROM remote_owned_questions WHERE message_id = ?')
+    .prepare(
+      `SELECT ${REMOTE_OWNED_QUESTION_COLUMNS} FROM remote_owned_questions WHERE message_id = ?`
+    )
     .get(messageId) as RemoteOwnedQuestionRow | undefined
 }
 

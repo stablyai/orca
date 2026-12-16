@@ -187,6 +187,16 @@ export function saveMobileNativeChatDraft(scope: string, timing: 'immediate' | '
   }
 }
 
+/** Flushes a seeded draft to durable storage before navigating to a separate session document. */
+export async function flushMobileNativeChatDraftSave(scope: string): Promise<void> {
+  const tab = source ? tabOf(scope) : null
+  if (!tab) {
+    return
+  }
+  tab.workspace.row.save('immediate')
+  await tab.workspace.row.load()
+}
+
 // Both retirements also hold for a load still in flight, so a retired tab's saved draft never returns.
 export function retainSavedMobileNativeChatDrafts(
   hostId: string,

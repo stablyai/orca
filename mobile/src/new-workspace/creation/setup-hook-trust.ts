@@ -32,10 +32,11 @@ export function isOrcaHookTrusted(
   repos: readonly { id: string }[] | null,
   repoId: string,
   kind: OrcaHookTrustKind,
-  contentHash: string
+  contentHash: string,
+  options: { sharedFolderArchive?: boolean } = {}
 ): boolean {
   return (
-    (repos !== null && isOrcaHookRepoTrusted(trust, repos, repoId)) ||
+    (repos !== null && isOrcaHookRepoTrusted(trust, repos, repoId, options)) ||
     isOrcaHookContentApproved(trust, repoId, kind, contentHash)
   )
 }

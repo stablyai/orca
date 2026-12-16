@@ -29,6 +29,7 @@ import {
   withNativeChatSideChatCommands
 } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { localizeMobileStructuredSlashCommands } from './mobile-structured-slash-command-descriptions'
 
 // Why: the menu is a plain ScrollView right above a streaming transcript, so it mounts a bounded
 // number of rows; typing narrows the rest.
@@ -43,7 +44,7 @@ export type MobileComposerStructuredCatalog = {
   mcpPanel?: boolean
   /** `/fork` forks the chat, and `/side` and `/btw` are Orca's, as on desktop. */
   fork?: boolean
-  /** `/usage` opens the chat's Codex account usage. */
+  /** `/usage` opens the chat's account usage. */
   accountUsage?: boolean
 }
 
@@ -77,13 +78,14 @@ export function mobileComposerCatalog({
   const reported = structured?.reported
   const commands = structured
     ? withMobileOrcaCommands(
-        structuredSessionSlashCommands(
-          agent,
-          structured.conversationCommands,
-          reported,
-          structured.compactInstructions,
-          interactionModeSupported,
-          structured.mcpPanel
+        localizeMobileStructuredSlashCommands(
+          structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
+            compactInstructions: structured.compactInstructions,
+            interactionModeSupported,
+            mcpPanel: structured.mcpPanel
+          }),
+          t,
+          structured.conversationCommands
         ),
         structured,
         t
@@ -110,7 +112,7 @@ function withMobileOrcaCommands(
       ? {
           usage: t(
             'components.native-chat.usage.description',
-            'Show usage for this chat’s Codex account'
+            'Show account and usage for this chat'
           )
         }
       : {}),

@@ -1,10 +1,10 @@
 import { ipcMain } from 'electron'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { PluginService } from '../../plugins/plugin-service'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PluginApproveConsent, PluginMarketplaceHandlerServices } from './plugin-marketplaces'
 
-const PLUGIN_MARKETPLACE_IPC_CHANNELS = [
+export const PLUGIN_MARKETPLACE_IPC_CHANNELS = [
   'plugins:suggestForFileType',
   'plugins:listMarketplaces',
   'plugins:addMarketplace',
@@ -21,17 +21,37 @@ const PLUGIN_MARKETPLACE_IPC_CHANNELS = [
   'plugins:rollbackMarketplacePlugin'
 ] as const
 
+export type PluginMarketplaceHandlerServicesSource =
+  | PluginMarketplaceHandlerServices
+  | (() => Promise<PluginMarketplaceHandlerServices>)
+
 export function registerLazyPluginMarketplaceHandlers(
   pluginService: PluginService,
-  services: PluginMarketplaceHandlerServices,
+  services: PluginMarketplaceHandlerServicesSource,
   getSettings: () => GlobalSettings,
-  approveConsent: PluginApproveConsent
+  approveConsent: PluginApproveConsent,
+  registrar: IpcHandleRegistrar = ipcMain
 ): void {
-  for (const channel of PLUGIN_MARKETPLACE_IPC_CHANNELS) {
-    ipcMain.removeHandler(channel)
+  if (registrar === ipcMain) {
+    for (const channel of PLUGIN_MARKETPLACE_IPC_CHANNELS) {
+      ipcMain.removeHandler(channel)
+    }
   }
-  registerLazyIpcHandleGroup(PLUGIN_MARKETPLACE_IPC_CHANNELS, async (ipc) => {
-    const { registerPluginMarketplaceHandlers } = await import('./plugin-marketplaces')
-    registerPluginMarketplaceHandlers(pluginService, services, getSettings, approveConsent, ipc)
-  })
+  registerLazyIpcHandleGroup(
+    PLUGIN_MARKETPLACE_IPC_CHANNELS,
+    async (ipc) => {
+      const [{ registerPluginMarketplaceHandlers }, resolvedServices] = await Promise.all([
+        import('./plugin-marketplaces'),
+        typeof services === 'function' ? services() : services
+      ])
+      registerPluginMarketplaceHandlers(
+        pluginService,
+        resolvedServices,
+        getSettings,
+        approveConsent,
+        ipc
+      )
+    },
+    registrar
+  )
 }

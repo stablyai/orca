@@ -2,16 +2,13 @@
 
 import { delimiter, isAbsolute } from 'node:path'
 import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import {
-  isManagedAgentCopyPath,
-  managedAgentCommandFor
-} from '../../managed-agent-cli/managed-agent-cli-registry'
 import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import {
   resolveStructuredAgentCommand,
+  resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -19,6 +16,10 @@ import {
   copyBesidePinnedMembers,
   resolveInstalledRuntimeRelease
 } from '../../node-runtime/managed-runtime-release'
+import {
+  copyBesidePinnedMembersAsync,
+  resolveInstalledRuntimeReleaseAsync
+} from '../../node-runtime/managed-runtime-release-async'
 import {
   isUnderWindowsDriveMount,
   isWslGuestProcessAsync,
@@ -48,7 +49,6 @@ export function resolveAcpLaunchCommand(
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
-  const managedCopy = spec.managedCopyAllowed?.(options.commandSettings ?? {}) !== false
   const resolve = (searchPath: string) =>
     resolveStructuredAgentCommand(
       spec.agent,
@@ -56,7 +56,6 @@ export function resolveAcpLaunchCommand(
       { pathEnv: searchPath, homePath },
       {
         command: spec.command,
-        managedCopy,
         ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
       }
     )
@@ -72,6 +71,47 @@ export function resolveAcpLaunchCommand(
   }
   const { command } = resolve(pathEnv)
   const pinned = command !== spec.command && copyBesidePinnedMembers(command, pin)
+  return { command: pinned || spec.command, prefixArgs: [] }
+}
+
+/** Async counterpart to resolveAcpLaunchCommand, keeping PATH probes off the main thread. */
+export async function resolveAcpLaunchCommandAsync(
+  spec: AcpLaunchSpec,
+  env: Readonly<Record<string, string>>,
+  options: {
+    commandSettings?: StructuredAgentCommandSettings
+    resolveCommand?: typeof resolveCliCommandAsync
+    homePath?: string
+    dataDirectory: string | null
+  }
+): Promise<StructuredAgentCommand & { version?: string }> {
+  const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
+  const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
+    .filter((entry): entry is string => Boolean(entry))
+    .join(delimiter)
+  const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
+  const resolve = (searchPath: string) =>
+    resolveStructuredAgentCommandAsync(
+      spec.agent,
+      settings,
+      { pathEnv: searchPath, homePath },
+      {
+        command: spec.command,
+        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+      }
+    )
+  const { managedRuntime } = spec
+  if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
+    return resolve(pathEnv)
+  }
+  const pin = managedRuntime.pin()
+  const root = options.dataDirectory && managedRuntime.root(options.dataDirectory)
+  const release = root ? (await resolveInstalledRuntimeReleaseAsync(root, pin)).release : null
+  if (release) {
+    return { ...(await resolve(release.folder)), version: release.version }
+  }
+  const { command } = await resolve(pathEnv)
+  const pinned = command !== spec.command && (await copyBesidePinnedMembersAsync(command, pin))
   return { command: pinned || spec.command, prefixArgs: [] }
 }
 
@@ -202,14 +242,8 @@ export async function acpHostBackendInput(
     env,
     backend.spec.installDirectories({ env, homePath })
   )
-  // The user's own program wins; Orca's copy serves hosts that have none, where it may run. A copy
-  // found on PATH (inherited from an Orca terminal) is Orca's, never the user's own.
-  const managedCopy = managedAgentCommandFor(spec.agent, command, { use: false })
-  const allowed = backend.spec.managedCopyAllowed?.(settings) !== false
-  const own = found !== null && !isManagedAgentCopyPath(spec.agent, found) ? found : null
-  const program = own ?? (allowed ? managedCopy : null) ?? command
   return {
-    command: program,
+    command: found ?? command,
     env,
     envToDelete,
     homePath,
@@ -229,7 +263,7 @@ export async function selectAcpHostAccountHome(
   question: AcpHostQuestion = {}
 ): Promise<AgentSessionAccountHome | null> {
   const input = await acpHostBackendInput(spec, shellEnv, stateDirectory, settings, question)
-  // A backend may pin new chats to a program not installed yet, so Install lands where they run.
+  // A backend may pin new chats to a program not installed yet, so a later install lands where they run.
   return input && spec.hostBackend ? spec.hostBackend.select(input) : null
 }
 

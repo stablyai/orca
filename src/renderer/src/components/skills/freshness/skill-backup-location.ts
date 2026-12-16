@@ -7,6 +7,7 @@ import { bundledSkillOpBackupPaths } from '../../../../../shared/skills/bundled/
 import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 /** Where Replace backups land: `remote` names the host so `~` never reads as this computer. */
 export type SkillBackupHost = { kind: 'local' } | { kind: 'remote'; name: string }
@@ -57,7 +58,9 @@ export function skillHostLabel(target: BundledSkillTarget): string {
 }
 
 export function useSkillBackupHost(target: BundledSkillTarget | null | undefined): SkillBackupHost {
-  const name = useAppStore((state) => environmentName(state.runtimeEnvironments, target))
+  const name = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    environmentName(runtimeEnvironments, target)
+  )
   return hostFor(target, name)
 }
 

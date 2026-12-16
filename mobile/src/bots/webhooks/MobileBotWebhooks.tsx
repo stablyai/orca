@@ -27,10 +27,12 @@ import {
   webhookAgo,
   webhookErrorMessage,
   webhookHostLine,
+  webhookHostNeedsUpdate,
   webhookReplyErrorCode,
   webhookResultsTo,
   type WebhookErrorCode
 } from './mobile-webhook-copy'
+import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import {
   webhookDelete,
   webhookPause,
@@ -243,10 +245,14 @@ function HookPages(
   const t = useMobileTranslation()
   const { client, hook, botName } = props
   const [busy, setBusy] = useState(false)
-  const hostLine = props.refreshError
-    ? (webhookHostLine(props.refreshError, botName, t) ??
-      webhookErrorMessage(props.refreshError, botName, t))
-    : webhookHostLine(hook.host, botName, t)
+  const hostUpdate = useHostUpdateToast()
+  const hostNeedsUpdate = webhookHostNeedsUpdate(props.refreshError ?? hook.host)
+  const hostLine = hostNeedsUpdate
+    ? null
+    : props.refreshError
+      ? (webhookHostLine(props.refreshError, botName, t) ??
+        webhookErrorMessage(props.refreshError, botName, t, hostUpdate.message))
+      : webhookHostLine(hook.host, botName, t)
   const ready = props.online && !props.refreshError && hook.host === 'online'
   const back = () => props.setStep('detail')
 
@@ -259,7 +265,14 @@ function HookPages(
     try {
       const reply = await send(client)
       if (!reply.ok) {
-        props.showToast(webhookErrorMessage(webhookReplyErrorCode(reply.error.code), botName, t))
+        props.showToast(
+          webhookErrorMessage(
+            webhookReplyErrorCode(reply.error.code),
+            botName,
+            t,
+            hostUpdate.message
+          )
+        )
         return null
       }
       props.changed()
@@ -271,7 +284,7 @@ function HookPages(
       props.showToast(
         isHostNotConnectedError(error)
           ? t('bots.items.write.offline', '{{host}} is offline.', { host: props.hostName })
-          : webhookErrorMessage('failed', botName, t)
+          : webhookErrorMessage('failed', botName, t, hostUpdate.message)
       )
       return null
     } finally {
@@ -369,6 +382,7 @@ function HookPages(
       version={props.version}
       banner={props.banner}
       hostLine={hostLine}
+      hostNeedsUpdate={hostNeedsUpdate}
       ready={ready}
       busy={busy}
       showToast={props.showToast}

@@ -35,10 +35,12 @@ const LAYOUT = {
 
 export function BotItemCommentImages({
   images,
-  inChat = false
+  inChat = false,
+  stagedScope
 }: {
   images: readonly BotItemCommentImage[]
   inChat?: boolean
+  stagedScope?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const runtimeContext = useContext(NativeChatMarkdownImageOwnerContext)?.runtimeContext ?? null
@@ -71,6 +73,7 @@ export function BotItemCommentImages({
           <NativeChatImageTile
             block={block}
             runtimeContext={runtimeContext}
+            stagedScope={stagedScope}
             onOpen={() => setViewing(index)}
             className={layout.tile}
             imageClassName={layout.image}
@@ -94,6 +97,7 @@ export function BotItemCommentImages({
         index={viewing}
         onIndexChange={setViewing}
         runtimeContext={runtimeContext}
+        stagedScope={stagedScope}
       />
     </div>
   )

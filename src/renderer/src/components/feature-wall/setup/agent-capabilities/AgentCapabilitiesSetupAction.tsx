@@ -5,17 +5,16 @@ import {
 import { bundledSkillSetupActionLabel } from '../../../skills/setup/bundled-skill-setup-copy'
 import { useOnboardingSkillRuntime } from '@/hooks/skills/runtime/use-onboarding-skill-runtime'
 import { FeatureSetupInlineTerminal } from '../../../onboarding/FeatureSetupInlineTerminal'
-import { buildAgentFeatureSkillInstallCommand } from '@/lib/skills/installation/agent-feature-install-commands'
-import { buildSkillCommandForRuntime } from '../../../../lib/skills/runtime/skill-runtime-command'
+import { copyWslCapabilitySkillCommand } from './copy-wsl-capability-skill-command'
 import type { OnboardingFeatureSetupRuntimeContext } from '../../../onboarding/onboarding-feature-setup-runtime'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ComputerUseAccessButton } from './ComputerUseAccessButton'
 import { AgentCapabilityStatusNote, AgentCapabilityStatusPill } from './AgentCapabilityStatusBadges'
 import {
   bundledSkillInstallNeedsAttention,
@@ -45,6 +44,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { capabilitiesSetupBusyLabel, capabilityToggleLabel } from './agent-capability-setup-copy'
 import { AGENT_CAPABILITY_SETUP_ROWS } from './agent-capability-setup-rows'
 import { track } from '@/diagnostics/telemetry/telemetry'
+import { useSettledInstallButtonAction } from './use-settled-install-button-action'
+import { appStoreActions } from '@/store/actions'
 
 type AgentCapabilitiesSetupActionProps = {
   onOrchestrationSkillInstalledChange: (installed: boolean) => void
@@ -84,7 +85,7 @@ function AgentCapabilitiesSetupForRuntime(
     [browserUseBlocked, computerUseBlocked, requestedSetup]
   )
   const [setupBusyLabel, setSetupBusyLabel] = useState<string | null>(null)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const activeRuntime = props.runtime
   const [wslSetup, setWslSetup] = useState<{
     command: string
@@ -152,17 +153,18 @@ function AgentCapabilitiesSetupForRuntime(
             'auto.components.feature.wall.AgentCapabilitiesSetupAction.1aa657d8f4',
             'Some capability setup needs attention'
           ),
-          {
-            description: firstWarning.message
-          }
+          { description: firstWarning.message }
         )
       }
       // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
       if (legacyWsl) {
-        const command = buildAgentFeatureSkillInstallCommand(result.skillNames)
-        await window.api.ui.writeClipboardText(
-          buildSkillCommandForRuntime(command, activeRuntime.agentRuntime)
+        const command = await copyWslCapabilitySkillCommand(
+          result.skillNames,
+          activeRuntime.agentRuntime
         )
+        if (command === null) {
+          return
+        }
         setWslSetup({ command, runtime: activeRuntime, selection: featureSetup })
         return
       }
@@ -250,15 +252,23 @@ function AgentCapabilitySetupControls(props: {
   const t = useTranslate()
   const hasSelectedFeatures = hasSelectedOnboardingFeatureSetup(props.featureSetup)
   const installState = props.skillInstall.state
+  // Why: with nothing selected the planner is off and reports loading forever; that isn't a re-plan.
+  const buttonAction = useSettledInstallButtonAction(
+    hasSelectedFeatures ? props.installAction : undefined
+  )
   const showSetupAction =
     installState.kind !== 'unsupported' &&
     props.installAction?.kind !== 'unsupported' &&
     !bundledSkillInstallNeedsAttention(installState) &&
     props.installAction?.kind !== 'attention'
-  // Why: a disabled install button is noise once everything is set up.
-  const showAllReady =
+  const noInstallWork =
     (props.installAction?.kind === 'none' || (props.allReady && !hasSelectedFeatures)) &&
     !props.setupBusyLabel
+  const showComputerUseAccess =
+    noInstallWork &&
+    props.featureSetup.computerUse &&
+    props.installStatus.computerUse.installed === true &&
+    props.installStatus.computerUse.tone === 'pending'
 
   return (
     <>
@@ -269,16 +279,18 @@ function AgentCapabilitySetupControls(props: {
         computerUseBlocked={props.computerUseBlocked}
         browserUseBlocked={props.browserUseBlocked}
       />
-      {showSetupAction && showAllReady ? (
+      {showSetupAction && showComputerUseAccess && installState.kind !== 'installing' ? (
+        <ComputerUseAccessButton />
+      ) : showSetupAction && noInstallWork && props.allReady ? (
         <p className="mt-6 flex items-center gap-1.5 text-sm text-muted-foreground">
           <Check className="size-4" />
           {t('auto.components.skills.skillPlanOpCopy.installed', 'Installed')}
         </p>
-      ) : showSetupAction ? (
+      ) : showSetupAction && !noInstallWork ? (
         <div className="mt-6 flex items-center">
           <BundledSkillReplaceHint
-            action={props.installAction}
-            replacing={!props.setupBusyLabel && props.installAction?.kind === 'replace'}
+            action={buttonAction}
+            replacing={!props.setupBusyLabel && buttonAction?.kind === 'replace'}
           >
             <Button
               type="button"
@@ -298,13 +310,13 @@ function AgentCapabilitySetupControls(props: {
                 <Download className="size-4" />
               )}
               {props.setupBusyLabel ??
-                (props.installAction?.kind === 'replace'
+                (buttonAction?.kind === 'replace'
                   ? t(
                       'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
                       'Replace with Orca’s'
                     )
-                  : props.installAction?.kind === 'run' && props.installAction.changes
-                    ? bundledSkillSetupActionLabel(props.installAction.changes, t)
+                  : buttonAction?.kind === 'run' && buttonAction.changes
+                    ? bundledSkillSetupActionLabel(buttonAction.changes, t)
                     : t(
                         'auto.components.feature.wall.AgentCapabilitiesSetupAction.installSkills',
                         'Install skills'

@@ -12,16 +12,18 @@ import {
   setSourceControlActionDefault
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
+import { Collapse } from '../../ui/collapse'
+import { Collapsible, CollapsibleTrigger } from '../../ui/collapsible'
 import { Label } from '../../ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
 import { Switch } from '../../ui/switch'
 import {
   AUTO_RENAME_BRANCH_TEMPLATE_SETTING_ID,
-  getAutoRenameBranchAdvancedSearchEntries
+  getAutoRenameBranchAdvancedSearchEntries,
+  getAutoRenameBranchParentSearchEntry
 } from './auto-rename-branch-search'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -65,7 +67,7 @@ export function AutoRenameBranchFromWorkSetting({
   settingsSearchQuery
 }: AutoRenameBranchFromWorkSettingProps): React.JSX.Element {
   const t = useTranslate()
-  const storeSearchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const config = readSourceControlSettings(settings)
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -133,18 +135,7 @@ export function AutoRenameBranchFromWorkSetting({
         'auto.components.settings.AutoRenameBranchFromWorkSetting.6a051586d2',
         'Rename the auto-generated branch based on the work once an agent starts.'
       )}
-      keywords={[
-        'branch',
-        'rename',
-        'auto',
-        'creature name',
-        'agent',
-        'prompt',
-        'command',
-        'template',
-        'worktree',
-        'slug'
-      ]}
+      keywords={getAutoRenameBranchParentSearchEntry().keywords}
       forceVisible={forceVisible || branchNamePromptDirty || advancedSearchOpen}
       className="space-y-3 py-3"
     >
@@ -199,7 +190,7 @@ export function AutoRenameBranchFromWorkSetting({
           </Button>
         </CollapsibleTrigger>
         {/* Mounted while closed so a settings jump can find and reveal the template. */}
-        <CollapsibleContent forceMount className="data-[state=closed]:hidden">
+        <Collapse open={advancedOpen} keepMounted>
           <div className="mt-2 space-y-3 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
             <div id={AUTO_RENAME_BRANCH_TEMPLATE_SETTING_ID} className="space-y-2">
               <div className="space-y-0.5">
@@ -295,7 +286,7 @@ export function AutoRenameBranchFromWorkSetting({
               </div>
             </div>
           </div>
-        </CollapsibleContent>
+        </Collapse>
       </Collapsible>
     </SearchableSetting>
   )

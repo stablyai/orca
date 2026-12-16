@@ -12,6 +12,27 @@ export type SourceControlFileFilterProps = {
   onFilterExpandedChange: (expanded: boolean) => void
 }
 
+export function useSourceControlFilterToggleFocus() {
+  const toggle = useRef<HTMLButtonElement | null>(null)
+  const restoreOnMount = useRef(false)
+  const toggleRef = useCallback((node: HTMLButtonElement | null) => {
+    toggle.current = node
+    if (node && restoreOnMount.current) {
+      restoreOnMount.current = false
+      node.focus({ preventScroll: true })
+    }
+  }, [])
+  const onCollapsed = useCallback(() => {
+    // The folder card keeps its toggle mounted; the other headers remount theirs.
+    if (toggle.current) {
+      toggle.current.focus({ preventScroll: true })
+    } else {
+      restoreOnMount.current = true
+    }
+  }, [])
+  return { toggleRef, onCollapsed }
+}
+
 export function SourceControlFilterToggle({
   filterQuery,
   filterExpanded,
@@ -41,7 +62,7 @@ export function SourceControlFilterToggle({
       type="button"
       data-testid="source-control-filter-toggle"
       className={cn(
-        'relative inline-flex shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring',
+        'relative inline-flex shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
         className ?? (embedded ? 'size-6' : 'size-7'),
         (normalizedFilter || (embedded && filterExpanded)) && 'bg-muted text-foreground'
       )}

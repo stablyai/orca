@@ -229,7 +229,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
             subtitle={
               org
                 ? (org.repositories?.map((repository) => repository.fullName).join(', ') ??
-                  t('bots.github.allRepositoriesShort', 'all repositories'))
+                  t('bots.github.allRepositoriesShort', 'All repositories'))
                 : undefined
             }
             subtitleLines={1}
@@ -274,7 +274,9 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
               problem
                 ? `${composioProblemLine(problem, t)}${separator}${via}`
                 : connection.status === 'active'
-                  ? [connection.label, via].filter(Boolean).join(separator)
+                  ? connection.label
+                    ? `${connection.label}${separator}${via}`
+                    : t('bots.composio.viaComposioLine', 'Via Composio')
                   : t('bots.composio.signedOut', 'Signed out · {{via}}', { via })
             }
             subtitleColor={problem ? colors.agentQuestion : undefined}

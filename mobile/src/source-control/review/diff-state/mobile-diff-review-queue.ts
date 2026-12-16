@@ -15,7 +15,6 @@ import {
   isMobileGitUnstageableEntry
 } from '../../changes/mobile-git-status'
 import type * as GitStatus from '../../../../../src/shared/git/status/git-status-types'
-import '../../git/git-status-reply-schema'
 import type { MobileGitStatusEntry } from '../../git/git-status-reply-schema'
 import {
   buildMobileDiffIdentity,
@@ -104,7 +103,9 @@ function statusEntryIdentity(entry: MobileGitStatusEntry, scope: DiffReviewScope
     entry.path,
     String(entry.added ?? ''),
     String(entry.removed ?? ''),
-    entry.conflictStatus ?? ''
+    entry.conflictStatus ?? '',
+    // Why: restaging or index rewrites can keep line counts; omit when absent so older hosts keep the count-only identity.
+    ...(entry.indexOid ? [entry.indexOid] : [])
   ])
 }
 

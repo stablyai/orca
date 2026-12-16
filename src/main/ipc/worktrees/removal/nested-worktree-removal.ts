@@ -2,6 +2,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -13,7 +14,8 @@ import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/w
 import {
   getNestedWorktreeRemovalPlan,
   assertNestedWorktreeRemovalApproval,
-  removeNestedWorktreePlanChildren
+  removeNestedWorktreePlanChildren,
+  type NestedWorktreeChildrenRemovalResult
 } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
@@ -51,13 +53,17 @@ export async function removeApprovedNestedWorktrees(args: {
   hostId: ExecutionHostId
   removalArgs: RemoveWorktreeArgs
   remove: (args: RemoveWorktreeArgs) => Promise<RemoveWorktreeResult>
-}): Promise<NonNullable<RemoveWorktreeResult['nestedPreservedBranches']>> {
+}): Promise<NestedWorktreeChildrenRemovalResult> {
   const { context, repo, worktreePath, hostId, removalArgs, remove } = args
   if (!removalArgs.force || !removalArgs.approvedNestedWorktrees) {
     throw new Error('Deleting nested worktrees requires an explicit confirmation.')
   }
   const plan = await previewNestedWorktreeRemoval(context, repo, worktreePath, hostId)
   assertNestedWorktreeRemovalApproval(plan, removalArgs.approvedNestedWorktrees)
+  context.runtime.assertNoLiveChildWorker(
+    plan.map((entry) => composeWorktreeId(repo.id, entry.path)),
+    hostId
+  )
   return removeNestedWorktreePlanChildren(repo.id, plan, (worktreeId, child) =>
     remove({
       ...removalArgs,

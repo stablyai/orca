@@ -4,7 +4,9 @@ import { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live
 import { isTerminalPhoneDisplayMode } from '../pane-layout/terminal-phone-display-mode'
 import { isMobileTerminalTabRunningAgent } from '../../../session/tabs/mobile-terminal-tab-agent'
 import { TerminalMoreKeysSheet } from './TerminalMoreKeysSheet'
+import { MobileSessionAccessoryKeys } from './MobileSessionAccessoryKeys'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
+import { PHONE_DOCK_SHORTCUTS, sendPhoneDockShortcut } from './phone-dock-shortcuts'
 
 const ARROW_IDS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight']
 // Built-in keys the Duo's side rail already shows; the ⋯ sheet offers the rest.
@@ -16,18 +18,23 @@ const AGENT_ROW_KEY_IDS: ReadonlySet<string> = new Set([
   'ctrlC',
   ...ARROW_IDS
 ])
+// With the phone's fixed bar, the sheet's own key row carries these and the bar carries Enter.
+const PHONE_SHEET_ROW_KEY_IDS: ReadonlySet<string> = new Set([...TERMINAL_RAIL_KEY_IDS, 'enter'])
 
 // The ⋯ sheet of the terminal's key row, opened from the row or from the Duo's side rail.
 export function MobileTerminalMoreKeysSheet({
   controller,
   visible,
   besideRail,
+  phoneBar,
   onClose
 }: {
   controller: MobileSessionController
   visible: boolean
   /** Opened from the Duo's side rail, which shows its own set of keys. */
   besideRail: boolean
+  /** Opened from the phone's fixed bar: the sheet holds the rest of the key row and a ✕. */
+  phoneBar: boolean
   onClose: () => void
 }) {
   const {
@@ -41,6 +48,7 @@ export function MobileTerminalMoreKeysSheet({
     canPaste,
     canSend,
     isAttaching,
+    isAttachmentBusy,
     attachImage,
     toggleDisplayMode,
     handleAccessoryKey,
@@ -49,16 +57,28 @@ export function MobileTerminalMoreKeysSheet({
   } = controller
   const runsAgent =
     activeSessionTab?.type === 'terminal' && isMobileTerminalTabRunningAgent(activeSessionTab)
+  const fromPhoneBar = phoneBar && !besideRail
   return (
     <TerminalMoreKeysSheet
       visible={visible}
       onClose={onClose}
+      showClose={fromPhoneBar}
+      keyRow={
+        fromPhoneBar ? <MobileSessionAccessoryKeys controller={controller} variant="sheet" /> : null
+      }
       canSend={canSend}
       canPaste={canPaste}
       isAttaching={isAttaching}
+      isAttachmentBusy={isAttachmentBusy}
       phoneDisplay={isTerminalPhoneDisplayMode(activeHandle, terminalModes)}
       rowKeyIds={
-        besideRail ? (runsAgent ? AGENT_ROW_KEY_IDS : SHELL_ROW_KEY_IDS) : TERMINAL_RAIL_KEY_IDS
+        besideRail
+          ? runsAgent
+            ? AGENT_ROW_KEY_IDS
+            : SHELL_ROW_KEY_IDS
+          : phoneBar
+            ? PHONE_SHEET_ROW_KEY_IDS
+            : TERMINAL_RAIL_KEY_IDS
       }
       builtInKeys={visibleBuiltInAccessoryKeys}
       customKeys={customKeys}
@@ -70,11 +90,17 @@ export function MobileTerminalMoreKeysSheet({
           void toggleDisplayMode(activeHandle)
         }
       }}
-      onBuiltInKey={(key) =>
-        SPECIAL_KEY_LABELS[key.id]
-          ? keys.sendKey(key.id)
-          : void handleAccessoryKey(createTerminalLiveAccessoryInput(key))
-      }
+      onBuiltInKey={(key) => {
+        if (fromPhoneBar && PHONE_DOCK_SHORTCUTS.includes(key)) {
+          if (activeHandle && activeHandle === controller.activeHandleRef.current) {
+            sendPhoneDockShortcut(key, controller)
+          }
+        } else if (SPECIAL_KEY_LABELS[key.id]) {
+          keys.sendKey(key.id)
+        } else {
+          void handleAccessoryKey(createTerminalLiveAccessoryInput(key))
+        }
+      }}
       onSpecialKey={keys.sendKey}
       onCustomKey={(key) => void handleAccessoryKey({ bytes: key.bytes })}
       onDeleteCustomKey={setDeleteKeyTarget}

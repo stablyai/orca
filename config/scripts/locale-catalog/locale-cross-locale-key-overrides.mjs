@@ -143,5 +143,9 @@ export const CROSS_LOCALE_KEY_OVERRIDES = {
     fr: 'Ouvrir le fichier source',
     ja: 'ソースファイルを開く',
     ko: '소스 파일 열기'
+  },
+  // Exit-code label, not the verb "leave"; matches mobile exitCode and setupExitCode.
+  'components.native-chat.tool.exitCode': {
+    fr: 'code de sortie {{value0}}'
   }
 }

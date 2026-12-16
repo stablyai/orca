@@ -1,6 +1,7 @@
 // Each bot's Google setup run on this computer, saved beside this runtime's data so it survives a
 // restart. The bot moves it with `orca bot google-setup`; the owner's card answers change its path.
 // Nothing a bot sends can hand itself the clicks back: only an owner answer leaves Guide me here.
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -21,6 +22,7 @@ import {
   botClicks,
   GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE,
   GoogleSetupError,
+  GoogleSetupOwnerCardError,
   isPersonOwnedStep,
   lateDone,
   PERSON_FINISHES,
@@ -31,14 +33,21 @@ import {
 import { revivedGoogleSetupRun } from './google-setup-revive'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
-export { GoogleSetupError, isPersonOwnedStep, type GoogleSetupActor }
+export { GoogleSetupError, GoogleSetupOwnerCardError, isPersonOwnedStep, type GoogleSetupActor }
 
 const FileSchema = lazyZodSchema(() =>
   z.object({ runs: z.record(z.string(), GoogleSetupRunSchema).default({}) })
 )
 
 export type GoogleSetupChange =
-  | { action: 'start'; mode?: GoogleSetupRunMode; browserPageId?: string; newApp?: true }
+  | {
+      action: 'start'
+      mode?: GoogleSetupRunMode
+      browserPageId?: string
+      newApp?: true
+      /** Whose Home Chat gets its cards: whoever started it. */
+      home?: BotHomeOf
+    }
   | {
       action: 'step'
       step: GoogleSetupStep
@@ -115,6 +124,14 @@ export class GoogleSetupRuns {
     return stamped
   }
 
+  /** Stamps a run started before its Home was kept; a stamped run keeps its own. */
+  stampHome(botId: string, home: BotHomeOf): void {
+    const current = this.get(botId)
+    if (current && !current.home) {
+      this.save({ ...current, home })
+    }
+  }
+
   /** Called after every change, with the run as saved. */
   onChange(listener: (run: GoogleSetupRun) => void): () => void {
     this.listeners.add(listener)
@@ -147,6 +164,7 @@ export class GoogleSetupRuns {
         answers: {},
         ...(change.browserPageId ? { browserPageId: change.browserPageId } : {}),
         ...(change.newApp ? { newApp: true } : {}),
+        ...(change.home ? { home: change.home } : {}),
         startedAt: now,
         updatedAt: now,
         revision: (current?.revision ?? 0) + 1
@@ -228,7 +246,7 @@ function applyChange(
         (run.steps[change.step]?.status === 'needs-user' ||
           (finishes && isPersonOwnedStep(run, change.step)))
       ) {
-        throw new GoogleSetupError(PERSON_FINISHES)
+        throw new GoogleSetupOwnerCardError(PERSON_FINISHES)
       }
       const by =
         change.status === 'done' ? (botClicks(run, change.step) ? 'bot' : 'user') : undefined
@@ -263,7 +281,7 @@ function applyChange(
       return
     case 'finished-outside':
       if (actor === 'bot') {
-        throw new GoogleSetupError(PERSON_FINISHES)
+        throw new GoogleSetupOwnerCardError(PERSON_FINISHES)
       }
       for (const step of change.steps) {
         const status = run.steps[step]?.status

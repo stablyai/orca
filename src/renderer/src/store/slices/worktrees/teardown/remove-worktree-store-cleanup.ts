@@ -3,12 +3,14 @@ import { forgetCombinedDiffViewsForWorktrees } from '@/components/editor/combine
 import { forgetDisplayedPanesForWorktrees } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-pane-index'
 import { forgetDiffCommentFailureOwners } from '../../diff-comments/diff-comment-failure-owners'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { removeDeleteStatesForWorktreeIds } from './worktree-delete-state'
 import { removeWorktreeVisitEntries } from '@/lib/workspace/activation/worktree-visit-recency'
 import { forgetAmbiguousOwnerWarnings } from '@/lib/workspace/ownership/ambiguous-owner-warning'
 import { omitRecordKeys } from './record-key-omission'
 import { removeWorkspaceUnreadState } from '../../workspace-attention/workspace-unread-removal'
+import { retireWorkspaceActivityStamps } from '../session/workspace-activity-stamps'
 import { removeWorktreeLayout } from '../../tabs/worktree-layout-lifecycle'
 import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
 import {
@@ -33,9 +35,15 @@ export function applyRemoveWorktreeSuccessState(
     const worktreeIds = [worktreeId]
     const omitByWorktree = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, worktreeIds)
     const omitByTabId = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, tabIds)
-    const nextWorktreesByRepo = { ...s.worktreesByRepo }
-    for (const repoId of Object.keys(nextWorktreesByRepo)) {
-      nextWorktreesByRepo[repoId] = nextWorktreesByRepo[repoId].filter((w) => w.id !== worktreeId)
+    const currentWorktreesByRepo = selectWorktreesByRepo(s)
+    let nextWorktreesByRepo = currentWorktreesByRepo
+    for (const [repoId, list] of Object.entries(currentWorktreesByRepo)) {
+      if (list.some((w) => w.id === worktreeId)) {
+        if (nextWorktreesByRepo === currentWorktreesByRepo) {
+          nextWorktreesByRepo = { ...currentWorktreesByRepo }
+        }
+        nextWorktreesByRepo[repoId] = list.filter((w) => w.id !== worktreeId)
+      }
     }
     // Why: clean up per-file editor state for the removed worktree so stale drafts/view modes don't accumulate.
     const removedFileIds = new Set<string>()
@@ -57,6 +65,7 @@ export function applyRemoveWorktreeSuccessState(
     return {
       editorBufferKeepRequest,
       ...removeWorkspaceUnreadState(s, [{ id: worktreeId }]),
+      ...retireWorkspaceActivityStamps(s, [{ id: worktreeId }]),
       ...removeWorktreeLayout(s, {
         worktreeIds: new Set(worktreeIds),
         tabIds,
@@ -72,6 +81,9 @@ export function applyRemoveWorktreeSuccessState(
         worktreeWorkspaceKey(worktreeId)
       ]),
       runtimePaneTitlesByTabId: omitByTabId(s.runtimePaneTitlesByTabId),
+      runtimePaneTitleAuthoritativeRevisionByTabId: omitByTabId(
+        s.runtimePaneTitleAuthoritativeRevisionByTabId
+      ),
       automaticAgentResumeClaimsByTabId: omitByTabId(s.automaticAgentResumeClaimsByTabId),
       nativeChatLaunchPromptByTabId: omitByTabId(s.nativeChatLaunchPromptByTabId),
       nativeChatLaunchDraftByTabId: omitByTabId(s.nativeChatLaunchDraftByTabId),

@@ -8,6 +8,10 @@ import {
   type WorkerDockEntry
 } from '../../../../../../src/shared/orchestration/dock/worker-dock'
 import type { BotChatTreeWorker } from '../../../../../../src/shared/bots/bot-chat-tree'
+import {
+  workerActivityBadgeLabel,
+  workerDockActivityBadge
+} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
@@ -16,13 +20,20 @@ import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup } from '../../../../components/list/ListGroup'
 import { MobileBotWorkerRow } from '../../../../bots/MobileBotWorkerRow'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
+import { MobileNativeChatEventIcon } from '../../transcript/messages/MobileNativeChatEventRow'
+import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { dispatchOpener } from '../prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../prompts/use-mobile-worker-approvals'
-import { trayStripStylesSheet } from './mobile-native-chat-tray-strip-styles'
+import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
+import {
+  nativeChatFontScale,
+  useNativeChatTextSettings
+} from '../../preferences/native-chat-text-settings'
+import { scaledType } from '../../transcript/messages/mobile-native-chat-message-styles'
 
 type DockRow = WorkerDockEntry & { question?: string }
 
@@ -135,10 +146,12 @@ function MobileNativeChatWorkerDockImpl({
   approvals: readonly MobileWorkerApproval[]
 }): React.JSX.Element | null {
   const strip = useThemedStyles(trayStripStylesSheet)
+  const stripList = useTrayStripListStyle()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const openSender = useContext(MobileAgentMessageOpenContext)
+  const fontScale = nativeChatFontScale(useNativeChatTextSettings().size)
   const [open, setOpen] = useState(false)
   // The worker opens once the sheet is gone, as the tabs sheet's new tab does.
   const afterClose = useRef<(() => void) | null>(null)
@@ -197,14 +210,30 @@ function MobileNativeChatWorkerDockImpl({
               row.question === undefined
                 ? dispatchOpener(openSender, row.dispatchId, row.name)
                 : null
-            const reason = row.state === 'failed' || row.state === 'unexpected' ? row.reason : null
+            const badge = workerDockActivityBadge(row)
+            const preciseState = badge
+              ? workerActivityBadgeLabel(badge, t)
+              : stateLabel(t, row.state)
+            const question = row.question?.trim() || null
+            const reason =
+              row.state === 'failed' || row.state === 'unexpected'
+                ? row.reason?.trim() || null
+                : null
             return (
               <MobileBotWorkerRow
                 key={row.id}
                 bot={NO_BOT}
                 worker={treeWorker(row)}
                 nested={false}
-                subtitle={row.question ?? reason ?? stateLabel(t, row.state)}
+                subtitle={question ?? reason ?? preciseState}
+                stateLabel={preciseState}
+                leading={
+                  badge ? (
+                    <MobileNativeChatEventIcon badge={badge}>
+                      <MobileAgentIcon agentId={row.agent ?? 'unknown'} size={14} />
+                    </MobileNativeChatEventIcon>
+                  ) : undefined
+                }
                 onOpen={() => {
                   afterClose.current = openWorker
                   close()
@@ -226,17 +255,28 @@ function MobileNativeChatWorkerDockImpl({
   return (
     <>
       {line === null ? null : (
-        <View style={strip.list} testID="worker-dock-strip">
+        <View style={stripList} testID="worker-dock-strip">
           <View style={strip.box}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={line}
               hitSlop={spacing.xs}
-              style={({ pressed }) => [strip.header, pressed && strip.pressed]}
+              style={({ pressed }) => [strip.header, styles.header, pressed && strip.pressed]}
               onPress={() => setOpen(true)}
             >
-              <AgentStateDot state={dotState(shown[0].state)} decorative />
-              <Text style={styles.line} numberOfLines={1} ellipsizeMode="tail">
+              <View style={styles.dotSlot}>
+                <AgentStateDot
+                  state={dotState(shown[0].state)}
+                  size={WORKER_DOCK_RING_SIZE}
+                  ringStrokeWidth={WORKER_DOCK_RING_STROKE}
+                  decorative
+                />
+              </View>
+              <Text
+                style={[styles.line, scaledType(LINE_SIZE, fontScale, 5)]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
                 {line}
               </Text>
               <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
@@ -251,12 +291,26 @@ function MobileNativeChatWorkerDockImpl({
 
 export const MobileNativeChatWorkerDock = memo(MobileNativeChatWorkerDockImpl)
 
+const LINE_SIZE = 17
+// Centred in the shell strip's 14pt icon slot, so mark and label share that strip's columns at any zoom.
+const WORKER_DOCK_SLOT_SIZE = 14
+const WORKER_DOCK_RING_SIZE = 12
+const WORKER_DOCK_RING_STROKE = 1.5
+
 const stylesSheet = themedStyleSheet((colors) => ({
+  header: {
+    minHeight: 44,
+    gap: spacing.xs
+  },
+  dotSlot: {
+    width: WORKER_DOCK_SLOT_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   line: {
     flex: 1,
     minWidth: 0,
     color: colors.textPrimary,
-    fontSize: typography.metaSize,
     fontWeight: '500'
   },
   body: { paddingBottom: spacing.lg },

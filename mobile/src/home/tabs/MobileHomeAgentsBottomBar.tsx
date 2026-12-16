@@ -12,24 +12,20 @@ import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGro
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { HostProfile } from '../../host-catalog/host-profile'
-import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 
 type FilterProps = {
+  /** Group by Computer is offered only with more than one. */
   hosts: readonly HostProfile[]
-  /** null is every computer. */
-  hostFilter: string | null
   view: AgentListView
-  onHostFilterChange: (hostId: string | null) => void
   onViewChange: (view: AgentListView) => void
 }
 
-/** How many choices differ from the defaults; the filter button shows it. */
-function agentsFilterCount(hostFilter: string | null, view: AgentListView): number {
+/** How many choices differ from the defaults; the filter button shows it. The computer is the title's. */
+function agentsFilterCount(view: AgentListView): number {
   return [
-    hostFilter !== null,
     view.groupBy !== DEFAULT_AGENT_LIST_VIEW.groupBy,
     view.unreadOnly !== DEFAULT_AGENT_LIST_VIEW.unreadOnly,
     view.showWorkers !== DEFAULT_AGENT_LIST_VIEW.showWorkers
@@ -52,7 +48,7 @@ export function MobileHomeAgentsBottomBar({
 }) {
   const t = useMobileTranslation()
   const [showFilters, setShowFilters] = useState(false)
-  const count = agentsFilterCount(filters.hostFilter, filters.view)
+  const count = agentsFilterCount(filters.view)
   return (
     <>
       <BottomSearchBar
@@ -91,9 +87,7 @@ function AgentsFilterSheet({
   visible,
   onClose,
   hosts,
-  hostFilter,
   view,
-  onHostFilterChange,
   onViewChange
 }: FilterProps & { visible: boolean; onClose: () => void }) {
   const t = useMobileTranslation()
@@ -111,38 +105,13 @@ function AgentsFilterSheet({
           title={t('agents.filterSheet.title', 'Filter')}
           leading={{
             label: t('agents.filterSheet.reset', 'Reset'),
-            onPress: () => {
-              onHostFilterChange(null)
-              onViewChange(DEFAULT_AGENT_LIST_VIEW)
-            },
-            disabled: agentsFilterCount(hostFilter, view) === 0
+            onPress: () => onViewChange(DEFAULT_AGENT_LIST_VIEW),
+            disabled: agentsFilterCount(view) === 0
           }}
           trailing={{ label: t('agents.filterSheet.done', 'Done'), onPress: onClose }}
         />
       </View>
-      {/* One computer has nothing to choose between. */}
-      {hosts.length > 1 ? (
-        <>
-          <SectionHeader title={t('agents.filterSheet.computer', 'Computer')} first />
-          <ListGroup>
-            <ListRow
-              title={t('agents.filterSheet.allComputers', 'All computers')}
-              selected={hostFilter === null}
-              accessibilityRole="radio"
-              onPress={() => onHostFilterChange(null)}
-            />
-            {hosts.map((host) => (
-              <ComputerRow
-                key={host.id}
-                host={host}
-                selected={hostFilter === host.id}
-                onPress={() => onHostFilterChange(host.id)}
-              />
-            ))}
-          </ListGroup>
-        </>
-      ) : null}
-      <SectionHeader title={t('agents.options.groupBy', 'Group by')} first={hosts.length <= 1} />
+      <SectionHeader title={t('agents.options.groupBy', 'Group by')} first />
       <ListGroup>
         {AGENT_LIST_GROUP_BY_CHOICES.filter(
           // Grouping one computer's agents by computer is one group; keep it only while picked.
@@ -172,18 +141,6 @@ function AgentsFilterSheet({
         />
       </ListGroup>
     </BottomDrawer>
-  )
-}
-
-function ComputerRow(props: { host: HostProfile; selected: boolean; onPress: () => void }) {
-  const title = useHostDisplay(props.host).title
-  return (
-    <ListRow
-      title={title}
-      selected={props.selected}
-      accessibilityRole="radio"
-      onPress={props.onPress}
-    />
   )
 }
 

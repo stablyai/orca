@@ -1,10 +1,12 @@
 import { useAppStore } from '../../../store/index'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import {
-  forgetDesktopCreatedServerTab,
-  noteDesktopCreatedServerTab
-} from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+  clearRemoteBrowserPendingInitialOpen,
+  isRemoteBrowserInitialOpenUrl,
+  markRemoteBrowserPendingInitialOpen,
+  transferRemoteBrowserPendingInitialOpen
+} from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 
 /** Local rows minted for a browser tab whose host create RPC has not answered yet. */
 export type StagedWebRuntimeBrowserTab = {
@@ -13,6 +15,9 @@ export type StagedWebRuntimeBrowserTab = {
   clientHosted: boolean
   /** Its tab-bar entry, once staging drew one. */
   tabId?: string
+  /** Frame-drawn server workspace: the placeholder is named by its page, and held as drawn until
+   *  the create's frame lists it; the release is idempotent. */
+  releaseDrawn?: () => void
 }
 
 /** Stage before RPC for immediate tab display. The client-minted remote page ID lets findBrowserWorkspaceForRemotePage adopt these rows without a duplicate tab. */
@@ -28,6 +33,8 @@ export function stageWebRuntimeBrowserTab(args: {
   activate: boolean
   focusAddressBar?: boolean
   clientHosted?: boolean
+  /** The server's frames draw this workspace (layout owner). */
+  frameDrawn?: boolean
 }): StagedWebRuntimeBrowserTab | null {
   const state = useAppStore.getState()
   try {
@@ -41,7 +48,8 @@ export function stageWebRuntimeBrowserTab(args: {
       ...(args.title !== undefined ? { title: args.title } : {}),
       ...(args.profileId !== undefined ? { sessionProfileId: args.profileId } : {}),
       ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
-      ...(args.focusAddressBar !== undefined ? { focusAddressBar: args.focusAddressBar } : {})
+      ...(args.focusAddressBar !== undefined ? { focusAddressBar: args.focusAddressBar } : {}),
+      ...(args.frameDrawn ? { namedByPage: true as const } : {})
     })
     const pageId = useAppStore.getState().browserPagesByWorkspace[workspace.id]?.[0]?.id
     if (!pageId) {
@@ -53,18 +61,30 @@ export function stageWebRuntimeBrowserTab(args: {
       staged: true,
       ...(args.clientHosted ? { stagedClientHosted: true } : {})
     })
+    if (!args.clientHosted && isRemoteBrowserInitialOpenUrl(args.url)) {
+      markRemoteBrowserPendingInitialOpen(pageId)
+    }
     const tabId = useAppStore
       .getState()
       .unifiedTabsByWorktree[args.worktreeId]?.find(
         (tab) => tab.contentType === 'browser' && tab.entityId === workspace.id
       )?.id
-    const staged = {
+    const staged: StagedWebRuntimeBrowserTab = {
       workspaceId: workspace.id,
       pageId,
       clientHosted: args.clientHosted === true,
-      ...(tabId ? { tabId } : {})
+      ...(tabId ? { tabId } : {}),
+      ...(args.frameDrawn
+        ? {
+            releaseDrawn: holdDrawnTabs([
+              {
+                workspace: args.worktreeId,
+                ids: stagedTabIds({ workspaceId: workspace.id, tabId })
+              }
+            ])
+          }
+        : {})
     }
-    holdStagedBrowserTab(args.environmentId, args.worktreeId, staged)
     return staged
   } catch (error) {
     // Staging is optional; store refusal must not fail creation.
@@ -135,6 +155,10 @@ export function rehomeStagedWebRuntimeBrowserTab(
   }
   const mirrored = findWorkspaceIdForRemotePage(args)
   if (mirrored !== null && mirrored !== staged.workspaceId) {
+    const mirroredPageId = useAppStore.getState().browserPagesByWorkspace[mirrored]?.[0]?.id
+    if (mirroredPageId) {
+      transferRemoteBrowserPendingInitialOpen(staged.pageId, mirroredPageId)
+    }
     // Snapshot already mirrored this page under host IDs; keeping staging would duplicate it.
     discardStagedWebRuntimeBrowserTab(staged)
     return null
@@ -151,7 +175,13 @@ export function rehomeStagedWebRuntimeBrowserTab(
 /** Restage from live placement when cached capabilities lag upgrades, avoiding a component swap at adoption. */
 export function restageWebRuntimeBrowserTabHostingIntent(
   staged: StagedWebRuntimeBrowserTab,
-  args: { environmentId: string; worktreeId: string; remotePageId: string; clientHosted: boolean }
+  args: {
+    environmentId: string
+    worktreeId: string
+    remotePageId: string
+    clientHosted: boolean
+    url?: string
+  }
 ): StagedWebRuntimeBrowserTab {
   if (staged.clientHosted === args.clientHosted) {
     return staged
@@ -166,6 +196,11 @@ export function restageWebRuntimeBrowserTabHostingIntent(
     staged: true,
     ...(args.clientHosted ? { stagedClientHosted: true } : {})
   })
+  if (args.clientHosted) {
+    clearRemoteBrowserPendingInitialOpen(staged.pageId)
+  } else if (isRemoteBrowserInitialOpenUrl(args.url)) {
+    markRemoteBrowserPendingInitialOpen(staged.pageId)
+  }
   return { ...staged, clientHosted: args.clientHosted }
 }
 
@@ -174,58 +209,14 @@ const stagedTabIds = (staged: Pick<StagedWebRuntimeBrowserTab, 'workspaceId' | '
   ...(staged.tabId ? [staged.tabId] : [])
 ]
 
-// Keep staging until server frames publish the page (L285); client-hosted pages never enter server layout (L274).
-function holdStagedBrowserTab(
-  environmentId: string,
-  worktreeId: string,
-  staged: StagedWebRuntimeBrowserTab
-): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
-  for (const id of stagedTabIds(staged)) {
-    noteDesktopCreatedServerTab(environmentId, worktreeId, id)
-  }
-}
-
-/** Once server layout lists the page, frames replace held/adopted staging with their own tab; in-flight creation reads that as handover (L284). */
-export function releaseHeldBrowserTabsTheServerLists(
-  environmentId: string,
-  serverPageIdsByWorkspace: ReadonlyMap<string, ReadonlySet<string>>
-): void {
-  const state = useAppStore.getState()
-  const listed = [...serverPageIdsByWorkspace.values()]
-  const pageIds = new Set(
-    Object.entries(state.remoteBrowserPageHandlesByPageId).flatMap(([pageId, handle]) =>
-      handle?.environmentId === environmentId && listed.some((ids) => ids.has(handle.remotePageId))
-        ? [pageId]
-        : []
-    )
-  )
-  if (pageIds.size === 0) {
-    return
-  }
-  for (const worktreeId of serverPageIdsByWorkspace.keys()) {
-    for (const workspace of state.browserTabsByWorktree[worktreeId] ?? []) {
-      if (!workspace.pageIds?.some((pageId) => pageIds.has(pageId))) {
-        continue
-      }
-      const tabId = state.unifiedTabsByWorktree[worktreeId]?.find(
-        (tab) => tab.contentType === 'browser' && tab.entityId === workspace.id
-      )?.id
-      for (const id of stagedTabIds({ workspaceId: workspace.id, ...(tabId ? { tabId } : {}) })) {
-        forgetDesktopCreatedServerTab(id)
-      }
-    }
-  }
-}
-
 /** Remove only unmaterialized staging; adopted rows belong to the snapshot and caller tabClose owns host cleanup. */
 export function discardStagedWebRuntimeBrowserTab(staged: StagedWebRuntimeBrowserTab): void {
   const state = useAppStore.getState()
   if (state.remoteBrowserPageHandlesByPageId[staged.pageId]?.staged !== true) {
     return
   }
+  // An open already handed to the row replacing this one stays with that row.
+  clearRemoteBrowserPendingInitialOpen(staged.pageId, { followTransfer: false })
   // Drop handle first to prevent cleanup dispatching a duplicate browser.tabClose.
   state.removeRemoteBrowserPageHandle(staged.pageId)
   useAppStore.getState().closeBrowserTab(staged.workspaceId, { reason: 'cleanup' })

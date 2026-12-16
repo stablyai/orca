@@ -296,7 +296,7 @@ export function BotAutomationEditor(props: {
         bot ? <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={16} /> : undefined
       }
       // A saved automation moves only to another agent, never to a project.
-      navigates={bot !== null && props.bots.length > 1}
+      picker={bot !== null && props.bots.length > 1}
       onPress={bot !== null && props.bots.length > 1 && !disabled ? pickBot : undefined}
     />
   )
@@ -330,6 +330,7 @@ export function BotAutomationEditor(props: {
         <BotAutomationWhenRows
           draft={draft}
           hasEvents={events.length > 0}
+          once={saved.once !== undefined}
           change={change}
           present={props.present}
           disabled={disabled}

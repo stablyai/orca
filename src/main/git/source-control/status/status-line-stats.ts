@@ -12,7 +12,6 @@ import {
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { resolveWorktreeFilesystemPath } from '../worktree-filesystem-path'
 import { settledNumstatCache } from '../git-read-cache-invalidation'
 import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
@@ -38,10 +37,7 @@ async function runNumstat(
         '--numstat',
         detectRenames ? '-M' : '--no-renames'
       ],
-      {
-        ...gitReadOptionsForWorktree(worktreePath, options),
-        env: gitOptionalLocksDisabledEnv()
-      }
+      gitReadOptionsForWorktree(worktreePath, options)
     )
     return parseNumstat(stdout)
   } catch (error) {
