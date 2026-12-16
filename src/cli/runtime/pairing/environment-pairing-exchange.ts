@@ -1,6 +1,10 @@
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { exchangeRemotePairingTicket } from '../../../shared/remote-runtime/pairing/remote-pairing-ticket-exchange'
+import {
+  exchangeRemotePairingTicket,
+  type RemotePairingTicketExchange
+} from '../../../shared/remote-runtime/pairing/remote-pairing-ticket-exchange'
+import { PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/pairing/ticket-exchange-capability'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -20,12 +24,14 @@ function pairingCodeRefused(): RuntimeClientError {
 /** Best effort: the pairing code to save, exchanged for a token only this machine holds when the host supports it. */
 export async function exchangeCliPairingCode(
   pairingCode: string,
-  send: typeof sendRemoteRuntimeRequestOnSocket = sendRemoteRuntimeRequestOnSocket
-): Promise<string> {
+  send: typeof sendRemoteRuntimeRequestOnSocket = sendRemoteRuntimeRequestOnSocket,
+  beforeExchange?: () => Promise<void>
+): Promise<RemotePairingTicketExchange> {
+  const unchanged: RemotePairingTicketExchange = { pairingCode, confirm: async () => {} }
   const offer = parsePairingCode(pairingCode)
   if (!offer) {
     // The store reports the invalid code.
-    return pairingCode
+    return unchanged
   }
   // A phone's pairing is the phone app's alone; the host takes its calls as the person's.
   if (offer.scope === 'mobile') {
@@ -53,13 +59,16 @@ export async function exchangeCliPairingCode(
     if (error instanceof RemoteRuntimeClientError && error.code === 'unauthorized') {
       throw pairingCodeRefused()
     }
-    return pairingCode
+    return unchanged
   }
   if (!status.ok) {
     if (status.error.code === 'unauthorized') {
       throw pairingCodeRefused()
     }
-    return pairingCode
+    return unchanged
+  }
+  if (status.result.capabilities?.includes(PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY)) {
+    await beforeExchange?.()
   }
   return exchangeRemotePairingTicket({
     pairingCode,

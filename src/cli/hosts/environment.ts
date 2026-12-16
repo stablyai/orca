@@ -20,6 +20,7 @@ import { redactRuntimeEnvironment } from '../../shared/remote-runtime/host-catal
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   addEnvironmentFromPairingCode,
+  assertCanAddEnvironmentFromPairingCode,
   removeEnvironment,
   resolveEnvironment,
   type EnvironmentAddResult,
@@ -54,13 +55,21 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
   'environment add': async ({ flags, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     refuseReservedEnvironmentName(name)
-    const pairingCode = await exchangeCliPairingCode(getRequiredStringFlag(flags, 'pairing-code'))
-    const environment = redactRuntimeEnvironment(
-      await addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
+    const userDataPath = getDefaultUserDataPath()
+    const rawPairingCode = getRequiredStringFlag(flags, 'pairing-code')
+    const exchange = await exchangeCliPairingCode(rawPairingCode, undefined, () =>
+      assertCanAddEnvironmentFromPairingCode(userDataPath, {
         name,
-        pairingCode
+        pairingCode: rawPairingCode
       })
     )
+    const environment = redactRuntimeEnvironment(
+      await addEnvironmentFromPairingCode(userDataPath, {
+        name,
+        pairingCode: exchange.pairingCode
+      })
+    )
+    await exchange.confirm()
     printResult(
       localSuccess({ environment }),
       json,
