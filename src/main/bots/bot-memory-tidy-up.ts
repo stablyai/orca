@@ -23,11 +23,12 @@ import type { NativeChatTurnJournal } from '../../shared/native-chat/transcript/
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { BOT_MEMORY_ARCHIVE_TOPIC } from '../../shared/bots/bot-memory-archive'
 import {
+  completedScheduledRunSince,
   slotTaken,
   withBackgroundRun,
   type BackgroundRuns,
   type LookAroundRun
-} from './bot-look-around-state'
+} from './bot-background-run-history'
 import { isUntaggedUserMessage, ownerOnlyTurns } from './bot-turn-rows'
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */
@@ -147,15 +148,12 @@ export function tidyUpOwed(
     return false
   }
   const dayStart = new Date(from).setHours(0, 0, 0, 0)
-  if (atSince >= dayStart) {
-    // Before the new slot opens, only a run known to serve that day can take it.
-    const midSlot = atSince >= from
-    const runs = midSlot
-      ? state.runs
-      : state.runs.filter((run) => run.scheduledAt !== undefined && run.scheduledAt >= dayStart)
-    if (slotTaken(runs, dayStart, now) || (midSlot && (state.checkedAt ?? 0) >= dayStart)) {
-      return false
-    }
+  const ranToday =
+    atSince >= from
+      ? slotTaken(state.runs, dayStart, now) || (state.checkedAt ?? 0) >= dayStart
+      : atSince >= dayStart && completedScheduledRunSince(state.runs, dayStart)
+  if (ranToday) {
+    return false
   }
   const onSince = Math.max(since ?? bot.createdAt, state.offeredAt ?? 0)
   return tidyUpDue(state, now, every, onSince, tidyUpStartOffset(bot.id), at)

@@ -180,18 +180,23 @@ describe('custom memory upkeep schedule time', () => {
         () => {}
       )
     const before = store()
-    for (const time of ['03:00', '23:30']) {
+    for (const [id, time, outcome] of [
+      ['today', '03:00', { through: startedAt }],
+      ['catch-up', '23:30', { through: startedAt }],
+      ['failed', '03:00', { error: 'could not start', alerted: false }]
+    ] as const) {
       const run = beginTidyUp({ runs: [] }, 's', startedAt, { tidyUp: { on: true, at: time } })
-      const tidyUp = endTidyUp(run, 's', startedAt + 30_000, { through: startedAt })
-      before.update(time, (state) => ({ state: { ...state, tidyUp }, result: null }))
+      const tidyUp = endTidyUp(run, 's', startedAt + 30_000, outcome)
+      before.update(id, (state) => ({ state: { ...state, tidyUp }, result: null }))
     }
     await before.flushed()
     const after = store()
-    const today = after.get('03:00').tidyUp!
-    const catchUp = after.get('23:30').tidyUp!
+    const today = after.get('today').tidyUp!
+    const catchUp = after.get('catch-up').tidyUp!
     expect(tidyUpOwed(moved, today, scheduled)).toBe(false)
     expect(tidyUpOwed(moved, today, at(21, 23))).toBe(true)
     expect(tidyUpOwed(moved, catchUp, scheduled)).toBe(true)
+    expect(tidyUpOwed(moved, after.get('failed').tidyUp!, scheduled)).toBe(true)
   })
 
   it('does not trigger an extra run when changing the time mid-day after today already tidied', () => {
