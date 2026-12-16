@@ -1,6 +1,7 @@
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
-import { OrchestrationDb } from './orchestration-db'
+import type { OrchestrationDb } from './orchestration-db'
+import { constructOrchestrationDb, orchestrationDbFileReady } from './orchestration-db-class'
 import { hasOrchestrationState } from './orchestration-state-probe'
 import {
   OrchestrationDbMaintenance,
@@ -18,7 +19,6 @@ import { isStructuredWorkerHandle } from '../../../../shared/orchestration/worke
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { committedHandBackTypes, type MailHandBack } from './messages/helper-mailbox-hand-back'
 import { RunCoordinatorBindRedrive } from '../mailbox/notifications/run-coordinator-bind-redrive'
-import { existsSync } from 'node:fs'
 import { structuredMailboxCustody } from '../mailbox/routing/structured-session-mail-target'
 import { disposeStrandedWorkerMailMonitor } from '../workers/reports/unread-worker-mail-bounce'
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
@@ -69,7 +69,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       throw new Error('The orchestration database is closed for quit.')
     }
     if (!this._orchestrationDb) {
-      const db = new OrchestrationDb(this.orchestrationDbPath())
+      const db = constructOrchestrationDb(this.orchestrationDbPath())
       this._orchestrationDb = db
       // Preserve off-main-thread WAL checkpointing for receipt writes without arming an idle 5s poll timer.
       const checkpoints = checkpointOffMainThread(db, { pollWhenIdle: false })
@@ -152,7 +152,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   private hasExistingOrchestrationDb(): boolean {
-    return Boolean(this._orchestrationDb || existsSync(this.orchestrationDbPath()))
+    return Boolean(this._orchestrationDb || orchestrationDbFileReady(this.orchestrationDbPath()))
   }
 
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */
