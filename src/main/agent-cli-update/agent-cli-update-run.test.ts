@@ -1,15 +1,30 @@
+import { onAgentCliUpdateFinished } from './agent-cli-update-events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { findOwnAgentCli, latestAgentCliRelease, readAgentCliVersion, runProcess } = vi.hoisted(
-  () => ({
-    findOwnAgentCli: vi.fn(),
-    latestAgentCliRelease: vi.fn(),
-    readAgentCliVersion: vi.fn(),
-    runProcess: vi.fn()
-  })
-)
+const {
+  expire,
+  findOwnAgentCli,
+  invalidateAgentCliReleaseCache,
+  latestAgentCliRelease,
+  readAgentCliVersion,
+  readSplitModelsNeedingCliUpdate,
+  refreshModelRequirementsOnDemand,
+  runProcess
+} = vi.hoisted(() => ({
+  expire: vi.fn(),
+  findOwnAgentCli: vi.fn(),
+  invalidateAgentCliReleaseCache: vi.fn(),
+  latestAgentCliRelease: vi.fn(),
+  readAgentCliVersion: vi.fn(),
+  readSplitModelsNeedingCliUpdate: vi.fn(),
+  refreshModelRequirementsOnDemand: vi.fn(),
+  runProcess: vi.fn()
+}))
 
-vi.mock('@orca/process-host', () => ({ runProcess }))
+vi.mock('@orca/process-host', () => ({
+  runProcess,
+  spawnProcess: () => ({ pid: 123, once: vi.fn() })
+}))
 vi.mock('./agent-cli-own-install', () => ({ findOwnAgentCli }))
 vi.mock('../agent-launch/preflight/agent-cli-version-probe', () => ({ readAgentCliVersion }))
 // The launcher file stays put while the version behind it changes.
@@ -17,10 +32,16 @@ vi.mock('../native-chat/agent-model-catalog/agent-model-catalog-input-stamp', ()
   agentModelCatalogInputStamp: async () => 'launcher'
 }))
 vi.mock('../native-chat/agent-model-catalog/agent-model-catalog-store', () => ({
-  agentModelCatalogStore: { expireLaunchScopes: () => {} }
+  agentModelCatalogStore: { expireLaunchScopes: expire }
 }))
-vi.mock('./agent-cli-latest-release', () => ({ latestAgentCliRelease }))
-vi.mock('./agent-cli-model-requirements', () => ({ readModelsNeedingCliUpdate: async () => [] }))
+vi.mock('./agent-cli-latest-release', () => ({
+  invalidateAgentCliReleaseCache,
+  latestAgentCliRelease
+}))
+vi.mock('./agent-cli-model-requirements', () => ({
+  readSplitModelsNeedingCliUpdate,
+  refreshModelRequirementsOnDemand
+}))
 
 import { checkAgentCliUpdates, runAgentCliUpdate } from './agent-cli-update-service'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
@@ -44,11 +65,14 @@ beforeEach(() => {
   readAgentCliVersion.mockImplementation(async ({ program }: { program: string }) => ({
     version: onDisk.get(program) ?? null
   }))
-  runProcess.mockImplementation(async () => {
+  runProcess.mockImplementation(async (spec) => {
+    spec.launch(spec)
     update()
     return { code: 0, stdout: '', stderr: '', timedOut: false }
   })
   latestAgentCliRelease.mockResolvedValue('2.0.0')
+  readSplitModelsNeedingCliUpdate.mockResolvedValue({ reachable: [], channelLagged: [] })
+  refreshModelRequirementsOnDemand.mockResolvedValue({ list: { models: [] }, changed: false })
 })
 
 describe('runAgentCliUpdate', () => {
@@ -170,4 +194,218 @@ describe('runAgentCliUpdate', () => {
     }
     expect(await runAgentCliUpdate('cursor', {})).toEqual({ ok: true })
   })
+
+  it('invalidates release cache only when refreshModelList observes a changed manifest', async () => {
+    found = '/usr/local/bin/codex'
+    onDisk = new Map([[found, '0.172.0']])
+    latestAgentCliRelease.mockResolvedValue('0.172.0')
+    refreshModelRequirementsOnDemand.mockResolvedValueOnce({ list: { models: [] }, changed: false })
+    await checkAgentCliUpdates({}, ['codex'], { refreshModelList: true })
+    expect(invalidateAgentCliReleaseCache).not.toHaveBeenCalled()
+    const req = { id: 'gpt-next', name: 'GPT-Next', minVersion: '0.173.0' }
+    refreshModelRequirementsOnDemand.mockResolvedValueOnce({
+      list: { models: [{ agent: 'codex', ...req }] },
+      changed: true
+    })
+    latestAgentCliRelease.mockResolvedValueOnce('0.173.0')
+    readSplitModelsNeedingCliUpdate.mockResolvedValueOnce({ reachable: [req], channelLagged: [] })
+    expect(await checkAgentCliUpdates({}, ['codex'], { refreshModelList: true })).toMatchObject({
+      updates: [
+        { agent: 'codex', installedVersion: '0.172.0', latestVersion: '0.173.0', models: [req] }
+      ],
+      current: []
+    })
+    expect(invalidateAgentCliReleaseCache).toHaveBeenCalledTimes(1)
+  })
+
+  it('emits channelLags on current and behind Homebrew casks and gates switchCommand on stable cask + @latest version', async () => {
+    const opus = { id: 'claude-opus-5-5', name: 'Opus 5.5', minVersion: '2.1.280' }
+    const switchCmd = 'brew uninstall --cask claude-code && brew install --cask claude-code@latest'
+    readSplitModelsNeedingCliUpdate.mockResolvedValue({ reachable: [], channelLagged: [opus] })
+    const mockBrew = (latestCask: string) =>
+      latestAgentCliRelease.mockImplementation(async (s: AgentCliReleaseSource) =>
+        s.kind === 'homebrew-cask' && s.cask === 'claude-code@latest' ? latestCask : '2.1.275'
+      )
+    found = '/opt/homebrew/Caskroom/claude-code/2.1.275/claude'
+    onDisk = new Map([[found, '2.1.275']])
+    mockBrew('2.1.280')
+    expect(await checkAgentCliUpdates({}, ['claude'])).toEqual({
+      updates: [],
+      current: ['claude'],
+      channelLags: [
+        {
+          agent: 'claude',
+          installedVersion: '2.1.275',
+          channelLatestVersion: '2.1.275',
+          models: [opus],
+          switchCommand: switchCmd
+        }
+      ]
+    })
+    // Behind stable cask when @latest < minVersion: updates[] + channelLags without switchCommand.
+    found = '/opt/homebrew/Caskroom/claude-code/2.1.270/claude'
+    onDisk.set(found, '2.1.270')
+    mockBrew('2.1.279')
+    const behindLag = await checkAgentCliUpdates({}, ['claude'])
+    expect(behindLag.updates).toHaveLength(1)
+    expect(behindLag.channelLags).toEqual([
+      {
+        agent: 'claude',
+        installedVersion: '2.1.270',
+        channelLatestVersion: '2.1.275',
+        models: [opus]
+      }
+    ])
+    // Already on claude-code@latest: never emits switchCommand.
+    found = '/opt/homebrew/Caskroom/claude-code@latest/2.1.275/claude'
+    onDisk.set(found, '2.1.275')
+    latestAgentCliRelease.mockResolvedValue('2.1.275')
+    expect(
+      (await checkAgentCliUpdates({}, ['claude'])).channelLags?.[0].switchCommand
+    ).toBeUndefined()
+  })
+})
+
+function unattended() {
+  return {
+    cli: cliAt(found),
+    targetVersion: '2.0.0',
+    signal: new AbortController().signal,
+    valid: () => true,
+    onStart: vi.fn(),
+    admit: async () => true
+  }
+}
+
+it.each([null, '1.9.0', '2.0.0', '2.0.1'])(
+  'verifies an automatic update against its admitted target with %s',
+  async (after) => {
+    found = '/native/verify'
+    onDisk = new Map([[found, '1.0.0']])
+    update = () => {
+      if (after) {
+        onDisk.set(found, after)
+      } else {
+        onDisk.delete(found)
+      }
+    }
+    const finished = vi.fn()
+    const stop = onAgentCliUpdateFinished(finished)
+    const result = await runAgentCliUpdate('claude', {}, unattended())
+    stop()
+    expect(finished).not.toHaveBeenCalled()
+    expect(expire).toHaveBeenCalledOnce()
+    expect(result.ok).toBe(after === '2.0.0' || after === '2.0.1')
+    if (!after) {
+      expect(result).toMatchObject({ output: "Couldn't verify update" })
+    }
+    expect(latestAgentCliRelease).not.toHaveBeenCalled()
+  }
+)
+
+it('requires a readable version before unattended mutation', async () => {
+  found = '/native/unread'
+  onDisk.clear()
+  expect(await runAgentCliUpdate('claude', {}, unattended())).toMatchObject({ ok: false })
+  expect(runProcess).not.toHaveBeenCalled()
+})
+
+it.each([false, true])(
+  'gives manual installs precedence and promotes a joined run (%s)',
+  async (promote) => {
+    const slots = Promise.withResolvers<void>()
+    const first = Promise.withResolvers<void>()
+    const order: string[] = []
+    findOwnAgentCli.mockImplementation(async (agent) => cliAt(`/bin/${agent}`))
+    readAgentCliVersion.mockResolvedValue({ version: '1.0.0' })
+    runProcess.mockImplementation(async ({ program }) => {
+      order.push(program)
+      if (order.length === 1) {
+        await slots.promise
+      } else if (order.length <= 3) {
+        await first.promise
+      } else if (order.length === 4) {
+        first.resolve()
+      }
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
+    })
+    const active = (['opencode', 'omp', 'kilo'] as const).map((agent) =>
+      runAgentCliUpdate(agent, {})
+    )
+    await vi.waitFor(() => expect(order).toHaveLength(3))
+    const auto = runAgentCliUpdate('claude', {}, { ...unattended(), cli: cliAt('/bin/claude') })
+    await vi.waitFor(() =>
+      expect(readAgentCliVersion).toHaveBeenCalledWith(
+        expect.objectContaining({ program: '/bin/claude' })
+      )
+    )
+    const manual = runAgentCliUpdate('antigravity', {})
+    await vi.waitFor(() => expect(findOwnAgentCli).toHaveBeenCalledWith('antigravity', {}))
+    if (promote) {
+      expect(runAgentCliUpdate('claude', {})).toBe(auto)
+    }
+    slots.resolve()
+    await Promise.all([...active, auto, manual, first.promise])
+    expect(order[3]).toBe(promote ? '/bin/claude' : '/bin/antigravity')
+  }
+)
+
+it.each(['busy', 'opt-out', 'admitted'])(
+  'preserves a manual request joining during automatic admission (%s)',
+  async (reason) => {
+    found = `/native/promote-${reason}`
+    onDisk = new Map([[found, '1.0.0']])
+    update = () => {
+      onDisk.set(found, '2.0.0')
+    }
+    const queued = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const controller = new AbortController()
+    const onStart = vi.fn()
+    const auto = runAgentCliUpdate(
+      'claude',
+      {},
+      {
+        ...unattended(),
+        onStart,
+        signal: controller.signal,
+        admit: async () => {
+          queued.resolve()
+          await resume.promise
+          return reason !== 'busy'
+        }
+      }
+    )
+    await queued.promise
+    const finished = vi.fn()
+    const stop = onAgentCliUpdateFinished(finished)
+    const manual = runAgentCliUpdate('claude', {})
+    if (reason === 'opt-out') {
+      controller.abort()
+    }
+    resume.resolve()
+    expect(await manual).toEqual({ ok: true })
+    await auto
+    stop()
+    expect(finished).toHaveBeenCalledExactlyOnceWith('claude')
+    expect(onStart).not.toHaveBeenCalled()
+    expect(runProcess).toHaveBeenCalledOnce()
+  }
+)
+
+it('checks authority inside launch before starting or expiring launch scopes', async () => {
+  found = '/native/revoked'
+  onDisk = new Map([[found, '1.0.0']])
+  let valid = true
+  const auto = { ...unattended(), valid: () => valid }
+  runProcess.mockImplementationOnce(async (spec) => {
+    valid = false
+    spec.launch(spec)
+  })
+  expect(await runAgentCliUpdate('claude', {}, auto)).toMatchObject({
+    ok: false,
+    output: 'Update deferred'
+  })
+  expect(auto.onStart).not.toHaveBeenCalled()
+  expect(expire).not.toHaveBeenCalled()
 })

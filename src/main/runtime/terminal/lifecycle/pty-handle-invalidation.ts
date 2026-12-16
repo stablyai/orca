@@ -169,7 +169,9 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRunt
         this.retirePredecessorPtyExitEvidence(existingPty)
       }
     }
-    this.ptyLivenessVerdictByPtyId.delete(ptyId)
+    if (this.ptyLivenessVerdictByPtyId.delete(ptyId)) {
+      this.terminalIdentity.handleTouches.touchPty(ptyId)
+    }
     this.stopRequestedPtyIds.delete(ptyId)
     if (options.awaitsRegistration !== false) {
       // Why: surface absence cannot distinguish an in-flight admission from a completed headless lifecycle.

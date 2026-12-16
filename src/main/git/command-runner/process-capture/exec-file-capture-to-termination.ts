@@ -15,7 +15,8 @@ export async function execFileCaptureToTermination(
   command: string,
   args: string[],
   // Why: runProcess owns this child's streams; git-exec-file refuses onStderr with a barrier.
-  options: Omit<ExecFileCaptureOptions, 'onStderr' | 'stdin'> & {
+  options: Omit<ExecFileCaptureOptions, 'onStderr' | 'stdin' | 'timeout'> & {
+    timeout?: number | null
     stdin?: string | Uint8Array
     allowTruncatedOutput?: boolean
     onTreeTerminationVerified?: () => void
@@ -73,7 +74,10 @@ export async function execFileCaptureToTermination(
       args,
       cwd: typeof options.cwd === 'string' ? options.cwd : undefined,
       env,
-      timeoutMs: options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS,
+      timeoutMs:
+        options.timeout === null
+          ? null
+          : (options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS),
       maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
       captureStdoutAsBytes: captureBytes,
       captureStderrAsBytes: captureBytes,

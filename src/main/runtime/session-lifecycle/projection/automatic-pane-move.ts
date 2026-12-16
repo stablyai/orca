@@ -24,6 +24,7 @@ export type AutomaticPaneMoveDeps = {
       agent: TuiAgent
       providerSession: AgentProviderSessionMetadata | null
       followupPrompt?: string
+      followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
       alreadyAtRest?: boolean
       useSelectedAccount?: true
     },
@@ -38,15 +39,13 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
 
 export const TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS = 90_000
 
-type LimitedPaneMove = { followupAccepted?: Promise<boolean> }
+type Provider = AutomaticSwitchProvider
+type LimitedPaneMove = { followupAccepted?: Promise<boolean>; canMove?: () => boolean }
 
 /** Moves a provider's idle local terminals off a spent account after a committed automatic switch. */
 export class AutomaticPaneMover {
   private readonly chains = new Map<AutomaticSwitchProvider, Promise<unknown>>()
-  private readonly notedLimitedByProvider = new Map<
-    AutomaticSwitchProvider,
-    Map<string, LimitedPaneMove>
-  >()
+  private readonly notedLimitedByProvider = new Map<Provider, Map<string, LimitedPaneMove>>()
   private readonly followupAcceptedByPtyId = new Map<string, Promise<boolean>>()
   private readonly holders = new AutomaticPaneHolderStore()
   private readonly pendingSpentAccounts = new Map<
@@ -60,17 +59,12 @@ export class AutomaticPaneMover {
     return this.followupAcceptedByPtyId.get(ptyId) ?? Promise.resolve(false)
   }
 
-  whenIdle(provider: AutomaticSwitchProvider): Promise<void> {
-    return (this.chains.get(provider) ?? Promise.resolve()).then(() => undefined)
-  }
+  whenIdle = (provider: Provider) =>
+    (this.chains.get(provider) ?? Promise.resolve()).then(() => undefined)
 
-  clearHolderSnapshots(provider?: AutomaticSwitchProvider): void {
-    this.holders.clear(provider)
-  }
+  clearHolderSnapshots = (provider?: Provider) => this.holders.clear(provider)
 
-  notePtyExited(ptyId: string): void {
-    this.holders.notePtyExited(ptyId)
-  }
+  notePtyExited = (ptyId: string) => this.holders.notePtyExited(ptyId)
 
   noteLimitedPane(provider: AutomaticSwitchProvider, paneKey: string): LimitedPaneMove {
     const noted = this.notedLimitedByProvider.get(provider) ?? new Map()
@@ -80,14 +74,10 @@ export class AutomaticPaneMover {
     return move
   }
 
-  unnoteLimitedPane(
-    provider: AutomaticSwitchProvider,
-    paneKey: string,
-    move: LimitedPaneMove
-  ): void {
+  unnoteLimitedPane(provider: AutomaticSwitchProvider, key: string, move: LimitedPaneMove): void {
     const noted = this.notedLimitedByProvider.get(provider)
-    if (noted?.get(paneKey) === move) {
-      noted.delete(paneKey)
+    if (noted?.get(key) === move) {
+      noted.delete(key)
     }
     if (noted?.size === 0) {
       this.notedLimitedByProvider.delete(provider)
@@ -121,13 +111,13 @@ export class AutomaticPaneMover {
     return next
   }
 
-  /** Moves one already-idle pane off a spent account onto the host's current account. */
   movePane(
     provider: AutomaticSwitchProvider,
     terminal: AutomaticSwitchTerminalAdapter,
     pane: AutomaticSwitchTerminalPane,
-    options?: { continueAfterLimit?: boolean }
+    options?: { continueAfterLimit?: boolean; current?: () => boolean }
   ): Promise<boolean> {
+    const owner = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
     const next = (this.chains.get(provider) ?? Promise.resolve())
       .then(async () => {
         const target = terminal.hostAccount()
@@ -137,32 +127,33 @@ export class AutomaticPaneMover {
           current.pty.ptyId !== pane.pty.ptyId &&
           terminal.paneAccount(current) === target
         ) {
-          return true
+          return (
+            provider !== 'antigravity' ||
+            (!!pane.session?.id && current.session?.id === pane.session.id)
+          )
         }
         if (!this.deps.isSwitchingEnabled()) {
           this.holders.clear(provider)
           return false
         }
         const account = terminal.paneAccount(pane)
-        // Check cheap refusals BEFORE enumerating the provider's panes for shared-session detection.
         if (
           account === undefined ||
           account === target ||
+          owner?.canMove?.() === false ||
           !terminal.resumes ||
           pane.cannotFollow ||
           !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) ||
           this.deps.restartRefusalBeforeStop(pane.pty) !== null ||
-          (pane.session && (await this.holders.isShared(provider, terminal, pane, target)))
+          (pane.session && (await this.holders.isShared(provider, terminal, pane, target))) ||
+          options?.current?.() === false
         ) {
           return false
         }
-        return this.restartPane(
-          provider,
-          terminal,
-          pane,
-          target,
-          options?.continueAfterLimit === true
-        )
+        const follow = options?.continueAfterLimit === true
+        return owner && this.notedLimitedByProvider.get(provider)?.get(pane.paneKey) !== owner
+          ? false
+          : this.restartPane(provider, terminal, pane, target, follow)
       })
       .catch((error: unknown) => {
         console.warn('[runtime] could not move a terminal at turn end', { provider, error })
@@ -207,11 +198,7 @@ export class AutomaticPaneMover {
       if (
         account === undefined ||
         account === targetAccount ||
-        (!pending.allowAny && !pending.accounts.has(account))
-      ) {
-        continue
-      }
-      if (
+        (!pending.allowAny && !pending.accounts.has(account)) ||
         !terminal.resumes ||
         pane.cannotFollow ||
         (pane.session && (holders.get(pane.session.id) ?? 0) > 1) ||
@@ -221,13 +208,12 @@ export class AutomaticPaneMover {
         continue
       }
       const limitMove = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
-      const moved = await this.restartPane(
-        provider,
-        terminal,
-        pane,
-        targetAccount,
-        limitMove !== undefined
-      )
+      // The originating stop checks its own account history and session before resuming.
+      if (provider === 'antigravity' && limitMove) {
+        continue
+      }
+      const follow = limitMove !== undefined
+      const moved = await this.restartPane(provider, terminal, pane, targetAccount, follow)
       if (moved && limitMove) {
         this.unnoteLimitedPane(provider, pane.paneKey, limitMove)
       }
@@ -245,16 +231,20 @@ export class AutomaticPaneMover {
     continueAfterLimit: boolean
   ): Promise<boolean> {
     try {
+      const limitMove = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
+      const ownsMove = () =>
+        !limitMove || this.notedLimitedByProvider.get(provider)?.get(pane.paneKey) === limitMove
       const canMoveNow = () =>
         this.deps.isSwitchingEnabled() &&
         terminal.resumes &&
         terminal.hostAccount() === targetAccount &&
+        ownsMove() &&
+        limitMove?.canMove?.() !== false &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
-      const followupPrompt =
-        continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
-          ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
-          : undefined
-      const limitMove = this.notedLimitedByProvider.get(provider)?.get(pane.paneKey)
+      const follow = continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
+      if (limitMove && !canMoveNow()) {
+        return false
+      }
       if (!continueAfterLimit && !limitMove) {
         await this.deps.beforeIdleMove?.(pane.paneKey)
       }
@@ -265,7 +255,14 @@ export class AutomaticPaneMover {
           providerSession: pane.session,
           alreadyAtRest: true,
           useSelectedAccount: true,
-          ...(followupPrompt && { followupPrompt })
+          // The restart reads this after retiring the old pane, which can outlive its owner.
+          get followupPrompt() {
+            return follow && ownsMove() ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE : undefined
+          },
+          ...(follow &&
+            terminal.continueBeforePaste && {
+              followupBeforePaste: (ptyId) => terminal.continueBeforePaste!(pane, ptyId)
+            })
         },
         async () => canMoveNow() && ((await terminal.paneStillMoves?.(pane)) ?? true),
         canMoveNow
@@ -280,14 +277,14 @@ export class AutomaticPaneMover {
         }
         return false
       }
-      if (result.followupAccepted) {
-        const { ptyId, followupAccepted } = result
-        const accepted = withTimeout(followupAccepted, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, false)
+      const { ptyId, followupAccepted } = result
+      const accepted =
+        followupAccepted && withTimeout(followupAccepted, TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS, false)
+      if (limitMove) {
+        limitMove.followupAccepted = accepted ?? Promise.resolve(false)
+      }
+      if (accepted) {
         this.followupAcceptedByPtyId.set(ptyId, accepted)
-        // The stop still owns its result if a later pane delays the queued pass.
-        if (limitMove) {
-          limitMove.followupAccepted = accepted
-        }
         void accepted.then(() => {
           if (this.followupAcceptedByPtyId.get(ptyId) === accepted) {
             this.followupAcceptedByPtyId.delete(ptyId)

@@ -1,3 +1,4 @@
+import { bindWorkerRuntime } from '../../orchestration/workers/launch/worker-runtime'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import {
@@ -26,6 +27,7 @@ import {
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
+import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
@@ -38,6 +40,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/antigravity-chat-can-switch-account'
 import { acpAutoVersionFallbackAllowed } from '../../../acp/launch/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
+import { workspaceRecordGone } from '../../workspaces/catalog/workspace-record-gone'
 
 type StructuredHostDeps = Exclude<
   Parameters<typeof installStructuredAgentSessionHost>[0],
@@ -104,6 +107,9 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   prepareStructuredAgentLaunchAccountHome: NonNullable<
     StructuredHostDeps['prepareLaunchAccountHome']
   >
+  prepareSelectedCodexHomeForChat: NonNullable<
+    StructuredHostDeps['prepareSelectedCodexHomeForChat']
+  >
   codexSystemDefaultHomeSelected: NonNullable<StructuredHostDeps['codexSystemDefaultHomeSelected']>
   onStructuredRequestFailureForErrorMail: NonNullable<StructuredHostDeps['onRequestFailure']>
   onStructuredIdleProviderDeathForMail: NonNullable<StructuredHostDeps['onIdleProviderDeath']>
@@ -126,7 +132,8 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
   workerTurnStopReportDeps: Omit<TurnStopReporterDeps, 'openExistingDb'>
   backfillBotBackgroundChats: () => Promise<void>
-  /** One bounded pass at host start to close finished task and quiet side chats. */
+  /** One bounded pass at host start to close finished task and quiet side chats, then the
+   *  detached wake of bot chats a restart held. */
   closeFinishedBotChatsOnStart?: () => void
   /** Piggybacked on the existing idle-sweep tick; runs at most once per day. */
   onIdleSweepTick?: (now: number) => Promise<void> | void
@@ -177,6 +184,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...context.botStructuredSessionHostDeps(() => context.requireStore()),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
+      isWorkspaceGone: (workspaceId, hostId) =>
+        workspaceRecordGone(context.requireStore(), workspaceId, hostId),
       idleSweep: {
         idleMs: () => nativeChatIdleStopMs(context.requireStore().getSettings()),
         onTick: context.onIdleSweepTick
@@ -188,6 +197,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
       },
       ...structuredAgentSettingGates(() => context.requireStore().getSettings()),
+      workspaceTrust: {
+        workspaceTrustSettings: () => context.requireStore().getSettings(),
+        workspaceTrustRepoDecision: (location) =>
+          structuredChatWorkspaceTrustDecision(location, context.requireStore())
+      },
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
       resolveSwitchAccountHome: (agent, record, permissionMode) =>
@@ -199,10 +213,13 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         ),
       prepareLaunchAccountHome: (record, launchDirectory) =>
         context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
+      prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
       onIdleProviderDeath: (death) => context.onStructuredIdleProviderDeathForMail(death),
       onUserClosedProvider: (closed) => context.onStructuredUserClosedProviderForMail(closed),
+      bindWorkerRuntime: (sessionId) =>
+        bindWorkerRuntime(sessionId, context.getExistingOrchestrationDb),
       readWorkerDockPresence: (sessionId) =>
         context.readWorkerDockSource(workerDockSourceOfSession(sessionId)),
       // Structured chat has no CLI hooks; this projection drives first-work renaming.
@@ -242,11 +259,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
       hasOpenDispatch: (record) =>
         structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record),
-      // The worker itself, not a /clear successor; the DB may be unopened right after a restart.
-      autoFallsBackToAsk: (sessionId) =>
+      // Workers fall back to Ask when a CLI meets its launch floor and only predates Auto; regular chats keep the upgrade prompt.
+      autoVersionFallback: (agent, installed, minimum, sessionId) =>
         resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==
-        null,
-      autoVersionFallback: acpAutoVersionFallbackAllowed
+          null && acpAutoVersionFallbackAllowed(agent, installed, minimum)
     }
   }, request).then(async () => {
     if (installs) {

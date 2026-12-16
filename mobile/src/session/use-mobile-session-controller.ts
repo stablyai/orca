@@ -116,7 +116,38 @@ export function useMobileSessionController() {
   const openNativeSession = useMobileStructuredSessionOpening(tabSwitching)
   useNotificationPaneNavigation({ ...tabSwitching, openNativeSession })
   useMarkViewedAgentRead(tabSwitching.client, tabSwitching.connState, tabSwitching.activeSessionTab)
-  const terminalWebview = Object.assign(tabSwitching, useMobileSessionTerminalWebview(tabSwitching))
+  // Read terminal preferences through the shared settings.get cache instead of a standalone RPC.
+  const [terminalHostSettings, setTerminalHostSettings] = useState<TerminalHostSettings>()
+  useEffect(() => {
+    if (!tabSwitching.client || tabSwitching.connState !== 'connected') {
+      return
+    }
+    let stale = false
+    void readHostSettingsReply(hostReadClient(tabSwitching.client))
+      .then((res) => {
+        const read = terminalHostSettingsRead.interpret(res)
+        if (!stale && read.accepted) {
+          setTerminalHostSettings((c) =>
+            c?.scrollbackRows === read.value.scrollbackRows &&
+            c.wordSeparator === read.value.wordSeparator &&
+            c.scrollOnUserInput === read.value.scrollOnUserInput
+              ? c
+              : read.value
+          )
+        }
+      })
+      .catch(() => {})
+    return () => {
+      stale = true
+    }
+  }, [tabSwitching.client, tabSwitching.connState])
+  const terminalInputScope = Object.assign(tabSwitching, {
+    terminalScrollOnUserInput: terminalHostSettings?.scrollOnUserInput !== false
+  })
+  const terminalWebview = Object.assign(
+    terminalInputScope,
+    useMobileSessionTerminalWebview(terminalInputScope)
+  )
   const terminalSendActions = Object.assign(
     terminalWebview,
     useMobileSessionTerminalSendActions(terminalWebview)
@@ -160,30 +191,6 @@ export function useMobileSessionController() {
     panelRouteActions,
     useMobileSessionBot(panelRouteActions, itemLink.access)
   )
-  // Read terminal preferences through the shared settings.get cache instead of a standalone RPC.
-  const [terminalHostSettings, setTerminalHostSettings] = useState<TerminalHostSettings>()
-  useEffect(() => {
-    if (!bot.client || bot.connState !== 'connected') {
-      return
-    }
-    let stale = false
-    void readHostSettingsReply(hostReadClient(bot.client))
-      .then((res) => {
-        const read = terminalHostSettingsRead.interpret(res)
-        if (!stale && read.accepted) {
-          setTerminalHostSettings((c) =>
-            c?.scrollbackRows === read.value.scrollbackRows &&
-            c.wordSeparator === read.value.wordSeparator
-              ? c
-              : read.value
-          )
-        }
-      })
-      .catch(() => {})
-    return () => {
-      stale = true
-    }
-  }, [bot.client, bot.connState])
   // The one owner of opening an existing chat, so a fork's source link follows its selection rules.
   return Object.assign(bot, preferences, { openNativeSession, terminalHostSettings })
 }

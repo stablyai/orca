@@ -168,8 +168,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
-   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
-  redriveRestoredStructuredMail(): void {
+   *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here.
+   *  `onlyChat` limits a later pass to the chats it names. */
+  redriveRestoredStructuredMail(onlyChat?: (sessionId: string | undefined) => boolean): void {
     const db = this._orchestrationDb
     if (
       !db ||
@@ -188,10 +189,11 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       this.restoredMailRedrive.start(
         [...handles].filter(
           (handle) =>
-            handle.startsWith('dispatch:') ||
-            handle.startsWith('run:') ||
-            handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
-            isStructuredWorkerHandle(handle)
+            (handle.startsWith('dispatch:') ||
+              handle.startsWith('run:') ||
+              handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
+              isStructuredWorkerHandle(handle)) &&
+            (!onlyChat || onlyChat(this.resolveStructuredMailboxTarget(handle)?.sessionId))
         )
       )
     } catch (error) {

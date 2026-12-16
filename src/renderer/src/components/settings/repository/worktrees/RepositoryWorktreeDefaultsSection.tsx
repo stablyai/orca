@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { Button } from '../../../ui/button'
@@ -6,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { BaseRefPicker } from '../../../source-control/BaseRefPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getRepositoryGitWorktreeSearchMetadata } from './repository-git-worktree-search-entries'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -36,6 +38,10 @@ export function RepositoryWorktreeDefaultsSection({
   forceVisible
 }: RepositoryWorktreeDefaultsSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const selectId = useId()
+  const {
+    identity: [externalWorktreesSearch, baseSearch, locationSearch]
+  } = getRepositoryGitWorktreeSearchMetadata(repo, t)
   const isLegacyRepo = isLegacyRepoForExternalWorktreeVisibility(repo)
   const globalVisibility =
     settings?.worktreeVisibilityDefaults?.external ?? (isLegacyRepo ? 'show' : 'hide')
@@ -62,13 +68,13 @@ export function RepositoryWorktreeDefaultsSection({
           'auto.components.settings.RepositoryPane.externalWorktreesDescription',
           'Override whether worktrees created outside Orca appear for this project.'
         )}
-        keywords={[repo.displayName, 'external', 'non-Orca', 'visibility', 'sidebar']}
+        keywords={externalWorktreesSearch.keywords}
         className="space-y-2 py-3"
         forceVisible={forceVisible}
       >
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <Label className="text-sm font-semibold">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 grow basis-40 space-y-1">
+            <Label htmlFor={selectId}>
               {t('auto.components.settings.RepositoryPane.externalWorktrees', 'External worktrees')}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -99,7 +105,11 @@ export function RepositoryWorktreeDefaultsSection({
             value={repo.externalWorktreeVisibility ?? 'global'}
             onValueChange={(value) => void updateVisibility(value)}
           >
-            <SelectTrigger size="sm" className="h-8 w-[132px] text-xs">
+            <SelectTrigger
+              id={selectId}
+              size="sm"
+              className="h-auto! min-h-8 max-w-full text-left whitespace-normal min-w-[132px]"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -123,7 +133,7 @@ export function RepositoryWorktreeDefaultsSection({
           'auto.components.settings.RepositoryPane.8984d06520',
           'Default base branch or ref when creating worktrees.'
         )}
-        keywords={[repo.displayName, 'base ref', 'branch']}
+        keywords={baseSearch.keywords}
         className="space-y-3 py-3"
         forceVisible={forceVisible}
       >
@@ -145,14 +155,7 @@ export function RepositoryWorktreeDefaultsSection({
           'auto.components.settings.RepositoryPane.e63bb96a9b',
           'Project-specific directory for new worktrees.'
         )}
-        keywords={[
-          repo.displayName,
-          'worktree path',
-          'workspace path',
-          'directory',
-          'relative',
-          '../worktrees'
-        ]}
+        keywords={locationSearch.keywords}
         className="space-y-2 py-3"
         forceVisible={forceVisible}
       >

@@ -3,8 +3,13 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 
-export function getBrowserLinkRoutingShortcutLabel(platform: { isMac: boolean }): string {
-  return platform.isMac ? '⇧⌘-click' : 'Shift+Ctrl+click'
+export function getBrowserLinkRoutingShortcutLabel(
+  platform: { isMac: boolean },
+  t: Translate = translate
+): string {
+  return platform.isMac
+    ? t('auto.components.settings.BrowserLinkRoutingSetting.shortcutMac', '⇧⌘-click')
+    : t('auto.components.settings.BrowserLinkRoutingSetting.shortcutOther', 'Shift+Ctrl+click')
 }
 
 // Modifier inversion changes always-copy; use complete localized variants because sentence suffixes cannot be safely stitched across locales.
@@ -22,7 +27,7 @@ export function getBrowserLinkRoutingDescription(
   return t(
     'auto.components.settings.BrowserLinkRoutingSetting.description',
     'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.',
-    { shortcut: getBrowserLinkRoutingShortcutLabel(platform) }
+    { shortcut: getBrowserLinkRoutingShortcutLabel(platform, t) }
   )
 }
 
@@ -113,6 +118,48 @@ export function getLinkRoutingBackgroundSearchEntry(t?: Translate): SettingsSear
       ...translateSearchKeyword(
         'auto.components.settings.browser.search.linkRoutingBackground.tab',
         'tab',
+        undefined,
+        t
+      )
+    ]
+  }
+}
+
+export function getLinkPlacementSearchEntry(t: Translate = translate): SettingsSearchEntry {
+  return {
+    title: t('auto.components.settings.BrowserLinkPlacementSetting.title', 'Open links as'),
+    description: t(
+      'auto.components.settings.BrowserLinkPlacementSetting.description',
+      'Split opens a link beside the pane you clicked. Tab opens it as a tab in that pane.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.2d2d995c58',
+        'browser',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.bea27bac4b',
+        'links',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkPlacement.split',
+        'split',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkRoutingBackground.tab',
+        'tab',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkPlacement.group',
+        'group',
         undefined,
         t
       )

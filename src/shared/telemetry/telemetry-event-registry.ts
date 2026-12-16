@@ -1,3 +1,9 @@
+import {
+  automaticAccountSwitchAttemptSchema,
+  automaticAccountSwitchContinuedSchema,
+  automaticAccountSwitchLimitReachedSchema,
+  automaticAccountSwitchingSettingChangedSchema
+} from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
@@ -8,7 +14,7 @@ import {
 } from './schemas/telemetry-onboarding-language-schemas'
 import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usage-schema'
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
-import { legacyJournalRetirementSchema } from './schemas/telemetry-legacy-journal-retirement-schema'
+import { legacyJournalRetirementTelemetrySchema } from './schemas/telemetry-legacy-journal-retirement-schema'
 import {
   chatHistoryCleanupRunSchema,
   deletedChatsDiscardSchema
@@ -122,6 +128,7 @@ import {
   addRepoNestedImportResultSchema,
   addRepoNestedScanResultSchema,
   addRepoSetupStepActionEventSchema,
+  multiRepoProjectChangedSchema,
   setupScriptPromptActionSchema,
   setupScriptPromptShownSchema,
   workspaceCreateFailedSchema
@@ -173,6 +180,7 @@ export const eventSchemas = {
   add_repo_nested_scan_result: addRepoNestedScanResultSchema,
   add_repo_nested_import_action: addRepoNestedImportActionSchema,
   add_repo_nested_import_result: addRepoNestedImportResultSchema,
+  multi_repo_project_changed: multiRepoProjectChangedSchema,
   workspace_created: workspaceCreatedSchema,
   workspace_create_failed: workspaceCreateFailedSchema,
   workspace_create_more: workspaceCreateMoreSchema,
@@ -293,7 +301,7 @@ export const eventSchemas = {
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
-  legacy_journal_retirement: legacyJournalRetirementSchema,
+  legacy_journal_retirement: legacyJournalRetirementTelemetrySchema,
   chat_history_cleanup_run: chatHistoryCleanupRunSchema,
   deleted_chats_discard: deletedChatsDiscardSchema,
 
@@ -301,6 +309,11 @@ export const eventSchemas = {
 
   codex_history_move_status: codexHistoryMoveStatusSchema,
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
+
+  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
+  automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
+  automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
+  automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
 
   ...browserExtensionsEventSchemas
 } as const

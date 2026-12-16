@@ -2,6 +2,7 @@ import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/bro
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { recordClientHostViewer } from './paired-runtime-browser-client-host-viewers'
+import { publishClientHostLost } from './paired-runtime-browser-client-host-loss'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { app } from 'electron'
@@ -88,7 +89,7 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
 
 const browserClientHosts =
   new PairedRuntimeBrowserClientHostRegistry<ProductionBrowserClientHostStart>({
-    createComposition: (input) => {
+    createComposition: (input, { onActivitySettled }) => {
       // Authority replacement rebinds this composition-owned transport to the new lease.
       const fileChannel = new BrowserClientFileChannelTransport()
       const stagingRoot = browserClientFileStagingRoot(input.environmentId)
@@ -174,7 +175,8 @@ const browserClientHosts =
           routes.pageMetadata.bind(host)
           return host
         },
-        onError: (error) => retireFailedEnvironmentHost(input.environmentId, error)
+        onError: (error) => retireFailedEnvironmentHost(input.environmentId, error),
+        onActivitySettled
       })
     }
   })
@@ -305,6 +307,7 @@ function retireFailedEnvironmentHost(environmentId: string, error: Error): void 
       closeError instanceof Error ? closeError.message : String(closeError)
     )
   })
+  publishClientHostLost(environmentId, error)
 }
 
 function notifyRouteProfilesChanged(): void {

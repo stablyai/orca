@@ -112,6 +112,7 @@ describe('RRULE parts the scheduler drops', () => {
     ['FREQ=DAILY;BYDAY=MO;BYHOUR=9;BYMINUTE=0', 'BYDAY=MO'],
     ['FREQ=HOURLY;BYHOUR=9;BYMINUTE=0', 'BYHOUR=9'],
     ['FREQ=WEEKLY;BYDAY=MO;BYDAY=WE;BYHOUR=9', 'BYDAY=MO'],
+    ['FREQ=WEEKLY;BYDAY=MO,,FR;BYHOUR=9', 'BYDAY=MO,,FR'],
     ['FREQ=DAILY;BYMINUTE=', 'BYMINUTE='],
     ['FREQ=DAILY;BYHOUR=9=10', 'BYHOUR=9=10']
   ])('refuses %s as new input, naming %s', (rule, part) => {
@@ -129,6 +130,7 @@ describe('RRULE parts the scheduler drops', () => {
   // A move re-creates the automation on another host, whose create check refuses dropped parts.
   it.each([
     [everyOtherWednesday, 'FREQ=WEEKLY;BYDAY=WE;BYHOUR=11;BYMINUTE=0'],
+    ['FREQ=WEEKLY;BYDAY=MO,,FR;BYHOUR=9', 'FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9;BYMINUTE=0'],
     ['FREQ=WEEKLY;BYDAY=MO;BYDAY=WE;BYHOUR=9;COUNT=3', 'FREQ=WEEKLY;BYDAY=WE;BYHOUR=9;BYMINUTE=0'],
     ['FREQ=DAILY;BYDAY=MO;BYHOUR=9=10;UNTIL=20270101T000000Z', 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'],
     ['FREQ=HOURLY;BYHOUR=9;BYMINUTE=15;INTERVAL=3', 'FREQ=HOURLY;BYMINUTE=15'],

@@ -78,7 +78,6 @@ const SHARED_PACKAGE_PREFIXES = [
   'config/scripts/development/launch/run-electron-vite',
   'config/scripts/desktop-build/execution/run-electron-vite',
   'skills/',
-  'skill-guides/',
   'resources/build/',
   'resources/native-chat-visuals/',
   'resources/onboarding/',
@@ -197,6 +196,8 @@ export function isCloudTestRunnerInput(file) {
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
+  'src/main/git/command-runner/git-inherited-output.win32.test.ts',
+  'src/main/git/command-runner/git-worker-loss-fences.win32.test.ts',
   'src/main/git/command-runner/process-capture/process-spec-worker-launch.test.ts',
   'src/shared/__tests__/process-host/windows-command-line.win32.test.ts',
   'src/shared/__tests__/process-host/windows-cmd-shim-resolution.test.ts',
@@ -206,8 +207,10 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/agent-hooks/installation/testing/windows-batch-hook-launchers.test.ts',
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
   'src/main/windows/windows-native-registry.test.ts',
+  'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
   'src/main/daemon/provider-relay/testing/provider-relay-windows-exit.win32.test.ts',
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
+  'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
   'src/main/orca-profiles/profile-index-store.test.ts',
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',
@@ -223,7 +226,8 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/cli/launchers/cli-dev-launcher.win32.test.ts',
   'src/main/native-chat/checkpoints/git-checkpoint-blocking-ancestor.test.ts',
   'src/main/native-chat/checkpoints/git-checkpoint-restore-preflight.test.ts',
-  'src/main/managed-server/install/remote-windows-script-file.windows.test.ts'
+  'src/main/managed-server/install/remote-windows-script-file.windows.test.ts',
+  'src/main/plugins/workers/plugin-host-entry.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
@@ -274,6 +278,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/managed-server/install/remote-windows-script-file',
   'src/main/orca-profiles/',
   'src/main/persistence/profile-state/',
+  'src/main/plugins/workers/',
   'src/main/runtime/files/watch/windows-file-watch',
   'src/main/runtime/rpc/server/pairing/',
   'src/main/ssh/remote-exec/ssh-remote-powershell',
@@ -283,6 +288,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/shared/file-watch/windows-',
   'src/shared/file-write/windows-',
   'src/shared/orca-profiles/',
+  'src/shared/plugins/workers/plugin-host-protocol.ts',
   'src/shared/secure-storage/'
 ]
 

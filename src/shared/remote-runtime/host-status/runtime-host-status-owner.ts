@@ -251,7 +251,7 @@ export class RuntimeHostStatusOwner {
       this.update({
         checkedAt: Date.now(),
         verification: blockedReason ? 'blocked' : 'unavailable',
-        ...(blockedReason ? { blockedReason } : {})
+        ...(blockedReason ? { blockedReason, status: null } : {})
       })
       this.scheduleRetry()
     }

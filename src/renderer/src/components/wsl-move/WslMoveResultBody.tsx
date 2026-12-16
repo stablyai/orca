@@ -151,7 +151,7 @@ export function WslMoveResultBody({
           <div className="space-y-1">
             <p>{wslMoveRefusalMessage(result, distro, undefined, t)}</p>
             {result.reasons?.length ? (
-              <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+              <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground wrap-anywhere">
                 {result.reasons.map((reason) => (
                   <li key={reason}>{reason}</li>
                 ))}

@@ -3,6 +3,7 @@ import { open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { brotliDecompress, createBrotliDecompress } from 'node:zlib'
+import { readFileHandleBytes } from '../../../../filesystem/local-file-io/local-regular-file-read'
 import {
   mobileWebBundleBrotliPath,
   type MobileWebBundleAsset
@@ -91,9 +92,8 @@ export async function readMobileWebBundleAssetWindow(
   length: number
 ): Promise<Buffer> {
   const wanted = Math.min(length, Math.max(0, asset.byteLength - offset))
-  const buffer = Buffer.alloc(wanted)
   if (wanted === 0) {
-    return buffer
+    return Buffer.alloc(0)
   }
   // Use only the exact manifest member; its schema rejects absolute paths, backslashes and traversal.
   let handle
@@ -113,42 +113,14 @@ export async function readMobileWebBundleAssetWindow(
     throw error
   }
   try {
-    const filled = await fillMobileWebBundleReadWindow(handle, buffer, wanted, offset)
-    if (filled !== wanted) {
+    const bytes = await readFileHandleBytes(handle, offset, wanted)
+    if (bytes.length !== wanted) {
       throw new Error(
-        `short read of ${asset.path}: ${String(filled)} of ${String(wanted)} bytes at ${String(offset)}`
+        `short read of ${asset.path}: ${String(bytes.length)} of ${String(wanted)} bytes at ${String(offset)}`
       )
     }
-    return buffer
+    return bytes
   } finally {
     await handle.close()
   }
-}
-
-/** Keep the positional reader structural for tests; importing relay's equivalent would pull its dispatcher graph into the runtime bundle. */
-type PositionalReader = {
-  read(
-    buffer: Buffer,
-    offset: number,
-    length: number,
-    position: number
-  ): Promise<{ bytesRead: number }>
-}
-
-/** Fill the window across short reads; only a zero-byte read proves early EOF. */
-export async function fillMobileWebBundleReadWindow(
-  reader: PositionalReader,
-  buffer: Buffer,
-  wanted: number,
-  offset: number
-): Promise<number> {
-  let filled = 0
-  while (filled < wanted) {
-    const { bytesRead } = await reader.read(buffer, filled, wanted - filled, offset + filled)
-    if (bytesRead === 0) {
-      break
-    }
-    filled += bytesRead
-  }
-  return filled
 }

@@ -6,6 +6,7 @@ import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getAccountsOpencodeSearchEntries } from '../accounts-search'
 
 type CredentialStatus = boolean | 'loading' | 'unavailable'
 
@@ -65,7 +66,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
         'auto.components.settings.AccountsPane.opencodeGo.apiKey.description',
         'Optional override. Orca otherwise uses the key OpenCode saved when you ran /connect, then OPENCODE_API_KEY.'
       )}
-      keywords={['opencode', 'go', 'api', 'key', 'connect', 'rate limit', 'status bar']}
+      keywords={getAccountsOpencodeSearchEntries()[2]?.keywords}
       className="space-y-2 py-3"
     >
       <div className="flex items-center gap-2">

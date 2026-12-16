@@ -73,6 +73,7 @@ export const BOT_ACCESS_COPY = {
   reachSlack: 'Post in Slack as {{name}}',
   reachDiscord: 'Post in Discord as {{name}}',
   reachTelegram: 'Post in Telegram as {{name}}',
+  reachLark: 'Post in Feishu / Lark as {{name}}',
   reachGitHub: 'Comment, review and push on GitHub as you',
   reachGoogleEmail: 'Read and send your email',
   reachGoogleCalendar: 'Use your calendar',
@@ -81,14 +82,7 @@ export const BOT_ACCESS_COPY = {
   reachGoogleSheets: 'Read and edit your Sheets',
   reachGoogleUnknown: 'Your Google account, as far as you allowed it when you signed in',
   trust: 'Add only people you’d trust at your keyboard.',
-  adviceHeading: 'Before you share',
-  fixOnlyMe: 'Keep {{name}} to yourself',
-  fixOnlyMeDetail: 'Removes the people you added here.',
   fixOnlyMeAction: 'Keep only me',
-  fixGoogle: 'Turn off Google for {{name}}',
-  fixGoogleDetail: 'For everyone, you included, from its next Google request.',
-  fixGoogleAction: 'Turn off',
-  fixGoogleDone: 'Google is off for {{name}}.',
   fixAsk: 'Start new conversations in Ask for approval',
   fixAskDetail:
     '{{name}} asks before more of its work. Whoever asked can still approve. Conversations already open keep their permission.',
@@ -102,10 +96,7 @@ export const BOT_ACCESS_COPY = {
   fixAskConfirm: 'Start new conversations in Ask for approval?',
   fixOnlyMeFailed: 'Couldn’t remove {{names}}. Try again.',
   fixAskDone: 'New conversations start in Ask for approval.',
-  undo: 'Undo',
-  separateBot:
-    'A separate bot for the team gets its own permission, Google switch and tools. It still runs on {{computer}} as you.',
-  newBot: 'New bot…'
+  undo: 'Undo'
 } as const
 
 export type BotAccessCopyId = keyof typeof BOT_ACCESS_COPY

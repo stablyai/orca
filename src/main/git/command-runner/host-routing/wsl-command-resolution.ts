@@ -1,3 +1,4 @@
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
@@ -87,6 +88,9 @@ const GIT_OUTPUT_LOCALE_ENV_ARGS = Object.entries(UNTRANSLATED_GIT_OUTPUT_ENV).m
   ([key, value]) => `${key}=${value}`
 )
 
+const GH_NON_INTERACTIVE_SHELL_PREFIX =
+  "GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 GH_NO_EXTENSION_UPDATE_NOTIFIER=1 GH_SPINNER_DISABLED=1 GH_PAGER='' NO_COLOR=1 CLICOLOR_FORCE=0 GH_FORCE_TTY='' GH_DEBUG='' "
+
 // Override object-store values after login profiles run, appending profile alternates.
 function wslGitObjectStorePrefix(env: NodeJS.ProcessEnv | undefined): string {
   const objectDirectory = env?.GIT_OBJECT_DIRECTORY
@@ -158,6 +162,9 @@ export function resolveCommand(
     return { binary: command, command, args, cwd, wsl: null, wslMode: null }
   }
 
+  // Every Git/gh/glab run in an offline bridge project stops here, user act or not (slice 10):
+  // a UNC cwd or a drive letter mapped into the distro, the same decision as the access gate.
+  assertWslBridgePathOnline(cwd)
   // Distro hints route global CLI calls that have no cwd to identify a WSL guest.
   const cwdWsl = cwd ? parseWslPath(cwd) : null
   const wsl: WslPathInfo | null =
@@ -196,11 +203,13 @@ export function resolveCommand(
       ? null
       : guest.words[0]
   const escapedArgs = hostCwd === null ? guest.words : guest.words.slice(1)
-  // WSL does not inherit unlisted Windows env vars; carry locale pins in the command.
+  // WSL does not inherit unlisted Windows env vars; carry locale and non-interactive pins in the command.
   const localePrefix =
     command === 'git'
       ? `${GIT_OUTPUT_LOCALE_SHELL_PREFIX} ${wslGitObjectStorePrefix(options.env)}${wslGitCheckpointEnvPrefix(options.env)}`
-      : ''
+      : command === 'gh'
+        ? `${GH_NON_INTERACTIVE_SHELL_PREFIX}GH_TELEMETRY=${quotePosixShell(options.env?.GH_TELEMETRY ?? 'false')} `
+        : ''
   const editorPrefix =
     command === 'git' && options.env?.GIT_EDITOR !== undefined
       ? `GIT_EDITOR=${quotePosixShell(options.env.GIT_EDITOR)} `
@@ -228,7 +237,9 @@ export function resolveCommand(
       options.wslGitReadEnvironment.gitPath
     ]
     // Plain argv when every path is already a guest path; a drive path needs a non-login shell to expand.
-    const guestArgv = guest.prelude
+    // WSL before 2.5.4 rejects an empty --exec argument (E_INVALIDARG), so '' also needs the shell.
+    const viaShell = Boolean(guest.prelude) || guestArgs.includes('')
+    const guestArgv = viaShell
       ? [
           '/bin/sh',
           '-c',
@@ -255,16 +266,15 @@ export function resolveCommand(
     )
   }
 
+  const base = { binary: wslExe, cwd: resolveWslInteropSpawnCwd(), wsl }
   if (options.useWslLoginShell) {
     // Fence only buffered reads: login rc output contaminates stdout, but markers would corrupt streaming records.
     if (options.captureLoginShellOutput) {
       const captured = buildWslCapturedLoginShellCommand(shellCmd)
       return withWslProcessGroupTermination(
         {
-          binary: wslExe,
+          ...base,
           args: buildWslExecArgs(wsl.distro, ['sh', '-lc', captured.command]),
-          cwd: resolveWslInteropSpawnCwd(),
-          wsl,
           wslMode: 'login-shell',
           captured
         },
@@ -273,10 +283,8 @@ export function resolveCommand(
     }
     return withWslProcessGroupTermination(
       {
-        binary: wslExe,
+        ...base,
         args: buildWslExecArgs(wsl.distro, ['sh', '-lc', buildWslLoginShellCommand(shellCmd)]),
-        cwd: resolveWslInteropSpawnCwd(),
-        wsl,
         wslMode: 'login-shell'
       },
       options.terminationBarrier
@@ -285,11 +293,8 @@ export function resolveCommand(
 
   return withWslProcessGroupTermination(
     {
-      binary: wslExe,
+      ...base,
       args: buildWslExecArgs(wsl.distro, ['bash', '-c', shellCmd]),
-      // Use a stable Win32 spawn cwd; inheriting Orca's deletable UNC cwd can break CreateProcessW.
-      cwd: resolveWslInteropSpawnCwd(),
-      wsl,
       wslMode: 'non-login-shell'
     },
     options.terminationBarrier
@@ -324,16 +329,18 @@ export function withWslPreparation(
   preparation: { script: string; args: string[] }
 ): ResolvedCommand {
   const execIndex = command.args.indexOf('--exec')
+  const head = command.args.slice(0, execIndex + 1)
+  const tail = command.args.slice(execIndex + 1)
   return {
     ...command,
     args: [
-      ...command.args.slice(0, execIndex + 1),
+      ...head,
       '/bin/sh',
       '-c',
       preparation.script,
       'orca-generation',
       ...preparation.args,
-      ...command.args.slice(execIndex + 1)
+      ...tail
     ]
   }
 }

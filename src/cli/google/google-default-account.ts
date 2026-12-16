@@ -1,7 +1,8 @@
 // `orca google default`: the account Google commands and automation rules use when they name none.
 import type { GoogleStatusView } from '../../shared/google/google-connect-types'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentStringFlag } from '../arguments/flags'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { caller, prepare } from './google'
@@ -9,7 +10,7 @@ import { caller, prepare } from './google'
 export const GOOGLE_DEFAULT_HANDLERS: Record<string, CommandHandler> = {
   'google default': async (ctx) => {
     prepare(ctx, 'orca google default')
-    const account = getOptionalStringFlag(ctx.flags, 'account')
+    const account = getPresentStringFlag(ctx.flags, 'account')
     if (account) {
       const result = await ctx.client.call<{ defaultAccount: string }>('google.default.set', {
         ...caller(),
@@ -50,5 +51,5 @@ export function googleDefaultAccountLine(
   if (accounts.length === 0) {
     return 'No Google account is connected on this computer.'
   }
-  return `Couldn't read this computer's default Google account, so commands and automation rules without --account don't run. Pick one with \`orca google default --account <email>\`: ${accounts.join(', ')}.`
+  return `Couldn't read this computer's default Google account, so commands and automation rules without --account don't run. Pick one with \`${resolveInvokedCliCommand()} google default --account <email>\`: ${accounts.join(', ')}.`
 }
