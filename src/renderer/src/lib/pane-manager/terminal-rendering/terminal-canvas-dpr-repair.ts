@@ -21,8 +21,10 @@ type XtermRendererInternals = {
 
 // 'released': the hidden backing was collapsed and its reveal restore resizes at the current DPR, so callers treat it as current.
 export type PaneWebglCanvasDprRepairState = 'current' | 'deferred' | 'released' | 'repaired'
+// String ids label detached terminals (copy-mode snapshots) so diagnostics never alias a live pane.
+type WebglCanvasDprRepairTarget = Pick<ManagedPane, 'terminal'> & { id: ManagedPane['id'] | string }
 
-function getXtermRenderer(pane: ManagedPane): XtermRendererInternals | undefined {
+function getXtermRenderer(pane: Pick<ManagedPane, 'terminal'>): XtermRendererInternals | undefined {
   return (
     pane.terminal as unknown as {
       _core?: { _renderService?: { _renderer?: { value?: XtermRendererInternals } } }
@@ -33,6 +35,16 @@ function getXtermRenderer(pane: ManagedPane): XtermRendererInternals | undefined
 export function repairPaneWebglCanvasDpr(
   pane: ManagedPane,
   mode: 'resize' | 'wake' = 'resize'
+): PaneWebglCanvasDprRepairState {
+  return repairWebglCanvasDpr(
+    pane,
+    mode === 'wake' ? () => presentPaneViewport(pane, true) : undefined
+  )
+}
+
+function repairWebglCanvasDpr(
+  pane: WebglCanvasDprRepairTarget,
+  presentOnWake?: () => void
 ): PaneWebglCanvasDprRepairState {
   const renderer = getXtermRenderer(pane)
   const canvas = renderer?._canvas ?? renderer?._gl?.canvas
@@ -70,9 +82,9 @@ export function repairPaneWebglCanvasDpr(
     // Refresh cached DPR/dimensions before resize rebuilds backing and layer sizes.
     renderer.handleDevicePixelRatioChange?.()
     renderer.handleResize?.(pane.terminal.cols, pane.terminal.rows)
-    if (mode === 'wake') {
+    if (presentOnWake) {
       // The first DPR repair can precede the wake sweep that waits for DEC 2026 to close.
-      presentPaneViewport(pane, true)
+      presentOnWake()
     } else if (!presentEmptiedCanvas(pane.terminal)) {
       pane.terminal.refresh(0, pane.terminal.rows - 1)
     }
@@ -88,6 +100,10 @@ export function repairPaneWebglCanvasDpr(
     devicePixelRatio: view.devicePixelRatio
   })
   return 'repaired'
+}
+
+export function repairPaneWebglCanvasDprMismatch(pane: WebglCanvasDprRepairTarget): boolean {
+  return repairWebglCanvasDpr(pane) === 'repaired'
 }
 
 /** Reveal of a released canvas: reallocate and draw past xterm's still-paused renderer so the first painted frame has content. Reuses the cached layout and atlas unless the DPR changed while hidden. */

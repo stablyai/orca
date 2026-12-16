@@ -18,7 +18,7 @@ import { presentEmptiedCanvas } from './terminal-render-pause-release'
 import {
   createHiddenWebglReleaseHooks,
   getXtermWebglCanvas,
-  releaseXtermWebglContext
+  releaseXtermWebglContext as releaseWebglContext
 } from './terminal-webgl-atlas-shrink'
 import {
   releaseWebglCanvasBackingWhileHidden,
@@ -132,6 +132,10 @@ export function isPaneWebglContextLost(pane: ManagedPaneInternal): boolean {
   }
 }
 
+export function releaseXtermWebglContext(webglAddon: WebglAddon | null): void {
+  releaseWebglContext(webglAddon, stopReleasingWebglCanvasBacking)
+}
+
 export function disposeWebgl(
   pane: ManagedPaneInternal,
   options?: { refreshDimensions?: boolean; detachDomRenderer?: boolean }
@@ -142,7 +146,7 @@ export function disposeWebgl(
   const hadWebgl = Boolean(pane.webglAddon)
   if (pane.webglAddon) {
     setPaneHiddenDomPreserved(pane, false)
-    releaseXtermWebglContext(pane.webglAddon, stopReleasingWebglCanvasBacking)
+    releaseXtermWebglContext(pane.webglAddon)
     try {
       pane.webglAddon.dispose()
     } catch {}
@@ -326,7 +330,7 @@ export function attachWebgl(pane: ManagedPaneInternal, reservation?: 'prewarm'):
     pane.webglAttachFailedSinceRecovery = true
     console.warn('[terminal] WebGL unavailable for pane', pane.id, '— using DOM renderer:', err)
     untrackTerminalWebglAtlasPane(pane)
-    releaseXtermWebglContext(webglAddon, stopReleasingWebglCanvasBacking)
+    releaseXtermWebglContext(webglAddon)
     try {
       webglAddon?.dispose()
     } catch {}
