@@ -134,19 +134,21 @@ export async function findTerminalLimitPane(
   now: () => number
 ): Promise<
   | { timedOut: true; warm?: Promise<boolean> }
-  | { timedOut: false; pane: AutomaticSwitchTerminalPane | null }
+  | { timedOut: false; warmReady: boolean; pane: AutomaticSwitchTerminalPane | null }
 > {
   const warm =
     terminal.warm?.() ??
-    (isRestored && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts() : null)
-  if (warm && !(await awaitWithinDeadline(warm, deadline, now)).ok) {
+    (isRestored && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts() : undefined)
+  const warmed = warm ? await awaitWithinDeadline(warm, deadline, now) : null
+  if (warmed && !warmed.ok) {
     return { timedOut: true, warm }
   }
+  const warmReady = warmed?.value ?? true
   if (terminal.paneForKey) {
-    return { timedOut: false, pane: terminal.paneForKey(paneKey) }
+    return { timedOut: false, warmReady, pane: terminal.paneForKey(paneKey) }
   }
   const listed = await awaitWithinDeadline(terminal.panes(), deadline, now)
   return listed.ok
-    ? { timedOut: false, pane: listed.value.find((c) => c.paneKey === paneKey) ?? null }
+    ? { timedOut: false, warmReady, pane: listed.value.find((c) => c.paneKey === paneKey) ?? null }
     : { timedOut: true }
 }

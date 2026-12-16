@@ -342,8 +342,9 @@ describe('automatic-switch-onward invariants', () => {
       }
     })
     let followupResult = false
-    let now = NOW + 1_000
+    let now = NOW + 1_500
     let warm = async () => true
+    let hydrated = true
     const tul = new TerminalUsageLimit({
       now: () => now,
       attemptTimeoutMs: 50,
@@ -382,7 +383,7 @@ describe('automatic-switch-onward invariants', () => {
                 paneForKey: () =>
                   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane stub
                   currentPane as never,
-                paneAccount: (p) => (p.pty.ptyId === 'pty-a' ? 'a' : 'b')
+                paneAccount: (p) => (hydrated ? (p.pty.ptyId === 'pty-a' ? 'a' : 'b') : undefined)
               }
             }
           ]
@@ -426,21 +427,30 @@ describe('automatic-switch-onward invariants', () => {
     expect(switchFn).toHaveBeenCalledTimes(2)
     hookRow = { ...row, stateStartedAt: NOW + 1_500 }
     const ready = Promise.withResolvers<boolean>()
-    warm = () => {
-      now = NOW + 1_550
+    warm = vi.fn(() => {
+      now += 50
       return ready.promise
-    }
+    })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane change stub
     tul.observe(doneChange as never)
     // Worker turn-stop reports wait on this registered onward outcome.
     const onwardOutcome = tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)
     expect(onwardOutcome).not.toBeNull()
     expect(await onwardOutcome).toEqual({ outcome: 'unmoved' })
-    expect(switchFn).toHaveBeenCalledTimes(2)
-    warm = async () => true
     ready.resolve(true)
     await Promise.resolve()
-    await Promise.resolve()
+    expect(await tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)).toEqual({ outcome: 'unmoved' })
+    expect(warm).toHaveBeenCalledTimes(2)
+    hydrated = false
+    warm = vi.fn(async () => false)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal pane change stub
+    tul.observe(doneChange as never)
+    expect(await tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)).toEqual({ outcome: 'unmoved' })
+    expect(warm).toHaveBeenCalledTimes(1)
+    expect(switchFn).toHaveBeenCalledTimes(2)
+    hydrated = true
+    warm = async () => true
+    tul.reconcileHydratedPane('tab:leaf')
     expect(await tul.awaitLimitSwitch('tab:leaf', NOW + 1_500)).toEqual({
       outcome: 'moved',
       continued: true

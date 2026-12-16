@@ -40,6 +40,7 @@ import {
 
 const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
 
+/** Event-driven terminal usage-limit trigger and spent-account turn-end mover. */
 export class TerminalUsageLimit {
   private readonly outcomeByPane = new Map<string, outcomes.TerminalOutcomeEntry>()
   private readonly settledOutcomeKeys = new Set<string>()
@@ -81,6 +82,9 @@ export class TerminalUsageLimit {
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
     const entry = this.outcomeByPane.get(change.paneKey)
+    if (entry?.onward && entry.unhydrated && entry.stateStartedAt === eligibleRow?.stateStartedAt) {
+      retry ??= entry
+    }
     if (
       retry &&
       !outcomes.canRetryTerminalWarm(entry, retry, eligibleRow, this.deps.phaseOf(change.paneKey))
@@ -128,21 +132,16 @@ export class TerminalUsageLimit {
       )
     }
     if (eligibleRow && adapter?.terminal && (onward || limit)) {
+      const failure = limit ?? {}
+      const warmRetry = retry
+        ? undefined
+        : (entry: outcomes.TerminalOutcomeEntry) => this.observe(change, entry)
       outcomes.trackTerminalOutcome(
         this.outcomeByPane,
         this.settledOutcomeKeys,
         change.paneKey,
         eligibleRow,
-        (entry) =>
-          this.handle(
-            eligibleRow,
-            adapter,
-            limit ?? {},
-            onward,
-            isRestored,
-            entry,
-            retry ? undefined : () => this.observe(change, entry)
-          ),
+        (entry) => this.handle(eligibleRow, adapter, failure, onward, isRestored, entry, warmRetry),
         true
       )
     }
@@ -163,8 +162,11 @@ export class TerminalUsageLimit {
   }
 
   classifyLimit(row: AgentStatusIpcPayload, now: number) {
-    const adapter = row.agentType ? this.adapterForAgent(row.agentType) : undefined
-    return classifyTerminalAdapterLimit(adapter, row, now)
+    return classifyTerminalAdapterLimit(
+      row.agentType ? this.adapterForAgent(row.agentType) : undefined,
+      row,
+      now
+    )
   }
 
   private adapterForAgent(agentType: string): AutomaticSwitchAdapter | undefined {
@@ -180,7 +182,7 @@ export class TerminalUsageLimit {
     pending: ActiveTerminalOnward | null,
     isRestored: boolean,
     entry: outcomes.TerminalOutcomeEntry,
-    retryWarm?: () => void
+    retryWarm?: (entry: outcomes.TerminalOutcomeEntry) => void
   ): Promise<TerminalLimitSwitchOutcome> {
     const { paneKey } = row
     const terminal = adapter.terminal!
@@ -196,15 +198,15 @@ export class TerminalUsageLimit {
     const pane = resolved.timedOut ? null : resolved.pane
     const account = pane ? terminal.paneAccount(pane) : undefined
     if (!pane || account === undefined) {
-      entry.unhydrated = isRestored || resolved.timedOut ? true : undefined
+      entry.unhydrated = isRestored || resolved.timedOut || !resolved.warmReady ? true : undefined
+      entry.onward = entry.unhydrated ? pending : undefined
       if (resolved.timedOut && retryWarm) {
-        entry.onward = pending
-        void resolved.warm?.then((ready) => ready && retryWarm()).catch(() => undefined)
+        void resolved.warm?.then((ready) => ready && retryWarm(entry)).catch(() => undefined)
       }
       return UNMOVED
     }
     const onwardAccount = resolveTerminalOnwardAccount(pending ?? undefined, adapter, pane, account)
-    const onward = onwardAccount === null ? undefined : (pending ?? undefined)
+    const onward = onwardAccount === null ? null : pending
     if (onward && !onwardAccount) {
       return UNMOVED
     }
@@ -250,7 +252,7 @@ export class TerminalUsageLimit {
       turnEndedAt,
       resetAt,
       account,
-      onward,
+      onward: onward ?? undefined,
       onwardAccount: onwardAccount ?? undefined,
       deps: this.deps,
       isCurrent,

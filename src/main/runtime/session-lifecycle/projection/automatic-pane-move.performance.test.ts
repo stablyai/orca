@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -12,6 +12,7 @@ import {
   type AutomaticTerminalRuntime
 } from './automatic-terminal-adapters'
 
+beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
 const makePty = (ptyId: string, connected = true): RuntimePtyWorktreeRecord =>
@@ -214,7 +215,6 @@ it('scans once per switch across N=50 and N=300 tracked panes while preserving i
     expect(claudePaneOfCalls).toBe(totalPanes)
   }
 
-  vi.useFakeTimers()
   await runScale(50, 45)
   await runScale(300, 100)
 })
