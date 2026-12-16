@@ -1,4 +1,5 @@
 import { it, expect } from 'vitest'
+import { callBytes } from './mcp-app-snapshot'
 import { McpAppPreviews } from './mcp-app-previews'
 
 it('never attaches a late preview after its row has completed', async () => {
@@ -26,4 +27,53 @@ it('never attaches a late preview after its row has completed', async () => {
   delayed.resolve(app)
   await finished
   expect(attached).toEqual(['b'])
+})
+
+it('reserves the cancellation envelope before admitting a running snapshot', () => {
+  const input = { text: 'x'.repeat(3145693) }
+  expect(callBytes({ input, result: null })).toBeNull()
+  const smaller = { text: input.text.slice(64) }
+  expect(callBytes({ input: smaller, result: null })).not.toBeNull()
+  const bytes = callBytes({
+    input: smaller,
+    result: { content: [{ type: 'text', text: 'y'.repeat(256) }] }
+  })
+  expect(bytes?.toString()).toContain('"cancelled":"The tool result exceeds the app size limit."')
+})
+
+it('terminates published previews on settlement or loss of the snapshot store', async () => {
+  const previews = new McpAppPreviews()
+  const app = {
+    server: 's',
+    tool: 't',
+    snapshotPath: 'gone',
+    documentPath: 'gone',
+    resourceUri: 'ui://example',
+    viewId: 'v',
+    revision: 'running'
+  }
+  const seen: unknown[] = []
+  for (const key of ['settled', 'lost']) {
+    const attached = Promise.withResolvers<void>()
+    previews.start(
+      key,
+      async () => app,
+      (value) => {
+        seen.push(value)
+        attached.resolve()
+      }
+    )
+    await attached.promise
+  }
+  const lost = await previews.finish('lost', { content: [] }, undefined, async () => null)
+  previews.cancelAll()
+  previews.cancelAll()
+  expect(seen).toHaveLength(3)
+  for (const terminal of [seen[2], lost]) {
+    expect(terminal).toMatchObject({
+      viewId: 'v',
+      cancelled: true,
+      revision: expect.not.stringMatching(/^running$/)
+    })
+  }
 })

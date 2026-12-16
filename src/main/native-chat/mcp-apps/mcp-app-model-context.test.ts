@@ -52,3 +52,17 @@ it('blocks removal from handoff until every writer declines or delivery consumes
   send?.delivered()
   expect(inspectMcpAppModelContext(session, 'row', next.id)).toBe('not-removed')
 })
+
+it('isolates updates from a later view that reuses the same tool row', () => {
+  const session = 'reused-row'
+  const row = { itemId: 'item', server: 's', tool: 't' }
+  setMcpAppModelContext(session, { ...row, viewId: 'first', text: 'private' })
+  const first = inspectMcpAppModelContext(session, 'item', undefined, 'first')
+  if (!first || first === 'not-removed') {
+    throw new Error('Missing context')
+  }
+  expect(inspectMcpAppModelContext(session, 'item', undefined, 'next')).toBeNull()
+  expect(inspectMcpAppModelContext(session, 'item', first.id, 'next')).toBe('not-removed')
+  setMcpAppModelContext(session, { ...row, viewId: 'next', text: '' })
+  expect(inspectMcpAppModelContext(session, 'item', first.id, 'first')).toBeNull()
+})

@@ -8,6 +8,7 @@ export const MCP_APP_MODEL_CONTEXT_MAX_BYTES = 16 * 1024
 
 export type McpAppModelContextUpdate = {
   itemId: string
+  viewId?: string
   server: string
   tool: string
   text: string
@@ -19,28 +20,29 @@ class McpAppModelContext {
     { id: string; raw: string; quoted: string; writers: number }
   >()
 
-  inspect(itemId: string, removeIf?: string): McpAppContextInspection {
-    const entry = this.latest.get(itemId)
+  inspect(key: string, removeIf?: string): McpAppContextInspection {
+    const entry = this.latest.get(key)
     if (removeIf !== undefined) {
       if (!entry || entry.id !== removeIf || entry.writers > 0) {
         return 'not-removed'
       }
-      this.latest.delete(itemId)
+      this.latest.delete(key)
       return null
     }
     return entry ? { id: entry.id, text: entry.raw, inFlight: entry.writers > 0 } : null
   }
 
   /** Replaces this app's context; empty text clears it. */
-  set({ itemId, server, tool, text }: McpAppModelContextUpdate): void {
-    this.latest.delete(itemId)
+  set({ itemId, viewId, server, tool, text }: McpAppModelContextUpdate): void {
+    const key = JSON.stringify([itemId, viewId])
+    this.latest.delete(key)
     if (text.trim() === '') {
       return
     }
     // The row id needs no escaping; server and tool names are free text, so they stay out of the tag.
     const id = itemId.replace(/[^\w.:-]/g, '_')
     const body = text.replaceAll('</mcp-app-context', '<\\/mcp-app-context')
-    this.latest.set(itemId, {
+    this.latest.set(key, {
       id: randomUUID(),
       writers: 0,
       raw: text,
@@ -112,11 +114,12 @@ export function setMcpAppModelContext(sessionId: string, update: McpAppModelCont
 export function inspectMcpAppModelContext(
   sessionId: string,
   itemId: string,
-  removeIf?: string
+  removeIf?: string,
+  viewId?: string
 ): McpAppContextInspection {
   const context = contexts.get(sessionId)
   const text = context
-    ? context.inspect(itemId, removeIf)
+    ? context.inspect(JSON.stringify([itemId, viewId]), removeIf)
     : removeIf === undefined
       ? null
       : 'not-removed'
