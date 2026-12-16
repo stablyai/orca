@@ -59,13 +59,17 @@ export function WorktreeJumpPaletteEntry({
       <CommandItem
         value={renderKey}
         onSelect={() => {
-          const previousIndex = controller.selectionItemIds.indexOf(renderKey)
+          // Disabled actions occupy a row even though keyboard selection skips them.
+          const rows = () =>
+            Array.from(
+              controller.listRef.current?.querySelectorAll<HTMLElement>('[cmdk-item]') ?? []
+            )
+          const previousIndex = rows().findIndex((row) => row.dataset.value === renderKey)
           flushSync(() => entry.onSeeMore?.())
-          const expandedItemId = Array.from(
-            controller.listRef.current?.querySelectorAll<HTMLElement>('[cmdk-item]') ?? []
-          )[previousIndex]?.getAttribute('data-value')
-          if (expandedItemId) {
-            controller.selectExplicitly(expandedItemId)
+          const expandedItem = rows()[previousIndex]
+          if (expandedItem?.dataset.value && expandedItem.ariaDisabled !== 'true') {
+            controller.selectExplicitly(expandedItem.dataset.value)
+            expandedItem.scrollIntoView({ block: 'nearest' })
           }
           controller.inputRef.current?.focus()
         }}
