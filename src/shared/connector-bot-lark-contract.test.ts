@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  LARK_GROUP_AT_BOT_SCOPE,
   LARK_GROUP_MSG_SCOPE,
   LARK_SETUP_TENANT_SCOPES,
   larkEndpoints,
@@ -48,8 +49,9 @@ describe('Feishu / Lark contracts and bot schema', () => {
     })
   })
 
-  it('includes im:message.group_msg in setup scopes and manual import JSON without extra tenant or contact scopes', () => {
+  it('includes group message and bot-@ scopes in setup scopes and manual import JSON without extra tenant or contact scopes', () => {
     expect(LARK_SETUP_TENANT_SCOPES).toContain(LARK_GROUP_MSG_SCOPE)
+    expect(LARK_SETUP_TENANT_SCOPES).toContain(LARK_GROUP_AT_BOT_SCOPE)
     expect(LARK_SETUP_TENANT_SCOPES).not.toContain('tenant:tenant:readonly')
     expect(LARK_SETUP_TENANT_SCOPES).not.toContain('contact:user.base:readonly')
     const parsed: unknown = JSON.parse(larkPermissionsImportJson())

@@ -4,12 +4,18 @@ import { canActOnLocalConversation, LocalConnectorAdmission } from '../local-con
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
+import {
+  dispatchLarkGroupBotMessage,
+  isLarkBotSender,
+  LarkBotHopTracker,
+  larkBotHopScopeId
+} from './lark-bot-handoff'
 import { buildResolvedPromptCard } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
 import { asLarkNumber, asLarkString } from './lark-http-transport'
 import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
-import type { LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
+import type { LarkAuthorizedDispatch, LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
 import { runSerializedByKey } from './lark-topic-turn'
 import type {
   LarkCardActionEvent,
@@ -23,6 +29,7 @@ export type {
   LarkRoutedMessage,
   LarkRouterDeps
 } from './lark-router-types'
+export { DEFAULT_MAX_CONSECUTIVE_BOT_HOPS } from './lark-bot-handoff'
 export { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 export {
   DEFAULT_PAIRING_CODE_TTL_MS,
@@ -44,6 +51,7 @@ export class LarkRouter {
   private readonly now: () => number
   private readonly admission: LocalConnectorAdmission
   private readonly topicQueues = new Map<string, Promise<void>>()
+  private readonly botHops: LarkBotHopTracker
   private readonly pairingCodes: LarkPairingCodeBook
   readonly promptCards = new ConnectorPromptCards<LarkPendingPrompt>(
     (card) => `${card.appId}:${card.openMessageId}`
@@ -53,6 +61,7 @@ export class LarkRouter {
     this.deps = deps
     this.now = deps.now ?? Date.now
     this.admission = new LocalConnectorAdmission('lark', { now: this.now })
+    this.botHops = new LarkBotHopTracker(deps.maxConsecutiveBotHops)
     this.pairingCodes = new LarkPairingCodeBook(this.now)
   }
 
@@ -65,6 +74,7 @@ export class LarkRouter {
     const prefix = `${appId}:`
     this.pairingCodes.clear(appId)
     this.admission.clearAccount(appId)
+    this.botHops.clearApp(appId)
     for (const key of this.topicQueues.keys()) {
       if (key.startsWith(prefix)) {
         this.topicQueues.delete(key)
@@ -76,13 +86,25 @@ export class LarkRouter {
   async handleMessage(event: LarkInboundMessageEvent): Promise<void> {
     const app = this.deps.getApp(event.appId)
     const bot = app ? this.deps.getBot(app.botId) : null
+    const isBotSender = isLarkBotSender(event.senderType)
     const author = { id: event.senderOpenId, fromBot: event.senderType !== 'user' }
-    if (!app || !bot || this.admission.isIgnoredSender(author, app.botOpenId)) {
+    if (
+      !app ||
+      !bot ||
+      (isBotSender
+        ? !event.senderOpenId || event.senderOpenId === app.botOpenId
+        : this.admission.isIgnoredSender(author, app.botOpenId))
+    ) {
       return
     }
-    this.deps.stateStore.recordSeenPerson(app.appId, event.senderOpenId, '', this.now())
+    if (!isBotSender) {
+      this.deps.stateStore.recordSeenPerson(app.appId, event.senderOpenId, '', this.now())
+    }
     const text = extractLarkMessageText(event.msgType, event.content, event.mentions, app.botOpenId)
     if (event.chatType === 'p2p') {
+      if (isBotSender) {
+        return
+      }
       if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
         return
       }
@@ -92,7 +114,10 @@ export class LarkRouter {
     if (event.chatType !== 'group') {
       return
     }
-    const run = () => this.routeAdmitted(app, bot, event, author, text, true)
+    const run = () =>
+      isBotSender
+        ? this.handleGroupBotMessage(app, bot, event, text)
+        : this.routeAdmitted(app, bot, event, author, text, true)
     await (event.threadId
       ? runSerializedByKey(this.topicQueues, `${app.appId}:${event.threadId}`, run)
       : run())
@@ -115,6 +140,9 @@ export class LarkRouter {
           rootMessageId: event.rootId
         })
       : null
+    if (isGroup) {
+      this.botHops.resetThread(app.appId, larkBotHopScopeId(thread, event))
+    }
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const decision = this.admission.evaluate(bot, app.ownerOpenId, {
@@ -142,22 +170,60 @@ export class LarkRouter {
     if (decision.kind !== 'admit') {
       return
     }
+    await this.dispatchAuthorized(app, bot, event, text, {
+      role: decision.role,
+      isGroup,
+      mentionedBot,
+      thread,
+      teammateContext: decision.teammateContext,
+      restoreTeammateContext: decision.restoreTeammateContext
+    })
+  }
+
+  private handleGroupBotMessage(
+    app: LarkAppCredential,
+    bot: Bot,
+    event: LarkInboundMessageEvent,
+    text: string | null
+  ): Promise<void> {
+    return dispatchLarkGroupBotMessage(
+      {
+        stateStore: this.deps.stateStore,
+        admission: this.admission,
+        botHops: this.botHops,
+        now: this.now,
+        sendNote: this.deps.sendNote
+      },
+      { app, bot, event, text },
+      (details) => this.dispatchAuthorized(app, bot, event, text, details)
+    )
+  }
+
+  private async dispatchAuthorized(
+    app: LarkAppCredential,
+    bot: Bot,
+    event: LarkInboundMessageEvent,
+    text: string | null,
+    details: LarkAuthorizedDispatch
+  ): Promise<void> {
+    const { role, isGroup, mentionedBot, thread, senderName, teammateContext } = details
     try {
       await this.deps.onAuthorizedMessage({
         app,
         bot,
         event,
         text: text ?? '',
-        role: decision.role,
+        role,
+        ...(senderName ? { senderName } : {}),
         isGroup,
         ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),
-        teammateContext: decision.teammateContext
+        teammateContext
       })
     } catch (error) {
-      decision.restoreTeammateContext()
+      details.restoreTeammateContext()
       throw error
     }
   }
