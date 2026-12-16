@@ -67,7 +67,7 @@ function buildStoreWorkspacePortProbes(
     const worktreePath = folder ? meta.taskFolderRoot || repo.path : parsed.worktreePath
     probes.push({
       id: worktreeId,
-      hostId: meta.hostId,
+      hostId: meta.hostId ?? (folder && meta.instanceId ? LOCAL_EXECUTION_HOST_ID : undefined),
       instanceId: meta.instanceId,
       repoId: parsed.repoId,
       displayName: meta.displayName || path.basename(worktreePath),

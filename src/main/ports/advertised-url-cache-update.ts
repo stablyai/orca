@@ -45,7 +45,9 @@ export function considerAdvertisedUrl(args: {
   const existing = args.cache.get(key)
   if (
     existing &&
-    ((existing.ptyId === candidate.ptyId && existing.origin === candidate.origin) ||
+    ((existing.validatedListenerPid !== undefined &&
+      existing.ptyId === candidate.ptyId &&
+      existing.origin === candidate.origin) ||
       !shouldReplace(existing, candidate))
   ) {
     existing.lastSeenAt = args.timestamp
