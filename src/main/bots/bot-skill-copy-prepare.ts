@@ -22,16 +22,16 @@ export type PrepareManagedCopyResult =
   | { status: 'limit-exceeded' }
   | { status: 'skipped' }
 
-function mapSourceFailure(status: 'invalid' | 'limit' | 'unreadable'): PrepareManagedCopyResult {
+function mapSourceFailure(status: 'invalid' | 'limit' | 'unreadable'): {
+  status: 'unreadable' | 'limit-exceeded' | 'skipped'
+} {
   if (status === 'unreadable') {
     return { status: 'unreadable' }
   }
   return { status: status === 'limit' ? 'limit-exceeded' : 'skipped' }
 }
 
-/** Inspects one skill copy using stat fast-paths and stages a contained copy when needed,
- *  without touching the manifest so all changed skills commit in O(1) durable writes. */
-export async function prepareManagedSkillCopy(args: {
+export type PrepareManagedCopyArgs = {
   home: string
   realHome: string
   source: string
@@ -42,9 +42,22 @@ export async function prepareManagedSkillCopy(args: {
   recorded: ManagedSkillCopyEntry | undefined
   createIfMissing: boolean
   platform: NodeJS.Platform
-}): Promise<PrepareManagedCopyResult> {
+}
+
+export type InspectManagedCopyResult =
+  | Exclude<PrepareManagedCopyResult, { status: 'staged' }>
+  | {
+      status: 'needs-stage'
+      mode: 'missing' | 'replace-link' | 'replace-copy'
+      liveDigest?: string
+    }
+
+/** Read-only inspection via stat fast-paths; safe to run concurrently without staging scratch. */
+export async function inspectManagedSkillCopy(
+  args: PrepareManagedCopyArgs
+): Promise<InspectManagedCopyResult> {
   const { home, realHome, source, agentSkillsDir, agentSkillsDirIdentity } = args
-  const { entry, previousName, recorded, createIfMissing, platform } = args
+  const { entry, recorded, createIfMissing, platform } = args
   const dest = join(agentSkillsDir, entry)
   const destState = await inspectPathState(dest)
   if (destState.state === 'unreadable') {
@@ -146,6 +159,18 @@ export async function prepareManagedSkillCopy(args: {
     }
     return { status: recorded ? 'user-owned' : 'skipped' }
   }
+  return { status: 'needs-stage', mode, liveDigest }
+}
+
+/** Stages one inspected skill copy on disk sequentially so peak scratch stays <= 64 MiB. */
+export async function stageManagedSkillCopy(
+  args: PrepareManagedCopyArgs,
+  plan: { mode: 'missing' | 'replace-link' | 'replace-copy'; liveDigest?: string }
+): Promise<PrepareManagedCopyResult> {
+  const { home, realHome, source, agentSkillsDir, agentSkillsDirIdentity } = args
+  const { entry, previousName, recorded, platform } = args
+  const { mode, liveDigest } = plan
+  const dest = join(agentSkillsDir, entry)
 
   if (mode !== 'replace-copy') {
     const preflight = await fingerprintSkillTree(source, { allowSkippedLinks: true })
@@ -199,4 +224,13 @@ export async function prepareManagedSkillCopy(args: {
       await removeStagedDirContained(home, realHome, agentSkillsDir, agentSkillsDirIdentity, staged)
     }
   }
+}
+
+/** Inspects one skill copy using stat fast-paths and stages a contained copy when needed,
+ *  without touching the manifest so all changed skills commit in O(1) durable writes. */
+export async function prepareManagedSkillCopy(
+  args: PrepareManagedCopyArgs
+): Promise<PrepareManagedCopyResult> {
+  const inspected = await inspectManagedSkillCopy(args)
+  return inspected.status === 'needs-stage' ? stageManagedSkillCopy(args, inspected) : inspected
 }

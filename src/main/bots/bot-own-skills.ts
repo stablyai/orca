@@ -31,12 +31,15 @@ export type LinkBotOwnSkillsOptions = {
   agentsFolderOnly?: boolean
   /** Skip creating a missing `skills/` folder (so mid-chat syncs never recreate deleted homes). */
   createMissingSkillsDir?: boolean
+  /** Notified when copy reconciliation is skipped (e.g. manifest unreadable) so callers can retry. */
+  onIncomplete?: () => void
 }
 
 type CoalescedLinkRequest = {
   copy: boolean
   agentsFolderOnly: boolean
   createMissingSkillsDir: boolean
+  onIncomplete: (() => void)[]
 }
 
 type ActiveLinkState = {
@@ -69,6 +72,7 @@ function coalescedLink(
     existing.pending.copy ||= request.copy
     existing.pending.agentsFolderOnly &&= request.agentsFolderOnly
     existing.pending.createMissingSkillsDir ||= request.createMissingSkillsDir
+    existing.pending.onIncomplete.push(...request.onIncomplete)
     return existing.pending.promise
   }
   const pending = { ...request, promise: Promise.resolve() }
@@ -250,36 +254,34 @@ export async function linkBotOwnSkills(
   options: LinkBotOwnSkillsOptions = {}
 ): Promise<void> {
   const platform = options.platform ?? process.platform
-  const copyAgentsFolder = platform === 'win32' && options.agent === 'antigravity'
   const realHome = await realpath(home)
   const lockKey = `${platform}:${platform === 'win32' ? realHome.toLowerCase() : realHome}`
   const request: CoalescedLinkRequest = {
-    copy: copyAgentsFolder,
+    copy: platform === 'win32' && options.agent === 'antigravity',
     agentsFolderOnly: options.agentsFolderOnly === true,
-    createMissingSkillsDir: options.createMissingSkillsDir !== false
+    createMissingSkillsDir: options.createMissingSkillsDir !== false,
+    onIncomplete: options.onIncomplete ? [options.onIncomplete] : []
   }
   return coalescedLink(lockKey, request, async (req) => {
-    const { copy: shouldCopyAgentsFolder, agentsFolderOnly, createMissingSkillsDir } = req
-    const skillsDir = join(realHome, BOT_OWN_SKILLS_FOLDER)
     const skillsState = await realFolderUnderRoot(home, realHome, [BOT_OWN_SKILLS_FOLDER])
     const skills =
       skillsState === 'real' ? await ownSkillEntries(home, realHome, platform, true) : []
-    if (skillsState === 'missing' && createMissingSkillsDir) {
-      await mkdir(skillsDir, { recursive: true })
+    if (skillsState === 'missing' && req.createMissingSkillsDir) {
+      await mkdir(join(realHome, BOT_OWN_SKILLS_FOLDER), { recursive: true })
     }
     const manifest = await readManagedSkillCopies(home, realHome)
     const recorded = manifest.status === 'ok' ? manifest.entries : null
     const activeKeys = new Set(skills.map((skill) => normalizeSkillEntryKey(skill.entry, platform)))
     for (const [found, folder] of AGENT_FOLDERS) {
-      if (agentsFolderOnly && found !== 'agents') {
+      if (req.agentsFolderOnly && found !== 'agents') {
         continue
       }
-      if (found === 'agents' && shouldCopyAgentsFolder && recorded === null) {
+      if (found === 'agents' && req.copy && recorded === null) {
         console.warn('[bots] skill copy manifest unreadable; skipping sync', folder)
+        req.onIncomplete.forEach((cb) => cb())
         continue
       }
-      const segments = folder.split('/')
-      const targetDir = join(realHome, ...segments)
+      const targetDir = join(realHome, ...folder.split('/'))
       let manifestDirty = false
       if (found === 'agents' && recorded && recorded.size > 0) {
         const base = { home, realHome, agentSkillsDir: targetDir, recorded, platform }
@@ -288,7 +290,7 @@ export async function linkBotOwnSkills(
       }
       const { state, linked: dirLinked } = await syncSkillsDirLink(home, realHome, folder, {
         canLink: skillsState !== 'other',
-        useCopies: found === 'agents' && shouldCopyAgentsFolder,
+        useCopies: found === 'agents' && req.copy,
         keepReal: found === 'agents' && recorded !== null && recorded.size > 0,
         platform
       })
@@ -315,11 +317,10 @@ export async function linkBotOwnSkills(
           skills,
           recorded,
           manifestDirty,
-          copyAgentsFolder: shouldCopyAgentsFolder,
+          copyAgentsFolder: req.copy,
           platform,
-          createLink: async (source, target, entry) => {
-            await createSkillLink(source, target, folder, entry, platform)
-          }
+          createLink: (source, target, entry) =>
+            createSkillLink(source, target, folder, entry, platform).then(() => {})
         })
         continue
       }

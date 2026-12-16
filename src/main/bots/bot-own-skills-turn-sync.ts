@@ -93,17 +93,22 @@ export function createBotOwnSkillsTurnSync(deps: {
     return bot.agent === 'antigravity' || agent === 'antigravity' ? bot : null
   }
 
-  const startCopySync = (bot: Bot): Promise<void> => {
+  const startCopySync = (bot: Bot, sessionId: string): Promise<void> => {
     const home = botHomeFolder(bot)
+    let incomplete = false
     const run = runWithSyncSlot(() =>
       linkBotOwnSkills(home, {
         agent: 'antigravity',
         platform: deps.platform,
         agentsFolderOnly: true,
-        createMissingSkillsDir: false
+        createMissingSkillsDir: false,
+        onIncomplete: () => {
+          incomplete = true
+        }
       })
     ).catch((error: unknown) => {
       if (!isDefinitiveAbsence(error) && deps.botById(bot.id)) {
+        incomplete = true
         console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
       }
     })
@@ -111,6 +116,9 @@ export function createBotOwnSkillsTurnSync(deps: {
     void run.finally(() => {
       if (inFlightByBot.get(bot.id) === run) {
         inFlightByBot.delete(bot.id)
+      }
+      if (incomplete && deps.botById(bot.id)) {
+        dirtySessions.set(sessionId, true)
       }
     })
     return run
@@ -138,7 +146,7 @@ export function createBotOwnSkillsTurnSync(deps: {
         return null
       }
       const isDirty = keepDirty ? dirtySessions.has(sessionId) : dirtySessions.delete(sessionId)
-      const pending = isDirty ? startCopySync(bot) : inFlightByBot.get(bot.id)
+      const pending = isDirty ? startCopySync(bot, sessionId) : inFlightByBot.get(bot.id)
       return pending ? waitWithTimeout(pending, waitMs, signal) : null
     },
     handedOver: (sessionId: string): void => {
@@ -152,7 +160,7 @@ export function createBotOwnSkillsTurnSync(deps: {
         return
       }
       dirtySessions.delete(sessionId)
-      void startCopySync(bot)
+      void startCopySync(bot, sessionId)
     }
   }
 }
