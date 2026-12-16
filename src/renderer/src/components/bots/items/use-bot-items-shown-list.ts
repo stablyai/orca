@@ -1,7 +1,7 @@
 // The Items list as the filter shows it: the bot's read (or one chat's), Closed as deep as loaded,
 // filtered and grouped. Read above the list/item switch, so an open item walks the same list and Back finds it.
 import { translate } from '@/i18n/i18n'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -38,7 +38,7 @@ export type BotItemsShownList = {
   closedTotal: number
   /** Reads the next Closed page; null when there is none or Closed isn't in this list. */
   loadMoreClosed: (() => Promise<BotItemsClosedPage>) | null
-  /** Older pages already reading when an item opens. */
+  /** Older pages requested but not yet in this displayed list. */
   pendingClosed: () => readonly Promise<BotItemsClosedPage>[]
   /** Every Closed item this list counts is loaded. */
   closedEnded: boolean
@@ -74,23 +74,13 @@ export function useBotItemsShownRead(
   return { read: scoped ? chatRead.read : botRead, scoped, chatRead }
 }
 
-/** That read filtered and grouped, Closed as deep as loaded. */
-export function useBotItemsShownGroups(
-  bot: Bot,
-  { read, scoped: filtered, chatRead }: BotItemsShownRead,
-  filter: BotItemFilter,
-  now: number,
-  seenEventId: string
-): BotItemsShownList {
-  // Closed loads as deep as asked inside the read itself: Show more is one more read of it, in turn.
-  const items = read?.items ?? NONE
-  const cursor = read?.nextClosedCursor ?? null
-  const { hostId, id } = bot
-  const chatMore = chatRead.readMore
-  const loadMore = useCallback(async (): Promise<BotItemsClosedPage> => {
+// A group may still display this cursor after its member has received the next page.
+function closedPageAfter(cursor: string | null, readMore: () => Promise<BotItemsRead | null>) {
+  let page: Promise<BotItemsClosedPage> | undefined
+  const load = async (items: readonly BotItem[]): Promise<BotItemsClosedPage> => {
     const before = new Set(items.map((item) => item.uid))
     const end = botItemCursorPlace(cursor)
-    const after = await (filtered ? chatMore() : readMoreBotItems({ hostId, id }))
+    const after = await readMore()
     if (!after) {
       throw new Error(
         translate('bots.items.readMoreClosedFailed', 'Reading more Closed items failed')
@@ -103,14 +93,36 @@ export function useBotItemsShownGroups(
       ),
       more: Boolean(after.nextClosedCursor)
     }
-  }, [items, filtered, chatMore, hostId, id, cursor])
-  const pending = useRef(new Set<Promise<BotItemsClosedPage>>())
-  const pendingClosed = useCallback(() => [...pending.current], [])
-  const loadMoreClosed = useCallback(() => {
-    const page = loadMore()
-    pending.current.add(page)
-    return page.finally(() => pending.current.delete(page))
-  }, [loadMore])
+  }
+  return {
+    pendingClosed: () => (page ? [page] : []),
+    loadMore: (items: readonly BotItem[]) => {
+      page ??= load(items).catch((error: unknown) => {
+        page = undefined
+        throw error
+      })
+      return page
+    }
+  }
+}
+
+/** That read filtered and grouped, Closed as deep as loaded. */
+export function useBotItemsShownGroups(
+  bot: Bot,
+  { read, scoped: filtered, chatRead }: BotItemsShownRead,
+  filter: BotItemFilter,
+  now: number,
+  seenEventId: string
+): BotItemsShownList {
+  const items = read?.items ?? NONE
+  const cursor = read?.nextClosedCursor ?? null
+  const { hostId, id } = bot
+  const chatMore = chatRead.readMore
+  const { pendingClosed, loadMore } = useMemo(
+    () => closedPageAfter(cursor, filtered ? chatMore : () => readMoreBotItems({ hostId, id })),
+    [cursor, filtered, chatMore, hostId, id]
+  )
+  const loadMoreClosed = useCallback(() => loadMore(items), [loadMore, items])
   const staleDays = botItemStaleDays(bot.itemsStale)
   const shown = useMemo(() => filterBotItems(items, filter), [items, filter])
   const groups = useMemo(

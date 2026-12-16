@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { StrictMode, useEffectEvent, useLayoutEffect } from 'react'
-import { act, cleanup, render, waitFor } from '@testing-library/react'
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
@@ -12,6 +12,7 @@ import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
 import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import { botItemsByBot, setBotItemsStatus } from './items/bot-item-bulk-writes'
+import { useBotItemWalk } from './items/use-bot-item-walk'
 import { useBotGroupItems, type BotGroupItems } from './use-bot-group-items'
 
 const LARGE_BOT_COUNT = 18
@@ -453,6 +454,91 @@ it('routes Done and Cancel for a local item to the local host when a paired memb
   }
   await pagePromise
   expect(current.botOfUid('item-local-closed')?.hostId).toBe('local')
+})
+
+function closedRow(botId: string, number: number, lastActivityAt = 1000 - number) {
+  return makeTestBotItem(number, { owner: { botId, name: botId }, status: 'done', lastActivityAt })
+}
+
+function landClosed(
+  id: string,
+  items: BotItemsListRead['items'],
+  done = items.length,
+  nextClosedCursor?: string
+): void {
+  rpcResolvers.items.get(id)!.shift()!({
+    items,
+    counts: { done },
+    seenEventId: 'e1',
+    nextClosedCursor
+  })
+}
+
+async function startClosedPage(total: number) {
+  const id = `walk-${total}`
+  const peer = `peer-${total}`
+  const members = [id, peer].map((key) => ({ ...largeBots[0], id: key }))
+  const chats = () => ['chat-home']
+  const { result } = renderHook(() => {
+    const group = useBotGroupItems(members, FILTER, 10_000, chats)
+    return { group, walk: useBotItemWalk(group.list, id) }
+  })
+  render(result.current.group.readers)
+  const rows = (first: number) => Array.from({ length: 50 }, (_, i) => closedRow(id, first + i))
+  await waitFor(() => expect(rpcResolvers.chatTree.has(peer)).toBe(true))
+  await act(async () => {
+    for (const key of [id, peer]) {
+      rpcResolvers.chatTree.get(key)!.shift()!({ chats: [], workspaceChats: {} })
+    }
+    landClosed(peer, [])
+    landClosed(id, rows(1), total, '950:50')
+  })
+  const more = result.current.group.list.loadMoreClosed!()
+  await Promise.resolve()
+  const finish = async () => {
+    landClosed(id, rows(51), total, total > 100 ? '900:100' : undefined)
+    await more
+  }
+  return { result, finish, id, peer }
+}
+
+it('keeps a settled Closed page when opening before the group publishes it', async () => {
+  const { result, finish, peer } = await startClosedPage(100)
+  await act(async () => {
+    await finish()
+    expect(result.current.group.list.groups.closed).toHaveLength(50)
+    result.current.walk.open('uid-50')
+  })
+  await act(async () => {
+    emitBotsChangedWindowEvent('local', { botIds: [peer], kinds: ['items'] })
+    landClosed(peer, [closedRow(peer, 999, 2000)])
+  })
+  expect(result.current.group.list.groups.closed[0].uid).toBe('uid-999')
+  for (let row = 51; row <= 100; row++) {
+    await act(async () => result.current.walk.step(1))
+    expect(result.current.walk.uid).toBe(`uid-${row}`)
+  }
+  expect(result.current.walk.canStep(1)).toBe(false)
+})
+
+it('steps onto row 51 from the in-flight Closed page without waiting for page three', async () => {
+  const { result, finish, id } = await startClosedPage(101)
+  act(() => result.current.walk.open('uid-50'))
+  act(() => result.current.walk.step(1))
+  expect(result.current.walk.pending).toBe(true)
+  await act(finish)
+  expect(result.current.walk.uid).toBe('uid-51')
+  expect(result.current.walk.place).toEqual({ index: 51, total: 101 })
+  for (let row = 52; row <= 100; row++) {
+    act(() => result.current.walk.step(1))
+    expect(result.current.walk.uid).toBe(`uid-${row}`)
+  }
+  await act(async () => {
+    result.current.walk.step(1)
+    await Promise.resolve()
+    landClosed(id, [closedRow(id, 101)], 101)
+  })
+  expect(result.current.walk.uid).toBe('uid-101')
 })
 
 it('produces no new member report on an idle member refresh or a 60 s clock tick', async () => {
