@@ -1,5 +1,6 @@
 // Claim requests through journal commit before replying so competing clients cannot answer twice.
 
+import type { AcpPermissionReview } from './acp-permission-review'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -35,7 +36,8 @@ export class AcpStructuredPrompts {
   constructor(
     private readonly lane: () => AcpStructuredLane | null,
     /** Allows interactive requests and content from requests that settled immediately. */
-    private readonly admits: () => boolean
+    private readonly admits: () => boolean,
+    readonly review?: AcpPermissionReview
   ) {}
 
   get size(): number {
