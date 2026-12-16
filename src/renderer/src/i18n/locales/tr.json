@@ -24949,7 +24949,14 @@
         "subagentCount_other": "{{count}} alt ajan",
         "subagentsAndCommandsRegion": "Alt ajanlar ve arka plan komutları",
         "allMixedRegion": "Çalışanlar, alt ajanlar ve arka plan komutları",
-        "unknownAgent": "Ajan"
+        "unknownAgent": "Ajan",
+        "runningCommandCount_one": "{{count}} komut çalışıyor",
+        "runningCommandCount_other": "{{count}} komut çalışıyor",
+        "allMixedCommandsRegion": "Çalışanlar, alt ajanlar ve komutlar",
+        "mixedCommandsRegion": "Çalışanlar ve komutlar",
+        "subagentsAndAnyCommandsRegion": "Alt ajanlar ve komutlar",
+        "commandsGroup": "Komutlar",
+        "inBackground": "Arka planda"
       },
       "webhookSetup": {
         "heading": "Webhook kur",

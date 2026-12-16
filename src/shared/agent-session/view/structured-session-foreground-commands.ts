@@ -6,6 +6,8 @@ import {
   runningStructuredAgentSessionTurnId,
   runningStructuredAgentSessionTurnScope
 } from './structured-agent-session-live-turn'
+import { isCommandToolName } from '../../native-chat/tools/native-chat-tool-activity'
+import { createToolInputDisplay } from '../../native-chat/tools/native-chat-tool-summary'
 
 const PRIMARY_COMMAND_PREFIX = 'codex-command:primary:'
 
@@ -62,4 +64,57 @@ export function structuredSessionForegroundCommands(
     }
   }
   return foreground
+}
+
+export type StructuredSessionRunningCommand = {
+  /** The tool call's id. */
+  id: string
+  title: string
+  /** The title is the command line, not the provider's description of it. */
+  titleIsCommand: boolean
+  startedAt: number
+}
+
+const NO_RUNNING_COMMANDS: readonly StructuredSessionRunningCommand[] = []
+
+/** The main agent's shell calls still running in the live turn, oldest first. Walks the loaded rows
+ *  back only to the turn's start (or the first loaded row). */
+export function structuredSessionRunningCommands(
+  items: readonly AgentJournalRenderItem[],
+  turnId: string | null,
+  turnItemId?: string
+): readonly StructuredSessionRunningCommand[] {
+  const found: StructuredSessionRunningCommand[] = []
+  for (let index = turnId === null ? -1 : items.length - 1; index >= 0; index -= 1) {
+    const item = items[index]!
+    const { body, turnScope } = item
+    if (
+      item.itemId === turnItemId ||
+      (body.kind === 'turn' && body.turnId === turnId) ||
+      (turnItemId !== undefined &&
+        turnScope?.kind === 'turn' &&
+        turnScope.turnItemId !== turnItemId)
+    ) {
+      break
+    }
+    if (
+      body.kind === 'tool-call' &&
+      body.state === 'running' &&
+      body.callId &&
+      isRootAgentJournalItem(item) &&
+      isCommandToolName(body.name)
+    ) {
+      const { input } = body
+      const description =
+        input && typeof input === 'object' && 'description' in input ? input.description : undefined
+      const described = typeof description === 'string' ? description.trim() : ''
+      found.push({
+        id: body.callId,
+        title: described || createToolInputDisplay(body.input).label || body.name,
+        titleIsCommand: !described,
+        startedAt: item.observedAt
+      })
+    }
+  }
+  return found.length ? found.toReversed() : NO_RUNNING_COMMANDS
 }

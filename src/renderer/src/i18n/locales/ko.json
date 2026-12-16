@@ -23930,7 +23930,14 @@
         "elsewhereRow_one": "{{chat}}, 워커 {{count}}개 실행 중, 채팅 열기",
         "elsewhereRowStatic_one": "{{chat}}, 워커 {{count}}개 실행 중",
         "elsewhereSpoken_one": "다른 채팅에서 워커 {{count}}개 실행 중",
-        "unknownAgent": "에이전트"
+        "unknownAgent": "에이전트",
+        "runningCommandCount_one": "명령 {{count}}개 실행 중",
+        "runningCommandCount_other": "명령 {{count}}개 실행 중",
+        "allMixedCommandsRegion": "워커, 서브에이전트, 명령",
+        "mixedCommandsRegion": "워커 및 명령",
+        "subagentsAndAnyCommandsRegion": "서브에이전트 및 명령",
+        "commandsGroup": "명령",
+        "inBackground": "백그라운드"
       },
       "webhookSetup": {
         "heading": "웹훅 설정",

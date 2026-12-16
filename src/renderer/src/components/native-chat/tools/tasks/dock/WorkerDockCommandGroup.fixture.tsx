@@ -3,6 +3,8 @@ import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksSta
 import type { WorkerDockRowView } from './WorkerDockRow'
 import type { AgentSessionBackgroundTask } from '../../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { workerDockFixturePane } from './worker-dock-pane-fixture'
+import type { StructuredSessionRunningCommand } from '../../../../../../../shared/agent-session/view/structured-session-foreground-commands'
+import { NativeChatTurnActivityLine } from '../../../messages/reasoning/NativeChatTurnActivityLine'
 
 // Made-up chat: two orchestration workers, one subagent and background commands, so the card shows
 // workers and background commands as separate groups. No real names, paths or commands.
@@ -87,11 +89,13 @@ function dock(
   {
     workers = [],
     tasks = [],
-    offersStopAll = false
+    offersStopAll = false,
+    own = []
   }: {
     workers?: readonly WorkerDockRowView[]
     tasks?: AgentSessionBackgroundTask[]
     offersStopAll?: boolean
+    own?: readonly StructuredSessionRunningCommand[]
   }
 ) {
   // The pane draws the chip's frame, as a chat's message list does.
@@ -100,6 +104,7 @@ function dock(
       sessionId={SOURCE}
       tasks={tasks}
       settledTasks={[]}
+      foregroundCommands={own}
       supportsTaskStop={!offersStopAll}
       offersStopAll={offersStopAll}
       stoppingTaskIds={new Set()}
@@ -297,4 +302,48 @@ export const mixedKeyboard = defineFixture({
   width: 420,
   render: () => chat(true, MIXED),
   interact: arrowFromLastWorker
+})
+
+// The main agent waits on its own commands: the island names them beside the transcript's Working line.
+const OWN_BUILD: StructuredSessionRunningCommand = {
+  id: 'fixture-call-1',
+  title: 'Build the example app',
+  titleIsCommand: false,
+  startedAt: minutes(2)
+}
+const OWN_TEST: StructuredSessionRunningCommand = {
+  id: 'fixture-call-2',
+  title: 'npm run test -- example',
+  titleIsCommand: true,
+  startedAt: minutes(1)
+}
+const working = (
+  <NativeChatTurnActivityLine
+    line={{
+      thinking: false,
+      stopping: false,
+      activityText: null,
+      waitingFor: null,
+      reasoning: null
+    }}
+  />
+)
+function ownChat(expanded: boolean, input: Parameters<typeof dock>[1]) {
+  return workerDockFixturePane(dock(expanded, input), undefined, { transcriptEnd: working })
+}
+export const ownCommandFolded = defineFixture({
+  width: 420,
+  render: () => ownChat(false, { own: [OWN_BUILD] })
+})
+export const ownCommandsOpen = defineFixture({
+  width: 420,
+  render: () => ownChat(true, { own: [OWN_BUILD, OWN_TEST], tasks: [COMMAND] })
+})
+export const ownCommandWithWorkersFolded = defineFixture({
+  width: 420,
+  render: () => ownChat(false, { workers: WORKERS, own: [OWN_BUILD] })
+})
+export const ownCommandWithWorkersOpen = defineFixture({
+  width: 420,
+  render: () => ownChat(true, { workers: WORKERS, own: [OWN_BUILD], tasks: [COMMAND] })
 })

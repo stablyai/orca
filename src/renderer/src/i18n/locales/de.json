@@ -24922,7 +24922,14 @@
         "subagentCount_other": "{{count}} Unteragenten",
         "subagentsAndCommandsRegion": "Unteragenten und Hintergrundbefehle",
         "allMixedRegion": "Worker, Unteragenten und Hintergrundbefehle",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "runningCommandCount_one": "{{count}} Befehl läuft",
+        "runningCommandCount_other": "{{count}} Befehle laufen",
+        "allMixedCommandsRegion": "Worker, Unteragenten und Befehle",
+        "mixedCommandsRegion": "Worker und Befehle",
+        "subagentsAndAnyCommandsRegion": "Unteragenten und Befehle",
+        "commandsGroup": "Befehle",
+        "inBackground": "Im Hintergrund"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",

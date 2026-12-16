@@ -23633,7 +23633,14 @@
         "elsewhereRow_one": "{{chat}}、{{count}} 個のワーカーが実行中、チャットを開く",
         "elsewhereRowStatic_one": "{{chat}}、{{count}} 個のワーカーが実行中",
         "elsewhereSpoken_one": "他のチャットで {{count}} 個のワーカーが実行中",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "runningCommandCount_one": "コマンド {{count}} 件を実行中",
+        "runningCommandCount_other": "コマンド {{count}} 件を実行中",
+        "allMixedCommandsRegion": "ワーカー、サブ Agent、コマンド",
+        "mixedCommandsRegion": "ワーカーとコマンド",
+        "subagentsAndAnyCommandsRegion": "サブ Agent とコマンド",
+        "commandsGroup": "コマンド",
+        "inBackground": "バックグラウンド"
       },
       "webhookSetup": {
         "heading": "Webhook を設定",

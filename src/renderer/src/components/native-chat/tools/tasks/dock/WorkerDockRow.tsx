@@ -30,6 +30,10 @@ import {
 } from '../../../../../../../shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockRowView = WorkerDockEntry & {
+  /** The main agent's own command, listed only here: counted apart, with nothing to open. */
+  foreground?: true
+  /** A command's title is the provider's description of it, not the command line. */
+  proseTitle?: true
   retired?: boolean
   providerId?: string
   /** A modern command row's exact child invocation, pinned when its dialog opens. */
@@ -88,11 +92,14 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   visible,
   pending,
   expandedDetail,
+  inBackground = false,
   onOpen,
   onAction
 }: {
   /** The identity's id, for a row whose details are still loading. */
   id?: string
+  /** A background command listed beside the main agent's own: line 2 says it runs in the background. */
+  inBackground?: boolean
   row: WorkerDockRowView | undefined
   mixed: boolean
   visible: boolean
@@ -147,7 +154,11 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     .join(' · ')
   // Line 2 only when it says something the icon and title do not: a state other than plain running,
   // else its note (the label above also says when the note was written).
-  const detail = row && row.state !== 'running' ? state : progressNote
+  const detail =
+    row && row.state !== 'running'
+      ? state
+      : progressNote ||
+        (inBackground ? t('components.native-chat.workerDock.inBackground', 'In background') : '')
   return (
     <div
       data-worker-dock-row={rowId}
@@ -163,7 +174,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         <ActivityRowButton
           data-worker-dock-open={rowId}
           aria-label={label}
-          aria-disabled={row ? undefined : true}
+          aria-disabled={row && !row.foreground ? undefined : true}
           aria-expanded={expandedDetail ? true : wasExpanded ? false : undefined}
           aria-controls={expandedDetail ? detailId : undefined}
           className={cn(
@@ -196,7 +207,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             // A command reads as mono; a loading row is muted.
             <span
               className={cn(
-                row?.kind === 'command' && 'font-mono text-xs font-normal',
+                row?.kind === 'command' && !row.proseTitle && 'font-mono text-xs font-normal',
                 !row && 'text-muted-foreground'
               )}
             >

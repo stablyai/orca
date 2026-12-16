@@ -25158,7 +25158,14 @@
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "otherChats": "Other chats",
         "untitledChat": "Untitled chat",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "runningCommandCount_one": "{{count}} command running",
+        "runningCommandCount_other": "{{count}} commands running",
+        "allMixedCommandsRegion": "Workers, subagents, and commands",
+        "mixedCommandsRegion": "Workers and commands",
+        "subagentsAndAnyCommandsRegion": "Subagents and commands",
+        "commandsGroup": "Commands",
+        "inBackground": "In background"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",

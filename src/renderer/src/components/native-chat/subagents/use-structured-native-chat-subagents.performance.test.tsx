@@ -26,6 +26,7 @@ const RUNNING: StructuredSessionBackgroundTasksView = {
 // The session holds its target across updates; tests are not compiled, so keep it stable here.
 const LOCAL = { kind: 'local' } as const
 const NO_CLEARS = { clears: 0 }
+const NO_COMMANDS: [] = []
 
 /** A structured chat as its session mounts it: each update builds a new controller. */
 function Chat(_props: { update: number }) {
@@ -36,6 +37,8 @@ function Chat(_props: { update: number }) {
     isVisible: true,
     controller: {
       backgroundTasks: RUNNING,
+      runningCommands: NO_COMMANDS,
+      turnId: null,
       stopBackgroundTask: async () => null,
       prompts: [],
       epoch: null,

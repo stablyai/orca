@@ -25802,7 +25802,16 @@
         "workersAndSubagentsRegion": "Исполнители и субагенты",
         "subagentCount_few": "Субагентов: {{count}}",
         "subagentCount_many": "Субагентов: {{count}}",
-        "unknownAgent": "Агент"
+        "unknownAgent": "Агент",
+        "runningCommandCount_one": "Выполняется {{count}} команда",
+        "runningCommandCount_few": "Выполняются {{count}} команды",
+        "runningCommandCount_many": "Выполняется {{count}} команд",
+        "runningCommandCount_other": "Выполняется {{count}} команды",
+        "allMixedCommandsRegion": "Исполнители, субагенты и команды",
+        "mixedCommandsRegion": "Исполнители и команды",
+        "subagentsAndAnyCommandsRegion": "Субагенты и команды",
+        "commandsGroup": "Команды",
+        "inBackground": "В фоне"
       },
       "webhookSetup": {
         "heading": "Настройка вебхука",

@@ -5,18 +5,21 @@ import {
   workerDockIsAgentKind,
   workerDockIsSubagentKind,
   workerDockJoinCounts,
+  workerDockRunningCommandCount,
   workerDockSubagentCount,
   workerDockWorkerCount
 } from './worker-dock-labels'
 import type { WorkerDockRowView } from './WorkerDockRow'
 
-/** The tray's count in words. `chip` is the short form ("2 subagents · 1 command", "1 background
- *  command"); `spoken` always names commands in full ("2 subagents, 1 background command"). */
+/** The tray's count in words. `chip` is the short form ("2 subagents · 1 command", "1 command
+ *  running · 1 background command"); `spoken` always names commands in full ("2 subagents, 1
+ *  command running"). `foreground` of the `commands` are the main agent's own. */
 export function workerDockCountText(
   t: Translate,
   workers: number,
   subagents: number,
-  commands: number
+  commands: number,
+  foreground = 0
 ): { chip: string; spoken: string } {
   if (!workers && !subagents && !commands) {
     return { chip: '', spoken: '' }
@@ -34,9 +37,12 @@ export function workerDockCountText(
     spokenParts.push(text)
   }
   if (commands) {
-    const background = workerDockBackgroundCommandCount(t, commands)
-    spokenParts.push(background)
-    chipParts.push(workers || subagents ? workerDockCommandCount(t, commands) : background)
+    const named = [
+      foreground ? workerDockRunningCommandCount(t, foreground) : '',
+      commands > foreground ? workerDockBackgroundCommandCount(t, commands - foreground) : ''
+    ].filter(Boolean)
+    spokenParts.push(...named)
+    chipParts.push(...(workers || subagents ? [workerDockCommandCount(t, commands)] : named))
   }
   return {
     chip: workerDockJoinCounts(t, chipParts, false),
@@ -46,7 +52,7 @@ export function workerDockCountText(
 
 export function workerDockSummary(
   identities: readonly { id: string; state: WorkerDockRowView['state']; kind?: string }[],
-  rows: ReadonlyMap<string, WorkerDockRowView>,
+  rows: ReadonlyMap<string, Pick<WorkerDockRowView, 'kind' | 'foreground'>>,
   t: Translate
 ) {
   let failures = 0
@@ -54,10 +60,12 @@ export function workerDockSummary(
   let running = 0
   let workers = 0
   let subagents = 0
+  let foreground = 0
   const kinds = new Set<string>()
   for (const row of identities) {
     const kind = row.kind ?? rows.get(row.id)?.kind ?? 'worker'
     kinds.add(kind)
+    foreground += rows.get(row.id)?.foreground ? 1 : 0
     // Orchestration workers, provider subagents, and background commands are counted apart.
     if (workerDockIsSubagentKind(kind)) {
       subagents++
@@ -75,7 +83,7 @@ export function workerDockSummary(
   // Every listed row, for the all-failed check and whether anything is shown at all.
   const total = identities.length
   const commands = total - workers - subagents
-  const { chip, spoken } = workerDockCountText(t, workers, subagents, commands)
+  const { chip, spoken } = workerDockCountText(t, workers, subagents, commands, foreground)
   const status = failures
     ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', { count: failures })
     : needsYou
@@ -96,6 +104,7 @@ export function workerDockSummary(
     workers,
     subagents,
     commands,
+    foreground,
     label: chip,
     spoken,
     count: [spoken, status].filter(Boolean).join(' · ')

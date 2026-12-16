@@ -83,6 +83,14 @@ export function workerDockBackgroundCommandCount(t: Translate, count: number): s
   )
 }
 
+/** "1 command running": the main agent's own commands when no agent is counted beside them. */
+export function workerDockRunningCommandCount(t: Translate, count: number): string {
+  return t('components.native-chat.workerDock.runningCommandCount', '{{count}} commands running', {
+    count,
+    defaultValue_one: '{{count}} command running'
+  })
+}
+
 /** "1 command": beside a worker or subagent count, which already says what the tray holds. */
 export function workerDockCommandCount(t: Translate, count: number): string {
   return t('components.native-chat.workerDock.commandCount', '{{count}} commands', {
@@ -137,10 +145,28 @@ export function workerDockAgentGroupLabel(
 
 export function workerDockRegionLabel(
   t: Translate,
-  workers: number,
-  subagents: number,
-  commands: number
+  /** `foreground`: listed commands that are the main agent's own, not background commands. */
+  counts: Record<'workers' | 'subagents' | 'commands' | 'foreground', number>
 ): string {
+  const { workers, subagents, commands, foreground } = counts
+  if (commands && foreground) {
+    if (workers && subagents) {
+      return t(
+        'components.native-chat.workerDock.allMixedCommandsRegion',
+        'Workers, subagents, and commands'
+      )
+    }
+    if (workers) {
+      return t('components.native-chat.workerDock.mixedCommandsRegion', 'Workers and commands')
+    }
+    if (subagents) {
+      return t(
+        'components.native-chat.workerDock.subagentsAndAnyCommandsRegion',
+        'Subagents and commands'
+      )
+    }
+    return t('components.native-chat.workerDock.commandsGroup', 'Commands')
+  }
   if (commands) {
     if (workers && subagents) {
       return t(

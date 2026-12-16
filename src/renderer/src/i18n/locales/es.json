@@ -24217,7 +24217,15 @@
         "subagentsAndCommandsRegion": "Subagentes y comandos en segundo plano",
         "allMixedRegion": "Trabajadores, subagentes y comandos en segundo plano",
         "subagentCount_many": "{{count}} subagentes",
-        "unknownAgent": "Agente"
+        "unknownAgent": "Agente",
+        "runningCommandCount_one": "{{count}} comando en ejecución",
+        "runningCommandCount_many": "{{count}} comandos en ejecución",
+        "runningCommandCount_other": "{{count}} comandos en ejecución",
+        "allMixedCommandsRegion": "Trabajadores, subagentes y comandos",
+        "mixedCommandsRegion": "Trabajadores y comandos",
+        "subagentsAndAnyCommandsRegion": "Subagentes y comandos",
+        "commandsGroup": "Comandos",
+        "inBackground": "En segundo plano"
       },
       "webhookSetup": {
         "heading": "Configura un webhook",

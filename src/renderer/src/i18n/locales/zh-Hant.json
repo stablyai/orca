@@ -24925,7 +24925,14 @@
         "elsewhereRow_one": "{{chat}}，{{count}} 個工作者正在執行，開啟聊天",
         "elsewhereRowStatic_one": "{{chat}}，{{count}} 個工作者正在執行",
         "elsewhereSpoken_one": "其他聊天中有 {{count}} 個工作者正在執行",
-        "unknownAgent": "代理程式"
+        "unknownAgent": "代理程式",
+        "runningCommandCount_one": "{{count}} 個指令執行中",
+        "runningCommandCount_other": "{{count}} 個命令執行中",
+        "allMixedCommandsRegion": "工作者、子代理程式與指令",
+        "mixedCommandsRegion": "工作者和命令",
+        "subagentsAndAnyCommandsRegion": "子代理程式與指令",
+        "commandsGroup": "命令",
+        "inBackground": "在背景"
       },
       "webhookSetup": {
         "heading": "設定 Webhook",

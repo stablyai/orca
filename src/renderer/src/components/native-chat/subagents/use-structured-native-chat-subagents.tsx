@@ -3,6 +3,11 @@ import type { AgentSessionCancelResult } from '../../../../../shared/agent-sessi
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
 import type { StructuredSessionBackgroundTasksView } from '../../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import {
+  codexPrimaryCommandTaskId,
+  type StructuredSessionRunningCommand
+} from '../../../../../shared/agent-session/view/structured-session-foreground-commands'
+import { useForegroundCommandPresence } from '../tools/tasks/use-foreground-command-presence'
 import { NativeChatStructuredSessionStatus } from '../tools/tasks/NativeChatStructuredSessionStatus'
 import { useStructuredSessionTaskStop } from '../tools/tasks/use-structured-session-task-stop'
 import { useWorkerDockColdSeed } from '../tools/tasks/dock/worker-dock-feed'
@@ -11,6 +16,8 @@ import { useNativeChatOpenSubagent } from './native-chat-open-subagent'
 import { NativeChatStructuredSubagentStop } from './NativeChatStructuredSubagentStop'
 import { NativeChatSubagentSheetPromptSlot } from './NativeChatSubagentSheetLayer'
 import { nativeChatWorkerApprovalParty } from '../worker-approvals/NativeChatWorkerApprovals'
+
+const NO_COMMANDS: readonly StructuredSessionRunningCommand[] = []
 
 /** A structured chat's agents strip and its subagent sheet, which share the strip's one Stop. */
 export function useStructuredNativeChatSubagents({
@@ -27,6 +34,8 @@ export function useStructuredNativeChatSubagents({
   controller: {
     subagentRoster?: StructuredAgentSubagentRoster
     backgroundTasks: StructuredSessionBackgroundTasksView
+    runningCommands: readonly StructuredSessionRunningCommand[]
+    turnId: string | null
     stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
     prompts: readonly StructuredPromptItem[]
     epoch: string | null
@@ -38,7 +47,24 @@ export function useStructuredNativeChatSubagents({
   const prompt = controller.prompts[0]
   const background = controller.backgroundTasks
   useWorkerDockColdSeed(target, sessionId, isVisible, background.workerDock)
+  // A command awaiting the user's approval is journaled as running before it starts.
+  const approving = controller.prompts.some((item) => !item.agentId)
+  const commands = useForegroundCommandPresence(
+    approving ? NO_COMMANDS : controller.runningCommands,
+    {
+      live: controller.turnId !== null && !approving,
+      visible: isVisible,
+      movedToBackground: (id) => {
+        const ids = [id, codexPrimaryCommandTaskId(id)]
+        return [
+          ...background.tasks.map((task) => task.id),
+          ...(background.children ?? []).map((child) => child.providerId)
+        ].some((listed) => listed !== undefined && ids.includes(listed))
+      }
+    }
+  )
   const hasWork = Boolean(
+    commands.length ||
     background.workerDock?.open ||
     background.tasks.length ||
     background.children?.length ||
@@ -51,6 +77,7 @@ export function useStructuredNativeChatSubagents({
       paneKey={paneKey}
       isVisible={isVisible}
       backgroundTasks={controller.backgroundTasks}
+      foregroundCommands={commands}
       stop={stop}
       currentAgentId={openId}
     />

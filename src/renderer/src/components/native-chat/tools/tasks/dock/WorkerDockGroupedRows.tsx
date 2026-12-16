@@ -55,7 +55,10 @@ export function WorkerDockGroupedRows({
   onOpenElsewhere: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
 }) {
   const t = useTranslate()
-  const commandsLabel = t('components.native-chat.workerDock.commandsRegion', 'Background commands')
+  const foreground = items.some((item) => rows.get(item.id)?.foreground)
+  const commandsLabel = foreground
+    ? t('components.native-chat.workerDock.commandsGroup', 'Commands')
+    : t('components.native-chat.workerDock.commandsRegion', 'Background commands')
   const openedSeq = expandedDetail?.seq ?? 0
   const openedOpener = expandedDetail?.opener
   useLayoutEffect(() => {
@@ -89,7 +92,7 @@ export function WorkerDockGroupedRows({
           <div
             aria-hidden="true"
             data-worker-dock-group-label=""
-            className="mt-1 flex h-6 items-center border-t border-border pl-8 pt-1 text-xs text-muted-foreground"
+            className="mt-1 flex h-6 items-center pl-8 pt-1 text-xs text-muted-foreground"
           >
             <span className="min-w-0 truncate">{commandsLabel}</span>
           </div>
@@ -102,6 +105,7 @@ export function WorkerDockGroupedRows({
           visible={visible}
           pending={row ? pending.has(row.id) : false}
           expandedDetail={expandedDetail?.id === identity.id ? expandedDetail : null}
+          inBackground={foreground && item.index >= agentRows && !row?.foreground}
           onOpen={onOpen}
           onAction={onAction}
         />

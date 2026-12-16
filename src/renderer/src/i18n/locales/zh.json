@@ -23439,7 +23439,14 @@
         "elsewhereRow_one": "{{chat}}，有 {{count}} 个工作智能体正在运行，点击打开聊天",
         "elsewhereRowStatic_one": "{{chat}}，有 {{count}} 个工作智能体正在运行",
         "elsewhereSpoken_one": "其他聊天中有 {{count}} 个工作智能体正在运行",
-        "unknownAgent": "智能体"
+        "unknownAgent": "智能体",
+        "runningCommandCount_one": "{{count}} 条命令运行中",
+        "runningCommandCount_other": "{{count}} 个命令运行中",
+        "allMixedCommandsRegion": "工作智能体、子智能体和命令",
+        "mixedCommandsRegion": "工作者和命令",
+        "subagentsAndAnyCommandsRegion": "子智能体和命令",
+        "commandsGroup": "命令",
+        "inBackground": "在后台"
       },
       "webhookSetup": {
         "heading": "设置 Webhook",

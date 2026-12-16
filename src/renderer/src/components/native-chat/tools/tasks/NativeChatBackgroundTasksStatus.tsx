@@ -1,6 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { commandDetailTupleOf } from '../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import { workerDockKindLabel } from './dock/worker-dock-labels'
+import type { StructuredSessionRunningCommand } from '../../../../../../shared/agent-session/view/structured-session-foreground-commands'
 import { useMemo } from 'react'
 import type { AgentSessionBackgroundTask } from '../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
@@ -49,6 +50,8 @@ function workerChildren(row: AgentChildRowModel): AgentChildRowModel[] {
 export function NativeChatBackgroundTasksStatus(liveProps: {
   tasks: readonly AgentSessionBackgroundTask[]
   settledTasks: readonly AgentSessionBackgroundTask[]
+  /** The main agent's own running commands; listed as commands, never as workers. */
+  foregroundCommands?: readonly StructuredSessionRunningCommand[]
   /** The host's child views, when it publishes them; rows then read these instead of the tasks. */
   childViews?: readonly AgentChildWorkView[]
   /** Use the sidebar’s parent context to qualify child state; without it, trust reported live claims. */
@@ -129,6 +132,11 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
   const countIdentities = useMemo(
     () => [
       ...(liveProps.workerIdentities ?? []),
+      ...(liveProps.foregroundCommands ?? []).map((command) => ({
+        id: command.id,
+        kind: 'command',
+        state: 'running' as const
+      })),
       ...countGroups.flatMap((group) =>
         group.tasks
           .flatMap(({ row }) => workerChildren(row))
@@ -139,7 +147,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
           }))
       )
     ],
-    [liveProps.workerIdentities, countGroups]
+    [liveProps.workerIdentities, liveProps.foregroundCommands, countGroups]
   )
   const providerRows = useMemo(() => {
     const views = new Map(props.childViews?.map((view) => [view.id, view]))
@@ -185,14 +193,41 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         })
     )
   }, [groups, props.childViews, props.sessionId, props.supportsTaskStop, t])
-  const rows = useMemo(
+  const foregroundRows = useMemo(
     () =>
-      new Map([...(props.workerRows ?? []), ...providerRows.map((row) => [row.id, row] as const)]),
-    [props.workerRows, providerRows]
+      (props.foregroundCommands ?? []).map((command): WorkerDockRowView => ({
+        id: command.id,
+        dispatchId: command.id,
+        source: props.sessionId ?? '',
+        kind: 'command',
+        foreground: true,
+        name: workerDockKindLabel(t, 'command'),
+        title: command.title,
+        ...(command.titleIsCommand ? {} : { proseTitle: true as const }),
+        model: null,
+        state: 'running',
+        changedAt: command.startedAt,
+        startedAt: command.startedAt,
+        reason: null,
+        settlement: null,
+        resultId: null,
+        // The composer's Stop ends the turn, and with it this command.
+        stoppable: false,
+        ownerActionsAvailable: true
+      })),
+    [props.foregroundCommands, props.sessionId, t]
+  )
+  const ownRows = useMemo(
+    () => [...providerRows, ...foregroundRows],
+    [providerRows, foregroundRows]
+  )
+  const rows = useMemo(
+    () => new Map([...(props.workerRows ?? []), ...ownRows.map((row) => [row.id, row] as const)]),
+    [props.workerRows, ownRows]
   )
   const identities = useMemo(
-    () => [...(props.workerIdentities ?? []), ...providerRows].sort(compareWorkerDockEntries),
-    [props.workerIdentities, providerRows]
+    () => [...(props.workerIdentities ?? []), ...ownRows].sort(compareWorkerDockEntries),
+    [props.workerIdentities, ownRows]
   )
   return (
     <WorkerDockRoster
@@ -221,6 +256,9 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         ])
       }
       onOpen={(row, opener) => {
+        if (row.foreground) {
+          return
+        }
         if (row.kind === 'worker') {
           props.onOpenWorker?.(row, opener)
         } else if (row.kind !== 'agent' || row.settlement) {
