@@ -42,7 +42,7 @@ export function installBrowserClientHostReclaim(
 ): () => void {
   reclaimSource = source
   const stop = window.api?.runtimeEnvironments?.onBrowserClientHostLost?.(({ environmentId }) => {
-    void reclaimBrowserClientHost(environmentId)
+    void reclaimBrowserClientHost(environmentId, true)
   })
   return () => {
     stop?.()
@@ -70,14 +70,20 @@ export function reclaimBrowserClientHostForAdoptedPage(environmentId: string): v
     })
 }
 
-async function reclaimBrowserClientHost(environmentId: string): Promise<void> {
+async function reclaimBrowserClientHost(environmentId: string, lost = false): Promise<void> {
   const source = reclaimSource
   const pending = reclaimRetries.get(environmentId)
-  if (!source || pending?.timer) {
+  if (!source) {
     return
   }
   if (preparingEnvironmentIds.has(environmentId)) {
-    lostWhilePreparing.add(environmentId)
+    // Only a reported loss can be of the host that preparation returns; any other ask is answered by it.
+    if (lost) {
+      lostWhilePreparing.add(environmentId)
+    }
+    return
+  }
+  if (pending?.timer) {
     return
   }
   if (pending?.hosted) {
