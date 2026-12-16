@@ -35566,7 +35566,6 @@
     "reviewersLoadFailed": "Couldn't load reviewers",
     "showMoreCount": "Show {{count}} more",
     "checksLoadFailed": "Couldn't load checks",
-    "noChecks": "No checks",
-    "checksSkipped": "{{count}} skipped"
+    "noChecks": "No checks"
   }
 }

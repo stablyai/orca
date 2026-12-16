@@ -544,7 +544,6 @@
                 "passingCount_other": "{{count}} passing",
                 "pendingCount_one": "{{count}} pending",
                 "pendingCount_other": "{{count}} pending",
-                "unresolvedCount": "{{count}} unresolved",
                 "unresolvedCount_one": "{{count}} unresolved",
                 "unresolvedCount_other": "{{count}} unresolved"
               },

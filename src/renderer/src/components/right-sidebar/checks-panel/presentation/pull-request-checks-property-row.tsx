@@ -130,9 +130,11 @@ export function ChecksPropertyRow(p: {
   const cancelled =
     list.cancelledCount || (pipe && pipeOut === 'failed' && !pipeFail && !rows.length ? 1 : 0)
   const neutral = list.neutralCount || (pipe && pipeOut === 'neutral' && !rows.length ? 1 : 0)
-  const allRows = (pipe ? [{ key: '__pipeline__', check: pipe }, ...rows] : rows)
+  const ranked = rows
     .map((row) => ({ ...row, rank: checkRank(row.check) }))
     .sort((a, b) => a.rank - b.rank || a.check.name.localeCompare(b.check.name))
+  // A GitLab parent pipeline is the provider link above its jobs, so it stays first.
+  const allRows = pipe ? [{ key: '__pipeline__', check: pipe, rank: -1 }, ...ranked] : ranked
   const title = t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')
   const [Icon, tone] = failed
     ? [CircleX, CHECK_COLOR.failure]
@@ -187,7 +189,11 @@ export function ChecksPropertyRow(p: {
     : cancelled
       ? t('pullRequestSidebar.checksCancelled', '{{count}} cancelled', { count: cancelled })
       : neutral
-        ? t('pullRequestSidebar.checksSkipped', '{{count}} skipped', { count: neutral })
+        ? t(
+            'auto.components.right.sidebar.checks.panel.content.unresolvedCount',
+            '{{count}} unresolved',
+            { count: neutral }
+          )
         : t('pullRequestSidebar.noChecks', 'No checks')
   const open = userOpen ?? (failed > 0 || pending > 0)
   const shown = showAll
@@ -205,7 +211,7 @@ export function ChecksPropertyRow(p: {
         type="button"
         className={cn(GHOST_TRIGGER, 'max-w-[calc(100%+0.75rem)]')}
         aria-expanded={open}
-        aria-controls={listId}
+        aria-controls={open ? listId : undefined}
         onClick={() => setUserOpen(!open)}
       >
         <span className="truncate">
@@ -251,7 +257,7 @@ export function ChecksPropertyRow(p: {
                   <span
                     className={cn(
                       'min-w-0 flex-1 truncate text-foreground',
-                      row.rank === 0 && 'font-medium'
+                      isFail(row.check) && 'font-medium'
                     )}
                   >
                     {row.check.name}
