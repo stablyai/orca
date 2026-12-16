@@ -1,9 +1,10 @@
+import { memoizeStringResult } from '../collections/string-result-cache'
 import { parseSetupScriptShebang } from '../workspace-setup/setup-script-shebang'
 import { detectLowercaseMonacoLanguage } from './monaco-filename-language'
 
-function extname(filename:string):string {
-  const dot=filename.lastIndexOf('.')
-  return dot<0 ? '' : filename.slice(dot)
+function extname(filename: string): string {
+  const dot = filename.lastIndexOf('.')
+  return dot === -1 ? '' : filename.slice(dot)
 }
 
 const EXT_TO_LANGUAGE: Record<string, string> = {
@@ -214,19 +215,30 @@ const SHEBANG_INTERPRETER_TO_LANGUAGE: Record<string, string> = {
 
 function detectShebangLanguage(content: string): string | null {
   // Why: scan a bounded prefix so per-keystroke detection stays cheap on large files.
-  const prefix=content.slice(0,256)
-  if(!prefix.includes('#!')) return null
-  const interpreter = parseSetupScriptShebang(prefix)?.interpreter.replace(
-    /[\d.]+$/,
-    ''
-  )
+  const prefix = content.slice(0, 256)
+  if (!prefix.includes('#!')) {
+    return null
+  }
+  const interpreter = parseSetupScriptShebang(prefix)?.interpreter.replace(/[\d.]+$/, '')
   return interpreter !== undefined && Object.hasOwn(SHEBANG_INTERPRETER_TO_LANGUAGE, interpreter)
     ? SHEBANG_INTERPRETER_TO_LANGUAGE[interpreter]
     : null
 }
 
 export function detectLanguage(filePath: string, content?: string): string {
-  const filename=filePath.slice(Math.max(filePath.lastIndexOf('/'),filePath.lastIndexOf('\\'))+1)
+  const filename = filePath.slice(
+    Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\')) + 1
+  )
+  const language = filename.length <= 256 ? cachedLanguage(filename) : filenameLanguage(filename)
+  return (
+    language ??
+    (content === undefined ? 'plaintext' : (detectShebangLanguage(content) ?? 'plaintext'))
+  )
+}
+
+const cachedLanguage = memoizeStringResult(filenameLanguage, 256)
+
+function filenameLanguage(filename: string): string | null {
   if (Object.hasOwn(FILENAME_TO_LANGUAGE, filename)) {
     return FILENAME_TO_LANGUAGE[filename]
   }
@@ -250,8 +262,5 @@ export function detectLanguage(filePath: string, content?: string): string {
       : undefined) ??
     (lowerFilename === '.env' || lowerFilename.startsWith('.env.') ? 'dotenv' : 'plaintext')
   // Why: only extensionless names fall back to the shebang; unmapped extensions like .txt stay plaintext.
-  if (language === 'plaintext' && ext === '' && content !== undefined) {
-    return detectShebangLanguage(content) ?? 'plaintext'
-  }
-  return language
+  return language === 'plaintext' && ext === '' ? null : language
 }
