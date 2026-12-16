@@ -22,7 +22,10 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
-import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
+import {
+  detectNestedRepoMetadata,
+  applyNestedRepoIconRepair
+} from '../../project-groups/nested-repo-metadata'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { emitRepoAdded } from './repo-added-telemetry'
@@ -130,11 +133,10 @@ export function registerNestedRepoImportHandler(
           const importRepoPath = await importTargetResolver.resolveLocal(repoPath)
           const normalizedImportRepoPath = normalizeRuntimePathForComparison(importRepoPath)
           // Clone and create save Git's resolved path, so a symlinked import root matches it too.
-          const resolvedImportRepoPath = args.connectionId
-            ? null
-            : await realpath(importRepoPath)
-                .then(normalizeRuntimePathForComparison)
-                .catch(() => null)
+          const canonicalRoot = await realpath(importRepoPath).catch(() => null)
+          const resolvedImportRepoPath = canonicalRoot
+            ? normalizeRuntimePathForComparison(canonicalRoot)
+            : null
           const alreadyImportedProjectId =
             importedProjectIdsByRepoPath.get(normalizedImportRepoPath)
           if (alreadyImportedProjectId) {
@@ -145,16 +147,25 @@ export function registerNestedRepoImportHandler(
             })
             continue
           }
-          const existing = store.getRepos().find(
-            (repo) =>
-              (repo.connectionId ?? null) === (args.connectionId ?? null) &&
-              (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
-                // The resolved spelling names this machine's folder, so only local rows may match it.
-                (resolvedImportRepoPath !== null &&
-                  getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-                  normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
-          )
+          const findExisting = (): Repo | undefined =>
+            store.getRepos().find(
+              (repo) =>
+                (repo.connectionId ?? null) === (args.connectionId ?? null) &&
+                (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
+                  // The resolved spelling names this machine's folder, so only local rows may match it.
+                  (resolvedImportRepoPath !== null &&
+                    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+                    normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
+            )
           const group = groupResolver.getGroupForRepo(repoPath)
+          const metadata = await detectNestedRepoMetadata(
+            importRepoPath,
+            canonicalRoot,
+            findExisting(),
+            'desktop'
+          )
+          const existing = findExisting()
+          applyNestedRepoIconRepair(store, existing, metadata)
           if (existing) {
             // A rescan can reuse the group, so keep its members' order and append the rest.
             if (group && existing.projectGroupId !== group.id) {
@@ -164,17 +175,12 @@ export function registerNestedRepoImportHandler(
             results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
             continue
           }
-          const detected = await detectRepoLocalMetadata({
-            repoPath: importRepoPath,
-            kind: 'git',
-            executionHostId: LOCAL_EXECUTION_HOST_ID
-          })
           const repo: Repo = {
             id: randomUUID(),
             path: importRepoPath,
             displayName: getRepoName(importRepoPath),
             badgeColor: DEFAULT_REPO_BADGE_COLOR,
-            ...detected,
+            ...metadata.detected,
             addedAt: Date.now(),
             kind: 'git',
             externalWorktreeVisibilityLegacy: false,

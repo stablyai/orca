@@ -18,6 +18,10 @@ describe('detectRepoLocalMetadata', () => {
   it('does not publish an image reached through a directory link outside the repository', async () => {
     const checkout = join(repoPath, 'project')
     mkdirSync(checkout)
+    writeFileSync(
+      join(checkout, 'package.json'),
+      JSON.stringify({ homepage: 'https://internal.example' })
+    )
     writeFileSync(join(repoPath, 'logo.png'), Buffer.from('89504e470d0a1a0a00000000', 'hex'))
     symlinkSync(
       repoPath,

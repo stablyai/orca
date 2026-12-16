@@ -13,8 +13,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import {
   getRepoDialableSshTargetId,
   getRepoExecutionHostId,
-  getRepoRoutingConnectionId,
-  LOCAL_EXECUTION_HOST_ID
+  getRepoRoutingConnectionId
 } from '../../../shared/execution-host/execution-host'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
@@ -66,15 +65,13 @@ export class RuntimeNestedRepoImport {
       { createNestedProjectGroupResolver, resolveNestedRepoSelection },
       { createNestedRepoImportTargetResolver },
       { inspectGitRepoAccessAsync },
-      { detectRepoLocalMetadata },
-      { detectLocalImageIcon }
+      { detectNestedRepoMetadata, applyNestedRepoIconRepair }
     ] = await Promise.all([
       import('../../project-groups/nested-repo-discovery'),
       import('../../project-groups/nested-repo-import'),
       import('../../project-groups/nested-repo-import-target'),
       import('../../git/repositories/discovery/repo-detection'),
-      import('../../repository-icons/repo-icon-autodetect'),
-      import('../../repository-icons/repo-icon-file-detection')
+      import('../../project-groups/nested-repo-metadata')
     ])
     const scan = await scanNestedRepos({ path: args.parentPath, options: { timeoutMs: 15_000 } })
     const selection = resolveNestedRepoSelection({ scan, projectPaths: args.projectPaths })
@@ -144,9 +141,10 @@ export class RuntimeNestedRepoImport {
         const importRepoPath = await importTargetResolver.resolveLocal(repoPath)
         const normalizedImportRepoPath = normalizeRuntimePathForComparison(importRepoPath)
         // Clone and create save Git's resolved path, so a symlinked import root matches it too.
-        const resolvedImportRepoPath = await realpath(importRepoPath)
-          .then(normalizeRuntimePathForComparison)
-          .catch(() => null)
+        const canonicalRoot = await realpath(importRepoPath).catch(() => null)
+        const resolvedImportRepoPath = canonicalRoot
+          ? normalizeRuntimePathForComparison(canonicalRoot)
+          : null
         const alreadyImportedProjectId = importedProjectIdsByRepoPath.get(normalizedImportRepoPath)
         if (alreadyImportedProjectId) {
           results.push({
@@ -169,36 +167,18 @@ export class RuntimeNestedRepoImport {
                   normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
           )
         const group = groupResolver.getGroupForRepo(repoPath)
-        // This host scanned the folder; runtime: is the paired-client address, not another machine.
-        const detected = findExisting()
-          ? null
-          : await detectRepoLocalMetadata({
-              repoPath: importRepoPath,
-              kind: 'git',
-              executionHostId: LOCAL_EXECUTION_HOST_ID
-            })
-        // Re-read after detection: a concurrent add of the same folder can finish meanwhile.
+        const metadata = await detectNestedRepoMetadata(
+          importRepoPath,
+          canonicalRoot,
+          findExisting(),
+          'runtime'
+        )
         const existing = findExisting()
+        applyNestedRepoIconRepair(store, existing, metadata)
         if (existing) {
           // A rescan can reuse the group, so keep its members' order and append the rest.
           if (group && existing.projectGroupId !== group.id) {
             store.moveProjectToGroup(existing, group.id)
-          }
-          // Older imports skipped icon detection. A cleared icon is null and must stay cleared.
-          if (existing.kind !== 'folder' && existing.repoIcon === undefined) {
-            const host = getRepoExecutionHostId(existing)
-            const icon = detected ? detected.repoIcon : await detectLocalImageIcon(importRepoPath)
-            const current = icon ? findExisting() : undefined
-            if (
-              icon?.type === 'image' &&
-              icon.source === 'file' &&
-              current?.id === existing.id &&
-              getRepoExecutionHostId(current) === host &&
-              current.kind !== 'folder' &&
-              current.repoIcon === undefined
-            ) {
-              store.updateRepo(current, { repoIcon: icon })
-            }
           }
           importedProjectIdsByRepoPath.set(normalizedImportRepoPath, existing.id)
           results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
@@ -209,7 +189,7 @@ export class RuntimeNestedRepoImport {
           path: importRepoPath,
           displayName: getRepoName(importRepoPath),
           badgeColor: DEFAULT_REPO_BADGE_COLOR,
-          ...detected,
+          ...metadata.detected,
           addedAt: Date.now(),
           kind: 'git',
           externalWorktreeVisibilityLegacy: false,

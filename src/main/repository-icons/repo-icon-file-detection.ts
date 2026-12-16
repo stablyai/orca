@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
-import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
+import { sep } from 'node:path'
 import {
   LOCAL_READ_OPEN_FLAGS,
   readLocalFileBounded
@@ -10,7 +10,6 @@ import {
   MAX_REPO_ICON_UPLOAD_BYTES,
   type RepoIcon
 } from '../../shared/repository/appearance/repo-icon'
-import type { ExecutionHostFilesystemRoute } from '../providers/execution-host-provider-dispatch'
 import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
 import { extractIconHref } from './repo-icon-source-href'
 import { iconHrefCandidates } from './repo-icon-href-candidates'
@@ -85,14 +84,19 @@ function repoIconFromImageBuffer(buffer: Buffer, relativePath: string): RepoIcon
   }
 }
 
+type IconProbe = { root: string; blocked: boolean }
+
 // Both entrypoints and the images they name can be checkout-controlled symlinks.
 async function readIconFile(
-  root: string,
+  probe: IconProbe,
   relativePath: string,
   maxBytes: number
 ): Promise<Buffer | null> {
+  const { root } = probe
   const file = await realpath(joinWorktreeRelativePath(root, relativePath))
-  if (!isDescendantOrEqualExact(file, root)) {
+  // path.relative folds distinct names on case-sensitive Windows volumes.
+  if (!file.startsWith(root.endsWith(sep) ? root : root + sep)) {
+    probe.blocked = true
     return null
   }
   const before = await lstat(file)
@@ -108,6 +112,7 @@ async function readIconFile(
       info.dev !== before.dev ||
       (await realpath(file)) !== file
     ) {
+      probe.blocked = true
       return null
     }
     return await readLocalFileBounded(handle, maxBytes, info.size)
@@ -116,8 +121,11 @@ async function readIconFile(
   }
 }
 
-async function readLocalImageIcon(root: string, relativePath: string): Promise<RepoIcon | null> {
-  const buffer = await readIconFile(root, relativePath, MAX_REPO_ICON_UPLOAD_BYTES)
+async function readLocalImageIcon(
+  probe: IconProbe,
+  relativePath: string
+): Promise<RepoIcon | null> {
+  const buffer = await readIconFile(probe, relativePath, MAX_REPO_ICON_UPLOAD_BYTES)
   return buffer && repoIconFromImageBuffer(buffer, relativePath)
 }
 
@@ -148,20 +156,16 @@ async function detectConventionalImageIcon(
   return null
 }
 
-export async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon | null> {
-  const root = await realpath(repoPath).catch(() => null)
-  if (!root) {
-    return null
-  }
+async function findLocalImageIcon(probe: IconProbe): Promise<RepoIcon | null> {
   const conventionalIcon = await detectConventionalImageIcon((relativePath) =>
-    readLocalImageIcon(root, relativePath)
+    readLocalImageIcon(probe, relativePath)
   )
   if (conventionalIcon) {
     return conventionalIcon
   }
   for (const sourceFile of REPO_ICON_SOURCE_FILE_CANDIDATES) {
     try {
-      const source = await readIconFile(root, sourceFile, MAX_REPO_ICON_SOURCE_BYTES)
+      const source = await readIconFile(probe, sourceFile, MAX_REPO_ICON_SOURCE_BYTES)
       if (!source) {
         continue
       }
@@ -171,7 +175,7 @@ export async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon |
       }
       for (const relativePath of iconHrefCandidates(href, sourceFile)) {
         try {
-          const icon = await readLocalImageIcon(root, relativePath)
+          const icon = await readLocalImageIcon(probe, relativePath)
           if (icon) {
             return icon
           }
@@ -186,16 +190,12 @@ export async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon |
   return null
 }
 
-export function detectRepoFileIcon(
-  repoPath: string,
-  route: ExecutionHostFilesystemRoute
-): Promise<RepoIcon | null> {
-  switch (route.kind) {
-    case 'local':
-      return detectLocalImageIcon(repoPath)
-    case 'ssh':
-    case 'runtime':
-      // Remote paths must never resolve to this machine's files.
-      return Promise.resolve(null)
+export async function detectLocalImageIcon(repoPath: string) {
+  const root = await realpath(repoPath).catch(() => null)
+  if (!root) {
+    return { icon: null, root, blocked: true }
   }
+  const probe = { root, blocked: false }
+  const icon = await findLocalImageIcon(probe)
+  return { icon, root, blocked: probe.blocked }
 }
