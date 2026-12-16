@@ -112,29 +112,24 @@ it('reads a real SQLite peer latest turn without hitting submissions or returnin
       agent: 'codex' as const,
       providerHandle: codexProviderHandle('thread')
     }
+    const turnScope = { kind: 'thread' as const }
     let seq = 1
-    const writeItem = (itemId: string, body: AgentJournalItemBody) => {
-      const item = {
-        itemId,
-        revision: 1,
-        sequence: seq++,
-        observedAt: 10,
-        body,
-        turnScope: { kind: 'thread' as const }
-      }
-      writeJournalDomainCurrentItem(peerDb, target, { item, hidden: false, ownerFence: 1 })
-    }
-    const turns = [
-      [1, 'completed'],
-      [2, 'running']
-    ] as const
+    const writeItem = (itemId: string, body: AgentJournalItemBody) =>
+      writeJournalDomainCurrentItem(peerDb, target, {
+        item: { itemId, revision: 1, sequence: seq++, observedAt: 10, body, turnScope },
+        hidden: false,
+        ownerFence: 1
+      })
     runJournalTransaction(peerDb, () => {
-      for (const [index, state] of turns) {
-        const clientMessageId = `m${index}`
+      for (const [i, state] of [
+        [1, 'completed'],
+        [2, 'running']
+      ] as const) {
+        const clientMessageId = `m${i}`
         const body: AgentJournalMessageItem = {
           kind: 'message',
           role: 'user',
-          blocks: [{ type: 'text', text: `t${index}` }]
+          blocks: [{ type: 'text', text: `t${i}` }]
         }
         const input = {
           clientMessageId,
@@ -153,16 +148,16 @@ it('reads a real SQLite peer latest turn without hitting submissions or returnin
           { identity },
           1_800_000_000_000 + seq++
         )
-        writeItem(`turn-${index}`, {
+        writeItem(`turn-${i}`, {
           kind: 'turn',
-          turnId: `t${index}`,
+          turnId: `t${i}`,
           state,
           userItemId: agentJournalSubmissionKey(clientMessageId)
         })
-        writeItem(`edit-${index}`, {
+        writeItem(`edit-${i}`, {
           kind: 'tool-call',
           name: 'Edit',
-          input: { file_path: 'MEMORY.md', new_string: `- f${index}` },
+          input: { file_path: 'MEMORY.md', new_string: `- f${i}` },
           state: 'completed'
         })
       }
@@ -186,8 +181,8 @@ it('reads a real SQLite peer latest turn without hitting submissions or returnin
     }))
     const items = await journal.latestTurn('chat')
     expect(submissionQueries).toBe(0)
-    expect(items.map((item) => item.body.kind)).toEqual(['turn', 'tool-call'])
-    expect(items[0]?.body.kind === 'turn' && items[0].body.turnId).toBe('t2')
+    expect(items?.map((item) => item.body.kind)).toEqual(['turn', 'tool-call'])
+    expect(items?.[0]?.body.kind === 'turn' && items[0].body.turnId).toBe('t2')
   } finally {
     peerDb.close()
   }

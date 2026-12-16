@@ -178,17 +178,13 @@ export function bot(memory: string, turnEndWaitMs?: number) {
       /** Rows of a turn still running. */
       running: show,
       /** A subagent row inside a running turn (non-root producer). */
-      runningSubagent: (agentId: string, ...bodies: AgentJournalItemBody[]) =>
-        journal.push(
-          ...bodies.map((body, i) => ({
-            itemId: `${sessionId}-${journal.length + i}`,
-            revision: 1,
-            sequence: journal.length + i + 1,
-            observedAt: 1,
-            agentId,
-            body
-          }))
-        ),
+      runningSubagent: (agentId: string, ...bodies: AgentJournalItemBody[]) => {
+        const at = journal.length
+        show(bodies)
+        for (let i = at; i < journal.length; i += 1) {
+          journal[i] = { ...journal[i]!, agentId }
+        }
+      },
       /** Starts `turnEnded` whose `readItems` waits on `gate` before returning. */
       beginEnded: (gate: Promise<void>, ...bodies: AgentJournalItemBody[]) => {
         show(bodies)
@@ -205,9 +201,11 @@ export function bot(memory: string, turnEndWaitMs?: number) {
       /** Rows the conversation shows, then the end of what ran (one turn or a queued batch). */
       ended: async (...bodies: AgentJournalItemBody[]) => {
         show(bodies)
+        const turn = bodies.findLast((body) => body.kind === 'turn')
+        const turnId = turn?.kind === 'turn' ? turn.turnId : `t${journal.length}`
         context.turnEnded?.(
           sessionId,
-          `t${journal.length}`,
+          turnId,
           async () => ({ items: journal, openerIds: new Map() }),
           async (_id, body) => void notes.push(`${sessionId}: ${body.text}`)
         )

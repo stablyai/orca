@@ -69,49 +69,33 @@ const PATCH = `apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: MEMORY.md\
 // whether inline or stored in output_blob (>= 512 bytes) without inflating the blob.
 it.each([
   [
-    'an inline landed patch',
+    'a landed patch',
     'Wall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM MEMORY.md\n',
-    ['MEMORY.md'],
-    false
+    ['MEMORY.md']
   ],
-  ['an inline failed patch', 'Exit code: 1\nOutput:\napply_patch verification failed\n', [], false],
-  ['an inline quoted success line', 'log: Success. Updated the following files:\n', [], false],
-  [
-    'a stored landed patch',
-    `Wall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\n${'M notes.md\n'.repeat(80)}M MEMORY.md\n`,
-    ['MEMORY.md'],
-    true
-  ],
-  [
-    'a stored failed patch',
-    `Exit code: 1\nOutput:\n${'apply_patch verification failed\n'.repeat(40)}`,
-    [],
-    true
-  ],
-  [
-    'a stored quoted success line',
-    `${'log: Success. Updated the following files:\n'.repeat(30)}`,
-    [],
-    true
-  ]
-])('keeps the proof of %s through a read without tool output', (_, head, paths, stored) => {
-  const db = chatWithToolCall('exec_command', { cmd: PATCH }, head)
-  expect(isStored(db)).toBe(stored ? 1 : 0)
-  const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
-  const [read] = readOperationWindowItems(scope, 0, { withoutToolOutput: true })
-  const body = read?.body
-  const files =
-    body?.kind === 'tool-call'
-      ? editFilesFromToolPair({
-          name: body.name,
-          input: body.input,
-          state: body.state,
-          result: { output: body.output?.head }
-        })
-      : null
-  expect((files ?? []).map((file) => file.path)).toEqual(paths)
-  if (stored) {
-    expect(scope.work.decodedBytes).toBeLessThan(head.length / 2)
-    expect(output(readOperationWindowItems(scope, 0, {}))?.head).toBe(head)
+  ['a failed patch', 'Exit code: 1\nOutput:\napply_patch verification failed\n', []],
+  ['a quoted success line', 'log: Success. Updated the following files:\n', []]
+])('keeps the proof of %s inline and stored without tool output', (_, base, paths) => {
+  for (const stored of [false, true]) {
+    const head = stored ? `${base}${'M notes.md\n'.repeat(60)}` : base
+    const db = chatWithToolCall('exec_command', { cmd: PATCH }, head)
+    expect(isStored(db)).toBe(stored ? 1 : 0)
+    const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
+    const [read] = readOperationWindowItems(scope, 0, { withoutToolOutput: true })
+    const b = read?.body
+    const files =
+      b?.kind === 'tool-call'
+        ? editFilesFromToolPair({
+            name: b.name,
+            input: b.input,
+            state: b.state,
+            result: { output: b.output?.head }
+          })
+        : null
+    expect((files ?? []).map((file) => file.path)).toEqual(paths)
+    if (stored) {
+      expect(scope.work.decodedBytes).toBeLessThan(head.length / 2)
+      expect(output(readOperationWindowItems(scope, 0, {}))?.head).toBe(head)
+    }
   }
 })

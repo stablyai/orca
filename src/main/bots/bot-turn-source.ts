@@ -41,27 +41,24 @@ const matchesHomeTarget = (folder: string, filePath: string, target: string): bo
     ? win32.resolve(folder, filePath).toLowerCase()
     : comparableLocalPath(resolve(folder, filePath))) === target
 
-const ownField = (record: object, key: string): unknown =>
-  key in record ? Object.getOwnPropertyDescriptor(record, key)?.value : undefined
+const ownField = (record: unknown, key: string): unknown =>
+  typeof record === 'object' && record !== null && key in record
+    ? Object.getOwnPropertyDescriptor(record, key)?.value
+    : undefined
 
-const stringField = (record: object, key: string): string | null => {
+const stringField = (record: unknown, key: string): string | null => {
   const value = ownField(record, key)
   return typeof value === 'string' ? value : null
 }
 
-function containsPattern(value: unknown, pattern: RegExp): boolean {
-  if (typeof value === 'string') {
-    return pattern.test(value)
-  }
-  if (Array.isArray(value)) {
-    return value.some((entry) => containsPattern(entry, pattern))
-  }
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    Object.values(value).some((entry) => containsPattern(entry, pattern))
-  )
-}
+const containsPattern = (value: unknown, pattern: RegExp): boolean =>
+  typeof value === 'string'
+    ? pattern.test(value)
+    : Array.isArray(value)
+      ? value.some((entry) => containsPattern(entry, pattern))
+      : typeof value === 'object' &&
+        value !== null &&
+        Object.values(value).some((entry) => containsPattern(entry, pattern))
 
 /** Cheap path/substring gate so unrelated edits never pay LCS diffing or patch parsing. */
 function mayTouchHomeFile(
@@ -71,42 +68,33 @@ function mayTouchHomeFile(
   target: string
 ): boolean {
   const pattern = HOME_NAME_PATTERN[name]
+  const hits = (path: string | null) => path !== null && matchesHomeTarget(folder, path, target)
   if (body.kind === 'diff') {
     return (
       (body.paths
-        ? body.paths.some((path) => matchesHomeTarget(folder, path, target))
-        : !isNativeChatFileCountPath(body.path) && matchesHomeTarget(folder, body.path, target)) ||
-      pattern.test(body.patch.head)
+        ? body.paths.some(hits)
+        : !isNativeChatFileCountPath(body.path) && hits(body.path)) || pattern.test(body.patch.head)
     )
   }
   if (body.kind !== 'tool-call' || body.state !== 'completed') {
     return false
   }
-  const input = typeof body.input === 'object' && body.input !== null ? body.input : null
-  const changes = input ? ownField(input, 'changes') : undefined
+  const changes = ownField(body.input, 'changes')
   if (
     Array.isArray(changes) &&
-    changes.some((entry) => {
-      if (typeof entry !== 'object' || entry === null) {
-        return false
-      }
-      const kind = ownField(entry, 'kind')
-      const move =
-        (typeof kind === 'object' && kind !== null ? stringField(kind, 'move_path') : null) ??
-        stringField(entry, 'movePath')
-      return [stringField(entry, 'path'), move].some(
-        (filePath) => filePath !== null && matchesHomeTarget(folder, filePath, target)
-      )
-    })
+    changes.some(
+      (entry) =>
+        hits(stringField(entry, 'path')) ||
+        hits(stringField(ownField(entry, 'kind'), 'move_path') ?? stringField(entry, 'movePath'))
+    )
   ) {
     return true
   }
   if (!isEditToolName(body.name)) {
     return false
   }
-  if (input && DIRECT_PATH_TOOLS.has(body.name)) {
-    const path = stringField(input, 'file_path') ?? stringField(input, 'path')
-    return path !== null && matchesHomeTarget(folder, path, target)
+  if (DIRECT_PATH_TOOLS.has(body.name)) {
+    return hits(stringField(body.input, 'file_path') ?? stringField(body.input, 'path'))
   }
   return (
     (body.name === 'Diff' && body.output !== undefined && pattern.test(body.output.head)) ||
@@ -138,16 +126,7 @@ function editedPaths(body: AgentJournalItemBody): string[] {
       : editFilesFromPatchText(body.patch.head, body.path, true, body.paths)
     return [...listed, ...filePaths(parsed)]
   }
-  return body.kind === 'tool-call' ? filePaths(landedToolFiles(body)) : []
-}
-
-function landedToolFiles(body: Extract<AgentJournalItemBody, { kind: 'tool-call' }>) {
-  return editFilesFromToolPair({
-    name: body.name,
-    input: body.input,
-    state: body.state,
-    ...(body.output ? { result: { output: body.output.head } } : {})
-  })
+  return body.kind === 'tool-call' ? filePaths(landedEditFiles(body)) : []
 }
 
 function landedEditFiles(body: AgentJournalItemBody) {
@@ -159,59 +138,56 @@ function landedEditFiles(body: AgentJournalItemBody) {
   if (body.kind !== 'tool-call' || body.state !== 'completed') {
     return null
   }
-  return landedToolFiles(body)
+  return editFilesFromToolPair({
+    name: body.name,
+    input: body.input,
+    state: body.state,
+    ...(body.output ? { result: { output: body.output.head } } : {})
+  })
 }
 
 /** A whole-file write lists every line it kept as added: with no before image, only a file it
  *  created when the record had no facts shows which lines it added. */
-function wholeFileRewrite(input: unknown, changeKind: string, hadFacts: boolean): boolean {
-  if (changeKind === 'added') {
-    return hadFacts
-  }
-  if (typeof input !== 'object' || input === null) {
-    return false
-  }
-  return (
-    stringField(input, 'old_string') === null &&
-    stringField(input, 'oldString') === null &&
-    (stringField(input, 'content') !== null || stringField(input, 'file_text') !== null)
-  )
-}
+const wholeFileRewrite = (input: unknown, changeKind: string, hadFacts: boolean): boolean =>
+  changeKind === 'added'
+    ? hadFacts
+    : stringField(input, 'old_string') === null &&
+      stringField(input, 'oldString') === null &&
+      (stringField(input, 'content') !== null || stringField(input, 'file_text') !== null)
 
 /** A replacement diff with no context or deletions lacks a before image unless it created an empty file. */
-function wholeFileDiffRewrite(
+const wholeFileDiffRewrite = (
   file: { changeKind: string; lines: readonly { kind: string }[] },
   hadFacts: boolean
-): boolean {
-  return (
-    (hadFacts || file.changeKind !== 'added') &&
-    file.lines.length > 0 &&
-    !file.lines.some((line) => line.kind === 'context' || line.kind === 'del')
-  )
-}
+): boolean =>
+  (hadFacts || file.changeKind !== 'added') &&
+  file.lines.length > 0 &&
+  !file.lines.some((line) => line.kind === 'context' || line.kind === 'del')
 
 const factKey = (text: string) => botMemoryLineKey({ line: text, after: null })
 
-/** An overlapping turn can claim only facts its completed edits actually added to this bot's file. */
-export function wroteMemoryFacts(
+/** Whether a turn's completed edits proved every added fact, had a truncated MEMORY.md diff, or neither. */
+export function memoryFactProof(
   turn: readonly AgentJournalRenderItem[],
   folder: string,
   change: BotMemoryChange,
   before = ''
-): boolean {
+): 'wrote' | 'truncated' | 'none' {
   if (change.removed.length || !change.added.length) {
-    return false
+    return 'none'
   }
   const target = homeTarget(folder, 'MEMORY.md')
   const hadFacts = before !== '' && botMemoryFactKeys(before).size > 0
   // ACP emits companion diff rows before a tool call finishes; require the owning call to complete.
-  const uncompletedCalls = new Set<string>()
-  for (const { body } of turn) {
-    if (body.kind === 'tool-call' && body.callId !== undefined && body.state !== 'completed') {
-      uncompletedCalls.add(body.callId)
-    }
-  }
+  const uncompletedCalls = new Set(
+    turn.flatMap(({ body }) =>
+      body.kind === 'tool-call' && body.callId !== undefined && body.state !== 'completed'
+        ? [body.callId]
+        : []
+    )
+  )
   const added = new Set<string>()
+  let sawTruncated = false
   for (const item of turn) {
     const { body } = item
     if (!mayTouchHomeFile(body, folder, 'MEMORY.md', target)) {
@@ -223,31 +199,63 @@ export function wroteMemoryFacts(
         continue
       }
     }
+    if (
+      (body.kind === 'diff' && body.patch.truncated) ||
+      (body.kind === 'tool-call' &&
+        body.name === 'Diff' &&
+        body.output?.truncated === true &&
+        stringField(body.input, 'patch') === null &&
+        stringField(body.input, 'diff') === null)
+    ) {
+      sawTruncated = true
+      continue
+    }
     const isDiff = body.kind === 'diff' || (body.kind === 'tool-call' && body.name === 'Diff')
     for (const file of landedEditFiles(body) ?? []) {
+      if (!matchesHomeTarget(folder, file.path, target)) {
+        continue
+      }
+      if (file.truncated) {
+        sawTruncated = true
+        continue
+      }
       if (
-        file.truncated ||
-        !matchesHomeTarget(folder, file.path, target) ||
-        (isDiff
+        isDiff
           ? wholeFileDiffRewrite(file, hadFacts)
-          : body.kind === 'tool-call' && wholeFileRewrite(body.input, file.changeKind, hadFacts))
+          : body.kind === 'tool-call' && wholeFileRewrite(body.input, file.changeKind, hadFacts)
       ) {
         continue
       }
-      // Exclude facts both deleted and re-added in the same edit (e.g. a replacement patch retaining X).
-      const deleted = new Set(
-        file.lines.flatMap((line) => (line.kind === 'del' ? [factKey(line.text)] : []))
+      // Fold edits in order: pure removals drop earlier proof, pure adds record proof, retained lines do neither.
+      const [delKeys, addKeys] = (['del', 'add'] as const).map(
+        (kind) =>
+          new Set(file.lines.flatMap((line) => (line.kind === kind ? [factKey(line.text)] : [])))
       )
-      for (const line of file.lines) {
-        const key = line.kind === 'add' ? factKey(line.text) : null
-        if (key !== null && !deleted.has(key)) {
+      for (const key of delKeys!) {
+        if (key !== null && !addKeys!.has(key)) {
+          added.delete(key)
+        }
+      }
+      for (const key of addKeys!) {
+        if (key !== null && !delKeys!.has(key)) {
           added.add(key)
         }
       }
     }
   }
-  return change.added.every((line) => added.has(botMemoryLineKey(line) ?? ''))
+  if (change.added.every((line) => added.has(botMemoryLineKey(line) ?? ''))) {
+    return 'wrote'
+  }
+  return sawTruncated ? 'truncated' : 'none'
 }
+
+/** An overlapping turn can claim only facts its completed edits actually added to this bot's file. */
+export const wroteMemoryFacts = (
+  turn: readonly AgentJournalRenderItem[],
+  folder: string,
+  change: BotMemoryChange,
+  before = ''
+): boolean => memoryFactProof(turn, folder, change, before) === 'wrote'
 
 /** Whether an edit in the bot's own turn changed this home file. */
 export function writesHomeFile(

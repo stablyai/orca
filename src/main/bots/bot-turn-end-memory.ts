@@ -19,7 +19,7 @@ import {
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
 import type { BotTurnGiven as Given } from './bot-turn-given'
-import { writesHomeFile, wroteMemoryFacts } from './bot-turn-source'
+import { memoryFactProof, writesHomeFile, wroteMemoryFacts } from './bot-turn-source'
 import {
   besideTurn,
   type BotChatJournal,
@@ -53,39 +53,47 @@ const MAX_CONCURRENT_WRITER_PEERS = 8
 const hasEditRow = (rows: readonly AgentJournalRenderItem[]): boolean =>
   rows.some(({ body }) => body.kind === 'tool-call' || body.kind === 'diff')
 
-async function memoryWriter(a: {
-  chats: BotChatJournal
-  peers: readonly BotTurnBeside[]
-  sessionId: string
-  ownRows: readonly AgentJournalRenderItem[]
-  windowEdited: boolean
-  folder: string
-  before: string
-  after: string
-  change: BotMemoryChange
+async function memoryWriter(
+  chats: BotChatJournal,
+  peers: readonly BotTurnBeside[],
+  sessionId: string,
+  ownRows: readonly AgentJournalRenderItem[],
+  windowEdited: boolean,
+  folder: string,
+  before: string,
+  after: string,
+  change: BotMemoryChange,
   opened: number | null
-}): Promise<string> {
-  if (a.peers.length === 0) {
-    return a.windowEdited ? a.sessionId : ''
+): Promise<string> {
+  if (peers.length === 0) {
+    return windowEdited ? sessionId : ''
   }
-  if (
-    a.peers.length > MAX_CONCURRENT_WRITER_PEERS ||
-    !onlyBotMemoryFactsChanged(a.before, a.after)
-  ) {
+  if (peers.length > MAX_CONCURRENT_WRITER_PEERS || !onlyBotMemoryFactsChanged(before, after)) {
     return ''
   }
-  const writers =
-    a.windowEdited && wroteMemoryFacts(a.ownRows, a.folder, a.change, a.before) ? [a.sessionId] : []
+  const ownProof = windowEdited ? memoryFactProof(ownRows, folder, change, before) : 'none'
+  if (ownProof === 'truncated') {
+    return ''
+  }
+  const writers = ownProof === 'wrote' ? [sessionId] : []
   const peerRowsList = await Promise.all(
-    a.peers.map((peer) => a.chats.latestTurn(peer.sessionId).catch(() => null))
+    peers.map((peer) => chats.latestTurn(peer.sessionId).catch(() => null))
   )
   // A failed or truncated peer read is missing evidence, not proof that the peer wrote nothing.
   if (peerRowsList.some((rows) => rows === null)) {
     return ''
   }
-  for (const [index, peer] of a.peers.entries()) {
-    const turn = peerTurnRows(peerRowsList[index] ?? [], peer, a.opened)
-    if (wroteMemoryFacts(turn, a.folder, a.change, a.before)) {
+  for (const [index, peer] of peers.entries()) {
+    const proof = memoryFactProof(
+      peerTurnRows(peerRowsList[index] ?? [], peer, opened),
+      folder,
+      change,
+      before
+    )
+    if (proof === 'truncated') {
+      return ''
+    }
+    if (proof === 'wrote') {
       writers.push(peer.sessionId)
       if (writers.length > 1) {
         return ''
@@ -195,18 +203,18 @@ export function endBotTurnMemory(
             : null
         const writer =
           commitChange && !isEmptyBotMemoryChange(commitChange)
-            ? await memoryWriter({
+            ? await memoryWriter(
                 chats,
-                peers: await alongside(),
+                await alongside(),
                 sessionId,
                 ownRows,
                 windowEdited,
-                folder: entry.folder,
+                entry.folder,
                 before,
-                after: tagged.text,
-                change: commitChange,
+                tagged.text,
+                commitChange,
                 opened
-              })
+              )
             : tagged.text !== recorded
               ? windowEdited && (await alone())
                 ? sessionId

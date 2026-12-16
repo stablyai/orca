@@ -119,7 +119,7 @@ export type BotChatJournal = {
   /** Where the chat's person messages after `after` came from; all of them when null (a chat's
    *  first end since Orca started can't tell where its last end read through). Never its rows. */
   sourcesAfter: (sessionId: string, after: number | null) => Promise<BotMemorySources>
-  latestTurn: (sessionId: string) => Promise<readonly AgentJournalRenderItem[]>
+  latestTurn: (sessionId: string) => Promise<readonly AgentJournalRenderItem[] | null>
   /** Whether any of the chat's turns ran at some point since `opened` (any, when that is unknown). */
   turnRanSince: (sessionId: string, opened: number | null) => Promise<boolean>
 }

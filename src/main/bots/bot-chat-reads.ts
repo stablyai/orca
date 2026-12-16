@@ -44,7 +44,7 @@ export function botChatJournal(
     latestTurn: async (sessionId) => {
       const journal = await reads(sessionId)
       if (!journal) {
-        return []
+        return null
       }
       const { snapshot } = await journal.operationWindow({
         latestTurns: 1,
