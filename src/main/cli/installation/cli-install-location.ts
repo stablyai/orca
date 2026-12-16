@@ -151,20 +151,8 @@ export abstract class CliInstallLocation {
 
   protected async resolveActiveInstallSpec(
     defaultSpec: InstallSpec,
-    launcherPath: string,
-    confirmedPath?: string
+    launcherPath: string
   ): Promise<InstallSpec> {
-    if (confirmedPath !== undefined) {
-      const allowed =
-        confirmedPath === defaultSpec.commandPath ||
-        (this.platform === 'darwin' &&
-          !this.commandPathOverride &&
-          this.getPathCommandCandidates(defaultSpec.commandPath).includes(confirmedPath))
-      if (!allowed) {
-        throw new Error('The confirmed CLI command path is no longer available.')
-      }
-      return { ...defaultSpec, commandPath: confirmedPath }
-    }
     if (
       this.commandPathOverride ||
       this.platform !== 'darwin' ||

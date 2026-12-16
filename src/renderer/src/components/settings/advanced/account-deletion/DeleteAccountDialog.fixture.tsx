@@ -64,7 +64,6 @@ const UNINSTALL_PREVIEW_MODEL: OrcaUninstallModel = {
     hookScripts: null,
     hosts: [],
     terminalDaemon: {
-      targets: ['fixture-daemon'],
       location: '~/Library/Application Support/orca/daemon',
       state: 'present',
       detail: null

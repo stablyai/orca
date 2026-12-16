@@ -1,4 +1,5 @@
 import {
+  copyFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -17,7 +18,6 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { writeRollingFileBackup } from '../filesystem/rolling-file-backup'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
@@ -156,7 +156,7 @@ function writeConfigToml(configPath: string, text: string): void {
     writeFileSync(tmpPath, text, { encoding: 'utf-8', mode: 0o600 })
     chmodSync(tmpPath, mode)
     if (existsSync(configPath)) {
-      writeRollingFileBackup(configPath, `${configPath}.bak`)
+      copyFileSync(configPath, `${configPath}.bak`)
     }
     renameSync(tmpPath, configPath)
   } finally {
@@ -208,14 +208,6 @@ export class KimiHookService {
   }
 
   install(): AgentHookInstallStatus {
-    return this.updateConfig('install')
-  }
-
-  remove(): AgentHookInstallStatus {
-    return this.updateConfig('remove')
-  }
-
-  private updateConfig(action: 'install' | 'remove'): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const text = readConfigToml(configPath)
     if (text === null) {
@@ -226,13 +218,6 @@ export class KimiHookService {
         managedHooksPresent: false,
         detail: 'Could not read Kimi config.toml'
       }
-    }
-    if (action === 'remove') {
-      const { text: nextText, changed } = removeManagedKimiHooks(text, isManagedKimiCommand)
-      if (changed) {
-        writeConfigToml(configPath, nextText)
-      }
-      return this.getStatus()
     }
     const scriptPath = getManagedScriptPath()
     const next = applyManagedKimiHooks(text, getManagedCommand(scriptPath), isManagedKimiCommand)
@@ -301,6 +286,25 @@ export class KimiHookService {
         detail: err instanceof Error ? err.message : String(err)
       }
     }
+  }
+
+  remove(): AgentHookInstallStatus {
+    const configPath = getConfigPath()
+    const text = readConfigToml(configPath)
+    if (text === null) {
+      return {
+        agent: 'kimi',
+        state: 'error',
+        configPath,
+        managedHooksPresent: false,
+        detail: 'Could not read Kimi config.toml'
+      }
+    }
+    const { text: nextText, changed } = removeManagedKimiHooks(text, isManagedKimiCommand)
+    if (changed) {
+      writeConfigToml(configPath, nextText)
+    }
+    return this.getStatus()
   }
 }
 

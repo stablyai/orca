@@ -9,7 +9,10 @@ import type {
 import { markOrcaUninstallStepFailed } from '../../../../../../shared/uninstall/orca-uninstall-steps'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
-import { mergeOrcaUninstallStepResult } from './orca-uninstall-plan-state'
+import {
+  mergeOrcaUninstallStepResult,
+  shouldRemoveHookScriptsAfterAgentRetry
+} from './orca-uninstall-plan-state'
 
 export type OrcaUninstallPhase = 'idle' | 'running' | 'done'
 
@@ -96,7 +99,6 @@ export function useOrcaUninstall(): OrcaUninstallModel {
     loadGeneration.current += 1
     setPhase('running')
     void (async () => {
-      // Fence admission in main and reconfirm if any destructive target changed since preview; fail closed on errors.
       let committed: Awaited<ReturnType<typeof window.api.orcaUninstall.commitPlan>>
       try {
         committed = await window.api.orcaUninstall.commitPlan(planId, (next, step) => {
@@ -134,38 +136,49 @@ export function useOrcaUninstall(): OrcaUninstallModel {
       if (!planId || phase !== 'done') {
         return
       }
-      const keys = args.only?.map((id) => orcaUninstallRetryKey(args.step, id)) ?? [
-        orcaUninstallRetryKey(args.step)
-      ]
-      setRetrying((prev) => new Set([...prev, ...keys]))
-      const fold = (update: (current: OrcaUninstallPlan) => OrcaUninstallPlan): void => {
-        if (mountedRef.current && planRef.current?.planId === planId) {
-          // Into the latest plan, since retries can finish out of order.
-          applyPlan(update(planRef.current))
+      const run = (stepArgs: OrcaUninstallRunStepArgs): void => {
+        const keys = stepArgs.only?.map((id) => orcaUninstallRetryKey(stepArgs.step, id)) ?? [
+          orcaUninstallRetryKey(stepArgs.step)
+        ]
+        setRetrying((prev) => new Set([...prev, ...keys]))
+        const fold = (update: (current: OrcaUninstallPlan) => OrcaUninstallPlan): void => {
+          if (mountedRef.current && planRef.current?.planId === planId) {
+            // Into the latest plan, since retries can finish out of order.
+            applyPlan(update(planRef.current))
+          }
         }
-      }
-      window.api.orcaUninstall
-        .runStep({ ...args, planId })
-        .then(
-          (next) => {
-            if (next.status === 'reconfirm') {
-              if (mountedRef.current && planRef.current?.planId === planId) {
-                review(next.plan)
+        window.api.orcaUninstall
+          .runStep({ ...stepArgs, planId })
+          .then(
+            (next) => {
+              if (!mountedRef.current || planRef.current?.planId !== planId) {
+                return
               }
-              return
+              if (next.status === 'reconfirm') {
+                review(next.plan)
+                return
+              }
+              fold((current) => mergeOrcaUninstallStepResult(current, next.plan, stepArgs))
+              // The run kept the scripts for the agent that failed; now nothing uses them.
+              if (
+                stepArgs.step === 'agent-hooks' &&
+                shouldRemoveHookScriptsAfterAgentRetry(planRef.current)
+              ) {
+                run({ step: 'hook-scripts' })
+              }
+            },
+            (error) => {
+              console.error(`[uninstall] retry of ${stepArgs.step} failed:`, error)
+              fold((current) => markOrcaUninstallStepFailed(current, stepArgs, failureDetail()))
             }
-            fold((current) => mergeOrcaUninstallStepResult(current, next.plan, args))
-          },
-          (error) => {
-            console.error(`[uninstall] retry of ${args.step} failed:`, error)
-            fold((current) => markOrcaUninstallStepFailed(current, args, failureDetail()))
-          }
-        )
-        .finally(() => {
-          if (mountedRef.current) {
-            setRetrying((prev) => new Set([...prev].filter((key) => !keys.includes(key))))
-          }
-        })
+          )
+          .finally(() => {
+            if (mountedRef.current) {
+              setRetrying((prev) => new Set([...prev].filter((key) => !keys.includes(key))))
+            }
+          })
+      }
+      run(args)
     },
     [applyPlan, mountedRef, phase, plan, review]
   )

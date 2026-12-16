@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 
 import { type ConfigParseResult, type HermesConfig, parseHermesConfig } from './hermes-config-yaml'
+import { getHermesHome } from './hermes-default-home'
 import { resolveHooksJsonWritePath } from '../agent-hooks/installation/configuration/hook-config-write-path'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import {
@@ -11,11 +12,11 @@ import {
   getPluginManifest
 } from './hermes-managed-plugin-source'
 
-export function getConfigPath(home: string): string {
+export function getConfigPath(home = getHermesHome()): string {
   return join(home, 'config.yaml')
 }
 
-export function getPluginDir(home: string): string {
+export function getPluginDir(home = getHermesHome()): string {
   return join(home, 'plugins', HERMES_PLUGIN_NAME)
 }
 
@@ -29,12 +30,7 @@ export function listManagedProfileHomes(
     ...roots.flatMap((root) => {
       const profilesDir = join(root, 'profiles')
       try {
-        return [
-          root,
-          ...readdirSync(profilesDir, { withFileTypes: true })
-            .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
-            .map((entry) => join(profilesDir, entry.name))
-        ]
+        return [root, ...readdirSync(profilesDir).map((name) => join(profilesDir, name))]
       } catch {
         return [root]
       }
@@ -48,11 +44,11 @@ export function listManagedProfileHomes(
   })
 }
 
-export function getManifestPath(pluginDir: string): string {
+function getManifestPath(pluginDir: string): string {
   return join(pluginDir, 'plugin.yaml')
 }
 
-export function getInitPath(pluginDir: string): string {
+function getInitPath(pluginDir: string): string {
   return join(pluginDir, '__init__.py')
 }
 
@@ -74,11 +70,11 @@ export function writeConfigFile(configPath: string, content: string): void {
 export const UNMANAGED_HERMES_PLUGIN_DETAIL =
   'Hermes orca-status plugin exists but is not Orca-managed'
 
-export function isNoEntryError(error: unknown): boolean {
+function isNoEntryError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
-export function getPluginFilesState(pluginDir: string): {
+export function getPluginFilesState(pluginDir = getPluginDir()): {
   present: boolean
   managed: boolean
   unmanaged: boolean
@@ -128,7 +124,7 @@ export function getPluginFilesState(pluginDir: string): {
   }
 }
 
-export function writePluginFiles(pluginDir: string): void {
+export function writePluginFiles(pluginDir = getPluginDir()): void {
   const state = getPluginFilesState(pluginDir)
   if (state.unmanaged || state.error) {
     throw new Error(state.detail ?? UNMANAGED_HERMES_PLUGIN_DETAIL)

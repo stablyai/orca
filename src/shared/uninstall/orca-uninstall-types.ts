@@ -41,7 +41,6 @@ export type OrcaUninstallPath = {
 }
 
 export type OrcaUninstallAgentEntry = {
-  targetChange?: 'hook-paths'
   agent: string
   /** Every file Orca changes or deletes for this agent. */
   paths: OrcaUninstallPath[]
@@ -65,27 +64,20 @@ export type OrcaUninstallSimpleEntry = {
   detail: string | null
   /** Internal, not rendered: the directory the background service units were found in when planned. */
   unitDirectory?: string
-  targetChange?: 'service-units' | 'hook-scripts' | 'cli-command'
 }
 
 /** What would change, and after a step runs, what did. Steps with nothing to do are null or empty. */
 export type OrcaUninstallPlan = {
-  /** Immutable identifier assigned by main when planning; pins step execution to the confirmed targets. */
+  /** Main retains the approved daemon identities for this preview. */
   readonly planId?: string
   installKind: OrcaUninstallInstallKind
   agents: OrcaUninstallAgentEntry[]
-  cliCommand:
-    | (OrcaUninstallSimpleEntry & {
-        commandName: string
-        commandPath?: string
-        targetPath?: string
-      })
-    | null
+  cliCommand: (OrcaUninstallSimpleEntry & { commandName: string }) | null
   backgroundService: OrcaUninstallSimpleEntry | null
-  hookScripts: (OrcaUninstallSimpleEntry & { targetPath?: string }) | null
+  hookScripts: OrcaUninstallSimpleEntry | null
   hosts: OrcaUninstallHostEntry[]
   /** This machine's terminal daemon, present only while one is running; stopping it ends open terminals. */
-  terminalDaemon: (OrcaUninstallSimpleEntry & { targets: string[] }) | null
+  terminalDaemon: OrcaUninstallSimpleEntry | null
   /** Set when another Orca build (stable, RC or dev) still uses the shared hooks. */
   otherOrcaBuildName: string | null
   /** The app bundle, AppImage or install folder to reveal, when there is one. */

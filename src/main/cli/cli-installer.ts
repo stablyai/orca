@@ -13,7 +13,6 @@ import {
   resolveLegacyAppImageNamespacePath
 } from './appimage/appimage-extracted-root'
 import { isAppImageStableLauncherReady } from './appimage/appimage-stable-launcher'
-import { resolveEntryPath } from '../filesystem/resolve-entry-path'
 import { CliPathRegistration } from './command-paths/cli-path-registration'
 import { removeLinuxBareOrcaDispatcher } from './launchers/linux-bare-orca-dispatcher'
 
@@ -31,7 +30,7 @@ export class CliInstaller extends CliPathRegistration {
     )
   }
 
-  async getStatus(confirmedPath?: string): Promise<CliInstallStatus> {
+  async getStatus(): Promise<CliInstallStatus> {
     const defaultSpec = this.resolveInstallSpec()
     if (!defaultSpec) {
       return {
@@ -75,18 +74,15 @@ export class CliInstaller extends CliPathRegistration {
       }
     }
 
-    return this.getStatusForLauncher(launcherPath, confirmedPath)
+    return this.getStatusForLauncher(launcherPath)
   }
 
-  private async getStatusForLauncher(
-    launcherPath: string,
-    confirmedPath?: string
-  ): Promise<CliInstallStatus> {
+  private async getStatusForLauncher(launcherPath: string): Promise<CliInstallStatus> {
     const defaultSpec = this.resolveInstallSpec()
     if (!defaultSpec) {
       throw new Error('CLI registration is not implemented on this platform.')
     }
-    const spec = await this.resolveActiveInstallSpec(defaultSpec, launcherPath, confirmedPath)
+    const spec = await this.resolveActiveInstallSpec(defaultSpec, launcherPath)
     const inspectedStatus =
       spec.installMethod === 'symlink'
         ? await this.inspectSymlink(spec.commandPath, launcherPath)
@@ -164,45 +160,22 @@ export class CliInstaller extends CliPathRegistration {
       : this.getStatus()
   }
 
-  async remove(confirmedPath?: string, targetPath?: string): Promise<CliInstallStatus> {
-    return this.runAppImageRegistrationOperation(() =>
-      this.removeUnlocked(confirmedPath, targetPath)
-    )
+  async remove(): Promise<CliInstallStatus> {
+    return this.runAppImageRegistrationOperation(() => this.removeUnlocked())
   }
 
-  private async removeUnlocked(
-    confirmedPath?: string,
-    targetPath?: string
-  ): Promise<CliInstallStatus> {
-    const status = await this.getStatus(confirmedPath)
-    if (
-      confirmedPath !== undefined &&
-      (status.commandPath !== confirmedPath || !status.supported)
-    ) {
-      throw new Error('Could not verify the confirmed CLI command path.')
-    }
+  private async removeUnlocked(): Promise<CliInstallStatus> {
+    await this.removeLinuxBareOrcaDispatcher()
+    const status = await this.getStatus()
     if (!status.supported || !status.commandPath || !status.launcherPath || !status.installMethod) {
       await this.removeLinuxAppImagePayloads()
       return status
     }
-    // The registration lock and shell hydration may have delayed the confirmed removal.
-    if (targetPath !== undefined && (await resolveEntryPath(status.commandPath)) !== targetPath) {
-      throw new Error('The confirmed CLI command directory changed.')
-    }
-    const commandPath = targetPath ?? status.commandPath
-    const binDir = dirname(commandPath)
-    if (status.state === 'stale' && this.isAppImageRegistrationOwnedBySibling(status)) {
-      await this.removeLinuxAppImagePayloads()
-      return this.getStatus(confirmedPath)
-    }
-    if (status.state !== 'conflict') {
-      await this.removeLinuxBareOrcaDispatcher(status.launcherPath, binDir)
-    }
     if (status.state === 'not_installed') {
-      await this.removeLegacyLinuxCommandIfManaged(status.launcherPath, binDir)
+      await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
       if (this.platform === 'win32') {
         await this.removeWindowsPathEntry(dirname(status.commandPath))
-        return this.getStatus(confirmedPath)
+        return this.getStatus()
       }
       await this.removeLinuxAppImagePayloads()
       return status
@@ -214,27 +187,32 @@ export class CliInstaller extends CliPathRegistration {
       throw new Error(`Refusing to remove a command not owned by Orca at ${status.commandPath}.`)
     }
 
+    if (status.state === 'stale' && this.isAppImageRegistrationOwnedBySibling(status)) {
+      await this.removeLinuxAppImagePayloads()
+      return this.getStatus()
+    }
+
     if (status.installMethod === 'symlink') {
-      await this.removeSymlink(commandPath)
-      await this.removeLegacyLinuxCommandIfManaged(status.launcherPath, binDir)
+      await this.removeSymlink(status.commandPath)
+      await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
     } else if (this.isWindowsPackagedBundledCommand(status.commandPath, status.launcherPath)) {
       await this.removeWindowsPathEntry(dirname(status.commandPath))
     } else {
-      await unlink(commandPath)
+      await unlink(status.commandPath)
       await this.removeWindowsPathEntry(dirname(status.commandPath))
     }
 
     await this.removeLinuxAppImagePayloads()
-    return this.getStatus(confirmedPath)
+    return this.getStatus()
   }
 
   // Removing the `orca` command also retires the bare-name dispatcher headless serve installed.
-  private async removeLinuxBareOrcaDispatcher(launcherPath: string, binDir: string): Promise<void> {
-    if (this.platform !== 'linux' || !this.isPackaged || this.commandPathOverride) {
+  private async removeLinuxBareOrcaDispatcher(): Promise<void> {
+    if (this.platform !== 'linux' || this.commandPathOverride) {
       return
     }
     try {
-      await removeLinuxBareOrcaDispatcher(binDir, launcherPath)
+      await removeLinuxBareOrcaDispatcher(this.homePath)
     } catch (error) {
       console.warn(
         '[cli] Could not remove the bare orca dispatcher:',

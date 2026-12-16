@@ -101,14 +101,9 @@ export async function readLocalCliInstallStatus(): Promise<CliInstallStatus> {
   return new CliInstaller().getStatus()
 }
 
-export async function removeLocalCliRegistration(
-  confirmedPath?: string,
-  targetPath?: string
-): Promise<CliInstallStatus> {
+export async function removeLocalCliRegistration(): Promise<CliInstallStatus> {
   await hydrateLocalShellPathForCli()
-  return runLocalCliRegistrationOperation(() =>
-    new CliInstaller().remove(confirmedPath, targetPath)
-  )
+  return runLocalCliRegistrationOperation(() => new CliInstaller().remove())
 }
 
 export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
@@ -160,7 +155,7 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
     return runLocalCliRegistrationOperation(() => new CliInstaller().install())
   })
 
-  ipc.handle('cli:remove', () => removeLocalCliRegistration())
+  ipc.handle('cli:remove', removeLocalCliRegistration)
 
   ipc.handle(
     'cli:getWslInstallStatus',

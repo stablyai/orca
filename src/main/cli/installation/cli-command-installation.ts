@@ -98,15 +98,12 @@ export class CliCommandInstallation extends CliCommandInspection {
     await this.discardQuarantinedCommand(quarantine)
   }
 
-  protected async removeLegacyLinuxCommandIfManaged(
-    launcherPath: string | null,
-    binDir = join(this.homePath, '.local', 'bin')
-  ): Promise<void> {
+  protected async removeLegacyLinuxCommandIfManaged(launcherPath: string | null): Promise<void> {
     if (this.platform !== 'linux' || this.commandPathOverride || !launcherPath) {
       return
     }
 
-    const commandPath = join(binDir, LEGACY_LINUX_COMMAND_NAME)
+    const commandPath = join(this.homePath, '.local', 'bin', LEGACY_LINUX_COMMAND_NAME)
     try {
       const inspected = await this.inspectStableLegacyCommand(commandPath, launcherPath)
       if (!inspected?.managed) {

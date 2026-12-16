@@ -44,11 +44,7 @@ export function writeTomlConfigAtomically(
   configPath: string,
   contents: string,
   computedFrom: string | null,
-  options: {
-    backup: boolean
-    refuseWslTarget?: boolean
-    isCurrent?: (writePath: string) => boolean
-  } = {
+  options: { backup: boolean; refuseWslTarget?: boolean; isCurrent?: () => boolean } = {
     backup: true
   }
 ): boolean {
@@ -56,7 +52,7 @@ export function writeTomlConfigAtomically(
   const writePath = resolveCurrentWritePath()
   const isTargetPermitted = (targetPath: string): boolean =>
     !(options.refuseWslTarget && resolvesIntoWslShare(targetPath)) &&
-    (!options.isCurrent || options.isCurrent(targetPath))
+    (!options.isCurrent || options.isCurrent())
   // The path can become a link into a WSL guest after the caller checked it; the caller retries.
   if (!isTargetPermitted(writePath)) {
     return false

@@ -3,13 +3,7 @@ import {
   observedExistsSync as existsSync,
   observeFilePublication
 } from '../../../filesystem/file-content-observation'
-import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { resolveEntryPath } from '../../../filesystem/resolve-entry-path'
-import {
-  hookRemovalApproval,
-  withRollingBackup
-} from '../../../agent-hooks/installation/hook-removal-paths'
 import {
   hookDefinitionHasManagedCommand,
   removeManagedCommands
@@ -148,18 +142,12 @@ export function stripLegacyManagedProfileBlock(content: string): string {
   return `${before}${eol}${eol}${after}`
 }
 
-async function cleanupLegacyCodexProfileHooks(): Promise<void> {
-  const path = getLegacyCodexProfileTomlPath()
-  if (!existsSync(path)) {
+function cleanupLegacyCodexProfileHooks(): void {
+  const profilePath = getLegacyCodexProfileTomlPath()
+  if (!existsSync(profilePath)) {
     return
   }
 
-  const approve = hookRemovalApproval.getStore()
-  const profilePath = approve ? await resolveEntryPath(path) : path
-  const target = approve ? await realpath(profilePath) : undefined
-  if (target) {
-    approve?.('codex', [profilePath, ...withRollingBackup(target)])
-  }
   const existing = readFileSync(profilePath, 'utf-8')
   const next = stripLegacyManagedProfileBlock(existing)
   if (next === existing) {
@@ -167,12 +155,7 @@ async function cleanupLegacyCodexProfileHooks(): Promise<void> {
   }
   // Both refuse when a save landed after the read; the next cleanup pass retries.
   if (next.trim().length > 0) {
-    if (
-      !writeConfigAtomically(profilePath, next, existing, {
-        backup: true,
-        isCurrent: (writePath) => !target || writePath === target
-      })
-    ) {
+    if (!writeConfigAtomically(profilePath, next, existing)) {
       throw new ConcurrentFileEditError(profilePath)
     }
     return
@@ -187,12 +170,9 @@ async function cleanupLegacyCodexProfileHooks(): Promise<void> {
 export async function cleanupLegacyManagedHookRepresentations(): Promise<boolean> {
   try {
     await cleanupLegacySystemManagedHooks()
-    await cleanupLegacyCodexProfileHooks()
+    cleanupLegacyCodexProfileHooks()
     return true
   } catch (error) {
-    if (hookRemovalApproval.getStore()) {
-      throw error
-    }
     console.warn('[codex-hook-service] failed to clean legacy Codex hooks', error)
     return false
   }

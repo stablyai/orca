@@ -8,8 +8,6 @@ import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallbac
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
-import { hookRemovalApproval } from '../../agent-hooks/installation/hook-removal-paths'
-import { agentViewRemovalPaths } from './agent-view-uninstall'
 import { reconcileClaudeAgentViewConfig } from './agent-view-config'
 import { ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
 import { getManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
@@ -67,30 +65,6 @@ export class ClaudeAgentViewService {
     }
   ) {}
 
-  private async configHomes(settings: NavigationSettings, enabled: boolean) {
-    const env = enabled ? await this.deps.loginEnv() : process.env
-    const cachedEnv = enabled ? undefined : await this.deps.loginEnv({ cachedOnly: true })
-    const defaultConfig =
-      env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
-    const homes = new Set(this.configs)
-    for (const dir of [
-      defaultConfig,
-      cachedEnv?.CLAUDE_CONFIG_DIR,
-      settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
-      ...(await this.deps.listProfiles(this.userDataPath))
-    ]) {
-      if (dir) {
-        homes.add(resolve(dir))
-      }
-    }
-    return { defaultConfig, homes }
-  }
-
-  async disableHomes(settings: NavigationSettings): Promise<Set<string>> {
-    await this.tail
-    return (await this.configHomes(settings, false)).homes
-  }
-
   reconcile(settings: NavigationSettings): Promise<void> {
     const enabled =
       settings.claudeSubagentNavigationEnabled !== false &&
@@ -105,36 +79,33 @@ export class ClaudeAgentViewService {
     this.pluginRoot = undefined
     const generation = ++this.generation
     return this.enqueue(async () => {
-      const { defaultConfig, homes } = await this.configHomes(settings, enabled)
+      const env = enabled ? await this.deps.loginEnv() : process.env
       // Without Claude, leave its config untouched: neither add the binding nor remove one.
       const writesConfig = !enabled || (await this.deps.claudeOnPath(settings).catch(() => false))
       if (generation === this.generation) {
         this.writesConfig = writesConfig
       }
-      this.defaultConfig = defaultConfig
-      for (const dir of homes) {
-        this.configs.add(dir)
+      const cachedEnv = enabled ? undefined : await this.deps.loginEnv({ cachedOnly: true })
+      this.defaultConfig =
+        env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+      for (const dir of [
+        this.defaultConfig,
+        cachedEnv?.CLAUDE_CONFIG_DIR,
+        customConfig,
+        ...(await this.deps.listProfiles(this.userDataPath))
+      ]) {
+        if (dir) {
+          this.configs.add(resolve(dir))
+        }
       }
       for (const dir of writesConfig ? this.configs : []) {
-        await this.reconcileHome(dir, enabled)
+        await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
       }
       const root = enabled ? await this.deps.ensurePlugin(this.userDataPath) : undefined
       if (generation === this.generation) {
         this.pluginRoot = root
       }
     })
-  }
-
-  private async reconcileHome(dir: string, enabled: boolean): Promise<void> {
-    const approve = !enabled && hookRemovalApproval.getStore()
-    if (approve) {
-      const paths = await agentViewRemovalPaths(dir)
-      if (!paths.length) {
-        return
-      }
-      approve('claude', paths)
-    }
-    await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
   }
 
   prepareProfile(configDir: string): Promise<void> {
@@ -145,7 +116,7 @@ export class ClaudeAgentViewService {
     this.configs.add(dir)
     return this.enqueue(async () => {
       if (this.writesConfig) {
-        await this.reconcileHome(dir, this.enabled)
+        await this.deps.reconcileConfig(join(dir, 'settings.json'), this.enabled)
       }
     })
   }

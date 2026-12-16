@@ -14,8 +14,6 @@ import {
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
-import { hookRemovalApproval } from './hook-removal-paths'
-import { managedHookRemovalPaths } from './managed-hook-removal-paths'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
@@ -24,7 +22,6 @@ import {
   MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS,
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookInstaller,
-  type ManagedAgentHookRemovalOptions,
   type ManagedAgentHookInstallOptions
 } from './managed-agent-hook-registry'
 
@@ -49,8 +46,10 @@ type ApplyOptions = InstallOptions & {
   keepSharedEntries?: boolean
 }
 
-type RemoveOptions = ManagedAgentHookRemovalOptions & {
+type RemoveOptions = {
   agents?: readonly AgentHookTarget[]
+  /** Removes the copies installs made where these launch settings run an agent, too. */
+  launchSettings?: AgentLaunchProfileSettings
 }
 
 export type StartupManagedHookAction = 'install' | 'skip'
@@ -218,25 +217,7 @@ export async function removeManagedAgentHooks(
       continue
     }
     try {
-      if (options.assertApprovedPaths) {
-        const reader = MANAGED_AGENT_HOOK_STATUS_READERS.find(([target]) => target === agent)
-        const current = await reader?.[1](options.launchSettings ?? {})
-        if (!current || current.state === 'error') {
-          throw new Error(current?.detail ?? 'Could not verify agent hook paths.')
-        }
-        const paths = await managedHookRemovalPaths(current, options.launchSettings)
-        options.assertApprovedPaths(agent, paths)
-        // Some config writers would recreate an absent file.
-        if (!paths.length) {
-          results.push(current)
-          continue
-        }
-        results.push(
-          await hookRemovalApproval.run(options.assertApprovedPaths, () => remove(options))
-        )
-      } else {
-        results.push(await remove(options))
-      }
+      results.push(await remove({ launchSettings: options.launchSettings }))
     } catch (error) {
       results.push(errorStatus(agent, error))
     }
@@ -261,13 +242,11 @@ export async function removeManagedAgentHooksAsync(
   )
 }
 
-export async function getManagedAgentHookStatuses(
-  launchSettings?: AgentLaunchProfileSettings
-): Promise<AgentHookInstallStatus[]> {
+export async function getManagedAgentHookStatuses(): Promise<AgentHookInstallStatus[]> {
   return await Promise.all(
     MANAGED_AGENT_HOOK_STATUS_READERS.map(async ([agent, getStatus]) => {
       try {
-        return await getStatus(launchSettings)
+        return await getStatus()
       } catch (error) {
         return errorStatus(agent, error)
       }

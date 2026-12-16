@@ -4,12 +4,10 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  renameSync,
   readFileSync,
   rmSync,
   statSync,
   symlinkSync,
-  realpathSync,
   writeFileSync
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
@@ -18,7 +16,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const disk = vi.hoisted((): { full: boolean; onSync?: () => void } => ({ full: false }))
+const disk = vi.hoisted(() => ({ full: false }))
 
 // A full disk: the file is opened (an in-place write truncates it), a few bytes land, the rest fails.
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -33,13 +31,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       : actual.writeFile(path, data, options)
   const open: typeof actual.open = async (...args) => {
     const handle = await actual.open(...args)
-    if (disk.onSync) {
-      const sync = handle.sync.bind(handle)
-      handle.sync = async () => {
-        disk.onSync?.()
-        await sync()
-      }
-    }
     if (disk.full) {
       const write = handle.writeFile.bind(handle)
       handle.writeFile = (data: unknown) => failAfter(write(String(data).slice(0, 10)))
@@ -49,14 +40,13 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, writeFile, open }
 })
 
-import { findPluginHookFiles, removePluginHookFiles } from './opencode-pi-plugin-hook-files'
+import { removePluginHookFiles } from './opencode-pi-plugin-hook-files'
 
 const dirs: string[] = []
 const BOM = String.fromCharCode(0xfeff)
 
 afterEach(() => {
   disk.full = false
-  disk.onSync = undefined
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -157,84 +147,3 @@ describe('removePluginHookFiles', () => {
     }
   )
 })
-
-it.skipIf(process.platform === 'win32')(
-  'refuses an unapproved OpenCode config after a symlink changes',
-  async () => {
-    const { dir, entry, href } = seedTuiPlugin()
-    const config = join(dir, 'tui.json')
-    const before = join(dir, 'before')
-    const after = join(dir, 'after')
-    const content = JSON.stringify({ plugin: [href] })
-    writeFileSync(before, content)
-    writeFileSync(after, content)
-    symlinkSync(before, config)
-    const locations = { homeDir: dir, openCodeConfigDir: dir }
-    const [preview] = await findPluginHookFiles(locations)
-    expect(preview.paths).toContain(realpathSync(before))
-    rmSync(config)
-    symlinkSync(after, config)
-    const [result] = await removePluginHookFiles({
-      ...locations,
-      assertApprovedPaths: (_, paths) => {
-        if (paths.some((path) => !preview.paths.includes(path))) {
-          throw new Error('unconfirmed')
-        }
-      }
-    })
-    expect(result.error).toBe('unconfirmed')
-    expect(readFileSync(after, 'utf8')).toBe(content)
-    expect(readFileSync(entry, 'utf8')).toContain('ORCA_AGENT_HOOK_PORT')
-  }
-)
-
-it('revalidates the Pi extensions directory after approval and before unlink', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-pi-hook-files-'))
-  dirs.push(dir)
-  const link = join(dir, '.pi', 'agent', 'extensions')
-  mkdirSync(join(dir, '.pi', 'agent'), { recursive: true })
-  const before = join(dir, 'before')
-  const after = join(dir, 'after')
-  const marker = '// @orca-managed-pi-extension'
-  for (const target of [before, after]) {
-    mkdirSync(target)
-    writeFileSync(join(target, 'orca-prefill.ts'), marker)
-  }
-  symlinkSync(before, link, 'junction')
-  const [preview] = await findPluginHookFiles({ homeDir: dir, openCodeConfigDir: dir })
-  const [result] = await removePluginHookFiles({
-    homeDir: dir,
-    agents: ['pi'],
-    assertApprovedPaths: (_, paths) => {
-      if (paths.some((path) => !preview.paths.includes(path))) {
-        throw new Error('unconfirmed')
-      }
-      rmSync(link, { recursive: true })
-      symlinkSync(after, link, 'junction')
-    }
-  })
-  expect(result.error).toBe('unconfirmed')
-  expect(readFileSync(join(before, 'orca-prefill.ts'), 'utf8')).toBe(marker)
-  expect(readFileSync(join(after, 'orca-prefill.ts'), 'utf8')).toBe(marker)
-})
-
-it.each(['in-place edit', 'new inode'])(
-  'keeps a plugin changed during TUI config sync (%s)',
-  async (change) => {
-    const { dir, entry, href } = seedTuiPlugin()
-    const config = join(dir, 'tui.json')
-    writeFileSync(config, JSON.stringify({ plugin: [href] }))
-    const replacement =
-      change === 'in-place edit' ? 'user code' : 'process.env.ORCA_AGENT_HOOK_PORT // replacement'
-    disk.onSync = () => {
-      disk.onSync = undefined
-      if (change === 'new inode') {
-        renameSync(entry, join(dir, 'previous.js'))
-      }
-      writeFileSync(entry, replacement)
-    }
-    await removeOpenCodePlugin(dir)
-    expect(JSON.parse(readFileSync(config, 'utf8'))).toEqual({ plugin: [] })
-    expect(readFileSync(entry, 'utf8')).toBe(replacement)
-  }
-)

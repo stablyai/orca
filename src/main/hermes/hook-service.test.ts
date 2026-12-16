@@ -1,23 +1,10 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  unlinkSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 
-import { approvedAgentHookPaths } from '../uninstall/orca-uninstall-plan-diff'
-import { describeOrcaUninstallPath } from '../uninstall/orca-uninstall-path-display'
-import { getAgentHookConfigPaths } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { HermesHookService } from './hook-service'
 import { HERMES_PLUGIN_MARKER, HERMES_PLUGIN_NAME } from './hermes-managed-plugin-source'
 import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
@@ -130,152 +117,6 @@ describe('HermesHookService', () => {
     }
   })
 
-  function managedHome(home: string): string {
-    const plugin = join(home, 'plugins', 'orca-status')
-    mkdirSync(plugin, { recursive: true })
-    writeFileSync(join(plugin, 'plugin.yaml'), HERMES_PLUGIN_MARKER)
-    writeFileSync(join(plugin, '__init__.py'), HERMES_PLUGIN_MARKER)
-    writeFileSync(join(home, 'config.yaml'), 'plugins: { enabled: [orca-status] }\n')
-    return plugin
-  }
-
-  it.skipIf(process.platform === 'win32')(
-    'refuses a managed profile retargeted after confirmation',
-    async () => {
-      const root = makeTempHome()
-      const before = join(root, 'before')
-      const after = join(root, 'after')
-      managedHome(before)
-      const otherPlugin = managedHome(after)
-      mkdirSync(join(root, 'profiles'))
-      const profile = join(root, 'profiles', 'work')
-      symlinkSync(before, profile)
-      const service = new HermesHookService()
-      const paths = getAgentHookConfigPaths(await service.getRemovalStatus({})).map((path) =>
-        describeOrcaUninstallPath(path, { homeDir: root, userDataPath: join(root, 'data') })
-      )
-      const assertApprovedPaths = approvedAgentHookPaths(
-        [{ agent: 'hermes', paths, state: 'present', detail: null }],
-        root
-      )
-      unlinkSync(profile)
-      symlinkSync(after, profile)
-      await expect(service.remove({ assertApprovedPaths })).rejects.toThrow(
-        'changed since confirmation'
-      )
-      expect(readFileSync(join(after, 'config.yaml'), 'utf8')).toBe(
-        'plugins: { enabled: [orca-status] }\n'
-      )
-      expect(existsSync(otherPlugin)).toBe(true)
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'keeps a shared plugin retryable until every profile has disabled it',
-    async () => {
-      const root = makeTempHome()
-      const plugin = managedHome(root)
-      const profile = join(root, 'profiles', 'work')
-      mkdirSync(profile, { recursive: true })
-      symlinkSync(join(root, 'plugins'), join(profile, 'plugins'))
-      const config = join(profile, 'config.yaml')
-      writeFileSync(config, 'plugins: [')
-      const service = new HermesHookService()
-      expect((await service.remove()).state).toBe('error')
-      expect(existsSync(plugin)).toBe(true)
-      writeFileSync(config, 'plugins: { enabled: [orca-status, 1] }\n')
-      expect((await service.remove()).state).toBe('error')
-      expect(existsSync(plugin)).toBe(true)
-      writeFileSync(config, 'plugins: { enabled: [orca-status, other] }\n')
-      expect((await service.remove()).state).toBe('not_installed')
-      expect(parse(readFileSync(config, 'utf8'))).toEqual({ plugins: { enabled: ['other'] } })
-      expect(readFileSync(join(root, 'config.yaml'), 'utf8')).not.toContain('orca-status')
-      expect(existsSync(plugin)).toBe(false)
-    }
-  )
-
-  it.skipIf(process.platform === 'win32').each(['profiles', 'plugins'])(
-    'retains a shared plugin until a broken %s link can be resolved on retry',
-    async (broken) => {
-      const root = makeTempHome()
-      const plugin = managedHome(root)
-      const profiles = join(root, 'homes')
-      const profile = join(profiles, 'work')
-      mkdirSync(profile, { recursive: true })
-      const config = join(profile, 'config.yaml')
-      writeFileSync(config, 'plugins: { enabled: [orca-status, other] }\n')
-      const links = {
-        profiles: [join(root, 'profiles'), profiles],
-        plugins: [join(profile, 'plugins'), join(root, 'plugins')]
-      }
-      for (const [name, [link, destination]] of Object.entries(links)) {
-        symlinkSync(name === broken ? join(root, 'missing') : destination, link)
-      }
-
-      const service = new HermesHookService()
-      expect((await service.remove()).state).toBe('error')
-      expect(existsSync(plugin)).toBe(true)
-      const [link, destination] = broken === 'profiles' ? links.profiles : links.plugins
-      unlinkSync(link)
-      symlinkSync(destination, link)
-      expect(getAgentHookConfigPaths(await service.getRemovalStatus({}))).toContain(
-        realpathSync(config)
-      )
-      expect((await service.remove()).state).toBe('not_installed')
-      expect(parse(readFileSync(config, 'utf8'))).toEqual({ plugins: { enabled: ['other'] } })
-      expect(existsSync(plugin)).toBe(false)
-    }
-  )
-
-  it('keeps readable homes in the inventory when a sibling marker cannot be read', async () => {
-    const root = makeTempHome()
-    const plugin = managedHome(root)
-    const broken = join(root, 'profiles', 'broken', 'plugins', 'orca-status', 'plugin.yaml')
-    mkdirSync(broken, { recursive: true })
-    const service = new HermesHookService()
-    const preview = await service.getRemovalStatus({})
-    expect(getAgentHookConfigPaths(preview)).toContain(realpathSync(plugin))
-    expect(preview.detail).toContain(broken)
-    const result = await service.remove()
-    expect(result.state).toBe('error')
-    expect(result.detail).toContain(broken)
-    expect(existsSync(plugin)).toBe(false)
-    expect(await service.getRemovalStatus({})).toMatchObject({
-      state: 'error',
-      managedHooksPresent: false
-    })
-    rmSync(broken, { recursive: true })
-    expect((await service.remove()).state).toBe('not_installed')
-  })
-
-  it('removes only marked homes and keeps malformed profiles retryable', async () => {
-    const home = makeTempHome()
-    const base = join(home, 'config.yaml')
-    const original = 'plugins: { enabled: [orca-status] }\n'
-    writeFileSync(base, original)
-    const valid = join(home, 'profiles', 'valid')
-    const broken = join(home, 'profiles', 'broken')
-    for (const profile of [valid, broken]) {
-      const dir = join(profile, 'plugins', 'orca-status')
-      mkdirSync(dir, { recursive: true })
-      writeFileSync(join(dir, 'plugin.yaml'), HERMES_PLUGIN_MARKER)
-      writeFileSync(join(dir, '__init__.py'), HERMES_PLUGIN_MARKER)
-      writeFileSync(join(profile, 'config.yaml'), profile === valid ? original : 'plugins: [')
-    }
-    const service = new HermesHookService()
-    const preview = await service.getRemovalStatus({})
-    expect([preview.configPath, ...(preview.additionalConfigPaths ?? [])]).not.toContain(base)
-    const result = await service.remove()
-    expect(result.state).toBe('error')
-    expect(result.detail).toContain(join(broken, 'config.yaml'))
-    expect(readFileSync(base, 'utf8')).toBe(original)
-    expect(existsSync(join(valid, 'plugins', 'orca-status'))).toBe(false)
-    expect(existsSync(join(broken, 'plugins', 'orca-status'))).toBe(true)
-    writeFileSync(join(broken, 'config.yaml'), original)
-    expect((await service.remove()).state).toBe('not_installed')
-    expect(readFileSync(base, 'utf8')).toBe(original)
-  })
-
   it.each(['__init__.py', 'plugin.yaml'])(
     'preserves an existing unmanaged local %s instead of overwriting it',
     async (fileName) => {
@@ -341,7 +182,7 @@ describe('HermesHookService', () => {
     expect(readSorosFiles()).toEqual(files)
     expect(existsSync(join(profile('other'), 'plugins'))).toBe(false)
 
-    await service.remove()
+    service.remove()
     expect(existsSync(join(profile('soros'), 'plugins', HERMES_PLUGIN_NAME))).toBe(false)
     await expect(bot()).rejects.toMatchObject({ reason: 'botToolsNeedStatusHooks' })
 
@@ -395,7 +236,7 @@ describe('HermesHookService', () => {
     expect(existsSync(join(profile('ghost'), 'config.yaml'))).toBe(false)
     expect(existsSync(profile('missing'))).toBe(false)
 
-    await new HermesHookService().remove()
+    new HermesHookService().remove()
     expect(existsSync(plugin('work'))).toBe(false)
     warn.mockRestore()
   })
@@ -423,7 +264,7 @@ describe('HermesHookService', () => {
     expect(existsSync(join(profile('sticky'), 'profiles'))).toBe(false)
     expect(existsSync(plugin('other'))).toBe(false)
 
-    await new HermesHookService().remove({ launchSettings })
+    new HermesHookService().remove({ launchSettings })
     expect(existsSync(plugin('work'))).toBe(false)
     expect(existsSync(plugin('sticky'))).toBe(false)
   })
@@ -457,7 +298,7 @@ describe('HermesHookService', () => {
     await new HermesHookService().install({ launchSettings })
     expect(readHomes()).toEqual(files)
 
-    await new HermesHookService().remove({ launchSettings })
+    new HermesHookService().remove({ launchSettings })
     for (const home of homes) {
       expect(existsSync(join(home, 'plugins', HERMES_PLUGIN_NAME))).toBe(false)
       expect(

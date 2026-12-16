@@ -113,13 +113,9 @@ export function buildBareOrcaDispatcherScript(launcherPath: string): string {
 }
 
 /** Removes only Orca's own dispatcher; a user's `orca` at that path is left alone. */
-export async function removeLinuxBareOrcaDispatcher(
-  binDir: string,
-  launcherPath: string
-): Promise<boolean> {
-  const expected = insertDispatcherMarker(buildBareOrcaDispatcherScript(launcherPath))
-  const dispatcherPath = join(binDir, 'orca')
-  if (!(await isExactExecutableDispatcher(dispatcherPath, expected))) {
+export async function removeLinuxBareOrcaDispatcher(homePath = homedir()): Promise<boolean> {
+  const dispatcherPath = join(homePath, '.local', 'bin', 'orca')
+  if (!(await isOwnedDispatcher(dispatcherPath))) {
     return false
   }
   const displacedPath = join(
@@ -134,7 +130,7 @@ export async function removeLinuxBareOrcaDispatcher(
     }
     throw error
   }
-  if (await isExactExecutableDispatcher(displacedPath, expected)) {
+  if (await isOwnedDispatcher(displacedPath)) {
     await unlink(displacedPath)
     return true
   }

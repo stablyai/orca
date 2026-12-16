@@ -1,8 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { AMP_PLUGIN_FILE, AMP_PLUGIN_MARKER } from './agent-status-plugin-source'
@@ -43,6 +42,9 @@ function isCompleteManagedPlugin(content: string): boolean {
 }
 
 export function readLocalPluginState(pluginPath: string): PluginFileState {
+  if (!existsSync(pluginPath)) {
+    return { kind: 'absent' }
+  }
   try {
     const content = readFileSync(pluginPath, 'utf-8')
     if (!isManagedPlugin(content)) {
@@ -50,9 +52,6 @@ export function readLocalPluginState(pluginPath: string): PluginFileState {
     }
     return { kind: 'managed', complete: isCompleteManagedPlugin(content) }
   } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return { kind: 'absent' }
-    }
     return { kind: 'error', detail: error instanceof Error ? error.message : String(error) }
   }
 }

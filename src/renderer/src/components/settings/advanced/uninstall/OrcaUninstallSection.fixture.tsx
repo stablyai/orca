@@ -83,7 +83,6 @@ function makePlan(
     },
     hosts: hosts.map((kind) => makeHost(kind, state(`host:${kind}`))),
     terminalDaemon: {
-      targets: ['fixture-daemon'],
       location: '~/Library/Application Support/orca/daemon',
       state: state('daemon'),
       detail: state('daemon') === 'error' ? 'Timed out waiting for daemon self-shutdown' : null

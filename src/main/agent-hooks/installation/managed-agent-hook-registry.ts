@@ -39,14 +39,10 @@ export type ManagedAgentHookInstaller = readonly [
   ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
 export type ManagedAgentHookScriptRefresher = readonly [HookInstallAgent, () => Promise<void>]
-export type ManagedAgentHookRemovalOptions = {
-  launchSettings?: AgentLaunchProfileSettings
-  assertApprovedPaths?: (agent: string, paths: readonly string[]) => void
-}
 export type ManagedAgentHookRemover = readonly [
   HookInstallAgent,
   (
-    options?: ManagedAgentHookRemovalOptions
+    options?: Pick<ManagedAgentHookInstallOptions, 'launchSettings'>
   ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
 export type ManagedAgentHookAsyncRemover = readonly [
@@ -55,9 +51,7 @@ export type ManagedAgentHookAsyncRemover = readonly [
 ]
 export type ManagedAgentHookStatusReader = readonly [
   HookInstallAgent,
-  (
-    launchSettings?: AgentLaunchProfileSettings
-  ) => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
+  () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
 ]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
@@ -121,7 +115,7 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['qwen-code', () => qwenCodeHookService.remove()],
   ['codebuddy', () => codebuddyHookService.remove()],
   ['antigravity', () => antigravityHookService.remove()],
-  ['amp', (options) => ampHookService.remove(options)],
+  ['amp', () => ampHookService.remove()],
   ['cursor', () => cursorHookService.remove()],
   ['droid', () => droidHookService.remove()],
   ['command-code', () => commandCodeHookService.remove()],
@@ -157,11 +151,7 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['grok', () => grokHookService.getStatus()],
   ['command-code', () => commandCodeHookService.getStatus()],
   ['copilot', () => copilotHookService.getStatus()],
-  [
-    'hermes',
-    (settings) =>
-      settings ? hermesHookService.getRemovalStatus(settings) : hermesHookService.getStatus()
-  ],
+  ['hermes', () => hermesHookService.getStatus()],
   ['devin', () => devinHookService.getStatus()],
   ['kimi', () => kimiHookService.getStatus()],
   ['muse', () => museHookService.getStatus()],

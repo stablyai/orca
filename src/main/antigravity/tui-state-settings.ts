@@ -167,10 +167,6 @@ export async function installLocalAntigravityTuiStateSettings(options?: {
   )
 }
 
-export function getAntigravityTuiRemovalPaths() {
-  return { settingsPath: getSettingsPath(), markerPath: getMarkerPath() }
-}
-
 export async function removeLocalAntigravityTuiStateSettings(
   settingsPath = getSettingsPath(),
   markerPath = getMarkerPath()
