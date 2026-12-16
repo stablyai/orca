@@ -42,7 +42,10 @@ export function kimiSessionIndexPathFromStatePath(statePath: string): string {
 }
 
 function isKimiAgentId(id: string): boolean {
-  return id.length > 0 && id !== '.' && id !== '..' && !/[\\/:]/.test(id) && !id.includes('\0')
+  if (!id || id === '.' || id === '..' || id.includes('\0') || basename(id) !== id) {
+    return false
+  }
+  return process.platform !== 'win32' || (!id.includes(':') && !/[. ]$/.test(id))
 }
 
 // Resolve the root main agent from state; use agents/main when no matching agent is recorded.
@@ -74,28 +77,27 @@ export async function kimiSessionRevision(
   if (sizeBytes > MAX_SESSION_TRANSCRIPT_RECORD_BYTES) {
     return undefined
   }
-  const bytes = await readTranscriptSlice(statePath, 0, sizeBytes + 1, 'scan', signal)
-  if (bytes.length !== sizeBytes) {
-    throw new Error('Kimi session state changed during discovery')
-  }
-  const state = parseJsonObject(bytes.toString('utf-8'))
-  if (state?.version !== 2) {
-    return undefined
-  }
-  const wire = kimiPrimaryAgentWirePath(statePath, state)
-  const hash = createHash('sha256').update(bytes)
   try {
-    const stat = await wslGatedStat(wire, 'scan', signal)
-    hash.update(JSON.stringify([stat.dev, stat.ino, stat.ctimeMs, stat.mtimeMs, stat.size]))
-  } catch (error) {
-    throwIfAiVaultScanCancelled(signal)
-    if (error instanceof WslTranscriptFsError) {
-      throw error
+    const bytes = await readTranscriptSlice(statePath, 0, sizeBytes + 1, 'scan', signal)
+    if (bytes.length !== sizeBytes) {
+      return undefined
     }
-    // Absence or denial cannot supersede a committed wire while the manifest is unchanged.
+    const state = parseJsonObject(bytes.toString('utf-8'))
+    if (state?.version !== 2) {
+      return undefined
+    }
+    const wire = kimiPrimaryAgentWirePath(statePath, state)
+    const stat = await wslGatedStat(wire, 'scan', signal)
+    return createHash('sha256')
+      .update(bytes)
+      .update(JSON.stringify([stat.dev, stat.ino, stat.ctimeMs, stat.mtimeMs, stat.size]))
+      .digest()
+      .readUIntBE(0, 6)
+  } catch {
+    throwIfAiVaultScanCancelled(signal)
+    // A failed freshness check must not hide a warm preview. The parser handles refused reads.
     return undefined
   }
-  return hash.digest().readUIntBE(0, 6)
 }
 
 /** The session folder a wire transcript belongs to: `<session dir>/agents/<agent>/wire.jsonl`. */

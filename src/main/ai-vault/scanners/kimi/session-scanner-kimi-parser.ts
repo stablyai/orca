@@ -55,9 +55,13 @@ export async function parseKimiSessionFile(
     ) {
       throw error
     }
-    return null
+    stateRecord = null
   }
   if (!stateRecord) {
+    if (file.contentRevision !== undefined) {
+      // A manifest observed during discovery became unreadable before this refresh.
+      messages?.markIncomplete?.()
+    }
     return null
   }
 
