@@ -218,3 +218,71 @@ it('lets a send win during idle confirmation and abandons a changed source', asy
   expect(session.child).not.toBeNull()
   expect(rig.adapter.closeSession).not.toHaveBeenCalled()
 })
+
+it('keeps the same attachment when a terminal rewind removes the exchange during provider drain', async () => {
+  const { rig, session, refresh, write } = await warmChat()
+  const child = session.child
+  const runtime = rig.host.collaboratorsForTests().runtimeState
+  const flush = runtime.flushEventSink.bind(runtime)
+  await write(outside)
+  vi.spyOn(runtime, 'flushEventSink').mockImplementationOnce(async (...args) => {
+    await write([])
+    return flush(...args)
+  })
+  await refresh()
+  expect(session.child).toBe(child)
+  expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+  await write(outside)
+  await refresh()
+  expect(session.child).toBeNull()
+})
+
+it('admits a send on the same child without waiting for a stalled retirement drain', async () => {
+  const { rig, session, refresh, write, send } = await warmChat()
+  const child = session.child
+  await write(outside)
+  const drain = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<void>()
+  vi.spyOn(rig.host.collaboratorsForTests().runtimeState, 'flushEventSink').mockImplementationOnce(
+    async () => {
+      entered.resolve()
+      await drain.promise
+      return true
+    }
+  )
+  const flight = refresh()
+  try {
+    await entered.promise
+    await send('concurrent', 2)
+    await flight
+    expect(session.child).toBe(child)
+    expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+  } finally {
+    drain.resolve()
+  }
+})
+
+it('does no transcript work while a new root turn is running and checks the same bytes after settlement', async () => {
+  const { session, refresh, write, settle } = await warmChat()
+  await session.journal.appendItem(
+    { provider: 'orca', clientMessageId: 'busy' },
+    { kind: 'turn', turnId: 'busy', state: 'running' },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await write([
+    ...outside.slice(0, 1),
+    claudeReply('a1', 'u1', 11, 'Terminal reply', null),
+    outside[2],
+    ...claudeTurn('2', 'd1', 14, 'Again', 'Second reply')
+  ])
+  io.open = 0
+  const prompts = vi.spyOn(session.journal.reads, 'claudeHistoryPrompts')
+  for (let i = 0; i < 10; i++) {
+    await refresh()
+  }
+  expect(io.open).toBe(0)
+  expect(prompts).not.toHaveBeenCalled()
+  await settle('busy')
+  await refresh()
+  expect(session.child).toBeNull()
+})

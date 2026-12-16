@@ -1,3 +1,4 @@
+import type { AtRestHistoryFileProof } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { isClaudeTaskNotificationTurnStart } from '../structured/journal/claude-internal-message-content'
 import { claudeTranscriptItemKeys } from './claude-transcript-item-reader'
@@ -9,7 +10,7 @@ export async function proveClaudeExternalHistoryAdvance(
   input: StructuredAgentSessionExternalHistoryAdvanceInput & {
     signal: AbortSignal
     providerSessionId: string
-    filePath: string
+    proof: AtRestHistoryFileProof
     leafUuid: string
     maxBytes: number
     maxRecords: number
@@ -22,7 +23,8 @@ export async function proveClaudeExternalHistoryAdvance(
     input.assertCurrent?.()
   }
   const tail = await readClaudeTranscriptTail({
-    filePath: input.filePath,
+    filePath: input.proof.transcriptPath,
+    expectedFile: input.proof,
     leafUuid: input.leafUuid,
     maxBytes: input.maxBytes,
     maxRecords: input.maxRecords,
@@ -39,15 +41,23 @@ export async function proveClaudeExternalHistoryAdvance(
   // A late flush or a correction to the saved reply is not a new exchange.
   let prompt: Record<string, unknown> | undefined
   let reply: Record<string, unknown> | undefined
+  let text: Record<string, unknown> | undefined
   for (const row of tail.rows) {
     if (isClaudeTranscriptRootPrompt(row)) {
       if (prompt && !reply) {
         return false
       }
       prompt = isClaudeTaskNotificationTurnStart(row) ? undefined : row
+      text = undefined
       reply = undefined
     } else if (row.type === 'assistant') {
       reply = isClaudeTranscriptFinalReply(row) ? row : undefined
+      text = reply ?? (isClaudeTranscriptFinalReply(row, true) ? row : undefined)
+    } else if (row.type === 'system' && row.subtype === 'turn_duration') {
+      reply = text
+    } else if (row.type === 'user') {
+      text = undefined
+      reply = undefined
     }
   }
   if (!prompt || !reply || typeof prompt.uuid !== 'string') {

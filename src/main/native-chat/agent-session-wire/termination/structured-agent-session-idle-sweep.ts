@@ -3,6 +3,7 @@
 
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import type { StructuredAgentSessionTaskQueue } from '../host/structured-agent-session-task-queue'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { AgentSessionIdleConfirmation } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
@@ -145,6 +146,7 @@ export class StructuredAgentSessionIdleSweep {
 
   /** A verified outside exchange invalidates the attachment, even when idle expiry is disabled. */
   retireIdleChild = async (
+    tasks: StructuredAgentSessionTaskQueue,
     id: string,
     current: () => boolean,
     revalidate: () => Promise<boolean>
@@ -164,23 +166,22 @@ export class StructuredAgentSessionIdleSweep {
       !(await this.owesWork(id, session)) &&
       !(await session.journal.reads.pendingSubmissions()).length &&
       idle()
-    if (!(await free())) {
+    const confirmed = (await free()) && ((await deps.confirmIdle(id)) ?? 'idle') === 'idle'
+    if (!confirmed || !idle() || !(await revalidate())) {
       return false
     }
-    if (((await deps.confirmIdle(id)) ?? 'idle') !== 'idle' || !idle() || !(await revalidate())) {
-      return false
-    }
-    return deps.serialize(id, async () => {
-      if (!idle()) {
-        return false
+    return tasks.retireIfIdle(
+      id,
+      async () =>
+        idle() &&
+        (await deps.drainProviderEvidence(id)) === 'drained' &&
+        (await free()) &&
+        (await revalidate()),
+      async (currentTask) => {
+        await deps.stopAgent(id, () => currentTask() && idle())
+        return deps.sessions.get(id) === session && !session.child && !deps.isDisposed()
       }
-      await deps.drainProviderEvidence(id)
-      if (!(await free())) {
-        return false
-      }
-      await deps.stopAgent(id, idle)
-      return deps.sessions.get(id) === session && !session.child && !deps.isDisposed()
-    })
+    )
   }
 
   private idleWindow(): number | null {

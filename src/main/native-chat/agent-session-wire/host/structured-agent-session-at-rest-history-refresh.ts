@@ -1,6 +1,4 @@
-// Refreshes an already-open idle conversation from external provider history without starting
-// a provider child or holding the conversation serialization lane across filesystem I/O.
-
+import type { StructuredAgentSessionTaskQueue } from './structured-agent-session-task-queue'
 import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
 import { releaseStaleChild } from './structured-agent-session-idle-child-history-refresh'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
@@ -65,6 +63,7 @@ export function buildAtRestAuthorityCheck(
 }
 
 export type RefreshOpenAtRestHistoryContext = {
+  tasks?: StructuredAgentSessionTaskQueue
   deps: Pick<StructuredAgentSessionConversationOpenDeps, 'store' | 'logger' | 'agents'>
   sessions: Map<string, StructuredAgentSessionHostSession>
   isStarting: (id: string) => boolean

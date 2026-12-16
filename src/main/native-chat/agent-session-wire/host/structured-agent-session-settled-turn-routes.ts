@@ -54,11 +54,14 @@ export class StructuredAgentSessionSettledTurnRoutes {
     let completedAt = 0
     for (const item of commit.publication?.items ?? []) {
       const turn = readAgentJournalTurn(item.body)
-      if (!turn || turn.state === 'running') {
+      if (!turn) {
         continue
       }
-      turnItemIds.push(item.itemId)
+      if (turn.state !== 'running') {
+        turnItemIds.push(item.itemId)
+      }
       if (
+        session &&
         child &&
         isRootAgentJournalItem(item) &&
         !item.recovered &&
@@ -66,6 +69,11 @@ export class StructuredAgentSessionSettledTurnRoutes {
         !turn.steered &&
         item.turnScope?.kind === 'thread'
       ) {
+        if (turn.state === 'running') {
+          session.lastProviderTurnCommit = undefined
+          turns.length = 0
+          continue
+        }
         turns.push({ itemId: item.itemId, turnId: turn.turnId, userItemId: turn.userItemId })
         completedAt = Math.max(completedAt, turn.completedAt ?? 0)
       }

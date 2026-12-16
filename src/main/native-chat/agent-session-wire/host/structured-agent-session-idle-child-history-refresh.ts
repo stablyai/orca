@@ -37,6 +37,7 @@ export async function releaseStaleChild(
   if (
     !child ||
     !retireIdleChild ||
+    !context.tasks ||
     !settlement ||
     !sameProviderChild(settlement, child) ||
     settlement.epoch !== journal.physicalCursor().epoch ||
@@ -65,6 +66,7 @@ export async function releaseStaleChild(
       !unchanged() ||
       !quiet() ||
       child.phase !== 'ready' ||
+      deps.agents?.registration(record.provider)?.adapter.liveTurnId?.(id) ||
       child.heldSends?.()?.size ||
       session.lastProviderTurnCommit !== settlement ||
       (session.lastEndedChild && sameProviderChild(session.lastEndedChild, child))
@@ -97,7 +99,12 @@ export async function releaseStaleChild(
       }
     }
   })
-  if (!revalidate || !current() || !(await retireIdleChild(id, current, revalidate)) || !quiet()) {
+  if (
+    !revalidate ||
+    !current() ||
+    !(await retireIdleChild(context.tasks, id, current, revalidate)) ||
+    !quiet()
+  ) {
     return null
   }
 

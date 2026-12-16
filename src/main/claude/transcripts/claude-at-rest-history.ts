@@ -137,16 +137,8 @@ export function createClaudeAtRestHistoryReconciler(options?: {
         epoch: journal.cursor().epoch
       })
       const deadline = Date.now() + timeoutMs
-      const controller = new AbortController()
-      const { signal } = controller
-      const expire = () => controller.abort(new Error('at-rest-deadline'))
-      const timer = advance ? undefined : setTimeout(expire, timeoutMs)
-      timer?.unref?.()
-      const onAbort = () => controller.abort(input.signal?.reason)
-      input.signal?.addEventListener('abort', onAbort, { once: true })
-      if (input.signal?.aborted) {
-        onAbort()
-      }
+      const expiry = AbortSignal.timeout(timeoutMs)
+      const signal = input.signal ? AbortSignal.any([input.signal, expiry]) : expiry
       const token = cache.begin(record.sessionId, identityKey)
       try {
         signal.throwIfAborted()
@@ -207,8 +199,8 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           tail.rows.every(
             (row) => row.sessionId === undefined || row.sessionId === providerSessionId
           ) && isCompleteClaudeAtRestTail(tail)
-        const current = async (s = signal) => {
-          const latest = await cache.statAdmittedFile(proof.transcriptPath, s, assertCurrent)
+        const current = async () => {
+          const latest = await cache.statAdmittedFile(proof.transcriptPath, signal, assertCurrent)
           return latest.kind === 'found' && isAtRestHistoryProofEqual(latest.proof, proof)
         }
         if (advance) {
@@ -217,7 +209,7 @@ export function createClaudeAtRestHistoryReconciler(options?: {
             signal,
             providerSessionId,
             leafUuid,
-            filePath: proof.transcriptPath,
+            proof,
             maxBytes,
             maxRecords,
             validateTail
@@ -233,13 +225,13 @@ export function createClaudeAtRestHistoryReconciler(options?: {
               admittedHome,
               providerSessionId,
               cwd,
-              advance.signal ?? signal,
+              signal,
               assertCurrent
             )
             return (
               selected.kind === 'found' &&
               selected.transcriptPath === proof.transcriptPath &&
-              current(advance.signal)
+              current()
             )
           }
         }
@@ -285,8 +277,6 @@ export function createClaudeAtRestHistoryReconciler(options?: {
         return undefined
       } finally {
         token.finish()
-        clearTimeout(timer)
-        input.signal?.removeEventListener('abort', onAbort)
       }
     }
   }
