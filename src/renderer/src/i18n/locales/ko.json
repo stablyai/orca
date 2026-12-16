@@ -27809,7 +27809,6 @@
       },
       "addAdc": "이 호스트는 gcloud를 사용합니다. Google 계정을 추가하려면 AGY_ADC_AUTH 설정을 해제하세요.",
       "addCheck": "Antigravity 로그인 가능 여부를 확인하는 중…",
-      "addExpired": "먼저 만료된 계정에 다시 로그인하세요.",
       "addInstall": "계정을 추가하려면 이 호스트에 agy CLI를 설치하세요.",
       "addPlatform": "이 호스트에서 로그인하려면 터미널에서 agy를 사용하세요.",
       "addWsl": "계정을 추가하려면 WSL 터미널에서 agy로 로그인하세요."

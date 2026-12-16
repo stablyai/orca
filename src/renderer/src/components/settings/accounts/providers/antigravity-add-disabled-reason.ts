@@ -10,7 +10,6 @@ export function antigravityAddDisabledReason(
     state,
     listFailed,
     agyInstalled,
-    expired,
     busy,
     signIn
   }: {
@@ -19,7 +18,6 @@ export function antigravityAddDisabledReason(
     state: AntigravityAccountState | null
     listFailed: boolean
     agyInstalled: boolean | null
-    expired: boolean
     busy: boolean
     signIn: AntigravityChatSignInControls
   }
@@ -47,9 +45,6 @@ export function antigravityAddDisabledReason(
       'accounts.antigravity.addInstall',
       'Install the agy CLI on this host to add an account.'
     )
-  }
-  if (expired) {
-    return t('accounts.antigravity.addExpired', 'Sign in again to the expired account first.')
   }
   if (busy) {
     return t('accounts.directory.busy', 'Wait for the account update to finish.')

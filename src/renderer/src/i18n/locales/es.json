@@ -27400,7 +27400,6 @@
       },
       "addAdc": "Este host usa gcloud. Quita la variable AGY_ADC_AUTH para agregar una cuenta de Google.",
       "addCheck": "Comprobando disponibilidad de inicio de sesión de Antigravity…",
-      "addExpired": "Vuelve a iniciar sesión en la cuenta caducada primero.",
       "addInstall": "Instala la CLI de agy en este host para agregar una cuenta.",
       "addPlatform": "Usa agy en una terminal para iniciar sesión en este host.",
       "addWsl": "Inicia sesión con agy en tu terminal WSL para agregar una cuenta."

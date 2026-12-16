@@ -28016,7 +28016,6 @@
       },
       "addAdc": "Dieser Host verwendet gcloud. Entferne AGY_ADC_AUTH, um ein Google-Konto hinzuzufügen.",
       "addCheck": "Verfügbarkeit der Antigravity-Anmeldung wird geprüft…",
-      "addExpired": "Melde dich zuerst erneut beim abgelaufenen Konto an.",
       "addInstall": "Installiere die agy-CLI auf diesem Host, um ein Konto hinzuzufügen.",
       "addPlatform": "Verwende agy in einem Terminal, um dich auf diesem Host anzumelden.",
       "addWsl": "Melde dich mit agy in deinem WSL-Terminal an, um ein Konto hinzuzufügen."

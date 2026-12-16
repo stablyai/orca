@@ -306,7 +306,6 @@ export function AntigravityAccountsSection({
             state,
             listFailed: Boolean(listError),
             agyInstalled,
-            expired: view.currentExpiredAt !== undefined,
             busy,
             signIn
           })}

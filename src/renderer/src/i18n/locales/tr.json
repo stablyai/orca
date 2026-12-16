@@ -28019,7 +28019,6 @@
       },
       "addAdc": "Bu ana bilgisayar gcloud kullanıyor. Google hesabı eklemek için AGY_ADC_AUTH değişkenini kaldırın.",
       "addCheck": "Antigravity oturum açma kullanılabilirliği denetleniyor…",
-      "addExpired": "Önce süresi dolan hesaba yeniden oturum açın.",
       "addInstall": "Hesap eklemek için bu ana bilgisayara agy CLI kurun.",
       "addPlatform": "Bu ana bilgisayarda oturum açmak için bir terminalde agy kullanın.",
       "addWsl": "Hesap eklemek için WSL terminalinizde agy ile oturum açın."

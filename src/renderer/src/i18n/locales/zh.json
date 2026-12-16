@@ -27809,7 +27809,6 @@
       },
       "addAdc": "此主机使用 gcloud。取消设置 AGY_ADC_AUTH 以添加 Google 账户。",
       "addCheck": "正在检查 Antigravity 登录可用性…",
-      "addExpired": "请先重新登录已过期的账户。",
       "addInstall": "请在此主机上安装 agy CLI 以添加账户。",
       "addPlatform": "请在终端中使用 agy 在此主机上登录。",
       "addWsl": "请在 WSL 终端中使用 agy 登录以添加账户。"

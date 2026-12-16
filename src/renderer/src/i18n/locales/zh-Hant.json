@@ -28019,7 +28019,6 @@
       },
       "addAdc": "此主機使用 gcloud。取消設定 AGY_ADC_AUTH 即可新增 Google 帳戶。",
       "addCheck": "正在檢查 Antigravity 登入可用性…",
-      "addExpired": "請先重新登入已過期的帳戶。",
       "addInstall": "請在此主機上安裝 agy CLI 以新增帳戶。",
       "addPlatform": "請在終端機中使用 agy 在此主機上登入。",
       "addWsl": "請在 WSL 終端機中使用 agy 登入以新增帳戶。"

@@ -28320,7 +28320,6 @@
       },
       "addAdc": "Cet hôte utilise gcloud. Supprimez la variable AGY_ADC_AUTH pour ajouter un compte Google.",
       "addCheck": "Vérification de la disponibilité de la connexion Antigravity…",
-      "addExpired": "Reconnectez-vous d’abord au compte expiré.",
       "addInstall": "Installez la CLI agy sur cet hôte pour ajouter un compte.",
       "addPlatform": "Utilisez agy dans un terminal pour vous connecter sur cet hôte.",
       "addWsl": "Connectez-vous avec agy dans votre terminal WSL pour ajouter un compte."
