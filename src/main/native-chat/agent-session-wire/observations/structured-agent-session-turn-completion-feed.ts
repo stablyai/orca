@@ -129,11 +129,11 @@ export class StructuredAgentSessionTurnCompletionFeed {
     this.observeState(sessionId, session, cursor, state, options)
   }
 
-  /** SQL status and completion share the validated observer answer, without a second read. */
   observeProjection(
     sessionId: string,
     projection: Pick<StructuredAgentSessionJournalProjection, 'epoch' | 'sequence' | 'state'> & {
       usageLimitCut?: HostUsageLimitCut | null
+      signedOutContinue?: HostUsageLimitCut | null
     },
     options?: { historical?: boolean }
   ): void {
@@ -141,8 +141,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
     if (!session) {
       return
     }
-    const { epoch, sequence, state, usageLimitCut = null } = projection
-    this.observeState(sessionId, session, { epoch, sequence }, state, options, usageLimitCut)
+    const { epoch, sequence, state } = projection
+    const cut = projection.signedOutContinue ?? projection.usageLimitCut ?? null
+    this.observeState(sessionId, session, { epoch, sequence }, state, options, cut)
   }
 
   private observeState(
@@ -161,7 +162,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
     const asksOnlyQuestions = state.summary.attentionAsksOnlyQuestions === true
     const baseline = this.baselines.get(sessionId)
     if (!baseline || options?.historical || [...baseline.prompts].some((id) => !prompts.has(id))) {
-      this.publishState(session, sessionId, state.pendingPromptIds)
+      // The cursor bounds the settlement to prompts raised by then.
+      this.publishState(session.params.location, sessionId, state.pendingPromptIds, { ...cursor })
     }
     if (!baseline || options?.historical) {
       this.promptHoldGate.delete(baseline?.promptHolds)
@@ -240,11 +242,12 @@ export class StructuredAgentSessionTurnCompletionFeed {
   }
 
   private publishState(
-    session: CompletionFeedSession,
+    scope: CompletionFeedSession['params']['location'],
     sessionId: string,
-    pendingPromptIds: readonly string[]
+    pendingPromptIds: readonly string[],
+    journalCursor: CompletionFeedCursor
   ): void {
-    this.subscribers.notifyState({ scope: session.params.location, sessionId, pendingPromptIds })
+    this.subscribers.notifyState({ scope, sessionId, pendingPromptIds, journalCursor })
   }
 
   private settledCompletion(
@@ -253,11 +256,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     state: StructuredAgentSessionStatusState,
     baseline: SessionBaseline,
     usageLimitCut: HostUsageLimitCut | null
-  ): {
-    completion: AgentSessionTurnCompletion
-    held?: Set<string>
-    heard?: Set<string>
-  } | null {
+  ): { completion: AgentSessionTurnCompletion; held?: Set<string>; heard?: Set<string> } | null {
     const request = state.latestRequest
     if (request?.turnState === 'running') {
       // Clear on running so each running-to-settled transition can fire, even for a reused ID.

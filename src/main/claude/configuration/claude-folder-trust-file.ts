@@ -52,7 +52,7 @@ export function applyClaudeFolderTrust(
     return { kind: 'refuse' }
   }
   const projects: Record<string, unknown> = { ...config.projects }
-  const alreadyTrusted = folderKeys.some((key) => {
+  const alreadyTrusted = folderKeys.every((key) => {
     const entry = projects[key]
     return isPlainObject(entry) && entry.hasTrustDialogAccepted === true
   })
@@ -238,20 +238,23 @@ export type ClaudeTrustConfigTarget = {
 
 export async function grantClaudeWorkspaceTrust(
   target: ClaudeTrustConfigTarget,
-  workspacePath: string
+  workspacePath: string,
+  extraPaths: readonly string[] = []
 ): Promise<ClaudeFolderTrustOutcome> {
-  const forms = [resolve(workspacePath)]
-  try {
-    forms.push(await realpath(workspacePath))
-  } catch {
-    // The resolved form alone still matches an unsymlinked path.
-  }
   const toClaudePath = target.toClaudePath ?? ((hostPath: string) => hostPath)
   const keys = new Set<string>()
-  for (const form of forms) {
-    const claudePath = toClaudePath(form)
-    if (claudePath) {
-      keys.add(toClaudeTrustKey(claudePath, target.keyStyle))
+  for (const candidate of [workspacePath, ...extraPaths]) {
+    const forms = [resolve(candidate)]
+    try {
+      forms.push(await realpath(candidate))
+    } catch {
+      // The resolved form alone still matches an unsymlinked path.
+    }
+    for (const form of forms) {
+      const claudePath = toClaudePath(form)
+      if (claudePath) {
+        keys.add(toClaudeTrustKey(claudePath, target.keyStyle))
+      }
     }
   }
   const folderKeys = [...keys]

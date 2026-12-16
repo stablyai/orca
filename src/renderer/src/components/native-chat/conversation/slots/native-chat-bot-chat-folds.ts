@@ -44,7 +44,8 @@ function failedWorker(
 /** A drawn background update with nothing of its own around it (a bar, a diff, a receipt). */
 export function nativeChatSlotIsBotUpdate(
   slot: NativeChatTranscriptSlot,
-  workers: readonly OrchestrationSessionWorker[]
+  workers: readonly OrchestrationSessionWorker[],
+  resolvedAskMessageIds?: ReadonlySet<string>
 ): slot is NativeChatMessageSlot {
   if (
     slot.kind !== 'message' ||
@@ -62,8 +63,9 @@ export function nativeChatSlotIsBotUpdate(
     return false
   }
   const { message } = slot
+  const kind = nativeChatBotChatRowKind(message)
   return (
-    nativeChatBotChatRowKind(message) === 'update' &&
+    (kind === 'update' || (kind === 'ask' && resolvedAskMessageIds?.has(message.id) === true)) &&
     !failedWorker(message, workers) &&
     mergedRunFailures(message) === undefined
   )
@@ -109,7 +111,13 @@ export function nativeChatGroupedSlots(
   slots: readonly NativeChatTranscriptSlot[],
   input: Pick<
     NativeChatTranscriptSlotsInput,
-    'botChat' | 'workers' | 'typography' | 'foldedRequestMail' | 'timedRows' | 'unfoldBotUpdates'
+    | 'botChat'
+    | 'workers'
+    | 'typography'
+    | 'foldedRequestMail'
+    | 'resolvedAskMessageIds'
+    | 'timedRows'
+    | 'unfoldBotUpdates'
   >
 ): NativeChatTranscriptSlot[] {
   const withQuestions = slots.map((slot) => {
@@ -118,6 +126,9 @@ export function nativeChatGroupedSlots(
     }
     const needsYou = nativeChatBotNoteAskedItems(slot.message.botItemNote)
     if (!needsYou.length) {
+      return slot
+    }
+    if (input.botChat && input.resolvedAskMessageIds?.has(slot.message.id)) {
       return slot
     }
     const next = { ...slot, needsYou }
@@ -163,11 +174,12 @@ export function nativeChatBotChatFolds(
   {
     timedRows,
     foldedRequestMail,
+    resolvedAskMessageIds,
     unfoldBotUpdates,
     typography
   }: Pick<
     NativeChatTranscriptSlotsInput,
-    'timedRows' | 'foldedRequestMail' | 'unfoldBotUpdates' | 'typography'
+    'timedRows' | 'foldedRequestMail' | 'resolvedAskMessageIds' | 'unfoldBotUpdates' | 'typography'
   > = {}
 ): NativeChatTranscriptSlot[] {
   const timedAnchors = nativeChatBotTimedAnchors(
@@ -188,7 +200,10 @@ export function nativeChatBotChatFolds(
     members = []
   }
   for (const slot of slots) {
-    if (nativeChatSlotIsBotUpdate(slot, workers) && !timedAnchors.has(slot.message.id)) {
+    if (
+      nativeChatSlotIsBotUpdate(slot, workers, resolvedAskMessageIds) &&
+      !timedAnchors.has(slot.message.id)
+    ) {
       if (!unfoldBotUpdates && isHiddenBotRequestMail(slot.message, foldedRequestMail)) {
         // The request card already shows this mail; skip it without splitting surrounding updates.
         continue

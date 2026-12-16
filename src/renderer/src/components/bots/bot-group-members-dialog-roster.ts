@@ -2,12 +2,14 @@ import { translate } from '@/i18n/i18n'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotGroup, BotGroupRemoteMember } from '../../../../shared/bots/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 // The members dialog's roster across computers: which hosts a room here can hold, and how a
 // group's saved remote members map to and from the catalog's bots.
@@ -18,16 +20,53 @@ export function mixable(hostId: ExecutionHostId): boolean {
   return parsed?.kind === 'local' || parsed?.kind === 'runtime'
 }
 
+/**
+ * Whether a pick that may span computers can't take this bot. A group only on one paired
+ * computer's WSL host lives on that host, so it is made there as before; one mixing that host's bots
+ * with any other host's would ask them by agent mail, which has no identity through that computer's
+ * relay yet. A picked member stays toggleable so it can always be removed.
+ */
+export function blocksPick(
+  hostId: ExecutionHostId,
+  {
+    picked,
+    pickHosts,
+    roomHere
+  }: {
+    picked: boolean
+    /** The hosts of the bots picked now. */
+    pickHosts: ReadonlySet<ExecutionHostId>
+    /** The room already lives on this computer (editing a room here). */
+    roomHere: boolean
+  }
+): boolean {
+  if (picked) {
+    return !mixable(hostId) && !isRelayedWslBotHost(hostId)
+  }
+  const otherHosts = [...pickHosts].filter((other) => other !== hostId)
+  if (isRelayedWslBotHost(hostId)) {
+    return roomHere || otherHosts.length > 0
+  }
+  return !mixable(hostId) || (!roomHere && otherHosts.some(isRelayedWslBotHost))
+}
+
+/** Whether this bot host is a paired computer's own WSL host, reached through that computer. */
+export function isRelayedWslBotHost(hostId: ExecutionHostId): boolean {
+  const parsed = parseRoutableExecutionHostId(hostId)
+  return (
+    parsed?.kind === 'runtime' && parseRelayedWslHostEnvironmentId(parsed.environmentId) !== null
+  )
+}
+
 /** The catalog's bots, and any remote member of `group` it doesn't list (its computer is offline or
  *  no longer paired), drawn from what the room saved when it joined. */
 export function withUnlistedMembers(bots: readonly Bot[], group: BotGroup | undefined): Bot[] {
   const listed = new Set(bots.map(botRefKey))
-  const unlisted = (group?.remoteMembers ?? []).flatMap((member): Bot[] => {
-    const hostId = `runtime:${member.environmentId}` as const
-    return listed.has(botRefKey({ hostId, id: member.botId }))
+  const unlisted = (group?.remoteMembers ?? []).flatMap((member): Bot[] =>
+    listed.has(remoteMemberRefKey(member))
       ? []
       : [
-          stampBotHost(hostId, {
+          stampBotHost(toRuntimeExecutionHostId(member.environmentId), {
             id: member.botId,
             name: member.name,
             hostId: LOCAL_EXECUTION_HOST_ID,
@@ -48,7 +87,7 @@ export function withUnlistedMembers(bots: readonly Bot[], group: BotGroup | unde
             updatedAt: 0
           })
         ]
-  })
+  )
   return unlisted.length === 0 ? [...bots] : [...bots, ...unlisted]
 }
 
@@ -56,10 +95,13 @@ export function withUnlistedMembers(bots: readonly Bot[], group: BotGroup | unde
 export function groupMemberKeys(group: BotGroup): string[] {
   return [
     ...group.members.map((member) => botRefKey({ hostId: group.hostId, id: member.botId })),
-    ...(group.remoteMembers ?? []).map((member) =>
-      botRefKey({ hostId: `runtime:${member.environmentId}`, id: member.botId })
-    )
+    ...(group.remoteMembers ?? []).map(remoteMemberRefKey)
   ]
+}
+
+/** Keyed under the host id the catalog stamps on that computer's bots, so its row is the same. */
+function remoteMemberRefKey(member: Pick<BotGroupRemoteMember, 'environmentId' | 'botId'>): string {
+  return botRefKey({ hostId: toRuntimeExecutionHostId(member.environmentId), id: member.botId })
 }
 
 /** The picked bots on paired computers, as the room here saves them. A member whose computer is
@@ -98,10 +140,7 @@ export function remoteRoster(
     }
     const kept = bot
       ? undefined
-      : group?.remoteMembers?.find(
-          (member) =>
-            botRefKey({ hostId: `runtime:${member.environmentId}`, id: member.botId }) === key
-        )
+      : group?.remoteMembers?.find((member) => remoteMemberRefKey(member) === key)
     return kept
       ? [(({ computer: _computer, joinedAfter: _joinedAfter, ...rest }) => rest)(kept)]
       : []

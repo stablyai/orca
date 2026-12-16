@@ -13,6 +13,7 @@ import React, {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -64,6 +65,7 @@ import {
   sameActivityInboxRanks,
   type ActivityInboxRanks
 } from './activity-inbox-order'
+import { appStoreActions } from '@/store/actions'
 
 const NO_BOTS: readonly Bot[] = []
 const NO_KEYS: ReadonlySet<string> = new Set()
@@ -93,7 +95,7 @@ export default function ActivityInbox({
   const bots = botsEnabled ? allBots : NO_BOTS
   const sources = useActivityInboxBotSources()
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
-  const itemMarks = useAppStore((s) => s.botItemActivityMarks)
+  const itemMarks = useAppStoreKey('botItemActivityMarks')
   // The row you last opened from this list; kept listed and highlighted until you open another or leave.
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
   const [popoverItem, setPopoverItem] = useState<{
@@ -101,7 +103,7 @@ export default function ActivityInbox({
     worktreeId: string | null
   } | null>(null)
   const openedKey = opened?.key ?? null
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // Clear popover state when navigating to a different workspace so switching back never reopens a stale popover.
   if (popoverItem && popoverItem.worktreeId !== activeWorktreeId) {
     setPopoverItem(null)
@@ -185,8 +187,8 @@ export default function ActivityInbox({
 
   const unreadsOnly = readFilter === 'unread'
   // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
-  const statusFilter = useAppStore((s) => s.activityInboxStatusFilter)
-  const setStatusFilter = useAppStore((s) => s.setActivityInboxStatusFilter)
+  const statusFilter = useAppStoreKey('activityInboxStatusFilter')
+  const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const [searchQuery, setSearchQuery] = useState('')
   // Rows opened while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
   const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)

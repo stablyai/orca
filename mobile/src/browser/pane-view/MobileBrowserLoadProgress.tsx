@@ -44,7 +44,7 @@ export function MobileBrowserLoadProgress({
   // Why: native stopAnimation answers asynchronously, so a newer load or unmount voids its callback.
   const generationRef = useRef(0)
   // Unknown counts as reduced, the same as LoadingSpinner.
-  const reducedMotion = useReduceMotion() !== false
+  const reducedMotion = useReduceMotion()
 
   useEffect(() => {
     const running = runningRef.current

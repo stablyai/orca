@@ -54,6 +54,16 @@ it('bounds long pre-link errors and log tails', () => {
   expect(summary).not.toContain('\n')
 })
 
+it('drops an emoji split by the detail cap instead of leaving a lone surrogate', () => {
+  const detail = `${'a'.repeat(197)} 🎉${'b'.repeat(40)}`
+  const shown = agyLoginFailure(detail, { beforeLink: true })
+  expect(shown).toBe(`Could not start Antigravity sign-in: ${'a'.repeat(197)}…`)
+})
+
+it('drops an emoji split by the log summary cap instead of leaving a lone surrogate', () => {
+  expect(agyLoginLogSummary(`x🎉${'b'.repeat(298)}`)).toBe(`…${'b'.repeat(298)}`)
+})
+
 it('redacts tokens, sensitive URLs, and emails from both UI errors and log summaries', () => {
   const leaky =
     'Unable to sign in as alice.smith+dev@example.com. Bearer ya29.secretAccessToken123 ' +

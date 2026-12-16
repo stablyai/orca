@@ -2,6 +2,12 @@ import { diffArrays } from 'diff'
 import type { editor } from 'monaco-editor'
 import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
 import { adoptDiskLineEnding } from './disk-line-ending'
+import {
+  adoptFileByteOrderMark,
+  extendsModelText,
+  getModelText,
+  resetModelText
+} from './monaco-model-file-text'
 
 export type MonacoContentSyncMode = 'undoable' | 'read-only-live-tail'
 /** Mount-only: a stale retained model's undo entries describe text that no longer exists. */
@@ -58,7 +64,7 @@ function modelAndIncomingText(
   if (!diskText || incoming === content || !adoptDiskLineEnding(model, content)) {
     return [currentContent, incoming]
   }
-  const current = model.getValue()
+  const current = getModelText(model)
   return [current, normalizeToModelEol(content, model, current)]
 }
 
@@ -254,13 +260,11 @@ function replaceModelContent(
   }
   if (mode === 'reset-history') {
     // setValue drops undo entries that describe replaced text, but re-detects the EOL from it.
-    const eol = model.getEndOfLineSequence()
-    model.setValue(content)
-    model.setEOL(eol)
+    resetModelText(model, content)
     return
   }
   const viewState = mode === 'undoable' ? editorInstance.saveViewState() : null
-  const edits = changedLinesEdits(model, content)
+  const edits = changedLinesEdits(model, adoptFileByteOrderMark(model, content))
   applyModelEdits(editorInstance, model, edits, mode, withUndoStops)
   if (viewState) {
     editorInstance.restoreViewState(viewState)
@@ -282,7 +286,7 @@ export function syncContentOnMount(
   const [modelContent, normalizedContent] = modelAndIncomingText(
     model,
     content,
-    currentContentSnapshot ?? model.getValue(),
+    currentContentSnapshot ?? getModelText(model),
     diskText
   )
   if (modelContent === normalizedContent) {
@@ -308,17 +312,14 @@ export function syncContentUpdate(
   const [currentContent, normalizedContent] = modelAndIncomingText(
     model,
     content,
-    model.getValue(),
+    getModelText(model),
     diskText
   )
   if (currentContent.length === normalizedContent.length) {
     replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)
     return
   }
-  if (
-    normalizedContent.length > currentContent.length &&
-    normalizedContent.startsWith(currentContent)
-  ) {
+  if (extendsModelText(currentContent, normalizedContent)) {
     // Append in place to preserve viewport, selection, find and tokenization state above the new text.
     const fullRange = model.getFullModelRange()
     applyModelEdits(

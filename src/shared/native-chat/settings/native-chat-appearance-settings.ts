@@ -47,6 +47,8 @@ export type NativeChatGlobalSettings = {
   nativeChatComposerDetails?: boolean
   /** A new chat offers this workspace's earlier chats to attach as transcripts. Absent means off. */
   nativeChatTranscriptAttachments?: boolean
+  /** The chat header's Continue in terminal button; off for new profiles, on for older ones. */
+  nativeChatContinueInTerminalButton?: boolean
 }
 
 /** Not written into default settings, so flipping this reaches everyone who never chose. */
@@ -100,6 +102,13 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'contrast',
   'matchTerminalInterface'
 ])
+
+export function clampNativeChatFontSize(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_NATIVE_CHAT_FONT_SIZE
+  }
+  return Math.min(MAX_NATIVE_CHAT_FONT_SIZE, Math.max(MIN_NATIVE_CHAT_FONT_SIZE, Math.round(value)))
+}
 
 function normalizeSize(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value)
