@@ -35,10 +35,13 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     observedAt?: number,
     mutationBefore?: EnrichedAgentHookEventPayload,
     newRun = false,
-    retireBinding = false
+    retireBinding = false,
+    /** The pane's row is an ended agent's: it is `mutationBefore`, and the new row is not built on it. */
+    replacesEndedAgent = false
   ): EnrichedAgentHookEventPayload | undefined {
     const { restated, settlesClaudePermission } = this.takeRestatement()
-    const recordedRow = this.state.lastStatusByPaneKey.get(incoming.paneKey)
+    const rows = replacesEndedAgent ? undefined : this.state.lastStatusByPaneKey
+    const recordedRow = rows?.get(incoming.paneKey)
     const sender = incoming.agentPresence?.process
     const rootContext = previewHookPresence(
       incoming,
@@ -67,6 +70,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       return undefined
     }
     if (rootContext.exited) {
+      this.noteQuitHook(payload.paneKey, incoming)
       this.reconcileEndedProcessForPaneKeys([payload.paneKey], {
         preserveResumeIdentity: true,
         endedPresence: payload.agentPresence
@@ -84,9 +88,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       this.forgetAgentExit(payload.paneKey)
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
-    const previous = this.state.lastStatusByPaneKey.get(payload.paneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
+    const previous = rows?.get(payload.paneKey) as EnrichedAgentHookEventPayload | undefined
     const rowBefore = mutationBefore ?? previous
     if (
       previous?.paneSleep &&
@@ -275,7 +277,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
         : { ...unpairedPayload, claudeRunningNonAgentTask: runningNonAgentTask }
     const enriched = deriveCliWriterTopology(
       {
-        ...this.attachStatusTiming(pairedPayload, now, observedAt),
+        ...this.attachStatusTiming(pairedPayload, now, observedAt, replacesEndedAgent),
         observation: this.stampObservation(pairedPayload, origin, observedAt ?? now)
       },
       rowBefore,

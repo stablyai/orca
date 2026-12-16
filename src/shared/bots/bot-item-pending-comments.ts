@@ -7,40 +7,31 @@ import {
   BOT_ITEM_LIMITS,
   botItemCommentImages,
   parseBotItemEventId,
-  type BotItemCommentSkill,
   type BotItemEvent
 } from './bot-items'
-import type { BotChatPerson } from './bot-chat-tree'
-import type { BotItemQuestionShape } from './bot-item-ask'
+import {
+  applyPreparedBotItemUpload,
+  BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS,
+  discardBotItemPendingUpload,
+  hasBotItemPendingUpload,
+  pendingCommentImages,
+  prepareBotItemPendingUpload,
+  registerBotItemPendingUpload,
+  releaseBotItemPendingUpload,
+  type BotItemPendingComment,
+  type BotItemPendingCommentDelivery,
+  type BotItemPendingComments,
+  type BotItemPendingCommentUpload,
+  type BotItemPendingIntent
+} from './bot-item-pending-comment-uploads'
 
-export type BotItemPendingComment = {
-  /** The comment as the host will show it, the owner's; `at` is this machine's send time. */
-  event: BotItemEvent
-  paths: readonly string[]
-  /** The item's newest event when it was sent: the host's copy comes after it. */
-  after: number
-  /** The host's event once it took the comment. */
-  eventId: string | null
-  /** The comment's id on a host that dedupes by it: a Retry returns the comment already made, and
-   *  the read names it. Null on an older host, where a refused one matches by its text. */
-  requestId: string | null
-  /** The question a quick reply answers: the host refuses it once the agent has asked another. */
-  questionId: string | null
-  /** The question it was sent for, kept on this device even where the host takes no question id. */
-  origin?: string
-  /** Answers no question the agent waits on: the comment box named none. */
-  plain: boolean
-  /** Skills picked in it, each by its file on the bot's host; empty where the host takes none. */
-  skills?: readonly BotItemCommentSkill[]
-  /** With `questionId`, the ask's lines this answer skips; empty where the host takes none. */
-  skipped?: readonly number[]
-  /** What it answers, as this device composed it: never posted, kept whatever the host takes, so the
-   *  ask shows its lines as sent, and they can't be sent twice, whatever the comment's words. */
-  intent?: BotItemPendingIntent
-  failed: boolean
-  /** Failed after it went out, with no request id to dedupe a Retry by: it may be on the host, so it
-   *  offers only Discard until the read shows it. */
-  mayHaveArrived?: true
+export {
+  BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS,
+  type BotItemPendingComment,
+  type BotItemPendingCommentDelivery,
+  type BotItemPendingComments,
+  type BotItemPendingCommentUpload,
+  type BotItemPendingIntent
 }
 
 /** The sent comments the read shows now, in send order. By the host's event id, or by the request id
@@ -75,7 +66,7 @@ function botItemPendingCommentsShownByRead(
     // its text: one still in flight is the host's answer to wait for, never a guess.
     const match = entry.requestId
       ? events.find((event) => event.data.requestId === entry.requestId)
-      : entry.failed
+      : entry.failed && entry.uploadState !== 'failed'
         ? events.find(
             (event) =>
               !answered.has(event.id) &&
@@ -99,71 +90,16 @@ function botItemPendingCommentsShownByRead(
   return { done, confirmed, floors }
 }
 
+export function canRetryBotItemPendingComment(entry: BotItemPendingComment): boolean {
+  return entry.failed && !entry.mayHaveArrived
+}
+
 export function botItemPendingCommentText(entry: BotItemPendingComment): string {
   return typeof entry.event.data.text === 'string' ? entry.event.data.text : ''
 }
 
-/** The ask a comment answers and its answer per question line (null: a line it leaves alone). */
-export type BotItemPendingIntent = {
-  askId: string
-  shape: BotItemQuestionShape
-  answers: readonly (string | null)[]
-  /** The comment box's original words when the post quotes them to avoid answering another line. */
-  rideAlongText?: string
-}
-
 /** A post's rejection when the connection dropped after the comment went out. */
 export class BotItemCommentMayHaveArrived extends Error {}
-
-/** How an item's pending comments reach its host. */
-export type BotItemPendingCommentDelivery = {
-  /** Posts the comment: resolves with the host's answer, rejects when it was refused or may not have
-   *  arrived. */
-  post: (entry: BotItemPendingComment) => Promise<unknown>
-  /** Says why a comment wasn't sent; it stays with Retry, unless it answered a question the agent
-   *  has since replaced (`replaced`): that one goes, as a Retry would fail the same way. */
-  failed: (error: unknown, replaced: boolean) => void
-  /** A replaced question's reply, dropped: what `botItemRefusedReplyText` gives back of it goes to
-   *  the comment box. */
-  returnText: (text: string, entry: BotItemPendingComment) => void
-  /** Re-reads the item after a replaced question's refusal, so the box names the ask the host waits
-   *  on (its read's `waitingAsk`) even when the loaded events missed the change. */
-  refresh: () => void
-  /** The host dedupes comments by request id, so a Retry never posts twice. */
-  requestIds: boolean
-  /** The host binds a quick reply to its question. */
-  questionIds: boolean
-  /** The host takes a comment that answers no question while the agent waits on one. */
-  plain: boolean
-  /** The host takes a comment's picked skills. */
-  skills?: boolean
-  /** The host takes an answer's skipped lines. */
-  skipped?: boolean
-  /** The teammate sending this comment on a shared agent, so the optimistic card names them. */
-  person?: BotChatPerson
-  /** The comment is, or may be, on the host: it took it, or one that may have arrived was discarded. */
-  delivered?: (entry: BotItemPendingComment) => void
-}
-
-export type BotItemPendingComments = {
-  /** Sent comments the item's read doesn't show yet, oldest first. */
-  shown: readonly BotItemPendingComment[]
-  /** `after`: the id of the item's newest event as the view shows it; `questionId`: the ask a quick
-   *  reply answers; `plain`: it answers no question; `skills`: the skills picked in it; `skipped`: the
-   *  ask's lines it skips. */
-  send: (
-    text: string,
-    paths: readonly string[],
-    after: string | null,
-    questionId?: string,
-    plain?: boolean,
-    skills?: readonly BotItemCommentSkill[],
-    skipped?: readonly number[],
-    intent?: BotItemPendingIntent
-  ) => void
-  retry: (id: string) => void
-  discard: (id: string) => void
-}
 
 const NONE: readonly BotItemPendingComment[] = []
 const pendingByItem = new Map<string, readonly BotItemPendingComment[]>()
@@ -216,32 +152,60 @@ function deliver(
   delivery: BotItemPendingCommentDelivery
 ): void {
   const { id } = entry.event
-  const queued = (queues.get(key) ?? Promise.resolve())
-    .then(() => delivery.post(entry))
-    .then(
-      (result) => {
-        const eventId = hostEventId(result)
-        delivery.delivered?.(entry)
-        // No event: the host had nothing to add, so nothing waits to show.
-        update(key, id, eventId ? { eventId, failed: false } : null)
-      },
-      (error: unknown) => {
-        const replaced = entry.questionId !== null && hostCode(error) === 'item_changed'
-        delivery.failed(error, replaced)
-        if (replaced) {
-          update(key, id, null)
-          delivery.returnText(botItemPendingCommentText(entry), entry)
-          delivery.refresh()
-          return
-        }
+  const queued = (queues.get(key) ?? Promise.resolve()).then(async () => {
+    let toPost = read(key).find((candidate) => candidate.event.id === id)
+    if (!toPost) {
+      return
+    }
+    const preparing = prepareBotItemPendingUpload(id)
+    if (preparing) {
+      const outcome = await preparing
+      const latest = read(key).find((candidate) => candidate.event.id === id)
+      if (outcome.status === 'discarded' || !latest) {
+        return
+      }
+      if (outcome.status === 'stalled' || outcome.status === 'failed') {
         update(key, id, {
           failed: true,
-          ...(error instanceof BotItemCommentMayHaveArrived && !entry.requestId
-            ? { mayHaveArrived: true as const }
-            : {})
+          uploadState: 'failed',
+          uploadFailureReason: outcome.status === 'stalled' ? 'stalled' : undefined
         })
+        return
       }
-    )
+      toPost = applyPreparedBotItemUpload(latest, outcome)
+      update(key, id, {
+        originalText: toPost.originalText,
+        rewrittenTextPaths: toPost.rewrittenTextPaths,
+        paths: toPost.paths,
+        event: toPost.event,
+        uploadState: undefined,
+        uploadFailureReason: undefined
+      })
+      releaseBotItemPendingUpload(id)
+    }
+    try {
+      const eventId = hostEventId(await delivery.post(toPost))
+      delivery.delivered?.(toPost)
+      // No event: the host had nothing to add, so nothing waits to show.
+      update(key, id, eventId ? { eventId, failed: false } : null)
+    } catch (error: unknown) {
+      const replaced = toPost.questionId !== null && hostCode(error) === 'item_changed'
+      delivery.failed(error, replaced)
+      if (replaced) {
+        update(key, id, null)
+        delivery.returnText(toPost.originalText ?? botItemPendingCommentText(toPost), toPost)
+        delivery.refresh()
+        return
+      }
+      update(
+        key,
+        id,
+        error instanceof BotItemCommentMayHaveArrived && !toPost.requestId
+          ? { failed: true, mayHaveArrived: true }
+          : { failed: true }
+      )
+    }
+  })
   queues.set(key, queued)
 }
 
@@ -303,11 +267,7 @@ export function createBotItemPendingCommentsHook({
             actor: { kind: 'owner', ...(delivery.person ? { person: delivery.person } : {}) },
             data: {
               text,
-              images: paths.map((path) => ({
-                path,
-                name: path.split(/[\\/]/).pop() ?? path,
-                bytes: 0
-              }))
+              images: pendingCommentImages(paths)
             },
             at: Date.now()
           },
@@ -326,12 +286,17 @@ export function createBotItemPendingCommentsHook({
           ...(intent ? { intent } : {}),
           failed: false
         }
+        const upload = delivery.prepareAttachments?.(entry) ?? null
+        if (upload) {
+          entry.uploadState = 'uploading'
+          registerBotItemPendingUpload(entry.event.id, upload)
+        }
         write(key, (prev) => [...prev, entry])
         deliver(key, entry, delivery)
       },
       retry: (id) => {
         const entry = read(key).find((candidate) => candidate.event.id === id)
-        if (entry?.failed && !entry.mayHaveArrived) {
+        if (entry && canRetryBotItemPendingComment(entry)) {
           if (botItemPendingCommentText(entry).length > BOT_ITEM_LIMITS.text) {
             delivery.failed(
               new Error(`Comment must be at most ${BOT_ITEM_LIMITS.text} characters.`),
@@ -339,12 +304,16 @@ export function createBotItemPendingCommentsHook({
             )
             return
           }
-          update(key, id, { failed: false })
+          const uploadChange = hasBotItemPendingUpload(id)
+            ? { uploadState: 'uploading' as const, uploadFailureReason: undefined }
+            : {}
+          update(key, id, { failed: false, retriedAt: Date.now(), ...uploadChange })
           deliver(key, entry, delivery)
         }
       },
       discard: (id) => {
         const entry = read(key).find((candidate) => candidate.event.id === id)
+        discardBotItemPendingUpload(id)
         // It may be on the host: what it answered isn't offered to send again.
         if (entry?.mayHaveArrived) {
           delivery.delivered?.(entry)

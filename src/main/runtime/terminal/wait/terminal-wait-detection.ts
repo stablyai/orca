@@ -95,7 +95,7 @@ export function isQuietReadyScreenBody(
   return (agent === null || agent === 'muse') && isMuseReadyPromptPreview(waitText)
 }
 
-function isStrongIdle(
+export function isStrongIdle(
   verdict: AgentStateVerdict
 ): verdict is Extract<AgentStateVerdict, { state: 'idle' }> {
   return verdict.state === 'idle' && verdict.strength === 'strong'

@@ -10,7 +10,7 @@ import type {
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
+import { recordRemoteQuotaReceipt, relayWorkerReport } from './worker-stop-report-relay'
 import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
@@ -51,6 +51,8 @@ export type WorkerTurnStop = {
   turnStartedAfterSequence?: number
   /** Why the worker went away, for an `exited`, `lost` or `start-failed` stop. */
   cause?: string
+  /** Optional sanitized warning attached to a `start-failed` stop. */
+  warning?: string
   /** An exited chat: mail starts it again, keeping its history. */
   restartsOnMail?: true
   /** What the worker left behind, such as the workspace of a start that failed. */
@@ -94,6 +96,8 @@ export type WorkerRequestError = {
   detail?: string
   /** The shared failure kind, when the failure was typed. */
   kind?: string
+  /** Minimum CLI release from `modelUnavailableUpdate`, when the error sentence already advises updating. */
+  agentUpdate?: string
   /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
   usageLimit?: UsageLimitFacts
   /** Orca automatically continued this worker once after the error; normal status notice, not an action alert. */
@@ -193,6 +197,7 @@ export function sendWorkerReport(
     return false
   }
   const woken: [string, string][] = []
+  let relaySequence: number | undefined
   let sent: boolean
   try {
     // The report and the worker's reporting state commit together.
@@ -200,7 +205,16 @@ export function sendWorkerReport(
       const inMail =
         target.kind === 'local'
           ? mailWorkerReport(db, target.dispatch, stop, { id, subject, payload }, deps, woken)
-          : relayWorkerReport(db, target.attachment, stop, { id, subject, payload }, deps)
+          : relayWorkerReport(
+              db,
+              target.attachment,
+              stop,
+              { id, subject, payload },
+              deps,
+              (sequence) => {
+                relaySequence = sequence
+              }
+            )
       if (inMail) {
         stored()
       }
@@ -209,6 +223,9 @@ export function sendWorkerReport(
   } catch (error) {
     console.warn('[orchestration] failed to send a worker stop report', dispatchId, error)
     return false
+  }
+  if (sent && relaySequence !== undefined && !db.db.isTransaction) {
+    recordRemoteQuotaReceipt(db, dispatchId, stop, id, relaySequence)
   }
   // Wake the coordinator only once the report commits.
   for (const [handle, type] of woken) {
@@ -257,56 +274,6 @@ function mailWorkerReport(
     (handle, type) => woken.push([handle, type])
   )
   return db.getMessageById(id) !== undefined
-}
-
-/** The Run home imports relayed worker mail into the coordinator's Run and wakes it. The queued
- *  item outlives a crash, and the stable id makes a repeat a no-op here and at the home. */
-function relayWorkerReport(
-  db: OrchestrationDb,
-  attachment: Pick<RemoteDispatchAttachmentRow, 'dispatch_id' | 'task_id'>,
-  stop: WorkerTurnStop,
-  { id, subject, payload }: WorkerReportMail,
-  deps: WorkerTurnStopReportDeps
-): true {
-  const body = describeStop(stop, {
-    task: attachment.task_id,
-    taskId: attachment.task_id,
-    dispatchId: attachment.dispatch_id,
-    coordinatorApprovals: deps.coordinatorApprovals?.() === true
-  })
-  return relayWorkerMail(db, attachment, {
-    id,
-    from: stop.from,
-    subject,
-    body,
-    payload,
-    ...(stop.requestError?.autoContinued ? { notice: true as const } : {})
-  })
-}
-
-/** Queues worker mail for its Run home, which imports it into the coordinator's Run and wakes it. */
-export function relayWorkerMail(
-  db: OrchestrationDb,
-  attachment: Pick<RemoteDispatchAttachmentRow, 'dispatch_id' | 'task_id'>,
-  mail: WorkerReportMail & { from: string; body: string; notice?: true }
-): true {
-  db.enqueueFederationRelay({
-    dispatchId: attachment.dispatch_id,
-    direction: 'to_home',
-    kind: 'escalation',
-    messageId: mail.id,
-    payload: stringifyRedactedPayload({
-      from: mail.from,
-      subject: mail.subject,
-      body: mail.body,
-      type: mail.notice ? 'status' : 'escalation',
-      priority: mail.notice ? 'normal' : 'high',
-      threadId: null,
-      // Relayed payloads travel as strings, as a worker's own `send` relays them.
-      payload: stringifyRedactedPayload({ taskId: attachment.task_id, ...mail.payload })
-    })
-  })
-  return true
 }
 
 const FAILED_LEAD_FENCE_PREFIX = 'failed-lead:'

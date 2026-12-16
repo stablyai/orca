@@ -24,7 +24,6 @@ import { findTerminalTabForPane } from '../terminal-tab-id'
 import { releaseDeferredCwdFence } from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 
 export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
@@ -33,7 +32,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     options: FreshSpawnOptions = {}
   ): Promise<string | null> => {
     const effectiveStartup = startupOverride === undefined ? session.paneStartup : startupOverride
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainRunsPaneStart(session.cacheKey)) {
+    if (mainRunsPaneStart(session.cacheKey)) {
       // Unreachable: a pane main starts only attaches. A start here would run its startup twice.
       console.error('[terminal] refused a window start of a pane main starts', session.cacheKey)
       return Promise.resolve(null)
@@ -81,7 +80,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     const activeStartup = coldRestoreOverride ?? effectiveStartup
     const outputCallbacks = session.captureTransportOutputCallbacks(
       (message: string) => {
-        if (ORCA_LAYOUT_OWNER_IS_MAIN && isClosedPaneRefusal(message)) {
+        if (isClosedPaneRefusal(message)) {
           paneClosed = true
           return
         }
@@ -111,10 +110,11 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         outputCallbacks.generation,
         cleanupUnbound
       )
+    const { cols, rows } = session.pane.terminal
     const spawnedRaw = session.transport.connect({
       url: '',
-      cols: session.cols,
-      rows: session.rows,
+      cols,
+      rows,
       // One writer per start: a pane that types its startup command itself doesn't also hand it to the shell.
       ...(startupOverride?.command &&
       session.pendingStartupCommand?.command !== startupOverride.command
@@ -259,7 +259,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           activeStartup,
           session.transportOptions
         )
-        session.reconcilePtySizeAfterSpawn(resolvedPtyId, session.cols, session.rows)
+        session.reconcilePtySizeAfterSpawn(resolvedPtyId, cols, rows)
         const gen = await preSignalPromise
         // Bound PTYs own their serializer even after rejected declaration; generation only settles pending declaration state.
         if (!isRemoteRuntimePtyId(resolvedPtyId) || !hasPtySerializer(resolvedPtyId)) {
@@ -279,7 +279,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         }
         const refused =
           isPaneOwnerRefusal(message) ||
-          (ORCA_LAYOUT_OWNER_IS_MAIN && isClosedPaneRefusal(message)) ||
+          isClosedPaneRefusal(message) ||
           codexRestart.readWindowsCodexRestartRefusal(message) !== null
         if (!ownerRefused && refused) {
           outputCallbacks.callbacks.onError(message)
@@ -307,7 +307,8 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           return
         }
         settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed }, () => {
-          const retry = () => session.startFreshSpawn(startupOverride, options)
+          const retry = () =>
+            session.startFreshSpawn(startupOverride, options).then((ptyId) => ptyId !== null)
           armPaneOwnerRetry(session, outputCallbacks.generation, retry, startupOverride)
         })
       })

@@ -50,8 +50,6 @@ export type NewWorktreeModalProps = {
   client: RpcClient | null
   /** The desktop's servers this phone can reach now; their repos are offered and created there. */
   serverClients?: ReadonlyMap<ExecutionHostId, RpcClient>
-  /** False while relay server discovery is still loading its first snapshot. */
-  relayHostsLoaded?: boolean
   hostId?: string
   /** The paired computer's capabilities: whether it takes new projects from the phone, and relays them. */
   hostCapabilities?: readonly string[]

@@ -4,8 +4,11 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   groupProviderAppChatsByRepo,
+  withProviderAppChatRows,
   type ProviderAppChatEntry
 } from '../../../../../../shared/sidebar-list/provider-app-chat-rows'
+import type { Row } from '../../../../../../shared/sidebar-list/row-types'
+import type { SectionRowsArgs } from './sidebar-list-model'
 
 const NO_CHATS: readonly ProviderAppChat[] = []
 const NO_ENTRIES: ReadonlyMap<string, readonly ProviderAppChatEntry[]> = new Map()
@@ -54,5 +57,22 @@ export function useProviderAppChatsByRepo(
         ? groupProviderAppChatsByRepo(chats, repos, defaultHostId)
         : NO_ENTRIES,
     [chats, defaultHostId, enabled, repos]
+  )
+}
+
+/** The plan's rows for this collapse state, with each expanded project's app chats after its workspaces. */
+export function useRowsWithAppChats(
+  rowPlan: { render: (collapsedGroups: Set<string>) => Row[] },
+  collapsedGroups: Set<string>,
+  args: Pick<SectionRowsArgs, 'repos' | 'defaultHostId' | 'groupBy'>
+): Row[] {
+  const appChatsByRepo = useProviderAppChatsByRepo(
+    args.repos,
+    args.defaultHostId,
+    args.groupBy === 'repo'
+  )
+  return useMemo(
+    () => withProviderAppChatRows(rowPlan.render(collapsedGroups), appChatsByRepo, collapsedGroups),
+    [rowPlan, collapsedGroups, appChatsByRepo]
   )
 }

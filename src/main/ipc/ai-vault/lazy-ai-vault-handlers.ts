@@ -133,5 +133,10 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
     configureRuntimeAiVaultSessionDelete((environmentId, args) =>
       deleteRuntimeAiVaultSession(getRuntimeEnvironmentRegistryRoot(), environmentId, args)
     )
+    ipc.handle('aiVault:listProviderAppChats', async () => {
+      const { listProviderAppChats } =
+        await import('../../ai-vault/provider-app-state/provider-app-chats')
+      return listProviderAppChats()
+    })
   })
 }

@@ -34,8 +34,9 @@ export type StructuredAgentSessionTurnContext = {
     held?: HeldInstructions,
     clientMessageId?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
-  /** What a launch or a later link left the agent to learn, for a turn `plan` doesn't ride (a
-   *  worker's report, an attachment); `plan` carries it on a person's words. Null adds nothing. */
+  /** What the agent has yet to learn (a launch's leftovers, a later link, outside changes to the
+   *  bot's files) for a turn `plan` doesn't ride (a worker's report, an attachment); `plan` carries
+   *  it on a person's words. Null adds nothing. */
   launchUpdate?: (
     sessionId: string,
     message: AgentJournalMessageItem,
@@ -47,6 +48,13 @@ export type StructuredAgentSessionTurnContext = {
   /** What this person's message alone needs said, such as who the bots it names are; rides with
    *  it whatever the turn, attachments too. Null adds nothing. */
   mentions?: (sessionId: string, message: AgentJournalMessageItem) => Promise<string | null>
+  /** Runs ahead of handover (including prompt commands and steers) so bounded pre-turn
+   *  housekeeping finishes before the provider sees the prompt; null when nothing is pending. */
+  beforeHandover?: (
+    sessionId: string,
+    signal?: AbortSignal,
+    keepDirty?: boolean
+  ) => Promise<void> | null
   /** A person's message started a turn, whether or not it carries the plan (attachments don't). */
   handedOver?: (sessionId: string, message: AgentJournalMessageItem) => void
   /** A turn in this conversation ended, whoever started it; `readItems` reads its journal. */
@@ -63,11 +71,16 @@ export type StructuredAgentSessionTurnContext = {
     ended?: TurnEndedVerdict
   ) => void
   /** A turn's reply is final: told once when the turn ends, before work it started finishes.
-   *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile. */
-  turnReplied?: (sessionId: string, turnId: string) => void
+   *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile.
+   *  `readItems` reads its journal as `turnEnded`'s does. */
+  turnReplied?: (
+    sessionId: string,
+    turnId: string,
+    readItems: (since: number | null) => Promise<TurnEndedRows>
+  ) => void
 }
 
-export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome'>
+export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome' | 'awaitingUser'>
 
 /** A turn end's rows, and the journal's head when they were read (absent: their newest row's). */
 export type TurnEndedRows = AgentJournalTurnOpenerRows & { head?: number }

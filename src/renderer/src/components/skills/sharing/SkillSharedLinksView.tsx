@@ -1,5 +1,7 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
 import { SkillSharedLinkRow } from './SkillSharedLinkRow'
 import type { OwnedSkillShares } from './use-owned-skill-shares'
 
@@ -9,10 +11,13 @@ function matchesQuery(name: string, query: string): boolean {
 
 export function SkillSharedLinksView({
   query,
-  shares: { shares, loading, error, busyShareId, revoke, refresh }
+  shares: { shares, loading, error, busyShareId, revoke, refresh },
+  bounded = false
 }: {
   query: string
   shares: OwnedSkillShares
+  /** Scrolls past five links instead of growing, for a list that sits inside a longer page. */
+  bounded?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const visible = useMemo(
@@ -63,7 +68,15 @@ export function SkillSharedLinksView({
           'Only people with a link can open it. Unshare a link to block future inspection and installs.'
         )}
       </p>
-      <ul className="divide-y divide-border rounded-md border border-border">
+      <ul
+        className={cn(
+          'divide-y divide-border rounded-md border border-border',
+          // Collapsed rows are ~53px; the cap shows five and half the sixth.
+          bounded &&
+            visible.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+            'scrollbar-sleek scrollbar-sleek-persistent max-h-74 overflow-y-auto overscroll-contain'
+        )}
+      >
         {visible.map((share) => (
           <SkillSharedLinkRow
             key={share.id}

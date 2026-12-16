@@ -10,12 +10,14 @@ export type GitExecOptions = {
   /** Retain the output tail and accept exit-0 commands whose stdout/stderr exceeds maxBuffer. */
   allowTruncatedOutput?: boolean
   timeout?: number
+  /** Disable child timeout (`timeoutMs: null`) for admitted lock owners using `terminationBarrier`. */
+  noTimeout?: true
   /** Overrides only the default read deadline in tests; explicit timeout still wins. */
   timeoutMsForTest?: number
   stdin?: string
   env?: NodeJS.ProcessEnv
-  /** Set GIT_OPTIONAL_LOCKS=0 without copying process.env on main when `env` is omitted. */
-  optionalLocksDisabled?: true
+  /** Set GIT_OPTIONAL_LOCKS=0 without copying process.env on main when `env` is omitted (defaults true for reads). */
+  optionalLocksDisabled?: boolean
   signal?: AbortSignal
   /** Cancels admission only; a running child still finishes. */
   admissionSignal?: AbortSignal
@@ -65,8 +67,8 @@ export type GitStreamResult = { stoppedEarly: boolean }
 export type GitStreamOptions = {
   cwd: string
   env?: NodeJS.ProcessEnv
-  /** Set GIT_OPTIONAL_LOCKS=0 without copying process.env on main when `env` is omitted. */
-  optionalLocksDisabled?: true
+  /** Set GIT_OPTIONAL_LOCKS=0 without copying process.env on main when `env` is omitted (defaults true for reads). */
+  optionalLocksDisabled?: boolean
   wslDistro?: string
   /** Runs the host's Git even in a WSL-runtime project (local-git-runtime-route.ts); say why. */
   hostGit?: true

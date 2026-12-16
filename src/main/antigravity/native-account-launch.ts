@@ -160,13 +160,24 @@ export async function restoreSelectedAntigravityAccount(
     source?: 'chat' | 'terminal'
     skipNotePane?: boolean
     authorityVerified?: boolean
+    command?: string
+    prefixArgs?: readonly string[]
+    explicitCommand?: boolean
   }
 ): Promise<AgyPreparedLogin | { foreign: true }> {
   if (!options?.authorityVerified) {
     const launchEnv = mergeLaunchEnv({ env, envIsComplete: options?.envIsComplete, envToDelete })
     // Decided first: whether saved accounts name this launch's login at all.
     // agy with AGY_ADC_AUTH uses gcloud credentials and ignores the host Google login.
-    if (envSelectsAgyAdcAuth(launchEnv) || (await agyLaunchIsForeign(launchEnv, { envToDelete }))) {
+    if (
+      envSelectsAgyAdcAuth(launchEnv) ||
+      (await agyLaunchIsForeign(launchEnv, {
+        envToDelete,
+        command: options?.command,
+        prefixArgs: options?.prefixArgs,
+        explicitCommand: options?.explicitCommand
+      }))
+    ) {
       return { foreign: true }
     }
   }
@@ -276,10 +287,14 @@ export async function prepareAntigravityAccountForSpawnOptions(args: {
   envToDelete?: readonly string[]
   isDaemonHostSpawn: boolean
   spawnOptions: { antigravityAccountPrepared?: true }
+  onAccountPrepared?: (accountId: string, selectionRevision: number) => void
 }): Promise<AntigravityTerminalAccountNotice | undefined> {
   const prepared = await prepareAntigravityAccountForTerminalLaunch(args)
   if (!args.connectionId && !args.isDaemonHostSpawn) {
     args.spawnOptions.antigravityAccountPrepared = true
+  }
+  if (prepared && !('foreign' in prepared) && prepared.key && prepared.key !== UNNAMED_LOGIN) {
+    args.onAccountPrepared?.(prepared.key, AGY_HOST_SELECTION.selectionRevision())
   }
   return antigravityTerminalAccountNotice(prepared)
 }

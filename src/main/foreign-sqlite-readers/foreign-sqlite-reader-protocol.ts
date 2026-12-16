@@ -83,6 +83,30 @@ export function parseCodexStateThreadInfo(v: unknown): CodexStateThreadInfo | nu
   return null
 }
 
+export type CodexThreadGoalStatusRead = {
+  status: string | null
+}
+
+export function parseCodexThreadGoalStatus(v: unknown): CodexThreadGoalStatusRead | null {
+  if (
+    typeof v === 'object' &&
+    v !== null &&
+    'status' in v &&
+    (v.status === null || typeof v.status === 'string')
+  ) {
+    return { status: v.status }
+  }
+  return null
+}
+
+type CodexThreadGoalStatusRequest = {
+  id: number
+  kind: 'codexThreadGoalStatus'
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadId: string
+}
+
 type CodexStateThreadInfoRequest = {
   id: number
   kind: 'codexStateThreadInfo'
@@ -113,6 +137,13 @@ type BrowserHistoryRequest = {
   format: BrowserHistorySqliteFormat
 }
 
+type BrowserSiteCookieSourceRequest = {
+  id: number
+  kind: 'browserSiteCookieSource'
+  site: string
+  nowMs: number
+}
+
 type CodexThreadStatesRequest = CodexThreadStatesQuery & {
   id: number
   kind: 'codexThreadStates'
@@ -125,9 +156,11 @@ export type ForeignSqliteReaderRequest =
   | OpenCodeGoCredentialRequest
   | CodexThreadStatesRequest
   | CodexStateThreadInfoRequest
+  | CodexThreadGoalStatusRequest
   | CodexStateDbBackfillRequest
   | CodexStateDbIndexedThreadsRequest
   | BrowserHistoryRequest
+  | BrowserSiteCookieSourceRequest
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']
 

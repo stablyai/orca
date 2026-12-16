@@ -1,10 +1,16 @@
+import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
+  type BotHomeAgentUpdate,
   type BotStore,
+  findBotDeleteWorkspace,
   persistBotStore,
   requireBotStore,
+  type BotHomeFollowChanges,
+  type BotHomeSave,
+  saveHomePermissionFollowed,
   requireStoredBot,
   saveBotHomeChange
 } from './bot-controller-store'
@@ -12,7 +18,7 @@ import {
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
 import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
-import type { Bot, BotAgent } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
@@ -284,19 +290,12 @@ export class BotController {
     )
   }
 
-  /** Not a user edit: the Chat module names which session is that person's Home Chat. Throws
+  /** Not a user edit: the Chat module names that person's Home Chat and its agent. Throws
    *  bot_not_shared, writing nothing, once a teammate's share is gone. */
-  setHome(botId: string, of: BotHomeOf, sessionId: string, agent?: BotAgent): Promise<Bot> {
+  setHome(id: string, of: BotHomeOf, home: BotHomeSave, agent?: BotHomeAgentUpdate): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const { previous, next } = await saveBotHomeChange(
-        this.deps,
-        store,
-        botId,
-        of,
-        sessionId,
-        agent
-      )
+      const { previous, next } = await saveBotHomeChange(this.deps, store, id, of, home, agent)
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
       if (next.agent !== previous.agent) {
@@ -304,6 +303,11 @@ export class BotController {
       }
       return next
     })
+  }
+
+  /** Not a user edit: the mode each of Default bots' Home chats now follows, by bot. */
+  setHomePermissionFollowed(changes: ReadonlyMap<string, BotHomeFollowChanges>): Promise<void> {
+    return this.serialize(async () => saveHomePermissionFollowed(this.deps, changes))
   }
 
   /** Its owner's first turn in its Chat is handled, so first-run rules end; a no-op for a bot not in them. */
@@ -333,12 +337,7 @@ export class BotController {
       // Before its workspace goes, so its group turns freeze and a room it anchored moves.
       await this.deps.leaveBotGroups?.(botId)
       // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      const workspaces = store.getFolderWorkspaces()
-      const workspace =
-        workspaces.find((entry) => entry.id === bot.folderWorkspaceId) ??
-        (includePending && bot.folderWorkspaceId === bot.id
-          ? workspaces.find((entry) => !entry.connectionId && entry.folderPath === folderPath)
-          : undefined)
+      const workspace = findBotDeleteWorkspace(store, bot, folderPath, includePending)
       if (workspace) {
         // Stops the workspace's processes, which could otherwise hold the folder open.
         await this.deps.deleteFolderWorkspace(workspace.id)
@@ -349,6 +348,7 @@ export class BotController {
       }
       store.removeBot(bot)
       await persistBotStore(store)
+      notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)
       return { deleted: true }
