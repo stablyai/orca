@@ -66,6 +66,11 @@ function pruneImageCache(): void {
   }
 }
 
+/** The bytes read for a cached image; undefined once it is no longer cached. */
+export function getCachedLocalImageBytes(key: string): number | undefined {
+  return blobUrlCacheBytes.get(key)
+}
+
 /** Whether `cacheLocalImageBlob` would admit this many bytes now, evicting every unpinned entry if it
  *  had to: lets a reader refuse a photo-sized payload before spending time decoding it. */
 export function localImageBlobFits(key: string, byteLength: number): boolean {
