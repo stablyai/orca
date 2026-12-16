@@ -110,10 +110,19 @@ export function useLatestDshArgsWriter(
 
   const choiceSave =
     (agent: TuiAgent, mutate: (mutation: AgentLaunchSettingsMutation) => Promise<void>) =>
-    (patch: AgentChoicePatch | undefined, userArgs: string): Promise<void> =>
-      trackSave(agent, userArgs, (value) =>
+    (patch: AgentChoicePatch | undefined, userArgs: string): Promise<void> => {
+      const persist = (value: string): Promise<void> =>
         mutate({ type: 'launch-choices', agent, patch, userArgs: value })
-      )
+      if (agent === 'dsh') {
+        const keepLatestArgs = patch !== undefined && userArgs === dshRenderedArgs
+        return enqueueDsh(
+          dshRenderedArgs,
+          (latest) => (keepLatestArgs ? latest : userArgs),
+          persist
+        )
+      }
+      return persist(userArgs)
+    }
 
   const bindRow = (
     agent: string,

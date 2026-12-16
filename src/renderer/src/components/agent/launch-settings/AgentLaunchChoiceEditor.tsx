@@ -111,7 +111,7 @@ export function AgentLaunchChoiceEditor({
         <AgentChoiceFields
           agent={agent}
           value={choices}
-          disabled={pending}
+          disabled={pending || argsDisabled}
           layout="rows"
           liveCatalog={liveCatalog}
           usesSeedModels={usesSeedModels}
@@ -125,7 +125,7 @@ export function AgentLaunchChoiceEditor({
               agentId={agent}
               label={label}
               layout="row"
-              disabled={pending}
+              disabled={pending || argsDisabled}
               onOpenChange={onOpenChange}
               permission={{
                 ...permission,
