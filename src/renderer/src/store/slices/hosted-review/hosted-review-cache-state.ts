@@ -1,4 +1,9 @@
 import {
+  doesNotSupersedeBitbucketRead,
+  retainNewerBitbucketSpecificData,
+  type BitbucketReadScope
+} from './bitbucket-cache-ownership'
+import {
   retainUnavailableBitbucketBuilds,
   isRetainedBitbucketReadinessUpdate
 } from './bitbucket-build-retention'
@@ -202,12 +207,14 @@ export function hasNewerHostedReviewCacheEntry(
   cache: HostedReviewCache,
   cacheKey: string,
   requestStartedAt: number,
-  requestStartedEntry: HostedReviewCacheEntry<HostedReviewInfo> | undefined
+  requestStartedEntry: HostedReviewCacheEntry<HostedReviewInfo> | undefined,
+  scope?: BitbucketReadScope
 ): boolean {
   // Refresh broadcasts can update shared cache mid-lookup; stale results must not resurrect older reviews.
   const entry = cache[cacheKey]
   return (
     entry !== undefined &&
+    !doesNotSupersedeBitbucketRead(entry, requestStartedEntry, scope) &&
     (entry.fetchedAt > requestStartedAt ||
       (entry.fetchedAt === requestStartedAt &&
         entry !== requestStartedEntry &&
@@ -220,7 +227,13 @@ export function withHostedReviewCacheEntry(
   cacheKey: string,
   entry: HostedReviewCacheEntry<HostedReviewInfo>
 ): HostedReviewCache {
-  const next = { ...cache, [cacheKey]: retainUnavailableBitbucketBuilds(entry, cache[cacheKey]) }
+  const next = {
+    ...cache,
+    [cacheKey]: retainUnavailableBitbucketBuilds(
+      retainNewerBitbucketSpecificData(entry, cache[cacheKey]),
+      cache[cacheKey]
+    )
+  }
   const keys = Object.keys(next)
   if (keys.length <= HOSTED_REVIEW_CACHE_MAX) {
     return next

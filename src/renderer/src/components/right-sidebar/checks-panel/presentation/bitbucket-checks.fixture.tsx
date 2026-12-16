@@ -9,6 +9,7 @@ const review: HostedReviewInfo = {
   state: 'open',
   url: 'https://bitbucket.org/example/checks/pull-requests/42',
   status: 'failure',
+  headSha: 'seeded-head',
   bitbucketBuilds: {
     complete: false,
     values: [

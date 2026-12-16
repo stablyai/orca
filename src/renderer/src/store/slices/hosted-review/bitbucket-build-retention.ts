@@ -13,9 +13,12 @@ export function retainUnavailableBitbucketBuilds(entry: Entry, previous: Entry |
     previous?.data?.provider === 'bitbucket' &&
     hostedReviewRefreshIdentity(review) === hostedReviewRefreshIdentity(previous.data)
   const fresh =
+    Boolean(review.headSha?.trim()) &&
     Boolean(review.bitbucketBuilds) &&
     (entry.providerReadGeneration ?? 0) > (previous?.providerReadGeneration ?? 0)
   if (
+    Boolean(review.headSha?.trim()) &&
+    Boolean(review.bitbucketBuilds) &&
     review.bitbucketBuilds?.readState !== 'unavailable' &&
     !(sameReview && previous?.data?.bitbucketBuilds?.readState === 'unavailable' && !fresh)
   ) {

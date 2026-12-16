@@ -47,7 +47,9 @@ export function BitbucketChecks({
     !unavailableBuilds &&
     currentRefresh &&
     !refreshing &&
-    (providerReadGeneration ?? 0) <= currentRefresh.generation
+    (!review.headSha?.trim() ||
+      !builds ||
+      (providerReadGeneration ?? 0) <= currentRefresh.generation)
       ? currentRefresh.state
       : null
   const reviewLabel = t('bitbucketChecks.review', 'Bitbucket PR #{{number}}', {

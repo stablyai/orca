@@ -56,6 +56,8 @@ type Outcome =
   | 'changed-head'
   | 'partial'
   | 'empty'
+  | 'missing-head'
+  | 'missing-builds'
 
 function Panel() {
   const entry = useAppStoreEntry('hostedReviewCache', refreshKey)
@@ -158,6 +160,14 @@ function scenario(initial: Outcome, recovery?: 'cached' | 'provider') {
         if (review && outcome === 'empty') {
           review = { ...review, status: 'neutral', bitbucketBuilds: { complete: true, values: [] } }
         }
+        if (review && (outcome === 'missing-head' || outcome === 'missing-builds')) {
+          review = {
+            ...review,
+            headSha: outcome === 'missing-head' ? undefined : review.headSha,
+            status: 'neutral',
+            bitbucketBuilds: undefined
+          }
+        }
         return args.reportReadOutcome
           ? { review, readOutcome: outcome === 'cached' ? 'cached' : 'provider' }
           : review
@@ -191,3 +201,7 @@ export const firstPageRecovery = scenario('build-unavailable', 'provider')
 export const changedHead = scenario('changed-head')
 export const partialBuilds = scenario('partial')
 export const emptyBuilds = scenario('empty')
+
+export const missingHead = scenario('missing-head')
+export const missingBuilds = scenario('missing-builds')
+export const missingHeadRecovery = scenario('missing-head', 'provider')
