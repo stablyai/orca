@@ -36,6 +36,11 @@ function fakeCanonicalize(md: string): string {
     .replace(/_([^_]+)_/g, '*$1*')
 }
 
+it('keeps the spaces between prices and the source of adjacent inline math when saving', () => {
+  const source = String.raw`We paid $5 and $10/day. The estimate was $x$2 or 3.2$\times$10$^{-8}$.`
+  expect(realRoundTrip(source)).toBe(source)
+})
+
 describe('reconcileSerializedMarkdown', () => {
   it.each([
     [
