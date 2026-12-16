@@ -34587,6 +34587,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
+    },
+    "switch": {
+      "cliAll": "允许本地 CLI 更改此机器人的默认提供商及所有聊天（包括群聊）的提供商吗？",
+      "cliChat": "允许本地 CLI 更改此聊天的提供商吗？",
+      "cliAllow": "仅允许一次"
     }
   },
   "speechModelUpdate": {

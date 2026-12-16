@@ -45,6 +45,7 @@ async function createBotHarness(initial: Bot) {
   let savedBot: Bot = { ...initial, folder: initial.id }
   await writeBotHome(localBotHomeFilesystem, join(botsRoot, savedBot.id), savedBot)
   const agentChangedCalls: Bot[] = []
+  let flushed: Bot | undefined
   let flushCount = 0
   const rootCalls: string[] = []
   const store = {
@@ -60,6 +61,7 @@ async function createBotHarness(initial: Bot) {
     getRepos: () => [],
     getSettings: () => ({}),
     flushPendingOrThrowAsync: async () => {
+      flushed = structuredClone(savedBot)
       flushCount += 1
     }
   }
@@ -108,6 +110,7 @@ async function createBotHarness(initial: Bot) {
     rootBySession,
     rootCalls,
     flushes: () => flushCount,
+    flushed: () => flushed,
     agentChangedCalls,
     bot: () => savedBot
   }
@@ -505,7 +508,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       { agent: 'codex', launch: null }
     )
     expect(env.flushes()).toBeGreaterThan(before)
-    expect(BotSchema.parse(env.bot()).providerSwitchCommit).toBe(switchCommit)
+    expect(BotSchema.parse(env.flushed()).providerSwitchCommit).toBe(switchCommit)
   })
 
   it('keeps a queued launch edit when a switch still expects the previous setup', async () => {

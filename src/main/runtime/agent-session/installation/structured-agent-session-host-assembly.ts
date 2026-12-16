@@ -10,7 +10,6 @@ import {
   createStructuredAgentSessionProviderNaming,
   withProviderNaming
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-naming'
-import { openBotSwitchJournal } from '../../../bots/bot-switch-journal'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { areKeptSharedToolCallersReady } from './kept-shared-tool-callers-ready'
 import { createAgentHomeSessionFileEntry } from '../../../native-chat/chat-files/agent-home-session-file-cleanup'
@@ -47,7 +46,6 @@ export async function installOnJournal(
   { journalDatabase, store }: OpenedAgentSessionRecordStore,
   catalogOwner: CatalogOwner
 ): Promise<InstalledRuntime> {
-  await openBotSwitchJournal(store, deps.stateDirectory, deps.botSwitchCommit ?? (() => undefined))
   const envResolvers = catalogOwner.environment
   let host: StructuredAgentSessionHost | null = null
   let chatFileCleanup: ChatFileCleanup | null = null

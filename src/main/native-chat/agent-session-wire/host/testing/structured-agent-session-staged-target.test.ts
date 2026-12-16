@@ -1,4 +1,11 @@
-import { beginBotSwitch, openBotSwitchJournal } from '../../../../bots/bot-switch-journal'
+import { rm, mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  beginBotSwitch,
+  openBotSwitchJournal,
+  enterBotChat,
+  waitForBotSwitch
+} from '../../../../bots/bot-switch-journal'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
@@ -156,7 +163,17 @@ describe('staged target selection for non-composer wakes', () => {
 
   it('blocks sends and competing picks until the bot switch is committed', async () => {
     const current = await createIdleRig()
-    await openBotSwitchJournal(current.store, current.root, () => undefined)
+    const open = () => openBotSwitchJournal(current.store, current.root, () => undefined)
+    const opening = open()
+    expect(open()).toBe(opening)
+    await opening
+    const leave = enterBotChat(current.store, SESSION)!
+    expect(
+      await beginBotSwitch(current.store, 'bot', [
+        { session: SESSION, provider: 'claude', before: null, planned: AGY_PICK }
+      ])
+    ).toBeNull()
+    leave()
     const batch = await beginBotSwitch(current.store, 'bot', [
       { session: SESSION, provider: 'claude', before: null, planned: AGY_PICK }
     ])
@@ -165,9 +182,36 @@ describe('staged target selection for non-composer wakes', () => {
     expect((await stageTarget(current, null)).ok).toBe(false)
     expect((await current.send('during switch').result).ok).toBe(false)
     expect((await current.send('group wake', undefined, { internal: true }).result).ok).toBe(false)
-    await batch!.finish(false)
+    await open()
+    const events: string[] = []
+    const waiting = waitForBotSwitch(current.store, SESSION).then(() => events.push('delivery'))
+    await batch!.finish(false, (id) => {
+      expect(current.store.getRecord(id)?.stagedTargetSelection).toBeUndefined()
+      events.push('restored')
+    })
+    await waiting
+    expect(events).toEqual(['restored', 'delivery'])
     expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
     expect((await current.send('after rollback').result).ok).toBe(true)
+  })
+
+  it('allows independent picks after cleanup fails and retries cleanup before switching again', async () => {
+    const current = await createIdleRig()
+    await openBotSwitchJournal(current.store, current.root, () => undefined)
+    const start = () =>
+      beginBotSwitch(current.store, 'bot', [
+        { session: SESSION, provider: 'claude', before: null, planned: AGY_PICK }
+      ])
+    const batch = await start()
+    const file = join(current.root, 'bot-provider-switch.json')
+    await rm(file)
+    await mkdir(file)
+    await batch!.finish(true)
+    expect((await stageTarget(current, AGY_PICK)).ok).toBe(true)
+    await rm(file, { recursive: true })
+    expect((await stageTarget(current, null)).ok).toBe(true)
+    const next = await start()
+    await next!.finish(true)
   })
 
   it.each([true, false])(

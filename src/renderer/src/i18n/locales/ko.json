@@ -34713,6 +34713,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "이 채팅만",
       "defaultStays": "{{name}}의 기본 에이전트는 {{agent}}(으)로 유지됩니다. 변경하려면 홈 채팅에서 전환하세요."
+    },
+    "switch": {
+      "cliAll": "로컬 CLI가 이 봇의 기본 제공업체와 그룹 채팅을 포함한 모든 채팅의 제공업체를 변경하도록 허용할까요?",
+      "cliChat": "로컬 CLI가 이 채팅의 제공업체를 변경하도록 허용할까요?",
+      "cliAllow": "한 번 허용"
     }
   },
   "plugins": {

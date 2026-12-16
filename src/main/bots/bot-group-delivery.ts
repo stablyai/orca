@@ -25,6 +25,7 @@ import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
+import { waitForBotSwitch } from './bot-switch-journal'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
@@ -228,15 +229,15 @@ export async function deliverTurn(
   groups.deliveries.add(turn.operationId)
   try {
     const host = await requireStructuredHost(groups.runtime)
+    await waitForBotSwitch(host.deps.store, turn.sessionId)
     if (await (await host.journalReads(turn.sessionId)).operationSent(turn.operationId)) {
       return undefined
     }
     const beforeRun = () => assertTurnActive(groups, message, turn, run)
     beforeRun()
     // A hand-off serves the person's post it continues, whose words and images it carries.
-    const original =
-      (message.mentioned && message.rootRequestId && groups.store.message(message.rootRequestId)) ||
-      message
+    const root = message.mentioned && message.rootRequestId
+    const original = (root && groups.store.message(root)) || message
     const body = botGroupTurnBody({
       message,
       original,

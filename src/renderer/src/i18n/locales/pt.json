@@ -35199,6 +35199,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Somente este chat",
       "defaultStays": "O padrão de {{name}} continua sendo {{agent}}. Troque no Home Chat para alterá-lo."
+    },
+    "switch": {
+      "cliAll": "Permitir que a CLI local altere o provedor padrão deste bot e o de todas as conversas, incluindo os grupos?",
+      "cliChat": "Permitir que a CLI local altere o provedor desta conversa?",
+      "cliAllow": "Permitir uma vez"
     }
   },
   "speechModelUpdate": {

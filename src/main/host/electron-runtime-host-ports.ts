@@ -13,6 +13,10 @@ export function createElectronRuntimeDesktopHostPorts(
 ): RuntimeDesktopHostPorts {
   return {
     getSetupTerminalTitle: () => translateMain('worktree.setupTerminalTitle', 'Setup'),
+    confirmBotSwitch: async (request) => {
+      const { confirmBotSwitch } = await import('./confirm-bot-switch')
+      return confirmBotSwitch(request)
+    },
     getDesktopWindowStatus: options.getDesktopWindowStatus,
     sendTerminalSideEffects: options.sendTerminalSideEffects,
     attachBrowserHost: options.attachBrowserHost,

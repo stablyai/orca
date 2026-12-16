@@ -8,6 +8,17 @@ import { SetTargetSelectionParams } from '../../shared/rpc-contract/structured-a
 import { structuredTargetSelectionsEqual } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionRecordStore } from '../runtime/agent-session/records/agent-session-record-store'
 
+export type ConfirmBotSwitch = (request: {
+  bot: string
+  name: string
+  session: string
+  wholeBot: boolean
+  agent: string
+  model?: string
+  effort?: string
+  signal?: AbortSignal
+}) => Promise<boolean>
+
 const Journal = lazyZodSchema(() => {
   const pick = SetTargetSelectionParams.shape.targetSelection
   return z.strictObject({
@@ -26,12 +37,50 @@ const Journal = lazyZodSchema(() => {
 
 type Batch = z.infer<typeof Journal>
 type Store = Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>
-type Slot = { file: string; pending?: Batch; sessions: Set<string> }
+type Pending = {
+  id: string
+  sessions: Set<string>
+  released: Promise<void>
+  release: () => void
+  recover?: () => Promise<void>
+}
+type Slot = { file: string; pending?: Pending; cleanup?: boolean; active: Map<string, number> }
 const slots = new WeakMap<Store, Slot>()
+const openings = new WeakMap<Store, Promise<void>>()
 
-export function botSwitchPending(store: Store, session: string, owner?: string): boolean {
+// Reserve synchronously through the last asynchronous write. A batch cannot snapshot an in-flight pick.
+export function enterBotChat(store: Store, session: string, owner?: string) {
   const slot = slots.get(store)
-  return !!slot?.sessions.has(session) && slot.pending?.id !== owner
+  if (!slot) {
+    return () => {}
+  }
+  const pending = slot.pending
+  if (pending?.sessions.has(session) && pending.id !== owner) {
+    if (pending.recover) {
+      void pending.recover().catch(() => undefined)
+    }
+    return null
+  }
+  slot.active.set(session, (slot.active.get(session) ?? 0) + 1)
+  return () => {
+    const count = (slot.active.get(session) ?? 1) - 1
+    if (count) {
+      slot.active.set(session, count)
+    } else {
+      slot.active.delete(session)
+    }
+  }
+}
+
+// Group delivery already owns a durable reservation. Leave it pending until the switch releases.
+export async function waitForBotSwitch(store: Store, session: string) {
+  const pending = slots.get(store)?.pending
+  if (pending?.sessions.has(session)) {
+    if (pending.recover) {
+      void pending.recover().catch(() => undefined)
+    }
+    await pending.released
+  }
 }
 
 async function restore(store: Store, batch: Batch): Promise<void> {
@@ -69,7 +118,7 @@ async function restore(store: Store, batch: Batch): Promise<void> {
 }
 
 // Recover before the host can admit a send. The Home write carries the commit ID.
-export async function openBotSwitchJournal(
+async function initialize(
   store: Store,
   directory: string,
   committed: (bot: string) => string | undefined
@@ -88,7 +137,21 @@ export async function openBotSwitchJournal(
     }
     await rm(file)
   }
-  slots.set(store, { file, sessions: new Set() })
+  slots.set(store, { file, active: new Map() })
+}
+
+export function openBotSwitchJournal(...args: Parameters<typeof initialize>) {
+  const [store] = args
+  const existing = openings.get(store)
+  if (existing) {
+    return existing
+  }
+  const opening = initialize(...args).catch((error: unknown) => {
+    openings.delete(store)
+    throw error
+  })
+  openings.set(store, opening)
+  return opening
 }
 
 export async function beginBotSwitch(
@@ -97,33 +160,68 @@ export async function beginBotSwitch(
   rows: { session: string; provider: string; before: Picked | null; planned: Picked | null }[]
 ) {
   const slot = slots.get(store)
-  if (!slot || slot.pending) {
+  if (!slot || slot.pending || rows.some((row) => slot.active.has(row.session))) {
+    if (slot?.pending?.recover) {
+      await slot.pending.recover()
+    }
     return null
   }
   const batch = Journal.parse({ id: randomUUID(), bot, rows })
-  slot.pending = batch
-  slot.sessions = new Set(rows.map((r) => r.session))
-  const release = () => {
-    slot.pending = undefined
-    slot.sessions.clear()
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const pending: Pending = {
+    id: batch.id,
+    sessions: new Set(rows.map((row) => row.session)),
+    released: promise,
+    release: () => {
+      slot.pending = undefined
+      resolve()
+    }
   }
+  slot.pending = pending
   const temp = `${slot.file}.${batch.id}.tmp`
   try {
+    if (slot.cleanup) {
+      await rm(slot.file, { force: true })
+      slot.cleanup = false
+    }
     await writeFile(temp, JSON.stringify(batch), { mode: 0o600, flush: true, flag: 'wx' })
     await rename(temp, slot.file)
   } catch (error) {
-    release()
+    pending.release()
     await rm(temp, { force: true }).catch(() => undefined)
     throw error
   }
+  const complete = async (committed: boolean, publish: (id: string) => void) => {
+    if (!committed) {
+      await restore(store, batch)
+    }
+    for (const row of batch.rows) {
+      publish(row.session)
+    }
+    try {
+      await rm(slot.file, { force: true })
+    } catch {
+      slot.cleanup = true
+    }
+    pending.release()
+  }
   return {
     id: batch.id,
-    async finish(committed: boolean) {
-      if (!committed) {
-        await restore(store, batch)
+    async finish(committed: boolean, publish: (id: string) => void = () => {}) {
+      let retry: Promise<void> | undefined
+      const recover = () => {
+        retry ??= complete(committed, publish).catch((error: unknown) => {
+          retry = undefined
+          throw error
+        })
+        return retry
       }
-      await rm(slot.file)
-      release()
+      try {
+        await recover()
+      } catch {
+        pending.recover = recover
+        await recover()
+      }
     }
   }
 }

@@ -34703,6 +34703,11 @@
       "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
       "usePrevious": "Use previous",
       "keepNew": "Keep new default"
+    },
+    "switch": {
+      "cliAll": "Allow the local CLI to change this bot’s defaults and all chats, including groups?",
+      "cliChat": "Allow the local CLI to change the provider for this chat?",
+      "cliAllow": "Allow once"
     }
   },
   "plugins": {

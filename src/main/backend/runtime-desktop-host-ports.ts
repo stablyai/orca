@@ -14,6 +14,7 @@ export type RuntimeDesktopHostPorts = {
   getSetupTerminalTitle?: () => string
   getDesktopWindowStatus?: () => RuntimeDesktopWindowStatus
   sendTerminalSideEffects?: (batch: TerminalSideEffectBatch) => void
+  confirmBotSwitch?: OrcaRuntimeService['confirmBotSwitch']
   attachBrowserHost?: (runtime: OrcaRuntimeService) => void
   systemAppearance?: RuntimeSystemAppearancePort
 }

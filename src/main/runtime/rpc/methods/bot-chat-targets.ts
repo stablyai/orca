@@ -28,8 +28,7 @@ export const BOT_CHAT_TARGETS = defineMethod({
     if (
       (ctx.caller?.kind !== 'local-cli' && ctx.caller?.kind !== 'desktop') ||
       (ctx.callerScope && ctx.callerScope.kind !== 'owner') ||
-      ctx.plugin ||
-      ctx.structuredAgentCliSourceEvidence
+      ctx.plugin
     ) {
       throw new InvalidArgumentError(
         'Use the local owner desktop or CLI to choose a bot chat provider.'
@@ -40,6 +39,33 @@ export const BOT_CHAT_TARGETS = defineMethod({
     if (!change) {
       return { chats: targets(ctx) }
     }
+    // Local CLI transport also carries agent and trusted worker requests. A revision is not consent.
+    if (ctx.caller.kind === 'local-cli') {
+      const wholeBot = change.scope === 'bot'
+      const row = targets(ctx).find((chat) => chat.id === change.sessionId)
+      if (
+        !row ||
+        (wholeBot ? row.botRevision : row.revision) !== change.revision ||
+        (wholeBot && row.scope !== 'home')
+      ) {
+        return { id: change.sessionId, status: 'stale' }
+      }
+      requireStructuredAgentAudience(ctx, change.agent)
+      const approved = await ctx.runtime.confirmBotSwitch?.({
+        bot: row.bot,
+        name: row.name,
+        session: row.id,
+        wholeBot,
+        agent: change.agent,
+        model: change.model,
+        effort: change.effort,
+        signal: ctx.signal
+      })
+      if (!approved || ctx.signal?.aborted) {
+        throw new InvalidArgumentError('Confirm the provider change in the local Orca window.')
+      }
+    }
+    // Both paths re-read and validate the revision after the owner decides.
     if (change.scope !== 'bot') {
       return stageOne(ctx, change)
     }
@@ -193,7 +219,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
       .some((b) => b.id === bot.id && b.providerSwitchCommit === owner)
     return result(error instanceof StaleBotSetupError ? 'stale' : 'unknown')
   } finally {
-    await batch.finish(committed)
+    await batch.finish(committed, host.publishBotSwitchStatus)
   }
 }
 async function stageOne(ctx: RpcContext, change: Change, switchOwner?: string) {

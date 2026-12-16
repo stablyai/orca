@@ -35273,6 +35273,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Solo este chat",
       "defaultStays": "El agente predeterminado de {{name}} sigue siendo {{agent}}. Cámbialo en el Home Chat para modificarlo."
+    },
+    "switch": {
+      "cliAll": "¿Permitir que la CLI local cambie el proveedor predeterminado de este bot y el de todos sus chats, incluidos los de grupo?",
+      "cliChat": "¿Permitir que la CLI local cambie el proveedor de este chat?",
+      "cliAllow": "Permitir una vez"
     }
   },
   "plugins": {

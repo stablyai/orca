@@ -1,4 +1,4 @@
-import { botSwitchPending } from '../../../bots/bot-switch-journal'
+import { enterBotChat } from '../../../bots/bot-switch-journal'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
@@ -101,7 +101,8 @@ export async function admitStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams,
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
-  if (botSwitchPending(context.deps.store, ctx.sessionId)) {
+  const leave = enterBotChat(context.deps.store, ctx.sessionId)
+  if (!leave) {
     return {
       ok: false as const,
       refusal: refuse(
@@ -111,6 +112,19 @@ export async function admitStructuredAgentSessionSend(
       )
     }
   }
+  try {
+    return await admitReserved(context, ctx, params, queueOnly)
+  } finally {
+    leave()
+  }
+}
+
+async function admitReserved(
+  context: StructuredAgentSessionMutationContext,
+  ctx: SendContext,
+  params: StructuredSendAdmissionParams,
+  queueOnly: boolean
+): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
   if (

@@ -34724,6 +34724,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "このチャットのみ",
       "defaultStays": "{{name}} のデフォルトは {{agent}} のままです。変更するにはホームチャットで切り替えてください。"
+    },
+    "switch": {
+      "cliAll": "ローカル CLI がこのボットの既定のプロバイダーと、グループを含むすべてのチャットのプロバイダーを変更することを許可しますか？",
+      "cliChat": "ローカル CLI がこのチャットのプロバイダーを変更することを許可しますか？",
+      "cliAllow": "今回のみ許可"
     }
   },
   "speechModelUpdate": {

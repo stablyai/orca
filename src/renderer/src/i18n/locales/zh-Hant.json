@@ -34531,6 +34531,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
       "defaultStays": "{{name}} 的預設代理程式仍為 {{agent}}。若要變更，請在 Home Chat 中切換。"
+    },
+    "switch": {
+      "cliAll": "允許本機 CLI 變更此機器人的預設供應商及所有聊天（包括群組聊天）的供應商嗎？",
+      "cliChat": "允許本機 CLI 變更此聊天的供應商嗎？",
+      "cliAllow": "僅允許一次"
     }
   },
   "plugins": {

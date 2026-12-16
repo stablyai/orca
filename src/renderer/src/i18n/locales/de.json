@@ -34523,6 +34523,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Nur dieser Chat",
       "defaultStays": "Der Standard von {{name}} bleibt {{agent}}. Wechsle im Home-Chat, um ihn zu ändern."
+    },
+    "switch": {
+      "cliAll": "Darf die lokale CLI den Standardanbieter dieses Bots und den Anbieter aller Chats einschließlich Gruppenchats ändern?",
+      "cliChat": "Darf die lokale CLI den Anbieter dieses Chats ändern?",
+      "cliAllow": "Einmal erlauben"
     }
   },
   "plugins": {

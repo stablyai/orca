@@ -301,7 +301,17 @@ async function install(
   attempt.stage = 'migrating legacy chat visuals'
   await migrateLegacyNativeChatVisualsFolders(deps.stateDirectory, logger)
   attempt.stage = 'loading chat host assembly'
+  const { openBotSwitchJournal } = await import('../../../bots/bot-switch-journal')
   const { installOnJournal } = await import('./structured-agent-session-host-assembly')
+  if (attempt.abandoned) {
+    throw new Error(INSTALL_ABANDONED)
+  }
+  attempt.stage = 'recovering bot provider switches'
+  await openBotSwitchJournal(
+    recordStore.store,
+    deps.stateDirectory,
+    deps.botSwitchCommit ?? (() => undefined)
+  )
   // Installing publishes the host synchronously, so an attempt given up on never installs a second one.
   if (attempt.abandoned) {
     throw new Error(INSTALL_ABANDONED)

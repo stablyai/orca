@@ -1,4 +1,4 @@
-import { botSwitchPending } from '../../../bots/bot-switch-journal'
+import { enterBotChat } from '../../../bots/bot-switch-journal'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult,
@@ -153,56 +153,62 @@ export async function setStructuredAgentSessionTargetSelection(
             )
           }
         }
-        if (
-          botSwitchPending(context.deps.store, ctx.sessionId, params.switchOwner) ||
-          (params.acceptCurrent && !params.acceptCurrent())
-        ) {
-          return {
-            ok: false as const,
-            refusal: refuse(
-              'agent_session_operation_invalid',
-              { reason: 'pickUnavailable' },
-              'The chat changed. Refresh before switching.'
-            )
+        const leave = enterBotChat(context.deps.store, ctx.sessionId, params.switchOwner)
+        try {
+          if (!leave || (params.acceptCurrent && !params.acceptCurrent())) {
+            return {
+              ok: false as const,
+              refusal: refuse(
+                'agent_session_operation_invalid',
+                { reason: 'pickUnavailable' },
+                'The chat changed. Refresh before switching.'
+              )
+            }
           }
-        }
-        const target = params.targetSelection
-        if (target === null || target.agent === record.provider) {
-          if (!record.stagedTargetSelection) {
+          const target = params.targetSelection
+          if (target === null || target.agent === record.provider) {
+            if (!record.stagedTargetSelection) {
+              return { ok: true as const, value: { stagedTargetSelection: null } }
+            }
+            await context.deps.store.updateRecord(ctx.sessionId, {
+              kind: 'staged-target-selection',
+              targetSelection: null,
+              now: ctx.now()
+            })
+            if (!params.switchOwner) {
+              ctx.publish()
+            }
             return { ok: true as const, value: { stagedTargetSelection: null } }
+          }
+          const pickRefusal = refuseUnsupportedTargetPick(context.deps, record, target.agent)
+          if (pickRefusal) {
+            return { ok: false as const, refusal: pickRefusal }
+          }
+          const filteredOptions = filterSupportedSwitchOptions(
+            context.deps.agents,
+            target.agent,
+            target.options
+          )
+          const staged: StructuredAgentSessionTargetSelection = {
+            agent: target.agent,
+            ...(filteredOptions ? { options: filteredOptions } : {}),
+            ...(target.permissionMode ? { permissionMode: target.permissionMode } : {})
+          }
+          if (structuredTargetSelectionsEqual(record.stagedTargetSelection, staged)) {
+            return { ok: true as const, value: { stagedTargetSelection: staged } }
           }
           await context.deps.store.updateRecord(ctx.sessionId, {
             kind: 'staged-target-selection',
-            targetSelection: null,
+            targetSelection: staged,
             now: ctx.now()
           })
-          ctx.publish()
-          return { ok: true as const, value: { stagedTargetSelection: null } }
-        }
-        const pickRefusal = refuseUnsupportedTargetPick(context.deps, record, target.agent)
-        if (pickRefusal) {
-          return { ok: false as const, refusal: pickRefusal }
-        }
-        const filteredOptions = filterSupportedSwitchOptions(
-          context.deps.agents,
-          target.agent,
-          target.options
-        )
-        const staged: StructuredAgentSessionTargetSelection = {
-          agent: target.agent,
-          ...(filteredOptions ? { options: filteredOptions } : {}),
-          ...(target.permissionMode ? { permissionMode: target.permissionMode } : {})
-        }
-        if (structuredTargetSelectionsEqual(record.stagedTargetSelection, staged)) {
+          if (!params.switchOwner) {
+            ctx.publish()
+          }
           return { ok: true as const, value: { stagedTargetSelection: staged } }
+        } finally {
+          leave?.()
         }
-        await context.deps.store.updateRecord(ctx.sessionId, {
-          kind: 'staged-target-selection',
-          targetSelection: staged,
-          now: ctx.now()
-        })
-        ctx.publish()
-        return { ok: true as const, value: { stagedTargetSelection: staged } }
       }
     },
     openForWrite(context, params.envelope)

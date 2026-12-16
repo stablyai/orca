@@ -34447,6 +34447,11 @@
     "chatAgentSwitch": {
       "thisChatOnly": "Yalnızca bu sohbet",
       "defaultStays": "{{name}} için varsayılan ajan {{agent}} olarak kalır. Değiştirmek için Ana sohbette geçiş yapın."
+    },
+    "switch": {
+      "cliAll": "Yerel CLI bu botun varsayılan sağlayıcısını ve grup sohbetleri dahil tüm sohbetlerinin sağlayıcısını değiştirebilsin mi?",
+      "cliChat": "Yerel CLI bu sohbetin sağlayıcısını değiştirebilsin mi?",
+      "cliAllow": "Bir kez izin ver"
     }
   },
   "plugins": {
