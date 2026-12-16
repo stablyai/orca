@@ -48,9 +48,11 @@ export class TerminalUsageLimit {
   private disposeAvailability?: () => void
   private disposed = false
   private epoch = 0
+  private readonly switchingEnabled: () => boolean
   private readonly waiting: TerminalWaitingQueue
   constructor(private readonly deps: TerminalUsageLimitDeps) {
     this.startedAt = deps.now()
+    this.switchingEnabled = outcomes.trackTerminalSwitchPreference(deps, () => this.invalidate())
     this.waiting = new TerminalWaitingQueue(
       this.outcomeByPane,
       this.settledOutcomeKeys,
@@ -75,7 +77,7 @@ export class TerminalUsageLimit {
       }
     }
     const { isTurnEnd, isRestored } = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
-    const switchingEnabled = this.deps.isSwitchingEnabled()
+    const switchingEnabled = this.switchingEnabled()
     if (isRestored) {
       this.pendingOnwardByPane.delete(change.paneKey)
     }

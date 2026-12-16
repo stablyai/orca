@@ -9,7 +9,10 @@ import {
   warmTerminalPaneAccounts
 } from '../identity/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
-import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
+import type {
+  TerminalLimitSwitchOutcome,
+  TerminalUsageLimitDeps
+} from './terminal-usage-limit-detect'
 import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
 import type { TerminalWaitingQueue, WaitingStop } from './terminal-waiting-queue'
@@ -93,6 +96,22 @@ export function matchesTerminalLimitSession(
     adapter.provider !== 'antigravity' ||
     (!!pane.session && (!row.providerSession || row.providerSession.id === pane.session.id))
   )
+}
+
+export function trackTerminalSwitchPreference(
+  deps: Pick<TerminalUsageLimitDeps, 'isSwitchingEnabled' | 'paneMover'>,
+  invalidate: () => void
+): () => boolean {
+  let wasEnabled = false
+  return () => {
+    const enabled = deps.isSwitchingEnabled()
+    if (wasEnabled && !enabled) {
+      invalidate()
+      deps.paneMover()?.clearHolderSnapshots()
+    }
+    wasEnabled = enabled
+    return enabled
+  }
 }
 
 export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: number) => ({
