@@ -17,6 +17,23 @@ const MARKER_START = 'USER_REQUEST_'
 // as the opener of a fence around the rest of the reply.
 const LIST_MARKER = / {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]{1,4}/y
 
+/** Where a line's indentation ends, and the column that is, with tabs at stops of four. */
+function indentation(text: string, start: number, end: number): { at: number; column: number } {
+  let at = start
+  let column = 0
+  for (; at < end; at++) {
+    const code = text.charCodeAt(at)
+    if (code === 32) {
+      column += 1
+    } else if (code === 9) {
+      column += 4 - (column % 4)
+    } else {
+      break
+    }
+  }
+  return { at, column }
+}
+
 /** The next line with text at or after `from`, and where the line after it starts: -1 when the
  *  text ends on this line, null when no such line is left. */
 function nextLine(text: string, from: number): { line: string; next: number } | null {
@@ -61,20 +78,19 @@ export function withoutAntigravityInventedUserTurn(text: string): string {
   }
   const fences = createMarkdownFenceTracker()
   let listFence = createMarkdownFenceTracker()
+  // The column the open list item's content starts at.
+  let listContent = 0
   for (let start = 0; start < text.length;) {
     const end = findMarkdownLineEnd(text, start)
     const next = skipMarkdownLineBreak(text, end)
     if (listFence.insideFence) {
-      let indent = start
-      while (indent < end && (text.charCodeAt(indent) === 32 || text.charCodeAt(indent) === 9)) {
-        indent++
-      }
-      if (indent > start || end === start) {
-        listFence.consumeRange(text, indent, end)
+      const indent = indentation(text, start, end)
+      if (indent.at === end || indent.column >= listContent) {
+        listFence.consumeRange(text, indent.at, end)
         start = next
         continue
       }
-      // A line at column 0 ends the list item, and its fence with it.
+      // A line left of the item's content ends the item, and its fence with it.
       listFence = createMarkdownFenceTracker()
     }
     if (!fences.insideFence) {
@@ -85,6 +101,10 @@ export function withoutAntigravityInventedUserTurn(text: string): string {
         text.charCodeAt(LIST_MARKER.lastIndex) !== 32 &&
         listFence.consumeRange(text, LIST_MARKER.lastIndex, end)
       ) {
+        listContent = 0
+        for (let at = start; at < LIST_MARKER.lastIndex; at++) {
+          listContent += text.charCodeAt(at) === 9 ? 4 - (listContent % 4) : 1
+        }
         start = next
         continue
       }
