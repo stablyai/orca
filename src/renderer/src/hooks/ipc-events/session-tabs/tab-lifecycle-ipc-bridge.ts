@@ -4,6 +4,13 @@ import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
+export function switchRecentTabFromShortcut(): void {
+  if (isModalBackdropShown()) {
+    return
+  }
+  dispatchWorkspaceTabCommand({ type: 'previous-recent' })
+}
+
 export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     // Why: a focused page is its own process, so main hands its tab chords back to run through
@@ -47,12 +54,5 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
     })
   )
 
-  unsubs.push(
-    window.api.ui.onSwitchRecentTab(() => {
-      if (isModalBackdropShown()) {
-        return
-      }
-      dispatchWorkspaceTabCommand({ type: 'previous-recent' })
-    })
-  )
+  unsubs.push(window.api.ui.onSwitchRecentTab(switchRecentTabFromShortcut))
 }

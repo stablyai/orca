@@ -3,7 +3,7 @@ import { botGroupReplyDraft } from '../../../../shared/bots/bot-group-mentions'
 import { BotGroupTranscriptOwner, useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
@@ -50,6 +50,7 @@ import {
 import { nativeChatUploadDeliveryNotice } from '../native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
 
+const GroupComposer = memo(NativeChatComposer)
 const EMPTY_MESSAGES: BotGroupMessage[] = []
 
 export function BotGroupChat({
@@ -199,6 +200,7 @@ export function BotGroupChat({
     },
     [group, threadId]
   )
+  const stopAll = useCallback(() => stop(), [stop])
   const reply = useCallback(
     (botId: string) => {
       if (!group) {
@@ -338,7 +340,7 @@ export function BotGroupChat({
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>
           {group ? <BotGroupApprovalDock group={group} sessions={sessions} /> : null}
-          <NativeChatComposer
+          <GroupComposer
             ref={composerRef}
             terminalTabId={tabId}
             paneKey={roomScope}
@@ -349,7 +351,7 @@ export function BotGroupChat({
             room={room}
             isWorking={working}
             canSend={Boolean(group)}
-            onStop={() => stop()}
+            onStop={stopAll}
             notices={notices}
           />
         </NativeChatDock>

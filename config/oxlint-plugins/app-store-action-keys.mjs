@@ -89,7 +89,7 @@ const ACTION_KEY_LIST = [
   'hydrateRuntimeEnvironmentStatuses hydrateTabsSession hydrateWorkspaceCleanupFromCache',
   'hydrateWorkspaceSession hydrateWorkspaceSpaceFromCache importCookiesFromBrowser',
   'importCookiesToProfile importNestedRepos initGitHubCache',
-  'invalidateBrowserPageAnnotationGeometry invalidateCodexNoticesForAccountChange invalidateLinearIssueLists invalidatePreflightStatus',
+  'invalidateBrowserPageAnnotationGeometry invalidateCodexNoticesForAccountChange invalidateLinearIssueLists invalidatePreflightStatus invalidateWorkspaceSpaceForEnvironments',
   'isPtyShutdownPending listJiraIssues listLinearCustomViewIssues listLinearCustomViewProjects',
   'listLinearCustomViews listLinearIssues listLinearProjectIssues listLinearProjects',
   'listLinearTeams loadRuntimeTerminalQuickCommands loadWorktreeVisibilityDefaults',

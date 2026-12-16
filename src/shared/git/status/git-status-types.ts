@@ -23,6 +23,10 @@ export type RebaseFromBaseResult = {
   // Resulting HEAD after a proven Orca rebase, so collision recovery can check whether local moved.
   headOid?: string
 }
+/** autostashConflict: the pull landed but Git kept the reapplied local edits in the stash. Older hosts omit it. */
+export type GitPullResult = {
+  autostashConflict?: boolean
+}
 /** inspect: read the current stop only; continue: run git rebase --continue at that stop. */
 export type ContinueRebaseAction = 'continue' | 'inspect'
 /** One stop of one rebase run (incarnation = onto + orig-head). Continue refuses any other. */

@@ -4,7 +4,7 @@ import type { RuntimeConstructionDependencies } from './runtime-construction-dep
 import { findWorkspaceEphemeralVmRuntime } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
-import { acceptEphemeralVmWorkspaceWake } from '../../ephemeral-vm/workspace-resume'
+import { acceptEphemeralVmWorkspaceWake } from '../../ephemeral-vm/workspace-resume-wake'
 import { registerRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
 import {
   isRecipeVmSshTargetAsleep,
