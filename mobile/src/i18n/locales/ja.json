@@ -1538,7 +1538,8 @@
       "openOnComputer": "このファイル形式はスマートフォンでプレビューできません。コンピューターで {{name}} を開いてください。",
       "hostUpdateFeature": "添付ファイルのプレビューには新しいバージョンが必要です。",
       "loading": "添付ファイルを読み込み中…",
-      "markdownTruncated": "{{total}} 中の先頭 {{loaded}} を表示しています。残りは「ソース」をタップしてください。"
+      "markdownTruncated": "{{total}} 中の先頭 {{loaded}} を表示しています。残りは「ソース」をタップしてください。",
+      "changed": "読み込み中に添付ファイルが変更されました。"
     },
     "agentSession": {
       "launchFailed": "{{agent}} チャットを開けませんでした。",
@@ -2838,7 +2839,8 @@
       "loading": "メディアを読み込んでいます…",
       "needsNewerOrca": "メディアのプレビューには新しいバージョンが必要です。",
       "updateRequired": "このワークスペースでメディアを再生するには Orca Mobile を更新してください",
-      "unsupportedCodec": "このメディアファイルを再生できません。コーデックがこのデバイスに対応していない可能性があります。"
+      "unsupportedCodec": "このメディアファイルを再生できません。コーデックがこのデバイスに対応していない可能性があります。",
+      "changed": "ダウンロード中にファイルが変更されました。プレビューを再試行してください"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH 接続を確認できませんでした。ホストに再接続して、再試行してください。"
@@ -6489,6 +6491,10 @@
       "update": "Orca には iOS {{version}} 以降が必要です。「設定」>「一般」>「ソフトウェアアップデート」から更新してください。",
       "cannotUpdate": "Orca には iOS {{version}} 以降が必要ですが、このデバイスにはインストールできません。",
       "noUpdateOffered": "アップデートが表示されない場合、このデバイスでは Orca を使用できません。"
+    },
+    "shellTooOld": {
+      "title": "このワークスペースを開くには Orca を更新してください",
+      "body": "このバージョンのアプリでは、ダウンロードしたワークスペースを開けません。"
     }
   },
   "workspace": {
