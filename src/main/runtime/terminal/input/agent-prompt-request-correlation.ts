@@ -16,7 +16,7 @@ export type AgentPromptRequestBaseline = {
 type RegisteredRequest = AgentPromptRequestBaseline & {
   promptHash?: string
   hookStart?: number
-  matchedPrompt?: boolean
+  promptMatch?: 'unique' | 'ambiguous' | 'different'
 }
 
 type HookStart = {
@@ -27,12 +27,22 @@ type HookStart = {
   promptHash?: string
 }
 
+function awaitsHookStart(request: RegisteredRequest): boolean {
+  return (
+    request.hookStart === undefined ||
+    (request.promptHash !== undefined &&
+      (request.promptMatch === undefined || request.promptMatch === 'different'))
+  )
+}
+
 function reserveHookStart(requests: RegisteredRequest[], start: HookStart): void {
   const eligible = requests.filter(
     (request) =>
       request.generation === start.generation &&
-      request.hookStart === undefined &&
-      start.at > (request.baselineExplicitWorkingStartedAt ?? 0)
+      start.at > (request.baselineExplicitWorkingStartedAt ?? 0) &&
+      awaitsHookStart(request) &&
+      // An unclaimed FIFO reservation can yield to that request's exact prompt.
+      (request.hookStart === undefined || request.promptHash === start.promptHash)
   )
   const matches = start.promptHash
     ? eligible.filter((request) => request.promptHash === start.promptHash)
@@ -41,7 +51,14 @@ function reserveHookStart(requests: RegisteredRequest[], start: HookStart): void
   if (owner) {
     owner.hookStart = start.at
     // A terminal-wide edge alone cannot prove a particular receipt after the agent went idle.
-    owner.matchedPrompt = matches.length === 1 && eligible.every((request) => request.promptHash)
+    if (matches.length) {
+      owner.promptMatch =
+        matches.length === 1 && eligible.every((request) => request.promptHash)
+          ? 'unique'
+          : 'ambiguous'
+    } else if (start.promptHash && owner.promptHash) {
+      owner.promptMatch = 'different'
+    }
     start.owner = owner
   }
 }
@@ -65,7 +82,7 @@ export class AgentPromptRequestCorrelation {
   }
 
   private updateHookInterest(ptyId: string): void {
-    if (this.requestsByPty.get(ptyId)?.some((request) => request.hookStart === undefined)) {
+    if (this.requestsByPty.get(ptyId)?.some(awaitsHookStart)) {
       this.awaitingHookPtys.add(ptyId)
     } else {
       this.awaitingHookPtys.delete(ptyId)
@@ -101,7 +118,7 @@ export class AgentPromptRequestCorrelation {
       hook?.generation !== generation ||
       hook.at !== startedAt ||
       hook.paired ||
-      !hook.owner?.matchedPrompt ||
+      hook.owner?.promptMatch !== 'unique' ||
       hook.owner.baselineWorkingSequence >= sequence
     ) {
       return
@@ -113,11 +130,8 @@ export class AgentPromptRequestCorrelation {
       value: sequence,
       requestId: hook.owner.requestId
     }
-    if (
-      !this.claimOwner(ptyId, claim) &&
-      this.findClaim(ptyId, generation, claim.requestId)?.kind !== 'lifecycle'
-    ) {
-      this.recordClaim(ptyId, claim)
+    if (this.findClaim(ptyId, generation, claim.requestId)?.kind !== 'lifecycle') {
+      this.tryClaim(ptyId, claim)
     }
   }
 
@@ -142,7 +156,7 @@ export class AgentPromptRequestCorrelation {
       )
       if (owner) {
         owner.hookStart = undefined
-        owner.matchedPrompt = undefined
+        owner.promptMatch = undefined
       }
       if (owner || !last.owner) {
         reserveHookStart(requests, last)
@@ -213,20 +227,16 @@ export class AgentPromptRequestCorrelation {
       if (
         request.hookStart === undefined ||
         request.hookStart > evidence.workingStartedAt ||
-        (evidence.historical && !request.matchedPrompt)
+        (request.hookStart < evidence.workingStartedAt && request.promptMatch === 'different') ||
+        (evidence.requirePromptMatch && request.promptMatch !== 'unique')
       ) {
         return false
       }
       claim = { generation, kind: 'hook', value: request.hookStart, requestId }
     }
-    if (!claim) {
+    if (!claim || !this.tryClaim(ptyId, claim)) {
       return false
     }
-    const owner = this.claimOwner(ptyId, claim)
-    if (owner && owner !== requestId) {
-      return false
-    }
-    this.recordClaim(ptyId, claim)
     this.forget(ptyId, generation, requestId)
     return true
   }
@@ -253,7 +263,7 @@ export class AgentPromptRequestCorrelation {
         candidate.requestId
       )
       if (claim) {
-        this.recordClaim(ptyId, claim)
+        this.tryClaim(ptyId, claim)
       }
     }
   }
@@ -266,36 +276,23 @@ export class AgentPromptRequestCorrelation {
     )
   }
 
-  private claimOwner(ptyId: string, claim: TurnStartClaim): string | null {
-    return (
-      this.claimsByPty
-        .get(ptyId)
-        ?.find(
-          (existing) =>
-            existing.generation === claim.generation &&
-            existing.kind === claim.kind &&
-            existing.value === claim.value
-        )?.requestId ?? null
-    )
-  }
-
-  private recordClaim(ptyId: string, claim: TurnStartClaim): void {
+  private tryClaim(ptyId: string, claim: TurnStartClaim): boolean {
     const claims = this.claimsByPty.get(ptyId) ?? []
-    const existing = claims.findIndex(
+    const owner = claims.find(
       (candidate) =>
         candidate.generation === claim.generation &&
         candidate.kind === claim.kind &&
         candidate.value === claim.value
     )
-    if (existing === -1) {
-      claims.push(claim)
-      if (claims.length > REQUESTS_PER_PTY_LIMIT) {
-        claims.splice(0, claims.length - REQUESTS_PER_PTY_LIMIT)
-      }
-    } else {
-      claims[existing] = claim
+    if (owner) {
+      return owner.requestId === claim.requestId
+    }
+    claims.push(claim)
+    if (claims.length > REQUESTS_PER_PTY_LIMIT) {
+      claims.shift()
     }
     this.claimsByPty.set(ptyId, claims)
+    return true
   }
 
   private nextFreeClaim(

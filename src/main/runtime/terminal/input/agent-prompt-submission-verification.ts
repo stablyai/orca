@@ -32,7 +32,7 @@ export type AgentPromptWaitTextCache = {
 
 export type AgentPromptTurnStartEvidence =
   | { kind: 'lifecycle'; workingSequence: number }
-  | { kind: 'hook'; workingStartedAt: number; historical?: boolean }
+  | { kind: 'hook'; workingStartedAt: number; requirePromptMatch?: boolean }
 
 type AgentPromptVerificationOptions = {
   baseline: AgentPromptActivity
@@ -169,13 +169,13 @@ function agentPromptEffectAccepted(
   allowHookEvidence = true,
   allowOutputEvidence = true
 ): boolean {
-  if (current.workingSequence > baseline.workingSequence) {
-    return (
-      acceptTurnStart?.({
-        kind: 'lifecycle',
-        workingSequence: current.workingSequence
-      }) ?? true
-    )
+  const newTitle = current.workingSequence > baseline.workingSequence
+  if (
+    newTitle &&
+    (!acceptTurnStart ||
+      acceptTurnStart({ kind: 'lifecycle', workingSequence: current.workingSequence }))
+  ) {
+    return true
   }
   if (
     allowHookEvidence &&
@@ -186,11 +186,12 @@ function agentPromptEffectAccepted(
       acceptTurnStart?.({
         kind: 'hook',
         workingStartedAt: current.explicitWorkingStartedAt!,
-        historical: current.historicalHookStart
+        // A delayed title may belong to an earlier turn.
+        requirePromptMatch: newTitle || current.historicalHookStart
       }) ?? true
     )
   }
-  return allowOutputEvidence && observedDeliveryEvidence(baseline, current)
+  return !newTitle && allowOutputEvidence && observedDeliveryEvidence(baseline, current)
 }
 
 // Direct hooks survive hidden/headless operation; require a new stateStartedAt, never a refreshed same-state ping (#16095).

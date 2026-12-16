@@ -38,7 +38,7 @@ it('does not let an earlier unresolved send claim a later prompt after it goes i
     correlation.acceptTurnStart('pty', 1, requestId, 0, null, {
       kind: 'hook',
       workingStartedAt: 10,
-      historical: true
+      requirePromptMatch: true
     })
   register('unobserved')
   correlation.observeHookStart('pty', 1, 10, submittedPromptDigest('later'))
@@ -79,4 +79,28 @@ it('reserves a matching live hook and its later working title for the same recei
 
   expect(retry(1)).toBe(false)
   expect(retry(2)).toBe(true)
+})
+
+it('lets a matching hook replace only the same pending request’s provisional start', () => {
+  const correlation = new AgentPromptRequestCorrelation()
+  for (const requestId of ['first', 'second']) {
+    correlation.register(
+      'pty',
+      {
+        requestId,
+        generation: 1,
+        baselineWorkingSequence: 0,
+        baselineExplicitWorkingStartedAt: null
+      },
+      requestId
+    )
+  }
+  correlation.observeHookStart('pty', 1, 10, submittedPromptDigest('unrelated'))
+  correlation.observeHookStart('pty', 1, 20, submittedPromptDigest('first'))
+
+  const hook = { kind: 'hook', workingStartedAt: 20 } as const
+  expect(correlation.acceptTurnStart('pty', 1, 'second', 0, null, hook)).toBe(false)
+  expect(
+    correlation.acceptTurnStart('pty', 1, 'first', 0, null, { ...hook, requirePromptMatch: true })
+  ).toBe(true)
 })
