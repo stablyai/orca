@@ -244,7 +244,12 @@ export function prepareCompactThumbnailCacheKey(
   })
 }
 
-export type ThumbnailJobResult = { url: string | null; byteSize: number; blocked: boolean }
+export type ThumbnailJobResult = {
+  url: string | null
+  byteSize: number
+  blocked: boolean
+  originalMimeType?: string
+}
 
 export function needsNativeChatImageInspection(src: string | undefined): src is string {
   return Boolean(src && /^(?:blob|data):/i.test(src))
@@ -295,7 +300,12 @@ export async function generateThumbnailWithSlot(
     if (!thumbBlob || thumbBlob.size === 0 || signal.aborted) {
       return { url: null, byteSize: 0, blocked: false }
     }
-    return { url: URL.createObjectURL(thumbBlob), byteSize: thumbBlob.size, blocked: false }
+    return {
+      url: URL.createObjectURL(thumbBlob),
+      byteSize: thumbBlob.size,
+      blocked: false,
+      originalMimeType: blob.type.split(';', 1)[0].trim()
+    }
   } catch {
     return { url: null, byteSize: 0, blocked: !validated }
   } finally {

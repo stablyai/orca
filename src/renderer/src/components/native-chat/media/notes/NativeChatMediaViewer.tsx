@@ -180,7 +180,8 @@ function ViewerBody({
   const showPanel = useCallback(() => setPanelHidden(false), [])
   const { close, resumeClose } = useNativeChatNotesDelivery({
     opener,
-    loaded,
+    // This body is keyed by media. A failed reread can close it before the draft is handed off.
+    loaded: isVideo ? video.loaded : imageLoaded,
     editor,
     title,
     onOpenChange,

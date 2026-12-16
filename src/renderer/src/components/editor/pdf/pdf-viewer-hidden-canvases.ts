@@ -46,6 +46,7 @@ export function attachPdfViewerViewportLifecycle(args: {
   const { container, viewer, eventBus, signal, isCancelled } = args
   let lastVisibleScroll: { top: number; left: number } | null = null
   let lastVisiblePageIndices = new Set<number>([0])
+  const renderedCanvases = new WeakMap<object, WeakRef<HTMLCanvasElement>>()
   let refitTimer: ReturnType<typeof setTimeout> | null = null
   let offscreenReleaseTimer: ReturnType<typeof setTimeout> | null = null
   let activeReleaseTimer: ReturnType<typeof setTimeout> | null = null
@@ -75,7 +76,8 @@ export function attachPdfViewerViewportLifecycle(args: {
 
   const resetPageCanvas = (pageIndex: number): void => {
     const pageView = viewer.getPageView(pageIndex)
-    if (!pageView || (pageView.renderingState === 0 && !pageView.canvas)) {
+    const previous = renderedCanvases.get(pageView)?.deref()
+    if (!pageView || (pageView.renderingState === 0 && !pageView.canvas && !previous?.width)) {
       return
     }
     // Drop canvas GPU backing stores while keeping annotation/form inputs and text layer intact.
@@ -86,6 +88,11 @@ export function attachPdfViewerViewportLifecycle(args: {
       keepTextLayer: true,
       keepCanvasWrapper: false
     })
+    // Cancelling a redraw detaches the old canvas but PDF.js still holds it in #showCanvas.
+    renderedCanvases.delete(pageView)
+    if (previous && (previous.width || previous.height)) {
+      previous.width = previous.height = 0
+    }
     pageView.pdfPage?.cleanup()
   }
 
@@ -140,9 +147,16 @@ export function attachPdfViewerViewportLifecycle(args: {
   }
 
   // Completion backstop for late async draws that finish while the viewer is already hidden.
-  const handlePageRendered = (evt: { pageNumber?: number }): void => {
+  const handlePageRendered = (evt: {
+    pageNumber?: number
+    source?: { canvas?: HTMLCanvasElement | null }
+    cssTransform?: boolean
+  }): void => {
     if (isCancelled()) {
       return
+    }
+    if (!evt.cssTransform && evt.source?.canvas) {
+      renderedCanvases.set(evt.source, new WeakRef(evt.source.canvas))
     }
     if (container.clientWidth > 0 && container.clientHeight > 0) {
       rememberVisibleScroll()

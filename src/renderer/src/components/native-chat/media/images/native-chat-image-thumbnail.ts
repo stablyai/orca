@@ -16,11 +16,10 @@ export { resolveNativeChatTileGeometry }
 const MAX_THUMBNAIL_CACHE_ENTRIES = 128
 const MAX_THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024
 
-type ThumbnailCacheEntry = {
+type ThumbnailHandle = Omit<ThumbnailJobResult, 'byteSize'> & { release: () => void }
+
+type ThumbnailCacheEntry = ThumbnailJobResult & {
   key: string
-  url: string | null
-  byteSize: number
-  blocked: boolean
   ephemeralNegative: boolean
   refs: number
 }
@@ -62,12 +61,12 @@ function evictUnusedThumbnails(): void {
   }
 }
 
-function retainEntry(entry: ThumbnailCacheEntry): () => void {
+function retainEntry(entry: ThumbnailCacheEntry): ThumbnailHandle {
   entry.refs += 1
   thumbnailCache.delete(entry.key)
   thumbnailCache.set(entry.key, entry)
   let released = false
-  return () => {
+  const release = (): void => {
     if (released) {
       return
     }
@@ -80,6 +79,12 @@ function retainEntry(entry: ThumbnailCacheEntry): () => void {
         evictUnusedThumbnails()
       }
     }
+  }
+  return {
+    url: entry.url,
+    blocked: entry.blocked,
+    originalMimeType: entry.originalMimeType,
+    release
   }
 }
 
@@ -114,7 +119,7 @@ function handleWaiterSettlement(
   activeJob: InFlightJob,
   result: ThumbnailJobResult,
   stillWanted: boolean
-): { url: string | null; blocked: boolean; release: () => void } {
+): ThumbnailHandle {
   if (!stillWanted) {
     if (
       result.url &&
@@ -132,28 +137,26 @@ function handleWaiterSettlement(
     if (result.url && result.url !== cached.url) {
       URL.revokeObjectURL(result.url)
     }
-    return { url: cached.url, blocked: cached.blocked, release: retainEntry(cached) }
+    return retainEntry(cached)
   }
   const entry: ThumbnailCacheEntry = {
     key,
-    url: result.url,
-    byteSize: result.byteSize,
-    blocked: result.blocked,
+    ...result,
     ephemeralNegative: /^data:/i.test(src),
     refs: 0
   }
   thumbnailCache.set(key, entry)
   cachedBytes += entry.byteSize
-  const release = retainEntry(entry)
+  const handle = retainEntry(entry)
   evictUnusedThumbnails()
-  return { url: entry.url, blocked: entry.blocked, release }
+  return handle
 }
 
 export function acquireNativeChatImageThumbnail(
   src: string,
   geometry: ThumbnailGeometry
 ): {
-  promise: Promise<{ url: string | null; blocked: boolean; release: () => void }>
+  promise: Promise<ThumbnailHandle>
   cancelWait: () => void
 } {
   if (!needsNativeChatImageInspection(src)) {
@@ -163,27 +166,26 @@ export function acquireNativeChatImageThumbnail(
     }
   }
   const keyAbortController = new AbortController()
+  const { signal } = keyAbortController
   let cancelJobWait = (): void => {
     keyAbortController.abort()
   }
-  const promise = prepareCompactThumbnailCacheKey(src, geometry, keyAbortController.signal).then(
+  const promise = prepareCompactThumbnailCacheKey(src, geometry, signal).then<ThumbnailHandle>(
     (key) => {
-      if (keyAbortController.signal.aborted) {
+      if (signal.aborted) {
         return { url: null, blocked: true, release: () => {} }
       }
       if (!key) {
         // Insecure LAN origins lack Web Crypto. Never retain a data URL as a cache key.
-        return generateThumbnailWithSlot(src, null, keyAbortController.signal).then(
-          ({ blocked }) => ({
-            url: null,
-            blocked,
-            release: () => {}
-          })
-        )
+        return generateThumbnailWithSlot(src, null, signal).then(({ blocked }) => ({
+          url: null,
+          blocked,
+          release: () => {}
+        }))
       }
       const existing = thumbnailCache.get(key)
       if (existing) {
-        return { url: existing.url, blocked: existing.blocked, release: retainEntry(existing) }
+        return retainEntry(existing)
       }
       const activeJob = startOrJoinJob(key, src, geometry)
       let waited = true
@@ -218,7 +220,7 @@ export function useNativeChatImageThumbnail(
   src: string | undefined,
   active: boolean,
   geometry: ThumbnailGeometry
-): { src: string | undefined; isThumbnail: boolean; blocked: boolean } {
+): { src: string | undefined; originalMimeType?: string; blocked: boolean } {
   const eligible = active && needsNativeChatImageInspection(src)
   const geometryKey = formatThumbnailGeometryKey(geometry)
   const activeHandleRef = useRef<{
@@ -226,12 +228,7 @@ export function useNativeChatImageThumbnail(
     geometryKey: string
     release: () => void
   } | null>(null)
-  const [retained, setRetained] = useState<{
-    src: string
-    geometryKey: string
-    url: string | null
-    blocked: boolean
-  } | null>(null)
+  const [retained, setRetained] = useState<(ThumbnailHandle & { src: string }) | null>(null)
   const { targetWidth, targetHeight, crop } = geometry
 
   // Clear state only when deactivated or source changes; keep prior same-source thumbnail while resizing.
@@ -266,7 +263,7 @@ export function useNativeChatImageThumbnail(
       }
       const previous = activeHandleRef.current
       activeHandleRef.current = { src, geometryKey, release: handle.release }
-      setRetained({ src, geometryKey, url: handle.url, blocked: handle.blocked })
+      setRetained({ src, ...handle })
       previous?.release()
     })
     return () => {
@@ -276,13 +273,13 @@ export function useNativeChatImageThumbnail(
   }, [crop, eligible, geometryKey, src, targetHeight, targetWidth])
 
   if (!eligible) {
-    return { src: active ? src : undefined, isThumbnail: false, blocked: false }
+    return { src: active ? src : undefined, blocked: false }
   }
   if (retained?.src === src) {
     if (retained.blocked) {
-      return { src: undefined, isThumbnail: false, blocked: true }
+      return { src: undefined, blocked: true }
     }
-    return { src: retained.url ?? src, isThumbnail: retained.url !== null, blocked: false }
+    return { src: retained.url ?? src, originalMimeType: retained.originalMimeType, blocked: false }
   }
-  return { src: undefined, isThumbnail: false, blocked: false }
+  return { src: undefined, blocked: false }
 }

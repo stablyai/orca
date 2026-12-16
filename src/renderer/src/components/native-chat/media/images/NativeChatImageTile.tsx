@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
+import { sanitizeAgentSessionAttachmentName } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { readBrowserAttachmentFile } from '../../../../lib/files/drop/browser-attachment-files'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
@@ -32,6 +34,33 @@ import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
 } from '../../drafts/native-chat-staged-uploads'
+
+function dragOriginalImage(
+  event: React.DragEvent<HTMLImageElement>,
+  original: string,
+  type: string,
+  source: string,
+  label: string
+): void {
+  const { currentTarget, dataTransfer } = event
+  const file = readBrowserAttachmentFile(source)
+  const extension = type === 'image/jpeg' ? 'jpg' : type.slice('image/'.length)
+  const stem = (file?.name ?? label).replace(/\.(?:jpe?g|png|bmp|webp)$/i, '')
+  const name = sanitizeAgentSessionAttachmentName(`${stem}.${extension}`)
+  // The browser seeds image drags with the rendered thumbnail, including its HTML and file data.
+  dataTransfer.items.clear()
+  dataTransfer.setData('text/uri-list', original)
+  dataTransfer.setData('text/plain', original)
+  dataTransfer.setData('DownloadURL', `${type}:${name}:${original}`)
+  if (file) {
+    dataTransfer.items.add(file)
+  }
+  dataTransfer.setDragImage(
+    currentTarget,
+    currentTarget.naturalWidth / 2,
+    currentTarget.naturalHeight / 2
+  )
+}
 
 /** A thumbnail that asks to open the viewer; it reads its image only near the viewport. `className`
  *  sizes the tile (80 px squares by default) and `imageClassName` fits the image in it. */
@@ -157,7 +186,7 @@ function NativeChatImageTileContent({
     : block.path && wasStagedPath === block.path
       ? null
       : runtimeContext
-  const { source, displaySrc, external, failed } = useTranscriptImageSrc(
+  const { source, displaySrc, failed } = useTranscriptImageSrc(
     block,
     effectiveContext,
     active || inspectOnly
@@ -170,7 +199,7 @@ function NativeChatImageTileContent({
   )
   const thumbnail = useNativeChatImageThumbnail(displaySrc, active, thumbnailGeometry)
   const renderedSrc =
-    thumbnail.isThumbnail && fallbackToOriginalSrc === displaySrc ? displaySrc : thumbnail.src
+    thumbnail.src && fallbackToOriginalSrc === displaySrc ? displaySrc : thumbnail.src
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
   const tooltip = uploadFailed
@@ -208,8 +237,7 @@ function NativeChatImageTileContent({
     }
   }, [folded, isCoverTile, paneVisible])
 
-  const previewable = Boolean(source) && (external || effectiveContext !== null)
-  const showPreview = previewable && active && renderedSrc && displaySrc !== thumbnailErrorSrc
+  const showPreview = source && active && renderedSrc && displaySrc !== thumbnailErrorSrc
   const { register, key } = preview ?? {}
   const rejected =
     failed || thumbnail.blocked || original.blocked || displaySrc === thumbnailErrorSrc
@@ -224,7 +252,7 @@ function NativeChatImageTileContent({
   if (folded) {
     return null
   }
-  if (!previewable) {
+  if (!source) {
     return (
       <div ref={ref} className="min-w-0">
         <ImageLabelChip label={label} />
@@ -275,9 +303,14 @@ function NativeChatImageTileContent({
           src={renderedSrc}
           alt={label}
           decoding="async"
-          draggable={renderedSrc === displaySrc}
+          draggable
+          onDragStart={(event) => {
+            if (displaySrc && renderedSrc !== displaySrc && thumbnail.originalMimeType) {
+              dragOriginalImage(event, displaySrc, thumbnail.originalMimeType, source, label)
+            }
+          }}
           onError={() => {
-            if (thumbnail.isThumbnail && displaySrc && fallbackToOriginalSrc !== displaySrc) {
+            if (displaySrc && renderedSrc !== displaySrc) {
               setFallbackToOriginalSrc(displaySrc)
             } else {
               setThumbnailErrorSrc(displaySrc ?? null)

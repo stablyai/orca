@@ -168,9 +168,8 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
     })
   }, [visible])
   const imageSrc = external || attachment ? src : leaseActive ? loadedSrc : undefined
-  const { src: displaySrc, blocked } = useNativeChatImageOriginal(
-    imageSrc === failedSrc ? undefined : imageSrc
-  )
+  const candidateSrc = imageSrc === failedSrc ? undefined : imageSrc
+  const { src: displaySrc, blocked } = useNativeChatImageOriginal(candidateSrc)
   if (footprint && leaseActive && localSrc && (blocked || localImageStatus === 'failed')) {
     setFootprint(undefined)
   }
@@ -244,7 +243,7 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       alt={title}
       open={open && visible}
       onOpenChange={(nextOpen) => {
-        if (nextOpen && !displaySrc && imageSrc) {
+        if (nextOpen && candidateSrc && !displaySrc) {
           return
         }
         if (nextOpen) {

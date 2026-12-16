@@ -95,19 +95,20 @@ export function useTranscriptImageSrc(
   const source = remote ? remote.url : block?.url?.trim() || block?.path
   const filePath = block?.path ?? source ?? ''
   const external = renderableImageSource(source)
-  const localRawSrc = transcriptImageLocalRawSrc(block)
+  const localRawSrc =
+    active && !external && runtimeContext != null ? transcriptImageLocalRawSrc(block) : undefined
   const local = useLocalImageSrcResult(
-    active && !external && runtimeContext !== undefined ? localRawSrc : undefined,
+    localRawSrc,
     filePath,
     runtimeContext?.connectionId,
     runtimeContext,
     TRANSCRIPT_IMAGE_ACCESS
   )
   return {
-    source,
+    source: external || runtimeContext != null ? source : undefined,
     displaySrc: external && active ? source : local.status === 'ready' ? local.src : undefined,
     external,
-    failed: active && !external && runtimeContext !== undefined && local.status === 'failed'
+    failed: Boolean(localRawSrc) && local.status === 'failed'
   }
 }
 

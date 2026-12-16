@@ -360,7 +360,7 @@ export function NativeChatImageAttachments({
         return (
           <NativeChatImageTile
             key={key}
-            preview={{ key, register, mode: selected?.key === key ? 'viewer' : undefined }}
+            preview={{ key, register, mode: selected ? 'viewer' : undefined }}
             block={image}
             runtimeContext={contextOf(image)}
             remoteLoaded={
@@ -380,6 +380,7 @@ export function NativeChatImageAttachments({
       <NativeChatImageViewer
         {...viewer}
         runtimeContext={contextOf(selected?.block)}
+        stagedScope={stagedScope}
         opener={group}
         startAnnotating={annotateOnOpen}
         notesOffset={nativeChatSentNotesNumberMax(
