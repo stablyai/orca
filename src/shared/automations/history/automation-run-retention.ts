@@ -11,7 +11,7 @@ export function pruneAutomationRuns(
   runs: readonly AutomationRun[],
   maxPerAutomation: number = MAX_AUTOMATION_RUNS_PER_AUTOMATION
 ): AutomationRun[] {
-  const evicted = new Set<AutomationRun>()
+  const evictionCounts = new Map<string, number>()
   const limit = Math.max(0, maxPerAutomation)
   for (const automationRuns of Map.groupBy(runs, (run) => run.automationId).values()) {
     // Appending a run typically puts just one automation above its cap.
@@ -45,12 +45,24 @@ export function pruneAutomationRuns(
       evictable.sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
     }
     for (const run of evictable.slice(remaining)) {
-      evicted.add(run)
+      evictionCounts.set(run.id, (evictionCounts.get(run.id) ?? 0) + 1)
+    }
+  }
+
+  if (!evictionCounts.size) {
+    return runs.slice()
+  }
+  // Legacy histories can repeat IDs, even across automations. Only drop an ID
+  // when every occurrence is in an evicted tail, including ties and repeated rows.
+  for (const run of runs) {
+    const count = evictionCounts.get(run.id)
+    if (count !== undefined) {
+      evictionCounts.set(run.id, count - 1)
     }
   }
 
   // Survivors keep their original append order — callers index by position.
-  return evicted.size ? runs.filter((run) => !evicted.has(run)) : runs.slice()
+  return runs.filter((run) => evictionCounts.get(run.id) !== 0)
 }
 
 /** Number legacy runs before pruning. Continue above retained maximums, never append positions: pre-runNumber downgrades can append blanks after pruned 101+ survivors and would reissue titles. */
