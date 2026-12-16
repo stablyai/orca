@@ -24,6 +24,7 @@ const { fetchSnapshotMock, storeState } = vi.hoisted(() => {
 vi.mock('../../../store', () => {
   const useAppStore = (selector: (state: typeof storeState) => unknown) => selector(storeState)
   useAppStore.getState = () => storeState
+  useAppStore.subscribe = () => () => {}
   return { useAppStore }
 })
 vi.mock('../../../store/use-app-store-keys', () => ({
