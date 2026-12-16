@@ -1,20 +1,17 @@
-// Bounded LRU cache of already-decoded outfit looks keyed by (mascot, outfit, size) so warm
-// virtualized remounts paint dressed on frame 1 without waiting for ResizeObserver or re-decoding.
-import type { ResolvedMascotLook } from './bot-mascot-look-stage-state'
+// A past decode is a hint. The browser can evict the sheet independently of this bounded LRU.
+import type { BotMascotTileLook } from './bot-mascot-look'
 
 const MAX_DECODED_LOOK_CACHE = 128
-const decodedLookCache = new Map<string, ResolvedMascotLook>()
+const decodedLookCache = new Map<string, BotMascotTileLook>()
 
 /** Pure lookup (safe during render) of a previously decoded look for `cacheKey`. */
-export function peekDecodedMascotLook(cacheKey: string | null): ResolvedMascotLook | null {
-  if (!cacheKey) {
-    return null
-  }
-  return decodedLookCache.get(cacheKey) ?? null
+export function peekDecodedMascotLook(cacheKey: string | null): BotMascotTileLook | null {
+  return cacheKey ? (decodedLookCache.get(cacheKey) ?? null) : null
 }
 
 /** Records a newly promoted (decoded) look under `cacheKey`, refreshing LRU order. */
-export function rememberDecodedMascotLook(cacheKey: string | null, look: ResolvedMascotLook): void {
+export function rememberDecodedMascotLook(look: BotMascotTileLook): void {
+  const { cacheKey } = look
   if (!cacheKey) {
     return
   }
@@ -25,6 +22,12 @@ export function rememberDecodedMascotLook(cacheKey: string | null, look: Resolve
     if (!oldest.done) {
       decodedLookCache.delete(oldest.value)
     }
+  }
+}
+
+export function touchDecodedMascotLook(look: BotMascotTileLook): void {
+  if (peekDecodedMascotLook(look.cacheKey) === look) {
+    rememberDecodedMascotLook(look)
   }
 }
 

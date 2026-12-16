@@ -201,7 +201,10 @@ const NO_ATTEMPT = (): number | null => null
 
 /** Returns: `null` when `url` is null; `0` before the entry subscribes (do not stage yet, not failed);
  *  `attemptId >= 1` while active; `-1` while in backoff/exhausted (failed, eligible for fallback). */
-export function useOutfitSheetAttempt(url: string | null): number | null {
+export function useOutfitSheetAttempt(
+  url: string | null,
+  subscriber: 'sheet' | 'failed-asset' = 'sheet'
+): number | null {
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!url) {
@@ -222,8 +225,8 @@ export function useOutfitSheetAttempt(url: string | null): number | null {
         syncOnlineListener()
       }
       entry.listeners.add(listener)
-      // Share any pending backoff timer; only give exhausted entries a fresh cycle on new mount.
-      if (entry.phase === 'exhausted') {
+      // A base or rim has already tried this URL before subscribing.
+      if (entry.phase === 'exhausted' && subscriber === 'sheet') {
         activateNextAttempt(entry, true)
       }
       return () => {
@@ -231,7 +234,7 @@ export function useOutfitSheetAttempt(url: string | null): number | null {
         scheduleReleaseIfIdle(entry)
       }
     },
-    [url]
+    [url, subscriber]
   )
   const getSnapshot = useCallback(() => {
     if (!url) {

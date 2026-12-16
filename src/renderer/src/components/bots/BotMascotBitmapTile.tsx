@@ -10,17 +10,14 @@ import {
   type BotOutfitArt,
   type BotPictureSize
 } from './bot-mascot-look'
+import { peekDecodedMascotLook } from './bot-mascot-look-cache'
 import { observeMascotTileSizeCategory, type MascotTileSizeCategory } from './bot-mascot-look-scale'
 import {
   reportMascotAssetError,
   reportMascotAssetLoaded,
   useOutfitSheetAttempt
 } from './bot-mascot-look-sheet'
-import {
-  mascotLookSignature,
-  type MascotImageSlot,
-  type ResolvedMascotLook
-} from './bot-mascot-look-stage-state'
+import { mascotLookSignature, type MascotImageSlot } from './bot-mascot-look-stage-state'
 import { useMascotTileLayers } from './bot-mascot-look-stage'
 import type { BotOutfitSprite } from './bot-outfit-art'
 import type { BotMascotId } from '../../../../shared/bot-avatar'
@@ -54,7 +51,7 @@ function MascotAssetImage({ src }: { src: string | undefined }): React.JSX.Eleme
     setAssetState(current)
   }
 
-  const retryAttempt = useOutfitSheetAttempt(current.failed && src ? src : null)
+  const retryAttempt = useOutfitSheetAttempt(current.failed && src ? src : null, 'failed-asset')
   if (!src) {
     return null
   }
@@ -164,7 +161,7 @@ function MascotLookLayers({
   onSlotError
 }: {
   onNode?: (node: HTMLSpanElement | null) => (() => void) | void
-  look: ResolvedMascotLook
+  look: BotMascotTileLook
   hidden: boolean
   onSlotLoad?: (
     slot: MascotImageSlot,
@@ -220,8 +217,7 @@ export function BotMascotBitmapTile({
   ref?: React.Ref<HTMLSpanElement>
   id: BotMascotId
   color: string | null | undefined
-  /** Identifies which outfit `face`/`outfit` belong to so resolution upgrades retain the last
-   *  complete rendered layers until the new sheet decodes, clearing immediately on identity change. */
+  /** Retain the last complete look during a resolution upgrade of the same outfit. */
   outfitKey?: BotAvatarOutfit | null
   /** Bounded cache key for seeding warm remounts without flashing bare base artwork. */
   cacheKey?: string | null
@@ -238,12 +234,11 @@ export function BotMascotBitmapTile({
 }): React.JSX.Element {
   const tile = color ?? DEFAULT_BOT_AVATAR_COLOR
   const rim = isDarkBotAvatarColor(tile) ? bitmap(`${id}-rim`) : undefined
-  const primaryTarget: ResolvedMascotLook | null =
-    face || outfit ? { face: face ?? null, outfit: outfit ?? null } : null
+  const primaryTarget: BotMascotTileLook | null =
+    face || outfit ? { face: face ?? null, outfit: outfit ?? null, cacheKey } : null
   const primarySignature = primaryTarget ? mascotLookSignature(primaryTarget) : null
-  const fallbackTarget: ResolvedMascotLook | null =
+  const fallbackTarget: BotMascotTileLook | null =
     fallbackLook && (fallbackLook.face || fallbackLook.outfit) ? fallbackLook : null
-  // Any change to mascot, outfit (including removal to null), or direct-prop signature clears retained state.
   const identityKey =
     outfitKey !== undefined ? `${id}|${outfitKey ?? ''}` : `${id}|${primarySignature ?? ''}`
 
@@ -254,7 +249,7 @@ export function BotMascotBitmapTile({
     onStageSlotLoad,
     onStageSlotError,
     onVisibleSlotError
-  } = useMascotTileLayers({ identityKey, cacheKey, primaryTarget, fallbackTarget })
+  } = useMascotTileLayers({ identityKey, primaryTarget, fallbackTarget })
   const hideBase = Boolean(visible?.look.face)
 
   return (
@@ -271,7 +266,7 @@ export function BotMascotBitmapTile({
         const activeStage = layer.stage
         return (
           <MascotLookLayers
-            key={`${layer.stageId}:${layer.signature}`}
+            key={layer.stageId}
             onNode={activeStage ? (node) => registerStageNode(activeStage.id, node) : undefined}
             look={layer.look}
             hidden={activeStage !== null}
@@ -316,17 +311,27 @@ export function DressedBotMascotTile({
 }): React.JSX.Element {
   const canMeasure = Boolean(outfit) && typeof ResizeObserver !== 'undefined'
   const [measuredCategory, setMeasuredCategory] = useState<MascotTileSizeCategory>(null)
-  // Stable callback ref independent of `size` so toggling compact/large never detaches the observer.
-  const attachTile = useCallback((node: HTMLSpanElement | null) => {
-    if (!node) {
-      return
-    }
-    const stop = observeMascotTileSizeCategory(node, setMeasuredCategory)
-    return () => {
-      stop()
-      setMeasuredCategory(null)
-    }
-  }, [])
+  // Only warm remounts need a measurement before the first paint.
+  const [warmMount] = useState(() =>
+    Boolean(
+      outfit &&
+      (peekDecodedMascotLook(`${id}|${outfit}|small`) ||
+        peekDecodedMascotLook(`${id}|${outfit}|large`))
+    )
+  )
+  const attachTile = useCallback(
+    (node: HTMLSpanElement | null) => {
+      if (!node) {
+        return
+      }
+      const stop = observeMascotTileSizeCategory(node, setMeasuredCategory, warmMount)
+      return () => {
+        stop()
+        setMeasuredCategory(null)
+      }
+    },
+    [warmMount]
+  )
   const effectiveSize: BotPictureSize | null = !outfit
     ? null
     : !canMeasure
@@ -343,9 +348,7 @@ export function DressedBotMascotTile({
       id={id}
       color={color}
       outfitKey={outfit ?? null}
-      cacheKey={outfit ? `${id}|${outfit}|${size}` : null}
-      face={look.face}
-      outfit={look.outfit}
+      {...look}
       fallbackLook={fallback}
       className={className}
       style={style}

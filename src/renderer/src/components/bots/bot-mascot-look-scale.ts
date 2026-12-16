@@ -100,15 +100,21 @@ function ensureResizeObserver(): ResizeObserver | null {
 /** Observes `element` with the shared ResizeObserver and DPR watcher, notifying `onCategory` only
  *  when the measured `null | 'small' | 'large'` bucket changes (independent of caller `size` prop). */
 export function observeMascotTileSizeCategory(
-  element: Element,
-  onCategory: (next: MascotTileSizeCategory) => void
+  element: HTMLElement,
+  onCategory: (next: MascotTileSizeCategory) => void,
+  measureOnAttach: boolean
 ): () => void {
   const observer = ensureResizeObserver()
   if (!observer) {
     return () => {}
   }
-  observedTiles.set(element, { maxSide: 0, category: null, onCategory })
+  const record: ObservedTile = { maxSide: 0, category: null, onCategory }
+  observedTiles.set(element, record)
   startDprWatch()
+  if (measureOnAttach) {
+    record.maxSide = Math.max(element.offsetWidth, element.offsetHeight)
+    publishIfChanged(record)
+  }
   observer.observe(element)
   return () => {
     observedTiles.delete(element)

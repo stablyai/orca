@@ -1,11 +1,10 @@
 // Pure state types, layer builders, and deduplicated decode helpers for BotMascotBitmapTile staging.
 import type React from 'react'
-import type { BotOutfitArt } from './bot-mascot-look'
-import type { BotOutfitSprite } from './bot-outfit-art'
-import { evictDecodedMascotLooksForUrl } from './bot-mascot-look-cache'
+import type { BotMascotTileLook } from './bot-mascot-look'
+import { evictDecodedMascotLooksForUrl, peekDecodedMascotLook } from './bot-mascot-look-cache'
 import { reportOutfitSheetError } from './bot-mascot-look-sheet'
+import type { BotOutfitSprite } from './bot-outfit-art'
 
-export type ResolvedMascotLook = { face: BotOutfitSprite | null; outfit: BotOutfitArt | null }
 export type MascotImageSlot = 'face' | 'outfit'
 export type LayerAttempts = Readonly<Record<string, number>>
 export type MascotStageRole = 'primary' | 'fallback'
@@ -15,18 +14,17 @@ export type PendingDecodes = WeakMap<HTMLImageElement, ImageDecodeRecord>
 
 export type VisibleMascotLayer = {
   id: number
-  cacheKey: string | null
   signature: string
-  look: ResolvedMascotLook
-  attempts: LayerAttempts
+  look: BotMascotTileLook
+  // A resident seed has no new attempt to credit.
+  attempts: LayerAttempts | null
 }
 
 export type ActiveMascotStage = {
   id: number
-  cacheKey: string | null
   specKey: string
   signature: string
-  look: ResolvedMascotLook
+  look: BotMascotTileLook
   attempts: LayerAttempts
   loadedSlots: readonly MascotImageSlot[]
 }
@@ -41,16 +39,15 @@ export type MascotTileDisplayState = {
 }
 
 export type RenderedMascotLayer =
-  | { role: 'visible'; stageId: number; signature: string; look: ResolvedMascotLook; stage: null }
+  | { role: 'visible'; stageId: number; look: BotMascotTileLook; stage: null }
   | {
       role: MascotStageRole
       stageId: number
-      signature: string
-      look: ResolvedMascotLook
+      look: BotMascotTileLook
       stage: ActiveMascotStage
     }
 
-export function mascotLookUrls(look: ResolvedMascotLook): string[] {
+export function mascotLookUrls(look: BotMascotTileLook): string[] {
   const urls: string[] = []
   if (look.face) {
     urls.push(look.face.sheet)
@@ -61,18 +58,20 @@ export function mascotLookUrls(look: ResolvedMascotLook): string[] {
   return urls
 }
 
-export function mascotRequiredSlots(look: ResolvedMascotLook): readonly MascotImageSlot[] {
+export function mascotRequiredSlots(look: BotMascotTileLook): readonly MascotImageSlot[] {
   if (look.face && look.outfit) {
     return ['face', 'outfit']
   }
   return look.face ? ['face'] : look.outfit ? ['outfit'] : []
 }
 
-export function mascotLookSignature(look: ResolvedMascotLook): string {
-  const faceKey = look.face ? `${look.face.sheet}:${look.face.rect.join(',')}` : ''
-  const outfitKey = look.outfit
-    ? `${look.outfit.sprite.sheet}:${look.outfit.sprite.rect.join(',')}`
-    : ''
+function spriteSignature({ sheet, sheetSize, rect }: BotOutfitSprite): string {
+  return `${sheet}:${sheetSize.join(',')}:${rect.join(',')}`
+}
+
+export function mascotLookSignature({ face, outfit }: BotMascotTileLook): string {
+  const faceKey = face ? spriteSignature(face) : ''
+  const outfitKey = outfit ? `${spriteSignature(outfit.sprite)}:${outfit.at.join(',')}` : ''
   return `${faceKey}|${outfitKey}`
 }
 
@@ -84,46 +83,50 @@ export function isStageActive(
   return stageId > 0 && (current.primary === stageId || current.fallback === stageId)
 }
 
+function promoteStage(
+  prev: MascotTileDisplayState,
+  active: ActiveMascotStage,
+  seed: BotMascotTileLook | null = null
+): MascotTileDisplayState {
+  const primary = prev.primaryStage?.id === active.id
+  if (!primary && prev.fallbackStage?.id !== active.id) {
+    return prev
+  }
+  // A fallback can paint while its primary is still retrying.
+  return {
+    ...prev,
+    fallbackEngaged: false,
+    visible: {
+      id: active.id,
+      signature: active.signature,
+      look: seed ?? active.look,
+      attempts: seed ? null : active.attempts
+    },
+    primaryStage: primary ? null : prev.primaryStage,
+    fallbackStage: null
+  }
+}
+
 export function applyStageSlotLoaded(
   prev: MascotTileDisplayState,
   stageId: number,
   slot: MascotImageSlot
 ): MascotTileDisplayState {
-  const role: MascotStageRole | null =
-    prev.primaryStage?.id === stageId
-      ? 'primary'
-      : prev.fallbackStage?.id === stageId
-        ? 'fallback'
-        : null
-  if (!role) {
+  const active = prev.primaryStage?.id === stageId ? prev.primaryStage : prev.fallbackStage
+  if (active?.id !== stageId) {
     return prev
   }
-  const active = role === 'primary' ? prev.primaryStage! : prev.fallbackStage!
   const nextSlots = active.loadedSlots.includes(slot)
     ? active.loadedSlots
     : [...active.loadedSlots, slot]
   if (mascotRequiredSlots(active.look).every((needed) => nextSlots.includes(needed))) {
-    const promoted: VisibleMascotLayer = {
-      id: active.id,
-      cacheKey: active.cacheKey,
-      signature: active.signature,
-      look: active.look,
-      attempts: active.attempts
-    }
-    // Primary promotion ends any fallback stage; fallback promotion preserves an in-flight primary retry.
-    return {
-      ...prev,
-      fallbackEngaged: false,
-      visible: promoted,
-      primaryStage: role === 'primary' ? null : prev.primaryStage,
-      fallbackStage: null
-    }
+    return promoteStage(prev, active)
   }
   if (nextSlots === active.loadedSlots) {
     return prev
   }
   const updated = { ...active, loadedSlots: nextSlots }
-  return role === 'primary'
+  return active === prev.primaryStage
     ? { ...prev, primaryStage: updated }
     : { ...prev, fallbackStage: updated }
 }
@@ -143,9 +146,8 @@ export function clearFailedStage(
 
 export function nextStageFor(
   current: ActiveMascotStage | null,
-  cacheKey: string | null,
   specKey: string | null,
-  look: ResolvedMascotLook | null,
+  look: BotMascotTileLook | null,
   signature: string | null,
   attempts: Record<string, number>,
   nextId: number
@@ -156,7 +158,7 @@ export function nextStageFor(
   if (look && signature && specKey) {
     const id = nextId + 1
     return {
-      stage: { id, cacheKey, specKey, signature, look, attempts, loadedSlots: [] },
+      stage: { id, specKey, signature, look, attempts, loadedSlots: [] },
       lastStageId: id
     }
   }
@@ -173,7 +175,6 @@ export function buildRenderedMascotLayers(
     layers.push({
       role: 'visible',
       stageId: visible.id,
-      signature: visible.signature,
       look: visible.look,
       stage: null
     })
@@ -182,7 +183,6 @@ export function buildRenderedMascotLayers(
     layers.push({
       role: 'primary',
       stageId: primaryStage.id,
-      signature: primaryStage.signature,
       look: primaryStage.look,
       stage: primaryStage
     })
@@ -191,7 +191,6 @@ export function buildRenderedMascotLayers(
     layers.push({
       role: 'fallback',
       stageId: fallbackStage.id,
-      signature: fallbackStage.signature,
       look: fallbackStage.look,
       stage: fallbackStage
     })
@@ -271,7 +270,22 @@ export function resumeCompleteImages(
   if (!container) {
     return
   }
-  for (const img of container.querySelectorAll<HTMLImageElement>('img[data-mascot-slot]')) {
+  const images = container.querySelectorAll<HTMLImageElement>('img[data-mascot-slot]')
+  const seed = peekDecodedMascotLook(activeStage.look.cacheKey)
+  // A previous decode only counts if every newly mounted slot already has its image.
+  if (
+    seed &&
+    seed.face === activeStage.look.face &&
+    seed.outfit === activeStage.look.outfit &&
+    images.length === mascotRequiredSlots(seed).length &&
+    Array.from(images).every(
+      (img) => img.complete && img.naturalWidth > 0 && !pendingDecodesRef.current.has(img)
+    )
+  ) {
+    setTileState((prev) => promoteStage(prev, activeStage, seed))
+    return
+  }
+  for (const img of images) {
     if (!img.complete || pendingDecodesRef.current.get(img)?.stageId === activeStage.id) {
       continue
     }

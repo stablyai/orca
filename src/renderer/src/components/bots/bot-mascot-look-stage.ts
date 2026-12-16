@@ -1,10 +1,11 @@
 // React hook for BotMascotBitmapTile staging: independent primary/fallback stages, primary-to-fallback
 // handoff on large metadata arrival, deduplicated decodes, and React <Activity> hide/reveal resume.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { BotMascotTileLook } from './bot-mascot-look'
 import {
   evictDecodedMascotLooksForUrl,
-  peekDecodedMascotLook,
-  rememberDecodedMascotLook
+  rememberDecodedMascotLook,
+  touchDecodedMascotLook
 } from './bot-mascot-look-cache'
 import {
   reportOutfitSheetError,
@@ -25,7 +26,6 @@ import {
   type MascotTileDisplayState,
   type PendingDecodes,
   type RenderedMascotLayer,
-  type ResolvedMascotLook,
   type VisibleMascotLayer
 } from './bot-mascot-look-stage-state'
 
@@ -36,7 +36,7 @@ type LookAttemptState = {
   attempts: Record<string, number>
 }
 
-function useLookAttempts(look: ResolvedMascotLook | null): LookAttemptState {
+function useLookAttempts(look: BotMascotTileLook | null): LookAttemptState {
   const urls = look ? mascotLookUrls(look) : []
   const firstSheet = urls[0] ?? null
   const secondSheet = urls[1] ?? null
@@ -59,30 +59,14 @@ function useLookAttempts(look: ResolvedMascotLook | null): LookAttemptState {
   }
 }
 
-function seedVisibleMascotLayer(cacheKey: string | null): VisibleMascotLayer | null {
-  const seeded = peekDecodedMascotLook(cacheKey)
-  if (!seeded) {
-    return null
-  }
-  return {
-    id: 0,
-    cacheKey,
-    signature: mascotLookSignature(seeded),
-    look: seeded,
-    attempts: {}
-  }
-}
-
 export function useMascotTileLayers({
   identityKey,
-  cacheKey,
   primaryTarget,
   fallbackTarget
 }: {
   identityKey: string
-  cacheKey: string | null
-  primaryTarget: ResolvedMascotLook | null
-  fallbackTarget: ResolvedMascotLook | null
+  primaryTarget: BotMascotTileLook | null
+  fallbackTarget: BotMascotTileLook | null
 }): {
   visible: VisibleMascotLayer | null
   renderedLayers: readonly RenderedMascotLayer[]
@@ -107,13 +91,25 @@ export function useMascotTileLayers({
     identityKey,
     lastStageId: 0,
     fallbackEngaged: false,
-    visible: seedVisibleMascotLayer(cacheKey),
+    visible: null,
     primaryStage: null,
     fallbackStage: null
   }))
 
   const sameIdentity = tileState.identityKey === identityKey
-  const visible = sameIdentity ? tileState.visible : seedVisibleMascotLayer(cacheKey)
+  const previous = tileState.visible
+  let visible = sameIdentity ? previous : null
+  // Picker changes often move both crops within the same decoded sheets.
+  if (
+    previous &&
+    primaryTarget &&
+    primarySignature &&
+    (!sameIdentity || previous.signature !== primarySignature) &&
+    previous.look.face?.sheet === primaryTarget.face?.sheet &&
+    previous.look.outfit?.sprite.sheet === primaryTarget.outfit?.sprite.sheet
+  ) {
+    visible = { id: previous.id, signature: primarySignature, look: primaryTarget, attempts: {} }
+  }
   const currentPrimary = sameIdentity ? tileState.primaryStage : null
   const currentFallback = sameIdentity ? tileState.fallbackStage : null
   // When large JSON lands mid-decode of small primary, transfer the in-flight small stage to fallback.
@@ -149,6 +145,7 @@ export function useMascotTileLayers({
 
   if (
     !sameIdentity ||
+    visible !== previous ||
     tileState.fallbackEngaged !== wantFallback ||
     (currentPrimary?.specKey ?? null) !== primarySpecKey ||
     (currentFallback?.specKey ?? null) !== fallbackSpecKey
@@ -161,7 +158,6 @@ export function useMascotTileLayers({
           : null
     const primaryResult = nextStageFor(
       primaryCandidate,
-      cacheKey,
       primarySpecKey,
       primaryTarget,
       primarySignature,
@@ -173,7 +169,6 @@ export function useMascotTileLayers({
         ? {
             stage: {
               ...transferredPrimary,
-              cacheKey,
               specKey: fallbackSpecKey,
               attempts: fallbackAttempts.attempts
             },
@@ -181,7 +176,6 @@ export function useMascotTileLayers({
           }
         : nextStageFor(
             currentFallback,
-            cacheKey,
             fallbackSpecKey,
             distinctFallback,
             fallbackSignature,
@@ -233,10 +227,14 @@ export function useMascotTileLayers({
   }, [primaryStage, fallbackStage])
 
   useEffect(() => {
-    if (!visible || visible.id === 0) {
+    if (!visible) {
       return
     }
-    rememberDecodedMascotLook(visible.cacheKey, visible.look)
+    if (!visible.attempts) {
+      touchDecodedMascotLook(visible.look)
+      return
+    }
+    rememberDecodedMascotLook(visible.look)
     for (const [url, attemptId] of Object.entries(visible.attempts)) {
       reportOutfitSheetPromoted(url, attemptId)
     }
@@ -258,7 +256,7 @@ export function useMascotTileLayers({
     onStageSlotError: (stage, url) => failMascotStage(activeStagesRef, setTileState, stage, url),
     onVisibleSlotError: (activeVisible, url) => {
       evictDecodedMascotLooksForUrl(url)
-      const attemptId = activeVisible.attempts[url]
+      const attemptId = activeVisible.attempts?.[url]
       if (attemptId !== undefined) {
         reportOutfitSheetError(url, attemptId)
       }
