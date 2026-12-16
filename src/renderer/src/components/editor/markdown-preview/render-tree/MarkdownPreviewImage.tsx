@@ -5,6 +5,7 @@ import type { MarkdownCarouselImageContext } from '../../document-images/markdow
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 
 export type MarkdownPreviewImageContextValue = {
+  disableImages?: boolean
   imageContext: MarkdownCarouselImageContext
   onModifierClick?: (event: React.MouseEvent<HTMLImageElement>, src?: string) => boolean
 }

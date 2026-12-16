@@ -91,7 +91,10 @@ export type OpenFile = {
   csvPreviewOnly?: boolean
   /** Why: explicit live tail, only meaningful for a read-only local log. */
   liveTail?: boolean
+  /** Reply snapshot owned by this renderer. Never serialized as an editor view or draft. */
+  agentReplyMarkdown?: string
   mode:
+    | 'agent-reply'
     | 'edit'
     | 'diff'
     | 'conflict-review'

@@ -31,6 +31,8 @@ function editorTabViewOf(file: OpenFile): EditorTabView | null {
       }
     case 'conflict-review':
       return { mode: 'conflict-review', ...pickStoredFields(file, ['conflictReview']) }
+    case 'agent-reply':
+      return { mode: 'agent-reply' }
     case 'git-graph':
       return { mode: 'git-graph' }
     case 'pull-request':

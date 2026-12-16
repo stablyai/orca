@@ -317,6 +317,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   turnActivity={controller.turnActivity}
                                   stopping={bot.stopControls.stopping}
                                   structuredAttachments
+                                  workspaceId={ownerWorktreeId}
                                   runtimeContext={imageRuntimeContext}
                                   deliveryNotices={deliveryNotices}
                                   {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}

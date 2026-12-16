@@ -3,6 +3,7 @@ import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations
 
 export type MarkdownPreviewProps = {
   content: string
+  disableImages?: boolean
   filePath: string
   sourceFileId?: string | null
   sourceWorktreeId?: string | null

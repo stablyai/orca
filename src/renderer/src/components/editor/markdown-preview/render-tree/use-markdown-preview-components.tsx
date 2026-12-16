@@ -74,14 +74,14 @@ function annotatedHeading(
 const annotatedBlockComponents = {
   pre: function MarkdownPreviewPre({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
-    const { imageContext, onModifierClick } = useContext(MarkdownPreviewImageContext)
+    const { disableImages, imageContext, onModifierClick } = useContext(MarkdownPreviewImageContext)
     const code = node?.children.find((c) => c.type === 'element' && c.tagName === 'code')
     const classes =
       code?.type === 'element' && Array.isArray(code.properties.className)
         ? code.properties.className
         : []
     const images =
-      code && classes.some(hasMarkdownCarouselCodeClass)
+      !disableImages && code && classes.some(hasMarkdownCarouselCodeClass)
         ? parseMarkdownImageCarousel(getMarkdownPreviewTreeText(code))
         : null
     return wrapAnnotatedBlock(
@@ -189,11 +189,13 @@ export function useMarkdownPreviewComponents({
   foundation,
   viewport,
   filePath,
-  onOpenDocument
+  onOpenDocument,
+  disableImages
 }: {
   foundation: MarkdownPreviewFoundation
   viewport: Pick<MarkdownPreviewViewport, 'scrollToAnchor'>
   filePath: string
+  disableImages: boolean
   onOpenDocument?: (
     document: MarkdownDocument,
     options?: { anchor?: string | null }
@@ -244,8 +246,12 @@ export function useMarkdownPreviewComponents({
     }
   )
   const previewImageContext = useMemo<MarkdownPreviewImageContextValue>(
-    () => ({ imageContext: { filePath, runtimeContext: imageRuntimeContext }, onModifierClick }),
-    [filePath, imageRuntimeContext, onModifierClick]
+    () => ({
+      disableImages,
+      imageContext: { filePath, runtimeContext: imageRuntimeContext },
+      onModifierClick
+    }),
+    [disableImages, filePath, imageRuntimeContext, onModifierClick]
   )
 
   const components = useMemo<Components>(() => {
@@ -278,6 +284,7 @@ export function useMarkdownPreviewComponents({
 
     return {
       ...annotatedBlockComponents,
+      ...(disableImages ? { img: ({ alt }) => <>{alt}</> } : {}),
       a: ({ href, children, className, ...props }) => {
         const docLinkTarget = parseMarkdownDocLinkHref(href)
         if (docLinkTarget !== null) {
@@ -366,6 +373,7 @@ export function useMarkdownPreviewComponents({
     }
   }, [
     filePath,
+    disableImages,
     activateMarkdownLink,
     expandMermaidDiagram,
     isMac,

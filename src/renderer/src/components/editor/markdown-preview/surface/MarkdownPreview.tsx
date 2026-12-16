@@ -23,6 +23,7 @@ const EMPTY_MARKDOWN_DOCUMENTS: MarkdownDocument[] = []
 
 export default function MarkdownPreview({
   content,
+  disableImages = false,
   filePath,
   sourceFileId = null,
   sourceWorktreeId = null,
@@ -48,6 +49,7 @@ export default function MarkdownPreview({
     showTableOfContents,
     markdownDocuments,
     markdownAnnotationsEnabled,
+    disableImages,
     largePreview: incomingLargePreview
   })
   const { rootRef } = foundation
@@ -89,7 +91,8 @@ export default function MarkdownPreview({
     foundation,
     viewport,
     filePath,
-    onOpenDocument
+    onOpenDocument,
+    disableImages
   })
 
   // The open file's own workspace and path, so folder workspaces get the action too.
