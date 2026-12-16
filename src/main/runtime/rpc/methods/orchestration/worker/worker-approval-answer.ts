@@ -10,6 +10,7 @@ import {
 import { workerApprovalPayload } from '../../../../orchestration/workers/approvals/worker-approval'
 import { closedApproval } from '../../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { closeReportedApproval } from '../../../../orchestration/workers/approvals/worker-approval-report'
+import { applyApprovalAnswerPluginHook } from '../../../../orchestration/workers/approvals/worker-approval-plugin-hook'
 import {
   reportWorkerApprovalClosed,
   stopReportId
@@ -86,6 +87,18 @@ export async function answerWorkerApproval(
       `Orca could not read the worker's chat, so ${params.prompt} was not answered. Try again.`,
       { effectsApplied: false }
     )
+  }
+  // Before either path answers anything; a person's answer is never hooked.
+  if (access.answeredBy === 'coordinator' && access.reason) {
+    await applyApprovalAnswerPluginHook({
+      db,
+      dispatch,
+      worker,
+      approvalId: params.prompt,
+      decision: params.decision,
+      reason: access.reason,
+      coordinator: coordinatorAddress(params, ctx.orchestrationCaller)
+    })
   }
   // A chat worker's prompt is its journal item; a terminal worker's is its waiting hook, if any.
   if (typeof custody !== 'object') {
@@ -200,6 +213,19 @@ export async function answerWorkerApproval(
   }
 }
 
+/** The answering coordinator's address: its `--from`, else its session; null when Orca cannot name it. */
+function coordinatorAddress(
+  params: Pick<z.infer<typeof ApprovalAnswerParams>, 'from'>,
+  orchestrationCaller: RpcContext['orchestrationCaller']
+): string | null {
+  return (
+    params.from ??
+    (orchestrationCaller?.orcaSessionId
+      ? formatOrcaSessionAddress(orchestrationCaller.orcaSessionId)
+      : null)
+  )
+}
+
 /** A coordinator's reason the agent's answer could not carry goes to the worker as mail. An allow
  *  reason is only offered while the dispatch runs; a deny reason is always sent. */
 function mailApprovalReason(
@@ -231,11 +257,7 @@ function mailApprovalReason(
     db.getMessageById(id) ??
     db.insertMessage({
       id,
-      from:
-        params.from ??
-        (orchestrationCaller?.orcaSessionId
-          ? formatOrcaSessionAddress(orchestrationCaller.orcaSessionId)
-          : `run:${dispatch.run_id}`),
+      from: coordinatorAddress(params, orchestrationCaller) ?? `run:${dispatch.run_id}`,
       to: `dispatch:${dispatch.id}`,
       subject: `${allowed ? 'Allowed' : 'Denied'}: ${replaceWrappedDispatchCapabilities(title).value}`,
       body: access.reason,

@@ -337,6 +337,8 @@ declare module 'orca/host' {
     "agent.tool.after": { event: { agent: string; workspaceId: string | null; terminalId?: string; tool: string; input: JsonValue; callId?: string; output?: JsonValue }; result: never }
     /** The person is about to save a text file from an Orca editor tab (an explicit save, not autosave). Change `text` with `next` (format on save) or return `{ deny }` to refuse the save, which shows your reason. Edits made while the hook ran stay unsaved. */
     "editor.save.before": { event: { workspaceId: string | null; path: string; languageId?: string; text: string }; result: { deny: string } }
+    /** A coordinator agent is about to allow or deny a worker's permission request (`orca orchestration approve` or `deny`). Return `{ deny }` to refuse the answer: nothing reaches the worker, the request stays open for a person, and the coordinator gets your reason. A person answering in Orca, on a phone or in the worker's terminal is never hooked. A policy should declare `"onError": "deny"`, so a crash or timeout also leaves the request for a person. */
+    "orchestration.approval.before": { event: { approvalId: string; dispatchId: string; taskId: string; decision: "allow" | "deny"; reason: string; worker: string; coordinator: string | null; summary: { title: string; tool?: string; detail: string | null; reason: string | null } | null }; result: { deny: string } }
   }
   export type PluginHookName = keyof PluginHooks
 }

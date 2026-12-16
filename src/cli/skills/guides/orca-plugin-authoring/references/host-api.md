@@ -176,6 +176,8 @@ List each in `contributes.hooks` (`{ "event", "onError"? }`; `main` and `trusted
   event `{ agent: string; workspaceId: string | null; terminalId?: string; tool: string; input: JSON; callId?: string; output?: JSON }`; `next` may change nothing; stop with nothing (observe only)
 - `editor.save.before` (since 1.4.248): The person is about to save a text file from an Orca editor tab (an explicit save, not autosave). Change `text` with `next` (format on save) or return `{ deny }` to refuse the save, which shows your reason. Edits made while the hook ran stay unsaved.
   event `{ workspaceId: string | null; path: string; languageId?: string; text: string }`; `next` may change `text`; stop with `{ deny: string }`
+- `orchestration.approval.before` (since 1.4.312): A coordinator agent is about to allow or deny a worker's permission request (`orca orchestration approve` or `deny`). Return `{ deny }` to refuse the answer: nothing reaches the worker, the request stays open for a person, and the coordinator gets your reason. A person answering in Orca, on a phone or in the worker's terminal is never hooked. A policy should declare `"onError": "deny"`, so a crash or timeout also leaves the request for a person.
+  event `{ approvalId: string; dispatchId: string; taskId: string; decision: "allow" | "deny"; reason: string; worker: string; coordinator: string | null; summary: { title: string; tool?: string; detail: string | null; reason: string | null } | null }`; `next` may change nothing; stop with `{ deny: string }`
 
 ## Capabilities
 
