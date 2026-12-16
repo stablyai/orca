@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/cli-agent-caller-capability'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
+import { planCommitMessageGeneration } from '../../../../../shared/source-control/ai/generation/commit-message-plan'
+import { resolveSourceControlAiForOperation } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { ArtifactCloudService } from '../../../../artifacts/artifact-cloud-service'
 import { Store } from '../../../../persistence/loading-store/store'
 import {
@@ -328,4 +330,117 @@ it('reports workspaceDir as a host-owned setting and lets only a person update i
     })
   }
   expect(store.getSettings().workspaceDir).toBe(browserDir)
+})
+
+it('keeps chat naming edits on the host and preserves unrelated recipes and commands', async () => {
+  const dataFile = join(directory, 'state.json')
+  const store = createSqliteTestStore(Store, { dataFile })
+  const ai = store.getSettings().sourceControlAi!
+  const commitMessage = { commandInputTemplate: 'commit {basePrompt}' }
+  store.updateSettings({
+    sourceControlAi: {
+      ...ai,
+      customAgentCommand: 'private-command',
+      actions: { ...ai.actions, commitMessage }
+    }
+  })
+  const runtime = new OrcaRuntimeService(store)
+  const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+  const desktop = { callerScope: paired, pairedDeviceId: 'desktop', clientCapabilities: person }
+  const update = (options: RpcDispatchStreamingOptions, chatNaming: unknown) =>
+    dispatcher.dispatch(
+      { id: 'save', authToken: 'test', method: 'settings.update', params: { chatNaming } },
+      options
+    )
+  const recipe = { agentArgs: '--verbose', commandInputTemplate: 'Title for {firstPrompt}' }
+  for (const options of Object.values(refused)) {
+    await expect(update(options, recipe)).resolves.toMatchObject({ ok: false })
+  }
+  await expect(update(desktop, { customAgentCommand: 'other' })).resolves.toMatchObject({
+    ok: false
+  })
+  await expect(update(desktop, { agentId: 'opencode' })).resolves.toMatchObject({ ok: true })
+  const choice = {
+    selectedModelByAgent: {
+      codex: 'test-model',
+      opencode: 'vendor/private-model',
+      pi: 'openai/gpt-5.4'
+    },
+    selectedThinkingByModel: {
+      'test-model': 'low',
+      'vendor/private-model': 'low',
+      'openai/gpt-5.4': 'off'
+    }
+  }
+  await expect(
+    update(desktop, {
+      ...recipe,
+      modelEdits: [
+        { agentId: 'opencode', field: 'model', value: 'vendor/private-model' },
+        { agentId: 'opencode', field: 'effort', modelId: 'vendor/private-model', value: 'low' },
+        { agentId: 'pi', field: 'model', value: 'openai/gpt-5.4' },
+        { agentId: 'pi', field: 'effort', modelId: 'openai/gpt-5.4', value: 'off' },
+        { agentId: 'codex', field: 'model', value: 'test-model' },
+        { agentId: 'codex', field: 'effort', modelId: 'test-model', value: 'low' }
+      ]
+    })
+  ).resolves.toMatchObject({ ok: true })
+  const read = await dispatcher.dispatch(
+    { id: 'read', authToken: 'test', method: 'settings.get' },
+    desktop
+  )
+  const saved = {
+    actions: { conversationName: { agentId: 'opencode', ...recipe } },
+    modelOverridesByOperation: { conversationName: choice }
+  }
+  expect(read).toMatchObject({
+    ok: true,
+    result: { settings: { chatNaming: { sourceControlAi: saved } } }
+  })
+  expect(JSON.stringify(read)).not.toContain('private-command')
+  const browser = await dispatcher.dispatch(
+    { id: 'read', authToken: 'test', method: 'settings.get' },
+    refused['a paired browser']
+  )
+  expect(browser).toMatchObject({ ok: true })
+  expect(browser).not.toHaveProperty('result.settings.chatNaming')
+  store.flushOrThrow()
+  const settings = readPersistedState(dataFile).settings
+  expect(
+    resolveSourceControlAiForOperation({ settings, operation: 'conversationName' })
+  ).toMatchObject({
+    ok: true,
+    value: { params: { agentId: 'opencode', model: 'vendor/private-model', thinkingLevel: 'low' } }
+  })
+  const piResolved = resolveSourceControlAiForOperation({
+    settings: {
+      ...settings,
+      sourceControlAi: {
+        ...settings.sourceControlAi!,
+        actions: {
+          ...settings.sourceControlAi!.actions,
+          conversationName: { ...recipe, agentId: 'pi' }
+        }
+      }
+    },
+    operation: 'conversationName'
+  })
+  expect(piResolved).toMatchObject({
+    ok: true,
+    value: { params: { agentId: 'pi', model: 'openai/gpt-5.4', thinkingLevel: 'off' } }
+  })
+  expect(
+    planCommitMessageGeneration(
+      piResolved.ok ? piResolved.value.params : { agentId: 'pi', model: '' },
+      'Title'
+    )
+  ).toMatchObject({
+    ok: true,
+    plan: { args: expect.arrayContaining(['--model', 'openai/gpt-5.4', '--thinking', 'off']) }
+  })
+  expect(settings.sourceControlAi).toMatchObject({
+    ...saved,
+    customAgentCommand: 'private-command',
+    actions: { commitMessage, ...saved.actions }
+  })
 })

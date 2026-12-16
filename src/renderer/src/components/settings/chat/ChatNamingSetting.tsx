@@ -1,4 +1,6 @@
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { resolveSourceControlAiForOperation } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
@@ -25,6 +27,8 @@ import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
   useHostSetting,
+  useServerSettingValue,
+  type HostSettingsReply,
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
 import { CHAT_NAME_AGENT_SECTION_ID, getChatNamingSearchEntry } from './chat-naming-search'
@@ -33,20 +37,43 @@ type ChatNamingSettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
-  /** The host picked in Settings; only the auto-name switch is host-run. */
   hostScope: SettingsHostScope
   onDirtyChange?: (dirty: boolean) => void
   forceVisible?: boolean
 }
 
-export function ChatNamingSetting({
-  settings,
+function readChatNaming({ chatNaming, defaultTuiAgent, disabledTuiAgents }: HostSettingsReply) {
+  return (
+    chatNaming && {
+      ...chatNaming,
+      defaultTuiAgent: defaultTuiAgent ?? null,
+      disabledTuiAgents: disabledTuiAgents ?? []
+    }
+  )
+}
+
+export function ChatNamingSetting(props: ChatNamingSettingProps) {
+  const { target } = props.hostScope
+  // Retry the switch and the recipe together so they share one fresh settings.get.
+  const [attempt, setAttempt] = useState(0)
+  return (
+    <ChatNamingEditor
+      key={target.kind === 'environment' ? `server-${target.environmentId}-${attempt}` : 'local'}
+      onRetry={() => setAttempt((n) => n + 1)}
+      {...props}
+    />
+  )
+}
+
+function ChatNamingEditor({
+  onRetry,
+  settings: localSettings,
   updateSettings,
   writeSourceControlAiSettings,
   hostScope,
   onDirtyChange,
   forceVisible = false
-}: ChatNamingSettingProps): React.JSX.Element | null {
+}: ChatNamingSettingProps & { onRetry: () => void }): React.JSX.Element | null {
   const t = useTranslate()
   const query = useAppStoreKey('settingsSearchQuery')
   const hostLabel = useSettingsHostLabel(hostScope.target)
@@ -61,11 +88,29 @@ export function ChatNamingSetting({
   const autoName = useHostSetting({
     owner: followsThisComputer ? LOCAL_SETTINGS_HOST_SCOPE.target : hostScope.target,
     settingKey: 'nativeChatAutoName',
-    localSettings: settings,
+    localSettings,
+    available: hostScope.available,
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
   const enabled = autoName.setting.state === 'ready' && autoName.setting.value
+  const serverId = followsThisComputer ? null : environmentId
+  const server = useServerSettingValue({
+    environmentId: hostScope.available ? serverId : null,
+    read: readChatNaming,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const remote = useMemo(
+    () =>
+      server.setting.state === 'ready' && serverId
+        ? { ...server.setting.value, environmentId: serverId }
+        : null,
+    [server.setting, serverId]
+  )
+  const ready = hostScope.available && (!serverId || !!remote)
+  const settings = remote
+    ? { ...localSettings, ...remote, commitMessageAi: undefined }
+    : localSettings
   const {
     config,
     recipe,
@@ -86,6 +131,15 @@ export function ChatNamingSetting({
     actionId: 'conversationName',
     settings,
     writeSourceControlAiSettings,
+    writeHostRecipe: remote
+      ? async (chatNaming) => {
+          let saved = true
+          await server.update({ chatNaming }, undefined, () => {
+            saved = false
+          })
+          return saved
+        }
+      : undefined,
     onDirtyChange,
     onSaveError: (error) => {
       console.error('Failed to save chat name recipe', error)
@@ -154,29 +208,58 @@ export function ChatNamingSetting({
           }
           checked={enabled}
           disabled={
-            followsThisComputer || !hostScope.available || autoName.setting.state !== 'ready'
+            followsThisComputer ||
+            !hostScope.available ||
+            autoName.readOnly ||
+            autoName.setting.state !== 'ready'
           }
           onChange={() => void autoName.update(!enabled)}
         />
         <span ref={clearDirtyOnUnmount} />
       </SearchableSetting>
-      {/* Manual names need it too; a chosen naming agent names Antigravity chats instead. */}
-      {!recipe?.agentId && !recipe?.agentArgs?.trim() ? (
+      {server.setting.state === 'error' && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 py-2 text-xs text-muted-foreground"
+        >
+          <span>
+            {t(
+              'components.settings.hostScope.loadFailed',
+              'Could not load settings for this host.'
+            )}
+          </span>
+          <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+            {t('common.retry', 'Retry')}
+          </Button>
+        </div>
+      )}
+      {serverId && server.setting.state === 'unsupported' && autoName.setting.state === 'ready' && (
+        <p className="py-2 text-xs text-muted-foreground">
+          {getHostSettingUnsupportedNote(hostLabel, t)}
+        </p>
+      )}
+      {ready && !recipe?.agentId && !recipe?.agentArgs?.trim() ? (
         <SettingsSwitchRow
           label={t('settings.chat.names.antigravity', 'Generate chat titles with Antigravity')}
-          description={antigravityNamingCopy(t, settings.antigravityChatAuth?.method)}
+          description={antigravityNamingCopy(
+            t,
+            remote ? remote.antigravityAuthMethod : settings.antigravityChatAuth?.method
+          )}
           checked={settings.antigravityChatNaming === true}
           onChange={() =>
-            updateSettings({ antigravityChatNaming: settings.antigravityChatNaming !== true })
+            remote
+              ? void server.update({ antigravityChatNaming: !remote.antigravityChatNaming })
+              : updateSettings({ antigravityChatNaming: settings.antigravityChatNaming !== true })
           }
         />
       ) : null}
-      {settings.nativeChatAutoName !== false || dirty ? (
+      {ready && (enabled || dirty) ? (
         <SettingsGroupDisclosure forceOpen={dirty || isSaving}>
           <div className="space-y-3 pt-1 pb-2">
-            {recipe?.agentId === CUSTOM_AGENT_ID ||
-            cliAgent === CUSTOM_AGENT_ID ||
-            customCommandDirty ? (
+            {!remote &&
+            (recipe?.agentId === CUSTOM_AGENT_ID ||
+              cliAgent === CUSTOM_AGENT_ID ||
+              customCommandDirty) ? (
               <CustomAgentCommandField
                 id="chat-name-custom-command"
                 value={customCommand}
@@ -194,7 +277,8 @@ export function ChatNamingSetting({
               onTextModelChoiceChange={(_id, modelChoice, agentArgs, modelEdits) =>
                 updateDraft({ ...value, modelChoice, agentArgs, modelEdits })
               }
-              writeSourceControlAiSettings={writeSourceControlAiSettings}
+              remoteHost={remote ?? undefined}
+              writeSourceControlAiSettings={remote ? undefined : writeSourceControlAiSettings}
               selectedAgent={recipe?.agentId ?? null}
               defaultAgentLabel={defaultAgentLabel}
               defaultAgentSupportText={

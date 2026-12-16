@@ -16,6 +16,12 @@ export type TextModelChange = (
 ) => void
 
 export type TextActionPickerProps = {
+  remoteHost?: {
+    environmentId: string
+    defaultTuiAgent: TuiAgent | 'blank' | null
+    disabledTuiAgents: TuiAgent[]
+    hasCustomCommand: boolean
+  }
   actionId: AiActionId
   agent: TuiAgent | 'custom' | null
   source?: SourceControlAiSettings

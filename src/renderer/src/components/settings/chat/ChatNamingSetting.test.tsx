@@ -149,25 +149,4 @@ describe('ChatNamingSetting host scope', () => {
     expect(updateLocalSettings).toHaveBeenCalledWith({ nativeChatAutoName: false })
     expect(rpcCallMock).not.toHaveBeenCalled()
   })
-
-  it('keeps the local-only naming rows reachable with a remote host selected', () => {
-    rpcCallMock.mockResolvedValue({ settings: { nativeChatAutoName: true } })
-
-    render(
-      <ChatNamingSetting
-        settings={{ ...baseSettings(), nativeChatAutoName: true }}
-        updateSettings={vi.fn()}
-        writeSourceControlAiSettings={async () => {}}
-        hostScope={{
-          target: { kind: 'environment', environmentId: 'ssh-berlin' },
-          available: true
-        }}
-        forceVisible
-      />
-    )
-
-    expect(screen.getByText('Generate chat titles with Antigravity')).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
-    expect(screen.getByTestId('local-chat-name-recipe')).toBeDefined()
-  })
 })

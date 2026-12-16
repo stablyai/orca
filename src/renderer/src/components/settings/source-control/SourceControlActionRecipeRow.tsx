@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import type { TextActionPickerProps } from './text-actions/source-control-text-action-picker-props'
 import { SourceControlTextActionAgentPicker } from './text-actions/SourceControlTextActionAgentPicker'
 import type { SourceControlAiModelEdits } from '../../../../../shared/source-control/ai/settings/source-control-ai-action-model-edits'
 import type {
@@ -45,6 +46,7 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   /** Anchor a settings deep link can scroll to and highlight. */
   sectionId?: string
   source?: SourceControlAiSettings
+  remoteHost?: TextActionPickerProps['remoteHost']
   /** Lets the text picker save model lists the CLI reports. */
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
   onTextModelChoiceChange?: (
@@ -98,6 +100,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   actionId,
   sectionId,
   source,
+  remoteHost,
   onTextModelChoiceChange,
   writeSourceControlAiSettings,
   setupDiscardSignal,
@@ -187,6 +190,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
             />
           ) : (
             <SourceControlTextActionAgentPicker
+              remoteHost={remoteHost}
               actionId={actionId}
               agent={selectedAgent}
               source={source}
