@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { agentCliUpdateStartable } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
@@ -190,7 +191,7 @@ function OpenablePill({
   )
   const lastFocused = useRef<HTMLElement | null>(null)
   // A CLI failure dialog opened from a row closes back onto that row.
-  const modalOpen = useAppStore((state) => state.activeModal !== 'none')
+  const modalOpen = useAppStoreKey('activeModal', (activeModal) => activeModal !== 'none')
   // Runs after rows re-render, which may remove the focused button.
   useEffect(() => {
     if (open) {

@@ -164,7 +164,6 @@ describe('the terminal-history GC, with projects in the drive', () => {
         referencedSessionIds: () => new Set(),
         liveWorktreeIds,
         goneByWorktreeId: new Map(),
-        mountProofByParentKey: new Map(),
         candidates: []
       })
     const isStillGone = check(new Map([['repo-1', 'L:\\src\\app']]), new Set())

@@ -1,3 +1,5 @@
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -7,7 +9,6 @@ import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/projec
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/repo-params'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { type BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
@@ -15,6 +16,7 @@ import type {
   NestedRepoScanResult,
   ProjectGroup
 } from '../../../shared/project/groups/project-group-types'
+import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
 import { notifyReposChanged } from './repos-changed-notification'
 import {
   ProjectGroupCancelNestedScanArgs,
@@ -58,7 +60,7 @@ function loadNestedRepoScanModule(): Promise<NestedRepoScanIpcModule> {
 }
 
 export function registerProjectGroupHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
   runtime: Pick<
     OrcaRuntimeService,
@@ -69,9 +71,15 @@ export function registerProjectGroupHandlers(
     | 'rekeyMigratedWorkspaceSessions'
     | 'invalidateResolvedWorktreeCache'
     | 'invalidateWorktreeScanCacheForRepo'
-  >
+  > & {
+    readonly windowOwnership?: Pick<
+      OrcaRuntimeService['windowOwnership'],
+      'migrateLocalWorktreeIds'
+    >
+  },
+  ipc: IpcHandleRegistrar
 ): void {
-  ipcMain.handle('projectGroups:checkHooks', (_event, rawArgs: unknown) => {
+  ipc.handle('projectGroups:checkHooks', (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupHooksCheck,
       rawArgs,
@@ -79,9 +87,9 @@ export function registerProjectGroupHandlers(
     )
     return runtime.checkProjectGroupHooks(args.groupId, { background: args.background })
   })
-  ipcMain.handle('projectGroups:list', () => runtimeVisibleProjectGroups(store))
+  ipc.handle('projectGroups:list', () => runtimeVisibleProjectGroups(store))
 
-  ipcMain.handle('projectGroups:create', (_event, rawArgs: unknown): ProjectGroup => {
+  ipc.handle('projectGroups:create', (_event, rawArgs: unknown): ProjectGroup => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupCreateArgs,
       rawArgs,
@@ -98,7 +106,7 @@ export function registerProjectGroupHandlers(
     return group
   })
 
-  ipcMain.handle('projectGroups:update', (_event, rawArgs: unknown): ProjectGroup | null => {
+  ipc.handle('projectGroups:update', (_event, rawArgs: unknown): ProjectGroup | null => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupUpdateArgs,
       rawArgs,
@@ -111,7 +119,7 @@ export function registerProjectGroupHandlers(
     return updated
   })
 
-  ipcMain.handle('projectGroups:updateMany', (_event, rawArgs: unknown): ProjectGroup[] | null => {
+  ipc.handle('projectGroups:updateMany', (_event, rawArgs: unknown): ProjectGroup[] | null => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupUpdateManyArgs,
       rawArgs,
@@ -124,7 +132,7 @@ export function registerProjectGroupHandlers(
     return updated
   })
 
-  ipcMain.handle('projectGroups:delete', (_event, rawArgs: unknown): boolean => {
+  ipc.handle('projectGroups:delete', (_event, rawArgs: unknown): boolean => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupSelectorArgs,
       rawArgs,
@@ -145,7 +153,7 @@ export function registerProjectGroupHandlers(
     return deleted
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'projectGroups:upgradeToMultiRepoProject',
     async (
       _event,
@@ -199,6 +207,8 @@ export function registerProjectGroupHandlers(
           runtime.invalidateWorktreeScanCacheForRepo(result.repoId)
         }
         if (result.migratedWorktreeIds?.length) {
+          // Remap main-owned window claims and views synchronously before layout flushes or catalog refreshes publish.
+          runtime.windowOwnership?.migrateLocalWorktreeIds(result.migratedWorktreeIds)
           runtime.migrateClientSessionTabSelections(result.migratedWorktreeIds)
           try {
             await store.flushPendingOrThrowAsync({
@@ -218,12 +228,17 @@ export function registerProjectGroupHandlers(
         }
       } finally {
         notifyReposChanged(mainWindow)
+        if (result.repoId) {
+          broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:changed', {
+            repoId: result.repoId
+          })
+        }
       }
       return sessionRekeyFailed ? { ...result, sessionRekeyFailed: true } : result
     }
   )
 
-  ipcMain.handle('projectGroups:moveProject', (_event, rawArgs: unknown): Repo | null => {
+  ipc.handle('projectGroups:moveProject', (_event, rawArgs: unknown): Repo | null => {
     const args = parseProjectGroupIpcArgs(
       ProjectGroupMoveProjectArgs,
       rawArgs,
@@ -245,7 +260,7 @@ export function registerProjectGroupHandlers(
     return moved
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'projectGroups:scanNested',
     async (event, rawArgs: unknown): Promise<NestedRepoScanResult> => {
       const args = parseProjectGroupIpcArgs(
@@ -258,7 +273,7 @@ export function registerProjectGroupHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'projectGroups:cancelNestedScan',
     async (_event, rawArgs: unknown): Promise<boolean> => {
       const args = parseProjectGroupIpcArgs(

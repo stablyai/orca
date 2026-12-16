@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react'
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   ProviderRateLimits,
   RateLimitWindow
@@ -47,9 +47,7 @@ export function InlineUsageBars({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const display = normalizeUsagePercentageDisplay(
-    useAppStore((state) => state.usagePercentageDisplay)
-  )
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   // Why: tick every displayed reset countdown live via one boundary-scheduled clock (#5399).
   const now = useResetCountdownClock([
     limits.session?.resetsAt,

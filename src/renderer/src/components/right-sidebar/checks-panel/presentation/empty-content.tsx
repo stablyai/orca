@@ -5,6 +5,7 @@ import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import {
   getChecksPanelReviewState,
+  checksPanelDivergedTwins,
   checksPanelOperationLabel,
   shouldShowChecksPanelPublishBranchAction
 } from './checks-panel-empty-state'
@@ -58,7 +59,9 @@ export function ChecksPanelEmptyContent({
     handlePublishBranch,
     handleRefresh,
     handleSyncBranch,
+    handlePullBranch,
     handleForcePushBranch,
+    isPullingBranch,
     isForcePushingBranch,
     hardRefreshError,
     hostedReviewCreateCopy,
@@ -74,6 +77,7 @@ export function ChecksPanelEmptyContent({
     linkedPR,
     linkedReviewNumber,
     manualRefreshError,
+    orcaRebase,
     panelContextKey,
     prAiGenerationEnabled,
     prBase,
@@ -212,7 +216,13 @@ export function ChecksPanelEmptyContent({
         gitStatusPhase: emptyGitStatusPhase,
         hasUpstream: publishActionRemoteStatus?.hasUpstream,
         hasCurrentBranch: Boolean(branch),
-        requiresForcePushWithLease: shouldForcePushWithLeaseForUpstream(publishActionRemoteStatus)
+        requiresForcePushWithLease: shouldForcePushWithLeaseForUpstream(publishActionRemoteStatus),
+        divergedTwins: checksPanelDivergedTwins(
+          publishActionRemoteStatus,
+          orcaRebase,
+          branch,
+          activeWorktree.pushTarget
+        )
       },
       t
     )
@@ -245,7 +255,10 @@ export function ChecksPanelEmptyContent({
     const reviewShowOpenReview =
       reviewState.recovery.includes('open_review') && Boolean(reviewState.openReviewUrl)
     const reviewShowSyncBranch = reviewState.workflowAction === 'sync_branch'
-    const reviewShowForcePushBranch = reviewState.workflowAction === 'force_push_branch'
+    const reviewShowPullBranch = reviewState.workflowAction === 'pull_branch'
+    // Pull path keeps Force Push as the outline alternative.
+    const reviewShowForcePushBranch =
+      reviewState.workflowAction === 'force_push_branch' || reviewShowPullBranch
     // Keep recovery actions independent so preserved composers still expose Retry after transient failures.
     const reviewShowActionRow =
       canPublishBranch ||
@@ -330,13 +343,16 @@ export function ChecksPanelEmptyContent({
             <ChecksPanelBranchActionButtons
               canPublishBranch={canPublishBranch}
               reviewShowSyncBranch={reviewShowSyncBranch}
+              reviewShowPullBranch={reviewShowPullBranch}
               reviewShowForcePushBranch={reviewShowForcePushBranch}
               isPublishingBranch={isPublishingBranch}
               isSyncingBranch={isSyncingBranch}
+              isPullingBranch={isPullingBranch}
               isForcePushingBranch={isForcePushingBranch}
               isRemoteOperationActive={isRemoteOperationActive}
               onPublish={handlePublishBranch}
               onSync={handleSyncBranch}
+              onPull={handlePullBranch}
               onForcePush={handleForcePushBranch}
             />
             {reviewShowOpenReview && reviewState.openReviewUrl ? (

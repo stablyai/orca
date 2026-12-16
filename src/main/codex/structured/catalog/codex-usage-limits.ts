@@ -23,7 +23,11 @@ const TRY_AGAIN_AT =
   /\btry again at (?:([a-z]{3}) (\d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}):(\d{2}) ([ap]m)\./i
 
 /** The reset Codex's error text names; undefined unless it reads exactly as a time still to come. */
-export function codexUsageLimitResetFromText(text: string, now: number): number | undefined {
+export function codexUsageLimitResetFromText(
+  text: string,
+  now: number,
+  failureAt = now
+): number | undefined {
   const match = TRY_AGAIN_AT.exec(text)
   if (!match) {
     return undefined
@@ -34,10 +38,10 @@ export function codexUsageLimitResetFromText(text: string, now: number): number 
   if (hour < 1 || hour > 12 || minute > 59) {
     return undefined
   }
-  const today = new Date(now)
-  const month = monthName ? MONTHS.indexOf(monthName.toLowerCase()) : today.getMonth()
-  const day = dayText ? Number(dayText) : today.getDate()
-  const year = yearText ? Number(yearText) : today.getFullYear()
+  const failureDate = new Date(failureAt)
+  const month = monthName ? MONTHS.indexOf(monthName.toLowerCase()) : failureDate.getMonth()
+  const day = dayText ? Number(dayText) : failureDate.getDate()
+  const year = yearText ? Number(yearText) : failureDate.getFullYear()
   const at = new Date(
     year,
     month,
@@ -93,7 +97,7 @@ export class CodexUsageLimits {
     return true
   }
 
-  failure(payload: unknown) {
+  failure(payload: unknown, failureAt?: number) {
     const info = readCodexErrorInfo(payload)
     if (info?.error !== 'usageLimitExceeded') {
       return null
@@ -103,7 +107,7 @@ export class CodexUsageLimits {
     const text = [message, additional && additional !== message ? additional : null]
       .filter((part): part is string => part !== null)
       .join('\n')
-    const limit = this.limit(text)
+    const limit = this.limit(text, failureAt)
     return agentSessionFailureFact('usageLimitReached', {
       ...(limit ? { usageLimit: limit } : {}),
       detail: providerDiagnostic(text, 'person')
@@ -111,7 +115,8 @@ export class CodexUsageLimits {
   }
 
   /** All spent windows must reset; report the latest only if every reset is known. */
-  private limit(text: string): AgentSessionUsageLimit | null {
+  private limit(text: string, failureAt: number | undefined): AgentSessionUsageLimit | null {
+    const now = this.now()
     const monthlyPlan = this.snapshot.planType === 'free' || this.snapshot.planType === 'go'
     const reported = (
       [
@@ -137,7 +142,7 @@ export class CodexUsageLimits {
           : undefined
       return [{ window, resetsAt: raw.resetsAt, usedPercent: raw.usedPercent }]
     })
-    const spent = codexSpentRateLimitWindows(reported, this.now())
+    const spent = codexSpentRateLimitWindows(reported, now)
     const reached = this.snapshot.rateLimitReachedType
     const credits = typeof reached === 'string' && reached.endsWith('credits_depleted')
     const window: AgentSessionUsageLimitWindow | undefined = credits
@@ -151,9 +156,9 @@ export class CodexUsageLimits {
     // Without a full report, the time the error itself names; the report wins when it has one.
     const resetsAt =
       (resets.length > 0 && resets.length === spent.length
-        ? usageLimitResetsAt(Math.max(...resets), this.now())
+        ? usageLimitResetsAt(Math.max(...resets), now)
         : undefined) ??
-      (this.localClock ? codexUsageLimitResetFromText(text, this.now()) : undefined)
+      (this.localClock ? codexUsageLimitResetFromText(text, now, failureAt) : undefined)
     return window || resetsAt
       ? { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
       : null

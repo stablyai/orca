@@ -20,6 +20,8 @@ export type DiffSection = {
   dirty: boolean
   /** A save was refused because disk changed since this section loaded. */
   saveConflict?: true
+  /** Kept across a Git change for its unsaved edit; reload once that edit is gone. */
+  baselineStale?: true
   diffResult: GitDiffResult | null
   encodingKey?: string
   operation?: ReturnType<typeof acquireEditorFileOperation>

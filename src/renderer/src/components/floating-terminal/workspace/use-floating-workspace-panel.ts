@@ -13,6 +13,7 @@ import {
 import { createFloatingWorkspaceTourInteractionSnapshot } from '@/components/floating-terminal/workspace/floating-workspace-tour-interaction-snapshot'
 import { persistFloatingTerminalPanelOpen } from '../state/floating-terminal-panel-view-state'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectFloatingVisibleTabCount,
   selectFloatingWorkspaceEnabled
@@ -23,7 +24,7 @@ export type FloatingWorkspacePanelState = ReturnType<typeof useFloatingWorkspace
 
 /** Persist floating-overlay state and return focus on close, including external toggle/disable requests. */
 export function useFloatingWorkspacePanel() {
-  const open = useAppStore((s) => s.floatingWorkspacePanelOpen)
+  const open = useAppStoreKey('floatingWorkspacePanelOpen')
   const setOpen = appStoreActions.setFloatingWorkspacePanelOpen
   const tourInteractionSnapshotRef = useRef<{
     wasPreviouslyInteracted?: boolean
@@ -32,13 +33,17 @@ export function useFloatingWorkspacePanel() {
   } | null>(null)
 
   const enabled = useAppStore(selectFloatingWorkspaceEnabled)
-  const enabledInSettings = useAppStore((s) => s.settings?.floatingTerminalEnabled === true)
-  // Unhydrated null settings are not a user disable; wait for the atomic settings replacement.
-  const settingsHydrated = useAppStore((s) => s.settings != null)
-  const triggerLocation = useAppStore(
-    (s) => s.settings?.floatingTerminalTriggerLocation ?? 'floating-button'
+  const enabledInSettings = useAppStoreKey(
+    'settings',
+    (settings) => settings?.floatingTerminalEnabled === true
   )
-  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
+  // Unhydrated null settings are not a user disable; wait for the atomic settings replacement.
+  const settingsHydrated = useAppStoreKey('settings', (settings) => settings != null)
+  const triggerLocation = useAppStoreKey(
+    'settings',
+    (settings) => settings?.floatingTerminalTriggerLocation ?? 'floating-button'
+  )
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
   const visibleTabCount = useAppStore(selectFloatingVisibleTabCount)
 
   // Return focus to the prior surface when hotkey-minimizing the overlay.

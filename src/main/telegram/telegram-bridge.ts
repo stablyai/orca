@@ -1,6 +1,7 @@
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 // Bridges TelegramRouter events to ExternalConversationSeam, live status, inline buttons & outbox.
 import type { Bot } from '../../shared/bot-types'
+import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -8,6 +9,7 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import {
   parseTelegramConversationExternalId,
   type TelegramRoutedCallback,
@@ -19,7 +21,7 @@ import {
   deliverTelegramAnswer,
   postTelegramPrompt,
   resolveTelegramCallback,
-  retireTelegramPrompt,
+  retireTelegramPrompts,
   telegramReplyAccount,
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
@@ -31,6 +33,7 @@ import {
   TelegramAnswerProgress
 } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
+import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 
 export { telegramReplyAccount }
 
@@ -48,7 +51,8 @@ export type TelegramBridgeDeps = {
 
 export class TelegramBridge {
   private readonly slots: TelegramTurnSlots
-  private readonly prompts = new Map<string, PendingTelegramPrompt>()
+  private readonly prompts = new ConnectorPromptCards<PendingTelegramPrompt>((p) => p.token)
+  private readonly answering = new Set<string>()
   private readonly draining = new Map<string, Promise<void>>()
   // A wake during a drain: that drain reads again once it finishes, so a reply filled after its read
   // is not left owed.
@@ -68,7 +72,7 @@ export class TelegramBridge {
   startWatching(): void {
     const seam = this.unwatch ? null : this.deps.seam()
     if (seam) {
-      this.unwatch = seam.watch(this.deps.host(), (e) => {
+      this.unwatch = seam.watch(asLocalBridge(this.deps.host()), (e) => {
         void this.handleSeamEvent(e).catch((err: unknown) => console.warn('[telegram-bridge]', err))
       })
     }
@@ -78,12 +82,12 @@ export class TelegramBridge {
     this.unwatch?.()
     this.unwatch = null
     this.clearBot()
-    this.prompts.clear()
   }
 
   clearBot(id?: string): void {
     this.slots.clearBot(id)
     this.progress.clearBot(id)
+    this.prompts.clear(id ? `telegram:${id}:` : '')
     for (const [botId, timer] of this.retryTimers.entries()) {
       if (!id || botId === id) {
         clearTimeout(timer)
@@ -122,7 +126,7 @@ export class TelegramBridge {
       client,
       routed.message,
       routed.target,
-      [routed.contextBlock, routed.text],
+      [routed.text],
       () => this.deps.stateStore.claimMessage(telegramBotId, noticeKey, this.now()),
       { agent: routed.bot.agent, ensureChat: () => this.deps.host().chat?.ensure() }
     )
@@ -143,13 +147,13 @@ export class TelegramBridge {
       kind: routed.isDm ? ('direct_message' as const) : ('group_message' as const),
       id: message.chat.title ?? `@${routed.botRef.botUsername}`
     }
-    const asker = {
+    const asker: ConnectorAsker = {
       userId: routed.senderId,
       name: routed.senderName,
       role: routed.role,
       place,
       text,
-      context: []
+      context: routed.context
     }
     const reply = { account: telegramReplyAccount(target.telegramBotId) }
     const host = this.deps.host()
@@ -189,7 +193,8 @@ export class TelegramBridge {
       seam: this.deps.seam(),
       host: this.deps.host,
       stopIndex: this.slots.stopIndex,
-      prompts: this.prompts
+      prompts: this.prompts,
+      answering: this.answering
     })
   }
 
@@ -263,6 +268,16 @@ export class TelegramBridge {
     if (!target || (!client && event.kind !== 'turn-ended')) {
       return
     }
+    if (
+      client &&
+      (await this.prompts.handle(event, {
+        post: (prompt) =>
+          postTelegramPrompt(client, this.deps.stateStore, target, externalId, prompt),
+        retire: (cards, why) => retireTelegramPrompts(client, cards, why)
+      }))
+    ) {
+      return
+    }
     if (event.kind === 'activity' && client) {
       const head = this.slots.turns.get(externalId)?.[0]
       const now = this.now()
@@ -279,17 +294,6 @@ export class TelegramBridge {
             replyMarkup: buildStopKeyboard(head.shortTurnId)
           })
           .catch(() => undefined)
-      }
-    } else if (event.kind === 'prompt' && client && event.answered) {
-      await retireTelegramPrompt(client, this.prompts, {
-        externalId,
-        promptId: event.prompt.promptId,
-        answeredWith: event.answeredWith
-      })
-    } else if (event.kind === 'prompt' && client) {
-      const posted = await postTelegramPrompt(client, target, externalId, event.prompt)
-      if (posted) {
-        this.prompts.set(posted.token, posted.entry)
       }
     } else if (event.kind === 'turn-ended') {
       await handleTelegramTurnEndReply({

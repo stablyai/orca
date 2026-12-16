@@ -2,7 +2,7 @@ import { verifyChat } from './verified-chat'
 import { readProblem, isTransientReadError } from './imessage-retry'
 import { createHmac } from 'node:crypto'
 import { withMessagesSnapshot, type Source } from './messages-snapshot'
-import type { DatabaseSync } from 'node:sqlite'
+import type SyncDatabase from '../sqlite/sync-database'
 import type { IMessageConnection } from '../../shared/connector-imessage-contract'
 import {
   reconcileCursor,
@@ -40,7 +40,7 @@ function snapshot<T>(path: string, target: SelfChat, work: (source: Snapshot) =>
 }
 
 export function connect(
-  state: DatabaseSync,
+  state: SyncDatabase,
   path: string,
   target: SelfChat,
   now: number,
@@ -79,7 +79,7 @@ export function loadRows(
   since: number,
   now: number,
   secret: Uint8Array,
-  state?: DatabaseSync,
+  state?: SyncDatabase,
   cursor = after
 ) {
   const { address } = target
@@ -148,7 +148,7 @@ export function loadRows(
 }
 
 export type Reader = {
-  state: DatabaseSync
+  state: SyncDatabase
   path: string
   target: SelfChat
   connection: IMessageConnection

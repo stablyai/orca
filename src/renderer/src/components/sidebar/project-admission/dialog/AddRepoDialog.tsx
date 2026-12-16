@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteRepo } from './AddRepoSteps'
 import { useCreateRepo } from '../create/useCreateRepo'
 import { AddRepoDialogStepContent } from './AddRepoDialogStepContent'
@@ -27,7 +27,9 @@ import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ah
 import { appStoreActions } from '@/store/actions'
 
 export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps) {
-  const isOpen = useAppStore((s) => (hosted ? hosted.open : s.activeModal === 'add-repo'))
+  const isOpen = useAppStoreKey('activeModal', (activeModal) =>
+    hosted ? hosted.open : activeModal === 'add-repo'
+  )
   const modalPaths = useAddRepoDialogModalPaths(Boolean(hosted), hosted?.entryRequest)
   const addRepoPath = appStoreActions.addRepoPath
   const addNonGitFolder = appStoreActions.addNonGitFolder
@@ -35,9 +37,9 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
   const scanNestedRepos = appStoreActions.scanNestedRepos
   const cancelNestedRepoScan = appStoreActions.cancelNestedRepoScan
   const importNestedRepos = appStoreActions.importNestedRepos
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const fetchWorktrees = appStoreActions.fetchWorktrees
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const { closeModal, closeForFolderHandoff, finishProjectAdd } = useAddRepoHostedController(hosted)
   const [step, setStep] = useAddRepoEntryStepState(isOpen, modalPaths.entryRequest)
   const [isAdding, setIsAdding] = useState(false)
