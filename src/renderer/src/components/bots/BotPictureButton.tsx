@@ -143,6 +143,7 @@ export function BotPictureButton({
             footer={slackNote}
             generate={face}
             onIntakeStart={picture.beginIntake}
+            onDone={() => setOpen(false)}
             onOpenSignIn={(openSettings) => {
               setOpen(false)
               openSettings()

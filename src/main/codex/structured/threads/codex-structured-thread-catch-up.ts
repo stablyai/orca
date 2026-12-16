@@ -199,7 +199,9 @@ export async function catchUpCodexThread(input: {
         nativePromptKeys: view.nativePromptKeys,
         subagentExecutions: input.subagentExecutions,
         outsideNotice:
-          view.hasRows && !input.helper ? continuedOutsideNotice(missing.rewound) : undefined,
+          view.hasRows && !input.helper && (!view.endedOutside || missing.rewound)
+            ? continuedOutsideNotice(missing.rewound)
+            : undefined,
         liveTurns: input.liveTurns === true,
         ...(input.helper ? { helper: input.helper } : {}),
         ...(input.onSpawn ? { onSpawn: input.onSpawn } : {}),

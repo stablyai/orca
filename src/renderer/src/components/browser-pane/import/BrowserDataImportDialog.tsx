@@ -327,6 +327,15 @@ function BrowserDataImportDialogOpen({
                     />
                   ) : null
                 }
+                cookiesSummary={
+                  siteScope.scope.mode === 'chosen'
+                    ? t('browser.cookieRefresh.rowSiteCount', '{{count}} sites', {
+                        count: siteScope.scope.sites.length,
+                        defaultValue_one: '{{count}} site'
+                      })
+                    : ((siteScope.scope.mode === 'page' ? siteScope.pageSite : null) ??
+                      t('browser.import.sites.all', 'All sites'))
+                }
               />
 
               {topError ? (
