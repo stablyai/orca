@@ -7,9 +7,11 @@ import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
   getProviderDisplayName,
-  getUsageWindowSections
+  getUsageWindowSections,
+  WEEKLY_WINDOW_MINUTES
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -21,13 +23,14 @@ import {
 import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
 import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
 import {
-  getTopScopedSection,
   getUsageHeadlineSection,
   shortUsageLabel,
   type UsageSection,
   usedSections
 } from '../../status-bar/usage/usage-headline-sections'
 import { formatBalanceOnlyLabel } from '../../status-bar/usage/format-compact-extra-usage'
+import { formatSummaryPoolGroupLabel } from '../../status-bar/usage/usage-pool-label'
+import { formatWindowLabel } from '../../status-bar/usage/rate-limit-window-localized-label'
 import { UsageBar } from '../../status-bar/usage/usage-meter'
 import { getUsageHealthTone } from '../../status-bar/usage/usage-health-tone'
 import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percentage-label'
@@ -169,17 +172,7 @@ export function AccountUsageSummary({
       </span>
     )
   }
-  // Antigravity shows its Gemini pool and its Claude/GPT pool, as Claude and Codex show two windows.
-  const scoped = limits.provider === 'antigravity' ? getTopScopedSection(limits, t) : null
-  const windows =
-    limits.weekly && limits.session && !scoped
-      ? [
-          { window: limits.weekly, label: '' },
-          { window: limits.session, label: '' }
-        ]
-      : scoped
-        ? [headline, scoped]
-        : [headline]
+  const windows = accountUsageWindows(limits, headline)
   const blocked = getBlockedUsageWindows(limits)
   return (
     <span
@@ -188,19 +181,57 @@ export function AccountUsageSummary({
         refreshing && 'motion-safe:animate-pulse'
       )}
     >
-      {windows.map((section) => (
-        <AccountLimit
-          key={
-            section === scoped ? 'scoped' : section.window === limits.weekly ? 'weekly' : 'primary'
-          }
-          limits={limits}
-          section={section}
-          display={display}
-          blocker={blocked.get(section.window)}
-        />
-      ))}
+      {windows.map((section) =>
+        section.window ? (
+          <AccountLimit
+            key={section.window.windowMinutes}
+            limits={limits}
+            section={section}
+            display={display}
+            blocker={blocked.get(section.window)}
+          />
+        ) : (
+          <span
+            key={section.label}
+            className="col-span-3 flex justify-between text-muted-foreground"
+          >
+            <span>{section.label}</span>
+            <span>—</span>
+          </span>
+        )
+      )}
     </span>
   )
+}
+
+function accountUsageWindows(
+  limits: ProviderRateLimits,
+  headline: UsageSection
+): (UsageSection | { label: string; window: null })[] {
+  if (limits.provider === 'antigravity' && limits.buckets?.length) {
+    // Keep each period in place even when agy omits one. Account details show all pools.
+    const periods = [300, WEEKLY_WINDOW_MINUTES]
+    const pools = selectAntigravitySummaryBuckets(limits.buckets)
+      .filter((bucket) => periods.includes(bucket.windowMinutes))
+      .sort((a, b) => b.usedPercent - a.usedPercent)
+    const first = pools[0]
+    if (!first) {
+      return [headline]
+    }
+    const group = formatSummaryPoolGroupLabel(limits, first)
+    return periods.map((minutes) => {
+      const window = pools.find((bucket) => bucket.windowMinutes === minutes)
+      return window
+        ? { window, label: window.name }
+        : { window: null, label: `${group ?? ''} ${formatWindowLabel(minutes)}`.trim() }
+    })
+  }
+  return limits.weekly && limits.session
+    ? [
+        { window: limits.weekly, label: '' },
+        { window: limits.session, label: '' }
+      ]
+    : [headline]
 }
 
 function AccountLimit({

@@ -36,6 +36,9 @@ export async function resolveGitStatusUpstreamRef(
   if (fields[2] === upstreamName) {
     return exactRefFromOutput(fields[1])
   }
+  if (!upstreamName || upstreamName.startsWith('-')) {
+    return undefined
+  }
   try {
     const effective = await execGit(
       ['rev-parse', '--symbolic-full-name', '--end-of-options', upstreamName],

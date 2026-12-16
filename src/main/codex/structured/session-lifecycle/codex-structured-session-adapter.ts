@@ -46,6 +46,7 @@ import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
 import * as cliFreshness from '../launch/codex-launched-cli-freshness'
+import { catchUpCodexGoneRun } from '../threads/codex-gone-run-catch-up'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -91,6 +92,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   readonly mcpApps = createCodexMcpApps(this.sessions)
 
   supportsLocation = supportsCodexStructuredLocation
+  catchUpGoneRun = catchUpCodexGoneRun
 
   readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
     this.sessions.get(sessionId)?.skillReport?.read()
@@ -285,11 +287,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.acquisitions.endings.retire(id, generation)
 
   compact: NonNullable<SessionAdapter['compact']> = (input) =>
-    prompts.compactCodexStructuredSession(
-      this.session(input.sessionId),
-      input,
-      this.deps.requestTimeoutMs
-    )
+    prompts.compactCodexStructuredSession(this.sessions, input, this.deps.requestTimeoutMs)
 
   changeThreadGoal: NonNullable<SessionAdapter['changeThreadGoal']> = (input) => {
     const session = this.session(input.sessionId)

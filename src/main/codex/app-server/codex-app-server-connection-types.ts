@@ -1,3 +1,11 @@
+import type { AgentSessionLaunchedAccountRoute } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+
+export type CodexLaunchAccountBinding = {
+  route: AgentSessionLaunchedAccountRoute
+  accountId?: string
+  codexHome: string | null
+}
+
 export type CodexAppServerServerRequest = {
   id: number | string
   method: string
@@ -51,6 +59,8 @@ export type CodexAppServerConnection = {
   readonly closeResult?: ProviderProcessCloseResult | null
   /** The root exited, but the forced kill of its process tree could not prove the tree gone. */
   readonly processTreeUnproven?: boolean
+  /** The proven launch account binding of the server serving this connection, when pooled. */
+  readonly launchAccount?: CodexLaunchAccountBinding
   /** Present when the terminal daemon runs this app-server for the chat. */
   readonly relay?: {
     /** Stable per-app-server daemon relay id, preserved across Orca restarts while the server lives. */
