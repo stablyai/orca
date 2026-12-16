@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
@@ -9,6 +9,10 @@ import {
 } from '../layout/orca-runtime-layout-owner-start-fixture'
 import { registerBoundPty, withBoundPane } from '../layout/bind-first-pane.test-fixture'
 import { storeOf } from '../layout/profile-session-store.test-fixture'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 it('publishes a rename and reset for a live terminal the open host window holds no pane for', async () => {
   const { runtime, session } = setupLayoutOwnerRuntime()
@@ -206,7 +210,9 @@ it.each([
 )
 
 it('keeps a hooked agent and its chat session on the phone when its terminal is renamed bash', async () => {
-  const now = Date.now()
+  const now = 1_700_000_000_000
+  // The PTY's process start comes from the same pinned clock, so the hook row stays fresh.
+  vi.useFakeTimers({ toFake: ['Date'], now })
   const hookRow: Omit<AgentStatusIpcPayload, 'paneKey'> = {
     agentType: 'codex',
     providerSession: { key: 'session_id', id: 'codex-session' },

@@ -27,7 +27,6 @@ import { restatedSegmentAgentType } from './restated-segment-agent-type'
 import {
   classifyAgentTitle,
   getLatestAgentCandidate,
-  getLatestLeafTitle,
   getLatestPtyTitle,
   terminalTitleBlocksExplicitAgentStatus
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
@@ -71,24 +70,9 @@ export function buildRuntimeMobileAgentStatus(
       : {}
   const leaf = host.getLeaf(tab)
   const trackerOnlyTitle = host.getTrackedTitle(pty?.ptyId ?? leaf?.ptyId ?? null)
-  // The pane's titles first, as terminal show and wait read them: a phone or CLI rename stamps
-  // the PTY title so the name outranks later agent titles, and a name says nothing of the agent.
-  const ptyTitlesOnly =
-    pty !== null && !(leaf?.ptyId === pty.ptyId && getLatestLeafTitle(leaf, null) !== null)
-  const titleCandidate = ptyTitlesOnly
-    ? getLatestAgentCandidate(
-        {
-          title: pty.title,
-          updatedAt: pty.titleUpdatedAt,
-          observedAtEpochMs: pty.titleObservedAtEpochMs ?? null
-        },
-        {
-          title: pty.lastOscTitle,
-          updatedAt: pty.lastOscTitleAt,
-          observedAtEpochMs: pty.lastOscTitleEpochMs
-        }
-      )
-    : leaf
+  // Pane titles win: a phone or CLI rename stamps pty.title with a name that says nothing of the agent.
+  const leafCandidate =
+    leaf && (pty === null || leaf.ptyId === pty.ptyId)
       ? getLatestAgentCandidate(
           { title: leaf.paneTitle, updatedAt: leaf.paneTitleUpdatedAt, observedAtEpochMs: null },
           {
@@ -98,6 +82,22 @@ export function buildRuntimeMobileAgentStatus(
           }
         )
       : null
+  const titleCandidate =
+    leafCandidate ??
+    (pty
+      ? getLatestAgentCandidate(
+          {
+            title: pty.title,
+            updatedAt: pty.titleUpdatedAt,
+            observedAtEpochMs: pty.titleObservedAtEpochMs ?? null
+          },
+          {
+            title: pty.lastOscTitle,
+            updatedAt: pty.lastOscTitleAt,
+            observedAtEpochMs: pty.lastOscTitleEpochMs
+          }
+        )
+      : null)
   const ptyTitle = titleCandidate?.title?.trim() || null
   const ptyTitleClassification = classifyAgentTitle(ptyTitle)
   const nonAgentTitle = ptyTitle !== null && ptyTitleClassification !== 'agent'
