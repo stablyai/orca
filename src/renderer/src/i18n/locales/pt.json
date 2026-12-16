@@ -35001,7 +35001,7 @@
       },
       "manual": {
         "devConsole": "Abrir Console de Desenvolvedor do {{service}}",
-        "step1Tail": "e clique em <strong>Create Custom App</strong> com o nome <strong>{{name}}</strong>.",
+        "step1Tail": "e clique em <strong>Create Custom App</strong> com o nome <strong>{{name}}</strong>, ou use um app existente.",
         "step2": "Em <strong>Add Features</strong>, ative <strong>Bot</strong>. Em <strong>Permissions & Scopes</strong>, importe em lote este JSON de permissões:",
         "copyPermissions": "Copiar JSON de permissões",
         "step3": "Em <strong>Credentials & Basic Info</strong>, cole <strong>App ID</strong> e <strong>App Secret</strong> abaixo e clique em <strong>Conectar</strong>.",

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { expect, it } from 'vitest'
 import { CodexUsageLimits } from './codex-usage-limits'
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -116,4 +117,58 @@ it('skips a spent window that already reset', () => {
 it("ignores the text's time when Codex runs elsewhere (WSL, SSH, a remote host)", () => {
   const elsewhere = new CodexUsageLimits(() => NOW, false)
   expect(resetOf('You’ve hit your usage limit. Try again at 3:05 PM.', elsewhere)).toBeUndefined()
+})
+
+it('chooses a repeated reset minute at failure time and keeps it bound during replay', () => {
+  const parser = new URL('./codex-usage-limits.ts', import.meta.url).href
+  const output = execFileSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      '--input-type=module',
+      '-e',
+      `
+        import { CodexUsageLimits, codexUsageLimitResetFromText } from ${JSON.stringify(parser)}
+        const first = Date.parse('2026-11-01T05:30:30Z')
+        const between = Date.parse('2026-11-01T05:45Z')
+        const gap = Date.parse('2026-03-08T07:30Z')
+        const text = 'Try again at 1:30 AM.'
+        const payload = { error: { message: text, codexErrorInfo: 'usageLimitExceeded' } }
+        const local = new CodexUsageLimits(() => between, true)
+        const withReport = new CodexUsageLimits(() => between, true)
+        const reported = Date.parse('2026-11-01T07:00Z')
+        withReport.observe('notification:account/rateLimits/updated', {
+          rateLimits: { primary: { usedPercent: 100, resetsAt: reported / 1000 } }
+        })
+        console.log(JSON.stringify({
+          repeated: local.failure(payload)?.usageLimit?.resetsAt ?? null,
+          first: codexUsageLimitResetFromText(text, first) ?? null,
+          replay: local.failure(payload, first)?.usageLimit?.resetsAt ?? null,
+          dated: codexUsageLimitResetFromText('Try again at Nov 1st, 2026 1:30 AM.', between) ?? null,
+          gapUpcoming: codexUsageLimitResetFromText('Try again at 2:30 AM.', gap - 90 * 60_000) ?? null,
+          gapPassed: codexUsageLimitResetFromText('Try again at 2:30 AM.', gap) ?? null,
+          datedGap: codexUsageLimitResetFromText('Try again at Mar 8th, 2026 2:30 AM.', gap) ?? null,
+          feb30: codexUsageLimitResetFromText('Try again at Feb 30th, 2026 3:05 PM.', Date.parse('2026-02-28T00:00Z')) ?? null,
+          apr31: codexUsageLimitResetFromText('Try again at Apr 31st, 2026 3:05 PM.', Date.parse('2026-04-30T00:00Z')) ?? null,
+          remote: new CodexUsageLimits(() => between).failure(payload)?.usageLimit?.resetsAt ?? null,
+          reported: withReport.failure(payload)?.usageLimit?.resetsAt ?? null
+        }))
+      `
+    ],
+    { encoding: 'utf8', env: { ...process.env, TZ: 'America/New_York' } }
+  )
+  expect(JSON.parse(output)).toEqual({
+    repeated: Date.parse('2026-11-01T06:31Z'),
+    first: Date.parse('2026-11-01T05:31Z'),
+    replay: null,
+    dated: Date.parse('2026-11-01T06:31Z'),
+    gapUpcoming: null,
+    gapPassed: null,
+    datedGap: null,
+    feb30: null,
+    apr31: null,
+    remote: null,
+    reported: Date.parse('2026-11-01T07:00Z')
+  })
 })

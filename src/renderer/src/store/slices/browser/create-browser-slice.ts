@@ -5,7 +5,11 @@ import { createBrowserProfileSwitchActions } from './profiles/browser-profile-sw
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { deferAsyncActions } from '../../lazy-async-slice-actions'
-import type { BrowserSlice } from './browser-slice-contract'
+import type {
+  BrowserPageCookieImportRoute,
+  BrowserSlice,
+  BrowserSliceGet
+} from './browser-slice-contract'
 import { createBrowserHostActions } from './hosts/browser-host-actions'
 import { createBrowserTabActions } from './tabs/browser-tab-actions'
 import { createBrowserCloseActions } from './cleanup/browser-close-actions'
@@ -17,7 +21,6 @@ import { createBrowserPageStateActions } from './pages/browser-page-state-action
 import { createBrowserAudioActions } from './audio/browser-audio-actions'
 import { createBrowserHydrationActions } from './hydration/browser-hydration-actions'
 import { createBrowserManagedProfileActions } from './profiles/browser-managed-profile-actions'
-import { createBrowserProfileImportActions } from './profiles/browser-profile-import-actions'
 import { createBrowserHistoryActions } from './history/browser-history-actions'
 import {
   getBrowserSettingsHostId,
@@ -25,6 +28,21 @@ import {
 } from './hosts/browser-host-state'
 import { pageCookieImportHostId } from './profiles/browser-page-cookie-import-route'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+
+// Cookie imports never reject; a chunk that fails to load reports like a failed import.
+function cookieImportLoadFailure(
+  get: BrowserSliceGet,
+  error: unknown,
+  pageRoute?: BrowserPageCookieImportRoute | null
+) {
+  const hostId = pageCookieImportHostId(pageRoute) ?? getBrowserSettingsHostId(get())
+  return retainCookieImportExecutionHost(
+    { ok: false, reason: error instanceof Error ? error.message : String(error) },
+    hostId,
+    selectExecutionHostDisplayLabel(get(), hostId),
+    'client'
+  )
+}
 
 export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = (set, get) => ({
   browserTabsByWorktree: {},
@@ -75,24 +93,22 @@ export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = 
       'createBrowserSessionProfile',
       'deleteBrowserSessionProfile',
       'importCookiesFromBrowser',
+      'importCookiesToProfile',
+      'fetchDetectedBrowsers',
       'clearBrowserProfileCookies'
     ],
     {
       fetchBrowserSessionProfiles: () => undefined,
       createBrowserSessionProfile: () => null,
       deleteBrowserSessionProfile: () => false,
-      importCookiesFromBrowser: (error, _profileId, _family, _profile, pageRoute) => {
-        const hostId = pageCookieImportHostId(pageRoute) ?? getBrowserSettingsHostId(get())
-        return retainCookieImportExecutionHost(
-          { ok: false, reason: error instanceof Error ? error.message : String(error) },
-          hostId,
-          selectExecutionHostDisplayLabel(get(), hostId),
-          'client'
-        )
-      },
+      importCookiesFromBrowser: (error, _profileId, _family, _profile, pageRoute) =>
+        cookieImportLoadFailure(get, error, pageRoute),
+      importCookiesToProfile: (error, _profileId, pageRoute) =>
+        cookieImportLoadFailure(get, error, pageRoute),
+      fetchDetectedBrowsers: () => undefined,
       clearBrowserProfileCookies: () => false
     }
   ),
-  ...createBrowserProfileImportActions(set, get),
+  clearBrowserSessionImportState: () => set({ browserSessionImportState: null }),
   ...createBrowserHistoryActions(set, get)
 })

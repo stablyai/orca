@@ -41,6 +41,7 @@ export class FakeLarkServer {
 
   readonly ops: RecordedMessageOp[] = []
   readonly reactions: { messageId: string; emojiType: string }[] = []
+  readonly deletedReactions: { messageId: string; reactionId: string }[] = []
   readonly uploads: { fileName: string; fileKey: string }[] = []
   readonly resourceRequests: { messageId: string; fileKey: string; type?: string }[] = []
   readonly connectCounts = new Map<string, number>()
@@ -71,6 +72,7 @@ export class FakeLarkServer {
             tokens: this.tokens,
             ops: this.ops,
             reactions: this.reactions,
+            deletedReactions: this.deletedReactions,
             uploads: this.uploads,
             resources: this.resources,
             resourceRequests: this.resourceRequests,
@@ -116,10 +118,8 @@ export class FakeLarkServer {
   async close(): Promise<void> {
     this.wss.clients.forEach((client) => client.terminate())
     this.server.closeAllConnections?.()
-    await Promise.all([
-      new Promise<void>((r) => this.wss.close(() => r())),
-      new Promise<void>((r) => this.server.close(() => r()))
-    ])
+    await new Promise<void>((r) => this.wss.close(() => r()))
+    await new Promise<void>((r) => this.server.close(() => r()))
   }
 
   waitForClient(appId: string, timeoutMs = 5_000): Promise<void> {
