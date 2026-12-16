@@ -29,11 +29,15 @@ vi.mock('../../markdown/link-routing/markdown-remote-file-system-open', () => ({
     openRemoteMarkdownFileWithSystemDefaultMock(...args)
 }))
 
-const app = vi.hoisted(() => ({ state: {}, active: 'wt-1' }))
+const app = vi.hoisted(() => ({ state: {}, active: 'wt-1', listeners: new Set<() => void>() }))
 
 vi.mock('@/store/index', () => ({
   useAppStore: {
-    getState: () => app.state
+    getState: () => app.state,
+    subscribe: (listener: () => void) => {
+      app.listeners.add(listener)
+      return () => app.listeners.delete(listener)
+    }
   }
 }))
 
@@ -165,7 +169,12 @@ describe('markdown preview OS handoff of a bare % file name outside every worksp
 })
 
 const stay = () => {}
-const switchUnsignaled = () => Object.assign(app.state, { activeWorktreeId: 'wt-3' })
+const select = (activeWorktreeId: string) => {
+  Object.assign(app.state, { activeWorktreeId })
+  app.listeners.forEach((listener) => listener())
+}
+const switchUnsignaled = () => select('wt-3')
+const roundTripUnsignaled = () => ['wt-3', 'wt-1'].forEach(select)
 
 it.each([
   ['this window holds it', {}, stay, 'wt-2'],
@@ -176,13 +185,14 @@ it.each([
     'wt-1'
   ],
   ['a workspace was opened meanwhile', {}, signalWorkspaceActivation, 'wt-1'],
-  ['the selection changed meanwhile', {}, switchUnsignaled, 'wt-1']
+  ['the selection changed meanwhile', {}, switchUnsignaled, 'wt-1'],
+  ['the selection went away and back', {}, roundTripUnsignaled, 'wt-1']
 ])(
   'activates a linked worktree only when it should: %s',
   async (_, owners, duringStat, onScreen) => {
     const rows = ['/repo', '/other'].map((path, i) => ({ id: `wt-${i + 1}`, path, repoId: 'r' }))
     const worktreesByRepo = { r: rows.map((row) => ({ ...row, hostId: 'local' })) }
-    app.state = { worktreesByRepo, repos: [{ id: 'r' }] }
+    app.state = { worktreesByRepo, repos: [{ id: 'r' }], activeWorktreeId: 'wt-1' }
     app.active = 'wt-1'
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: owners })
     statRuntimePathMock.mockImplementation(async () => {
