@@ -1,5 +1,9 @@
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import {
+  mapWithConcurrency,
+  mapWithConcurrencyUntilFailure
+} from '../../../../shared/concurrency/map-with-concurrency'
 import { resolveDaemonUnixSocketPath } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import {
   getDaemonPidPath,
@@ -8,9 +12,10 @@ import {
 } from '../../launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
-import { releaseMacDaemonJob } from './macos-daemon-job-state'
+import { readMacDaemonStartupJobState, releaseMacDaemonJob } from './macos-daemon-job-state'
 
 const MAC_JOB_EXIT_WAIT_MS = 5_000
+const MAC_JOB_CHECK_CONCURRENCY = 4
 
 export type RetiredMacDaemonJob = {
   service: string
@@ -80,8 +85,8 @@ async function readMacDaemonJobs(userDataPath: string): Promise<MacDaemonJobList
   return jobs.sort((a, b) => a.service.localeCompare(b.service))
 }
 
-function boundedJobs<T extends MacDaemonJobListing>(jobs: T[]): T[] {
-  if (jobs.length > 32) {
+function limitRunningJobs<T extends MacDaemonJobListing>(jobs: T[]): T[] {
+  if (jobs.filter((job) => job.pid !== null).length > 32) {
     throw new Error('Too many macOS terminal services to recover safely')
   }
   return jobs
@@ -89,7 +94,7 @@ function boundedJobs<T extends MacDaemonJobListing>(jobs: T[]): T[] {
 
 export async function listRunningMacPrimaryJobs(userDataPath: string) {
   const jobs = await readMacDaemonJobs(userDataPath)
-  return boundedJobs(
+  return limitRunningJobs(
     jobs.filter(
       (job): job is MacDaemonJobListing & { pid: number; suffix: 'primary-ho' | undefined } =>
         job.pid !== null && (job.suffix === undefined || job.suffix === 'primary-ho')
@@ -97,18 +102,27 @@ export async function listRunningMacPrimaryJobs(userDataPath: string) {
   )
 }
 
-/** Uninstall must verify every matching service, including stopped registrations. */
+/** Leave live and inconclusive entries for the uninstall approval check. */
 export async function listMacDaemonJobsForUninstall(userDataPath: string) {
-  return boundedJobs(await readMacDaemonJobs(userDataPath))
+  const jobs = limitRunningJobs(await readMacDaemonJobs(userDataPath))
+  const stopped = await mapWithConcurrency(jobs, MAC_JOB_CHECK_CONCURRENCY, async (job) => {
+    if (job.pid !== null) {
+      return false
+    }
+    const state = await readMacDaemonStartupJobState(job.service)
+    return state === 'missing' || state === 'stopped'
+  })
+  return jobs.filter((_, index) => !stopped[index])
 }
 
 // KeepAlive is off. Only a stopped job may be booted out.
 export async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
-  for (const job of await listMacDaemonJobsForUninstall(userDataPath)) {
+  const jobs = limitRunningJobs(await readMacDaemonJobs(userDataPath))
+  await mapWithConcurrencyUntilFailure(jobs, MAC_JOB_CHECK_CONCURRENCY, async (job) => {
     if (!(await releaseMacDaemonJob(job.service, Date.now() + MAC_JOB_EXIT_WAIT_MS))) {
       throw new Error('Could not release the macOS terminal service.')
     }
-  }
+  })
 }
 
 /** Validate endpoint identity from structured launchctl arguments rather than lossy argv text. */

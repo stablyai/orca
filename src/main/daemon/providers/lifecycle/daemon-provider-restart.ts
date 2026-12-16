@@ -8,7 +8,6 @@ import {
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import {
-  assertDaemonEndpointOwner,
   DaemonEndpointOwnershipError,
   cleanupFailedDaemonAdoption,
   releaseDaemonAdoptionLease
@@ -38,6 +37,7 @@ import {
   currentRestartRelay,
   discoverRestartRelay,
   retryRelayRestart,
+  verifyRestartPrimary,
   verifyRestartRelay,
   endProviderRelaysOfStoppedHost,
   recoverRetiredJobsForRestart,
@@ -147,11 +147,11 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       adoptedRelay: relay?.identity
     }
   }
-  if (options.confirmedRelay || relay) {
-    await verifyRestartRelay(runtimeDir, relay, options.confirmedRelay)
-  }
+  const relayVerified =
+    (!options.confirmedRelay && !relay) ||
+    (await verifyRestartRelay(runtimeDir, relay, options.confirmedRelay))
   const cleanupRelay = async () =>
-    incomplete
+    incomplete || !relayVerified
       ? { killedCount: 0, failure: 'partial' as const }
       : cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled, relay)
   if (started && !adopted) {
@@ -159,18 +159,29 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     assertActive()
     return { status: failure ?? 'restarted', killedCount: deferredKills }
   }
-  if (targeted || options.confirmedDaemon || currentAdapter instanceof DegradedDaemonPtyProvider) {
-    await assertDaemonEndpointOwner(
+  const ownedLaunchNonce =
+    !targeted && !elevated && !adopted && !handle?.inheritedSessions && pinned
+      ? handle?.launchNonce
+      : undefined
+  // Cleanup can perform the only hello for our own launch unless other sessions must stop first.
+  if (
+    targeted ||
+    (options.confirmedDaemon && (!ownedLaunchNonce || options.confirmedRetired)) ||
+    currentAdapter instanceof DegradedDaemonPtyProvider
+  ) {
+    await verifyRestartPrimary(
       runtimeDir,
       expectedOwner,
-      options.endpointMayBeGone === true || !connected
+      options.endpointMayBeGone === true || !connected,
+      ownedLaunchNonce
     )
   }
   assertActive()
-  if (!started && options.confirmedRetired) {
-    await recoverConfirmedMacPrimaries(runtimeDir, options.confirmedRetired, isRestartCanceled)
-    assertActive()
-  }
+  const confirmed = !started && options.confirmedRetired
+  const recovery = confirmed
+    ? await recoverConfirmedMacPrimaries(runtimeDir, confirmed, isRestartCanceled, expectedOwner)
+    : undefined
+  assertActive()
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
   const fallbackKilledCount =
@@ -210,13 +221,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       runtimeDir,
       PROTOCOL_VERSION,
       expectedOwner,
-      {
-        isCanceled: isRestartCanceled,
-        ownedLaunchNonce:
-          !targeted && !elevated && !adopted && !handle?.inheritedSessions && pinned
-            ? handle?.launchNonce
-            : undefined
-      }
+      { isCanceled: isRestartCanceled, ownedLaunchNonce }
     )
     if (primaryCleanup.cleaned) {
       // A shutdown reply alone does not prove the endpoint retired.
@@ -226,6 +231,8 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     assertActive()
     if (!targeted) {
       await recoverRetiredJobsForRestart(runtimeDir, expectedOwner, isRestartCanceled)
+      assertActive()
+      await recovery?.releaseStandby?.()
       assertActive()
     }
     // Even if the approved relay changed or failed to stop, restore the primary before reporting it.

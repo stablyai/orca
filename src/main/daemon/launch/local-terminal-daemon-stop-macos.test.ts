@@ -75,3 +75,57 @@ it.skipIf(process.platform === 'win32').each([73, PROTOCOL_VERSION])(
     }
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'checks and releases every stopped registration beyond the live recovery limit',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-stopped-'))
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    const labels = new Set(
+      Array.from({ length: 33 }, (_, index) => macDaemonJobLabel(root, index + 1))
+    )
+    let starting = true
+    let running = false
+    try {
+      Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+      vi.mocked(processHost.runProcess).mockImplementation(async ({ args }) => {
+        const result = { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
+        if (args?.[0] === 'list') {
+          return {
+            ...result,
+            stdout: [...labels]
+              .map((label, i) => `${running ? i + 10 : '-'}\t0\t${label}`)
+              .join('\n')
+          }
+        }
+        const label = args?.[1]?.split('/').at(-1) ?? ''
+        if (!labels.has(label)) {
+          return { ...result, code: 113, stderr: 'Could not find service' }
+        }
+        if (args?.[0] === 'bootout') {
+          labels.delete(label)
+          return result
+        }
+        const pending = starting && label === macDaemonJobLabel(root, 33)
+        return {
+          ...result,
+          stdout: pending
+            ? '\tstate = not running\n\truns = 0\n\tlast exit code = (never exited)\n'
+            : '\tstate = not running\n'
+        }
+      })
+      await expect(listLocalTerminalDaemonTargets(root)).rejects.toThrow('service state')
+      starting = false
+      running = true
+      await expect(listLocalTerminalDaemonTargets(root)).rejects.toThrow('Too many')
+      running = false
+      await expect(listLocalTerminalDaemonTargets(root)).resolves.toEqual([])
+      await stopLocalTerminalDaemons(root, [])
+      expect(labels.size).toBe(0)
+    } finally {
+      vi.restoreAllMocks()
+      Object.defineProperty(process, 'platform', platform)
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)

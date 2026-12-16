@@ -13,6 +13,10 @@ import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fal
 import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
+import { isIdleCleanupDisconnectError, readPidRecord } from '../../launch/daemon-cleanup-probes'
+import { DaemonProtocolError } from '../../protocol/daemon-errors'
+import { DaemonHelloTimeoutError } from '../../transport/client/daemon-client-hello-handshake'
+import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
   adoptExistingLazyRelayClients,
@@ -39,7 +43,7 @@ import {
   assertDaemonEndpointOwner,
   DaemonEndpointOwnershipError
 } from '../../launch/daemon-endpoint-adoption'
-import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
+import { getDaemonPidPath, type DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
@@ -69,11 +73,48 @@ export async function verifyRestartRelay(
   runtimeDir: string,
   relay: RestartRelay,
   confirmed?: DaemonEndpointIdentity
-): Promise<void> {
+): Promise<boolean> {
   if (!confirmed || !relay || !sameEndpointIdentity(confirmed, relay.identity)) {
     throw new DaemonEndpointOwnershipError('The provider relay changed before restart')
   }
-  await assertDaemonEndpointOwner(relayRuntimeDirFor(runtimeDir), confirmed, false)
+  try {
+    await assertDaemonEndpointOwner(relayRuntimeDirFor(runtimeDir), confirmed, false)
+    return true
+  } catch (error) {
+    if (
+      error instanceof DaemonHelloTimeoutError ||
+      isIdleCleanupDisconnectError(error) ||
+      hasErrorCode(error, 'ETIMEDOUT') ||
+      (error instanceof DaemonProtocolError && error.message === 'Connection timed out')
+    ) {
+      const current = currentRestartRelay()
+      if (current && !sameEndpointIdentity(confirmed, current.identity)) {
+        throw new DaemonEndpointOwnershipError('The provider relay changed before restart')
+      }
+      return false
+    }
+    throw error
+  }
+}
+
+/** Check before retiring other approved jobs. Cleanup independently verifies the process before signaling. */
+export async function verifyRestartPrimary(
+  runtimeDir: string,
+  owner: DaemonEndpointIdentity,
+  endpointMayBeGone: boolean,
+  ownedLaunchNonce?: string
+): Promise<void> {
+  try {
+    await assertDaemonEndpointOwner(runtimeDir, owner, endpointMayBeGone)
+  } catch (error) {
+    if (!(error instanceof DaemonHelloTimeoutError) || ownedLaunchNonce !== owner.launchNonce) {
+      throw error
+    }
+    const record = await readPidRecord(getDaemonPidPath(runtimeDir))
+    if (!record || !sameEndpointIdentity(owner, record.owner)) {
+      throw new DaemonEndpointOwnershipError('Terminal restart could not verify the hung daemon')
+    }
+  }
 }
 
 /** Stops only the current protocol relay generation while preserving older kept relay clients. */
@@ -141,8 +182,8 @@ export async function retryRelayRestart(
       killedCount: 0
     }
   }
-  if (relay) {
-    await verifyRestartRelay(runtimeDir, relay, confirmed)
+  if (relay && !(await verifyRestartRelay(runtimeDir, relay, confirmed))) {
+    return { status: 'partial', killedCount: 0 }
   }
   const { killedCount, failure } = await cleanupCurrentProtocolRelayDaemon(
     runtimeDir,
@@ -215,11 +256,12 @@ export async function prepareDaemonRestart(
     return { status: 'confirmation-required', killedCount: 0, adopted: undefined, retired }
   }
   if (options.confirmedRetired) {
-    retired = await recoverConfirmedMacPrimaries(
+    const recovery = await recoverConfirmedMacPrimaries(
       getDaemonRuntimeDirPath(),
       options.confirmedRetired,
       isRestartCanceled
     )
+    retired = recovery.preserved
   }
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
