@@ -84,9 +84,9 @@ function parseNulDelimitedNumstat(
     if (!record) {
       continue
     }
-    const parts = record.split('\t')
-    const rawPath = parts.slice(2).join('\t')
-    let path = rawPath
+    const first = record.indexOf('\t')
+    const second = first < 0 ? -1 : record.indexOf('\t', first + 1)
+    let path = second < 0 ? '' : record.slice(second + 1)
     if (!path) {
       // Git -z emits rename paths as: "added<TAB>removed<TAB>\0old\0new\0".
       // The empty header path is followed by the preimage and postimage.
@@ -100,8 +100,8 @@ function parseNulDelimitedNumstat(
       continue
     }
     stats.set(path, {
-      added: parseNumstatCount(parts[0] ?? ''),
-      removed: parseNumstatCount(parts[1] ?? '')
+      added: parseNumstatCount(first < 0 ? record : record.slice(0, first)),
+      removed: parseNumstatCount(first < 0 ? '' : record.slice(first + 1, second < 0 ? undefined : second))
     })
   }
   return stats
