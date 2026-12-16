@@ -338,6 +338,47 @@ describe('Lark quoted-reply attachments', () => {
     expect(deliveries.every((d) => !d.text.includes('[quoted'))).toBe(true)
   })
 
+  it('hands its card to the running DM turn when a quote-only follow-up is refused', async () => {
+    const { srv, bot, deliveries, push } = await boot()
+    const image = { msg_type: 'image', body: { content: JSON.stringify({ image_key: 'img_k' }) } }
+    srv.addResource(
+      'om_pic',
+      '',
+      fileMessage('om_pic', 'oc_dm_kai', { id: 'ou_member_kai' }, image)
+    )
+    srv.addResource('om_pic', 'img_k', { bytes: PNG, contentType: 'image/png' })
+    const dm = { chat_id: 'oc_dm_kai', chat_type: 'p2p' }
+    await push(
+      { ...dm, message_id: 'om_run', content: JSON.stringify({ text: 'Start' }) },
+      'ou_member_kai'
+    )
+    await vi.waitFor(() => expect(deliveries).toHaveLength(1))
+    // Kai loses access while the follow-up's card is posted, which recalls the running card.
+    const send = LarkRestClient.prototype.sendMessage
+    vi.spyOn(LarkRestClient.prototype, 'sendMessage').mockImplementation(async function (
+      this: LarkRestClient,
+      input
+    ) {
+      const posted = await send.call(this, input)
+      if (deliveries.length === 1 && srv.ops.filter((op) => op.kind === 'send').length === 2) {
+        bot.members = []
+      }
+      return posted
+    })
+    await push(
+      { ...dm, message_id: 'om_more', parent_id: 'om_pic', content: JSON.stringify({ text: '' }) },
+      'ou_member_kai'
+    )
+    const cards = () => service!.stateStore.listPendingStatusCards(APP, `${APP}:oc_dm_kai`)
+    await vi.waitFor(() => expect(srv.ops.some((op) => op.kind === 'delete')).toBe(true))
+    await vi.waitFor(() => expect(cards()).toHaveLength(1))
+    const sent = srv.ops.filter((op) => op.kind === 'send').map((op) => op.messageId)
+    const deleted = srv.ops.filter((op) => op.kind === 'delete').map((op) => op.messageId)
+    expect(deliveries).toHaveLength(1)
+    expect(deleted).toEqual([sent[0]])
+    expect(cards()[0]).toMatchObject({ messageId: sent[1], deliveryIds: ['om_run'] })
+  })
+
   it('keeps time for the message image when the quote lookup is rate limited', async () => {
     const timeout = AbortSignal.timeout.bind(AbortSignal)
     vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => timeout(ms === 20_000 ? 200 : ms))

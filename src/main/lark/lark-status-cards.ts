@@ -87,7 +87,8 @@ export async function releaseTurnSlot(
   client: LarkRestClient,
   externalId: string,
   turn: ActiveLarkTurnUi,
-  mergeIntoRunning: boolean,
+  /** 'card' hands only the posted card back to the running turn: this turn delivered nothing. */
+  mergeIntoRunning: boolean | 'card',
   stateStore?: LarkStateStore
 ): Promise<void> {
   const queue = turns.get(externalId)
@@ -97,7 +98,9 @@ export async function releaseTurnSlot(
   }
   const running = mergeIntoRunning ? queue?.at(-1) : undefined
   if (running) {
-    running.deliveryIds.push(...turn.deliveryIds)
+    if (mergeIntoRunning === true) {
+      running.deliveryIds.push(...turn.deliveryIds)
+    }
     if (turn.statusMessageId) {
       running.statusMessageId = turn.statusMessageId
       running.lastPatchedAt = turn.lastPatchedAt

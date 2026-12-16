@@ -185,7 +185,8 @@ export class LarkBridge {
     // A quoted author can lose access while the thread and status card are posted.
     const message = prepared.recheckQuote ? prepared.recheckQuote() : prepared
     if (!message) {
-      await releaseTurnSlot(this.turns, client, externalId, turn, false, this.deps.stateStore)
+      // Activation recalled a running turn's card; hand it this one so its Stop stays.
+      await releaseTurnSlot(this.turns, client, externalId, turn, 'card', this.deps.stateStore)
       return
     }
     const { text, images } = message
