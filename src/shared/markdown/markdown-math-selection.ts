@@ -15,10 +15,10 @@ import {
   trimZeroOverlapFormulaEndpoints
 } from './markdown-math-overlap'
 import {
+  applyFormulaBlockMarkers,
   createBlockMarkerContext,
   elementBlockMarkerFrame,
   enclosingBlockMarkerFrames,
-  prependFormulaListMarker,
   type BlockMarkerContext
 } from './markdown-selection-block-markers'
 import {
@@ -85,7 +85,7 @@ function serializeSelectionRange(
     }
     const source = containingFormula.dataset.mathSource ?? ''
     return preserveBlockMarkers
-      ? prependFormulaListMarker(containingFormula, source, range, root, caches)
+      ? applyFormulaBlockMarkers(containingFormula, source, range, root, caches)
       : source
   }
   const formulas = collectSelectedFormulas(container, range, caches)

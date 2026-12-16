@@ -207,11 +207,22 @@ describe('readNativeChatQuotableSelection preserves list and blockquote markers'
           </blockquote>
         </li>
       </ul>
+      <blockquote class="nested-quote">
+        <blockquote>
+          <p>Inner one</p>
+          <p>Inner two</p>
+        </blockquote>
+      </blockquote>
+      <blockquote class="code-quote">
+        <pre><code><span>line one\n</span><span>\nline two</span></code></pre>
+      </blockquote>
       <p>Closing note.</p>
     `)
     const intro = textNode(root.querySelector('p')!)
     const proseQuotePs = root.querySelectorAll('.prose-quote p')
     const quotedSpans = root.querySelectorAll('.list-quote li > span')
+    const nestedQuotePs = root.querySelectorAll('.nested-quote p')
+    const codeQuoteSpans = root.querySelectorAll('.code-quote code > span')
     const closing = textNode([...root.querySelectorAll('p')].at(-1)!)
 
     selectRange(textNode(proseQuotePs[0]), 6, textNode(proseQuotePs[0]), 12)
@@ -237,6 +248,26 @@ describe('readNativeChatQuotableSelection preserves list and blockquote markers'
       ['> - Quoted bullet one', '> - Quoted bullet two'].join('\n')
     )
 
+    selectRange(
+      textNode(nestedQuotePs[0]),
+      0,
+      textNode(nestedQuotePs[1]),
+      textNode(nestedQuotePs[1]).length
+    )
+    expect(readNativeChatQuotableSelection(root)?.text).toBe(
+      ['> > Inner one', '> >', '> > Inner two'].join('\n')
+    )
+
+    selectRange(
+      textNode(codeQuoteSpans[0]),
+      0,
+      textNode(codeQuoteSpans[1]),
+      textNode(codeQuoteSpans[1]).length
+    )
+    expect(readNativeChatQuotableSelection(root)?.text).toBe(
+      ['> line one', '>', '> line two'].join('\n')
+    )
+
     selectRange(intro, 0, closing, closing.length)
     expect(readNativeChatQuotableSelection(root)?.text).toBe(
       [
@@ -257,6 +288,14 @@ describe('readNativeChatQuotableSelection preserves list and blockquote markers'
         '  >',
         '  > Note line two',
         '',
+        '> > Inner one',
+        '> >',
+        '> > Inner two',
+        '',
+        '> line one',
+        '>',
+        '> line two',
+        '',
         'Closing note.'
       ].join('\n')
     )
@@ -272,6 +311,12 @@ describe('readNativeChatQuotableSelection preserves list and blockquote markers'
         <li><span>Plain row one</span></li>
         <li><span>Plain row two</span></li>
       </ul>
+      <blockquote class="formula-only">
+        <p><span data-math-source="$x$"><span class="katex-html">x</span></span></p>
+      </blockquote>
+      <blockquote class="formula-partial">
+        <p>Only <span data-math-source="$y$"><span class="katex-html">y</span></span></p>
+      </blockquote>
     `)
     const lists = root.querySelectorAll('ul')
     const firstItemSpan = lists[0].querySelectorAll('li > span')[0]
@@ -285,5 +330,13 @@ describe('readNativeChatQuotableSelection preserves list and blockquote markers'
     const plainSpans = lists[1].querySelectorAll('li > span')
     selectRange(textNode(plainSpans[0]), 0, textNode(plainSpans[1]), textNode(plainSpans[1]).length)
     expect(readNativeChatQuotableSelection(root)?.text).toBe('Plain row one\nPlain row two')
+
+    const formulaOnlyGlyph = textNode(root.querySelector('.formula-only .katex-html')!)
+    selectRange(formulaOnlyGlyph, 0, formulaOnlyGlyph, formulaOnlyGlyph.length)
+    expect(readNativeChatQuotableSelection(root)?.text).toBe('> $x$')
+
+    const formulaPartialGlyph = textNode(root.querySelector('.formula-partial .katex-html')!)
+    selectRange(formulaPartialGlyph, 0, formulaPartialGlyph, formulaPartialGlyph.length)
+    expect(readNativeChatQuotableSelection(root)?.text).toBe('$y$')
   })
 })

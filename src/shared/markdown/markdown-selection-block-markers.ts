@@ -5,7 +5,11 @@ import {
 } from '../native-chat/input/quotes/selection-dom-visibility'
 import { findFirstEdge, findLastEdge } from '../native-chat/input/quotes/selection-edge-walker'
 import { scanContentOutsideRange } from './markdown-selection-boundary-scan'
-import type { LinePrefixFrame } from './markdown-selection-line-writer'
+import {
+  appendSelectionBufferText,
+  createSelectionTextBuffer,
+  type LinePrefixFrame
+} from './markdown-selection-line-writer'
 
 const LEAF_BLOCK_SELECTOR = 'p, li, h1, h2, h3, h4, h5, h6, pre, td, th, summary'
 
@@ -62,18 +66,23 @@ export function enclosingBlockMarkerFrames(
   container: Element,
   ctx: BlockMarkerContext
 ): LinePrefixFrame[] {
-  const enclosingBq = closestInRoot(container, 'blockquote', ctx.root)
   const enclosingLi = resolveEnclosingListItem(container, ctx.root)
-  const bqFrame =
-    enclosingBq && shouldMarkEnclosingBlockquote(enclosingBq, ctx) ? { continuation: '> ' } : null
-  const liFrame = enclosingLi ? listItemMarkerFrame(enclosingLi, ctx) : null
-  if (bqFrame && liFrame) {
-    return enclosingBq!.contains(enclosingLi!) ? [bqFrame, liFrame] : [liFrame, bqFrame]
+  const frames: LinePrefixFrame[] = []
+  for (
+    let cur: Element | null = container;
+    cur && ctx.root.contains(cur);
+    cur = cur.parentElement
+  ) {
+    if (cur === enclosingLi) {
+      const liFrame = listItemMarkerFrame(cur, ctx)
+      if (liFrame) {
+        frames.push(liFrame)
+      }
+    } else if (cur.tagName === 'BLOCKQUOTE' && shouldMarkEnclosingBlockquote(cur, ctx)) {
+      frames.push({ continuation: '> ' })
+    }
   }
-  if (bqFrame) {
-    return [bqFrame]
-  }
-  return liFrame ? [liFrame] : []
+  return frames.toReversed()
 }
 
 export function elementBlockMarkerFrame(
@@ -86,24 +95,29 @@ export function elementBlockMarkerFrame(
   return element.tagName === 'BLOCKQUOTE' ? { continuation: '> ' } : null
 }
 
-/** Prepends the list marker when a single formula is the entire own content of its `<li>`. */
-export function prependFormulaListMarker(
+/** Applies eligible enclosing list/blockquote markers when a selection collapses onto one formula. */
+export function applyFormulaBlockMarkers(
   formula: HTMLElement,
   source: string,
   range: Range,
   root: Element,
   caches: StyleCaches
 ): string {
-  const enclosingLi = resolveEnclosingListItem(formula, root)
-  if (!enclosingLi) {
+  if (!source) {
     return source
   }
   const formulaRange = range.cloneRange()
   formulaRange.setStartBefore(formula)
   formulaRange.setEndAfter(formula)
   const ctx = createBlockMarkerContext(formulaRange, root, caches)
-  const frame = listItemMarkerFrame(enclosingLi, { ...ctx, singleItemTarget: enclosingLi })
-  return frame?.firstLine ? `${frame.firstLine}${source}` : source
+  const frames = enclosingBlockMarkerFrames(formula, ctx)
+  if (!frames.length) {
+    return source
+  }
+  const out = createSelectionTextBuffer(true)
+  out.prefixStack.push(...frames)
+  appendSelectionBufferText(out, source)
+  return out.parts.join('')
 }
 
 function resolveSingleListItemOwnTarget(

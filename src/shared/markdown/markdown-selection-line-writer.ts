@@ -108,17 +108,6 @@ export function appendSelectionBufferText(out: SelectionTextBuffer, value: strin
       out.lastChar = ' '
     }
   }
-  if (value === '\n') {
-    if (out.atLineStart && out.lastChar === '\n') {
-      pushBlankLinePrefix(out, continuation)
-    }
-    out.parts.push('\n')
-    out.lastChar = '\n'
-    out.atLineStart = true
-    out.lineBreaks = 0
-    out.space = false
-    return
-  }
   const lines = value.split(/\r?\n/)
   for (let i = 0; i < lines.length; i += 1) {
     if (i > 0) {
@@ -137,7 +126,12 @@ export function appendSelectionBufferText(out: SelectionTextBuffer, value: strin
       out.parts.push(segment)
       out.lastChar = segment.slice(-1)
       out.atLineStart = false
-    } else if (i > 0 && i < lines.length - 1 && out.prefixStack.length > 0) {
+    } else if (
+      i < lines.length - 1 &&
+      out.atLineStart &&
+      out.lastChar === '\n' &&
+      out.prefixStack.length > 0
+    ) {
       pushBlankLinePrefix(out, continuation)
     }
   }
