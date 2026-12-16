@@ -7,11 +7,13 @@ type FormatterOptions =
   | Intl.NumberFormatOptions
   | Intl.CollatorOptions
   | Intl.DisplayNamesOptions
+  | Intl.SegmenterOptions
 
 const dateTimeFormats = new WeakMap<FormatterOptions, CachedFormatter<Intl.DateTimeFormat>>()
 const numberFormats = new WeakMap<FormatterOptions, CachedFormatter<Intl.NumberFormat>>()
 const collators = new WeakMap<FormatterOptions, CachedFormatter<Intl.Collator>>()
 const displayNames = new WeakMap<FormatterOptions, CachedFormatter<Intl.DisplayNames>>()
+const segmenters = new WeakMap<FormatterOptions, CachedFormatter<Intl.Segmenter>>()
 const LANGUAGE_NAMES: Intl.DisplayNamesOptions = { type: 'language' }
 
 // Module-level formatters would freeze the language active at import; key by options object and rebuild on switches.
@@ -84,6 +86,16 @@ export function uiCollator(options: Intl.CollatorOptions, intlLocale?: string): 
     options,
     Intl.Collator,
     (locale) => new Intl.Collator(locale, options),
+    intlLocale
+  )
+}
+
+export function uiSegmenter(options: Intl.SegmenterOptions, intlLocale?: string): Intl.Segmenter {
+  return cachedFormatter(
+    segmenters,
+    options,
+    Intl.Segmenter,
+    (locale) => new Intl.Segmenter(locale, options),
     intlLocale
   )
 }
