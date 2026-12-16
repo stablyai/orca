@@ -95,10 +95,14 @@ export function createNearMissMatcher<T>(
   }
   return (keys) => {
     const isCommon = isCommonWord
-    if (!isCommon) return null
+    if (!isCommon) {
+      return null
+    }
     const seen = new Map<string, T | undefined>()
     const found = keys.map((key) => {
-      if (!seen.has(key)) seen.set(key, match(key, isCommon))
+      if (!seen.has(key)) {
+        seen.set(key, match(key, isCommon))
+      }
       return seen.get(key)
     })
     if (!found.some(Boolean)) {
@@ -115,7 +119,9 @@ export function createNearMissMatcher<T>(
     for (let i = 0; i < keys.length; i++) {
       if (keys[i].length > 2 && !found[i]) {
         rest++
-        if (isCommon(keys[i])) english++
+        if (isCommon(keys[i])) {
+          english++
+        }
       }
     }
     return rest > 0 && english * 3 >= rest * 2 ? found : null

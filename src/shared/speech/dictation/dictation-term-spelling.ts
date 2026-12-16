@@ -112,11 +112,15 @@ export function createDictationDictionary(
   const typedTerms: [key: string, spelling: Spelling][] = []
   for (const { term, hint } of terms ?? []) {
     // A one-word repo name like "orca" would recase every "Orca"; only a name of several words joins.
-    if (hint && (term.match(WORD_RE)?.length ?? 0) <= 1) continue
+    if (hint && (term.match(WORD_RE)?.length ?? 0) <= 1) {
+      continue
+    }
     const key = wordKey(term)
     const value = spelling(term)
     add(key, value)
-    if (!hint) typedTerms.push([key, value])
+    if (!hint) {
+      typedTerms.push([key, value])
+    }
   }
   if (byKey.size === 0 && unspacedAliases.length === 0) {
     return null
@@ -125,7 +129,9 @@ export function createDictationDictionary(
   const dictionary: Dictionary = { byKey, longestKey, keyEnds }
   return (text) => {
     for (const [alias, term] of unspacedAliases) {
-      if (text.includes(alias)) text = text.split(alias).join(term)
+      if (text.includes(alias)) {
+        text = text.split(alias).join(term)
+      }
     }
     return byKey.size > 0 ? replaceWordRuns(text, dictionary, nearMiss) : text
   }
@@ -138,7 +144,7 @@ function replaceWordRuns(
   dictionary: Dictionary,
   nearMiss: NearMissMatcher<Spelling> | null
 ): string {
-  const words = [...text.matchAll(WORD_RE)].map((word) => ({
+  const words = Array.from(text.matchAll(WORD_RE), (word) => ({
     from: word.index,
     to: word.index + word[0].length,
     key: wordKey(word[0])

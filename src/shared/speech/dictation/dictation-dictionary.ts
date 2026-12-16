@@ -33,7 +33,9 @@ export function normalizeDictationTerms(value: unknown): DictationTerm[] | undef
       term: spelling,
       ...(alias ? { heardAs: alias } : {})
     })
-    if (terms.length === MAX_DICTATION_TERMS) break
+    if (terms.length === MAX_DICTATION_TERMS) {
+      break
+    }
   }
   return terms
 }
