@@ -29,12 +29,18 @@ import {
   UNRESOLVED_WSL_DEFAULT
 } from '../../../wsl/discovery/wsl-default-distro'
 
+export type AntigravityRecorderSnapshot = AntigravityUsageSnapshot & {
+  readDirect?: () => Promise<{
+    login: AntigravityUsageLoginToken | null
+    recorder: AntigravityAccountUsageRecorder
+  } | null>
+}
+
 export type AntigravityAccountUsageRecorder = {
   readSnapshot(
     target: RateLimitRuntimeTarget,
-    signal?: AbortSignal,
-    purpose?: 'accounts' | 'usage'
-  ): Promise<AntigravityUsageSnapshot>
+    signal?: AbortSignal
+  ): Promise<AntigravityRecorderSnapshot>
   finish(
     target: RateLimitRuntimeTarget,
     before: AntigravityUsageLoginToken,
@@ -126,24 +132,40 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
     void sweepStaleInactiveAntigravityHomes().catch(() => {})
   }
   return {
-    async readSnapshot(target, signal, purpose = 'accounts') {
+    async readSnapshot(target, signal) {
       if (signal?.aborted) {
         return { accounts: [], login: null }
       }
       const resolved = await resolveVaultTarget(target)
-      // A direct agy login has no Orca vault. Verify it around the live read, never on roster sync.
-      if (
-        signal?.aborted ||
-        !resolved ||
-        ((purpose === 'accounts' || target.runtime === 'wsl') &&
-          !(await credentialFileExists(resolved.vaultPath)))
-      ) {
+      if (signal?.aborted || !resolved) {
         return { accounts: [], login: null }
       }
+      const exists = await credentialFileExists(resolved.vaultPath)
+      if (signal?.aborted || (!exists && resolved.serviceTarget.runtime === 'wsl')) {
+        return { accounts: [], login: null }
+      }
+      if (!exists) {
+        return {
+          accounts: [],
+          login: null,
+          async readDirect() {
+            if (signal?.aborted) {
+              return null
+            }
+            const service = await getAntigravityAccountService(resolved.serviceTarget)
+            if (signal?.aborted) {
+              return null
+            }
+            const recorder = createAntigravityAccountUsageRecorderForService(service)
+            const { login } = await recorder.readSnapshot(resolved.serviceTarget, signal)
+            return signal?.aborted ? null : { login, recorder }
+          }
+        }
+      }
+      const service = await getAntigravityAccountService(resolved.serviceTarget)
       if (signal?.aborted) {
         return { accounts: [], login: null }
       }
-      const service = await getAntigravityAccountService(resolved.serviceTarget)
       return createAntigravityAccountUsageRecorderForService(service).readSnapshot(
         resolved.serviceTarget,
         signal
@@ -154,17 +176,20 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         return null
       }
       const resolved = await resolveVaultTarget(target)
-      if (
-        signal?.aborted ||
-        !resolved ||
-        (target.runtime === 'wsl' && !(await credentialFileExists(resolved.vaultPath)))
-      ) {
-        return { switched: false, account: null, accounts: [] }
-      }
       if (signal?.aborted) {
         return null
       }
+      const exists = resolved && (await credentialFileExists(resolved.vaultPath))
+      if (signal?.aborted) {
+        return null
+      }
+      if (!resolved || !exists) {
+        return { switched: false, account: null, accounts: [] }
+      }
       const service = await getAntigravityAccountService(resolved.serviceTarget)
+      if (signal?.aborted) {
+        return null
+      }
       return createAntigravityAccountUsageRecorderForService(service).finish(
         resolved.serviceTarget,
         before,

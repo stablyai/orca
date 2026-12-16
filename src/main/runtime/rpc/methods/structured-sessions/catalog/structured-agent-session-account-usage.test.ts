@@ -1,9 +1,11 @@
+import type * as HostProgram from '../../../../../rate-limits/providers/antigravity/antigravity-usage-host-program'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { indexAccountUsageObservations } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AGY_HOST_SELECTION } from '../../../../../antigravity/agy-account-selection'
+import { readAntigravityAccountUsage } from './antigravity-session-account-usage'
 import { readSessionAccountUsage } from './structured-agent-session-account-usage'
 
 const route = vi.hoisted(() => ({
@@ -19,14 +21,34 @@ const login = vi.hoisted((): { email: string | null } => ({ email: 'old@example.
 vi.mock('../../../../../antigravity/antigravity-host-acp', () => ({
   agySignsInWithPersonalGoogle: async () => true
 }))
-vi.mock('../../../../../antigravity/native-account-host', () => ({
-  getAntigravityAccountService: async () => ({
-    listAccounts: async () => ({
-      selectedAccountId: 'next',
-      accounts: [{ id: 'next', email: 'next@example.test' }],
-      currentAccount: login
-    })
+const discovery = vi.hoisted(() => ({
+  exists: vi.fn(async () => false),
+  shell: vi.fn(async () => ({ PATH: '/shell-only' })),
+  resolve: vi.fn(async (_command: string, { env }: { env: NodeJS.ProcessEnv }) =>
+    env.PATH === '/shell-only' ? '/shell-only/agy' : null
+  ),
+  list: vi.fn(async () => ({
+    selectedAccountId: 'next',
+    accounts: [{ id: 'next', email: 'next@example.test' }],
+    currentAccount: login
+  }))
+}))
+vi.mock('../../../../../credentials/credential-file-io', () => ({
+  credentialFileExists: discovery.exists
+}))
+vi.mock('../../../../../wsl/filesystem/wsl-guest-windows-drive-path', () => ({
+  isWslHostOrcadProcessAsync: async () => route.guest
+}))
+vi.mock(
+  '../../../../../rate-limits/providers/antigravity/antigravity-usage-host-program',
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof HostProgram>()),
+    resolveAntigravityHostProgram: discovery.resolve
   })
+)
+vi.mock('../../../../../antigravity/native-account-host', () => ({
+  getAntigravityAccountVaultPath: () => '/vault',
+  getAntigravityAccountService: async () => ({ listAccounts: discovery.list })
 }))
 vi.mock('../creation/structured-agent-session-gate', () => ({}))
 vi.mock('../../../../../claude-accounts/profiles/routing/claude-profile-installed-router', () => ({
@@ -62,6 +84,7 @@ vi.mock('../../../../../rate-limits/providers/claude/claude-active-usage-fetch',
   }
 }))
 vi.mock('../../../../agent-session/environment/structured-agent-shell-environment', () => ({
+  hostShellEnvironment: discovery.shell,
   createStructuredAgentEnvironmentResolvers: () => ({
     resolveBaseEnvironment: async () =>
       route.inherited ? { CLAUDE_CONFIG_DIR: route.inherited } : {}
@@ -69,6 +92,7 @@ vi.mock('../../../../agent-session/environment/structured-agent-shell-environmen
 }))
 
 beforeEach(() => {
+  vi.clearAllMocks()
   vi.stubEnv('CLAUDE_CODE_USE_VERTEX', '0')
 })
 afterEach(() => {
@@ -87,7 +111,8 @@ afterEach(() => {
 function read(
   provider: string,
   cachedId: string | null = 'old',
-  cachedEmail: string | null = null
+  cachedEmail: string | null = null,
+  options?: { business?: boolean; signal?: AbortSignal }
 ) {
   const limits = {
     provider,
@@ -116,6 +141,9 @@ function read(
     runtime: {
       requireStore: () => ({
         getSettings: () => ({
+          antigravityChatAuth: options?.business
+            ? { method: 'oauth-business', gcpProject: 'example', gcpLocation: 'global' }
+            : undefined,
           claudeOAuthUsageEnabled: route.change,
           agentDefaultEnv:
             route.system && !route.inherited
@@ -144,6 +172,9 @@ function read(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the account read dependencies are reached.
   const request = context as unknown as Parameters<typeof readSessionAccountUsage>[0]
+  if (options?.signal) {
+    return readAntigravityAccountUsage({ ...request, signal: options.signal })
+  }
   return readSessionAccountUsage(request)
 }
 
@@ -160,13 +191,49 @@ it('names the selected Claude account even without OAuth usage', async () => {
     rateLimits: { status: 'unavailable', provider: 'claude' }
   })
 })
+it('ignores stale quota without agy and preserves enterprise billing on discovery errors', async () => {
+  discovery.resolve.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('unreadable'))
+  expect(await read('antigravity', null, login.email)).toMatchObject({
+    account: { kind: 'unknown', reason: 'unreadable' },
+    rateLimits: { status: 'unavailable' }
+  })
+  expect(await read('antigravity', null, login.email, { business: true })).toMatchObject({
+    account: { kind: 'billing', method: 'oauth-business' },
+    rateLimits: { status: 'unavailable' }
+  })
+  expect(discovery.list).not.toHaveBeenCalled()
+})
+
+it('stops discovery before listing accounts when cancelled', async () => {
+  const controller = new AbortController()
+  discovery.resolve.mockImplementationOnce(async () => {
+    controller.abort()
+    return '/shell-only/agy'
+  })
+  expect(await read('antigravity', null, login.email, { signal: controller.signal })).toEqual({
+    status: 'failed'
+  })
+  expect(discovery.list).not.toHaveBeenCalled()
+})
+
+it('uses the login shell for guest identity and keeps host quota out of the guest', async () => {
+  route.guest = true
+  expect(await read('antigravity', null, login.email)).toMatchObject({
+    account: { kind: 'shared', email: login.email },
+    rateLimits: { status: 'unavailable' }
+  })
+  expect(discovery.shell).toHaveBeenCalledWith()
+})
+
 it('never shows another login’s quota beside the selected Antigravity account', async () => {
+  discovery.exists.mockResolvedValueOnce(true).mockResolvedValueOnce(true)
   vi.spyOn(AGY_HOST_SELECTION, 'target').mockReturnValue('next')
   expect(await read('antigravity')).toMatchObject({
     status: 'ok',
     account: { kind: 'managed', email: 'next@example.test' },
     rateLimits: { status: 'unavailable', session: null, weekly: null }
   })
+  expect(discovery.shell).not.toHaveBeenCalled()
   expect(await read('antigravity', 'next')).toMatchObject({
     rateLimits: { status: 'ok', session: { utilization: 25 } }
   })
@@ -200,6 +267,7 @@ it('reads a guest default login from the home directory without a profile router
   try {
     vi.stubEnv('HOME', home)
     vi.stubEnv('USERPROFILE', home)
+    vi.clearAllMocks()
     vi.stubEnv('CLAUDE_CONFIG_DIR', '')
     route.home = join(home, '.claude')
     route.guest = true
@@ -224,8 +292,10 @@ it('discards quota when the system login changes during the read', async () => {
 it('uses inherited billing flags but ignores inherited folder pins', async () => {
   route.system = true
   route.inherited = '/other'
+  vi.clearAllMocks()
   vi.stubEnv('CLAUDE_CODE_USE_VERTEX', '1')
   expect(await read('claude')).toMatchObject({ account: { kind: 'billing', method: 'apiKey' } })
+  vi.clearAllMocks()
   vi.stubEnv('CLAUDE_CODE_USE_VERTEX', '0')
   expect(await read('claude')).toMatchObject({
     account: { kind: 'system', email: 'system@example.test' }

@@ -1,3 +1,7 @@
+import type * as UsageFetcher from '../providers/antigravity/antigravity-usage-fetcher'
+import type { runProcess } from '@orca/process-host'
+import * as credentialFiles from '../../credentials/credential-file-io'
+import { okUsageEnvelope } from '../providers/antigravity/antigravity-usage-fetcher.test-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
   ProviderRateLimits,
@@ -91,51 +95,259 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
-it('attributes raw CLI quota to the direct host login without a saved account vault', async () => {
-  const login = parseAntigravityNativeCredential(
-    JSON.stringify({
-      auth_method: 'oauth-personal',
-      id_token_email: 'direct@example.com',
-      token: { access_token: 'synthetic' }
-    })
+class UsageService extends RateLimitService {
+  poll(signal = new AbortController().signal) {
+    return this.runAntigravityUsageFetchCycle(signal)
+  }
+
+  supersede() {
+    this.antigravityFetchGeneration++
+  }
+}
+
+async function directHost(platform: NodeJS.Platform = 'darwin') {
+  const real = await vi.importActual<typeof UsageFetcher>(
+    '../providers/antigravity/antigravity-usage-fetcher'
   )
+  const events: string[] = []
+  const controls: {
+    email: string
+    version: string
+    available: boolean
+    presence: 'present' | 'absent' | 'locked'
+    running: boolean
+    onEvent: (event: string) => void
+  } = {
+    email: 'alice@example.test',
+    version: '1.5.22',
+    available: true,
+    presence: 'present',
+    running: false,
+    onEvent: (_event: string) => {}
+  }
+  function record(event: string) {
+    events.push(event)
+    controls.onEvent(event)
+  }
+  const write = vi.fn(async () => {})
   const service = new AntigravityAccountService(
+    { read: async () => ({ selectedAccountId: null, accounts: [] }), write },
     {
-      read: async () => ({ selectedAccountId: null, accounts: [] }),
-      write: async () => {
-        throw new Error('unexpected vault write')
-      }
-    },
-    {
-      read: async () => login,
-      write: async () => {
-        throw new Error('unexpected login change')
-      }
+      read: async () => {
+        record('prompt')
+        return null
+      },
+      readWithoutPrompt: async () => {
+        record(controls.email)
+        return {
+          credential: parseAntigravityNativeCredential(
+            JSON.stringify({
+              auth_method: 'oauth-personal',
+              id_token_email: controls.email,
+              token: { access_token: 'synthetic' }
+            })
+          )
+        }
+      },
+      write
     }
   )
-  const path = vi
-    .spyOn(accountHost, 'getAntigravityAccountVaultPath')
-    .mockReturnValue('/missing/vault')
-  const host = vi.spyOn(accountHost, 'getAntigravityAccountService').mockResolvedValue(service)
-  const rateLimits = new RateLimitService()
-  try {
-    rateLimits.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
-    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(43))
-    const state = await rateLimits.refreshAntigravity()
-    expect(state.antigravity).toMatchObject({
-      status: 'ok',
-      weekly: { usedPercent: 43 },
-      usageMetadata: { account: { id: null, email: 'direct@example.com' } }
-    })
-  } finally {
-    rateLimits.stop()
-    host.mockRestore()
-    path.mockRestore()
+  const exists = vi.spyOn(credentialFiles, 'credentialFileExists').mockResolvedValue(false)
+  vi.spyOn(accountHost, 'getAntigravityAccountVaultPath').mockReturnValue('/missing/vault')
+  vi.spyOn(accountHost, 'getAntigravityAccountService').mockImplementation(async () => {
+    record('service')
+    return service
+  })
+  const runCommand: typeof runProcess = async (spec) => {
+    const version = spec.args?.[0] === '--version'
+    record(version ? 'version' : 'usage')
+    return {
+      code: 0,
+      signal: null,
+      stdout: version ? controls.version : okUsageEnvelope(),
+      stderr: '',
+      timedOut: false
+    }
   }
+  vi.mocked(fetchAntigravityRateLimits).mockImplementation((options) =>
+    real.fetchAntigravityRateLimits({
+      ...options,
+      platform,
+      runCommand,
+      resolveEnvironment: async () => ({ PATH: '/bin', HTTPS_PROXY: 'http://proxy.test' }),
+      resolveCommand: async () => {
+        record('resolve')
+        return controls.available ? process.execPath : null
+      },
+      checkCredentialPresence: async () => {
+        record('presence')
+        return controls.presence
+      },
+      isWslDistroRunning: async () => controls.running,
+      runWslCommand: async (spec) => {
+        record(spec.script ? 'guest-file' : 'guest-version')
+        return {
+          code: spec.script ? 0 : 127,
+          environmentResolved: true,
+          stdout: '',
+          stderr: '',
+          timedOut: false
+        }
+      }
+    })
+  )
+  const rate = new UsageService()
+  const recorder = createAntigravityAccountUsageRecorder()
+  rate.setAntigravityAccountUsageRecorder(recorder)
+  await rate.syncAntigravityAccountsSnapshot()
+  return { rate, recorder, controls, events, exists, write, real }
+}
+
+it.each(['darwin', 'linux', 'win32'] as const)(
+  'avoids all native reads without agy on %s',
+  async (platform) => {
+    const { rate, controls, events } = await directHost(platform)
+    controls.available = false
+    await rate.poll()
+    expect((await rate.getState()).antigravity?.usageMetadata?.failureKind).toBe('cli-unavailable')
+    await rate.refreshAntigravity()
+    await rate.syncAntigravityAccountsSnapshot()
+    expect(events).toEqual(['resolve', 'resolve'])
+  }
+)
+
+it('keeps a removed vault and cancelled vault checks out of native completion', async () => {
+  const { recorder, exists, events } = await directHost()
+  exists.mockResolvedValueOnce(true)
+  const { login } = await recorder.readSnapshot(HOST)
+  expect(login).toBeTruthy()
+  events.length = 0
+  const finish = (signal?: AbortSignal) => recorder.finish(HOST, login!, antigravityOk(42), signal)
+  expect(await finish()).toEqual({ switched: false, account: null, accounts: [] })
+  const resolving = new AbortController()
+  const pending = finish(resolving.signal)
+  resolving.abort()
+  expect(await pending).toBeNull()
+  const checking = new AbortController()
+  exists.mockImplementationOnce(async () => {
+    checking.abort()
+    return false
+  })
+  expect(await finish(checking.signal)).toBeNull()
+  expect(events).toEqual([])
 })
+
+it.each([false, true])(
+  'avoids host discovery and credentials for a guest, running=%s',
+  async (running) => {
+    const { rate, controls, events } = await directHost('win32')
+    controls.running = running
+    rate.setAntigravityFetchTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+    const state = await rate.refreshAntigravity()
+    expect(state.antigravity?.usageMetadata?.failureKind).toBe('cli-unavailable')
+    expect(events).toEqual(running ? ['guest-file', 'guest-version'] : [])
+  }
+)
+
+const alice = 'alice@example.test'
+const bob = 'bob@example.test'
+const cold = ['resolve', 'presence', 'version', 'service', alice, 'usage', alice]
+it('brackets cold and warm direct usage and retries only the switched reading', async () => {
+  const { rate, controls, events, write } = await directHost()
+  const first = await rate.refreshAntigravity()
+  expect(first.antigravity).toMatchObject({
+    status: 'ok',
+    usageMetadata: { account: { id: null, email: alice } }
+  })
+  expect(events).toEqual(cold)
+  events.length = 0
+  controls.onEvent = (event) => {
+    if (event === 'usage') {
+      controls.email = bob
+    }
+  }
+  const switched = await rate.refreshAntigravity()
+  expect(switched.antigravity?.usageMetadata?.account).toEqual({ id: null, email: bob })
+  expect(events).toEqual([
+    'resolve',
+    'presence',
+    'service',
+    alice,
+    'usage',
+    bob,
+    'resolve',
+    'presence',
+    'service',
+    bob,
+    'usage',
+    bob
+  ])
+  expect(write).not.toHaveBeenCalled()
+})
+
+it.each(['version', 'sample', 'superseded', 'finish'])(
+  'stops after cancellation or loss of ownership at %s',
+  async (stage) => {
+    const { rate, controls, events } = await directHost()
+    const controller = new AbortController()
+    const last = stage === 'version' ? 3 : stage === 'finish' ? 7 : 5
+    controls.onEvent = () => {
+      if (events.length === last) {
+        if (stage === 'superseded') {
+          rate.supersede()
+        } else {
+          controller.abort()
+        }
+      }
+    }
+    await rate.poll(controller.signal)
+    expect(events).toEqual(cold.slice(0, last))
+    expect((await rate.getState()).antigravity?.status).toBe('fetching')
+  }
+)
+
+it.each(['service', 'usage'])(
+  'keeps live usage and identity failures separate at %s',
+  async (failure) => {
+    const { rate, controls, events } = await directHost()
+    controls.onEvent = (event) => {
+      if (event === failure) {
+        throw new Error('failed')
+      }
+    }
+    const { antigravity } = await rate.refreshAntigravity()
+    if (failure === 'service') {
+      expect(antigravity?.status).toBe('ok')
+      expect(antigravity?.usageMetadata?.account).toBeUndefined()
+      expect(events).toEqual([...cold.slice(0, 4), 'usage'])
+    } else {
+      expect(antigravity?.status).toBe('error')
+      expect(events).toEqual(cold)
+    }
+  }
+)
+
+it.each(['absent', 'locked', 'unsupported', 'latched'] as const)(
+  'skips direct login when %s',
+  async (reason) => {
+    const { rate, controls, events, real } = await directHost()
+    if (reason === 'latched') {
+      real.markAntigravityUsageRuntimeUnsupported('host')
+    } else if (reason === 'unsupported') {
+      controls.version = '1.0.0'
+    } else {
+      controls.presence = reason
+    }
+    await rate.refreshAntigravity()
+    expect(events).toEqual(
+      reason === 'latched' ? [] : reason === 'unsupported' ? cold.slice(0, 3) : cold.slice(0, 2)
+    )
+  }
+)
 
 it('attributes and caches Antigravity usage without prompting macOS Keychain, and isolates switches', async () => {
   const aliceCred = fakeCredential('alice@example.com', 'sub-alice', 'ref-alice')
