@@ -7,7 +7,7 @@ import {
 import { toRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { retainKeptBotHostLists } from './bot-host-kept-lists'
-import { readHostBots, updateBot } from './bot-catalog'
+import { readHostBots, refreshBotHost, updateBot } from './bot-catalog'
 import { publishBots, setBotHostListing } from './bot-catalog-snapshot'
 
 const rpc = vi.hoisted(() => vi.fn())
@@ -17,7 +17,7 @@ const bot = makeTestBot({ allowChatDeletion: true })
 const unlist = () =>
   setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
 
-function listPairedBot(hostId: ExecutionHostId = 'runtime:paired') {
+function listPairedBot(hostId: ExecutionHostId = 'runtime:paired', initial = bot) {
   replaceRuntimeEnvironmentRevisions([{ id: 'paired', createdAt: 1 }])
   onTestFinished(() => {
     unlist()
@@ -26,9 +26,9 @@ function listPairedBot(hostId: ExecutionHostId = 'runtime:paired') {
     rpc.mockReset()
   })
   setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] })
-  publishBots([bot], { threadReplies: false, webhooks: undefined }, hostId)
+  publishBots([initial], { threadReplies: false, webhooks: undefined }, hostId)
   return {
-    target: { hostId, id: bot.id },
+    target: { hostId, id: initial.id },
     allowed: () => readHostBots(hostId)[0]?.allowChatDeletion,
     offline: () => setBotHostListing({ hosts: [{ hostId, state: 'offline' }], updateNeeded: [] })
   }
@@ -52,6 +52,46 @@ it('keeps the confirmed deletion permission offline across failed and overlappin
   await later
   expect(allowed()).toBe(false)
 })
+
+it.each([true, false])(
+  'keeps confirmed allowChatDeletion=%s when a list read during the save arrives late',
+  async (allowChatDeletion) => {
+    const previous = makeTestBot({ allowChatDeletion: !allowChatDeletion })
+    const { target, allowed, offline } = listPairedBot('runtime:paired', previous)
+    const saving = Promise.withResolvers<void>()
+    const saved = Promise.withResolvers<{ bot: typeof bot }>()
+    const stale = Promise.withResolvers<{ bots: (typeof bot)[] }>()
+    const finalRead = Promise.withResolvers<void>()
+    rpc
+      .mockImplementationOnce(() => {
+        saving.resolve()
+        return saved.promise
+      })
+      .mockReturnValueOnce(stale.promise)
+      .mockImplementationOnce(async () => {
+        finalRead.resolve()
+        throw new Error('disconnected')
+      })
+
+    const update = updateBot(target, { allowChatDeletion })
+    await saving.promise
+    const refresh = refreshBotHost(target.hostId)
+    saved.resolve({ bot: { ...bot, allowChatDeletion } })
+    // Let the save queue its final refresh behind the outstanding list.
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(allowed()).toBe(allowChatDeletion)
+    stale.resolve({ bots: [previous] })
+    await Promise.all([refresh, finalRead.promise, update])
+
+    const live = allowed()
+    unlist()
+    offline()
+    expect({ live, offline: allowed() }).toEqual({
+      live: allowChatDeletion,
+      offline: allowChatDeletion
+    })
+  }
+)
 
 it('keeps just the confirmed permission when reloading an offline relayed host', async () => {
   const hostId = toRuntimeExecutionHostId(
