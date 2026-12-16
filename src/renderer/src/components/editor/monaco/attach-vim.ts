@@ -35,11 +35,12 @@ export function setVimInsertEscape(value: string | undefined): void {
     return
   }
   const vimApi = getVimApi()
-  if (mappedInsertEscape) {
-    vimApi.unmap(mappedInsertEscape, 'insert')
-  }
+  // Map first so a throwing map leaves the previous binding and its record intact.
   if (next) {
     vimApi.map(next, '<Esc>', 'insert')
+  }
+  if (mappedInsertEscape) {
+    vimApi.unmap(mappedInsertEscape, 'insert')
   }
   mappedInsertEscape = next
 }

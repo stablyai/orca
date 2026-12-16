@@ -3,7 +3,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
-  MAX_VIM_INSERT_ESCAPE_LENGTH,
+  VIM_INSERT_ESCAPE_LENGTH,
   normalizeVimInsertEscape
 } from '../../editor/monaco/vim-insert-escape'
 import { Input } from '../../ui/input'
@@ -108,7 +108,7 @@ function VimInsertEscapeInput({
     <Input
       aria-label={ariaLabel}
       value={draft}
-      maxLength={MAX_VIM_INSERT_ESCAPE_LENGTH}
+      maxLength={VIM_INSERT_ESCAPE_LENGTH}
       spellCheck={false}
       autoComplete="off"
       onChange={(e) => setDraft(e.target.value)}
