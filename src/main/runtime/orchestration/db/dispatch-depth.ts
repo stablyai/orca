@@ -135,7 +135,14 @@ function findActiveDispatchForCreator(
   creator: Exclude<DispatchCreator, { kind: 'system' }>
 ): DispatchContextRow | undefined {
   if (creator.kind === 'terminal') {
-    return this.findActiveDispatchForAssignee(creator.handle, creator.paneKey)
+    const byTerminal = this.findActiveDispatchForAssignee(creator.handle, creator.paneKey)
+    if (byTerminal || !creator.orcaSessionId) {
+      return byTerminal
+    }
+  }
+  const orcaSessionId = creator.orcaSessionId
+  if (!orcaSessionId) {
+    return undefined
   }
   const row = this.db
     .prepare(
@@ -143,7 +150,7 @@ function findActiveDispatchForCreator(
        WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched')
        ORDER BY rowid DESC LIMIT 1`
     )
-    .get(creator.orcaSessionId)
+    .get(orcaSessionId)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The schema-pinned complete Dispatch projection returns one Dispatch row or undefined; the adapter exposes unknown.
   return row as DispatchContextRow | undefined
 }

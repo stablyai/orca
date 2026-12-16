@@ -1,3 +1,4 @@
+import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { listSessionDispatchesForPresentation } from './dispatch-presentation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { DispatchContextRow } from '../orchestration-records'
@@ -196,16 +197,80 @@ function findDispatchForAssignee(
   return read(sql.byPaneSuffix, paneKeyMatchSuffix(paneKey))
 }
 
-/** Helpers this Dispatch started that have not settled; their reports wake their creator. */
-export function hasOpenHelperDispatch(this: OrchestrationDb, dispatchId: string): boolean {
+function hasOpenDispatchCreatedBy(
+  db: OrchestrationDb,
+  excludeDispatchId: string,
+  column: 'creator_orca_session_id' | 'creator_pane_key' | 'creator_handle',
+  value: string
+): boolean {
   return (
+    db.db
+      .prepare(
+        `SELECT 1 FROM dispatch_contexts
+         WHERE ${column} = ? AND id <> ? AND status IN ('pending', 'dispatched') LIMIT 1`
+      )
+      .get(value, excludeDispatchId) !== undefined ||
+    db.db
+      .prepare(
+        `SELECT 1 FROM remote_dispatches
+         WHERE ${column} = ? AND status IN ('pending', 'dispatched') AND task_settled_here = 0
+         LIMIT 1`
+      )
+      .get(value) !== undefined
+  )
+}
+
+/** Helpers this Dispatch (or its assignee session, pane, or handle) started that have not settled;
+ *  their reports wake their creator. */
+export function hasOpenHelperDispatch(this: OrchestrationDb, dispatchId: string): boolean {
+  if (
     this.db
       .prepare(
         `SELECT 1 FROM dispatch_contexts
          WHERE creator_dispatch_id = ? AND status IN ('pending', 'dispatched') LIMIT 1`
       )
       .get(dispatchId) !== undefined
-  )
+  ) {
+    return true
+  }
+  const dispatch = this.getDispatchContextById(dispatchId)
+  if (!dispatch) {
+    const attachment = this.getRemoteDispatchAttachment(dispatchId)
+    return Boolean(
+      attachment?.pane_key &&
+      hasOpenDispatchCreatedBy(this, dispatchId, 'creator_pane_key', attachment.pane_key)
+    )
+  }
+  if (
+    dispatch.assignee_orca_session_id &&
+    hasOpenDispatchCreatedBy(
+      this,
+      dispatchId,
+      'creator_orca_session_id',
+      dispatch.assignee_orca_session_id
+    )
+  ) {
+    return true
+  }
+  if (
+    dispatch.assignee_pane_key &&
+    hasOpenDispatchCreatedBy(this, dispatchId, 'creator_pane_key', dispatch.assignee_pane_key)
+  ) {
+    return true
+  }
+  const handles = new Set<string>()
+  if (dispatch.assignee_handle) {
+    handles.add(dispatch.assignee_handle)
+  }
+  if (dispatch.assignee_orca_session_id) {
+    handles.add(formatOrcaSessionAddress(dispatch.assignee_orca_session_id))
+  }
+  for (const handle of handles) {
+    if (hasOpenDispatchCreatedBy(this, dispatchId, 'creator_handle', handle)) {
+      return true
+    }
+  }
+  return false
 }
 
 export type DispatchLookupMethods = {
