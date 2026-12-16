@@ -22,7 +22,7 @@ import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundar
 import {
   cjkFriendlyEmphasisPrevChar,
   maskCjkBesidePunctuatedAsterisks,
-  unmaskCjkAfterOpener
+  scanWithCjkAfterOpenerUnmasked
 } from './rich-markdown-cjk-emphasis'
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
@@ -83,10 +83,9 @@ class RichMarkdownTokenizer extends Tokenizer {
   }
 
   emStrong(src: string, maskedSrc: string, prevChar = ''): Tokens.Em | Tokens.Strong | undefined {
-    return super.emStrong(
-      src,
-      unmaskCjkAfterOpener(src, maskedSrc),
-      cjkFriendlyEmphasisPrevChar(src, maskedSrc, prevChar)
+    const prev = cjkFriendlyEmphasisPrevChar(src, maskedSrc, prevChar)
+    return scanWithCjkAfterOpenerUnmasked(src, maskedSrc, (masked) =>
+      super.emStrong(src, masked, prev)
     )
   }
 
