@@ -7483,7 +7483,8 @@
       "needsYouCount": "{{count}} needs you",
       "open": "Open",
       "delete": "Delete chat",
-      "noMessages": "No messages yet"
+      "noMessages": "No messages yet",
+      "kindConnector": "{{source}} chat"
     },
     "row": {
       "replyingIn": "Replying in {{place}}",

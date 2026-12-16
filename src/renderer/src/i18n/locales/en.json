@@ -8841,11 +8841,13 @@
           "0ae45b8238": "my-project",
           "a8149a3a5a": "Name",
           "11fd2a7db8": "Git repository",
+          "folder": "Folder",
+          "projectType": "Project type",
+          "gitRequiredForGitRepo": "Git is required for a Git repository. Choose Folder to create one without Git.",
           "c7b9f94456": "Create a new project",
           "b100311784": "Name it and Orca will create a real project with sensible defaults.",
           "685b5eefe1": "{{kind}} in {{parent}}",
           "2a762f3b19": "Checking Git on this host...",
-          "fe1e616c5b": "Git is required to create a project.",
           "c234df77f7": "Choose or enter a host parent folder before creating.",
           "3a13f6e88b": "location not selected",
           "6ed14c0281": "host folder not selected",
@@ -9680,7 +9682,7 @@
                   "5f9ffac036": "Clone a remote Git repository",
                   "7edb8ebe24": "Clone from URL",
                   "serverSshTitle": "Project on this server's SSH host",
-                  "serverSshAddOnThisComputer": "Not available from a server. Add the SSH host on this computer to open its projects.",
+                  "serverSshManagedServerGuidance": "Not available through another server. Connect to that host's managed Orca server directly, or open a folder on this server.",
                   "fb4fc5380e": "Local project, Git repo, or folder with many repos",
                   "2281fdc8c7": "Browse folder",
                   "runtimeBrowseDescription": "Existing Git repository or folder on this host"
@@ -33607,7 +33609,8 @@
         "label": "Filter by person",
         "you": "You",
         "everyone": "Everyone"
-      }
+      },
+      "kindConnector": "{{source}} chat"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",
