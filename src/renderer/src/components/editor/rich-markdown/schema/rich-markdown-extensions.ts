@@ -42,6 +42,7 @@ import { createRichMarkdownAnnotationHighlightExtension } from '../review/rich-m
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownHtmlSuperscriptLink } from '../citations/rich-markdown-html-superscript-link'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
+import { RichMarkdownListKeymap } from '../lists/rich-markdown-list-keymap'
 import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
@@ -86,10 +87,12 @@ export function createRichMarkdownExtensions({
       codeBlock: false,
       orderedList: false,
       listItem: false,
+      listKeymap: false,
       heading: false,
       paragraph: false,
       trailingNode: false
     }),
+    RichMarkdownListKeymap,
     RichMarkdownListItem,
     RichMarkdownParagraph,
     RichMarkdownHeading,
