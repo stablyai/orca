@@ -6,6 +6,7 @@ import {
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { BrowserTabCreateParams } from '../../../../../shared/rpc-contract/browser/browser-tab-create-params'
 import { selectBrowserLinkDestination } from '@/lib/browser/navigation/browser-link-destination'
 import type { BrowserLinkDestination } from '@/lib/browser/navigation/browser-link-destination'
@@ -38,21 +39,25 @@ function seedWorkspace(capabilities: readonly string[], frameDrawn: boolean) {
     activeWorktreeId: WT,
     activeWorkspaceExecutionHostId: HOST_ID,
     settings: {
-      ...initialState.settings,
+      ...(initialState.settings ?? getDefaultSettings('')),
       openLinksInAppPlacement: 'split',
       browserClientHostedRemoteEnabled: false
-    } as typeof initialState.settings,
+    },
     runtimeStatusByEnvironmentId: new Map([
       [
         ENV,
         {
-          environmentId: ENV,
-          connected: true,
+          checkedAt: 1,
           status: {
             runtimeId: ENV,
+            rendererGraphEpoch: 0,
+            graphStatus: 'ready',
+            authoritativeWindowId: null,
+            liveTabCount: 0,
+            liveLeafCount: 0,
             capabilities: [...capabilities]
           }
-        } as never
+        }
       ]
     ]),
     groupsByWorktree: {
