@@ -29,7 +29,7 @@ import {
   freeBrowserClientPageGuest,
   wakeBrowserClientPage
 } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
-import { exitGuestHtmlFullscreenIfActive } from '../../window/presentation/webview-html-fullscreen-escape'
+import { setGuestHtmlFullscreenVisibility } from '../../window/presentation/webview-html-fullscreen-escape'
 
 const completedDiscards = new WeakMap<Electron.WebContents, Map<number, string>>()
 
@@ -47,11 +47,9 @@ export function registerBrowserGuestDiscardHandlers(): void {
       return
     }
     if (isWorkspaceDocPageId(report.browserPageId)) {
-      if (report.visible === false) {
-        const docGuest = getWorkspaceDocPageGuest(report.browserPageId, event.sender.id)
-        if (docGuest?.id === report.webContentsId) {
-          exitGuestHtmlFullscreenIfActive(docGuest)
-        }
+      const docGuest = getWorkspaceDocPageGuest(report.browserPageId, event.sender.id)
+      if (docGuest?.id === report.webContentsId) {
+        setGuestHtmlFullscreenVisibility(docGuest, report.visible)
       }
       return
     }
@@ -68,9 +66,7 @@ export function registerBrowserGuestDiscardHandlers(): void {
         })
       ) {
         setBrowserGuestSemanticVisibility(guest, report.visible)
-        if (report.visible === false) {
-          exitGuestHtmlFullscreenIfActive(guest)
-        }
+        setGuestHtmlFullscreenVisibility(guest, report.visible)
       }
     }
   })
