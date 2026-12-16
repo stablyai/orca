@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check } from 'lucide-react'
+import { Check, LoaderCircle } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
@@ -14,6 +14,7 @@ export function ReviewerPickerRow({
   activeIndex,
   disabled,
   locked,
+  sending,
   onHover,
   onRequest
 }: {
@@ -26,6 +27,8 @@ export function ReviewerPickerRow({
   disabled: boolean
   /** Already reviewed: stays checked and can't be removed. */
   locked?: boolean
+  /** Its write is out: a spinner stands in for the check until it settles. */
+  sending?: boolean
   onHover: (index: number) => void
   onRequest: (reviewer: GitHubAssignableUser) => void
 }): React.JSX.Element {
@@ -64,7 +67,11 @@ export function ReviewerPickerRow({
       }}
     >
       <span className="flex size-4 shrink-0 items-center justify-center text-foreground">
-        {selected ? <Check className="size-3.5" /> : null}
+        {sending ? (
+          <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />
+        ) : selected ? (
+          <Check className="size-3.5" />
+        ) : null}
       </span>
       <GitHubUserAvatar
         login={reviewer.login}

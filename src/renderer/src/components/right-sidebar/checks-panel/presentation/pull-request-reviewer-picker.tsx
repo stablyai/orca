@@ -29,6 +29,7 @@ export function SidebarReviewerPicker({
   author,
   allowsMultiple,
   busy,
+  sendingLogins,
   onToggle,
   onClose
 }: {
@@ -41,6 +42,7 @@ export function SidebarReviewerPicker({
   author: string | null
   allowsMultiple: boolean
   busy: boolean
+  sendingLogins: Set<string>
   onToggle: (reviewer: HostedReviewReviewer) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -111,6 +113,7 @@ export function SidebarReviewerPicker({
         open
         submitting={false}
         rowsBusy={busy}
+        sendingLogins={sendingLogins}
         canRequestReview
         reviewerInput={input}
         reviewerInputRef={inputRef}
@@ -193,6 +196,7 @@ export function InlineReviewersPropertyRow({
             author={author}
             allowsMultiple={allowsMultiple}
             busy={inline.busy}
+            sendingLogins={inline.sendingLogins}
             onToggle={inline.toggle}
             onClose={close}
           />

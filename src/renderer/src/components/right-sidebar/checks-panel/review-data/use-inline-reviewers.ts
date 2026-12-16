@@ -112,9 +112,9 @@ export function useInlineReviewers(args: {
 }) {
   const t = useTranslate()
   // Pending changes live in state: a view read off the mutable owner could be memoized stale.
-  const [editState, setEditState] = useState<{ changes: ReviewerChange[]; busy: boolean }>({
+  const [editState, setEditState] = useState<{ changes: ReviewerChange[]; sending: string[] }>({
     changes: [],
-    busy: false
+    sending: []
   })
   const [edits] = useState(
     () =>
@@ -178,7 +178,9 @@ export function useInlineReviewers(args: {
   }
   return {
     shown,
-    busy: editState.busy,
+    busy: editState.sending.length > 0,
+    // The picker keys rows by lowercased login or org/slug: the reviewer key without its kind.
+    sendingLogins: new Set(editState.sending.map((key) => key.slice(key.indexOf(':') + 1))),
     toggle: (reviewer: HostedReviewReviewer) => edits.toggle(reviewer, shown),
     choices,
     loadChoices
