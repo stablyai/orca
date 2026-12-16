@@ -12,7 +12,7 @@ import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-wo
 import type { Bot } from '../../../../../shared/bot-types'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { BotHome } from './bot-home-files'
-import type { BotHomeFile } from './use-bot-home-file'
+import type { BotHomeFile, BotHomeFileWrite } from './use-bot-home-file'
 
 export type SoulOwner = Pick<Bot, 'id' | 'hostId' | 'createdAt' | 'folderWorkspaceId'> & {
   key: string
@@ -25,11 +25,13 @@ export function soulOwner(bot: Bot, { folderPath }: BotHome): SoulOwner {
   return { key, id, hostId, createdAt, folderWorkspaceId, folderPath }
 }
 
+type SoulSave = BotHomeFileWrite | 'stale'
+
 type SoulDraft = {
   owner: SoulOwner
   base: string
   edit: { text: string }
-  pending: { text: string; saved: Promise<boolean> } | null
+  pending: { text: string; saved: Promise<SoulSave> } | null
   failed: boolean
 }
 
@@ -88,11 +90,15 @@ function publish(owner: SoulOwner, next: SoulDraft | null): void {
   listeners.forEach((listener) => listener())
 }
 
-function save(draft: SoulDraft, write: BotHomeFile['write'], overwrite?: string): Promise<boolean> {
+function save(
+  draft: SoulDraft,
+  write: BotHomeFile['write'],
+  overwrite?: string
+): Promise<SoulSave> {
   const { owner, edit } = draft
   const current = drafts.get(owner.key)
   if (current?.edit !== edit) {
-    return Promise.resolve(false)
+    return Promise.resolve('stale')
   }
   if (current.pending) {
     const { text, saved } = current.pending
@@ -100,7 +106,7 @@ function save(draft: SoulDraft, write: BotHomeFile['write'], overwrite?: string)
       return saved
     }
     // A newer edit can build on the in-flight text only once that text really landed.
-    return saved.then((ok) => ok && save(draft, write))
+    return saved.then((result) => (result === 'saved' ? save(draft, write) : result))
   }
   const home = selectFolderWorkspaceOnHost(
     useAppStore.getState(),
@@ -112,12 +118,13 @@ function save(draft: SoulDraft, write: BotHomeFile['write'], overwrite?: string)
     readBotHostState(owner.hostId) !== 'live' ||
     home?.folderPath !== owner.folderPath
   ) {
-    return Promise.resolve(false)
+    publish(owner, { ...current, failed: true })
+    return Promise.resolve('failed')
   }
-  const saved: Promise<boolean> = write(edit.text, overwrite ?? current.base).then((result) => {
+  const saved: Promise<SoulSave> = write(edit.text, overwrite ?? current.base).then((result) => {
     const latest = drafts.get(owner.key)
     if (latest?.pending?.saved !== saved) {
-      return false
+      return 'stale'
     }
     const ok = result === 'saved'
     if (ok && latest.edit.text === edit.text) {
@@ -125,7 +132,7 @@ function save(draft: SoulDraft, write: BotHomeFile['write'], overwrite?: string)
     } else {
       publish(owner, { ...latest, pending: null, failed: !ok, base: ok ? edit.text : latest.base })
     }
-    return ok
+    return result
   })
   publish(owner, { ...current, pending: { text: edit.text, saved }, failed: false })
   return saved
@@ -166,8 +173,8 @@ export function useBotSoulDraft(owner: SoulOwner, file: BotHomeFile & { disk: st
         publish(owner, null)
       }
     },
-    save(overwrite?: string) {
-      return current ? save(current, file.write, overwrite) : Promise.resolve(true)
+    save(overwrite?: string): Promise<SoulSave> {
+      return current ? save(current, file.write, overwrite) : Promise.resolve('saved')
     }
   }
 }

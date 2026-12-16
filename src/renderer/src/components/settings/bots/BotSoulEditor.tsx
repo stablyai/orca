@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useBotSettingsLeaveGuard } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotHostOffline } from '@/lib/bot-host-views'
 import { cn } from '@/lib/class-names'
 import { BotFileChangedNotice } from './BotFileChangedNotice'
 import { BotSoulPreview } from './BotSoulPreview'
@@ -32,6 +33,8 @@ export function BotSoulEditor({
   defaultMode?: 'read' | 'edit'
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotHostOffline(owner.hostId)
+  const confirm = useConfirmationDialog()
   const {
     text: draft,
     dirty,
@@ -66,13 +69,29 @@ export function BotSoulEditor({
   // Back can follow blur before the host reports a conflict. Wait for that exact save before leaving.
   const saveBeforeLeaving = async (expected?: string): Promise<boolean> => {
     const version = editVersion.current
-    const saved = await save(expected)
-    return saved && version === editVersion.current
+    const isCurrent = (): boolean => readRef.current !== null && version === editVersion.current
+    const result = await save(expected)
+    if (!isCurrent()) {
+      return false
+    }
+    if (result !== 'failed') {
+      return result === 'saved'
+    }
+    const close = await confirm({
+      title: t('settings.bots.fileSaveFailed', "Couldn't save the file"),
+      description: t('editor.reloadFromDisk.editsKept', 'Unsaved edits in {{value0}} are kept', {
+        value0: SOUL_FILE
+      }),
+      confirmLabel: t('common.close', 'Close'),
+      cancelLabel: t('bots.teamShare.keepEditing', 'Keep editing'),
+      initialFocus: 'cancel',
+      ignoresOpeningGesture: 'buttons'
+    })
+    return close && isCurrent()
   }
 
-  const confirm = useConfirmationDialog()
   useBotSettingsLeaveGuard(
-    changedOnDisk
+    changedOnDisk && !offline
       ? async () => {
           const overwrite = await confirm({
             title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {

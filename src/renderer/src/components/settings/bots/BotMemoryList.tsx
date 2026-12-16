@@ -57,6 +57,8 @@ export type BotMemoryEdits = {
   forget: (fact: string) => Promise<void>
 }
 
+type MemoryAction = 'quickAdd' | 'edit' | 'forget'
+
 /** MEMORY.md one fact per row inside an inset card, with an always-ready Quick-Add composer on top. */
 export function BotMemoryList({
   file,
@@ -72,7 +74,7 @@ export function BotMemoryList({
   // An edit names its fact by content: the bot may move or remove lines while the owner types.
   const [editing, setEditing] = useState<BotMemoryFact | null>(null)
   const [draft, setDraft] = useState('')
-  const [pending, setPending] = useState<'quickAdd' | 'edit' | 'forget' | null>(null)
+  const [pending, setPending] = useState<MemoryAction | 'refreshAfterFailure' | null>(null)
   const saving = pending !== null
   const returnToLine = useRef<number | null>(null)
   const facts = parseBotMemoryFacts(file.disk)
@@ -84,15 +86,14 @@ export function BotMemoryList({
 
   // Applied by fact on the host, so a line the bot moved meanwhile is still the one edited; a
   // failure keeps the editor open with the draft.
-  const run = async (
-    action: NonNullable<typeof pending>,
-    change: () => Promise<void>
-  ): Promise<boolean> => {
+  const run = async (action: MemoryAction, change: () => Promise<void>): Promise<boolean> => {
     setPending(action)
     try {
       await change()
       return true
     } catch (error) {
+      // Keep the controls busy during refresh, but let closing retry the failed draft.
+      setPending('refreshAfterFailure')
       toast.error(botErrorMessage(error))
       return false
     } finally {
