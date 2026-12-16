@@ -184,12 +184,6 @@ async function sendPayload(
   })
 }
 
-const isDefinitiveLarkRefusal = (error: unknown): boolean =>
-  error instanceof LarkApiError &&
-  error.httpStatus >= 400 &&
-  error.httpStatus < 500 &&
-  error.httpStatus !== 429
-
 export async function postLarkCliMessage(
   ctx: LarkCliActionContext,
   input: {
@@ -234,39 +228,29 @@ export async function postLarkCliMessage(
         if (!uploaded.fileKey) {
           throw new Error('Feishu / Lark file upload returned no file key.')
         }
-        sent = await sendPayload(
+        // Send the full-text file before the summary card so a failed upload/file send never leaves an orphaned preview promising a missing attachment, and same-postId retries stay idempotent.
+        const fileSent = await sendPayload(
           ctx.client,
           destination,
-          'interactive',
-          delivery.summaryCard,
-          input.postId ? `${input.postId}:card` : undefined
+          'file',
+          { file_key: uploaded.fileKey },
+          input.postId ? `${input.postId}:file` : undefined
         )
         try {
-          await sendPayload(
+          sent = await sendPayload(
             ctx.client,
             destination,
-            'file',
-            { file_key: uploaded.fileKey },
-            input.postId ? `${input.postId}:file` : undefined
+            'interactive',
+            delivery.summaryCard,
+            input.postId ? `${input.postId}:card` : undefined
           )
-        } catch (fileError) {
-          const formatted = formatLarkCliApiError(fileError)
-          if (!sent.messageId) {
-            throw formatted
-          }
-          if (!isDefinitiveLarkRefusal(fileError)) {
-            throw new Error(
-              `Summary card ${sent.messageId} was posted, and the reply.md attachment outcome is uncertain (${formatted.message}). Check the chat before retrying.`
-            )
-          }
-          try {
-            await ctx.client.deleteMessage(sent.messageId)
-          } catch {
-            throw new Error(
-              `Summary card ${sent.messageId} was posted, but attaching reply.md failed (${formatted.message}). Check the chat before retrying.`
-            )
-          }
-          throw formatted
+        } catch (cardError) {
+          const formatted = formatLarkCliApiError(cardError)
+          throw new Error(
+            fileSent.messageId
+              ? `Attached reply.md (${fileSent.messageId}), but posting the summary card failed (${formatted.message}).`
+              : formatted.message
+          )
         }
       }
     }

@@ -536,11 +536,12 @@ describe('LARK_CLI_METHODS', () => {
     expect(server!.uploads).toHaveLength(1)
     expect(server!.uploads[0]?.fileName).toBe('reply.md')
     expect(server!.ops.slice(-2)).toMatchObject([
-      { kind: 'send', msgType: 'interactive', uuid: 'big-1:card' },
-      { kind: 'send', msgType: 'file', uuid: 'big-1:file' }
+      { kind: 'send', msgType: 'file', uuid: 'big-1:file' },
+      { kind: 'send', msgType: 'interactive', uuid: 'big-1:card' }
     ])
 
-    // Definitive 4xx file refusal rolls back the exact failed summary card.
+    // If the file send is refused, no summary card is posted and retrying with the same postId succeeds cleanly.
+    const opsBeforeRetryTest = server!.ops.length
     server!.registerApp({
       appId: APP_A,
       appSecret: SECRET_A,
@@ -548,41 +549,43 @@ describe('LARK_CLI_METHODS', () => {
       botName: 'Scout',
       sendErrors: [{ msgType: 'file', httpStatus: 400, code: 230099, msg: 'file rejected' }]
     })
-    const rollback = await dispatchLark(
+    const failedFile = await dispatchLark(
       'lark.post',
-      { target: 'oc_group_alpha', text: bigText, postId: 'big-fail-4xx' },
+      { target: 'oc_group_alpha', text: bigText, postId: 'big-retry' },
       SESSION_SCOUT
     )
-    expect(rollback.ok).toBe(false)
-    const failedSummaryOp = server!.ops.find((op) => op.uuid === 'big-fail-4xx:card')
-    expect(failedSummaryOp?.messageId).toBeTruthy()
-    expect(server!.ops.at(-1)).toEqual({
-      kind: 'delete',
-      messageId: failedSummaryOp?.messageId
-    })
+    expect(failedFile.ok).toBe(false)
+    expect(server!.ops).toHaveLength(opsBeforeRetryTest)
 
-    // Uncertain 5xx file failure preserves the summary card and reports its messageId for reconciliation.
+    const retried = await dispatchLark<{ messageId: string }>(
+      'lark.post',
+      { target: 'oc_group_alpha', text: bigText, postId: 'big-retry' },
+      SESSION_SCOUT
+    )
+    expect(retried.ok).toBe(true)
+    expect(server!.ops.slice(opsBeforeRetryTest)).toMatchObject([
+      { kind: 'send', msgType: 'file', uuid: 'big-retry:file' },
+      { kind: 'send', msgType: 'interactive', uuid: 'big-retry:card' }
+    ])
+
+    // If the summary card send fails after the file attaches, the error reports the attached file's messageId.
     server!.registerApp({
       appId: APP_A,
       appSecret: SECRET_A,
       botOpenId: 'ou_bot_scout',
       botName: 'Scout',
-      sendErrors: [{ msgType: 'file', httpStatus: 500, code: 500000, msg: 'upstream timeout' }]
+      sendErrors: [{ msgType: 'interactive', httpStatus: 500, code: 500000, msg: 'card failed' }]
     })
-    const uncertain = await dispatchLark(
+    const cardFailed = await dispatchLark(
       'lark.post',
-      { target: 'oc_group_alpha', text: bigText, postId: 'big-fail-5xx' },
+      { target: 'oc_group_alpha', text: bigText, postId: 'big-card-fail' },
       SESSION_SCOUT
     )
-    const uncertainSummaryOp = server!.ops.find((op) => op.uuid === 'big-fail-5xx:card')
-    expect(uncertainSummaryOp?.messageId).toBeTruthy()
-    expect(uncertain).toMatchObject({
+    const attachedOp = server!.ops.find((op) => op.uuid === 'big-card-fail:file')
+    expect(attachedOp?.messageId).toBeTruthy()
+    expect(cardFailed).toMatchObject({
       ok: false,
-      message: expect.stringContaining(uncertainSummaryOp!.messageId)
-    })
-    expect(server!.ops.at(-1)).toMatchObject({
-      kind: 'send',
-      messageId: uncertainSummaryOp?.messageId
+      message: expect.stringContaining(attachedOp!.messageId)
     })
 
     expect(
