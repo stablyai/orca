@@ -33,6 +33,7 @@ import { appStoreActions } from '@/store/actions'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { readSidebarWorkspaceOwner } from '../../sidebar-reveal-target-state'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { selectSidebarBotsShown } from './sidebar-keyboard-cycle-state'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
 
 export const MAX_REVEAL_RETRIES = 8
@@ -139,19 +140,32 @@ export function cancelPendingProjectsReveal(): void {
   }
 }
 
-/** The open workspace's reveal (a notification opening a bot's run) goes to the Bots section, which
- *  scrolls to the line it already lists there. */
+// Leave the current bot's request in the store until its lazy section can consume it.
+export function isPendingBotsReveal(request: PendingSidebarWorktreeReveal): boolean {
+  const state = useAppStore.getState()
+  return (
+    !request.rowKey &&
+    state.agentSendPopoverTargetMode?.worktreeId !== request.worktreeId &&
+    selectSidebarBotsShown(state) &&
+    getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) ===
+      request.worktreeId &&
+    (!request.executionHostId ||
+      !state.activeWorkspaceExecutionHostId ||
+      request.executionHostId === state.activeWorkspaceExecutionHostId) &&
+    readSidebarWorkspaceOwner(request.worktreeId, request.executionHostId).section === 'bots'
+  )
+}
+
 export function handPendingRevealToBots(request: PendingSidebarWorktreeReveal): void {
   const state = useAppStore.getState()
   if (
-    request.rowKey ||
-    getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) !==
-      request.worktreeId ||
-    readSidebarWorkspaceOwner(request.worktreeId, request.executionHostId).section !== 'bots'
+    state.pendingRevealWorktree === request &&
+    state.activeView === 'terminal' &&
+    isPendingBotsReveal(request)
   ) {
-    return
+    requestScrollToCurrentWorkspaceReveal({ highlight: request.highlight === true })
+    appStoreActions.clearPendingRevealWorktreeId(request)
   }
-  requestScrollToCurrentWorkspaceReveal({ highlight: request.highlight === true })
 }
 
 export function resolvePendingSidebarReveal(args: {

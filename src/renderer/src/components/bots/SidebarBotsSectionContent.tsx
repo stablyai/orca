@@ -320,7 +320,7 @@ export function SidebarBotsSectionContent({
               <>
                 {entries.length > 0 ? (
                   <BotSidebarVirtualRows
-                    visible={recoveryEnabled}
+                    getPendingEntry={recoveryEnabled ? BotEntry.WithFallback.getPending : undefined}
                     entries={entries}
                     draggingId={drag.state.draggingGroupId}
                     revealId={revealId}

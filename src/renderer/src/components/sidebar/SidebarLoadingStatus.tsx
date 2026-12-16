@@ -43,13 +43,37 @@ export function SidebarLoadingBoundary({
   )
 }
 
-export function LoadingMarker({
-  height,
-  active = true
-}: {
-  height?: number
-  active?: boolean
-}): React.JSX.Element {
+export function LoadingMarker({ active = true }: { active?: boolean }): React.JSX.Element {
   const ref = useContext(LoadingRef)
-  return <div ref={active ? ref : null} hidden={height === undefined} style={{ height }} />
+  return <div ref={active ? ref : null} hidden />
+}
+
+// A virtual row can leave overscan while its shared import is still outstanding.
+export function useLoadingPlaceholder(
+  getPending?: () => Promise<unknown> | null
+): React.RefCallback<HTMLDivElement> {
+  const track = useContext(LoadingRef)
+  const release = React.useRef<(() => void) | null>(null)
+  React.useLayoutEffect(() => () => release.current?.(), [getPending, track])
+  return useCallback(
+    (node) => {
+      if (!node || !track || release.current) {
+        return
+      }
+      const pending = getPending?.()
+      if (!pending) {
+        return
+      }
+      const done = track(node)
+      const finish = () => {
+        if (release.current === finish) {
+          release.current = null
+          done?.()
+        }
+      }
+      release.current = finish
+      void pending.then(finish, finish)
+    },
+    [getPending, track]
+  )
 }

@@ -8,7 +8,7 @@ import {
   type RefCallback
 } from 'react'
 import { observeElementOffset, observeElementRect, type Range } from '@tanstack/react-virtual'
-import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
+import { useLoadingPlaceholder } from '@/components/sidebar/SidebarLoadingStatus'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { useSidebarRowsVirtualizer } from '@/components/sidebar/worktree-list/viewport/use-virtualizer'
 import {
@@ -44,14 +44,14 @@ const observeListOffset: typeof observeElementOffset = (instance, report) =>
 
 export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' | 'group' }>({
   entries,
-  visible = true,
+  getPendingEntry,
   draggingId,
   revealId,
   previewId,
   renderEntry
 }: {
   entries: readonly Entry[]
-  visible?: boolean
+  getPendingEntry?: () => Promise<unknown> | null
   draggingId: string | null
   revealId: string | undefined
   previewId?: string
@@ -62,6 +62,7 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
     previewRef?: RefCallback<HTMLDivElement>
   ) => ReactNode
 }): React.JSX.Element {
+  const placeholderRef = useLoadingPlaceholder(getPendingEntry)
   const [focusedId, setFocusedId] = useState<string | null>(null)
   // Not the list's ref: when the list and rows mount together (sidebar reopen, or the first lazy
   // mount with bots already loaded), it attaches after these layout effects, so nothing is measured.
@@ -165,7 +166,7 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
             {renderEntry(
               entry,
               index,
-              <LoadingMarker active={visible} height={ESTIMATED_ENTRY_HEIGHT} />,
+              <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
               entry.id === previewId ? revealPreview : undefined
             )}
           </div>

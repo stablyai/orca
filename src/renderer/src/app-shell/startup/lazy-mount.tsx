@@ -14,7 +14,9 @@ type MountProps<T extends LoadableComponent> = ComponentProps<T> & {
   fallback: ReactNode
   recoveryEnabled?: boolean
 }
-export type LazyMount<T extends LoadableComponent> = ComponentType<MountProps<T>>
+export type LazyMount<T extends LoadableComponent> = ComponentType<MountProps<T>> & {
+  getPending: () => Promise<unknown> | null
+}
 
 /** All mounted rows share one retry loop. Only committed consumers can authorize a reload. */
 export function createLazyMount<T extends LoadableComponent>(
@@ -37,7 +39,7 @@ export function createLazyMount<T extends LoadableComponent>(
   }
   // Pin the type above Suspense, but never carry React.lazy's cached rejection across Retry.
   const forMount = (): LoadableComponent => getLoaded() ?? lazy(loadForMount)
-  return function WithFallback({ fallback, recoveryEnabled = true, ...props }: MountProps<T>) {
+  function WithFallback({ fallback, recoveryEnabled = true, ...props }: MountProps<T>) {
     const [Component] = useState(forMount)
     useLayoutEffect(() => (recoveryEnabled ? retain() : undefined), [recoveryEnabled])
     return (
@@ -46,4 +48,6 @@ export function createLazyMount<T extends LoadableComponent>(
       </Suspense>
     )
   }
+  WithFallback.getPending = () => pending
+  return WithFallback
 }

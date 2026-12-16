@@ -14,7 +14,7 @@ import {
 import { unfoldProjectsSectionForReveal } from './reveal-ancestors'
 import {
   expandGroupsForWorktreeReveal,
-  handPendingRevealToBots,
+  isPendingBotsReveal,
   isPendingRevealOwnedOutsideProjects,
   MAX_REVEAL_RETRIES,
   preparePendingSidebarRowReveal,
@@ -104,9 +104,8 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
       if (outcome === 'clear') {
         pendingRevealRetryRef.current = null
         requestVirtualizedScrollAnchorRecord(argsRef.current.scrollRef.current)
-        clearPendingRevealWorktreeId(pendingRevealWorktree)
-        if (argsRef.current.agentSendTargetWorktreeId !== pendingRevealWorktree.worktreeId) {
-          handPendingRevealToBots(pendingRevealWorktree)
+        if (!isPendingBotsReveal(pendingRevealWorktree)) {
+          clearPendingRevealWorktreeId(pendingRevealWorktree)
         }
         return
       }
