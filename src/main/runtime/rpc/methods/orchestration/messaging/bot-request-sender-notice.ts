@@ -66,7 +66,7 @@ export function tellSender(
   why: Parameters<typeof botRequestUnansweredText>[1],
   reason?: string,
   settled: () => void = () => {},
-  wasRead = false
+  words: Parameters<typeof botRequestUnansweredText>[3] = {}
 ): boolean {
   const record = botRequestRecord(db, request.id)
   if (!record || !awaitsAnswer(record.purpose)) {
@@ -75,7 +75,7 @@ export function tellSender(
   }
   return (
     deliverNotice(runtime, db, request, {
-      body: botRequestUnansweredText(record, why, reason, wasRead),
+      body: botRequestUnansweredText(record, why, reason, words),
       settled,
       // The outcome and its notice commit together, so a crash can't record one without the other.
       claim: () => db.recordBotRequestOutcome(request.id, outcome),

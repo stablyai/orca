@@ -325,8 +325,9 @@ export function botRequestUnansweredText(
   why: BotRequestNoticeWhy,
   /** On a failure: why, as its chat words it; absent when the host recorded no reason. */
   failure?: string,
-  /** True when the recipient had already read the request before it was dropped. */
-  wasRead = false
+  /** wasRead: the recipient read the request before it was dropped. awaitsPerson: its chat waits on
+   *  its owner, so no answer yet is no sign it had nothing to report. */
+  { wasRead = false, awaitsPerson = false }: { wasRead?: boolean; awaitsPerson?: boolean } = {}
 ): string {
   const bot = record.toBotName
   const failedTurn = `${bot}'s turn failed${failure ? `: ${failure}` : ' with an error.'}`
@@ -354,9 +355,10 @@ export function botRequestUnansweredText(
               : why === 'unpaired'
                 ? `${bot}'s owner unpaired its computer from this one before ${bot} answered your ${record.purpose}`
                 : `${bot} was ${why} before it ${verb} your ${record.purpose}`
-  return record.fromWorker
-    ? `${what}, so do it yourself or tell ${record.fromBotName} that ${bot} couldn't take it.`
-    : `${what}, so do it yourself or tell ${askersOf(record)} that ${bot} couldn't take it.`
+  const tell = record.fromWorker ? record.fromBotName : askersOf(record)
+  return why === 'ended' && record.purpose === 'question' && !awaitsPerson
+    ? `${what}. It may have had nothing to report; if your question needed an answer in every case, ask ${bot} again or tell ${tell} that ${bot} didn't answer.`
+    : `${what}, so do it yourself or tell ${tell} that ${bot} couldn't take it.`
 }
 
 /** A bot request's mail payload: its view, and any store images claimed for the receiving chat
