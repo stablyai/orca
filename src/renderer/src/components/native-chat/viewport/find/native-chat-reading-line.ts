@@ -9,7 +9,7 @@ export type ReadingLine = {
 
 const lines = new WeakMap<HTMLElement, ReadingLine>()
 
-function readLine(scroll: Element): ReadingLine | undefined {
+export function captureReadingLine(scroll: Element): ReadingLine | undefined {
   const bounds = scroll.getBoundingClientRect()
   const doc = scroll.ownerDocument
   const y = bounds.top + 1
@@ -63,7 +63,7 @@ export function observeReadingLine(
   }
   const remember = (): void => {
     if (!isFollowingEnd()) {
-      readLine(scroll)
+      captureReadingLine(scroll)
     }
   }
   scroll.addEventListener('scrollend', remember)
@@ -80,7 +80,7 @@ export function readingLineAt(
   if (saved && Math.abs(saved.offset - offset) <= 1) {
     return saved
   }
-  const current = wrapped ? undefined : readLine(scroll)
+  const current = wrapped ? undefined : captureReadingLine(scroll)
   return current?.key === row.dataset.nativeChatRowKey ? current : undefined
 }
 
@@ -112,6 +112,27 @@ export function readingLineOffset(
 ): number | undefined {
   const row = line && scroll && rowOf(scroll, line)
   return line && row ? offsetOf(row, line) : undefined
+}
+
+export function readingLineScrollTop(
+  line: ReadingLine,
+  scroll: HTMLElement,
+  post: HTMLElement
+): number | undefined {
+  const row = rowOf(post, line)
+  if (!row) {
+    return
+  }
+  const offset = offsetOf(row, line)
+  if (offset !== undefined) {
+    return (
+      scroll.scrollTop +
+      row.getBoundingClientRect().top -
+      scroll.getBoundingClientRect().top +
+      offset
+    )
+  }
+  return undefined
 }
 
 export function settleReadingLine(

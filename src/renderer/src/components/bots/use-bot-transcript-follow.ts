@@ -41,6 +41,8 @@ export function useBotTranscriptFollow({
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const [marks] = useState(createProgrammaticScrollMarks)
+  const cancelRestoreRef = useRef<(() => void) | null>(null)
+  const cancelRestore = useCallback(() => cancelRestoreRef.current?.(), [])
   const scrollTo = useCallback(
     (offset: number) => {
       const element = scrollRef.current
@@ -59,8 +61,10 @@ export function useBotTranscriptFollow({
     contentRef,
     ...input,
     showsTailRow: false,
+    onReturnToEnd: cancelRestore,
     alignToViewportTop: useCallback(
       (row: HTMLElement, edge?: 'start' | 'end', inset = 0) => {
+        cancelRestore()
         const scroller = scrollRef.current
         if (!scroller) {
           return
@@ -79,9 +83,9 @@ export function useBotTranscriptFollow({
         const stickyTop = Number.parseFloat(scroller.style.scrollPaddingTop) || 0
         scrollTo(Math.max(0, rowTop - stickyTop - inset))
       },
-      [scrollTo]
+      [cancelRestore, scrollTo]
     ),
-    isAlignPending: useCallback(() => false, []),
+    isAlignPending: useCallback(() => cancelRestoreRef.current !== null, []),
     scrollToEnd: useCallback(() => scrollTo(scrollRef.current?.scrollHeight ?? 0), [scrollTo]),
     restoreScrollOffset: scrollTo,
     consumeProgrammaticScroll: useCallback(
@@ -131,8 +135,23 @@ export function useBotTranscriptFollow({
     },
     [followScroll, recordAnchor]
   )
+  const { readerLeavesEnd, scrollToBottom } = scroll
+  // Measuring newly mounted posts interrupts the browser's smooth Home and End scroll.
+  const onBoundaryKey = useCallback(
+    (key: 'Home' | 'End') => {
+      if (key === 'End') {
+        scrollToBottom()
+      } else {
+        readerLeavesEnd()
+        scrollTo(0)
+      }
+    },
+    [readerLeavesEnd, scrollToBottom, scrollTo]
+  )
   const reader = useNativeChatReaderScrollInput(scrollRef, {
-    onReaderScroll: noop,
+    onBoundaryKey: rows ? onBoundaryKey : undefined,
+    onReaderAct: cancelRestore,
+    onReaderScroll: cancelRestore,
     onLeaveEnd: scroll.readerLeavesEnd,
     onScrollGesture: scroll.forwardedGesture
   })
@@ -175,6 +194,8 @@ export function useBotTranscriptFollow({
     jumpToLatest: scroll.scrollToBottom,
     readerAtEnd: scroll.readerAtEnd,
     isFollowingEnd: scroll.isFollowingEnd,
+    cancelRestoreRef,
+    scrollToOffset: scrollTo,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
