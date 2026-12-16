@@ -3,7 +3,6 @@ import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-t
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
-import { useMobileWorkerDockOwner } from './input/tasks/use-mobile-worker-dock-actions'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
@@ -165,7 +164,7 @@ export function MobileNativeChatOverlayContent({
     backgroundTasks: controller.nativeChatBackgroundTasks,
     workerDock: controller.nativeChatWorkerDock,
     workerApprovals: controller.nativeChatWorkerApprovals.open,
-    workerDockOwner: useMobileWorkerDockOwner(controller.nativeChatItemSource, onToast)
+    workerDockOwner: { source: controller.nativeChatItemSource ?? null, onToast }
   })
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
