@@ -10,7 +10,7 @@ import { isCodexAppFallback } from '../../../../shared/shell/command-resolution/
 import { installedManagedAgentCommand } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { agentExecutableStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { readCodexCliVersion } from './codex-cli-installation-error'
-import { classifyStaticCodexExecutable } from './codex-cli-static-executable'
+import { StaticCodexExecutableCache } from './codex-cli-static-executable'
 
 export const VERSION_CACHE_TTL_MS = 2_000
 const STAMP_CACHE_TTL_MS = 500
@@ -45,10 +45,9 @@ export function parseCodexInitializeVersion(result: unknown): string | null {
       : undefined
   return ver && isValidAppVersion(ver) ? parseCliVersion(ver) : null
 }
-function resolveCodexCommandPath(command: string, cwd?: string): string {
-  return command && /[\\/]/.test(command) ? resolve(cwd ?? '', command) : command
-}
-function normalizeCodexPath(command: string): string {
+const resolveCodexCommandPath = (command: string, cwd?: string): string =>
+  command && /[\\/]/.test(command) ? resolve(cwd ?? '', command) : command
+const normalizeCodexPath = (command: string): string => {
   const resolved = resolveCodexCommandPath(command)
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved
 }
@@ -136,13 +135,14 @@ export function codexFreshnessScopeKey(input: CodexFreshnessScopeInput): string 
 export class CodexCliFreshnessProbeCache {
   private readonly cache = new BoundedMap<
     string,
-    { value: string | null; expiresAt: number; seq: number }
-  >({
-    maxEntries: 128
-  })
-  private readonly inFlight = new Map<string, Promise<string | null>>()
-  private readonly staticCache = new BoundedMap<string, boolean>({ maxEntries: 64 })
-  private readonly staticInFlight = new Map<string, Promise<boolean>>()
+    { value: string | null; expiresAt: number; seq: number; cwdTag?: string }
+  >({ maxEntries: 128 })
+  private readonly inFlight = new Map<
+    string,
+    { promise: Promise<string | null>; cwdTag?: string }
+  >()
+  private readonly cwdMinSeq = new BoundedMap<string, number>({ maxEntries: 128 })
+  private readonly staticExecutables = new StaticCodexExecutableCache()
   private generation = 0
   private seq = 0
   constructor(
@@ -153,52 +153,27 @@ export class CodexCliFreshnessProbeCache {
     this.generation += 1
     this.cache.clear()
     this.inFlight.clear()
-    this.staticCache.clear()
-    this.staticInFlight.clear()
+    this.cwdMinSeq.clear()
+    this.staticExecutables.clear()
   }
-  private async isCwdSensitive(t: CodexFreshnessProbeTarget): Promise<boolean> {
-    // Fail closed when stamp is missing: we cannot verify target identity or invalidate infinite TTL.
-    if (
-      t.customCommand === true ||
-      !t.command ||
-      !isAbsolute(t.command) ||
-      t.prefixArgs.length > 0 ||
-      !t.stamp
-    ) {
-      return true
-    }
-    const key = JSON.stringify([t.command, t.stamp])
-    const cached = this.staticCache.get(key)
-    if (cached !== undefined) {
-      return !cached
-    }
-    const existing = this.staticInFlight.get(key)
-    if (existing) {
-      return !(await existing)
-    }
-    const gen = this.generation
-    const pending = classifyStaticCodexExecutable(t)
-      .then((result) => {
-        if (result !== 'io-error' && this.generation === gen) {
-          this.staticCache.set(key, result === 'static')
+  invalidateCwd(scopeKey: string, cwd: string): void {
+    const tag = JSON.stringify([scopeKey, normalizeCodexPath(cwd)])
+    this.cwdMinSeq.set(tag, ++this.seq)
+    for (const map of [this.cache, this.inFlight] as const) {
+      for (const [key, entry] of map.entries()) {
+        if (entry.cwdTag === tag) {
+          map.delete(key)
         }
-        return result === 'static'
-      })
-      .catch(() => false)
-      .finally(() => {
-        if (this.staticInFlight.get(key) === pending) {
-          this.staticInFlight.delete(key)
-        }
-      })
-    this.staticInFlight.set(key, pending)
-    return !(await pending)
+      }
+    }
   }
   private run(
     command: string,
     parts: unknown[],
     ttlFor: (value: string | null) => number,
     bypass: boolean,
-    load: () => Promise<string | null>
+    load: () => Promise<string | null>,
+    cwdTag?: string
   ): Promise<string | null> {
     if (!command) {
       return Promise.resolve(null)
@@ -211,7 +186,7 @@ export class CodexCliFreshnessProbeCache {
       }
       const existing = this.inFlight.get(cacheKey)
       if (existing) {
-        return existing
+        return existing.promise
       }
     }
     const gen = this.generation
@@ -219,18 +194,28 @@ export class CodexCliFreshnessProbeCache {
     const pending = load()
       .catch(() => null)
       .then((value) => {
-        if (this.generation === gen && (this.cache.get(cacheKey)?.seq ?? 0) < seq) {
-          this.cache.set(cacheKey, { value, expiresAt: this.now() + ttlFor(value), seq })
+        const minSeq = cwdTag ? (this.cwdMinSeq.get(cwdTag) ?? 0) : 0
+        if (
+          this.generation === gen &&
+          seq >= minSeq &&
+          (this.cache.get(cacheKey)?.seq ?? 0) < seq
+        ) {
+          this.cache.set(cacheKey, {
+            value,
+            expiresAt: this.now() + ttlFor(value),
+            seq,
+            ...(cwdTag ? { cwdTag } : {})
+          })
         }
         return value
       })
       .finally(() => {
-        if (this.inFlight.get(cacheKey) === pending) {
+        if (this.inFlight.get(cacheKey)?.promise === pending) {
           this.inFlight.delete(cacheKey)
         }
       })
     if (!bypass) {
-      this.inFlight.set(cacheKey, pending)
+      this.inFlight.set(cacheKey, { promise: pending, ...(cwdTag ? { cwdTag } : {}) })
     }
     return pending
   }
@@ -255,25 +240,33 @@ export class CodexCliFreshnessProbeCache {
     if (!t.command) {
       return null
     }
-    const cwdSensitive = await this.isCwdSensitive(t)
+    const cwdSensitive = await this.staticExecutables.isCwdSensitive(t)
     const parts: unknown[] = ['version', t.scopeKey, t.stamp ?? '', epoch]
     if (cwdSensitive) {
       const envEntries = Object.entries(t.env)
         .filter(([k, v]) => v !== undefined && !IGNORED_VERSION_ENV_KEY.test(k))
         .sort(([a], [b]) => a.localeCompare(b))
-      const envHash = createHash('sha256').update(JSON.stringify(envEntries)).digest('hex')
-      parts.push(t.cwd, envHash)
+      parts.push(t.cwd, createHash('sha256').update(JSON.stringify(envEntries)).digest('hex'))
     }
-    // Scope + stamp + epoch uniquely identify a provably static executable's version until clear.
-    const ttlFor = (value: string | null): number =>
-      value !== null && !cwdSensitive && t.stamp ? Number.POSITIVE_INFINITY : VERSION_CACHE_TTL_MS
-    return this.run(t.command, parts, ttlFor, bypass, async () => {
-      const release = await versionProbeGate.acquire(0)
-      try {
-        return (await this.probeVersion({ ...t, program: t.command })).version
-      } finally {
-        release()
-      }
-    })
+    // Scope + stamp + epoch uniquely identify a static executable's version until cache clear.
+    const ttlFor = (v: string | null): number =>
+      v !== null && !cwdSensitive && t.stamp ? Number.POSITIVE_INFINITY : VERSION_CACHE_TTL_MS
+    const cwdTag =
+      cwdSensitive && t.cwd ? JSON.stringify([t.scopeKey, normalizeCodexPath(t.cwd)]) : undefined
+    return this.run(
+      t.command,
+      parts,
+      ttlFor,
+      bypass,
+      async () => {
+        const release = await versionProbeGate.acquire(0)
+        try {
+          return (await this.probeVersion({ ...t, program: t.command })).version
+        } finally {
+          release()
+        }
+      },
+      cwdTag
+    )
   }
 }

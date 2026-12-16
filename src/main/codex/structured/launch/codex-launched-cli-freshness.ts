@@ -62,8 +62,11 @@ export class CodexCliFreshnessTracker {
     updateEpoch: this.epoch
   })
   observeCatalogVersion(input: CodexFreshnessScopeInput, initializeResult: unknown): void {
-    if (this.observed.observe(input, initializeResult, () => ++this.seq)) {
+    const effect = this.observed.observe(input, initializeResult, () => ++this.seq)
+    if (effect.kind === 'clear-all') {
       this.probes.clear()
+    } else if (effect.kind === 'invalidate-cwd') {
+      this.probes.invalidateCwd(effect.scopeKey, effect.cwd)
     }
   }
   noteCliUpdateFinished(): void {

@@ -203,13 +203,16 @@ describe('CodexCliFreshnessTracker send-path probe contract', () => {
     expect(versionProbes).toBe(1)
   })
 
-  it('deduplicates --version probes across 20 workspaces for npm, pnpm 12, and static distro wrappers', async () => {
+  it('deduplicates --version probes across 20 workspaces for npm, pnpm 9/11/12, distro, and Nix wrappers', async () => {
     const { root, workspaces } = await makeWorkspaceFleet('orca-codex-wrappers-perf-')
     const exeName = process.platform === 'win32' ? 'codex.exe' : 'codex'
     const nativeBin = join(root, 'opt-codex', exeName)
+    const nixWrapped = join(root, 'opt-codex', '.codex-wrapped')
     const npmPkgDir = join(root, 'lib', 'node_modules', '@openai', 'codex')
     const npmEntry = join(npmPkgDir, 'bin', 'codex.js')
     const distroWrapper = join(root, 'usr-bin', 'codex')
+    const nixWrapper = join(root, 'usr-bin', 'codex-nix')
+    const pnpm9Shim = join(root, 'lib', 'codex-pnpm9')
     const pnpm12Shim = join(root, 'lib', 'codex-pnpm12')
     const winCmdShim = join(root, 'lib', 'codex.cmd')
     await Promise.all([
@@ -220,11 +223,30 @@ describe('CodexCliFreshnessTracker send-path probe contract', () => {
     const longNodePath = `/opt/pnpm/store/${'x'.repeat(2400)}/node_modules`
     await Promise.all([
       writeFile(nativeBin, fakeNativeBinary('distro-target-v1'), { mode: 0o755 }),
+      writeFile(nixWrapped, fakeNativeBinary('nix-target-v1'), { mode: 0o755 }),
       writeFile(npmEntry, '#!/usr/bin/env node\n', { mode: 0o755 }),
       writeFile(join(npmPkgDir, 'package.json'), '{"name":"@openai/codex","version":"0.167.0"}\n'),
       writeFile(
         distroWrapper,
         `#!/bin/sh\nexec "${nativeBin}" -c check_for_update_on_startup=false "$@"\n`,
+        { mode: 0o755 }
+      ),
+      writeFile(
+        nixWrapper,
+        `#! /nix/store/abc123-bash-5.2/bin/bash -e\nexec -a "$0" "${nixWrapped}" "$@"\n`,
+        { mode: 0o755 }
+      ),
+      writeFile(
+        pnpm9Shim,
+        [
+          '#!/bin/sh',
+          'basedir=$(dirname "$(echo "$0" | sed -e \'s,\\\\,/,g\')")',
+          'case `uname` in',
+          '    *CYGWIN*) basedir=`cygpath -w "$basedir"`;;',
+          'esac',
+          'exec node  "$basedir/node_modules/@openai/codex/bin/codex.js" "$@"',
+          ''
+        ].join('\n'),
         { mode: 0o755 }
       ),
       writeFile(
@@ -265,6 +287,7 @@ describe('CodexCliFreshnessTracker send-path probe contract', () => {
           `  export NODE_PATH='${longNodePath}':"$basedir_abs"/'../.pnpm/node_modules':"$NODE_PATH"`,
           'fi',
           'exec node  "$basedir_abs"/\'node_modules/@openai/codex/bin/codex.js\' "$@"',
+          '# cmd-shim-target=node_modules/@openai/codex/bin/codex.js',
           ''
         ].join('\n'),
         { mode: 0o755 }
@@ -274,7 +297,7 @@ describe('CodexCliFreshnessTracker send-path probe contract', () => {
     const commands =
       process.platform === 'win32'
         ? [npmEntry, winCmdShim]
-        : [npmEntry, winCmdShim, pnpm12Shim, distroWrapper]
+        : [npmEntry, winCmdShim, pnpm9Shim, pnpm12Shim, distroWrapper, nixWrapper]
     for (const command of commands) {
       let clock = 30_000
       let probes = 0

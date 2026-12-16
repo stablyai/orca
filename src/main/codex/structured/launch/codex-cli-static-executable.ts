@@ -1,5 +1,6 @@
 import { realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import {
   openLocalRegularFile,
   readLocalFilePrefix
@@ -204,4 +205,55 @@ export async function classifyStaticCodexExecutable(
     return 'io-error'
   }
   return verifyNativeCodexBinary(realTarget, targetFile.prefix)
+}
+
+/** Deduplicates and caches static-executable checks per (command, stamp), never caching I/O errors. */
+export class StaticCodexExecutableCache {
+  private readonly cache = new BoundedMap<string, boolean>({ maxEntries: 64 })
+  private readonly inFlight = new Map<string, Promise<boolean>>()
+  private generation = 0
+
+  clear(): void {
+    this.generation += 1
+    this.cache.clear()
+    this.inFlight.clear()
+  }
+
+  async isCwdSensitive(t: StaticCodexExecutableInput): Promise<boolean> {
+    // Fail closed when stamp is missing: we cannot verify target identity or invalidate infinite TTL.
+    if (
+      t.customCommand === true ||
+      !t.command ||
+      !isAbsolute(t.command) ||
+      t.prefixArgs.length > 0 ||
+      !t.stamp
+    ) {
+      return true
+    }
+    const key = JSON.stringify([t.command, t.stamp])
+    const cached = this.cache.get(key)
+    if (cached !== undefined) {
+      return !cached
+    }
+    const existing = this.inFlight.get(key)
+    if (existing) {
+      return !(await existing)
+    }
+    const gen = this.generation
+    const pending = classifyStaticCodexExecutable(t)
+      .then((result) => {
+        if (result !== 'io-error' && this.generation === gen) {
+          this.cache.set(key, result === 'static')
+        }
+        return result === 'static'
+      })
+      .catch(() => false)
+      .finally(() => {
+        if (this.inFlight.get(key) === pending) {
+          this.inFlight.delete(key)
+        }
+      })
+    this.inFlight.set(key, pending)
+    return !(await pending)
+  }
 }

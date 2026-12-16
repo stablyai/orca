@@ -9,6 +9,11 @@ import {
 
 export type ObservedCliVersion = { readonly version: string; readonly sequence: number }
 
+export type ObserveCliVersionEffect =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'clear-all' }
+  | { readonly kind: 'invalidate-cwd'; readonly scopeKey: string; readonly cwd: string }
+
 function cwdScopeKey(scopeKey: string, cwd: string | undefined): string | null {
   if (!cwd) {
     return null
@@ -29,18 +34,18 @@ export class CodexObservedVersionIndex {
     input: CodexFreshnessScopeInput,
     initializeResult: unknown,
     nextSequence: () => number
-  ): boolean {
+  ): ObserveCliVersionEffect {
     const version = parseCodexInitializeVersion(initializeResult)
     const key = version ? codexFreshnessScopeKey(input) : null
     if (!version || !key) {
-      return false
+      return { kind: 'none' }
     }
     const cwdKey = cwdScopeKey(key, input.cwd)
     const scopeChanged = this.byScope.get(key)?.version !== version
     const prevCwd = cwdKey ? this.byCwd.get(cwdKey) : undefined
     const cwdChanged = cwdKey !== null && prevCwd?.version !== version
     if (!scopeChanged && !cwdChanged) {
-      return false
+      return { kind: 'none' }
     }
     const entry: ObservedCliVersion = { version, sequence: nextSequence() }
     if (scopeChanged) {
@@ -49,8 +54,11 @@ export class CodexObservedVersionIndex {
     if (cwdKey && cwdChanged) {
       this.byCwd.set(cwdKey, entry)
     }
-    // Clear probe cache on scope change or when a specific cwd's observed version changes.
-    return scopeChanged || prevCwd !== undefined
+    if (scopeChanged || prevCwd !== undefined) {
+      return { kind: 'clear-all' }
+    }
+    // First observation for this cwd when scope already held `version`: evict only cwd-scoped probes.
+    return input.cwd ? { kind: 'invalidate-cwd', scopeKey: key, cwd: input.cwd } : { kind: 'none' }
   }
 
   actionableFor(target: {

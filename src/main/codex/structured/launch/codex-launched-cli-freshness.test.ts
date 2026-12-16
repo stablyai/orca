@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { rememberManagedAgentRelease } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { parseCodexInitializeVersion } from './codex-cli-freshness-probes'
+import { classifyStaticCodexExecutable } from './codex-cli-static-executable'
 import { CodexCliFreshnessTracker } from './codex-launched-cli-freshness'
 import {
   chat,
@@ -504,6 +505,8 @@ describe('CodexCliFreshnessTracker', () => {
     const corpExecWrapper = join(binDir, 'codex-corp-exec')
     const pnpmNativeShimExec = join(binDir, 'codex-pnpm-native-exec')
     const pnpmContextAwareShim = join(root, 'lib', 'codex-pnpm-context')
+    const envBasedirMarkedShim = join(root, 'lib', 'codex-env-basedir-marked')
+    const unboundBasedirAbsShim = join(root, 'lib', 'codex-unbound-basedir-abs')
     const nativeLauncherLink = join(
       binDir,
       process.platform === 'win32' ? 'codex-link.exe' : 'codex-link'
@@ -535,6 +538,27 @@ describe('CodexCliFreshnessTracker', () => {
           ''
         ].join('\n'),
         { mode: 0o755 }
+      ),
+      writeFile(
+        envBasedirMarkedShim,
+        [
+          '#!/bin/sh',
+          '# cmd-shim-target=x',
+          'basedir="$TOOL_ROOT"',
+          'exec node  "$basedir/node_modules/@openai/codex/bin/codex.js" "$@"',
+          ''
+        ].join('\n'),
+        { mode: 0o755 }
+      ),
+      writeFile(
+        unboundBasedirAbsShim,
+        [
+          '#!/bin/sh',
+          'basedir_abs=$(CDPATH= cd -P -- "$basedir" && pwd -P) || exit $?',
+          'exec node  "$basedir_abs/node_modules/@openai/codex/bin/codex.js" "$@"',
+          ''
+        ].join('\n'),
+        { mode: 0o755 }
       )
     ])
     let hasNativeLauncherLink = false
@@ -553,16 +577,22 @@ describe('CodexCliFreshnessTracker', () => {
       pnpmNativeShim,
       pnpmNativeShimExec,
       pnpmContextAwareShim,
+      envBasedirMarkedShim,
+      unboundBasedirAbsShim,
       nativeLauncherCmd
     ])
 
     let clock = 10_000
-    const probeCounts = new Map<string, number>()
+    let wsDelayedVersion = '0.167.0'
+    const wsDelayed = join(root, 'ws-delayed')
+    await mkdir(wsDelayed, { recursive: true })
     const tracker = new CodexCliFreshnessTracker({
       now: () => clock,
       probeVersion: async (input) => {
-        probeCounts.set(input.program, (probeCounts.get(input.program) ?? 0) + 1)
         if (cwdSensitiveCmds.has(input.program)) {
+          if (input.cwd === wsDelayed) {
+            return { version: wsDelayedVersion }
+          }
           return {
             version:
               input.cwd === wsUpgraded || input.env?.CODEX_WRAPPER_CHANNEL === 'next'
@@ -591,8 +621,23 @@ describe('CodexCliFreshnessTracker', () => {
     expect(await tracker.isOutdated(pinnedObs)).toBe(false)
     expect(await tracker.isOutdated(upgradedObs)).toBe(true)
 
-    // 2. Update-epoch path: env selector, 1-line node dispatch, foreign shebang, and foreign native
-    // launcher (e.g. codex -> /opt/corp/launcher) all stay isolated per cwd/env.
+    // 1b. First observation in a workspace that already cached an older probe within the 2s TTL
+    // must evict that workspace's stale probe even when the scope already held the new version.
+    const delayedSession = await tracker.captureLaunched(
+      { command: wrapperBin, cwd: wsDelayed, codexVersion: '0.167.0' },
+      ua('0.167.0'),
+      { sessionId: 'wrapper-delayed-obs' }
+    )
+    tracker.observeCatalogVersion({ command: wrapperBin, cwd: wsUpgraded }, ua('0.177.4'))
+    expect(await tracker.isOutdated(delayedSession)).toBe(false)
+    // Upgrade wsDelayed within the 2s TTL and observe 0.177.4 in wsDelayed for the first time.
+    clock += 500
+    wsDelayedVersion = '0.177.4'
+    tracker.observeCatalogVersion({ command: wrapperBin, cwd: wsDelayed }, ua('0.177.4'))
+    expect(await tracker.isOutdated(delayedSession)).toBe(true)
+
+    // 2. Update-epoch path: env selector, 1-line node dispatch, foreign shebang, foreign native
+    // launcher, pnpm native/context shims, and unbound/env-derived basedir shims stay isolated.
     const pinnedEpoch = await tracker.captureLaunched(
       {
         command: wrapperBin,
@@ -621,6 +666,8 @@ describe('CodexCliFreshnessTracker', () => {
         pnpmNativeShim,
         pnpmNativeShimExec,
         pnpmContextAwareShim,
+        envBasedirMarkedShim,
+        unboundBasedirAbsShim,
         nativeLauncherCmd
       ].map(async (command) => [
         await tracker.captureLaunched(
@@ -643,8 +690,7 @@ describe('CodexCliFreshnessTracker', () => {
       expect(await tracker.isOutdated(upgraded!)).toBe(true)
     }
 
-    // 3. Static installs (native codex & target-triple binary, @openai/codex npm entry, npm .cmd
-    // shim, pnpm 9.15/11.29/12.14/12.18/12.29 shims, distro wrapper, Nix wrapProgram) deduplicate to 1 probe.
+    // 3. Static installs classify as `static` so cross-workspace sharing stays enabled.
     const staticCommands =
       process.platform === 'win32'
         ? [nativeBin, tripleNativeBin, npmEntry, staticCmdShim]
@@ -662,21 +708,12 @@ describe('CodexCliFreshnessTracker', () => {
             staticNixExec
           ]
     for (const command of staticCommands) {
-      const s1 = await tracker.captureLaunched(
+      const launched = await tracker.captureLaunched(
         { command, cwd: wsPinned, codexVersion: '0.167.0' },
         ua('0.167.0'),
-        { sessionId: `static-1-${command}` }
+        { sessionId: `static-${command}` }
       )
-      const s2 = await tracker.captureLaunched(
-        { command, cwd: wsUpgraded, codexVersion: '0.167.0' },
-        ua('0.167.0'),
-        { sessionId: `static-2-${command}` }
-      )
-      tracker.noteCliUpdateFinished()
-      expect(await tracker.isOutdated(s1)).toBe(false)
-      clock += 5_000
-      expect(await tracker.isOutdated(s2)).toBe(false)
-      expect(probeCounts.get(command)).toBe(1)
+      expect(await classifyStaticCodexExecutable(launched)).toBe('static')
     }
   })
 })

@@ -1,5 +1,14 @@
 import { basename, dirname, isAbsolute, resolve } from 'node:path'
-import { POSIX_BASEDIR_LINES, POSIX_SHIM_LINES } from './codex-cli-static-shim-lines'
+import {
+  POSIX_BASEDIR_ABS_FROM_ARGV0,
+  POSIX_BASEDIR_ABS_FROM_BASEDIR,
+  POSIX_BASEDIR_REBIND_LINES,
+  POSIX_BASEDIR_WIN_LINES,
+  POSIX_DIRECT_BASEDIR_LINES,
+  POSIX_LINK_BASEDIR_LINES,
+  POSIX_LINK_REBIND_LINES,
+  POSIX_SHIM_LINES
+} from './codex-cli-static-shim-lines'
 
 export const OFFICIAL_CODEX_NPM_ENTRY = /[\\/]node_modules[\\/]@openai[\\/]codex[\\/].+\.[cm]?js$/i
 export const CODEX_NATIVE_BASENAME =
@@ -16,6 +25,7 @@ const POSIX_SHIM_EXEC =
   /^exec\s+(?:(?:"\$basedir(?:_abs|_win)?\/node(?:\.exe)?"|node(?:\.exe)?)\s+)?(?:"\$basedir(?:_abs|_win)?\/([^"$`\r\n]+)"|"\$basedir(?:_abs|_win)?"\/'([^'\r\n]+)')\s+"\$@"$/
 const POSIX_SHIM_NODE_EXEC =
   /^exec\s+(?:"\$basedir(?:_abs|_win)?\/node(?:\.exe)?"|node(?:\.exe)?)\s+/
+const BASEDIR_VAR_ASSIGN = /(?:^|[\s;&|])(?:basedir(?:_abs|_win)?|link)=/
 
 const CMD_ALLOWED_PERCENT =
   /^%(?:~dp0|dp0%|_prog%|PATHEXT(?::[^%\r\n]+)?%|COMSPEC%|NODE_PATH%|_ret%|\*)/i
@@ -25,6 +35,66 @@ const CMD_BOILERPLATE =
   /^(?:@?ECHO off|GOTO start|:find_dp0|:start|SET dp0=%~dp0|EXIT \/b(?: %_ret%)?|@?SETLOCAL|@?ENDLOCAL|CALL :find_dp0|@?IF EXIST "(?:%~dp0|%dp0%)[\\/]?node\.exe" \(|@?IF NOT DEFINED NODE_PATH \(|\)\s*ELSE\s*\(|\)|SET "_prog=(?:(?:%~dp0|%dp0%)[\\/]?node\.exe|node)"|@?SET PATHEXT=%PATHEXT:[^%\r\n]+%|@?SET "NODE_PATH=[^"\r\n]*")$/i
 
 export type StaticWrapperTarget = { target: string; isNpmEntry: boolean }
+
+type BaseDirBindings = { link: boolean; basedir: boolean; basedirAbs: boolean; basedirWin: boolean }
+
+function applyBaseDirBinding(
+  normalized: string,
+  b: BaseDirBindings
+): 'applied' | 'invalid' | 'other' {
+  if (normalized === 'link="$0"') {
+    b.link = true
+    return 'applied'
+  }
+  if (POSIX_LINK_REBIND_LINES.has(normalized)) {
+    return b.link ? 'applied' : 'invalid'
+  }
+  if (POSIX_DIRECT_BASEDIR_LINES.has(normalized)) {
+    b.basedir = true
+    return 'applied'
+  }
+  if (POSIX_LINK_BASEDIR_LINES.has(normalized)) {
+    if (!b.link) {
+      return 'invalid'
+    }
+    b.basedir = true
+    return 'applied'
+  }
+  if (normalized === 'basedir="$basedir_abs"') {
+    if (!b.basedirAbs) {
+      return 'invalid'
+    }
+    b.basedir = true
+    return 'applied'
+  }
+  if (POSIX_BASEDIR_REBIND_LINES.has(normalized)) {
+    return b.basedir ? 'applied' : 'invalid'
+  }
+  if (normalized === POSIX_BASEDIR_ABS_FROM_BASEDIR) {
+    if (!b.basedir) {
+      return 'invalid'
+    }
+    b.basedirAbs = true
+    return 'applied'
+  }
+  if (normalized === POSIX_BASEDIR_ABS_FROM_ARGV0) {
+    b.basedirAbs = true
+    return 'applied'
+  }
+  if (POSIX_BASEDIR_WIN_LINES.has(normalized)) {
+    if (!b.basedir) {
+      return 'invalid'
+    }
+    b.basedirWin = true
+    return 'applied'
+  }
+  return BASEDIR_VAR_ASSIGN.test(normalized) ? 'invalid' : 'other'
+}
+
+const hasBoundExecVars = (line: string, b: BaseDirBindings): boolean =>
+  (!/\$basedir\b/.test(line) || b.basedir) &&
+  (!/\$basedir_abs\b/.test(line) || b.basedirAbs) &&
+  (!/\$basedir_win\b/.test(line) || b.basedirWin)
 
 function tokenizeStrictLine(line: string): string[] | null {
   const tokens: string[] = []
@@ -48,7 +118,6 @@ function isSafeNodePathExport(line: string): boolean {
     return false
   }
   const rhs = line.slice('export NODE_PATH='.length)
-  // Allow single-quoted literals, "$basedir..." / "$NODE_PATH", and static path separators only.
   const stripped = rhs
     .replace(/'[^'\r\n]*'/g, '')
     .replace(
@@ -133,46 +202,7 @@ export function parseStaticExecWrapperTarget(text: string): StaticWrapperTarget 
   return null
 }
 
-/**
- * Recognizes pnpm shims carrying `# cmd-shim-target=` across pnpm versions without breaking on
- * boilerplate changes: rejects context-aware shims, cwd-dependent lines, and any non-uniform exec.
- */
-function parseMarkedPnpmPosixShimTarget(
-  bodyLines: readonly string[],
-  wrapperPath: string
-): StaticWrapperTarget | null {
-  const targets = new Set<string>()
-  let hasNodeExec = false
-  let hasDirectExec = false
-  for (const raw of bodyLines) {
-    const line = raw.trim()
-    if (!line || line.startsWith('#')) {
-      continue
-    }
-    if (/\$\{?PWD\b|node_modules\/\.bin\b/.test(line)) {
-      return null
-    }
-    if (/\bexec\b/.test(line)) {
-      const match = POSIX_SHIM_EXEC.exec(line)
-      if (!match) {
-        return null
-      }
-      const rel = (match[1] ?? match[2]!).replace(/^\/+/, '')
-      targets.add(resolve(dirname(wrapperPath), rel))
-      if (POSIX_SHIM_NODE_EXEC.test(line)) {
-        hasNodeExec = true
-      } else {
-        hasDirectExec = true
-      }
-      continue
-    }
-    if (/\bcodex\b/i.test(line) && !isSafeNodePathExport(line)) {
-      return null
-    }
-  }
-  return finalizePosixShimTarget(targets, hasNodeExec, hasDirectExec)
-}
-
+/** Validates POSIX cmd-shims (marked pnpm `# cmd-shim-target=` or strict legacy boilerplate) with ordered basedir bindings. */
 export function parseStaticPosixCmdShimTarget(
   text: string,
   wrapperPath: string
@@ -185,10 +215,13 @@ export function parseStaticPosixCmdShimTarget(
   if (bodyLines.some((l) => /^#\s*pnpm-shim-style=/i.test(l.trim()))) {
     return null
   }
-  if (bodyLines.some((l) => /^#\s*cmd-shim-target=\S/.test(l.trim()))) {
-    return parseMarkedPnpmPosixShimTarget(bodyLines, wrapperPath)
+  const markedPnpm = bodyLines.some((l) => /^#\s*cmd-shim-target=\S/.test(l.trim()))
+  const bindings: BaseDirBindings = {
+    link: false,
+    basedir: false,
+    basedirAbs: false,
+    basedirWin: false
   }
-  let sawBaseDir = false
   const targets = new Set<string>()
   let hasNodeExec = false
   let hasDirectExec = false
@@ -198,26 +231,38 @@ export function parseStaticPosixCmdShimTarget(
       continue
     }
     const normalized = line.replace(/\s+/g, ' ')
-    if (POSIX_BASEDIR_LINES.has(normalized)) {
-      sawBaseDir = true
+    const bound = applyBaseDirBinding(normalized, bindings)
+    if (bound === 'invalid') {
+      return null
+    }
+    if (bound === 'applied') {
       continue
     }
-    if (POSIX_SHIM_LINES.has(normalized) || isSafeNodePathExport(line)) {
+    if (markedPnpm) {
+      if (/\$\{?PWD\b|node_modules\/\.bin\b/.test(line)) {
+        return null
+      }
+      if (!/\bexec\b/.test(line)) {
+        if (/\bcodex\b/i.test(line) && !isSafeNodePathExport(line)) {
+          return null
+        }
+        continue
+      }
+    } else if (POSIX_SHIM_LINES.has(normalized) || isSafeNodePathExport(line)) {
       continue
     }
     const match = POSIX_SHIM_EXEC.exec(line)
-    if (!match) {
+    if (!match || !hasBoundExecVars(line, bindings)) {
       return null
     }
-    const rel = (match[1] ?? match[2]!).replace(/^\/+/, '')
-    targets.add(resolve(dirname(wrapperPath), rel))
+    targets.add(resolve(dirname(wrapperPath), (match[1] ?? match[2]!).replace(/^\/+/, '')))
     if (POSIX_SHIM_NODE_EXEC.test(line)) {
       hasNodeExec = true
     } else {
       hasDirectExec = true
     }
   }
-  return sawBaseDir ? finalizePosixShimTarget(targets, hasNodeExec, hasDirectExec) : null
+  return finalizePosixShimTarget(targets, hasNodeExec, hasDirectExec)
 }
 
 export function parseStaticWindowsCmdShimTarget(
@@ -227,7 +272,6 @@ export function parseStaticWindowsCmdShimTarget(
   if (!/\.cmd$/i.test(wrapperPath) || text.includes('!')) {
     return null
   }
-  // Reject any %VAR% expansion outside cmd-shim's fixed set (e.g. %CD%, %1, custom env).
   for (let i = 0; i < text.length; i += 1) {
     if (text[i] === '%') {
       const match = CMD_ALLOWED_PERCENT.exec(text.slice(i))
