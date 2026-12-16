@@ -11,7 +11,6 @@ import {
   globalShortcutTargetYields
 } from '@/lib/plugins/commands/plugin-command-keybindings'
 import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { selectedExplorerFolderIncludeGlob } from '../../components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useAppStore } from '../../store/index'
@@ -46,6 +45,10 @@ import { textInputOwnsComposition } from '../../../../shared/keybindings/text-in
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isAgentTerminalPreviewTarget } from '../../components/dashboard/terminal-preview/agent-terminal-preview-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import {
+  dispatchRendererWindowShortcut,
+  notifyTerminalShortcutCapture
+} from './renderer-window-shortcuts'
 
 /** Register window listeners once; each key event reads the latest committed shortcut state through a ref. */
 export function useGlobalKeybindings(args: {
@@ -144,15 +147,10 @@ export function useGlobalKeybindings(args: {
           context,
           terminalShortcutPolicy
         })
-      const notifyTerminalCapture = (actionId: KeybindingActionId): void => {
-        if (context !== 'terminal' || (terminalShortcutPolicy ?? 'orca-first') !== 'orca-first') {
-          return
-        }
-        showTerminalShortcutCaptureNotification({
-          actionId,
-          platform: shortcutPlatform,
-          keybindings
-        })
+      const notifyTerminalCapture = (actionId: KeybindingActionId): void =>
+        notifyTerminalShortcutCapture(actionId, state, context)
+      if (dispatchRendererWindowShortcut(input, state, context)) {
+        return
       }
 
       const rightSidebarRevealable = canRevealRightSidebar({ activeView, creationLayoutActive })

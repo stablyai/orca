@@ -9,6 +9,7 @@ import { parseKeybinding } from '../../../../shared/keybindings/parser'
 import type { KeybindingActionId, KeybindingOverrides } from '../../../../shared/keybindings/types'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../../../../shared/plugins/contributions/plugin-command-actions'
 import type { ShortcutDispatchInput } from '../../lib/app-commands/app-command-handlers'
+import { RENDERER_WINDOW_SHORTCUT_ACTION_IDS } from './renderer-window-shortcuts'
 
 export const DEFERRED_APP_ACTIONS_WITH_PLUGINS: readonly KeybindingActionId[] = [
   'sidebar.childWorkspaces.toggle',
@@ -23,6 +24,7 @@ export const DEFERRED_APP_ACTIONS_NO_PLUGINS: readonly KeybindingActionId[] = [
 
 const GLOBAL_DISPATCH_ACTION_IDS: readonly KeybindingActionId[] = [
   ...new Set<KeybindingActionId>([
+    ...RENDERER_WINDOW_SHORTCUT_ACTION_IDS,
     'sidebar.search.toggle',
     'tab.close',
     'floatingWorkspace.maximize',
