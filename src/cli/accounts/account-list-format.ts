@@ -7,13 +7,14 @@ import type {
 import {
   getClaudeOrganizationLabel,
   getManagedAccountInlineLabel,
-  getOptionalEmailAccountInlineLabel,
-  systemLoginEmail
+  getOptionalEmailAccountInlineLabel
 } from '../../shared/agent-accounts/managed-account-display-names'
+import { isSafeDisplayText } from '../../shared/text/display-text-safety'
 
 type AccountsBlock = {
   systemDefault?: CodexRateLimitAccountsState['systemDefault']
   systemDefaultEmail?: string
+  systemDefaultMayBeCopied?: boolean
   systemDefaultNeedsSignIn?: ClaudeRateLimitAccountsState['systemDefaultNeedsSignIn']
   accounts: readonly {
     id: string
@@ -43,15 +44,25 @@ export function formatDataAccounts(label: string, state: ManagedDataAccountsStat
     .join('\n')}`
 }
 
+function savedSystemProfile(label: string, block: AccountsBlock): string {
+  const codex = block.systemDefault
+  const email =
+    label === 'Claude'
+      ? !block.systemDefaultNeedsSignIn &&
+        !block.systemDefaultMayBeCopied &&
+        block.systemDefaultEmail
+      : label === 'Codex' && codex?.hasAuth && codex.authKind === 'oauth' && codex.email
+  return typeof email === 'string' &&
+    email.length <= 320 &&
+    isSafeDisplayText(email) &&
+    /^[^\s@]+@[^\s@]+$/.test(email)
+    ? `  Saved profile ${email}`
+    : ''
+}
+
 export function formatAccountsBlock(label: string, block: AccountsBlock): string {
   const hostAccountId = block.activeAccountIdsByRuntime?.host ?? block.activeAccountId
-  const codex = block.systemDefault
-  const email = systemLoginEmail(
-    label === 'Claude'
-      ? !block.systemDefaultNeedsSignIn && block.systemDefaultEmail
-      : codex?.hasAuth && codex.authKind === 'oauth' && codex.email
-  )
-  const system = `  system  System default${email ? `  ${email}` : ''}${hostAccountId === null ? ' (active)' : ''}`
+  const system = `  system  System default${hostAccountId === null ? ' (active)' : ''}${savedSystemProfile(label, block)}`
   if (block.accounts.length === 0) {
     return `No managed ${label} accounts.\n${system}`
   }

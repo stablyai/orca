@@ -79,10 +79,6 @@ type CachedLoginEntry = {
   retryAfter?: number
 }
 const logins = new Map<string, CachedLoginEntry>()
-export function cachedClaudeFolderLogin(stateFile: string): ClaudeFolderLogin | null {
-  return logins.get(stateFile)?.login ?? null
-}
-
 const loginObservations = new Map<string, { generation: number; readers: number }>()
 let loginObservationSequence = 0
 

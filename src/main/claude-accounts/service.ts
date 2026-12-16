@@ -5,10 +5,7 @@ import type {
 } from '../../shared/agent-accounts/managed-account-types'
 import { ClaudeAccountRegistration } from './sign-in/claude-account-registration'
 import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
-import {
-  systemLoginForListing,
-  withClaudeSystemDefaultSignInStatus
-} from './selection/claude-system-default-sign-in'
+import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
 import {
   ClaudeAccountSelection,
   type ClaudeAccountRuntime,
@@ -103,7 +100,6 @@ export class ClaudeAccountService {
    *  reads only stat them. A file it reads that this misses is still read, synchronously. */
   async listAccountsAsync(): Promise<ClaudeRateLimitAccountsState> {
     const { router } = this.runtimeAuth
-    const login = systemLoginForListing(router.userConfigDir())
     await Promise.allSettled([
       ...this.store
         .getSettings()
@@ -113,10 +109,9 @@ export class ClaudeAccountService {
             await claudeStateFileAsync(router.accountHome(account.id), router.userHome)
           )
         ),
-      router.systemDefaultLoginAsync(login.observe)
+      router.systemDefaultLoginAsync()
     ])
-    const state = await this.withSystemDefaultSignInStatus(this.selection.list())
-    return login.describe(state, router.userConfigDir())
+    return this.withSystemDefaultSignInStatus(this.selection.list())
   }
 
   readonly withSystemDefaultSignInStatus = (

@@ -1,5 +1,3 @@
-import { isSafeDisplayText } from '../text/display-text-safety'
-
 export type ManagedAccountNameProvider = 'claude' | 'codex'
 
 /** User-chosen account names by saved account id; kept apart from account records so a rename never reads as a launch change. */
@@ -57,16 +55,6 @@ export function withManagedAccountDisplayName(
     next[accountId] = displayName
   }
   return { ...names, [provider]: next }
-}
-
-/** An optional account label from a host profile must stay on one line. */
-export function systemLoginEmail(value: unknown): string | undefined {
-  return typeof value === 'string' &&
-    value.length <= 320 &&
-    isSafeDisplayText(value) &&
-    /^[^\s@]+@[^\s@]+$/.test(value)
-    ? value
-    : undefined
 }
 
 type NamedAccount = { email: string; displayName?: string | null }
