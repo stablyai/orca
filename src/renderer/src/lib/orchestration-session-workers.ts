@@ -63,13 +63,31 @@ function workersEqual(
   return a.length === b.length && a.every((worker, index) => sameWorker(worker, b[index]!))
 }
 
-function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker): boolean {
+function sameBackgroundWait(
+  a: OrchestrationSessionWorker['backgroundWait'],
+  b: OrchestrationSessionWorker['backgroundWait']
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b) {
+    return false
+  }
+  return (
+    a.since === b.since &&
+    a.commands.length === b.commands.length &&
+    a.commands.every((command, index) => command === b.commands[index])
+  )
+}
+
+export function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker): boolean {
   return (
     a.dispatchId === b.dispatchId &&
     a.title === b.title &&
     a.agent === b.agent &&
     a.state === b.state &&
     a.activity === b.activity &&
+    sameBackgroundWait(a.backgroundWait, b.backgroundWait) &&
     a.pendingQuestion === b.pendingQuestion &&
     a.liveness === b.liveness &&
     a.host === b.host &&

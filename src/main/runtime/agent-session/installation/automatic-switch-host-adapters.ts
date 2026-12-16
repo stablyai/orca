@@ -1,13 +1,15 @@
+import { switchTargetHold } from './switch-target-hold'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
 } from '../../../../shared/settings/host-owned-settings'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
-import { liveProviderAccountHomes } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type {
   AccountSwitchSettings,
   AccountSwitchStatePatch
@@ -17,12 +19,15 @@ import type {
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
+import { createOtherSavedAccountCheck } from '../../../providers/accounts/other-saved-account'
 import type { AntigravityAccountSelectResult } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { createPersistedPaneAccountOps } from '../../terminal/identity/terminal-pane-account-match'
 import {
   AutomaticPaneMover,
   type AutomaticPaneMoveDeps
@@ -32,10 +37,20 @@ import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/automatic-terminal-adapters'
+import { createManagedDataSwitchAdapter } from '../../../managed-data-accounts/automatic-managed-data-account-switch'
+import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import { onProfileSignIn } from '../../../managed-data-accounts/profile-sign-in-marks'
+import type { ManagedDataAccountProvider } from '../../../../shared/agent-accounts/managed-account-types'
+import {
+  createCodexAutomaticTerminalAdapter,
+  type CodexAutomaticTerminalRuntime
+} from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
+import { runAdvanceBlockedCodexSelectionForResume } from '../../../codex/history/resume/codex-resume-account-eligibility'
 
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
   isAgyHost: () => boolean
+  isAgyHostReady?: () => Promise<boolean>
   stateKey: (provider: AutomaticAccountSwitchProvider, now: number, extra?: string) => string
   launchAccountId?: (record: AgentSessionRecord) => string | undefined
   hostAccountSelection: (
@@ -63,7 +78,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   onAutomaticClaudeAccountSelected: () => void
   paneMover?: AutomaticPaneMover
   paneMove: AutomaticPaneMoveDeps
-  terminalRuntime: AutomaticTerminalRuntime
+  terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
 }
 
 export function createHostAutomaticSwitchAdapters(
@@ -71,26 +86,60 @@ export function createHostAutomaticSwitchAdapters(
 ): ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> {
   const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
   const paneMover = deps.paneMover ?? new AutomaticPaneMover(deps.paneMove)
-  const claudeTerminal = createClaudeAutomaticTerminalAdapter(deps.terminalRuntime)
-  const agyTerminal = createAntigravityAutomaticTerminalAdapter(deps.terminalRuntime)
+  const terminalRuntime = deps.terminalRuntime.persistedPaneAccounts
+    ? deps.terminalRuntime
+    : {
+        ...deps.terminalRuntime,
+        persistedPaneAccounts: createPersistedPaneAccountOps(
+          deps.terminalRuntime.ptysById,
+          (pty) => deps.terminalRuntime.paneOfPty(pty),
+          agentHookServer
+        )
+      }
+  const claudeTerminal = createClaudeAutomaticTerminalAdapter(terminalRuntime)
+  const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime)
+  const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
 
   const managedAdapter = (
     provider: OrderedAccountProvider,
     label: string
   ): AutomaticSwitchAdapter => {
-    const terminal = provider === 'claude' ? claudeTerminal : undefined
+    const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
+    const otherSavedAccount = createOtherSavedAccountCheck(provider)
     let inFlightSwitch: Promise<void> | null = null
     return {
       provider,
+      targetHold: switchTargetHold(
+        provider,
+        deps.settings,
+        deps.usageRateLimits,
+        terminal.hostAccount
+      ),
       label,
       after: () => automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),
+      hasOtherAccount: () => otherSavedAccount(deps.settings()),
       ...onwardAdapterMethods(provider, deps.settings),
       ...(terminal ? { terminal } : {}),
+      ...(provider === 'codex'
+        ? {
+            advanceBlockedSelectionForResume: (input) =>
+              runAdvanceBlockedCodexSelectionForResume(input, {
+                getInFlight: () => inFlightSwitch,
+                setInFlight: (flight) => {
+                  inFlightSwitch = flight
+                },
+                settings: deps.settings,
+                usageRateLimits: deps.usageRateLimits,
+                structuredAgentLaunchEnv: (s) => deps.structuredAgentLaunchEnv('codex', s),
+                selection: () => deps.hostAccountSelection('codex')
+              })
+          }
+        : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
-          await inFlightSwitch
+          await withTimeoutResult(inFlightSwitch, 15_000)
           return
         }
         const selection = deps.hostAccountSelection(provider)
@@ -120,8 +169,6 @@ export function createHostAutomaticSwitchAdapters(
                 store.updateSettings?.(patch)
               },
               rateLimits: deps.usageRateLimits(),
-              liveAccountHomes: () =>
-                liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
               markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
               now: Date.now,
               launchEnv: () => ({
@@ -167,6 +214,7 @@ export function createHostAutomaticSwitchAdapters(
   const antigravityAdapter: AutomaticSwitchAdapter = {
     provider: 'antigravity',
     label: 'Antigravity',
+    targetHold: switchTargetHold('antigravity', deps.settings, deps.usageRateLimits),
     after: () =>
       deps.isAgyHost() ? automaticAccountSwitchAfter(deps.settings(), 'antigravity') : Infinity,
     idle: () => true,
@@ -174,9 +222,14 @@ export function createHostAutomaticSwitchAdapters(
       deps.stateKey('antigravity', now, `:${antigravityChatSignIn.get().revision}`),
     ...onwardAdapterMethods('antigravity', deps.settings, deps.launchAccountId),
     terminal: agyTerminal,
+    followHostMove: followAgyHostMove(deps, AGY_HOST_SELECTION.target),
     switch: async (input) => {
       const store = deps.requireStore()
-      if (!deps.isAgyHost() || !store.flushPendingOrThrowAsync || !store.updateSettings) {
+      if (
+        !(await (deps.isAgyHostReady ? deps.isAgyHostReady() : deps.isAgyHost())) ||
+        !store.flushPendingOrThrowAsync ||
+        !store.updateSettings
+      ) {
         return
       }
       const rateLimits = deps.usageRateLimits()
@@ -214,9 +267,34 @@ export function createHostAutomaticSwitchAdapters(
     }
   }
 
-  return new Map(
-    [managedAdapter('claude', 'Claude'), managedAdapter('codex', 'Codex'), antigravityAdapter].map(
-      (adapter) => [adapter.provider, adapter]
-    )
-  )
+  const dataAdapter = (provider: ManagedDataAccountProvider, label: string) =>
+    createManagedDataSwitchAdapter(provider, label, {
+      settings: deps.settings,
+      saveState: (patch) => deps.requireStore().updateSettings?.(patch),
+      service: getManagedDataAccountService,
+      stateKey: (now, extra) => deps.stateKey(provider, now, extra),
+      now: Date.now
+    })
+
+  // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both.
+  const openCode = dataAdapter('opencode', 'OpenCode')
+  const devin = dataAdapter('devin', 'Devin')
+  onProfileSignIn((provider, id, signedIn) => {
+    const adapter = provider === 'opencode' ? openCode : devin
+    if (signedIn) {
+      adapter.signedIn(id)
+    } else {
+      void adapter.hopAfterSignOut(id).catch(() => {})
+    }
+  })
+  return new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
+    ...[
+      managedAdapter('claude', 'Claude'),
+      managedAdapter('codex', 'Codex'),
+      antigravityAdapter
+    ].map((adapter) => [adapter.provider, adapter] as const),
+    ['opencode', openCode],
+    ['opencode2', openCode],
+    ['devin', devin]
+  ])
 }

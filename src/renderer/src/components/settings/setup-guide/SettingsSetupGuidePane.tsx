@@ -6,8 +6,13 @@ import {
 import type { FeatureWallSetupStepId } from '../../../../../shared/feature-education/explore/feature-wall-setup-steps'
 import { FeatureWallSetupChecklist } from '../../feature-wall/setup/FeatureWallSetupChecklist'
 import { useSetupGuideProgress } from '../../setup-guide/use-setup-guide-progress'
+import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 
-export function SettingsSetupGuidePane(): React.JSX.Element {
+export function SettingsSetupGuidePane({
+  hostScope
+}: {
+  hostScope?: SettingsHostScope
+}): React.JSX.Element {
   const setupSteps = useMemo(() => getFeatureWallSetupSteps(), [])
   const [orchestrationSkillInstalled, setOrchestrationSkillInstalled] = useState(false)
   const [browserUseSkillInstalled, setBrowserUseSkillInstalled] = useState(false)
@@ -27,9 +32,10 @@ export function SettingsSetupGuidePane(): React.JSX.Element {
   }
 
   return (
-    <div className="h-[min(740px,calc(100vh-14rem))] min-h-[540px] px-7 py-6">
+    <div className="h-[min(740px,calc(100vh-14rem))] min-h-[540px] @container/guide">
       <FeatureWallSetupChecklist
         layout="embedded"
+        hostScope={hostScope}
         activeStep={activeStep}
         progress={progress}
         onSelectStep={handleSelectStep}

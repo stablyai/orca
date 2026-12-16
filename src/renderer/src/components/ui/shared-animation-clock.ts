@@ -2,10 +2,28 @@ import type React from 'react'
 
 // Shared keyframes for every stepped spinner (main.css); one clock keeps their steps on the same frames.
 const SPINNER_ANIMATION_NAME = 'agent-spinner-rotate'
+// Working badge dots (main.css); stepped on the same clock so they land on the rings' frames.
+const PULSE_ANIMATION_NAME = 'agent-working-pulse'
 // The stale-review shimmer (text-shimmer.css); unanchored rows each repaint on their own frames.
 const SHIMMER_ANIMATION_NAME = 'tw-shimmer'
 // The worker chip's dot grid (main.css); every chip's wave lands on the same beat.
 const DOT_WAVE_ANIMATION_NAME = 'worker-dock-dot-wave'
+
+const SHARED_CLOCK_ANIMATION_NAMES = new Set([
+  SPINNER_ANIMATION_NAME,
+  PULSE_ANIMATION_NAME,
+  SHIMMER_ANIMATION_NAME,
+  DOT_WAVE_ANIMATION_NAME
+])
+
+/** True for a loop that steps on the document's shared clock (start time 0). */
+export function isSharedClockAnimation(animation: Animation): boolean {
+  return (
+    'animationName' in animation &&
+    typeof animation.animationName === 'string' &&
+    SHARED_CLOCK_ANIMATION_NAMES.has(animation.animationName)
+  )
+}
 
 // Batch animationstart events into one document.getAnimations() read + write pass per frame.
 // Per-element el.getAnimations() + startTime=0 is O(N^2) and forces one style recalc per spinner.
@@ -80,6 +98,10 @@ function anchorToDocumentClock(event: React.AnimationEvent<HTMLElement>, name: s
 
 export function handleSpinnerAnimationStart(event: React.AnimationEvent<HTMLElement>): void {
   anchorToDocumentClock(event, SPINNER_ANIMATION_NAME)
+}
+
+export function handlePulseAnimationStart(event: React.AnimationEvent<HTMLElement>): void {
+  anchorToDocumentClock(event, PULSE_ANIMATION_NAME)
 }
 
 export function handleShimmerAnimationStart(event: React.AnimationEvent<HTMLElement>): void {

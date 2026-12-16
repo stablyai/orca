@@ -73,6 +73,7 @@ export function journalSqlReads(
     automationRun: async (messageId, inputIds) =>
       (await read({ kind: 'automation-run', messageId, inputIds })).snapshot,
     botMemorySources: async (after) => (await read({ kind: 'bot-memory-sources', after })).sources,
+    botAsks: async (limit) => (await read({ kind: 'bot-asks', limit })).asks,
     automationResultNotes: async () => (await read({ kind: 'automation-result-notes' })).snapshot,
     operationWindow: async (anchors, options) =>
       (await read({ kind: 'operation-window', anchors }, options)).window,
@@ -87,6 +88,7 @@ export function journalSqlReads(
       return { items, sent }
     },
     turnRanSince: async (openedAt) => (await read({ kind: 'turn-ran-since', openedAt })).ran,
+    latestPersonAcceptedAt: async () => (await read({ kind: 'latest-person-accepted-at' })).at,
     endedTurnCount: async () => (await read({ kind: 'ended-turn-count' })).count,
     sendFingerprints: async () => (await read({ kind: 'send-fingerprints' })).sends,
     operationSent: async (operationId) =>
@@ -101,6 +103,12 @@ export function journalSqlReads(
       }
       return items
     },
+    codexHistory: async (input, signal) =>
+      (await read({ kind: 'codex-history', ...input }, { signal })).history,
+    piHistory: async (lineage, signal) =>
+      (await read({ kind: 'pi-history', lineage: [...lineage] }, { signal })).history,
+    claudeHistoryHead: async (sessionId, signal) =>
+      (await read({ kind: 'claude-history-head', sessionId }, { signal })).head,
     acpHistory: async (input) => (await read({ kind: 'acp-history', ...input })).history,
     acpHistoryRows: async (itemIds) => (await read({ kind: 'acp-history-rows', itemIds })).rows,
     acpHistoryItems: async (itemIds) => {
@@ -134,6 +142,8 @@ export function journalSqlReads(
     statusState: async (currentFence) =>
       (await read({ kind: 'status-state', currentFence })).status,
     input,
+    terminalUsageLimitStatus: async (turnItemId) =>
+      (await read({ kind: 'terminal-usage-limit-status', turnItemId })).status,
     usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
     usageLimitSweepCut: async (options) =>
       (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
@@ -228,4 +238,10 @@ export function journalSqlReads(
       }
     }
   })
+}
+
+/** Whether the agent accepted a person's send after `at`. */
+export async function personSentAfter(reads: JournalSqlReads, at: number): Promise<boolean> {
+  const sentAt = await reads.latestPersonAcceptedAt()
+  return sentAt !== null && sentAt > at
 }

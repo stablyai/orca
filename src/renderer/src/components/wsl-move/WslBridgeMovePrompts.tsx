@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { WslMoveOrchestratorUserAction } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
@@ -84,7 +85,7 @@ export function WslBridgeMovePromptCard({
           <p className="text-xs leading-snug text-muted-foreground">
             {t(
               'wslMove.bridgePrompt.waits',
-              "If something is still running in these projects, the move waits for it. Orca doesn't stop it for you."
+              "Projects with running work can't move until it ends. Orca won't stop it for you."
             )}
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -118,16 +119,18 @@ export function WslBridgeMovePromptCard({
   )
 }
 
-/** Distros whose bridge projects could move to their host; none unless WSL hosts take new work. */
-export function useWslBridgeMovePrompts(
-  enabled: boolean,
-  wsl1Distros: ReadonlySet<string>,
-  registeredDistros: ReadonlySet<string> | null
-): WslBridgeMovePrompt[] {
-  const repos = useAppStore((s) => s.repos)
+/**
+ * Distros whose bridge projects could move to their host, before the registry's say; none unless
+ * WSL hosts take new work.
+ */
+export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[] {
+  const repos = useAppStoreKey('repos')
   const folders = useAppStore(selectFolderWorkspaces)
-  const statuses = useAppStore((s) => s.wslHostStatuses)
-  const legacyIds = useAppStore((s) => s.settings?.wslDriveLegacyGitRepoIds ?? EMPTY_LEGACY_IDS)
+  const statuses = useAppStoreKey('wslHostStatuses')
+  const legacyIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.wslDriveLegacyGitRepoIds ?? EMPTY_LEGACY_IDS
+  )
   const records = useWslMoveOrchestratorStatus((s) => s.records)
   const recordsLoaded = useWslMoveOrchestratorStatus((s) => s.choicesLoaded)
   const opened = useWslBridgeOpenedDistros((s) => s.opened)
@@ -144,8 +147,6 @@ export function useWslBridgeMovePrompts(
         settings: { wslDriveLegacyGitRepoIds: legacyIds },
         hostStatuses: Object.values(statuses),
         openedDistros: opened,
-        wsl1Distros,
-        registeredDistros,
         now: Math.max(mountedAt, openedAt)
       }),
     [
@@ -157,8 +158,6 @@ export function useWslBridgeMovePrompts(
       legacyIds,
       statuses,
       opened,
-      wsl1Distros,
-      registeredDistros,
       mountedAt,
       openedAt
     ]

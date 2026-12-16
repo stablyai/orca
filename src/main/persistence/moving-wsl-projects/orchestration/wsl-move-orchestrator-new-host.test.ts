@@ -24,7 +24,7 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
 
   it('accepts a host holding everything under the registry’s new GUID, so the offer settles', async () => {
     seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
-    const held = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1 }
+    const held = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1, repos: [] }
     const { ports, orchestrator } = start({ host: held })
     await moveToHost(orchestrator)
     expect(ports.start).not.toHaveBeenCalled()
@@ -88,7 +88,7 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
       rig.userDataPath,
       movedUnderOldGuid('m1', ['repo-2'], { supersedesMigrationId: 'm0' })
     )
-    const held = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1 }
+    const held = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1, repos: [] }
     const { orchestrator, planned } = start({
       host: held,
       rows: [rowOf('repo-1'), rowOf('repo-2')]
@@ -107,7 +107,7 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
       rig.userDataPath,
       movedUnderOldGuid('m1', ['repo-2'], { supersedesMigrationId: 'm0' })
     )
-    const held = { repoIds: ['repo-2'], folderWorkspaceIds: [], highestGeneration: 2 }
+    const held = { repoIds: ['repo-2'], folderWorkspaceIds: [], highestGeneration: 2, repos: [] }
     const { ports, orchestrator } = start({ host: held, rows: [rowOf('repo-1'), rowOf('repo-2')] })
     await moveToHost(orchestrator)
     expect(chain()).toEqual(['m0', 'm1'])
@@ -135,6 +135,18 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
     })
     expect(chain()).toEqual(['m0'])
     expect(ports.preview).not.toHaveBeenCalled()
+  })
+
+  it('keeps a long connect error whole where the offer truncates it', async () => {
+    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
+    // The 2,000-unit cap lands inside this emoji, so a bare slice would leave half of it.
+    const refusal = new Error(`${'x'.repeat(1_999)}😀 tail`)
+    const { orchestrator } = start({ host: refusal })
+    await moveToHost(orchestrator)
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({
+      kind: 'distro-replaced',
+      error: 'x'.repeat(1_999)
+    })
   })
 
   it('keeps a moved project with no row here journaled, so its moved chats stay recorded', async () => {

@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { activateAndRevealWorktree } from '../../workspace/activation/worktree-activation'
 import { activateWslMovedWorkspace } from '../../workspace/activation/wsl-moved-chat-activation'
+import { selectWorkspaceShown } from '../../workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -31,44 +32,23 @@ import {
 } from './open-bot-group-member-room'
 import { openingPairedHostId, selectsOtherHost } from './structured-session-open-host'
 import { focusOpenSessionInTwinRow } from './twin-row-session-focus'
+import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 
 type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps &
   StructuredSessionOpenFeedback
 
 /** `terminalGone` replaces the shared pane-unavailable notice for callers that name the agent themselves;
- *  `notLocated` the one for an agent its host answered it cannot find. */
+ *  `notLocated` the one for an agent its host answered it cannot find. `ended` replaces every "nothing
+ *  to open" answer (not found, chat removed, terminal exited) for an agent the caller knows has ended,
+ *  so it can say how the agent ended instead. */
 export type StructuredSessionOpenFeedback = {
   unavailable: (agent?: string, context?: ChatOpenUnavailable) => void
   gone: (agent?: string) => void
   hostCannotOpen: (agent?: string) => void
   terminalGone?: () => void
   notLocated?: (agent?: string) => void
-}
-
-/** The open remedies' words, so labelled opens (the orchestration panel) say the same thing. */
-export const structuredSessionOpenFeedbackText = {
-  gone: () =>
-    translate(
-      'auto.lib.activateAiVaultStructuredSession.gone',
-      'This chat is no longer on this host, so it cannot be reopened here.'
-    ),
-  hostCannotOpen: () =>
-    translate(
-      'auto.lib.activateAiVaultStructuredSession.hostCannotOpen',
-      "This chat can't be reopened until Orca is updated."
-    ),
-  notLocated: (agent?: string) =>
-    agent
-      ? translate(
-          'auto.lib.activateAiVaultStructuredSession.notLocatedNamed',
-          "Orca can't find where {{agent}} is running, so it can't open it.",
-          { agent }
-        )
-      : translate(
-          'auto.lib.activateAiVaultStructuredSession.notLocated',
-          "Orca can't find where this agent is running, so it can't open it."
-        )
+  ended?: (agent?: string) => void
 }
 
 export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
@@ -152,6 +132,7 @@ export async function activateAiVaultStructuredSession(
 
 type DesktopStructuredSessionOpenOptions = {
   target?: RuntimeClientTarget
+  pairedServer?: string
   deps?: StructuredSessionActivationDeps
   locate?: StructuredSessionOpenDeps['locate']
   feedback?: StructuredSessionOpenFeedback
@@ -197,7 +178,7 @@ async function openDesktopStructuredSessionWhileCurrent(
       if (groupMember) {
         return
       }
-      pairedServer = pairedServerToAsk(answer, owner)
+      pairedServer = pairedServerToAsk(answer, owner, options.pairedServer)
       if (!pairedServer) {
         presentDesktopStructuredSession(
           answer,
@@ -231,7 +212,7 @@ async function openDesktopStructuredSessionWhileCurrent(
   return openOnPairedServer(pairedServer, agent, base, (host, onServer) =>
     openDesktopStructuredSessionWhileCurrent(
       source,
-      { ...options, locate: undefined, target: host, feedback: onServer },
+      { ...options, pairedServer: undefined, locate: undefined, target: host, feedback: onServer },
       current
     )
   )
@@ -246,17 +227,16 @@ function presentDesktopStructuredSession(
 ): void {
   if (result.kind === 'opened') {
     const workspace = result.target.worktreeId
-    const { activeWorktreeId, activeView, activeWorkspaceExecutionHostId } = useAppStore.getState()
-    // Settings or another page may cover the chat's own workspace; its tab is selected but not shown.
+    const state = useAppStore.getState()
     // A same-id twin on another host can be selected while the chat lives on this one.
     const otherHostSelected = selectsOtherHost(
-      activeWorkspaceExecutionHostId,
+      state.activeWorkspaceExecutionHostId,
       pairedHostId,
       workspace
     )
     const onPairedHost = pairedHostId !== null && pairedHostId !== LOCAL_EXECUTION_HOST_ID
     if (
-      (activeWorktreeId !== workspace || activeView !== 'terminal' || otherHostSelected) &&
+      (!selectWorkspaceShown(state, workspace) || otherHostSelected) &&
       // A moved WSL workspace is this machine's; it never stands in for a paired host's copy.
       (onPairedHost || !activateWslMovedWorkspace(workspace))
     ) {
@@ -286,6 +266,12 @@ function presentDesktopStructuredSession(
                 'The worktree was deleted.'
               )
       )
+    } else if (
+      deps.ended &&
+      (result.failure.reason === 'gone' ||
+        (result.failure.reason === 'unknown' && source.kind === 'sender'))
+    ) {
+      deps.ended(agent)
     } else if (result.failure.reason === 'gone') {
       if (result.failure.surface === 'terminal') {
         const terminalGone = deps.terminalGone ?? showAgentPaneUnavailable
@@ -294,7 +280,11 @@ function presentDesktopStructuredSession(
         deps.gone(agent)
       }
     } else if (result.failure.reason === 'unsupported') {
-      deps.hostCannotOpen(agent)
+      if (result.failure.code === 'forbidden') {
+        toast.error(structuredSessionOpenFeedbackText.permissionDenied())
+      } else {
+        deps.hostCannotOpen(agent)
+      }
     } else if (result.failure.reason === 'unknown' && source.kind === 'sender') {
       // The host answered and found no chat or terminal for this agent: no session is pending.
       if (deps.notLocated) {

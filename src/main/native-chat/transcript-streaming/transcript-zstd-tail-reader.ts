@@ -18,6 +18,9 @@ import {
 
 const OVERSIZED_SENTINEL = '\0__orca_oversized_zstd__'
 const [MAX_CACHE_BYTES, DEFAULT_MAX_RECORD_BYTES] = [16 * 1024 * 1024, 2 * 1024 * 1024]
+const TAIL_CACHE_IDLE_TTL_MS = 3 * 60_000
+
+const monotonicNow = (): number => performance.now()
 
 type DecodedScan = {
   entries: { message: NativeChatMessage; offset: number }[]
@@ -32,14 +35,44 @@ type CachedScan = DecodedScan & {
   decode: NativeChatLineDecoder
   decodeLifecycle: unknown
   maxRecordBytes: number
+  lastAccessedAt: number
 }
 const tailCache = new Map<string, CachedScan>()
-const setCache = (key: string, value: CachedScan) => {
+let tailCacheEvictTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearTailCacheTimer(): void {
+  if (tailCacheEvictTimer !== null) {
+    clearTimeout(tailCacheEvictTimer)
+    tailCacheEvictTimer = null
+  }
+}
+
+function pruneIdleTailCache(now = monotonicNow()): void {
+  clearTailCacheTimer()
+  let nextExpiry = Number.POSITIVE_INFINITY
+  for (const [key, entry] of tailCache) {
+    const expiresAt = entry.lastAccessedAt + TAIL_CACHE_IDLE_TTL_MS
+    if (expiresAt <= now) {
+      tailCache.delete(key)
+    } else if (expiresAt < nextExpiry) {
+      nextExpiry = expiresAt
+    }
+  }
+  if (nextExpiry < Number.POSITIVE_INFINITY) {
+    tailCacheEvictTimer = setTimeout(() => pruneIdleTailCache(), Math.max(1, nextExpiry - now))
+    tailCacheEvictTimer.unref?.()
+  }
+}
+
+const setCache = (key: string, value: Omit<CachedScan, 'lastAccessedAt'>) => {
+  const now = monotonicNow()
+  pruneIdleTailCache(now)
   tailCache.delete(key)
-  tailCache.set(key, value)
+  tailCache.set(key, { ...value, lastAccessedAt: now })
   if (tailCache.size > 2) {
     tailCache.delete(tailCache.keys().next().value!)
   }
+  pruneIdleTailCache(now)
 }
 
 function slicePage<L>(
@@ -103,6 +136,9 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
   }
   const key = `${filePath}\0${stats.dev}:${stats.ino}\0${fileSize}\0${stats.mtimeMs}\0${stats.ctimeMs}\0${Number(includeTrailing)}\0${Number(sourceOrder)}`
   const canCache = !onDecodedLine && maxBytes >= MAX_CACHE_BYTES
+  if (canCache) {
+    pruneIdleTailCache()
+  }
   const hit = canCache ? tailCache.get(key) : undefined
   if (
     hit?.decode === decode &&

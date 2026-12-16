@@ -290,11 +290,11 @@ export function normalizeCodexEvent(
   const turnId = readString(hookPayload, 'turn_id')
   const sessionId = readString(hookPayload, 'session_id')
   // Why: Codex fires no Stop for a failed turn, so a Stop for one is the rollout's end replayed.
-  const failedTurn =
-    eventName === 'Stop' &&
-    previousLead?.state !== 'done' &&
-    turnId !== undefined &&
-    codexTranscriptTurnEnd(transcript, turnId) === 'failed'
+  const turnEnd =
+    eventName === 'Stop' && previousLead?.state !== 'done' && turnId !== undefined
+      ? codexTranscriptTurnEnd(transcript, turnId)
+      : undefined
+  const failedTurn = turnEnd?.end === 'failed'
   const startsTurn = activityEventName === 'UserPromptSubmit'
   const record = setCodexMainAgentTurnState(state, paneKey, {
     state: leadState,
@@ -304,7 +304,7 @@ export function normalizeCodexEvent(
       ? { stateStartedAt: Date.now() }
       : {}),
     ...(failedTurn
-      ? { outcome: 'failure' as const }
+      ? { outcome: 'failure' as const, ...(turnEnd.failure ? { failure: turnEnd.failure } : {}) }
       : codexLeadOutcomeForEvent(eventName, previousLead, leadState)),
     model:
       normalizeOptionalField(hookPayload['model'], AGENT_MODEL_MAX_LENGTH) ??

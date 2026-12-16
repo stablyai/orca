@@ -19,7 +19,8 @@ export type WorktreeTitleInlineRenameEditorProps = {
   editingClassName?: string
   inputClassName?: string
   onRename: (displayName: string) => Promise<void> | void
-  onClose: () => void
+  // restoreFocus: Enter and Escape unmount the focused field, so focus goes back to where editing began.
+  onClose: (restoreFocus: boolean) => void
 }
 
 export function WorktreeTitleInlineRenameEditor({
@@ -71,48 +72,54 @@ export function WorktreeTitleInlineRenameEditor({
     event.stopPropagation()
   }, [])
 
-  const cancelRename = useCallback(() => {
-    activeRef.current = false
-    emojiInput.close()
-    setValue(displayName)
-    onClose()
-  }, [displayName, emojiInput, onClose])
-
-  const commitRename = useCallback(async () => {
-    if (savingRef.current) {
-      return
-    }
-
-    const commit = getWorktreeTitleRenameCommit(displayName, value)
-    if (commit.kind === 'cancel') {
-      cancelRename()
-      return
-    }
-
-    savingRef.current = true
-    setSaving(true)
-    try {
-      await onRename(commit.displayName)
+  const cancelRename = useCallback(
+    (restoreFocus: boolean) => {
       activeRef.current = false
-      if (mountedRef.current) {
-        onClose()
+      emojiInput.close()
+      setValue(displayName)
+      onClose(restoreFocus)
+    },
+    [displayName, emojiInput, onClose]
+  )
+
+  const commitRename = useCallback(
+    async (restoreFocus = false) => {
+      if (savingRef.current) {
+        return
       }
-    } catch (err) {
-      // Toast even when unmounted: a save from useBlurSaveOnUnmount has no field left to show the old name.
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : translate(
-              'auto.components.sidebar.WorktreeTitleInlineRename.8df295a78d',
-              'Failed to rename workspace.'
-            )
-      )
-    }
-    savingRef.current = false
-    if (mountedRef.current) {
-      setSaving(false)
-    }
-  }, [cancelRename, displayName, onClose, onRename, value])
+
+      const commit = getWorktreeTitleRenameCommit(displayName, value)
+      if (commit.kind === 'cancel') {
+        cancelRename(restoreFocus)
+        return
+      }
+
+      savingRef.current = true
+      setSaving(true)
+      try {
+        await onRename(commit.displayName)
+        activeRef.current = false
+        if (mountedRef.current) {
+          onClose(restoreFocus)
+        }
+      } catch (err) {
+        // Toast even when unmounted: a save from useBlurSaveOnUnmount has no field left to show the old name.
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'auto.components.sidebar.WorktreeTitleInlineRename.8df295a78d',
+                'Failed to rename workspace.'
+              )
+        )
+      }
+      savingRef.current = false
+      if (mountedRef.current) {
+        setSaving(false)
+      }
+    },
+    [cancelRename, displayName, onClose, onRename, value]
+  )
   useBlurSaveOnUnmount(() => activeRef.current, commitRename)
 
   const handleKeyDown = useCallback(
@@ -127,10 +134,10 @@ export function WorktreeTitleInlineRenameEditor({
       }
       if (event.key === 'Enter') {
         event.preventDefault()
-        void commitRename()
+        void commitRename(true)
       } else if (event.key === 'Escape') {
         event.preventDefault()
-        cancelRename()
+        cancelRename(true)
       }
     },
     [cancelRename, commitRename, emojiInput]

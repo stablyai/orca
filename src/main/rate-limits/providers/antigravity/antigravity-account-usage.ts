@@ -3,6 +3,7 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { probeAntigravityUsageVault } from '../../../antigravity/native-account-vault-probe'
 import { credentialFileExists } from '../../../credentials/credential-file-io'
 import {
   getAntigravityAccountService,
@@ -16,17 +17,31 @@ import {
   type AntigravityUsageRecordResult,
   type AntigravityUsageSnapshot
 } from '../../../antigravity/native-account-usage-reading'
+import {
+  readInactiveAntigravityAccounts,
+  recordInactiveAntigravityUsageReadings,
+  type InactiveAntigravityCandidatesSnapshot,
+  type InactiveAntigravityUsageRecordInput
+} from '../../../antigravity/native-account-inactive-usage'
+import { sweepStaleInactiveAntigravityHomes } from './antigravity-inactive-account-usage'
 import type { AntigravityAccountService } from '../../../antigravity/native-account-service'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
 } from '../../../wsl/discovery/wsl-default-distro'
 
+export type AntigravityRecorderSnapshot = AntigravityUsageSnapshot & {
+  readDirect?: () => Promise<{
+    login: AntigravityUsageLoginToken | null
+    recorder: AntigravityAccountUsageRecorder
+  } | null>
+}
+
 export type AntigravityAccountUsageRecorder = {
   readSnapshot(
     target: RateLimitRuntimeTarget,
     signal?: AbortSignal
-  ): Promise<AntigravityUsageSnapshot>
+  ): Promise<AntigravityRecorderSnapshot>
   finish(
     target: RateLimitRuntimeTarget,
     before: AntigravityUsageLoginToken,
@@ -38,6 +53,14 @@ export type AntigravityAccountUsageRecorder = {
     accountId: string,
     limits: ProviderRateLimits
   ): Promise<AntigravityAccountUsage[]>
+  readInactiveCandidates?(
+    target: RateLimitRuntimeTarget,
+    signal?: AbortSignal
+  ): Promise<InactiveAntigravityCandidatesSnapshot>
+  recordInactiveReadings?(
+    target: RateLimitRuntimeTarget,
+    inputs: readonly InactiveAntigravityUsageRecordInput[]
+  ): Promise<AntigravityAccountUsage[] | null>
 }
 
 async function resolveVaultTarget(
@@ -89,42 +112,98 @@ export function createAntigravityAccountUsageRecorderForService(
       (await service.runPromptFreeUsageOp(
         (deps) => seedAntigravityCachedUsage(deps, target, accountId, limits),
         'skip'
-      )) ?? []
+      )) ?? [],
+    readInactiveCandidates: async (target, signal) =>
+      (await service.runPromptFreeUsageOp(
+        (deps) => readInactiveAntigravityAccounts(deps, target, signal),
+        'parallel',
+        signal
+      )) ?? { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] },
+    recordInactiveReadings: async (target, inputs) =>
+      (await service.runPromptFreeUsageOp(
+        (deps) => recordInactiveAntigravityUsageReadings(deps, target, inputs),
+        'skip'
+      )) ?? null
   }
 }
 
-/** Prompt-free recorder backed by the target's encrypted Antigravity vault; skips I/O when no vault exists. */
+/** Prompt-free recorder for the target’s native login and saved accounts. */
 export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsageRecorder {
+  if (process.platform !== 'win32') {
+    void sweepStaleInactiveAntigravityHomes().catch(() => {})
+  }
   return {
     async readSnapshot(target, signal) {
       if (signal?.aborted) {
         return { accounts: [], login: null }
       }
       const resolved = await resolveVaultTarget(target)
-      if (signal?.aborted || !resolved || !(await credentialFileExists(resolved.vaultPath))) {
+      if (signal?.aborted || !resolved) {
         return { accounts: [], login: null }
       }
+      const vault = await probeAntigravityUsageVault(resolved.vaultPath)
       if (signal?.aborted) {
         return { accounts: [], login: null }
       }
-      const service = await getAntigravityAccountService(resolved.serviceTarget)
-      return createAntigravityAccountUsageRecorderForService(service).readSnapshot(
-        resolved.serviceTarget,
+      if (vault.status === 'error') {
+        throw vault.error
+      }
+      const { serviceTarget } = resolved
+      // Without saved accounts, a direct login is read only once usage has found agy on the host.
+      const deferred: AntigravityRecorderSnapshot =
+        serviceTarget.runtime === 'wsl'
+          ? { accounts: [], login: null }
+          : {
+              accounts: [],
+              login: null,
+              async readDirect() {
+                if (signal?.aborted) {
+                  return null
+                }
+                const service = await getAntigravityAccountService(serviceTarget)
+                if (signal?.aborted) {
+                  return null
+                }
+                const recorder = createAntigravityAccountUsageRecorderForService(service)
+                const { login } = await recorder.readSnapshot(serviceTarget, signal)
+                return signal?.aborted ? null : { login, recorder }
+              }
+            }
+      if (vault.status === 'missing') {
+        return deferred
+      }
+      const service = await getAntigravityAccountService(serviceTarget)
+      if (signal?.aborted) {
+        return { accounts: [], login: null }
+      }
+      const saved = await service.runPromptFreeUsageOp(
+        (deps, persistVerified) =>
+          readAntigravityUsageSnapshot(deps, serviceTarget, persistVerified, signal, true),
+        'parallel',
         signal
       )
+      return saved === null ? deferred : (saved ?? { accounts: [], login: null })
     },
     async finish(target, before, limits, signal) {
       if (signal?.aborted) {
         return null
       }
       const resolved = await resolveVaultTarget(target)
-      if (signal?.aborted || !resolved || !(await credentialFileExists(resolved.vaultPath))) {
-        return { switched: false, account: null, accounts: [] }
-      }
       if (signal?.aborted) {
         return null
       }
+      const vault = resolved && (await probeAntigravityUsageVault(resolved.vaultPath))
+      if (signal?.aborted || vault?.status === 'error') {
+        return null
+      }
+      if (!resolved) {
+        return { switched: false, account: null, accounts: [] }
+      }
+      // The login came from saved accounts, so compare it even if they were removed mid-fetch.
       const service = await getAntigravityAccountService(resolved.serviceTarget)
+      if (signal?.aborted) {
+        return null
+      }
       return createAntigravityAccountUsageRecorderForService(service).finish(
         resolved.serviceTarget,
         before,
@@ -142,6 +221,37 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         resolved.serviceTarget,
         accountId,
         limits
+      )
+    },
+    async readInactiveCandidates(target, signal) {
+      const empty: InactiveAntigravityCandidatesSnapshot = {
+        activeAccountId: null,
+        selectedAccountId: null,
+        hasActiveLogin: false,
+        accounts: []
+      }
+      if (signal?.aborted) {
+        return empty
+      }
+      const resolved = await resolveVaultTarget(target)
+      if (signal?.aborted || !resolved || !(await credentialFileExists(resolved.vaultPath))) {
+        return empty
+      }
+      const service = await getAntigravityAccountService(resolved.serviceTarget)
+      return createAntigravityAccountUsageRecorderForService(service).readInactiveCandidates!(
+        resolved.serviceTarget,
+        signal
+      )
+    },
+    async recordInactiveReadings(target, inputs) {
+      const resolved = await resolveVaultTarget(target)
+      if (!resolved || !(await credentialFileExists(resolved.vaultPath))) {
+        return null
+      }
+      const service = await getAntigravityAccountService(resolved.serviceTarget)
+      return createAntigravityAccountUsageRecorderForService(service).recordInactiveReadings!(
+        resolved.serviceTarget,
+        inputs
       )
     }
   }

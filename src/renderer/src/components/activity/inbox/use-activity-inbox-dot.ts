@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import type { AppState } from '@/store/types'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
@@ -104,8 +105,8 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   const countedBotKeys = useSyncExternalStore(subscribeToBotChanges, () =>
     readActivityInboxBotKeys(botsEnabled)
   )
-  const unreadMarkBotKeys = useAppStore((state) =>
-    selectMarkedUnread(state.botItemActivityMarks, countedBotKeys)
+  const unreadMarkBotKeys = useAppStoreKey('botItemActivityMarks', (botItemActivityMarks) =>
+    selectMarkedUnread(botItemActivityMarks, countedBotKeys)
   )
   // A request is a to-do: it lights the dot until it is decided or expires.
   const access = useLiveAccessRequests().length > 0

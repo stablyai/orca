@@ -69,10 +69,11 @@ export class BackendSupervisor {
     }
     this.role = options?.role ?? (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? 'runtime' : 'usage')
     this.documents = new BackendDocumentPortBroker({
+      tracksTerminalWindows: this.role === 'runtime',
       isDesiredRunning: () => this.desiredRunning,
       onActivity: () => this.idleStop.clear(),
-      onDocumentRetired: (id) => {
-        this.child?.postMessage({ type: 'retire', document: id })
+      onDocumentRetired: (id, reason) => {
+        this.child?.postMessage({ type: 'retire', document: id, reason })
         this.scheduleIdleStopIfUnused()
       },
       acquireReady: (admittedPurpose) => ({

@@ -21,10 +21,7 @@ export type IncrementalVisibleWorktreesState = {
 
 type WorktreeReplacement = { prev: Worktree; next: Worktree }
 
-function sameOptionalStringList(
-  a: readonly string[] | undefined,
-  b: readonly string[] | undefined
-): boolean {
+function sameOptionalStringList(a?: readonly string[], b?: readonly string[]): boolean {
   return (
     a === b ||
     (a !== undefined && b !== undefined && a.length === b.length && a.every((v, i) => v === b[i]))
@@ -37,10 +34,14 @@ function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOpt
     a.showSleepingWorkspaces === b.showSleepingWorkspaces &&
     a.tabsByWorktree === b.tabsByWorktree &&
     a.ptyIdsByTabId === b.ptyIdsByTabId &&
+    a.worktreeIdsWithLivePty === b.worktreeIdsWithLivePty &&
     a.browserTabsByWorktree === b.browserTabsByWorktree &&
     a.worktreeIdsWithLiveAgent === b.worktreeIdsWithLiveAgent &&
     a.worktreeIdsWithStructuredChat === b.worktreeIdsWithStructuredChat &&
     a.sleepingSweepExemptWorktreeIds === b.sleepingSweepExemptWorktreeIds &&
+    a.windowOwnership === b.windowOwnership &&
+    a.thisWindowKey === b.thisWindowKey &&
+    a.hidePoppedOutWorkspaces === b.hidePoppedOutWorkspaces &&
     a.botListedWorktreeIdentities === b.botListedWorktreeIdentities &&
     a.hideDefaultBranchWorkspace === b.hideDefaultBranchWorkspace &&
     a.hideAutomationGeneratedWorkspaces === b.hideAutomationGeneratedWorkspaces &&

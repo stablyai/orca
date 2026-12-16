@@ -10,6 +10,7 @@ import {
   type BotConnectors
 } from '../../shared/bot-event-sources'
 import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { RuntimeClientError } from '../runtime/connection/types'
 import * as own from './automation-own-trigger-spec'
 import { offeredEvents } from './automation-offered-events'
@@ -23,7 +24,7 @@ import {
 } from './automation-event-words'
 import { WEBHOOK_TRIGGER_OPTIONS } from '../webhooks/webhook-trigger-spec'
 import { GOOGLE_TRIGGER_OPTIONS } from '../google/google-event-trigger-spec'
-import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { GOOGLE_EVENT_SOURCES } from '../../shared/automation-google-triggers'
 
 // Offered only for a bot whose host's Orca Cloud takes webhooks.
 const ALL_SOURCES: readonly AutomationEventSource[] = [
@@ -56,9 +57,9 @@ export function formatAutomationTriggerOptions(
     if (source === 'webhook') {
       return WEBHOOK_TRIGGER_OPTIONS
     }
-    if (isGoogleTrigger({ source })) {
+    if (source === 'gmail' || source === 'calendar') {
       return bot && !heard?.includes(source)
-        ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`orca google bot "${bot.name}" --on\`.`
+        ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`orca google bot ${quoteCliCommandArgument(bot.name)} --on\`.`
         : GOOGLE_TRIGGER_OPTIONS[source]
     }
     const words: Record<string, string> = EVENT_WORDS[source]
@@ -76,7 +77,9 @@ export function formatAutomationTriggerOptions(
       `  in=<places>  only in these ${PLACE_WORDS[source]}, comma-separated`,
       `  subject=<one>  only ${SUBJECT_WORDS[source]}`,
       '  contains="<text>"  only when the text contains this (any case)',
-      '  from=<people>  only these people: @name or their id, comma-separated; anyone by default',
+      source === 'slack'
+        ? "  from=<people>  only these people, bots or apps: @name or their id, comma-separated; any person by default (another bot's or app's posts start a rule only when from= names it)"
+        : '  from=<people>  only these people: @name or their id, comma-separated; anyone by default',
       '  except=<people>  never these people (a shared service account, say): @name or their id, comma-separated; with from=, those from= names but these',
       ...(source === 'github'
         ? [

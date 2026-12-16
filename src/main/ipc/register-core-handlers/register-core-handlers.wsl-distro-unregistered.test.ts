@@ -6,6 +6,7 @@ import { registerCoreHandlers } from './register-core-handlers'
 // Every registrar is stubbed: this checks which ones run, not what they register.
 vi.mock('electron', () => ({ app: { once: vi.fn() }, ipcMain: { handle: vi.fn() } }))
 vi.mock('../app', () => ({ registerAppHandlers: vi.fn() }))
+vi.mock('../bun-aot-runtime', () => ({ registerBunAotRuntimeHandlers: vi.fn() }))
 vi.mock('../wsl/wsl-host-service-availability', () => ({
   canCreateWslHostService: vi.fn(() => false)
 }))
@@ -50,6 +51,7 @@ vi.mock('../browser/browser-renderer-trust', () => ({
   setTrustedBrowserRendererWebContentsId: vi.fn()
 }))
 vi.mock('../session', () => ({ registerSessionHandlers: vi.fn() }))
+vi.mock('../settings/agent-cli-auto-update', () => ({ registerAgentCliAutoUpdate: vi.fn() }))
 vi.mock('../settings/settings', () => ({ registerSettingsHandlers: vi.fn() }))
 vi.mock('../../keybindings/floating-workspace-keybinding-sync', () => ({
   installFloatingWorkspaceKeybindingSync: vi.fn()
@@ -64,7 +66,7 @@ vi.mock('../ports/lazy-workspace-ports-handlers', () => ({
 vi.mock('../lazy-automations-handlers', () => ({ registerLazyAutomationHandlers: vi.fn() }))
 vi.mock('../lazy-keybindings-handlers', () => ({ registerLazyKeybindingHandlers: vi.fn() }))
 vi.mock('../telemetry', () => ({ registerTelemetryHandlers: vi.fn() }))
-vi.mock('../plugins/plugins', () => ({ registerPluginHandlers: vi.fn() }))
+vi.mock('../plugins/lazy-plugins-ipc', () => ({ registerLazyPluginHandlers: vi.fn() }))
 vi.mock('../ui', () => ({
   registerUIHandlers: vi.fn(),
   setTrustedUIRendererWebContentsId: vi.fn()
@@ -86,6 +88,9 @@ vi.mock('../../updater/lifecycle/updater-ipc-handlers', () => ({
 vi.mock('../../window/clipboard/lazy-clipboard-ipc-handlers', () => ({
   registerLazyClipboardHandlers: vi.fn()
 }))
+vi.mock('../../window/capture/lazy-native-chat-frame-capture', () => ({
+  registerLazyNativeChatFrameCaptureHandler: vi.fn()
+}))
 vi.mock('../../window/clipboard/clipboard-ipc-sender-trust', () => ({
   setTrustedClipboardRendererWebContentsId: vi.fn()
 }))
@@ -97,6 +102,10 @@ vi.mock('./lazy-account-and-diagnostic-ipc-handlers', () => ({
 }))
 vi.mock('./lazy-secondary-ipc-handlers', () => ({ registerLazySecondaryIpcHandlers: vi.fn() }))
 vi.mock('./lazy-setup-ipc-handlers', () => ({ registerLazySetupIpcHandlers: vi.fn() }))
+vi.mock('../wsl/wsl-move-driver-wiring', () => ({ registerWslMoveWiring: vi.fn() }))
+vi.mock('../wsl/lazy-wsl-drive-project-handlers', () => ({
+  registerLazyWslDriveProjectHandlers: vi.fn()
+}))
 
 it('registers the channel a window uses to report an unregistered WSL distro', async () => {
   const stub = {
@@ -117,7 +126,6 @@ it('registers the channel a window uses to report an unregistered WSL distro', a
     {},
     {},
     {},
-    null,
     undefined,
     undefined,
     undefined,

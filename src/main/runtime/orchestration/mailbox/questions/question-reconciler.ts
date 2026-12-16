@@ -200,12 +200,14 @@ export class QuestionReconciler {
       kind === 'bot' ? passedOnParties(this.db, messageId) : []
     )
     const parties = [taker, ...workers, ...passedOn]
-    // Wording first, so nothing is awaited between the facts and the write.
-    const write = await this.deps.notices(taker, questions)
+    // Wording first, so nothing is awaited between the facts and the write. A change during either
+    // read counts, since the wording reads the taker's chat too.
     const changes = new Set<string>()
     this.changing.add(changes)
+    let write: QuestionNoticeWriter
     let facts: QuestionPartyFacts
     try {
+      write = await this.deps.notices(taker, questions)
       facts = await readQuestionPartyFacts(this.db, this.deps.reads, parties)
     } finally {
       this.changing.delete(changes)

@@ -1,10 +1,10 @@
 import type { RefObject } from 'react'
 import { useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useWorkspaceFileBrowserActionPredicate } from '@/lib/browser/documents/file-preview'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -29,6 +29,7 @@ import type { OpenExplorerSearchOptions } from '../selection/file-explorer-searc
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
+import { appStoreActions } from '@/store/actions'
 
 // Why: a stable reference keeps the selector from re-rendering the pane when the active worktree has no status.
 const NO_GIT_STATUS_ENTRIES: GitStatusEntry[] = []
@@ -45,7 +46,6 @@ type UseFileExplorerTreePaneStateParams = {
   effectiveExpanded: Set<string>
   expanded: Set<string>
   activeFileId: string | null
-  openFiles: OpenFile[]
   /** Search results cover the tree. */
   hasNameFilterQuery: boolean
   clearNameFilter: () => void
@@ -86,7 +86,6 @@ export function useFileExplorerTreePaneState({
   effectiveExpanded,
   expanded,
   activeFileId,
-  openFiles,
   hasNameFilterQuery,
   clearNameFilter,
   onOpenSearch,
@@ -128,16 +127,16 @@ export function useFileExplorerTreePaneState({
   const ownerRuntimeEnvironmentId = useAppStore((s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
   )
-  const toggleDir = useAppStore((s) => s.toggleDir)
-  const openFile = useAppStore((s) => s.openFile)
-  const makePreviewFilePermanent = useAppStore((s) => s.makePreviewFilePermanent)
+  const toggleDir = appStoreActions.toggleDir
+  const openFile = appStoreActions.openFile
+  const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
   const showGitDecorations = !activeRepo || !isFolderRepo(activeRepo)
-  const entries = useAppStore((s) =>
+  const entries = useAppStoreKey('gitStatusByWorktree', (gitStatusByWorktree) =>
     activeWorktreeId && showGitDecorations
-      ? (s.gitStatusByWorktree[activeWorktreeId] ?? NO_GIT_STATUS_ENTRIES)
+      ? (gitStatusByWorktree[activeWorktreeId] ?? NO_GIT_STATUS_ENTRIES)
       : NO_GIT_STATUS_ENTRIES
   )
-  const closeFile = useAppStore((s) => s.closeFile)
+  const closeFile = appStoreActions.closeFile
 
   const runtimeDownloadContext = useMemo(
     () =>
@@ -158,7 +157,6 @@ export function useFileExplorerTreePaneState({
 
   const deletion = useFileDeletion({
     activeWorktreeId,
-    openFiles,
     closeFile,
     refreshDir,
     setSelectedPaths,
@@ -254,7 +252,6 @@ export function useFileExplorerTreePaneState({
     selectedPath: selection.selectedPath,
     setSelectedPath: setSingleSelectedPath,
     activeFileId,
-    openFiles,
     hasNameFilterQuery
   })
 

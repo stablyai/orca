@@ -50,9 +50,11 @@ describe('paired forward restore without a connection owner lookup', () => {
     }
     configurePairedPortForwards({
       resolveConnection: async () => ({
-        endpoint: 'ws://127.0.0.1:9',
-        hostPublicKeyB64: 'server-key',
-        credential: { kind: 'token', deviceToken: 'device-token' }
+        connection: {
+          endpoint: 'ws://127.0.0.1:9',
+          hostPublicKeyB64: 'server-key',
+          credential: { kind: 'token', deviceToken: 'device-token' }
+        }
       }),
       onChanged: () => {},
       saved: { all: () => ({ 'env-1': record }), set: () => {} }

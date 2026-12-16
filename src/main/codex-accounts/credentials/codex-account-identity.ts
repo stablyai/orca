@@ -11,7 +11,7 @@ import { ManagedCodexHomeTemporarilyUnavailableError } from '../managed-homes/ho
 
 const API_KEY_AUTH_MODES = new Set(['apikey', 'bedrockApiKey', 'bedrockAccessKeys'])
 
-function resolveStoredAuthMode(parsed: unknown): string | null {
+export function resolveStoredAuthMode(parsed: unknown): string | null {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return null
   }

@@ -22,4 +22,13 @@ describe('getOnceFlags --by', () => {
     }
     expect(onceBy('2104-02-29T09:00:00+09:00')).toEqual({ by: Date.UTC(2104, 1, 29) })
   })
+
+  it('refuses an empty --by instead of dropping the deadline', () => {
+    const missing = expect.objectContaining({
+      code: 'invalid_argument',
+      message: 'Missing value for --by'
+    })
+    expect(() => onceBy('')).toThrow(missing)
+    expect(() => getOnceFlags(new Map<string, string | boolean>([['by', '']]))).toThrow(missing)
+  })
 })

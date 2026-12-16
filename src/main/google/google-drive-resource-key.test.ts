@@ -18,13 +18,23 @@ const NOW = 1_800_000_000_000
 const EMAIL = 'reader@example.com'
 const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz'
 const KEY = '0-AbC_dEf-123'
-const FILES: Record<string, { mimeType: string; name: string; body: string }> = {
+const SHORTCUT = `${ID}shortcut`
+const FILES: Record<
+  string,
+  { mimeType: string; name: string; body: string; shortcutDetails?: unknown }
+> = {
   [ID]: { mimeType: 'text/plain', name: 'notes.txt', body: 'shared text' },
   [`${ID}long`]: { mimeType: 'text/plain', name: 'long.txt', body: `${'a'.repeat(16_000)}end` },
   [`${ID}doc`]: {
     mimeType: 'application/vnd.google-apps.document',
     name: 'Plan',
     body: '# Plan'
+  },
+  [SHORTCUT]: {
+    mimeType: 'application/vnd.google-apps.shortcut',
+    name: 'Old plan.pdf',
+    body: '',
+    shortcutDetails: { targetId: `${ID}doc`, targetResourceKey: KEY }
   }
 }
 
@@ -56,13 +66,20 @@ async function linkOnlyDrive() {
       const file = FILES[id]
       const keys = new Headers(init?.headers).get('x-goog-drive-resource-keys')
       sentKeys.push(keys)
-      if (!file || keys !== `${id}/${KEY}`) {
+      if (!file || (id !== SHORTCUT && keys !== `${id}/${KEY}`)) {
         return Response.json({ error: { code: 404 } }, { status: 404 })
       }
       if (url.pathname.endsWith('/export') || url.searchParams.get('alt') === 'media') {
         return new Response(file.body)
       }
-      return Response.json({ id, name: file.name, mimeType: file.mimeType })
+      const { body: _body, shortcutDetails, ...metadata } = file
+      // Drive sends only the fields a request names.
+      const fields = url.searchParams.get('fields') ?? ''
+      return Response.json({
+        id,
+        ...metadata,
+        ...(fields.includes('shortcutDetails') ? { shortcutDetails } : {})
+      })
     }
   })
   return { api, sentKeys }
@@ -95,4 +112,15 @@ it('sends no resource key header for a bare id', async () => {
   const { api, sentKeys } = await linkOnlyDrive()
   await expect(readDrive(api, { ref: ID })).rejects.toThrow(`No Drive file ${ID}`)
   expect(sentKeys).toEqual([null])
+})
+
+it('reads and downloads a shortcut as its target, with the target resource key', async () => {
+  const { api, sentKeys } = await linkOnlyDrive()
+  const read = await readDrive(api, { ref: SHORTCUT })
+  expect(read).toMatchObject({ file: { id: `${ID}doc`, name: 'Plan' }, text: '# Plan' })
+  expect(read.ref).toBe(`https://drive.google.com/file/d/${ID}doc/view?resourcekey=${KEY}`)
+  const doc = await downloadDrive(api, SHORTCUT)
+  expect(doc.name).toBe('Plan.docx')
+  expect(Buffer.from(doc.data, 'base64').toString()).toBe('# Plan')
+  expect(sentKeys.filter((key) => key === null)).toHaveLength(2)
 })

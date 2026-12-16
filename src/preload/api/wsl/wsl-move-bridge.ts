@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   WSL_MOVE_PROGRESS_CHANNEL,
   type WslMovePreview,
@@ -12,6 +13,7 @@ import type {
   WslMoveRecordStoreRewrittenRequest,
   WslMoveRecordStoreRewrittenResult
 } from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+import type { WslBridgeDistroRegistration } from '../../../shared/wsl-move/wsl-bridge-distro-registration'
 import type {
   WslMoveWorktreeRepairRequest,
   WslWorktreeRepairResult
@@ -44,6 +46,10 @@ export type WslMoveApi = {
   repairWindowsGitWorktrees: (
     request: WslMoveWorktreeRepairRequest
   ) => Promise<WslWorktreeRepairResult>
+  /** Registered distros (reg.exe only, shared for a minute); `fresh` reads now. Null when unreadable or gated. */
+  distroRegistrations: (request?: {
+    fresh?: boolean
+  }) => Promise<WslBridgeDistroRegistration[] | null>
   /** Per-distro state (D3a); empty while the gate is closed, null until the orchestrator exists. */
   listOrchestrator: () => Promise<WslMoveOrchestratorRecord[] | null>
   /** Null when refused (gate closed, not the main window, unknown action). */
@@ -72,12 +78,12 @@ export const wslMoveApi: WslMoveApi = {
   start: (request) => ipcRenderer.invoke('wslMove:start', request),
   cancel: (distro) => ipcRenderer.invoke('wslMove:cancel', distro),
   listUnfinished: () => ipcRenderer.invoke('wslMove:listUnfinished'),
+  distroRegistrations: (request) => ipcRenderer.invoke('wslMove:distroRegistrations', request),
   isRunning: () => ipcRenderer.invoke('wslMove:isRunning'),
   onProgress: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, progress: WslMoveProgressEvent): void =>
       listener(progress)
-    ipcRenderer.on(WSL_MOVE_PROGRESS_CHANNEL, handler)
-    return () => ipcRenderer.removeListener(WSL_MOVE_PROGRESS_CHANNEL, handler)
+    return subscribeToIpc(WSL_MOVE_PROGRESS_CHANNEL, handler)
   },
   listPendingRendererRewrites: () => ipcRenderer.invoke('wslMove:listPendingRendererRewrites'),
   recordStoreRewritten: (request) => ipcRenderer.invoke('wslMove:recordStoreRewritten', request),
@@ -94,17 +100,15 @@ export const wslMoveApi: WslMoveApi = {
       records: WslMoveOrchestratorRecord[],
       choicesLoaded?: boolean
     ) => listener(records, choicesLoaded !== false)
-    ipcRenderer.on(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, handler)
-    return () => ipcRenderer.removeListener(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, handler)
+    return subscribeToIpc(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, handler)
   },
   onOrchestratorSleptPanesRequest: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, request: { requestId: string }) =>
       listener(request.requestId)
-    ipcRenderer.on(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
+    const unsubscribe = subscribeToIpc(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
     // Main waits for this before asking, so a page still loading is never asked and timed out.
     void ipcRenderer.invoke('wslMoveOrchestrator:sleptPanesReady').catch(() => {})
-    return () =>
-      ipcRenderer.removeListener(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
+    return unsubscribe
   },
   answerOrchestratorSleptPanes: (requestId, sleptPanes) =>
     ipcRenderer.invoke('wslMoveOrchestrator:answerSleptPanes', { requestId, sleptPanes })
