@@ -136,7 +136,7 @@ export const POPULAR_DARK_EXTENDED_TERMINAL_THEMES: TerminalThemeMap = {
     magenta: '#d699b6',
     cyan: '#83c092',
     white: '#d3c6aa',
-    brightBlack: '#697379',
+    brightBlack: '#475258',
     brightRed: '#e67e80',
     brightGreen: '#a7c080',
     brightYellow: '#dbbc7f',
