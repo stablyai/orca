@@ -25,12 +25,16 @@ export const AUTOMATIC_WORK_METHODS = [
       if (status === AUTOMATIC_WORK_RESUME_UNSUPPORTED) {
         return { automaticWork: null, terminalHostPredatesResume: true }
       }
-      const outcome = status?.daemonNonce
-        ? await runtime.resumeAutomaticWork({
-            daemonNonce: status.daemonNonce,
-            legacyDaemonNonces: status.legacyDaemonNonces
-          })
-        : null
+      if (!status?.daemonNonce) {
+        return { automaticWork: null }
+      }
+      const outcome = await runtime.resumeAutomaticWork({
+        daemonNonce: status.daemonNonce,
+        legacyDaemonNonces: status.legacyDaemonNonces
+      })
+      if (outcome === null) {
+        throw new Error('runtime_unavailable')
+      }
       return outcome === AUTOMATIC_WORK_RESUME_UNSUPPORTED
         ? { automaticWork: null, terminalHostPredatesResume: true }
         : { automaticWork: outcome }

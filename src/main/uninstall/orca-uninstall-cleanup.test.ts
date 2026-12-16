@@ -79,12 +79,15 @@ it('keeps the confirmed daemon retryable until shutdown succeeds and it is no lo
   const host = daemonHost()
   let live = true
   host.isTerminalDaemonLive = async () => live
-  host.listTerminalDaemonTargets = async () => (live ? ['confirmed'] : [])
+  const confirmed = JSON.stringify([false, 1, 42, 1, 'confirmed'])
+  host.listTerminalDaemonTargets = async () => [confirmed]
   host.stopTerminalDaemon = async () => {
     throw new Error('Shutdown refused')
   }
   const approved = await previewUninstall(host, empty)
-  const failed = await runConfirmedTerminalStep(approved, host)
+  host.listTerminalDaemonTargets = async () =>
+    live ? [JSON.stringify([false, 1, 42, 1, 'confirmed', 'boot:1'])] : []
+  const failed = await commitOrcaUninstall(approved, host, () => {})
   expect(failed.preview.plan.terminalDaemon).toMatchObject({
     state: 'error',
     detail: 'Shutdown refused'
@@ -93,7 +96,7 @@ it('keeps the confirmed daemon retryable until shutdown succeeds and it is no lo
   host.stopTerminalDaemon = async () => {}
   const draining = await runConfirmedTerminalStep(failed.preview, host)
   expect(draining.preview.plan.terminalDaemon?.state).toBe('error')
-  expect(draining.preview.targets).toEqual(['confirmed'])
+  expect(draining.preview.targets).toEqual([confirmed])
 
   const inconclusive = await runConfirmedTerminalStep(draining.preview, {
     ...host,
@@ -104,12 +107,13 @@ it('keeps the confirmed daemon retryable until shutdown succeeds and it is no lo
   expect(inconclusive.status).toBe('reconfirm')
   expect(inconclusive.preview.plan.terminalDaemon?.state).toBe('needs-user')
 
+  const other = JSON.stringify([false, 1, 42, 1, 'replacement'])
   const replacement = await runConfirmedTerminalStep(draining.preview, {
     ...host,
-    listTerminalDaemonTargets: async () => ['replacement']
+    listTerminalDaemonTargets: async () => [other]
   })
   expect(replacement.status).toBe('reconfirm')
-  expect(replacement.preview.targets).toEqual(['replacement'])
+  expect(replacement.preview.targets).toEqual([other])
 
   host.stopTerminalDaemon = async () => {
     live = false

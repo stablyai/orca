@@ -203,26 +203,39 @@ export async function listLocalTerminalDaemonTargets(userDataPath: string): Prom
   return targets.map((target) => JSON.stringify(target))
 }
 
-// An approved daemon may retire its endpoint while a timed-out shutdown is still pending.
-export function isTerminalDaemonTargetListed(target: string, listed: readonly string[]): boolean {
+function parseDaemonTarget(target: string): DaemonTarget {
+  return requireDaemonTarget(JSON.parse(target))
+}
+
+// Only exit tracking may follow an endpoint into a retired macOS job.
+export function isTerminalDaemonTargetListed(
+  target: string,
+  listed: readonly string[],
+  purpose: 'approval' | 'exit' = 'exit'
+): boolean {
   if (listed.includes(target)) {
     return true
   }
-  const [relay, protocol, pid, startedAtMs, nonce, start, retiredSlot] = requireDaemonTarget(
-    JSON.parse(target)
-  )
+  const [relay, protocol, pid, startedAtMs, nonce, start, retiredSlot] = parseDaemonTarget(target)
   return listed.some((entry) => {
     const [otherRelay, version, otherPid, otherStartedAtMs, otherNonce, otherStart, slot] =
-      requireDaemonTarget(JSON.parse(entry))
+      parseDaemonTarget(entry)
     return (
       relay === otherRelay &&
       protocol === version &&
       pid === otherPid &&
       nonce === otherNonce &&
-      (!!slot || (!retiredSlot && startedAtMs === otherStartedAtMs)) &&
+      (slot ? purpose === 'exit' : !retiredSlot && startedAtMs === otherStartedAtMs) &&
       (!start || !otherStart || start === otherStart)
     )
   })
+}
+
+export function areTerminalDaemonTargetsApproved(
+  targets: readonly string[],
+  approved: readonly string[]
+): boolean {
+  return targets.every((target) => isTerminalDaemonTargetListed(target, approved, 'approval'))
 }
 
 type PrimaryShutdown = (protocol: number, identity: DaemonEndpointIdentity) => void
@@ -237,9 +250,7 @@ export async function reconcileTerminalDaemonExits(
     if (isTerminalDaemonTargetListed(target, nextTargets)) {
       continue
     }
-    const [relay, protocol, pid, startedAtMs, launchNonce, start] = requireDaemonTarget(
-      JSON.parse(target)
-    )
+    const [relay, protocol, pid, startedAtMs, launchNonce, start] = parseDaemonTarget(target)
     if (!(await approvedProcessExited(pid, start))) {
       throw new Error('Could not confirm that the terminal background process stopped.')
     }
@@ -256,19 +267,18 @@ export async function stopLocalTerminalDaemons(
   pendingExits?: Set<string>
 ): Promise<void> {
   const live = await listLocalTerminalDaemonTargets(userDataPath)
-  if (live.some((target) => !approvedTargets.includes(target))) {
+  if (!areTerminalDaemonTargetsApproved(live, approvedTargets)) {
     throw new Error('A different terminal daemon started. Review the uninstall plan again.')
   }
   // A timed-out daemon can unlink both files while it is still disposing its PTYs.
   const [primary, relayDir] = profileRuntimeDirs(userDataPath)
   for (const target of approvedTargets) {
-    const [relay, protocol, pid, startedAtMs, launchNonce, start, slot] = requireDaemonTarget(
-      JSON.parse(target)
-    )
+    const [relay, protocol, pid, startedAtMs, launchNonce, start, slot] = parseDaemonTarget(target)
     const dir = relay ? relayDir : primary
     const identity = { pid, startedAtMs, launchNonce }
+    const listed = isTerminalDaemonTargetListed(target, live, 'approval')
     if (slot) {
-      if (process.platform === 'darwin' && live.includes(target)) {
+      if (process.platform === 'darwin' && listed) {
         pendingExits?.add(target)
         await recoverRetiredMacDaemonJob(
           userDataPath,
@@ -287,7 +297,7 @@ export async function stopLocalTerminalDaemons(
       pendingExits?.delete(target)
       continue
     }
-    if (live.includes(target) || !(await approvedProcessExited(pid, start))) {
+    if (listed || !(await approvedProcessExited(pid, start))) {
       const { cleaned } = await cleanupDaemonForProtocol(dir, protocol, identity, {
         waitForProcessExit: true,
         onShutdownRequested: () => pendingExits?.add(target)

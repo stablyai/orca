@@ -105,19 +105,14 @@ it('uninstall refuses an unapproved relay and a replacement behind the approved 
     await publish('original')
     await expect(stopLocalTerminalDaemons(root, [])).rejects.toThrow()
     const targets = await listLocalTerminalDaemonTargets(root)
-    expect(JSON.parse(targets[0]).slice(0, 5)).toEqual([
-      true,
-      PROTOCOL_VERSION,
-      process.pid,
-      startedAtMs,
-      'replacement'
-    ])
+    const approved = [true, PROTOCOL_VERSION, process.pid, startedAtMs, 'replacement']
+    expect(JSON.parse(targets[0]).slice(0, 5)).toEqual(approved)
     const stale = JSON.stringify([true, PROTOCOL_VERSION, process.pid, startedAtMs, 'original'])
     await expect(stopLocalTerminalDaemons(root, [stale])).rejects.toThrow()
     await expect(client.request('listSessions', undefined)).resolves.toMatchObject({ sessions: [] })
 
     await publish('replacement')
-    await stopLocalTerminalDaemons(root, targets)
+    await stopLocalTerminalDaemons(root, [JSON.stringify(approved)])
     expect(await isLocalTerminalDaemonLive(root)).toBe(false)
   } finally {
     client.disconnect()

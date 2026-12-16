@@ -8,7 +8,10 @@ import {
   type OrcaUninstallPlan,
   type OrcaUninstallStep
 } from '../../shared/uninstall/orca-uninstall-types'
-import { UnverifiedTerminalDaemonError } from '../daemon/launch/local-terminal-daemon-stop'
+import {
+  areTerminalDaemonTargetsApproved,
+  UnverifiedTerminalDaemonError
+} from '../daemon/launch/local-terminal-daemon-stop'
 import { acquireDeferredAdmissionFence } from '../daemon/providers/lifecycle/daemon-provider-lazy-fences'
 import {
   cancelDeferredDaemonProviderInit,
@@ -88,7 +91,7 @@ export async function runConfirmedTerminalStep(
     const latest = await previewUninstall(host, plan)
     if (
       latest.plan.terminalDaemon?.state === 'needs-user' ||
-      latest.targets.some((target) => !approved.targets.includes(target))
+      !areTerminalDaemonTargetsApproved(latest.targets, approved.targets)
     ) {
       return { status: 'reconfirm', preview: latest }
     }
@@ -130,7 +133,7 @@ export async function commitOrcaUninstall(
     if (
       latest.plan.terminalDaemon?.state !== plan.terminalDaemon?.state ||
       latest.targets.length !== approved.targets.length ||
-      latest.targets.some((target) => !approved.targets.includes(target))
+      !areTerminalDaemonTargetsApproved(latest.targets, approved.targets)
     ) {
       return { status: 'reconfirm', preview: latest }
     }
