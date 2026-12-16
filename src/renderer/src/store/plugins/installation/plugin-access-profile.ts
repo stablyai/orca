@@ -144,13 +144,16 @@ const NOTHING_RUNS: PluginTrust = {
 
 /** An installed plugin's trust, from its manifest once read, else what its list entry shows. */
 export function installedPluginTrust(
-  plugin: Pick<PluginHostListEntry, 'execution' | 'hasWorker' | 'panels'>,
+  plugin: Pick<PluginHostListEntry, 'execution' | 'hasWorker' | 'panels' | 'skills'>,
   manifest: PluginManifest | null | undefined
 ): PluginTrust {
-  return pluginTrust({
+  const trust = pluginTrust({
     execution: plugin.execution ?? null,
     // Why not the list's commands: it omits agents, so only the manifest can rule them out.
     points: manifest ? pluginPointsFromManifest(manifest) : null,
     hasWorker: plugin.hasWorker
   })
+  // Why the list's skills: Enable can ask for approval before the manifest is read, or when the
+  // read fails, and the skill warning must still show.
+  return plugin.skills?.length && trust.declarative ? { ...trust, skills: true } : trust
 }
