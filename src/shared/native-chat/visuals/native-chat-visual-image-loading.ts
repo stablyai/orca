@@ -256,3 +256,15 @@ export async function readNativeChatVisualImages(args: {
   }
   return { reads, revision: revisions.join('.'), hasRetryableFailure }
 }
+
+/** What a placeholder says for each image that can't be shown. */
+export function visualImageLabels(
+  translate: (key: string, fallback: string) => string
+): NativeChatVisualImageLabels {
+  return {
+    not_found: translate('components.native-chat.visualImageNotFound', 'Image not found'),
+    not_an_image: translate('components.native-chat.visualImageNotAnImage', 'Not an image file'),
+    too_large: translate('components.native-chat.visualImageTooLarge', 'Image too large'),
+    unavailable: translate('components.native-chat.visualImageUnavailable', 'Image unavailable')
+  }
+}

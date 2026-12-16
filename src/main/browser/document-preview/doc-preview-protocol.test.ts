@@ -1,0 +1,56 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { nativeChatVisualIsolatedCsp } from '../../../shared/native-chat/visuals/native-chat-visual-csp'
+import { mintDocPreviewGrant, revokeAllDocPreviewGrants } from './doc-preview-grant-registry'
+import { handleDocPreviewRequest } from './doc-preview-protocol'
+
+const call = vi.hoisted(() => vi.fn())
+vi.mock('../../ipc/runtime-environments/requests/runtime-environment-transport-routing', () => ({
+  callRuntimeEnvironment: call
+}))
+vi.mock('../../ipc/runtime-environments/catalog/runtime-environment-registry-root', () => ({
+  getRuntimeEnvironmentRegistryRoot: () => '/user-data'
+}))
+
+afterEach(() => revokeAllDocPreviewGrants())
+
+it('isolates even refused visual images and reads only the entry for ordinary or image-free pages', async () => {
+  const scratch = `/chat-scratch/${'a'.repeat(32)}`
+  const page = '<img src="missing.png">'
+  async function open(root: string, content: string): Promise<Response> {
+    const grant = mintDocPreviewGrant({
+      owner: {
+        kind: 'runtime',
+        environmentId: 'paired',
+        worktreeRoot: root,
+        worktreeSelector: `path:${root}`
+      },
+      root,
+      entryRelativePath: 'page.html',
+      browserPageId: 'preview'
+    })
+    call
+      .mockReset()
+      .mockResolvedValueOnce({ ok: true, result: { content, isBinary: false } })
+      .mockResolvedValue({ ok: true, result: { ok: false, error: 'not_found' } })
+    return handleDocPreviewRequest(new Request(`orca-preview://${grant.id}/page.html`))
+  }
+
+  for (const [root, html] of [
+    ['/project', page],
+    [scratch, '<p>Hello</p>']
+  ] as const) {
+    const response = await open(root, html)
+    expect(await response.text()).toBe(html)
+    expect(response.headers.get('Content-Security-Policy')).toContain(
+      "script-src 'self' 'unsafe-inline'"
+    )
+    expect(call).toHaveBeenCalledTimes(1)
+  }
+
+  const visual = await open(scratch, page)
+  const body = await visual.text()
+  expect(decodeURIComponent(body)).toContain('Image not found')
+  expect(body).not.toContain('src="missing.png"')
+  expect(visual.headers.get('Content-Security-Policy')).toBe(nativeChatVisualIsolatedCsp())
+  expect(visual.headers.get('Content-Length')).toBe(String(Buffer.byteLength(body)))
+})

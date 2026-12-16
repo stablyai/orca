@@ -127,6 +127,19 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
       headers: { ...headers, 'Content-Length': String(outcome.html.size) }
     })
   }
+  if (relativePath === grant.entryRelativePath && outcome.contentType.startsWith('text/html')) {
+    const { nativeChatVisualPreviewResponse } =
+      await import('../../native-chat/conversation-files/native-chat-visual-preview')
+    const visual = await nativeChatVisualPreviewResponse(
+      grant,
+      outcome.bytes,
+      request.signal,
+      headers
+    )
+    if (visual) {
+      return visual
+    }
+  }
   const bytes = outcome.bytes
   const body =
     bytes.buffer instanceof ArrayBuffer
