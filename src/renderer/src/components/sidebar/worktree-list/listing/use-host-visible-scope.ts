@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectVisibleSidebarFolderWorkspaces } from '../../../../../../shared/sidebar-list/hosts/visible-folder-workspaces'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
@@ -44,7 +44,7 @@ export function useSidebarHostVisibleScope(args: {
     hiddenWorkspaceStatusIds,
     hidePoppedOutWorkspaces: rawHidePoppedOutWorkspaces
   } = filterState
-  const workspaceStatuses = useAppStore((s) => s.workspaceStatuses)
+  const workspaceStatuses = useAppStoreKey('workspaceStatuses')
   const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces === true && canHidePoppedOut()
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()

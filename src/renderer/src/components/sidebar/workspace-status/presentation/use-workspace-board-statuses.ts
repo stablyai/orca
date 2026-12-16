@@ -16,9 +16,9 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shar
 
 /** The local and paired hosts' columns, for resolving each row's status. */
 export function useWorkspaceStatusColumns(): HostStatusColumnInputs {
-  const workspaceStatuses = useAppStore((s) => s.workspaceStatuses)
-  const hostWorkspaceStatuses = useAppStore((s) => s.hostWorkspaceStatuses)
-  const removedRuntimeEnvironmentIds = useAppStore((s) => s.removedRuntimeEnvironmentIds)
+  const workspaceStatuses = useAppStoreKey('workspaceStatuses')
+  const hostWorkspaceStatuses = useAppStoreKey('hostWorkspaceStatuses')
+  const removedRuntimeEnvironmentIds = useAppStoreKey('removedRuntimeEnvironmentIds')
   return useMemo(
     () => ({ workspaceStatuses, hostWorkspaceStatuses, removedRuntimeEnvironmentIds }),
     [workspaceStatuses, hostWorkspaceStatuses, removedRuntimeEnvironmentIds]

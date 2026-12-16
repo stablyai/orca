@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   filterWorkspaceRows,
+  getWorkspaceStatusOnHost,
   NO_WORKSPACE_ROW_FILTERS,
   summarizeActiveWorkspaceFilters,
   type WorkspaceRowFactReader
@@ -73,4 +74,15 @@ describe('Hide by status', () => {
       ).activeFilterCount
     ).toBe(1)
   })
+})
+
+it("keeps a paired runtime's SSH row on its own status the listing host lacks", () => {
+  const localColumns = [{ id: 'in-progress', label: 'In progress', color: 'blue', icon: 'circle' }]
+  expect(
+    getWorkspaceStatusOnHost(
+      { workspaceStatus: 'host-only', runtimeOwnerEnvironmentId: 'env-1' },
+      'ssh:box',
+      localColumns
+    )
+  ).toBe('host-only')
 })

@@ -94,14 +94,16 @@ export function isHiddenByWorkspaceStatus<Row>(
   )
 }
 
-/** A row's status as its own host files it. A paired runtime's row keeps its id: the listing host's columns
- *  may lack that runtime's own, and their default would misfile it. */
+/** A row's status as its own host files it. A paired runtime's row (incl. its SSH rows) keeps its id: the
+ *  listing host's columns may lack that runtime's own, and their default would misfile it. */
 export function getWorkspaceStatusOnHost(
-  row: { workspaceStatus?: WorkspaceStatus },
+  row: { workspaceStatus?: WorkspaceStatus; runtimeOwnerEnvironmentId?: string },
   hostId: string | null | undefined,
   statuses: readonly WorkspaceStatusDefinition[]
 ): string {
-  return parseExecutionHostId(hostId)?.kind === 'runtime' && row.workspaceStatus
+  const runtimeOwned =
+    !!row.runtimeOwnerEnvironmentId?.trim() || parseExecutionHostId(hostId)?.kind === 'runtime'
+  return runtimeOwned && row.workspaceStatus
     ? row.workspaceStatus
     : getWorkspaceStatus(row, statuses)
 }

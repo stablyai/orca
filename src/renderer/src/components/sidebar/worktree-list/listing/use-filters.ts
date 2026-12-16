@@ -21,6 +21,7 @@ import {
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   activeWorkspaceRowFilterKeys,
+  getWorkspaceStatusOnHost,
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
@@ -104,8 +105,12 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
       state.setShowSleepingWorkspaces(true)
     }
   },
-  hideWorkspacesByStatus: ({ state, worktree }) => {
-    const status = getWorkspaceStatus(worktree, selectWorkspaceStatusesForHost(state, worktree))
+  hideWorkspacesByStatus: ({ state, worktree, targetHostId }) => {
+    // Folders resolve as their visibility does (visible-folder-workspaces.ts), even before host columns load.
+    const status =
+      parseWorkspaceKey(worktree.id)?.type === 'folder'
+        ? getWorkspaceStatusOnHost(worktree, targetHostId, state.workspaceStatuses)
+        : getWorkspaceStatus(worktree, selectWorkspaceStatusesForHost(state, worktree))
     if (state.hiddenWorkspaceStatusIds.includes(status)) {
       state.setHiddenWorkspaceStatusIds(
         state.hiddenWorkspaceStatusIds.filter((id) => id !== status)
