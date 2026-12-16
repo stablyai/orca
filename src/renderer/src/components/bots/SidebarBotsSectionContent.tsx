@@ -12,6 +12,7 @@ import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-k
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { SidebarBotsSectionProps } from './SidebarBotsSection'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { watchPendingSidebarRename } from '@/components/sidebar/worktree-list/navigation/use-pending-reveal'
 import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-sidebar-entries'
 import {
@@ -85,7 +86,7 @@ export function SidebarBotsSectionContent({
     selectSidebarCycleOrigin
   )
   const activeWorkspaceId = activeRoomId === null ? cycleOrigin : null
-  const activeBotMatchWorkspaceId =
+  const botWorkspaceId =
     tabScoped && activeWorkspaceId ? physicalWorkspaceOf(activeWorkspaceId) : activeWorkspaceId
   const { windowClaims, allBots, bots, groups, primaryBotId, primaryHostId, offlineStripDown } =
     useBotWindowScopedLists(windowScoped, scopedClaims)
@@ -146,20 +147,14 @@ export function SidebarBotsSectionContent({
             (fact) =>
               botPreviewSignal(fact) === null &&
               !poppedOutEntryKeys.has(botSidebarEntryKey(fact.bot)) &&
-              activeBotMatchWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
+              botWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
               !homeWorkersByHostIdentity
                 .get(getFolderWorkspaceHostIdentity(fact.home))
                 ?.workers.some((worker) => worker.id === activeWorkspaceId)
           )
           .map((fact) => botSidebarEntryKey(fact.bot))
       ),
-    [
-      savedFacts,
-      poppedOutEntryKeys,
-      activeWorkspaceId,
-      activeBotMatchWorkspaceId,
-      homeWorkersByHostIdentity
-    ]
+    [savedFacts, poppedOutEntryKeys, activeWorkspaceId, botWorkspaceId, homeWorkersByHostIdentity]
   )
   const entries = useBotSidebarArrangement(
     savedEntries,
@@ -171,9 +166,10 @@ export function SidebarBotsSectionContent({
   )
   const selectionForEntry = useBotSidebarSelection({
     entries,
-    activeWorkspaceId: activeBotMatchWorkspaceId,
+    activeWorkspaceId: botWorkspaceId,
     activeGroupId
   })
+  const sectionRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const hasEntries = savedEntries.length > 0
   const showSearch = !tabScoped && (windowScoped ? savedEntries.length >= 2 : hasEntries)
@@ -210,7 +206,7 @@ export function SidebarBotsSectionContent({
   const revealId = pendingRenameKey ?? focusRequest?.entryId ?? reveal.request?.target.entryKey
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
   useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
-  const { keyboardPreview, isActiveHome } = useBotsActiveHome(activeBotMatchWorkspaceId, entries)
+  const { keyboardPreview, isActiveHome } = useBotsActiveHome(botWorkspaceId, entries)
   const handleRenameEntry = useCallback(
     (entryKey: string) => {
       endForReveal()
@@ -223,15 +219,17 @@ export function SidebarBotsSectionContent({
   )
   const rowFocus = focusRequest || keyboardPreview || reveal.request?.beginRename
   const cancelRename =
-    collapsed || searchOpen || newMenuOpen || creation || editingGroup || rowFocus
+    !sidebarOpen || collapsed || searchOpen || newMenuOpen || creation || editingGroup || rowFocus
   if (pendingRenameKey && (cancelRename || !entries.some((e) => e.id === pendingRenameKey))) {
     setPendingRenameKey(null)
   }
   useLayoutEffect(() => {
-    if (pendingRenameKey && !collapsed && listRef.current) {
-      botSidebarVirtualScrollers.get(listRef.current)?.(pendingRenameKey)
+    if (!pendingRenameKey || !listRef.current) {
+      return
     }
-  }, [pendingRenameKey, collapsed])
+    botSidebarVirtualScrollers.get(listRef.current)?.(pendingRenameKey)
+    return watchPendingSidebarRename(sectionRef.current, () => setPendingRenameKey(null))
+  }, [pendingRenameKey])
   const toggleBots = (): void => {
     if (!search.endForFold()) {
       appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
@@ -245,6 +243,7 @@ export function SidebarBotsSectionContent({
     // The sidebar's SidebarBotsSplit owns this section's height cap.
     // While searching it fills the held split, so the search area can center an empty result.
     <div
+      ref={sectionRef}
       data-bot-window-sidebar={windowScoped ? '' : undefined}
       data-bot-window-bot-id={primaryBotId}
       data-bot-window-host-id={windowScoped ? primaryHostId : undefined}

@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { areSelectionsEqual } from '@/lib/list-interaction/list-multi-selection'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
 import { toastSidebarRowRevealMissing } from './sidebar-row-reveal-missing'
 import {
   requestVirtualizedScrollAnchorRecord,
@@ -23,19 +26,69 @@ import {
 } from './pending-reveal-inputs'
 import { appStoreActions } from '@/store/actions'
 
-export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
+// Only a rename can transfer focus when the lazy row eventually mounts.
+export function watchPendingSidebarRename(
+  section: HTMLElement | null,
+  cancel: () => void
+): () => void {
+  const menu = document.activeElement?.closest('[role="menu"]')
+  const cancelOutside = ({ target }: Event): void => {
+    if (
+      target instanceof Node &&
+      target !== document.body &&
+      !section?.contains(target) &&
+      !menu?.contains(target)
+    ) {
+      cancel()
+    }
+  }
+  const unsubscribe = subscribeAppStoreKeys(
+    [
+      'activeView',
+      'activeWorkspaceKey',
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId',
+      'activeTabId',
+      'activeTabType',
+      'activeFileId',
+      'activeBrowserTabId',
+      'activeModal',
+      'sidebarOpen',
+      'sidebarBody'
+    ],
+    cancel
+  )
+  document.addEventListener('focusin', cancelOutside, true)
+  document.addEventListener('pointerdown', cancelOutside, true)
+  return () => {
+    unsubscribe()
+    document.removeEventListener('focusin', cancelOutside, true)
+    document.removeEventListener('pointerdown', cancelOutside, true)
+  }
+}
+
+type RevealRequest = NonNullable<
+  PendingSidebarRevealArgs['pendingRevealWorktree' | 'pendingRevealSidebarRow']
+>
+
+export function usePendingSidebarReveal(
+  args: PendingSidebarRevealArgs & { selectedWorktreeIds: ReadonlySet<string> }
+): void {
   const [pendingRevealRetryTick, setPendingRevealRetryTick] = useState(0)
-  const pendingRevealRetryRef = useRef<{
-    request: NonNullable<PendingSidebarRevealArgs['pendingRevealWorktree']>
-    count: number
-  } | null>(null)
-  const pendingRowRevealRetryRef = useRef<{
-    request: NonNullable<PendingSidebarRevealArgs['pendingRevealSidebarRow']>
-    count: number
-  } | null>(null)
+  const retryRef = useRef<{ request: RevealRequest; count: number } | null>(null)
   const argsRef = useRef(args)
   useLayoutEffect(() => {
+    const previous = argsRef.current
     argsRef.current = args
+    const request = args.pendingRevealWorktree
+    if (
+      request?.beginRename &&
+      request === previous.pendingRevealWorktree &&
+      args.selectedWorktreeIds !== previous.selectedWorktreeIds &&
+      !areSelectionsEqual(args.selectedWorktreeIds, previous.selectedWorktreeIds)
+    ) {
+      args.clearPendingRevealWorktreeId(request)
+    }
   })
 
   const {
@@ -52,48 +105,86 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
     pinnedDisplayPolicy
   } = args
 
-  const scrollToReveal = useCallback(
-    (top: number, behavior: ScrollBehavior) =>
-      virtualizer?.scrollToOffset(top, { behavior: behavior === 'smooth' ? 'smooth' : 'auto' }),
-    [virtualizer]
-  )
-
-  const scheduleRetryTick = useCallback(
-    (cancelled: () => boolean) => {
-      schedulePendingRevealFrame(() => {
-        if (!cancelled()) {
-          setPendingRevealRetryTick((tick) => tick + 1)
-        }
-      })
-    },
-    [schedulePendingRevealFrame]
-  )
-
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!pendingRevealWorktree?.beginRename) {
+      return
+    }
+    const cancel = () => clearPendingRevealWorktreeId(pendingRevealWorktree)
+    const target = readSidebarRevealTarget()
     if (
-      !pendingRevealWorktree ||
-      useAppStore.getState().pendingRevealWorktree !== pendingRevealWorktree
+      target.section !== 'projects' ||
+      target.worktreeId !== pendingRevealWorktree.worktreeId ||
+      target.executionHostId !== (pendingRevealWorktree.executionHostId ?? null)
     ) {
+      cancel()
+      return
+    }
+    return watchPendingSidebarRename(argsRef.current.scrollRef.current, cancel)
+  }, [pendingRevealWorktree, clearPendingRevealWorktreeId])
+
+  // The store replaces a row reveal with a workspace reveal and vice versa.
+  useEffect(() => {
+    const request = pendingRevealWorktree ?? pendingRevealSidebarRow
+    if (!request) {
+      return
+    }
+    const key = pendingRevealWorktree ? 'pendingRevealWorktree' : 'pendingRevealSidebarRow'
+    let cancelled = false
+    const isCurrent = () => !cancelled && useAppStore.getState()[key] === request
+    if (!isCurrent()) {
       return
     }
     const current = argsRef.current
-    supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
-    const isCurrent = () => useAppStore.getState().pendingRevealWorktree === pendingRevealWorktree
-    if (
-      !pendingRevealWorktree.rowKey &&
-      current.agentSendTargetWorktreeId !== pendingRevealWorktree.worktreeId &&
-      !isPendingRevealOwnedOutsideProjects(pendingRevealWorktree)
-    ) {
-      expandGroupsForWorktreeReveal(
-        current,
-        pendingRevealWorktree.worktreeId,
-        pendingRevealWorktree.executionHostId
-      )
+    if ('worktreeId' in request) {
+      const { worktreeId, executionHostId } = request
+      supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
+      if (
+        !request.rowKey &&
+        current.agentSendTargetWorktreeId !== worktreeId &&
+        !isPendingRevealOwnedOutsideProjects(request)
+      ) {
+        expandGroupsForWorktreeReveal(current, worktreeId, executionHostId)
+      }
+    } else if (!preparePendingSidebarRowReveal(current, request)) {
+      return
     }
 
-    let cancelled = false
-    schedulePendingRevealFrame(() => {
-      if (cancelled || !isCurrent()) {
+    const retry = (): boolean => {
+      const previous = retryRef.current
+      const count = previous?.request === request ? previous.count + 1 : 1
+      if (count > MAX_REVEAL_RETRIES) {
+        return false
+      }
+      retryRef.current = { request, count }
+      schedulePendingRevealFrame(() => {
+        if (isCurrent()) {
+          setPendingRevealRetryTick((tick) => tick + 1)
+        }
+      })
+      return true
+    }
+    const finish = (keepForBots = false): void => {
+      retryRef.current = null
+      requestVirtualizedScrollAnchorRecord(argsRef.current.scrollRef.current)
+      if (pendingRevealWorktree && !keepForBots) {
+        clearPendingRevealWorktreeId(pendingRevealWorktree)
+      } else if (pendingRevealSidebarRow) {
+        clearPendingRevealSidebarRow(pendingRevealSidebarRow)
+      }
+    }
+    const scrollToReveal = (top: number, behavior: ScrollBehavior) =>
+      virtualizer?.scrollToOffset(top, { behavior: behavior === 'smooth' ? 'smooth' : 'auto' })
+    // Virtual indexing may leave a card clipped. Retry the DOM reveal after staging it.
+    const stageRow = (targetIndex: number): void => {
+      supersedeVirtualizedScrollAnchorRestore(argsRef.current.scrollRef.current)
+      virtualizer?.scrollToIndex(targetIndex, { align: 'auto', behavior: 'auto' })
+      if (isCurrent() && !retry()) {
+        finish()
+      }
+    }
+
+    const revealWorktree = () => {
+      if (!pendingRevealWorktree || !isCurrent()) {
         return
       }
       const currentRows = argsRef.current.renderRows
@@ -102,11 +193,7 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
         pendingRevealWorktree
       )
       if (outcome === 'clear') {
-        pendingRevealRetryRef.current = null
-        requestVirtualizedScrollAnchorRecord(argsRef.current.scrollRef.current)
-        if (!isPendingBotsReveal(pendingRevealWorktree)) {
-          clearPendingRevealWorktreeId(pendingRevealWorktree)
-        }
+        finish(isPendingBotsReveal(pendingRevealWorktree))
         return
       }
       if (
@@ -142,112 +229,23 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
             rowKey: revealedOption.dataset.worktreeRowKey
           })
         }
-        pendingRevealRetryRef.current = null
-        requestVirtualizedScrollAnchorRecord(argsRef.current.scrollRef.current)
-        clearPendingRevealWorktreeId(pendingRevealWorktree)
-        return
+        finish()
+      } else {
+        stageRow(targetIndex)
       }
-
-      // Why: virtual indexing can leave the card edge clipped; stage it into the window, then retry the exact DOM reveal.
-      supersedeVirtualizedScrollAnchorRestore(argsRef.current.scrollRef.current)
-      virtualizer.scrollToIndex(targetIndex, { align: 'auto', behavior: 'auto' })
-      if (!isCurrent()) {
-        return
-      }
-      const previousRetry = pendingRevealRetryRef.current
-      const nextRetryCount =
-        previousRetry?.request === pendingRevealWorktree ? previousRetry.count + 1 : 1
-      pendingRevealRetryRef.current = {
-        request: pendingRevealWorktree,
-        count: nextRetryCount
-      }
-      if (nextRetryCount <= MAX_REVEAL_RETRIES) {
-        scheduleRetryTick(() => cancelled || !isCurrent())
-        return
-      }
-      pendingRevealRetryRef.current = null
-      requestVirtualizedScrollAnchorRecord(argsRef.current.scrollRef.current)
-      clearPendingRevealWorktreeId(pendingRevealWorktree)
-    })
-    return () => {
-      cancelled = true
-      cancelPendingRevealFrames()
     }
-  }, [
-    pendingRevealWorktree,
-    args.agentSendTargetWorktreeId,
-    args.groupBy,
-    args.worktrees,
-    args.folderWorkspaces,
-    args.repoMap,
-    args.prCache,
-    args.worktreeLineageById,
-    args.occurrencePlan,
-    args.worktreeMap,
-    renderRows,
-    virtualizer,
-    clearPendingRevealWorktreeId,
-    args.toggleGroup,
-    args.collapsedGroups,
-    args.defaultHostId,
-    args.workspaceStatuses,
-    args.settings,
-    pinnedDisplayPolicy,
-    args.projectGrouping,
-    args.projectGroups,
-    pendingRevealRetryTick,
-    flashRevealedRow,
-    markRevealScroll,
-    scrollToReveal,
-    schedulePendingRevealFrame,
-    cancelPendingRevealFrames,
-    scheduleRetryTick
-  ])
-
-  useEffect(() => {
-    if (
-      !pendingRevealSidebarRow ||
-      useAppStore.getState().pendingRevealSidebarRow !== pendingRevealSidebarRow
-    ) {
-      return
-    }
-    const isCurrent = () =>
-      useAppStore.getState().pendingRevealSidebarRow === pendingRevealSidebarRow
-
-    if (!preparePendingSidebarRowReveal(argsRef.current, pendingRevealSidebarRow)) {
-      return
-    }
-
-    let cancelled = false
-    const retryPendingReveal = (): boolean => {
-      const previousRetry = pendingRowRevealRetryRef.current
-      const nextRetryCount =
-        previousRetry?.request === pendingRevealSidebarRow ? previousRetry.count + 1 : 1
-      pendingRowRevealRetryRef.current = {
-        request: pendingRevealSidebarRow,
-        count: nextRetryCount
-      }
-      if (nextRetryCount <= MAX_REVEAL_RETRIES) {
-        scheduleRetryTick(() => cancelled || !isCurrent())
-        return true
-      }
-      return false
-    }
-    schedulePendingRevealFrame(() => {
-      if (cancelled || !isCurrent()) {
+    const revealSidebarRow = () => {
+      if (!pendingRevealSidebarRow || !isCurrent()) {
         return
       }
       const targetIndex = argsRef.current.renderRows.findIndex((row) =>
         rowKeyMatchesRenderRow(row, pendingRevealSidebarRow.rowKey)
       )
       if (targetIndex === -1) {
-        if (retryPendingReveal()) {
-          return
+        if (!retry()) {
+          finish()
+          toastSidebarRowRevealMissing()
         }
-        pendingRowRevealRetryRef.current = null
-        requestVirtualizedScrollAnchorRecord(argsRef.current.scrollRef.current)
-        clearPendingRevealSidebarRow(pendingRevealSidebarRow)
-        toastSidebarRowRevealMissing()
         return
       }
       if (unfoldProjectsSectionForReveal(argsRef.current) || !virtualizer) {
@@ -268,46 +266,44 @@ export function usePendingSidebarReveal(args: PendingSidebarRevealArgs): void {
         if (pendingRevealSidebarRow.highlight && isCurrent()) {
           flashRevealedRow(pendingRevealSidebarRow.rowKey)
         }
-        pendingRowRevealRetryRef.current = null
-        requestVirtualizedScrollAnchorRecord(argsRef.current.scrollRef.current)
-        clearPendingRevealSidebarRow(pendingRevealSidebarRow)
-        return
+        finish()
+      } else {
+        stageRow(targetIndex)
       }
-
-      supersedeVirtualizedScrollAnchorRestore(argsRef.current.scrollRef.current)
-      virtualizer.scrollToIndex(targetIndex, { align: 'auto', behavior: 'auto' })
-      if (!isCurrent()) {
-        return
-      }
-      if (retryPendingReveal()) {
-        return
-      }
-      pendingRowRevealRetryRef.current = null
-      requestVirtualizedScrollAnchorRecord(argsRef.current.scrollRef.current)
-      clearPendingRevealSidebarRow(pendingRevealSidebarRow)
-    })
-
+    }
+    schedulePendingRevealFrame(pendingRevealWorktree ? revealWorktree : revealSidebarRow)
     return () => {
       cancelled = true
       cancelPendingRevealFrames()
     }
   }, [
+    pendingRevealWorktree,
     pendingRevealSidebarRow,
-    args.repoMap,
-    args.projectGroups,
-    args.projectGrouping,
-    args.collapsedGroups,
+    args.agentSendTargetWorktreeId,
     args.groupBy,
-    args.toggleGroup,
+    args.worktrees,
+    args.folderWorkspaces,
+    args.repoMap,
+    args.prCache,
+    args.worktreeLineageById,
+    args.occurrencePlan,
+    args.worktreeMap,
     renderRows,
     virtualizer,
+    clearPendingRevealWorktreeId,
+    clearPendingRevealSidebarRow,
+    args.toggleGroup,
+    args.collapsedGroups,
+    args.defaultHostId,
+    args.workspaceStatuses,
+    args.settings,
+    pinnedDisplayPolicy,
+    args.projectGrouping,
+    args.projectGroups,
     pendingRevealRetryTick,
     flashRevealedRow,
     markRevealScroll,
-    scrollToReveal,
-    clearPendingRevealSidebarRow,
     schedulePendingRevealFrame,
-    cancelPendingRevealFrames,
-    scheduleRetryTick
+    cancelPendingRevealFrames
   ])
 }
