@@ -129,3 +129,63 @@ export class MjpegFrameAccumulator {
     this.size = size
   }
 }
+
+// serve-sim writes this envelope even with raw=1. A broken JPEG length cannot span its next part.
+const SIM_FRAME_HEADER =
+  /^(?:\r\n)?--frame\r\nContent-Type: image\/jpeg\r\nContent-Length: ([1-9]\d{0,7})\r\n\r\n/
+const HEADER_LIMIT = 80
+
+export class SimulatorFrameAccumulator {
+  private readonly jpeg = new MjpegFrameAccumulator()
+  private readonly header = Buffer.alloc(HEADER_LIMIT)
+  private headerBytes = 0
+  private partLength = 0
+  private remaining = 0
+  private raw = false
+
+  push(chunk: Buffer): Buffer[] {
+    if (this.raw) {
+      return this.jpeg.push(chunk)
+    }
+    const frames: Buffer[] = []
+    while (chunk.length > 0) {
+      if (this.remaining === 0) {
+        const used = this.headerBytes + chunk.copy(this.header, this.headerBytes)
+        const probe = this.header.subarray(0, used)
+        const match = SIM_FRAME_HEADER.exec(probe.toString('latin1'))
+        if (!match && probe.length < HEADER_LIMIT && !probe.includes(0xff)) {
+          this.headerBytes = used
+          break
+        }
+        if (!match || Number(match[1]) > DEFAULT_MAX_PENDING_BYTES) {
+          // Older helpers and raw streams may not carry a part length.
+          this.headerBytes = 0
+          this.raw = true
+          return frames.concat(this.jpeg.push(chunk))
+        }
+        chunk = chunk.subarray(match[0].length - this.headerBytes)
+        this.headerBytes = 0
+        this.partLength = Number(match[1])
+        this.remaining = this.partLength
+      }
+      const bytes = chunk.subarray(0, this.remaining)
+      chunk = chunk.subarray(bytes.length)
+      this.remaining -= bytes.length
+      const candidates = this.jpeg.push(bytes)
+      if (this.remaining === 0) {
+        if (candidates.length === 1 && candidates[0].length === this.partLength) {
+          frames.push(candidates[0])
+        }
+        this.jpeg.reset()
+      }
+    }
+    return frames
+  }
+
+  reset(): void {
+    this.jpeg.reset()
+    this.headerBytes = 0
+    this.remaining = 0
+    this.raw = false
+  }
+}
