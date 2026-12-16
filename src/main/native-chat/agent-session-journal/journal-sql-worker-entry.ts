@@ -234,9 +234,25 @@ async function drain(): Promise<void> {
         }
       })
     }
-    // After every request has its rollback. A fatal flag on the first one would
-    // mark the rest as lost acknowledgements and make listeners recheck a commit.
+    // Queued work never ran. Acknowledge it as not dispatched before the fatal
+    // stop, or the owner reports those writes as commits that might have landed.
     if (knownRollback) {
+      for (const request of queue.takeAllExceptClose()) {
+        reply({
+          type: 'failed',
+          id: request.id,
+          fatal: false,
+          outcome: 'not-dispatched',
+          error: journalSqlFailure(fault),
+          timing: {
+            depth,
+            ...clock.timing(request, startedAt, 0),
+            batch: writes.length,
+            walFrames
+          }
+        })
+        clock.forget(request.id)
+      }
       reply({
         type: 'failed',
         fatal: true,

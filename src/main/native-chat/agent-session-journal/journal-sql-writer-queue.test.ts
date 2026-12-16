@@ -37,4 +37,16 @@ describe('JournalSqlWriterQueue', () => {
 
     expect(drainIds(queue)).toEqual([[1], [3], [2]])
   })
+
+  it('returns queued writes and leaves close to shut the writer down', () => {
+    const queue = new JournalSqlWriterQueue()
+    queue.push({ ...write(1, 'a'), urgent: true })
+    queue.push(write(2, 'b'))
+    queue.push({ id: 3, command: { type: 'close' } })
+    queue.push(write(4, 'c'))
+
+    expect(queue.takeAllExceptClose().map((request) => request.id)).toEqual([1, 2, 4])
+    expect(queue.size).toBe(1)
+    expect(queue.peek()?.command.type).toBe('close')
+  })
 })

@@ -60,6 +60,28 @@ export class JournalSqlWriterQueue {
     }
   }
 
+  /**
+   * Every queued request except close. Close still has to shut the writer down after a
+   * malformed page; the other requests will not run.
+   */
+  takeAllExceptClose(): JournalSqlRequest[] {
+    const blocked: JournalSqlRequest[] = []
+    const closes: JournalSqlRequest[] = []
+    while (this.size > 0) {
+      for (const request of this.take()) {
+        if (request.command.type === 'close') {
+          closes.push(request)
+        } else {
+          blocked.push(request)
+        }
+      }
+    }
+    for (const request of closes) {
+      this.push(request)
+    }
+    return blocked
+  }
+
   /** The next drain's head; a close is bulk, so it always runs after queued urgent work. */
   peek(): JournalSqlRequest | undefined {
     return this.urgent[0] ?? this.bulk.values().next().value
