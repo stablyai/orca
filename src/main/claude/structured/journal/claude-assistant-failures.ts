@@ -1,3 +1,4 @@
+import { ClaudeRefusalDetails } from './claude-refusal-details'
 import {
   agentSessionFailureFact,
   providerDiagnostic
@@ -22,35 +23,13 @@ import {
   isFirstPartySignInApiError
 } from './claude-auth-error-classification'
 
-/** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
- *  itself after that attempt (`authentication_failed`, about 2 s). A 401 still retried at a
- *  third attempt is the blind retry loop, which never clears. */
-const CLAUDE_BLIND_AUTH_RETRY_ATTEMPT = 3
-
-/** A root api_retry for a credential no retry will fix: a 403 denial, or a first-party 401 past
- *  Claude's OAuth refresh. Custom-endpoint/external-auth 401s are not interrupted so transient
- *  gateway errors can recover and permanent ones surface their upstream response body. */
-export function claudeAuthRetryStatus(
-  message: Record<string, unknown>,
-  options?: { externalAuth?: boolean }
-): 401 | 403 | null {
-  if (message.type !== 'system' || message.subtype !== 'api_retry' || !isRootClaudeFrame(message)) {
-    return null
-  }
-  if (message.error_status === 403) {
-    return 403
-  }
-  if (options?.externalAuth) {
-    return null
-  }
-  const attempt = typeof message.attempt === 'number' ? message.attempt : 0
-  return message.error_status === 401 && attempt >= CLAUDE_BLIND_AUTH_RETRY_ATTEMPT ? 401 : null
-}
-
+import { claudeAuthRetryStatus } from './claude-auth-retry-status'
+export { claudeAuthRetryStatus }
 type ClaudeFailureRow = AgentSessionFailureRowWords & { kind: 'status'; tone: 'error' }
 
 /** Associates the assistant's typed error with its duplicate result, never with error text. */
 export class ClaudeAssistantFailures {
+  private readonly refusals = new ClaudeRefusalDetails(() => this.stopsOnFlaggedRequest?.())
   private readonly shown = new BoundedMap<string, string | null>({ maxEntries: 128 })
   /** The turn a credential retry failed, and its row; another turn never reads it. */
   private authFailure: {
@@ -71,7 +50,8 @@ export class ClaudeAssistantFailures {
   constructor(
     private readonly account?: () => AgentSessionAccountKind | undefined,
     private readonly model?: () => string | undefined,
-    private readonly externalAuth?: () => boolean
+    private readonly externalAuth?: () => boolean,
+    private readonly stopsOnFlaggedRequest?: () => boolean
   ) {}
 
   private isExternalAuth(): boolean {
@@ -203,17 +183,23 @@ export class ClaudeAssistantFailures {
     return notice
   }
 
-  /** Classify without recording it as shown; a caller that keeps the row must write it. */
+  foldsNoFallbackNotice(message: Record<string, unknown>) {
+    return this.refusals.foldsNoFallbackNotice(message)
+  }
   notice(message: Record<string, unknown>) {
-    const unavailable =
-      message.error === 'model_not_found' && (message.parent_tool_use_id ?? null) === null
-    if (
-      message.type !== 'assistant' ||
-      (!unavailable && message.error !== 'authentication_failed')
-    ) {
+    const root = (message.parent_tool_use_id ?? null) === null
+    const unavailable = message.error === 'model_not_found' && root
+    if (message.type !== 'assistant') {
       return null
     }
     const text = claudeAssistantText(message)
+    const detail = this.refusals.detail(message, text)
+    if (detail !== null) {
+      return this.failureRow('flaggedRequestNotSwitched', providerDiagnostic(detail, 'person'))
+    }
+    if (!unavailable && message.error !== 'authentication_failed') {
+      return null
+    }
     if (unavailable) {
       return this.failureRow(
         'modelUnavailable',
@@ -295,7 +281,11 @@ export class ClaudeAssistantFailures {
   }
 
   private failureRow(
-    kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed',
+    kind:
+      | 'modelUnavailable'
+      | 'notSignedIn'
+      | 'providerResponseFailed'
+      | 'flaggedRequestNotSwitched',
     detail: ReturnType<typeof providerDiagnostic>
   ): ClaudeFailureRow {
     const fact = agentSessionFailureFact(kind, { account: this.account?.(), detail })

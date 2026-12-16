@@ -206,6 +206,7 @@ const FAILURE_SENTENCES = {
   modelNotSelected: (context, _fact, _surface, say) => say('modelNotSelected', agent(say, context)),
   providerUnavailable: namingAgent('providerUnavailable'),
   providerSafetyStopped: namingAgent('providerSafetyStopped'),
+  flaggedRequestNotSwitched: namingAgent('flaggedRequestNotSwitched'),
   providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
   permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
   contextFull: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
@@ -273,9 +274,7 @@ const FAILURE_SENTENCES = {
         )
       : providerRetryWords(say, agent(say, context), retry),
   usageLimitReached: (context, { usageLimit }, _surface, say) =>
-    usageLimitWords(say, agent(say, context), usageLimit, {
-      resetWords: context.usageLimitReset
-    }),
+    usageLimitWords(say, agent(say, context), usageLimit, { resetWords: context.usageLimitReset }),
   previousExitUnverifiable: namingAgent('previousExitUnverifiable'),
   sessionNotRestored: namingAgent('sessionNotRestored'),
   sessionRestoredWithHistory: namingAgent('sessionRestoredWithHistory'),

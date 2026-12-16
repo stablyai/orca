@@ -19,12 +19,7 @@ import type { AgentChatPermissionMode } from '../agent-launch/permissions/agent-
 import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { CommitMessageAiSettings } from '../source-control/ai/generation/commit-message-ai-types'
 import type { HostSettingOverrides } from '../execution-host/host-setting-overrides'
-import type {
-  ClaudeManagedAccount,
-  ClaudeManagedAccountRuntimeSelection,
-  CodexManagedAccount,
-  CodexManagedAccountRuntimeSelection
-} from '../agent-accounts/managed-account-types'
+import type * as accounts from '../agent-accounts/managed-account-types'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { CtrlTabOrderMode } from '../workspace-layout/tab-groups/tab-types'
 import type { TerminalQuickCommand } from '../terminal/quick-commands/terminal-quick-command-types'
@@ -181,6 +176,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalAllowOsc52ClipboardDefaultedOnForAllUsers?: boolean
   /** Experimental Claude Agent Teams; native panes use a tmux-compatible shim so teammate output stays on the normal PTY path. */
   claudeAgentTeamsMode?: ClaudeAgentTeamsMode
+  /** What Claude does when its safety classifier flags a request; absent is its switch to a fallback model. */
+  claudeFlaggedRequestAction?: 'switch-model' | 'stop'
   terminalScrollbackRows: number
   /** Optional app-level proxy for Electron networking and local PTYs; empty preserves system/inherited proxy env. */
   httpProxyUrl?: string
@@ -307,13 +304,13 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Prompt-cache TTL (ms); only 300000 (5 min standard) or 3600000 (1 hr, extended-TTL plans). */
   promptCacheTtlMs: number
   /** Why: durable main-owned pref so Orca can prepare shared ~/.codex before the renderer hydrates. */
-  codexManagedAccounts: CodexManagedAccount[]
+  codexManagedAccounts: accounts.CodexManagedAccount[]
   activeCodexManagedAccountId: string | null
-  activeCodexManagedAccountIdsByRuntime?: CodexManagedAccountRuntimeSelection
+  activeCodexManagedAccountIdsByRuntime?: accounts.CodexManagedAccountRuntimeSelection
   /** Why: persist only per-account auth (not a CLAUDE_CONFIG_DIR swap) so switching accounts doesn't fork Claude's shared chat/session context. */
-  claudeManagedAccounts: ClaudeManagedAccount[]
+  claudeManagedAccounts: accounts.ClaudeManagedAccount[]
   activeClaudeManagedAccountId: string | null
-  activeClaudeManagedAccountIdsByRuntime?: ClaudeManagedAccountRuntimeSelection
+  activeClaudeManagedAccountIdsByRuntime?: accounts.ClaudeManagedAccountRuntimeSelection
   /** Dismissed the "System default may hold a copied login" notice in Settings > Accounts. */
   claudeCopiedSystemDefaultNoticeDismissed?: boolean
   /** Scope bash/zsh HISTFILE and fish_history by worktree so ArrowUp does not expose other worktrees’ commands; default true. */
