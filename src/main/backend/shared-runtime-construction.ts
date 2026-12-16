@@ -114,6 +114,9 @@ export function createSharedOrcaRuntime(
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
+  if (options.ptyHost?.awaitLocalPtyProviderStartup) {
+    runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
+  }
   return { runtime, observedPaneIdentities }
 }
 

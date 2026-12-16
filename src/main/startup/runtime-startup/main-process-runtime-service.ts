@@ -55,6 +55,7 @@ export type DesktopRuntimeServiceDeps = {
   isPackaged: boolean
   servedOrcaProfileId: string | undefined
   desktopHost: RuntimeDesktopHostPorts
+  awaitLocalPtyProviderStartup?: () => Promise<void>
   registerCleanup: (cleanup: () => void) => void
 }
 
@@ -83,7 +84,10 @@ export function initializeMainProcessRuntime(
     desktopHost: deps.desktopHost,
     ptyHost: {
       onPtyStopped: clearProviderPtyState,
-      canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null
+      canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
+      ...(deps.awaitLocalPtyProviderStartup
+        ? { awaitLocalPtyProviderStartup: deps.awaitLocalPtyProviderStartup }
+        : {})
     },
     pairedEnvironments: {
       // Resolve per call: the RPC server/device registry is constructed later with this runtime.
