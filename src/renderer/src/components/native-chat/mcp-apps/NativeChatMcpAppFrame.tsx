@@ -242,7 +242,11 @@ export function NativeChatMcpAppFrame({
             throw new Error('Links open only from a click in the app.')
           }
           // The app's server is no workspace's host; the link always leaves Orca for the browser.
-          openOwnedHttpLink(url, { sourceOwner: { kind: 'local' }, forceSystemBrowser: true })
+          openOwnedHttpLink(url, {
+            sourceOwner: { kind: 'local' },
+            forceSystemBrowser: true,
+            explicitBrowser: true
+          })
         },
         // Full screen fills the window; the inline height waits for the app's return.
         onSizeChanged: (reported) => {
