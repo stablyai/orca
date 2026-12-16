@@ -1,6 +1,7 @@
 import { lstat, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { withRollingBackup } from '../agent-hooks/installation/hook-removal-paths'
 import { writeHooksJsonAsync } from '../agent-hooks/installation/configuration/hooks-json-write-async'
 import type { ManagedAgentHookRemovalOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
 import {
@@ -124,7 +125,9 @@ async function inventory(roots: readonly string[]) {
     }
   }
   const paths = [
-    ...new Set(targets.flatMap(({ configPath, pluginDir }) => [configPath, pluginDir]))
+    ...new Set(
+      targets.flatMap(({ configPath, pluginDir }) => [...withRollingBackup(configPath), pluginDir])
+    )
   ]
   return { targets, paths, errors, blocked, discoveryComplete }
 }
@@ -157,7 +160,7 @@ async function verifyTarget(target: Target, approve: Approval): Promise<void> {
   const pluginDir = await realpath(getPluginDir(target.home))
   const current = await readTarget(target.home, pluginDir)
   if (current) {
-    approve?.('hermes', [current.configPath, current.pluginDir])
+    approve?.('hermes', [...withRollingBackup(current.configPath), current.pluginDir])
   }
   if (current?.configPath !== target.configPath || current.pluginDir !== target.pluginDir) {
     throw new Error('The Hermes plugin changed during removal.')

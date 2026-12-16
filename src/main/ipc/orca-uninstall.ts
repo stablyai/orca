@@ -152,6 +152,7 @@ export function registerOrcaUninstallHandlers(
   const preview = async () => rememberPlan((await buildPlan()).plan)
   const changedTargets = (plan: OrcaUninstallPlan) =>
     plan.agents.some((entry) => entry.targetChange) ||
+    plan.cliCommand?.targetChange ||
     plan.backgroundService?.targetChange ||
     plan.hookScripts?.targetChange
   const reconfirm = async (): Promise<OrcaUninstallCommitPlanResult> => {

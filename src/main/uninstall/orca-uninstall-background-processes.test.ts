@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type * as MainI18n from '../i18n/main-i18n'
@@ -127,6 +135,33 @@ describe.skipIf(process.platform !== 'linux')('app uninstall background service'
       )
       expect(existsSync(unit)).toBe(true)
       expect(existsSync(stale)).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('does not remove a same-name unit through a retargeted manager directory', async () => {
+    const { root, unit, reply, host } = setup()
+    try {
+      const manager = dirname(unit)
+      const first = join(root, 'first')
+      const second = join(root, 'second')
+      renameSync(manager, first)
+      mkdirSync(second)
+      writeFileSync(join(second, 'orca-serve.service'), '[Unit]\n')
+      symlinkSync(first, manager)
+      const serviceHost = host(async (program) => ({
+        code: 0,
+        out: program === 'busctl' ? reply : ''
+      }))
+      const plan = planFor(await serviceEntry(serviceHost))
+      rmSync(manager)
+      symlinkSync(second, manager)
+      const result = await runBackgroundService(plan, serviceHost)
+      expect(result?.targetChange).toBe('service-units')
+      for (const dir of [first, second]) {
+        expect(existsSync(join(dir, 'orca-serve.service'))).toBe(true)
+      }
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

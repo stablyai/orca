@@ -3,13 +3,13 @@ import {
   getAgentHookConfigPaths,
   type AgentHookInstallStatus
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { CLAUDE_AGENT_VIEW_PLUGIN } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { getAntigravityTuiRemovalPaths } from '../../antigravity/tui-state-settings'
-import { markerName } from '../../claude/agent-view/agent-view-binding-plan'
+import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+import { agentViewRemovalPaths } from '../../claude/agent-view/agent-view-uninstall'
 import { getClaudeHookPluginDir } from '../../claude/hooks/claude-hook-plugin'
-import { getStatusLineInstallMarkerPath } from '../../claude/hooks/hook-settings'
-import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
+import { getConfigPath, getStatusLineInstallMarkerPath } from '../../claude/hooks/hook-settings'
 import { resolveOrcaManagedCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import {
   getSystemCodexConfigTomlPath,
@@ -19,10 +19,23 @@ import { getLegacyCodexProfileTomlPath } from '../../codex/hooks/reconciliation/
 import { getDshManagedHooksPath } from '../../dsh/hook-settings'
 import { getKiroStandaloneHooksFilePath } from '../../kiro/standalone-hook-settings'
 import { getMuseManagedHooksPath } from '../../muse/hook-settings'
-import { existingHookTarget } from './hook-removal-paths'
+import { existingHookTarget, withRollingBackup } from './hook-removal-paths'
+
+export async function claudeAgentViewHomes(
+  settings: AgentLaunchProfileSettings = {},
+  configPath = getConfigPath()
+) {
+  const homes = await getClaudeAgentViewService().disableHomes(settings)
+  homes.add(dirname(configPath))
+  return homes
+}
+
+export async function claudeAgentViewPaths(homes: Set<string>) {
+  return (await Promise.all([...homes].map(agentViewRemovalPaths))).flat()
+}
 
 // Include auxiliary files the remover can touch outside the primary configuration directory.
-async function removalFiles(status: AgentHookInstallStatus) {
+function removalFiles(status: AgentHookInstallStatus) {
   const configs = getAgentHookConfigPaths(status)
   const entries: string[] = []
   switch (status.agent) {
@@ -36,6 +49,8 @@ async function removalFiles(status: AgentHookInstallStatus) {
       entries.push(getMuseManagedHooksPath())
       break
     case 'kiro': {
+      // Kiro lists its agents directory first. Only the subsequent files are rewritten.
+      configs.shift()
       const standalone = getKiroStandaloneHooksFilePath()
       if (configs.includes(standalone)) {
         entries.push(standalone)
@@ -44,20 +59,13 @@ async function removalFiles(status: AgentHookInstallStatus) {
     }
     case 'antigravity': {
       const { settingsPath, markerPath } = getAntigravityTuiRemovalPaths()
+      configs.push(settingsPath)
       entries.push(settingsPath, markerPath)
       break
     }
     case 'claude': {
       const data = getAppEnvironment().getPath('userData')
       entries.push(getStatusLineInstallMarkerPath(), getClaudeHookPluginDir(data))
-      for (const home of [
-        dirname(status.configPath),
-        ...(await listClaudeProfileHomesAsync(data))
-      ]) {
-        const marker = join(home, markerName)
-        configs.push(join(home, 'keybindings.json'), marker)
-        entries.push(marker, `${marker}.bak`, join(home, 'skills', CLAUDE_AGENT_VIEW_PLUGIN))
-      }
       break
     }
     case 'codex': {
@@ -68,7 +76,9 @@ async function removalFiles(status: AgentHookInstallStatus) {
         getSystemConfigPath(),
         getSystemCodexConfigTomlPath()
       )
-      entries.push(getLegacyCodexProfileTomlPath())
+      const profile = getLegacyCodexProfileTomlPath()
+      configs.push(profile)
+      entries.push(profile)
       break
     }
     case 'codebuddy':
@@ -91,15 +101,36 @@ async function removalFiles(status: AgentHookInstallStatus) {
   return { configs, entries }
 }
 
-export async function managedHookRemovalPaths(status: AgentHookInstallStatus): Promise<string[]> {
+export async function managedHookRemovalPaths(
+  status: AgentHookInstallStatus,
+  settings?: AgentLaunchProfileSettings
+): Promise<string[]> {
   // Hermes already inventories canonical targets, including a possibly absent config.yaml.
   if (status.agent === 'hermes') {
     return getAgentHookConfigPaths(status)
   }
-  const { configs, entries } = await removalFiles(status)
+  const viewPaths =
+    status.agent === 'claude'
+      ? await claudeAgentViewPaths(
+          await claudeAgentViewHomes(settings, status.configPath || undefined)
+        )
+      : []
+  if (status.agent === 'claude' && !status.managedHooksPresent && !viewPaths.length) {
+    return []
+  }
+  const { configs, entries } = removalFiles(status)
   const targets = await Promise.all([
-    ...configs.map((path) => existingHookTarget(path, 'config')),
-    ...entries.map((path) => existingHookTarget(path, 'entry'))
+    ...configs.map(async (path) => {
+      const target = await existingHookTarget(path, 'config')
+      return target ? withRollingBackup(target) : []
+    }),
+    ...entries.map(async (path) => {
+      const target = await existingHookTarget(path, 'entry')
+      if (!target) {
+        return []
+      }
+      return status.agent === 'kimi' ? withRollingBackup(target) : [target]
+    })
   ])
-  return [...new Set(targets.filter((target) => target !== null))]
+  return [...new Set([...targets.flat(), ...viewPaths])]
 }

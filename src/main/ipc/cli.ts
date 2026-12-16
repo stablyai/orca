@@ -102,10 +102,13 @@ export async function readLocalCliInstallStatus(): Promise<CliInstallStatus> {
 }
 
 export async function removeLocalCliRegistration(
-  confirmedPath?: string
+  confirmedPath?: string,
+  targetPath?: string
 ): Promise<CliInstallStatus> {
   await hydrateLocalShellPathForCli()
-  return runLocalCliRegistrationOperation(() => new CliInstaller().remove(confirmedPath))
+  return runLocalCliRegistrationOperation(() =>
+    new CliInstaller().remove(confirmedPath, targetPath)
+  )
 }
 
 export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {

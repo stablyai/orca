@@ -19,10 +19,16 @@ import {
   removePluginHookFiles,
   type PluginHookFiles
 } from '../agent-hooks/installation/opencode-pi-plugin-hook-files'
-import { managedHookRemovalPaths } from '../agent-hooks/installation/managed-hook-removal-paths'
+import { hookRemovalApproval } from '../agent-hooks/installation/hook-removal-paths'
+import {
+  claudeAgentViewHomes,
+  claudeAgentViewPaths,
+  managedHookRemovalPaths
+} from '../agent-hooks/installation/managed-hook-removal-paths'
 import type { OrcaInstallIdentity } from './orca-install-identity'
 import { forgetClaudeAgentViewMarkers } from '../claude/agent-view/agent-view-uninstall'
 import { collapseHomePath } from '../../shared/skills/bundled/bundled-skill-locations'
+import { resolveEntryPath } from '../filesystem/resolve-entry-path'
 import { isOrcaOwnedCli, runCliCommand } from './orca-uninstall-cli'
 import { hookScriptsEntry, runHookScripts } from './orca-uninstall-hook-scripts'
 import { approvedAgentHookPaths } from './orca-uninstall-plan-diff'
@@ -54,7 +60,7 @@ export type OrcaUninstallHost = {
   launchSettings?: AgentLaunchProfileSettings
   /** Null when this host cannot read the `orca` command registration. */
   getCliStatus: () => Promise<CliInstallStatus | null>
-  removeCli: (confirmedPath: string) => Promise<CliInstallStatus>
+  removeCli: (confirmedPath: string, targetPath: string) => Promise<CliInstallStatus>
   listHosts: () => Promise<OrcaUninstallHostEntry[]>
   removeHostHooks: (hostId: string) => Promise<void>
   runServiceManager?: ServeServiceRun
@@ -67,32 +73,35 @@ export type OrcaUninstallHost = {
 export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<OrcaUninstallPlan> {
   const registry = await getManagedAgentHookStatuses(host.launchSettings ?? {})
   const plugins = await findPluginHookFiles({ homeDir: host.homeDir })
-  const hermes = registry.find((status) => status.agent === 'hermes')
-  const inventoryError =
-    hermes?.state === 'error' || hermes?.state === 'partial' ? hermes.detail : null
   const managed = await Promise.all(
-    registry
-      .filter((status) => status.managedHooksPresent || (status === hermes && inventoryError))
-      .map(async (status) => {
-        try {
-          return {
-            agent: status.agent,
-            paths: await managedHookRemovalPaths(status),
-            error: status === hermes ? inventoryError : null
-          }
-        } catch (error) {
-          return { agent: status.agent, paths: [], error: errorText(error) }
-        }
-      })
-  )
-  const agents: OrcaUninstallAgentEntry[] = [...managed, ...plugins].map(
-    ({ agent, paths, error }) => ({
-      agent,
-      paths: paths.map((path) => describeOrcaUninstallPath(path, host)),
-      state: error ? 'error' : 'present',
-      detail: error ? errorText(error) : null
+    registry.map(async (status) => {
+      const { agent, state, managedHooksPresent } = status
+      if (agent === 'amp' && state === 'error') {
+        // An unreadable plugin cannot be approved just because its directory entry is visible.
+        return { agent, paths: [], error: status.detail ?? hooksStillPresentDetail() }
+      }
+      const error =
+        agent === 'hermes' && (state === 'error' || state === 'partial') ? status.detail : null
+      if (!managedHooksPresent && !error && agent !== 'claude') {
+        return null
+      }
+      try {
+        const paths = await managedHookRemovalPaths(status, host.launchSettings)
+        return managedHooksPresent || error || paths.length ? { agent, paths, error } : null
+      } catch (cause) {
+        return { agent, paths: [], error: errorText(cause) }
+      }
     })
   )
+  const agents: OrcaUninstallAgentEntry[] = [
+    ...managed.filter((entry) => entry !== null),
+    ...plugins
+  ].map(({ agent, paths, error }) => ({
+    agent,
+    paths: paths.map((path) => describeOrcaUninstallPath(path, host)),
+    state: error ? 'error' : 'present',
+    detail: error ? errorText(error) : null
+  }))
   const cli = await host.getCliStatus()
   return {
     installKind: host.identity.installKind,
@@ -101,6 +110,7 @@ export async function buildOrcaUninstallPlan(host: OrcaUninstallHost): Promise<O
       ? {
           commandName: cli.commandName,
           commandPath: cli.commandPath ?? undefined,
+          targetPath: cli.commandPath ? await resolveEntryPath(cli.commandPath) : undefined,
           location: cli.commandPath
             ? collapseHomePath(cli.commandPath, host.homeDir)
             : cli.commandName,
@@ -156,13 +166,29 @@ async function runAgentHooks(
   if (otherBuild) {
     return update(() => ({ state: 'kept-shared', detail: otherBuildUsesHooksDetail(otherBuild) }))
   }
+  const changed = new Set<string>()
+  const approveDisable = approvedAgentHookPaths(plan.agents, host.homeDir, changed)
+  let homes: Set<string>
   try {
-    await host.disableAgentStatusHooks()
+    // The settings listener can disable shortcuts even on a retry for a different agent.
+    homes = await claudeAgentViewHomes(host.launchSettings)
+    const paths = await claudeAgentViewPaths(homes)
+    if (paths.length) {
+      approveDisable('claude', paths)
+    }
+    await hookRemovalApproval.run(approveDisable, () => host.disableAgentStatusHooks())
+    // The settings listener catches reconciliation failures.
+    if (changed.size) {
+      throw new Error(hooksStillPresentDetail())
+    }
   } catch (error) {
     const detail = disableHooksFailedDetail(errorText(error))
-    return update(() => ({ state: 'error', detail }))
+    return update(() => ({
+      state: 'error',
+      detail,
+      targetChange: changed.size ? 'hook-paths' : undefined
+    }))
   }
-  const changed = new Set<string>()
   const assertApprovedPaths = approvedAgentHookPaths(pending, host.homeDir, changed)
   const pluginRemovals = new Map<string, PluginHookFiles>(
     (
@@ -183,7 +209,7 @@ async function runAgentHooks(
   )
   const claude = statuses.get('claude')
   if (claude && registryOutcome(claude).state === 'removed') {
-    await forgetClaudeAgentViewMarkers().catch(() => {})
+    await forgetClaudeAgentViewMarkers(homes, assertApprovedPaths).catch(() => {})
   }
   return update((entry) => {
     if (changed.has(entry.agent)) {

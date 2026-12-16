@@ -187,14 +187,11 @@ export class KiroHookService {
     const agentsDir = getKiroAgentsDir()
     const files = readLocalAgentFiles(agentsDir)
     const standalone = getKiroStandaloneHooksStatus()
-    if (files === null) {
-      return withKiroStandaloneHooksStatus(
-        status(agentsDir, 'error', 'Could not read the Kiro agents directory'),
-        standalone
-      )
-    }
     const paths: string[] = []
-    const result = buildStatus(agentsDir, files, paths)
+    const result =
+      files === null
+        ? status(agentsDir, 'error', 'Could not read the Kiro agents directory')
+        : buildStatus(agentsDir, files, paths)
     if (standalone.managedHooksPresent) {
       paths.push(standalone.configPath)
     }

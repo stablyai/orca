@@ -14,15 +14,26 @@ import type {
 import { UnverifiedTerminalDaemonError } from '../daemon/launch/local-terminal-daemon-stop'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
 import type { OrcaUninstallHost } from './orca-uninstall-cleanup'
+import { resolveEntryPath } from '../filesystem/resolve-entry-path'
 import { translateMain } from '../i18n/main-i18n'
 import { orcaUninstallErrorText as errorText } from './orca-uninstall-error-text'
+
+async function installedUnits(host: OrcaUninstallHost) {
+  const units = await listInstalledServeServiceUnits(host.platform, host.homeDir, {
+    run: host.runServiceManager ?? runServeServiceManager
+  })
+  return Promise.all(
+    units.map(async (unit) => ({
+      ...unit,
+      unitPath: await resolveEntryPath(unit.unitPath)
+    }))
+  )
+}
 
 export async function serviceEntry(
   host: OrcaUninstallHost
 ): Promise<OrcaUninstallSimpleEntry | null> {
-  const units = await listInstalledServeServiceUnits(host.platform, host.homeDir, {
-    run: host.runServiceManager ?? runServeServiceManager
-  })
+  const units = await installedUnits(host)
   return units.length === 0
     ? null
     : {
@@ -67,7 +78,7 @@ export async function runBackgroundService(
   const run = host.runServiceManager ?? runServeServiceManager
   try {
     // Discover once: a later busctl failure would resolve a fallback directory and hide these units.
-    const units = await listInstalledServeServiceUnits(host.platform, host.homeDir, { run })
+    const units = await installedUnits(host)
     if (units.length === 0) {
       return {
         ...entry,

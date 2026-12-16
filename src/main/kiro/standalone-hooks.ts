@@ -111,16 +111,16 @@ export function withKiroStandaloneHooksStatus(
   primary: AgentHookInstallStatus,
   standalone: AgentHookInstallStatus
 ): AgentHookInstallStatus {
-  if (standalone.state === 'installed' && primary.state === 'not_installed') {
-    return { ...primary, state: 'partial', managedHooksPresent: true }
-  }
-  if (standalone.state !== 'error') {
-    return primary
-  }
-  const detail = `${standalone.configPath}: ${standalone.detail}`
+  const managedHooksPresent = primary.managedHooksPresent || standalone.managedHooksPresent
+  const incomplete = standalone.state === 'error' || standalone.state === 'partial'
+  const partial =
+    (primary.state === 'not_installed' && managedHooksPresent) ||
+    (primary.state === 'installed' && incomplete)
+  const detail = incomplete ? `${standalone.configPath}: ${standalone.detail}` : null
   return {
     ...primary,
-    state: primary.state === 'installed' ? 'partial' : primary.state,
-    detail: primary.detail ? `${primary.detail}; ${detail}` : detail
+    managedHooksPresent,
+    state: partial ? 'partial' : primary.state,
+    detail: [primary.detail, detail].filter(Boolean).join('; ') || null
   }
 }

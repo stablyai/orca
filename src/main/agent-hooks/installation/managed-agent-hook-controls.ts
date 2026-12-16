@@ -14,6 +14,7 @@ import {
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
+import { hookRemovalApproval } from './hook-removal-paths'
 import { managedHookRemovalPaths } from './managed-hook-removal-paths'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
@@ -223,15 +224,19 @@ export async function removeManagedAgentHooks(
         if (!current || current.state === 'error') {
           throw new Error(current?.detail ?? 'Could not verify agent hook paths.')
         }
-        const paths = await managedHookRemovalPaths(current)
+        const paths = await managedHookRemovalPaths(current, options.launchSettings)
         options.assertApprovedPaths(agent, paths)
         // Some config writers would recreate an absent file.
         if (!paths.length) {
           results.push(current)
           continue
         }
+        results.push(
+          await hookRemovalApproval.run(options.assertApprovedPaths, () => remove(options))
+        )
+      } else {
+        results.push(await remove(options))
       }
-      results.push(await remove(options))
     } catch (error) {
       results.push(errorStatus(agent, error))
     }

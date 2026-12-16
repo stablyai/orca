@@ -1,6 +1,7 @@
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
 import type { OrcaUninstallPlan } from '../../shared/uninstall/orca-uninstall-types'
 import type { OrcaUninstallHost } from './orca-uninstall-cleanup'
+import { resolveEntryPath } from '../filesystem/resolve-entry-path'
 import { commandStillRegisteredDetail } from './orca-uninstall-detail-copy'
 import { orcaUninstallErrorText as errorText } from './orca-uninstall-error-text'
 
@@ -17,10 +18,18 @@ export async function runCliCommand(
     return entry
   }
   try {
-    if (!entry.commandPath) {
+    if (!entry.commandPath || !entry.targetPath) {
       throw new Error('Missing confirmed CLI command path.')
     }
-    const status = await host.removeCli(entry.commandPath)
+    if ((await resolveEntryPath(entry.commandPath)) !== entry.targetPath) {
+      return {
+        ...entry,
+        targetChange: 'cli-command',
+        state: 'error',
+        detail: 'CLI command directory changed since confirmation. Review the uninstall plan again.'
+      }
+    }
+    const status = await host.removeCli(entry.commandPath, entry.targetPath)
     if (status.commandPath !== entry.commandPath || status.state === 'unsupported') {
       throw new Error('Could not verify removal of the confirmed CLI command.')
     }
