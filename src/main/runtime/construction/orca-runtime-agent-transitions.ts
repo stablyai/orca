@@ -61,6 +61,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
     phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
     readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
+    usageService: () => this.accounts.usageRateLimits(),
     setTimer: unrefTimer,
     now: Date.now
   })

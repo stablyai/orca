@@ -98,7 +98,8 @@ export function pruneSettledTerminalOutcomes(
     if (settledOutcomeKeys.size <= 64) {
       break
     }
-    if (!outcomeByPane.get(oldest)?.waiting) {
+    const entry = outcomeByPane.get(oldest)
+    if (!entry?.waiting && !entry?.unhydrated) {
       settledOutcomeKeys.delete(oldest)
       outcomeByPane.delete(oldest)
     }
@@ -165,4 +166,13 @@ export async function findTerminalLimitPane(
   return listed.ok
     ? { timedOut: false, warmReady, pane: listed.value.find((c) => c.paneKey === paneKey) ?? null }
     : { timedOut: true }
+}
+
+export function retryAfterTerminalWarm(
+  warm: Promise<boolean> | undefined,
+  retry: (() => void) | undefined
+): void {
+  if (retry) {
+    void warm?.then((ready) => ready === true && retry()).catch(() => undefined)
+  }
 }

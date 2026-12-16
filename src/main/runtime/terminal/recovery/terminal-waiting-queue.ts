@@ -11,6 +11,12 @@ import {
   terminalRowTurnEndedAt,
   type TerminalOutcomeEntry
 } from './terminal-outcome-tracking'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../../../../shared/agent-accounts/automatic-switch-providers'
+import {
+  captureTerminalAvailability,
+  subscribeTerminalLimitUsage
+} from './terminal-limit-availability'
+import { earliestReliableTerminalResetAt } from './terminal-usage-limit-cooldown'
 import type { TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
 import { isAgentPaneIdlePhase } from '../../session-lifecycle/projection/automatic-pane-move'
 
@@ -21,21 +27,6 @@ export type TerminalWaitingStop = {
   ptyId: string
   incarnationId: string | null | undefined
   nextDueAt: number | null
-}
-
-function earliestReliableTerminalResetAt(
-  limit: AutomaticSwitchTerminalLimit,
-  cooldowns: Readonly<Record<string, number>> | undefined,
-  now: number,
-  targetHold?: number | null
-): number | null {
-  let earliest: number | null = null
-  for (const at of [limit.resetsAt, targetHold, ...Object.values(cooldowns ?? {})]) {
-    if (typeof at === 'number' && Number.isFinite(at) && at > now) {
-      earliest = earliest === null ? at : Math.min(earliest, at)
-    }
-  }
-  return earliest
 }
 
 const MAX_TIMEOUT_MS = 2_147_483_647
@@ -52,6 +43,8 @@ export class TerminalWaitingQueue {
   private readonly byPtyId = new Map<string, string>()
   private readonly inFlightPanes = new Set<string>()
   private readonly pendingRewakePanes = new Set<string>()
+  private readonly availability = new Map<AutomaticSwitchProvider, number>()
+  private unsubscribeUsage?: () => void
   private readonly disposers: (() => void)[] = []
   private wakeTimer: { cancel: () => void; dueAt: number } | null = null
 
@@ -64,6 +57,7 @@ export class TerminalWaitingQueue {
       | 'phaseOf'
       | 'readHookRow'
       | 'readCooldowns'
+      | 'usageService'
       | 'setTimer'
       | 'now'
     >,
@@ -84,8 +78,33 @@ export class TerminalWaitingQueue {
     this.clearAll()
   }
 
-  get hasWaiting(): boolean {
-    return this.byProvider.size > 0
+  recordAvailability(
+    providers: Iterable<AutomaticSwitchProvider> = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
+    exclude?: string
+  ): void {
+    const changed = Array.from(providers)
+    for (const provider of changed) {
+      this.availability.set(provider, (this.availability.get(provider) ?? 0) + 1)
+    }
+    if (this.deps.isSwitchingEnabled()) {
+      this.wakeProviders(changed, exclude)
+    } else {
+      this.clearAll()
+    }
+  }
+
+  availabilityChangedSince(provider: AutomaticSwitchProvider): () => boolean {
+    return captureTerminalAvailability(
+      () => this.availability.get(provider),
+      this.deps.usageService?.()
+    )
+  }
+
+  retry(stop: TerminalWaitingStop): void {
+    const { paneKey } = stop.row
+    if (this.outcomeByPane.get(paneKey)?.waiting === stop) {
+      this.wakePane(paneKey)
+    }
   }
 
   retain(
@@ -94,12 +113,13 @@ export class TerminalWaitingQueue {
     pane: AutomaticSwitchTerminalPane,
     row: AgentStatusIpcPayload,
     limit: AutomaticSwitchTerminalLimit,
-    targetHold?: number | null
+    targetHold?: number | null,
+    availabilityChanged?: () => boolean
   ): void {
     if (entry.waiting && entry.waiting.ptyId !== pane.pty.ptyId) {
       this.byPtyId.delete(entry.waiting.ptyId)
     }
-    entry.waiting = {
+    const stop: TerminalWaitingStop = {
       provider: adapter.provider,
       row,
       limit,
@@ -112,10 +132,21 @@ export class TerminalWaitingQueue {
         targetHold
       )
     }
+    entry.waiting = stop
     this.byPtyId.set(pane.pty.ptyId, pane.paneKey)
     const set = this.byProvider.get(adapter.provider) ?? new Set<string>()
     set.add(pane.paneKey)
     this.byProvider.set(adapter.provider, set)
+    this.unsubscribeUsage ??= subscribeTerminalLimitUsage(this.deps.usageService?.(), (providers) =>
+      this.wakeProviders(providers)
+    )
+    if (availabilityChanged?.()) {
+      void entry.promise.then(() => {
+        if (!this.inFlightPanes.has(pane.paneKey)) {
+          this.retry(stop)
+        }
+      })
+    }
     this.reschedule()
   }
 
@@ -152,6 +183,9 @@ export class TerminalWaitingQueue {
     if (set?.size === 0) {
       this.byProvider.delete(provider)
     }
+    if (this.byProvider.size === 0) {
+      this.stopWatchingUsage()
+    }
     pruneSettledTerminalOutcomes(this.outcomeByPane, this.settledOutcomeKeys)
     this.reschedule()
   }
@@ -163,6 +197,7 @@ export class TerminalWaitingQueue {
       }
     }
     this.byProvider.clear()
+    this.stopWatchingUsage()
     this.byPtyId.clear()
     this.pendingRewakePanes.clear()
     this.wakeTimer?.cancel()
@@ -170,10 +205,17 @@ export class TerminalWaitingQueue {
     pruneSettledTerminalOutcomes(this.outcomeByPane, this.settledOutcomeKeys)
   }
 
-  wakeProviders(providers?: Iterable<AutomaticSwitchProvider>, excludePaneKey?: string): void {
-    const targets = providers ? Array.from(providers) : Array.from(this.byProvider.keys())
-    for (const p of targets) {
-      for (const key of Array.from(this.byProvider.get(p) ?? [])) {
+  private stopWatchingUsage(): void {
+    this.unsubscribeUsage?.()
+    this.unsubscribeUsage = undefined
+  }
+
+  private wakeProviders(
+    providers?: Iterable<AutomaticSwitchProvider>,
+    excludePaneKey?: string
+  ): void {
+    for (const provider of providers ?? this.byProvider.keys()) {
+      for (const key of Array.from(this.byProvider.get(provider) ?? [])) {
         if (key !== excludePaneKey) {
           this.wakePane(key)
         }

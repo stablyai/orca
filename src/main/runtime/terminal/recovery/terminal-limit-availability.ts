@@ -1,3 +1,4 @@
+import type { AccountUsageUpdate } from '../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
 
 const PROVIDER_KEYS: readonly (readonly [AutomaticSwitchProvider, readonly string[]])[] = [
@@ -6,20 +7,14 @@ const PROVIDER_KEYS: readonly (readonly [AutomaticSwitchProvider, readonly strin
     [
       'activeClaudeManagedAccountId',
       'activeClaudeManagedAccountIdsByRuntime',
-      'claudeManagedAccounts',
-      'pausedClaudeAccountIds'
+      'claudeManagedAccounts'
     ]
   ],
   [
     'codex',
-    [
-      'activeCodexManagedAccountId',
-      'activeCodexManagedAccountIdsByRuntime',
-      'codexManagedAccounts',
-      'pausedCodexAccountIds'
-    ]
+    ['activeCodexManagedAccountId', 'activeCodexManagedAccountIdsByRuntime', 'codexManagedAccounts']
   ],
-  ['antigravity', ['antigravityChatAuth', 'pausedAntigravityAccountIds']]
+  ['antigravity', ['antigravityChatAuth']]
 ]
 
 export function subscribeTerminalLimitAvailability(
@@ -49,6 +44,7 @@ export function subscribeTerminalLimitAvailability(
     if (
       'automaticAccountSwitching' in updates ||
       'accountCooldowns' in updates ||
+      'pausedAccounts' in updates ||
       'automaticAccountSwitchFloors' in updates
     ) {
       limit.notifyAvailabilityChanged()
@@ -68,4 +64,45 @@ export function subscribeTerminalLimitAvailability(
     unsubSettings?.()
     unsubAgy()
   })
+}
+
+export type TerminalLimitUsageService = {
+  cachedUsageRevision(): number
+  onStateChange(listener: () => void): () => void
+  onUsageChange(
+    listener: (updates: readonly Pick<AccountUsageUpdate, 'provider'>[]) => void
+  ): () => void
+}
+
+export function subscribeTerminalLimitUsage(
+  usage: TerminalLimitUsageService | null | undefined,
+  wake: (providers?: Iterable<AutomaticSwitchProvider>) => void
+): (() => void) | undefined {
+  if (!usage) {
+    return
+  }
+  let revision = usage.cachedUsageRevision()
+  const unsubscribeState = usage.onStateChange(() => {
+    const next = usage.cachedUsageRevision()
+    if (next !== revision) {
+      revision = next
+      wake()
+    }
+  })
+  const unsubscribeUsage = usage.onUsageChange((updates) => {
+    wake(new Set(updates.map(({ provider }) => provider)))
+  })
+  return () => {
+    unsubscribeState()
+    unsubscribeUsage()
+  }
+}
+
+export function captureTerminalAvailability(
+  revision: () => number | undefined,
+  usage?: TerminalLimitUsageService | null
+): () => boolean {
+  const initial = revision()
+  const usageRevision = usage?.cachedUsageRevision()
+  return () => revision() !== initial || usage?.cachedUsageRevision() !== usageRevision
 }

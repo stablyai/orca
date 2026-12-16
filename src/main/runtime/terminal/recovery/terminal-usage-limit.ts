@@ -168,21 +168,12 @@ export class TerminalUsageLimit {
   }
 
   registerDisposer(dispose: () => void): void {
-    if (this.disposed) {
-      dispose()
-    } else {
-      this.waiting.registerDisposer(dispose)
-    }
+    return this.disposed ? dispose() : this.waiting.registerDisposer(dispose)
   }
 
   notifyAvailabilityChanged(providers?: Iterable<AutomaticSwitchProvider>, exclude?: string): void {
-    if (this.disposed) {
-      return
-    }
-    if (!this.deps.isSwitchingEnabled()) {
-      this.waiting.clearAll()
-    } else if (this.waiting.hasWaiting) {
-      this.waiting.wakeProviders(providers, exclude)
+    if (!this.disposed) {
+      this.waiting.recordAvailability(providers, exclude)
     }
   }
 
@@ -237,6 +228,9 @@ export class TerminalUsageLimit {
   ): Promise<TerminalLimitSwitchOutcome> {
     const { paneKey } = row
     const terminal = adapter.terminal!
+    const availabilityChanged = wake
+      ? undefined
+      : this.waiting.availabilityChangedSince(adapter.provider)
     const now = this.deps.now()
     const deadline = now + (this.deps.attemptTimeoutMs ?? WAIT)
     const resolved = await outcomes.findTerminalLimitPane(
@@ -248,18 +242,20 @@ export class TerminalUsageLimit {
     )
     const pane = resolved.timedOut ? null : resolved.pane
     const account = pane ? terminal.paneAccount(pane) : undefined
-    if (wake && entry.waiting !== wake) {
-      return UNMOVED
+    if (resolved.timedOut) {
+      outcomes.retryAfterTerminalWarm(
+        resolved.warm,
+        wake ? () => this.waiting.retry(wake) : retryWarm?.bind(undefined, entry)
+      )
     }
     if (!pane || account === undefined) {
-      if (wake) {
-        return UNMOVED
+      if (!wake) {
+        entry.unhydrated = isRestored || resolved.timedOut || !resolved.warmReady ? true : undefined
+        entry.onward = entry.unhydrated ? pending : undefined
       }
-      entry.unhydrated = isRestored || resolved.timedOut || !resolved.warmReady ? true : undefined
-      entry.onward = entry.unhydrated ? pending : undefined
-      if (resolved.timedOut && retryWarm) {
-        void resolved.warm?.then((ready) => ready && retryWarm(entry)).catch(() => undefined)
-      }
+      return UNMOVED
+    }
+    if (wake && entry.waiting !== wake) {
       return UNMOVED
     }
     if (wake && (pane.pty.ptyId !== wake.ptyId || pane.pty.incarnationId !== wake.incarnationId)) {
@@ -309,7 +305,8 @@ export class TerminalUsageLimit {
       inFlightMap: this.inFlightSwitchByProvider,
       pendingOnwardByPane: this.pendingOnwardByPane,
       notifySwitch: () => this.notifyAvailabilityChanged([adapter.provider], paneKey),
-      retainWaiting: (hold) => this.waiting.retain(entry, adapter, pane, row, limit, hold),
+      retainWaiting: (hold) =>
+        this.waiting.retain(entry, adapter, pane, row, limit, hold, availabilityChanged),
       clearWaiting: () => this.waiting.clear(paneKey)
     })
   }

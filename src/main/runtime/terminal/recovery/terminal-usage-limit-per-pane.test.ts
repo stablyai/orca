@@ -11,7 +11,13 @@ import {
   detectCodexTerminalUsageLimit
 } from './terminal-usage-limit-detect'
 import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
-import { TerminalUsageLimit } from './terminal-usage-limit'
+import { TerminalUsageLimit, type TerminalUsageLimitDeps } from './terminal-usage-limit'
+import { subscribeTerminalLimitAvailability } from './terminal-limit-availability'
+import {
+  canRetryTerminalWarm,
+  settleTerminalOutcomeKey,
+  type TerminalOutcomeEntry
+} from './terminal-outcome-tracking'
 import {
   resetTerminalPaneAccountRegistryForTests,
   warmTerminalPaneAccounts
@@ -21,7 +27,8 @@ function harness(
   count: number,
   warm?: () => Promise<boolean>,
   now = () => NOW,
-  provider: 'claude' | 'codex' = 'claude'
+  provider: 'claude' | 'codex' = 'claude',
+  usageService?: TerminalUsageLimitDeps['usageService']
 ) {
   let host = 'a'
   const panes = Array.from({ length: count }, (_, i): AutomaticSwitchTerminalPane => ({
@@ -84,13 +91,23 @@ function harness(
     phaseOf: () => 'done',
     readCooldowns: () => cooldowns,
     attemptTimeoutMs: 50,
+    usageService,
     now
   })
-  const stop = (i: number, at = NOW - 1000, failed = true, restored = false) => {
+  const stop = (i: number, at = NOW - 1000, failed = true, restored = false, resetsAt?: number) => {
     const { paneKey } = panes[i]
-    const row = makeRow({ paneKey, stateStartedAt: at })
+    const row = makeRow({ agentType: provider, paneKey, stateStartedAt: at })
     const agent = failed ? row.mainAgent : undefined
-    row.mainAgent = { ...agent, state: 'done', stateStartedAt: at }
+    row.mainAgent = {
+      ...agent,
+      state: 'done',
+      stateStartedAt: at,
+      ...(failed &&
+        provider === 'codex' && {
+          outcome: 'failure',
+          failure: { error: 'usage_limit_exceeded', resetsAt }
+        })
+    }
     rows.set(paneKey, row)
     if (restored) {
       trigger.reconcileHydratedPane(paneKey)
@@ -107,8 +124,7 @@ function harness(
     switchAccount,
     cooldowns,
     account,
-    panes,
-    rows,
+    adapter,
     trigger,
     select: (selected: string) => {
       host = selected
@@ -174,24 +190,7 @@ it('wakes waiting Codex panes on reset or selection and drops exited panes and t
   }))
   h.cooldowns.a = NOW + 10_000
   h.cooldowns.b = NOW + 30_000
-  const stop = (index: number, resetsAt: number) => {
-    const { paneKey } = h.panes[index]
-    h.rows.set(
-      paneKey,
-      makeRow({
-        agentType: 'codex',
-        paneKey,
-        mainAgent: {
-          state: 'done',
-          outcome: 'failure',
-          stateStartedAt: NOW - 1000,
-          failure: { error: 'usage_limit_exceeded', resetsAt }
-        }
-      })
-    )
-    h.trigger.observe(movedToDone({ paneKey }))
-    return h.trigger.awaitLimitSwitch(paneKey, NOW - 1000)
-  }
+  const stop = (index: number, resetsAt: number) => h.stop(index, undefined, true, false, resetsAt)
   const initial = await Promise.all([
     stop(0, NOW + 10_000),
     stop(1, NOW + 30_000),
@@ -222,3 +221,178 @@ it('wakes waiting Codex panes on reset or selection and drops exited panes and t
   h.trigger.dispose()
   expect(vi.getTimerCount()).toBe(0)
 })
+
+it('preserves a warming onward outcome when all 64 settled slots are waiting', () => {
+  const row = makeRow()
+  const promise = Promise.resolve({ outcome: 'unmoved' as const })
+  const waiting: TerminalOutcomeEntry = {
+    stateStartedAt: row.stateStartedAt,
+    turnEndedAt: row.stateStartedAt,
+    promise,
+    waiting: {
+      provider: 'codex',
+      row,
+      limit: {},
+      ptyId: 'pty',
+      incarnationId: null,
+      nextDueAt: null
+    }
+  }
+  const byPane = new Map(Array.from({ length: 64 }, (_, i) => [String(i), waiting]))
+  const settled = new Set(byPane.keys())
+  const warming: TerminalOutcomeEntry = {
+    ...waiting,
+    waiting: undefined,
+    unhydrated: true,
+    onward: {
+      provider: 'codex',
+      originalCut: { chain: 0, turnItemId: 'turn', turnEndedAt: NOW - 2000 },
+      cutId: 'cut',
+      ptyId: 'warming',
+      incarnationId: null,
+      accountId: 'b',
+      sourceAccountId: 'a',
+      signedOutAt: row.stateStartedAt
+    }
+  }
+  byPane.set('warming', warming)
+  settleTerminalOutcomeKey(byPane, settled, 'warming', promise)
+  expect(byPane.get('warming')?.onward).toEqual(warming.onward)
+  expect(canRetryTerminalWarm(byPane.get('warming'), warming, row, 'done')).toBe(true)
+})
+
+it('wakes a limited terminal when pausedAccounts changes', async () => {
+  vi.useFakeTimers({ now: NOW })
+  const h = harness(1, undefined, Date.now, 'codex')
+  const settings = new Set<(updates: Record<string, unknown>) => void>()
+  subscribeTerminalLimitAvailability(
+    {
+      onSettingsChanged: (listener) => {
+        settings.add(listener)
+        return () => settings.delete(listener)
+      }
+    },
+    { onChanged: () => () => {} },
+    h.trigger,
+    { clearHolderSnapshots: () => {} },
+    () => {}
+  )
+  h.select('b')
+  h.adapter.targetHold = () => null
+  await h.stop(0)
+  expect(h.restarted).toEqual([])
+  expect(vi.getTimerCount()).toBe(0)
+  h.adapter.targetHold = () => undefined
+  for (const update of settings) {
+    update({ pausedAccounts: [] })
+  }
+  await vi.advanceTimersByTimeAsync(0)
+  expect(h.restarted).toEqual(['pty-0'])
+  h.trigger.dispose()
+})
+
+it.each(['snapshot', 'delta'] as const)(
+  'wakes on a usage %s while waiting and drops the listeners when empty or disposed',
+  async (kind) => {
+    vi.useFakeTimers({ now: NOW })
+    type Usage = NonNullable<ReturnType<NonNullable<TerminalUsageLimitDeps['usageService']>>>
+    let revision = 0
+    const listen = <T>() => {
+      const listeners = new Set<T>()
+      return {
+        listeners,
+        subscribe: (fn: T) => {
+          listeners.add(fn)
+          return () => listeners.delete(fn)
+        }
+      }
+    }
+    const state = listen<Parameters<Usage['onStateChange']>[0]>()
+    const delta = listen<Parameters<Usage['onUsageChange']>[0]>()
+    const h = harness(2, undefined, Date.now, 'codex', () => ({
+      cachedUsageRevision: () => revision,
+      onStateChange: state.subscribe,
+      onUsageChange: delta.subscribe
+    }))
+    expect(state.listeners.size + delta.listeners.size).toBe(0)
+    h.select('b')
+    h.adapter.targetHold = () => null
+    await h.stop(0)
+    expect(delta.listeners.size).toBe(1)
+    h.adapter.targetHold = () => undefined
+    revision++
+    for (const notify of delta.listeners) {
+      notify([{ provider: 'claude' }])
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.restarted).toEqual([])
+    if (kind === 'snapshot') {
+      for (const notify of state.listeners) {
+        notify()
+      }
+    } else {
+      for (const notify of delta.listeners) {
+        notify([{ provider: 'codex' }])
+      }
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.restarted).toEqual(['pty-0'])
+    expect(state.listeners.size + delta.listeners.size).toBe(0)
+
+    h.adapter.targetHold = () => null
+    await h.stop(1)
+    expect(state.listeners.size).toBe(1)
+    h.trigger.dispose()
+    expect(state.listeners.size + delta.listeners.size).toBe(0)
+  }
+)
+
+it('retries once when availability changed during the switch that queued the stop', async () => {
+  vi.useFakeTimers({ now: NOW })
+  const h = harness(1, undefined, Date.now, 'codex')
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  h.switchAccount.mockImplementationOnce(async ({ cuts: [cut] }) => {
+    started.resolve()
+    await finish.promise
+    return { reasons: [{ cut, reason: 'all-cooling-down' }] }
+  })
+  const stop = h.stop(0)
+  await started.promise
+  h.trigger.notifyAvailabilityChanged(['codex'])
+  finish.resolve()
+  await stop
+  await vi.advanceTimersByTimeAsync(0)
+  expect(h.restarted).toEqual(['pty-0'])
+  expect(h.switchAccount).toHaveBeenCalledTimes(2)
+})
+
+it.each(['ready', 'denied', 'exited'] as const)(
+  'retries a timed-out waiting wake when hydration is %s',
+  async (kind) => {
+    vi.useFakeTimers({ now: NOW })
+    const read = Promise.withResolvers<string>()
+    const readFile = vi.spyOn(fs, 'readFile').mockReturnValue(read.promise)
+    const warm = vi.fn(warmTerminalPaneAccounts).mockResolvedValueOnce(true)
+    const h = harness(1, warm, Date.now, 'codex')
+    h.switchAccount.mockImplementationOnce(async ({ cuts: [cut] }) => ({
+      reasons: [{ cut, reason: 'all-cooling-down' }]
+    }))
+    await h.stop(0, undefined, true, false, NOW + 1000)
+    await vi.advanceTimersByTimeAsync(1051)
+    expect(h.restarted).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+    if (kind === 'exited') {
+      h.trigger.notePtyExited('pty-0')
+    }
+    if (kind === 'denied') {
+      read.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
+    } else {
+      read.resolve('')
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(readFile).toHaveBeenCalledTimes(1)
+    expect(h.restarted).toEqual(kind === 'ready' ? ['pty-0'] : [])
+    expect(warm).toHaveBeenCalledTimes(kind === 'ready' ? 3 : 2)
+  }
+)
