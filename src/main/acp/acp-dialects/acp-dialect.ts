@@ -19,6 +19,7 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpModelCommand } from './acp-model-command-dialect'
+import type { AcpSessionSteering } from './acp-steering-dialect'
 import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
@@ -226,8 +227,8 @@ export type AcpListedChatModel = {
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = {
-  /** The session steering extension can join a prompt without cancelling it. */
-  sessionSteering?: (initialized: InitializeResponse) => boolean
+  /** Session steering can join a prompt without cancelling it. */
+  sessionSteering?: AcpSessionSteering
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
@@ -362,8 +363,9 @@ export type AcpDialect = {
   sessionLost?(error: AcpAgentError, sessionId: string): boolean
   /** A mapped failure notice says the agent dropped this session, though its prompt ends normally. */
   sessionLostNotice?(notice: string): boolean
-  /** A session loss on a resumed session proves the saved provider session cannot be resumed again. */
-  replacesPoisonedSession?(error: Error): boolean
+  /** This session loss proves the saved provider session cannot take another prompt; `resumed` says
+   *  whether it had been reopened. */
+  replacesPoisonedSession?(error: Error, resumed: boolean): boolean
   /** Some failed turns only make the conversation unusable if it was resumed. */
   sessionLossNeedsResume?(error: Error): boolean
   /** Rejects a config-option value the agent reported (e.g. an internal display enum); returns reason. */

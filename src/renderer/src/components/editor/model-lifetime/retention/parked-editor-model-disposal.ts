@@ -111,68 +111,133 @@ function hasProtectedOwner(
   return false
 }
 
+function isParkedDiffOwnerClean(state: AppState, fileId: string): boolean {
+  if (hasEditorFrameFlush(state, fileId) || hasPendingEditorBufferChange(state, fileId)) {
+    return false
+  }
+  const file = firstOpenFileById(state.openFiles, fileId)
+  return Boolean(
+    file &&
+    (file.mode === 'diff' || (file.mode === 'edit' && hasDiffViewerModelPaths(file.id))) &&
+    !file.isDirty &&
+    !file.isUntitled &&
+    state.editorDrafts[file.id] === undefined
+  )
+}
+
 /**
- * Releases clean, unattached Monaco models when a hidden worktree editor parks.
- * Preserves editorViewStateCache/diffViewStateCache and never disposes dirty, draft,
- * kept, untitled, or still-attached models.
+ * Releases clean, unattached Monaco models when hidden worktree editors park.
+ * Batches diff prefix sweeps into a single registry scan and checks undo/redo only on matched modified models.
  */
-export function disposeParkedEditorModels(fileId: string): void {
+export function disposeParkedEditorModelsBatch(fileIds: Iterable<string>): void {
   const registry = editorModelRegistry.get()
   if (!registry) {
     return
   }
   const state = useAppStore.getState()
-  const file = firstOpenFileById(state.openFiles, fileId)
-  if (!file) {
-    return
-  }
-  if (hasEditorFrameFlush(state, fileId) || hasPendingEditorBufferChange(state, fileId)) {
-    return
-  }
+  const diffPrefixes = new Map<string, { fileId: string; kind: 'original' | 'modified' }>()
+  const seenFileIds = new Set<string>()
 
-  if (file.mode === 'edit') {
-    const targetUri = toEditorModelUriWith(
-      registry.Uri,
-      file.filePath,
-      getEditorModelOwnerKey(file, state)
-    )
-    const model = registry.editor.getModel(registry.Uri.parse(targetUri))
-    // Preserve models with undo/redo history: Monaco's closed-model undo retention is size-bounded.
+  for (const fileId of fileIds) {
+    if (seenFileIds.has(fileId)) {
+      continue
+    }
+    seenFileIds.add(fileId)
+    const file = firstOpenFileById(state.openFiles, fileId)
+    if (!file) {
+      continue
+    }
+    if (hasEditorFrameFlush(state, fileId) || hasPendingEditorBufferChange(state, fileId)) {
+      continue
+    }
+
+    if (file.mode === 'edit') {
+      const targetUri = toEditorModelUriWith(
+        registry.Uri,
+        file.filePath,
+        getEditorModelOwnerKey(file, state)
+      )
+      const model = registry.editor.getModel(registry.Uri.parse(targetUri))
+      // Preserve models with undo/redo history: Monaco's closed-model undo retention is size-bounded.
+      if (
+        model &&
+        !model.isDisposed() &&
+        !model.isAttachedToEditor() &&
+        !model.canUndo() &&
+        !model.canRedo() &&
+        !hasProtectedOwner(state, file, targetUri, registry.Uri)
+      ) {
+        model.dispose()
+      }
+    }
+
     if (
-      model &&
-      !model.isDisposed() &&
-      !model.isAttachedToEditor() &&
-      !model.canUndo() &&
-      !model.canRedo() &&
-      !hasProtectedOwner(state, file, targetUri, registry.Uri)
+      (file.mode === 'diff' || (file.mode === 'edit' && hasDiffViewerModelPaths(file.id))) &&
+      !file.isDirty &&
+      !file.isUntitled &&
+      state.editorDrafts[file.id] === undefined
     ) {
-      model.dispose()
+      const { originalModelPathPrefix, modifiedModelPathPrefix } =
+        getDiffViewerMonacoModelPathPrefixes(file.id)
+      diffPrefixes.set(originalModelPathPrefix, { fileId: file.id, kind: 'original' })
+      diffPrefixes.set(modifiedModelPathPrefix, { fileId: file.id, kind: 'modified' })
     }
   }
 
-  if (
-    (file.mode === 'diff' || (file.mode === 'edit' && hasDiffViewerModelPaths(file.id))) &&
-    !file.isDirty &&
-    !file.isUntitled &&
-    state.editorDrafts[file.id] === undefined
-  ) {
-    const { originalModelPathPrefix, modifiedModelPathPrefix } =
-      getDiffViewerMonacoModelPathPrefixes(file.id)
-    // Always release the read-only original/HEAD snapshot when unattached.
-    disposeUnattachedMonacoModelsByPathPrefixes(registry, [originalModelPathPrefix])
-    // Monaco does not keep closed-model undo for diff: URIs; keep modified models that hold undo/redo history.
+  if (diffPrefixes.size > 0) {
     disposeUnattachedMonacoModelsByPathPrefixes(
-      {
-        Uri: registry.Uri,
-        editor: {
-          getModel: registry.editor.getModel.bind(registry.editor),
-          getModels: () =>
-            registry.editor
-              .getModels()
-              .filter((model) => !model.isDisposed() && !model.canUndo() && !model.canRedo())
-        }
+      registry,
+      [...diffPrefixes.keys()],
+      undefined,
+      (prefix) => {
+        const entry = diffPrefixes.get(prefix)
+        return entry !== undefined && isParkedDiffOwnerClean(useAppStore.getState(), entry.fileId)
       },
-      [modifiedModelPathPrefix]
+      (model, prefix) => {
+        if (model.isDisposed() || model.isAttachedToEditor()) {
+          return false
+        }
+        const entry = diffPrefixes.get(prefix)
+        if (!entry) {
+          return false
+        }
+        // Always release read-only original/HEAD snapshots; keep modified diff models that hold undo/redo history.
+        return entry.kind === 'original' || (!model.canUndo() && !model.canRedo())
+      }
     )
+  }
+}
+
+export function disposeParkedEditorModels(fileId: string): void {
+  disposeParkedEditorModelsBatch([fileId])
+}
+
+const queuedDisposals = new Set<{ fileId: string; onSettled: () => void }>()
+let parkedBatchTimer: number | null = null
+
+// Wait for the shared disposal sweep before releasing any parked slot's split layout.
+export function scheduleParkedEditorModelDisposal(
+  fileId: string,
+  onSettled: () => void
+): () => void {
+  const entry = { fileId, onSettled }
+  queuedDisposals.add(entry)
+  if (parkedBatchTimer === null) {
+    parkedBatchTimer = window.setTimeout(() => {
+      parkedBatchTimer = null
+      const batch = [...queuedDisposals]
+      queuedDisposals.clear()
+      disposeParkedEditorModelsBatch(batch.map((item) => item.fileId))
+      for (const item of batch) {
+        item.onSettled()
+      }
+    }, 0)
+  }
+  return () => {
+    queuedDisposals.delete(entry)
+    if (queuedDisposals.size === 0 && parkedBatchTimer !== null) {
+      window.clearTimeout(parkedBatchTimer)
+      parkedBatchTimer = null
+    }
   }
 }

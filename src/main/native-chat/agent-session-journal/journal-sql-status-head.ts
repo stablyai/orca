@@ -5,7 +5,7 @@ export function readJournalSqlStatusHead(scope: JournalSqlScope, work?: 'state' 
   return scope.db
     .prepare(`SELECT context_boundary,last_sequence,last_activity_at,queue_latest_stop_json,
       (SELECT COALESCE(MAX(ordinal),-1)+1 FROM journal_submission_attempts
-       WHERE session_id=? AND epoch=?) AS submission_count
+       WHERE session_id=+? AND epoch=+?) AS submission_count
       ${
         work
           ? `,(SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear

@@ -1,9 +1,13 @@
 import { useEffect } from 'react'
 import { registerDictationTerminalTarget } from '@/components/dictation/dictation-insertion-target'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import {
+  resolvePasteIngestHostPlatform,
+  waitForAgentPasteEnterDelay
+} from '@/lib/agent-session/messaging/paste/agent-paste-enter-delay'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
+import { remotePtyOwnerMachineForPtyId } from '../../pty-transport/host-ownership/pty-owner-machine-platform'
 import { handleTerminalProgrammaticTextPaste } from './terminal-programmatic-text-paste'
-import { AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS } from '../../../../../../shared/agent-launch/startup/agent-prompt-injection'
 
 export function useTerminalDictationInsertEvent({
   isActiveRef,
@@ -29,12 +33,21 @@ export function useTerminalDictationInsertEvent({
             // A hidden tab's terminal must not take focus from where the user went.
             focusAfterPaste: () => isActiveRef.current
           }),
-        pressEnter: async (paneId, stillQueued) => {
-          // Like an agent prompt paste: the TUI must see the bracketed paste end before Enter.
-          await new Promise((resolve) =>
-            window.setTimeout(resolve, AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS)
+        pressEnter: async (paneId, stillQueued, pasteBytes) => {
+          const transport = paneTransportsRef.current.get(paneId)
+          const ptyId = transport?.getPtyId()
+          // Like an agent prompt paste: wait for host ingest of the bracketed paste before Enter (#16680).
+          await waitForAgentPasteEnterDelay(
+            transport?.getRemotePlatform?.() ??
+              resolvePasteIngestHostPlatform(ptyId ? remotePtyOwnerMachineForPtyId(ptyId) : null),
+            pasteBytes
           )
           if (!stillQueued()) {
+            return
+          }
+          // Pane restart swaps the transport/PTY during the wait; don't Enter a replacement session.
+          const currentTransport = paneTransportsRef.current.get(paneId)
+          if (currentTransport !== transport || currentTransport?.getPtyId() !== ptyId) {
             return
           }
           managerRef.current

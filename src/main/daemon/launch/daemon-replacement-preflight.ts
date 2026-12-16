@@ -19,6 +19,7 @@ import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarn
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
+import { replaceStaleOrMismatchedDaemon } from './daemon-stale-replacement'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -37,7 +38,10 @@ export type DaemonLaunchPolicy = {
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 }
 
-type PreserveDaemon = (mode?: 'degraded-new-pty-fallback') => Promise<DaemonProcessHandle>
+type PreserveDaemon = (
+  mode?: 'degraded-new-pty-fallback',
+  connectedClient?: DaemonClient
+) => Promise<DaemonProcessHandle>
 
 type ReplacementPreflightOptions = {
   runtimeDir: string
@@ -50,7 +54,10 @@ type ReplacementPreflightOptions = {
   releaseAdoptionClient: () => void
   takeAdoptionClient?: () => DaemonClient | null
   preserveDaemon: PreserveDaemon
-  tryLiveHandover?: (options?: { incumbentPid?: number }) => Promise<LiveHandoverAttemptResult>
+  tryLiveHandover?: (options?: {
+    incumbentPid?: number
+    incumbentClient?: DaemonClient
+  }) => Promise<LiveHandoverAttemptResult>
   launchNonce: string
 }
 
@@ -163,50 +170,18 @@ export async function prepareDaemonReplacement(
           getAppEnvironment().getVersion()
         ))
       if (identity === 'mismatch' || stalePackagedBundle) {
-        // Reuse the connected adoption client for shutdownIfIdle so disconnecting it first
-        // cannot trigger idle self-retirement before cleanupDaemonForProtocol connects.
-        const adoptionClientForIdleCleanup = takeAdoptionClient?.() ?? undefined
-        if (!adoptionClientForIdleCleanup) {
-          releaseAdoptionClient()
-        }
-        const incumbentPid =
-          adoptionClientForIdleCleanup?.getDaemonIdentity()?.pid ?? pidRecord?.pid
-        const replacementLabel = stalePackagedBundle
-          ? 'launched before the current app bundle was installed'
-          : 'launched from a different app path'
-        const { cleaned } = await cleanupDaemonForProtocol(
-          runtimeDir,
-          PROTOCOL_VERSION,
-          incumbentPid,
+        return await replaceStaleOrMismatchedDaemon(
           {
-            idleOnly: true,
-            ...(adoptionClientForIdleCleanup
-              ? { existingClient: adoptionClientForIdleCleanup }
-              : {}),
-            ...(incumbentPid !== undefined ? { observedPid: incumbentPid } : {})
-          }
+            runtimeDir,
+            stalePackagedBundle,
+            pidRecordPid: pidRecord?.pid,
+            releaseAdoptionClient,
+            takeAdoptionClient,
+            preserveDaemon,
+            tryLiveHandover
+          },
+          { cleanupIdleDaemon: cleanupDaemonForProtocol }
         )
-        if (!cleaned) {
-          const handover = await tryLiveHandover?.({ incumbentPid })
-          if (handover?.status === 'handed-over') {
-            return handover.handle
-          }
-          // Fall through only if the incumbent was proven exited before handover started; never overwrite a post-retirement staged owner.
-          if (handover?.status !== 'incumbent-exited') {
-            console.warn(
-              `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
-            )
-            return preserveDaemon()
-          }
-        }
-        console.warn(
-          stalePackagedBundle
-            ? '[daemon] Replaced idle daemon launched before the current app bundle was installed'
-            : '[daemon] Replaced idle daemon launched from a different app path'
-        )
-        // Never run unfenced killStaleDaemon() after idle retirement: a concurrent fresh daemon must be adopted, not killed.
-        trackDaemonReplaced(stalePackagedBundle ? 'stale_bundle' : 'different_app_path', 0)
-        return null
       }
       const attributionHealth = await getMacDaemonTccAttributionHealth(
         runtimeDir,

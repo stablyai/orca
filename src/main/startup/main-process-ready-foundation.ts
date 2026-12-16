@@ -51,6 +51,7 @@ import { isAgentStatusHooksEnabled } from '../../shared/agent-hook-listener/conf
 import { reportProfileStateWriteFailure } from './profile-startup/profile-state-write-failure'
 import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
 import { loadWslMappedDriveStartup } from '../wsl/filesystem/wsl-mapped-drive-startup'
+import { startWslMoveStartupIfNeeded } from './wsl-move-startup-probe'
 
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
@@ -194,11 +195,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
   // Main-process-ready waits on interrupted moves being reset or finished, bounded.
+  // Skip importing the move startup graph when no cutover journal, spool, or retained mark exists.
   state.wslMoveStartupRewriteReady = wslHostsServing()
-    ? import('../persistence/moving-wsl-projects/startup/wsl-move-main-startup').then(
-        ({ startWslMoveStartupInMain }) =>
-          startWslMoveStartupInMain(getAppEnvironment().getPath('userData'), store)
-      )
+    ? startWslMoveStartupIfNeeded(userDataPath, store)
     : Promise.resolve()
   // Publish proxy readiness before guarding default-session requests; network awaits it, while window creation can proceed.
   state.initialProxyApplicationReady = applyElectronProxySettings(

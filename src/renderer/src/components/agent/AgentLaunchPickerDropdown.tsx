@@ -55,6 +55,8 @@ export type AgentLaunchPickerDropdownProps = {
   draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
   draftScope: AgentPickerDraftOwner
   disabled?: boolean
+  /** Holds picks while a live option write runs; option rows stay focusable but ignore edits. */
+  optionWriteInFlight?: boolean
   selectAgentOnTab?: boolean
   /** Rail tabs and search agent rows only browse; picking a model commits. */
   browseOnTab?: boolean
