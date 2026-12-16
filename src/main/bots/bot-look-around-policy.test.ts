@@ -10,7 +10,7 @@ const BASH: readonly (readonly [string, string])[] = [
   ['orca bot item show 3 --json --output-offset 0', ALLOW],
   ['orca bot item show 3 --after e1 --json --output-offset 1536', ALLOW],
   ['orca worktree ps --since 7d --output-offset 0', ALLOW],
-  ['orca worktree ps --since 7d --output-offset 3072:1767225600000', ALLOW],
+  [`orca worktree ps --since 7d --output-offset 3072:1767225600000:${'a'.repeat(64)}`, ALLOW],
   ['orca bot item show 3 --after e1 --output-offset 3072:1767225600000', ALLOW],
   ['orca bot item set 3 --output-offset 0', "isn't a read"],
   ['orca bot item list --output-offset 0', 'more than a read'],

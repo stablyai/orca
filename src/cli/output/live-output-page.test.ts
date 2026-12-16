@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { runCliMain } from '../cli-main'
 import { RuntimeClient } from '../runtime/client'
+import * as environments from '../../shared/remote-runtime/host-store/runtime-environment-store'
 import { lookAroundOutputPage } from './live-output-page'
 import type { BotItem } from '../../shared/bots/bot-items'
 import type { RuntimeWorktreePsSummary } from '../../shared/worktree/catalog/runtime-worktree-contracts'
@@ -163,7 +164,9 @@ it.each([
         ? full
             .replaceAll('9m ago', 'at 2026-01-01T00:00:00.000Z')
             .replace('10m ago', 'at 2025-12-31T23:59:00.000Z')
-        : full
+        : json && read === 'worktree.ps'
+          ? full.replace('"id": "call"', '"id": "worktree.ps"')
+          : full
       expect(Buffer.byteLength(full)).toBeGreaterThan(4096)
       expect(full).toContain(tail)
       expect(Buffer.from(full).subarray(0, 4096).toString()).not.toContain(tail)
@@ -176,20 +179,26 @@ it.each([
         expect(rpc.mock.calls.filter(([method]) => method === read)).toEqual([[read, params]])
         expect(Buffer.byteLength(`${output}\n`)).toBeLessThan(4096)
         if (json) {
-          const page: { text: string; nextOffset: number | null; nextAt?: number } =
-            JSON.parse(output)
+          const page: {
+            text: string
+            nextOffset: number | null
+            nextAt?: number
+            nextOutputOffset?: string | null
+          } = JSON.parse(output)
           fragments.push(page.text)
           offset = page.nextOffset === null ? null : String(page.nextOffset)
           if (offset !== null && read === 'worktree.ps') {
             expect(page.nextAt).toBe(NOW + 10 * 60_000)
-            offset = `${offset}:${page.nextAt}`
+            expect(page.nextOutputOffset).toMatch(/^\d+:\d+:[a-f0-9]{64}$/)
+            offset = page.nextOutputOffset!
           } else {
             expect(page.nextAt).toBeUndefined()
           }
         } else {
-          const footer = /\n\n(?:More: --output-offset (\d+(?::\d+)?)|End of output\.)$/.exec(
-            output
-          )
+          const footer =
+            /\n\n(?:More: --output-offset (\d+(?::\d+(?::[a-f0-9]{64})?)?)|End of output\.)$/.exec(
+              output
+            )
           expect(footer).not.toBeNull()
           fragments.push(output.slice(0, footer!.index))
           offset = footer![1] ?? null
@@ -277,7 +286,10 @@ it.each([
         expect(stdout).toHaveBeenCalledTimes(1)
         const output = String(stdout.mock.calls[0][0])
         expect(Buffer.byteLength(`${output}\n`)).toBeLessThan(4096)
-        const footer = /\n\n(?:More: (--output-offset \d+(?::\d+)?)|End of output\.)$/.exec(output)
+        const footer =
+          /\n\n(?:More: (--output-offset \d+(?::\d+(?::[a-f0-9]{64})?)?)|End of output\.)$/.exec(
+            output
+          )
         expect(footer).not.toBeNull()
         fragments.push(output.slice(0, footer!.index))
         next = footer![1]?.split(' ') ?? []
@@ -300,6 +312,160 @@ it.each([
     stdout.mockClear()
     await runCliMain(args, process.cwd())
     expect(String(stdout.mock.calls[0][0])).not.toContain(expiringText)
+  }
+)
+
+it.each([false, true])(
+  'rejects changed paired coverage without emitting a page (JSON: %s)',
+  async (json) => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
+    const peerId = '00000000-0000-4000-8000-000000000001'
+    vi.spyOn(environments, 'listEnvironments').mockResolvedValue([
+      {
+        id: peerId,
+        name: 'Synthetic peer',
+        createdAt: NOW,
+        updatedAt: NOW,
+        lastUsedAt: null,
+        runtimeId: null,
+        endpoints: [
+          {
+            id: 'fixture-endpoint',
+            kind: 'websocket',
+            label: 'Synthetic endpoint',
+            endpoint: 'ws://example.invalid',
+            deviceToken: 'fixture',
+            publicKeyB64: 'fixture'
+          }
+        ],
+        preferredEndpointId: 'fixture-endpoint'
+      }
+    ])
+    function rows(label: string, count: number, startAge: number) {
+      return Array.from({ length: count }, (_, i) => ({
+        ...workspace,
+        worktreeId: `fixture::${label}-${i}`,
+        displayName: `${label}-${i}`,
+        lastActivityAt: NOW - startAge - i,
+        preview: `${label}-${i} ${'abc'.repeat(20)}`,
+        agents: []
+      }))
+    }
+    const local = rows('LOCAL', 40, 60_000)
+    const peer = rows('PEER', 5, 1)
+    local[39].preview += ' UNIQUE_TAIL'
+    let responding = true
+    let request = 0
+    vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async function (
+      this: RuntimeClient,
+      method
+    ) {
+      if (method !== 'worktree.ps') {
+        throw new Error(`unexpected RPC: ${method}`)
+      }
+      const remote = this.environmentSelector === peerId
+      if (remote && !responding) {
+        throw new Error('Synthetic peer unavailable')
+      }
+      const worktrees = remote ? peer : local
+      return {
+        id: `request-${++request}`,
+        ok: true,
+        result: {
+          worktrees,
+          totalCount: worktrees.length,
+          truncated: false,
+          ...(remote
+            ? {}
+            : { hostScope: { hostIds: ['local'], omittedHostIds: [`runtime:${peerId}`] } })
+        },
+        _meta: { runtimeId: 'fixture' }
+      }
+    })
+    const stdout = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const args = ['worktree', 'ps', '--since', '7d', ...(json ? ['--json'] : [])]
+    async function run(present: boolean, cursor?: string) {
+      responding = present
+      stdout.mockClear()
+      stderr.mockClear()
+      process.exitCode = 0
+      await runCliMain(
+        cursor === undefined ? args : [...args, '--output-offset', cursor],
+        process.cwd()
+      )
+    }
+    async function page(present: boolean, cursor: string) {
+      await run(present, cursor)
+      expect(stderr).not.toHaveBeenCalled()
+      expect(process.exitCode).toBe(0)
+      expect(stdout).toHaveBeenCalledTimes(1)
+      const output = String(stdout.mock.calls[0][0])
+      expect(Buffer.byteLength(`${output}\n`)).toBeLessThan(4096)
+      if (json) {
+        const result: { text: string; nextOffset: number | null; nextOutputOffset: string | null } =
+          JSON.parse(output)
+        expect(result.nextOutputOffset === null).toBe(result.nextOffset === null)
+        return { text: result.text, next: result.nextOutputOffset }
+      }
+      const footer = /\n\n(?:More: --output-offset (\S+)|End of output\.)$/.exec(output)
+      expect(footer).not.toBeNull()
+      return { text: output.slice(0, footer!.index), next: footer![1] ?? null }
+    }
+    async function collect(present: boolean) {
+      const first = await page(present, '0')
+      let next = first.next
+      const pages = [first.text]
+      while (next !== null) {
+        expect(pages.length).toBeLessThan(64)
+        const result = await page(present, next)
+        pages.push(result.text)
+        next = result.next
+      }
+      const full = pages.join('')
+      expect(Buffer.byteLength(full)).toBeGreaterThan(4096)
+      expect(full.split('UNIQUE_TAIL')).toHaveLength(2)
+      expect(full.includes('PEER-0')).toBe(present)
+      await run(present)
+      expect(process.exitCode).toBe(0)
+      const baseline = String(stdout.mock.calls[0][0])
+      if (json) {
+        expect(JSON.parse(full)).toEqual({ ...JSON.parse(baseline), id: 'worktree.ps' })
+      } else {
+        expect(full.replaceAll(/active at \S+/g, 'active TIME')).toBe(
+          baseline.replaceAll(/active [01]m ago/g, 'active TIME')
+        )
+      }
+      return first
+    }
+    const both = await collect(true)
+    const localOnly = await collect(false)
+    const offset = String(json ? 1536 : 3072)
+    for (const first of [both, localOnly]) {
+      expect(first.next?.split(':').slice(0, 2)).toEqual([offset, String(NOW)])
+    }
+    expect(both.text).not.toBe(localOnly.text)
+    for (const [present, first] of [
+      [false, both],
+      [true, localOnly]
+    ] as const) {
+      await run(present, first.next!)
+      expect(process.exitCode).toBe(1)
+      const restart = 'Listing changed; discard previous pages and restart with --output-offset 0'
+      if (json) {
+        expect(stdout).toHaveBeenCalledTimes(1)
+        const response = JSON.parse(String(stdout.mock.calls[0][0]))
+        expect(response.ok).toBe(false)
+        expect(response.error.message).toBe(restart)
+        expect(response).not.toHaveProperty('text')
+        expect(response).not.toHaveProperty('nextOutputOffset')
+      } else {
+        expect(stdout).not.toHaveBeenCalled()
+        expect(stderr).toHaveBeenCalledWith(restart)
+      }
+      await collect(present)
+    }
   }
 )
 
