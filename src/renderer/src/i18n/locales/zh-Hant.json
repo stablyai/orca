@@ -4485,7 +4485,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "尚未設定專案位置",
         "hostLocalGitProject": "此專案沒有相符的 Git 遠端儲存庫",
-        "hostLocalFolderProject": "資料夾專案無法連結到其他主機",
         "pendingNotSetUp": "已在此主機追蹤專案，但尚未設定",
         "pendingSettingUp": "專案設定進行中",
         "pendingError": "專案設定需要處理",
@@ -28926,7 +28925,8 @@
     },
     "chart": {
       "folderSizes": "資料夾大小",
-      "clickToZoom": "點選工作區以放大檢視"
+      "clickToZoom": "點選工作區以放大檢視",
+      "moreItems": "另有 {{value0}} 項"
     },
     "window": {
       "errorTitle": "Space 發生錯誤。",

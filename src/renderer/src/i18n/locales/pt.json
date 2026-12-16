@@ -5756,7 +5756,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "Local do projeto não definido",
         "hostLocalGitProject": "Este projeto não tem um remoto Git correspondente",
-        "hostLocalFolderProject": "Projetos de pasta não podem ser vinculados a outros hosts",
         "pendingNotSetUp": "Projeto rastreado neste host, mas não configurado",
         "pendingSettingUp": "Configuração do projeto em andamento",
         "pendingError": "A configuração do projeto precisa de atenção",
@@ -29469,7 +29468,8 @@
     },
     "chart": {
       "folderSizes": "Tamanhos das pastas",
-      "clickToZoom": "Clique em um espaço de trabalho para ampliar"
+      "clickToZoom": "Clique em um espaço de trabalho para ampliar",
+      "moreItems": "Mais {{value0}}"
     },
     "window": {
       "errorTitle": "O Space encontrou um erro.",

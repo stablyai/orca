@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
-import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
+import { OMP_ACP_DIALECT, OMP_SESSION_STEERING } from '../acp-dialects/omp-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { ACP_PROMPT_REQUIRED_GRACE_MS } from './acp-pending-steers'
 import { AcpStructuredTurns } from './acp-structured-turns'
@@ -35,7 +35,7 @@ it('injects mail when journal backpressure releases the already running prompt t
   const turns = new AcpStructuredTurns({
     connection: { prompt, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: OMP_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',
@@ -200,7 +200,7 @@ it('keeps a permission-mode cancel a stop while mail waits to be injected', asyn
   const turns = new AcpStructuredTurns({
     connection: { prompt: () => first.promise, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: OMP_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',
@@ -289,7 +289,7 @@ it('cancels on promptRequired only after the settle grace and clears the timer o
     const turns = new AcpStructuredTurns({
       connection: { prompt, cancel, requestExtension },
       lane,
-      steeringSessionId: 'omp-session',
+      steering: { sessionId: 'omp-session', protocol: OMP_SESSION_STEERING },
       withdrawRequests: () => {},
       withdrawPromptRequests: () => {},
       agentName: 'OMP',
@@ -368,7 +368,7 @@ it('does not cancel a promptRequired turn while an OMP async follow-up has an in
   const turns = new AcpStructuredTurns({
     connection: { prompt, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: OMP_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',
@@ -483,7 +483,7 @@ it('cancels once a promptRequired follow-up finishes its tool and goes quiet pas
   const turns = new AcpStructuredTurns({
     connection: { prompt, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: OMP_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',
@@ -561,7 +561,7 @@ it('cancels a promptRequired turn waiting only on OMP async background jobs, eve
   const turns = new AcpStructuredTurns({
     connection: { prompt, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: OMP_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',

@@ -4485,7 +4485,6 @@
       "projectHostSetupOptions": {
         "locationNotSet": "Projektverzeichnis nicht festgelegt",
         "hostLocalGitProject": "Kein passendes Git-Remote für dieses Projekt",
-        "hostLocalFolderProject": "Ordnerprojekte lassen sich nicht mit anderen Hosts verknüpfen",
         "pendingNotSetUp": "Projekt auf diesem Host erfasst, aber nicht eingerichtet",
         "pendingSettingUp": "Projekteinrichtung läuft",
         "pendingError": "Projekteinrichtung erfordert Aufmerksamkeit",
@@ -28923,7 +28922,8 @@
     },
     "chart": {
       "folderSizes": "Ordnergrößen",
-      "clickToZoom": "Zum Vergrößern auf einen Arbeitsbereich klicken"
+      "clickToZoom": "Zum Vergrößern auf einen Arbeitsbereich klicken",
+      "moreItems": "{{value0}} weitere"
     },
     "window": {
       "errorTitle": "In Space ist ein Fehler aufgetreten.",
