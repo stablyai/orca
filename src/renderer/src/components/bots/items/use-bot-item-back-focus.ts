@@ -17,11 +17,18 @@ export type BotItemPageFocus = {
 }
 
 /** Keyboard paging should land on the first new row, even when the footer disappears. */
-export function useBotItemMoreFocus(listed: number): {
+export function useBotItemMoreFocus(
+  listed: number,
+  open: boolean
+): {
   pageFocus: BotItemPageFocus | null
   focusMore: (button: HTMLButtonElement | null) => void
 } {
   const [pageFocus, setPageFocus] = useState<BotItemPageFocus | null>(null)
+  // The group can also fold in another panel while a page is still loading.
+  if (!open && pageFocus) {
+    setPageFocus(null)
+  }
   const focusMore = (button: HTMLButtonElement | null): void => {
     if (!button?.matches(':focus-visible')) {
       setPageFocus(null)
