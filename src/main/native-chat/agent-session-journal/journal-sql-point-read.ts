@@ -1,3 +1,6 @@
+import { readJournalDomainCodexHistory } from './journal-domain-codex-history'
+import { readJournalDomainPiHistory } from './journal-domain-pi-history'
+import { readClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
 import { planJournalDomainRewindCut } from './journal-domain-rewind-cut'
 import { readJournalDomainMailObservation } from './journal-domain-mail-observation'
 import { readJournalDomainOutline } from './journal-domain-outline'
@@ -28,6 +31,7 @@ import {
   readJournalSqlUsageLimitCutBounded,
   readJournalSqlOrcaStopCut
 } from './journal-sql-status-cuts'
+import { readTerminalUsageLimitStatus } from './journal-sql-usage-limit-lookup'
 import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
@@ -142,6 +146,15 @@ function read(
     case 'fork-marker-group':
     case 'projected-stop-notes':
       return readJournalDomainPublication(scope, operation)
+    case 'codex-history':
+      return { kind: operation.kind, history: readJournalDomainCodexHistory(scope, operation) }
+    case 'pi-history':
+      return {
+        kind: operation.kind,
+        history: readJournalDomainPiHistory(scope, new Set(operation.lineage))
+      }
+    case 'claude-history-head':
+      return { kind: operation.kind, head: readClaudeHistoryHead(scope, operation.sessionId) }
     case 'acp-history':
       return { kind: 'acp-history', history: readJournalDomainAcpHistory(scope, operation) }
     case 'acp-history-rows':
@@ -188,6 +201,11 @@ function read(
         status: readJournalSqlStatusState(state, operation.currentFence)
       }
     }
+    case 'terminal-usage-limit-status':
+      return {
+        kind: operation.kind,
+        status: readTerminalUsageLimitStatus(scope, operation.turnItemId)
+      }
     case 'usage-limit-cut':
     case 'usage-limit-sweep-cut':
     case 'usage-limit-cut-bounded':

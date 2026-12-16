@@ -130,14 +130,40 @@ async function probePathCandidate(
   if (!isSafeExecutableBasename(candidate)) {
     return null
   }
+  const fileNames = candidateFileNames(candidate, platform, pathExt)
+  const pathApi = pathApiForPlatform(platform)
   for (const dir of dirs) {
-    for (const fileName of candidateFileNames(candidate, platform, pathExt)) {
-      if (await fileProbe.isExecutableFile(pathApiForPlatform(platform).join(dir, fileName))) {
-        return pathApiForPlatform(platform).join(dir, fileName)
-      }
+    const executablePath = await probeExecutablePath(
+      fileNames.map((fileName) => pathApi.join(dir, fileName)),
+      fileProbe
+    )
+    if (executablePath) {
+      return executablePath
     }
   }
   return null
+}
+
+async function probeExecutablePath(
+  filePaths: readonly string[],
+  fileProbe: FileProbe
+): Promise<string | null> {
+  for (const filePath of filePaths) {
+    if (await fileProbe.isExecutableFile(filePath)) {
+      return filePath
+    }
+  }
+  return null
+}
+
+function overrideFilePaths(
+  expanded: string,
+  platform: NodeJS.Platform,
+  pathExt?: string
+): string[] {
+  const variants = candidateFileNames(expanded, platform, pathExt)
+  // Why: PATHEXT variants win (getExecutableNames order), but an extensionless real executable stays detectable.
+  return variants.includes(expanded) ? variants : [...variants, expanded]
 }
 
 function isPlatformAbsolutePath(candidate: string, platform: NodeJS.Platform): boolean {
@@ -234,8 +260,12 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
         result[target.agent] = { state: 'unknown' }
         continue
       }
-      result[target.agent] = (await fileProbe.isExecutableFile(expanded))
-        ? { state: 'found', executablePath: expanded }
+      const executablePath = await probeExecutablePath(
+        overrideFilePaths(expanded, platform, options.pathExt),
+        fileProbe
+      )
+      result[target.agent] = executablePath
+        ? { state: 'found', executablePath }
         : { state: 'missing' }
       continue
     }

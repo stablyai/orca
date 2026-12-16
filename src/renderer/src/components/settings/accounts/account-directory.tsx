@@ -1,12 +1,11 @@
-import { getRemoteAccountsPaneScope } from '../../provider-accounts/provider-account-scope'
-import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, RefreshCw, Search, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { Button } from '../../ui/button'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { AddAccountMenu } from './add-account-menu'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
@@ -18,21 +17,6 @@ import { appStoreActions } from '@/store/actions'
 import { HostAccountSignInPrompt } from './sign-in/HostAccountSignInPrompt'
 import { CodexLoginLinkNotice } from './codex/CodexLoginLinkNotice'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
-
-export function remoteAccountScopeNotice(
-  isRemoteAccountScope: boolean,
-  remoteServerName: string | null,
-  t: ReturnType<typeof useTranslate>
-) {
-  // Reassure desktop users that remote scope did not delete local accounts (#8186); web clients cannot switch back to local accounts.
-  return isRemoteAccountScope && !isWebClientLocation() ? (
-    <ProviderHostScopeControl
-      labelPrefix={t('auto.components.settings.AccountsPane.accountScopePrefix', 'Account scope')}
-      scope={getRemoteAccountsPaneScope(remoteServerName, t)}
-      className="text-xs"
-    />
-  ) : null
-}
 
 function revealHeader(group: HTMLElement | null, focus: boolean) {
   requestAnimationFrame(() => {
@@ -143,16 +127,40 @@ export function AccountDirectory({
       aria-label={t('accounts.directory.selected', 'Current accounts')}
     >
       <div className="flex flex-wrap items-center gap-3 pb-2">
-        <h2 className="mr-auto text-2xl font-semibold leading-tight">
+        <h2 className="mr-auto flex min-w-0 flex-wrap items-center gap-2 text-2xl font-semibold leading-tight">
           {t('auto.components.settings.AccountsPane.94d351af4a', 'AI Accounts')}
+          {model.isRemoteAccountScope && (
+            <SettingsHostBadge
+              hostName={model.remoteServerName}
+              lines={[
+                t(
+                  'components.settings.accounts.hostBadgeShowing',
+                  'Showing accounts from {{value0}}.',
+                  {
+                    value0: settingsHostSentenceName(model.remoteServerName, t)
+                  }
+                ),
+                // A web client has no accounts of its own to keep.
+                ...(isWebClientLocation()
+                  ? []
+                  : [
+                      t(
+                        'components.settings.accounts.hostBadgeLocalUnchanged',
+                        'Accounts on this computer are unchanged.'
+                      )
+                    ])
+              ]}
+            />
+          )}
         </h2>
-        <span className="min-w-0 truncate text-settings-detail text-muted-foreground">
-          {model.accountRuntime.label}
-        </span>
+        {!model.isRemoteAccountScope && (
+          <span className="min-w-0 truncate text-settings-detail text-muted-foreground">
+            {model.accountRuntime.label}
+          </span>
+        )}
       </div>
       {location}
       <AccountSwitchingBehavior model={model} automaticSwitching={automaticSwitching} />
-      {model.remoteAccountScopeNotice}
       {model.isRemoteAccountScope ? (
         <>
           <HostAccountSignInPrompt

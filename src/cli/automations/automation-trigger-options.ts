@@ -77,7 +77,9 @@ export function formatAutomationTriggerOptions(
       `  in=<places>  only in these ${PLACE_WORDS[source]}, comma-separated`,
       `  subject=<one>  only ${SUBJECT_WORDS[source]}`,
       '  contains="<text>"  only when the text contains this (any case)',
-      '  from=<people>  only these people: @name or their id, comma-separated; anyone by default',
+      source === 'slack'
+        ? "  from=<people>  only these people, bots or apps: @name or their id, comma-separated; any person by default (another bot's or app's posts start a rule only when from= names it)"
+        : '  from=<people>  only these people: @name or their id, comma-separated; anyone by default',
       '  except=<people>  never these people (a shared service account, say): @name or their id, comma-separated; with from=, those from= names but these',
       ...(source === 'github'
         ? [

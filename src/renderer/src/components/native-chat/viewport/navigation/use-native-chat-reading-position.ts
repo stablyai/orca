@@ -4,6 +4,7 @@ import { nativeChatRowDrawnAbove } from '../virtualization/use-native-chat-viewp
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   NativeChatViewTabContext,
+  type NativeChatViewTab,
   readNativeChatViewMemory,
   writeNativeChatViewMemory
 } from '../../pane/ownership/native-chat-view-memory'
@@ -18,6 +19,14 @@ const MAX_RESTORE_ATTEMPTS = 5
 export const NATIVE_CHAT_RESTORE_MAX_PAGES = 3
 
 export type NativeChatReadingPosition = { messageId: string; offset: number }
+
+function positionMemoryKey(positionKey: string): string {
+  return `reading-position:${positionKey}`
+}
+
+export function hasNativeChatReadingPosition(tab: NativeChatViewTab, key: string): boolean {
+  return readNativeChatViewMemory(tab, positionMemoryKey(key)) !== undefined
+}
 
 /**
  * The first row reaching below the viewport's top, by its message, and how far the reader is into it: a transcript
@@ -87,7 +96,7 @@ export function useNativeChatReadingPosition({
   onGiveUp: () => void
 }): () => boolean {
   const tab = useContext(NativeChatViewTabContext)
-  const key = `reading-position:${positionKey}`
+  const key = positionMemoryKey(positionKey)
   // A reveal of a view that stayed mounted already holds its offset; only a fresh mount, or one whose restore
   // failed to load history, restores.
   const freshMountRef = useRef(true)

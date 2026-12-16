@@ -58,7 +58,7 @@ function dictationStatus(
   if (!selectedModel || selectedState?.status !== 'ready') {
     return t(
       'components.settings.voice.dictation.noModel',
-      'Download a speech model below to start. It runs on this computer, so your audio stays here.'
+      'Download a local speech model to keep audio on this computer.'
     )
   }
   return voiceSettings.enabled

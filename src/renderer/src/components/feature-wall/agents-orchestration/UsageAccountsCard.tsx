@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 import { Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { ClaudeIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
 import { cn } from '@/lib/class-names'
@@ -98,7 +98,7 @@ export function UsageAccountsCard(props: {
   const t = useTranslate()
   const { onAccountStateChange } = props
   const fetchSettings = appStoreActions.fetchSettings
-  const rateLimits = useAppStore((s) => s.rateLimits)
+  const rateLimits = useAppStoreKey('rateLimits')
   const fetchRateLimits = appStoreActions.fetchRateLimits
   const mountedRef = useMountedRef()
 

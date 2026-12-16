@@ -85,7 +85,12 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
         await planPaneAgentLaunch(ctx)
       }
       if (!ctx.earlyStablePaneOwner) {
+        const planned = ctx.args.command
         ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+        // A plugin's own command may not apply the planned options.
+        if (ctx.args.command !== planned) {
+          ctx.launchSessionOptions = undefined
+        }
       }
       await preparePtyIpcSpawnPreflight(ctx)
       await assemblePtyIpcSpawnEnv(ctx)
@@ -101,8 +106,10 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
       sessionId: ctx.effectiveSessionId,
       savedResumePaneKey: ctx.stablePaneKey,
       launchConfig: ctx.effectiveLaunchConfig,
+      launchSessionOptions: ctx.launchSessionOptions,
       suppressRefusedLaunch: () => {
         ctx.launchCommand = undefined
+        ctx.launchSessionOptions = undefined
         ctx.env = ctx.baseEnv = ctx.spawnEnv = ctx.spawnOptions.env
         ctx.effectiveLaunchConfig = undefined
         ctx.antigravityLaunchAccountId = undefined

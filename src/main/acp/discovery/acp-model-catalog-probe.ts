@@ -179,7 +179,9 @@ export function createAcpModelCatalogProbe(
             const folderArgs = listing.argsInSessionFolder
             // Without a chat's folder, the account's models list in an empty private one.
             const inPrivateFolder = listing.inPrivateFolder || !workspace
-            const listInSession = async (model: string | undefined) => {
+            const listInSession = async (
+              model: string | undefined
+            ): Promise<AcpReadSessionModelsResult> => {
               const folder =
                 folderArgs || inPrivateFolder
                   ? await (listing.createSessionFolder?.(deps.dataDirectory) ??
@@ -196,10 +198,8 @@ export function createAcpModelCatalogProbe(
                   folderArgs && folder ? await folderArgs(folder.path, base, env, auth) : base
                 const args = [...prefixArgs, ...listed]
                 assertStructuredAgentResolutionCurrent(operation)
-                return await runAgentModelCatalogSession<
-                  AcpModelCatalogSessionConnection,
-                  AcpReadSessionModelsResult
-                >(
+                const launchedAtMs = Date.now()
+                return await runAgentModelCatalogSession(
                   () =>
                     (listingProcess = gate.retain(
                       (deps.connectSession ?? createAcpAgentConnection)(
@@ -225,7 +225,7 @@ export function createAcpModelCatalogProbe(
                       hooks.onProgress,
                       hooks.deferred,
                       gate.onSession(started),
-                      auth,
+                      { ...auth, launchArgs: args, launchCwd: launch.cwd, launchedAtMs },
                       configEfforts
                     )
                   },

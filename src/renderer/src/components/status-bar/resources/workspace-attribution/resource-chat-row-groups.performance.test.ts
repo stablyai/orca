@@ -66,7 +66,7 @@ function localSnapshot(worktrees: WorktreeMemory[]): MemorySnapshot {
 }
 
 function peer(memory: number): RuntimeHostResourceSample {
-  return { hostId: 'runtime:b', hostLabel: 'B', worktrees: [sample('/peer', memory, true)] }
+  return { hostId: 'runtime:b', worktrees: [sample('/peer', memory, true)] }
 }
 
 describe('Resource Manager chat row reuse', () => {
@@ -93,6 +93,24 @@ describe('Resource Manager chat row reuse', () => {
     expect(changed.worktrees[0]).toBe(first.worktrees[0])
     expect(changed.worktrees[1]).not.toBe(first.worktrees[1])
     expect(changed.worktrees[1].memory).toBe(30)
+  })
+
+  // #69081: a shown server is sampled every 2 s; an unchanged chat-only workspace keeps its group and row.
+  it("keeps a shown server's unchanged chat-only rows across samples and binding merges", () => {
+    const cache = createResourceMergeCache()
+    const server = (): RuntimeHostResourceSample => ({
+      hostId: 'runtime:b',
+      worktrees: [sample('/s', 10)]
+    })
+    const merge = (host: RuntimeHostResourceSample) =>
+      mergeSnapshotAndSessions(null, [], context([host], {}), undefined, cache)[0]
+    const sampled = server()
+    const first = merge(sampled)
+    expect(first.worktrees[0].chats?.map((chat) => chat.agentSessionId)).toEqual(['chat-/s'])
+    for (const next of [merge(sampled), merge(server())]) {
+      expect(next).toBe(first)
+      expect(next.worktrees[0]).toBe(first.worktrees[0])
+    }
   })
 
   it("keeps a terminal workspace's unchanged chats when a fresh sample arrives", () => {
