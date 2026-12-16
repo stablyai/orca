@@ -6,43 +6,107 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 export type HeaderActionFit = 0 | 1 | 2 | 3
 
 const FitContext = createContext<HeaderActionFit>(0)
-const NEXT_FIT: Record<HeaderActionFit, HeaderActionFit> = { 0: 1, 1: 2, 2: 3, 3: 3 }
+const FITS: HeaderActionFit[] = [0, 1, 2, 3]
+
+function px(value: string): number {
+  return Number.parseFloat(value) || 0
+}
+
+/** Room left for the action: the row minus its fixed buttons, gaps and the #N link at its narrowest. */
+function actionRoom(row: HTMLElement): number | null {
+  const link = row.querySelector<HTMLElement>('[data-fit-link]')
+  const number = link?.querySelector<HTMLElement>('[data-fit-number]')
+  if (!link || !number || !row.querySelector('[data-fit-action]')) {
+    return null
+  }
+  const children = [...row.children].filter((el) => el instanceof HTMLElement)
+  const fixed = children
+    .filter((el) => el !== link && !el.hasAttribute('data-fit-action'))
+    .reduce((sum, el) => sum + el.offsetWidth, 0)
+  const linkStyle = getComputedStyle(link)
+  const linkGap = px(linkStyle.columnGap)
+  // The state icon is an SVG, which has no offsetWidth.
+  const iconWidth = link.firstElementChild?.getBoundingClientRect().width ?? 0
+  // A visible repo slug truncates to nothing, so only its gap counts.
+  const slugGap = link.children.length > 2 && link.children[1].getClientRects().length ? linkGap : 0
+  const linkMin =
+    px(linkStyle.marginLeft) +
+    px(linkStyle.paddingLeft) +
+    iconWidth +
+    linkGap +
+    slugGap +
+    number.offsetWidth +
+    px(linkStyle.paddingRight)
+  const gaps = px(getComputedStyle(row).columnGap) * (children.length - 1)
+  return row.clientWidth - fixed - linkMin - gaps
+}
 
 /**
- * Picks the first form of the header action that keeps the row from overflowing. It starts over
- * at the full label whenever the row width or the action (`fitKey`) changes.
+ * Picks one form per row width, measured against the longest action (the hidden probe), so every
+ * state reads the same at a given width and changing state never changes the form.
  */
-export function useHeaderActionFit(fitKey: string) {
+export function useHeaderActionFit() {
   const rowRef = useRef<HTMLDivElement | null>(null)
-  const [width, setWidth] = useState(0)
-  // A label measured in a fallback font is wider, so a loaded font measures again.
-  const [fontLoads, setFontLoads] = useState(0)
-  const [step, setStep] = useState<{ key: string; fit: HeaderActionFit }>({ key: '', fit: 0 })
-  const key = `${width}|${fontLoads}|${fitKey}`
-  const fit = step.key === key ? step.fit : 0
+  const probeRef = useRef<HTMLDivElement | null>(null)
+  const [fit, setFit] = useState<HeaderActionFit>(0)
   useLayoutEffect(() => {
-    const el = rowRef.current
-    if (!el) {
+    const row = rowRef.current
+    const probe = probeRef.current
+    if (!row || !probe) {
       return
     }
-    const observer = new ResizeObserver(() => setWidth(Math.round(el.clientWidth)))
-    observer.observe(el)
-    const fonts = document.fonts
-    const onFonts = () => setFontLoads((n) => n + 1)
-    fonts?.addEventListener('loadingdone', onFonts)
-    void fonts?.ready.then(onFonts)
-    return () => {
-      observer.disconnect()
-      fonts?.removeEventListener('loadingdone', onFonts)
+    const measure = () => {
+      const room = actionRoom(row)
+      if (room === null) {
+        return
+      }
+      const widths = [...probe.children].map((el) =>
+        el instanceof HTMLElement ? el.offsetWidth : 0
+      )
+      setFit(FITS.find((f) => (widths[f] ?? 0) <= room + 0.5) ?? 3)
     }
+    measure()
+    // The probe resizes when fonts load or the copy changes; the row when the sidebar does.
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    observer.observe(probe)
+    const number = row.querySelector('[data-fit-number]')
+    if (number) {
+      observer.observe(number)
+    }
+    return () => observer.disconnect()
   }, [])
-  useLayoutEffect(() => {
-    const el = rowRef.current
-    if (el && fit < 3 && el.scrollWidth > el.clientWidth + 1) {
-      setStep({ key, fit: NEXT_FIT[fit] })
-    }
-  }, [fit, key])
-  return { rowRef, fit }
+  return { rowRef, probeRef, fit }
+}
+
+/** The longest action at each form, out of view, for useHeaderActionFit to measure. */
+export function HeaderActionProbe(p: {
+  probeRef: React.RefObject<HTMLDivElement | null>
+  icon: React.ReactNode
+  label: string
+  short: string
+}) {
+  return (
+    <div
+      ref={p.probeRef}
+      aria-hidden
+      inert
+      className="pointer-events-none invisible absolute top-0 left-0 flex w-max items-start"
+    >
+      {FITS.map((f) => (
+        <FitContext.Provider key={f} value={f}>
+          <Button
+            type="button"
+            variant="default"
+            size={f === 3 ? 'icon-toolbar' : 'toolbar'}
+            tabIndex={-1}
+          >
+            <FitLabel icon={p.icon} label={p.label} short={p.short} />
+          </Button>
+        </FitContext.Provider>
+      ))}
+    </div>
+  )
 }
 
 export function HeaderActionFitProvider(p: { fit: HeaderActionFit; children: React.ReactNode }) {
