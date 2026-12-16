@@ -6,7 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { signedOutHere } from '../bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
@@ -135,7 +135,7 @@ function BotSlackSetupFlow({
       comeBack()
     }
   }, [away, settled, comeBack])
-  const ownEmail = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.email ?? null)
+  const ownEmail = useAppStoreKey('orcaProfileAuthStatus', (auth) => auth?.cloud?.email) ?? null
   const [checkedSlack, setCheckedSlack] = useState(false)
   // The token form instead of this computer's offered sign-in: chosen, or already in use when the
   // offer arrives, so a late offer never takes away a token being typed (it shows above the form).

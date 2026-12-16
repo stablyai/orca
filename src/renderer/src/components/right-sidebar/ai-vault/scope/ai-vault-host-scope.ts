@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   readRuntimeHostContact,
   type RuntimeHostContact
@@ -105,7 +106,7 @@ export function useAiVaultPanelHostScope(
 ): ReturnType<typeof useAiVaultExecutionHostScope> & {
   hostScopeOptions: AiVaultHostScopeOption[]
 } {
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeHostOptions = useMemo(
     () => buildRuntimeAiVaultHostScopeOptions(runtimeEnvironments),
     [runtimeEnvironments]
@@ -115,8 +116,8 @@ export function useAiVaultPanelHostScope(
     [runtimeHostOptions]
   )
   // Why: closing the last tab leaves no workspace, which says nothing about the host; keep the last one's (#40727).
-  const navHistory = useAppStore((s) => s.worktreeNavHistory)
-  const navHistoryIndex = useAppStore((s) => s.worktreeNavHistoryIndex)
+  const navHistory = useAppStoreKey('worktreeNavHistory')
+  const navHistoryIndex = useAppStoreKey('worktreeNavHistoryIndex')
   const lastVisitedWorkspaceId = useMemo(
     () =>
       workspaceId === null

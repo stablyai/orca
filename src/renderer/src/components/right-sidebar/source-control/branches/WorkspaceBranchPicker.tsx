@@ -4,6 +4,8 @@ import { basename } from '@/lib/path'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { AppState } from '@/store/types'
 import { worktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
@@ -40,12 +42,12 @@ export type WorkspaceBranchPickerProps = {
 function createEnvironmentNameSelector(environmentId: string | null) {
   let source: AppState['runtimeEnvironments'] | undefined
   let name: string | undefined
-  return (state: AppState): string | undefined => {
+  return (environments: AppState['runtimeEnvironments']): string | undefined => {
     if (!environmentId) {
       return undefined
     }
-    if (state.runtimeEnvironments !== source) {
-      source = state.runtimeEnvironments
+    if (environments !== source) {
+      source = environments
       name = source.find((host) => host.id === environmentId)?.name
     }
     return name
@@ -88,10 +90,12 @@ export function WorkspaceBranchPicker({
     () => createEnvironmentNameSelector(environmentId),
     [environmentId]
   )
-  const environmentName = useAppStore(selectEnvironmentName)
+  const environmentName = useAppStoreKey('runtimeEnvironments', selectEnvironmentName)
   // Workspace rows need every worktree, not a folder section's owner-only map.
-  const worktreeMap = useAppStore((state) => getIndexedWorktreeMap(selectWorktreesByRepo(state)))
-  const agentWorking = useAppStore(
+  const worktreeMap = useAppStateValue((state) =>
+    getIndexedWorktreeMap(selectWorktreesByRepo(state))
+  )
+  const agentWorking = useAppStateValue(
     (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasLiveWorking
   )
   const showDirtyBlocker =

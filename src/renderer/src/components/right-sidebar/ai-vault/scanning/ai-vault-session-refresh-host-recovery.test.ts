@@ -25,11 +25,8 @@ const harness = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/store/index', () => ({
-  useAppStore: Object.assign(
-    (select: (s: typeof harness.store) => unknown) => select(harness.store),
-    { getState: () => harness.store }
-  )
+vi.mock('@/store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => harness.store)
 }))
 // Stands in for the contact owner: marks move only when this client regains contact.
 vi.mock('@/runtime/hosts/connections/runtime-host-contact-regained', () => {
@@ -262,6 +259,16 @@ describe('useAiVaultSessionRefresh wake intent', () => {
     await answerScan(hostIssueResult())
     await answerScan(hostIssueResult())
     expect(sent()).toEqual([asPoll(true), asPoll(false)])
+  })
+
+  it('lists for the Refresh button as the person’s, never a poll', async () => {
+    const { result } = renderRefresh(WSL_SCOPE)
+    await answerScan(hostIssueResult())
+    await act(async () => {
+      void result.current.refresh({ force: true })
+    })
+    await answerScan(hostIssueResult())
+    expect(sent()).toEqual([asPoll(true), { ...asPoll(false), force: true }])
   })
 
   it('sends the contact-regained rescan as a poll', async () => {

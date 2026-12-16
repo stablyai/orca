@@ -3,6 +3,7 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import { isProjectsHiddenHost } from '../../../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { ProjectGroupSettingsEntry } from '../repository/hooks/use-supported-group-hook-settings'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
@@ -19,12 +20,12 @@ export function useSettingsProjectTree(args: {
   repos: readonly Repo[]
   hookSettingsGroups: readonly ProjectGroupSettingsEntry[]
 }): readonly SettingsProjectTreeNode[] {
-  const rawProjectGroups = useAppStore((s) => s.projectGroups)
+  const rawProjectGroups = useAppStoreKey('projectGroups')
   const projectGroups = useMemo(
     () => rawProjectGroups.filter((group) => !isProjectsHiddenHost(getRepoExecutionHostId(group))),
     [rawProjectGroups]
   )
-  const projectOrderBy = useAppStore((s) => s.projectOrderBy)
+  const projectOrderBy = useAppStoreKey('projectOrderBy')
   // Capture numeric activity timestamps by value once per Settings visit in Recent mode:
   // worktreeActivityStamps.table is mutated in place, so holding the slot object would drift on later rebuilds.
   const repoLastActivityAt = useMemo(() => {

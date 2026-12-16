@@ -8,7 +8,7 @@ import {
   workspaceOwnerHostId,
   workspaceRowOwnerKeys
 } from '@/lib/workspace/ownership/workspace-row-owner-host'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 
 export {
@@ -46,7 +46,10 @@ export function selectWslHostUnavailableReason(
 export function useWslHostUnavailableReason(
   worktreeId: string | null | undefined
 ): WslHostUnavailableReason | null {
-  return useAppStoreFields(worktreeId ? availabilityKeys : [], (state) =>
-    selectWslHostUnavailableReason(state, worktreeId)
+  return useAppStoreFieldsWhen(
+    Boolean(worktreeId),
+    availabilityKeys,
+    (state) => selectWslHostUnavailableReason(state, worktreeId),
+    null
   )
 }

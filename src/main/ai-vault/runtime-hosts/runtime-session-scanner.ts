@@ -98,7 +98,9 @@ export async function scanRuntimeAiVaultSessions(
       signal: options.signal,
       responseTimeoutMs: options.responseTimeoutMs,
       // An automatic refresh is a poll: an idle host is never woken or kept awake by it.
-      ...(options.background === true ? { background: true } : {})
+      ...(options.background === true ? { background: true } : {}),
+      // A person's own list (Refresh, a host pick) may start a host Orca stopped idle.
+      ...(options.background !== true && options.wake === true ? { wake: true } : {})
     }
   )
   if (response.ok === true) {
@@ -181,7 +183,12 @@ export async function prepareRuntimeAiVaultSessionResume(
     userDataPath,
     environmentId,
     'aiVault.prepareSessionResume',
-    args
+    args,
+    undefined,
+    undefined,
+    undefined,
+    // Only a person resumes a session: it may start a host Orca stopped idle.
+    { wake: true }
   )
   if (response.ok !== true) {
     if (
@@ -214,7 +221,10 @@ export async function deleteRuntimeAiVaultSession(
     'aiVault.deleteSession',
     runtimeAiVaultDeleteSessionParams(args),
     undefined,
-    args.expectedEnvironmentPairingRevision
+    args.expectedEnvironmentPairingRevision,
+    undefined,
+    // Only a person deletes a session, after confirming: it may start a host Orca stopped idle.
+    { wake: true }
   )
   return readRuntimeAiVaultDeleteSessionResponse(response, args.agent)
 }

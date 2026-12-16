@@ -60,6 +60,16 @@ export class DesktopCore {
   watcherShutdownDone = false
   automations: AutomationService | null = null
   pluginService: PluginService | null = null
+  ensurePluginsInitialized:
+    | ((options?: {
+        activatedAtRuntime?: boolean
+        reconcileTeamPolicyImmediately?: boolean
+      }) => Promise<PluginService | null>)
+    | null = null
+  stopLazyPluginWatchers: (() => void) | null = null
+  pendingPluginInitialization: Promise<void> | null = null
+  pendingDisabledPluginAutomationPersistence: Promise<void> | null = null
+  onPluginsInitialized: (() => void) | null = null
   stopTeamPluginPolicy: (() => void) | null = null
   pluginKillListService: PluginKillListService | null = null
   pluginInstallStatsService: PluginInstallStatsService | null = null
