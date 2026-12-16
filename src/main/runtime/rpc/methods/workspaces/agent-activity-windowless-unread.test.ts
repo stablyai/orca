@@ -37,3 +37,21 @@ it('drops the read cutoff and holds the turn in view when asked, keeping a read 
   expect(ui.acknowledgedAgentsByPaneKey).toEqual({ [LATER]: readAt })
   expect(ui.manuallyUnreadTurnsByPaneKey).toEqual({ [PANE]: 1500 })
 })
+
+it('keeps a manual unread of a later turn marked while the request waited', async () => {
+  const r = await rig()
+  vi.spyOn(r.runtime, 'readAgentStatusOfPanes').mockReturnValue([
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the turn reads.
+    { paneKey: PANE, state: 'working', stateStartedAt: 1500 } as never
+  ])
+  vi.spyOn(r.runtime, 'applyAgentPaneActivity').mockImplementation(async () => {
+    await r.call('owner-desk', 'agentActivity.mark', {
+      patch: { manuallyUnreadTurnsByPaneKey: { [PANE]: 2500 } }
+    })
+    throw new Error('agent_activity_needs_desktop_window')
+  })
+
+  await r.call('owner-phone', 'agentActivity.setRead', { paneKeys: [PANE], read: false })
+
+  expect(r.profile.getUI().manuallyUnreadTurnsByPaneKey).toEqual({ [PANE]: 2500 })
+})

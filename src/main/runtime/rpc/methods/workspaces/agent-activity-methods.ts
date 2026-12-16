@@ -127,7 +127,7 @@ function windowlessReadPatch(
 /**
  * A window's unread: drop the read cutoff and hold the pane's current turn as manually unread, so a client
  * showing the pane doesn't read it straight back and a working turn reads unread too. A read that landed
- * after the request stays.
+ * after the request stays, as does a manual unread of a later turn.
  */
 function windowlessUnreadPatch(
   paneKeys: readonly string[],
@@ -143,7 +143,8 @@ function windowlessUnreadPatch(
     }
     acknowledged[key] = null
     const turn = turnOf(key)
-    if (turn !== undefined && turn > 0) {
+    // A manual unread of a later turn, marked while this request waited, stays.
+    if (turn !== undefined && turn > 0 && (marks.manuallyUnreadTurnsByPaneKey[key] ?? 0) <= turn) {
       unread[key] = turn
     }
   }
