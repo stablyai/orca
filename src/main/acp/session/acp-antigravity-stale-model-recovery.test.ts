@@ -737,6 +737,8 @@ it('retains the restart account check when a queued card gets a new submission I
         { ...params, continuation: true }
       )
     ).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+    const session = chat.rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!
+    expect(session.restartSelection?.messageId).toBe(id)
     select('b')
     select('a')
     await chat.finishTurn(chat.agents[0]!, initial.id)
@@ -747,3 +749,48 @@ it('retains the restart account check when a queued card gets a new submission I
     select(null)
   }
 })
+
+it.each([2, 20])(
+  'reads no journal state for earlier restarts once each one settled (%i restarts)',
+  async (count) => {
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [] })
+    try {
+      const chat = await openAntigravityChat(answerWithNeon, async () => ({
+        key: 'a',
+        target: 'a'
+      }))
+      const journal = chat.rig.journal()
+      const cards = vi.spyOn(journal.queuedMessages, 'get')
+      const submissions = vi.spyOn(journal.reads, 'submission')
+      const restarts: string[] = []
+      let reads = 0
+      for (let index = 0; index < count; index++) {
+        const params = hostTestSendParams(`Continue after restart ${index}`)
+        params.envelope.expectedRuntimeFence =
+          chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+        const id = params.envelope.clientOperationId
+        cards.mockClear()
+        submissions.mockClear()
+        expect(
+          await chat.rig.host.send(
+            { callerKey: 'trusted-local:restart-continuation' },
+            { ...params, continuation: true }
+          )
+        ).toMatchObject({ ok: true })
+        reads += [...cards.mock.calls, ...submissions.mock.calls].filter(([messageId]) =>
+          restarts.includes(messageId)
+        ).length
+        restarts.push(id)
+        const prompt = await chat.request(chat.agents[0]!, PROMPT, index)
+        chat.agents[0]!.reply(prompt, { stopReason: 'end_turn' })
+        await eventually(async () => {
+          expect(await chat.rig.submission(id)).toMatchObject({ dispatchState: 'accepted' })
+        })
+      }
+      expect(reads).toBe(0)
+      expect(chat.agents).toHaveLength(1)
+    } finally {
+      AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+    }
+  }
+)

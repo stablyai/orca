@@ -1,3 +1,5 @@
+import { forgetNativeChatPrompt } from '../../../telemetry/native-chat-prompt-submissions'
+import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
 import { RestartContinuationSupersededError } from '../recovery/structured-agent-session-restart-continuation'
 import { captureRestartAccount } from '../../../antigravity/agy-restart-selection'
 import { STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER } from '../recovery/structured-agent-session-restart-resume-wiring'
@@ -206,6 +208,16 @@ export async function readStructuredAgentSessionFailureWordsContext(
   return body?.kind === 'message' && body.command?.name === 'compact'
     ? { ...words, command: 'compact' }
     : words
+}
+
+/** The journal never took this send. */
+export function forgetUnadmittedSend(
+  context: Pick<StructuredAgentSessionMutationContext, 'sessions'>,
+  ctx: { sessionId: string; journal: AgentSessionJournal },
+  id: string
+): void {
+  forgetNativeChatPrompt(ctx.journal, id)
+  settleRestartSelection(context.sessions.get(ctx.sessionId), id)
 }
 
 export async function beforeSend(

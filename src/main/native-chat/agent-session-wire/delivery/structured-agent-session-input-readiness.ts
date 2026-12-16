@@ -18,6 +18,27 @@ import { agentJournalSubmissionKey } from '../../../../shared/agent-session/jour
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 
+/** A settled restart send needs no account check and no journal read on the next restart. */
+export function settleRestartSelection(
+  session: Pick<StructuredAgentSessionHostSession, 'restartSelection'> | undefined,
+  messageId: string
+): void {
+  if (session?.restartSelection?.messageId === messageId) {
+    delete session.restartSelection
+  }
+}
+
+/** Readiness refused this send before handover; its rejection is final. */
+export async function rejectUnreadyInput(
+  session: StructuredAgentSessionHostSession,
+  clientMessageId: string,
+  fence: number,
+  outcome: NonNullable<StructuredAgentSessionInputNotAdmitted['outcome']>
+): Promise<void> {
+  await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
+  settleRestartSelection(session, clientMessageId)
+}
+
 /** Queue conversion and provider handoff use the same live child acceptance rule. */
 export function structuredAgentSessionChildAcceptsInput(input: {
   child: StructuredAgentSessionProviderChild | null | undefined

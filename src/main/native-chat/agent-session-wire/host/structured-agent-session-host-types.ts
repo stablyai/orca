@@ -381,6 +381,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   workChanged?: () => void
   holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>
   settleEndedInput?: (owner: () => void) => Promise<void>
+  /** The journal recorded this send as accepted or rejected. */
+  settled?: (clientMessageId: string) => void
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined
