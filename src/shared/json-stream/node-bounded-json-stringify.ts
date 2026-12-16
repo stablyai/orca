@@ -16,6 +16,7 @@ function jsonStringBytes(value: string, remaining: number): number {
     return minimum
   }
   if(value.length>=16 && !/[^\x20-\x7f]|["\\]/.test(value)) return minimum
+  if(value.length>=128 && !/(?:[^\x20-\uffff]|["\\\ud800-\udfff])/.test(value)) return 2+Buffer.byteLength(value,'utf8')
   let bytes = 2
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index)
