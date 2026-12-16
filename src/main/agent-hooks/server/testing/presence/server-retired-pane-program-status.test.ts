@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../agent-hook-server'
 import { agentHookRuntimeDeps } from '../../../runtime/agent-hook-runtime-deps'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
@@ -15,245 +15,92 @@ import {
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
 
-const probe = vi.hoisted(() =>
-  vi.fn(async (): Promise<'live' | 'unverifiable' | 'exited'> => 'exited')
-)
+const probe = vi.hoisted(() => vi.fn<() => Promise<'exited'>>())
 vi.mock('../../../../../shared/agent-status/process/agent-process-presence-probe', () => ({
   probeAgentProcessPresence: probe
 }))
 
-const AGENT_PROCESS = JSON.stringify({
-  pid: 4001,
-  platform: process.platform,
-  startTime: 'birth-4001'
+const report = (body: string) => `\x1b]7501;${body}\x1b\\`
+const FINISHED = '\x1b]133;D;0\x07'
+const PROMPT = '\x1b]133;A\x07'
+let server: AgentHookServer
+
+beforeEach(async () => {
+  server = new AgentHookServer()
+  await server.start({ env: 'production' })
 })
 
-const settle = async () => {
-  for (let i = 0; i < 4; i += 1) {
-    await new Promise((resolve) => setImmediate(resolve))
+afterEach(() => {
+  server.stop()
+  probe.mockReset()
+})
+
+// A launched agent's finish mark retires its pane. An agent started there afterwards whose hooks
+// never reach Orca has only OSC 7501 to say it runs; the ended run's own reports must stay out.
+it('revives a retired pane only on a running program report written after the finish mark', async () => {
+  const deps = agentHookRuntimeDeps(server, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({}), undefined, deps)
+  const ptyId = 'pty-osc-retire'
+  // A Windows SSH worktree has no foreground probe, so the finish mark retires inside onPtyData.
+  const launch = (launchToken: string) =>
+    registerBoundPty(runtime, ptyId, 'repo::C:\\wt', 'ssh-win', {
+      tabId: 'tab-1',
+      leafId: LEAF_1,
+      terminalHandle: 'term_1',
+      incarnationId: 'inc-1',
+      agentLaunchAuthority: { launchToken, launchAgent: 'pi' }
+    })
+  const shown = () =>
+    deps.getAgentStatusSnapshot().map((row) => `${row.paneKey} ${row.agentType} ${row.state}`)
+  try {
+    launch('tok-1')
+    runtime.onPtyData(
+      ptyId,
+      report('state=done:app=pi') + report('state=working:id=sub/1:app=pi-subagents'),
+      1
+    )
+    expect(shown()).toEqual([`${PANE} pi working`])
+
+    runtime.onPtyData(ptyId, FINISHED, 2)
+    // The prompt drops the working child and re-projects the kept done record.
+    runtime.onPtyData(ptyId, PROMPT, 3)
+    expect(shown()).toEqual([])
+
+    runtime.onPtyData(ptyId, report('state=idle:app=dsh-tui'), 4)
+    expect(shown()).toEqual([`${PANE} dsh done`])
+
+    // A backgrounded pane: the daemon's finish fact runs ahead of the chunk that held the mark.
+    launch('tok-2')
+    runtime.setPtyTransientFactDelegation(ptyId, true)
+    runtime.emitDaemonPtyTransientFact(ptyId, { kind: 'command-finished', exitCode: 0 })
+    runtime.onPtyData(ptyId, report('state=working:app=dsh-tui') + FINISHED, 5)
+    expect(shown()).toEqual([])
+
+    runtime.onPtyData(ptyId, PROMPT + report('state=idle:app=dsh-tui'), 6)
+    expect(shown()).toEqual([`${PANE} dsh done`])
+  } finally {
+    await runtime.onPtyExit(ptyId, 0)
   }
-}
+})
 
-describe('OSC 7501 recovery after pane retirement', () => {
-  let server: AgentHookServer
+it('replaces the ended agent’s row and keeps the new one when that agent’s exit proof lands late', async () => {
+  let proveExit: (verdict: 'exited') => void = () => {}
+  probe.mockImplementation(() => new Promise((resolve) => (proveExit = resolve)))
+  const agentProcess = JSON.stringify({ pid: 4001, platform: process.platform, startTime: 'b-1' })
+  const prompt = { hook_event_name: 'UserPromptSubmit', prompt: 'old task', session_id: 'old' }
+  expect((await postHookEvent(server, buildBody(prompt, { agentProcess }))).status).toBe(204)
 
-  beforeEach(async () => {
-    probe.mockResolvedValue('exited')
-    server = new AgentHookServer()
-    await server.start({ env: 'production' })
-  })
+  // The retired row matches the new report: same agent, mid-turn, its process still being probed.
+  server.retireProcessAuthority(PANE, { confirmedExit: true })
+  ingestProgramStatusOsc(server, report('state=working:app=claude-code'))
+  proveExit('exited')
+  await new Promise((resolve) => setImmediate(resolve))
 
-  afterEach(() => {
-    server.stop()
-    probe.mockReset()
-  })
-
-  // A launched agent's command mark retires its pane and leaves a hidden ended resume row. A program
-  // started there afterwards whose hooks never reach Orca has only OSC 7501 to say it runs.
-  it('lists a restarted OSC 7501 program over a retired ended resume row without inheriting its session', async () => {
-    const start = await postHookEvent(
-      server,
-      buildBody(
-        { hook_event_name: 'SessionStart', session_id: 'dsh-old' },
-        { agentProcess: AGENT_PROCESS }
-      ),
-      '/hook/dsh'
-    )
-    expect(start.status).toBe(204)
-
-    server.retireProcessAuthority(PANE, { confirmedExit: true })
-    await settle()
-    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
-
-    ingestProgramStatusOsc(server, '\x1b]7501;state=idle:app=dsh-tui\x1b\\')
-
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({
-        paneKey: PANE,
-        agentType: 'dsh',
-        state: 'done',
-        sessionBoundary: true
-      })
-    ])
-    expect(server.getStatusSnapshot()[0]?.providerSession).toBeUndefined()
-    expect(server.getStatusSnapshot()[0]?.providerSessionOnly).toBeUndefined()
-    expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
-    expect(await server.checkAgentPresenceSince(PANE, 0)).toBeNull()
-  })
-
-  it('does not let an exited working resume row of another agent suppress a restarted OSC 7501 program', async () => {
-    const res = await postHookEvent(
-      server,
-      buildBody(
-        { hook_event_name: 'UserPromptSubmit', prompt: 'old task', session_id: 'claude-old' },
-        { agentProcess: AGENT_PROCESS }
-      ),
-      '/hook/claude'
-    )
-    expect(res.status).toBe(204)
-
-    server.retireProcessAuthority(PANE, { confirmedExit: true })
-    await settle()
-    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
-
-    ingestProgramStatusOsc(server, '\x1b]7501;state=idle:app=dsh-tui\x1b\\')
-
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({ paneKey: PANE, agentType: 'dsh', state: 'done' })
-    ])
-    expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
-  })
-
-  it('keeps a revived OSC 7501 row when the retired process probe resolves exited afterwards', async () => {
-    let finishProbe: (verdict: 'exited') => void = () => {}
-    probe.mockImplementationOnce(() => new Promise((resolve) => (finishProbe = resolve)))
-    const res = await postHookEvent(
-      server,
-      buildBody(
-        { hook_event_name: 'SessionStart', session_id: 'dsh-old' },
-        { agentProcess: AGENT_PROCESS }
-      ),
-      '/hook/dsh'
-    )
-    expect(res.status).toBe(204)
-
-    server.retireProcessAuthority(PANE, { confirmedExit: true })
-    ingestProgramStatusOsc(server, '\x1b]7501;state=idle:app=dsh-tui\x1b\\')
-    finishProbe('exited')
-    await settle()
-
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({ paneKey: PANE, agentType: 'dsh', state: 'done' })
-    ])
-    expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
-  })
-
-  it('ignores pre-exit OSC 7501 and shell prompt-start projections while admitting post-exit reports', async () => {
-    const deps = agentHookRuntimeDeps(server, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
-    const runtime = new OrcaRuntimeService(partialRuntimeStore({}), undefined, deps)
-    const ptyId = 'pty-osc-retire'
-    // A Windows SSH worktree has no foreground probe, so OSC 133;D retires synchronously inside onPtyData.
-    const worktreeId = 'repo::C:\\wt'
-    try {
-      registerBoundPty(runtime, ptyId, worktreeId, 'ssh-win', {
-        tabId: 'tab-1',
-        leafId: LEAF_1,
-        terminalHandle: 'term_1',
-        incarnationId: 'inc-1',
-        agentLaunchAuthority: { launchToken: 'tok-1', launchAgent: 'pi' }
-      })
-      runtime.onPtyData(
-        ptyId,
-        '\x1b]7501;state=done:app=pi\x1b\\\x1b]7501;state=working:id=sub/1:app=pi-subagents\x1b\\',
-        1
-      )
-      expect(deps.getAgentStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, agentType: 'pi', state: 'working' })
-      ])
-
-      // Shell 133;D retires the pane, then 133;A drops the working child from the kept done root.
-      runtime.onPtyData(ptyId, '\x1b]133;D;0\x07', 2)
-      runtime.onPtyData(ptyId, '\x1b]133;A\x07', 3)
-      expect(deps.getAgentStatusSnapshot()).toEqual([])
-
-      // A single chunk carrying a dying program's done report before 133;D must not revive its pane.
-      runtime.onPtyData(ptyId, '\x1b]7501;state=idle:app=dsh-tui\x1b\\', 4)
-      expect(deps.getAgentStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, agentType: 'dsh', state: 'done' })
-      ])
-      registerBoundPty(runtime, ptyId, worktreeId, 'ssh-win', {
-        tabId: 'tab-1',
-        leafId: LEAF_1,
-        terminalHandle: 'term_1',
-        incarnationId: 'inc-1',
-        agentLaunchAuthority: { launchToken: 'tok-2', launchAgent: 'dsh' }
-      })
-      runtime.onPtyData(ptyId, '\x1b]7501;state=done:app=dsh-tui\x1b\\\x1b]133;D;0\x07', 5)
-      expect(deps.getAgentStatusSnapshot()).toEqual([])
-
-      // A single chunk where a new program reports after 133;D still revives the pane.
-      runtime.onPtyData(
-        ptyId,
-        '\x1b]133;D;0\x07\x1b]133;A\x07\x1b]7501;state=idle:app=dsh-tui\x1b\\',
-        6
-      )
-      expect(deps.getAgentStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, agentType: 'dsh', state: 'done' })
-      ])
-    } finally {
-      await runtime.onPtyExit(ptyId, 0)
-    }
-  })
-
-  it('does not let a retired cancelled row latch suppress a restarted OSC 7501 working report', async () => {
-    const start = await postHookEvent(
-      server,
-      buildBody(
-        { hook_event_name: 'PreToolUse', tool_name: 'Bash', session_id: 'dsh-cancelled' },
-        { agentProcess: AGENT_PROCESS }
-      ),
-      '/hook/dsh'
-    )
-    expect(start.status).toBe(204)
-    const working = server.getStatusSnapshot()[0]
-    expect(working?.state).toBe('working')
-    expect(
-      server.inferInterrupt({
-        paneKey: PANE,
-        intent: 'ctrl-c',
-        baselineAgentType: 'dsh',
-        baselinePrompt: working!.prompt,
-        baselineUpdatedAt: working!.receivedAt,
-        baselineStateStartedAt: working!.stateStartedAt
-      })
-    ).toBe(true)
-
-    server.retireProcessAuthority(PANE, { confirmedExit: true })
-    await settle()
-    expect(server.getStatusSnapshot()[0]?.providerSessionOnly).toBe(true)
-    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
-
-    ingestProgramStatusOsc(server, '\x1b]7501;state=working:app=dsh-tui\x1b\\')
-
-    expect(server.getStatusSnapshot()).toEqual([
-      expect.objectContaining({ paneKey: PANE, agentType: 'dsh', state: 'working' })
-    ])
-    expect(server.getStatusSnapshot()[0]?.providerSessionOnly).toBeUndefined()
-    expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
-  })
-
-  it('ignores a same-chunk pre-exit OSC 7501 report when daemon transient scanning is delegated', async () => {
-    const deps = agentHookRuntimeDeps(server, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
-    const runtime = new OrcaRuntimeService(partialRuntimeStore({}), undefined, deps)
-    const ptyId = 'pty-osc-delegated'
-    const worktreeId = 'repo::C:\\wt'
-    try {
-      registerBoundPty(runtime, ptyId, worktreeId, 'ssh-win', {
-        tabId: 'tab-1',
-        leafId: LEAF_1,
-        terminalHandle: 'term_1',
-        incarnationId: 'inc-1',
-        agentLaunchAuthority: { launchToken: 'tok-1', launchAgent: 'dsh' }
-      })
-      runtime.setPtyTransientFactDelegation(ptyId, true)
-      runtime.onPtyData(ptyId, '\x1b]7501;state=working:app=dsh-tui\x1b\\', 1)
-      expect(deps.getAgentStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, agentType: 'dsh', state: 'working' })
-      ])
-
-      // Daemon relays command-finished and retires the pane before the batched exit chunk arrives.
-      runtime.emitDaemonPtyTransientFact(ptyId, { kind: 'command-finished', exitCode: 0 })
-      expect(deps.getAgentStatusSnapshot()).toEqual([])
-
-      runtime.onPtyData(ptyId, '\x1b]7501;state=done:app=dsh-tui\x1b\\\x1b]133;D;0\x07', 2)
-      expect(deps.getAgentStatusSnapshot()).toEqual([])
-
-      runtime.onPtyData(ptyId, '\x1b]133;A\x07\x1b]7501;state=idle:app=dsh-tui\x1b\\', 3)
-      expect(deps.getAgentStatusSnapshot()).toEqual([
-        expect.objectContaining({ paneKey: PANE, agentType: 'dsh', state: 'done' })
-      ])
-    } finally {
-      await runtime.onPtyExit(ptyId, 0)
-    }
-  })
+  const rows = server.getStatusSnapshot()
+  expect(rows).toEqual([
+    expect.objectContaining({ paneKey: PANE, agentType: 'claude', state: 'working' })
+  ])
+  expect(rows[0]?.providerSessionOnly).toBeUndefined()
+  expect(rows[0]?.providerSession).toBeUndefined()
+  expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
 })

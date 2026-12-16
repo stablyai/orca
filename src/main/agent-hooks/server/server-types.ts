@@ -33,7 +33,7 @@ export type AgentStatusDispositionEvent = {
   launchToken?: string
   /** Host/workspace provenance matched internally to a retained authority commitment. */
   retainedLaunchTokenHash?: string
-  /** Foreground argv, or the program's own OSC 7501 report, proves an agent runs in the pane now. */
+  /** Foreground argv proves a fresh agent command. */
   processNewTurn?: boolean
   /** Local hook sender process, checked against this host's cached pane-root verdict. */
   localProcess?: AgentProcessIdentity

@@ -2,6 +2,7 @@ import {
   programStatusFacetsEqual,
   type ProgramStatusFacet
 } from '../../../../shared/program-status/facet'
+import { programStatusStateOutlivesProgram } from '../../../../shared/program-status/protocol'
 import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { EnrichedAgentHookEventPayload } from '../server-types'
 import { isOpenCodeHookRow } from './hook-precedence'
@@ -48,6 +49,12 @@ export class ProgramStatusFacetStore {
 
   get(paneKey: string): ProgramStatusFacet | undefined {
     return this.byPaneKey.get(paneKey)?.facet
+  }
+
+  /** The pane's program reports itself running; a kept done/error record outlives its program. */
+  isLive(paneKey: string): boolean {
+    const facet = this.byPaneKey.get(paneKey)?.facet
+    return facet !== undefined && !programStatusStateOutlivesProgram(facet.state)
   }
 
   /** Return the latest working transition time while consuming states in report order. */

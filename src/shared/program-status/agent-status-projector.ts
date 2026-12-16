@@ -97,8 +97,6 @@ export type ProgramStatusPayload = {
   payload: ParsedAgentStatusPayload
   offset: number
   removesRow?: true
-  /** Emitted by prompt-start or full-reset ending a program, or superseded by one in the same chunk. */
-  programEnded?: true
 }
 
 /** Children report only changes, so a hold none refreshed within `lapseAfterMs` settles to the lead's verdict; its stamp keeps that quiet. */
@@ -280,11 +278,11 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
 
   return {
     process: (data) => {
+      const events = scan(data)
       const payloads: ProgramStatusPayload[] = []
       const rootChanges: ProgramStatusRootChange[] = []
       const facetBefore = lastFacet
-      let markedEndedCount = 0
-      for (const event of scan(data)) {
+      for (const event of events) {
         let changed: boolean
         switch (event.type) {
           case 'query':
@@ -328,19 +326,15 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
             payloads.push({ payload, offset: event.offset })
           }
         }
-        if (ended) {
-          for (; markedEndedCount < payloads.length; markedEndedCount += 1) {
-            payloads[markedEndedCount]!.programEnded = true
-          }
-        }
         // After the ending event's own projection, so only the next report opens a new invocation.
         if (endsInvocation) {
           invocationEnded = true
         }
       }
-      return lastFacet === facetBefore
-        ? { payloads, rootChanges }
-        : { payloads, rootChanges, facet: lastFacet ?? null }
+      if (lastFacet === facetBefore) {
+        return { payloads, rootChanges }
+      }
+      return { payloads, rootChanges, facet: lastFacet ?? null }
     }
   }
 }

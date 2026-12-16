@@ -20,6 +20,7 @@ import type { ParsedAgentStatusPayload } from '../../../../shared/agent-status/c
 import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { lapsedProgramStatusChildHold } from '../../../../shared/program-status/agent-status-projector'
+import { createOsc133CommandFinishedScanner } from '../../../../shared/terminal/output/terminal-osc133-command-finished'
 
 // Why: programs report only changes, so a long `working` renews its row inside AGENT_STATUS_STALE_AFTER_MS.
 const PROGRAM_STATUS_LEASE_RENEWAL_MS = 10 * 60 * 1000
@@ -117,9 +118,7 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
       | { renewsProgramStatusLease: true }
       | { lapsesProgramStatusChildHold: true },
     /** False for rows projected from the screen: they are not the agent's own prompt state. */
-    recordsPromptLifecycle = true,
-    /** Byte end of this chunk's last OSC 133;D in cleanData; earlier OSC 7501 reports predate exit. */
-    lastCommandFinishedOffset = -1
+    recordsPromptLifecycle = true
   ): void {
     const facet = chunk.programStatusFacet
     if (chunk.payloads.length === 0 && facet === undefined) {
@@ -148,17 +147,14 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
         }
       }
     }
-    for (let index = 0; index < chunk.payloads.length; index += 1) {
-      const payload = chunk.payloads[index]!
-      const fromProgramStatus = chunk.programStatusPayloads?.has(payload) === true
-      const offset = chunk.payloadCleanOffsets?.[index]
-      const endsProgramStatus =
-        fromProgramStatus &&
-        (chunk.programStatusEnded?.has(payload) === true ||
-          (lastCommandFinishedOffset >= 0 &&
-            offset !== undefined &&
-            offset <= lastCommandFinishedOffset))
-      if (fromProgramStatus) {
+    // The finish mark's own scan (the daemon's runs ahead of these bytes) has retired the pane by
+    // now; a report the ended program wrote before the mark must not revive it.
+    const commandFinishedAt =
+      chunk.programStatusPayloads && chunk.cleanData?.includes('\x1b]133;D')
+        ? createOsc133CommandFinishedScanner(() => {}).scan(chunk.cleanData)
+        : -1
+    for (const [index, payload] of chunk.payloads.entries()) {
+      if (chunk.programStatusPayloads?.has(payload)) {
         this.trackProgramStatusLease(ptyId, payload)
       }
       // Why not gated on a listener: the prompt lifecycle is main's own state, read by
@@ -179,11 +175,13 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
             ...target,
             payload,
             ...provenance,
-            ...(fromProgramStatus ? { fromProgramStatus: true } : {}),
+            ...(chunk.programStatusPayloads?.has(payload) ? { fromProgramStatus: true } : {}),
             ...(chunk.programStatusRowRemovals?.has(payload)
               ? { removesProgramStatusRow: true }
               : {}),
-            ...(endsProgramStatus ? { endsProgramStatus: true } : {})
+            ...((chunk.payloadCleanOffsets?.[index] ?? Infinity) <= commandFinishedAt
+              ? { precedesCommandFinish: true }
+              : {})
           })
         } catch (err) {
           console.error('[runtime] terminal agent status listener threw', {

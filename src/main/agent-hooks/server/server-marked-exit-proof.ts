@@ -128,14 +128,14 @@ export abstract class AgentHookServerMarkedExitProof extends AgentHookServerTabC
       return
     }
     this.aliveAfterMark.delete(resolved)
-    // A newer live agent owns the pane, even one that reported no process: this end is not its news.
+    // A newer live agent owns the pane, even one that reported no process, or whose row names no
+    // presence at all (OSC 7501): this end is not its news.
     const row = this.state.lastStatusByPaneKey.get(resolved)
     const now = row?.agentPresence
     if (
-      row &&
-      !row.providerSessionOnly &&
-      !now?.ended &&
-      !(now?.process && isSameAgentProcess(now.process, marked.process))
+      now
+        ? !now.ended && !(now.process && isSameAgentProcess(now.process, marked.process))
+        : row !== undefined && !row.providerSessionOnly
     ) {
       return
     }

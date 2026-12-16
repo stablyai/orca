@@ -79,9 +79,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
   protected abstract emitTerminalAgentStatusEvents(
     ptyId: string,
     chunk: Pick<ProcessedAgentStatusChunk, 'payloads'> & Partial<ProcessedAgentStatusChunk>,
-    provenance?: { origin: 'process'; yieldsToHookSince: number },
-    recordsPromptLifecycle?: boolean,
-    lastCommandFinishedOffset?: number
+    provenance?: { origin: 'process'; yieldsToHookSince: number }
   ): void
   protected abstract restoreAgentPromptLifecycleByteOrder(
     ptyId: string,
@@ -271,7 +269,6 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     const titleTrackerEntry = this.getOrCreatePtyTitleTrackerEntry(ptyId)
     titleTrackerEntry.applyingChunk = true
     titleTrackerEntry.chunkTouchedSessionTabs = false
-    let lastCommandFinishedOffset = -1
     try {
       for (const payload of agentStatusChunk.payloads) {
         // Execution hosts own OSC 7501 rows and their facet/hook precedence (matching byte-mode pty-output-processor).
@@ -281,12 +278,11 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
       }
       // Background CLI PTYs may lack pane keys; retain first-party status on the always-addressable PTY record.
       recordPtyExplicitAgentStatus(this.ptysById.get(ptyId), agentStatusChunk)
-      lastCommandFinishedOffset = titleTrackerEntry.tracker.handleChunk(cleanData, {
+      titleTrackerEntry.tracker.handleChunk(cleanData, {
         titleScanData: titleInput,
         preScannedTitles: titleEntries,
         containsOscIntroducer: cleanHasOscIntroducer,
-        programActivity: agentStatusChunk.programActivity,
-        needsCommandFinishedOffset: (agentStatusChunk.programStatusPayloads?.size ?? 0) > 0
+        programActivity: agentStatusChunk.programActivity
       })
       // Keep Command Code facts in this chunk's batch; exclude OSC 9999 payloads from its bounded text window.
       titleTrackerEntry.commandCodeDetector?.observe(cleanData)
@@ -294,13 +290,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
       titleTrackerEntry.applyingChunk = false
       try {
         // Cross-channel order is status, titles, bell; publish agentStatus:set before pty:sideEffect.
-        this.emitTerminalAgentStatusEvents(
-          ptyId,
-          agentStatusChunk,
-          undefined,
-          true,
-          lastCommandFinishedOffset
-        )
+        this.emitTerminalAgentStatusEvents(ptyId, agentStatusChunk)
         const lastPayloadTitleOffset =
           agentStatusChunk.lastPayloadCleanOffset === null
             ? null

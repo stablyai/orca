@@ -35,14 +35,17 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     observedAt?: number,
     mutationBefore?: EnrichedAgentHookEventPayload,
     newRun = false,
-    retireBinding = false
+    retireBinding = false,
+    /** The pane's row is an ended agent's: it is `mutationBefore`, and the new row is not built on it. */
+    replacesEndedAgent = false
   ): EnrichedAgentHookEventPayload | undefined {
     const { restated, settlesClaudePermission } = this.takeRestatement()
-    const recordedRow = this.state.lastStatusByPaneKey.get(incoming.paneKey)
+    const rows = replacesEndedAgent ? undefined : this.state.lastStatusByPaneKey
+    const recordedRow = rows?.get(incoming.paneKey)
     const sender = incoming.agentPresence?.process
     const rootContext = previewHookPresence(
       incoming,
-      newRun && recordedRow?.agentPresence?.ended ? undefined : recordedRow,
+      recordedRow,
       (origin === 'hook' || origin === 'launch') && !restated,
       retireBinding,
       // A relay's owner is root proof only with the binding this link issued for the pane; its
@@ -85,9 +88,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       this.forgetAgentExit(payload.paneKey)
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
-    const previous = this.state.lastStatusByPaneKey.get(payload.paneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
+    const previous = rows?.get(payload.paneKey) as EnrichedAgentHookEventPayload | undefined
     const rowBefore = mutationBefore ?? previous
     if (
       previous?.paneSleep &&
@@ -134,7 +135,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
         previous && !rootContext.acquired && this.sameTerminalOwner(previous, terminalOwnedPayload)
           ? {
               agentType: previous.payload.agentType,
-              state: previous.providerSessionOnly ? 'done' : previous.payload.state,
+              state: previous.payload.state,
               updatedAt: previous.receivedAt,
               restoredUnconfirmed: previous.restoredUnconfirmed,
               agentPresence: previous.providerSessionOnly ? undefined : rootContext.owner
@@ -212,13 +213,13 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       !!previous && this.sameTerminalOwner(previous, stateReconciledPayload),
       rootContext.returningProviderSession
     )
-    const attachedPayload = attachClaudePermissionToolUseId(
-      previous,
-      resolvedHookAgentType(rootContextPreservingPayload, identity.agentType)
+    const identityResolvedPayload = resolvedHookAgentType(
+      rootContextPreservingPayload,
+      identity.agentType
     )
+    const attachedPayload = attachClaudePermissionToolUseId(previous, identityResolvedPayload)
     // Resolve cancellation before permission holds adopt a replayed main-agent observation.
-    const prior = newRun ? undefined : previous
-    const latch = resolveCancelVerdictLatch(prior, attachedPayload, Date.now())
+    const latch = resolveCancelVerdictLatch(previous, attachedPayload, Date.now())
     if (latch.hold) {
       if (
         attachedPayload.connectionId === null &&
@@ -241,9 +242,9 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     }
     const effectivePayload = latch.event
     const held =
-      !settlesClaudePermission && prior
+      !settlesClaudePermission && previous
         ? this.holdClaudePermissionRow(
-            prior,
+            previous,
             effectivePayload,
             rowBefore,
             onAccepted,
