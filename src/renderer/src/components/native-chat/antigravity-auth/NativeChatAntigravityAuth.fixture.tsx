@@ -58,6 +58,7 @@ function Strip(props: { detection: AntigravityChatAuthDetection; error?: string 
             agent: 'antigravity',
             host: { kind: 'local' }
           }}
+          onDismiss={() => undefined}
         />
       </div>
     </NativeChatAntigravityAuthContext>
