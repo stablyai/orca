@@ -76,10 +76,6 @@ type SectionHeaderProps = {
   title: string
   /** How many rows the section holds, drawn right after the title: "acme-web 4". */
   count?: number
-  /** Inline after the title and optional count. */
-  titleAccessory?: ReactNode
-  /** Keep the disclosure row height while the toggle is absent. */
-  disclosureBand?: boolean
   /** What a screen reader says for the header; the title by default. */
   accessibilityLabel?: string
   /** A small mark before the title, e.g. the agent a section belongs to. */
@@ -103,8 +99,6 @@ type SectionHeaderProps = {
 export function SectionHeader({
   title,
   count,
-  titleAccessory,
-  disclosureBand,
   accessibilityLabel,
   icon,
   trailing,
@@ -131,7 +125,6 @@ export function SectionHeader({
           </Text>
         )}
         {count !== undefined ? <Text style={s.count}>{count}</Text> : null}
-        {titleAccessory}
       </View>
       {typeof trailing === 'string' ? <Text style={s.title}>{trailing}</Text> : trailing}
     </>
@@ -139,7 +132,7 @@ export function SectionHeader({
   if (onToggle === undefined) {
     const labeled = accessibilityLabel !== undefined
     return (
-      <View style={[s.header, disclosureBand && s.band, first && s.first]}>
+      <View style={[s.header, first && s.first]}>
         <View
           style={s.label}
           accessible={labeled}

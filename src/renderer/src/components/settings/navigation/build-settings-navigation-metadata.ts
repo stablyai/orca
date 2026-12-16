@@ -4,6 +4,8 @@ import {
 } from '@/components/settings/runtime-environments/catalog/runtime-environments-search'
 import { getTerminalPaneSearchEntries } from '@/components/settings/terminal/terminal-search'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
+import { getSettingsPageDefinition } from './settings-pages'
+import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   buildBotSettingsSections,
@@ -61,7 +63,7 @@ export function buildSettingsNavigationMetadata(
       isWindowsTerminalHost?: boolean
       isRexTerminalHost?: boolean
     },
-  t?: Translate
+  t: Translate = translate
 ): SettingsNavSection[] {
   const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
     { isWindows, isLocalWindowsHost, isWindowsTerminalHost, isMac, isRexTerminalHost },
@@ -114,5 +116,11 @@ export function buildSettingsNavigationMetadata(
     // Directly above Projects, as bots sit above the projects in the sidebar.
     ...buildBotSettingsSections(options),
     ...buildProjectSettingsSections(options, t)
-  ]
+  ].map((section) => {
+    const page = getSettingsPageDefinition(section.id)
+    const pageTitle = page && t(page.titleKey, page.titleDefault)
+    return pageTitle && pageTitle !== section.title
+      ? { ...section, searchKeywords: [...(section.searchKeywords ?? []), pageTitle] }
+      : section
+  })
 }

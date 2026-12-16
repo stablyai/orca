@@ -146,6 +146,10 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const host = deps.host()
     const text = row.text
     const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
+    const open =
+      pending && pending.expires > now() && row.created >= pending.expires - 300_000
+        ? pending
+        : null
     if (bot.paused) {
       // Dropped, as Slack drops a paused bot's messages, even when the notice fails; a notice the
       // send limit held back goes with the next message instead.
@@ -159,23 +163,17 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         }
       }
     } else if (control) {
-      const p = pending
-      if (
-        p &&
-        p.code === control[2].toUpperCase() &&
-        p.expires > now() &&
-        row.created >= p.expires - 300_000
-      ) {
+      if (open && open.code === control[2].toUpperCase()) {
         const result = await seam.answer(
           host,
           key,
-          p.prompt.promptId,
-          p.prompt.options[Number(control[1]) - 1].id
+          open.prompt.promptId,
+          open.prompt.options[Number(control[1]) - 1].id
         )
         if (result.outcome === 'refused') {
           return 'retry'
         }
-        if (pending === p) {
+        if (pending === open) {
           pending = null
         }
       }
@@ -183,7 +181,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (seam.linkedChat(key, botId)) {
         await seam.cancel(host, key, row.key)
       }
-    } else if (!/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
+    } else if (!open || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
       const asker = {
         userId: generation,
         role: 'owner' as const,

@@ -93,6 +93,7 @@ export type JournalSqlPointRead = {
     | { kind: 'work'; input: JournalSqlWorkRead }
     | { kind: 'status-indicators'; input: JournalStatusIndicatorRead }
     | { kind: 'status-state'; currentFence?: number | null }
+    | { kind: 'terminal-usage-limit-status'; turnItemId: string }
     | { kind: 'usage-limit-cut' }
     | { kind: 'usage-limit-sweep-cut' }
     | { kind: 'usage-limit-cut-bounded'; maxRows: number }
@@ -150,6 +151,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'work'; answer: JournalSqlWorkResult }
   | { kind: 'status-indicators'; indicators: JournalStatusIndicators }
   | { kind: 'status-state'; status: JournalStatusState }
+  | { kind: 'terminal-usage-limit-status'; status: { observedAt?: number } | null }
   | { kind: 'usage-limit-cut'; cut: HostUsageLimitCut | null }
   | { kind: 'usage-limit-sweep-cut'; cut: HostUsageLimitCut | null }
   | { kind: 'usage-limit-cut-bounded'; bounded: boolean; cut: HostUsageLimitCut | null }

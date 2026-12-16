@@ -9,6 +9,7 @@ import { unified } from 'unified'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import { hasLiteralMath, shiftMarkdownPositions } from './markdown-block-tree'
 import { appendToTightList } from './markdown-streaming-list'
+import { appendToParagraph } from './markdown-streaming-paragraph'
 import { appendToTable } from './markdown-streaming-table'
 
 export type MarkdownBlock = {
@@ -155,16 +156,17 @@ export function repairStreamingBlock(
   if (
     !tree ||
     tree.children.length !== 1 ||
-    (type !== 'list' && type !== 'table') ||
+    (type !== 'list' && type !== 'table' && type !== 'paragraph') ||
     block.literalMath ||
     // A list interrupting a paragraph can have a different first item when parsed alone.
     (block.start !== 0 && !source.endsWith('\n\n', block.start)) ||
-    !text.startsWith(block.text.trimEnd())
+    (type !== 'paragraph' && !text.startsWith(block.text.trimEnd()))
   ) {
     return
   }
   const previous = { source: block.text, blocks: [{ ...block, start: 0, line: 1 }], whole: false }
-  const append = type === 'table' ? appendToTable : appendToTightList
+  const append =
+    type === 'table' ? appendToTable : type === 'paragraph' ? appendToParagraph : appendToTightList
   const repaired = append(previous, text, block.end !== undefined, parse, 0)?.blocks[0].tree
   const position = repaired?.children[0]?.position
   if (!repaired || position?.end.offset !== text.length) {
@@ -201,6 +203,7 @@ export function splitMarkdownTopLevelBlocks(
   }
   if (parse && grewFromPrevious) {
     const extended =
+      appendToParagraph(previous, source, math, parse, candidateBase) ??
       appendToOpenFence(previous, source, math) ??
       appendToTable(previous, source, math, parse, candidateBase) ??
       appendToTightList(previous, source, math, parse, candidateBase)

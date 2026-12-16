@@ -46,6 +46,9 @@ export function routeTerminalTabChangesThroughLayoutOwner(
       return
     }
     const state = get()
+    if (state.settings?.tabAutoGenerateTitle !== true) {
+      return
+    }
     const tabIndex =
       updates.length > 1 ? indexRenamableUnifiedTabs(state.unifiedTabsByWorktree) : null
     const local = updates.filter((update) => {

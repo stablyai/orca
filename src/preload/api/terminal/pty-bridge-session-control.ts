@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalAttention } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -143,8 +144,8 @@ export const ptySessionControlApi = {
   onWriteUnavailable: (callback: (payload: { id: string }) => void): (() => void) => {
     return subscribeToPty('pty:writeUnavailable', callback)
   },
-  resize: (id: string, cols: number, rows: number): void => {
-    sendPty('pty:resize', { id, cols, rows })
+  resize: (id: string, cols: number, rows: number, cell?: PtyCellSize): void => {
+    sendPty('pty:resize', { id, cols, rows, cell })
   },
   claimViewport: (id: string, cols: number, rows: number): void => {
     sendPty('pty:claimViewport', { id, cols, rows })
