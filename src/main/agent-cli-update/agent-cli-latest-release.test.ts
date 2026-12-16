@@ -210,6 +210,37 @@ describe("Grok's own update check", () => {
     })
     expect(runProcess).toHaveBeenCalledTimes(1)
   })
+
+  // Otherwise an update that did what Grok's channel asks is reported as failed.
+  it('never judges an update by an answer asked for before it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const says = (answer: object) => ({
+      code: 0,
+      signal: null,
+      stdout: `${JSON.stringify(answer)}\n`,
+      stderr: '',
+      timedOut: false
+    })
+    let finishEarlier!: (result: object) => void
+    runProcess
+      .mockImplementationOnce(() => new Promise((resolve) => (finishEarlier = resolve)))
+      .mockResolvedValueOnce(says({ latestVersion: '1.0.100' }))
+      .mockResolvedValue(says({ latestVersion: null, error: 'offline' }))
+    const { grokUpdateCheckRelease } = await import('./grok-update-check')
+    const source = { program: '/native/grok', installed: '1.0.100' }
+
+    const earlier = grokUpdateCheckRelease(source, false, 60_000)
+    await vi.waitFor(() => expect(runProcess).toHaveBeenCalled())
+    const afterUpdate = grokUpdateCheckRelease(source, true, 60_000)
+    finishEarlier(says({ latestVersion: '1.0.112' }))
+    await earlier
+    expect(await afterUpdate).toEqual({ value: '1.0.100', fresh: true })
+
+    expect(await grokUpdateCheckRelease(source, true, 60_000)).toEqual({
+      value: null,
+      fresh: false
+    })
+  })
 })
 
 it('keeps a previous native pin displayable but never fresh when refreshing failed', async () => {

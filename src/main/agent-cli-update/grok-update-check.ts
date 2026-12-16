@@ -81,7 +81,7 @@ export function invalidateGrokUpdateChecks(): void {
   }
 }
 
-/** Asked at most hourly, and again when `afterUpdate`: Grok's update may have changed the answer. */
+/** Asked at most hourly. `afterUpdate` takes only an answer asked for since: one from before can fail a good update. */
 export async function grokUpdateCheckRelease(
   source: { program: string; installed: string; env?: Env },
   afterUpdate: boolean,
@@ -108,15 +108,18 @@ export async function grokUpdateCheckRelease(
   }
   const asked = check
   asked.env = source.env
-  if (asked.outwaited) {
+  if (afterUpdate) {
+    asked.lookup.invalidate()
+  } else if (asked.outwaited) {
     return { value: asked.lookup.last(), fresh: false }
   }
   // Grok can take a minute to give up on a feed: this check moves on and a later one reads the answer.
-  return waitForPromiseWithSignal(
-    asked.lookup.withFreshness(afterUpdate ? { onDemandTtlMs: 0 } : undefined),
+  const answer = await waitForPromiseWithSignal(
+    asked.lookup.withFreshness(),
     AbortSignal.timeout(waitMs)
   ).catch(() => {
     asked.outwaited = asked.asking
     return { value: asked.lookup.last(), fresh: false }
   })
+  return afterUpdate && !answer.fresh ? { value: null, fresh: false } : answer
 }
