@@ -12,6 +12,7 @@ import {
   isPrunedTextDiffResult
 } from '../../diff/large-files/large-diff-section-content'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { combinedDiffSectionSaveOperation } from '../load-sections/combined-diff-section-connection'
 import { writeEditorSave } from '../../save/queue/editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
 import { editorPathHoldKey } from '../../autosave/editor-autosave-holds'
@@ -74,13 +75,14 @@ export function useCombinedDiffSectionSave({
         return undefined
       }
       try {
-        operation.assertCurrent()
+        const writer = combinedDiffSectionSaveOperation(file, section.path, operation)
+        writer.assertCurrent()
         const writeResult = await withEditorFileWriteLock(
-          editorPathHoldKey(useAppStore.getState(), operation.file, absolutePath),
+          editorPathHoldKey(useAppStore.getState(), writer.file, absolutePath),
           () => {
-            operation.assertCurrent()
+            writer.assertCurrent()
             return writeEditorSave(
-              operation.mutationContext(),
+              writer.mutationContext(),
               absolutePath,
               content,
               undefined,
@@ -106,7 +108,7 @@ export function useCombinedDiffSectionSave({
           return undefined
         }
         try {
-          operation.assertCurrent()
+          writer.assertCurrent()
         } catch {
           return undefined
         }
@@ -160,7 +162,7 @@ export function useCombinedDiffSectionSave({
       }
       return undefined
     },
-    [file.filePath, sectionsRef, setSections]
+    [file, sectionsRef, setSections]
   )
 
   const confirm = useContext(ConfirmationDialogContext)
