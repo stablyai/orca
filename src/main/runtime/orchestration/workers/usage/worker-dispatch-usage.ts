@@ -140,7 +140,16 @@ function continuesEarlierDispatch({ db }: OrchestrationDbConnection, row: Row): 
 /** Settled Dispatches with no usage yet, newest first, and whether others are still settling. */
 export function readWorkerDispatchesAwaitingUsage(
   connection: OrchestrationDbConnection,
-  { now, limit }: { now: number; limit: number }
+  {
+    now,
+    limit,
+    skip = []
+  }: {
+    now: number
+    limit: number
+    /** Dispatches cooling down after a failed read, so older ones get their turn. */
+    skip?: readonly string[]
+  }
 ): { dispatches: WorkerDispatchAwaitingUsage[]; settling: boolean } {
   const settling =
     connection.db
@@ -158,12 +167,14 @@ export function readWorkerDispatchesAwaitingUsage(
          FROM dispatch_contexts
         WHERE usage IS NULL AND status NOT IN ('pending', 'dispatched')
           AND julianday(completed_at) BETWEEN julianday(?) AND julianday(?)
+          AND id NOT IN (SELECT value FROM json_each(?))
         ORDER BY julianday(completed_at) DESC
         LIMIT ?`
     )
     .all(
       toSqliteUtcTimestamp(now - WORKER_USAGE_WINDOW_MS),
       toSqliteUtcTimestamp(now - SETTLE_DELAY_MS),
+      JSON.stringify(skip),
       limit
     )
   const dispatches = rows.flatMap((row) => {
