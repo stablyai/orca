@@ -6,7 +6,7 @@ import {
 import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../store/index'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -28,6 +28,7 @@ import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teamm
 import { useAnyBrowserPageMountAdmission } from '../host-guest/retention/browser-page-mount-admission'
 import { BrowserExtensionSidePanelDock } from '../extension-side-panel/BrowserExtensionSidePanelDock'
 import { appStoreActions } from '@/store/actions'
+import { activateGridCell } from '@/lib/workspace/grid-view/grid-view-activation'
 
 // Why: Electron <webview> destroys its guest on DOM reparent, so BrowserPanes render at worktree level and moving a tab between groups only swaps the overlay's CSS position-anchor.
 
@@ -174,6 +175,8 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
   )
   const focusGroup = appStoreActions.focusGroup
   const isFloatingWorkspace = isFloatingWorkspaceId(worktreeId)
+  // A shown grid cell that isn't the active workspace must not answer browser chords.
+  const ownsKeyboard = useAppStoreKey('activeWorktreeId', (id) => id === worktreeId)
   const knownFocusedGroupId = useMemo(
     () =>
       focusedGroupId !== undefined && groups.some((group) => group.id === focusedGroupId)
@@ -227,6 +230,7 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
           )?.groupId
         : undefined
       if (groupId) {
+        activateGridCell(worktreeId)
         focusOwningGroup(groupId)
       }
     })
@@ -239,18 +243,19 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
         const isActive = Boolean(isWorktreeActive && assignment && assignment.isActiveInGroup)
         const inFocusedGroup =
           knownFocusedGroupId !== undefined && assignment?.groupId === knownFocusedGroupId
-        const chromeShortcutScope: BrowserChromeShortcutScope = !isActive
-          ? 'inactive'
-          : // Why: 'focused' means the main window's focused split, so a floating browser answers only its own chords.
-            isFloatingWorkspace
-            ? inFocusedGroup
-              ? 'owned-target-focused'
-              : 'owned-target'
-            : knownFocusedGroupId === undefined
-              ? 'owned-target'
-              : inFocusedGroup
-                ? 'focused'
-                : 'inactive'
+        const chromeShortcutScope: BrowserChromeShortcutScope =
+          !isActive || (!isFloatingWorkspace && !ownsKeyboard)
+            ? 'inactive'
+            : // Why: 'focused' means the main window's focused split, so a floating browser answers only its own chords.
+              isFloatingWorkspace
+              ? inFocusedGroup
+                ? 'owned-target-focused'
+                : 'owned-target'
+              : knownFocusedGroupId === undefined
+                ? 'owned-target'
+                : inFocusedGroup
+                  ? 'focused'
+                  : 'inactive'
         return (
           <BrowserOverlaySlot
             key={browserTab.id}

@@ -17,7 +17,11 @@ import {
   isCurrentKnownPaneKey,
   isCurrentLivePaneKey
 } from './terminal-notification-liveness'
-import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
+import {
+  isTabOnScreen,
+  isWorkspaceInSight,
+  isWorkspaceOnScreen
+} from '@/attention/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
@@ -78,8 +82,9 @@ export function createTerminalAttentionSurface(
     // Why: in-app selection alone is not viewing — a backgrounded Orca, Settings or an away user still need unread.
     isWorkspaceViewed: (workspaceId) =>
       !ownerWindowClosed && isWorkspaceOnScreen(state, workspaceId),
+    // A grid cell in sight gets no desktop notification, though its output stays unread until active.
     isWorkspaceActive: (workspaceId) =>
-      !ownerWindowClosed && state.activeWorktreeId === workspaceId,
+      !ownerWindowClosed && isWorkspaceInSight(state, workspaceId),
     isWorkspaceMuted: (workspaceId) =>
       isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
     resolveViewedSubjectKey: (groupId) => resolveViewedPaneKey(state, groupId)

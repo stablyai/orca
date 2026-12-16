@@ -3,6 +3,9 @@ import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
 import { tabGroupBodyAnchorName } from './tab-group-body-anchor'
 import { subscribeTabGroupBodyRect, type TabGroupBodyRect } from './tab-group-body-geometry'
 import { useTabGroupOverlayFrame } from './use-tab-group-overlay-frame'
+import { activateGridCell } from '@/lib/workspace/grid-view/grid-view-activation'
+import { activateGridCellFromFocus } from '@/lib/workspace/grid-view/grid-view-focus-activation'
+import { focusActiveGridCell } from '@/components/terminal/workbench/focus-active-grid-cell'
 
 const HAS_CSS_ANCHOR_POSITIONING =
   typeof CSS !== 'undefined' &&
@@ -143,11 +146,25 @@ export function RetainedPaneHost({
       onShown?.(overlayRef.current)
     }
   }, [isVisible, onShown])
-  const focusGroup = useCallback(() => {
+  // Chats render beside the grid cells, so a press or focus (Tab, assistive tech) here activates its cell itself.
+  const pressPane = useCallback(() => {
+    activateGridCell(worktreeId)
     if (groupId !== undefined && onFocusOwningGroup) {
       onFocusOwningGroup(groupId)
     }
-  }, [groupId, onFocusOwningGroup])
+  }, [groupId, onFocusOwningGroup, worktreeId])
+
+  // Focus arriving without user input (a restore, a deferred focus) never switches the active cell.
+  const focusPane = useCallback(() => {
+    if (!activateGridCellFromFocus(worktreeId)) {
+      // A refused move hands DOM focus back to the active cell, so typing still reaches it.
+      focusActiveGridCell()
+      return
+    }
+    if (groupId !== undefined && onFocusOwningGroup) {
+      onFocusOwningGroup(groupId)
+    }
+  }, [groupId, onFocusOwningGroup, worktreeId])
 
   const paneFrame = useTabGroupOverlayFrame(worktreeId, groupId)
 
@@ -163,8 +180,8 @@ export function RetainedPaneHost({
       {...identity}
       inert={!isVisible}
       aria-hidden={!isVisible}
-      onPointerDown={focusGroup}
-      onFocusCapture={focusGroup}
+      onPointerDown={pressPane}
+      onFocusCapture={focusPane}
     >
       {awaitsFirstFallbackRect ? null : children}
     </div>

@@ -1,4 +1,5 @@
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { toggleRightSidebarFromGrid } from '@/lib/workspace/grid-view/grid-view-activation'
 import { tryFocusActiveBrowserAddressBar } from '@/components/browser-pane/assemble-chrome/address-bar/focus-active-browser-address-bar'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -41,7 +42,7 @@ export function toggleRightSidebarFromShortcut(options?: {
   if (!canShowRightSidebarForView(store.activeView)) {
     return
   }
-  runBuiltInOrReplacement('sidebar.right.toggle', () => store.toggleRightSidebar())
+  runBuiltInOrReplacement('sidebar.right.toggle', () => toggleRightSidebarFromGrid(store))
 }
 
 export function toggleWorktreePaletteFromShortcut(options?: { openOnly?: boolean }): void {

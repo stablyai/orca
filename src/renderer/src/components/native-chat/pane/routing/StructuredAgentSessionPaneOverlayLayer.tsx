@@ -4,6 +4,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useOwnsInputInCell } from '@/lib/workspace/grid-view/grid-view-cell-context'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
@@ -183,6 +184,8 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       }))
     )
     const focusGroup = appStoreActions.focusGroup
+    // A room in a grid cell other than the active one shows but never takes typing or dictation.
+    const ownsInput = useOwnsInputInCell(worktreeId)
     const focusOwningGroup = useCallback(
       (groupId: string) => focusGroup(worktreeId, groupId),
       [focusGroup, worktreeId]
@@ -236,6 +239,7 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             preparingHandoff={preparingHandoff && groupActiveTabById.get(tab.groupId) === tab.id}
             isFocusedGroup={Boolean(
               isWorktreeActive &&
+              ownsInput &&
               groupActiveTabById.get(tab.groupId) === tab.id &&
               tab.groupId === activeGroupId
             )}
@@ -248,7 +252,7 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             key={tab.id}
             tab={tab}
             isActive={isActive(tab)}
-            isFocusedGroup={isActive(tab) && tab.groupId === activeGroupId}
+            isFocusedGroup={isActive(tab) && ownsInput && tab.groupId === activeGroupId}
             hasSplitGroups={groups.length > 1}
             onFocusOwningGroup={focusOwningGroup}
           />

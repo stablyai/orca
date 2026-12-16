@@ -1,4 +1,9 @@
 import {
+  dropProjectIntoGridView,
+  endGridViewSidebarDrag,
+  trackGridViewSidebarDrag
+} from '@/lib/workspace/grid-view/grid-view-sidebar-drag'
+import {
   requestVirtualizedScrollAnchorRecord,
   supersedeVirtualizedScrollAnchorRestore
 } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
@@ -135,6 +140,7 @@ export function useRepoHeaderDrag({
   const endDrag = useCallback(
     (commit: boolean) => {
       cancelAutoscroll()
+      endGridViewSidebarDrag()
       const session = dragSessionRef.current
       if (!session) {
         setState(INITIAL_REPO_DRAG_STATE)
@@ -250,12 +256,20 @@ export function useRepoHeaderDrag({
         }
         refreshHeaderRects()
         applyDrop(session.repo.id, computeDrop(e.clientY))
+        trackGridViewSidebarDrag(e.clientX, e.clientY)
         ensureAutoscroll()
       },
       onEnd: (commit, event) => {
         const session = dragSessionRef.current
         const moved = commit && session?.promoted && dropProjectOutsideWindow(event, session.repo)
-        endDrag(commit && !moved)
+        // A project released over the grid view goes there instead of being reordered.
+        const intoGrid =
+          commit &&
+          !moved &&
+          session !== null &&
+          session.promoted &&
+          dropProjectIntoGridView(session.repo, event.clientX, event.clientY)
+        endDrag(commit && !moved && !intoGrid)
       },
       onCancel: () => endDrag(false)
     })
