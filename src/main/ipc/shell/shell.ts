@@ -36,6 +36,7 @@ import { localFileUriPath, resolveOwnedPathTarget } from './shell-owned-path-tar
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
 import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
+import { registerShellAgentIconPickHandler } from './shell-agent-icon-pick-handler'
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png'
@@ -211,6 +212,7 @@ export function registerShellHandlers(
 
   registerShellPathExistenceHandlers(ipc, store)
   registerShellUncConfirmationHandler(store, ipc)
+  registerShellAgentIconPickHandler(ipc)
 
   ipc.handle(
     'shell:pickDirectory',

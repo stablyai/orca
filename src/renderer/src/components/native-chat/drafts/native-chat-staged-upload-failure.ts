@@ -89,6 +89,7 @@ export const rewriteUploadedStagedInput = <
   T extends {
     text: string
     attachments?: readonly { path: string; connectionId?: string | null }[]
+    files?: readonly string[]
   }
 >(
   input: T,
@@ -98,7 +99,8 @@ export const rewriteUploadedStagedInput = <
   text: nativeChatTextAttachmentParts(input.text, true, (p) => uploaded.has(p))
     .map((p) => (p.path ? formatNativeChatFileReference(uploaded.get(p.path)!) : p.text))
     .join(''),
-  attachments: input.attachments?.map((i) => ({ ...i, path: uploaded.get(i.path) ?? i.path }))
+  attachments: input.attachments?.map((i) => ({ ...i, path: uploaded.get(i.path) ?? i.path })),
+  ...(input.files ? { files: input.files.map((p) => uploaded.get(p) ?? p) } : {})
 })
 export function enrichPrepareFailure(
   err: unknown,

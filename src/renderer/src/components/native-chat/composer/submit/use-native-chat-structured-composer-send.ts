@@ -14,10 +14,7 @@ import {
 } from '../../drafts/native-chat-draft-attachment-staging'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import {
-  promptHasInteractionModeSkill,
-  promptSkillRefs
-} from '../editor/native-chat-prompt-document'
+import { promptHasInteractionModeSkill } from '../editor/native-chat-prompt-document'
 import { useCallback, useRef } from 'react'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -251,7 +248,7 @@ export function useNativeChatStructuredComposerSend({
         structuredTransport,
         text,
         attachments,
-        promptSkillRefs(submission.draft?.document),
+        submission.draft?.document,
         {
           ...intent,
           ...(interactionPrefix ? { interactionModeCommand: interactionPrefix.token } : {}),

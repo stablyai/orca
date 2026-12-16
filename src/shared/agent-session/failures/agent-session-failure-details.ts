@@ -19,6 +19,8 @@ export type AgentSessionAttachmentProblem = {
   reason: AgentSessionAttachmentProblemReason
   /** The limit it broke: bytes for `tooLarge` and `totalTooLarge`, a count for `tooMany`. */
   limit?: number
+  /** `file`: the attachment was a file sent with its contents, not an image. */
+  subject?: 'file'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -34,9 +36,11 @@ export function readAttachmentProblem(value: unknown): AgentSessionAttachmentPro
     return undefined
   }
   const limit = value.limit
-  return typeof limit === 'number' && Number.isFinite(limit) && limit > 0
-    ? { reason, limit }
-    : { reason }
+  return {
+    reason,
+    ...(typeof limit === 'number' && Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+    ...(value.subject === 'file' ? { subject: 'file' as const } : {})
+  }
 }
 
 const AGENT_UPDATE_MAX_LENGTH = 64

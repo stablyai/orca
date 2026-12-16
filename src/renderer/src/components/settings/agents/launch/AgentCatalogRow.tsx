@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { ExternalLink, MoreHorizontal } from 'lucide-react'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { tuiAgentNeedsCommandSetting } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -58,6 +59,8 @@ export type AgentCatalogRowProps = {
   onSaveArgs: (value: string) => void | Promise<void>
   onSaveEnv: (value: Record<string, string>) => void | Promise<void>
   sessionSourceHome?: AgentSessionSourceHomeControl
+  /** Shown first in a detected agent's details, e.g. the Custom ACP agent's name. */
+  nameControl?: React.ReactNode
   environmentNames?: readonly string[]
   /** Absent for agents without a configurable permission mode on this host. */
   permission?: AgentRowPermission
@@ -99,6 +102,7 @@ export function AgentCatalogRow({
   onSaveArgs,
   onSaveEnv,
   sessionSourceHome,
+  nameControl,
   environmentNames,
   environmentEditor,
   launchChoiceEditor,
@@ -117,6 +121,8 @@ export function AgentCatalogRow({
   const { rowRef, panelRef, permissionRef, openPermission, toggleOpen } =
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
   const panelId = useId()
+  // An agent with no stock program is found only through its own Command, PATH and arguments.
+  const showsFullSetup = isDetected || tuiAgentNeedsCommandSetting(agentId)
   const chatCommand =
     opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId) : undefined
   const command = chatCommand ?? [cmdOverride || defaultCmd, launchArgs].filter(Boolean).join(' ')
@@ -310,8 +316,8 @@ export function AgentCatalogRow({
               controlRef={permissionRef}
             />
           )}
-          {!isDetected && launchChoiceEditor?.(permissionRef)}
-          {!isDetected && (
+          {!showsFullSetup && launchChoiceEditor?.(permissionRef)}
+          {!showsFullSetup && (
             <div>
               <AgentCommandOverrideInput
                 key={cmdOverride ?? defaultCmd}
@@ -329,8 +335,9 @@ export function AgentCatalogRow({
               </p>
             </div>
           )}
-          {isDetected && (
+          {showsFullSetup && (
             <div>
+              {nameControl && <div className="mb-2">{nameControl}</div>}
               <AgentCommandOverrideInput
                 key={cmdOverride ?? defaultCmd}
                 defaultCmd={defaultCmd}

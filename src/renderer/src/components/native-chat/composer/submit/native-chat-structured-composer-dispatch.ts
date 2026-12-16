@@ -1,3 +1,6 @@
+import type { JSONContent } from '@tiptap/react'
+import { promptSkillRefs } from '../editor/native-chat-prompt-document'
+import { promptAttachedFiles } from '../editor/native-chat-prompt-attached-files'
 import {
   agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand,
@@ -7,7 +10,6 @@ import {
   isStructuredAgentSessionHostCommand,
   type StructuredAgentSessionCommandOutcome
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
-import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -98,7 +100,8 @@ export async function dispatchNativeChatStructuredComposerText(
   transport: NativeChatStructuredComposerTransport,
   draftText: string,
   attachments: readonly NativeChatComposerImageAttachment[] = [],
-  skills: readonly AgentJournalSkillRef[] = [],
+  /** The composer's document: the skills picked and files attached as its pills. */
+  document?: JSONContent,
   intent: Pick<
     StructuredAgentSessionSendRequest,
     'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
@@ -106,6 +109,8 @@ export async function dispatchNativeChatStructuredComposerText(
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
+  const skills = promptSkillRefs(document)
+  const files = promptAttachedFiles(document)
   const { interactionModeCommand, ...sendIntent } = intent
   if (!interactionModeCommand) {
     const pickedModeSkill =
@@ -124,7 +129,8 @@ export async function dispatchNativeChatStructuredComposerText(
   const body = structuredAgentSessionSendBody(
     prompt,
     attachments.map(({ path }) => ({ path, previewUri: '' })),
-    skills
+    skills,
+    files
   )
   if (structuredAgentSessionBlocksTooLarge(body.blocks)) {
     return {
@@ -146,7 +152,11 @@ export async function dispatchNativeChatStructuredComposerText(
       }
     }
   }
-  const request = { ...(skills.length > 0 ? { skills } : {}), ...sendIntent }
+  const request = {
+    ...(skills.length > 0 ? { skills } : {}),
+    ...(files.length > 0 ? { files } : {}),
+    ...sendIntent
+  }
   const admission =
     Object.keys(request).length > 0
       ? transport.send(prompt, attachments, request)
@@ -155,7 +165,9 @@ export async function dispatchNativeChatStructuredComposerText(
     onPending?.()
   }
   const requiresSession =
-    attachments.length > 0 || sendIntent.prepareAttachments !== undefined || skills.length > 0
+    attachments.length > 0 ||
+    sendIntent.prepareAttachments !== undefined ||
+    skills.length + files.length > 0
   const accepted = await admission
   return {
     accepted: accepted !== false,
