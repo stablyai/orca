@@ -169,4 +169,99 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     expect(installed.equals(PAYLOAD)).toBe(true)
     expect(mainFetch.mock.calls.map((call) => call[0])).toEqual([url, `${url}.sha256`])
   })
+
+  it('resumes a mid-stream drop via Range 206 and verifies the full SHA-256', async () => {
+    const installPath = await makeInstallPath()
+    const splitAt = 7
+    const seenRanges: (string | undefined)[] = []
+    const server = createServer((req, res) => {
+      if (req.url === '/orca-runtime') {
+        const range = req.headers.range
+        seenRanges.push(range)
+        if (!range) {
+          res.writeHead(200, { 'content-length': String(PAYLOAD.byteLength) })
+          res.flushHeaders()
+          // Flush the first chunk across TCP before dropping the socket mid-stream.
+          res.write(PAYLOAD.subarray(0, splitAt), () => {
+            setTimeout(() => res.destroy(), 20)
+          })
+          return
+        }
+        const match = /^bytes=(\d+)-$/.exec(range)
+        const start = match ? Number(match[1]) : 0
+        const rest = PAYLOAD.subarray(start)
+        res.writeHead(206, {
+          'content-length': String(rest.byteLength),
+          'content-range': `bytes ${String(start)}-${String(PAYLOAD.byteLength - 1)}/${String(PAYLOAD.byteLength)}`
+        })
+        res.end(rest)
+        return
+      }
+      if (req.url === '/orca-runtime.sha256') {
+        res.writeHead(200)
+        res.end(`${PAYLOAD_SHA256}  orca-runtime\n`)
+        return
+      }
+      res.writeHead(404)
+      res.end()
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Failed to bind range test server')
+    }
+    const url = `http://127.0.0.1:${String(address.port)}/orca-runtime`
+    const result = await downloadAndVerifyBunAotBinary({
+      url,
+      installPath,
+      signal: new AbortController().signal,
+      onProgress: () => {},
+      onVerifying: () => {},
+      retryDelayMs: 0
+    })
+    expect(seenRanges).toEqual([undefined, `bytes=${String(splitAt)}-`])
+    expect(result.downloadedBytes).toBe(PAYLOAD.byteLength)
+    expect((await readFile(installPath)).equals(PAYLOAD)).toBe(true)
+  })
+
+  it('classifies exhausted mid-stream drops as network_error without leaving partial files', async () => {
+    const installPath = await makeInstallPath()
+    const server = createServer((req, res) => {
+      if (req.url === '/orca-runtime') {
+        res.writeHead(200, { 'content-length': String(PAYLOAD.byteLength) })
+        res.write(PAYLOAD.subarray(0, 4))
+        res.destroy()
+        return
+      }
+      res.writeHead(404)
+      res.end()
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())))
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Failed to bind drop test server')
+    }
+    const url = `http://127.0.0.1:${String(address.port)}/orca-runtime`
+    let caught: unknown
+    try {
+      await downloadAndVerifyBunAotBinary({
+        url,
+        installPath,
+        signal: new AbortController().signal,
+        onProgress: () => {},
+        onVerifying: () => {},
+        retryDelayMs: 0
+      })
+    } catch (error) {
+      caught = error
+    }
+    if (!(caught instanceof BunAotDownloadError)) {
+      throw new Error('Expected BunAotDownloadError on exhausted stream drop')
+    }
+    expect(caught.code).toBe('network_error')
+    expect(await exists(installPath)).toBe(false)
+    expect(await exists(`${installPath}.download.tmp`)).toBe(false)
+  })
 })

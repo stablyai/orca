@@ -6,7 +6,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { nativeChatCompactionLabel } from './notices/native-chat-notice-copy'
-import { chatRowType } from './messages/mobile-native-chat-message-styles'
+import { chatRowType, TURN_LINE_HEIGHT } from './messages/mobile-native-chat-message-styles'
 import type { NativeChatNoticeLook } from '../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 
 /** A quiet line across the transcript with a label in the middle; a compaction's runs or fails. */
@@ -95,7 +95,7 @@ export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors) => (
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingVertical: spacing.sm
+    minHeight: TURN_LINE_HEIGHT
   },
   rule: {
     flex: 1,

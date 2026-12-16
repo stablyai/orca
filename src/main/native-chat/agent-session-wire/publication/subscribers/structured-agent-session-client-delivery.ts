@@ -149,11 +149,10 @@ export class StructuredAgentSessionClientDelivery {
   readCommandsSettled = this.commandReads.settled
   readUsageLimitCut = (id: string, sweep = false) =>
     Promise.resolve(this.journalProjection(id)).then(
-      (p) => p?.usageLimitCut ?? (sweep ? p?.signedOutContinue : null) ?? null
+      (p) => (sweep ? (p?.signedOutContinue ?? p?.usageLimitCut) : p?.usageLimitCut) ?? null
     )
-  reobserveTurnEnd = (id: string): void => {
+  reobserveTurnEnd = (id: string): void =>
     this.statusFeed.publish(id, undefined, undefined, this.observeTurnCompletion)
-  }
 
   drainStatusWrites = (): Promise<void> => this.savedStatus.drain()
   drainChildWork = (id?: string): Promise<void> => this.statusFeed.drainChildWork(id)
@@ -172,7 +171,9 @@ export class StructuredAgentSessionClientDelivery {
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer
   ): void => {
-    this.statusFeed.publishChildWork(id, evidence, producer, this.observeTurnCompletion)
+    // The last background command can finish without a journal write to wake a queued switch.
+    const wakeQueue = () => this.queue.onJournalActivity(id, false)
+    this.statusFeed.publishChildWork(id, evidence, producer, this.observeTurnCompletion, wakeQueue)
     this.sessions.get(id)?.workChanged?.()
   }
 

@@ -22,6 +22,7 @@ import { ClaudeChildOwnerIndex } from './claude-child-owner-index'
 import * as tf from './claude-child-work-roster'
 import {
   claudeChildWorkOutcome,
+  claudeSpawnResultModel,
   claudeChildWorkObservation,
   type DecodedClaudeTask,
   type EndedClaudeTask,
@@ -56,6 +57,12 @@ export class ClaudeChildWorkDecoder {
     if (message.type === 'assistant') {
       this.agentWaits.observe(message)
       return
+    }
+    if (message.type === 'user' && message.tool_use_result) {
+      const result = claudeSpawnResultModel(message)
+      if (result) {
+        this.pending.push((observedAt) => ({ type: 'result-model', observedAt, ...result }))
+      }
     }
     if (tf.claudeLeadTurnEnded(message, this.live)) {
       this.surfaceForegroundCommands(undefined, ownerOf)
@@ -306,11 +313,7 @@ export class ClaudeChildWorkDecoder {
   private end(
     id: string,
     status: unknown,
-    reported: {
-      runId?: string
-      lastMessage?: string
-      totalTokens?: number
-    },
+    reported: EndedClaudeTask['reported'] & { runId?: string },
     ownerOf?: ClaudeToolOwner
   ): void {
     const task = this.live.get(id)

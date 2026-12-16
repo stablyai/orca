@@ -190,6 +190,7 @@ async function relaunchAfter(
     )
   ).session.journal
   closers.push(() => journal.close())
+  const settled = readAgentJournalTurn((await journal.reads.item(turn.itemId))?.body)
   const frame = await journal.history({ direction: 'tail' })
   const items: readonly AgentJournalRenderItem[] = frame.result.ok ? frame.result.page.items : []
   const text = (item: AgentJournalRenderItem) =>
@@ -203,7 +204,9 @@ async function relaunchAfter(
     assistantItems: items.filter(
       (item) => item.body.kind === 'message' && item.body.role === 'assistant'
     ),
-    state: readAgentJournalTurn(items.find((item) => item.itemId === turn.itemId)?.body)?.state,
+    state: settled?.state,
+    outcome: settled?.outcome,
+    cut: await journal.reads.usageLimitCut(),
     stopRows: items.filter((item) => item.body.kind === 'status' && item.body.tone === 'error'),
     replies: items.map(text).filter(Boolean),
     // The offer a crash cut leaves: it drives both the automatic resume and the Continue button.
@@ -722,4 +725,58 @@ it('rejects a posted SQL reader request immediately when its signal aborts behin
   })
   await expect(first).resolves.toMatchObject({ type: 'point' })
   expect(slot.pendingCount).toBe(0)
+})
+
+const limitRow = row('a-limit-err', 'u1', 5, {
+  type: 'assistant',
+  error: 'rate_limit',
+  isApiErrorMessage: true,
+  apiError: 'usage_limit_reached',
+  apiErrorStatus: 429,
+  message: {
+    id: 'msg-limit-err',
+    type: 'message',
+    role: 'assistant',
+    model: '<synthetic>',
+    stop_reason: 'stop_sequence',
+    content: [
+      { type: 'text', text: "You've hit your session limit · resets 3am (America/New_York)" }
+    ]
+  }
+})
+it('a usage-limit refusal in a gone Claude transcript settles the running turn as a failed usage-limit cut with original event time', async () => {
+  const relaunched = await relaunchAfter([...before, asked, limitRow])
+  expect(relaunched.warnings).toEqual([])
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.outcome).toBe('failure')
+  expect(relaunched.cut).toMatchObject({
+    turnItemId: relaunched.turnItemId,
+    turnEndedAt: Date.parse(String(limitRow.timestamp))
+  })
+  expect(relaunched.cut?.resetsAt).toBeGreaterThan(Date.parse(String(limitRow.timestamp)))
+})
+
+it('interrupts the running turn when Claude resumes work after a usage-limit refusal', async () => {
+  const resumed = reply('resumed', 'a-limit-err', 6, 'Resumed partial work', null)
+  const relaunched = await relaunchAfter([...before, asked, limitRow, resumed])
+  expect(relaunched.replies).toContain('Resumed partial work')
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.cut).toBeNull()
+})
+
+it('settles a refusal when later Claude output moves its status out of the history tail', async () => {
+  const followUp = prompt('u2', 'a-limit-err', 6, 'Follow-up outside Orca')
+  const later = Array.from({ length: 1100 }, (_, index) =>
+    reply(
+      `follow-up-${index}`,
+      index === 0 ? 'u2' : `follow-up-${index - 1}`,
+      7 + index,
+      `Output ${index}`,
+      null
+    )
+  )
+  const relaunched = await relaunchAfter([...before, asked, limitRow, followUp, ...later])
+  expect(relaunched.replies).toContain('Output 1099')
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.outcome).toBe('failure')
 })

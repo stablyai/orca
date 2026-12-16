@@ -508,7 +508,9 @@
       "photosAccessDenied": "Autorisez Orca à ajouter des photos dans Réglages",
       "imageTooLarge": "Cette image est trop volumineuse",
       "previousImage": "Image précédente",
-      "nextImage": "Image suivante"
+      "nextImage": "Image suivante",
+      "imageLoading": "Chargement de l'image",
+      "imageLoadFailed": "Impossible de charger l'image"
     },
     "nativeChatProse": {
       "attachedImage": "Image jointe",
@@ -596,7 +598,8 @@
       "permissionOwnNextMessage": "Les paramètres de {{agent}} s’appliqueront à partir de votre prochain message. Arrêtez cette réponse pour les appliquer maintenant.",
       "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}.",
       "verifyGoogleAccount": "Vérifier le compte Google",
-      "googleVerificationHelp": "Aide à la vérification Google"
+      "googleVerificationHelp": "Aide à la vérification Google",
+      "harnessSwitched": "Passé de {{from}} à {{to}}"
     },
     "ciResultLine": {
       "failingLead": "CI en échec sur",
@@ -771,7 +774,9 @@
       "permissionsLabel": "Autorisations, {{value}}",
       "settingsLocked": "Les paramètres du modèle seront déverrouillés à la fin de ce tour.",
       "workingAnnouncement": "L'agent travaille. Les paramètres du modèle seront déverrouillés à la fin de ce tour.",
-      "title": "Options du chat"
+      "title": "Options du chat",
+      "agent": "Agent",
+      "agentLabel": "Agent, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Par défaut",
@@ -1629,6 +1634,17 @@
       "runCommandTitle": "Exécuter une commande ?",
       "approveActionTitle": "Approuver cette action ?",
       "allowToolCallTitle": "Autoriser cet appel d’outil ?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Passage à {{agent}} pour votre prochain message",
+      "queuedMessageSwitchesTo": "Le message en file d’attente fait passer le chat à {{agent}}",
+      "currentAgent": "Actuel",
+      "pillLabelWithModel": "Passe à {{agent}} pour votre prochain message, {{model}}",
+      "hostOutdated": "Le changement d’agent nécessite une version plus récente sur {{host}}",
+      "hostUnsupported": "Le changement d’agent n’est pas encore possible sur {{host}}",
+      "serverUnsupported": "Le changement d’agent n’est pas encore possible sur ce serveur",
+      "hostUnreachable": "Impossible de joindre {{host}}",
+      "loadFailed": "Impossible de charger les agents"
     }
   },
   "common": {
@@ -1682,7 +1698,8 @@
     },
     "agentSpinner": {
       "monitoring": "Surveillance des tâches en arrière-plan",
-      "unconfirmed": "Impossible de confirmer"
+      "unconfirmed": "Impossible de confirmer",
+      "sleeping": "En veille"
     },
     "agentStateDot": {
       "monitoring": "Surveillance des tâches en arrière-plan",
@@ -2286,15 +2303,23 @@
         "commandDescription": "Créer une branche de ce chat à partir de sa dernière réponse"
       },
       "usage": {
-        "description": "Afficher l'utilisation du compte Codex de ce chat",
+        "description": "Afficher le compte et l’utilisation de cette discussion",
         "sharedAccount": "Compte partagé actuel",
-        "failed": "Impossible de charger l'utilisation de Codex. Réessayez.",
+        "failed": "Impossible de charger l’utilisation de {{provider}}.",
         "codexVersion": "Cette version de Codex ne communique pas l'utilisation. Mettez Codex à jour.",
         "apiKeyAuth": "L'utilisation de Codex n'est pas disponible avec une clé API. Connectez-vous à Codex avec un compte ChatGPT pour la consulter.",
-        "title": "Utilisation de Codex",
-        "loading": "Chargement de l'utilisation de Codex…",
+        "title": "Utilisation de {{provider}}",
+        "loading": "Chargement de l’utilisation de {{provider}}…",
         "account": "Compte utilisé par ce chat",
-        "retry": "Réessayer"
+        "retry": "Réessayer",
+        "noQuota": "Le quota n’est pas disponible pour ce compte.",
+        "claudeAccount": "Compte Claude",
+        "googleAccount": "Compte Google enregistré",
+        "customAuth": "Clé API ou point de terminaison personnalisé",
+        "geminiKey": "Clé API Gemini",
+        "signedOut": "Non connecté",
+        "unknown": "Compte indisponible",
+        "payPerUse": "Paiement à l’usage"
       },
       "workerDock": {
         "coordinator": "En attente du coordinateur",
@@ -2346,6 +2371,16 @@
         "role": {
           "generalPurpose": "Usage général"
         }
+      },
+      "botContext": {
+        "soul": "Mise à jour de l’âme prise en compte",
+        "memory": "Mémoire modifiée en dehors de ce chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} modification",
+        "changes_other": "{{count}} modifications",
+        "tidiedMemory": "Mémoire rangée",
+        "changes_many": "{{count}} modifications"
       }
     },
     "hostOfflineBanner": {
@@ -4345,6 +4380,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "CLI uniquement",
+      "chatOnly": "Chat uniquement",
       "saveChangesTo": "Enregistrer les modifications de {{name}} ?",
       "saveChangesToNotes": "Enregistrer les modifications de {{count}} notes ?",
       "editsOnPhone": "Vos modifications ne sont que sur ce téléphone.",
@@ -7369,7 +7405,8 @@
       "action": "Nouveau chat principal",
       "hint": "repart de zéro",
       "title": "Démarrer un nouveau chat principal ?",
-      "description": "{{name}} garde son âme et sa mémoire, mais pas cette conversation."
+      "description": "{{name}} garde son âme et sa mémoire, mais pas cette conversation.",
+      "sheetLabel": "Chat principal"
     },
     "sideChatsWith": "Chats annexes avec {{name}}",
     "newAgentChat": "Nouveau chat {{agent}}",
@@ -7520,7 +7557,8 @@
       "stopValue": "Arrêter {{value0}}",
       "peerNeedsNewerOrca": "Ajouter ses bots à un groupe nécessite une version plus récente.",
       "stoppedBeforeReply": "Arrêté avant de répondre",
-      "noReply": "Terminé sans réponse"
+      "noReply": "Terminé sans réponse",
+      "continuedInNextMessage": "Poursuivi avec votre message suivant"
     },
     "templates": {
       "title": "Modèles de bots",
@@ -8596,8 +8634,12 @@
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
       "action": "Passer à {{agent}}",
-      "continueDescription": "Le Home Chat de {{name}} continue sur {{agent}}. {{agent}} devient aussi l’agent par défaut pour les automatisations, les nouveaux fils Slack, Tour d’horizon, Entretien de la mémoire et les nouveaux chats annexes.",
-      "staysSame": "Inchangé : cette conversation, la mémoire, les skills, les outils et les éléments. Les autres chats et fils Slack conservent leur agent."
+      "changesHeading": "Changements",
+      "homeChatContinuesOn": "Le chat principal continue sur {{agent}}",
+      "newChatsUse": "Les nouveaux chats et automatisations utilisent {{agent}}",
+      "staysSameHeading": "Inchangé",
+      "keptItems": "Historique du chat principal, mémoire, compétences et outils",
+      "otherChatsKeep": "Les autres chats conservent leur agent"
     },
     "tools": {
       "add": "Ajouter un outil",
@@ -9206,7 +9248,10 @@
         "moved": "Ce lien a été mis à jour ailleurs. Rouvrez « Partager le bot » pour le voir.",
         "unavailable": "Orca Cloud n’accepte pas encore les partages de bots.",
         "avatarRefused": "Orca Cloud a refusé l’image du bot. Choisissez une autre image, puis réessayez.",
-        "tooLarge": "Ce bot est trop volumineux pour être partagé. Excluez une partie de la mémoire ou des skills, puis réessayez."
+        "tooLarge": "Ce bot est trop volumineux pour être partagé. Excluez une partie de la mémoire ou des skills, puis réessayez.",
+        "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
+        "newerSchema": "Mettez à jour Orca pour ouvrir ce bot partagé.",
+        "packageInvalid": "Impossible d’ouvrir ce bot partagé. Demandez un nouveau lien à la personne qui l’a partagé."
       },
       "reconnect": "Reconnectez-vous à Orca pour partager.",
       "flag": {

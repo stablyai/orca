@@ -6,7 +6,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DiffOnMount } from '@monaco-editor/react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
 import { applyDiffEditorLineNumberOptions } from '../monaco-view/diff-editor-line-number-options'
@@ -28,6 +28,7 @@ import { Collapse } from '@/components/ui/collapse'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 import { onDiffModelEdit, useDiffModelLineEnding } from '../monaco-view/diff-model-line-ending'
 import { isEditableDiffSection } from './diff-section-types'
+import { isEditorContentAtBaseline } from '../../model-lifetime/buffer-text/editor-content-dirty-state'
 import { appStoreActions } from '@/store/actions'
 
 export const DiffSectionItem = memo(function DiffSectionItem({
@@ -61,8 +62,8 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   handleSectionSaveRef
 }: DiffSectionItemProps): React.JSX.Element {
   const diffTypography = useEditorTypography('diff')
-  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
-  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
+  const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap)
+  const diffShowWhitespace = useAppStoreKey('settings', (settings) => settings?.diffShowWhitespace)
   // One read: the stable notes array and the copy it belongs to; filter below so unrelated writes don't invalidate.
   const { owner: commentOwner, comments: allDiffComments } = useDiffCommentView(
     worktreeId,
@@ -71,7 +72,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   const addDiffComment = appStoreActions.addDiffComment
   const deleteDiffComment = appStoreActions.deleteDiffComment
   const updateDiffComment = appStoreActions.updateDiffComment
-  const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
+  const scrollToDiffCommentId = useAppStoreKey('scrollToDiffCommentId')
   const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
   const diffComments = useMemo(() => {
     const matchesPath = pathSpellingMatcher(
@@ -94,7 +95,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   const lineNumberOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const hasLineCommentAction = Boolean(worktreeId || onAddLineComment)
 
-  const { disposeDiffModels, setSectionRootNode } = useDiffSectionModelLifecycle({
+  const { disposeDiffModels } = useDiffSectionModelLifecycle({
     modelPathBase,
     collapsed: section.collapsed
   })
@@ -269,9 +270,15 @@ export const DiffSectionItem = memo(function DiffSectionItem({
             return s
           }
 
-          const savedModifiedContent =
-            s.diffResult?.kind === 'text' ? s.diffResult.modifiedContent : s.modifiedContent
-          const dirty = current !== savedModifiedContent
+          // Monaco holds a file with one line ending throughout, so an undone edit in a file that
+          // mixes them never matches the loaded text exactly. Compare the way editor tabs do.
+          const dirty = !isEditorContentAtBaseline(
+            current,
+            s.diffResult?.kind === 'text'
+              ? s.diffResult
+              : { content: s.modifiedContent, isBinary: false },
+            false
+          )
           if (s.modifiedContent === current && s.dirty === dirty) {
             return s
           }
@@ -307,7 +314,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   const sectionPreviewTarget = previewTarget?.(section) ?? null
 
   return (
-    <div ref={setSectionRootNode} className="border-b border-border">
+    <div className="border-b border-border">
       <DiffSectionHeader
         path={section.path}
         dirty={section.dirty}
@@ -336,6 +343,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
       )}
       <Collapse open={!section.collapsed}>
         <DiffSectionBody
+          key={modelPathBase}
           section={section}
           index={index}
           sectionBodyHeight={sectionBodyHeight}

@@ -119,6 +119,11 @@ export function useWorktreeJumpPaletteSections({
 
   const openTabsCap = PALETTE_SECTION_RENDER_CAP + (expandedSectionCaps['open-tabs'] ?? 0)
   const typedWorktreeCap = PALETTE_SECTION_RENDER_CAP + (expandedSectionCaps.worktrees ?? 0)
+  const middleCap = PALETTE_SECTION_RENDER_CAP + (expandedSectionCaps.middle ?? 0)
+  const middleIndexById = useMemo(
+    () => new Map(middleItems.map((item, index) => [item.id, index])),
+    [middleItems]
+  )
   const openTabIndexById = useMemo(
     () => new Map(openTabItems.map((item, index) => [item.id, index])),
     [openTabItems]
@@ -127,6 +132,8 @@ export function useWorktreeJumpPaletteSections({
     () => new Map(worktreeItems.map((item, index) => [item.id, index])),
     [worktreeItems]
   )
+  const retainedMiddleId =
+    hasQuery && (middleIndexById.get(selectedItemId) ?? -1) >= middleCap ? selectedItemId : null
   const retainedOpenTabId =
     hasQuery && (openTabIndexById.get(selectedItemId ?? '') ?? -1) >= openTabsCap
       ? selectedItemId
@@ -167,7 +174,8 @@ export function useWorktreeJumpPaletteSections({
     )
     const middle = capPaletteSection(
       hasQuery ? middleItems : [],
-      PALETTE_SECTION_RENDER_CAP + (expandedSectionCaps.middle ?? 0)
+      middleCap,
+      (item) => item.id === retainedMiddleId
     )
     const multiPrimaryFirstScreen =
       hasQuery && openTabs.visible.length > 0 && worktrees.visible.length > 0
@@ -230,6 +238,7 @@ export function useWorktreeJumpPaletteSections({
     expandedSectionCaps,
     extraSections,
     hasQuery,
+    middleCap,
     middleItems,
     openTabItems,
     openTabsLeadSections,
@@ -237,6 +246,7 @@ export function useWorktreeJumpPaletteSections({
     projectTargetItems,
     recentTabItems,
     scoped,
+    retainedMiddleId,
     retainedOpenTabId,
     retainedWorktreeId,
     typedWorktreeCap,

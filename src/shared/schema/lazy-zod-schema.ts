@@ -1,4 +1,24 @@
-import { globalRegistry, type ZodType } from 'zod'
+import type { ZodType } from 'zod'
+
+type ZodGlobalRegistryLike = {
+  get(schema: object): Record<string, unknown> | undefined
+  add(schema: object, meta: Record<string, unknown>): unknown
+}
+
+function isZodGlobalRegistryLike(value: unknown): value is ZodGlobalRegistryLike {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof Reflect.get(value, 'get') === 'function' &&
+    typeof Reflect.get(value, 'add') === 'function'
+  )
+}
+
+function getZodGlobalRegistry(): ZodGlobalRegistryLike | undefined {
+  // Zod v4 publishes its singleton registry on globalThis when any schema constructs; reading it here avoids an eager runtime import of 'zod'.
+  const candidate: unknown = Reflect.get(globalThis, '__zod_globalRegistry')
+  return isZodGlobalRegistryLike(candidate) ? candidate : undefined
+}
 
 const lazyResolvers = new WeakMap<object, () => ZodType>()
 
@@ -6,6 +26,7 @@ const lazyResolvers = new WeakMap<object, () => ZodType>()
  * Defers Zod v4 schema construction until first property access so unused RPC/IPC
  * contracts retain ~64 bytes instead of dozens of live schema/closure/Set objects.
  */
+/*@__NO_SIDE_EFFECTS__*/
 export function lazyZodSchema<T extends ZodType>(factory: () => T): T {
   let materialized: T | undefined
   let maskedInternals: object | undefined
@@ -14,10 +35,11 @@ export function lazyZodSchema<T extends ZodType>(factory: () => T): T {
       materialized = factory()
       // globalRegistry keys `.meta()` entries by schema identity; consumers like
       // z.toJSONSchema traverse the proxy, so mirror the entry under it too.
-      const meta = globalRegistry.get(materialized)
+      const registry = getZodGlobalRegistry()
+      const meta = registry?.get(materialized)
       if (meta !== undefined) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The proxy forwards every ZodType member of the materialized T instance.
-        globalRegistry.add(proxy as unknown as T, meta)
+        registry?.add(proxy as unknown as T, meta)
       }
     }
     return materialized

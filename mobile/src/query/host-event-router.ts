@@ -194,7 +194,7 @@ function startHostEventRouter(
     const signalled: HostSignalEvent = event
     const named = (signal: HostQuerySignal, query: Query): boolean =>
       signal.events.includes(signalled.type) &&
-      (signal.matches?.(signalled, targetOf(query)) ?? true)
+      (signal.matches?.(signalled, targetOf(query), query.queryKey) ?? true)
     for (const query of signalledQueries(named)) {
       onChange(query)
     }
