@@ -50,7 +50,7 @@ export function journalUnsentSendBatch(
     }))
 }
 
-/** A linked attempt returns its own row; host-derived work is not replayed after restart. */
+/** A linked attempt returns its own row; keep direct runs recoverable alongside personal sends. */
 export function unsentSendKeptAsCard(
   submission: Pick<AgentJournalSubmission, 'queuedMessageId' | 'source' | 'origin'>,
   body: AgentJournalItemBody | null
@@ -64,7 +64,12 @@ export function unsentSendKeptAsCard(
     source?.kind === USER_MESSAGE_SOURCE.kind ||
     // Before source existed, client origin identified personal sends.
     (source === undefined && submission.origin === 'client')
-  return persons || body.command || orchestrationMailNotice(body.from) ? body : null
+  return persons ||
+    body.origin === 'automation-run' ||
+    body.command ||
+    orchestrationMailNotice(body.from)
+    ? body
+    : null
 }
 
 /** Failed initialization proves unanswered handed-over sends never ran. */

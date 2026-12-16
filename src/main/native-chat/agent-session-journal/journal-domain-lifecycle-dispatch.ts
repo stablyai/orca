@@ -61,9 +61,9 @@ export function applyJournalDomainLifecycleDispatches(
           (attempt.admission.sourceKind === null && attempt.admission.origin === 'client'))
       if (
         attempt &&
-        personal &&
         attempt.admission.familyId === null &&
         body?.kind === 'message' &&
+        (personal || body.origin === 'automation-run') &&
         !body.command &&
         !journalDomainQueueRow(db, target, dispatch.clientMessageId)
       ) {

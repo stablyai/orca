@@ -145,7 +145,15 @@ export function structuredAgentSessionRideAlong(
     outgoing: (sent, handoff) => {
       // A plan may only vouch for what the launch gave, with nothing to say.
       const text = plan?.text || null
-      const ahead = [handoff, catchUp?.text, mentions].filter((part): part is string => !!part)
+      const source =
+        body.origin === 'automation-run'
+          ? '[Orca sent this automation run. No person sent a new message.]'
+          : body.memorySource && !body.origin && !body.from
+            ? '[Orca sent this background update. No person sent a new message.]'
+            : null
+      const ahead = [handoff, catchUp?.text, mentions, source].filter(
+        (part): part is string => !!part
+      )
       if (!carried && text) {
         // One context block ahead of the words: merging them would glue it on with a single `\n`.
         return {
