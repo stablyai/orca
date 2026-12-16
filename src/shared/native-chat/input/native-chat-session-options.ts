@@ -102,6 +102,7 @@ export function isDefaultServiceTier(
 }
 
 export type SessionOptionSetResult = {
+  accepted?: boolean
   snapshot: SessionOptionDescriptor[]
 }
 

@@ -57,6 +57,30 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.increaseReasoningEffort',
+    conflictGroups: ['global', 'chat'],
+    title: 'Increase reasoning effort',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['codex', 'claude', 'effort', 'reasoning', 'increase'],
+    defaultBindings: platformBindings([]),
+    runsInChatPrompt: true,
+    // Why: lets users match Claude Code's terminal Shift+Arrow effort keys; unbound by default, so typing is untouched.
+    allowShiftOnlyKeybindings: true
+  },
+  {
+    id: 'chat.decreaseReasoningEffort',
+    conflictGroups: ['global', 'chat'],
+    title: 'Decrease reasoning effort',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['codex', 'claude', 'effort', 'reasoning', 'decrease'],
+    defaultBindings: platformBindings([]),
+    runsInChatPrompt: true,
+    // Why: lets users match Claude Code's terminal Shift+Arrow effort keys; unbound by default, so typing is untouched.
+    allowShiftOnlyKeybindings: true
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',

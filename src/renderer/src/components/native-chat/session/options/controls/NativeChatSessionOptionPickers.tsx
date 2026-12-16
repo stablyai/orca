@@ -22,7 +22,6 @@ import {
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
-import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
@@ -36,10 +35,15 @@ import {
 } from './native-chat-harness-switcher-options'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
+import { useReasoningEffortShortcuts } from './use-reasoning-effort-shortcuts'
+import {
+  useNativeChatSessionOptionPicks,
+  type PendingPick
+} from './use-native-chat-session-option-picks'
 
 export type NativeChatSessionOptionPickersProps = {
   surface: SessionOptionsSurface | null
+  enableEffortShortcuts?: boolean
   snapshot: SessionOptionDescriptor[]
   isWorking: boolean
   pickerRequest?: NativeChatOptionPickerRequest | null
@@ -50,10 +54,6 @@ export type NativeChatSessionOptionPickersProps = {
   /** Fixtures only: open the popover on initial mount. */
   defaultOpen?: boolean
 }
-
-/** A descriptor write in flight; its value shows until it settles. */
-type PendingPick = { id: string; value?: SessionOptionValue }
-const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
 
 // Show pending picks in place while open; refusal restores the host snapshot.
 function withPendingValue(
@@ -358,6 +358,7 @@ function SessionOptionPopover(props: {
 
 function NativeChatSessionOptionPickersInner({
   surface,
+  enableEffortShortcuts = false,
   snapshot,
   isWorking,
   pickerRequest,
@@ -366,11 +367,22 @@ function NativeChatSessionOptionPickersInner({
   defaultOpen
 }: NativeChatSessionOptionPickersProps): React.JSX.Element | null {
   useUiLanguageRevision()
-  // Kept with the chat tab: a view released while a pick is being set returns still showing it pending.
-  const [pending, setPending] = useNativeChatViewGuard('session-option-picks', NO_PENDING_PICKS)
+  const { pending, readPending, setOption, invokeAction } = useNativeChatSessionOptionPicks(surface)
   // Consume requests even without a usable picker so composer remounts cannot reopen them.
   useEffect(() => pickerRequest?.consume(), [pickerRequest])
   const reportedModel = snapshot.find((descriptor) => descriptor.category === 'model')
+  const pickerRef = useReasoningEffortShortcuts({
+    snapshot,
+    enabled:
+      enableEffortShortcuts && Boolean(surface && reportedModel && !harnessSwitch?.pendingSwitch),
+    setEffort: (descriptor, value) => {
+      if (reportedModel && !readPending().has(reportedModel.id)) {
+        return setOption(descriptor, value)
+      }
+      return Promise.resolve(false)
+    }
+  })
+
   if (!surface || !reportedModel) {
     return null
   }
@@ -379,19 +391,8 @@ function NativeChatSessionOptionPickersInner({
     .filter((descriptor) => descriptor.id !== 'interactionMode')
     .map((descriptor) => withPendingValue(descriptor, pending.get(descriptor.id) ?? null))
 
-  const markPending = (id: string) => (pick: PendingPick | null) =>
-    setPending((current) => {
-      const next = new Map(current)
-      if (pick === null) {
-        next.delete(id)
-      } else {
-        next.set(id, pick)
-      }
-      return next.size === 0 ? NO_PENDING_PICKS : next
-    })
-
   return (
-    <div className="flex min-w-0 items-center text-chat-foreground-faint">
+    <div ref={pickerRef} className="flex min-w-0 items-center text-chat-foreground-faint">
       <SessionOptionPopover
         demandModelCatalog={surface.demandModelCatalog}
         checkCliUpdate={surface.checkCliUpdate}
@@ -403,18 +404,8 @@ function NativeChatSessionOptionPickersInner({
         request={pickerRequest ?? null}
         harnessSwitch={harnessSwitch}
         defaultOpen={defaultOpen}
-        onSet={(descriptor, value) =>
-          runSessionOptionSurfaceCall(
-            { id: descriptor.id, value },
-            markPending(descriptor.id),
-            () => surface.setOption(descriptor.id, value)
-          )
-        }
-        onAction={(descriptor) =>
-          runSessionOptionSurfaceCall({ id: descriptor.id }, markPending(descriptor.id), () =>
-            surface.invokeAction(descriptor.id)
-          )
-        }
+        onSet={setOption}
+        onAction={invokeAction}
         focusComposer={focusComposer}
       />
     </div>
