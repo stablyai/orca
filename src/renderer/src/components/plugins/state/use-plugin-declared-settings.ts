@@ -33,10 +33,9 @@ export function usePluginDeclaredSettings(pluginKey: string): PluginDeclaredSett
       }
     } catch {
       // Keep the last usable form if the host briefly disconnects.
-    } finally {
-      if (request === session.current.generation) {
-        setRefreshing(false)
-      }
+    }
+    if (request === session.current.generation) {
+      setRefreshing(false)
     }
   }, [pluginKey])
 
@@ -96,9 +95,15 @@ export function usePluginDeclaredSettings(pluginKey: string): PluginDeclaredSett
                 { name: setting.title }
               )
       }
-      setErrors(({ [key]: _previous, ...rest }) =>
-        error === undefined ? rest : { ...rest, [key]: error }
-      )
+      setErrors((previous) => {
+        const next = { ...previous }
+        if (error === undefined) {
+          delete next[key]
+        } else {
+          next[key] = error
+        }
+        return next
+      })
     })
   }
 
