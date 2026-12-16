@@ -7,6 +7,9 @@ import { cutAntigravityRequestEchoes } from './antigravity-request-echo-cut'
 import { SYSTEM_MESSAGE_OPEN, REQUEST_OPEN } from './antigravity-task-notice-parser'
 import { unwrapAntigravityTaskNoticeEcho } from './antigravity-task-notice-unwrap'
 
+// The wait marker and the request tag both hold this word, so one scan of a reply gates both cuts.
+const REQUEST_WORD = 'USER_REQUEST'
+
 function unwrapTaskNoticesAfterCut(
   text: string,
   cut: string | undefined
@@ -20,8 +23,10 @@ function unwrapTaskNoticesAfterCut(
 /** Raw-text form for hook previews and AI vault snippets: ends the reply before an invented user
  *  turn, cuts echoed turns, then unwraps task notices. */
 export function unwrapAntigravityAssistantEchoText(text: string): string | null | undefined {
-  const reply = withoutAntigravityInventedUserTurn(text)
-  const cut = reply.includes(REQUEST_OPEN) ? cutAntigravityRequestEchoes(reply) : undefined
+  const namesRequest = text.includes(REQUEST_WORD)
+  const reply = namesRequest ? withoutAntigravityInventedUserTurn(text) : text
+  const cut =
+    namesRequest && reply.includes(REQUEST_OPEN) ? cutAntigravityRequestEchoes(reply) : undefined
   const echo = unwrapTaskNoticesAfterCut(cut ?? reply, cut)
   return echo !== undefined || reply === text ? echo : reply || null
 }
@@ -40,9 +45,10 @@ export function antigravityAssistantEchoDisplayText(
   if (first?.type !== 'text' || first.presentation !== undefined) {
     return undefined
   }
-  const reply = withoutAntigravityInventedUserTurn(first.text)
+  const namesRequest = first.text.includes(REQUEST_WORD)
+  const reply = namesRequest ? withoutAntigravityInventedUserTurn(first.text) : first.text
   const ended = reply === first.text ? undefined : reply || null
-  const hasRequest = reply.includes(REQUEST_OPEN)
+  const hasRequest = namesRequest && reply.includes(REQUEST_OPEN)
   if (
     (!hasRequest && !reply.includes(SYSTEM_MESSAGE_OPEN)) ||
     antigravityAssistantMessageText(item) === null
