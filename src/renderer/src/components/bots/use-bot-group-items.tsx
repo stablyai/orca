@@ -38,6 +38,7 @@ type MemberRead = {
   bot: Bot
   /** Its item read: loading, ready or failed. */
   state: BotHostReadState
+  itemsFresh: boolean
   retry: () => void
   /** Null until its first read says where its seen mark was; its rows wait for it. */
   seenEventId: string | null
@@ -76,6 +77,7 @@ const MemberReader = memo(function MemberReader({
   const items = useBotItems(filter.chatIds === null ? bot : null)
   const shownReadSource = useBotItemsShownRead(bot, items.read, filter)
   const shownRead = botItemsShownReadState(shownReadSource, items)
+  const itemsFresh = shownRead.landed && !shownRead.refreshFailed
   const seenRead = emptyScope ? null : shownReadSource.read
   const realSeen = useBotItemsSeenMark(bot, seenRead, !emptyScope && shownRead.landed)
   const seenEventId = emptyScope ? '' : realSeen
@@ -91,6 +93,7 @@ const MemberReader = memo(function MemberReader({
   const memberRead = useMemo<MemberRead>(
     () => ({
       bot,
+      itemsFresh,
       seenEventId,
       scopeKey,
       needsYouOnly: filter.needsYou,
@@ -110,6 +113,7 @@ const MemberReader = memo(function MemberReader({
     }),
     [
       bot,
+      itemsFresh,
       seenEventId,
       scopeKey,
       filter.needsYou,

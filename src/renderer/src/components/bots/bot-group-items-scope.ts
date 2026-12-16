@@ -1,5 +1,6 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { botRefKey } from '@/lib/bot-hosts'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
@@ -17,6 +18,7 @@ import type { BotItem } from '../../../../shared/bots/bot-items'
 import { botActivityRowWaitsOnOwner, botNeedsYouCount } from '../../../../shared/bots/bot-now'
 import { scopeBotActivityForStatus } from '../../../../shared/bots/bot-others-work'
 import { botAutomationCardRows, botNextRun } from './bot-automation-card'
+import type { OwnerCheckResult } from './items/use-bot-item-view'
 import type {
   BotItemsClosedPage,
   BotItemsShownList,
@@ -150,6 +152,71 @@ export function useScopedMemberNow(
     }),
     [needs, needChats, stoppedForSignIn, needsYou, working, nextAt, chatReady, state, retry]
   )
+}
+
+export type GroupItemOwner = {
+  uid: string
+  botId: string
+  hostId?: string
+  listed?: boolean
+  replaced?: string
+}
+
+// A list refresh and the detail's not_found can arrive in either order. Share their UID lookup.
+export function useGroupItemOwnerCheck(
+  uid: string | null,
+  bot: Bot | null,
+  missing: boolean,
+  onMoved: (owner: GroupItemOwner) => void
+): (() => Promise<OwnerCheckResult>) | null {
+  const hostId = bot?.hostId
+  const botId = bot?.id
+  const pending = useRef<Promise<OwnerCheckResult> | null>(null)
+  useLayoutEffect(
+    () => () => {
+      pending.current = null
+    },
+    [uid, hostId, botId]
+  )
+  const check = useCallback((): Promise<OwnerCheckResult> => {
+    if (!uid || !hostId || !botId) {
+      return Promise.resolve('failed')
+    }
+    if (pending.current) {
+      return pending.current
+    }
+    const request = callBotRpc<{ item: BotItem }>({ hostId }, 'bots.items.owner.show', {
+      item: uid,
+      newest: true
+    })
+      .then(({ item }): OwnerCheckResult => {
+        if (pending.current === request && item.owner.botId !== botId) {
+          onMoved({
+            uid,
+            hostId,
+            botId: item.owner.botId,
+            replaced: botRefKey({ hostId, id: botId })
+          })
+        }
+        return 'present'
+      })
+      .catch((error: unknown): OwnerCheckResult =>
+        error instanceof RuntimeRpcCallError && error.code === 'not_found' ? 'deleted' : 'failed'
+      )
+      .finally(() => {
+        if (pending.current === request) {
+          pending.current = null
+        }
+      })
+    pending.current = request
+    return request
+  }, [botId, hostId, uid, onMoved])
+  useEffect(() => {
+    if (missing) {
+      void check()
+    }
+  }, [missing, check])
+  return uid && hostId ? check : null
 }
 
 export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(

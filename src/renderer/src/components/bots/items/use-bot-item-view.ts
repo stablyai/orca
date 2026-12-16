@@ -1,7 +1,15 @@
 // One item as its view shows it, read by uid (so any item opens, however old): the item, its newest
 // Activity page with older pages on demand, and each change after appended, never re-read whole.
 // It paints at once from the list's row or the last read of it, then reads what changed since.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
@@ -12,6 +20,10 @@ import {
   rereadBotItemViews
 } from '../../../../../shared/bots/bot-item-view-rereads'
 import { showBotItem } from './use-bot-items'
+
+export type OwnerCheckResult = 'present' | 'deleted' | 'failed'
+// A bot-scoped not_found can mean the item moved to another group member.
+export const BotItemOwnerCheck = createContext<(() => Promise<OwnerCheckResult>) | null>(null)
 
 export type BotItemViewRead = {
   item: BotItem | null
@@ -59,6 +71,7 @@ export function rereadBotItemView({ hostId, id }: BotRef, uid: string): void {
 
 /** `listed`: the item's list row, shown until the first read of its Activity lands. */
 export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotItemViewRead {
+  const checkOwner = useContext(BotItemOwnerCheck)
   const { hostId, id } = bot
   const key = `${hostId}\0${id}\0${uid}`
   const [loaded, setLoaded] = useState<Loaded | null>(
@@ -127,7 +140,11 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         }
       } catch (error) {
         if (live && isItemGone(error)) {
-          setDeleted(true)
+          const result = checkOwner ? await checkOwner() : 'deleted'
+          if (live) {
+            setDeleted(result === 'deleted')
+            setFailed(result === 'failed')
+          }
         } else {
           console.warn('[bots] items: reading an item failed', error)
           if (live) {
@@ -154,7 +171,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
       stop()
       stopReread()
     }
-  }, [hostId, id, uid, attempt])
+  }, [hostId, id, uid, attempt, checkOwner])
 
   const loadEarlier = useCallback(() => {
     const before = current.current?.earlierCursor
