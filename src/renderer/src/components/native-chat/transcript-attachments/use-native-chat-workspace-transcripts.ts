@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { selectAiVaultPanelWorkspace } from '@/components/right-sidebar/ai-vault/scope/ai-vault-panel-workspace'
+import { useAiVaultPanelWorkspace } from '@/components/right-sidebar/ai-vault/scope/use-ai-vault-panel-workspace'
 import { useAiVaultSessionRefresh } from '@/components/right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
 import { DEFAULT_AI_VAULT_SESSION_LIMIT } from '@/components/right-sidebar/ai-vault/session-list/ai-vault-session-limit'
 import type { BotChatHome } from '../../bots/bot-workspace'
@@ -11,7 +11,7 @@ import { deriveAiVaultWorkspaceScopePaths } from '../../../../../shared/ai-vault
 import { filterAiVaultSessions } from '../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '../../../../../shared/ai-vault/resume/ai-vault-resume-target'
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
+  LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -26,13 +26,11 @@ export function useNativeChatWorkspaceTranscripts(home: BotChatHome): readonly A
   // Worktree ids repeat across hosts, so a chat on a paired server looks its workspace up on that server.
   const chatHost =
     home.target.kind === 'environment' ? getRuntimeTargetHostId(home.target) : undefined
-  const worktree = useAppStore(
-    (state) =>
-      selectAiVaultPanelWorkspace(state, { worktreeId, executionHostId: chatHost }).worktree
-  )
+  const { worktree } = useAiVaultPanelWorkspace({ worktreeId, executionHostId: chatHost })
   // The host of that workspace (an SSH worktree's own host), not of the first row sharing its id. The row
   // was looked up on the chat's host, so it answers first; for a folder the record lookup is by id alone.
-  const workspaceHost = useAppStore(
+  const workspaceHost = useAppStoreFields(
+    ['folderWorkspaces', 'projectGroups', 'repos'],
     (state) =>
       normalizeExecutionHostId(worktree?.hostId) ??
       getAiVaultResumeWorkspaceExecutionHostId(
@@ -50,17 +48,16 @@ export function useNativeChatWorkspaceTranscripts(home: BotChatHome): readonly A
     () => deriveAiVaultWorkspaceScopePaths(worktree ?? null, allWorktrees),
     [worktree, allWorktrees]
   )
-  // An unknown host widens to all hosts, as the sidebar does, rather than claiming none ran here.
-  const { sessions, scopePending } = useAiVaultSessionRefresh(
+  const { sessions } = useAiVaultSessionRefresh(
     scopePaths,
-    workspaceHost ?? ALL_EXECUTION_HOSTS_SCOPE,
+    workspaceHost ?? LOCAL_EXECUTION_HOST_ID,
     DEFAULT_AI_VAULT_SESSION_LIMIT,
     true
   )
   return useMemo(
     () =>
-      // With no host to filter by, a list kept from another workspace waits for this one's scan.
-      scopePaths.length === 0 || (workspaceHost === null && scopePending)
+      // With no host to check rows against, another host's chats could show, so none do.
+      scopePaths.length === 0 || workspaceHost === null
         ? []
         : filterAiVaultSessions(sessions, {
             query: '',
@@ -74,8 +71,8 @@ export function useNativeChatWorkspaceTranscripts(home: BotChatHome): readonly A
             (session) =>
               session.subagent === null &&
               // A list kept from the previous host while this one's scan runs must not offer its chats.
-              (workspaceHost === null || session.executionHostId === workspaceHost)
+              session.executionHostId === workspaceHost
           ),
-    [scopePaths, scopePending, sessions, workspaceHost]
+    [scopePaths, sessions, workspaceHost]
   )
 }

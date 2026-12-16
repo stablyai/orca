@@ -55,9 +55,6 @@ function nativeChatDraftTooLarge(scopeKey: string, text: string): boolean {
   return structuredAgentSessionBlocksTooLarge(body.blocks)
 }
 
-/** A `title` saves the text as a file named after it whatever its length, e.g. an attached chat transcript. */
-export type NativeChatTextFileOptions = { title?: string }
-
 type NativeChatTextFileArgs = {
   scopeKey: string
   /** Null: not a structured chat. Else the editor while it shows this scope. */
@@ -80,7 +77,8 @@ function saveNativeChatTextFile({
 }: {
   id: string
   text: string
-  title: string | undefined
+  /** Names the file; without one it is a paste. */
+  title?: string
   owner: NativeChatAttachmentOwner
   target: ReturnType<typeof cachedNativeChatPasteUploadTarget>
   resolveAttachmentOwner: () => NativeChatAttachmentOwner
@@ -119,7 +117,7 @@ function saveNativeChatTextFile({
       (error) =>
         fail(
           nativeChatAttachFailedNotice(
-            [nativeChatPastedTextLabel()],
+            [title ?? nativeChatPastedTextLabel()],
             extractIpcErrorMessage(error, '')
           )
         )
@@ -128,7 +126,7 @@ function saveNativeChatTextFile({
 
 export function useNativeChatPastedTextFile(
   args: NativeChatTextFileArgs
-): (text: string, options?: NativeChatTextFileOptions) => boolean {
+): (text: string) => boolean {
   const {
     scopeKey,
     scopeEditor,
@@ -138,7 +136,7 @@ export function useNativeChatPastedTextFile(
     longPasteThreshold
   } = args
   return useCallback(
-    (pasted: string, options?: NativeChatTextFileOptions): boolean => {
+    (pasted: string): boolean => {
       const input = scopeEditor?.()
       const { text, removed } = stripHiddenPromptCharacters(
         pasted,
@@ -162,8 +160,7 @@ export function useNativeChatPastedTextFile(
         scopeKey,
         `${value.slice(0, selectionStart ?? 0)}${text}${value.slice(selectionEnd ?? 0)}`
       )
-      const title = options?.title?.trim() || undefined
-      const long = title !== undefined || isNativeChatLongPaste(text, longPasteThreshold)
+      const long = isNativeChatLongPaste(text, longPasteThreshold)
       const owner = resolveAttachmentOwner()
       const target =
         owner.kind === 'runtime-session' ? cachedNativeChatPasteUploadTarget(owner) : null
@@ -180,7 +177,7 @@ export function useNativeChatPastedTextFile(
       nativeChatPastedTextOperations.set(id, { scopeKey, text })
       input.stagePastedText(nativeChatPastedTextToken(id))
       landed(true)
-      saveNativeChatTextFile({ id, text, title, owner, target, resolveAttachmentOwner, setNotice })
+      saveNativeChatTextFile({ id, text, owner, target, resolveAttachmentOwner, setNotice })
       return true
     },
     [insertTypedText, longPasteThreshold, resolveAttachmentOwner, scopeEditor, scopeKey, setNotice]
@@ -188,7 +185,8 @@ export function useNativeChatPastedTextFile(
 }
 
 /** Attaches text that is still being prepared as a file named `title`. Its pill goes in at once, so
- *  a send waits for it as for a paste being saved. False when this composer can't hold one. */
+ *  a send waits for it as for a paste being saved. False, with nothing attached, when this composer
+ *  can't hold one (e.g. a server too old to take files). */
 export function useNativeChatPendingTextFile(
   args: Pick<
     NativeChatTextFileArgs,

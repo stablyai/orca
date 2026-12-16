@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
 import type { BotChatHome } from '../../bots/bot-workspace'
@@ -24,7 +24,10 @@ type NativeChatTranscriptAttachmentsProps = {
 export function NativeChatTranscriptAttachments(
   props: NativeChatTranscriptAttachmentsProps
 ): React.JSX.Element | null {
-  const enabled = useAppStore((state) => state.settings?.nativeChatTranscriptAttachments === true)
+  const enabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatTranscriptAttachments === true
+  )
   // Mounted only when on, so a chat with the setting off never scans Session History.
   return enabled ? <TranscriptChips {...props} /> : null
 }
@@ -36,30 +39,18 @@ function TranscriptChips({
   const t = useTranslate()
   const sessions = useNativeChatWorkspaceTranscripts(home)
   const attach = async (session: AiVaultSession): Promise<void> => {
-    const title = chipTitle(session)
     const load = buildNativeChatTranscriptAttachment(session).catch(() => null)
-    // Its pill goes in now, so a send while the transcript is prepared waits for it.
-    if (composerRef.current?.attachPendingText?.(title, load)) {
+    // Its pill goes in now, so a send waits for the transcript; a box that can't hold one takes nothing.
+    if (composerRef.current?.attachPendingText?.(chipTitle(session), load)) {
       await load
       return
     }
-    // Building can wait on the agent's host, so the result goes only to the draft it was picked for.
-    const draft = composerRef.current?.draftScopeKey
-    const text = await load
-    const composer = composerRef.current
-    const attached =
-      text !== null &&
-      composer !== null &&
-      composer.draftScopeKey === draft &&
-      (composer.attachText?.(text, title) ?? false)
-    if (!attached) {
-      toast.error(
-        t(
-          'components.native-chat.transcriptAttachments.failed',
-          "Couldn't attach that chat's transcript. Try again once the message box is ready."
-        )
+    toast.error(
+      t(
+        'components.native-chat.transcriptAttachments.failed',
+        "Couldn't attach that chat's transcript. Try again once the message box is ready."
       )
-    }
+    )
   }
   return <NativeChatTranscriptChipList sessions={sessions} attach={attach} />
 }
