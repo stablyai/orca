@@ -35,7 +35,8 @@ type Props = {
   fixChecksAction?: PullRequestPrimaryAiAction | null
 }
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
-const BRANCH_BTN = `flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded text-left font-mono text-[11.5px] text-foreground/90 hover:text-foreground ${FOCUS}`
+// Branch, arrow and base share one face, size and color.
+const BRANCH_BTN = `flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded text-left text-xs text-foreground ${FOCUS}`
 const ICON_SLOT = 'flex w-4 shrink-0 items-center justify-center'
 const CHIP = 'rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground'
 const AVATAR = 'size-[18px] text-[9px] ring-2 ring-sidebar'
@@ -263,11 +264,7 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
           </span>
           <button type="button" title={copyTitle} onClick={onCopyBranch} className={BRANCH_BTN}>
             <span className="min-w-0 truncate">{head}</span>
-            {base && (
-              <span className="max-w-[45%] shrink-0 truncate font-sans text-muted-foreground">
-                → {base}
-              </span>
-            )}
+            {base && <span className="max-w-[45%] shrink-0 truncate">→ {base}</span>}
           </button>
           {changedFiles != null && (
             <span className={STAT_CLS}>
