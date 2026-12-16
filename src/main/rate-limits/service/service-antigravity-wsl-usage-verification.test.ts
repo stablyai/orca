@@ -142,6 +142,51 @@ it('drops usage that fell back to the default home after successful preflight', 
   expect(usage).toHaveBeenCalledTimes(1)
 })
 
+it('drops unresolved WSL fallback quota for a saved account without writing its vault cache', async () => {
+  const { service, account, path, controls, usage, vaultWrite, published } =
+    await setupWslUsage('empty')
+  vaultWrite.mockImplementation(async (value) => {
+    writeFileSync(path, JSON.stringify(value))
+  })
+  controls.login = 'bob'
+  await account.addCurrentAccount()
+  await service.syncAntigravityAccountsSnapshot()
+  vaultWrite.mockClear()
+  controls.usageEnvironmentResolved = false
+  usage.mockReturnValue(okUsageEnvelope(0.8))
+
+  const { antigravity } = await service.refreshAntigravity()
+
+  expect.soft(antigravity?.status).toBe('error')
+  expect.soft(antigravity?.weekly).toBeNull()
+  expect.soft(published).toEqual([])
+  expect.soft(usage).toHaveBeenCalledTimes(1)
+  expect.soft(vaultWrite).not.toHaveBeenCalled()
+  const stored: unknown = JSON.parse(readFileSync(path, 'utf8'))
+  expect(stored).toMatchObject({ accounts: [expect.objectContaining({ email: email('bob') })] })
+  expect(stored).not.toMatchObject({ accounts: [{ usage: expect.anything() }] })
+})
+
+it('latches unsupported WSL runtime on a billed turn even when usage fell back to default home', async () => {
+  const distro = 'UbuntuBilledLatch'
+  const { service, controls, usage } = await setupWslUsage('empty')
+  const sync = vi.spyOn(service, 'syncAntigravityAccountsSnapshot')
+  service.setAntigravityFetchTarget({ runtime: 'wsl', wslDistro: distro })
+  await sync.mock.results[0]?.value
+  controls.usageEnvironmentResolved = false
+  usage.mockReturnValue(JSON.stringify({ status: 'SUCCESS', denied_actions: ['read_file'] }))
+
+  const first = await service.refreshAntigravity()
+  const { isAntigravityUsageRuntimeUnsupported } =
+    await import('../providers/antigravity/antigravity-usage-fetcher')
+  expect.soft(first.antigravity?.status).toBe('unavailable')
+  expect.soft(isAntigravityUsageRuntimeUnsupported(`wsl:${distro.toLowerCase()}`)).toBe(true)
+
+  const second = await service.refreshAntigravity()
+  expect.soft(second.antigravity?.status).toBe('unavailable')
+  expect(usage).toHaveBeenCalledTimes(1)
+})
+
 it.each(vaultStates)(
   'keeps the host secondary lane at its original budget with the %s vault',
   async (vault) => {
