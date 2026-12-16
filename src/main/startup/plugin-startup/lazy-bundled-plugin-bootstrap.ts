@@ -8,6 +8,7 @@ import type { clearRemovedPluginSettings } from '../../plugins/installation/plug
 import type { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import type { markPendingPluginFrameClear } from '../../plugins/panels/guest-isolation/plugin-frame-storage-cleanup'
 import type { PluginService } from '../../plugins/plugin-service'
+import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 
 /** Defers loading bundled-plugin retirement helpers while keeping startup bootstrap in the plugin-startup chunk. */
 export function createLazyBundledPluginBootstrapRequester(
@@ -48,7 +49,7 @@ export function createLazyBundledPluginBootstrapRequester(
       root: bundledPluginRoot,
       userDataPath: app.getPath('userData'),
       hostVersion: pluginHostVersion(app.getVersion()),
-      isEnabled: () => store.getSettings().pluginSystemEnabled === true,
+      isEnabled: () => isPluginSystemEffectivelyEnabled(store.getSettings()),
       blockedPluginReason: (pluginKey) => core.pluginKillListService?.reason(pluginKey) ?? null,
       // Load both retirement helpers and persist pending-clear marker before removal starts.
       beforeRetire: async (pluginKey) => {
@@ -66,7 +67,7 @@ export function createLazyBundledPluginBootstrapRequester(
     }))
 
   return (): void => {
-    if (store.getSettings().pluginSystemEnabled !== true) {
+    if (!isPluginSystemEffectivelyEnabled(store.getSettings())) {
       return
     }
     void getCoordinator()
