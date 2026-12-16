@@ -140,10 +140,11 @@ export class AcpStructuredTurns {
     return null
   }
 
-  /** The running prompt is this command alone, as the person sent it. */
+  /** The running prompt is this command as the person sent it, whatever follows its name. */
   typed(command: string): boolean {
-    const [block, ...rest] = this.flight.active?.send.prompt ?? []
-    return rest.length === 0 && block?.type === 'text' && block.text.trim() === command
+    const block = this.flight.active?.send.prompt.find(({ type }) => type === 'text')
+    const text = block?.type === 'text' ? block.text.trimStart() : ''
+    return text.startsWith(command) && !/^[\w-]/.test(text.slice(command.length))
   }
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */
