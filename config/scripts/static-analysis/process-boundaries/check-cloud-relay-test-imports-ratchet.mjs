@@ -15,7 +15,7 @@ if (!entryPoints.length) {
   throw new Error(`No relay tests under ${relay}/test. Check the Vitest include pattern.`)
 }
 
-const { metafile } = await build({
+await build({
   absWorkingDir: root,
   entryPoints,
   bundle: true,
@@ -24,32 +24,33 @@ const { metafile } = await build({
   // Match relay-edge's Vitest config, which ignores the desktop tsconfig.
   tsconfigRaw: {},
   packages: 'external',
-  metafile: true,
   write: false,
-  outdir: 'relay-test-imports-metafile-only'
+  outdir: 'relay-test-imports-in-memory',
+  plugins: [
+    {
+      name: 'relay-test-imports',
+      setup(builder) {
+        // esbuild's input metafile also lists imports erased by TypeScript.
+        builder.onResolve({ filter: /.*/ }, ({ importer, kind, path: request }) => {
+          if (kind === 'dynamic-import') {
+            return { external: true }
+          }
+          if (!importer || request.startsWith('.') || path.isAbsolute(request)) {
+            return
+          }
+          const file = path.relative(root, importer).replaceAll('\\', '/')
+          if (
+            (file.startsWith('src/') || file.startsWith('mobile/src/')) &&
+            !isBuiltin(request) &&
+            !packages.some((name) => request === name || request.startsWith(`${name}/`))
+          ) {
+            console.error(
+              `[cloud-relay-test-imports] ${file} imports ${request}, which ${relay} does not declare. Keep desktop-only dependencies out of the relay tests' static imports.`
+            )
+            process.exitCode = 1
+          }
+        })
+      }
+    }
+  ]
 })
-
-const reachable = new Set(entryPoints)
-for (const file of reachable) {
-  for (const dependency of metafile.inputs[file].imports) {
-    // Optional transports import dependencies lazily and need not load in a relay test.
-    if (dependency.kind === 'dynamic-import') {
-      continue
-    }
-    const request = dependency.path
-    if (!dependency.external) {
-      reachable.add(request)
-      continue
-    }
-    if (
-      (file.startsWith('src/') || file.startsWith('mobile/src/')) &&
-      !isBuiltin(request) &&
-      !packages.some((name) => request === name || request.startsWith(`${name}/`))
-    ) {
-      console.error(
-        `[cloud-relay-test-imports] ${file} imports ${request}, which ${relay} does not declare. Keep desktop-only dependencies out of the relay tests' static imports.`
-      )
-      process.exitCode = 1
-    }
-  }
-}
