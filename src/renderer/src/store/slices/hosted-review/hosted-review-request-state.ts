@@ -9,6 +9,7 @@ export const inflightHostedReviewRequests = new Map<
   {
     promise: Promise<HostedReviewInfo | null>
     force: boolean
+    active: boolean
     /** A poll's request is refused for a stopped WSL distro, so an explicit Refresh must not join it. */
     wakeWslDistro: boolean
     /** A timer's flight is refused by an idle-stopped WSL host; a counted read must not join it. */
@@ -211,6 +212,7 @@ export function registerInflightHostedReviewRequest(
     options:
       | {
           force?: boolean
+          active?: boolean
           wakeWslDistro?: boolean
           userRefresh?: boolean
           background?: boolean
@@ -225,6 +227,7 @@ export function registerInflightHostedReviewRequest(
   inflightHostedReviewRequests.set(requestKey, {
     ...entry,
     force: options?.force === true,
+    active: options?.active === true,
     wakeWslDistro: options?.wakeWslDistro === true,
     background: isBackgroundReviewRead(options)
   })

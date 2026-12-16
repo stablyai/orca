@@ -297,7 +297,17 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
     }
 
     if (inflightRequest && canJoinHostedReviewFlight(inflightRequest, options)) {
-      return settleForCaller(inflightRequest.promise)
+      return settleForCaller(
+        inflightRequest.promise.then((review) =>
+          options?.active &&
+          !inflightRequest.active &&
+          review?.provider === 'bitbucket' &&
+          (review.state === 'open' || review.state === 'draft') &&
+          !review.bitbucketMergeability
+            ? get().fetchHostedReviewForBranch(repoPath, branch, options)
+            : review
+        )
+      )
     }
 
     return settleForCaller(startRequest())
