@@ -1,7 +1,11 @@
 // @orca-isolated-worker -- stubs ORCA_SAFE_MODE; safe mode is cached per module instance.
 import { describe, expect, it, vi } from 'vitest'
 import type { Store } from '../../persistence/loading-store/store'
-import { assertPluginSystemEnabled } from '../development/plugin-dev-folders'
+import {
+  assertPluginSystemEnabled,
+  unloadPluginDevFolder,
+  type PluginDevFolderService
+} from '../development/plugin-dev-folders'
 import { assertPluginSystemEnabled as assertDevPluginSystemEnabled } from '../development/plugin-dev-event-emit'
 import type { PluginService } from '../plugin-service'
 import { applyPluginConsent, applyPluginEnablement } from './plugin-enablement'
@@ -32,6 +36,24 @@ describe('plugin choices in safe mode', () => {
     ).rejects.toThrow(/safe mode/)
     expect(updateSettings).not.toHaveBeenCalled()
     expect(pluginService.findValidPlugin).not.toHaveBeenCalled()
+  })
+
+  it('refuses to unload a development folder and keeps the saved paths', async () => {
+    const setDevPluginPaths = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unload reads only these members
+    const service = {
+      options: { getDevPluginPaths: () => ['/dev/acme'] },
+      getDiscovered: () => [],
+      refresh: vi.fn(async () => undefined)
+    } as unknown as PluginDevFolderService
+    await expect(
+      unloadPluginDevFolder({
+        service,
+        writes: { setDevPluginPaths },
+        target: { path: '/dev/acme' }
+      })
+    ).rejects.toThrow(/safe mode/)
+    expect(setDevPluginPaths).not.toHaveBeenCalled()
   })
 
   it('refuses plugin CLI writes such as install and names safe mode', () => {
