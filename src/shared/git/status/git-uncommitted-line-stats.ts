@@ -56,18 +56,20 @@ export function parseNumstat(
   }
 
   const stats = new Map<string, GitLineStats>()
-  for (const line of stdout.split(/\r?\n/)) {
-    if (!line) {
+  let offset = 0
+  while (offset < stdout.length) {
+    const newline = stdout.indexOf('\n', offset)
+    const end = newline < 0 ? stdout.length : newline
+    const line = stdout.slice(offset, newline >= 0 && stdout[end - 1] === '\r' ? end - 1 : end)
+    offset = end + 1
+    const first = line.indexOf('\t')
+    const second = first < 0 ? -1 : line.indexOf('\t', first + 1)
+    if (second < 0 || second === line.length - 1) {
       continue
     }
-    const parts = line.split('\t')
-    const rawPath = parts.slice(2).join('\t')
-    if (!rawPath) {
-      continue
-    }
-    stats.set(normalizeNumstatPath(rawPath), {
-      added: parseNumstatCount(parts[0] ?? ''),
-      removed: parseNumstatCount(parts[1] ?? '')
+    stats.set(normalizeNumstatPath(line.slice(second + 1)), {
+      added: parseNumstatCount(line.slice(0, first)),
+      removed: parseNumstatCount(line.slice(first + 1, second))
     })
   }
   return stats
