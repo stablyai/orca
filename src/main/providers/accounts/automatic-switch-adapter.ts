@@ -95,11 +95,12 @@ export type AutomaticSwitchTerminalAdapter = {
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
-  noteOffHostLimit?(accountId: string | null, resetAt: number, now: number): void
+  noteOffHostLimit?(accountId: string | null, resetAt: number, now: number, group?: string): void
   isAccountSpent?(
     accountId: string | null,
     cooldowns: Readonly<Record<string, number>> | undefined,
-    now: number
+    now: number,
+    group?: string
   ): boolean
   resumes: boolean
   continueBeforePaste?(
@@ -116,6 +117,12 @@ export type AutomaticSwitchTerminalAdapter = {
 
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider
+  /** Undefined when available, null when spent with no known reset. */
+  targetHold?(
+    account: string | null | undefined,
+    group: string | undefined,
+    now: number
+  ): number | null | undefined
   label: string
   after(): number
   idle(): boolean
