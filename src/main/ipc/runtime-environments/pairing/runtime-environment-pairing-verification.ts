@@ -154,9 +154,16 @@ export async function verifyAndRepairRuntimeEnvironmentFromPairingCode(
   userDataPath: string,
   args: { selector: string; pairingCode: string }
 ): Promise<VerifyAndAddRuntimeEnvironmentResult> {
-  const existing = await resolveEnvironment(userDataPath, args.selector)
-  if (isEphemeralVmRuntimeEnvironment(existing)) {
-    return pairingSaveFailure(null, 'repairCloudWorkspace')
+  let existing: Awaited<ReturnType<typeof resolveEnvironment>>
+  let hostKey: string
+  try {
+    existing = await resolveEnvironment(userDataPath, args.selector)
+    if (isEphemeralVmRuntimeEnvironment(existing)) {
+      return pairingSaveFailure(null, 'repairCloudWorkspace')
+    }
+    hostKey = getPreferredPairingOffer(existing).publicKeyB64
+  } catch (error) {
+    return pairingSaveFailure(error, 'localCheckFailed')
   }
   // SSH tunnel pairings legitimately use loopback links.
   const verified = await verifyPairingCode(
@@ -166,7 +173,7 @@ export async function verifyAndRepairRuntimeEnvironmentFromPairingCode(
     {
       kind: 'repair',
       selector: existing.id,
-      hostKey: getPreferredPairingOffer(existing).publicKeyB64
+      hostKey
     }
   )
   if (!verified.ok) {
