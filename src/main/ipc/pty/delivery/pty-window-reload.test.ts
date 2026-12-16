@@ -16,7 +16,7 @@ import { setPtyHostBindings } from '../pty-host-bindings'
 import { attachMainPtyWindow, disposePtyIpc } from '../register-handlers'
 import { FakeWindow, setupInstalledPtyHarness } from './pty-window-holder-test-harness'
 
-it('sweeps old fallback terminals only for the reloading window', () => {
+it('sweeps only fallback terminals the reloading window did not reattach after recovery', async () => {
   const original = getLocalPtyProvider()
   const main = new FakeWindow()
   const other = new FakeWindow()
@@ -27,23 +27,43 @@ it('sweeps old fallback terminals only for the reloading window', () => {
     legacy: [],
     fallback
   })
+  const ids = ['orphan', 'restored', 'direct', 'other']
   try {
     setLocalPtyProvider(provider)
-    attachMainPtyWindow(main.asDelivery())
-    for (const id of ['main', 'other']) {
+    let recovering = true
+    attachMainPtyWindow(main.asDelivery(), { isRecoveryReloadInFlight: () => recovering })
+    for (const id of ids) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cleanup retires the stub before any OS signal.
-      ptyProcesses.set(id, {} as IPty)
+      ptyProcesses.set(id, { pid: 487, resize: () => {} } as unknown as IPty)
       ptyLoadGeneration.set(id, getLoadGeneration())
       ptyCleanupCallbacks.set(id, () => clearPtyState(id))
     }
     expect(session.movePtyToWindow('other', other.asDelivery())).toBe(true)
+    expect(provider.hasPty('restored')).toBe(true)
+
     main.webContents.emit('did-finish-load')
+    recovering = false
+    expect(provider.hasPty('orphan')).toBe(true)
+    const result = await provider.spawn({
+      sessionId: 'restored',
+      attachOnly: true,
+      cols: 80,
+      rows: 24
+    })
+    expect(result.isReattach).toBe(true)
+    await fallback.attach('direct')
+
     main.webContents.emit('did-finish-load')
-    expect(fallback.hasPty('main')).toBe(false)
+    expect(fallback.hasPty('orphan')).toBe(false)
+    expect(fallback.hasPty('restored')).toBe(true)
+    expect(fallback.hasPty('direct')).toBe(true)
     expect(fallback.hasPty('other')).toBe(true)
+    await fallback.attach('orphan')
+    expect(ptyLoadGeneration.has('orphan')).toBe(false)
   } finally {
-    clearPtyState('main')
-    clearPtyState('other')
+    for (const id of ids) {
+      clearPtyState(id)
+    }
     resetLoadGeneration()
     provider.dispose()
     disposePtyIpc()
