@@ -82,6 +82,7 @@ export async function activateTurnStatusCard(params: {
   turns.set(externalId, queue)
 }
 
+/** Returns true when the turn was folded into the conversation's running turn. */
 export async function releaseTurnSlot(
   turns: Map<string, ActiveLarkTurnUi[]>,
   client: LarkRestClient,
@@ -89,7 +90,7 @@ export async function releaseTurnSlot(
   turn: ActiveLarkTurnUi,
   mergeIntoRunning: boolean,
   stateStore?: LarkStateStore
-): Promise<void> {
+): Promise<boolean> {
   const queue = turns.get(externalId)
   const idx = queue ? queue.indexOf(turn) : -1
   if (queue && idx !== -1) {
@@ -109,7 +110,7 @@ export async function releaseTurnSlot(
         createdAt: running.startedAt
       })
     }
-    return
+    return true
   }
   if (queue && queue.length === 0) {
     turns.delete(externalId)
@@ -119,6 +120,7 @@ export async function releaseTurnSlot(
     turn.statusMessageId = undefined
     await deletePendingStatusCard(client, stateStore, turn.appId, cardId)
   }
+  return false
 }
 
 function collectAnsweredTurnCards(
