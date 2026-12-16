@@ -18,14 +18,6 @@ import {
 
 export type SchedulePanePrewarm = (tabId: string, manager: PrewarmManager) => () => void
 
-export function shouldPrewarmDomRenderer(pane: ManagedPaneInternal): boolean {
-  return (
-    !pane.gpuRenderingEnabled ||
-    pane.webglAttachFailedSinceRecovery ||
-    !shouldUseTerminalWebgl(pane)
-  )
-}
-
 function tryPrewarm(pane: ManagedPaneInternal, transferSlot?: () => boolean): boolean {
   if (
     pane.webglAddon ||
@@ -50,7 +42,6 @@ function prewarmHiddenPaneRendering(
   lease: symbol,
   focus: PrewarmFocus
 ): boolean {
-  let pending = false
   const active: PrewarmCandidate[] = []
   const siblings: PrewarmCandidate[] = []
   const warmSiblings: PrewarmCandidate[] = []
@@ -65,16 +56,18 @@ function prewarmHiddenPaneRendering(
         return
       }
       if (isPaneAwaitingWebglAddon(pane)) {
-        pending = true
         return
       }
       // Lazy construction can fail after its original reservation.
       if (pane.webglAttachFailedSinceRecovery) {
         setWebglPaneSuspended(pane.terminal, true)
+        return
       }
-      if (shouldPrewarmDomRenderer(pane)) {
-        restoreDomRendererIfMissing(pane.terminal)
-      } else if (pane.webglAttachmentDeferred) {
+      if (
+        pane.webglAttachmentDeferred &&
+        pane.gpuRenderingEnabled &&
+        shouldUseTerminalWebgl(pane)
+      ) {
         const candidates = pane.id === activeId ? active : siblings
         candidates.push({ owner, pane })
       }
@@ -83,13 +76,16 @@ function prewarmHiddenPaneRendering(
   // Focus can evict a warm sibling. Give it one last turn if the slot stays free.
   const candidates = [...active, ...siblings, ...warmSiblings]
   reserveHiddenWebglPrewarm(candidates, tryPrewarm, lease, focus, managers)
-  // A synchronous attach failure can switch auto to DOM after focus evicts a sibling.
-  for (const { pane } of candidates) {
-    if (isPaneAwaitingWebglAddon(pane)) {
-      pending = true
-    } else if (!pane.webglAddon && shouldPrewarmDomRenderer(pane)) {
-      restoreDomRendererIfMissing(pane.terminal)
-    }
+  // Evicting a split can detach DOM leaves that never competed for a WebGL slot.
+  let pending = false
+  for (const owner of managers) {
+    owner.forEachInternalPane((pane) => {
+      if (isPaneAwaitingWebglAddon(pane)) {
+        pending = true
+      } else if (!pane.webglAddon) {
+        restoreDomRendererIfMissing(pane.terminal)
+      }
+    })
   }
   return pending
 }

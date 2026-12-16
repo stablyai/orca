@@ -73,13 +73,13 @@ type RenderObservableTerminal = {
 }
 
 const SYNC_PRESENT_WATCHDOG_CHECK_MS = 1_050
-const pendingSyncPresents = new WeakMap<object, () => void>()
+const pendingSyncPresents = new WeakMap<object, { cancel: () => void; presentNow: () => void }>()
 
 export function cancelPendingSyncPresent(terminal: unknown): void {
   if (typeof terminal !== 'object' || terminal === null) {
     return
   }
-  pendingSyncPresents.get(terminal)?.()
+  pendingSyncPresents.get(terminal)?.cancel()
 }
 
 /** A wake or restore must finish even if Chromium withholds xterm's animation frame. */
@@ -88,8 +88,14 @@ export function presentWhenSyncCloses(
   view: Window & typeof globalThis,
   presentNow: () => void
 ): void {
-  cancelPendingSyncPresent(terminal)
+  const pending = pendingSyncPresents.get(terminal)
   if (!isSynchronizedOutputHeld(terminal)) {
+    pending?.cancel()
+    return
+  }
+  if (pending) {
+    // A settled wake sweep can update the pane without postponing the original watchdog.
+    pending.presentNow = presentNow
     return
   }
   const observable: RenderObservableTerminal & TerminalWithRenderService = terminal
@@ -112,17 +118,18 @@ export function presentWhenSyncCloses(
       } catch {}
     }
     disposables.length = 0
-    if (pendingSyncPresents.get(terminal) === cleanup) {
+    if (pendingSyncPresents.get(terminal)?.cancel === cleanup) {
       pendingSyncPresents.delete(terminal)
     }
   }
 
+  const request = { cancel: cleanup, presentNow }
   const finishIfSettled = (): boolean => {
     if (disposed || isSynchronizedOutputHeld(terminal)) {
       return false
     }
     cleanup()
-    presentNow()
+    request.presentNow()
     return true
   }
 
@@ -144,7 +151,7 @@ export function presentWhenSyncCloses(
   if (typeof observable.onRender === 'function') {
     disposables.push(observable.onRender(() => cleanup()))
   }
-  pendingSyncPresents.set(terminal, cleanup)
+  pendingSyncPresents.set(terminal, request)
   checkWatchdog()
 }
 
