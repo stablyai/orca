@@ -292,6 +292,10 @@ export function lazyWithRetry<T extends AnyComponent>(
 export type PreloadableLazyComponent<T extends AnyComponent> = ComponentType<ComponentProps<T>> & {
   /** Loads the chunk ahead of first render; failures stay silent so the real render owns recovery. */
   preload: () => void
+  /** Returns true synchronously once the module has resolved into this loader's cache. */
+  isLoaded: () => boolean
+  /** Shares the in-flight module load; rejects on failure so callers never confuse failure with readiness. */
+  load: () => Promise<T>
 }
 
 /** Preload resolved modules directly so first render avoids React.lazy’s new Suspense reveal delay (up to 300ms). */
@@ -300,29 +304,38 @@ export function lazyWithPreload<T extends AnyComponent>(
   options?: LazyWithRetryOptions
 ): PreloadableLazyComponent<T> {
   let loaded: T | null = null
-  const LazyComponent = lazyWithRetry(
-    () =>
-      factory().then((module) => {
-        loaded ??= module.default
-        return module
-      }),
-    options
-  )
+  let pending: Promise<{ default: T }> | null = null
+  const loadModule = (): Promise<{ default: T }> => {
+    if (loaded) {
+      return Promise.resolve({ default: loaded })
+    }
+    if (!pending) {
+      pending = factory()
+        .then((module) => {
+          loaded ??= module.default
+          return module
+        })
+        .catch((error: unknown) => {
+          pending = null
+          throw error
+        })
+    }
+    return pending
+  }
+  const LazyComponent = lazyWithRetry(loadModule, options)
   function PreloadableComponent(props: ComponentProps<T>): ReactNode {
     // Pin element type per mount or resolution mid-life would remount the subtree.
     const [Component] = useState(() => loaded ?? LazyComponent)
     return createElement(Component, props)
   }
+  PreloadableComponent.isLoaded = (): boolean => loaded !== null
+  PreloadableComponent.load = (): Promise<T> =>
+    loadLazyWithRetry(loadModule, options).then((module) => module.default)
   PreloadableComponent.preload = (): void => {
     if (loaded) {
       return
     }
-    factory().then(
-      (module) => {
-        loaded ??= module.default
-      },
-      () => undefined
-    )
+    void loadModule().catch(() => undefined)
   }
   return PreloadableComponent
 }

@@ -9,6 +9,9 @@ import type { PanePredictiveEchoController } from './predictive-echo/pane-predic
 
 // Extracted installers share the closure’s mutable bindings through this bag without changing call order.
 export type ConnectPanePtySession = {
+  cacheKey: string
+  disposed: boolean
+  waitTeardowns: (() => void)[]
   pane: ManagedPane
   manager: PaneManager
   deps: PtyConnectionDeps

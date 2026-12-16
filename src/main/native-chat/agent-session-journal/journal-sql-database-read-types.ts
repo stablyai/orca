@@ -59,6 +59,7 @@ export type JournalSqlDatabaseRead =
     }
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
+  | { kind: 'running-root-chats'; sessionIds: readonly string[] }
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
@@ -86,3 +87,4 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'connector-reply-unsent'; unsent: boolean }
   | JournalStoredOutputPreparedRow
   | { kind: 'usage-limit-chats'; sessionIds: string[] | null }
+  | { kind: 'running-root-chats'; sessionIds: string[] | null }

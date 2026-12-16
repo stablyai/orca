@@ -1,6 +1,5 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
-import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
+import { useCallback, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -55,15 +54,8 @@ import { PluginShotReplayMount } from './components/plugins/view/PluginShotRepla
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
+import { ManagedSignInGateHost } from './components/orca-profiles/ManagedSignInGateHost'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-
-const ManagedSignInGate = lazy(
-  () =>
-    import('./components/orca-profiles/ManagedSignInGate').then((module) => ({
-      default: module.ManagedSignInGate
-    })),
-  { reloadKey: 'managed-signin-gate' }
-)
 
 // Local browser pages and the Space window have no event source on paired web clients.
 const desktop = !isWebClientLocation()
@@ -161,9 +153,7 @@ function App(): React.JSX.Element {
       <PersistedUIWriter />
       <TooltipProvider>
         {managedAuthBlocked ? (
-          <Suspense fallback={<div className="flex flex-1 bg-background" />}>
-            <ManagedSignInGate />
-          </Suspense>
+          <ManagedSignInGateHost />
         ) : (
           <>
             <ConfirmationDialogProvider>

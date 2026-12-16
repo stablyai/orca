@@ -57,8 +57,11 @@ export function notifyTerminalSurfaceTap(
       return
     }
     const { links, guesses } = findTerminalFileLinksAtBufferPosition(buffer, position, term.cols)
-    // Why: a tap decides now, so only a path as written makes it a file tap; the host checks the guesses.
-    if (links.length > 0) {
+    // Why: a tap decides now, so only a written path or an unspaced `$` path makes it a file tap; prose beside a path stays keyboard focus.
+    if (
+      links.length > 0 ||
+      guesses.some((link) => link.pathText.includes('$') && !/\s/.test(link.pathText))
+    ) {
       const candidates = uniqueFileTapCandidates([...links, ...guesses])
       notify(scope, { type: 'terminal-file-tap', candidates })
       return

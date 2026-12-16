@@ -2,7 +2,13 @@
 import type { ActionResult } from '../slack/slack-action-format'
 
 // notices: why the reply can't wake an Orca bot it mentions.
-export type ConnectorReply = { status: 'posted' | 'queued'; place?: string; notices?: string[] }
+// local: queued on this host for a Telegram, Feishu / Lark or iMessage chat.
+export type ConnectorReply = {
+  status: 'posted' | 'queued'
+  place?: string
+  local?: true
+  notices?: string[]
+}
 
 export type BotReplyCardResult = {
   status: 'posted' | 'queued'
@@ -50,7 +56,9 @@ export function formatReply(reply: ConnectorReply): string {
   return [
     reply.status === 'posted'
       ? `Posted to ${place}.`
-      : `Sent; Orca Cloud will post it to ${place}.`,
+      : reply.local
+        ? `Queued for ${place}.`
+        : `Sent; Orca Cloud will post it to ${place}.`,
     ...(reply.notices ?? [])
   ].join('\n')
 }
