@@ -7,6 +7,7 @@ export type PreloadWindowKind =
   | 'workspace'
   | 'tab'
   | 'dashboard'
+  | 'botDashboard'
   | 'space'
 
 const WINDOW_KEY_PREFIX = '--orca-window-key='
@@ -19,6 +20,7 @@ const VALID_WINDOW_KINDS: ReadonlySet<string> = new Set<PreloadWindowKind>([
   'workspace',
   'tab',
   'dashboard',
+  'botDashboard',
   'space'
 ])
 
