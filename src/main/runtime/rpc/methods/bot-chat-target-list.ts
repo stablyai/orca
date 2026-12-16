@@ -11,6 +11,10 @@ import { readBotChatsNow } from './bots-chats'
 export function targets({ runtime }: RpcContext, only?: string) {
   const store = readAgentSessionRecordStore()
   const bots = runtime.bots.list()
+  const groups = runtimeBotGroups(runtime).store
+  // A post belongs to its member before native admission, including during crash recovery.
+  // Read reservations again on each mutation guard, even if the session fence hasn't moved.
+  const reserved = new Set(groups.pending().map(({ turn }) => turn.sessionId))
   const projects = new Map(
     runtime.listProjects().map((project) => [project.id, project.displayName])
   )
@@ -32,6 +36,7 @@ export function targets({ runtime }: RpcContext, only?: string) {
     }
     const state =
       bot.paused ||
+      reserved.has(sessionId) ||
       record.lastTurn?.state === 'open' ||
       record.conversationCommand ||
       record.ownerObservation.handoffStage ||
@@ -85,7 +90,7 @@ export function targets({ runtime }: RpcContext, only?: string) {
     )
   )
   const roomNames = new Map<string, string>()
-  for (const group of runtimeBotGroups(runtime).store.list()) {
+  for (const group of groups.list()) {
     for (const thread of [group, ...(group.threads ?? [])]) {
       const key = `${group.id}/${thread.id}`
       roomNames.set(
