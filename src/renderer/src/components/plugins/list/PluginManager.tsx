@@ -21,9 +21,10 @@ import {
   CatalogCard,
   CatalogNotice,
   PluginCardSkeletons,
-  PluginCatalogGroups,
   type CatalogCardHandlers
 } from '../catalog/PluginCatalogGroups'
+import { PluginBrowseAll } from '../catalog/PluginBrowseAll'
+import { usePluginBrowseList } from '../catalog/use-plugin-browse-list'
 import { PluginListToolbar } from './PluginListToolbar'
 import { PluginCategoryChips } from './PluginCategoryChips'
 import {
@@ -42,7 +43,6 @@ import {
 import { PluginDetailPage } from '../page/PluginDetailPage'
 import { useOrcaVersion, type PluginPageNavigation } from '../state/use-plugin-page-navigation'
 import type { PluginLogsState } from '../state/use-plugin-logs'
-import { visibleWithOverflow } from '../../../../../shared/list-overflow'
 
 function resultCountLabel(count: number, t: Translate = translate): string {
   return count === 1
@@ -50,15 +50,6 @@ function resultCountLabel(count: number, t: Translate = translate): string {
     : t('auto.components.settings.PluginManager.resultCount', '{{value0}} plugins match', {
         value0: count
       })
-}
-
-/** Rows a group shows before "Show all"; search and filters show everything. 12 fills whole rows at 1–4 columns. */
-export const PLUGIN_GROUP_ROW_CAP = 12
-
-/** A capped group's rows: the first ones, plus every installed one so its switch stays in view. */
-export function cappedPluginRows(rows: readonly PluginListEntry[]): PluginListEntry[] {
-  return visibleWithOverflow(rows, PLUGIN_GROUP_ROW_CAP, (entry) => entry.installed !== null)
-    .visible
 }
 
 type PluginManagerProps = {
@@ -103,7 +94,6 @@ export function PluginManager({
   const [search, setSearch] = useState('')
   const [chosenTab, setTab] = useState<PluginCatalogFilter>('all')
   const [listFilter, setListFilter] = useState<PluginListFilter>(NO_PLUGIN_LIST_FILTER)
-  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set())
   const { openKey, open, back } = page
   usePluginBrowseRequest({ page, setTab, setSearch, setListFilter })
   const catalog = usePluginCatalog({ onRefreshInstalled, onOpenRequested: open })
@@ -154,15 +144,11 @@ export function PluginManager({
   const filter: PluginCatalogFilter =
     chosenTab === 'updates' && updates.length === 0 ? 'installed' : chosenTab
   const visibleInstalled = filter === 'updates' ? updates.filter(matches) : installed
-  const capped = (groupId: string, rows: PluginListEntry[]): PluginListEntry[] =>
-    narrowed || expandedGroups.has(groupId) ? rows : cappedPluginRows(rows)
-  const showAll = (groupId: string) => () =>
-    setExpandedGroups((current) => new Set(current).add(groupId))
   const listedInCatalog = (entry: PluginListEntry): boolean =>
     catalog.sources.some((source) => source.id === entry.listing?.marketplaceSourceId)
   // Why: dev folders, local installs and bundled plugins have no catalog card to carry their switch.
   const uncataloged = catalog.loading ? [] : installed.filter((entry) => !listedInCatalog(entry))
-  const catalogInstalled = filter === 'available' ? [] : entries.installed
+  const browsing = !openKey && (filter === 'all' || filter === 'available')
   const updateDialog = usePluginUpdateDialog()
   const rowHandlers: InstalledRowHandlers = {
     ...handlers,
@@ -179,10 +165,21 @@ export function PluginManager({
     installedHandlers: rowHandlers,
     busyPluginKeys
   }
-  const visibleCatalogCount = [
-    ...entries.available,
-    ...catalogInstalled.filter((entry) => entry.listing)
-  ].filter((entry) => listedInCatalog(entry) && matches(entry)).length
+  const browse = usePluginBrowseList({
+    // Why installed too: a plugin keeps its place in the list when it's installed, as in a store.
+    candidates: browsing
+      ? (filter === 'all' ? allEntries : entries.available).filter(
+          (entry) => listedInCatalog(entry) && matches(entry)
+        )
+      : [],
+    listings: browsing ? catalog.listings : [],
+    query,
+    listFilter,
+    setListFilter,
+    filter,
+    t
+  })
+  const visibleCatalogCount = browse.rows.length
   const resultCount =
     filter === 'installed' || filter === 'updates'
       ? visibleInstalled.length
@@ -323,6 +320,11 @@ export function PluginManager({
         search={search}
         onSearchChange={setSearch}
         installedCount={plugins.length}
+        totalCount={
+          catalog.loading || pluginsLoading
+            ? null
+            : entries.installed.length + entries.available.filter(listedInCatalog).length
+        }
         updateCount={updates.length}
         filters={
           <PluginCategoryChips entries={allEntries} filter={listFilter} onChange={setListFilter} />
@@ -374,20 +376,17 @@ export function PluginManager({
                 entries={allEntries}
                 orcaVersion={orcaVersion}
                 cardHandlers={cardHandlers}
+                onSeeAll={browse.seeAll}
+                onSeeThemes={browse.seeThemes}
               />
             ) : null}
             {/* Why the error and loading too: until installed plugins are read, Not installed can't tell what you have. */}
             {filter === 'all' || pluginsError || pluginsLoading ? installedGroup : null}
             {filter === 'available' && (pluginsLoading || pluginsError) ? null : (
-              <PluginCatalogGroups
+              <PluginBrowseAll
+                browse={browse}
                 catalog={catalog}
-                available={entries.available}
-                installed={catalogInstalled}
                 cardHandlers={cardHandlers}
-                matches={matches}
-                narrowed={narrowed}
-                capped={capped}
-                showAll={showAll}
                 openSources={() => setSourcesOpen(true)}
               />
             )}

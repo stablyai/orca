@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PluginMarketplaceHostListing } from '../../../../../preload/api/plugins/plugin-host-api'
+import { useNow } from '@/lib/window-activity/use-now'
+import { useIntlLocale, type Translate } from '@/i18n/use-translate'
+import { usePluginInstallCountsStore } from '@/store/plugins/installation/plugin-install-counts'
+import type { PluginListEntry } from '../list/plugin-list-entries'
+import type { PluginListFilter } from '../list/plugin-list-filter'
+import { pluginCategoryLabel } from '../list/plugin-category-label'
+import {
+  THEME_KINDS,
+  sortCatalogEntries,
+  type PluginCatalogSort
+} from './plugin-catalog-highlights'
+
+const PAGE_SIZE = 30
+
+/** Scrolls only the nearest scrolling ancestor; scrollIntoView would also move the app shell. */
+function scrollToTopOfScroller(element: HTMLElement): void {
+  let scroller = element.parentElement
+  while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {
+    scroller = scroller.parentElement
+  }
+  if (!scroller) {
+    return
+  }
+  const offset = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+  scroller.scrollTo({ top: scroller.scrollTop + offset - 16, behavior: 'smooth' })
+}
+
+/** All plugins' rows, order, title and the storefront's "See all" jumps into it. */
+export function usePluginBrowseList({
+  candidates,
+  listings,
+  query,
+  listFilter,
+  setListFilter,
+  filter,
+  t
+}: {
+  /** Catalog plugins that pass search and filters, installed or not. */
+  candidates: readonly PluginListEntry[]
+  listings: readonly PluginMarketplaceHostListing[]
+  query: string
+  listFilter: PluginListFilter
+  setListFilter: (filter: PluginListFilter) => void
+  /** Changes whenever the visible set does, so paging starts over. */
+  filter: string
+  t: Translate
+}): {
+  rows: PluginListEntry[]
+  sort: PluginCatalogSort
+  setSort: (sort: PluginCatalogSort) => void
+  title: string
+  shown: number
+  more: () => void
+  ref: React.RefObject<HTMLDivElement | null>
+  seeAll: (sort: PluginCatalogSort) => void
+  seeThemes: () => void
+} {
+  const [sort, setSort] = useState<PluginCatalogSort>('popular')
+  // Remember loaded pages across detail navigation so Back can focus the original row.
+  const listKey = JSON.stringify([
+    filter,
+    query,
+    [...listFilter.categories],
+    [...listFilter.sourceIds],
+    sort
+  ])
+  const [page, setPage] = useState({ listKey, shown: PAGE_SIZE })
+  if (page.listKey !== listKey) {
+    setPage({ listKey, shown: PAGE_SIZE })
+  }
+  const more = useCallback(
+    () => setPage({ listKey, shown: page.shown + PAGE_SIZE }),
+    [listKey, page.shown]
+  )
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [scrollRequest, setScrollRequest] = useState(0)
+  const intlLocale = useIntlLocale()
+  const installCounts = usePluginInstallCountsStore((state) => state.counts)
+  const now = useNow(60_000)
+  useEffect(() => {
+    if (scrollRequest > 0 && ref.current) {
+      scrollToTopOfScroller(ref.current)
+    }
+  }, [scrollRequest])
+  const catalogOrder = new Map(
+    listings.map((listing, index) => [`${listing.marketplaceSourceId}:${listing.pluginKey}`, index])
+  )
+  const rows = sortCatalogEntries(candidates, sort, {
+    installCounts,
+    catalogRank: (entry) =>
+      catalogOrder.get(`${entry.listing?.marketplaceSourceId}:${entry.pluginKey}`) ??
+      Number.MAX_SAFE_INTEGER,
+    now,
+    locale: intlLocale
+  })
+  const categoryTitle = [...listFilter.categories]
+    .map((kind) => pluginCategoryLabel(kind, t))
+    .join(' · ')
+  const title = query
+    ? t('auto.components.settings.PluginManager.results', 'Results')
+    : categoryTitle || t('auto.components.settings.PluginManager.allPlugins', 'All plugins')
+  return {
+    rows,
+    sort,
+    setSort,
+    title,
+    shown: page.shown,
+    more,
+    ref,
+    seeAll: (nextSort) => {
+      setSort(nextSort)
+      setScrollRequest((count) => count + 1)
+    },
+    seeThemes: () => {
+      setSort('popular')
+      setListFilter({ ...listFilter, categories: THEME_KINDS })
+      setScrollRequest((count) => count + 1)
+    }
+  }
+}

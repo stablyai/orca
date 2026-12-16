@@ -16248,7 +16248,11 @@
           "updateAll": "Update all…",
           "notFromCatalog": "not from a catalog",
           "allInstalledTitle": "Every catalog plugin is installed",
-          "showInstalled": "Show installed plugins"
+          "showInstalled": "Show installed plugins",
+          "namedSourceFailedTitle": "Couldn’t load {{value0}}.",
+          "namedSourceStaleTitle": "Couldn’t refresh {{value0}}.",
+          "results": "Results",
+          "allPlugins": "All plugins"
         },
         "PluginDetailPage": {
           "bundled": "Bundled with Orca",
@@ -22622,10 +22626,24 @@
           "featured": "Featured",
           "featuredDetail": "most installed, one per category",
           "newlyAdded": "Newly added",
-          "newlyAddedDetail": "across your catalogs"
+          "newlyAddedDetail": "across your catalogs",
+          "seeAll": "See all",
+          "popular": "Popular",
+          "topThemes": "Top themes",
+          "newThisMonth": "New this month",
+          "seeAllLabel": "See all: {{value0}}",
+          "popularDetail": "most installed tools",
+          "topThemesDetail": "themes and icons"
         },
         "PluginsPage": {
           "close": "Close plugins"
+        },
+        "PluginBrowseAll": {
+          "sortLabel": "Sort plugins",
+          "sortPopular": "Most installed",
+          "sortNewest": "Newest",
+          "sortName": "Name",
+          "showMore": "Show more · {{value0}} left"
         }
       },
       "agent-workspace-trust-decision": {

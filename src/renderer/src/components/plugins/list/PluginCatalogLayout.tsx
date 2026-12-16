@@ -1,5 +1,6 @@
 import { Search, X } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Tabs, TabsList, TabsTrigger } from '../../ui/tabs'
@@ -12,6 +13,8 @@ type PluginCatalogLayoutProps = {
   search: string
   onSearchChange: (search: string) => void
   installedCount: number
+  /** Every plugin the All tab lists; null while it's still loading. */
+  totalCount: number | null
   updateCount: number
   toolbar?: React.ReactNode
   /** A row under the search, e.g. the category chips. */
@@ -30,12 +33,14 @@ export function PluginCatalogLayout({
   search,
   onSearchChange,
   installedCount,
+  totalCount,
   updateCount,
   toolbar,
   filters,
   children
 }: PluginCatalogLayoutProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   return (
     <section
       aria-label={t('auto.components.pluginCatalog.PluginCatalogLayout.title', 'Plugins')}
@@ -58,6 +63,11 @@ export function PluginCatalogLayout({
           >
             <TabsTrigger value="all">
               {t('auto.components.pluginCatalog.PluginCatalogLayout.all', 'All')}
+              {totalCount !== null ? (
+                <span className="text-xs font-normal tabular-nums text-muted-foreground">
+                  {uiNumberFormat({}, intlLocale).format(totalCount)}
+                </span>
+              ) : null}
             </TabsTrigger>
             <TabsTrigger value="installed">
               {t('auto.components.pluginCatalog.PluginCatalogLayout.installed', 'Installed')}

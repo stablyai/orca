@@ -46,10 +46,13 @@ export function usePluginPageNavigation(
     if (openKey || !returnKey) {
       return
     }
-    const name = document.querySelector<HTMLButtonElement>(
+    // A responsive highlight may hide the first copy of a visible catalog row.
+    const names = document.querySelectorAll<HTMLButtonElement>(
       `[data-plugin-key="${CSS.escape(returnKey)}"] [data-plugin-row-name]`
     )
-    name?.focus()
+    Array.from(names)
+      .find((name) => name.getClientRects().length > 0)
+      ?.focus()
     setReturnKey(null)
   }, [openKey, returnKey])
 
