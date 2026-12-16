@@ -1,18 +1,17 @@
 // One item as its view shows it, read by uid (so any item opens, however old): the item, its newest
 // Activity page with older pages on demand, and each change after appended, never re-read whole.
 // It paints at once from the list's row or the last read of it, then reads what changed since.
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { findGroupItemOwner, type BotItemViewGroup } from '../bot-group-item-owner'
-import { botRefKey, isSameBot, type BotRef } from '@/lib/bot-hosts'
+import type { BotRef } from '@/lib/bot-hosts'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
 import {
   addBotItemViewReread,
   rereadBotItemViews
 } from '../../../../../shared/bots/bot-item-view-rereads'
-import { showBotItem, type BotItemShow } from './use-bot-items'
+import { showBotItem } from './use-bot-items'
 
 export type BotItemViewRead = {
   item: BotItem | null
@@ -59,15 +58,7 @@ export function rereadBotItemView({ hostId, id }: BotRef, uid: string): void {
 }
 
 /** `listed`: the item's list row, shown until the first read of its Activity lands. */
-export function useBotItemView(
-  bot: BotRef,
-  uid: string,
-  listed?: BotItem,
-  group?: BotItemViewGroup,
-  onGone?: (uid: string, gone: boolean) => void
-): BotItemViewRead {
-  const membershipKey = group ? JSON.stringify(group.members.map(botRefKey).sort()) : null
-  const currentGroup = useEffectEvent(() => ({ group, membershipKey }))
+export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotItemViewRead {
   const { hostId, id } = bot
   const key = `${hostId}\0${id}\0${uid}`
   const [loaded, setLoaded] = useState<Loaded | null>(
@@ -78,12 +69,6 @@ export function useBotItemView(
   const [failed, setFailed] = useState(false)
   const [deleted, setDeleted] = useState(false)
   const [refreshed, setRefreshed] = useState(false)
-  const reportGone = useEffectEvent((gone: boolean) => onGone?.(uid, gone))
-  useEffect(() => {
-    if (deleted || refreshed) {
-      reportGone(deleted)
-    }
-  }, [deleted, refreshed])
   const [attempt, setAttempt] = useState(0)
   const current = useRef<Loaded | null>(null)
   useLayoutEffect(() => {
@@ -108,7 +93,12 @@ export function useBotItemView(
         if (!known?.eventsRead) {
           const page = await showBotItem(ref, uid, { newest: true })
           if (live) {
-            setLoaded(loadedPage(page))
+            setLoaded({
+              item: page.item,
+              events: page.events,
+              earlierCursor: page.earlierCursor ?? null,
+              eventsRead: true
+            })
           }
         } else {
           // Changes since: only the events after the newest one shown.
@@ -130,7 +120,6 @@ export function useBotItemView(
         }
         if (live) {
           setFailed(false)
-          setDeleted(false)
           // Why: a change during this read is read next; until then this read may be stale.
           if (!again) {
             setRefreshed(true)
@@ -138,30 +127,12 @@ export function useBotItemView(
         }
       } catch (error) {
         if (live && isItemGone(error)) {
-          const members = currentGroup().group?.members
-          const owner = members
-            ? await findGroupItemOwner(members, uid).catch(() => undefined)
-            : null
-          const latest = currentGroup()
-          if (live && !again && latest.membershipKey === membershipKey) {
-            if (owner === undefined) {
-              setFailed(true)
-            } else if (owner === null) {
-              setDeleted(true)
-            } else if (owner === 'outside-group') {
-              latest.group?.onOutsideGroup()
-            } else if (isSameBot(ref, owner.bot)) {
-              setLoaded(loadedPage(owner))
-              setFailed(false)
-              setDeleted(false)
-              setRefreshed(true)
-            } else {
-              latest.group?.onResolved(owner)
-            }
-          }
-        } else if (live) {
+          setDeleted(true)
+        } else {
           console.warn('[bots] items: reading an item failed', error)
-          setFailed(true)
+          if (live) {
+            setFailed(true)
+          }
         }
       }
       // After the catch, so no error skips it (no finally: the React Compiler can't take one).
@@ -183,20 +154,17 @@ export function useBotItemView(
       stop()
       stopReread()
     }
-  }, [hostId, id, uid, attempt, membershipKey])
+  }, [hostId, id, uid, attempt])
 
-  // The question, draft recovery and Show earlier can all request the same page.
-  const readingEarlier = useRef<string | null>(null)
   const loadEarlier = useCallback(() => {
     const before = current.current?.earlierCursor
-    if (!before || readingEarlier.current === before) {
+    if (!before) {
       return
     }
-    readingEarlier.current = before
     void showBotItem({ hostId, id }, uid, { newest: true, before })
       .then((page) =>
         setLoaded((prev) =>
-          prev?.earlierCursor === before
+          prev
             ? {
                 ...prev,
                 events: mergeBotItemEvents(page.events, prev.events),
@@ -208,11 +176,6 @@ export function useBotItemView(
       .catch((error: unknown) => {
         console.warn('[bots] items: reading earlier activity failed', error)
         setFailed(true)
-      })
-      .finally(() => {
-        if (readingEarlier.current === before) {
-          readingEarlier.current = null
-        }
       })
   }, [hostId, id, uid])
 
@@ -226,15 +189,6 @@ export function useBotItemView(
     deleted,
     loadEarlier,
     retry: () => setAttempt((value) => value + 1)
-  }
-}
-
-function loadedPage(page: BotItemShow): Loaded {
-  return {
-    item: page.item,
-    events: page.events,
-    earlierCursor: page.earlierCursor ?? null,
-    eventsRead: true
   }
 }
 

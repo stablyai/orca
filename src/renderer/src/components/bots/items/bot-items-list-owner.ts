@@ -7,7 +7,7 @@ import type { BotNeedView } from '../use-bot-now'
 export type BotItemsListMembers = {
   /** Where the list keeps its folds. */
   foldKey: string
-  botOf: (item: BotItem) => Bot | null
+  botOf: (item: BotItem) => Bot
   /** Each bot's seen mark, for its rows' dots. */
   seenOf: (item: BotItem) => string
   /** Each ask's bot. */

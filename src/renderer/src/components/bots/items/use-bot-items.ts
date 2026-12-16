@@ -35,11 +35,6 @@ import {
   KEPT_ITEM_LISTS,
   scopedBotItemsReadKey
 } from './bot-items-kept-cache'
-import {
-  createScopedClosedReader,
-  NO_CLOSED_READER,
-  type ClosedReader
-} from './bot-items-closed-pages'
 
 export { KEPT_ITEM_LISTS }
 export type BotItemsRead = BotItemsListRead
@@ -51,6 +46,7 @@ const ITEMS_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 
 /** Rows need no description, done means or close note: the opened item reads its own. */
 const SUMMARY = { summary: true }
+const noMoreItems = async (): Promise<BotItemsRead | null> => null
 
 /** The list call for a bot (or some of its chats, or one person's), every read a summary. */
 function listCall(
@@ -135,17 +131,13 @@ export function isBotItemsReadCurrent(bot: BotRef, read: BotItemsRead): boolean 
 }
 
 /** The bot's items as an Items tab (or Activity) last read them, without subscribing; null until one has. */
-export function botItemsReadSnapshot(bot: BotRef): BotItemsRead | null {
-  return itemsRead.snapshot(botRefKey(bot))
-}
-
 export function botItemsLastRead(bot: BotRef): readonly BotItem[] | null {
-  return botItemsReadSnapshot(bot)?.items ?? null
+  return itemsRead.snapshot(botRefKey(bot))?.items ?? null
 }
 
 /** The item as an Items tab last read it, without subscribing; null until one has. */
 export function botItemLastRead(bot: BotRef, uid: string): BotItem | null {
-  return botItemsLastRead(bot)?.find((item) => item.uid === uid) ?? null
+  return itemsRead.snapshot(botRefKey(bot))?.items.find((item) => item.uid === uid) ?? null
 }
 
 /** The read's chat scope: one chat as `chatId`, which every host takes; several as `chatIds`, which a host
@@ -173,11 +165,13 @@ export function useBotChatItems(
   /** A read of this scope landed since it was asked for here; until then `read` may be a kept list. */
   landed: boolean
   retry: () => void
-} & ClosedReader {
+  /** Their next Closed page; the list as it lands, or null when that read failed. */
+  readMore: () => Promise<BotItemsRead | null>
+} {
   const { hostId, id } = bot
   const chats = useStableBotItemChats(chatIds)
   const scopeKey = scopedBotItemsReadKey({ hostId, id }, chats, whose)
-  type Scoped = { key: string; value: BotItemsRead; pages: ClosedReader }
+  type Scoped = { key: string; value: BotItemsRead; readMore: () => Promise<BotItemsRead | null> }
   const [read, setRead] = useState<Scoped | null>(null)
   // Keyed by scope, like `landed`: a failure is the scope's that failed, never the next pick's.
   const [failedKey, setFailedKey] = useState<string | null>(null)
@@ -226,7 +220,7 @@ export function useBotChatItems(
       const land = (value: BotItemsRead): void => {
         if (live && value !== last) {
           last = value
-          kept.current = { key, value, pages }
+          kept.current = { key, value, readMore }
           scopeLease.update(value)
           setRead(kept.current)
         }
@@ -273,15 +267,16 @@ export function useBotChatItems(
       waiting = addBotReadAsk(waiting, uids, BOT_ITEM_LIMITS.listPageMax)
       start()
     }
-    const pages = createScopedClosedReader(
-      () => live,
-      () => last,
-      (told) => {
+    const readMore = (): Promise<BotItemsRead | null> => {
+      if (!live) {
+        return noMoreItems()
+      }
+      return new Promise((told) => {
         more.push(told)
         start()
-      }
-    )
-    kept.current = last ? { key, value: last, pages } : null
+      })
+    }
+    kept.current = last ? { key, value: last, readMore } : null
     setRead(kept.current)
     load(null)
     const stop = onBotsChanged((_host, change) => load(botItemsNoticeParts(change, id)), hostId, {
@@ -306,7 +301,7 @@ export function useBotChatItems(
     failed: !empty && failedKey === scopeKey,
     landed: empty || landedKey === scopeKey,
     retry,
-    ...(current?.pages ?? NO_CLOSED_READER)
+    readMore: current?.readMore ?? noMoreItems
   }
 }
 
@@ -352,3 +347,5 @@ export function commentOnBotItem(
     ...(skipped.length > 0 ? { skipped } : {})
   })
 }
+
+export { botItemsByBot, setBotItemsStatus, snoozeBotItems } from './bot-item-bulk-writes'

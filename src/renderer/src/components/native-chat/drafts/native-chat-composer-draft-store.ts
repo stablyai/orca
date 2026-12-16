@@ -7,7 +7,6 @@ import type {
 } from './native-chat-composer-draft-storage'
 import {
   ephemeralDrafts,
-  draftScopeKeyListeners,
   scopeListeners,
   isNativeChatSetupDraft,
   refusedScopes,
@@ -62,17 +61,6 @@ export function openNativeChatEditDraft(scopeKey: string, draft: NativeChatCompo
 }
 
 const EMPTY_DRAFT: DraftRecord = { text: '', images: [], savedAt: 0 }
-
-export function nativeChatComposerDraftScopes(): Iterable<string> {
-  return records.keys()
-}
-
-export function subscribeToNativeChatComposerDraftScopes(
-  listener: (scope: string) => void
-): () => void {
-  draftScopeKeyListeners.add(listener)
-  return () => draftScopeKeyListeners.delete(listener)
-}
 
 export function subscribeToNativeChatComposerDraft(
   scopeKey: string,

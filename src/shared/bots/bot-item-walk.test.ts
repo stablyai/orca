@@ -60,7 +60,7 @@ describe('botItemWalkOf', () => {
       makeTestBotItem(901, { status: 'done' }),
       makeTestBotItem(902, { status: 'canceled' })
     ]
-    const read = botItemWalkExtend(botItemWalkOf(groups, 40, closed[0])!, [page[0], ...page], true)
+    const read = botItemWalkExtend(botItemWalkOf(groups, 40, closed[0])!, page, true)
     expect(read).toEqual({ uids: [...closed, 'uid-901', 'uid-902'], total: closed.length + 2 })
     expect(botItemWalkStep(read, closed.at(-1)!, 1)).toEqual({ kind: 'open', uid: 'uid-901' })
     expect(botItemWalkStep(read, 'uid-902', 1)).toBeNull()
@@ -80,14 +80,4 @@ describe('botItemWalkOf', () => {
     expect(botItemWalkOf(filtered, 3, working[0])).toEqual({ uids: working, total: 1 })
     expect(botItemWalkOf(filtered, 3, groups.needs_you[0].uid)).toBeNull()
   })
-})
-
-it('keeps a replacement UID even when deduplication leaves the walk length unchanged', () => {
-  const row = makeTestBotItem(1, { status: 'done' })
-  const duplicate = groupBotItems([row, row], STALE_DAYS, NOW, 'e10')
-  const walk = { uids: ['uid-1'], total: 2 }
-  expect(botItemWalkOf(duplicate, 2, 'uid-1')).toEqual(walk)
-  expect(
-    botItemWalkExtend({ ...walk, uids: ['uid-1', 'uid-1'] }, [makeTestBotItem(2)], true)
-  ).toEqual({ uids: ['uid-1', 'uid-2'], total: 2 })
 })

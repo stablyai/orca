@@ -36,7 +36,7 @@ export type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: b
 
 export type BotItemOwnerSnoozeInput = {
   /** Each item with the newest event by anyone but the owner that the owner's view showed. */
-  items: readonly { uid: string; expectedBotId?: string; othersLastEventId: number }[]
+  items: readonly { uid: string; othersLastEventId: number }[]
   /** Null brings the items back. */
   until: number | null
 }
@@ -58,15 +58,14 @@ export class BotItemsOwner extends BotItemsWrites {
     plain = false,
     skills: readonly BotItemCommentSkill[] = [],
     /** The answered ask's lines, by index, this answer skips: they close unanswered. */
-    skipped: readonly number[] = [],
-    expectedBotId?: string
+    skipped: readonly number[] = []
   ): BotItemWriteOutcome {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
       throw new BotItemError('invalid_argument', 'A comment needs its text.')
     }
     return this.transaction(() => {
-      const item = this.requireItem(uid, expectedBotId)
+      const item = this.requireItem(uid)
       const made = requestId === undefined ? null : this.ownerCommentByRequest(uid, requestId)
       if (made !== null) {
         return { uid, eventId: made }
@@ -151,13 +150,15 @@ export class BotItemsOwner extends BotItemsWrites {
   }
 
   ownerCommentByRequest(uid: string, requestId: string): number | null {
-    const row = this.db
+    const row: unknown = this.db
       .prepare(
         `SELECT id FROM item_events WHERE item_uid = ? AND kind = 'commented'
            AND json_extract(data, '$.requestId') = ? LIMIT 1`
       )
       .get(uid, requestId)
-    return typeof row?.id === 'number' ? row.id : null
+    return typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'number'
+      ? row.id
+      : null
   }
 
   private writeOwnerComment(
@@ -214,7 +215,7 @@ export class BotItemsOwner extends BotItemsWrites {
     actor: BotItemOwnerActor,
     now: number
   ): BotItemOwnerOutcome {
-    const item = this.requireItem(uid, input.expectedBotIds?.[uid])
+    const item = this.requireItem(uid)
     const comment = input.comment?.trim()
       ? this.writeOwnerComment(item, input.comment, actor, now)
       : null
@@ -250,8 +251,8 @@ export class BotItemsOwner extends BotItemsWrites {
       throw new BotItemError('invalid_argument', 'Snooze until a time within the next year.')
     }
     return this.transaction(() => ({
-      items: input.items.map(({ uid, expectedBotId, othersLastEventId }) => {
-        const item = this.requireItem(uid, expectedBotId)
+      items: input.items.map(({ uid, othersLastEventId }) => {
+        const item = this.requireItem(uid)
         if (!isOpenBotItemStatus(item.status)) {
           throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
         }

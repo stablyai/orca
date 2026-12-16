@@ -2,7 +2,7 @@ import React, { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { botRefKey } from '@/lib/bot-hosts'
+import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { Bot } from '../../../../shared/bot-types'
@@ -13,10 +13,11 @@ import {
   botGroupNeedSource,
   type BotGroupItemsScope
 } from '../../../../shared/bots/bot-group-items-scope'
-import type { BotItemFilter } from '../../../../shared/bots/bot-item-groups'
+import { BOT_ITEM_GROUP_IDS, type BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { botNeedsYouCount } from '../../../../shared/bots/bot-now'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
+import { shareGroupAvatarUploads } from './bot-avatar-image'
 import { useBotGroupMembers } from './use-bot-group-members'
 import { BotItemsFilterButton } from './items/BotItemsFilter'
 import { renderBotGroupItemsAllClear } from './items/BotItemsAllClear'
@@ -29,10 +30,9 @@ import { BotItemsLoading } from './items/BotItemsLoading'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
 import { useBotItemOpenRequest } from './items/bot-item-open'
-import { useBotItemWalkSession, useFilteredBotItemWalk } from './items/use-bot-item-walk'
-import { useBotItemBackFocus, useBotItemReturnRow } from './items/use-bot-item-back-focus'
-import { findGroupItemOwner } from './bot-group-item-owner'
-import type { OwnedItem } from './bot-group-item-merge'
+import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
+import { useBotItemWalk } from './items/use-bot-item-walk'
+import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import { useBotGroupItems } from './use-bot-group-items'
 import type { BotNeedView } from './use-bot-now'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
@@ -63,11 +63,9 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     }
   }, [walkKey, heldKey])
   const members = useBotGroupMembers(group, heldKey)
-  const session = useBotItemWalkSession(walkKey)
-  const opening = session.current?.filters
-  const [scope, setScopeState] = useState<BotGroupItemsScope>(opening?.scope ?? 'group')
-  const [botIds, setBotIds] = useState<readonly string[] | null>(opening?.filter.botIds ?? null)
-  const [needsYouOnly, setNeedsYouOnly] = useState(opening?.filter.needsYou ?? false)
+  const [scope, setScopeState] = useState<BotGroupItemsScope>('group')
+  const [botIds, setBotIds] = useState<readonly string[] | null>(null)
+  const [needsYouOnly, setNeedsYouOnly] = useState(false)
   // Keyed on session IDs so new chat posts/previews do not recompute filters or lists.
   const groupChatIdsKey = botGroupSessionIds([group, ...(group.threads ?? [])]).join('\n')
   const groupChatIds = useMemo(
@@ -76,34 +74,20 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   )
   const filter: BotItemFilter = useMemo(() => {
     // A member that left drops out of the filter.
-    const shown = botIds?.filter((id) => members.some((bot) => botRefKey(bot) === id)) ?? []
+    const shown = botIds?.filter((id) => members.some((bot) => bot.id === id)) ?? []
     return {
       chatIds: null,
       botIds: shown.length > 0 ? shown : null,
       needsYou: needsYouOnly
     }
   }, [botIds, members, needsYouOnly])
-  const clock = useNow(60_000)
-  const chats = opening?.groupChatIds ?? groupChatIds
-  const memberChatIds = useMemo(
-    () =>
-      scope === 'group' ? (bot: Bot) => (bot.hostId !== group.hostId ? null : chats) : undefined,
-    [group.hostId, chats, scope]
-  )
-  const merged = useBotGroupItems(members, filter, clock, memberChatIds)
-  const { focusUid, setTarget: setReturnTo } = useBotItemReturnRow(
-    merged.list.groups,
-    merged.itemsLanded
-  )
-  const walk = useFilteredBotItemWalk(merged.list, session, { filter, scope, groupChatIds: chats })
+  const [returnTo, setReturnTo] = useState<string | null>(null)
   const setFilter = (next: BotItemFilter): void => {
-    walk.close()
     setReturnTo(null)
     setBotIds(next.botIds)
     setNeedsYouOnly(next.needsYou)
   }
   const setScope = (next: BotGroupItemsScope): void => {
-    walk.close()
     setReturnTo(null)
     setScopeState(next)
   }
@@ -112,15 +96,25 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     setBotIds(null)
     setNeedsYouOnly(false)
   }
+  const clock = useNow(60_000)
+  const memberChatIds = useMemo(
+    () =>
+      scope === 'group'
+        ? (bot: Bot) => (bot.hostId !== group.hostId ? null : groupChatIds)
+        : undefined,
+    [group.hostId, groupChatIds, scope]
+  )
+  const merged = useBotGroupItems(members, filter, clock, memberChatIds)
   const allGroups = useBotGroups(scope === 'all')
-  const facePictures = useBotGroupFacePictures()
+  const pictures = useBotGroupFacePictures()
+  const facePictures = useMemo(() => shareGroupAvatarUploads(pictures), [pictures])
   useEffect(() => facePictures.retain(members), [facePictures, members])
   const [openOwner, setOpenOwner] = useState<{
     uid: string
     hostId?: string
     botId: string
-    item?: BotItem
   } | null>(null)
+  const walk = useBotItemWalk(merged.list, walkKey)
   const openItem = (uid: string, ownerBotId?: string, ownerHostId?: string): void => {
     setReturnTo(null)
     setOpenOwner(ownerBotId ? { uid, botId: ownerBotId, hostId: ownerHostId } : null)
@@ -130,39 +124,48 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const back = (): void => {
     facePictures.retryFailed()
     setOpenOwner(null)
-    setReturnTo(walk.close())
+    const left = walk.close()
+    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) =>
+      merged.list.groups[id].map((item) => item.uid)
+    )
+    setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }
   const scroll = React.useRef<HTMLDivElement | null>(null)
   const gutterResize = useRightSidebarGutterResize(scroll)
-  const filteredBots = members.filter((bot) => filter.botIds?.includes(botRefKey(bot)))
+  const filteredBots = members.filter((bot) => filter.botIds?.includes(bot.id))
   const named = [
     ...(scope === 'all' ? [t('bots.groups.items.filterEverywhere', 'Everywhere')] : []),
     ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
     ...(filter.needsYou ? [t('bots.items.filter.needsYou', 'Needs you only')] : [])
   ].join(' · ')
-  const listed = walk.uid ? merged.ownerOfUid(walk.uid) : null
-  const held = openOwner?.uid === walk.uid ? openOwner : null
-  const heldBot =
-    held &&
-    members.find(
-      (bot) => bot.id === held.botId && (held.hostId === undefined || bot.hostId === held.hostId)
-    )
-  // A host lookup may have already followed a reassignment that the lists haven't received.
-  const preferHeld = heldBot && held?.item && (!listed || held.item.version >= listed.item.version)
-  const openBot = preferHeld ? heldBot : (listed?.bot ?? heldBot ?? null)
-  const openItemRow = preferHeld ? held.item : listed?.item
-  const rememberOwner = ({ bot, item }: OwnedItem): void => {
-    setOpenOwner({ uid: item.uid, hostId: bot.hostId, botId: bot.id, item })
-  }
-  if (!walk.uid && openOwner) {
-    setOpenOwner(null)
-  } else if (listed && !preferHeld) {
-    rememberOwner(listed)
+  const listedOpenBot = walk.uid ? merged.botOfUid(walk.uid) : null
+  const openBot = walk.uid
+    ? (listedOpenBot ??
+      (openOwner?.uid === walk.uid
+        ? (members.find(
+            (bot) =>
+              bot.id === openOwner.botId &&
+              (openOwner.hostId === undefined || bot.hostId === openOwner.hostId)
+          ) ?? null)
+        : null))
+    : null
+  // A list refresh can temporarily omit the open row, including one reached with Next.
+  if (walk.uid === null) {
+    if (openOwner !== null) {
+      setOpenOwner(null)
+    }
+  } else if (
+    listedOpenBot &&
+    (openOwner?.uid !== walk.uid ||
+      openOwner.botId !== listedOpenBot.id ||
+      openOwner.hostId !== listedOpenBot.hostId)
+  ) {
+    setOpenOwner({ uid: walk.uid, hostId: listedOpenBot.hostId, botId: listedOpenBot.id })
   }
   // The open item's member stays read if its computer drops, so the item stays up offline.
   // Held from before a remount, its read may no longer hold the item (its kept list was let go, or
   // the item sits on a Closed page not read again): offline it can't, so it's let go, the item
-  // can still be looked up on the remaining members, and the list stays usable.
+  // closes as any no read holds, and the list stays usable.
   const heldLost =
     openBot === null && merged.reads.some((read) => read.offline && botRefKey(read.bot) === heldKey)
   const nextHeldKey = walk.uid === null || heldLost ? null : openBot ? botRefKey(openBot) : heldKey
@@ -170,47 +173,56 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     setHeldKey(nextHeldKey)
   }
   useBotItemBackFocus(openBot !== null, scroll)
-  // A hint may name a departed member. Only an actual lookup can establish absence.
+  // An item outside the loaded pages (an older Closed one) asks each member's computer whose it is
+  // before falling back to the list.
   const { uid: openUid, close } = walk
-  const lookupKey =
-    openUid && !openBot && merged.ready
-      ? JSON.stringify([openUid, members.map(botRefKey).sort()])
-      : null
-  const [failedLookup, setFailedLookup] = useState<string | null>(null)
-  if (failedLookup && failedLookup !== lookupKey) {
-    setFailedLookup(null)
-  }
-  const resolveOwner = useEffectEvent((uid: string) => findGroupItemOwner(members, uid))
-  const acceptOwner = useEffectEvent(
-    (key: string, owner: OwnedItem | 'outside-group' | null | undefined) => {
-      if (key !== lookupKey) {
-        return
-      }
-      if (owner === undefined) {
-        setFailedLookup(key)
-      } else if (owner === null || owner === 'outside-group') {
-        close()
-      } else {
-        rememberOwner(owner)
-      }
-    }
+  const unowned = openUid !== null && openBot === null && merged.ready
+  const ownerAsked = openOwner?.uid === openUid
+  // Read through effect events: `close` and `members` change on unrelated renders, and re-running
+  // the effect on those would cancel and repeat every ask.
+  const closeItem = useEffectEvent(() => void close())
+  const memberHosts = useEffectEvent(() => [
+    ...new Map(members.map((bot) => [bot.hostId, bot])).values()
+  ])
+  const memberOn = useEffectEvent((hostId: string, botId: string) =>
+    members.some((bot) => bot.id === botId && bot.hostId === hostId)
   )
   useEffect(() => {
-    if (!lookupKey || !openUid || failedLookup) {
+    if (!unowned || openUid === null) {
       return
     }
+    const hosts = ownerAsked ? [] : memberHosts()
+    if (hosts.length === 0) {
+      closeItem()
+      return
+    }
+    let waiting = hosts.length
     let live = true
-    void resolveOwner(openUid)
-      .catch(() => undefined)
-      .then((owner) => {
-        if (live) {
-          acceptOwner(lookupKey, owner)
-        }
+    for (const host of hosts) {
+      void callBotRpc<{ item: BotItem }>(host, 'bots.items.owner.show', {
+        item: openUid,
+        newest: true
       })
+        .catch(() => null)
+        .then((shown) => {
+          if (!live) {
+            return
+          }
+          waiting -= 1
+          const botId = shown?.item.owner.botId ?? null
+          // Only its own computer says whose an item is.
+          if (botId !== null && memberOn(host.hostId, botId)) {
+            live = false
+            setOpenOwner({ uid: openUid, hostId: host.hostId, botId })
+          } else if (waiting === 0) {
+            closeItem()
+          }
+        })
+    }
     return () => {
       live = false
     }
-  }, [lookupKey, openUid, failedLookup])
+  }, [unowned, ownerAsked, openUid])
   const asking = merged.needs.length + merged.stoppedForSignIn.length > 0
   const rows = merged.shown.length > 0 || asking
   const { botOf, needBot, needChatOf, itemOf } = merged
@@ -308,8 +320,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
         <BotItemPane
           bot={openBot}
           uid={walk.uid}
-          listed={openItemRow}
-          group={{ members, onResolved: rememberOwner, onOutsideGroup: back }}
+          listed={merged.shown.find((item) => item.uid === walk.uid)}
           walk={walk}
           offline={merged.offline}
           onBack={back}
@@ -353,16 +364,6 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               ) : null
             }
           />
-          {failedLookup ? (
-            <div className="flex items-center gap-1">
-              <div className="min-w-0 flex-1">
-                <BotItemsReadFailed onRetry={() => setFailedLookup(null)} />
-              </div>
-              <Button variant="ghost" size="xs" onClick={back}>
-                {t('bots.items.dismissLookup', 'Dismiss')}
-              </Button>
-            </div>
-          ) : null}
           <fieldset disabled={merged.offline} className="contents">
             {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
             {merged.ready && merged.failedRetry ? (
@@ -388,10 +389,10 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               onMoreClosed={merged.list.loadMoreClosed}
               staleDays={null}
               now={clock}
-              focusUid={focusUid}
+              focusUid={returnTo}
               onOpen={(item) => {
                 const owner = merged.botOf(item)
-                openItem(item.uid, owner?.id ?? item.owner.botId, owner?.hostId)
+                openItem(item.uid, owner.id, owner.hostId)
               }}
               asks={{
                 needs: merged.needs,

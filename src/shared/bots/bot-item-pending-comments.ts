@@ -3,7 +3,12 @@
 // live outside the view, per item, so leaving the item (Back, a step, closing the panel) loses none.
 import type * as React from 'react'
 import { createNonSecureContextUuid } from '../identifiers/non-secure-context-uuid'
-import { BOT_ITEM_LIMITS, parseBotItemEventId, type BotItemEvent } from './bot-items'
+import {
+  BOT_ITEM_LIMITS,
+  botItemCommentImages,
+  parseBotItemEventId,
+  type BotItemEvent
+} from './bot-items'
 import {
   applyPreparedBotItemUpload,
   BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS,
@@ -19,16 +24,8 @@ import {
   type BotItemPendingCommentUpload,
   type BotItemPendingIntent
 } from './bot-item-pending-comment-uploads'
-import {
-  botItemPendingCommentsShownByRead,
-  botItemPendingCommentText,
-  canRetryBotItemPendingComment,
-  firstFailedBotItemComment
-} from './bot-item-pending-comment-read'
 
 export {
-  botItemPendingCommentText,
-  canRetryBotItemPendingComment,
   BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS,
   type BotItemPendingComment,
   type BotItemPendingCommentDelivery,
@@ -37,13 +34,76 @@ export {
   type BotItemPendingIntent
 }
 
+/** The sent comments the read shows now, in send order. By the host's event id, or by the request id
+ *  the host stored with it; on an older host, a refused one whose call ended after the host stored it
+ *  (a timeout) by the owner's next comment after it with the same text and image count, never one
+ *  another comment's answer named. A comment's event is the floor
+ *  only for comments sent after it: `floors` holds that floor for each one still pending. `confirmed`:
+ *  those the read names by the host's event or request id, not by their words. */
+function botItemPendingCommentsShownByRead(
+  entries: readonly BotItemPendingComment[],
+  events: readonly BotItemEvent[]
+): { done: Set<string>; confirmed: Set<string>; floors: Map<string, number> } {
+  const ids = new Set(events.map((event) => event.id))
+  const answered = new Set(entries.flatMap((entry) => (entry.eventId ? [entry.eventId] : [])))
+  const done = new Set<string>()
+  const confirmed = new Set<string>()
+  const floors = new Map<string, number>()
+  let floor = 0
+  for (const entry of entries) {
+    const after = Math.max(entry.after, floor)
+    if (entry.eventId) {
+      if (ids.has(entry.eventId)) {
+        done.add(entry.event.id)
+        confirmed.add(entry.event.id)
+        floor = Math.max(floor, parseBotItemEventId(entry.eventId) ?? 0)
+      } else {
+        floors.set(entry.event.id, after)
+      }
+      continue
+    }
+    // A host that took a request id names it; on an older one only a refused comment is matched by
+    // its text: one still in flight is the host's answer to wait for, never a guess.
+    const match = entry.requestId
+      ? events.find((event) => event.data.requestId === entry.requestId)
+      : entry.failed && entry.uploadState !== 'failed'
+        ? events.find(
+            (event) =>
+              !answered.has(event.id) &&
+              event.kind === 'commented' &&
+              event.actor.kind === 'owner' &&
+              (parseBotItemEventId(event.id) ?? 0) > after &&
+              event.data.text === botItemPendingCommentText(entry) &&
+              botItemCommentImages(event.data).length === entry.paths.length
+          )
+        : undefined
+    if (match) {
+      done.add(entry.event.id)
+      if (entry.requestId) {
+        confirmed.add(entry.event.id)
+      }
+      floor = Math.max(floor, parseBotItemEventId(match.id) ?? 0)
+    } else {
+      floors.set(entry.event.id, after)
+    }
+  }
+  return { done, confirmed, floors }
+}
+
+export function canRetryBotItemPendingComment(entry: BotItemPendingComment): boolean {
+  return entry.failed && !entry.mayHaveArrived
+}
+
+export function botItemPendingCommentText(entry: BotItemPendingComment): string {
+  return typeof entry.event.data.text === 'string' ? entry.event.data.text : ''
+}
+
 /** A post's rejection when the connection dropped after the comment went out. */
 export class BotItemCommentMayHaveArrived extends Error {}
 
 const NONE: readonly BotItemPendingComment[] = []
 const pendingByItem = new Map<string, readonly BotItemPendingComment[]>()
 const listeners = new Map<string, Set<() => void>>()
-const keyListeners = new Set<(key: string) => void>()
 // One queue per item, so its comments reach the host in the order they were sent.
 const queues = new Map<string, Promise<void>>()
 let sent = 0
@@ -53,13 +113,8 @@ function nextPendingId(): string {
   return `pending:${sent}`
 }
 
-const read = (key: string): readonly BotItemPendingComment[] => pendingByItem.get(key) ?? NONE
-
-export const botItemPendingCommentKeys = (): Iterable<string> => pendingByItem.keys()
-
-export function subscribeToBotItemPendingCommentKeys(listener: (key: string) => void): () => void {
-  keyListeners.add(listener)
-  return () => keyListeners.delete(listener)
+function read(key: string): readonly BotItemPendingComment[] {
+  return pendingByItem.get(key) ?? NONE
 }
 
 function write(
@@ -76,9 +131,6 @@ function write(
   } else {
     pendingByItem.set(key, next)
   }
-  if (!prev.length || !next.length) {
-    keyListeners.forEach((listener) => listener(key))
-  }
   listeners.get(key)?.forEach((listener) => listener())
 }
 
@@ -88,80 +140,6 @@ function update(key: string, id: string, change: Partial<BotItemPendingComment> 
       ? prev.filter((entry) => entry.event.id !== id)
       : prev.map((entry) => (entry.event.id === id ? { ...entry, ...change } : entry))
   )
-}
-
-function subscribe(key: string, listener: () => void): () => void {
-  const set = listeners.get(key) ?? new Set()
-  set.add(listener)
-  listeners.set(key, set)
-  return () => {
-    set.delete(listener)
-    if (set.size === 0) {
-      listeners.delete(key)
-    }
-  }
-}
-
-function reconcile(
-  key: string,
-  { done, confirmed, floors }: ReturnType<typeof botItemPendingCommentsShownByRead>,
-  delivered: BotItemPendingCommentDelivery['delivered']
-): void {
-  if (done.size > 0) {
-    write(key, (prev) =>
-      prev.flatMap((entry) => {
-        if (done.has(entry.event.id)) {
-          // The read names it, as when the post returned (its answer may have been lost): the
-          // same cleanup, which takes only answers still as sent. A match by its words alone
-          // (an older host) isn't proof enough to drop picks that may be unsent.
-          if (confirmed.has(entry.event.id)) {
-            delivered?.(entry)
-          }
-          return []
-        }
-        const after = floors.get(entry.event.id) ?? entry.after
-        // Only text matching needs a moving floor. A retry can land after a later send's receipt.
-        return [!entry.requestId && after > entry.after ? { ...entry, after } : entry]
-      })
-    )
-  }
-}
-
-/** An earlier owner's queue still receives late results, but can only hand failures back as drafts. */
-export function botItemPendingCommentRecovery(
-  key: string,
-  events: readonly BotItemEvent[],
-  hasEarlier: boolean,
-  delivered: BotItemPendingCommentDelivery['delivered']
-) {
-  const firstFailure = () => firstFailedBotItemComment(read(key), events, hasEarlier)
-  return {
-    subscribe: (listener: () => void) => {
-      const sync = () => {
-        const entries = read(key)
-        if (entries.length) {
-          reconcile(key, botItemPendingCommentsShownByRead(entries, events), delivered)
-        }
-      }
-      sync()
-      return subscribe(key, () => {
-        sync()
-        listener()
-      })
-    },
-    firstFailure,
-    entries: () => read(key),
-    recover: (restore: (entry: BotItemPendingComment, retire: () => void) => void) => {
-      const entry = firstFailure()
-      if (entry && entry !== 'earlier') {
-        const { id } = entry.event
-        restore(entry, () => {
-          update(key, id, null)
-          discardBotItemPendingUpload(id)
-        })
-      }
-    }
-  }
 }
 
 function hostCode(error: unknown): unknown {
@@ -211,10 +189,6 @@ function deliver(
       // No event: the host had nothing to add, so nothing waits to show.
       update(key, id, eventId ? { eventId, failed: false } : null)
     } catch (error: unknown) {
-      // A newer read may already have confirmed the request under the next owner.
-      if (!read(key).some((candidate) => candidate.event.id === id)) {
-        return
-      }
       const replaced = toPost.questionId !== null && hostCode(error) === 'item_changed'
       delivery.failed(error, replaced)
       if (replaced) {
@@ -247,15 +221,44 @@ export function createBotItemPendingCommentsHook({
     delivery: BotItemPendingCommentDelivery
   ): BotItemPendingComments {
     const entries = useSyncExternalStore(
-      (listener) => subscribe(key, listener),
+      (listener) => {
+        const set = listeners.get(key) ?? new Set()
+        set.add(listener)
+        listeners.set(key, set)
+        return () => {
+          set.delete(listener)
+          if (set.size === 0) {
+            listeners.delete(key)
+          }
+        }
+      },
       () => read(key)
     )
-    const matches = botItemPendingCommentsShownByRead(entries, events)
-    useEffect(() => reconcile(key, matches, delivery.delivered))
+    const { done, confirmed, floors } = botItemPendingCommentsShownByRead(entries, events)
+    // Once the read shows them they are the host's: they leave the store, and comments sent after them
+    // keep their floor.
+    useEffect(() => {
+      if (done.size > 0) {
+        write(key, (prev) =>
+          prev.flatMap((entry) => {
+            if (done.has(entry.event.id)) {
+              // The read names it, as when the post returned (its answer may have been lost): the
+              // same cleanup, which takes only answers still as sent. A match by its words alone
+              // (an older host) isn't proof enough to drop picks that may be unsent.
+              if (confirmed.has(entry.event.id)) {
+                delivery.delivered?.(entry)
+              }
+              return []
+            }
+            const after = floors.get(entry.event.id) ?? entry.after
+            return [after > entry.after ? { ...entry, after } : entry]
+          })
+        )
+      }
+    })
+
     return {
-      shown: matches.done.size
-        ? entries.filter((entry) => !matches.done.has(entry.event.id))
-        : entries,
+      shown: done.size > 0 ? entries.filter((entry) => !done.has(entry.event.id)) : entries,
       send: (text, paths, after, questionId, plain = false, skills = [], skipped = [], intent) => {
         const entry: BotItemPendingComment = {
           event: {

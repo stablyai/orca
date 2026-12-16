@@ -4,8 +4,8 @@
 // The comment box always stays at the bottom: a reply to the agent's question is a comment, typed there
 // or picked from the question's quick replies.
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import type { BotRef } from '@/lib/bot-hosts'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotItemViewFileContext, useBotItemWebLinkSource } from './bot-item-link-context'
@@ -13,7 +13,6 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
-import { BotItemDeletedNotice, BotItemViewNotice } from './BotItemViewNotice'
 import { botItemOtherDraftsScope } from './bot-item-other-drafts'
 import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
 import { NativeChatJumpToLatest } from '../../native-chat/viewport/scroll/NativeChatJumpToLatest'
@@ -23,6 +22,7 @@ import {
   type NativeChatMarkdownImageOwner
 } from '../../native-chat/media/images/native-chat-markdown-image-owner'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
+import { botErrorMessage } from '../bot-presentation'
 import { useBotTranscriptFollow } from '../use-bot-transcript-follow'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NativeChatFileLinkExistenceContext } from '../../native-chat/links/actions/native-chat-file-link-existence'
@@ -32,14 +32,14 @@ import {
 } from '../../native-chat/links/actions/native-chat-link-click-context'
 import { NativeChatLinkPeekProvider } from '../../native-chat/links/previews/native-chat-link-peek-context'
 import { BotItemActivityList } from './BotItemActivityList'
-import { BotItemWaitDraftScope, useBotItemStatusNotes } from './BotItemStatusNoteDialog'
+import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
 import { revealBotItemComment, useScrollToInitialBotItemQuestion } from './bot-item-comment-reveal'
 import { BotItemHeader } from './BotItemHeader'
+import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
-import type { BotItemViewGroup } from '../bot-group-item-owner'
 import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
@@ -62,8 +62,6 @@ export function BotItemView({
   bot,
   uid,
   listed,
-  group,
-  previousBot,
   takeFocus,
   commentRef,
   nav,
@@ -74,8 +72,6 @@ export function BotItemView({
   bot: Bot
   uid: string
   listed?: BotItem
-  group?: BotItemViewGroup
-  previousBot?: BotRef
   commentRef?: React.RefObject<BotItemCommentBoxHandle | null>
   /** Whether the item should take focus as it shows (nothing else in the pane holds it). */
   takeFocus?: () => boolean
@@ -84,11 +80,12 @@ export function BotItemView({
   /** Called once, when the item first shows. */
   onShown?: (item: BotItem) => void
   onLoading?: () => (() => void) | undefined
-  onGone?: (uid: string, gone: boolean) => void
+  onGone?: (uid: string) => void
 }): React.JSX.Element {
-  const view = useBotItemView(bot, uid, listed, group, onGone)
+  const view = useBotItemView(bot, uid, listed)
   const { deleted, item } = view
   useFollowReassignedItem(bot, item?.owner.botId, uid)
+  useEffect(() => void (deleted && onGone?.(uid)), [deleted, onGone, uid])
   // Once per mount (the view is keyed by item), and once under a replayed effect too.
   const told = useRef(false)
   useEffect(() => {
@@ -108,18 +105,16 @@ export function BotItemView({
     )
   }
   return (
-    <BotItemWaitDraftScope value={`${bot.hostId}\0${uid}`}>
-      <BotItemBody
-        bot={bot}
-        view={view}
-        item={item}
-        address={{ uid, previousBot }}
-        deleted={deleted}
-        takeFocus={takeFocus}
-        commentRef={commentRef}
-        nav={nav}
-      />
-    </BotItemWaitDraftScope>
+    <BotItemBody
+      bot={bot}
+      view={view}
+      item={item}
+      notice={deleted ? <BotItemDeletedNotice /> : null}
+      deleted={deleted}
+      takeFocus={takeFocus}
+      commentRef={commentRef}
+      nav={nav}
+    />
   )
 }
 
@@ -156,14 +151,20 @@ function BotItemUnread({
   )
 }
 
-export { BotItemDeletedNotice }
+export function BotItemDeletedNotice(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <p role="status" className="px-2 py-1.5 text-xs text-muted-foreground">
+      {t('bots.items.view.deleted', 'This item was deleted.')}
+    </p>
+  )
+}
 
 /** The open item, from a read the caller owns. */
 export function BotItemBody({
   bot: viewBot,
   view,
   item,
-  address,
   notice,
   deleted = false,
   takeFocus,
@@ -173,7 +174,6 @@ export function BotItemBody({
   bot: Bot
   view: BotItemViewRead
   item: BotItem
-  address?: { uid: string; previousBot?: BotRef }
   notice?: React.ReactNode
   /** Gone from the host: shown as last read, with no status or comment. */
   deleted?: boolean
@@ -199,7 +199,12 @@ export function BotItemBody({
   const chatTitle = chat.isHome
     ? t('bots.items.homeChat', 'Home Chat')
     : (item.chat.title ?? t('bots.items.chatFallback', 'Chat'))
-  const notes = useBotItemStatusNotes(bot)
+  const notes = useBotItemStatusNotes(
+    (_items, to, note) =>
+      void setBotItemsStatus(bot, [item.uid], to, note).catch((error: unknown) =>
+        toast.error(botErrorMessage(error))
+      )
+  )
   const fileContext = useBotItemViewFileContext(bot)
   const resolveWebLinkSource = useBotItemWebLinkSource(bot.hostId)
   const runtimeContext = fileContext?.runtimeContext
@@ -290,11 +295,7 @@ export function BotItemBody({
       className="flex min-h-0 flex-1 flex-col outline-none"
       {...links.paneProps}
     >
-      {address ? (
-        <BotItemViewNotice bot={viewBot} {...address} view={view} recoverWait={notes.recover} />
-      ) : (
-        notice
-      )}
+      {notice}
       {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
       {/* Pasted-text and file pills open their preview from the bot's host; files drop anywhere here. */}
       <NativeChatMarkdownImageOwnerContext value={imageOwner}>
@@ -320,7 +321,7 @@ export function BotItemBody({
                           item={item}
                           chatTitle={chatTitle}
                           deleted={deleted}
-                          onStatus={(to) => void notes.move([item], to)}
+                          onStatus={(to) => notes.move([item], to)}
                           snoozing={snoozing}
                           headerRef={headerRef}
                         />

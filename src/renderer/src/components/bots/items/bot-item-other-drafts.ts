@@ -1,4 +1,7 @@
-// Each question keeps its uncommitted checks and Other… text together, across remounts and reassignment.
+// An ask's Other… words, typed and not sent, per question line: kept in chat's draft store as one
+// string beside the ask's held answers, so a remount hands them back rather than dropping them with
+// the card, and a closed ask can show them as unsent. Words edited past the held answer Change put
+// there are the line's newer answer.
 import { useCallback, useMemo, useState } from 'react'
 import * as z from 'zod'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
@@ -20,26 +23,28 @@ import {
   writeNativeChatDraftCache
 } from '../../native-chat/drafts/native-chat-draft-views'
 
-// Older drafts omit labels and inherit the held pick. An empty list explicitly unchecks it.
-export type BotItemOtherDraft = { words: string; labels?: string[] }
-type Drafts = (BotItemOtherDraft | null)[]
-export type BotItemOtherDraftEdit = (line: BotItemOtherDraft | null) => BotItemOtherDraft | null
-
-const draftLines = botItemQuestionLineRecords<BotItemOtherDraft>({
+const draftLines = botItemQuestionLineRecords<{ words: string }>({
   format: 1,
-  line: () =>
-    z.object({ question: z.string(), words: z.string(), labels: z.array(z.string()).optional() })
+  line: () => z.object({ question: z.string(), words: z.string() })
 })
 
 const NOT_COMPOSING = (): boolean => false
 
-export function readBotItemOtherDrafts(shape: BotItemQuestionShape, stored: string): Drafts {
-  return draftLines
-    .read(shape, stored)
-    .map((line) => line && { words: line.words, labels: line.labels })
+/** An ask's Other… drafts, per question line, from what the draft store keeps: '' where none. */
+export function readBotItemOtherDrafts(shape: BotItemQuestionShape, stored: string): string[] {
+  return draftLines.read(shape, stored).map((line) => line?.words ?? '')
 }
 
-export const writeBotItemOtherDrafts = draftLines.write
+/** What the draft store keeps for an ask's Other… fields, words as typed: empty when every line is. */
+export function writeBotItemOtherDrafts(
+  shape: BotItemQuestionShape,
+  drafts: readonly string[]
+): string {
+  return draftLines.write(
+    shape,
+    drafts.map((words) => (words ? { words } : null))
+  )
+}
 
 /** The Other… words Change puts on a line for its held pick: a pick-several's words past its checked
  *  options, typed words whole, a quick reply none. */
@@ -52,53 +57,23 @@ export function botItemOtherSeed(decision: BotItemDecision, pick: BotItemHeldAns
     : pick.words
 }
 
-function botItemDraftChecks(
+/** A picked line's answer once its Other… words differ from what Change put there: they are newer
+ *  than the pick. Null while they are the pick's own, or blank. */
+export function botItemOtherDraftEdit(
   decision: BotItemDecision,
-  pick?: BotItemHeldAnswer | null,
-  draft?: BotItemOtherDraft | null
-): ReadonlySet<string> {
-  return draft?.labels
-    ? new Set(draft.labels)
-    : botItemSplitMultiAnswer(decision.replies, pick?.words ?? '').labels
-}
-
-export function botItemOtherDraftFields(
-  decision: BotItemDecision,
-  pick: BotItemHeldAnswer | null,
-  draft: BotItemOtherDraft | null,
-  change: (edit: BotItemOtherDraftEdit) => void
-) {
-  const checks = (line: BotItemOtherDraft | null) => botItemDraftChecks(decision, pick, line)
-  const multi = (words: string, checked: ReadonlySet<string>) =>
-    words || checked.size || pick ? { words, labels: [...checked] } : null
-  return {
-    other: draft?.words ?? '',
-    checked: decision.multi ? checks(draft) : undefined,
-    onCheckedChange: (update: (previous: ReadonlySet<string>) => ReadonlySet<string>) =>
-      change((line) => multi(line?.words ?? '', update(checks(line)))),
-    onOtherChange: (words: string) =>
-      change((line) => (decision.multi ? multi(words, checks(line)) : words ? { words } : null))
+  pick: BotItemHeldAnswer,
+  draft: string
+): string | null {
+  if (!draft.trim() || draft === botItemOtherSeed(decision, pick)) {
+    return null
   }
-}
-
-/** Keep the original answer and its attachments until an edit supersedes it. */
-export function botItemDraftAnswer(
-  decision: BotItemDecision,
-  pick: BotItemHeldAnswer | null,
-  draft: BotItemOtherDraft | null
-): BotItemHeldAnswer | null {
-  if (!draft || (!draft.labels && !draft.words.trim())) {
-    return pick
-  }
-  let words = draft.words
-  if (decision.multi) {
-    const labels = botItemPicksText(decision.replies, botItemDraftChecks(decision, pick, draft))
-    words = [labels, words].filter(Boolean).join(', ')
-  }
-  if (words === pick?.words) {
-    return pick
-  }
-  return words.trim() ? { words, images: [], skills: [] } : null
+  return decision.multi
+    ? botItemPicksText(
+        decision.replies,
+        botItemSplitMultiAnswer(decision.replies, pick.words).labels,
+        draft
+      )
+    : draft
 }
 
 export function botItemOtherDraftsScope(bot: BotRef, uid: string, askId: string): string {
@@ -108,35 +83,42 @@ export function botItemOtherDraftsScope(bot: BotRef, uid: string, askId: string)
 function updateBotItemOtherDrafts(
   scopeKey: string,
   shape: BotItemQuestionShape,
-  next: (drafts: Drafts) => Drafts
+  next: (drafts: string[]) => string[]
 ): void {
   const drafts = readBotItemOtherDrafts(shape, readNativeChatDraftCache(scopeKey))
   const updated = next(drafts)
   // No line changed: the stored record stays as it is, lines of another shape's questions too.
-  if (updated.every((line, at) => line === drafts[at])) {
+  if (updated.every((words, at) => words === drafts[at])) {
     return
   }
   writeNativeChatDraftCache(scopeKey, writeBotItemOtherDrafts(shape, updated))
 }
 
-export function useBotItemOtherDrafts(scopeKey: string, shape: BotItemQuestionShape) {
+/** One ask's Other… drafts, per question line, written as the owner types. `clear`: blanks, in one
+ *  write, each line whose stored words are still the ones given for it. */
+export function useBotItemOtherDrafts(
+  scopeKey: string,
+  shape: BotItemQuestionShape
+): {
+  drafts: string[]
+  setDraft: (index: number, words: string) => void
+  clear: (handed: readonly (string | null)[]) => void
+} {
   const { draft } = useNativeChatDraft(scopeKey, NOT_COMPOSING)
   const drafts = useMemo(() => readBotItemOtherDrafts(shape, draft), [shape, draft])
-  const setDraft = useCallback(
-    (index: number, edit: BotItemOtherDraftEdit | null) =>
-      updateBotItemOtherDrafts(scopeKey, shape, (previous) =>
-        previous.map((line, at) => (at === index ? (edit?.(line) ?? null) : line))
-      ),
+  const update = useCallback(
+    (next: (drafts: string[]) => string[]) => updateBotItemOtherDrafts(scopeKey, shape, next),
     [scopeKey, shape]
   )
+  const setDraft = useCallback(
+    (index: number, words: string) =>
+      update((previous) => previous.map((line, at) => (at === index ? words : line))),
+    [update]
+  )
   const clear = useCallback(
-    (handed: readonly (BotItemOtherDraft | null)[]) =>
-      updateBotItemOtherDrafts(scopeKey, shape, (previous) =>
-        previous.map((line, at) =>
-          line && JSON.stringify(line) === JSON.stringify(handed[at]) ? null : line
-        )
-      ),
-    [scopeKey, shape]
+    (handed: readonly (string | null)[]) =>
+      update((previous) => previous.map((line, at) => (line && line === handed[at] ? '' : line))),
+    [update]
   )
   return { drafts, setDraft, clear }
 }
@@ -161,7 +143,8 @@ export function useBotItemReopenedLine(
     const drafts = readBotItemOtherDrafts(shape, readNativeChatDraftCache(scopeKey))
     const index = picks.findIndex(
       (pick, at) =>
-        pick !== null && botItemDraftAnswer(shape.decisions[at]!, pick, drafts[at] ?? null) !== pick
+        pick !== null &&
+        botItemOtherDraftEdit(shape.decisions[at]!, pick, drafts[at] ?? '') !== null
     )
     return index === -1 ? null : { askId, index }
   }
@@ -177,7 +160,7 @@ export function useBotItemReopenedLine(
       setReopenedAt(null)
     }
     updateBotItemOtherDrafts(scopeKey, shape, (drafts) =>
-      drafts.map((line, at) => (at === index ? null : line))
+      drafts.map((words, at) => (at === index ? '' : words))
     )
   }
   return [reopened, setReopenedAt, settle]
@@ -190,6 +173,6 @@ export function botItemClearDeliveredOtherDrafts(
   intent: BotItemPendingIntent
 ): void {
   updateBotItemOtherDrafts(scopeKey, intent.shape, (drafts) =>
-    drafts.map((line, at) => (intent.answers[at] ? null : line))
+    drafts.map((words, at) => (intent.answers[at] ? '' : words))
   )
 }

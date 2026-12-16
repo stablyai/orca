@@ -38,16 +38,14 @@ const CHANNEL_NAME = 'orca-native-chat-composer-drafts'
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 let flushOnHideInstalled = false
 const inFlight = new Set<Promise<boolean>>()
-const saveListeners = new Set<(scopeKey: string, savedAt: number) => void>()
+// Per scope, the writes not yet settled: each resolves true once committed, false when refused.
+const scopeWrites = new Map<string, Set<Promise<boolean>>>()
 let channel: BroadcastChannel | null = null
 
-function confirmRevision(scopeKey: string, savedAt: number): void {
-  pruneNativeChatComposerDraftJournal(scopeKey, savedAt)
-  channel?.postMessage({ scopeKey })
-  saveListeners.forEach((listener) => listener(scopeKey, savedAt))
+function completeDeferredRemovals(destinationScope: string, savedAt: number): void {
   let released = false
   for (const [sourceScope, pending] of deferredRemovals) {
-    if (pending.destinationScope === scopeKey && savedAt >= pending.savedAt) {
+    if (pending.destinationScope === destinationScope && savedAt >= pending.savedAt) {
       deferredRemovals.delete(sourceScope)
       released = true
     }
@@ -95,7 +93,9 @@ function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
       notifyScope(scopeKey)
     }
   }
-  confirmRevision(scopeKey, change.at)
+  pruneNativeChatComposerDraftJournal(scopeKey, change.at)
+  channel?.postMessage({ scopeKey })
+  completeDeferredRemovals(scopeKey, change.at)
 }
 
 function markScopeRefused(scopeKey: string, error: unknown): void {
@@ -132,12 +132,21 @@ function persist(scopeKey: string): void {
       return false
     }
   )
-  track(written)
+  track(scopeKey, written)
 }
 
-function track(written: Promise<boolean>): void {
+function track(scopeKey: string, written: Promise<boolean>): void {
   inFlight.add(written)
-  void written.finally(() => inFlight.delete(written))
+  const pending = scopeWrites.get(scopeKey) ?? new Set()
+  scopeWrites.set(scopeKey, pending)
+  pending.add(written)
+  void written.finally(() => {
+    inFlight.delete(written)
+    pending.delete(written)
+    if (pending.size === 0 && scopeWrites.get(scopeKey) === pending) {
+      scopeWrites.delete(scopeKey)
+    }
+  })
 }
 
 export function flushNativeChatComposerDrafts(): void {
@@ -200,7 +209,9 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
     .then(
       () => {
         entry.committed = true
-        confirmRevision(scopeKey, appendedAt)
+        pruneNativeChatComposerDraftJournal(scopeKey, appendedAt)
+        channel?.postMessage({ scopeKey })
+        completeDeferredRemovals(scopeKey, appendedAt)
         return true
       },
       (error: unknown) => {
@@ -208,7 +219,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
         return false
       }
     )
-  track(written)
+  track(scopeKey, written)
 }
 
 /** Coalesce deferred typing; persist immediate edits now, with pre-hydration edits replacing and appends replaying over loaded drafts. */
@@ -288,19 +299,13 @@ export function installNativeChatComposerDraftBroadcast(): void {
   }
 }
 
-/** Only a commit of the current draft or a later revision can release its source. */
-export function subscribeToNativeChatComposerDraftSave(
-  scopeKey: string,
-  saved: () => void
-): () => void {
-  const revision = records.get(scopeKey)?.savedAt
-  const listener = (key: string, at: number) => {
-    if (key === scopeKey && revision !== undefined && at >= revision) {
-      saved()
-    }
+/** Flush deferred changes and await every already-issued scope write; true requires commits, false means refusal/failure, and never treat a timeout as success. */
+export async function nativeChatComposerDraftWriteSettled(scopeKey: string): Promise<boolean> {
+  if (dirtyScopes.has(scopeKey)) {
+    flushNativeChatComposerDrafts()
   }
-  saveListeners.add(listener)
-  return () => saveListeners.delete(listener)
+  const pending = scopeWrites.get(scopeKey)
+  return pending ? (await Promise.all(pending)).every(Boolean) : true
 }
 
 /** Settles once every write issued so far has been confirmed or refused; false if any write was refused. */
@@ -329,5 +334,5 @@ export function resetNativeChatComposerDraftPersistenceForTests(): void {
     document.removeEventListener('visibilitychange', journalWhenHidden)
   }
   inFlight.clear()
-  saveListeners.clear()
+  scopeWrites.clear()
 }

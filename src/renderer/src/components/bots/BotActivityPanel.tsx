@@ -31,6 +31,7 @@ import { BotGroupItemsPanel } from './BotGroupItemsPanel'
 import { setBotSettingsPlace, useBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotSettingsView } from './settings-view/BotSettingsView'
 import {
+  BOT_ITEM_GROUP_IDS,
   BOT_ITEM_NO_FILTER,
   botItemsByDispatch,
   type BotItemFilter
@@ -52,10 +53,11 @@ import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
 import { BotItemPane } from './items/BotItemPane'
 import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
+import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
-import { useBotItemWalkSession, useFilteredBotItemWalk } from './items/use-bot-item-walk'
-import { useBotItemBackFocus, useBotItemReturnRow } from './items/use-bot-item-back-focus'
+import { useBotItemWalk } from './items/use-bot-item-walk'
+import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import {
   botItemsShownReadState,
   useBotItemsShownGroups,
@@ -75,12 +77,12 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   const bot = useBotForWorkspace(workspaceId)
   const group = useBotGroupForWorkspace(bot ? null : workspaceId)
   if (group) {
-    return <BotGroupItemsPanel key={botRefKey(group)} group={group} />
+    return <BotGroupItemsPanel key={group.id} group={group} />
   }
   if (!bot) {
     return <ChatWorkersActivity />
   }
-  return <BotActivityForBot key={botRefKey(bot)} bot={bot} />
+  return <BotActivityForBot key={bot.id} bot={bot} />
 }
 
 /** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */
@@ -149,35 +151,17 @@ function BotActivityTab({
   const now = useBotNow(bot)
   const items = useBotItems(bot)
   const read = items.read
-  const session = useBotItemWalkSession(botRefKey(bot))
-  const [filter, setFilterState] = useState<BotItemFilter>(
-    session.current?.filters?.filter ?? BOT_ITEM_NO_FILTER
-  )
-  // Whose items, per screen: a shared bot opens on the viewer's own, the owner's or a teammate's.
-  const entries = useBotPeoplePick(bot)
-  const [picked, setPicked] = useState<BotChatPersonPick | null>(
-    session.current?.filters?.pick ?? null
-  )
-  const pick = session.current?.filters?.pick ?? botPersonPick(entries, picked)
-  const picture = useBotPictureSetting(bot, (updates) => updateBotReporting(bot, updates))
-  // "Today at…" and "next" roll over with the clock; a minute is fine-grained enough.
-  const clock = useNow(60_000)
-  // Read above the list/item switch: an open item walks this list, and Back finds its row in it. One
-  // source for the list: its own read (the person's or chats' when scoped) gives its rows, seen mark,
-  // failures and filter controls.
-  const shown = useBotItemsShownRead(bot, read, filter, botItemsWhoseOfPick(pick, bot))
-  const shownRead = botItemsShownReadState(shown, items)
-  const seenAtOpen = useBotItemsSeenMark(bot, shown.read, shownRead.landed)
-  const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '', shownRead)
-  const { focusUid, setTarget: setReturnTo } = useBotItemReturnRow(
-    list.groups,
-    shownRead.landed && seenAtOpen !== null && list.read !== null
-  )
+  const [filter, setFilterState] = useState<BotItemFilter>(BOT_ITEM_NO_FILTER)
   // The row Back returns focus to; another filter shows other rows.
+  const [returnTo, setReturnTo] = useState<string | null>(null)
   const setFilter = (next: BotItemFilter): void => {
     setReturnTo(null)
     setFilterState(next)
   }
+  // Whose items, per screen: a shared bot opens on the viewer's own, the owner's or a teammate's.
+  const entries = useBotPeoplePick(bot)
+  const [picked, setPicked] = useState<BotChatPersonPick | null>(null)
+  const pick = botPersonPick(entries, picked)
   const personPick: BotItemsPeople | null = entries
     ? {
         entries,
@@ -188,6 +172,16 @@ function BotActivityTab({
         }
       }
     : null
+  const picture = useBotPictureSetting(bot, (updates) => updateBotReporting(bot, updates))
+  // "Today at…" and "next" roll over with the clock; a minute is fine-grained enough.
+  const clock = useNow(60_000)
+  // Read above the list/item switch: an open item walks this list, and Back finds its row in it. One
+  // source for the list: its own read (the person's or chats' when scoped) gives its rows, seen mark,
+  // failures and filter controls.
+  const shown = useBotItemsShownRead(bot, read, filter, botItemsWhoseOfPick(pick, bot))
+  const shownRead = botItemsShownReadState(shown, items)
+  const seenAtOpen = useBotItemsSeenMark(bot, shown.read, shownRead.landed)
+  const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '')
   const ownerFallback = t('bots.items.filter.owner', 'Owner')
   const personMark = useMemo(
     () =>
@@ -196,7 +190,7 @@ function BotActivityTab({
         : null,
     [entries, pick.kind, bot.shareViewer, ownerFallback]
   )
-  const walk = useFilteredBotItemWalk(list, session, { filter, pick })
+  const walk = useBotItemWalk(list, botRefKey(bot))
   useMarkBotItemsOpened(
     bot,
     read,
@@ -210,7 +204,9 @@ function BotActivityTab({
   // A chat's item chip asks for an item: open it here when it is this bot's.
   useBotItemOpenRequest(bot, openItem)
   const back = (): void => {
-    setReturnTo(walk.close())
+    const left = walk.close()
+    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => list.groups[id].map((item) => item.uid))
+    setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }
   const scroll = React.useRef<HTMLDivElement | null>(null)
   const gutterResize = useRightSidebarGutterResize(scroll)
@@ -314,7 +310,7 @@ function BotActivityTab({
           filter={filter}
           onFilter={setFilter}
           now={clock}
-          focusUid={focusUid}
+          focusUid={returnTo}
           onOpen={(item) => openItem(item.uid)}
           botRead={shownRead}
           asks={asks}

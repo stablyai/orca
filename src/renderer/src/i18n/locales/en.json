@@ -33749,9 +33749,7 @@
         "hideReplyingTo": "Hide",
         "replyingToShow": "Replying to: {{question}}. Show question",
         "showQuestion": "Show question",
-        "replyTo": "Reply to {{name}}…",
-        "previousDraft": "You have an unsent comment from before reassignment.",
-        "recoverDraft": "Recover draft"
+        "replyTo": "Reply to {{name}}…"
       },
       "empty": {
         "allClear": "Nothing needs you",
@@ -33896,8 +33894,7 @@
         "week": "In a week",
         "inHours_one": "In {{count}} hours",
         "inHours_other": "In {{count}} hours",
-        "pickCustom": "Custom time",
-        "ownerChanged": "An item moved or is no longer available. Select the items again."
+        "pickCustom": "Custom time"
       },
       "ask": {
         "notSentYet": "not sent yet",
@@ -33926,7 +33923,6 @@
       },
       "readMoreClosedFailed": "Reading more Closed items failed",
       "wait": {
-        "previousDraft": "You have an unsent Waiting note.",
         "titleOne": "What is {{title}} waiting on?",
         "titleMany": "What are {{count}} items waiting on?",
         "placeholder": "Waiting on",
@@ -33939,8 +33935,7 @@
         "pick": "Assignee: {{name}}",
         "paused": "Paused"
       },
-      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
-      "dismissLookup": "Dismiss"
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
     },
     "search": {
       "open": "Search bots",

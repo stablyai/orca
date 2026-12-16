@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { useSyncExternalStore } from 'react'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { botItemAskText, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
@@ -10,12 +9,9 @@ import {
 } from '../../../../../shared/bots/bot-item-held-answers'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import {
-  clearNativeChatComposerDraftIfUnchanged,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
-import { hydrateNativeChatComposerDrafts } from '../../native-chat/drafts/native-chat-composer-draft-load'
-import { nativeChatComposerDraftStorage } from '../../native-chat/drafts/native-chat-composer-draft-storage'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
@@ -28,7 +24,7 @@ import {
   stageNativeChatDraftFile
 } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../../native-chat/drafts/native-chat-draft-scope'
-import { botItemCommentDraftScope, botItemDraftRecovery } from './bot-item-comment-draft'
+import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import {
   botItemHeldAnswersScope,
   returnBotItemHeldAnswer,
@@ -200,10 +196,7 @@ it('drops the Other… words of a line once the host has the comment that answer
   }
   const shape = botItemQuestionShape({ text: botItemAskText(ask), ask })
   const scope = botItemOtherDraftsScope(bot, uid, 'e2')
-  writeNativeChatDraftCache(
-    scope,
-    writeBotItemOtherDrafts(shape, [{ words: 'EU only' }, { words: 'after review' }])
-  )
+  writeNativeChatDraftCache(scope, writeBotItemOtherDrafts(shape, ['EU only', 'after review']))
   host.commentOnBotItem.mockResolvedValue({ eventId: 'e3' })
   const hook = renderHook(() => useBotItemPendingComments(bot, uid, []))
   act(() =>
@@ -215,8 +208,8 @@ it('drops the Other… words of a line once the host has the comment that answer
   )
   await waitFor(() =>
     expect(readBotItemOtherDrafts(shape, readNativeChatDraftCache(scope))).toEqual([
-      null,
-      { words: 'after review' }
+      '',
+      'after review'
     ])
   )
 })
@@ -280,183 +273,6 @@ it('reads the later ask in the same view, and leaves other failures to Retry', a
   await act(async () => settle!.refuse('item_changed'))
   await shown(view, (read) => read.item?.waitingAsk === 'e3')
 })
-
-it('recovers a late failure once after reassignment and retires a send confirmed by the new read', async () => {
-  const uid = 'late-failure'
-  const next = { ...bot, id: 'next' }
-  const item = {
-    ...itemAsking(uid, askEvent('e2', 'Ship it?')),
-    owner: { botId: next.id, name: null }
-  }
-  const source = renderHook(() => useBotItemPendingComments(bot, uid, []))
-  await act(async () => {
-    source.result.current.send('Already sent', [], 'e2', 'e2')
-    source.result.current.send('Review screenshot', ['/check.png'], 'e2')
-  })
-  const [first] = source.result.current.shown
-  source.unmount()
-  const event = {
-    ...first!.event,
-    id: 'e3',
-    data: { text: 'Already sent', requestId: first!.requestId }
-  }
-  const recovery = botItemDraftRecovery(
-    next,
-    uid,
-    item,
-    { events: [event], hasEarlier: false },
-    bot
-  )!
-  const destination = botItemCommentDraftScope(next, uid)
-  const watch = renderHook(() => useSyncExternalStore(recovery.subscribe, recovery.available))
-  await act(async () => settle!.refuse('item_changed'))
-  expect(watch.result.current).toBe(false)
-  await act(async () => settle!.refuse('not_found'))
-  expect(watch.result.current).toBe(true)
-  expect(readNativeChatComposerDraft(destination).text).toBe('')
-  act(() => recovery.recover())
-  expect(readNativeChatComposerDraft(destination)).toMatchObject({
-    text: 'Review screenshot',
-    images: [{ path: '/check.png' }]
-  })
-  const reopened = renderHook(() => useBotItemPendingComments(bot, uid, []))
-  expect(reopened.result.current.shown).toEqual([])
-})
-
-it('checks older receipts before recovering the remaining comment as a literal quote', async () => {
-  const uid = 'older-receipt'
-  const next = { ...bot, id: 'next' }
-  const item = {
-    ...itemAsking(uid, askEvent('e2', 'Ship it?')),
-    owner: { botId: next.id, name: null }
-  }
-  const quote = '> Replying to my earlier message:\n> Check the release notes.'
-  const source = renderHook(() => useBotItemPendingComments(bot, uid, []))
-  const recent = Array.from({ length: 50 }, (_, i) => askEvent(`e${i + 4}`, 'Ship it?'))
-  const reopened = botItemDraftRecovery(next, uid, item, { events: recent, hasEarlier: true })!
-  const earlier = renderHook(() => useSyncExternalStore(reopened.subscribe, reopened.available))
-  expect(earlier.result.current).toBe(false)
-  await act(async () => {
-    source.result.current.send('Already sent', [], 'e2')
-    source.result.current.send(quote, [], 'e2')
-  })
-  const [first] = source.result.current.shown
-  expect(earlier.result.current).toBeNull()
-  earlier.unmount()
-  const partial = botItemDraftRecovery(next, uid, item, { events: recent, hasEarlier: true }, bot)!
-  const destination = botItemCommentDraftScope(next, uid)
-  await act(async () => settle!.refuse('unavailable'))
-  await act(async () => settle!.refuse('not_found'))
-  expect(partial.available()).toBeNull()
-  partial.recover()
-  expect(readNativeChatComposerDraft(destination).text).toBe('')
-  const receipt = {
-    ...first!.event,
-    id: 'e3',
-    data: { text: 'Already sent', requestId: first!.requestId }
-  }
-  const events = [askEvent('e2', 'Ship it?'), receipt, ...recent]
-  const checked = botItemDraftRecovery(next, uid, item, { events, hasEarlier: true }, bot)!
-  const watch = renderHook(() => useSyncExternalStore(checked.subscribe, checked.available))
-  expect(watch.result.current).toBe(true)
-  act(() => checked.recover())
-  expect(readNativeChatComposerDraft(destination).text).toBe(quote)
-  expect(source.result.current.shown).toEqual([])
-})
-
-it('keeps an unverifiable post pending at the history limit and recovers the next verified draft', async () => {
-  const uid = 'history-limit'
-  const next = { ...bot, id: 'next' }
-  const first = { ...bot, id: 'first' }
-  const item = {
-    ...itemAsking(uid, askEvent('e2', 'Ship it?')),
-    owner: { botId: next.id, name: null }
-  }
-  host.commentOnBotItem.mockRejectedValue(new Error('offline'))
-  const source = renderHook(() => useBotItemPendingComments(bot, uid, []))
-  await act(async () => {
-    source.result.current.send('Possibly sent', [], 'e2')
-    source.result.current.send('Later failure', [], 'e251')
-  })
-  writeNativeChatDraftCache(botItemCommentDraftScope(first, uid), 'Unsent')
-  const events = Array.from({ length: 248 }, (_, i) => askEvent(`e${i + 4}`, 'Ship it?'))
-  events.push(
-    {
-      id: 'e252',
-      kind: 'reassigned',
-      actor: { kind: 'owner' },
-      at: NOW,
-      data: { from: { kind: 'bot', botId: first.id }, to: { kind: 'bot', botId: bot.id } }
-    },
-    {
-      id: 'e253',
-      kind: 'reassigned',
-      actor: { kind: 'owner' },
-      at: NOW,
-      data: { from: { kind: 'bot', botId: bot.id }, to: { kind: 'bot', botId: next.id } }
-    }
-  )
-  const recovery = botItemDraftRecovery(next, uid, item, { events, hasEarlier: true })!
-  expect(recovery.available()).toBe(true)
-  act(() => recovery.recover())
-  const destination = botItemCommentDraftScope(next, uid)
-  expect(readNativeChatDraftCache(destination)).toBe('Later failure')
-  expect(source.result.current.shown.map(({ event }) => event.data.text)).toEqual(['Possibly sent'])
-  writeNativeChatDraftCache(destination, '')
-  recovery.recover()
-  expect(readNativeChatDraftCache(destination)).toBe('Unsent')
-})
-
-it.each(['save', 'send', 'save after failed delete'])(
-  'retires a recovered comment on %s when the draft journal is full',
-  async (first) => {
-    const uid = `journal-full-${first}`
-    const next = { ...bot, id: 'next' }
-    const item = {
-      ...itemAsking(uid, askEvent('e2', 'Ship it?')),
-      owner: { botId: next.id, name: null }
-    }
-    host.commentOnBotItem.mockRejectedValueOnce(new Error('offline'))
-    const source = renderHook(() => useBotItemPendingComments(bot, uid, []))
-    await act(async () => source.result.current.send('Review this', [], 'e2'))
-    const recovery = botItemDraftRecovery(next, uid, item, { events: [], hasEarlier: false }, bot)!
-    const scope = botItemCommentDraftScope(next, uid)
-    await hydrateNativeChatComposerDrafts()
-    const write = Promise.withResolvers<void>()
-    const storage = vi
-      .spyOn(nativeChatComposerDraftStorage(), 'write')
-      .mockReturnValue(write.promise)
-    const remove = vi.spyOn(nativeChatComposerDraftStorage(), 'remove')
-    const journal = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
-      throw new DOMException('full', 'QuotaExceededError')
-    })
-    try {
-      if (first === 'save after failed delete') {
-        remove.mockRejectedValueOnce(new Error('failed delete'))
-        writeNativeChatDraftCache(scope, 'earlier draft')
-        writeNativeChatDraftCache(scope, '')
-      }
-      act(() => recovery.recover())
-      const restored = readNativeChatComposerDraft(scope)
-      expect(restored.text).toBe('Review this')
-      expect(source.result.current.shown).toHaveLength(1)
-      if (first !== 'send') {
-        await act(async () => write.resolve())
-        expect(source.result.current.shown).toEqual([])
-      }
-      act(() => {
-        clearNativeChatComposerDraftIfUnchanged(scope, restored)
-      })
-      expect(source.result.current.shown).toEqual([])
-      expect(recovery.available()).toBe(false)
-    } finally {
-      write.resolve()
-      remove.mockRestore()
-      storage.mockRestore()
-      journal.mockRestore()
-    }
-  }
-)
 
 it('stamps the shared viewer on optimistic pending comments so a teammate sees You instead of the owner name', async () => {
   const uid = 'shared-pending'

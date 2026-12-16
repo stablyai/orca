@@ -15,11 +15,7 @@ import {
 } from '@/lib/window-activity/window-park-visibility'
 import { parseBotAvatar } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
-import {
-  peekBotUploadSrc as readCachedBotUploadSrc,
-  readBotUploadSrc,
-  retainBotUploadSrc
-} from '../bot-avatar-image'
+import { peekBotUploadSrc as readCachedBotUploadSrc, readBotUploadSrc } from '../bot-avatar-image'
 import {
   startFacePictureRead,
   watchFacePictureRecovery,
@@ -58,7 +54,6 @@ function createFacePictures(): BotGroupFacePictures {
   // One per member asked for, its latest version, and each face's handle on it.
   const pictures = new Map<string, Picture>()
   const handles = new Map<string, { version: string; handle: BotGroupFacePicture }>()
-  const leases = new WeakMap<Picture, () => void>()
   // Pictures with a face drawn that wait on the window showing or their host's return; by host, with
   // whether that host was offline when last looked at.
   const waiting = new Map<BotRef['hostId'], { offline: boolean; pictures: Set<Picture> }>()
@@ -72,23 +67,6 @@ function createFacePictures(): BotGroupFacePictures {
   let scrolledWhileHidden = false
   const windowShown = (): boolean => getWindowParkVisible() || scrolledWhileHidden
   let retained: readonly (BotRef & Pick<Bot, 'avatar'>)[] = []
-
-  const releaseLease = (picture: Picture): void => {
-    leases.get(picture)?.()
-    leases.delete(picture)
-  }
-  const syncLease = (picture: Picture): void => {
-    if (
-      !picture.src ||
-      !picture.faces.size ||
-      closed ||
-      pictures.get(botRefKey(picture.bot)) !== picture
-    ) {
-      releaseLease(picture)
-    } else if (!leases.has(picture)) {
-      leases.set(picture, retainBotUploadSrc(picture.bot, picture.version, picture.src))
-    }
-  }
 
   const wait = (picture: Picture, offline: boolean): void => {
     const host = waiting.get(picture.bot.hostId) ?? { offline, pictures: new Set<Picture>() }
@@ -136,7 +114,6 @@ function createFacePictures(): BotGroupFacePictures {
   const admit = (picture: Picture): void => {
     if (picture.src !== undefined || picture.reading || picture.faces.size === 0) {
       unwait(picture)
-      syncLease(picture)
       return
     }
     // A picture the shared cache already holds shows even while the host can't be asked.
@@ -145,7 +122,6 @@ function createFacePictures(): BotGroupFacePictures {
       unwait(picture)
       picture.src = cached
       picture.failed = false
-      syncLease(picture)
       picture.faces.forEach((notify) => notify())
       return
     }
@@ -181,7 +157,6 @@ function createFacePictures(): BotGroupFacePictures {
         picture.failed = true
       } else {
         picture.src = shown
-        syncLease(picture)
       }
       picture.faces.forEach((notify) => notify())
     }
@@ -232,7 +207,6 @@ function createFacePictures(): BotGroupFacePictures {
     }
     if (found) {
       unwait(found)
-      releaseLease(found)
     }
     const picture: Picture = {
       bot: { hostId: bot.hostId, id: bot.id },
@@ -251,14 +225,12 @@ function createFacePictures(): BotGroupFacePictures {
     open: () => {
       closed = false
       stopRecovery ??= watchFacePictureRecovery(pictures, admit, syncWatching)
-      pictures.forEach(syncLease)
       syncWatching()
     },
     close: () => {
       closed = true
       stopRecovery?.()
       stopRecovery = null
-      pictures.forEach(releaseLease)
       syncWatching()
     },
     retryFailed: () => {
@@ -291,7 +263,6 @@ function createFacePictures(): BotGroupFacePictures {
           pictures.delete(key)
           handles.delete(key)
           unwait(picture)
-          releaseLease(picture)
         }
       }
       syncWatching()
@@ -319,10 +290,7 @@ function createFacePictures(): BotGroupFacePictures {
         },
         read: () => {
           const picture = pictures.get(key)
-          if (picture?.version === version && picture.src) {
-            return picture.src
-          }
-          return readCachedBotUploadSrc(ref, version) ?? null
+          return picture?.version === version ? (picture.src ?? null) : null
         }
       }
       handle.folded = { subscribe: () => () => {}, read: handle.read }

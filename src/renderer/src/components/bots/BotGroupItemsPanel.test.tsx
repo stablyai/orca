@@ -2,7 +2,6 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
@@ -43,8 +42,6 @@ let outside = 0
 let capturedMembers: readonly { id: string; hostId: string }[] = []
 let mockedGroups: BotGroup[] = []
 let mockedItems: (typeof planned)[] = [planned]
-let itemsLanded = true
-let back: () => void
 let paneBot: { id: string } | null = null
 // A function read keeps TS from narrowing paneBot after the test resets it.
 const currentPaneBot = (): { id: string } | null => paneBot
@@ -78,8 +75,7 @@ vi.mock('./BotGroupPanelHeader', () => ({
   )
 }))
 vi.mock('./items/BotItemPane', () => ({
-  BotItemPane: ({ bot, onBack }: { bot: { id: string }; onBack: () => void }) => {
-    back = onBack
+  BotItemPane: ({ bot }: { bot: { id: string } }) => {
     paneBot = bot
     return null
   }
@@ -97,7 +93,6 @@ vi.mock('./use-bot-group-items', () => ({
       chats === null ? mockedItems : mockedItems.filter((item) => botItemInChats(item, chats))
     return {
       ready: true,
-      itemsLanded,
       offline: false,
       reads: [],
       outside,
@@ -112,10 +107,8 @@ vi.mock('./use-bot-group-items', () => ({
       needChatOf: () => ({ chatId: null, chat: null }),
       botOf: () => first,
       // The planned row is the paired member's while it's read; older closed items aren't loaded.
-      ownerOfUid: (uid: string) => {
-        const bot = shown.find((bot) => bot.id === 'p')
-        return uid === planned.uid && bot ? { bot, item: planned } : null
-      },
+      botOfUid: (uid: string) =>
+        uid === planned.uid ? (shown.find((bot) => bot.id === 'p') ?? null) : null,
       seenOf: () => 'e10',
       list: {
         groups: {
@@ -136,7 +129,6 @@ vi.mock('./use-bot-group-items', () => ({
 }))
 
 afterEach(() => {
-  itemsLanded = true
   mockedGroups = []
   mockedItems = [planned]
   cleanup()
@@ -335,13 +327,7 @@ it('falls back to the group list when on-demand RPC finds no owning member', asy
   publishBotGroups([room])
   useAppStore.setState({ activeWorktreeId: folderWorkspaceKey(group.folderWorkspaceId) })
   paneBot = null
-  callBotRpcImpl = async () => {
-    throw new RuntimeRpcCallError({
-      id: 'show',
-      ok: false,
-      error: { code: 'not_found', message: 'Missing item' }
-    })
-  }
+  callBotRpcImpl = async () => null
   render(
     <>
       <ItemChip item={{ uid: 'missing-uid', number: 77, title: 'Missing item', status: 'done' }} />
@@ -352,49 +338,4 @@ it('falls back to the group list when on-demand RPC finds no owning member', asy
   fireEvent.click(screen.getByRole('button', { name: /Missing item/ }))
   await waitFor(() => expect(screen.getByRole('button', { name: /Planned/ })).toBeTruthy())
   expect(currentPaneBot()).toBeNull()
-})
-
-it('preserves selection and leaves focus alone when a pending Back read lands after interaction', () => {
-  members = [first, second]
-  const room = { ...group, id: 'back-interaction' }
-  mockedItems = [planned, { ...planned, uid: 'uid-2', number: 2, title: 'Second' }]
-  const panel = render(<BotGroupItemsPanel group={room} />, { wrapper: TooltipProvider })
-  fireEvent.click(screen.getByRole('button', { name: /Planned/ }))
-  fireEvent.click(screen.getByText(planned.title))
-  itemsLanded = false
-  act(() => back())
-  const check = screen.getByRole('checkbox', { name: 'Select Second' })
-  check.focus()
-  fireEvent.click(check)
-  itemsLanded = true
-  panel.rerender(<BotGroupItemsPanel group={room} />)
-  expect(document.activeElement).toBe(check)
-  expect(check.getAttribute('aria-checked')).toBe('true')
-  expect(check.isConnected).toBe(true)
-})
-
-it('retries a restored walk after a failed lookup and ignores a departed owner hint', async () => {
-  members = [first, second]
-  const room = { ...group, id: 'unlisted-transfer' }
-  const panel = render(<BotGroupItemsPanel group={room} />, { wrapper: TooltipProvider })
-  fireEvent.click(screen.getByRole('button', { name: /Planned/ }))
-  fireEvent.click(screen.getByText(planned.title))
-  expect(currentPaneBot()?.id).toBe('a')
-  paneBot = null
-  members = [second]
-  mockedItems = []
-  callBotRpcImpl = async () => {
-    throw new Error('lost connection')
-  }
-  panel.rerender(<BotGroupItemsPanel group={room} />)
-  await screen.findByRole('alert')
-  cleanup()
-  render(<BotGroupItemsPanel group={room} />, { wrapper: TooltipProvider })
-  const retry = await screen.findByRole('button', { name: 'Retry' })
-  callBotRpcImpl = async () => ({
-    item: { ...planned, version: 2, owner: { botId: 'b', name: 'Docs bot' } },
-    events: []
-  })
-  fireEvent.click(retry)
-  await waitFor(() => expect(currentPaneBot()?.id).toBe('b'))
 })

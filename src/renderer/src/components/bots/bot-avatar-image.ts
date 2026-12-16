@@ -7,6 +7,7 @@ import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
 import { wornBotOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { BotGroupFacePicture, BotGroupFacePictures } from './items/bot-group-face-pictures'
 import { useBotMascotLayers, type BotOutfitArt, type BotPictureSize } from './bot-mascot-look'
 import {
   botUploadRead,
@@ -16,7 +17,48 @@ import {
   subscribeToBotUploadLoads
 } from './bot-avatar-upload-cache'
 
-export { peekBotUploadSrc, readBotUploadSrc, retainBotUploadSrc, subscribeToBotUploadLoads }
+export { peekBotUploadSrc, readBotUploadSrc, subscribeToBotUploadLoads }
+
+// Group rows subscribe directly to a panel picture instead of mounting useBotAvatarLook.
+export function shareGroupAvatarUploads(pictures: BotGroupFacePictures): BotGroupFacePictures {
+  const handles = new WeakMap<BotGroupFacePicture, BotGroupFacePicture>()
+  return {
+    ...pictures,
+    faceOf: ({ hostId, id }, version) => {
+      const bot = { hostId, id }
+      const face = pictures.faceOf(bot, version)
+      const existing = handles.get(face)
+      if (existing) {
+        return existing
+      }
+      const read = () => face.read() ?? peekBotUploadSrc(bot, version) ?? null
+      const handle: BotGroupFacePicture = {
+        read,
+        folded: face.folded && { ...face.folded, read },
+        subscribe: (notify) => {
+          let release: (() => void) | undefined
+          const retain = (): void => {
+            const src = read()
+            if (src && !release) {
+              release = retainBotUploadSrc(bot, version, src)
+            }
+          }
+          const stop = face.subscribe(() => {
+            retain()
+            notify()
+          })
+          retain()
+          return () => {
+            stop()
+            release?.()
+          }
+        }
+      }
+      handles.set(face, handle)
+      return handle
+    }
+  }
+}
 
 /** Only an away paired server is offline; this computer, or a host not listed, is tried. */
 function useBotHostAway(hostId: ExecutionHostId): boolean {

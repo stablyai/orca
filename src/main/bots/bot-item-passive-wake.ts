@@ -11,7 +11,6 @@ import type { BotItemOwnerStatusTarget } from './bot-items-view-rows'
 
 export type BotItemOwnerStatusInput = {
   uids: readonly string[]
-  expectedBotIds?: Readonly<Record<string, string>>
   to: BotItemStatus
   reason?: string
   comment?: string
@@ -88,7 +87,6 @@ export async function readOwnerStatusCloseInputs(
 ): Promise<{
   items: BotItemOwnerStatusTarget[]
   uids: string[]
-  expectedBotIds: Record<string, string>
   inactiveWorkLinks: Record<string, string[]> | undefined
 }> {
   const checkWorkLinks = needsOwnerCloseWorkLinkCheck(params)
@@ -99,12 +97,7 @@ export async function readOwnerStatusCloseInputs(
   const inactiveWorkLinks = checkWorkLinks
     ? await readOwnerCloseInactiveWorkLinks(botItems.join, workLinks)
     : undefined
-  return {
-    items,
-    uids: items.map((item) => item.uid),
-    expectedBotIds: Object.fromEntries(items.map(({ uid, ownerBotId }) => [uid, ownerBotId])),
-    inactiveWorkLinks
-  }
+  return { items, uids: items.map((item) => item.uid), inactiveWorkLinks }
 }
 
 /** Linked dispatches and automations verified inactive for a close without comment. */

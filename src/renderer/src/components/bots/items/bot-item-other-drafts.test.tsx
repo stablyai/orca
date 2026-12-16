@@ -97,7 +97,7 @@ it('keeps them on their own line when several questions are asked', () => {
     shape,
     readNativeChatDraftCache(botItemOtherDraftsScope(fixtureCos, 'uid-1', 'b1'))
   )
-  expect(stored).toEqual([{ words: 'EU only' }, null])
+  expect(stored).toEqual(['EU only', ''])
 })
 
 it('shows the words as unsent once a newer question replaces the ask, and hands them to the box', () => {

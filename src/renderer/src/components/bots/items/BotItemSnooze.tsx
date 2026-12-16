@@ -19,12 +19,8 @@ import {
   botItemSnoozePresetName,
   botItemSnoozePresets
 } from '../../../../../shared/bots/bot-item-snooze'
-import {
-  botItemOwnerKeys,
-  botItemWriteError,
-  botItemsByBot,
-  snoozeBotItems
-} from './bot-item-bulk-writes'
+import { botErrorMessage } from '../bot-presentation'
+import { botItemsByBot, snoozeBotItems } from './use-bot-items'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { BotItemSnoozeDialog } from './BotItemSnoozeDialog'
 
@@ -39,43 +35,28 @@ export type BotItemSnoozing = {
 /** Snooze writes for one bot's items; `done` runs once the host took one (a list clears its checks). */
 /** `bot`: the items' bot, or each item's own in a group's merged list. */
 export function useBotItemSnoozing(
-  bot: BotRef | ((item: BotItem) => BotRef | null),
+  bot: BotRef | ((item: BotItem) => BotRef),
   done?: () => void
 ): BotItemSnoozing {
-  const t = useTranslate()
-  const [picking, setPicking] = useState<{
-    items: readonly BotItem[]
-    owners: ReadonlyMap<string, string>
-  } | null>(null)
-  const run = useLatestHandler(
-    async (
-      items: readonly BotItem[],
-      until?: number | null,
-      expected?: ReadonlyMap<string, string>
-    ) => {
-      try {
-        const groups = botItemsByBot(items, bot, expected)
-        if (until === undefined) {
-          setPicking({ items, owners: botItemOwnerKeys(groups) })
-          return
-        }
-        await Promise.all(groups.map(([ref, mine]) => snoozeBotItems(ref, mine, until)))
-        done?.()
-      } catch (error) {
-        toast.error(botItemWriteError(error, t))
-      }
-    }
-  )
-  return useMemo<BotItemSnoozing>(
+  const [picking, setPicking] = useState<readonly BotItem[] | null>(null)
+  // Stable across renders, so the rows it's handed to stay memoized.
+  const snooze = useLatestHandler((items: readonly BotItem[], until: number | null): void => {
+    void Promise.all(
+      botItemsByBot(items, bot).map(([ref, mine]) => snoozeBotItems(ref, mine, until))
+    )
+      .then(() => done?.())
+      .catch((error: unknown) => toast.error(botErrorMessage(error)))
+  })
+  return useMemo(
     () => ({
-      snooze: (items, until) => void run(items, until),
-      pick: (items) => void run(items),
+      snooze,
+      pick: setPicking,
       dialog: (
         <BotItemSnoozeDialog
           open={picking !== null}
           onSnooze={(until) => {
             if (picking) {
-              void run(picking.items, until, picking.owners)
+              snooze(picking, until)
             }
             setPicking(null)
           }}
@@ -83,7 +64,7 @@ export function useBotItemSnoozing(
         />
       )
     }),
-    [run, picking]
+    [snooze, picking]
   )
 }
 

@@ -1,7 +1,7 @@
 // The Items list as the filter shows it: the bot's read (or one chat's), Closed as deep as loaded,
 // filtered and grouped. Read above the list/item switch, so an open item walks the same list and Back finds it.
-import { useLayoutEffect, useMemo } from 'react'
-import { botRefKey } from '@/lib/bot-hosts'
+import { translate } from '@/i18n/i18n'
+import { useCallback, useMemo } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -11,27 +11,17 @@ import {
   type BotItemFilter,
   type BotItemGroups
 } from '../../../../../shared/bots/bot-item-groups'
-import { botItemCursorPlace } from '../../../../../shared/bots/bot-item-merge'
+import { botItemCursorPlace, botItemReaches } from '../../../../../shared/bots/bot-item-merge'
 import type { BotItemsWhose } from '../../../../../shared/bots/bot-chat-people'
 import type { BotHostReadState } from '../use-bot-host-read'
-import { scopedBotItemsReadKey } from './bot-items-kept-cache'
-import {
-  botItemsReadSnapshot,
-  readMoreBotItems,
-  useBotChatItems,
-  type BotItemsRead
-} from './use-bot-items'
-import {
-  createClosedPages,
-  NO_CLOSED_READER,
-  type BotItemsClosedPage,
-  type ClosedSource,
-  type ClosedStep
-} from './bot-items-closed-pages'
+import { readMoreBotItems, useBotChatItems, type BotItemsRead } from './use-bot-items'
 
-export type { BotItemsClosedPage }
+/** One Show more: the Closed items it loaded, and whether more remain. */
+export type BotItemsClosedPage = { items: readonly BotItem[]; more: boolean }
 
 const NONE: readonly BotItem[] = []
+
+const isClosed = (item: BotItem): boolean => item.status === 'done' || item.status === 'canceled'
 
 export type BotItemsShownList = {
   /** The bot's read, or the filtered chats' or person's; null while that first read is out. */
@@ -47,18 +37,11 @@ export type BotItemsShownList = {
   /** Closed items in this list on the host, loaded or not. */
   closedTotal: number
   /** Reads the next Closed page; null when there is none or Closed isn't in this list. */
-  loadMoreClosed: ((step?: ClosedStep) => Promise<BotItemsClosedPage>) | null
-  closedSources: readonly ClosedSource[]
-  closedReader: Pick<ReturnType<typeof createClosedPages>, 'live' | 'snapshot' | 'view'> & {
-    filter: BotItemFilter
-  }
-  now: number
-  /** Older pages requested but not yet in this displayed list. */
-  pendingClosed: () => readonly Promise<BotItemsClosedPage>[]
+  loadMoreClosed: (() => Promise<BotItemsClosedPage>) | null
   /** Every Closed item this list counts is loaded. */
   closedEnded: boolean
-  /** The host's last loaded Closed position, while more pages remain. */
-  closedEnd: ReturnType<typeof botItemCursorPlace>
+  /** The last activity of the loaded Closed end, while more pages remain. */
+  closedEndAt?: number | null
 }
 
 export function useBotItemsShownList(
@@ -75,9 +58,7 @@ export function useBotItemsShownList(
 }
 
 /** The read a list shows: the bot's, or its chats' or person's own. */
-export type BotItemsShownRead = Pick<BotItemsShownList, 'read' | 'scoped' | 'chatRead'> & {
-  scopeKey: string
-}
+export type BotItemsShownRead = Pick<BotItemsShownList, 'read' | 'scoped' | 'chatRead'>
 
 export function useBotItemsShownRead(
   bot: Bot,
@@ -88,61 +69,39 @@ export function useBotItemsShownRead(
   // Some chats or one person shown: their own read, so counts and Closed pages are theirs.
   const chatRead = useBotChatItems(bot, filter.chatIds, whose)
   const scoped = filter.chatIds !== null || whose !== 'default'
-  const scopeKey = scopedBotItemsReadKey(bot, filter.chatIds, whose)
-  return { read: scoped ? chatRead.read : botRead, scoped, chatRead, scopeKey }
+  return { read: scoped ? chatRead.read : botRead, scoped, chatRead }
 }
 
 /** That read filtered and grouped, Closed as deep as loaded. */
 export function useBotItemsShownGroups(
   bot: Bot,
-  { read, scoped: filtered, chatRead, scopeKey }: BotItemsShownRead,
+  { read, scoped: filtered, chatRead }: BotItemsShownRead,
   filter: BotItemFilter,
   now: number,
-  seenEventId: string,
-  state?: BotItemsShownReadState
+  seenEventId: string
 ): BotItemsShownList {
+  // Closed loads as deep as asked inside the read itself: Show more is one more read of it, in turn.
   const items = read?.items ?? NONE
   const cursor = read?.nextClosedCursor ?? null
   const { hostId, id } = bot
-  const { readMore, snapshot, live } = chatRead
-  const { needsYou } = filter
-  const closedEnd = useMemo(
-    () => (needsYou ? null : botItemCursorPlace(cursor)),
-    [needsYou, cursor]
-  )
-  const pages = useMemo(
-    () =>
-      createClosedPages(
-        needsYou
-          ? NO_CLOSED_READER
-          : filtered
-            ? { readMore, snapshot, live }
-            : {
-                readMore: () => readMoreBotItems({ hostId, id }),
-                snapshot: () => botItemsReadSnapshot({ hostId, id })
-              }
+  const chatMore = chatRead.readMore
+  const loadMore = useCallback(async (): Promise<BotItemsClosedPage> => {
+    const before = new Set(items.map((item) => item.uid))
+    const end = botItemCursorPlace(cursor)
+    const after = await (filtered ? chatMore() : readMoreBotItems({ hostId, id }))
+    if (!after) {
+      throw new Error(
+        translate('bots.items.readMoreClosedFailed', 'Reading more Closed items failed')
+      )
+    }
+    // The page: rows below the old end. One closed meanwhile lands at the top, not in the page.
+    return {
+      items: after.items.filter(
+        (item) => isClosed(item) && !before.has(item.uid) && (!end || !botItemReaches(item, end))
       ),
-    [needsYou, filtered, readMore, snapshot, live, hostId, id]
-  )
-  useLayoutEffect(() => pages.mount(), [pages])
-  const landed = state?.landed ?? (filtered ? chatRead.landed : !!read)
-  const retry = state
-    ? state.refreshFailed || state.state === 'failed'
-      ? state.retry
-      : undefined
-    : chatRead.failed
-      ? chatRead.retry
-      : undefined
-  const memberKey = botRefKey(bot)
-  const closedSources = useMemo(
-    () => [{ key: scopeKey, memberKey, read, seenEventId, landed, retry }],
-    [scopeKey, memberKey, read, seenEventId, landed, retry]
-  )
-  const { pendingClosed, loadMore } = useMemo(
-    () => pages.view({ key: scopeKey, read }),
-    [pages, scopeKey, read]
-  )
-  const closedReader = useMemo(() => ({ ...pages, filter }), [pages, filter])
+      more: Boolean(after.nextClosedCursor)
+    }
+  }, [items, filtered, chatMore, hostId, id, cursor])
   const staleDays = botItemStaleDays(bot.itemsStale)
   const shown = useMemo(() => filterBotItems(items, filter), [items, filter])
   const groups = useMemo(
@@ -161,13 +120,9 @@ export function useBotItemsShownGroups(
       filter.needsYou || !read
         ? groups.closed.length
         : (read.counts.done ?? 0) + (read.counts.canceled ?? 0),
-    closedSources,
-    closedReader,
-    now,
     loadMoreClosed: filter.needsYou || !cursor ? null : loadMore,
-    pendingClosed,
     closedEnded: filter.needsYou || (read !== null && !cursor),
-    closedEnd
+    closedEndAt: filter.needsYou ? null : (botItemCursorPlace(cursor)?.at ?? null)
   }
 }
 

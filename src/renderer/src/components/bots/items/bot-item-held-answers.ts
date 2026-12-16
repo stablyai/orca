@@ -5,13 +5,9 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { Translate } from '@/i18n/use-translate'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import {
-  botItemQuestionLine,
-  type BotItemQuestionShape
-} from '../../../../../shared/bots/bot-item-ask'
+import type { BotItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import {
   botItemHeldAnswersAfterDelivery,
-  botItemHeldAnswersComment,
   readBotItemHeldAnswers,
   writeBotItemHeldAnswers,
   type BotItemHeldAnswer,
@@ -122,17 +118,6 @@ export function botItemClearDeliveredAnswers(
   }
 }
 
-/** Keep the numbered image markers, but use the raw answers before the send formatter folds whitespace. */
-export function botItemHeldAnswersDraft(shape: BotItemQuestionShape, held: BotItemHeldAnswers) {
-  const { answers, paths, skills } = botItemHeldAnswersComment(shape, held)
-  const words = shape.decisions
-    .flatMap(({ question }, at) =>
-      answers[at] ? [`${botItemQuestionLine(question)} → ${answers[at]}`] : []
-    )
-    .join('\n')
-  return { answer: { words, images: paths, skills }, answers }
-}
-
 /** A held answer back in a comment box's draft (`boxScope`), after its words, as chat hands back a
  *  message it didn't send: its [Image #N] become chips of its images again, its skills pills. True
  *  once the draft is saved: only then may the held copy go, or a reload could lose the answer. */
@@ -149,11 +134,9 @@ export function returnBotItemHeldAnswer(
     ],
     undefined,
     undefined,
-    [...skills],
-    null // Item comments own no chat reply. Keep pasted quotes in the text.
+    [...skills]
   )
-  // The images are live even when a full journal leaves the save unconfirmed.
-  if (images.length > 0) {
+  if (returned && images.length > 0) {
     addRestoredNativeChatDraftImages(boxScope, images)
   }
   return returned

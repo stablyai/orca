@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { StrictMode, useEffectEvent, useLayoutEffect } from 'react'
-import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
@@ -11,15 +11,7 @@ import type { BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
 import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import {
-  BotItemOwnerChanged,
-  botItemOwnerKeys,
-  botItemsByBot,
-  setBotItemsStatus
-} from './items/bot-item-bulk-writes'
-import { useBotItemWalk } from './items/use-bot-item-walk'
-import { useBotItems } from './items/use-bot-items'
-import { useBotItemsShownList } from './items/use-bot-items-shown-list'
+import { botItemsByBot, setBotItemsStatus } from './items/bot-item-bulk-writes'
 import { useBotGroupItems, type BotGroupItems } from './use-bot-group-items'
 
 const LARGE_BOT_COUNT = 18
@@ -412,8 +404,8 @@ it('routes Done and Cancel for a local item to the local host when a paired memb
   })
 
   const current = readLatest()!
-  expect(current.botOf(localItem)?.hostId).toBe('local')
-  expect(current.botOf(pairedItem)?.hostId).toBe('runtime:env-1')
+  expect(current.botOf(localItem).hostId).toBe('local')
+  expect(current.botOf(pairedItem).hostId).toBe('runtime:env-1')
 
   for (const status of ['done', 'canceled'] as const) {
     for (const [ref, mine] of botItemsByBot([localItem], current.botOf)) {
@@ -444,7 +436,7 @@ it('routes Done and Cancel for a local item to the local host when a paired memb
     })
   ])
 
-  // N2(a): a newly paged Closed item resolves to its read's host, not the later paired twin.
+  // N2(a): a newly paged Closed item resolves to its read's host, not the later paired twin in botById.
   const localPagedClosed = makeTestBotItem(3, {
     uid: 'item-local-closed',
     status: 'done',
@@ -460,191 +452,8 @@ it('routes Done and Cancel for a local item to the local host when a paired memb
     resolve({ items: [localPagedClosed], counts: { working: 1, done: 1 }, seenEventId: 'e1' })
   }
   await pagePromise
-  expect(current.ownerOfUid('item-local-closed')?.bot.hostId).toBe('local')
+  expect(current.botOfUid('item-local-closed')?.hostId).toBe('local')
 })
-
-function closedRow(botId: string, number: number, lastActivityAt = 1000 - number) {
-  return makeTestBotItem(number, { owner: { botId, name: botId }, status: 'done', lastActivityAt })
-}
-
-function closedRows(id: string, first: number, count = 50) {
-  return Array.from({ length: count }, (_, i) => closedRow(id, first + i))
-}
-
-function landClosed(
-  id: string,
-  items: BotItemsListRead['items'],
-  done = items.length,
-  nextClosedCursor?: string
-): void {
-  rpcResolvers.items.get(id)!.shift()!({
-    items,
-    counts: { done },
-    seenEventId: 'e1',
-    nextClosedCursor
-  })
-}
-
-async function startClosedPage(total: number) {
-  const id = `walk-${total}`
-  const peer = `peer-${total}`
-  const members = [id, peer].map((key) => ({ ...largeBots[0], id: key }))
-  const chats = () => ['chat-home']
-  const { result } = renderHook(() => {
-    const group = useBotGroupItems(members, FILTER, 10_000, chats)
-    return { group, walk: useBotItemWalk(group.list, id) }
-  })
-  render(result.current.group.readers)
-  await waitFor(() => expect(rpcResolvers.chatTree.has(peer)).toBe(true))
-  await act(async () => {
-    for (const key of [id, peer]) {
-      rpcResolvers.chatTree.get(key)!.shift()!({ chats: [], workspaceChats: {} })
-    }
-    landClosed(peer, [])
-    landClosed(id, closedRows(id, 1), total, '950:50')
-  })
-  const more = result.current.group.list.loadMoreClosed!()
-  await Promise.resolve()
-  const finish = async () => {
-    landClosed(id, closedRows(id, 51), total, total > 100 ? '900:100' : undefined)
-    await more
-  }
-  return { result, finish, id, peer }
-}
-
-it('keeps a settled Closed page when opening before the group publishes it', async () => {
-  const { result, finish, peer } = await startClosedPage(100)
-  await act(async () => {
-    await finish()
-    expect(result.current.group.list.groups.closed).toHaveLength(50)
-    result.current.walk.open('uid-50')
-  })
-  await act(async () => {
-    emitBotsChangedWindowEvent('local', { botIds: [peer], kinds: ['items'] })
-    landClosed(peer, [closedRow(peer, 999, 2000)])
-  })
-  expect(result.current.group.list.groups.closed[0].uid).toBe('uid-999')
-  for (let row = 51; row <= 100; row++) {
-    await act(async () => result.current.walk.step(1))
-    expect(result.current.walk.uid).toBe(`uid-${row}`)
-  }
-  expect(result.current.walk.canStep(1)).toBe(false)
-})
-
-it('steps onto row 51 from the in-flight Closed page without waiting for page three', async () => {
-  const { result, finish, id } = await startClosedPage(101)
-  act(() => result.current.walk.open('uid-50'))
-  act(() => result.current.walk.step(1))
-  expect(result.current.walk.pending).toBe(true)
-  await act(finish)
-  expect(result.current.walk.uid).toBe('uid-51')
-  expect(result.current.walk.place).toEqual({ index: 51, total: 101 })
-  for (let row = 52; row <= 100; row++) {
-    act(() => result.current.walk.step(1))
-    expect(result.current.walk.uid).toBe(`uid-${row}`)
-  }
-  await act(async () => {
-    result.current.walk.step(1)
-    await Promise.resolve()
-    landClosed(id, [closedRow(id, 101)], 101)
-  })
-  expect(result.current.walk.uid).toBe('uid-101')
-})
-
-function useBotWalk(bot: Bot, filter: BotItemFilter) {
-  const items = useBotItems(filter.chatIds ? null : bot)
-  const list = useBotItemsShownList(bot, items.read, filter, 10_000, 'e1')
-  return { list, walk: useBotItemWalk(list, bot.id), retry: items.retry }
-}
-
-it.each(['bot', 'group'])(
-  'keeps a queued Closed page across a %s refresh moving the cursor',
-  async (view) => {
-    const id = `refresh-${view}`
-    const bot = { ...largeBots[0], id }
-    const members = [bot]
-    const chats = () => ['chat-home']
-    const { result } =
-      view === 'bot'
-        ? renderHook(() => useBotWalk(bot, { ...FILTER, chatIds: chats() }))
-        : renderHook(() => {
-            const { readers, list } = useBotGroupItems(members, FILTER, 10_000, chats)
-            return { readers, list, walk: useBotItemWalk(list, id) }
-          })
-    if ('readers' in result.current) {
-      render(result.current.readers)
-    }
-    await act(async () => landClosed(id, closedRows(id, 1), 100, '950:50'))
-    emitBotsChangedWindowEvent('local', { botIds: [id], kinds: ['items'] })
-    const more = result.current.list.loadMoreClosed!()
-    await act(async () => landClosed(id, closedRows(id, 2), 99, '949:51'))
-    act(() => result.current.walk.open('uid-51'))
-    expect(result.current.walk.place).toEqual({ index: 50, total: 99 })
-    await act(async () => {
-      landClosed(id, closedRows(id, 52, 49), 99)
-      await more
-    })
-    await act(async () => result.current.walk.step(1))
-    expect(result.current.walk.uid).toBe('uid-52')
-    expect(result.current.walk.place).toEqual({ index: 51, total: 99 })
-
-    // Closing more items brings back a cursor without reviving the last page.
-    emitBotsChangedWindowEvent('local', { botIds: [id], kinds: ['items'] })
-    const first = [closedRow(id, 101, 2000), ...closedRows(id, 1, 49)]
-    await act(async () => landClosed(id, first, 101, '951:49'))
-    await act(async () => landClosed(id, closedRows(id, 50), 101, '901:99'))
-    expect(result.current.list.closedEnded).toBe(false)
-    expect(result.current.list.pendingClosed?.()).toEqual([])
-  }
-)
-
-it.each(['during', 'after'])(
-  'resumes Next %s an interrupted Show more at row 100',
-  async (when) => {
-    const id = `interrupted-${when}`
-    const bot = { ...largeBots[0], id }
-    const { result } = renderHook(() => useBotWalk(bot, FILTER))
-    await act(async () => {
-      await Promise.resolve()
-      landClosed(id, closedRows(id, 1), 150, '950:50')
-    })
-    await act(async () => {
-      const more = result.current.list.loadMoreClosed!()
-      await Promise.resolve()
-      landClosed(id, closedRows(id, 51), 150, '900:100')
-      await more
-    })
-    const refreshed = [closedRow(id, 1, 2000), ...closedRows(id, 2, 49)]
-    act(() => result.current.retry())
-    const interrupted = result.current.list.loadMoreClosed!()
-    await act(async () => {
-      await Promise.resolve()
-      landClosed(id, refreshed, 150, '950:50')
-    })
-    if (when === 'during') {
-      act(() => result.current.walk.open('uid-100'))
-      act(() => result.current.walk.step(1))
-    }
-    await act(async () => {
-      result.current.retry()
-      landClosed(id, closedRows(id, 51), 150, '900:100')
-      expect(await interrupted).toMatchObject({
-        items: [],
-        more: true,
-        read: { nextClosedCursor: '900:100' }
-      })
-    })
-    if (when === 'after') {
-      expect(result.current.list.pendingClosed()).toEqual([])
-      act(() => result.current.walk.open('uid-100'))
-      await act(async () => result.current.walk.step(1))
-    }
-    expect(result.current.walk.pending).toBe(true)
-    await act(async () => landClosed(id, refreshed, 150, '950:50'))
-    await act(async () => landClosed(id, closedRows(id, 101), 150))
-    expect(result.current.walk.uid).toBe('uid-101')
-  }
-)
 
 it('produces no new member report on an idle member refresh or a 60 s clock tick', async () => {
   const idleBot: Bot = { ...largeBots[0], id: 'idle-bot', name: 'Idle' }
@@ -825,16 +634,4 @@ it('surfaces chat-tree failure with retry in group scope so an itemless worker a
   })
   expect(readLatest()!.needsYou).toBe(1)
   expect(consoleError).toHaveBeenCalled()
-})
-
-it('rejects the whole batch if an item changes bot, changes host or disappears', () => {
-  const local = largeBots[0]!
-  const remote = stampBotHost('runtime:away', local)
-  const items = [makeTestBotItem(1), makeTestBotItem(2)]
-  const expected = botItemOwnerKeys(botItemsByBot(items, local))
-  for (const next of [null, remote, largeBots[1]!]) {
-    expect(() =>
-      botItemsByBot(items, (item) => (item.uid === 'uid-1' ? local : next), expected)
-    ).toThrow(BotItemOwnerChanged)
-  }
 })
