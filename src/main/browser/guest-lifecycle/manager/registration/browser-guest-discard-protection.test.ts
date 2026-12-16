@@ -471,6 +471,7 @@ describe('browser guest discard protection across subframes', () => {
   it.each([
     { interruption: 'failed child send', isMainFrame: false },
     { interruption: 'iframe history', isMainFrame: false },
+    { interruption: 'stall', isMainFrame: true },
     { interruption: 'cancel before veto', isMainFrame: false },
     { interruption: 'cancel after veto', isMainFrame: false },
     { interruption: 'cancel before veto', isMainFrame: true },
@@ -509,7 +510,11 @@ describe('browser guest discard protection across subframes', () => {
           await closing.promise
           const isSameDocument = interruption === 'iframe history'
           const frame = isMainFrame ? mainFrame : child
-          emitter.emit('did-start-navigation', { isMainFrame, isSameDocument, frame })
+          if (interruption === 'stall') {
+            emitter.emit('unresponsive')
+          } else {
+            emitter.emit('did-start-navigation', { isMainFrame, isSameDocument, frame })
+          }
           if (isSameDocument) {
             emitter.emit('did-navigate-in-page', {}, 'https://example.com/#next', false, 2, 7)
           } else if (interruption === 'cancel before veto') {
@@ -527,15 +532,17 @@ describe('browser guest discard protection across subframes', () => {
             reportClean(child)
           }
           stale = child.challenges.at(-1)!
-          expect(await unload).toBe('aborted')
-          vi.advanceTimersByTime(10_000)
+          await vi.advanceTimersByTimeAsync(interruption === 'stall' ? 550 : 10_000)
           expect(rearms).toBe(0)
           expect(canAttemptBrowserGuestUnload(guest)).toBe(false)
           const late = new Event('-before-unload-fired', { cancelable: true })
           emitter.emit(late.type, late, true)
           expect(late.defaultPrevented).toBe(true)
+          expect(await unload).toBe('aborted')
           expect(canAttemptBrowserGuestUnload(guest)).toBe(true)
-          if (interruption === 'cancel after veto') {
+          if (interruption === 'stall') {
+            emitter.emit('responsive')
+          } else if (interruption === 'cancel after veto') {
             reportClean(mainFrame)
             reportClean(child)
             vi.advanceTimersByTime(10_000)

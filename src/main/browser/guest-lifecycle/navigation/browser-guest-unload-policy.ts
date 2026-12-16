@@ -40,6 +40,8 @@ export function installBrowserGuestUnloadPolicy(guest: Electron.WebContents): ()
     const attempt = attempts.get(guest)
     if (attempt && 'completeCheck' in attempt) {
       attempt.prevented = true
+    } else if (attempt?.onInterrupted) {
+      delete attempt.onInterrupted
     } else {
       allowPageUnload(event)
     }
@@ -55,7 +57,9 @@ export function installBrowserGuestUnloadPolicy(guest: Electron.WebContents): ()
       attempt.completeCheck(proceed)
     } else {
       attempts.delete(guest)
-      attempt.onInterrupted?.()
+      if (proceed) {
+        attempt.onInterrupted?.()
+      }
     }
   }
   const forgetStaleAttempt = (): void => {
@@ -121,6 +125,7 @@ export async function attemptBrowserGuestUnload(
   guest.on('did-navigate', abort)
   guest.on('did-frame-navigate', abort)
   guest.on('did-navigate-in-page', interrupt)
+  guest.on('unresponsive', interrupt)
   try {
     if (options.prepare && !(await options.prepare(signal))) {
       return 'aborted'
@@ -128,7 +133,7 @@ export async function attemptBrowserGuestUnload(
     if (signal.aborted || !canAttemptBrowserGuestUnload(guest)) {
       return 'aborted'
     }
-    return await closeBrowserGuest(guest, { ...options, signal })
+    return await closeBrowserGuest(guest, { ...options, signal }, check)
   } catch {
     return 'failed'
   } finally {
@@ -137,12 +142,14 @@ export async function attemptBrowserGuestUnload(
     guest.off('did-navigate', abort)
     guest.off('did-frame-navigate', abort)
     guest.off('did-navigate-in-page', interrupt)
+    guest.off('unresponsive', interrupt)
   }
 }
 
 function closeBrowserGuest(
   guest: Electron.WebContents,
-  options: UnloadOptions
+  options: UnloadOptions,
+  check: UnloadCheck
 ): Promise<BrowserGuestUnloadOutcome> {
   return new Promise((resolve) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron emits close on its EventEmitter before destroying the guest.
@@ -158,6 +165,9 @@ function closeBrowserGuest(
       settled = true
       clearTimeout(timer)
       options.signal?.removeEventListener('abort', abort)
+      if (outcome === 'prevented' || attempt.prevented) {
+        delete check.onInterrupted
+      }
       if (awaitingNativeReply && !checked) {
         attempts.set(guest, {})
       } else {
