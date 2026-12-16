@@ -171,6 +171,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         sshTargetId: getOrcadSshDeployment(environment)?.sshTargetId,
         fence: relayHostFence(environment),
         pairingRevision: pairingRevision(environment),
+        runtimeId: environment.runtimeId,
         ...(wokenByOpening ? { wokenByOpening: true as const } : {}),
         pairing: getPreferredPairingOffer(environment)
       }
