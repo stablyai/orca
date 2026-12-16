@@ -42,7 +42,6 @@ export function fakeCodex(
   /** Whether thread/backgroundTerminals/terminate actually stops the command. */
   terminateWorks = true,
   codex: {
-    startedThreadId?: string
     listUnsupported?: boolean
     unsubscribeFails?: boolean
     deferUnloads?: boolean
@@ -114,8 +113,10 @@ export function fakeCodex(
           // A send Codex has not answered yet.
           return new Promise(() => {})
         }
-        const opening = method === 'thread/start' || method === 'thread/resume'
-        if (opening && params?.holdOpen === true) {
+        if (
+          (method === 'thread/start' || method === 'thread/resume') &&
+          params?.holdOpen === true
+        ) {
           const id =
             typeof params.threadId === 'string' ? params.threadId : `thread-${nextThread++}`
           return new Promise((resolve) => {
@@ -217,7 +218,7 @@ export function fakeCodex(
         }
         let result: unknown = {}
         if (method === 'thread/start') {
-          const id = codex.startedThreadId ?? `thread-${nextThread++}`
+          const id = `thread-${nextThread++}`
           loadedThreads.add(id)
           if (params?.ephemeral === true) {
             ephemeralThreads.add(id)
