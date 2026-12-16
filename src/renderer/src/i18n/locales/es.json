@@ -15394,16 +15394,12 @@
           "sources": "Fuentes del catálogo…"
         },
         "PluginManager": {
-          "verified": "verificado",
-          "unverified": "sin verificar",
           "catalogLoading": "Catálogo",
           "catalogFailedTitle": "No se pudo cargar el catálogo de plugins.",
           "catalogFailedBody": "Tus plugins instalados siguen funcionando.",
           "retry": "Reintentar",
-          "sourceFailedTitle": "No se pudo cargar este catálogo.",
           "sourceFailedBody": "Tus plugins instalados siguen funcionando.",
           "sources": "Fuentes…",
-          "sourceStaleTitle": "No se pudo actualizar este catálogo.",
           "sourceStaleBody": "Se muestra la copia de {{value0}}.",
           "shownOf": "{{value0}} de {{value1}}",
           "installed": "Instalados",
@@ -21334,10 +21330,7 @@
           "clearSearch": "Borrar búsqueda",
           "notInstalled": "No instalado"
         },
-        "PluginListGroup": {
-          "showAll": "Mostrar {{value0}} más",
-          "showAllTotal": "Mostrar los {{value0}} plugins"
-        },
+        "PluginListGroup": {},
         "PluginListRow": {
           "official": "Oficial"
         }
@@ -21809,11 +21802,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "justo ahora",
-          "added": "Agregado {{value0}}",
-          "featured": "Destacados",
-          "featuredDetail": "los más instalados, uno por categoría",
-          "newlyAdded": "Agregados recientemente",
-          "newlyAddedDetail": "en todos tus catálogos"
+          "added": "Agregado {{value0}}"
         },
         "PluginsPage": {
           "close": "Cerrar plugins"

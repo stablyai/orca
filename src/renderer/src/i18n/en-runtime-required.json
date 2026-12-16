@@ -778,6 +778,9 @@
           "allPermissions_one": "{{count}} permission",
           "allPermissions_other": "All {{count}} permissions"
         },
+        "PluginManager": {
+          "shownOf": "{{value0}} of {{value1}}"
+        },
         "PluginMarketplaceBrowser": {
           "addSource": "Add catalog",
           "empty": "The configured catalogs do not list any plugins.",

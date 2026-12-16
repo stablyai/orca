@@ -15170,16 +15170,12 @@
           "sources": "カタログのソース…"
         },
         "PluginManager": {
-          "verified": "検証済み",
-          "unverified": "未検証",
           "catalogLoading": "カタログ",
           "catalogFailedTitle": "プラグインカタログを読み込めませんでした。",
           "catalogFailedBody": "インストール済みのプラグインは引き続き動作します。",
           "retry": "再試行",
-          "sourceFailedTitle": "このカタログを読み込めませんでした。",
           "sourceFailedBody": "インストール済みのプラグインは引き続き動作します。",
           "sources": "ソース…",
-          "sourceStaleTitle": "このカタログを更新できませんでした。",
           "sourceStaleBody": "{{value0}} のコピーを表示しています。",
           "shownOf": "{{value1}} 件中 {{value0}} 件",
           "installed": "インストール済み",
@@ -21006,10 +21002,7 @@
           "clearSearch": "検索をクリア",
           "notInstalled": "未インストール"
         },
-        "PluginListGroup": {
-          "showAll": "さらに {{value0}} 件を表示",
-          "showAllTotal": "{{value0}} 個のプラグインをすべて表示"
-        },
+        "PluginListGroup": {},
         "PluginListRow": {
           "official": "公式"
         }
@@ -21486,11 +21479,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "たった今",
-          "added": "追加: {{value0}}",
-          "featured": "おすすめ",
-          "featuredDetail": "カテゴリーごとに最もインストールされているもの",
-          "newlyAdded": "新着",
-          "newlyAddedDetail": "すべてのカタログから"
+          "added": "追加: {{value0}}"
         },
         "PluginsPage": {
           "close": "プラグインを閉じる"
