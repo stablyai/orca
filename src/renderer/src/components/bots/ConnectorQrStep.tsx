@@ -108,7 +108,7 @@ export function ConnectorQrStep({
   inactive?: boolean
   lead: string
   status: React.ReactNode
-  alternative?: { label: string; onClick: () => void }
+  alternative?: { label: string; onClick: () => void; placement?: 'footer' }
   /** Empty when expired, cancelled, or loading: disables both Open and Copy. */
   activeLink: string
   openLabel: string
@@ -124,7 +124,7 @@ export function ConnectorQrStep({
         <div className="flex max-w-[340px] flex-col items-center gap-1.5">
           <p className="text-[13px] leading-relaxed text-foreground/90">{lead}</p>
           {status}
-          {alternative ? (
+          {alternative && alternative.placement !== 'footer' ? (
             <Button
               type="button"
               variant="link-underlined"
@@ -138,21 +138,37 @@ export function ConnectorQrStep({
         </div>
       </div>
       <DialogFooter className="sm:justify-between">
-        <Button type="button" variant="ghost" onClick={onClose}>
-          {closeLabel}
-        </Button>
-        <ButtonGroup>
+        {alternative?.placement === 'footer' ? (
           <Button
             type="button"
-            variant="outline"
-            disabled={!activeLink}
-            onClick={() => activeLink && onOpenLink(activeLink)}
+            variant="link-muted"
+            size="inlineText"
+            onClick={alternative.onClick}
           >
-            {openLabel}
-            <ExternalLink className="size-3.5" />
+            {alternative.label}
           </Button>
-          <CopyTextButton text={activeLink} label={copyLabel} variant="outline" size="icon" />
-        </ButtonGroup>
+        ) : null}
+        <div
+          className={
+            alternative?.placement === 'footer' ? 'ml-auto flex items-center gap-2' : 'contents'
+          }
+        >
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {closeLabel}
+          </Button>
+          <ButtonGroup>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!activeLink}
+              onClick={() => activeLink && onOpenLink(activeLink)}
+            >
+              {openLabel}
+              <ExternalLink className="size-3.5" />
+            </Button>
+            <CopyTextButton text={activeLink} label={copyLabel} variant="outline" size="icon" />
+          </ButtonGroup>
+        </div>
       </DialogFooter>
     </>
   )
