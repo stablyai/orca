@@ -10,6 +10,7 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
   const commitIndexByOid = new Map<string, number>()
   const records: [start: number, count: number, commitIndex: number][] = []
   let current: GitBlameCommit | undefined
+  let currentIndex = 0
   let currentStart = 0
   let currentCount = 0
 
@@ -26,6 +27,7 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
       }
       const oid = header[1]
       const index = commitIndexByOid.get(oid)
+      currentIndex = index ?? commits.length
       current =
         index === undefined
           ? { oid, author: '', authorEmail: '', authorTime: 0, summary: '' }
@@ -50,7 +52,7 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
     } else if (key === 'summary') {
       current.summary = value
     } else if (key === 'filename') {
-      records.push([currentStart, currentCount, commitIndexByOid.get(current.oid)!])
+      records.push([currentStart, currentCount, currentIndex])
       current = undefined
     }
   }
