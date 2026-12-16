@@ -35555,6 +35555,17 @@
     "statusMerged": "Merged",
     "reopenReview": "Reopen {{review}}",
     "statusChangeFailed": "Couldn't change status",
-    "statusRefreshFailed": "Couldn't refresh status"
+    "statusRefreshFailed": "Couldn't refresh status",
+    "branchLabel": "Branch",
+    "labelsLabel": "Labels",
+    "labelsLoadFailed": "Couldn't load labels",
+    "issueLabel": "Issue",
+    "reviewerApproved": "{{login}} approved",
+    "reviewerChangesRequested": "{{login}} requested changes",
+    "reviewerRequested": "Review requested from {{login}}",
+    "reviewerCommented": "{{login}} commented",
+    "addReviewers": "Add reviewers",
+    "reviewersLoadFailed": "Couldn't load reviewers",
+    "showMoreCount": "Show {{count}} more"
   }
 }

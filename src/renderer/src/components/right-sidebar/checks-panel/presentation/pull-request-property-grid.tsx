@@ -1,0 +1,91 @@
+import React, { createContext, useCallback, useContext, useRef, useState } from 'react'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
+
+export const GHOST_TRIGGER =
+  '-mx-1.5 inline-flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:hover:bg-transparent'
+export const COUNT_PILL =
+  'my-0.5 inline-flex h-5 shrink-0 cursor-pointer items-center rounded-full bg-secondary px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+const GRID_X = 16
+
+const GridContext = createContext<React.RefObject<HTMLDivElement | null> | null>(null)
+
+/** Icon-only label column: values start at one x on every row, right after the icon slot. */
+export function PropertyGrid({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const ref = useRef<HTMLDivElement | null>(null)
+  return (
+    <GridContext.Provider value={ref}>
+      <TooltipProvider>
+        <div ref={ref} className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-2 px-4 py-2">
+          {children}
+        </div>
+      </TooltipProvider>
+    </GridContext.Provider>
+  )
+}
+
+export function PropertyRow({
+  icon,
+  label,
+  className,
+  children
+}: {
+  icon: React.ReactNode
+  label: string
+  /** Block rows (lists under a first line) replace the wrapping inline layout. */
+  className?: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            role="img"
+            aria-label={label}
+            className="flex h-7 items-center justify-center self-start text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0"
+          >
+            {icon}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="left" sideOffset={4}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      <div
+        className={cn(
+          className ??
+            'flex min-h-7 min-w-0 flex-wrap content-start items-center gap-x-1 py-0.5 text-xs text-foreground'
+        )}
+      >
+        {children}
+      </div>
+    </>
+  )
+}
+
+/** Floating surfaces open under their row at the grid's x and width, measured once per open. */
+export function useGridAnchoredSurface() {
+  const grid = useContext(GridContext)
+  const triggerRef = useRef<HTMLElement | null>(null)
+  const [place, setPlace] = useState<{ alignOffset: number; width: number } | null>(null)
+  const [open, setOpenState] = useState(false)
+  const setOpen = useCallback(
+    (next: boolean) => {
+      const box = grid?.current?.getBoundingClientRect()
+      const trigger = triggerRef.current?.getBoundingClientRect()
+      if (next && box && trigger) {
+        setPlace({ alignOffset: box.left + GRID_X - trigger.left, width: box.width - GRID_X * 2 })
+      }
+      setOpenState(next)
+    },
+    [grid]
+  )
+  const contentProps = {
+    align: 'start' as const,
+    sideOffset: 4,
+    alignOffset: place?.alignOffset ?? 0,
+    style: place ? { width: place.width } : undefined
+  }
+  return { open, setOpen, triggerRef, contentProps }
+}

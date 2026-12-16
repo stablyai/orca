@@ -22,10 +22,9 @@ import {
 } from '../../hosted-review/provider-actions/pull-request-status-change'
 import type { HostedReviewAccess } from '../review-data/use-hosted-review-access'
 import { getPullRequestStateIcon } from './pull-request-state-icon'
+import { GHOST_TRIGGER, PropertyRow, useGridAnchoredSurface } from './pull-request-property-grid'
 
 const SPIN = 'size-3.5 animate-spin motion-reduce:animate-none text-muted-foreground'
-const TRIGGER =
-  '-mx-1.5 inline-flex h-6 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-foreground hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none'
 
 function statusWord(state: HostedReviewState, t: Translate): string {
   return state === 'draft'
@@ -70,6 +69,7 @@ export function PullRequestStatusRow({
     </>
   )
   const label = t('pullRequestSidebar.statusLabel', 'Status')
+  const surface = useGridAnchoredSurface()
   const reviewLabel = actions?.reviewLabel ?? ''
   const itemLabel = (item: PullRequestStatusMenuItem) =>
     item === 'close'
@@ -104,26 +104,22 @@ export function PullRequestStatusRow({
   const readiness = items.filter((i) => i === 'draft' || i === 'ready')
   const state = items.filter((i) => i === 'close' || i === 'reopen')
   return (
-    <div className="flex min-h-[34px] items-center gap-2.5 px-2 py-1 text-xs">
-      <span
-        className="flex w-4 shrink-0 items-center justify-center"
-        aria-label={label}
-        title={label}
-      >
-        <Icon className={cn('size-3.5', tone)} />
-      </span>
+    <PropertyRow icon={<Icon className={tone} />} label={label}>
       {items.length > 0 ? (
-        <DropdownMenu modal={false}>
+        <DropdownMenu modal={false} open={surface.open} onOpenChange={surface.setOpen}>
           <DropdownMenuTrigger asChild disabled={busy}>
             <button
+              ref={(el) => {
+                surface.triggerRef.current = el
+              }}
               type="button"
-              className={TRIGGER}
+              className={GHOST_TRIGGER}
               aria-label={`${label}: ${statusWord(shown, t)}`}
             >
               {word}
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" sideOffset={4} className="w-52">
+          <DropdownMenuContent {...surface.contentProps}>
             {readiness.map(renderItem)}
             {readiness.length > 0 && state.length > 0 && <DropdownMenuSeparator />}
             {state.map(renderItem)}
@@ -138,6 +134,6 @@ export function PullRequestStatusRow({
           {t('pullRequestSidebar.retry', 'Retry')}
         </Button>
       )}
-    </div>
+    </PropertyRow>
   )
 }
