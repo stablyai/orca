@@ -307,7 +307,8 @@ export const AUTOMATION_METHODS = [
     params: null,
     handler: async (_params, { runtime }): Promise<WorkerPromptCacheResult> => {
       const db = runtime.getOrchestrationDb()
-      const pass = recordSettledWorkerUsage(db, runtime.agentUsageClients()).catch(() => false)
+      // A failed pass leaves its Dispatches unrecorded, so the client should ask again.
+      const pass = recordSettledWorkerUsage(db, runtime.agentUsageClients()).catch(() => true)
       // Answer with what is recorded if collecting runs long; `pending` asks the client back.
       const more = await Promise.race([
         pass,

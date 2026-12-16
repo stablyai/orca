@@ -1,13 +1,12 @@
 import type { OrchestrationDbConnection } from '../../db/orchestration-db'
 import type { WorkerDispatchUsage } from './worker-dispatch-usage'
 
-/** A later Dispatch to the same worker, or a follow-up of this one, created before a whole-session
- *  meter's tail ends (5 minutes after this one completed). */
+/** A later Dispatch to the same chat or kept terminal, so the same provider session, created before
+ *  a whole-session meter's tail ends (5 minutes after this one completed). */
 const SHARED_SOON_SQL = `EXISTS (
   SELECT 1 FROM dispatch_contexts next
    WHERE next.id <> dispatch_contexts.id
-     AND (next.follow_up_of_dispatch_id = dispatch_contexts.id
-       OR (dispatch_contexts.assignee_orca_session_id IS NOT NULL
+     AND ((dispatch_contexts.assignee_orca_session_id IS NOT NULL
          AND next.assignee_orca_session_id = dispatch_contexts.assignee_orca_session_id)
        OR (dispatch_contexts.assignee_orca_session_id IS NULL
          AND dispatch_contexts.assignee_handle IS NOT NULL

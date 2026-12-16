@@ -26,8 +26,8 @@ export type WorkerDispatchAwaitingUsage = {
   worktreeId: string | null
   orcaSessionId: string | null
   resumed: boolean
-  /** When a later Dispatch to the same worker (or a follow-up of this one) was created; its turns
-   *  are not this Dispatch's. Null when none was. */
+  /** When a later Dispatch to the same chat or terminal was created; its turns are not this
+   *  Dispatch's. Null when none was. */
   nextStartedAt: number | null
   startedAt: number | null
   completedAt: number | null
@@ -92,13 +92,14 @@ function assignee(row: Row): ['assignee_orca_session_id' | 'assignee_handle', st
     : ['assignee_handle', text(row.assignee_handle)]
 }
 
-/** The first later Dispatch to the same assignee, or a follow-up of this one. */
+/** The first later Dispatch to the same assignee: the same chat or kept terminal, so the same
+ *  provider session. A follow-up that started fresh has its own assignee and shares nothing. */
 function nextStartedAt({ db }: OrchestrationDbConnection, row: Row): number | null {
   const [column, value] = assignee(row)
   const next: Row | undefined = db
     .prepare(
       `SELECT created_at FROM dispatch_contexts
-        WHERE id <> ? AND (${column} = ? OR follow_up_of_dispatch_id = ?)
+        WHERE id <> ? AND ${column} = ?
           AND (julianday(created_at) > julianday(?)
             OR (julianday(created_at) = julianday(?) AND rowid > ?))
         ORDER BY julianday(created_at), rowid
@@ -107,7 +108,6 @@ function nextStartedAt({ db }: OrchestrationDbConnection, row: Row): number | nu
     .get(
       text(row.id),
       value ?? '',
-      text(row.id),
       text(row.created_at),
       text(row.created_at),
       Number(row.row_order)
@@ -115,11 +115,9 @@ function nextStartedAt({ db }: OrchestrationDbConnection, row: Row): number | nu
   return timestampMs(text(next?.created_at))
 }
 
-/** A follow-up continues its worker's session, as does any Dispatch to an assignee an earlier one had. */
+/** A Dispatch continues its worker's session when an earlier one had the same assignee; a follow-up
+ *  that started fresh, in a new chat or terminal, does not. */
 function continuesEarlierDispatch({ db }: OrchestrationDbConnection, row: Row): boolean {
-  if (text(row.follow_up_of_dispatch_id)) {
-    return true
-  }
   const [column, value] = assignee(row)
   if (!value) {
     return false
