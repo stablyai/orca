@@ -26,7 +26,7 @@ export function useMcpAppCardHandlers(
       callTool: async (name, args, signal) => {
         const start = await uncertain.begin().catch(() => 'unavailable')
         if (start !== 'started') {
-          const code = start === 'unknown' ? 'unknown' : 'storage'
+          const code = start === 'unknown' || start === 'busy' ? start : 'storage'
           onCallOutcome(code === 'unknown' ? null : code)
           throw new Error(mobileNativeChatMcpAppViewCallFailureText(code))
         }

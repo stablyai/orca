@@ -15,7 +15,7 @@ const mobileCalls = new Set<string>()
 export function claimMobileMcpAppCall(sessionId: string, itemId: string, viewId?: string) {
   const key = JSON.stringify([sessionId, itemId, viewId])
   if (mobileCalls.has(key)) {
-    throw new McpAppToolOutcomeUnknown()
+    throw new Error('A tool call from this view is still running.')
   }
   mobileCalls.add(key)
   return {

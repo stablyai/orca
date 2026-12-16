@@ -40,6 +40,8 @@ export function mobileNativeChatMcpAppViewCallFailureText(
   t: Translate = translate
 ): string {
   switch (error) {
+    case 'busy':
+      return t('session.nativeChatMcpApp.call.busy', 'A tool call from this view is still running.')
     case 'storage':
       return t(
         'session.nativeChatMcpApp.call.storage',

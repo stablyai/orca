@@ -33,7 +33,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
   let pending: symbol | undefined
   let marker: string | null = null
   let lostReply = false
-  let active = 0
+  let active = false
   let chain = Promise.resolve()
   function serialize<T>(run: () => Promise<T>): Promise<T> {
     const next = chain.then(run)
@@ -92,29 +92,29 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         listeners.delete(listener)
       }
     },
-    // One durable marker covers overlapping calls until every reply is known.
     begin: () =>
       serialize(async () => {
+        if (active) {
+          return 'busy' as const
+        }
         if (!(await restore())) {
           return 'unavailable' as const
         }
         if (pending) {
           return 'unknown' as const
         }
-        if (!active || marker === null) {
-          const value = encodeDeviceStoreValue(randomV4Uuid())
-          if (!(await store?.write('draft', [{ key, value, expectedValue: null }]))?.written) {
-            await restore()
-            return pending ? ('unknown' as const) : ('unavailable' as const)
-          }
-          marker = value
+        const value = encodeDeviceStoreValue(randomV4Uuid())
+        if (!(await store?.write('draft', [{ key, value, expectedValue: null }]))?.written) {
+          await restore()
+          return pending ? ('unknown' as const) : ('unavailable' as const)
         }
-        active++
+        marker = value
+        active = true
         return 'started' as const
       }),
     finish: (unknown: boolean) =>
       serialize(async () => {
-        active--
+        active = false
         if (unknown) {
           lostReply = true
           publish(Symbol())
@@ -126,7 +126,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
           if (reply?.written) {
             marker = value
           }
-        } else if (!active && !pending) {
+        } else if (!pending) {
           const cleared = await clear().catch(() => false)
           if (!cleared && marker !== null && !pending) {
             publish(Symbol())
