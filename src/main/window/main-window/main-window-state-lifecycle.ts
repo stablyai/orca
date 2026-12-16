@@ -1,6 +1,9 @@
 import { app, type BrowserWindow, type Event } from 'electron'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
-import { uiZoomFactorFromLevel } from '../../../shared/app-lifecycle/windows/ui-zoom-level'
+import {
+  setUIZoomLevelIfChanged,
+  uiZoomFactorFromLevel
+} from '../../../shared/app-lifecycle/windows/ui-zoom-level'
 import {
   isBackgroundLaunch,
   isWindowlessLaunch,
@@ -34,7 +37,7 @@ export function installMainWindowStateLifecycle(args: {
   } = args
   mainWindow.webContents.on('dom-ready', () => {
     const level = nativeSettings?.getUI().uiZoomLevel ?? 0
-    mainWindow.webContents.setZoomLevel(level)
+    setUIZoomLevelIfChanged(mainWindow.webContents, level)
     // Native window controls do not scale with CSS zoom; align them with the titlebar on startup.
     syncWindowChrome(mainWindow, uiZoomFactorFromLevel(level))
   })
