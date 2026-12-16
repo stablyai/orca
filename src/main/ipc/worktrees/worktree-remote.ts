@@ -75,7 +75,6 @@ import {
   resolveExactLocalBranchRef
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import { resolveWorktreeCreateBase } from '../../workspaces/creation/worktree-create-base'
-import { getHostedReviewForBranch } from '../../source-control/hosted-review'
 import type { ForgeProviderId } from '../../source-control/forge-provider'
 import { validateGitPushTarget } from '../../git/remotes/push-target-validation'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
@@ -682,6 +681,7 @@ async function getSelectedHostedReviewForBranch(
   if (!selectedReview) {
     return null
   }
+  const { getHostedReviewForBranch } = await import('../../source-control/hosted-review')
   const review = await getHostedReviewForBranch({
     repoPath: repo.path,
     executionHostId: getStoredRepoExecutionHostId(repo),
