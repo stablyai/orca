@@ -1,8 +1,15 @@
 import { join } from 'node:path'
 import {
   accountsAfterInOrder,
-  subscriptionSpentUntil
+  combineAccountQuotaDemands,
+  deriveAccountQuotaDemand,
+  evaluatePayerDemand,
+  isFableModel
 } from '../../../shared/agent-accounts/next-account-in-order'
+import {
+  hostCooldownPayer,
+  indexProviderCooldowns
+} from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
@@ -13,8 +20,6 @@ import type {
   ClaudeManagedAccount,
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
-import { rateLimitShowsRoom } from '../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import type { RateLimitWindow } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -77,44 +82,36 @@ export function latestAccountReading(
 type AccountReading = ReturnType<typeof latestAccountReading>
 type AccountAuthentication = { lastAuthenticatedAt: number }
 
-export const isFableModel = (model: string | undefined): boolean =>
-  /^(?:claude-)?fable(?:-|$)/i.test(model ?? '')
+export { isFableModel }
 
-const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
-  chats.some((entry) =>
-    isFableModel(entry.record?.options?.model ?? ('model' in entry ? entry.model : undefined))
+const recoveryDemand = (
+  provider: OrderedAccountProvider,
+  chats: readonly RecoveryHistorySubject[]
+) =>
+  combineAccountQuotaDemands(
+    provider,
+    chats.map((e) =>
+      deriveAccountQuotaDemand({
+        provider,
+        model: e.record?.options?.model ?? ('model' in e ? e.model : undefined)
+      })
+    )
   )
-    ? 'fableWeekly'
-    : undefined
 
 /** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
  *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
-export function spentUntilKnownReset(
+export const spentUntilKnownReset = (
   latest: AccountReading,
   account: AccountAuthentication,
   modelWindow: 'fableWeekly' | undefined,
   now: number
-): number | undefined {
-  if (!latest || latest.status !== 'ok' || latest.updatedAt < account.lastAuthenticatedAt) {
-    return undefined
-  }
-  const resetAt = Math.max(
-    knownSpentReset(latest.session),
-    knownSpentReset(latest.weekly),
-    knownSpentReset(latest.monthly),
-    knownSpentReset(modelWindow && latest[modelWindow])
-  )
-  return resetAt > now ? resetAt : undefined
-}
-
-function knownSpentReset(window: RateLimitWindow | null | undefined): number {
-  return window &&
-    window.usedPercent >= 100 &&
-    typeof window.resetsAt === 'number' &&
-    Number.isFinite(window.resetsAt)
-    ? window.resetsAt
-    : Number.NEGATIVE_INFINITY
-}
+) =>
+  evaluatePayerDemand(
+    { provider: 'claude', scope: modelWindow ? 'fable' : 'ordinary' },
+    latest,
+    now,
+    { auth: account, staleMs: 0 }
+  ).knownResetAt
 
 // A confirmed sign-out holds until the account signs in again; a renewable access token does not.
 export function usageRejectsLogin(latest: AccountReading, account: AccountAuthentication): boolean {
@@ -122,23 +119,18 @@ export function usageRejectsLogin(latest: AccountReading, account: AccountAuthen
   return signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt
 }
 
-export function classifyAccountUsage(
+export const classifyAccountUsage = (
   latest: AccountReading,
   account: AccountAuthentication,
   modelWindow: 'fableWeekly' | undefined,
   now: number
-): 'spent' | 'unknown' | 'room' {
-  const fresh = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-  const spentUntil = fresh
-    ? subscriptionSpentUntil(fresh, modelWindow, now)
-    : spentUntilKnownReset(latest, account, modelWindow, now)
-  if (spentUntil !== undefined) {
-    return 'spent'
-  }
-  // A model chat's own window with room counts too.
-  const modelRoom = modelWindow !== undefined && (fresh?.[modelWindow]?.usedPercent ?? 100) < 100
-  return fresh?.status === 'ok' && (rateLimitShowsRoom(fresh) || modelRoom) ? 'room' : 'unknown'
-}
+) =>
+  evaluatePayerDemand(
+    { provider: 'claude', scope: modelWindow ? 'fable' : 'ordinary' },
+    latest,
+    now,
+    { auth: account, staleMs: STALE_THRESHOLD_MS }
+  ).status
 
 export type NextHostAccountResolution =
   | { candidate: AccountCandidate }
@@ -183,7 +175,8 @@ export async function resolveNextHostAccount(input: {
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
-  const modelWindow = recoveryModelWindow(input.affectedChats)
+  const demand = recoveryDemand(provider, input.affectedChats)
+  const cooldownIndex = indexProviderCooldowns(provider, cooldowns)
   const names = settings.managedAccountDisplayNames
   const flags = {
     historyBlocked: false,
@@ -274,12 +267,16 @@ export async function resolveNextHostAccount(input: {
     ) {
       continue
     }
-    if ((cooldowns?.[candidateKey] ?? 0) > now) {
-      skip(account, 'coolingDown')
-      continue
-    }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
-    const usage = classifyAccountUsage(latest, account, modelWindow, now)
+    const payers = login.covered
+      ? [hostCooldownPayer(provider, null, true), hostCooldownPayer(provider, account.id, false)]
+      : [hostCooldownPayer(provider, account.id, false)]
+    const { status: usage } = evaluatePayerDemand(demand, latest, now, {
+      payers,
+      cd: cooldownIndex,
+      auth: account,
+      staleMs: STALE_THRESHOLD_MS
+    })
     if (usage === 'spent') {
       skip(account, 'coolingDown')
       continue

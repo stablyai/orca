@@ -1,7 +1,10 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import {
+  hostCooldownPayer,
+  prunePayerCooldowns
+} from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   dismissAutomaticAccountSwitchCuts,
   type AutomaticAccountSwitchSettings
@@ -94,15 +97,19 @@ export class HostAccountMutationQueue {
     picked: string | null
   ): Pick<FloorSettings, 'accountCooldowns'> | null {
     try {
-      const key =
-        picked === null || this.coveredBySystemDefault(picked)
-          ? HOST_SYSTEM_DEFAULT_USAGE_IDS[this.provider]
-          : picked
-      const marks = settings.accountCooldowns?.[this.provider]
-      if (!marks || !Object.hasOwn(marks, key)) {
+      const covered = picked !== null && this.coveredBySystemDefault(picked)
+      const payers = [
+        hostCooldownPayer(this.provider, picked, covered),
+        covered && picked ? { kind: 'managed' as const, id: picked } : undefined
+      ]
+      const rest = prunePayerCooldowns(
+        this.provider,
+        settings.accountCooldowns?.[this.provider],
+        payers
+      )
+      if (!rest) {
         return null
       }
-      const { [key]: _cleared, ...rest } = marks
       return { accountCooldowns: { ...settings.accountCooldowns, [this.provider]: rest } }
     } catch (error) {
       // The pick already committed; a failed login read must not replace its result.

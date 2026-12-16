@@ -6,8 +6,11 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 import {
+  effectiveCutCooldownResetAt,
+  hostCooldownPayer
+} from '../../../shared/agent-accounts/account-cooldown-codec'
+import {
   automaticAccountSwitchAfter,
-  cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
@@ -26,7 +29,7 @@ import {
 } from './account-recovery-history'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
-import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-account-resolution'
+import { resolveNextHostAccountLogged } from './next-account-resolution'
 import {
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
@@ -135,15 +138,15 @@ export async function switchAccountAfterLimit(
     accounts.length,
     handled,
     cutIdOf,
-    cutCooldownResetAt,
+    effectiveCutCooldownResetAt,
     isCurrent
   )
   const first = pending[0]
-  const launchP = first?.record
-    ? deps.launchHome(first.record)
-    : first
-      ? deps.hostLaunchHome?.()
-      : null
+  const launchP = first
+    ? first.record
+      ? deps.launchHome(first.record)
+      : deps.hostLaunchHome?.()
+    : null
   const launch = launchP
     ? await timed(Promise.resolve(launchP)).then((r) => (r.ok ? r.value : null))
     : null
@@ -236,13 +239,12 @@ export async function switchAccountAfterLimit(
     if ('reason' in next) {
       return reasonResult(next.reason)
     }
-    const { sourceKey, resetAt } = provenManagedSwitchCooldown(
+    const { cooldowns: cooldownUpdates, resetAt } = provenManagedSwitchCooldown(
       provider,
       affected,
       onward,
       now,
-      cutCooldownResetAt,
-      () => hostCooldownAccountKey(provider, id, covered)
+      () => hostCooldownPayer(provider, id, covered)
     )
     return await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {
@@ -250,7 +252,7 @@ export async function switchAccountAfterLimit(
       }
       const rec = createManagedRollbackRecorder(
         provider,
-        sourceKey,
+        cooldownUpdates,
         resetAt,
         handledIds,
         onward,

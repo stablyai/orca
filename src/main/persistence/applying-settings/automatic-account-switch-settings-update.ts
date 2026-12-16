@@ -15,6 +15,15 @@ const MANAGED_ROSTER_KEYS = {
   codex: 'codexManagedAccounts'
 } as const
 
+const accountIdKey = (a: {
+  email: string
+  organizationUuid?: string | null
+  providerAccountId?: string | null
+  workspaceAccountId?: string | null
+  managedHomePath?: string
+}) =>
+  `${a.email}|${a.organizationUuid ?? ''}|${a.providerAccountId ?? ''}|${a.workspaceAccountId ?? ''}|${a.managedHomePath ?? ''}`
+
 export function applyAutomaticAccountSwitchSettingsUpdate(
   current: GlobalSettings,
   requested: Partial<GlobalSettings> & { experimentalAccountSwitching?: boolean },
@@ -41,10 +50,10 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
       if (provider === 'claude' || provider === 'codex') {
         const nextAccounts = updates[MANAGED_ROSTER_KEYS[provider]]
         if (nextAccounts) {
-          const liveIds = new Set(nextAccounts.map((account) => account.id))
+          const liveById = new Map(nextAccounts.map((a) => [a.id, accountIdKey(a)] as const))
           const previousAccounts = current[MANAGED_ROSTER_KEYS[provider]] ?? []
           const removedIds = new Set(
-            previousAccounts.filter((a) => !liveIds.has(a.id)).map((a) => a.id)
+            previousAccounts.filter((a) => liveById.get(a.id) !== accountIdKey(a)).map((a) => a.id)
           )
           const prunedCooldowns = pruneProviderCooldownMarks(
             (updates.accountCooldowns ?? current.accountCooldowns)?.[provider],
@@ -58,7 +67,7 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
             }
           }
           if (ids?.length) {
-            const filtered = ids.filter((id) => liveIds.has(id))
+            const filtered = ids.filter((id) => liveById.has(id))
             if (filtered.length !== ids.length) {
               ids = filtered.length > 0 ? filtered : undefined
               touched = true

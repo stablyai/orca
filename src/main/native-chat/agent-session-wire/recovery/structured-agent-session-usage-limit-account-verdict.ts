@@ -1,7 +1,9 @@
 import {
-  rateLimitShowsRoom,
-  rateLimitSpentUntil
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+  demandReadingShowsRoom,
+  demandReadingSpentUntil,
+  deriveAccountQuotaDemand,
+  type AccountQuotaDemand
+} from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
@@ -9,6 +11,21 @@ import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
+
+export function recordQuotaDemand(
+  r: { provider: string; options?: { model?: string } } | null | undefined,
+  group?: string
+) {
+  const p = r?.provider
+  if (p !== 'claude' && p !== 'codex' && p !== 'antigravity') {
+    return undefined
+  }
+  return deriveAccountQuotaDemand({
+    provider: p,
+    model: r?.options?.model,
+    group: group || undefined
+  })
+}
 
 export type UsageLimitAccountHold = {
   cut: string
@@ -32,6 +49,7 @@ export function accountHoldVerdict({
   relaunched,
   scope,
   hold,
+  demand,
   now,
   roomAt
 }: {
@@ -41,6 +59,7 @@ export function accountHoldVerdict({
   relaunched: boolean
   scope: UsageLimitAccountScope | undefined
   hold: UsageLimitAccountHold
+  demand?: AccountQuotaDemand
   now: number
   roomAt: (
     account: string | undefined,
@@ -54,14 +73,17 @@ export function accountHoldVerdict({
     reading.usageMetadata?.source !== 'live-session' &&
     reading.updatedAt >= since
   const covering =
-    account && reading && fresh(cut.resetsAt) && rateLimitSpentUntil(reading, cut.resetsAt)
+    account &&
+    reading &&
+    fresh(cut.resetsAt) &&
+    demandReadingSpentUntil(reading, demand, cut.resetsAt)
   const anchor = Math.max(
     cut.resetsAt,
     hold.heldUntil ?? cut.resetsAt,
     (hold.unknownReset && hold.spentSeenAt) || cut.resetsAt,
     typeof covering === 'number' ? covering : cut.resetsAt
   )
-  const spentUntil = account && reading && rateLimitSpentUntil(reading)
+  const spentUntil = account && reading && demandReadingSpentUntil(reading, demand)
   // A spent reading always holds a still-recoverable moved or relaunched cut, even when the reading
   // itself is older than its turn. It cannot make an expired task eligible again. Only non-live room
   // clears an unknown reset, so a live-session reading without one can't latch it.
@@ -111,7 +133,7 @@ export function accountHoldVerdict({
     reading &&
     fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
     now - reading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
-    rateLimitShowsRoom(reading)
+    demandReadingShowsRoom(reading, demand)
       ? reading.updatedAt
       : roomAt(account?.key, reading)
   // Room read since a relaunch outranks any earlier spending, as it does for a resetless cut.

@@ -1,3 +1,9 @@
+import {
+  cooldownEntriesFromCut,
+  hostCooldownPayer,
+  prunePayerCooldowns,
+  type CooldownPayer
+} from '../../../shared/agent-accounts/account-cooldown-codec'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type {
   ClaudeManagedAccount,
@@ -13,9 +19,12 @@ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/c
 import {
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
+  readAutomaticAccountSwitchHandledCuts,
+  readHandledSwitchRoot,
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import { usageLimitContinueIdentity } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -85,15 +94,19 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
     skipHome?: (homePath: string) => Promise<boolean>
   }
 ): Promise<T> {
-  const existing = deps.settings().accountCooldowns?.[provider]
+  const currentSettings = deps.settings()
+  const existing = currentSettings.accountCooldowns?.[provider]
+  const handled = readAutomaticAccountSwitchHandledCuts(currentSettings, provider)
   const updates: Record<string, number> = {}
   const skippedHomes = new Map<string, boolean>()
   for (const entry of cuts) {
+    const cutId = `${entry.id}:${usageLimitContinueIdentity(entry.cut)}`
     if (
       entry.onward ||
       entry.cut.chain !== 0 ||
       entry.cut.turnEndedAt <= after ||
       entry.cut.turnEndedAt > now ||
+      readHandledSwitchRoot(handled, cutId).present ||
       !isCurrent(entry)
     ) {
       continue
@@ -106,13 +119,21 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
         continue
       }
     }
-    const key = resolveManagedCutSourceKey(provider, entry, accounts)
-    if (!key) {
+    const sourceKey = resolveManagedCutSourceKey(provider, entry, accounts)
+    if (!sourceKey) {
       continue
     }
-    const until = cutCooldownResetAt(entry.cut, now)
-    if (Number.isFinite(until) && until > Math.max(now, existing?.[key] ?? 0, updates[key] ?? 0)) {
-      updates[key] = until
+    const isSys =
+      entry.sourceProof?.kind === 'system' || sourceKey === HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
+    const account = isSys ? undefined : accounts.find((a) => a.id === sourceKey)
+    if (account && account.lastAuthenticatedAt > entry.cut.turnEndedAt) {
+      continue
+    }
+    const payer: CooldownPayer = isSys ? { kind: 'system' } : { kind: 'managed', id: sourceKey }
+    for (const [k, u] of Object.entries(cooldownEntriesFromCut(provider, payer, entry.cut, now))) {
+      if (Number.isFinite(u) && u > Math.max(now, existing?.[k] ?? 0, updates[k] ?? 0)) {
+        updates[k] = u
+      }
     }
   }
   if (Object.keys(updates).length > 0) {
@@ -197,16 +218,11 @@ export function pruneProviderCooldownMarks(
     provider === 'claude' || provider === 'codex'
       ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
       : undefined
-  let changed = false
-  const next: Record<string, number> = {}
-  for (const [key, until] of Object.entries(cooldowns)) {
-    if (key !== systemKey && removedIds.has(key)) {
-      changed = true
-      continue
-    }
-    next[key] = until
-  }
-  return changed ? next : undefined
+  return prunePayerCooldowns(
+    provider,
+    cooldowns,
+    [...removedIds].map((id) => (id !== systemKey ? hostCooldownPayer(provider, id) : undefined))
+  )
 }
 
 /** Deletes the three exact cooldown keys for a removed host Antigravity account. */
@@ -225,11 +241,7 @@ export function pruneRemovedAgyCooldownsOnStore(
   const pruned = pruneProviderCooldownMarks(
     existing?.antigravity,
     'antigravity',
-    new Set([
-      agyCooldownKey(accountId, 'gemini'),
-      agyCooldownKey(accountId, '3p'),
-      agyCooldownKey(accountId, 'all')
-    ])
+    new Set([accountId])
   )
   if (store && pruned) {
     store.updateSettings?.({

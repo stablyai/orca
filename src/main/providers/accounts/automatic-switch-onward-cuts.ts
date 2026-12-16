@@ -261,7 +261,7 @@ export type ManagedRollbackDeps = {
 
 export function createManagedRollbackRecorder(
   provider: OrderedAccountProvider,
-  sourceKey: string | undefined,
+  cooldownUpdates: Readonly<Record<string, number>> | undefined,
   resetAt: number,
   handledIds: readonly string[],
   onward: boolean,
@@ -280,10 +280,11 @@ export function createManagedRollbackRecorder(
       const rec = nextAutomaticAccountSwitchState(
         before,
         provider,
-        sourceKey,
-        resetAt,
+        undefined,
+        0,
         handledIds,
-        at
+        at,
+        cooldownUpdates
       )
       deps.saveState(rec)
       undo = () => {

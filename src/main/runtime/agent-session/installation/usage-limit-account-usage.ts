@@ -4,8 +4,17 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
-import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
+import {
+  deriveAccountQuotaDemand,
+  earliestViablePayerResetAt,
+  evaluatePayerDemand
+} from '../../../../shared/agent-accounts/next-account-in-order'
+import {
+  hostCooldownPayer,
+  indexProviderCooldowns
+} from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
@@ -20,7 +29,6 @@ import type { AccountSwitchSettings } from '../../../providers/accounts/automati
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
-import { agyQuotaGroup, agyCooldownUntil } from '../../../antigravity/agy-quota-group'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -187,76 +195,62 @@ export function withSavedAccounts(
   }
 }
 
-/** When automatic switching is on and every other switchable account for `provider` is cooling down,
- *  returns the earliest cooldown end (> now); otherwise undefined. */
 export function earliestOtherCoolingDownAccountResetAt(
   provider: string,
   settings: Partial<AccountSwitchSettings>,
   now: number,
   rateLimits?: Pick<RateLimitService, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
   model?: string,
-  freshness?: { staleAt: number }
+  freshness?: { staleAt: number },
+  sourceId?: string | null
 ): number | undefined {
-  if (settings.automaticAccountSwitching !== true) {
+  if (
+    settings.automaticAccountSwitching !== true ||
+    (provider !== 'claude' && provider !== 'codex' && provider !== 'antigravity')
+  ) {
     return undefined
   }
-  const minUntil = <T>(items: readonly T[], resetFor: (item: T) => number | undefined) => {
-    let earliest = items.length ? Number.POSITIVE_INFINITY : 0
-    for (const item of items) {
-      const until = resetFor(item)
-      if (until === undefined) {
-        return undefined
-      }
-      earliest = Math.min(earliest, until)
+  const paused = readPausedAccountIds(settings, provider)
+  const demand = deriveAccountQuotaDemand({ provider, model })
+  const cd = indexProviderCooldowns(provider, settings.accountCooldowns?.[provider])
+  const check = (
+    id: string,
+    r: Parameters<typeof evaluatePayerDemand>[1],
+    auth?: { lastAuthenticatedAt: number }
+  ) => {
+    const payers = [hostCooldownPayer(provider, id)]
+    const v = evaluatePayerDemand(demand, r, now, { payers, cd, staleMs: STALE_THRESHOLD_MS, auth })
+    if (freshness && v.freshUntil !== undefined) {
+      freshness.staleAt = Math.min(freshness.staleAt, v.freshUntil - 1)
     }
-    return earliest > 0 && Number.isFinite(earliest) ? earliest : undefined
-  }
-  if (provider === 'claude' || provider === 'codex') {
-    const activeId = hostSelectionId(provider, settings)
-    const paused = readPausedAccountIds(settings, provider)
-    const others = (
-      (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-    ).filter((a) => a.id !== activeId && !switchDestinationBlock(a, paused))
-    const cooldowns = settings.accountCooldowns?.[provider]
-    const observations = rateLimits?.cachedAccountUsage(provider)
-    return minUntil(others, (account) => {
-      const cd = cooldowns?.[account.id]
-      let until = cd !== undefined && Number.isFinite(cd) && cd > now ? cd : undefined
-      const reading =
-        observations &&
-        getObservedAccountUsage(observations, {
-          accountId: account.id,
-          runtime: 'host',
-          wslDistro: null
-        })
-      const fresh = reading && now - reading.updatedAt <= STALE_THRESHOLD_MS
-      // Like the picker: an older reading still counts until its spent window's known reset.
-      if (reading && (fresh || reading.updatedAt >= account.lastAuthenticatedAt)) {
-        if (fresh && freshness) {
-          freshness.staleAt = Math.min(freshness.staleAt, reading.updatedAt + STALE_THRESHOLD_MS)
-        }
-        const spent = subscriptionSpentUntil(reading, undefined, now)
-        if (typeof spent === 'number' && Number.isFinite(spent) && spent > now) {
-          until = until === undefined ? spent : Math.max(until, spent)
-        }
-      }
-      return until
-    })
+    return v
   }
   if (provider === 'antigravity') {
-    const accounts = rateLimits?.cachedAntigravityAccounts()
-    if (!accounts || accounts.length < 2) {
-      return undefined
-    }
-    const paused = readPausedAccountIds(settings, 'antigravity')
-    const others = accounts.filter(
-      (a) => !(a.selected ?? a.active) && !switchDestinationBlock({ id: a.accountId }, paused)
-    )
-    const group = agyQuotaGroup(model)
-    const cooldowns = settings.accountCooldowns?.antigravity
-    return minUntil(others, (account) => agyCooldownUntil(cooldowns, account.accountId, group, now))
+    const agy = rateLimits?.cachedAntigravityAccounts() ?? []
+    const verdicts =
+      agy.length < 2
+        ? []
+        : agy.flatMap((a) => {
+            const src =
+              sourceId !== undefined ? a.accountId === sourceId : Boolean(a.selected ?? a.active)
+            return src || paused.has(a.accountId) ? [] : [check(a.accountId, a.rateLimits)]
+          })
+    return earliestViablePayerResetAt(verdicts, now)
   }
-  return undefined
+  const activeId = sourceId !== undefined ? sourceId : hostSelectionId(provider, settings)
+  const obs = rateLimits?.cachedAccountUsage(provider)
+  const roster =
+    (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
+  const verdicts = roster.flatMap((a) => {
+    if (a.id === activeId || switchDestinationBlock(a, paused)) {
+      return []
+    }
+    const r =
+      obs && getObservedAccountUsage(obs, { accountId: a.id, runtime: 'host', wslDistro: null })
+    const out = Math.max(a.signedOutAt ?? -Infinity, (r && usageSignedOutAt(r)) ?? -Infinity)
+    return out >= a.lastAuthenticatedAt ? [] : [check(a.id, r, a)]
+  })
+  return earliestViablePayerResetAt(verdicts, now)
 }
 
 export function usageLimitAutoContinueSwitchDeps(
@@ -283,7 +277,12 @@ export function usageLimitAutoContinueSwitchDeps(
       }
     },
     earliestSwitchResetAt: (
-      record: { provider: string; options?: { model?: string } },
+      record: {
+        provider: string
+        options?: { model?: string }
+        location?: { executionHostId?: string; wslDistro?: string | null }
+        launchedAccount?: { accountId?: string | null }
+      },
       now: number,
       at?: number
     ) => {
@@ -295,22 +294,28 @@ export function usageLimitAutoContinueSwitchDeps(
       ) {
         return undefined
       }
-      const rl = rateLimits()
+      const [rl, m, srcId] = [
+        rateLimits(),
+        record.options?.model,
+        record.launchedAccount?.accountId
+      ]
       const rev = rl?.cachedUsageRevision() ?? 0
-      const key = p === 'antigravity' ? `antigravity:${agyQuotaGroup(record.options?.model)}` : p
+      const list =
+        p === 'claude' ? s.claudeManagedAccounts : p === 'codex' ? s.codexManagedAccounts : null
+      const auth =
+        list?.map((a) => `${a.id}:${a.lastAuthenticatedAt}:${a.signedOutAt ?? ''}`).join() ?? ''
+      const src = srcId ?? (p === 'antigravity' ? '' : (hostSelectionId(p, s) ?? ''))
+      const d = deriveAccountQuotaDemand({ provider: p, model: m })
+      const key = `${record.location?.executionHostId ?? 'local'}:${record.location?.wslDistro ?? 'host'}|${auth}|${src}|${d.provider}:${d.scope}`
       const hit = cache.get(key)
       if (hit && hit.s === s && hit.rl === rl && hit.rev === rev && now < hit.until) {
         return hit.val
       }
-      const fresh = { staleAt: Number.POSITIVE_INFINITY }
-      const val = earliestOtherCoolingDownAccountResetAt(
-        p,
-        s,
-        now,
-        rl,
-        record.options?.model,
-        fresh
-      )
+      const fresh = { staleAt: Infinity }
+      const val = earliestOtherCoolingDownAccountResetAt(p, s, now, rl, m, fresh, srcId)
+      if (cache.size >= 64) {
+        cache.clear()
+      }
       cache.set(key, { s, rl, rev, until: Math.min(val ?? now + 10_000, fresh.staleAt), val })
       return val
     }

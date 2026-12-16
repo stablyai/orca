@@ -1,5 +1,6 @@
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
+import { evaluatePayerDemand } from '../../../../shared/agent-accounts/next-account-in-order'
+import { hostCooldownPayer } from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
@@ -14,7 +15,6 @@ import {
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-switch-reason'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
@@ -46,29 +46,26 @@ export function isCodexHostAccountBlocked(args: {
   if (accountId === undefined) {
     return true
   }
-  const until = settings.accountCooldowns?.codex?.[hostCooldownAccountKey('codex', accountId)]
-  if (typeof until === 'number' && Number.isFinite(until) && until > now) {
-    return true
-  }
   const account =
     accountId === null ? undefined : settings.codexManagedAccounts?.find((a) => a.id === accountId)
   if (
     accountId !== null &&
     (!account ||
       switchDestinationBlock(account, readPausedAccountIds(settings, 'codex')) !== undefined ||
-      (account.signedOutAt !== undefined && account.lastAuthenticatedAt <= account.signedOutAt))
+      (account.signedOutAt ?? -Infinity) >= account.lastAuthenticatedAt)
   ) {
     return true
   }
   const latest = observations
     ? getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })
     : null
-  const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-  if (subscriptionSpentUntil(reading, undefined, now) !== undefined) {
-    return true
-  }
+  const cd = settings.accountCooldowns?.codex
+  const payers = [hostCooldownPayer('codex', accountId)]
+  const opts = { payers, cd, auth: account, staleMs: STALE_THRESHOLD_MS }
+  const spent =
+    evaluatePayerDemand({ provider: 'codex', scope: 'all' }, latest, now, opts).status === 'spent'
   const signedOutAt = account && latest ? usageSignedOutAt(latest) : undefined
-  return Boolean(account && signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt)
+  return spent || Boolean(account && (signedOutAt ?? -Infinity) >= account.lastAuthenticatedAt)
 }
 
 export function resolveCodexHostHomeOwner(

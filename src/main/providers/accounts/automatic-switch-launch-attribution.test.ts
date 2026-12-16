@@ -616,7 +616,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       deps
     )
     expect(state.accountCooldowns?.codex).toEqual({
-      'acct-a': NOW + HOUR
+      'v1:m:acct-a:all': NOW + HOUR
     })
     expect(state.automaticAccountSwitchHandledCuts?.codex ?? []).toEqual([])
 
@@ -637,7 +637,7 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       () => true,
       deps
     )
-    expect(state.accountCooldowns?.codex?.['acct-b']).toBe(NOW + HOUR)
+    expect(state.accountCooldowns?.codex?.['v1:m:acct-b:all']).toBe(NOW + HOUR)
 
     // Antigravity source recording marks source even off-selection without consuming handled IDs.
     recordAgySourceCooldowns(

@@ -1,5 +1,10 @@
+import {
+  cooldownEntriesFromCut,
+  effectiveCutCooldownResetAt,
+  type CooldownPayer
+} from '../../../shared/agent-accounts/account-cooldown-codec'
+import type { AccountQuotaDemand } from '../../../shared/agent-accounts/next-account-in-order'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
@@ -62,23 +67,25 @@ export function provenManagedSwitchCooldown(
   affected: readonly AutomaticAccountSwitchCut[],
   onward: boolean,
   now: number,
-  cutResetAt: (cut: AutomaticAccountSwitchCut['cut'], now: number) => number,
-  sourceKey: () => string
-): { sourceKey: string | undefined; resetAt: number } {
+  sourcePayer: () => CooldownPayer | undefined
+): { cooldowns: Record<string, number>; resetAt: number } {
   if (onward) {
-    return { sourceKey: undefined, resetAt: 0 }
+    return { cooldowns: {}, resetAt: 0 }
   }
   const proven = affected.filter(isProvenChargeCut)
   const resetSource = proven.length > 0 ? proven : affected
-  const allSystem = proven.length > 0 && proven.every((e) => e.sourceProof?.kind === 'system')
+  const cooldowns: Record<string, number> = {}
+  const fallback = proven.length ? sourcePayer() : undefined
+  for (const entry of proven) {
+    const payer = entry.sourceProof?.kind === 'system' ? ({ kind: 'system' } as const) : fallback
+    const entries = payer ? cooldownEntriesFromCut(provider, payer, entry.cut, now) : {}
+    for (const [k, u] of Object.entries(entries)) {
+      cooldowns[k] = Math.max(cooldowns[k] ?? 0, u)
+    }
+  }
   return {
-    sourceKey:
-      proven.length === 0
-        ? undefined
-        : allSystem
-          ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
-          : sourceKey(),
-    resetAt: Math.max(0, ...resetSource.map((e) => cutResetAt(e.cut, now)))
+    cooldowns,
+    resetAt: Math.max(0, ...resetSource.map((e) => effectiveCutCooldownResetAt(e.cut, now)))
   }
 }
 
@@ -179,7 +186,14 @@ export type AutomaticSwitchTerminalAdapter = {
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   accountRevision?(): number
   hostAccount(): string | null
-  noteOffHostLimit?(accountId: string | null, resetAt: number, now: number, group?: string): void
+  noteOffHostLimit?(
+    accountId: string | null,
+    resetAt: number,
+    now: number,
+    group?: string,
+    limit?: AutomaticSwitchTerminalLimit,
+    turnEndedAt?: number
+  ): void
   isAccountSpent?(
     accountId: string | null,
     cooldowns: Readonly<Record<string, number>> | undefined,
@@ -204,7 +218,7 @@ export type AutomaticSwitchAdapter = {
   /** Undefined when available, null when spent with no known reset. */
   targetHold?(
     account: string | null | undefined,
-    group: string | undefined,
+    group: string | AccountQuotaDemand | undefined,
     now: number
   ): number | null | undefined
   label: string

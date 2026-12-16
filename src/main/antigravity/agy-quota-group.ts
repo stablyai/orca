@@ -5,7 +5,12 @@ import type {
   RateLimitRuntimeTarget
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
-import { accountsAfterInOrder } from '../../shared/agent-accounts/next-account-in-order'
+import {
+  accountsAfterInOrder,
+  deriveAccountQuotaDemand,
+  payerCooldownUntil
+} from '../../shared/agent-accounts/next-account-in-order'
+import { hostCooldownPayer } from '../../shared/agent-accounts/account-cooldown-codec'
 import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../shared/agent-accounts/switch-destination'
 import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
@@ -111,12 +116,14 @@ export function agyCooldownUntil(
   group: AgyQuotaGroup,
   now: number
 ) {
-  const groups = group === 'all' ? (['all', 'gemini', '3p'] as const) : (['all', group] as const)
-  const until = groups.reduce((max, g) => {
-    const v = cooldowns?.[agyCooldownKey(account, g)]
-    return v !== undefined && Number.isFinite(v) && v > now ? Math.max(max, v) : max
-  }, 0)
-  return until > 0 ? until : undefined
+  const d = deriveAccountQuotaDemand({ provider: 'antigravity', group })
+  return payerCooldownUntil(
+    'antigravity',
+    [hostCooldownPayer('antigravity', account)],
+    d,
+    cooldowns,
+    now
+  )
 }
 
 export const isAgyAccountCoolingDown = (
@@ -124,13 +131,7 @@ export const isAgyAccountCoolingDown = (
   accountId: string,
   group: AgyQuotaGroup,
   now: number
-): boolean => {
-  const active = (g: AgyQuotaGroup) => (cooldowns?.[agyCooldownKey(accountId, g)] ?? 0) > now
-  return Boolean(
-    cooldowns &&
-    (active('all') || (group === 'all' ? active('gemini') || active('3p') : active(group)))
-  )
-}
+): boolean => agyCooldownUntil(cooldowns, accountId, group, now) !== undefined
 
 export const isAgyCredentialSignedIn = (
   parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
