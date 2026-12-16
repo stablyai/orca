@@ -1,3 +1,4 @@
+import { observeBrowserPageHistoryRestore } from './browser-page-history-restore'
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
 import { randomUUID } from 'node:crypto'
 import { BrowserError } from '../browser-error'
@@ -22,6 +23,7 @@ type Attach = {
   url: string
   token: string
   admitted: boolean
+  pendingRestore?: PromiseWithResolvers<boolean>
   /** Asked for after the first prepare (an address entered while the page waited to exist). */
   requested?: boolean
 }
@@ -36,7 +38,8 @@ export function prepareBrowserPageAttach(
   pageId: string,
   rendererId: number,
   partition: string,
-  url: string
+  url: string,
+  explicitlyRequested = false
 ): string {
   let page = pages.get(pageId)
   if (page && (page.rendererId !== rendererId || page.partition !== partition)) {
@@ -76,6 +79,7 @@ export function prepareBrowserPageAttach(
   delete page.claim.pendingRendererId
   const previous = page.token ? attachments.get(page.token) : undefined
   if (page.token) {
+    previous?.pendingRestore?.resolve(false)
     attachments.delete(page.token)
     privateNavigations.discard(page.token)
   }
@@ -83,10 +87,41 @@ export function prepareBrowserPageAttach(
   page.token = token
   const safeUrl = redactKagiSessionToken(url)
   const requested =
-    previous !== undefined && !previous.admitted && (previous.url !== safeUrl || url !== safeUrl)
+    explicitlyRequested ||
+    (previous !== undefined &&
+      !previous.admitted &&
+      (previous.requested || previous.url !== safeUrl || url !== safeUrl))
   privateNavigations.queue(token, url)
   attachments.set(token, { pageId, page, url: safeUrl, token, admitted: false, requested })
   return MARKER + token
+}
+
+export function deferBrowserPageAttach(marker: string, restore: Promise<void>): void {
+  const attach = attachments.get(marker.slice(MARKER.length))
+  if (attach && !attach.admitted) {
+    // A timed-out marker can only signal readiness. A fresh prepare must recheck session policy.
+    privateNavigations.discard(attach.token)
+    const pending = Promise.withResolvers<boolean>()
+    attach.pendingRestore = pending
+    void pending.promise.catch(() => {})
+    void restore.then(() => pending.resolve(true), pending.reject)
+  }
+}
+
+export async function waitForBrowserPageRestore(
+  marker: string,
+  rendererId: number
+): Promise<boolean> {
+  const token = marker.slice(MARKER.length)
+  const attach = attachments.get(token)
+  if (
+    !marker.startsWith(MARKER) ||
+    !attach?.pendingRestore ||
+    attach.page.rendererId !== rendererId
+  ) {
+    return false
+  }
+  return (await attach.pendingRestore.promise) && attachments.get(token) === attach
 }
 
 export function admitBrowserPageAttach(
@@ -105,6 +140,7 @@ export function admitBrowserPageAttach(
     attach.page.partition !== partition ||
     pages.get(attach.pageId) !== attach.page ||
     attach.page.token !== token ||
+    attach.pendingRestore ||
     attach.admitted
   ) {
     throw new Error('Invalid browser page attach')
@@ -175,64 +211,7 @@ export function startBrowserPageAttach(guest: Electron.WebContents, url?: string
   const page = attach.page
   const snapshot = page.history
   const navigationUrl = privateNavigations.take(attach.token, attach.url)
-  if (snapshot) {
-    let outcome: 'pending' | 'committed' | 'failed' = 'pending'
-    const dispose = (): void => {
-      guest.off('did-start-navigation', started)
-      guest.off('did-navigate', committed)
-      guest.off('did-fail-load', failed)
-      guest.off('did-finish-load', finished)
-      guest.off('did-stop-loading', stopped)
-      guest.off('destroyed', dispose)
-    }
-    const isCurrent = (): boolean => {
-      if (pages.get(attach.pageId) === page && page.guest === guest && page.history === snapshot) {
-        return true
-      }
-      dispose()
-      return false
-    }
-    const started = (
-      details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
-    ): void => {
-      if (isCurrent() && details.isMainFrame && !details.isSameDocument) {
-        outcome = 'pending'
-      }
-    }
-    const committed = (): void => {
-      if (isCurrent() && outcome === 'pending') {
-        outcome = 'committed'
-      }
-    }
-    const failed = (
-      _event: Electron.Event,
-      code: number,
-      _description: string,
-      _url: string,
-      main: boolean
-    ): void => {
-      if (isCurrent() && main && code !== -3) {
-        outcome = 'failed'
-      }
-    }
-    const finished = (): void => {
-      if (isCurrent() && outcome === 'committed') {
-        page.history = null
-        dispose()
-      }
-    }
-    const stopped = (): void => {
-      if (isCurrent()) {
-        outcome = 'pending'
-      }
-    }
-    guest.on('did-start-navigation', started)
-    guest.on('did-navigate', committed)
-    guest.on('did-fail-load', failed)
-    guest.on('did-finish-load', finished)
-    guest.on('did-stop-loading', stopped)
-    guest.once('destroyed', dispose)
-  }
+  observeBrowserPageHistoryRestore(attach.pageId, page, guest)
   const restore = (): Promise<void> =>
     guest.navigationHistory.restore({ entries: snapshot!.entries, index: snapshot!.index })
   const firstLoad = (): Promise<void> => {
@@ -283,6 +262,7 @@ export function startBrowserPageAttach(guest: Electron.WebContents, url?: string
 
 export function forgetBrowserPageAttach(page: Page): void {
   if (page.token) {
+    attachments.get(page.token)?.pendingRestore?.resolve(false)
     attachments.delete(page.token)
     privateNavigations.discard(page.token)
   }
@@ -295,6 +275,33 @@ export function forgetBrowserPageAttach(page: Page): void {
   }
 }
 
-export function hasPendingBrowserPageAttach(guest: Electron.WebContents): boolean {
-  return pendingLoads.has(guest)
+export function cancelAdmittedBrowserPageAttach(token: string): string | null {
+  const attach = attachments.get(token)
+  if (!attach || attach.page.token !== token || pages.get(attach.pageId) !== attach.page) {
+    return null
+  }
+  if (admittedAttach === attach) {
+    admittedAttach = null
+  }
+  attach.page.token = null
+  attachments.delete(token)
+  privateNavigations.discard(token)
+  return attach.pageId
 }
+
+export function discardPendingBrowserPageAttach(guest: Electron.WebContents): string | null {
+  const pending = pendingLoads.get(guest)
+  if (!pending) {
+    return null
+  }
+  pendingLoads.delete(guest)
+  privateNavigations.discard(pending.token)
+  return pages.get(pending.pageId) === pending.page &&
+    pending.page.guest === guest &&
+    !pending.page.token
+    ? pending.pageId
+    : null
+}
+
+export const hasPendingBrowserPageAttach = (guest: Electron.WebContents): boolean =>
+  pendingLoads.has(guest)

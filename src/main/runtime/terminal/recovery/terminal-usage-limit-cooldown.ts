@@ -91,18 +91,3 @@ export const canActOnTerminalLimit = (
     isTerminalAccountSpent(adapter, account, deps.readCooldowns(adapter.provider), now, limit.group)
   )
 }
-
-export function earliestReliableTerminalResetAt(
-  limit: AutomaticSwitchTerminalLimit,
-  cooldowns: Readonly<Record<string, number>> | undefined,
-  now: number,
-  targetHold?: number | null
-): number | null {
-  let earliest: number | null = null
-  for (const at of [limit.resetsAt, targetHold, ...Object.values(cooldowns ?? {})]) {
-    if (typeof at === 'number' && Number.isFinite(at) && at > now) {
-      earliest = earliest === null ? at : Math.min(earliest, at)
-    }
-  }
-  return earliest
-}
