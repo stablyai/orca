@@ -4,6 +4,7 @@ import type * as UseMobileTasksClientSettingsActionsModule from '../../../../tas
 import { hookMount } from '../../react-mounting/hook-mount'
 import type { MountOptions } from '../../module-mounting/mounted-operation-module'
 import { observableModel } from '../../react-mounting/observable-model'
+import { stubOpenProjectRow } from '../../react-mounting/open-project-row-model'
 import type { operationModuleLoader } from '../../module-mounting/operation-module-loader'
 import type { MountAdapter } from '../../scenarios/recording-scenario'
 
@@ -33,6 +34,7 @@ export function taskMountAdapters(
         client: context.client,
         activeGitHubProjectHost: 'github.enterprise.test'
       })
+      stubOpenProjectRow(model)
       if (options.reference) {
         model.taskOperations = {
           projectMutation: modules
@@ -140,7 +142,8 @@ export function taskMountAdapters(
         taskUiReady: true,
         githubProjectFieldVisibilityScope: null,
         taskResumeRef: { current: {} },
-        trustedOrcaHooks: {}
+        trustedOrcaHooks: {},
+        repos: []
       })
       let actions: ReturnType<typeof usePreferences>
       const hook = hookMount(() => {
@@ -162,7 +165,7 @@ export function taskMountAdapters(
             return actions.persistTaskResumeState({ githubItemsPreset: 'issues' })
           }
           if (name === 'trust') {
-            return actions.persistSetupHookTrust('repo-1', 'hash-1', false)
+            return actions.persistSetupHookTrust({ repoId: 'repo-1', contentHash: 'hash-1' }, true)
           }
           throw new Error(`Unknown preferences action: ${name}`)
         },

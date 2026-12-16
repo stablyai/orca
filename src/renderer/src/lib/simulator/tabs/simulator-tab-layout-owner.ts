@@ -7,8 +7,6 @@ import {
   isPendingTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState } from '@/store/types'
-import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn-server-workspace-set'
-import { runtimeEnvironmentIdUnlessTwin } from '../../workspace/ownership/resolve-owner'
 import { noteDesktopCreatedServerTab } from '../../../store/workspace-layout/frames/desktop-created-server-tabs'
 
 export type SimulatorTabOpen = {
@@ -61,14 +59,6 @@ export function openSimulatorTabThroughLayoutOwner(
     }
   })
   return tabId
-}
-
-/** The paired server whose frames draw `worktreeId` now: its simulator tab is this desktop's own. */
-export function frameDrawnServerOfSimulatorTab(state: AppState, worktreeId: string): string | null {
-  const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
-  return environmentId && isFrameDrawnServerWorkspace(environmentId, worktreeId)
-    ? environmentId
-    : null
 }
 
 /** A simulator tab this desktop drew in that server's workspace: its frames keep it (L273). */

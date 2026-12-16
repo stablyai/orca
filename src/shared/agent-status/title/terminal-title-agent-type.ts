@@ -1,4 +1,5 @@
-import { collectExplicitAgentTitleEvidence } from './agent-title-evidence'
+import { collectExplicitAgentTitleEvidence, observerFrameStart } from './agent-title-evidence'
+import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import {
@@ -15,12 +16,14 @@ import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
 export { isGeminiTerminalTitle } from './agent-title-core'
 import { isOpenCodeNativeTitle } from './providers/opencode-terminal-title'
 import {
+  PI_IDLE_COMPACTION_TITLE_RE,
   getPiCompatibleSyntheticAgentLabel,
   getPiCompatibleTitleBrand,
   isLegacyPiCompatibleTitle
 } from './providers/pi-compatible-synthetic-title'
 import { resolveCanonicalPaneAgentIdentity } from '../identity/pane-agent-identity-adapter'
 import { memoizeTitleClassification } from './terminal-title-classification-memo'
+import { agentForWholeTitle } from './agent-title-name-anchoring'
 import type { TerminalAgent } from '../identity/terminal-agent'
 
 export const CLAUDE_IDLE = '\u2733' // ✳ (eight-spoked asterisk — Claude Code idle prefix)
@@ -39,6 +42,13 @@ export function containsBrailleSpinner(title: string): boolean {
 
 export function isPiAgentTitle(title: string): boolean {
   return isLegacyPiCompatibleTitle(title)
+}
+
+export function isPiMaintenance(title: string): boolean {
+  return (
+    title.includes(' ~ ') &&
+    PI_IDLE_COMPACTION_TITLE_RE.test(title.slice(observerFrameStart(title)))
+  )
 }
 
 /** Scope Claude-only prompt-cache timing to Claude title conventions. */
@@ -95,6 +105,9 @@ function computeAgentLabel(title: string): string | null {
   // The native OpenCode marker owns the whole title; names/glyphs in its session text cannot rebrand it.
   if (isOpenCodeNativeTitle(title)) {
     return 'OpenCode'
+  }
+  if (isMCodeTerminalTitle(title)) {
+    return 'MiniMax Code'
   }
   // Claude’s prefix identifies the agent; task-text CLI mentions do not.
   if (
@@ -164,6 +177,9 @@ function computeAgentLabel(title: string): string | null {
   if (titleHasAgentName(title, 'mimo')) {
     return 'MiMo Code'
   }
+  if (agentForWholeTitle(title) === 'minimax-code') {
+    return 'MiniMax Code'
+  }
   if (titleHasAgentName(title, 'aider')) {
     return 'Aider'
   }
@@ -207,6 +223,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   OpenCode: 'opencode',
   'OpenCode 2': 'opencode2',
   'MiMo Code': 'mimo-code',
+  'MiniMax Code': 'minimax-code',
   Aider: 'aider',
   Cursor: 'cursor',
   Droid: 'droid',

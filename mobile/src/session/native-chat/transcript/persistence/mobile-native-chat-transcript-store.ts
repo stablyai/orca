@@ -1,9 +1,9 @@
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
-import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/native-chat-scope-cache'
+import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { encodeNativeChatTranscriptIdentity } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { decodeDeviceStoreValue } from '../../../../device-store/device-store-value-codec'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
@@ -49,10 +49,9 @@ export function terminalChatTranscriptIdentity(
 
 export function structuredChatTranscriptIdentity(
   sourceIdentity: string,
-  agent: string | null,
   sessionId: string | null
 ): string {
-  return encodeNativeChatTranscriptIdentity([sourceIdentity, agent, sessionId])
+  return encodeNativeChatTranscriptIdentity([sourceIdentity, sessionId])
 }
 
 /** The identity a stored tab's chat reads under, or null when the tab names no chat. */
@@ -69,7 +68,7 @@ export function storedTabChatTranscriptIdentity(
   }
   const source = encodeNativeChatTranscriptIdentity([hostId, worktreeId])
   return tab.type === 'agent-session'
-    ? structuredChatTranscriptIdentity(source, resolution.agent, resolution.sessionId)
+    ? structuredChatTranscriptIdentity(source, resolution.sessionId)
     : terminalChatTranscriptIdentity(
         source,
         resolution.agent,

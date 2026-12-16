@@ -5,6 +5,7 @@ import type {
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { structuredAgentSessionStartFailure } from '../startup/structured-agent-session-failure-text'
+import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -14,8 +15,8 @@ import { structuredAgentSessionCommandRunning } from '../operations/structured-a
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { orchestrationMailNotice } from '../../../../shared/agent-session/agent-session-message-source'
-import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/agent-session-approval-subject'
+import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 
 /** Queue conversion and provider handoff use the same live child acceptance rule. */
 export function structuredAgentSessionChildAcceptsInput(input: {
@@ -84,16 +85,23 @@ export async function assertStructuredAgentSessionInputReady(input: {
     })
   ) {
     const ended = session.lastEndedChild
+    const endedCause =
+      ended && sameProviderChild(ended, binding)
+        ? structuredAgentSessionEndedChildFailure(ended)
+        : null
+    const cause =
+      endedCause ??
+      (isBoundProviderChildExitedError(signal?.reason)
+        ? { failure: signal.reason.failure ?? agentSessionFailureFact('providerExited') }
+        : { failure: agentSessionFailureFact('cancelled') })
+    const words = structuredAgentSessionStartFailure(
+      cause,
+      await deps.failureTextContext(sessionId)
+    )
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
-      ...structuredAgentSessionStartFailure(
-        (ended && sameProviderChild(ended, binding)
-          ? structuredAgentSessionEndedChildFailure(ended)
-          : null) ?? {
-          failure: agentSessionFailureFact('cancelled', { neverReachedAgent: true })
-        },
-        await deps.failureTextContext(sessionId)
-      )
+      ...words,
+      rejection: { ...words.rejection, neverReachedAgent: true }
     })
   }
   if (waits) {

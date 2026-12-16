@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
 import { useAppStore } from '@/store/index'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { Button } from '../../ui/button'
 
 const RESULT_PREVIEW_LIMIT = 200
@@ -26,7 +27,7 @@ function resultPreview(result: unknown): string | null {
   if (text === '') {
     return null
   }
-  return text.length > RESULT_PREVIEW_LIMIT ? `${text.slice(0, RESULT_PREVIEW_LIMIT)}…` : text
+  return ellipsizeCodeUnits(text, RESULT_PREVIEW_LIMIT)
 }
 
 /** Runs one plugin command the same way the palette does, and says what happened. Built-in

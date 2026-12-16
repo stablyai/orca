@@ -1,13 +1,12 @@
 import { createPortal } from 'react-dom'
 import { focusTerminalTabSurface } from '../input/focus/focus-terminal-tab-surface'
-import CodexRestartChip from '../../CodexRestartChip'
+import CodexRestartChip from '../account-restart/CodexRestartChip'
 import { CodexSharedServerBanner } from '../provider-notices/codex-server-isolation/CodexSharedServerBanner'
 import { ClaudeOldTerminalBanner } from '../provider-notices/claude-account-shell/ClaudeOldTerminalBanner'
 import { ClaudeDiffPanelNoticeBanner } from '../provider-notices/claude-diff-panel/ClaudeDiffPanelNoticeBanner'
 import { NewerDaemonHoldBanner } from '../session-restore/newer-daemon/NewerDaemonHoldBanner'
 import { WorkerAutoCloseBanner } from '../worker-lifetime/WorkerAutoCloseBanner'
 import { WslDistroStoppedHoldCard } from '../session-restore/wsl-distro/WslDistroStoppedHoldCard'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 
 export function TerminalPaneCodexRestartPortals({
@@ -48,10 +47,8 @@ export function TerminalPaneCodexRestartPortals({
           </>
         )
         if (!ptyId) {
-          // Switch point: a server's held pane has no terminal handle to bind until it reopens.
-          return ORCA_LAYOUT_OWNER_IS_MAIN
-            ? createPortal(holdBanner, pane.container, `codex-restart-${pane.id}`)
-            : null
+          // A server's held pane has no terminal handle to bind until it reopens.
+          return createPortal(holdBanner, pane.container, `codex-restart-${pane.id}`)
         }
         return createPortal(
           <>

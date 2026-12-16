@@ -17,6 +17,8 @@ export const BROWSER_COOKIE_IMPORT_FAILURE_COPY = {
   databaseNotFound: '{{browser}} cookies database not found.',
   databaseCopyFailed: 'Could not copy {{browser}} cookies database. Try closing {{browser}} first.',
   noCookies: 'No cookies found in {{browser}}.',
+  noCookiesForSites: 'No cookies found for {{sites}}.',
+  noRefreshSource: 'There is no browser import to refresh for this profile.',
   noValidCookies: 'No valid cookies found in {{browser}}.',
   allCookiesExpired: 'All {{browser}} cookies are expired.',
   encryptionKeyDenied:
@@ -33,7 +35,10 @@ export const BROWSER_COOKIE_IMPORT_FAILURE_COPY = {
     'macOS denied access to {{browser}} cookies. Grant Full Disk Access to Orca in System Settings → Privacy & Security → Full Disk Access, then restart Orca.',
   connectionEnded:
     'The connection to this server ended during the import. Reconnect and try again.',
-  serverRepaired: 'This server was re-paired during the import. Try again.'
+  serverRepaired: 'This server was re-paired during the import. Try again.',
+  sshHostDisconnected:
+    'This page is no longer connected through its SSH host. Reconnect and try again.',
+  pageChanged: 'This page closed or changed profile during the import. Try again.'
 } as const
 
 export type BrowserCookieImportFailureCode = keyof typeof BROWSER_COOKIE_IMPORT_FAILURE_COPY

@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react'
 import { getWorktreeMetaDialogOwner } from './worktree-meta-dialog-owner'
 import { Plus } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   Dialog,
   DialogContent,
@@ -38,14 +39,16 @@ import {
   isImeOwnedKeyboardEvent,
   useImeEnterGestureOwnership
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
+  const closeModal = appStoreActions.closeModal
+  const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
   const isOpen = activeModal === 'edit-meta'
   const dialogOwner = getWorktreeMetaDialogOwner({ activeModal, modalData })
   const worktreeId = typeof modalData.worktreeId === 'string' ? modalData.worktreeId : ''
@@ -68,16 +71,20 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     ownerRepoId,
     executionHostId
   })
-  const repo = useAppStore((s) =>
-    worktree && !isFolderWorkspace
-      ? (findIndexedRepoOwnerForHost(
-          s.repos,
-          worktree.repoId,
-          worktree.runtimeOwnerEnvironmentId
-            ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
-            : (executionHostId ?? getWorktreeExecutionHostId(worktree, undefined))
-        ) ?? undefined)
-      : undefined
+  const repo = useAppStoreKeyWhen(
+    Boolean(worktree && !isFolderWorkspace),
+    'repos',
+    (repos) =>
+      worktree && !isFolderWorkspace
+        ? (findIndexedRepoOwnerForHost(
+            repos,
+            worktree.repoId,
+            worktree.runtimeOwnerEnvironmentId
+              ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
+              : (executionHostId ?? getWorktreeExecutionHostId(worktree, undefined))
+          ) ?? undefined)
+        : undefined,
+    undefined
   )
   const [initial] = useState(() => ({
     displayName:
@@ -114,49 +121,52 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     }
     setSaving(true)
     setSaveError(null)
-    try {
-      const updates = {
-        ...(displayNameEdited || displayNameInput.trim() !== initial.displayName
-          ? { displayName: displayNameInput.trim() }
-          : {}),
-        ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
-        ...buildWorkspaceAttachmentEdits({
-          initial: initial.items,
-          draft: items
-        })
-      }
-      const result =
-        executionHostId || suppressHostedReviewRefresh
-          ? await updateWorktreeMeta(worktreeId, updates, {
-              ...(executionHostId ? { executionHostId } : {}),
-              ...(suppressHostedReviewRefresh ? { suppressHostedReviewRefresh: true } : {})
-            })
-          : await updateWorktreeMeta(worktreeId, updates)
-      if (
-        !mountedRef.current ||
-        getWorktreeMetaDialogOwner(useAppStore.getState()) !== dialogOwner
-      ) {
-        return
-      }
-      if (!result.ok) {
+    await runWithFinally(
+      async () => {
+        const updates = {
+          ...(displayNameEdited || displayNameInput.trim() !== initial.displayName
+            ? { displayName: displayNameInput.trim() }
+            : {}),
+          ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
+          ...buildWorkspaceAttachmentEdits({
+            initial: initial.items,
+            draft: items
+          })
+        }
+        const result =
+          executionHostId || suppressHostedReviewRefresh
+            ? await updateWorktreeMeta(worktreeId, updates, {
+                ...(executionHostId ? { executionHostId } : {}),
+                ...(suppressHostedReviewRefresh ? { suppressHostedReviewRefresh: true } : {})
+              })
+            : await updateWorktreeMeta(worktreeId, updates)
+        if (
+          !mountedRef.current ||
+          getWorktreeMetaDialogOwner(useAppStore.getState()) !== dialogOwner
+        ) {
+          return
+        }
+        if (!result.ok) {
+          if (mountedRef.current) {
+            setSaveError(result.error)
+          }
+          return
+        }
+        closeModal()
+        if (typeof modalData.afterSave === 'function') {
+          try {
+            void Promise.resolve(modalData.afterSave({ worktreeId, updates })).catch(console.error)
+          } catch (error) {
+            console.error(error)
+          }
+        }
+      },
+      () => {
         if (mountedRef.current) {
-          setSaveError(result.error)
-        }
-        return
-      }
-      closeModal()
-      if (typeof modalData.afterSave === 'function') {
-        try {
-          void Promise.resolve(modalData.afterSave({ worktreeId, updates })).catch(console.error)
-        } catch (error) {
-          console.error(error)
+          setSaving(false)
         }
       }
-    } finally {
-      if (mountedRef.current) {
-        setSaving(false)
-      }
-    }
+    )
   }
 
   const setCommentTextareaRef = useCallback(
@@ -297,14 +307,13 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
                     event.currentTarget.dataset.imeComposing = 'true'
                   }}
                   onCompositionEnd={(event) => {
-                    commentIme.setComposing(false, event.data)
+                    commentIme.setComposing(false)
                     delete event.currentTarget.dataset.imeComposing
                   }}
                   onBlur={(event) => {
                     commentIme.reset()
                     delete event.currentTarget.dataset.imeComposing
                   }}
-                  onKeyUp={commentIme.onKeyUp}
                   onKeyDown={(event) => {
                     if (
                       commentIme.ownsKeyDown(event) ||

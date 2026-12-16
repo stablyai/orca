@@ -6,6 +6,7 @@ import { formatBrowserAnnotationsAsMarkdown } from '../../shared/browser/annotat
 import type {
   BrowserPasskeyRequest,
   BrowserProfileListResult,
+  BrowserPdfResult,
   BrowserScreenshotResult,
   BrowserSnapshotResult,
   BrowserTabAnnotationsResult,
@@ -24,7 +25,9 @@ export function formatSnapshot(result: BrowserSnapshotResult): string {
     ...(location ? [location] : []),
     ...(result.passkeyRequest ? [formatPasskeyRequest(result.passkeyRequest)] : [])
   ].join('\n')
-  return `${header}\n${formatSnapshotBody(result.snapshot)}`
+  const body = formatSnapshotBody(result.snapshot)
+  const fallback = result.domFallback ? `\n\n${result.domFallback}` : ''
+  return `${header}\n${body}${fallback}`
 }
 
 function formatPasskeyRequest({ origin }: BrowserPasskeyRequest): string {
@@ -86,6 +89,18 @@ export function saveBrowserScreenshot(
   return { ...response, result: { ...result, ...saved } }
 }
 
+export function saveBrowserPdf(
+  response: RuntimeRpcSuccess<BrowserPdfResult>
+): RuntimeRpcSuccess<{ path: string; expiresAt: string }> {
+  const saved = writeCliScreenshotTempFile(
+    BROWSER_SCREENSHOT_TEMP_DIR,
+    response.id,
+    response.result.data,
+    'pdf'
+  )
+  return { ...response, result: saved }
+}
+
 export function formatScreenshot(result: SavedBrowserScreenshot): string {
   if (result.changed === false) {
     return 'Screenshot unchanged since the last --if-changed capture; nothing saved'
@@ -96,21 +111,19 @@ export function formatScreenshot(result: SavedBrowserScreenshot): string {
   return [`Screenshot saved to ${result.path} (${result.format})`, ...legend].join('\n')
 }
 
-export function formatTabList(result: BrowserTabListResult): string {
-  return formatTabListWithProfiles(result, false)
-}
-
-export function formatTabListWithProfiles(
+export function formatTabList(
   result: BrowserTabListResult,
-  showProfile: boolean
+  options: { showProfile: boolean; scopedToWorktree: boolean }
 ): string {
   if (result.tabs.length === 0) {
-    return 'No browser tabs open.'
+    return options.scopedToWorktree
+      ? 'No browser tabs open in the selected worktree. Use --worktree all to list every worktree.'
+      : 'No browser tabs open.'
   }
   return result.tabs
     .map((t) => {
       const marker = t.active ? '* ' : '  '
-      const profile = showProfile ? `  [${t.profileLabel ?? t.profileId ?? 'Unknown'}]` : ''
+      const profile = options.showProfile ? `  [${t.profileLabel ?? t.profileId ?? 'Unknown'}]` : ''
       const popup = t.openerBrowserPageId ? `  (popup opened by ${t.openerBrowserPageId})` : ''
       const unloaded = t.loaded === false ? '  (not loaded)' : ''
       return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}${unloaded}`
@@ -231,4 +244,13 @@ export function formatBrowserActionEffects(result: unknown): string {
     lines.push('The page was still changing when this was read.')
   }
   return lines.length > 0 ? `\n${lines.join('\n')}` : ''
+}
+
+/** Servers name the pages a paired desktop renders, which this host's setting never reaches. */
+export function withClientHostedPagesNote(text: string, result: unknown): string {
+  const note =
+    result && typeof result === 'object' && 'clientHostedPagesNote' in result
+      ? result.clientHostedPagesNote
+      : undefined
+  return typeof note === 'string' && note ? `${text}\n${note}` : text
 }

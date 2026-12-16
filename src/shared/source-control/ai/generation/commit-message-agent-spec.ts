@@ -1,3 +1,4 @@
+import type { GenerationArgument } from './generation-argument'
 import {
   OMP_MODEL_LIST_ARGS,
   parseOmpModelList
@@ -51,22 +52,29 @@ export type TextGenerationFlag = {
   modelVariant?: boolean
 }
 
+/** Claude only: the fallback steps runClaudeGenerationAttempts plans with. */
+export type ClaudeGenerationArgOptions = {
+  strictMcp?: boolean
+  /** The tool-policy syntax older CLIs accept. */
+  legacyToolPolicy?: boolean
+  omitSessionPersistence?: boolean
+}
+
 export type CommitMessageAgentSpec = {
   id: TuiAgent
   label: string
   binary: string
   /** Transport for the prompt; stdin and file delivery avoid argv limits. */
   promptDelivery: 'argv' | 'stdin' | 'file'
-  buildArgs: (params: {
-    prompt: string
-    model: string
-    thinkingLevel?: string
-    strictMcp?: boolean
-    /** Claude only: the tool-policy syntax older CLIs accept. */
-    legacyToolPolicy?: boolean
-    toolFree?: boolean
-    userArgs?: readonly string[]
-  }) => string[]
+  buildArgs: <T extends GenerationArgument>(
+    params: ClaudeGenerationArgOptions & {
+      prompt: T
+      model: string
+      thinkingLevel?: string
+      toolFree?: boolean
+      userArgs?: readonly string[]
+    }
+  ) => (string | T)[]
   /** User recipe args replace generated singleton alias groups; repeats make yargs parse arrays and crash. Default: model flag only. */
   singletonOptions?: readonly (readonly string[])[]
   modelFlag: readonly TextGenerationFlag[]

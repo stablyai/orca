@@ -12,7 +12,7 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionMessageSource } from '../../../../shared/agent-session/agent-session-message-source'
+import type { AgentSessionMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   refuse,
   type AgentSessionWireRefusal,
@@ -111,10 +111,12 @@ export function agentSessionAdmissionWriteRefusal(
   if (isAgentSessionAttachmentExpiredError(error)) {
     return agentSessionAttachmentExpiredRefusal(error)
   }
-  // Preserve typed refusals, corrupt-database errors and newer-version guards; never retry writes past them.
+  // Preserve typed refusals, corrupt-database or full-disk errors and newer-version guards; never retry writes past them.
+  const openFailure = classifyJournalOpenFailure(error)
   if (
     isAgentSessionRefusalError(error) ||
-    classifyJournalOpenFailure(error) === 'journalCorrupt' ||
+    openFailure === 'journalCorrupt' ||
+    openFailure === 'journalStorageFull' ||
     isJournalWrittenByNewerOrca(error)
   ) {
     return { ok: false, refusal: journalOpenRefusal(error) }
@@ -173,12 +175,17 @@ export async function performSend(
       fence: ctx.fence,
       handoverRecorded: true as const
     }
-    await (ctx.forkInstall
-      ? ctx.journal.write({ kind: 'submission', input: submission }, () => ({
-          receipt: ctx.operationReceipt,
-          forkInstall: ctx.forkInstall
-        }))
-      : ctx.journal.appendSubmission(submission, undefined, ctx.operationReceipt))
+    const sending = ctx.journal.holdSending()
+    try {
+      await (ctx.forkInstall
+        ? ctx.journal.write({ kind: 'submission', input: submission }, () => ({
+            receipt: ctx.operationReceipt,
+            forkInstall: ctx.forkInstall
+          }))
+        : ctx.journal.appendSubmission(submission, undefined, ctx.operationReceipt))
+    } finally {
+      sending()
+    }
   } catch (error) {
     forgetNativeChatPrompt(ctx.journal, input.clientMessageId)
     return agentSessionAdmissionWriteRefusal(ctx, error)

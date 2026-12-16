@@ -1,3 +1,4 @@
+import { isAutomationRunWorkspace } from './automation-run-workspace-match'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
@@ -201,7 +202,7 @@ export function resolveAutomationRunTarget(
             : []
         })
       ]
-        .filter((row) => row.id === run.workspaceId)
+        .filter((row) => isAutomationRunWorkspace(row, run.workspaceId))
         .flatMap((row) => {
           const repos = state.repos.filter((repo) => repo.id === row.repoId)
           const hostId =
@@ -300,6 +301,7 @@ export function resolveAutomationRunTarget(
     run.terminalPtyId
   return {
     worktree: target?.worktree ?? null,
+    catalogAuthority: fresh ? authority : null,
     ownerEnvironmentId: target?.ownerEnvironmentId ?? (ownerOnly ? environmentId : null),
     expectedPairingRevision: authority?.kind === 'runtime' ? authority.pairingRevision : undefined,
     terminalTarget: target?.terminalTarget ?? null,

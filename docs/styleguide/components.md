@@ -26,7 +26,7 @@ Variants in priority order:
 
 Sizes are defined in `button.tsx` (`default`, `sm`, `xs`, `lg`, plus `icon`, `icon-xs`, `icon-sm`, `icon-lg`). Match the size to the surrounding row height — don't drop a `default` button into a 28px toolbar.
 
-Buttons inside `DialogFooter` get an outline on hover, a solid `ring` outline on focus (including the initially focused dialog action), and a closer outline while pressed (see `main.css`). Keep these cues scoped to dialog actions; elsewhere buttons use the default `focus-visible` ring only — toolbar and icon buttons should not get hover outlines.
+Buttons inside `DialogFooter` get an outline on hover, a solid `ring` outline on keyboard focus (`:focus-visible`, so an auto-focused action usually shows no ring when the dialog opens from a click; Chromium may still show it after keyboard input), and a closer outline while pressed (see `main.css`). Disabled and `aria-disabled` buttons skip these cues; a focusable `aria-disabled` button keeps the default `focus-visible` ring. Keep these cues scoped to dialog actions; elsewhere buttons use the default `focus-visible` ring only — toolbar and icon buttons should not get hover outlines.
 
 ## Picking the right primitive
 
@@ -84,7 +84,7 @@ Icons come from **`lucide-react`**. Don't import a second icon library.
 
 ## Keyboard shortcut chips
 
-Use **`<ShortcutKeyCombo />`** from `src/renderer/src/components/ShortcutKeyCombo.tsx`. It renders a consistent key-cap style and inserts a `+` separator on Windows/Linux (Mac shows adjacent glyphs, no separator). It does **not** transform key strings — the _caller_ picks the platform-appropriate labels and passes them in:
+Use **`<ShortcutKeyCombo />`** from `src/renderer/src/components/ui/ShortcutKeyCombo.tsx`. It renders a consistent key-cap style and inserts a `+` separator on Windows/Linux (Mac shows adjacent glyphs, no separator). It does **not** transform key strings — the _caller_ picks the platform-appropriate labels and passes them in:
 
 ```tsx
 const isMac = navigator.userAgent.includes('Mac')
@@ -118,4 +118,4 @@ Three scrollbar classes are defined globally in `main.css`. Apply one of these t
 
 - **`.scrollbar-sleek`** — the default thin, neutral scrollbar for sidebars, lists, popovers. Pair with `.scrollbar-sleek-parent` on a hover-target ancestor if you want the thumb to fade in only on parent hover.
 - **`.scrollbar-editor`** — slightly heavier, used inside Monaco-adjacent surfaces.
-- **`.worktree-sidebar-scrollbar`** — no reserved gutter: paired with `overflow-y-auto`, the scrollbar (and its width) exists only while content actually overflows, so a short list stays flush with the fixed header controls and classic-scrollbar Windows shows no arrow buttons on empty lists. The thumb stays invisible until the parent (`.scrollbar-sleek-parent`) is hovered. Used only in the worktree sidebar.
+- **`.worktree-sidebar-scrollbar`** — a fixed 8px custom lane, reserved whether or not the list overflows, so rows keep the same width at rest, on hover and as the list grows. Both standard scrollbar properties stay `auto` (even when combined with `.scrollbar-sleek`, hover included), because Chromium ignores `::-webkit-scrollbar` while either is set. The thumb stays visible at rest whenever the list overflows (and hides during section drag via `data-sidebar-drag-active`). Used only in the worktree sidebar.

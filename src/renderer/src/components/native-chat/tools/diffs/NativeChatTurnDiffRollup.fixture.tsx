@@ -106,8 +106,21 @@ export const completedTranscript = defineFixture({ width: 560, render: () => <Tr
 export const completedTranscriptOpened = defineFixture({
   width: 560,
   render: () => <Transcript />,
-  interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button[title$="greeting.ts"]')?.click()
+  interact: async (frame) => {
+    const toggle = frame.querySelector<HTMLButtonElement>(
+      'button[aria-label^="Show diff:"][aria-label$="greeting.ts"]'
+    )
+    if (!toggle) {
+      throw new Error('The greeting.ts diff toggle is missing')
+    }
+    toggle.click()
+    const deadline = performance.now() + 3000
+    while (toggle.getAttribute('aria-expanded') !== 'true') {
+      if (performance.now() > deadline) {
+        throw new Error('The greeting.ts diff never expanded')
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
   }
 })
 export const liveTranscript = defineFixture({ width: 560, render: () => <Transcript working /> })

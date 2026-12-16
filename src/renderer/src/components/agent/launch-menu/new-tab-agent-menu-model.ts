@@ -4,7 +4,7 @@ import type {
   NewTabAgentMenuRow,
   buildNewTabAgentMenuRows
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import type { UseDetectedAgentsResult } from '@/hooks/useDetectedAgents'
+import type { UseDetectedAgentsResult } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import type { AgentPickerDefaultSettings } from '../../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
@@ -71,12 +71,17 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       x?.settings?.agentPermissionOverrides,
       x?.settings?.nativeChatSessionOptions,
       x?.settings?.nativeChatPermissionMode,
+      a.detection.detectionFailed,
+      a.detection.needsServerUpdate,
+      a.detection.hostUnavailableReason,
+      a.detection.hostChecking,
       ...(a.detection.detectedIds ?? []),
       ...a.rows.flatMap((row) => [
         row.agent,
         row.kind,
         row.executionHostId,
-        'reason' in row ? row.reason : undefined
+        'reason' in row ? row.reason : undefined,
+        'setup' in row ? row.setup : undefined
       ])
     ],
     [
@@ -99,12 +104,17 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       y?.settings?.agentPermissionOverrides,
       y?.settings?.nativeChatSessionOptions,
       y?.settings?.nativeChatPermissionMode,
+      b.detection.detectionFailed,
+      b.detection.needsServerUpdate,
+      b.detection.hostUnavailableReason,
+      b.detection.hostChecking,
       ...(b.detection.detectedIds ?? []),
       ...b.rows.flatMap((row) => [
         row.agent,
         row.kind,
         row.executionHostId,
-        'reason' in row ? row.reason : undefined
+        'reason' in row ? row.reason : undefined,
+        'setup' in row ? row.setup : undefined
       ])
     ]
   )

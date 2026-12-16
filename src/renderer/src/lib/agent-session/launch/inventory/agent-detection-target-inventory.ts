@@ -6,12 +6,11 @@ import { PREFLIGHT_PROJECT_LAUNCH_CONTEXT_RUNTIME_CAPABILITY } from '../../../..
 import type { ProjectLaunchContext } from '../../../../../../shared/rpc-contract/preflight/preflight-params'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AppState } from '@/store/types'
-import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
+import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import {
-  getAgentDetectionTargetKeyForWorktree,
-  parseAgentDetectionTargetKey,
-  type AgentDetectionOwnerState
-} from '@/hooks/useAgentDetectionTarget'
+  getContextualAgentDetectionTargetKeyForWorktree,
+  parseAgentDetectionTargetKey
+} from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { getRuntimeAgentInventoryKey } from '@/store/slices/agent-inventory/runtime-agent-inventory-key'
 import {
   getRepoExecutionHostId,
@@ -32,9 +31,7 @@ type DetectionActionState = Pick<
   'ensureDetectedAgents' | 'ensureRemoteDetectedAgents' | 'ensureRuntimeDetectedAgents'
 >
 
-export type WorktreeAgentInventoryState = AgentDetectionOwnerState &
-  DetectionReadState &
-  DetectionActionState
+export type WorktreeAgentInventoryState = AppState
 
 /** The agent list a detection target's host last reported; null while it has not loaded. */
 export function readDetectedAgentsForTarget(
@@ -67,11 +64,12 @@ export function ensureDetectedAgentsForTarget(
 }
 
 function detectionTargetForWorktree(
-  state: AgentDetectionOwnerState,
+  state: AppState,
   worktreeId: string | null
 ): AgentDetectionTarget | undefined {
+  // Why the context: a WSL-runtime workspace must not read the list a native probe wrote last.
   const target = parseAgentDetectionTargetKey(
-    getAgentDetectionTargetKeyForWorktree(state, worktreeId)
+    getContextualAgentDetectionTargetKeyForWorktree(state, worktreeId)
   )
   // Why: a local project's own runtime (native vs WSL) decides its PATH, not the focused one.
   return target?.kind === 'local' && !target.worktreeId && worktreeId
@@ -81,7 +79,7 @@ function detectionTargetForWorktree(
 
 /** The worktree host's agent list; null while unloaded or while its owner is unresolved. */
 export function readDetectedAgentsForWorktree(
-  state: AgentDetectionOwnerState & DetectionReadState,
+  state: AppState,
   worktreeId: string | null
 ): TuiAgent[] | null {
   const target = detectionTargetForWorktree(state, worktreeId)
@@ -98,11 +96,18 @@ export function ensureDetectedAgentsForWorktree(
 }
 
 export function getDetectionTargetIdentityForWorktree(
-  state: AgentDetectionOwnerState,
+  state: AppState,
   worktreeId: string | null
 ): string | null {
   const target = detectionTargetForWorktree(state, worktreeId)
-  return target ? JSON.stringify(target) : null
+  if (!target) {
+    return null
+  }
+  // Why: a host workspace gains the host context once any WSL context appears; that is the same host.
+  if (target.kind === 'local' && target.contextKey === 'host') {
+    return JSON.stringify({ kind: target.kind, worktreeId: target.worktreeId })
+  }
+  return JSON.stringify(target)
 }
 
 export async function loadDetectedAgentsForWorktree(

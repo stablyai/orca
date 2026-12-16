@@ -3,8 +3,11 @@ import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-
 import type { RpcCallerIdentity } from './rpc-caller-identity'
 
 type ActiveRpcCall = {
+  mobileFiles: boolean
   caller: RpcCallerIdentity | undefined
   agentSessionId: string | undefined
+  /** The desktop installation a paired device's socket declared, when it declared one. */
+  clientInstanceId?: string
 }
 
 // Lets code far below a handler tell an agent's CLI call from a person's relayed input.
@@ -13,19 +16,32 @@ const activeCall = new AsyncLocalStorage<ActiveRpcCall>()
 export function runWithActiveRpcCaller<T>(
   caller: RpcCallerIdentity | undefined,
   run: () => T,
-  claimedAgentSessionId?: string
+  claimedAgentSessionId?: string,
+  clientInstanceId?: string,
+  mobileFiles = false
 ): T {
   // Only this host's CLI can name a chat here; as in the handoff card, other callers act for a person.
   const agentSessionId =
     caller?.kind === 'local-cli' && claimedAgentSessionId && isOrcaSessionId(claimedAgentSessionId)
       ? claimedAgentSessionId
       : undefined
-  return activeCall.run({ caller, agentSessionId }, run)
+  return activeCall.run(
+    { caller, agentSessionId, mobileFiles, ...(clientInstanceId ? { clientInstanceId } : {}) },
+    run
+  )
 }
 
 /** The caller of the RPC handler this code runs under; undefined outside any handler. */
 export function getActiveRpcCaller(): RpcCallerIdentity | undefined {
   return activeCall.getStore()?.caller
+}
+
+export function isMobileFileCall(): boolean {
+  return activeCall.getStore()?.mobileFiles === true
+}
+
+export function getActiveRpcClientInstanceId(): string | undefined {
+  return activeCall.getStore()?.clientInstanceId
 }
 
 /** The chat whose agent sent this call, as its CLI claims it: display attribution, never authority. */

@@ -1,13 +1,23 @@
 import type { WebSocket } from 'ws'
-import type { WsOutboundBackpressureQueue } from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
-import { createLegacyMobileE2EEReplyQueue } from './mobile-e2ee-outbound-admission'
+import type {
+  WsOutboundBackpressureQueue,
+  WsOutboundQueuePriority
+} from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
+import {
+  createLegacyMobileE2EEReplyQueue,
+  type MobileE2EEOutboundBudgetClose,
+  type MobileE2EEOutboundCap
+} from './mobile-e2ee-outbound-admission'
 import { encryptBytes } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import {
   createDesktopMobileE2EEV2OutboundQueue,
   desktopMobileE2EEV2OutboundItemBytes,
+  desktopMobileE2EEV2PlaintextAdmissionBytes,
   type DesktopMobileE2EEV2OutboundItem
 } from './mobile-e2ee-v2-desktop-outbound'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
+import { REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import {
   createMobileE2EEOutboundMemoryBudget,
   type MobileE2EEOutboundMemoryBudget,
@@ -17,17 +27,49 @@ import type { RpcBinarySendOptions } from '../../transports/rpc-binary-sender'
 import type { RuntimeClientCapabilities } from '../../callers/runtime-client-capabilities'
 import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
 
+// Liveness probes, auth control frames, and interactive chat/terminal input jump ahead of parked bulk responses.
+const HIGH_PRIORITY_MOBILE_E2EE_RPC_METHODS = [
+  'status.get',
+  'agentSession.send',
+  'agentSession.cancel',
+  'agentSession.continueInterrupted',
+  'agentSession.respondToApproval',
+  'agentSession.respondToQuestion',
+  'agentSession.queuedMessageSend',
+  'agentSession.queuedMessageDelete',
+  'agentSession.queuedMessageMove',
+  'agentSession.queuedMessageUpdate',
+  'agentSession.queuedMessageEditHold',
+  'agentSession.queuedMessagesResume',
+  'agentSession.queuedMessagesSendAll',
+  'agentSession.liveTextShown',
+  'terminal.send',
+  'terminal.ackOutput',
+  'terminal.focus'
+] as const satisfies readonly RpcMethodName[]
+
+const HIGH_PRIORITY_MOBILE_E2EE_METHODS = new Set<string>([
+  'control',
+  ...HIGH_PRIORITY_MOBILE_E2EE_RPC_METHODS
+])
+
+function isHighPriorityMobileE2EEMethod(method: string): boolean {
+  return HIGH_PRIORITY_MOBILE_E2EE_METHODS.has(method)
+}
+
 export class MobileE2EEDesktopOutboundOwner {
   private readonly memoryBudget: MobileE2EEOutboundMemoryBudget
   private readonly socketMemory: MobileE2EEOutboundSocketMemory | null
-  // Why: one queue for text and binary, so a binary frame can neither overtake parked text nor drop silently.
+  // Why: one queue per protocol for text and binary so same-lane frames stay ordered and never drop silently.
   private legacyQueue: WsOutboundBackpressureQueue<string | Buffer> | null = null
   private v2Queue: WsOutboundBackpressureQueue<DesktopMobileE2EEV2OutboundItem> | null = null
+  // Bytes each phone request's replies queued since the backlog was last empty; names an overflow's cause.
+  private readonly backlogBytes = new Map<string, number>()
 
   constructor(
     private readonly ws: WebSocket,
     private readonly isLegacyKeyed: () => boolean,
-    private readonly onOverflow: () => void,
+    private readonly onClose: (close: MobileE2EEOutboundBudgetClose) => void,
     private readonly clientCapabilities: RuntimeClientCapabilities,
     memoryBudget: MobileE2EEOutboundMemoryBudget = createMobileE2EEOutboundMemoryBudget()
   ) {
@@ -37,20 +79,22 @@ export class MobileE2EEDesktopOutboundOwner {
 
   sendLegacyFrame(frame: string): boolean {
     if (this.socketMemory?.canSend(frame.length) !== true || this.ws.readyState !== this.ws.OPEN) {
-      this.onOverflow()
+      this.overflow(this.socketMemory ? 'bufferedBytes' : 'socketSources', 'control')
       return false
     }
     this.ws.send(frame)
     return true
   }
 
-  enqueueLegacyText(frame: string): boolean {
-    return this.legacy()?.enqueue(frame) ?? false
+  enqueueLegacyText(frame: string, method: string): boolean {
+    const queue = this.legacy()
+    return queue ? this.enqueue(queue, frame, frame.length, method) : false
   }
 
   enqueueLegacyBinary(
     bytes: Uint8Array<ArrayBufferLike>,
     sharedKey: Uint8Array,
+    method: string,
     options?: RpcBinarySendOptions
   ): boolean | 'backlogged' {
     const queue = this.legacy()
@@ -61,17 +105,23 @@ export class MobileE2EEDesktopOutboundOwner {
     if (options?.dropWhenBacklogged && !queue.isIdle(bytes.byteLength + 40)) {
       return 'backlogged'
     }
-    return queue.enqueue(Buffer.from(encryptBytes(bytes, sharedKey)))
+    const sealed = Buffer.from(encryptBytes(bytes, sharedKey))
+    return this.enqueue(queue, sealed, sealed.byteLength, method)
   }
 
   enqueueV2(
     plain: DesktopMobileE2EEV2OutboundItem,
     session: DesktopMobileE2EEV2Session,
+    method: string,
     options?: RpcBinarySendOptions
   ): boolean | 'backlogged' {
-    const item = compressMobileE2EEV2Item(plain, this.clientCapabilities.current, options)
+    const plainBytes = desktopMobileE2EEV2PlaintextAdmissionBytes(plain)
+    if (!Number.isFinite(plainBytes)) {
+      this.onClose({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
+      return false
+    }
     if (!this.socketMemory) {
-      this.onOverflow()
+      this.overflow('socketSources')
       return false
     }
     this.v2Queue ??= createDesktopMobileE2EEV2OutboundQueue({
@@ -79,20 +129,60 @@ export class MobileE2EEDesktopOutboundOwner {
       session,
       memoryBudget: this.memoryBudget,
       socketMemory: this.socketMemory,
-      onOverflow: this.onOverflow
+      onOverflow: (evidence) => this.overflow(evidence.cap)
     })
-    if (
-      options?.dropWhenBacklogged &&
-      !this.v2Queue.isIdle(desktopMobileE2EEV2OutboundItemBytes(item))
-    ) {
+    // Drop backlogged frames before running synchronous gzip compression.
+    if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(plainBytes)) {
       return 'backlogged'
     }
-    return this.v2Queue.enqueue(item)
+    const itemWithBytes: DesktopMobileE2EEV2OutboundItem =
+      plain.kind === 'text'
+        ? { ...plain, byteLength: plainBytes - REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES }
+        : plain
+    const item = compressMobileE2EEV2Item(itemWithBytes, this.clientCapabilities.current, options)
+    const bytes = desktopMobileE2EEV2OutboundItemBytes(item)
+    if (!Number.isFinite(bytes)) {
+      this.onClose({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
+      return false
+    }
+    if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(bytes)) {
+      return 'backlogged'
+    }
+    // Binary frames (terminal output, screencast, channels) stay on the normal lane.
+    const priority: WsOutboundQueuePriority =
+      plain.kind === 'text' && isHighPriorityMobileE2EEMethod(method) ? 'high' : 'normal'
+    return this.enqueue(this.v2Queue, item, bytes, method, priority)
+  }
+
+  private enqueue<T>(
+    queue: WsOutboundBackpressureQueue<T>,
+    frame: T,
+    bytes: number,
+    method: string,
+    priority: WsOutboundQueuePriority = 'normal'
+  ): boolean {
+    if (queue.queuedBytes() === 0) {
+      this.backlogBytes.clear()
+    }
+    this.backlogBytes.set(method, (this.backlogBytes.get(method) ?? 0) + bytes)
+    return queue.enqueue(frame, { priority })
+  }
+
+  /** `method` names a frame that never reached the queue; otherwise the backlog's largest. */
+  private overflow(cap: MobileE2EEOutboundCap, method?: string): void {
+    let top: [string, number] | undefined
+    for (const entry of this.backlogBytes) {
+      if (!top || entry[1] > top[1]) {
+        top = entry
+      }
+    }
+    const topMethod = method ?? top?.[0]
+    this.onClose({ emitter: 'queue', cap, ...(topMethod ? { top_method: topMethod } : {}) })
   }
 
   private legacy(): WsOutboundBackpressureQueue<string | Buffer> | null {
     if (!this.socketMemory) {
-      this.onOverflow()
+      this.overflow('socketSources')
       return null
     }
     this.legacyQueue ??= createLegacyMobileE2EEReplyQueue({
@@ -100,7 +190,7 @@ export class MobileE2EEDesktopOutboundOwner {
       isKeyed: this.isLegacyKeyed,
       memoryBudget: this.memoryBudget,
       socketMemory: this.socketMemory,
-      onOverflow: this.onOverflow
+      onOverflow: (evidence) => this.overflow(evidence.cap)
     })
     return this.legacyQueue
   }

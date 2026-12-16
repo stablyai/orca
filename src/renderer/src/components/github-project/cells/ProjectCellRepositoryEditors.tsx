@@ -1,7 +1,10 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useMemo, useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useRepoAssigneesBySlug, useRepoLabelsBySlug } from '@/hooks/useGitHubSlugMetadata'
+import {
+  useRepoAssigneesBySlug,
+  useRepoLabelsBySlug
+} from '@/lib/work-items/github/useGitHubSlugMetadata'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
@@ -68,31 +71,33 @@ export function ProjectAssigneesCell({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1">
-        <RepositoryEditorState owner={owner} repo={repo} loading={metadata.loading} />
-        {owner && repo && !metadata.loading
-          ? metadata.data.map((user) => {
-              const selected = assignees.some((assignee) => assignee.login === user.login)
-              return (
-                <button
-                  key={user.login}
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50"
-                  onClick={() =>
-                    selected
-                      ? onEditAssignees?.([], [user.login])
-                      : onEditAssignees?.([user.login], [])
-                  }
-                >
-                  <SelectionDot selected={selected} />
-                  {user.avatarUrl ? (
-                    <img src={user.avatarUrl} alt="" className="size-4 rounded-full" />
-                  ) : null}
-                  {user.login}
-                </button>
-              )
-            })
-          : null}
+      <PopoverContent className="w-64" wheelScroll>
+        <div className="popover-scroll-content scrollbar-sleek p-1">
+          <RepositoryEditorState owner={owner} repo={repo} loading={metadata.loading} />
+          {owner && repo && !metadata.loading
+            ? metadata.data.map((user) => {
+                const selected = assignees.some((assignee) => assignee.login === user.login)
+                return (
+                  <button
+                    key={user.login}
+                    type="button"
+                    className="flex w-full items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50"
+                    onClick={() =>
+                      selected
+                        ? onEditAssignees?.([], [user.login])
+                        : onEditAssignees?.([user.login], [])
+                    }
+                  >
+                    <SelectionDot selected={selected} />
+                    {user.avatarUrl ? (
+                      <img src={user.avatarUrl} alt="" className="size-4 rounded-full" />
+                    ) : null}
+                    {user.login}
+                  </button>
+                )
+              })
+            : null}
+        </div>
       </PopoverContent>
     </Popover>
   )
@@ -139,31 +144,36 @@ export function ProjectLabelsCell({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1">
-        <RepositoryEditorState owner={owner} repo={repo} loading={metadata.loading} />
-        {owner && repo && !metadata.loading && metadata.data.length === 0 ? (
-          <div className="px-2 py-1 text-xs text-muted-foreground">
-            {t('auto.components.github.project.ProjectCell.4b5b871da8', 'No labels in this repo.')}
-          </div>
-        ) : null}
-        {owner && repo && !metadata.loading
-          ? metadata.data.map((name) => {
-              const selected = labels.some((label) => label.name === name)
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50"
-                  onClick={() =>
-                    selected ? onEditLabels?.([], [name]) : onEditLabels?.([name], [])
-                  }
-                >
-                  <SelectionDot selected={selected} />
-                  {name}
-                </button>
-              )
-            })
-          : null}
+      <PopoverContent className="w-64" wheelScroll>
+        <div className="popover-scroll-content scrollbar-sleek p-1">
+          <RepositoryEditorState owner={owner} repo={repo} loading={metadata.loading} />
+          {owner && repo && !metadata.loading && metadata.data.length === 0 ? (
+            <div className="px-2 py-1 text-xs text-muted-foreground">
+              {t(
+                'auto.components.github.project.ProjectCell.4b5b871da8',
+                'No labels in this repo.'
+              )}
+            </div>
+          ) : null}
+          {owner && repo && !metadata.loading
+            ? metadata.data.map((name) => {
+                const selected = labels.some((label) => label.name === name)
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50"
+                    onClick={() =>
+                      selected ? onEditLabels?.([], [name]) : onEditLabels?.([name], [])
+                    }
+                  >
+                    <SelectionDot selected={selected} />
+                    {name}
+                  </button>
+                )
+              })
+            : null}
+        </div>
       </PopoverContent>
     </Popover>
   )

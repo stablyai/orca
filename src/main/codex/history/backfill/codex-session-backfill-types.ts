@@ -1,11 +1,13 @@
 import type { CodexSessionBridgeIncrementalOptions } from '../rollouts/codex-session-file-listing'
 
 export type CodexSessionBackfillSummary = {
+  scanTruncated?: boolean
   stopped: boolean
   scannedFiles: number
   linkedFiles: number
   copiedFiles: number
   skippedExistingFiles: number
+  skippedArchivedFiles?: number
   skippedUnexpectedFiles: number
   skippedSymlinkFiles: number
   skippedUnsupportedFilesystemFiles: number
@@ -24,7 +26,9 @@ export type CodexSessionBackfillPaths = {
 export type CodexSessionBackfillOptions = CodexSessionBridgeIncrementalOptions & {
   /** Polled between file mutations, preserving progress on opt-out. */
   shouldStop?: () => boolean
-  scanDates?: readonly CodexSessionBackfillDate[]
+  scanFrom?: CodexSessionBackfillDate
+  scanCursor?: readonly string[]
+  boundedScan?: boolean
   fullScanRequired?: boolean
   /** Scheduled launch passes still publish new rollouts when nothing is pending. */
   ignoreCompletionMarker?: boolean
@@ -35,3 +39,52 @@ export type CodexSessionBackfillOptions = CodexSessionBridgeIncrementalOptions &
 }
 
 export type CodexSessionBackfillDate = readonly [year: string, month: string, day: string]
+
+export type CodexSessionBackfillScanProgress = {
+  recentDates: CodexSessionBackfillDate[]
+  cursor?: readonly string[]
+  truncated: boolean
+}
+
+export function createBackfillSummary(stopped: boolean): CodexSessionBackfillSummary {
+  return {
+    stopped,
+    scannedFiles: 0,
+    linkedFiles: 0,
+    copiedFiles: 0,
+    skippedExistingFiles: 0,
+    skippedArchivedFiles: 0,
+    skippedUnexpectedFiles: 0,
+    skippedSymlinkFiles: 0,
+    skippedUnsupportedFilesystemFiles: 0,
+    failedDirectories: 0,
+    failedFiles: 0,
+    failedHealAuditRecords: 0
+  }
+}
+
+export type CodexSessionBackfillBaseline = {
+  hasBaseline: boolean
+  scanFrom?: CodexSessionBackfillDate
+  scanCursor?: readonly string[]
+  scanCursorFrom?: CodexSessionBackfillDate
+  scanCheckpoint?: CodexSessionBackfillDate
+  needsScan: boolean
+  /** Legacy pending dates remain inclusive lower bounds. */
+  pendingScanDates: readonly CodexSessionBackfillDate[]
+}
+
+export type CodexSessionBackfillMarkerRecord = {
+  raw: Record<string, unknown>
+  systemSessionsRoot: string
+  hasBaseline: boolean
+  pendingScanDates: CodexSessionBackfillDate[]
+  needsFullScan: boolean
+  fullScanReplayRequired: boolean
+  launchActive: boolean
+  scanFrom?: CodexSessionBackfillDate
+  scanCursor?: readonly string[]
+  scanCursorFrom?: CodexSessionBackfillDate
+  scanCheckpoint?: CodexSessionBackfillDate
+  baselineScannedFiles: number | undefined
+}

@@ -1,39 +1,60 @@
+import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
+import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
 import { mobileNativeChatMarkdownImageBlock } from './mobile-native-chat-markdown-image-block'
-import { useCallback, useContext, useEffect, useState } from 'react'
-import { Image, Pressable, Text, View } from 'react-native'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Image, Pressable, Text, View, type HostInstance } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
+import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
+import {
+  classifyRemoteChatImageUrl,
+  classifyRemoteImageRefBlock
+} from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
 import {
   isImageRefBlock,
   isTextBlock,
   type NativeChatBlock,
-  type NativeChatImageRefBlock
+  type NativeChatImageRefBlock,
+  type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { isAgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
-import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/native-chat-visual-directive'
-import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
+import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import {
+  MobileNativeChatImageRowContext,
+  MobileNativeChatRowOverlaysContext,
+  type MobileNativeChatViewedImage
+} from '../message-actions/mobile-native-chat-row-overlays'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
 import {
   isRenderableImageUri,
   readHostChatImage,
   type MobileNativeChatImageSource
 } from '../../visual/mobile-native-chat-image-preview'
-import {
-  CHAT_PROSE_SCALE,
-  scaledType,
-  styles,
-  TEXT_SIZE
-} from '../messages/mobile-native-chat-message-styles'
+import { scaledType, stylesSheet, TEXT_SIZE } from '../messages/mobile-native-chat-message-styles'
 import type { MobileNativeChatVisualRender } from '../../visual/mobile-native-chat-visual-context'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { nativeChatHostStatusCopy } from '../notices/native-chat-notice-copy'
 import { pressedStyle } from '../../../../theme/mobile-theme'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+
+/** A user message's text as Prose draws it: a Slack message's drawn form in place of the readable
+ *  text the message keeps for copy, without attachment tokens already shown as actions. */
+export function userProseText(
+  message: Pick<NativeChatMessage, 'drawnMarkdown'>,
+  text: string
+): { text: string; slackMentions?: true } {
+  return message.drawnMarkdown === undefined
+    ? { text: stripNativeChatAttachmentTokens(text) }
+    : { text: stripNativeChatAttachmentTokens(message.drawnMarkdown), slackMentions: true }
+}
 
 export function Prose({
   rowKey,
   block,
   text,
+  slackMentions = false,
   userMessage,
   fontScale,
   onLongPress,
@@ -45,6 +66,8 @@ export function Prose({
   rowKey?: string
   block: NativeChatBlock
   text: string
+  /** `text` is a Slack message's drawn form: its mention links draw as mentions. */
+  slackMentions?: boolean
   userMessage?: boolean
   fontScale: number
   /** Assistant prose of a structured chat only. */
@@ -55,10 +78,38 @@ export function Prose({
   /** Android only: routes a long press on a link span to the row's actions sheet. */
   onLongPress?: () => void
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const prose = useNativeChatProseText(fontScale, userMessage === true)
   const renderImage = useCallback(
     (href: string, alt: string): React.ReactNode => {
+      const remote = classifyRemoteChatImageUrl(href)
+      if (remote) {
+        const block =
+          remote.kind === 'https' ? mobileNativeChatMarkdownImageBlock(remote.url, alt) : null
+        // Preserve plain-link fallback for unsupported HTTPS formats (e.g. SVG) that cannot render natively.
+        if (remote.kind === 'https' && !block) {
+          return null
+        }
+        return (
+          <MobileMarkdownRemoteImageGate
+            key={remote.url}
+            remote={remote}
+            alt={alt}
+            renderLoaded={() =>
+              block ? (
+                <ImageAttachment
+                  block={block}
+                  fontScale={fontScale}
+                  onLongPress={onLongPress}
+                  allowRemote
+                />
+              ) : null
+            }
+          />
+        )
+      }
       const image = mobileNativeChatMarkdownImageBlock(href, alt)
       return image ? (
         <ImageAttachment block={image} fontScale={fontScale} onLongPress={onLongPress} />
@@ -71,23 +122,29 @@ export function Prose({
       return (
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.hostNotice, scaledType(TEXT_SIZE, fontScale)]}
+          style={[
+            styles.hostNotice,
+            scaledType(TEXT_SIZE, fontScale),
+            block.tone === 'warning' && { color: colors.statusAmber }
+          ]}
         >
           {nativeChatHostStatusCopy(t)[block.presentation]}
         </Text>
       )
     }
     if (userMessage) {
-      return (
+      return text ? (
         <MobileNativeChatMarkdown
           content={text}
           tone="userMessage"
-          rangeSelectable
-          textScale={CHAT_PROSE_SCALE * fontScale}
+          slackMentions={slackMentions}
+          // Where text selection is inline, long-press opens the message's menu instead, so it can't select.
+          rangeSelectable={!(INLINE_TEXT_SELECTION && onLongPress)}
+          {...prose}
           onLongPress={onLongPress}
           renderImage={renderImage}
         />
-      )
+      ) : null
     }
     return (
       <MobileNativeChatMarkdownRowKeyContext.Provider value={rowKey}>
@@ -97,11 +154,13 @@ export function Prose({
               ? withoutPendingNativeChatVisualDirectiveTail(text)
               : text
           }
-          growing={revealing}
+          growing={growing || revealing}
           streaming={growing || revealing}
           renderVisual={renderVisual}
-          rangeSelectable
-          textScale={CHAT_PROSE_SCALE * fontScale}
+          tone="reply"
+          // Where text selection is inline, long-press opens the message's menu instead, so it can't select.
+          rangeSelectable={!(INLINE_TEXT_SELECTION && onLongPress)}
+          {...prose}
           onLongPress={onLongPress}
           renderImage={renderImage}
         />
@@ -118,15 +177,51 @@ export function Prose({
 function ImageAttachment({
   block,
   fontScale,
+  onLongPress,
+  allowRemote = false
+}: {
+  block: NativeChatImageRefBlock
+  fontScale: number
+  onLongPress?: () => void
+  allowRemote?: boolean
+}): React.JSX.Element {
+  const remote = !allowRemote ? classifyRemoteImageRefBlock(block) : null
+  if (remote) {
+    const resolvedBlock = { ...block, url: remote.url }
+    return (
+      <MobileMarkdownRemoteImageGate
+        key={remote.url}
+        remote={remote}
+        alt={block.alt}
+        renderLoaded={() => (
+          <ImageAttachment
+            block={resolvedBlock}
+            fontScale={fontScale}
+            onLongPress={onLongPress}
+            allowRemote
+          />
+        )}
+      />
+    )
+  }
+  return <ImageAttachmentContent block={block} fontScale={fontScale} onLongPress={onLongPress} />
+}
+
+function ImageAttachmentContent({
+  block,
+  fontScale,
   onLongPress
 }: {
   block: NativeChatImageRefBlock
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { openImage, imageSource } = useContext(MobileNativeChatRowOverlaysContext)
+  const { openImage, registerImage, failImage, imageSource } = useContext(
+    MobileNativeChatRowOverlaysContext
+  )
+  const thumb = useRef<HostInstance>(null)
   const direct = block.url ?? block.path
   const renderable = isRenderableImageUri(direct) ? direct : null
   const hostPath = !renderable && imageSource && block.path ? block.path : null
@@ -149,28 +244,48 @@ function ImageAttachment({
   }, [imageSource, hostPath])
   const read =
     hostPath && hostRead?.path === hostPath && hostRead.source === imageSource ? hostRead : null
-  const uri = renderable ?? read?.uri
+  const uri = renderable ?? read?.uri ?? null
   const label = block.alt ?? t('chat.nativeChatProse.attachedImage', 'Attached image')
+  const source = renderable ?? hostPath
+  const failed = read !== null && !read.uri
+  const row = useContext(MobileNativeChatImageRowContext)
+  const slot = useMemo(() => (source ? { row, source } : null), [source, row])
+  const viewed = useMemo<MobileNativeChatViewedImage | null>(
+    () => (slot ? { uri, label, slot, ...(failed ? { failed: true } : {}) } : null),
+    [slot, uri, label, failed]
+  )
+  // Joins before it loads, so the viewer can step to it and show it once it arrives.
+  useEffect(
+    () => (viewed ? registerImage?.(viewed, () => thumb.current) : undefined),
+    [viewed, registerImage]
+  )
   if (hostPath && !read) {
-    return <View style={styles.imageThumb} accessibilityLabel={label} />
+    return <View ref={thumb} style={styles.imageThumb} accessibilityLabel={label} />
   }
-  if (!uri) {
+  if (!viewed || !uri) {
+    // Never the host's path (another person's folders on a shared agent): the desktop's label.
     return (
-      <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
-        🖼 {block.alt ?? block.path ?? block.url ?? t('chat.nativeChatProse.image', 'image')}
+      <Text ref={thumb} style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
+        🖼 {mobileNativeChatImageLabel(block, t)}
       </Text>
     )
   }
   return (
     <Pressable
       style={({ pressed }) => pressed && pressedStyle}
-      onPress={() => openImage({ uri, label })}
+      ref={thumb}
+      onPress={() => openImage?.(viewed)}
       onLongPress={onLongPress}
       accessibilityRole="imagebutton"
       accessibilityLabel={label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" />
+      <Image
+        source={{ uri }}
+        style={styles.imageThumb}
+        resizeMode="contain"
+        onError={() => failImage?.(viewed)}
+      />
     </Pressable>
   )
 }

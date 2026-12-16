@@ -11,7 +11,6 @@ import {
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store/index'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { CodeHostSetupSteps } from './TaskSourceCodeHostSetup'
 import { JiraSetupSteps } from './TaskSourceJiraSetup'
@@ -26,11 +25,12 @@ import {
   LINEAR_INTEGRATION_SECTION_ID
 } from '../../integrations/task-trackers/task-provider-integration-section-ids'
 import { getTasksPaneSearchKeywords } from './tasks-search'
-import { useIntegrationProviderStatusRefresh } from '../../../hooks/use-integration-provider-status-refresh'
+import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/observations/use-integration-provider-status-refresh'
 import { useTaskSourceProviderReadiness } from './use-task-source-provider-readiness'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { appStoreActions } from '@/store/actions'
 
 type TasksPaneProps = {
   settings: GlobalSettings
@@ -98,10 +98,10 @@ const PROVIDER_META: Record<
 export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.JSX.Element {
   const t = useTranslate()
   const visibleProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const checkJiraConnection = appStoreActions.checkJiraConnection
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders)
   useIntegrationProviderStatusRefresh()
 
@@ -148,7 +148,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
       title={t('auto.components.settings.TasksPane.setupTitle', 'Task management setup')}
       description={t(
         'auto.components.settings.TasksPane.setupDescription',
-        'Finish connect + visibility for each provider in one place. Linear also needs the agent skill so coding agents can read and update tickets. At least one provider must stay visible.'
+        'Connect providers and keep at least one visible in Tasks. Install the Linear skill for agents to read and update tickets.'
       )}
     >
       {stalledVisible.length > 0 ? (
@@ -163,7 +163,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
             {stalledVisible.includes('linear')
               ? t(
                   'auto.components.settings.TasksPane.incompleteBannerBodyWithLinear',
-                  'Hide providers you do not use, or expand a card and finish its steps. For Linear: API access, the agent skill, and Show in Tasks.'
+                  'Expand a provider to connect or hide it. For Linear, set up API access, install the skill and enable Show in Tasks.'
                 )
               : t(
                   'auto.components.settings.TasksPane.incompleteBannerBody',
@@ -177,7 +177,7 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
         title={t('auto.components.settings.TasksPane.30255b39dc', 'Task providers')}
         description={t(
           'auto.components.settings.TasksPane.providersDescription',
-          'Each card walks through connection (and skill, for Linear) plus whether it appears in Tasks.'
+          'Connect providers, install the Linear skill and choose which sources appear in Tasks.'
         )}
         keywords={getTasksPaneSearchKeywords()}
         className="divide-y divide-border"

@@ -6,13 +6,15 @@ import {
 } from '../../file-access/wsl-paths'
 
 // Only /x is guest-rooted; //x is already host UNC syntax. Match resolveWslRepoWorktreeBasePath to avoid double shares.
-const GUEST_ROOTED_PATH = /^\/(?!\/)/
+export const GUEST_ROOTED_PATH = /^\/(?!\/)/
 
 export type GitMetadataPathOptions = {
   /** Host that reads the pointer back. Defaults to the current process platform. */
   platform?: NodeJS.Platform
   /** Distro that wrote the pointer, for callers whose base path does not encode one. Windows-only. */
   wslDistro?: string
+  /** Optional guest-path translator (e.g. distro automount-aware WSL output translation). */
+  translateGuestPath?: (linuxPath: string) => string | null
 }
 
 /** Resolve gitdir/commondir pointers in the reader’s namespace; WSL /mnt/c would otherwise become nonexistent Win32 C:\mnt\c. Empty pointers return null. */
@@ -27,7 +29,9 @@ export function resolveGitMetadataPath(
     return null
   }
   if (GUEST_ROOTED_PATH.test(value)) {
-    const translated = translateGuestPointer(value, basePath, platform, options.wslDistro)
+    const translated =
+      options.translateGuestPath?.(value) ??
+      translateGuestPointer(value, basePath, platform, options.wslDistro)
     if (translated) {
       return translated
     }

@@ -1,3 +1,4 @@
+import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeAdapter,
@@ -8,9 +9,13 @@ import {
   structuredAgentLaunchSources
 } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { PI_RPC_AGENT } from './rpc-agent-definition'
+import { PiAtRestCommandCatalog } from './rpc/options/rpc-at-rest-commands'
 import { piRpcLaunchPart } from './rpc/launch/rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc/rpc-session-adapter'
+import { registerPiRelayAgent } from './rpc/relay/pi-relay-markers'
 import { PI_RPC_RUNTIME_METADATA } from './rpc-runtime-metadata'
+
+registerPiRelayAgent()
 
 function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredAgentRuntimeAdapter {
   const { deps } = context
@@ -20,10 +25,36 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
       composeStructuredLaunch(
         PI_RPC_AGENT,
         structuredAgentLaunchSources(context),
-        piRpcLaunchPart({ logger: deps.logger })
+        piRpcLaunchPart({
+          logger: deps.logger,
+          dataDirectory: deps.stateDirectory,
+          managedExtensionsEnabled: deps.piManagedExtensionsEnabled
+        })
       ),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
+    ...(deps.piManagedExtensionsEnabled
+      ? { managedExtensionsEnabled: deps.piManagedExtensionsEnabled }
+      : {}),
+    keptWork: async (sessionId) => {
+      const work = await context.host()?.currentWork(sessionId)
+      const turn = work?.activeTurn()
+      const body = turn ? readAgentJournalTurn(turn.item.body) : null
+      return {
+        turnId: turn?.turnId ?? null,
+        turnItemId: turn?.item.itemId ?? null,
+        userItemId: body?.userItemId ?? turn?.item.itemId ?? null,
+        startedAt: body?.startedAt ?? null
+      }
+    },
+    atRestCommands: new PiAtRestCommandCatalog({
+      resolveWorkspacePath: deps.resolveWorkspacePath,
+      resolveEnvironment: () => context.environment.resolveAgentEnvironment('pi'),
+      refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
+      ...(deps.resolveAgentCommandSettings
+        ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
+        : {})
+    }),
     onLifecycle: context.deliverLifecycle,
     onChildWorkEvidence: (sessionId, evidence, producer) =>
       context.host()?.publishChildWorkEvidence(sessionId, evidence, producer),
@@ -34,7 +65,12 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
       context.followUps.onDispatchSettledLate({
         sessionId,
         clientMessageId,
-        ...(outcome.state === 'accepted' ? { providerIdentity: outcome.providerIdentity } : outcome)
+        ...(outcome.state === 'accepted'
+          ? {
+              providerIdentity: outcome.providerIdentity,
+              ...(outcome.answeredInTurn ? { answeredInTurn: outcome.answeredInTurn } : {})
+            }
+          : outcome)
       })
     },
     persistResumePoint: async ({ sessionId, fence, handle }) => {

@@ -1,7 +1,7 @@
 import React from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { AgentStateDot } from '../../../../src/renderer/src/components/AgentStateDot'
+import { AgentStateDot } from '../../../../src/renderer/src/components/agent/status/AgentStateDot'
 import {
   UI_ZOOM_MIN,
   UI_ZOOM_MAX
@@ -43,7 +43,7 @@ function Fixture({ count, baseline = false, offset = 0, paired = false }: Fixtur
                   <span
                     data-baseline=""
                     onAnimationStart={anchorBaseline}
-                    className={`spinner-benchmark-baseline block rounded-full border-2 border-yellow-500 border-t-transparent ${size}`}
+                    className={`spinner-benchmark-baseline block shrink-0 rounded-full border-solid border-agent-working-text/25 border-t-agent-working-text ${size === 'size-2' ? 'size-[12px] border-[1.75px]' : 'size-[10px] border-[1.5px]'}`}
                   />
                 </span>
               ) : (
@@ -63,12 +63,13 @@ function Fixture({ count, baseline = false, offset = 0, paired = false }: Fixtur
 }
 
 const root = createRoot(document.getElementById('root')!)
-let generation = 0
 Object.assign(window, {
   spinnerBenchmark: {
     zoomExtremes: [1.2 ** UI_ZOOM_MIN, 1.2 ** UI_ZOOM_MAX],
     render(options: FixtureOptions) {
-      flushSync(() => root.render(<Fixture key={++generation} {...options} />))
+      // Unmount first so every render starts fresh mounts.
+      flushSync(() => root.render(null))
+      flushSync(() => root.render(<Fixture {...options} />))
     }
   }
 })

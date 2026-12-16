@@ -1,8 +1,27 @@
 import { normalizeAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
+  isTurnEndDisposition,
+  normalizeAgentStatusPayload,
+  type HostTurnEndFacts,
+  type ParsedAgentStatusPayload
+} from '../../../shared/agent-status/contracts/agent-status-types'
+import { sameAgentStatusSessionOwner } from '../../../shared/agent-status/identity/agent-status-terminal-owner'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import {
+  isPiRowRestatement,
+  restatePiRow
+} from '../../../shared/agent-hook-listener/providers/pi-family/pi-row-restatement'
+import { isTurnEndedAt } from '../../../shared/agent-hook-listener/state/agent-hook-turn-end-timing'
+import { isWslHookRelayConnectionId } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import {
   normalizeClaudePromptId,
   normalizeGrokPromptId
 } from '../../../shared/agent-hook-listener/listener-limits'
+import {
+  readAgentProcessPresence,
+  type AgentProcessPresence
+} from '../../../shared/agent-status/process/agent-process-presence'
+import { AGENT_HOOK_SPOOL_MAX_AGE_MS } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import {
   isAgentHookSource,
   type AgentHookSource
@@ -23,10 +42,12 @@ export type RemoteAgentStatusEnvelope = {
   hasExplicitPrompt?: boolean
   promptInteractionKey?: string
   agentPresence?: unknown
+  endedByUser?: unknown
   hookEventName?: string
   source?: unknown
   providerPromptId?: unknown
   grokPromptBoundary?: unknown
+  opensTurn?: unknown
   compactTrigger?: unknown
   toolUseId?: string
   claudeSettledRequests?: unknown
@@ -35,6 +56,7 @@ export type RemoteAgentStatusEnvelope = {
   toolAgentType?: string
   providerSession?: unknown
   providerSessionOnly?: unknown
+  restatesClientRow?: unknown
   isReplay?: boolean
   turnEndedAt?: unknown
   turnEndDisposition?: unknown
@@ -45,6 +67,7 @@ export type RemoteAgentStatusEnvelope = {
   advertisedAgentStatusCapabilities?: readonly string[]
   statusUnavailable?: unknown
   evidenceAgeMs?: unknown
+  spooledAgeMs?: unknown
   payload: unknown
 }
 
@@ -53,6 +76,9 @@ export type RemoteEnvelopeFields = {
   source?: AgentHookSource
   providerPromptId?: string
   grokPromptBoundary?: true
+  opensTurn?: true
+  /** The execution host's turn-end facts, validated. */
+  hostTurnEnd: HostTurnEndFacts
   compactTrigger?: 'manual' | 'auto'
   worktreeId?: string
   promptInteractionKey?: string
@@ -62,6 +88,55 @@ export type RemoteEnvelopeFields = {
   teammateName?: string
   toolAgentType?: string
   providerSession?: NonNullable<ReturnType<typeof normalizeAgentProviderSession>>
+  agentPresence?: AgentProcessPresence
+  endedByUser?: true
+  spooledAgeMs?: number
+}
+
+export function resolveRemoteEvidenceObservedAt(
+  envelope: Pick<RemoteAgentStatusEnvelope, 'evidenceAgeMs' | 'spooledAgeMs' | 'isReplay'>
+): number | undefined | null {
+  const { evidenceAgeMs: age, spooledAgeMs, isReplay } = envelope
+  if (
+    (age !== undefined && (typeof age !== 'number' || !Number.isSafeInteger(age) || age < 0)) ||
+    (spooledAgeMs !== undefined &&
+      (isReplay !== true ||
+        typeof spooledAgeMs !== 'number' ||
+        !Number.isSafeInteger(spooledAgeMs) ||
+        spooledAgeMs < 0 ||
+        spooledAgeMs > AGENT_HOOK_SPOOL_MAX_AGE_MS))
+  ) {
+    return null
+  }
+  return age !== undefined ? Math.max(0, Date.now() - age) : undefined
+}
+
+/** The turn an envelope states; a relay without the row sends only the change, so this host's own row supplies it. */
+export function resolveStatedPayload(
+  envelope: RemoteAgentStatusEnvelope,
+  { source, hookEventName, worktreeId, providerSession }: RemoteEnvelopeFields,
+  shownRow: AgentHookEventPayload | undefined,
+  connectionId: string | null
+): ParsedAgentStatusPayload | null {
+  const payload = normalizeAgentStatusPayload(envelope.payload)
+  if (!payload || envelope.restatesClientRow !== true) {
+    return payload
+  }
+  // Pi's curl fallback posts straight to this host while its WSL relay is down, unstamping the row it still owns.
+  const unstampedByFallback =
+    shownRow?.connectionId === null &&
+    isWslHookRelayConnectionId(connectionId) &&
+    providerSession !== undefined &&
+    shownRow.providerSession?.id === providerSession.id
+  return shownRow &&
+    isPiRowRestatement(source, hookEventName) &&
+    sameAgentStatusSessionOwner(unstampedByFallback ? { ...shownRow, connectionId } : shownRow, {
+      connectionId,
+      worktreeId,
+      providerSession
+    })
+    ? restatePiRow(shownRow, hookEventName, payload)
+    : null
 }
 
 export function normalizeRemoteEnvelopeFields(envelope: {
@@ -69,6 +144,9 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   source?: unknown
   providerPromptId?: unknown
   grokPromptBoundary?: unknown
+  opensTurn?: unknown
+  turnEndedAt?: unknown
+  turnEndDisposition?: unknown
   compactTrigger?: unknown
   worktreeId?: string
   promptInteractionKey?: string
@@ -79,6 +157,9 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   teammateName?: string
   toolAgentType?: string
   providerSession?: unknown
+  agentPresence?: unknown
+  endedByUser?: unknown
+  spooledAgeMs?: unknown
 }): RemoteEnvelopeFields {
   const source = isAgentHookSource(envelope.source) ? envelope.source : undefined
   return {
@@ -95,6 +176,16 @@ export function normalizeRemoteEnvelopeFields(envelope: {
           : undefined,
     grokPromptBoundary:
       source === 'grok' && envelope.grokPromptBoundary === true ? true : undefined,
+    opensTurn:
+      source === 'claude' && envelope.opensTurn === true && envelope.isReplay !== true
+        ? true
+        : undefined,
+    hostTurnEnd: {
+      ...(isTurnEndedAt(envelope.turnEndedAt) ? { turnEndedAt: envelope.turnEndedAt } : {}),
+      ...(isTurnEndDisposition(envelope.turnEndDisposition)
+        ? { turnEndDisposition: envelope.turnEndDisposition }
+        : {})
+    },
     compactTrigger:
       source === 'claude' &&
       (envelope.compactTrigger === 'manual' || envelope.compactTrigger === 'auto')
@@ -134,6 +225,16 @@ export function normalizeRemoteEnvelopeFields(envelope: {
       typeof envelope.toolAgentType === 'string' && envelope.toolAgentType.trim().length > 0
         ? envelope.toolAgentType.trim()
         : undefined,
-    providerSession: normalizeAgentProviderSession(envelope.providerSession) ?? undefined
+    providerSession: normalizeAgentProviderSession(envelope.providerSession) ?? undefined,
+    agentPresence: readAgentProcessPresence(envelope.agentPresence),
+    // A relayed quit hook retires the pane's resume as a local one does; older relays omit it.
+    endedByUser: envelope.endedByUser === true && envelope.isReplay !== true ? true : undefined,
+    ...(envelope.isReplay === true &&
+    typeof envelope.spooledAgeMs === 'number' &&
+    Number.isSafeInteger(envelope.spooledAgeMs) &&
+    envelope.spooledAgeMs >= 0 &&
+    envelope.spooledAgeMs <= AGENT_HOOK_SPOOL_MAX_AGE_MS
+      ? { spooledAgeMs: envelope.spooledAgeMs }
+      : {})
   }
 }

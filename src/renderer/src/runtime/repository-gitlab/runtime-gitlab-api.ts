@@ -1,5 +1,7 @@
 import type { PreloadApi } from '../../../../preload/api-types'
 import {
+  GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY,
+  GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE,
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
@@ -9,7 +11,7 @@ import type { RuntimeCapability } from '../../../../shared/remote-runtime/protoc
 import {
   GITLAB_WEB_RPC_METHODS,
   type WebGitLabRuntimeMethod
-} from '@/web/preload-api/web-gitlab-routes'
+} from '@/web/preload-api/gitlab/web-gitlab-routes'
 import { mapRepoPathArg } from '../source-control/forge/runtime-repo-selector-params'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 
@@ -70,8 +72,27 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
     listWorkItems: (args) =>
       route<GitLabApiResult<'listWorkItems'>>(GITLAB_WEB_RPC_METHODS.listWorkItems, args),
     issue: () => Promise.resolve(null),
-    listIssues: (args) =>
-      route<GitLabApiResult<'listIssues'>>(GITLAB_WEB_RPC_METHODS.listIssues, args),
+    listIssues: async (args) => {
+      if (!args.query?.trim()) {
+        return route<GitLabApiResult<'listIssues'>>(GITLAB_WEB_RPC_METHODS.listIssues, args)
+      }
+      try {
+        return await transport.call<GitLabApiResult<'listIssues'>>(
+          GITLAB_WEB_RPC_METHODS.listIssues,
+          mapRepoPathArg(args),
+          { requiredCapability: GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY }
+        )
+      } catch (error) {
+        if (!(error instanceof RuntimeCapabilityMissingError)) {
+          throw error
+        }
+        return {
+          items: [],
+          totalPages: 0,
+          error: { type: 'unknown', message: GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE }
+        }
+      }
+    },
     createIssue: (args) =>
       route<GitLabApiResult<'createIssue'>>(GITLAB_WEB_RPC_METHODS.createIssue, args),
     updateIssue: (args) =>

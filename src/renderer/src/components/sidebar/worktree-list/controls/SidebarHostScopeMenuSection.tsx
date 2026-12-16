@@ -17,12 +17,16 @@ import {
   toggleVisibleHostRow
 } from '../../../../../../shared/workspace-view/workspace-host-visibility'
 import { getSidebarHostHealthLabel, type SidebarHostOption } from './sidebar-host-options'
+import { relayedWslHostMetadata } from './sidebar-relayed-wsl-host-metadata'
 import { useBoundedHostRows } from '../../../host-picker/use-bounded-host-rows'
 import { HostListSearchField } from '../../../host-picker/HostListSearchField'
 import { HostListOverflowNote } from '../../../host-picker/HostListOverflowNote'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { translateExecutionHostDetail, translateHostDisplayLabel } from '../../execution-host-label'
+import {
+  translateExecutionHostDetail,
+  translateHostDisplayLabel
+} from '../../../../runtime/hosts/display/execution-host-label'
 
 type SidebarHostScopeMenuSectionProps = {
   hostVisibilityLabel: string
@@ -47,6 +51,10 @@ function getHostMetadata(host: SidebarHostOption, t: Translate = translate): str
           )
         : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.projectSshHost', 'Project SSH')
     return `${presenceLabel} · ${healthLabel}`
+  }
+  const relayed = relayedWslHostMetadata(host, t)
+  if (relayed !== null) {
+    return relayed
   }
   const presenceLabel =
     host.presence === 'active'

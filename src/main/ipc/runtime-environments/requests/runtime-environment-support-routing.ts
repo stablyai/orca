@@ -1,11 +1,7 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type {
-  RuntimeOrchestrationEnvelope,
-  RuntimeRequestGuard,
-  RuntimeRequestPreparation,
-  RuntimeRpcResponse
-} from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeEnvironmentCall } from './runtime-environment-call'
 
 import {
   type KnownRuntimeEnvironment,
@@ -74,24 +70,24 @@ export function shouldRouteSubscriptionBySupport(method: string): boolean {
     method === 'session.tabs.subscribe' ||
     method === 'session.tabs.subscribeAll' ||
     method === 'accounts.subscribe' ||
+    method === 'accounts.antigravityLoginSubscribe' ||
     method === 'notifications.subscribe' ||
-    method === 'files.watch'
+    method === 'files.watch' ||
+    // Every remote chat holds one; share the control socket rather than open a socket per pane.
+    method === 'orchestration.workerApprovalsSubscribe'
   )
 }
 
-export function executeSupportRoutedCall(args: {
-  userDataPath: string
-  environment: KnownRuntimeEnvironment
-  method: string
-  params: unknown
-  timeoutMs: number
-  expectedPairingRevision?: number
-  expectedRuntimeId?: string
-  envelope?: RuntimeOrchestrationEnvelope
-  signal?: AbortSignal
-  prepareRequest?: RuntimeRequestPreparation
-  prepareGuard?: RuntimeRequestGuard
-}): Promise<RuntimeRpcResponse<unknown>> {
+export function executeSupportRoutedCall(
+  args: RuntimeEnvironmentCall & {
+    userDataPath: string
+    environment: KnownRuntimeEnvironment
+    responseTimeoutMs?: number
+    expectedPairingRevision?: number
+    expectedRuntimeId?: string
+    recordUsage?: false
+  }
+): Promise<RuntimeRpcResponse<unknown>> {
   return routeRuntimeEnvironmentCallBySupport({
     userDataPath: args.userDataPath,
     initialEnvironment: args.environment,
@@ -112,7 +108,9 @@ export function executeSupportRoutedCall(args: {
             args.envelope,
             args.signal,
             args.prepareRequest,
-            args.prepareGuard
+            args.prepareGuard,
+            args.responseTimeoutMs,
+            args.idlePassive
           ),
     unsupported: (route) =>
       args.expectedRuntimeId !== undefined
@@ -126,13 +124,13 @@ export function executeSupportRoutedCall(args: {
             args.signal,
             ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
             args.prepareRequest,
-            args.prepareGuard
+            args.prepareGuard,
+            args.responseTimeoutMs
           ),
     markUsed: (environmentId, response) => {
-      if (response.ok) {
-        recordRuntimeEnvironmentUsage(args.userDataPath, environmentId, {
-          runtimeId: response._meta.runtimeId
-        })
+      if (response.ok && args.recordUsage !== false) {
+        const { runtimeId } = response._meta
+        recordRuntimeEnvironmentUsage(args.userDataPath, environmentId, { runtimeId })
       }
     }
   })

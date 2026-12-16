@@ -1,4 +1,4 @@
-import { agentSessionForkSourceFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
+import { agentSessionForkSourceFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-fork-source-failure-words'
 import { sayAgentSessionFailureTranslated } from '../notices/agent-session-failure-words-text'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -18,7 +18,7 @@ import {
   StructuredAgentSessionCreateRefusalError
 } from '@/lib/agent-session/launch/structured-agent-session-launch-errors'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { StructuredAgentSessionForkSource } from '../../../../../../shared/agent-session/structured-agent-session-create'
+import type { StructuredAgentSessionForkSource } from '../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,

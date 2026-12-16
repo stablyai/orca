@@ -11,12 +11,12 @@ import { groupPRComments } from '../../../../../shared/source-control/review-com
 import {
   getCommentReplyTargetCandidates,
   resolveCommentReplyTarget
-} from '@/components/comment-reply-target-state'
+} from '@/components/github/comment-reply-target-state'
 import {
   attachPRReviewReplyParent,
   canPostPRReviewThreadReply
 } from '@/components/right-sidebar/checks-panel/comments/pr-comments-ai-launch-ack'
-import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/checks-panel/comments/pr-comment-fixing-reply-body'
+import { buildPRCommentConversationReplyBody } from '@/components/right-sidebar/checks-panel/comments/pr-comment-conversation-reply-body'
 import { useAppStore } from '@/store/index'
 import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-runtime-context'
 import { getGitHubMutationTarget } from '@/components/github/github-work-item-mutation-target'
@@ -25,7 +25,7 @@ import { githubCommentImageUploadAddress } from '@/components/github/github-comm
 import {
   resolveGitHubBodyDraft,
   shouldSyncGitHubBodyDraft
-} from '@/components/github-body-draft-state'
+} from '@/components/github/github-body-draft-state'
 import type {
   GitHubIssueTimelineItem,
   PRComment
@@ -169,7 +169,7 @@ export function ConversationTab({
         sourceContext,
         projectOrigin,
         body: resolvedBodyDraft,
-        parsedSlug: bodySlug
+        parsedSlug: prRepo
       })
       onBodyUpdated(resolvedBodyDraft, representation)
       setBodyEditing(false)
@@ -193,9 +193,9 @@ export function ConversationTab({
     bodyChanged,
     resolvedBodyDraft,
     bodySaving,
-    bodySlug,
     item,
     onBodyUpdated,
+    prRepo,
     projectOrigin,
     repoPath,
     sourceContext
@@ -248,7 +248,7 @@ export function ConversationTab({
       onCommentAdded(
         isReviewThreadReply ? attachPRReviewReplyParent(result.comment, comment) : result.comment
       )
-      setReplyingTo(null)
+      setReplyingTo((current) => (current === comment.id ? null : current))
       toast.success(translate('auto.components.GitHubItemDialog.10f4ff5be8', 'Reply posted.'))
       return true
     },
@@ -308,7 +308,7 @@ export function ConversationTab({
                   repoId: item.repoId,
                   sourceContext,
                   type: item.type,
-                  prRepo: bodySlug
+                  prRepo
                 })
           }}
           item={item}

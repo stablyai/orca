@@ -2,12 +2,13 @@ import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-
 import { cn } from '@/lib/class-names'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
-import { LinearPriorityIcon } from '@/components/linear-priority-icon'
+import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
 import { LinearStateCell } from './task-page-linear-state-cell'
+import { LinearIssueDueDate } from './linear-issue-due-date'
 import { formatRelativeTime } from '../../task-page-source-context'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function TaskPageLinearIssueBoardColumns({
@@ -191,6 +192,7 @@ export function TaskPageLinearIssueBoardColumns({
                     {effectiveLinearDisplayProperties.has('team') ? (
                       <span className="truncate">{teamLabel}</span>
                     ) : null}
+                    <LinearIssueDueDate dueDate={issue.dueDate} stateType={issue.state.type} />
                     {effectiveLinearDisplayProperties.has('updated') ? (
                       <span>{formatRelativeTime(issue.updatedAt)}</span>
                     ) : null}

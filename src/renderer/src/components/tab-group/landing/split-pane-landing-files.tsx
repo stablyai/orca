@@ -1,14 +1,15 @@
 import { useDeferredValue, useMemo } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { FileTypeIcon } from '@/components/FileTypeIcon'
-import { splitTrailingSegment } from '@/components/file-path-cursor-tooltip'
+import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
+import { splitTrailingSegment } from '@/components/file-actions/file-path-cursor-tooltip'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
-import { useRuntimeFileListForWorktree } from '@/components/quick-open-file-list'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { parseQuickOpenQueryTarget } from '../../../../../shared/quick-open/quick-open-query-target'
-import { openQuickOpenFile } from '../../quick-open-file-navigation'
-import { rankQuickOpenFilesWithHistory } from '../../quick-open-history-ranking'
+import { openQuickOpenFile } from '../../file-actions/quick-open/quick-open-file-navigation'
+import { rankQuickOpenFilesWithHistory } from '../../file-actions/quick-open/quick-open-history-ranking'
 import { useLandingResultsChange } from './split-pane-landing-item'
 
 const MAX_FILE_RESULTS = 8
@@ -39,11 +40,10 @@ export function LandingFileResults({
     () =>
       deferredQuery === ''
         ? []
-        : rankQuickOpenFilesWithHistory(target.pathQuery, files, history).slice(
-            0,
-            MAX_FILE_RESULTS
-          ),
-    [deferredQuery, target.pathQuery, files, history]
+        : rankQuickOpenFilesWithHistory(target.pathQuery, files, history, () =>
+            worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath)
+          ).slice(0, MAX_FILE_RESULTS),
+    [deferredQuery, target.pathQuery, files, history, worktreeId, worktreePath]
   )
   useLandingResultsChange(
     matches.map(({ path }) => path),

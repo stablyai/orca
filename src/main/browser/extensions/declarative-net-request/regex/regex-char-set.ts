@@ -40,12 +40,10 @@ export const hex = (code: number): string =>
 export const rangesSource = (ranges: Ranges): string =>
   ranges.map(([lo, hi]) => (lo === hi ? hex(lo) : `${hex(lo)}-${hex(hi)}`)).join('')
 
-/** RE2's case folding kept within Latin-1: A-Z and À-Þ (less ×) pair with the code 0x20 above. */
+/** RE2's Latin-1 case folding, which pairs only ASCII letters (AddFoldedRangeLatin1). */
 export function caseFoldPartner(code: number): number | null {
   const upper = code & ~0x20
-  const letter =
-    (upper >= 0x41 && upper <= 0x5a) || (upper >= 0xc0 && upper <= 0xde && upper !== 0xd7)
-  return letter ? code ^ 0x20 : null
+  return upper >= 0x41 && upper <= 0x5a ? code ^ 0x20 : null
 }
 
 /** A Latin-1 character set, which is how RE2 holds a class under Chromium's encoding. */
@@ -91,12 +89,9 @@ export class CharSet {
   }
 
   /** Compiled size: a byte range per run (A-Z runs free when both cases match) plus alts. */
-  cost(fold: boolean): number {
+  cost(): number {
     let foldsAscii = true
     for (let code = 0x41; code <= 0x5a; code++) {
-      if (fold) {
-        this.members[code] = this.members[code + 32] = this.members[code] | this.members[code + 32]
-      }
       foldsAscii &&= this.members[code] === this.members[code + 32]
     }
     const kept = this.ranges().filter(([lo, hi]) => !(foldsAscii && lo >= 0x41 && hi <= 0x5a))

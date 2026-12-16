@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   getGitHubRuntimeRepoId,
@@ -9,7 +10,7 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../..
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { GitHubChecksTabState } from '../../github-checks-tab-state'
+import type { GitHubChecksTabState } from '../../github/github-checks-tab-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 /** The checks tab mints one of these per context; only its reference identity is ever read. */
@@ -86,9 +87,8 @@ export async function rerunPullRequestChecks(args: {
       args.committedChecksContextOwnerRef.current === rerunContextOwner
     ) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate('auto.components.PullRequestPage.788a782bb0', 'Failed to rerun checks')
+        readIpcErrorDetail(err) ??
+          translate('auto.components.PullRequestPage.788a782bb0', 'Failed to rerun checks')
       )
     }
   } finally {

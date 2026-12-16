@@ -3,7 +3,11 @@ import type {
   HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester
 } from '@/lib/browser/navigation/http-link-destinations'
 import { resolveFileLinkPath } from './files/terminal-file-link-target'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import { extractUncShareHost } from '../../../../../shared/file-access/unc-host'
+import {
+  isWindowsFileLinkHost,
+  toWindowsHostDrivePath
+} from '../../../../../shared/file-links/file-uri-path'
 import type { LinkHandlerDeps } from './files/terminal-link-handlers'
 import { classifyTerminalOscLinkTarget } from '../../../../../shared/terminal/links/terminal-osc-link-target'
 import { isTerminalOwnedLinkGesture } from './gestures/terminal-link-activation'
@@ -11,6 +15,14 @@ import { handleTerminalHttpLink } from './http/terminal-url-link-hit-testing'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { TerminalLinkActionContext } from './terminal-link-action-request'
 import { handleTerminalFileLink } from './files/terminal-file-link-actions'
+import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
+import {
+  getTerminalFileContext,
+  shouldOpenTerminalFileWithSystemDefault,
+  terminalPathWslDistro
+} from '../host-files/terminal-file-path-mapping'
+import { getCachedLocalHostname } from './terminal-local-hostname'
+import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 
 type TerminalLinkEvent = Pick<MouseEvent, 'metaKey' | 'ctrlKey'> &
   Partial<
@@ -26,21 +38,24 @@ type TerminalLinkEvent = Pick<MouseEvent, 'metaKey' | 'ctrlKey'> &
     >
   >
 
+type OscLinkDeps = Pick<LinkHandlerDeps, 'worktreeId' | 'worktreePath'> &
+  Partial<
+    Pick<
+      LinkHandlerDeps,
+      'runtimeEnvironmentId' | 'startupCwd' | 'terminalHomePath' | 'wslDistro' | 'sourceTabId'
+    >
+  > & {
+    terminalHandle?: string | null
+    sourceOwner?: HttpLinkSourceOwner
+    requestOpenLinksInAppPreference?: TerminalLinkRoutingPreferenceRequester
+    linkActionContext?: TerminalLinkActionContext | null
+    actionDestinations?: TerminalHttpLinkActionDestinations
+  }
+
 export function handleOscLink(
   rawText: string,
   event: TerminalLinkEvent | undefined,
-  deps: Pick<LinkHandlerDeps, 'worktreeId' | 'worktreePath'> &
-    Partial<
-      Pick<
-        LinkHandlerDeps,
-        'runtimeEnvironmentId' | 'startupCwd' | 'terminalHomePath' | 'wslDistro' | 'sourceTabId'
-      >
-    > & {
-      sourceOwner?: HttpLinkSourceOwner
-      requestOpenLinksInAppPreference?: TerminalLinkRoutingPreferenceRequester
-      linkActionContext?: TerminalLinkActionContext | null
-      actionDestinations?: TerminalHttpLinkActionDestinations
-    }
+  deps: OscLinkDeps
 ): boolean {
   // Desktop links require an intentional gesture; ordinary clicks/selecting must not open them. Mobile taps use WebView routing.
   if (!isTerminalOwnedLinkGesture(event)) {
@@ -57,13 +72,17 @@ export function handleOscLink(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link handlers read only the MouseEvent fields TerminalLinkEvent picks.
   const mouseEvent = event as MouseEvent
   const cwd = deps.startupCwd || deps.worktreePath
-  const target = classifyTerminalOscLinkTarget(rawText, {
-    windowsPathsFirst: isWindowsAbsolutePathLike(cwd),
-    // Reject foreign file hosts except standard Windows UNC file://server/share paths.
-    allowUncHost:
-      navigator.userAgent.includes('Windows') &&
-      isWindowsAbsolutePathLike(deps.worktreePath) &&
-      !deps.runtimeEnvironmentId
+  // Why: stripped before classifying, so a bare `/E:/` drive root stays a non-link.
+  const linkText = toWindowsHostDrivePath(rawText, cwd, deps.worktreePath)
+  const isWindows = isWindowsUserAgent()
+  const workspaceUncHost =
+    isWindows && !deps.runtimeEnvironmentId ? extractUncShareHost(deps.worktreePath) : null
+  const target = classifyTerminalOscLinkTarget(linkText, {
+    windowsPathsFirst: isWindowsFileLinkHost(cwd, deps.worktreePath),
+    // Permit only the workspace's own non-WSL SMB host; WSL paths are always allowed.
+    allowUncHost: false,
+    allowedUncHost: workspaceUncHost,
+    localHostname: localHostnameFor(deps, isWindows)
   })
   if (target?.kind === 'url') {
     return finish(
@@ -106,9 +125,29 @@ export function handleOscLink(
       file.line,
       file.column,
       mouseEvent,
-      deps,
+      {
+        ...deps,
+        onOpenFailure: (failure) => showFileLinkOpenFailureToast(file.absolutePath, failure)
+      },
       deps.linkActionContext,
       rawText
     )
   )
+}
+
+// rg and GNU ls name this machine in file URLs; SSH and runtime hosts name themselves.
+function localHostnameFor(deps: OscLinkDeps, isWindows: boolean): string | null {
+  const hostname = getCachedLocalHostname()
+  if (
+    !hostname ||
+    // Why: native Windows reads file://<this PC>/share as its own SMB share, not a local root path.
+    (isWindows && !terminalPathWslDistro(deps.worktreePath, deps.wslDistro))
+  ) {
+    return null
+  }
+  return shouldOpenTerminalFileWithSystemDefault(
+    getTerminalFileContext(deps.worktreeId, deps.worktreePath, deps.runtimeEnvironmentId)
+  )
+    ? hostname
+    : null
 }

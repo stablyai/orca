@@ -54,7 +54,8 @@ function closedWorkerHandle(
   db: OrchestrationDb
 ): string | null {
   if (located.location?.kind === 'terminal') {
-    return located.location.handle
+    // Another server's terminal is that server's to reopen.
+    return located.location.environmentId ? null : located.location.handle
   }
   if (located.lost !== 'terminal') {
     return null
@@ -69,6 +70,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     name: 'orchestration.callerShow',
     access: { kind: 'reads', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // Dispatch already admitted the environment's session; do not resolve another caller from params.
     handler: (
@@ -94,6 +96,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     name: 'orchestration.sessionAddress',
     access: { kind: 'reads', targets: { sessionId: 'session' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: SessionAddressParams,
     // Only host records know the chat's /clear root.
     handler: (params, { runtime }): OrchestrationSessionAddressResult => {
@@ -110,8 +113,10 @@ export const ORCHESTRATION_CALLER_METHODS = [
   }),
   defineOrchestrationMethod({
     name: 'orchestration.partyLocation',
-    access: { kind: 'reads', targets: { address: 'party', messageIds: 'message' } },
+    // Answered from this Orca's records, as partyOpen is: a paired server's answer is in its own terms.
+    access: { kind: 'localOnly', targets: { address: 'party', messageIds: 'message' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: PartyLocationParams,
     // Resolve the chat sender's live /clear successor on its owning host.
     handler: (params, ctx): Promise<OrchestrationPartyLocationResult> => locateParty(params, ctx)
@@ -120,6 +125,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     name: 'orchestration.partyOpen',
     access: { kind: 'localOnly', targets: { address: 'party', messageIds: 'message' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: PartyLocationParams,
     // The lookup, except that a terminal worker Orca closed resumes its conversation in a new terminal.
     handler: async (params, ctx): Promise<OrchestrationPartyLocationResult> => {

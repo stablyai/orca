@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAppStore } from '@/store/index'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -12,10 +12,13 @@ import {
   existingWslHostOfferFor,
   readExistingWslHosts,
   readWslHostOfferGate,
+  shouldOfferWslHost,
   wslHostOfferFor,
   type ExistingWslHostOffer
-} from '../../wsl-host-offer'
-import type { WslHostOffer } from '../../wsl-host-offer-actions'
+} from './wsl-host-offer'
+import type { WslHostOffer } from './wsl-host-offer-actions'
+import { resolveWslMappedDrivePath } from './wsl-mapped-drive-path'
+import { wslHostOfferProjectRef } from '../../../wsl-move/wsl-host-offer-move'
 
 type PendingOffer =
   | ({ kind: 'run-host' } & WslHostOffer)
@@ -25,22 +28,29 @@ type PendingOffer =
       source: AddRepoExistingWorkspaceSource
     } & ExistingWslHostOffer)
 
-/** Holds a local `\\wsl.localhost` add to offer its distro as a host; reads only the path (E9). */
+/** Holds a local `\\wsl.localhost` (or distro-mapped drive) add to offer its distro as a host (E9). */
 export function useAddRepoWslHostOffer(
   isOpen: boolean,
   {
     selectedHostId,
+    requestedHostId,
     handleSelectAddProjectHost: selectHost,
     // Starts a host that is not selectable yet; the user's click is what may start its distro.
     handleConnectAddProjectHost: connectHost
   }: {
     selectedHostId: ExecutionHostId | null
+    requestedHostId: ExecutionHostId
     handleSelectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
     handleConnectAddProjectHost: (hostId: ExecutionHostId) => Promise<boolean>
   },
   droppedHostPath: DroppedHostPath | null
 ): {
-  offer: (path: string, source: AddRepoExistingWorkspaceSource) => boolean
+  /** `isCurrent` is false once the add it answers for was closed or superseded. */
+  offer: (
+    path: string,
+    source: AddRepoExistingWorkspaceSource,
+    isCurrent?: () => boolean
+  ) => Promise<boolean>
   notice: (
     addLocalPath: (path: string, source: AddRepoExistingWorkspaceSource) => Promise<unknown>
   ) => ReactNode
@@ -64,23 +74,58 @@ export function useAddRepoWslHostOffer(
     setSeenDrop(droppedHostPath)
     setHostPath(null)
   }
+  // Each offer, close, reopen and host choice starts a new request; only the newest may show.
+  // Not the selected host settling: that would drop the add it answers for without a word.
+  const requestRef = useRef(0)
+  const requestScopeRef = useRef<string | null>(null)
+  useEffect(() => {
+    // Why compare: an effect re-run with the same scope (StrictMode, a remount) is no new request.
+    const scope = `${isOpen}:${requestedHostId}`
+    if (requestScopeRef.current !== scope) {
+      requestScopeRef.current = scope
+      requestRef.current += 1
+    }
+  }, [isOpen, requestedHostId])
   const offer = useCallback(
-    (path: string, source: AddRepoExistingWorkspaceSource): boolean => {
+    async (
+      path: string,
+      source: AddRepoExistingWorkspaceSource,
+      isCurrent: () => boolean = () => true
+    ): Promise<boolean> => {
+      const request = ++requestRef.current
       if (selectedHostId !== LOCAL_EXECUTION_HOST_ID) {
         return false
       }
-      const state = useAppStore.getState()
+      const before = useAppStore.getState()
+      const hosts = readExistingWslHosts(before)
+      // Only a path an offer could take asks main; ordinary adds never wait on it.
+      const mightOffer = hosts.length > 0 || shouldOfferWslHost(readWslHostOfferGate(before))
+      const sharePath = mightOffer ? await resolveWslMappedDrivePath(path) : null
+      if (request !== requestRef.current || !isCurrent()) {
+        // Closed, re-hosted or superseded while main resolved the drive: nothing to offer or add.
+        return true
+      }
+      // Already saved at its drive spelling: the add finds that project, never a second copy.
+      if (sharePath && wslHostOfferProjectRef(path)) {
+        return false
+      }
+      const offerPath = sharePath ?? path
+      const state = sharePath ? useAppStore.getState() : before
       // A distro that already runs as a host offers that host, not a second one.
-      const existing = existingWslHostOfferFor(path, readExistingWslHosts(state))
+      const existing = existingWslHostOfferFor(
+        offerPath,
+        sharePath ? readExistingWslHosts(state) : hosts
+      )
       if (existing) {
         setPending({ kind: 'existing-host', path, source, ...existing })
         return true
       }
-      const distro = wslHostOfferFor(path, readWslHostOfferGate(state))
+      const distro = wslHostOfferFor(offerPath, readWslHostOfferGate(state))
       if (!distro) {
         return false
       }
-      setPending({ kind: 'run-host', path, distro, source })
+      // Accepting adds the share spelling, the one a move onto the host can take.
+      setPending({ kind: 'run-host', path, distro, source, ...(sharePath ? { sharePath } : {}) })
       return true
     },
     [selectedHostId]

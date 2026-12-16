@@ -4,7 +4,7 @@ import {
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import { ClaudeDispatchContentError } from '../../claude/structured/claude-structured-dispatch-content'
+import { ClaudeDispatchContentError } from '../../claude/structured/dispatch/claude-structured-dispatch-content'
 import { JsonlRpcResponseError } from '../../jsonl-rpc/peer-reply'
 import type {
   AgentSessionDispatchOutcome,
@@ -72,7 +72,10 @@ export async function dispatchPiRpcMessage(
           session.selected,
           key,
           value,
-          { signal: input.signal },
+          {
+            signal: input.signal,
+            modelApplied: (model) => session.turns.usage.modelInForce(model)
+          },
           session.optionProof
         )
       } catch (error) {

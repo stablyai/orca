@@ -1,4 +1,6 @@
 export const FLAG_HELP_TEXT: Record<string, string> = {
+  org: '--org <id|name>        Organization to use when your Orca account has more than one',
+  switch: '--switch               Replace the Orca account this host is already signed in to',
   'external-worktree-visibility':
     '--external-worktree-visibility show|hide|inherit  Override or inherit non-Orca worktree visibility',
   'browser-profile':
@@ -18,7 +20,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--direction <dir>      Direction: up|down|left|right for scroll, horizontal|vertical for split',
   'display-name': '--display-name <name>  Override the Orca display name',
   environment:
-    "--environment <selector> Run against a saved paired Orca server (id or name), or `local` for this machine's own Orca over ORCA_ENVIRONMENT/ORCA_PAIRING_CODE; terminal handles belong to the server that issued them",
+    "--environment <selector> Run against a saved paired Orca server (id or name), a WSL host it relays (the `relayed-wsl:` selector `orca host list --include-wsl` prints), or `local` for this machine's own Orca over ORCA_ENVIRONMENT/ORCA_PAIRING_CODE; terminal handles belong to the server that issued them",
   'pairing-code':
     '--pairing-code <code>  Run against a remote Orca server using an orca://pair?... code',
   'element-index': '--element-index <n>   Element index from get-app-state',
@@ -28,17 +30,19 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--wait-submit <seconds> Wait up to this long to see the prompt start a turn; never resends',
   'retry-request':
     '--retry-request <id>  Reissue an earlier request by its ID; replays its result instead of repeating it',
-  force:
-    '--force                Force worktree removal when supported; does not force branch deletion',
+  'retry-launch':
+    '--retry-launch <operationId> Re-issue a lost agent launch with the operation ID from its error',
   focus: '--focus                Reveal the created terminal session in Orca',
-  for: '--for exit|tui-idle    Wait condition to satisfy',
+  headless:
+    '--headless             On a server or SSH host, open the tab in its own headless browser',
   'from-element-index': '--from-element-index <n> Source element index from get-app-state',
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',
   help: '--help                 Show this help message',
+  'include-wsl': '--include-wsl         Ask paired desktops for their WSL hosts',
   'include-visual-layouts': '--include-visual-layouts Include tab and pane topology in JSON output',
   interrupt: '--interrupt            Send as an interrupt-style input when supported',
-  'keep-open': '--keep-open            Keep the worker open after it finishes',
+  'keep-open': '--keep-open            Stay open after the worker finishes',
   'spec-file': '--spec-file <path|->  Read the spec from a file or stdin',
   id: '--id <id>             Identifier for a target item or permission',
   issue: '--issue <number|null>  Linked GitHub issue number',
@@ -103,14 +107,15 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'workspace-status':
     '--workspace-status <id> Board status id (defaults: todo, in-progress, in-review, completed)',
   staged: '--staged               Open staged source-control changes',
-  provider: '--provider <agent>     Agent id such as codex, claude, or gemini',
+  provider: '--provider <agent>     Agent id such as codex, claude, or antigravity',
   'source-context':
     '--source-context <json|null> Explicit TaskSourceContext for automation task/provider data',
   trigger: '--trigger <schedule>   Automation schedule preset, cron, or RRULE',
   schedule: '--schedule <schedule>  Alias for --trigger',
   time: '--time <HH:MM>        Time used with daily/weekdays/weekly presets',
   day: '--day <0-6>           Day used with weekly preset, Sunday=0',
-  timezone: '--timezone <tz>       IANA timezone for the automation',
+  timezone:
+    '--timezone <tz>       IANA timezone its times are in on every host (default: host clock)',
   enabled: '--enabled              Enable the automation',
   disabled: '--disabled             Disable the automation',
   current: '--current              Use the current Orca worktree linked Linear issue',
@@ -133,7 +138,9 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'value-stdin': '--value-stdin          Read value payload from stdin',
   'window-id': '--window-id <id>      Target a window id from list-windows',
   'window-index': '--window-index <n>   Target a window index from list-windows',
-  element: '--element <ref>        Element ref from snapshot (e.g. e3)',
+  element:
+    '--element <ref|sel>    Element ref from snapshot (e.g. @e3), CSS selector, or xpath=//...',
+  selector: '--selector <css|xpath> CSS selector or xpath=//... (alias for --element)',
   url: '--url <url>            URL to navigate to',
   value: '--value <text>         Value to fill or select',
   input: '--input <text>         Text to type at current focus',

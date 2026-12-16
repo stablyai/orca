@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeStoredTaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import { normalizeWorkspaceLinkedItem } from '../../../../shared/workspace-attachments/workspace-linked-item'
@@ -10,9 +11,19 @@ import { normalizeGitHubPRSuppressionUpdate } from '../../../../shared/worktree/
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../../shared/workspace-attachments/workspace-attachments'
 import {
-  mergeDiffCommentMutation,
+  applyDiffCommentWrite,
   type DiffCommentBaseMutation
 } from '../../../../shared/file-review/diff-comment-mutation'
+
+/** Create-time write only; never persisted. A create at a reused path replaces the old row. */
+export type WorktreeMetaCreateMutation = {
+  replaceExisting?: true
+}
+
+export type WorktreeMetaUpdateInput = Partial<WorktreeMeta> &
+  WorkspaceAttachmentMutation &
+  DiffCommentBaseMutation &
+  WorktreeMetaCreateMutation
 
 type WorktreeMetaIdentity = {
   instanceId: string
@@ -35,22 +46,42 @@ function createDefaultWorktreeMeta(): WorktreeMeta {
 
 export function mergeWorktreeMetaForWrite(
   existing: WorktreeMeta | undefined,
-  updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & DiffCommentBaseMutation,
+  updates: WorktreeMetaUpdateInput,
   identity?: WorktreeMetaIdentity
 ): WorktreeMeta {
-  const { diffCommentsBase, ...metaUpdates } = updates
-  if (diffCommentsBase !== undefined && metaUpdates.diffComments !== undefined) {
-    metaUpdates.diffComments = mergeDiffCommentMutation(
-      diffCommentsBase,
-      existing?.diffComments ?? [],
-      metaUpdates.diffComments
-    )
+  const {
+    diffCommentsBase: _diffCommentsBase,
+    deliveredDiffCommentSnapshots,
+    replaceExisting,
+    ...metaUpdates
+  } = updates
+  const base = replaceExisting ? undefined : existing
+  if (metaUpdates.diffComments !== undefined || deliveredDiffCommentSnapshots !== undefined) {
+    metaUpdates.diffComments = applyDiffCommentWrite(base?.diffComments, updates)
   }
-  const normalizedUpdates = normalizeWorkspaceAttachmentUpdate(existing, metaUpdates)
+  const normalizedUpdates = normalizeWorkspaceAttachmentUpdate(base, metaUpdates)
   const updated = {
-    ...(existing ?? createDefaultWorktreeMeta()),
-    ...normalizeGitHubPRSuppressionUpdate(normalizedUpdates, existing?.linkedPR),
+    ...(base ?? createDefaultWorktreeMeta()),
+    ...normalizeGitHubPRSuppressionUpdate(normalizedUpdates, base?.linkedPR),
     ...identity
+  }
+  const nextInstanceId = identity?.instanceId ?? metaUpdates.instanceId
+  const rotatingInstance =
+    Boolean(existing?.instanceId) &&
+    Boolean(nextInstanceId) &&
+    existing!.instanceId !== nextInstanceId
+  for (const key of [
+    'botOwner',
+    'automationProvenance',
+    'cliProvenance',
+    'orchestrationProvenance'
+  ] as const) {
+    if (
+      (rotatingInstance && metaUpdates[key] === undefined) ||
+      (Object.hasOwn(metaUpdates, key) && metaUpdates[key] === undefined)
+    ) {
+      delete updated[key]
+    }
   }
   updated.linkedWorkItem = normalizeWorkspaceLinkedItem(updated.linkedWorkItem)
   const sourceContext = normalizeStoredTaskSourceContext(updated.linkedTaskSourceContext)
@@ -62,4 +93,21 @@ export function mergeWorktreeMetaForWrite(
     : null
   updated.instanceId ||= randomUUID()
   return updated
+}
+
+let identityStampDefaults: WorktreeMeta | undefined
+
+/** True for the empty row a scan stamps to give a checkout an identity: nothing saved beyond instance, host and sort order. */
+export function isIdentityStampWorktreeMeta(meta: WorktreeMeta): boolean {
+  // Built once: a fresh write also mints a UUID, and only its field defaults are compared.
+  identityStampDefaults ??= mergeWorktreeMetaForWrite(undefined, {})
+  const fresh: Readonly<Record<string, unknown>> = identityStampDefaults
+  return Object.entries(meta).every(
+    ([key, value]) =>
+      key === 'instanceId' ||
+      key === 'hostId' ||
+      key === 'sortOrder' ||
+      value === undefined ||
+      isDeepStrictEqual(value, fresh[key])
+  )
 }

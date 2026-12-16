@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -19,6 +19,38 @@ export function listTrackedFiles(root, pathspecs) {
 export function readTrackedSources(root, pathspecs, include = () => true) {
   const sources = new Map()
   for (const rel of listTrackedFiles(root, pathspecs).filter(include)) {
+    try {
+      sources.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
+    } catch {
+      // Deleted in the working tree but still tracked.
+    }
+  }
+  return sources
+}
+
+/** Tracked files containing any literal string in `needles`; skips reading non-matching files from disk. */
+export function readTrackedSourcesMatching(root, pathspecs, needles, include = () => true) {
+  const uniqueNeedles = [...new Set(needles)].filter(Boolean)
+  if (uniqueNeedles.length === 0) {
+    return new Map()
+  }
+  const args = ['grep', '-l', '-F', '-z', '-a']
+  for (const needle of uniqueNeedles) {
+    args.push('-e', needle)
+  }
+  if (pathspecs.length > 0) {
+    args.push('--', ...pathspecs)
+  }
+  const res = spawnSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024
+  })
+  if (res.error || (res.status !== 0 && res.status !== 1)) {
+    return readTrackedSources(root, pathspecs, include)
+  }
+  const sources = new Map()
+  for (const rel of (res.stdout ?? '').split('\0').filter(Boolean).filter(include)) {
     try {
       sources.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
     } catch {
@@ -155,17 +187,59 @@ export function totalCount(counts) {
   return [...counts.values()].reduce((sum, count) => sum + count, 0)
 }
 
-/** Lowers baseline rows to `current` and keeps their notes; growth still has to be fixed in code. */
+/** Files renamed since the change's base (ORCA_CODE_QUALITY_BASE, else the merge base with origin/main). */
+function renamedSinceBase(root) {
+  try {
+    const base =
+      process.env.ORCA_CODE_QUALITY_BASE ||
+      execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], {
+        cwd: root,
+        encoding: 'utf8'
+      }).trim()
+    const fields = execFileSync(
+      'git',
+      ['diff', '-M', '--name-status', '-z', '--diff-filter=R', base],
+      {
+        cwd: root,
+        encoding: 'utf8'
+      }
+    )
+      .split('\0')
+      .filter(Boolean)
+    const renames = []
+    for (let index = 0; index + 2 < fields.length; index += 3) {
+      renames.push([fields[index + 1], fields[index + 2]])
+    }
+    return renames
+  } catch {
+    return []
+  }
+}
+
+/** Lowers baseline rows to `current` and keeps their notes; a renamed file keeps its row. Growth still needs a code fix. */
 export function pruneCountBaseline(root, baselinePath, header, current) {
   const file = path.join(root, baselinePath)
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  const baseline = parseCountBaseline(text)
+  const notes = parseCountNotes(text)
+  for (const [fromFile, toFile] of renamedSinceBase(root)) {
+    // Rows keyed `file:detail` move with their file too.
+    for (const from of [...baseline.keys()].filter(
+      (key) => key === fromFile || key.startsWith(`${fromFile}:`)
+    )) {
+      const to = `${toFile}${from.slice(fromFile.length)}`
+      if (!baseline.has(to) && !current.get(from)) {
+        baseline.set(to, baseline.get(from))
+        if (notes.has(from)) {
+          notes.set(to, notes.get(from))
+        }
+      }
+    }
+  }
   const pruned = new Map(
-    [...parseCountBaseline(text)].map(([rel, allowed]) => [
-      rel,
-      Math.min(allowed, current.get(rel) ?? 0)
-    ])
+    [...baseline].map(([rel, allowed]) => [rel, Math.min(allowed, current.get(rel) ?? 0)])
   )
-  fs.writeFileSync(file, formatCountBaseline(pruned, header, parseCountNotes(text)))
+  fs.writeFileSync(file, formatCountBaseline(pruned, header, notes))
   return totalCount(pruned)
 }
 
@@ -185,10 +259,18 @@ export function runCountRatchet(ratchet, root, arg) {
   const keep = (counts) => (inScope ? new Map([...counts].filter(([key]) => inScope(key))) : counts)
   const { grown, shrunk } = diffCounts(keep(current), keep(baseline))
   for (const { file, now, allowed } of grown) {
-    console.error(`${file}: ${now} ${ratchet.unit}, baseline allows ${allowed}.`)
+    const detail = ratchet.detail?.(file)
+    console.error(
+      `${file}: ${now} ${ratchet.unit}, baseline allows ${allowed}.${detail ? ` ${detail}` : ''}`
+    )
   }
   if (grown.length > 0) {
     console.error(ratchet.fix.join('\n'))
+    if (grown.some(({ allowed }) => allowed === 0) && shrunk.length > 0) {
+      console.error(
+        `A moved or renamed file keeps its allowance: ${ratchet.pruneCommand ?? `pnpm check:${ratchet.name}-ratchet --prune`} carries its row to the new path.`
+      )
+    }
   }
   for (const { file, now, allowed } of shrunk) {
     console.error(`${file}: now ${now}, baseline ${allowed}.`)

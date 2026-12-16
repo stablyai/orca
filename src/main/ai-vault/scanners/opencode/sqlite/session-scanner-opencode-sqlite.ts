@@ -23,16 +23,22 @@ import { zcodeVisibleMessageFilter } from '../../zcode/session-scanner-zcode-vis
 import { zcodeTranscriptOrder } from '../../zcode/session-scanner-zcode-order'
 import type SyncDatabase from '../../../../sqlite/sync-database'
 import { columnExists, tableExists } from '../../../../opencode-usage/schema-helpers'
+import { sessionTokenTotal } from '../../../../opencode-usage/opencode-usage-row-queries'
 
 const OPENCODE_SQLITE_PREVIEW_LIMIT = 5
 // Bound previews to recent messages to avoid scanning large historical tool blobs; worker timeout caps residual work.
 const OPENCODE_SQLITE_PREVIEW_MESSAGE_WINDOW = 100
 // Bounds a pathological single message; a real typed prompt is a handful of parts.
 const FIRST_USER_PROMPT_PART_LIMIT = 512
+// Previews skip hidden blocks of up to 256K chars; reading more of a part only costs worker heap.
+const OPENCODE_SQLITE_PREVIEW_TEXT_CHARS = 512 * 1024
+// The longest JSON string escape, `\uXXXX`.
+const MAX_JSON_ESCAPE_CHARS = 6
 
 type PreviewRow = {
   role: string | null
-  part_data: string
+  // Quoted before the cut: substr and the driver both stop at a raw NUL.
+  part_text_json: string | null
   time_created: number
   summary_title: string | null
   summary_body: string | null
@@ -72,6 +78,7 @@ function buildSessionQuery(db: SyncDatabase, agent: 'opencode' | 'zcode'): strin
                  ${sessionNumberColumnSelect(db, 'tokens_output')} AS tokens_output,
                  ${sessionNumberColumnSelect(db, 'tokens_reasoning')} AS tokens_reasoning,
                  ${sessionNumberColumnSelect(db, 'tokens_cache_read')} AS tokens_cache_read,
+                 ${sessionNumberColumnSelect(db, 'tokens_cache_write')} AS tokens_cache_write,
                  ${sessionNumberColumnSelect(db, 'cost')} AS cost,
                  ${messageCountSubquery} AS message_count
           FROM session s
@@ -129,6 +136,23 @@ export function extractPartText(partData: string): string | null {
   }
 }
 
+// The cut can end a long text mid-escape: drop that escape and close the string.
+function previewTextFromJson(json: string | null): string | null {
+  if (json === null) {
+    return null
+  }
+  for (let dropped = -1; dropped <= MAX_JSON_ESCAPE_CHARS; dropped++) {
+    const candidate = dropped === -1 ? json : `${json.slice(0, json.length - dropped)}"`
+    try {
+      const text: unknown = JSON.parse(candidate)
+      return typeof text === 'string' ? text : null
+    } catch {
+      // Try a shorter cut.
+    }
+  }
+  return null
+}
+
 function readFirstUserPromptFromOpenCodeDb(
   db: SyncDatabase,
   sessionId: string,
@@ -184,7 +208,9 @@ function buildPreviewQuery(db: SyncDatabase, agent: 'opencode' | 'zcode'): strin
     return null
   }
   return `SELECT json_extract(m.data, '$.role') AS role,
-                 p.data AS part_data,
+                 CASE WHEN json_type(p.data, '$.text') = 'text'
+                   THEN substr(json_quote(json_extract(p.data, '$.text')), 1, ${OPENCODE_SQLITE_PREVIEW_TEXT_CHARS})
+                 END AS part_text_json,
                  p.time_created,
                  json_extract(m.data, '$.summary.title') AS summary_title,
                  json_extract(m.data, '$.summary.body') AS summary_body
@@ -251,8 +277,7 @@ export function readOpenCodeSqliteSession(args: {
   accumulator.title = normalizeTitleText(row.title ?? '')
   accumulator.cwd = row.directory
   accumulator.model = extractModelId(row.model_json)
-  accumulator.totalTokens =
-    (row.tokens_input ?? 0) + (row.tokens_output ?? 0) + (row.tokens_reasoning ?? 0)
+  accumulator.totalTokens = sessionTokenTotal(row)
   accumulator.messageCount = row.message_count ?? 0
   updateTimeline(accumulator, row.time_created)
   updateTimeline(accumulator, row.time_updated)
@@ -273,7 +298,7 @@ export function readOpenCodeSqliteSession(args: {
       if (!previewRow) {
         continue
       }
-      const text = extractPartText(previewRow.part_data)
+      const text = previewTextFromJson(previewRow.part_text_json)
       if (!text) {
         continue
       }

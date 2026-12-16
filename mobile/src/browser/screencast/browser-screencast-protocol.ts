@@ -11,7 +11,8 @@ export const METADATA_KEYS = [
   'imageHeight',
   'scrollOffsetX',
   'scrollOffsetY',
-  'timestamp'
+  'timestamp',
+  'zoomFactor'
 ] as const
 
 export enum BrowserScreencastOpcode {
@@ -30,6 +31,8 @@ export type BrowserScreencastFrameMetadata = {
   scrollOffsetX?: number
   scrollOffsetY?: number
   timestamp?: number
+  /** The page's zoom; older hosts omit it. */
+  zoomFactor?: number
 }
 
 export type BrowserScreencastFrame = {
@@ -52,9 +55,12 @@ function byteToFormat(value: number): BrowserScreencastFormat | null {
   return null
 }
 
+const TEXT_DECODER = new TextDecoder()
+
 function decodeJson(bytes: Uint8Array): unknown {
   try {
-    return JSON.parse(new TextDecoder().decode(bytes)) as unknown
+    const parsed: unknown = JSON.parse(TEXT_DECODER.decode(bytes))
+    return parsed
   } catch {
     return null
   }

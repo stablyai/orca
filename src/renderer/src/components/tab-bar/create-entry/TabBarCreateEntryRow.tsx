@@ -15,13 +15,16 @@ import {
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import { cn } from '@/lib/class-names'
-import { FilePathCursorTooltip, FilenameFirstPath } from '@/components/file-path-cursor-tooltip'
+import {
+  FilePathCursorTooltip,
+  FilenameFirstPath
+} from '@/components/file-actions/file-path-cursor-tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SEARCH_ENGINE_LABELS } from '../../../../../shared/browser/navigation/browser-url'
 import { formatBrowserHistoryUrl } from '@/lib/browser/history/browser-history-match'
 import type { ActiveOption } from './tab-create-entry-active-option'
-import { BrowserFavicon } from '@/components/browser-favicon'
+import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
 import { AgentLaunchSetupButton } from '../../agent/AgentLaunchSetupButton'
 import type { AgentPickerDraft } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 
@@ -322,6 +325,16 @@ function getActionPresentation(
       showDetail: true
     }
   }
+  if (option.kind === 'agent' && option.option.botChat) {
+    const { bot, agent } = option.option.botChat
+    return {
+      // The bot's name stands in for the list's "<bot> · Side chats" heading, which a search hides.
+      detail: option.option.reason ?? bot.name,
+      icon: <AgentIcon agent={agent} size={14} />,
+      label: option.option.label,
+      showDetail: true
+    }
+  }
   if (option.kind === 'agent') {
     return {
       detail: [
@@ -360,7 +373,7 @@ function getActionPresentation(
   if (
     classification.kind === 'existing-file' ||
     classification.kind === 'absolute-file' ||
-    classification.kind === 'html-file-url'
+    classification.kind === 'file-url'
   ) {
     return {
       detail:
@@ -376,7 +389,9 @@ function getActionPresentation(
   return {
     detail: classification.relativePath,
     icon: <FilePlus className="size-3.5 shrink-0" aria-hidden="true" />,
-    label: t('auto.components.tab.bar.TabBarCreateEntry.d62d63b807', 'Create file'),
+    label: classification.outsideGit
+      ? t('tabBar.createEntry.outsideGit', 'Create outside Git')
+      : t('auto.components.tab.bar.TabBarCreateEntry.d62d63b807', 'Create file'),
     showDetail: true
   }
 }

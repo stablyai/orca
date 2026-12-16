@@ -6,8 +6,14 @@ import {
   type RetiredTerminalSurface
 } from './mobile-session-terminal-retirement'
 import { retireLeavesFromTerminalLayout } from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
+import { collectTerminalLayoutPaneLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { rebaseWorkspaceSessionTerminalMembership } from './workspace-session-terminal-membership-authority'
+import type { MembershipRewrites } from './workspace-session-membership-rewrites'
 import { advanceTerminalTopologyRevision } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
+import {
+  changedRelayKeys,
+  forgetDesktopRelayKeys
+} from '../../../../shared/workspace-session/desktop-relay-ownership'
 
 function visibleTypeForContentType(
   contentType: string | undefined
@@ -24,16 +30,9 @@ function visibleTypeForContentType(
   return contentType ? 'editor' : undefined
 }
 
-function layoutContainsLeaf(
-  node: WorkspaceSessionState['terminalLayoutsByTabId'][string]['root'],
-  leafId: string
-): boolean {
-  if (!node) {
-    return false
-  }
-  return node.type === 'leaf'
-    ? node.leafId === leafId
-    : layoutContainsLeaf(node.first, leafId) || layoutContainsLeaf(node.second, leafId)
+function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const { [key]: _omitted, ...rest } = record
+  return rest
 }
 
 function recordTerminalSurfaceRetirement(
@@ -71,7 +70,7 @@ export function retireTerminalSurfaceFromPersistence(
   const persistedTabs = session.tabsByWorktree[surface.worktreeId] ?? []
   const persistedTab = persistedTabs.find((tab) => tab.id === surface.parentTabId)
   const layout = session.terminalLayoutsByTabId?.[surface.parentTabId]
-  const exactLeafInLayout = Boolean(layout && layoutContainsLeaf(layout.root, surface.leafId))
+  const exactLeafInLayout = collectTerminalLayoutPaneLeafIds(layout).includes(surface.leafId)
   const leafPtyId = exactLeafInLayout ? layout?.ptyIdsByLeafId?.[surface.leafId] : undefined
   if (leafPtyId && leafPtyId !== surface.ptyId) {
     return session
@@ -198,7 +197,12 @@ export function retireTerminalSurfaceFromPersistence(
   }
   return recordTerminalSurfaceRetirement(
     {
-      ...session,
+      ...forgetDesktopRelayKeys(
+        session,
+        changedRelayKeys(session.remoteSessionIdsByTabId, remoteSessionIdsByTabId, [
+          surface.parentTabId
+        ])
+      ),
       activeTabId:
         session.activeTabId === surface.parentTabId ? nextActiveTabId : session.activeTabId,
       tabsByWorktree: {
@@ -212,23 +216,39 @@ export function retireTerminalSurfaceFromPersistence(
       ...(tabGroupLayouts ? { tabGroupLayouts } : {}),
       ...(session.activeGroupIdByWorktree ? { activeGroupIdByWorktree } : {}),
       ...(session.activeTabTypeByWorktree ? { activeTabTypeByWorktree } : {}),
-      ...(session.remoteSessionIdsByTabId ? { remoteSessionIdsByTabId } : {})
+      ...(session.remoteSessionIdsByTabId ? { remoteSessionIdsByTabId } : {}),
+      ...(removeParent && session.localOnlyScrollbackByTabId?.[surface.parentTabId]
+        ? {
+            localOnlyScrollbackByTabId: omitKey(
+              session.localOnlyScrollbackByTabId,
+              surface.parentTabId
+            )
+          }
+        : {})
     },
     surface,
     paneKey
   )
 }
 
+/** `rewrites`, when given, collects what the rebase changed beyond `incoming`. */
 export function sanitizeWorkspaceSessionTerminalRetirements(
   incoming: WorkspaceSessionState,
-  prior: WorkspaceSessionState | undefined
+  prior: WorkspaceSessionState | undefined,
+  rewrites?: MembershipRewrites
 ): WorkspaceSessionState {
-  if (
-    !prior?.terminalSurfaceTombstonesByPaneKey &&
-    !incoming.terminalSurfaceTombstonesByPaneKey &&
-    !prior?.terminalTopologyRevisionByRepoId
-  ) {
+  const hasPriorTombstones =
+    prior?.terminalSurfaceTombstonesByPaneKey !== undefined &&
+    Object.keys(prior.terminalSurfaceTombstonesByPaneKey).length > 0
+  const hasIncomingTombstones =
+    incoming.terminalSurfaceTombstonesByPaneKey !== undefined &&
+    Object.keys(incoming.terminalSurfaceTombstonesByPaneKey).length > 0
+  const hasLegacyTombstones = hasPriorTombstones || hasIncomingTombstones
+  if (!hasLegacyTombstones && !prior?.terminalTopologyRevisionByRepoId) {
     return incoming
+  }
+  if (!hasLegacyTombstones) {
+    return rebaseWorkspaceSessionTerminalMembership(incoming, prior, rewrites)
   }
   const bindings = {
     ...prior?.terminalPtyIncarnationsByPaneKey,
@@ -238,12 +258,13 @@ export function sanitizeWorkspaceSessionTerminalRetirements(
     ...prior?.terminalSurfaceTombstonesByPaneKey,
     ...incoming.terminalSurfaceTombstonesByPaneKey
   }
-  const hasLegacyTombstones = Object.keys(tombstones).length > 0
+  if (rewrites) {
+    // A legacy retirement can change any workspace.
+    rewrites.whole = true
+  }
   let next: WorkspaceSessionState = {
     ...incoming,
-    terminalPtyIncarnationsByPaneKey: hasLegacyTombstones
-      ? bindings
-      : incoming.terminalPtyIncarnationsByPaneKey,
+    terminalPtyIncarnationsByPaneKey: bindings,
     terminalSurfaceTombstonesByPaneKey: tombstones
   }
   for (const tombstone of Object.values(tombstones)) {
@@ -251,6 +272,7 @@ export function sanitizeWorkspaceSessionTerminalRetirements(
   }
   return rebaseWorkspaceSessionTerminalMembership(
     { ...next, terminalSurfaceTombstonesByPaneKey: {} },
-    prior
+    prior,
+    rewrites
   )
 }

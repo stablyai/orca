@@ -7,7 +7,7 @@ import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-g
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { ensureWorktreeGroup, findGroupForTab, updateGroup } from './tab-group-state'
-import { pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
+import { recordRecentTabActivation, sanitizeRecentTabIds } from './tab-selection-history'
 import {
   applyTabOrderSortValues,
   canReplacePreviewContentType,
@@ -19,7 +19,10 @@ import { emptySplitGroup, insertSplitGroup, splitGroupEntries } from './tabs-gro
 import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { createdTabPreviewFlag } from './tab-preview-flag'
 import { selectFolderWorkspaces } from '../../workspaces/catalog/workspace-record-fields'
-import { replaceRecordEntries, replaceTabBuckets } from '../../keyed-record-transitions'
+import {
+  replaceRecordEntries,
+  replaceTabBuckets
+} from '../../record-transitions/keyed-record-transitions'
 
 export function createTabsCreateActions(
   set: TabsSliceSet,
@@ -136,7 +139,7 @@ export function createTabsCreateActions(
         const sanitizedRecent = sanitizeRecentTabIds(group.recentTabIds, nextOrder)
         // Automation-created browsers paint without stealing the visible group selection.
         const nextRecent = shouldActivate
-          ? pushRecentTabId(sanitizedRecent, created.id)
+          ? recordRecentTabActivation(group.recentTabIds, nextOrder, group.activeTabId, created.id)
           : sanitizedRecent
         // The split insert and ensureGroup touch only this workspace.
         return {

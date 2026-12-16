@@ -8,39 +8,65 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal
 import type {
   StructuredAgentSessionEventTarget,
   StructuredAgentSessionSinkAdmission,
-  StructuredAgentSessionAppendOptions
+  StructuredAgentSessionAppendOptions,
+  LiveTextRead,
+  LiveTextReaders
 } from './structured-agent-session-event-sink'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
 export type StructuredAgentSessionPublishOptions = Pick<
   StructuredAgentSessionAppendOptions,
   'lifecycle'
 > & {
   coalescingKey?: string
+  /** False delivers subscriber metadata updates (e.g. command/skill lists) without renewing idle time. */
+  activity?: boolean
 }
 
+export const structuredPublishKey = (o: StructuredAgentSessionPublishOptions): string => {
+  const base = o.coalescingKey ?? 'publish'
+  return o.activity === false ? `${base}:passive` : base
+}
+
+/** `fence` is the acquisition fence this sink was bound to when the publication ran. */
 export type ChildWorkPublication = (
   evidence: readonly AgentChildWorkEvidence[],
-  publish: (journal: SqlAgentSessionJournal) => void
+  publish: (journal: SqlAgentSessionJournal, fence: number) => void
 ) => StructuredAgentSessionSinkAdmission
 
 export function createLiveTextPublication(
   submit: (
     operation: Omit<StructuredAgentSessionSinkOperation, 'sequence'>
   ) => StructuredAgentSessionSinkAdmission,
-  current: (bound: StructuredAgentSessionEventTarget) => boolean,
-  read: () => readonly AgentJournalRenderItem[]
+  target: () => StructuredAgentSessionEventTarget | null,
+  read: LiveTextRead
 ): () => StructuredAgentSessionSinkAdmission {
-  return () =>
-    submit({
-      bytes: 1,
-      publicationKey: 'live-text',
-      run: (bound) => {
-        if (current(bound)) {
-          bound.publishLiveText?.(read())
-        }
-      }
-    })
+  // Asked each window, so a viewer who arrives mid-stream gets the next one. A window with no row
+  // to deliver (a shortened reply, one past the live limit) is not admitted; the read it takes is
+  // the one the publication would take, kept by the sources until the text grows.
+  const nobodyTakes = (readers: LiveTextReaders | null | undefined): boolean =>
+    readers === null ||
+    (readers !== undefined &&
+      (readers.groups ?? [readers]).every((group) => read(group).length === 0))
+  // Streams flush together, so one decision serves every stream that grows in the same task.
+  let decided: StructuredAgentSessionSinkAdmission | undefined
+  return () => {
+    if (decided) {
+      return decided
+    }
+    decided = nobodyTakes(target()?.liveTextReaders?.())
+      ? { accepted: true }
+      : submit({
+          bytes: 1,
+          publicationKey: 'live-text',
+          run: (bound) => {
+            if (target() === bound) {
+              bound.publishLiveText?.(read)
+            }
+          }
+        })
+    queueMicrotask(() => (decided = undefined))
+    return decided
+  }
 }
 
 export function createChildWorkPublication(
@@ -55,7 +81,7 @@ export function createChildWorkPublication(
       run: (bound) =>
         bound.journal.readInOrder(() => {
           if (current(bound)) {
-            publish(bound.journal)
+            publish(bound.journal, bound.fence)
           }
         })
     })

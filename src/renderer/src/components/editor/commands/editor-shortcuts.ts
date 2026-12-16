@@ -4,6 +4,13 @@ import { useAppStore } from '@/store/index'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
 
+export {
+  installEditorHistoryNavigationShortcut,
+  installMonacoDiffHistoryBindings,
+  installMonacoEditorHistoryBindings,
+  registerDiffNavigationContexts
+} from './editor-navigation-shortcuts'
+
 export function editorShortcutMatches(
   actionId: KeybindingActionId,
   event: KeyboardEvent | ReactKeyboardEvent

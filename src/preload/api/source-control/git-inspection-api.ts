@@ -1,3 +1,5 @@
+import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
+import type { GitDiffEncodingOptions } from '../../../shared/git/diff/git-diff-encoding'
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
@@ -11,6 +13,7 @@ import type {
   GitUpstreamStatus
 } from '../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitUpstreamDivergedProbeMode } from '../../../shared/git/remotes/git-upstream-status'
 import type { WorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
 import type {
   GitHistoryItemRef,
@@ -90,9 +93,11 @@ export type GitInspectionApi = {
     filePath: string
     staged: boolean
     compareAgainstHead?: boolean
+    encoding?: GitDiffEncodingOptions
     oldPath?: string
     connectionId?: string
     wakeWslDistro?: boolean
+    taskFolderWorktreeId?: string
   }) => Promise<GitDiffResult>
   branchCompare: (args: {
     worktreePath: string
@@ -109,6 +114,7 @@ export type GitInspectionApi = {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
+    divergedProbeMode?: GitUpstreamDivergedProbeMode
   }) => Promise<GitUpstreamStatus>
   branchDiff: (args: {
     worktreePath: string
@@ -119,6 +125,7 @@ export type GitInspectionApi = {
       mergeBase: string
     }
     filePath: string
+    encoding?: GitDiffEncodingOptions
     oldPath?: string
     connectionId?: string
     wakeWslDistro?: boolean
@@ -128,6 +135,7 @@ export type GitInspectionApi = {
     commitOid: string
     parentOid?: string | null
     filePath: string
+    encoding?: GitDiffEncodingOptions
     oldPath?: string
     connectionId?: string
     wakeWslDistro?: boolean
@@ -158,4 +166,10 @@ export type GitInspectionApi = {
     sha: string
     connectionId?: string
   }) => Promise<string | null>
+  blame: (args: {
+    worktreePath: string
+    filePath: string
+    knownHeadOid?: string
+    connectionId?: string
+  }) => Promise<GitBlameResult>
 }

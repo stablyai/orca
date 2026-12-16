@@ -12,6 +12,8 @@ import type { JournalReplacementItem } from '../../agent-session-journal/context
 import { prepareLegacyTranscriptImport } from '../../agent-session-journal/history-import/journal-legacy-import'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
+import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
+import { copyNativeChatScratchFolder } from '../../conversation-files/native-chat-scratch-folder-copy'
 
 export async function prepareCreateTranscript(
   context: StructuredAgentSessionAttachContext,
@@ -77,7 +79,7 @@ async function readAdoptedTranscript(
     options: { filePath: adopt.transcriptPath, source: adopt.source, signal }
   })
   if (!prepared.ok) {
-    throw new Error(prepared.error)
+    throw isAgentSessionRefusalError(prepared.cause) ? prepared.cause : new Error(prepared.error)
   }
   if (prepared.items.length === 0) {
     throw agentSessionRefusalError('agent_session_identity_required', {
@@ -93,7 +95,12 @@ export async function importAdoptedTranscript(
   attached: AttachedJournal,
   record: AgentSessionRecord,
   prepared: JournalReplacementItem[] | null,
-  options: { uncommittedCreate?: true; store?: AgentSessionRecordStore } = {}
+  options: {
+    uncommittedCreate?: true
+    store?: AgentSessionRecordStore
+    stateDirectory?: string
+    logger?: StructuredAgentSessionLogger
+  } = {}
 ): Promise<JournalForkInstall | undefined> {
   if (params.fork) {
     const installation = await attached.journal.stageFork(params.fork.prepared, {
@@ -126,6 +133,15 @@ export async function importAdoptedTranscript(
       if (!installed) {
         await attached.journal.abortFork(installation)
       }
+    }
+    if (options.stateDirectory) {
+      await copyNativeChatScratchFolder(
+        options.stateDirectory,
+        params.fork.sessionId,
+        record.sessionId,
+        params.fork.prepared.visualFiles,
+        options.logger
+      )
     }
     return
   }

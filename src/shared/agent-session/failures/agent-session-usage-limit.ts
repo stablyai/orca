@@ -29,6 +29,15 @@ export function usageLimitResetsAt(value: unknown, now: number): number | undefi
     : undefined
 }
 
+/** The model family a per-model limit counts against, from the chat's model (`claude-fable-5-2` is
+ *  `Fable`); undefined when the model names no family with its own limit. */
+export function usageLimitModelFamily(model: string | undefined): string | undefined {
+  const family = /(?:^|[-\s])(fable|opus|sonnet|haiku)(?=$|[-\s\d[])/i.exec(
+    model?.trim() ?? ''
+  )?.[1]
+  return family ? family[0].toUpperCase() + family.slice(1).toLowerCase() : undefined
+}
+
 /** A limit as a reader meets it; undefined when it names nothing this build knows. */
 export function readAgentSessionUsageLimit(value: unknown): AgentSessionUsageLimit | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -45,18 +54,38 @@ export function readAgentSessionUsageLimit(value: unknown): AgentSessionUsageLim
     : undefined
 }
 
-/** A reset time in the reader's own clock: the time alone today, else with its day. */
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
+
+/** True when `resetsAt` falls on the same local calendar day as `now`. */
+export function isUsageLimitResetToday(resetsAt: number, now: number = Date.now()): boolean {
+  return new Date(resetsAt).toDateString() === new Date(now).toDateString()
+}
+
+/** A reset time in the reader's own clock: the time alone today, else with its day.
+ *  When `options.short` is true, another day within 7 days uses weekday + time (e.g. "Mon 1:13 AM"). */
 export function formatUsageLimitResetClock(
   resetsAt: number,
   now: number = Date.now(),
-  locale?: string
+  locale?: string,
+  options?: { hour24?: boolean; short?: boolean }
 ): string {
   const at = new Date(resetsAt)
-  const today = at.toDateString() === new Date(now).toDateString()
+  const today = isUsageLimitResetToday(resetsAt, now)
+  const timeFormat: Intl.DateTimeFormatOptions = options?.hour24
+    ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+    : { hour: 'numeric', minute: '2-digit' }
+  if (today) {
+    return new Intl.DateTimeFormat(locale, timeFormat).format(at)
+  }
+  if (options?.short && resetsAt >= now && resetsAt - now < SEVEN_DAYS_MS) {
+    const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(at)
+    const time = new Intl.DateTimeFormat(locale, timeFormat).format(at)
+    return `${weekday} ${time}`
+  }
   return new Intl.DateTimeFormat(
     locale,
-    today
-      ? { hour: 'numeric', minute: '2-digit' }
-      : { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
+    options?.short
+      ? { month: 'short', day: 'numeric', ...timeFormat }
+      : { weekday: 'short', month: 'short', day: 'numeric', ...timeFormat }
   ).format(at)
 }

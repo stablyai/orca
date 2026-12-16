@@ -1,17 +1,20 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { piRpcUsageSchema } from './rpc-protocol'
 import type { PiRpcModel } from './options/rpc-model-schema'
 
-const statsSchema = z.object({
-  contextUsage: z
-    .object({
-      tokens: z.number().nonnegative().nullable().optional(),
-      contextWindow: z.number().positive(),
-      percent: z.number().nullable().optional()
-    })
-    .optional()
-})
+const statsSchema = lazyZodSchema(() =>
+  z.object({
+    contextUsage: z
+      .object({
+        tokens: z.number().nonnegative().nullable().optional(),
+        contextWindow: z.number().positive(),
+        percent: z.number().nullable().optional()
+      })
+      .optional()
+  })
+)
 
 export class PiRpcContextUsage {
   private model?: PiRpcModel
@@ -27,20 +30,27 @@ export class PiRpcContextUsage {
     this.compactedTokens = parsed.success ? parsed.data.estimatedTokensAfter : undefined
   }
 
-  setModel(model: PiRpcModel | undefined, at: number): ProviderTimelineEvent[] {
-    const changed = model?.id !== this.model?.id || model?.provider !== this.model?.provider
+  /** A first sighting is no switch, yet its usage is read back: a replacement Pi starts fresh. */
+  setModel(
+    model: PiRpcModel | undefined,
+    at: number
+  ): { readBack: boolean; events: ProviderTimelineEvent[] } {
+    const readBack = model?.id !== this.model?.id || model?.provider !== this.model?.provider
+    const switched = readBack && this.model !== undefined
     this.model = model
-    return model?.contextWindow && model.contextWindow > 0
-      ? [
-          {
-            type: 'context.usage',
-            usage: {
-              window: { tokens: model.contextWindow, capturedAt: at },
-              ...(changed ? { used: { kind: 'unknown' as const, capturedAt: at } } : {})
+    const events: ProviderTimelineEvent[] =
+      model?.contextWindow && model.contextWindow > 0
+        ? [
+            {
+              type: 'context.usage',
+              usage: {
+                window: { tokens: model.contextWindow, capturedAt: at },
+                ...(switched ? { used: { kind: 'unknown' as const, capturedAt: at } } : {})
+              }
             }
-          }
-        ]
-      : []
+          ]
+        : []
+    return { readBack, events }
   }
 
   live(value: unknown, at: number): ProviderTimelineEvent[] {

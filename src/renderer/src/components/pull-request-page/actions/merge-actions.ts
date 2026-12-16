@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
@@ -16,7 +17,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { translate } from '@/i18n/i18n'
-import type { GitHubPRMergeStatePresentation } from '@/components/github-pr-merge-state'
+import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export async function changePullRequestState(args: {
@@ -87,9 +88,8 @@ export async function changePullRequestState(args: {
     args.applyStatePatch(previousState)
     // Why: full sentences per state — interpolating the localized verb into a template mangles other locales.
     toast.error(
-      err instanceof Error
-        ? err.message
-        : args.nextState === 'closed'
+      readIpcErrorDetail(err) ??
+        (args.nextState === 'closed'
           ? translate(
               'auto.components.PullRequestPage.closePullRequestFailed',
               'Failed to close pull request'
@@ -97,7 +97,7 @@ export async function changePullRequestState(args: {
           : translate(
               'auto.components.PullRequestPage.reopenPullRequestFailed',
               'Failed to reopen pull request'
-            )
+            ))
     )
   } finally {
     args.setStatePending(false)
@@ -110,6 +110,8 @@ export async function mergePullRequest(args: {
   mergeDisabled: boolean
   method: GitHubPRMergeMethod
   item: GitHubWorkItem
+  /** The PR head the page shows; the host refuses the merge if GitHub's head moved past it. */
+  expectedHeadSha: string | null
   repoPath: string | null
   repoId: string | null
   sourceContext?: TaskSourceContext | null
@@ -150,7 +152,8 @@ export async function mergePullRequest(args: {
               repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
               prNumber: args.item.number,
               method: args.method,
-              prRepo: args.prRepo
+              prRepo: args.prRepo,
+              expectedHeadSha: args.expectedHeadSha
             },
             { timeoutMs: 30_000 }
           )
@@ -160,7 +163,8 @@ export async function mergePullRequest(args: {
             sourceContext: args.sourceContext,
             prNumber: args.item.number,
             method: args.method,
-            prRepo: args.prRepo
+            prRepo: args.prRepo,
+            expectedHeadSha: args.expectedHeadSha
           })
     if (!result.ok) {
       toast.error(codeHostErrorText(result))
@@ -182,9 +186,8 @@ export async function mergePullRequest(args: {
     toast.success(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
   } catch (err) {
     toast.error(
-      err instanceof Error
-        ? err.message
-        : translate('auto.components.PullRequestPage.aae645d36d', 'Failed to merge pull request')
+      readIpcErrorDetail(err) ??
+        translate('auto.components.PullRequestPage.aae645d36d', 'Failed to merge pull request')
     )
   } finally {
     args.setMergePending(false)
@@ -258,11 +261,10 @@ export async function setPullRequestAutoMerge(args: {
     )
   } catch (err) {
     toast.error(
-      err instanceof Error
-        ? err.message
-        : enabled
+      readIpcErrorDetail(err) ??
+        (enabled
           ? translate('auto.components.PullRequestPage.d31f4b508c', 'Failed to enable auto-merge')
-          : translate('auto.components.PullRequestPage.973ef2fac9', 'Failed to disable auto-merge')
+          : translate('auto.components.PullRequestPage.973ef2fac9', 'Failed to disable auto-merge'))
     )
   } finally {
     args.setMergePending(false)

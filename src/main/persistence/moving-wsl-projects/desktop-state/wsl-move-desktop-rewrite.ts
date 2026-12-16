@@ -41,7 +41,11 @@ export function wslMoveDesktopRewriteContext(
 ): WslMoveDesktopRewriteContext {
   return {
     cutover,
-    rewritePath: createUncToLinuxPathRewriter(cutover.manifest.source.distro),
+    rewritePath: createUncToLinuxPathRewriter(
+      cutover.manifest.source.distro,
+      cutover.mappedDrives,
+      { linuxRoots: wslMoveScopeRootPaths(cutover.manifest) }
+    ),
     destinationHostId: toRuntimeExecutionHostId(cutover.destinationEnvironmentId),
     recordSeededHostWorkspaceIds: (workspaceIds) =>
       recordSeededHostWorkspaces(userDataPath, cutover.migrationId, workspaceIds)
@@ -188,11 +192,13 @@ export function runWslMoveDesktopRewritePass(
   return next
 }
 
-/** After a move commits: a no-op unless the internal WSL hosts gate is open. */
+/** Deferred maintenance can race or outlive a failed startup import. */
 export function runGatedWslMoveDesktopRewritePass(
   options: WslMoveDesktopRewritePassOptions
 ): Promise<void> {
-  return wslHostsServing() ? runWslMoveDesktopRewritePass(options) : Promise.resolve()
+  return wslHostsServing() && isWslMoveDesktopRewriteRegistryComplete()
+    ? runWslMoveDesktopRewritePass(options)
+    : Promise.resolve()
 }
 
 const COMMITTED_PHASE_INDEX = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
@@ -229,7 +235,8 @@ export function listPendingWslMoveRendererRewrites(
           distro: source.distro,
           scopeRepoIds: [...source.scopeRepoIds],
           scopeFolderWorkspaceIds: [...source.scopeFolderWorkspaceIds],
-          scopeRootPaths: wslMoveScopeRootPaths(cutover.manifest)
+          scopeRootPaths: wslMoveScopeRootPaths(cutover.manifest),
+          ...(cutover.mappedDrives?.length ? { mappedDrives: cutover.mappedDrives } : {})
         }
       ]
     })

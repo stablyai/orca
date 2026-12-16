@@ -3,11 +3,12 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { ChevronRightIcon, CircleIcon } from 'lucide-react'
 import * as ContextMenuPrimitive from 'radix-ui/context-menu'
 
+import { usePortalContainer } from './portal-container-context'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
-import { keepFocusWhileMenuCloses } from './menu-item-closing-focus'
+import { keepItemFromStealingFocus } from './menu-item-focus-guard'
 import { useMenuPointerHighlight } from './menu-pointer-highlight'
 import { MENU_SURFACE_CLASS } from './menu-surface'
 import {
@@ -15,6 +16,7 @@ import {
   MENU_LABEL_CLASS,
   MENU_SHORTCUT_CLASS,
   MENU_SUB_TRIGGER_CHEVRON_CLASS,
+  MENU_SWATCH_ITEM_CLASS,
   MenuDensityProvider,
   menuIndicatorItemVariants,
   menuItemVariants,
@@ -49,6 +51,8 @@ function ContextMenuSubTrigger({
   inset,
   children,
   density,
+  onPointerMove,
+  onPointerLeave,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.SubTrigger> & {
   inset?: boolean
@@ -60,6 +64,8 @@ function ContextMenuSubTrigger({
       data-slot="context-menu-sub-trigger"
       data-inset={inset}
       className={cn(menuSubTriggerVariants({ density: rowDensity, menu: 'context' }), className)}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
     >
       {children}
@@ -95,7 +101,7 @@ function ContextMenuSubContent({
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(pointerHighlight.ref)
   const subDensity = useMenuDensity(density)
   return (
-    <ContextMenuPrimitive.Portal>
+    <ContextMenuPrimitive.Portal container={usePortalContainer() ?? undefined}>
       <OverlayFocusScope value={scope}>
         <MenuDensityProvider value={subDensity}>
           <ContextMenuPrimitive.SubContent
@@ -135,7 +141,7 @@ function ContextMenuContent({
   const pointerHighlight = useMenuPointerHighlight(props)
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(pointerHighlight.ref)
   return (
-    <ContextMenuPrimitive.Portal>
+    <ContextMenuPrimitive.Portal container={usePortalContainer() ?? undefined}>
       <OverlayFocusScope value={scope}>
         <MenuDensityProvider value={density}>
           <ContextMenuPrimitive.Content
@@ -170,7 +176,7 @@ function ContextMenuItem({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Item> & {
   inset?: boolean
-  variant?: 'default' | 'destructive'
+  variant?: 'default' | 'destructive' | 'swatch'
   density?: MenuDensity
 }) {
   const rowDensity = useMenuDensity(density)
@@ -179,9 +185,14 @@ function ContextMenuItem({
       data-slot="context-menu-item"
       data-inset={inset}
       data-variant={variant}
-      className={cn(menuItemVariants({ density: rowDensity, menu: 'context' }), className)}
-      onPointerMove={keepFocusWhileMenuCloses(onPointerMove)}
-      onPointerLeave={keepFocusWhileMenuCloses(onPointerLeave)}
+      className={cn(
+        variant === 'swatch'
+          ? MENU_SWATCH_ITEM_CLASS
+          : menuItemVariants({ density: rowDensity, menu: 'context' }),
+        className
+      )}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
     />
   )

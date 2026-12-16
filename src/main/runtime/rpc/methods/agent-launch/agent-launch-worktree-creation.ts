@@ -47,6 +47,7 @@ export function agentLaunchWorkspaceFactory(
       promisedAgentChat,
       onWorkspaceCreated,
       startupPrompt,
+      startupDraft,
       agentArgs,
       cwd,
       launchSource,
@@ -85,7 +86,8 @@ export function agentLaunchWorkspaceFactory(
               ...(agentLaunchMovesHostWindow(context) ? params : withoutHostActivation(params)),
               ...(startupAgent ? { startupAgent } : {}),
               // Only offer startupPrompt with startupAgent when the typed line can carry it.
-              ...(startupPrompt ? { startupPrompt } : {})
+              ...(startupPrompt ? { startupPrompt } : {}),
+              ...(startupDraft ? { startupDraft } : {})
             },
             {
               automationProvenance,
@@ -111,6 +113,7 @@ export function agentLaunchWorkspaceFactory(
             : {}),
           ...(paneKey ? { startupPaneKey: paneKey } : {}),
           ...(startupLaunchPreferences ? { startupLaunchPreferences } : {}),
+          ...(startupDraft && startupAgent ? { startupDraftAgent: startupAgent } : {}),
           ...(accountEnv ? { startupAccountEnv: { ...accountEnv } } : {}),
           // Record the launch's agent on the workspace even when it has no startup terminal.
           createdWithAgent: agent,
@@ -139,7 +142,8 @@ export function agentLaunchWorkspaceFactory(
           ...(result.startupTerminal?.paneKey
             ? { startupTerminalPaneKey: result.startupTerminal.paneKey }
             : {}),
-          ...(warning ? { warning } : {})
+          ...(warning ? { warning } : {}),
+          ...(result.setupTrustMismatch ? { setupTrustMismatch: result.setupTrustMismatch } : {})
         }
       } catch (error) {
         releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)

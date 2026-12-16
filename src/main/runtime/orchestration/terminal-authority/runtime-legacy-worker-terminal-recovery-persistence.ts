@@ -1,11 +1,9 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { retireTerminalSurfaceFromPersistence } from '../../terminal/surface/mobile-session-terminal-persistence-retirement'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import {
-  reportWorkerTurnStop,
-  type WorkerTurnStopReportDeps
-} from '../workers/turn-stops/worker-turn-stop-report'
+import type { WorkerTurnStopReportDeps } from '../workers/turn-stops/worker-turn-stop-report'
+import { observeWorker } from '../workers/turn-stops/worker-presence-report'
 import {
   planLegacyWorkerTerminalRecovery,
   type LegacyWorkerTerminalRecoveryPlan
@@ -30,7 +28,7 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
     private readonly getStore: () => RuntimeStore | null,
     // A profile without a database has no workers to recover.
     private readonly getDb: () => OrchestrationDb | null,
-    private readonly getHostId: (worktreeId: string) => ExecutionHostId | null
+    private readonly getHostId: (worktreeId: string) => WorkspaceSessionPartitionId | null
   ) {}
 
   prepare(dispatchIds?: readonly string[]): LegacyWorkerTerminalRecoveryPlan {
@@ -49,8 +47,8 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
     }
     const getWorkspaceSession = store.getWorkspaceSession.bind(store)
     const setWorkspaceSession = store.setWorkspaceSession.bind(store)
-    const originals = new Map<ExecutionHostId, WorkspaceSessionState>()
-    const staged = new Map<ExecutionHostId, WorkspaceSessionState>()
+    const originals = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
+    const staged = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
     const dispatchIds = new Set<string>()
     let adopted = false
     try {
@@ -120,7 +118,7 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
   }
 
   reconcileMissing(
-    candidate: LegacyWorkerRecoveryCandidate,
+    candidate: Pick<LegacyWorkerRecoveryCandidate, 'dispatchId' | 'terminalHandle' | 'ptyId'>,
     lostWorkers: LostWorkerReport | null = null
   ): boolean {
     try {
@@ -147,15 +145,20 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
           .lastOutput(candidate.ptyId)
           .catch(() => undefined)
           .then((lastOutput) =>
-            reportWorkerTurnStop(
+            observeWorker(
               db,
               { kind: 'local', dispatch: before },
               {
-                from: candidate.terminalHandle,
-                reason: 'lost',
-                cause: 'its terminal was gone when Orca restarted',
-                lastOutput,
-                settled
+                presence: 'gone',
+                fence: candidate.terminalHandle,
+                legacyStopKey: 'gone',
+                gone: {
+                  from: candidate.terminalHandle,
+                  reason: 'lost',
+                  cause: 'its terminal was gone when Orca restarted',
+                  lastOutput
+                },
+                settle: () => settled
               },
               lostWorkers.reportDeps
             )

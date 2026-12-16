@@ -1,3 +1,4 @@
+import { remoteRuntimeOneLinkFor } from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
@@ -21,9 +22,16 @@ export function sendRemoteRuntimeRequestAbortable(
   signal?: AbortSignal,
   clientCapabilities: readonly RuntimeCapability[] = [],
   prepareRequest?: RuntimeRequestPreparation,
-  prepareGuard?: RuntimeRequestGuard
+  prepareGuard?: RuntimeRequestGuard,
+  responseTimeoutMs?: number
 ): Promise<RuntimeRpcResponse<unknown>> {
-  if (signal || clientCapabilities.length > 0 || prepareRequest || prepareGuard) {
+  if (
+    signal ||
+    clientCapabilities.length > 0 ||
+    prepareRequest ||
+    prepareGuard ||
+    responseTimeoutMs !== undefined
+  ) {
     return sendRemoteRuntimeRequestOnSocket(
       connection,
       method,
@@ -36,7 +44,8 @@ export function sendRemoteRuntimeRequestAbortable(
       undefined,
       prepareRequest,
       undefined,
-      prepareGuard
+      prepareGuard,
+      responseTimeoutMs
     )
   }
   return envelope
@@ -74,6 +83,11 @@ export function sendRemoteRuntimeConnectionRequestAbortable(
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<unknown>> {
+  // A host on one link takes this call there too, instead of on the cached request socket.
+  const oneLink = remoteRuntimeOneLinkFor(connection)
+  if (oneLink) {
+    return oneLink.request(method, params, timeoutMs, undefined, signal)
+  }
   return signal
     ? sendRemoteRuntimeConnectionRequest(
         environmentId,
@@ -95,9 +109,11 @@ export function sendRemoteRuntimeSharedControlRequestAbortable(
   envelope?: RuntimeOrchestrationEnvelope,
   signal?: AbortSignal,
   prepareRequest?: RuntimeRequestPreparation,
-  prepareGuard?: RuntimeRequestGuard
+  prepareGuard?: RuntimeRequestGuard,
+  responseTimeoutMs?: number,
+  idlePassive?: boolean
 ): Promise<RuntimeRpcResponse<unknown>> {
-  if (signal || prepareRequest || prepareGuard) {
+  if (signal || prepareRequest || prepareGuard || responseTimeoutMs !== undefined || idlePassive) {
     return sendRemoteRuntimeSharedControlRequest(
       environmentId,
       connection,
@@ -107,7 +123,9 @@ export function sendRemoteRuntimeSharedControlRequestAbortable(
       envelope,
       signal,
       prepareRequest,
-      prepareGuard
+      prepareGuard,
+      responseTimeoutMs,
+      idlePassive
     )
   }
   return envelope

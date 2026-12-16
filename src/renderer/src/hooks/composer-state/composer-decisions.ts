@@ -1,7 +1,4 @@
-import {
-  getLinkedWorkItemSuggestedName,
-  getLinkedWorkItemWorkspaceName
-} from '../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
@@ -12,7 +9,7 @@ import { isWorkspaceLinkedItemSourceContextMatch } from '../../../../shared/work
 import {
   getGitHubLinkedWorkItemIdentity,
   type SmartGitHubPrStartPointSelection
-} from './source-selection-decisions'
+} from './linked-work-items/source-selection-decisions'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 
@@ -109,10 +106,7 @@ function getLinkedWorkItemSeedName(
   if (!item) {
     return ''
   }
-  return (
-    getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing })?.seedName ??
-    getLinkedWorkItemSuggestedName(item)
-  )
+  return getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing }).seedName
 }
 
 export function getInitialAutoManagedWorkspaceName({

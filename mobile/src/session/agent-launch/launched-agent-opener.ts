@@ -12,7 +12,7 @@ export type LaunchedAgentOpens = Readonly<{
   paneKey: string | null
 }>
 
-type StackEntry = Readonly<{ name: string; params?: object }>
+type StackEntry = Readonly<{ key?: string; name: string; params?: object }>
 
 // Raw ids, as the host names them and as a stack entry's params hold them: Expo's parser decodes each path segment once, so they are compared as-is and never decoded again.
 type SessionIdentity = Readonly<{
@@ -30,7 +30,7 @@ export type LaunchedAgentOpenPlan =
 
 const SESSION_PATHNAME = '/h/[hostId]/session/[worktreeId]'
 
-function stringParams(entry: StackEntry): Record<string, string> {
+export function stringParams(entry: StackEntry): Record<string, string> {
   return Object.fromEntries(
     Object.entries(entry.params ?? {}).filter(
       (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''
@@ -38,7 +38,7 @@ function stringParams(entry: StackEntry): Record<string, string> {
   )
 }
 
-function showsSession(entry: StackEntry, session: SessionIdentity): boolean {
+export function showsSession(entry: StackEntry, session: SessionIdentity): boolean {
   const params = stringParams(entry)
   return (
     params.hostId === session.hostId &&
@@ -90,37 +90,42 @@ export function planLaunchedAgentOpen(args: {
   return { kind: shellReturns ? 'shell' : 'push', href }
 }
 
-type StackNavigation = {
-  getState: () => { index?: number; routeNames?: readonly string[]; routes: readonly StackEntry[] }
+export type StackNavigation = {
+  getState: () => {
+    key?: string
+    index?: number
+    routeNames?: readonly string[]
+    routes: readonly StackEntry[]
+  }
   getParent: () => StackNavigation | undefined
 }
 
 // The host stack is the navigator that declares the session screen; a nested navigator's state would hide it.
-function hostStackOf(navigation: StackNavigation | undefined): {
+export function hostStackOf(navigation: StackNavigation | undefined): {
+  key?: string
   stack: readonly StackEntry[]
   current: number
 } {
   for (let level = navigation; level; level = level.getParent()) {
     const state = level.getState()
     if (state.routeNames?.includes(HOST_SESSION_ROUTE)) {
-      return { stack: state.routes, current: state.index ?? state.routes.length - 1 }
+      return {
+        key: state.key,
+        stack: state.routes,
+        current: state.index ?? state.routes.length - 1
+      }
     }
   }
   return { stack: [], current: -1 }
 }
 
-/** Opens the launched agent's pane in its session; null when there is no pane or no clean way back to it. */
-export function useLaunchedAgentOpener(opens: LaunchedAgentOpens | null): (() => void) | null {
+// Planned at the press: the stack and the shell's grants are read, not subscribed to.
+function useLaunchedAgentPlanner() {
   const navigation = useNavigation<StackNavigation>()
   const router = useWorkspaceRouteHandoff()
   const shell = useShellSessionHandoff()
   const executionHost = useWorkspaceExecutionHost()
-  const paneKey = opens?.paneKey
-  if (!opens || !paneKey) {
-    return null
-  }
-  // Planned again at the press: the stack and the shell's grants are read, not subscribed to.
-  const plan = (): LaunchedAgentOpenPlan => {
+  const plan = (opens: LaunchedAgentOpens, paneKey: string): LaunchedAgentOpenPlan => {
     const host = hostStackOf(navigation)
     // This screen's own entry holds the raw host id; useLocalSearchParams would decode it a second time.
     const self = host.stack[host.current]
@@ -134,11 +139,7 @@ export function useLaunchedAgentOpener(opens: LaunchedAgentOpens | null): (() =>
           shellReturns: shell && shell.returns()
         })
   }
-  if (plan().kind === 'none') {
-    return null
-  }
-  return () => {
-    const step = plan()
+  const run = (step: LaunchedAgentOpenPlan, paneKey: string) => {
     switch (step.kind) {
       case 'set-params':
         return router.setParams({ paneKey })
@@ -151,5 +152,30 @@ export function useLaunchedAgentOpener(opens: LaunchedAgentOpens | null): (() =>
       case 'none':
         return undefined
     }
+  }
+  return { plan, run }
+}
+
+/** Opens the launched agent's pane in its session; null when there is no pane or no clean way back to it. */
+export function useLaunchedAgentOpener(opens: LaunchedAgentOpens | null): (() => void) | null {
+  const { plan, run } = useLaunchedAgentPlanner()
+  const paneKey = opens?.paneKey
+  if (!opens || !paneKey || plan(opens, paneKey).kind === 'none') {
+    return null
+  }
+  return () => run(plan(opens, paneKey), paneKey)
+}
+
+/** Opens a pane known only after a launch returns; false when there is no pane or no clean way to it. */
+export function useOpenLaunchedAgent(): (opens: LaunchedAgentOpens) => boolean {
+  const { plan, run } = useLaunchedAgentPlanner()
+  return (opens) => {
+    const { paneKey } = opens
+    const step = paneKey ? plan(opens, paneKey) : null
+    if (!paneKey || !step || step.kind === 'none') {
+      return false
+    }
+    run(step, paneKey)
+    return true
   }
 }
