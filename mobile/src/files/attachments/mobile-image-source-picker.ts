@@ -1,5 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker'
-import { File as FsFile } from 'expo-file-system'
+import { File as FsFile, FileMode } from 'expo-file-system'
 import * as ImagePicker from 'expo-image-picker'
 import { Platform } from 'react-native'
 import {
@@ -10,10 +10,7 @@ import {
 import { MobileImageBase64Accumulator } from './mobile-image-base64-accumulator'
 import { isPickedImageMime } from '../../platform/media-picking/mobile-picked-file-name'
 // Import permission errors from the Expo-free contract so page-side catches cannot pull native picker code into the bundle.
-import {
-  CameraPermissionError,
-  ImageLibraryPermissionError
-} from '../../platform/media-picking/media-picker-contract'
+import { CameraPermissionError } from '../../platform/media-picking/media-picker-contract'
 import type {
   MobileImageSource,
   PickedMobileImage
@@ -36,13 +33,13 @@ export function agentReadableLibraryImageOptions(): ImagePicker.ImagePickerOptio
 
 type MobileImageFileHandle = {
   readonly size: number | null
-  readBytesSync(length: number): Uint8Array
+  readBytes(length: number): Promise<Uint8Array>
   close(): void
 }
 
 type MobileImageFile = {
   readonly size: number
-  open(): MobileImageFileHandle
+  open(mode?: FileMode): MobileImageFileHandle
 }
 
 export type MobileImageFileFactory = (uri: string) => MobileImageFile
@@ -63,7 +60,7 @@ export async function readUriAsBase64(
 
   const file = createFile(uri)
   assertBytes(file.size)
-  const handle = file.open()
+  const handle = file.open(FileMode.ReadOnly)
   try {
     if (handle.size !== null) {
       assertBytes(handle.size)
@@ -75,7 +72,7 @@ export async function readUriAsBase64(
         MOBILE_IMAGE_READ_CHUNK_BYTES,
         CLIPBOARD_IMAGE_MAX_SOURCE_BYTES - bytesRead + 1
       )
-      const bytes = handle.readBytesSync(requested)
+      const bytes = await handle.readBytes(requested)
       if (bytes.byteLength === 0) {
         break
       }
@@ -121,15 +118,10 @@ async function* pickFromCamera(
 
 async function* pickFromLibrary(
   multiple: boolean,
-  requestPermission: typeof ImagePicker.requestMediaLibraryPermissionsAsync = ImagePicker.requestMediaLibraryPermissionsAsync,
   launch: typeof ImagePicker.launchImageLibraryAsync = ImagePicker.launchImageLibraryAsync,
   createFile: MobileImageFileFactory = defaultMobileImageFileFactory
 ): AsyncGenerator<PickedMobileImage> {
-  const permission = await requestPermission()
-  // Why: `granted` covers full + limited iOS access; only a hard denial blocks us.
-  if (!permission.granted) {
-    throw new ImageLibraryPermissionError()
-  }
+  // Expo’s OS library picker (PHPicker on iOS 14+, Photo Picker on Android) needs no permission preflight.
   const result = await launch({
     mediaTypes: ['images'],
     base64: false,
@@ -237,7 +229,6 @@ export async function* pickRecentPhotos(
 type MobileImagePickerDeps = {
   readonly requestCameraPermission?: typeof ImagePicker.requestCameraPermissionsAsync
   readonly launchCamera?: typeof ImagePicker.launchCameraAsync
-  readonly requestLibraryPermission?: typeof ImagePicker.requestMediaLibraryPermissionsAsync
   readonly launchLibrary?: typeof ImagePicker.launchImageLibraryAsync
   readonly launchFiles?: typeof DocumentPicker.getDocumentAsync
   readonly createFile?: MobileImageFileFactory
@@ -252,12 +243,7 @@ function pickMobileImagesWithMode(
     return pickFromCamera(deps?.requestCameraPermission, deps?.launchCamera, deps?.createFile)
   }
   if (source === 'library') {
-    return pickFromLibrary(
-      multiple,
-      deps?.requestLibraryPermission,
-      deps?.launchLibrary,
-      deps?.createFile
-    )
+    return pickFromLibrary(multiple, deps?.launchLibrary, deps?.createFile)
   }
   return pickFromFiles(multiple, deps?.launchFiles, deps?.createFile)
 }

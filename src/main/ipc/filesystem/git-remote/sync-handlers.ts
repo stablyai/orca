@@ -70,6 +70,7 @@ export function registerGitRemoteSyncHandlers(
         worktreeId?: string
         connectionId?: string
         pushTarget?: GitPushTarget
+        forSync?: boolean
       }
     ): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -95,10 +96,15 @@ export function registerGitRemoteSyncHandlers(
           admissionTier: 'interactive'
         })
       }
-      await gitFetch(worktreePath, materializedPushTarget, {
-        ...gitOptions,
-        admissionTier: 'interactive'
-      })
+      await gitFetch(
+        worktreePath,
+        materializedPushTarget,
+        {
+          ...gitOptions,
+          admissionTier: 'interactive'
+        },
+        args.forSync
+      )
     }
   )
 

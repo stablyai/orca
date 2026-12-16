@@ -60,8 +60,22 @@ export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsMinimalDisplayIntroSeen: false
 } as const satisfies Partial<PersistedState['ui']>
 
-export const NEW_OFFLINE_PROFILE_NOTICES = {
+/** Hide change announcements a new user never saw and hold later nudges until onboarding settles. */
+export const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
+  botFollowUpsChangeNoticeSeen: true,
+  codexTerminalServerIsolationNoticeSeen: true,
+  codexSharedSettingsNoticeSeen: true,
+  localBaseRefSuggestionFirstSkipped: false,
+  onboardingSettled: false
+} as const satisfies Partial<PersistedState['ui']>
+
+export const NEW_PROFILE_UI_SEEDS = {
   ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
+  ...NEW_PROFILE_FIRST_RUN_UI_SEEDS
+} as const satisfies Partial<PersistedState['ui']>
+
+export const NEW_OFFLINE_PROFILE_NOTICES = {
+  ...NEW_PROFILE_UI_SEEDS,
   statusBarCompactChangeNoticeDismissed: true,
   usagePercentageDisplayChangeNoticeDismissed: true
 } as const satisfies Partial<PersistedState['ui']>
@@ -99,7 +113,7 @@ export function newProfileSeededState(): PersistedState {
     },
     ui: {
       ...defaults.ui,
-      ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
+      ...NEW_PROFILE_UI_SEEDS,
       ...ONE_SHOT_MIGRATION_MARKERS.ui
     }
   }

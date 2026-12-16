@@ -1565,6 +1565,8 @@
       "noDiscordBots": "Discord 上还没有 bots",
       "noTelegramBots": "Telegram 上还没有 bots",
       "noLarkBots": "飞书 / Lark 上还没有 bots",
+      "queueFollowUps": "bot 工作时将后续消息排队",
+      "queueFollowUpsDescription": "开启后，机器人会等当前任务完成再处理新消息。关闭后，机器人会在下一步处理新消息。Slack 消息不受影响。",
       "askAgentSwitch": "切换 bot 的智能体前询问",
       "askAgentSwitchDescription": "在 bot 的主聊天中切换智能体前先确认，这也会更改该 bot 的默认智能体。"
     },
@@ -3719,7 +3721,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Linear 在 Orca 中的用法、设置清单、技能与提示示例",
         "pluginsTitle": "插件",
-        "pluginsDescription": "安装和管理 Orca 插件（Alpha 版）",
+        "pluginsDescription": "安装和管理 Orca 插件",
         "tasksDescription": "连接提供商、安装 Linear 技能，并选择任务中显示的内容",
         "artifactsTitle": "产物",
         "artifactsDescription": "与团队分享 HTML 和 Markdown 文件，并管理其公开链接",
@@ -4769,6 +4771,8 @@
         "linearModeHasWorktree": "有工作区",
         "linearModeHasWorktreeTooltip": "已关联 Orca 工作区的 Linear 工单",
         "linearEmptyHasWorktree": "还没有关联到 Orca 工作区的 Linear 工单，从 Linear 议题开始工作后会显示在这里",
+        "linearDueDate": "{{date}} 截止",
+        "linearOverdue": "已逾期 · {{date}}",
         "linearOpenAttachedWorkspace": "打开关联到 {{value0}} 的工作区",
         "linearWorktreesColumn": "工作区",
         "jiraSortAscending": "升序",
@@ -5246,7 +5250,6 @@
                 "c377a4f06a": "搜索",
                 "c392c749a6": "REST API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "预算范围",
                 "remainingOfLimitResetsIn": "剩余 {{remaining}} / {{limit}} · {{reset}} 后重置"
               }
             }
@@ -13356,8 +13359,6 @@
               "cards": {
                 "c90f2ef419": "重新检查",
                 "dd3529015d": "断开 {{value0}}",
-                "8b2408a8e5": "此运行时已连接 Jira，如果已连接的站点列表看起来过期，请重新检查",
-                "8c20e76308": "每个已连接的 Jira 站点都由活动运行时存储一个 Token",
                 "c24e56c532": "测试",
                 "3e7c10d286": "测试中...",
                 "a2c0015fb8": "已验证",
@@ -13365,16 +13366,11 @@
                 "60996beda6": "添加 Jira 站点",
                 "7ca5ffffdb": "从 Jira Cloud 议题浏览、创建并开始工作",
                 "a1093a06c7": "在显示设置操作前正在检查 Jira 访问权限",
-                "cef18762a2": "用 Linear 设置里的个人 API 密钥添加访问权限，完全访问密钥可看到密钥所有者能访问的所有团队",
-                "6224fe9d34": "每个已连接的 Linear 工作区都有一个由活动运行时存储的密钥，全权限密钥可覆盖密钥所有者可访问的所有团队，受限密钥可随时更换",
                 "1a12e33fe5": "添加 Linear 访问",
                 "622c224082": "添加工作区访问权限",
                 "eae4a9f16b": "添加 Linear 访问以浏览和链接议题",
                 "fe9231215b": "在显示设置操作前正在检查 Linear 访问权限",
                 "disconnect_all": "断开连接",
-                "account_scope_prefix": "账户范围",
-                "2d60ec7921": "使用 API 令牌连接 Jira Cloud 站点，或使用个人访问令牌（或用户名和密码）连接自托管 Jira。凭据会发送到所选的远程运行时，并以其支持的加密方式存储",
-                "977e360b71": "使用 API 令牌连接 Jira Cloud 站点，或使用个人访问令牌（或用户名和密码）连接自托管 Jira。凭据存储在本地，本地运行时存储支持时会加密",
                 "statusConnected": "已连接",
                 "statusNotConnected": "未连接",
                 "linearTokenName": "你的 Linear API 令牌",
@@ -13449,12 +13445,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "远程服务器：{{value0}}",
-          "remoteServerRateLimit": "{{value0}} API 额度从这台远程服务器上的 CLI 获取，要查看其他主机的额度，请在“设置”顶部的主机菜单中选择",
-          "localRateLimit": "{{value0}} API 额度从这台桌面客户端上的 CLI 获取，要查看服务器的额度，请在“设置”顶部的主机菜单中选择",
           "remoteServerCredentialsDefaultHost": "此提供商的凭据和账户检查由此远程服务器管理。若要使用其他主机，请在“设置 > 远程 Orca 服务器”中更改默认主机。",
-          "localCredentialsDefaultHost": "此提供商的凭据和账户检查由此桌面客户端管理。若要使用服务器，请在“设置 > 远程 Orca 服务器”中更改默认主机。",
-          "remoteServerIntegration": "此账户保存在该远程服务器上，此处的更改会在该服务器上生效。可在设置顶部的主机菜单中选择其他主机。",
-          "localIntegration": "此账户保存在此桌面客户端上。请在设置顶部的主机菜单中选择服务器以查看其账户。"
+          "localCredentialsDefaultHost": "此提供商的凭据和账户检查由此桌面客户端管理。若要使用服务器，请在“设置 > 远程 Orca 服务器”中更改默认主机。"
         },
         "settingOwnership": {
           "clientDefault": "客户端默认",
@@ -13731,10 +13723,8 @@
                   "installed": "已安装",
                   "notInstalled": "未安装",
                   "recheck": "重新检查",
-                  "description": "让智能体读取和编辑 Linear 任务，完整引导设置(连接 + 技能 + 可见性)位于设置 → 任务来源",
                   "copyFailed": "复制命令失败",
                   "copyCommand": "复制命令",
-                  "installedDescription": "智能体技能已安装，要更新，请运行：",
                   "copiedCommand": "命令已复制"
                 }
               },
@@ -14070,7 +14060,6 @@
           "settingsUpdateFailed": "无法保存插件设置",
           "install": "安装插件",
           "title": "插件",
-          "alpha": "Alpha 版",
           "description": "主题、语言、命令等",
           "logsFailed": "无法加载插件日志",
           "rollbackFailed": "无法回滚此插件",
@@ -14175,7 +14164,7 @@
         "plugins": {
           "search": {
             "title": "插件",
-            "description": "安装和管理 Orca 插件（Alpha 版）",
+            "description": "安装和管理 Orca 插件",
             "install": "安装插件",
             "permissions": "插件权限",
             "logs": "插件日志",
@@ -15415,9 +15404,6 @@
           "inUse": "使用中",
           "useName": "使用 {{value0}}",
           "use": "使用"
-        },
-        "PluginsAlphaNotice": {
-          "body": "插件接口可能会变化，细节可能有所不同"
         },
         "PluginStatus": {
           "needsReview": "需要审查",
@@ -17517,7 +17503,6 @@
           "16a9f0446a": "找不到要导入的 Ghostty 设置",
           "ad19e5c916": "导入中…",
           "906c4373fe": "设置",
-          "moreTerminalOptions": "更多终端选项（包括字体、光标和配色）位于 <settings>设置 → 终端</settings>",
           "8ca01945f2": "分隔线"
         },
         "use": {
@@ -17909,7 +17894,6 @@
                 "14e144f7a7": "GitLab API预算",
                 "0a891e8935": "REST API",
                 "953f7c6062": "此 GitLab 主机未返回速率限制标头",
-                "budget_scope_prefix": "预算范围",
                 "resetUnknown": "未知",
                 "remainingOfLimit": "剩余 {{remaining}}/{{limit}}，{{reset}} 后重置"
               }
@@ -19533,7 +19517,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "根据第一条智能体消息自动命名工作区",
             "731c5573df": "根据第一条消息自动命名"
           },
           "ContextualTourOverlaySurface": {
@@ -19589,15 +19572,15 @@
                     "creation": {
                       "project": {
                         "title": "选择项目",
-                        "body": "Orca 会把每个任务隔离到基于基础分支创建的独立工作树中"
+                        "body": "每个任务都有独立的工作树和分支。"
                       },
                       "name": {
-                        "title": "命名，或从已有工作开始",
-                        "body": "从关联的任务开始，可以得到简短的议题或 PR 名称；也可以留空，根据你发给智能体的第一条消息自动命名"
+                        "title": "为工作区命名",
+                        "body": "关联议题或 PR，或留空以自动命名。"
                       },
                       "agent": {
-                        "title": "选择由哪个智能体开始工作",
-                        "body": "选择创建此工作树时要打开的智能体"
+                        "title": "选择智能体",
+                        "body": "创建此工作树时自动打开。"
                       }
                     }
                   },
@@ -19655,7 +19638,7 @@
                       },
                       "scratchpad": {
                         "title": "也可当作草稿区使用",
-                        "body": "打开智能体、临时终端、笔记和浏览器标签页，同时不会弄乱你正在专注的工作树"
+                        "body": "打开智能体、终端、笔记和浏览器标签页，而不打乱当前工作区。"
                       }
                     }
                   },
@@ -20934,22 +20917,6 @@
       "ShortcutKeyCombo": {
         "07eb4985a1": "双击 {{value0}}"
       },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "已Star，谢谢！",
-            "githubOpened": "已打开 GitHub",
-            "opening": "正在打开…",
-            "starring": "正在Star…",
-            "openGithub": "打开 GitHub",
-            "starOnGithub": "在 GitHub 上点击 Star",
-            "onboardingCompleted": "入门流程已完成！",
-            "body": "如果你目前喜欢 Orca，在 GitHub 上点击 Star 可以帮助其他开发者发现它",
-            "dismiss": "关闭",
-            "later": "稍后"
-          }
-        }
-      },
       "nativeChat": {
         "contextMenu": {
           "copy": "复制"
@@ -21235,13 +21202,7 @@
         "dismiss": "知道了"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "显示软件包",
-        "55c86654b7": "复制安装命令",
-        "53e1559f99": "自动安装失败",
-        "a7ac6ec78b": "Orca 已下载更新，但无法自动安装系统包",
-        "82c6dbea00": "复制命令，在安装 Orca 的电脑上的系统终端中运行，完成后退出并重新打开 Orca 以运行新版本",
         "53c4b8e148": "没有可用的身份验证代理响应特权安装请求",
-        "c732bcbf8f": "正在检查软件包...",
         "aa57fa4f80": "命令已复制，在系统终端中运行以安装 {{value0}}，然后退出并重新打开 Orca",
         "b7e7c5bc95": "Orca 在构建此命令时会对照发布元数据检查下载的文件，系统包本身不做签名校验，此后 Orca 无法为该文件背书"
       },
@@ -21250,6 +21211,7 @@
         "streamConnectionUnreachable": "无法访问远程服务器",
         "streamRestartFailed": "重启远程浏览器串流失败",
         "streamCapabilityUnsupported": "所选运行时不支持远程浏览器串流",
+        "streamBrowserConnectionLost": "与远程浏览器的连接已断开。",
         "streamBrowserUnavailable": "远程浏览器不可用，请检查其在服务器上的设置"
       },
       "native": {
@@ -23033,8 +22995,6 @@
         "openRun": "打开运行",
         "notRead": "{{name}} 尚未读取此结果，它会随你的下一条消息一起发送",
         "read": "{{name}} 已随你的下一条消息读取此结果",
-        "sentWithOne": "已附带 1 个自动化结果发送",
-        "sentWithMany": "已附带 {{count}} 个自动化结果发送",
         "cleared": "此结果在聊天被清除前送达，不会发送给 {{name}}"
       },
       "slashCommandDescriptions": {
@@ -23258,9 +23218,7 @@
         "copyFailed": "复制失败",
         "copyIdentity": "复制 {{value0}}",
         "detachedCommit": "提交 {{head}}（非分支）",
-        "mainCheckout": "主工作树",
-        "turnWorking": "请等待此聊天回合完成",
-        "worktree": "工作树"
+        "turnWorking": "请等待此聊天回合完成"
       },
       "explicitChatWindows": "此智能体的聊天暂不支持 Windows。请改为在终端中打开",
       "fork": {
@@ -23505,12 +23463,12 @@
       },
       "creationChatNotOpened": "你的工作树已就绪，但聊天未能打开，请重试以打开聊天并带上你的消息",
       "usage": {
-        "description": "显示此聊天所用 Codex 账户的用量",
-        "loading": "正在加载 Codex 用量…",
-        "failed": "无法加载 Codex 用量，请重试",
+        "description": "显示此聊天的账号和用量",
+        "loading": "正在加载 {{provider}} 用量…",
+        "failed": "无法加载 {{provider}} 用量。",
         "codexVersion": "此 Codex 版本不报告用量，请更新 Codex",
         "apiKeyAuth": "使用 API 密钥时无法查看 Codex 用量，请使用 ChatGPT 账户登录 Codex 以查看用量",
-        "title": "Codex 用量",
+        "title": "{{provider}} 用量",
         "account": "此聊天使用的账户",
         "retry": "重试",
         "resetFailed": "无法重置 Codex 限额，请重试",
@@ -23521,7 +23479,14 @@
           "nothingToReset": "目前没有需要重置的内容",
           "noCredit": "此账户已没有剩余的 Codex 重置额度",
           "alreadyRedeemed": "该重置额度已被使用"
-        }
+        },
+        "noQuota": "无法获取此账号的配额。",
+        "claudeAccount": "Claude 账号",
+        "googleAccount": "已保存的 Google 账号",
+        "customAuth": "API 密钥或自定义端点",
+        "geminiKey": "Gemini API 密钥",
+        "signedOut": "未登录",
+        "unknown": "账号不可用"
       },
       "mcpApp": {
         "closed": "{{server}} 应用已关闭",
@@ -24078,7 +24043,7 @@
       },
       "needsYou": {
         "tag": "需要你",
-        "open": "打开"
+        "answered": "已回答"
       },
       "botFold": {
         "count": "{{count}} 条更新",
@@ -24408,11 +24373,11 @@
           "title": "你希望如何使用智能体？",
           "pickWhereAgentsOpen": "选择新智能体在哪里打开"
         },
-        "agentChat": {
-          "subtitle": "选择一个聊天界面智能体，不支持聊天的智能体会改在终端中打开"
-        },
         "agentTerminal": {
           "subtitle": "Orca 支持所有 CLI 智能体，选择你最常用的那个"
+        },
+        "agentChat": {
+          "subtitleShort": "新智能体将默认使用此项，可随时在设置中更改。"
         }
       },
       "skipConfirmation": {
@@ -24427,25 +24392,21 @@
         },
         "looks": {
           "activeNow": "当前",
-          "browsePlugins": "浏览插件",
           "browseThemePlugins": "浏览主题插件",
           "colorMode": "颜色模式",
           "darkLook": "深色外观",
           "darkLooks": "深色外观",
           "lightLook": "浅色外观",
           "lightLooks": "浅色外观",
-          "moreThemes": "更多主题",
           "next": "更多外观",
           "orcaDark": "Orca 深色",
           "orcaLight": "Orca 浅色",
-          "pluginsHint": "更多主题以插件形式提供",
           "previous": "上一组外观",
           "showsWhenDark": "系统为深色时显示",
           "showsWhenLight": "系统为浅色时显示",
           "slotLabel": "要编辑的外观",
           "sourceBuiltIn": "内置",
-          "sourceCommunity": "终端调色板",
-          "themes": "主题"
+          "sourceCommunity": "终端调色板"
         },
         "changeAnyTime": "可随时在设置中更改"
       },
@@ -24463,14 +24424,12 @@
         "useAgentOwnSettings": "使用 {{agent}} 自己的设置",
         "useOwnSettings": "使用各自的设置",
         "saveError": "无法更改权限，请重试",
+        "overridePrecedence": "单个智能体的权限设置可覆盖此开关",
         "ownSettingsDescription": "关闭时使用各智能体自己的设置，单个智能体的权限设置可覆盖此开关"
       },
       "agentStep": {
         "worksInChat": "支持聊天界面",
-        "chatAgents": "聊天界面智能体",
         "terminalAgents": "可作为终端智能体使用",
-        "terminalAgentsHint": "不支持聊天界面，因此会改用终端",
-        "chatAvailable": "支持聊天",
         "agentsOpenIn": "智能体打开方式",
         "terminalUi": "终端界面",
         "noAgentsForChat": "<em>未在 PATH 中找到智能体</em>，聊天界面支持 {{agents}}，可安装其中一个，或先继续，稍后再添加智能体",
@@ -24482,7 +24441,9 @@
         "terminalTipWeb": "可随时在<em>设置 → 入门清单</em>中切换回来，也可以通过 <em>+</em> 菜单在终端中启动任意智能体",
         "terminalTipCaption": "点击标签栏中的 <em>+</em>，然后选择标有 <em>(CLI)</em> 的智能体，如果已安装聊天智能体的 CLI，将鼠标悬停在其所在行上并点击终端图标即可使用 CLI",
         "chatTip": "也想用聊天？可随时在<em>设置 → 聊天界面</em>中开启",
-        "turnOnChat": "立即开启"
+        "turnOnChat": "立即开启",
+        "opensInTerminal": "在终端中打开",
+        "notInstalled": "未安装"
       },
       "agentSurface": {
         "chat": {
@@ -25513,6 +25474,9 @@
         },
         "split": {
           "bodyWithoutShortcut": "右键点击窗格查看拆分选项"
+        },
+        "parallel": {
+          "folderBody": "打开另一个工作区，让并行任务保持分离。"
         }
       },
       "badgeNew": "新功能",
@@ -25527,6 +25491,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "远程浏览器标签页现在会在此设备上渲染。localhost 页面通过共享主机，其他网站从你的网络加载。"
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "选择此工作区所属的项目。"
+        },
+        "name": {
+          "folderBody": "留空即可自动命名。"
+        },
+        "agent": {
+          "folderBody": "创建此工作区时自动打开。"
         }
       }
     },
@@ -25617,7 +25592,6 @@
           "stopAgentInWorkspaceTitle": "要停止“{{name}}”中的智能体吗？",
           "stopRunningCommandTitle": "要停止正在运行的命令吗？",
           "agentWorkStops": "当前的工作会停止，且不会继续",
-          "sleepWorkspaceInstead": "休眠工作区",
           "stopAgentSentence": "停止智能体",
           "stopAndClose": "停止并关闭"
         }
@@ -25679,13 +25653,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "无法断开与 Linear 的连接。",
-        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Linear 访问权限。",
-        "hostUnreachable": "无法从 {{host}} 读取 Linear 访问权限。此处不会改用本机信息替代。"
+        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Linear 访问权限。"
       },
       "jira": {
         "disconnectFailed": "无法断开与 Jira 的连接。",
-        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Jira 访问权限。",
-        "hostUnreachable": "无法从 {{host}} 读取 Jira 访问权限。此处不会改用本机信息替代。"
+        "updateHostToChange": "请先更新 {{host}} 上的 Orca，才能在此更改其 Jira 访问权限。"
       },
       "statusUnavailable": "不可用",
       "bitbucket": {
@@ -27723,7 +27695,6 @@
         "google": "谷歌",
         "accounts": "账户"
       },
-      "authMethod": "登录方式",
       "personal": "Google 账户",
       "gcpProject": "Google Cloud 项目",
       "settingsIncomplete": "请选择 Antigravity 账户类型并输入其 Google Cloud 项目和位置",
@@ -27777,8 +27748,6 @@
       "terminalDescription": "使用 agy 自己保存的账户。切换会应用于新的 agy 会话",
       "addAccountHelp": "要添加账户，请在 agy 中运行 /logout 并重新登录，然后在这里点击“保存”",
       "apiKeyGet": "获取 API 密钥",
-      "addAccount": "添加账户",
-      "addAccountInApp": "登录另一个 Google 账户。两个账户都会保存在这里，可随时切换",
       "chatCancelSignIn": "取消登录",
       "chatCopied": "已复制",
       "chatCopySignInLink": "复制登录链接",
@@ -27836,7 +27805,6 @@
       "terminalAccountFallbackDescription": "无法使用 {{selected}}：{{reason}}",
       "errors": {
         "accountsLoadFailed": "无法加载 Antigravity 账户。",
-        "incompleteAuthConfig": "Antigravity 账户设置不完整。请选择账户类型，并为 Gemini Enterprise 输入 Google Cloud 项目和区域。",
         "missingGcpFields": "请输入 Google Cloud 项目和区域。"
       },
       "addAdc": "此主机使用 gcloud。取消设置 AGY_ADC_AUTH 以添加 Google 账户。",
@@ -31969,9 +31937,7 @@
         "skipQuestion": "跳过此问题",
         "answered": "已回答",
         "answeredCount": "已回答 {{count}}/{{total}}",
-        "change": "更改",
-        "gotIt": "知道了",
-        "navigateTip": "导航"
+        "change": "更改"
       },
       "readMoreClosedFailed": "无法读取更多已关闭的条目",
       "wait": {
@@ -32816,6 +32782,7 @@
       "deliveryUnconfirmed": "投递未确认",
       "starting": "正在启动…",
       "notStarted": "尚未启动",
+      "continuedInNextMessage": "已在你的下一条消息中继续",
       "renameThreadNeedsHostUpdate": "需要先更新 {{host}} 上的 Orca，才能重命名话题",
       "pickLocalBot": "选择本机上的 bot",
       "claimWindowFailed": "无法将此分组添加到此窗口。",
@@ -34097,7 +34064,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "Discord 测试版目前名额已满。有新名额时我们会通知你。",
+        "capacityReached": "目前无法将 Orca 添加到更多 Discord 服务器。请稍后重试。",
         "off": "Discord 暂不可用。",
         "notAllowed": "此 Orca 账户尚未开通 Discord 功能。",
         "notLinked": "请先关联你的 Discord 账户，然后重试。",
@@ -34387,7 +34354,10 @@
         "invalidCredentials": "{{service}} 未接受这些凭据。请检查 App ID、App Secret 和地区。",
         "denied": "已在 {{service}} 中取消登录。请重新扫码或手动设置。",
         "qrDenied": "已在 {{service}} 中取消登录。",
-        "qrGeneric": "无法连接到 {{service}}。"
+        "qrGeneric": "无法连接到 {{service}}。",
+        "appAlreadyLinkedHost": "此 {{service}} 应用已在 {{host}} 上连接。请先在那里断开连接，或使用单独的应用。",
+        "appAlreadyLinkedLocal": "此 {{service}} 应用已在此电脑上连接。请先断开连接，或使用单独的应用。",
+        "appAlreadyLinked": "此 {{service}} 应用已在另一台电脑上连接。请先在那里断开连接，或使用单独的应用。"
       },
       "whoCanAsk": {
         "searchIn": "搜索 {{org}} 中的用户",
@@ -34541,15 +34511,26 @@
       "sameOwner": "请使用与这台 Mac 上账户不同的地址。"
     },
     "homeAgentSwitch": {
-      "continuesOn": "此主聊天将使用本机上的 {{agent}} 账户，在 {model} 上继续",
-      "changes": "变更内容",
-      "default": "成为该 bot 在自动化、新 Slack 话题、巡视、记忆维护和新支线聊天中的默认智能体",
-      "staysSame": "保持不变",
-      "kept": "当前对话、记忆、技能、工具和事项",
-      "others": "其他聊天和 Slack 话题仍保留各自的智能体",
-      "continuesOnRemote": "此主聊天将使用其所在电脑的 {{agent}} 账户，在 {model} 上继续",
       "title": "将 {{name}} 切换到 {{agent}}？",
-      "action": "切换到 {{agent}}"
+      "action": "切换到 {{agent}}",
+      "body": "此聊天、新聊天和自动化将使用 {{agent}}。其他聊天和 Slack 话题不会改变。"
+    },
+    "followUpsChangeNotice": {
+      "title": "新变化：机器人会更早读取消息",
+      "details": "详情"
+    },
+    "followUpsChangeDialog": {
+      "title": "给正在工作的机器人发消息",
+      "description": "机器人正在工作时，你发的新消息会如何处理？",
+      "steerTitle": "在下一步处理",
+      "steerTag": "新的默认方式",
+      "steerDescription": "机器人能更快收到更正，也可能在任务中途改变方向。",
+      "queueTitle": "等待任务完成",
+      "queueTag": "原来的方式",
+      "queueDescription": "当前任务不会中断，新消息会排队等待。",
+      "footnote": "Slack 消息不受影响。你可以随时在「设置 › 机器人」中更改此选项。",
+      "usePrevious": "恢复原来的方式",
+      "keepNew": "保留新默认方式"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",

@@ -104,6 +104,7 @@ async function seedClaudeChat(
   await store.proveOwner({
     sessionId,
     fence,
+    launchAccount: { kind: 'untracked' },
     ...(handle
       ? {
           link: {

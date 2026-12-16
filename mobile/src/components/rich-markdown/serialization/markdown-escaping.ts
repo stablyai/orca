@@ -1,3 +1,5 @@
+import { createRawMarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
+
 /** The five characters that cannot appear literally in the document's own markup. */
 const HTML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -28,12 +30,66 @@ function decodeEntityToken(entity: string): string | null {
   return null
 }
 
+// The character references the reader decodes.
+const ENTITY = String.raw`#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos`
+const ENTITY_REFERENCE = new RegExp(`&(${ENTITY});`, 'gi')
+
 // Resolve existing entities before re-escaping so &amp; cannot double-encode; range-check numeric code points to avoid throws, leaving unknown entities literal.
 export function decodeMarkdownEntities(value: string): string {
   return value.replace(
-    /&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi,
+    ENTITY_REFERENCE,
     (match, entity: string) => decodeEntityToken(entity) ?? match
   )
+}
+
+/** Keeps a character reference spelled out in text literal on the next read. */
+export function encodeLiteralEntities(value: string): string {
+  if (!value.includes('&')) {
+    return value
+  }
+  return value.replace(ENTITY_REFERENCE, '&amp;$1;')
+}
+
+function encodeOutsideCode(value: string, encode: (plain: string) => string): string {
+  const codeSpans = createRawMarkdownCodeSpanScanner(value)
+  let encoded = ''
+  let plainStart = 0
+  for (const run of value.matchAll(/`+/g)) {
+    const spanEnd = run.index < plainStart ? null : codeSpans.findSpanEnd(run.index)
+    if (spanEnd !== null) {
+      encoded += encode(value.slice(plainStart, run.index))
+      encoded += value.slice(run.index, spanEnd)
+      plainStart = spanEnd
+    }
+  }
+  return encoded + encode(value.slice(plainStart))
+}
+
+/** Leaves code spans as written because the reader shows their references verbatim. */
+export function encodeLiteralEntitiesOutsideCode(value: string): string {
+  if (!value.includes('&')) {
+    return value
+  }
+  return value.includes('`')
+    ? encodeOutsideCode(value, encodeLiteralEntities)
+    : encodeLiteralEntities(value)
+}
+
+const numericReference = (char: string) => `&#${char.charCodeAt(0)};`
+
+/**
+ * Spells out the brackets that would end or nest a link label on the next read. A code span in the text stays as
+ * written; any other backtick is spelled out too, so it cannot pair with one further on and show the references.
+ */
+export function encodeLinkLabelText(value: string): string {
+  const encode = (plain: string) =>
+    encodeLiteralEntities(plain).replace(/[[\]`]/g, numericReference)
+  return value.includes('`') ? encodeOutsideCode(value, encode) : encode(value)
+}
+
+/** An image alt ends at its first `]`, so that is kept as a reference; inside a link label a `[` can end it too. */
+export function encodeImageAltText(value: string, openingToo: boolean): string {
+  return encodeLiteralEntities(value).replace(openingToo ? /[[\]]/g : /\]/g, numericReference)
 }
 
 export function escapeLiteralHtml(value: string): string {
@@ -49,7 +105,7 @@ export function escapeAttr(value: string): string {
   return escapeHtml(value).replace(/\r\n?|\n/g, ' ')
 }
 
-const ENTITY_AT = /&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/iy
+const ENTITY_AT = new RegExp(`&(${ENTITY});`, 'iy')
 
 // Streams just enough decoded characters to inspect the URL scheme without decoding full 1.5 MiB URLs.
 // Strips ASCII controls everywhere and leading spaces only, so workspace filenames with spaces stay valid.
