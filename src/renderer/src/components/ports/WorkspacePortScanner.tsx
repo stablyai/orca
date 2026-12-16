@@ -1,5 +1,16 @@
 import { translate } from '@/i18n/i18n'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore
+} from 'react'
+import {
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -60,6 +71,11 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
   const repos = useAppStoreKey('repos')
   const removedRuntimeEnvironmentIds = useAppStoreKey('removedRuntimeEnvironmentIds')
   const sharedHosts = useSharedBotHosts()
+  const relayedHosts = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    relayedWslHostsSnapshot,
+    relayedWslHostsSnapshot
+  )
   const activeHost = useAppStoreFields(workspaceOwnerKeys, (state) =>
     state.activeWorktreeId ? getExecutionHostIdForWorktree(state, state.activeWorktreeId) : null
   )
@@ -80,11 +96,19 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
   const scanTargets = useMemo(
     () =>
       workspacePortScanTargets(
-        { repos, settings, removedRuntimeEnvironmentIds, sharedHosts },
+        { repos, settings, removedRuntimeEnvironmentIds, sharedHosts, relayedHosts },
         workspaceHosts,
         activeHost
       ),
-    [repos, settings, removedRuntimeEnvironmentIds, workspaceHosts, activeHost, sharedHosts]
+    [
+      repos,
+      settings,
+      removedRuntimeEnvironmentIds,
+      workspaceHosts,
+      activeHost,
+      sharedHosts,
+      relayedHosts
+    ]
   )
   const scanTargetsSignature = useMemo(
     () => scanTargets.map(workspacePortScanKeyForTarget).sort().join('\n'),
@@ -127,10 +151,6 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       if (targets.length === 0) {
         return Promise.resolve()
       }
-      for (const target of targets) {
-        lastRefreshByKeyRef.current.set(workspacePortScanKeyForTarget(target), batch)
-      }
-
       const generation = generationRef.current
       return Promise.all(
         targets.map(async (target) => {
@@ -146,6 +166,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
           if (!request) {
             return null
           }
+          lastRefreshByKeyRef.current.set(key, batch)
           try {
             return { key, request, result: await request.result }
           } catch (error) {

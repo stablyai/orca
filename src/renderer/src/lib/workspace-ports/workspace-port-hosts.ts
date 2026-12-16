@@ -1,3 +1,4 @@
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { authorityKey } from '../../../../shared/execution-host/host-authority'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
@@ -51,6 +52,7 @@ export function selectWorkspacePortHosts(
 export function workspacePortScanTargets(
   registry: Pick<AppState, 'repos' | 'settings' | 'removedRuntimeEnvironmentIds'> & {
     sharedHosts: readonly { environmentId: string }[]
+    relayedHosts: ReadonlyMap<string, unknown>
   },
   workspaceHosts: ReadonlySet<ExecutionHostId | null>,
   activeHost: ExecutionHostId | null
@@ -69,10 +71,19 @@ export function workspacePortScanTargets(
   for (const { environmentId } of registry.sharedHosts) {
     hosts.delete(toRuntimeExecutionHostId(environmentId))
   }
-  return [...hosts]
-    .filter((host) => !isRemovedRuntimeHostId(host, registry.removedRuntimeEnvironmentIds))
-    .map(runtimeRpcTargetForAuthorityKey)
-    .filter((target) => target !== null)
+  return (
+    [...hosts]
+      .filter((host) => !isRemovedRuntimeHostId(host, registry.removedRuntimeEnvironmentIds))
+      .map(runtimeRpcTargetForAuthorityKey)
+      .filter((target) => target !== null)
+      // The focused workspace or an old repo row can outlive its distro listing.
+      .filter(
+        (target) =>
+          target.kind === 'local' ||
+          !parseRelayedWslHostEnvironmentId(target.environmentId) ||
+          registry.relayedHosts.has(target.environmentId)
+      )
+  )
 }
 
 /** A streamed browser tab must name a workspace on the endpoint that reported the listener. */

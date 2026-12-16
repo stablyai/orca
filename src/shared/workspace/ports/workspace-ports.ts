@@ -44,6 +44,7 @@ export type WorkspacePort =
 export type WorkspacePortScanRequest = {
   repoId?: string
   background?: boolean
+  fresh?: boolean
 }
 
 export type WorkspacePortAdvertisedUrlChangedEvent =

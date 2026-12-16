@@ -57,11 +57,17 @@ export function publishWorkspacePortScanForHost(
   if (!args.request.isCurrent()) {
     return
   }
-  const scansByKey = { ...args.getWorkspacePortScansByKey(), [args.request.key]: args.scan }
+  const published = args.getWorkspacePortScansByKey()
+  const previous = published[args.request.key]
+  const scan =
+    args.scan.unavailableReason && previous
+      ? { ...args.scan, platform: previous.platform, ports: previous.ports }
+      : args.scan
+  const scansByKey = { ...published, [args.request.key]: scan }
   const merged = mergeWorkspacePortScans(scansByKey)
   args.replaceWorkspacePortScans(scansByKey, {
     key: Object.keys(scansByKey).length > 1 ? WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY : args.request.key,
-    result: merged ?? args.scan
+    result: merged ?? scan
   })
 }
 
@@ -97,13 +103,7 @@ export async function refreshWorkspacePortScanForTarget(
       args.onError(unavailableReason)
       return
     }
-    const previous = args.getWorkspacePortScansByKey()[request.key]
-    scan = {
-      platform: previous?.platform ?? 'unknown',
-      scannedAt: Date.now(),
-      ports: previous?.ports ?? [],
-      unavailableReason
-    }
+    scan = { platform: 'unknown', scannedAt: Date.now(), ports: [], unavailableReason }
   }
   if (!args.signal?.aborted) {
     publishWorkspacePortScanForHost({ ...args, request, scan })

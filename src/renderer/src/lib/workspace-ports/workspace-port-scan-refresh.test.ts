@@ -81,3 +81,52 @@ it('excludes a newly shared host from publication and manual refresh', async () 
   await pending
   expect(publisher.getWorkspacePortScansByKey()).toEqual({})
 })
+
+it('keeps a manual refresh current through passive ticks and the stop settlement gap', async () => {
+  setWorkspacePortScanTargets([remote])
+  const delayed = Promise.withResolvers<WorkspacePortScanResult>()
+  vi.mocked(runWorkspacePortScanForTarget)
+    .mockReturnValueOnce(delayed.promise)
+    .mockResolvedValue(latest)
+  const first = startWorkspacePortScan(remote, { fresh: true, holdUntilSettled: true })!
+  expect(startWorkspacePortScan(remote, { mode: 'visible' })).toBeNull()
+  delayed.resolve(latest)
+  await first.result
+  expect(startWorkspacePortScan(remote, { mode: 'poll' })).toBeNull()
+  expect(first.isCurrent()).toBe(true)
+  const settled = startWorkspacePortScan(remote, { fresh: true })!
+  first.release()
+  expect(startWorkspacePortScan(remote, { mode: 'poll' })).toBeNull()
+  await settled.result
+  expect(startWorkspacePortScan(remote, { mode: 'poll' })).not.toBeNull()
+})
+
+it('retains a host’s last listeners on a resolved failure until it reports a reachable empty scan', async () => {
+  setWorkspacePortScanTargets([local])
+  const publisher = createPublisher()
+  const args = { ...publisher, runtimeTarget: local }
+  const ports = [
+    {
+      kind: 'external' as const,
+      id: 'tcp:3000',
+      port: 3000,
+      bindHost: '0.0.0.0',
+      connectHost: 'localhost',
+      protocol: 'http' as const
+    }
+  ]
+  vi.mocked(runWorkspacePortScanForTarget)
+    .mockResolvedValueOnce({ ...latest, ports })
+    .mockResolvedValueOnce({ ...latest, platform: 'unknown', unavailableReason: 'offline' })
+    .mockResolvedValueOnce(latest)
+  await refreshWorkspacePortScanForTarget(args)
+  await refreshWorkspacePortScanForTarget(args)
+  expect(publisher.getWorkspacePortScansByKey()['local:all']).toEqual({
+    platform: 'linux',
+    scannedAt: 2,
+    ports,
+    unavailableReason: 'offline'
+  })
+  await refreshWorkspacePortScanForTarget(args)
+  expect(publisher.getWorkspacePortScansByKey()['local:all']).toEqual(latest)
+})

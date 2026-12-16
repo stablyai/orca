@@ -3,10 +3,8 @@ import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/
 import { translate } from '@/i18n/i18n'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { workspaceForExternalPort } from './workspace-port-hosts'
-import {
-  activateAndRevealWorkspace,
-  activateAndRevealWorktree
-} from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import type { WorkspacePortGroup } from './workspace-port-groups'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { startWorkspacePortScan } from './workspace-port-scan-requests'
@@ -54,13 +52,12 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms))
 }
 
-export function workspacePortOwnerWorktreeId(port: WorkspacePort): string | null {
-  return port.kind === 'workspace' ? port.owner.worktreeId : null
-}
-
-export function goToWorkspacePortOwner(port: WorkspacePort): boolean {
-  const worktreeId = workspacePortOwnerWorktreeId(port)
-  return Boolean(worktreeId && activateAndRevealWorktree(worktreeId))
+export function goToWorkspacePortOwner(group: WorkspacePortGroup): boolean {
+  return Boolean(
+    activateAndRevealWorkspace(group.worktreeId, {
+      executionHostId: getRuntimeTargetHostId(group.runtimeTarget)
+    })
+  )
 }
 
 /** The URL a port opens at: its labelled localhost name when one is set up locally, else its raw URL. */
@@ -129,13 +126,9 @@ export async function openWorkspacePortInBrowser(args: {
     args.port.kind === 'workspace'
       ? args.port.owner.worktreeId
       : workspaceForExternalPort(useAppStore.getState(), executionHostId)
-  if (!worktreeId) {
-    return { ok: false, reason: workspacePortTargetUnavailableReason() }
-  }
   // The browser itself supplies the initial surface, so activation must not spawn a shell.
-  if (args.port.kind === 'workspace') {
-    activateAndRevealWorktree(worktreeId, { providesInitialSurface: true })
-  } else if (
+  if (
+    !worktreeId ||
     !activateAndRevealWorkspace(worktreeId, { executionHostId, providesInitialSurface: true })
   ) {
     return { ok: false, reason: workspacePortTargetUnavailableReason() }
@@ -165,7 +158,7 @@ export async function openWorkspacePortInBrowser(args: {
     }
   }
   try {
-    args.createBrowserTab(worktreeId, url, { activate: true })
+    args.createBrowserTab(worktreeId, url, { activate: true, executionHostId })
     return { ok: true }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -183,7 +176,7 @@ export async function refreshWorkspacePortScanAfterStop(
   if (!args.runtimeTarget) {
     return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
-  const first = startWorkspacePortScan(args.runtimeTarget, { fresh: true })
+  const first = startWorkspacePortScan(args.runtimeTarget, { fresh: true, holdUntilSettled: true })
   if (!first) {
     return { ok: true }
   }
@@ -224,6 +217,7 @@ export async function refreshWorkspacePortScanAfterStop(
     }
     return { ok: true }
   } finally {
+    first.release()
     args.setWorkspacePortScanRefreshing(false)
   }
 }

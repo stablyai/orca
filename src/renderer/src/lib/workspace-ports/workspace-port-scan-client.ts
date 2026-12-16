@@ -111,14 +111,17 @@ export type WorkspacePortScanMode = 'manual' | 'visible' | 'poll'
 export async function runWorkspacePortScanForTarget(
   target: RuntimeClientTarget,
   repoId?: string,
-  mode: WorkspacePortScanMode = 'manual'
+  mode: WorkspacePortScanMode = 'manual',
+  fresh = false
 ): Promise<WorkspacePortScanResult> {
   const params = {
     ...(repoId ? { repoId } : {}),
     ...(mode === 'poll' ? { background: true } : {})
   }
   if (target.kind === 'local') {
-    return requireWorkspacePortScanResult(await window.api.workspacePorts.scan(params))
+    return requireWorkspacePortScanResult(
+      await window.api.workspacePorts.scan(fresh ? { ...params, fresh } : params)
+    )
   }
   try {
     const result = await callRuntimeRpc<WorkspacePortScanResult>(

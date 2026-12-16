@@ -23,7 +23,6 @@ import { scanWorkspacePorts } from './local-workspace-port-scanner'
 import * as platformScanner from './local-workspace-platform-port-scanner'
 import type { PlatformListeningPortScan } from './local-workspace-port-scan-state'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
-import type { WorkspacePortScanResult } from '../../shared/workspace/ports/workspace-ports'
 
 const {
   attributePortsToWorkspaces,
@@ -396,7 +395,7 @@ describe('workspace-port-probe-cache', () => {
     expect(reconcileSpy.mock.calls[1]?.[0]?.has(activeId)).toBe(true)
   })
 
-  it('deduplicates concurrent scans by revision key and recovers cleanly after a mid-scan failure', async () => {
+  it('shares an observation by revision but queues a fresh one even if the first fails', async () => {
     const store = createStore()
     const wt1 = join(workDir, 'wt-live')
     mkdirSync(wt1, { recursive: true })
@@ -421,20 +420,24 @@ describe('workspace-port-probe-cache', () => {
     const firstScanPromise = new Promise<PlatformListeningPortScan>((_resolve, reject) => {
       rejectFirst = reject
     })
-    const scanSpy = vi
-      .spyOn(platformScanner, 'scanPlatformListeningPorts')
+    let listening = false
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts')
       .mockImplementationOnce(() => firstScanPromise)
-      .mockResolvedValueOnce({
-        ports: [{ host: '127.0.0.1', port: 4321, pid: 555, cwd: realpathSync(wt1) }],
+      .mockImplementationOnce(async () => ({
+        ports: listening
+          ? [{ host: '127.0.0.1', port: 4321, pid: 555, cwd: realpathSync(wt1) }]
+          : [],
         metadataAvailable: true
-      })
+      }))
+      .mockResolvedValue({ ports: [], metadataAvailable: true })
 
     // Two concurrent requests at the same revision share one in-flight scan.
     const pendingA = scanHandler!({})
     const pendingB = scanHandler!({})
-    expect(scanSpy).toHaveBeenCalledTimes(1)
+    const fresh = scanHandler!({ fresh: true })
+    const alsoFresh = scanHandler!({ fresh: true })
 
-    // Mid-scan helper/worker failure returns unavailable and clears in-flight state.
+    listening = true
     rejectFirst(new Error('Port scan probe worker exited with code 1'))
     const [resA, resB] = await Promise.all([pendingA, pendingB])
     expect(resA).toMatchObject({
@@ -443,9 +446,8 @@ describe('workspace-port-probe-cache', () => {
     })
     expect(resB).toEqual(resA)
 
-    // Follow-up scan recovers immediately with live workspace attribution.
-    const recovered = await scanHandler!({})
-    expect(scanSpy).toHaveBeenCalledTimes(2)
+    const recovered = await fresh
+    expect(await alsoFresh).toEqual(recovered)
     expect(recovered).toMatchObject({
       ports: [
         {
@@ -455,9 +457,6 @@ describe('workspace-port-probe-cache', () => {
         }
       ]
     })
-    const recoveredResult: Partial<WorkspacePortScanResult> =
-      typeof recovered === 'object' && recovered !== null ? recovered : {}
-    expect(recoveredResult.unavailableReason).toBeUndefined()
-    expect(recoveredResult.ports).toHaveLength(1)
+    expect(await scanHandler!({})).toMatchObject({ ports: [] })
   })
 })

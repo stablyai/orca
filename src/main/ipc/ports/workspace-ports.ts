@@ -32,7 +32,10 @@ export function registerWorkspacePortIpcHandlers(
   store: Store,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  const inFlightScans = new Map<string, Promise<WorkspacePortScanResult>>()
+  const inFlightScans = new Map<
+    string,
+    { result: Promise<WorkspacePortScanResult>; queued: boolean }
+  >()
 
   ipc.handle(
     'workspacePorts:scan',
@@ -46,17 +49,29 @@ export function registerWorkspacePortIpcHandlers(
       }
       const key = probeCache.cacheKey
       const existing = inFlightScans.get(key)
-      if (existing) {
-        return existing
+      if (existing && (!args?.fresh || existing.queued)) {
+        return existing.result
       }
 
-      const promise = scanWorkspacePortProbes(probeCache.probes, { probeCache }).finally(() => {
-        if (inFlightScans.get(key) === promise) {
-          inFlightScans.delete(key)
-        }
-      })
-      inFlightScans.set(key, promise)
-      return promise
+      // Refresh and post-stop scans need a listener observation that starts after the request.
+      const observe = (): Promise<WorkspacePortScanResult> =>
+        scanWorkspacePortProbes(probeCache.probes, { probeCache })
+      const observeNext = (): Promise<WorkspacePortScanResult> => {
+        scan.queued = false
+        return observe()
+      }
+      const scan = {
+        queued: Boolean(existing),
+        result: (existing ? existing.result.then(observeNext, observeNext) : observe()).finally(
+          () => {
+            if (inFlightScans.get(key) === scan) {
+              inFlightScans.delete(key)
+            }
+          }
+        )
+      }
+      inFlightScans.set(key, scan)
+      return scan.result
     }
   )
 
@@ -125,7 +140,8 @@ function parseScanRequest(value: unknown): WorkspacePortScanRequest | undefined 
   const repoId = 'repoId' in value ? value.repoId : undefined
   return {
     ...(typeof repoId === 'string' && repoId.length > 0 ? { repoId } : {}),
-    background: 'background' in value && value.background === true
+    background: 'background' in value && value.background === true,
+    fresh: 'fresh' in value && value.fresh === true
   }
 }
 

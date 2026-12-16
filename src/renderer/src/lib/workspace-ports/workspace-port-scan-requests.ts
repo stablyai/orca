@@ -15,6 +15,7 @@ export type WorkspacePortScanRequest = {
   key: string
   result: Promise<WorkspacePortScanResult>
   isCurrent: () => boolean
+  release: () => void
 }
 
 type HostScans = {
@@ -47,7 +48,15 @@ export function getWorkspacePortScanTargets(): RuntimeClientTarget[] {
 
 export function startWorkspacePortScan(
   target: RuntimeClientTarget,
-  { mode = 'manual', fresh = false }: { mode?: WorkspacePortScanMode; fresh?: boolean } = {}
+  {
+    mode = 'manual',
+    fresh = false,
+    holdUntilSettled = false
+  }: {
+    mode?: WorkspacePortScanMode
+    fresh?: boolean
+    holdUntilSettled?: boolean
+  } = {}
 ): WorkspacePortScanRequest | null {
   const key = workspacePortScanKeyForTarget(target)
   const host = hosts.get(key)
@@ -56,17 +65,28 @@ export function startWorkspacePortScan(
     return null
   }
   // Only coalesce with the latest scan. Explicit refreshes must observe changes since opening.
-  if (!fresh && host.pending?.mode === mode) {
-    return host.pending.request
+  if (!fresh && host.pending) {
+    if (host.pending.mode === mode) {
+      return host.pending.request
+    }
+    if (host.pending.mode === 'manual') {
+      return null
+    }
   }
   const generation = ++host.generation
+  const release = (): void => {
+    if (host.generation === generation) {
+      host.pending = undefined
+    }
+  }
   const request = {
     key,
     isCurrent: () =>
       hosts.get(key) === host && host.generation === generation && !isProjectsHiddenHost(hostId),
-    result: runWorkspacePortScanForTarget(target, undefined, mode).finally(() => {
-      if (host.generation === generation) {
-        host.pending = undefined
+    release,
+    result: runWorkspacePortScanForTarget(target, undefined, mode, fresh).finally(() => {
+      if (!holdUntilSettled) {
+        release()
       }
     })
   }
