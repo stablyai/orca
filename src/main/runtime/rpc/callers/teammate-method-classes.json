@@ -921,6 +921,7 @@
     "desktopBrowserBridge.fileRead",
     "desktopBrowserBridge.result",
     "desktopBrowserBridge.resultChunk",
+    "desktopBrowserBridge.setUnroutedStatus",
     "diagnostics.memory",
     "environment.doctor",
     "files.browseServerDir",

@@ -8,9 +8,6 @@ import {
 import { DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY } from './desktop-browser-bridge-file-transfer-protocol'
 
 export const DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY = 'browser.desktopBridge.v1'
-/** orcad accepts unrouted-status attachments so it can report routing opt-outs without giving the host execution access. */
-export const DESKTOP_BROWSER_BRIDGE_UNROUTED_STATUS_CAPABILITY =
-  'browser.desktopBridge.unrouted-status.v1'
 /** Send cancel only when negotiated: older desktops drop the whole attachment on unknown event types. */
 export const DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY = 'browser.desktopBridge.cancel.v1'
 /** Older desktops re-parse params and would drop expectUrl, so commands carrying it need this. */
@@ -53,10 +50,22 @@ export const DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL =
 
 export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE = `No Orca desktop is sharing its browser with this host. On your desktop, open this host's SSH settings and turn on "${DESKTOP_BROWSER_BRIDGE_SETTING_LABEL}", make sure ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} is "SSH host" and this host isn't listed under "${DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL}", and keep the host connected. The desktop needs an Orca version that supports it.`
 
+export const DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD =
+  'desktopBrowserBridge.setUnroutedStatus'
+
 export const DesktopBrowserBridgeUnroutedReason = lazyZodSchema(() =>
   z.enum(['global', 'host', 'both'])
 )
 export type DesktopBrowserBridgeUnroutedReason = z.infer<typeof DesktopBrowserBridgeUnroutedReason>
+
+export const DesktopBrowserBridgeSetUnroutedStatusParams = lazyZodSchema(() =>
+  z.object({
+    reason: DesktopBrowserBridgeUnroutedReason.nullable()
+  })
+)
+export type DesktopBrowserBridgeSetUnroutedStatusParams = z.infer<
+  typeof DesktopBrowserBridgeSetUnroutedStatusParams
+>
 
 export function desktopBrowserBridgeUnroutedMessage(
   reason?: DesktopBrowserBridgeUnroutedReason
@@ -172,9 +181,7 @@ const MAX_WORKSPACE_ID_LENGTH = 16 * 1024
 
 export const DesktopBrowserBridgeAttachParams = lazyZodSchema(() =>
   z.object({
-    bridgeClientId: Identity,
-    /** Present only when the desktop is permitted and connected, but withholds the bridge because this host browses from this device. */
-    unroutedReason: DesktopBrowserBridgeUnroutedReason.optional()
+    bridgeClientId: Identity
   })
 )
 

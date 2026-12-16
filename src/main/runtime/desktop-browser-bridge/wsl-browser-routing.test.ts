@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
-  DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
-  DESKTOP_BROWSER_BRIDGE_UNROUTED_STATUS_CAPABILITY
+  DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/cli-agent-caller-capability'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
@@ -404,28 +404,35 @@ describe('WSL managed host browser routing (#52523)', () => {
     installEngineFreeOrcadCommands()
     const { runtime, dispatcher } = createRuntime()
 
-    expect(runtime.getStatus().capabilities).toContain(
-      DESKTOP_BROWSER_BRIDGE_UNROUTED_STATUS_CAPABILITY
-    )
+    const controlCaller = {
+      clientKind: 'runtime' as const,
+      connectionId: 'conn-unrouted',
+      pairedDeviceId: 'device-unrouted'
+    }
+    const setUnrouted = (id: string, reason: 'global' | 'host' | 'both' | null) =>
+      dispatcher.dispatch(
+        rpc(id, DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD, { reason }),
+        controlCaller
+      )
+    const tabList = (id: string) =>
+      dispatcher.dispatch(rpc(id, 'browser.tabList', { worktree: WORKSPACE.path }), {
+        caller: LOCAL_CLI_RPC_CALLER
+      })
 
-    // Attach via the real streaming RPC with unroutedReason: 'global'.
-    const unroutedEvents: unknown[] = []
-    const unroutedAbort = new AbortController()
-    const attachPromise = dispatcher.dispatchStreamingObjects(
-      rpc('attach-unrouted', 'desktopBrowserBridge.attach', {
-        bridgeClientId: 'desktop-unrouted',
-        unroutedReason: 'global'
-      }),
-      (response) => unroutedEvents.push(response),
-      {
-        clientKind: 'runtime',
-        connectionId: 'conn-unrouted',
-        pairedDeviceId: 'device-unrouted',
-        clientCapabilities: [DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY],
-        signal: unroutedAbort.signal
-      }
-    )
-    await vi.waitFor(() => expect(unroutedEvents).toHaveLength(1))
+    // Unauthenticated/local-CLI callers cannot spoof desktop unrouted status.
+    await expect(
+      dispatcher.dispatch(
+        rpc('unrouted-cli-spoof', DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD, {
+          reason: 'global'
+        }),
+        { caller: LOCAL_CLI_RPC_CALLER }
+      )
+    ).resolves.toMatchObject({ ok: false })
+
+    await expect(setUnrouted('unrouted-global', 'global')).resolves.toMatchObject({
+      ok: true,
+      result: { recorded: true }
+    })
 
     // Unrouted desktop must never count as an active attachment or hide browser_unavailable degradation.
     expect(getDesktopBrowserBridgeRegistry(runtime).hasAttachment()).toBe(false)
@@ -435,20 +442,27 @@ describe('WSL managed host browser routing (#52523)', () => {
       ])
     )
 
-    // Local CLI gets desktop_browser_bridge_unrouted pointing straight to Settings › Browser › SSH workspaces,
-    // and zero command events are sent to the unrouted desktop.
-    const unroutedResult = await dispatcher.dispatch(
-      rpc('ssh-unrouted', 'browser.tabList', { worktree: WORKSPACE.path }),
-      { caller: LOCAL_CLI_RPC_CALLER }
-    )
-    expect(unroutedResult).toMatchObject({
+    // Local CLI gets desktop_browser_bridge_unrouted pointing straight to Settings › Browser › SSH workspaces.
+    await expect(tabList('ssh-unrouted')).resolves.toMatchObject({
       ok: false,
       error: {
         code: DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
         message: expect.stringContaining('Settings › Browser › SSH workspaces')
       }
     })
-    expect(unroutedEvents).toHaveLength(1)
+
+    // Updating the reason on the same connection replaces cleanly without wiping the new reason.
+    await expect(setUnrouted('unrouted-both', 'both')).resolves.toMatchObject({
+      ok: true,
+      result: { recorded: true }
+    })
+    await expect(tabList('ssh-unrouted-both')).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+        message: expect.stringContaining('Hosts browsing from this device instead')
+      }
+    })
 
     // A routed desktop takes precedence over an unrouted desktop without being shadowed.
     const bridge = getDesktopBrowserBridgeRegistry(runtime)
@@ -469,38 +483,32 @@ describe('WSL managed host browser routing (#52523)', () => {
         }
       }
     })
-    await expect(
-      dispatcher.dispatch(rpc('ssh-routed', 'browser.tabList', { worktree: WORKSPACE.path }), {
-        caller: LOCAL_CLI_RPC_CALLER
-      })
-    ).resolves.toMatchObject({
+    await expect(tabList('ssh-routed')).resolves.toMatchObject({
       ok: true,
       result: { tabs: [{ browserPageId: 'routed-page-1' }] }
     })
 
     // Detaching the routed desktop falls back to desktop_browser_bridge_unrouted;
-    // disconnecting the unrouted desktop cleans up and falls back to desktop_browser_bridge_unavailable.
+    // disconnecting the control socket cleans up automatically and falls back to desktop_browser_bridge_unavailable.
     routedHandle.detach()
-    await expect(
-      dispatcher.dispatch(
-        rpc('ssh-unrouted-again', 'browser.tabList', { worktree: WORKSPACE.path }),
-        { caller: LOCAL_CLI_RPC_CALLER }
-      )
-    ).resolves.toMatchObject({
+    await expect(tabList('ssh-unrouted-again')).resolves.toMatchObject({
       ok: false,
       error: { code: DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE }
     })
 
-    unroutedAbort.abort()
-    await attachPromise
-    await expect(
-      dispatcher.dispatch(
-        rpc('ssh-disconnected', 'browser.tabList', { worktree: WORKSPACE.path }),
-        {
-          caller: LOCAL_CLI_RPC_CALLER
-        }
-      )
-    ).resolves.toMatchObject({
+    runtime.cleanupSubscriptionsForConnection(controlCaller.connectionId)
+    await expect(tabList('ssh-disconnected')).resolves.toMatchObject({
+      ok: false,
+      error: { code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE }
+    })
+
+    // Explicit reason: null clears the recorded status without dropping the socket.
+    await setUnrouted('unrouted-reopen', 'global')
+    await expect(setUnrouted('unrouted-clear', null)).resolves.toMatchObject({
+      ok: true,
+      result: { recorded: false }
+    })
+    await expect(tabList('ssh-cleared')).resolves.toMatchObject({
       ok: false,
       error: { code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE }
     })
@@ -539,9 +547,8 @@ describe('WSL managed host browser routing (#52523)', () => {
       }
     )
     const engineRuntime = createRuntime()
-    const engineUnrouted = getDesktopBrowserBridgeRegistry(engineRuntime.runtime).attachUnrouted(
-      'host'
-    )
+    const engineBridge = getDesktopBrowserBridgeRegistry(engineRuntime.runtime)
+    engineBridge.setUnroutedReason('conn-engine', 'host')
     await expect(
       engineRuntime.dispatcher.dispatch(
         rpc('ssh-engine-create', 'browser.tabCreate', {
@@ -569,7 +576,7 @@ describe('WSL managed host browser routing (#52523)', () => {
         message: expect.stringContaining('Hosts browsing from this device instead')
       }
     })
-    engineUnrouted.detach()
+    engineBridge.setUnroutedReason('conn-engine', null)
   })
 
   it('settles aborted paired CLI tab creates immediately with zero late preparation while surviving callers complete', async () => {

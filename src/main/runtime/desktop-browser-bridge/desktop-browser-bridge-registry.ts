@@ -79,11 +79,8 @@ export class DesktopBrowserBridgeRegistry {
     }
   }
 
-  attachUnrouted(reason: DesktopBrowserBridgeUnroutedReason): {
-    attachmentId: string
-    detach(): void
-  } {
-    return this.unrouted.attach(reason)
+  setUnroutedReason(connectionId: string, reason: DesktopBrowserBridgeUnroutedReason | null): void {
+    this.unrouted.set(connectionId, reason)
   }
 
   hasAttachment(): boolean {
