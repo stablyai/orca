@@ -1,4 +1,3 @@
-const JPEG_START = Buffer.from([0xff, 0xd8])
 const JPEG_END = Buffer.from([0xff, 0xd9])
 const DEFAULT_MAX_PENDING_BYTES = 2 * 1024 * 1024
 
@@ -23,30 +22,52 @@ export function extractJpegFrames(
   maxPendingBytes = DEFAULT_MAX_PENDING_BYTES
 ): MjpegFrameParseResult {
   // Reuse the input when possible: frames are consumed synchronously and retained pending bytes are copied.
-  let cursor = pending.length > 0 ? Buffer.concat([pending, chunk]) : chunk
+  const bytes = pending.length > 0 ? Buffer.concat([pending, chunk]) : chunk
   const frames: Buffer[] = []
-
-  while (cursor.length > 0) {
-    const frameStart = cursor.indexOf(JPEG_START)
+  let frameStart = -1
+  let offset = 0
+  while (offset < bytes.length) {
+    const marker = bytes.indexOf(0xff, offset)
+    if (marker === -1 || marker + 1 >= bytes.length) {
+      break
+    }
+    const code = bytes[marker + 1]
+    if (code === 0xff) {
+      offset = marker + 1
+      continue
+    }
+    offset = marker + 2
+    if (code === 0xd8) {
+      frameStart = marker
+      continue
+    }
     if (frameStart === -1) {
-      const keepLastByte = cursor.at(-1) === 0xff
-      return { frames, pending: keepLastByte ? Buffer.from([0xff]) : Buffer.alloc(0) }
+      continue
     }
-    if (frameStart > 0) {
-      cursor = cursor.subarray(frameStart)
+    if (code === 0xd9) {
+      frames.push(bytes.subarray(frameStart, offset))
+      frameStart = -1
+      continue
     }
-
-    const frameEnd = cursor.indexOf(JPEG_END, JPEG_START.length)
-    if (frameEnd === -1) {
-      return { frames, pending: trimPendingBuffer(cursor, maxPendingBytes) }
+    // Byte stuffing, TEM and restart markers have no length field.
+    if (code === 0 || code === 1 || (code >= 0xd0 && code <= 0xd7)) {
+      continue
     }
-
-    const nextOffset = frameEnd + JPEG_END.length
-    frames.push(cursor.subarray(0, nextOffset))
-    cursor = cursor.subarray(nextOffset)
+    if (offset + 2 > bytes.length) {
+      break
+    }
+    // Length includes its own two bytes. Marker-like bytes inside the payload are data.
+    const length = bytes.readUInt16BE(offset)
+    if (length < 2) {
+      frameStart = -1
+      continue
+    }
+    offset += length
   }
-
-  return { frames, pending: Buffer.alloc(0) }
+  if (frameStart !== -1) {
+    return { frames, pending: trimPendingBuffer(bytes.subarray(frameStart), maxPendingBytes) }
+  }
+  return { frames, pending: bytes.at(-1) === 0xff ? Buffer.from([0xff]) : Buffer.alloc(0) }
 }
 
 // Why: a frame spans many socket chunks; re-joining the growing tail on every chunk is
@@ -74,8 +95,11 @@ export class MjpegFrameAccumulator {
       this.bytes += chunk.length
       return []
     }
-    const pending = this.parts.length === 1 ? this.parts[0] : Buffer.concat(this.parts, this.bytes)
-    const result = extractJpegFrames(pending, chunk, this.maxPendingBytes)
+    // Join the completed input once, including the chunk that may contain its final marker.
+    const input = this.bytes
+      ? Buffer.concat([...this.parts, chunk], this.bytes + chunk.length)
+      : chunk
+    const result = extractJpegFrames(Buffer.alloc(0), input, this.maxPendingBytes)
     this.parts = result.pending.length > 0 ? [result.pending] : []
     this.bytes = result.pending.length
     return result.frames
