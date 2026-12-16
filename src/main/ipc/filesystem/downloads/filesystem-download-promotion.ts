@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { link, lstat, open, rename, rm, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import {
+  withTimeout,
+  withTimeoutResult
+} from '../../../../shared/concurrency/promise-timeout-fallback'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { serializedParentDirectoryKey } from '../../../filesystem/destination-serialized-local-rename'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
@@ -59,6 +63,8 @@ function destinationClaimed(): Error {
   return new Error('Destination file appeared before download completed')
 }
 
+const DOWNLOAD_MAINTENANCE_TIMEOUT_MS = 5_000
+const REPLACE_DENIED = new Set(['EPERM', 'EACCES', 'EBUSY', 'EEXIST'])
 const pendingManualSaves = new Set<string>()
 
 async function manualSaveKey(tempPath: string, destinationPath: string): Promise<string> {
@@ -86,25 +92,39 @@ export async function promoteDownloadedFile(
     throw new Error('Another download is saving to this destination')
   }
   pendingManualSaves.add(key)
-  let cleanupPath: string | null
+  let cleanup: ManualSaveCleanup
   try {
-    cleanupPath = await finishManualSave(tempPath, destinationPath, destinationExisted)
+    cleanup = await finishManualSave(tempPath, destinationPath, destinationExisted)
   } finally {
     pendingManualSaves.delete(key)
   }
-  if ((await cleanupLocalTransferPath(cleanupPath)) || cleanupPath !== tempPath) {
-    return
-  }
 
-  // The file is already saved. A retained hard link can outlive the visible download.
+  // Commit is final. Stalled cleanup must not delay a successful save indefinitely.
+  const [removed] = await Promise.all([
+    removeStagedLink(cleanup.stagedLink),
+    removeStagedLink(cleanup.backup)
+  ])
+  return !removed && cleanup.stagedLink ? { retainedLink: cleanup.stagedLink } : undefined
+}
+
+type ManualSaveCleanup = { stagedLink?: string; backup?: string }
+
+function removeStagedLink(path?: string): Promise<boolean> {
+  return path
+    ? withTimeout(removeStagedLinkWithRetry(path), DOWNLOAD_MAINTENANCE_TIMEOUT_MS, false)
+    : Promise.resolve(true)
+}
+
+async function removeStagedLinkWithRetry(tempPath: string): Promise<boolean> {
+  if (await cleanupLocalTransferPath(tempPath)) {
+    return true
+  }
   try {
     await unlink(tempPath)
+    return true
   } catch (error) {
-    if (!isENOENT(error) && !(await cleanupLocalTransferPath(tempPath))) {
-      return { retainedLink: tempPath }
-    }
+    return isENOENT(error) || cleanupLocalTransferPath(tempPath)
   }
-  return undefined
 }
 
 async function rejectDownloadDirectory(filePath: string): Promise<void> {
@@ -113,39 +133,74 @@ async function rejectDownloadDirectory(filePath: string): Promise<void> {
   }
 }
 
+async function checkWhileBackedUp(check: Promise<void>): Promise<void> {
+  if (!(await withTimeoutResult(check, DOWNLOAD_MAINTENANCE_TIMEOUT_MS)).ok) {
+    throw new Error('Could not verify the download destination before replacement')
+  }
+}
+
+async function claimDownloadPath(
+  source: string,
+  destinationPath: string,
+  replacing: boolean
+): Promise<ManualSaveCleanup> {
+  try {
+    await link(source, destinationPath)
+    return { stagedLink: source }
+  } catch (error) {
+    if (errnoCodeOrUnknown(error) === 'EEXIST') {
+      throw destinationClaimed()
+    }
+  }
+  // A sibling rename keeps the file whole on volumes that refuse hard links.
+  const check = assertDestinationStillUnclaimed(destinationPath)
+  await (replacing ? checkWhileBackedUp(check) : check)
+  await rename(source, destinationPath)
+  return {}
+}
+
 async function finishManualSave(
   tempPath: string,
   destinationPath: string,
   destinationExisted: boolean
-): Promise<string | null> {
+): Promise<ManualSaveCleanup> {
   if (!destinationExisted) {
-    try {
-      await link(tempPath, destinationPath)
-      return tempPath
-    } catch (error) {
-      if (errnoCodeOrUnknown(error) === 'EEXIST') {
-        throw destinationClaimed()
-      }
-    }
-    // A sibling rename keeps the file whole on volumes that refuse hard links.
-    await assertDestinationStillUnclaimed(destinationPath)
-    await rename(tempPath, destinationPath)
-    return null
+    return claimDownloadPath(tempPath, destinationPath, false)
   }
-
   await rejectDownloadDirectory(destinationPath)
-  const backupPath = createSiblingTransferPath(destinationPath, 'backup')
-  let backupCreated = false
   try {
-    await rename(destinationPath, backupPath)
-    backupCreated = true
-    // A directory may have taken the selected file's place after the last lookup.
-    await rejectDownloadDirectory(backupPath)
     await rename(tempPath, destinationPath)
-    return backupPath
+    return {}
   } catch (error) {
-    if (backupCreated) {
-      await rename(backupPath, destinationPath).catch(() => {})
+    // Windows can allow moving an open or read-only file but refuse to replace it directly.
+    if (!REPLACE_DENIED.has(errnoCodeOrUnknown(error))) {
+      throw error
+    }
+  }
+  return replaceViaBackup(tempPath, destinationPath)
+}
+
+async function replaceViaBackup(
+  tempPath: string,
+  destinationPath: string
+): Promise<ManualSaveCleanup> {
+  const backup = createSiblingTransferPath(destinationPath, 'backup')
+  await rename(destinationPath, backup)
+  try {
+    // A folder may have taken the selected file's place. Bound reads while its name is absent.
+    await checkWhileBackedUp(rejectDownloadDirectory(backup))
+    return { ...(await claimDownloadPath(tempPath, destinationPath, true)), backup }
+  } catch (error) {
+    try {
+      const restored = await claimDownloadPath(backup, destinationPath, true)
+      if (!(await removeStagedLink(restored.stagedLink))) {
+        throw new Error('Could not remove the download backup')
+      }
+    } catch (restoreError) {
+      throw new Error(
+        `Could not fully restore ${destinationPath}. Check ${backup} for the previous version.`,
+        { cause: restoreError }
+      )
     }
     throw error
   }

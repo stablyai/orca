@@ -30,10 +30,13 @@ async function showRetainedLinkWarning(
 ): Promise<void> {
   const options: Electron.MessageBoxOptions = {
     type: 'warning',
-    message: translateMain('files.download.linkRetained', 'Download saved with a temporary link'),
+    message: translateMain(
+      'files.download.linkRetained',
+      'Download saved. A temporary link may remain'
+    ),
     detail: translateMain(
       'files.download.linkRetainedDetail',
-      'Orca couldn’t remove this temporary link. The file may remain accessible through it even after you delete the download.\n\n{{filePath}}',
+      'This link could keep the file accessible even after you delete the download.\n\n{{filePath}}',
       { filePath }
     )
   }

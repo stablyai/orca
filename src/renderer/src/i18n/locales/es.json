@@ -35876,8 +35876,8 @@
       "openMarkdownPreviewToSide": "Abrir vista previa de Markdown en el lateral"
     },
     "download": {
-      "linkRetained": "Descarga guardada con un enlace temporal",
-      "linkRetainedDetail": "Orca no pudo eliminar este enlace temporal. Es posible que el archivo siga siendo accesible a través del enlace incluso después de eliminar la descarga.\n\n{{filePath}}"
+      "linkRetained": "Descarga guardada. Es posible que quede un enlace temporal",
+      "linkRetainedDetail": "El archivo podría seguir siendo accesible mediante este enlace incluso después de eliminar la descarga.\n\n{{filePath}}"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "No se pudo verificar la conexión SSH. Vuelve a conectar el host e inténtalo de nuevo."

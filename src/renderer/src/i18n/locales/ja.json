@@ -35241,8 +35241,8 @@
       "openMarkdownPreviewToSide": "Markdown プレビューを横に開く"
     },
     "download": {
-      "linkRetained": "ダウンロードしたファイルに一時リンクが残っています",
-      "linkRetainedDetail": "Orca はこの一時リンクを削除できませんでした。ダウンロードしたファイルを削除しても、このリンクから引き続きファイルにアクセスできる可能性があります。\n\n{{filePath}}"
+      "linkRetained": "ダウンロードを保存しました。一時リンクが残っている可能性があります",
+      "linkRetainedDetail": "ダウンロードしたファイルを削除しても、このリンクからファイルにアクセスできる場合があります。\n\n{{filePath}}"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH 接続を確認できませんでした。ホストに再接続してから再試行してください。"
