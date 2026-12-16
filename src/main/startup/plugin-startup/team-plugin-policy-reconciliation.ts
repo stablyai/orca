@@ -4,6 +4,10 @@ import {
   onTeamCapabilitiesInvalidated
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { PluginService } from '../../plugins/plugin-service'
+import type {
+  PluginMarketplaceInstallPreview,
+  PluginMarketplacePreviewIdentity
+} from '../../plugins/catalog/plugin-marketplace-installer'
 import type { ApproveRequiredPlugin } from '../../plugins/catalog/required-team-plugin-installation'
 import { BrowserWindow } from 'electron'
 import { recordRequiredPluginFailures } from '../../plugins/catalog/required-plugin-failures'
@@ -32,6 +36,11 @@ export function teamPluginPolicySnapshot(): string | undefined {
     : undefined
 }
 
+type PendingApproval = Pick<
+  PluginMarketplaceInstallPreview,
+  'consentFingerprint' | 'contentHash' | 'source' | 'marketplaceSourceId' | 'marketplaceCommit'
+> & { required: () => boolean }
+
 export type WatchTeamPluginPolicyOptions = {
   /** Shared initial discovery promise so an immediate policy wake reuses it instead of queueing a second pass. */
   initialRefresh?: { snapshot: string | undefined; scanId: number; promise: Promise<void> }
@@ -52,7 +61,7 @@ export function watchTeamPluginPolicy(
   let disposed = false
   let lastAttemptAt = 0
   let pending = Promise.resolve()
-  const pendingApprovals = new Map<string, { fingerprint: string; required: () => boolean }>()
+  const pendingApprovals = new Map<string, PendingApproval>()
   let pendingInitialRefresh = options?.initialRefresh ?? null
   let initialRefreshFailed = false
   if (pendingInitialRefresh) {
@@ -101,7 +110,11 @@ export function watchTeamPluginPolicy(
     }
     if (changed) {
       policyRevision += 1
-      pendingApprovals.clear()
+      for (const [key, approval] of pendingApprovals) {
+        if (!approval.required() || policy?.blockedPlugins?.includes(key)) {
+          pendingApprovals.delete(key)
+        }
+      }
       publish(scope)
       options?.onPolicyChanged?.()
     }
@@ -151,12 +164,14 @@ export function watchTeamPluginPolicy(
           { marketplace, installer },
           { installRequiredTeamPlugins },
           { enableIfDataPlugin },
+          { marketplaceSourceId },
           { createStaleMarketplaceRefresh, MISSING_SNAPSHOT_RETRY_MS },
           { applyPluginConsent }
         ] = await Promise.all([
           getMarketplaceServices(),
           import('../../plugins/catalog/required-team-plugin-installation'),
           import('../../plugins/catalog/plugin-one-click-enable'),
+          import('../../plugins/catalog/plugin-marketplace-store'),
           import('../../plugins/catalog/plugin-marketplace-stale-refresh'),
           import('../../plugins/activation/plugin-enablement')
         ])
@@ -168,6 +183,25 @@ export function watchTeamPluginPolicy(
           refreshSource: marketplace.refreshSourceShared
         })
         const refreshStale = refreshStaleCatalogs
+        const matchesInstall = (pluginKey: string): boolean => {
+          const approval = pendingApprovals.get(pluginKey)
+          const plugin = plugins.findValidPlugin(pluginKey)
+          const source = plugin?.teamPolicyInstall?.source
+          if (!approval || !plugin || source?.kind !== 'marketplace') {
+            return false
+          }
+          const { url, ref, resolvedCommit } = source.marketplace
+          return (
+            !policy?.blockedPlugins?.includes(pluginKey) &&
+            plugin.consentFingerprint === approval.consentFingerprint &&
+            plugin.contentHash === approval.contentHash &&
+            resolvedCommit === approval.marketplaceCommit &&
+            marketplaceSourceId({ kind: 'git', url, ref }) === approval.marketplaceSourceId &&
+            source.plugin.url === approval.source.url &&
+            source.plugin.ref === approval.source.ref &&
+            source.plugin.path === approval.source.path
+          )
+        }
         const approve: ApproveRequiredPlugin = (pluginKey, reviewedFingerprint, required) =>
           applyPluginConsent({
             store,
@@ -175,14 +209,15 @@ export function watchTeamPluginPolicy(
             pluginKey,
             reviewedFingerprint,
             decision: 'approve',
-            teamRequirementStillApplies: () => stillAllowed() && required()
+            teamRequirementStillApplies: () =>
+              stillAllowed() && required() && matchesInstall(pluginKey)
           })
         // A published install is already compliant, so the next pass skips its approval.
         if (discovery.enabled) {
-          for (const [pluginKey, { fingerprint, required }] of pendingApprovals) {
+          for (const [pluginKey, { consentFingerprint, required }] of pendingApprovals) {
             await enableIfDataPlugin({
               pluginKey,
-              installedFingerprint: fingerprint,
+              installedFingerprint: consentFingerprint,
               findValidPlugin: (key) => plugins.findValidPlugin(key),
               approve: (key, reviewed) => approve(key, reviewed, required)
             })
@@ -193,16 +228,24 @@ export function watchTeamPluginPolicy(
           }
         }
         const scopedInstaller: typeof installer = Object.create(installer)
-        scopedInstaller.install = async (preview, options) => {
+        scopedInstaller.install = async (
+          preview: PluginMarketplacePreviewIdentity & { source?: PendingApproval['source'] },
+          options
+        ) => {
           const required = options?.stillAllowed
           const allowed = () => stillAllowed() && required?.() !== false
           if (!allowed()) {
             throw new Error('Required plugin installation was superseded')
           }
           const result = await installer.install(preview, { ...options, stillAllowed: allowed })
-          if (result.ok && !result.repositoryMoved && required && policyIsCurrent()) {
+          // Data releases can share a fingerprint, even across repositories.
+          if (result.ok && !result.repositoryMoved && preview.source && required?.()) {
             pendingApprovals.set(result.pluginKey, {
-              fingerprint: result.consentFingerprint,
+              consentFingerprint: result.consentFingerprint,
+              contentHash: result.contentHash,
+              source: { ...preview.source },
+              marketplaceSourceId: preview.marketplaceSourceId,
+              marketplaceCommit: preview.marketplaceCommit,
               required
             })
           }
