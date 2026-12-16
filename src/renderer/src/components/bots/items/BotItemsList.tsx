@@ -305,18 +305,19 @@ function BotItemGroup({
   const more = loadedRowCount(items.length, total, next.shown) - listed
   const readMore = id === 'closed' && next.read ? onMoreClosed : null
   const showMore = async (button: HTMLButtonElement): Promise<void> => {
+    focusMore(button)
     if (readMore) {
       setReading(true)
       try {
         await readMore()
       } catch (error) {
         setReading(false)
+        focusMore(null)
         toast.error(botErrorMessage(error))
         return
       }
       setReading(false)
     }
-    focusMore(button)
     if (backState) {
       backState.show(id, next.shown)
     } else {

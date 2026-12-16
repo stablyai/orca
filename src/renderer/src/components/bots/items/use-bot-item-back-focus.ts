@@ -14,7 +14,7 @@ export type BotItemBackState = {
 export function useBotItemMoreFocus(
   section: RefObject<HTMLElement | null>,
   listed: number
-): (button: HTMLButtonElement) => void {
+): (button: HTMLButtonElement | null) => void {
   const pending = useRef<{ button: HTMLButtonElement; index: number } | null>(null)
   useLayoutEffect(() => {
     const page = pending.current
@@ -35,9 +35,7 @@ export function useBotItemMoreFocus(
     })
   }, [listed, section])
   return (button) => {
-    if (button.matches(':focus-visible')) {
-      pending.current = { button, index: listed }
-    }
+    pending.current = button?.matches(':focus-visible') ? { button, index: listed } : null
   }
 }
 
@@ -61,7 +59,7 @@ export function useBotItemBackFocus(
       savedScroll.current = null
       // After a step or a reorder, the row Back focused may have moved outside the old viewport.
       if (active && list.contains(active)) {
-        active.closest('[data-bot-item]')?.scrollIntoView({ block: 'nearest' })
+        active.closest('[data-bot-item], [data-bot-item-row]')?.scrollIntoView({ block: 'nearest' })
       }
     }
     if (active === null || active === document.body) {
