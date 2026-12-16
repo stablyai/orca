@@ -1,5 +1,5 @@
 // Typed Feishu/Lark Open API client built on plain fetch transport.
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { LarkGroupMsgStatus, LarkRegion } from '../../shared/connector-bot-lark-contract'
 import {
   asLarkNumber,
@@ -53,7 +53,22 @@ export type LarkAccessProbeResult = {
 type OutboundMsgType = 'text' | 'interactive' | 'file' | 'image' | 'post'
 type PageResult<T> = { items: T[]; hasMore: boolean; pageToken?: string }
 
+const LARK_UUID_MAX_CHARS = 50
 const enc = encodeURIComponent
+
+/** Lark's im/v1 message APIs reject `uuid` longer than 50 chars (code 99992402). */
+export function larkIdempotencyUuid(uuid?: string): string {
+  if (!uuid) {
+    return randomUUID()
+  }
+  if (uuid.length <= LARK_UUID_MAX_CHARS) {
+    return uuid
+  }
+  return `h:${createHash('sha256')
+    .update(uuid)
+    .digest('hex')
+    .slice(0, LARK_UUID_MAX_CHARS - 2)}`
+}
 const toContent = (c: string | LarkRawRecord): string =>
   typeof c === 'string' ? c : JSON.stringify(c)
 const pageQuery = (base: Record<string, string>, pageToken?: string): string =>
@@ -131,7 +146,7 @@ export class LarkRestClient {
       receive_id: input.receiveId,
       msg_type: input.msgType,
       content: toContent(input.content),
-      uuid: input.uuid ?? randomUUID()
+      uuid: larkIdempotencyUuid(input.uuid)
     }
     return parseMessageResult(
       asLarkRecord((await this.transport.authedJson('POST', path, body)).data)
@@ -150,7 +165,7 @@ export class LarkRestClient {
       msg_type: input.msgType,
       content: toContent(input.content),
       ...(input.replyInThread ? { reply_in_thread: true } : {}),
-      uuid: input.uuid ?? randomUUID()
+      uuid: larkIdempotencyUuid(input.uuid)
     }
     return parseMessageResult(
       asLarkRecord((await this.transport.authedJson('POST', path, body)).data)

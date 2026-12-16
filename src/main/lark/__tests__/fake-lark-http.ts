@@ -166,6 +166,11 @@ export function handleFakeLarkHttp(
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'POST') {
     const data = readFakeRecord(body)
+    const uuid = str(data.uuid)
+    if (uuid && uuid.length > 50) {
+      sendJson(res, 400, { code: 99992402, msg: 'field validation failed' })
+      return
+    }
     const msgType = str(data.msg_type)
     const errIdx = app.sendErrors?.findIndex((e) => !e.msgType || e.msgType === msgType) ?? -1
     if (errIdx !== -1) {
@@ -188,6 +193,11 @@ export function handleFakeLarkHttp(
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
     const data = readFakeRecord(body)
+    const uuid = str(data.uuid)
+    if (uuid && uuid.length > 50) {
+      sendJson(res, 400, { code: 99992402, msg: 'field validation failed' })
+      return
+    }
     if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
       sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
       return
