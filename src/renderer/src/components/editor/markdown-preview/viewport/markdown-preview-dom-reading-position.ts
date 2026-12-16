@@ -9,16 +9,19 @@ export type MarkdownDomReadingPosition = { position: MarkdownReadingPosition; of
 
 function sourceBlocks(body: HTMLElement, content: string) {
   const lines = content.split(/\r\n?|\n/)
-  return Array.from(
-    body.querySelectorAll<HTMLElement>(':scope > [data-source-line]'),
-    (element) => {
-      const start = Number(element.dataset.sourceLine) - 1
-      const end = Number(element.dataset.sourceEndLine)
-      // Repeated table headers and opening fences need the entire source block.
-      const source = end > start + 1 ? lines.slice(start, end).join('\n') : lines[start]
-      return { element, source }
+  const blocks: { element: HTMLElement; source: string }[] = []
+  for (const element of body.querySelectorAll<HTMLElement>('[data-source-line]')) {
+    // Lists and code wrap their source element. Skip nested ranges to keep block bottoms ordered.
+    if (blocks.at(-1)?.element.contains(element)) {
+      continue
     }
-  )
+    const start = Number(element.dataset.sourceLine) - 1
+    const end = Number(element.dataset.sourceEndLine)
+    // Repeated table headers and opening fences need the entire source block.
+    const source = end > start + 1 ? lines.slice(start, end).join('\n') : lines[start]
+    blocks.push({ element, source })
+  }
+  return blocks
 }
 
 const blockSource = (block: { source: string }): string => block.source
