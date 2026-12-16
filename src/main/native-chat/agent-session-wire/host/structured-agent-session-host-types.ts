@@ -1,4 +1,5 @@
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
+export type { AgentSessionSubscribeInput as SubscribeInput } from '../publication/subscribers/agent-session-subscribe-input'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type * as usageLimitAccounts from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -13,7 +14,7 @@ import type {
   OpenedStructuredAgentSessionConversation,
   StructuredAgentSessionConversationOpenOptions
 } from './structured-agent-session-conversation-open'
-import type { createStructuredAgentSessionConversationLifetime } from '../termination/structured-agent-session-conversation-lifetime'
+import type { createStructuredAgentSessionConversationLifetime as createLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
 import type {
@@ -396,9 +397,7 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   accountRefreshDue?: (signal?: AbortSignal) => Promise<boolean>
 }
 
-export type StructuredAgentSessionConversationLifetime = ReturnType<
-  typeof createStructuredAgentSessionConversationLifetime
->
+export type StructuredAgentSessionConversationLifetime = ReturnType<typeof createLifetime>
 
 export type StructuredAgentSessionConversationDelivery = {
   loop: StructuredAgentSessionDeliveryLoop

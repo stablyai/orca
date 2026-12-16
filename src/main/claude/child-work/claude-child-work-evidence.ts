@@ -8,7 +8,10 @@ import type {
   AgentChildWorkLiveObservation
 } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import { taskText, taskUsageTotalTokens } from '../background-tasks/claude-background-task-frames'
-import type { ClaudeSession } from '../structured/claude-structured-session-state'
+import type {
+  ClaudeSession,
+  ClaudeStructuredSessionAdapterDeps
+} from '../structured/claude-structured-session-state'
 import type { ClaudeStructuredSessionEvent } from '../structured/lifecycle/claude-structured-session-event'
 import { deriveToolInputPreview } from '../../../shared/agent-hook-listener/tool-input-preview'
 import {
@@ -232,4 +235,21 @@ export function drainClaudeChildWork(
     : []
   // Runs per streamed frame, which almost always has neither.
   return operation.length === 0 ? drained : [...drained, ...operation]
+}
+
+/** Publish child records after the frame's journal rows and parent record. */
+export function claudeChildWorkPublisher(
+  sessions: ReadonlyMap<string, ClaudeSession>,
+  deps: Pick<ClaudeStructuredSessionAdapterDeps, 'onChildWorkEvidence' | 'now'>
+) {
+  return (
+    sessionId: string,
+    session: ClaudeSession | null | undefined = sessions.get(sessionId),
+    message: Record<string, unknown> | null = null
+  ): void => {
+    const evidence = drainClaudeChildWork(session, message, deps.now?.() ?? Date.now())
+    if (evidence.length > 0) {
+      deps.onChildWorkEvidence?.(sessionId, evidence, session?.events)
+    }
+  }
 }

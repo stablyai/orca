@@ -237,7 +237,11 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     const views = structuredRunningChildWork((session && this.readChildWork(sessionId)) ?? [])
     // Untracked work still needs a visible Stop.
     const incomplete = this.childWorkIncomplete(sessionId)
-    if (!session || (views.length === 0 && !incomplete && !workerDock)) {
+    const foregroundTasks = this.deps.adapter.foregroundTasks?.(sessionId)
+    if (
+      !session ||
+      (views.length === 0 && !incomplete && !foregroundTasks?.length && !workerDock)
+    ) {
       return null
     }
     const stops = this.deps.adapter.backgroundTaskStops?.(sessionId)
@@ -245,6 +249,7 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     const commandDetailsAvailable = this.commandDetailsAvailable(sessionId, views)
     return {
       state: 'monitoring',
+      ...(foregroundTasks?.length ? { foregroundTasks } : {}),
       ...(workerDock ? { workerDock } : {}),
       ...(tasks ? { tasks } : {}),
       ...(settledTasks ? { settledTasks } : {}),

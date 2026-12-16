@@ -1,3 +1,4 @@
+import { nativeChatForegroundTasks } from './NativeChatForegroundTaskAction'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
@@ -252,7 +253,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
       focusComposer
     }
   }
-  return (
+  const content = (
     <NativeChatAntigravityAuthProvider target={install.antigravityAuth}>
       <NativeChatSlackMirrorContext.Provider value={slackMirror}>
         <NativeChatSurface surface={surface} working={controller.isWorking} className="relative">
@@ -400,4 +401,5 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
       </NativeChatSlackMirrorContext.Provider>
     </NativeChatAntigravityAuthProvider>
   )
+  return nativeChatForegroundTasks(props.sessionId, controller, content)
 }

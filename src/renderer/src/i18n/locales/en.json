@@ -23226,7 +23226,8 @@
         "compactAfterSending": "Your earlier message is still being sent. Run /compact once it has gone.",
         "pendingWork": "Wait for pending work and messages to finish before using this command.",
         "reattachFiles": "Remove them and attach them again.",
-        "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat."
+        "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat.",
+        "notDoneBackgroundTask": "Couldn't move the task to the background."
       },
       "taskList": {
         "title": "Tasks",
@@ -23702,7 +23703,9 @@
         "stateUnverifiableCount": "{{value0}} with status unavailable",
         "stateWaitingCount": "{{value0}} waiting",
         "stateWorkingCount": "{{value0}} working",
-        "openAgent": "Open {{value0}}"
+        "openAgent": "Open {{value0}}",
+        "background": "Background",
+        "backgrounding": "Backgrounding…"
       },
       "jumpToLatest": "Jump to latest",
       "newRowsAnnouncement": "New messages arrived while you were away",

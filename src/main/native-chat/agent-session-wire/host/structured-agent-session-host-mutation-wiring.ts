@@ -37,6 +37,7 @@ import type * as conversation from '../delivery/structured-agent-session-host-de
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import type { wireStructuredAgentSessionQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
+import { backgroundStructuredAgentSessionTask } from '../structured-agent-session-background-action'
 
 type Inputs = {
   deps: StructuredAgentSessionHostDeps
@@ -120,6 +121,10 @@ export function structuredAgentSessionMutationDelegates(
   attachContext: () => StructuredAgentSessionAttachContext
 ) {
   return {
+    backgroundTask: (
+      caller: StructuredAgentSessionCaller,
+      params: Parameters<typeof backgroundStructuredAgentSessionTask>[2]
+    ) => backgroundStructuredAgentSessionTask(context(), caller, params),
     cancel: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof cancelStructuredAgentSessionTurn>[2]

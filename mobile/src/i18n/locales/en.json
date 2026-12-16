@@ -3159,7 +3159,9 @@
       "stateIdleCount_one": "{{value0}} stopped",
       "stateIdleCount_other": "{{value0}} stopped",
       "stateUnverifiableCount_one": "{{value0}} with status unavailable",
-      "stateUnverifiableCount_other": "{{value0}} with status unavailable"
+      "stateUnverifiableCount_other": "{{value0}} with status unavailable",
+      "background": "Background",
+      "backgrounding": "Backgrounding…"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "Close other tabs"
@@ -3673,7 +3675,8 @@
       "chatNotFound": "Orca can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
       "tryAgain": "Try again.",
-      "requestLimit": "Orca hit a request limit."
+      "requestLimit": "Orca hit a request limit.",
+      "notDoneBackgroundTask": "Couldn't move the task to the background."
     },
     "workerAutoClose": {
       "badge": "Worker",
