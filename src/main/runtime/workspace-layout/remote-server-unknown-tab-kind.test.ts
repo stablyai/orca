@@ -511,12 +511,7 @@ describe('unknown server tab kinds (forward compatibility)', () => {
               canGoForward: false,
               loadError: null,
               createdAt: 4,
-              browserRuntimeEnvironmentId: null,
-              docLocation: {
-                kind: 'workspace-doc',
-                worktreeId: WS_A,
-                filePath: '/srv/ws-a/report.html'
-              }
+              browserRuntimeEnvironmentId: null
             }
           ]
         }
