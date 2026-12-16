@@ -81,9 +81,11 @@ function planCommand(cli: OwnAgentCli, plan: AgentCliUpdatePlan): string {
 function latestRelease(
   agent: AgentCliUpdateAgent,
   installed: string,
-  cli: OwnAgentCli
-): Promise<string | null> {
-  return latestAgentCliRelease(agentCliUpdateDefinition(agent).latest(installed, cli.realPath, cli))
+  cli: OwnAgentCli,
+  afterUpdate = false
+) {
+  const source = agentCliUpdateDefinition(agent).latest(installed, cli.realPath, cli)
+  return latestAgentCliRelease(source, afterUpdate)
 }
 
 async function readReleaseState(
@@ -278,7 +280,7 @@ async function updateAgentCli(
     }
     return { ok: true }
   }
-  const latest = after ? await latestRelease(agent, after, updated) : null
+  const latest = after ? await latestRelease(agent, after, updated, true) : null
   return manualUpdateResult(agent, updated, after, latest, result, command)
 }
 

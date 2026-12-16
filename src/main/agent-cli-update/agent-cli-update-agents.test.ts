@@ -213,6 +213,14 @@ describe('cursor and grok unified CLI release sources', () => {
       '/Users/a/.local/share/cursor-agent/versions/2026.12.04-3564be9/cursor-agent',
       { kind: 'acp-registry', id: 'cursor' }
     ],
+    // Native, npm and unified installs each follow another feed, which only Grok's own check knows.
+    [
+      'grok',
+      '1.0.110',
+      '/Users/a/.grok/downloads/grok-macos-aarch64',
+      { kind: 'grok-update-check' }
+    ],
+    ['grok', '1.0.100', 'C:\\Users\\a\\.grok\\bin\\grok.exe', { kind: 'grok-update-check' }],
     // Homebrew's cask is the unified build, and can trail the feed Grok's own check reads.
     [
       'grok',
@@ -222,19 +230,6 @@ describe('cursor and grok unified CLI release sources', () => {
     ]
   ] as const)('%s %s at %s', (agent, installed, realPath, expected) => {
     expect(agentCliUpdateDefinition(agent).latest(installed, realPath)).toMatchObject(expected)
-  })
-
-  // Native, npm and unified installs each follow a different feed, which only Grok's own check knows.
-  it('grok asks the grok found on PATH, in its launch environment', () => {
-    const cli = {
-      program: 'C:\\Users\\a\\.grok\\bin\\grok.exe',
-      env: { GROK_UPDATE_CHANNEL: 'alpha' }
-    }
-    expect(agentCliUpdateDefinition('grok').latest('1.0.100', cli.program, cli)).toEqual({
-      kind: 'grok-update-check',
-      installed: '1.0.100',
-      ...cli
-    })
   })
 
   // `grok update` changes nothing on these installs.

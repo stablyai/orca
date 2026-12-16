@@ -157,9 +157,8 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
             ? { runnable: true, args: ['update'] }
             : { runnable: false, command: manualCodexUpdateCommand(realPath) }))
   },
-  // Which release `grok update` installs depends on how Grok was installed and on its channel,
-  // mirror and version settings, so Grok's own check names it. Homebrew's cask can trail that
-  // release; WinGet's package can too, and Orca has no feed for it.
+  // Grok's own check names the release `grok update` installs: it depends on the installer, channel,
+  // mirror and version pins. Homebrew's cask can trail it; so can WinGet's package, which has no feed here.
   grok: {
     latest: (installed, realPath, cli) =>
       isGrokCask(realPath)

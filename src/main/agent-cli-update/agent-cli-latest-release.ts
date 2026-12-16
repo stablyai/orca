@@ -74,7 +74,7 @@ function versionLookup(
 ): AgentCliCachedLookup<string> {
   let known = versionLookups.get(key)
   if (known) {
-    // The next lookup asks with this call's inputs, such as a launch environment changed since.
+    // Once the answer is due again, it is asked with this call's inputs: the launch environment may have changed.
     known.fetchVersion = fetchVersion
   } else {
     const created: VersionLookup = {
@@ -207,12 +207,17 @@ async function refreshClaudeLatest(): Promise<AgentCliLookupResult<string>> {
   }
 }
 
-export async function latestAgentCliRelease(source: AgentCliReleaseSource): Promise<string | null> {
-  return (await latestAgentCliReleaseWithFreshness(source)).value
+/** `afterUpdate` asks a CLI that names its own release again, since its update may have changed the answer. */
+export async function latestAgentCliRelease(
+  source: AgentCliReleaseSource,
+  afterUpdate = false
+): Promise<string | null> {
+  return (await latestAgentCliReleaseWithFreshness(source, afterUpdate)).value
 }
 
 export async function latestAgentCliReleaseWithFreshness(
-  source: AgentCliReleaseSource
+  source: AgentCliReleaseSource,
+  afterUpdate = false
 ): Promise<AgentCliLookupResult<string>> {
   const unavailable = { value: null, fresh: false }
   switch (source.kind) {
@@ -257,7 +262,7 @@ export async function latestAgentCliReleaseWithFreshness(
       )
       // Grok can take a minute to give up on a feed: this check moves on and a later one reads the answer.
       return waitForPromiseWithSignal(
-        lookup.withFreshness(),
+        lookup.withFreshness(afterUpdate ? { onDemandTtlMs: 0 } : undefined),
         AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
       ).catch(() => ({ value: lookup.last(), fresh: false }))
     }

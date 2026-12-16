@@ -165,6 +165,24 @@ describe("Grok's own update check", () => {
       await latestAgentCliRelease({ kind: 'grok-update-check', program, installed: '1.0.110' })
     ).toBe(latest)
   })
+
+  // A channel switch installs that channel's build, whose release the old build's answer is not.
+  it('asks again once another build is installed', async () => {
+    const said = ['1.0.112', '1.0.100']
+    runProcess.mockImplementation(async () => ({
+      code: 0,
+      signal: null,
+      stdout: `{"latestVersion":"${said.shift()}","error":null}\n`,
+      stderr: '',
+      timedOut: false
+    }))
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+    const check = { kind: 'grok-update-check', program: '/native/grok' } as const
+
+    expect(await latestAgentCliRelease({ ...check, installed: '1.0.110' })).toBe('1.0.112')
+    expect(await latestAgentCliRelease({ ...check, installed: '1.0.110' })).toBe('1.0.112')
+    expect(await latestAgentCliRelease({ ...check, installed: '1.0.100' })).toBe('1.0.100')
+  })
 })
 
 it('keeps a previous native pin displayable but never fresh when refreshing failed', async () => {

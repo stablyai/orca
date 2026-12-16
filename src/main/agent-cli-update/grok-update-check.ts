@@ -29,24 +29,30 @@ export async function grokUpdateCheckVersion(
   program: string,
   env: Readonly<Record<string, string | undefined>> | undefined
 ): Promise<string> {
-  const result = await runProcess({
-    program,
-    args: ['update', '--check', '--json'],
-    cwd: homedir(),
-    ...(env ? { env: { ...env } } : {}),
-    timeoutMs: GROK_CHECK_MAX_MS,
-    maxOutputBytes: 64 * 1024,
-    terminationBarrier: true
-  })
+  const result = await runProcess(
+    {
+      program,
+      args: ['update', '--check', '--json'],
+      cwd: homedir(),
+      ...(env ? { env: { ...env } } : {}),
+      timeoutMs: GROK_CHECK_MAX_MS,
+      maxOutputBytes: 64 * 1024,
+      terminationBarrier: true
+    },
+    // The answer is the last line.
+    'tail'
+  )
   const answer = checkAnswer(result.stdout)
   const latest = answer?.latestVersion
   if (typeof latest === 'string' && isValidAppVersion(latest)) {
     return latest
   }
-  const said =
-    typeof answer?.error === 'string' && answer.error
-      ? answer.error
-      : `${result.stderr}\n${result.stdout}`.trim().replace(/\s+/g, ' ').slice(0, 300)
+  const said = (
+    typeof answer?.error === 'string' ? answer.error : `${result.stderr}\n${result.stdout}`
+  )
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, 300)
   throw new Error(
     said || (result.timedOut ? 'the check timed out' : `the check exited ${result.code}`)
   )
