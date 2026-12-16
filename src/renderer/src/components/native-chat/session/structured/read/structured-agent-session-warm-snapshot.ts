@@ -1,4 +1,5 @@
 import { agentSessionTranscriptRows } from '../../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { currentRequestsState } from '../../../../../../../shared/agent-session/requests/agent-session-current-requests'
 import { trimStructuredAgentSessionHistory } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
 import type { StructuredAgentSessionState } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { runningStructuredAgentSessionTurnId } from '../../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
@@ -64,6 +65,7 @@ function warmTranscript(state: StructuredAgentSessionState): StructuredAgentSess
     hostClock: state.hostClock,
     subagentRoster: state.subagentRoster,
     latestTurn: state.latestTurn,
+    ...currentRequestsState(state),
     actionablePromptIds: state.actionablePromptIds,
     working: state.working,
     unloadedTurnRevisions: state.unloadedTurnRevisions

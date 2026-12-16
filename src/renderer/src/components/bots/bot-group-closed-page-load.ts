@@ -20,15 +20,6 @@ type PageSlot = {
   error?: unknown
 }
 
-export class GroupClosedPageFailed extends Error {
-  readonly loaded: ReadonlySet<string>
-
-  constructor(cause: unknown, pages: readonly PageSlot[]) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause })
-    this.loaded = new Set(pages.flatMap((page) => page.closed.map((item) => item.uid)))
-  }
-}
-
 export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
   shownReads: readonly T[]
   memberClosed: (read: T) => { closed: BotItem[]; more: boolean; endAt: number | null }
@@ -36,6 +27,8 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
   mountedRef: { current: boolean }
   activeLoads: Set<() => void>
   pagedOwners: Map<string, Bot>
+  /** Walk only. Record older rows even when a peer fails so Retry can recover them. */
+  waitingClosed?: Set<string>
 }): Promise<BotItemsClosedPage> {
   const { shownReads, memberClosed, memberKeysRef, mountedRef, activeLoads, pagedOwners } = args
   return new Promise<BotItemsClosedPage>((resolve, reject) => {
@@ -71,17 +64,24 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
       }
       try {
         const pages = [...slots]
-        const failed = pages.find((page) => 'error' in page)
-        if (failed) {
-          fail(new GroupClosedPageFailed(failed.error, pages))
-          return
-        }
-        const items = botItemsClosedInTimeOrder(pages)
-        const more = pages.some((page) => page.more)
+        const { waitingClosed } = args
         const owners = new Map<string, Bot>()
         for (const page of pages) {
-          page.fetched?.forEach((item) => owners.set(item.uid, page.bot))
+          page.fetched?.forEach((item) => {
+            owners.set(item.uid, page.bot)
+            waitingClosed?.add(item.uid)
+          })
         }
+        const failed = pages.find((page) => 'error' in page)
+        if (failed) {
+          fail(failed.error)
+          return
+        }
+        const ordered = botItemsClosedInTimeOrder(pages)
+        const items = waitingClosed
+          ? ordered.filter((item) => waitingClosed.has(item.uid))
+          : ordered
+        const more = pages.some((page) => page.more)
         owners.forEach((bot, uid) => pagedOwners.set(uid, bot))
         activeLoads.delete(reconcile)
         resolve({ items, more })

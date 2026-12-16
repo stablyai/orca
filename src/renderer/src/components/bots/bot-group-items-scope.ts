@@ -18,6 +18,7 @@ import type {
   BotItemsShownList,
   BotItemsShownReadState
 } from './items/use-bot-items-shown-list'
+import type { BotItemWalkList } from './items/use-bot-item-walk'
 import type { StoppedForSignIn } from './BotNeedRow'
 import { useBotActivity } from './use-bot-activity'
 import { useBotChatTree } from './use-bot-chat-tree'
@@ -154,7 +155,7 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
   botByUid: ReadonlyMap<string, Bot>,
   memberClosed: (read: T) => { closed: BotItem[]; more: boolean; endAt: number | null }
 ): {
-  loadMoreClosed: (() => Promise<BotItemsClosedPage>) | null
+  loadMoreClosed: BotItemWalkList['loadMoreClosed']
   botOfUid: (uid: string) => Bot | null
 } {
   // Whose each paged item is, before its member's read reports it: pruned once incorporated into botByUid.
@@ -167,8 +168,9 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
     if (!shownReads.some((read) => read.list.loadMoreClosed)) {
       return null
     }
-    return (): Promise<BotItemsClosedPage> =>
+    return (waitingClosed?: Set<string>): Promise<BotItemsClosedPage> =>
       runGroupClosedPageLoad({
+        waitingClosed,
         shownReads,
         memberClosed,
         memberKeysRef,

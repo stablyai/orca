@@ -302,7 +302,7 @@ export function useBotGroupItems(
     shownReads.every(
       (read) => read.list.read !== null && read.seenEventId !== null && read.chatReady
     )
-  const groups = useMemo(() => {
+  const { groups, waitingClosed } = useMemo(() => {
     const grouped = groupBotsItems(
       shownReads.map((read) => ({
         items: read.list.shown,
@@ -315,7 +315,16 @@ export function useBotGroupItems(
     const settled = new Set(
       botItemsClosedInTimeOrder(shownReads.map(memberClosed)).map((item) => item.uid)
     )
-    return { ...grouped, closed: grouped.closed.filter((item) => settled.has(item.uid)) }
+    const closed: BotItem[] = []
+    const waitingClosed = new Set<string>()
+    for (const item of grouped.closed) {
+      if (settled.has(item.uid)) {
+        closed.push(item)
+      } else {
+        waitingClosed.add(item.uid)
+      }
+    }
+    return { groups: { ...grouped, closed }, waitingClosed }
   }, [shownReads, now])
   const botByUid = useMemo(() => {
     const map = new Map<string, Bot>()
@@ -375,6 +384,7 @@ export function useBotGroupItems(
     readers,
     list: {
       groups,
+      waitingClosed,
       closedTotal: shownReads.reduce((sum, read) => sum + read.list.closedTotal, 0),
       loadMoreClosed,
       closedEnded: shownReads.every((read) => read.list.closedEnded)
