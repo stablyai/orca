@@ -26631,6 +26631,21 @@
         "agent": {
           "folderBody": "Opens when this workspace is created."
         }
+      },
+      "appRail": {
+        "activity": {
+          "title": "Know when agents need you",
+          "body": "Questions, finished runs and bot requests land in one inbox. A blue dot means something’s waiting."
+        },
+        "pages": {
+          "title": "Every page, one click away",
+          "body": "Tasks, Automations, Skills and more live on the rail now. Use ••• to choose which ones show."
+        },
+        "hide": {
+          "title": "Need the room? Tuck it away",
+          "body": "Use the tab on the rail’s edge to toggle auto-hide. After the tour, point at the left edge of the window to reveal a hidden rail.",
+          "action": "Done"
+        }
       }
     },
     "tabGroup": {
@@ -35148,7 +35163,33 @@
     "activityNew": "New activity",
     "autoHide": "Auto-hide rail",
     "keepOpen": "Keep rail open",
-    "hide": "Hide rail"
+    "hide": "Hide rail",
+    "intro": {
+      "notNow": "Not now",
+      "eyebrow": "New in Orca",
+      "title": "Meet the App rail",
+      "body": "Every page one click away, and an Activity inbox that tells you the moment an agent needs you.",
+      "preview": "Preview it",
+      "heroActivity": "Activity",
+      "heroNeedYou": "2 need you",
+      "heroRow1Title": "Claude needs you",
+      "heroRow1Detail": "Approve the migration plan?",
+      "heroRow2Title": "Release bot",
+      "heroRow2Detail": "Pick a reviewer for the PR",
+      "heroRow3Title": "Codex finished",
+      "heroRow3Detail": "All 42 tests pass",
+      "previewRegion": "App rail preview",
+      "previewTitle": "You’re previewing the App rail",
+      "previewBody": "Keep it to save your rail choices.",
+      "goBack": "Go back",
+      "keep": "Keep it",
+      "keepFailed": "Couldn’t save the App rail. Try again.",
+      "keptTitle": "App rail and Activity Center are on",
+      "keptDescription": "You can change or turn them off anytime in Settings › Experimental.",
+      "openSettings": "Open Settings",
+      "declinedTitle": "App rail stays off",
+      "declinedDescription": "You can turn on App rail anytime in Settings › Experimental."
+    }
   },
   "chats": {
     "delete": {
