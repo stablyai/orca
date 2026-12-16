@@ -253,7 +253,7 @@ export function VoicePane({
 
       <OpenAiCompatibleProviderDialog
         open={cloud.compatibleDialogOpen}
-        onOpenChange={cloud.setCompatibleDialogOpen}
+        onOpenChange={cloud.handleCompatibleOpenChange}
         onSaved={cloud.handleCompatibleSaved}
       />
 

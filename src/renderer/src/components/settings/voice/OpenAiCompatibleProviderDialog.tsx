@@ -89,7 +89,14 @@ export function OpenAiCompatibleProviderDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!pending || nextOpen) {
+          onOpenChange(nextOpen)
+        }
+      }}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
