@@ -15,7 +15,7 @@ const SHARED_SOON_SQL = `EXISTS (
      AND (julianday(next.created_at) > julianday(dispatch_contexts.created_at)
        OR (julianday(next.created_at) = julianday(dispatch_contexts.created_at)
          AND next.rowid > dispatch_contexts.rowid))
-     AND julianday(next.created_at) <= julianday(dispatch_contexts.completed_at) + 5.0 / 1440
+     AND julianday(next.created_at) <= julianday(dispatch_contexts.completed_at, '+5 minutes')
 )`
 
 /** One statement per settled Dispatch, once: a recorded row is never rewritten. `ifShared`, when
