@@ -90,8 +90,8 @@ export function getServeFlagTypoError(argv: readonly string[]): string | null {
     let suggestion: string | null = null
     let bestDistance = Number.POSITIVE_INFINITY
     for (const candidate of SERVE_SECURITY_FLAG_NAMES) {
-      const distance = levenshtein(name, candidate)
       const maxDistance = candidate.startsWith(name) ? 3 : 2
+      const distance = levenshtein(name, candidate, maxDistance)
       if (distance > 0 && distance <= maxDistance && distance < bestDistance) {
         suggestion = candidate
         bestDistance = distance
