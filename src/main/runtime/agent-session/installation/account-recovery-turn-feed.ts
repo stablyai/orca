@@ -104,13 +104,12 @@ export function createAccountRecoveryDeps(
             : acc?.route === 'system'
               ? HOST_SYSTEM_DEFAULT_USAGE_IDS[p]
               : undefined
-        if (key === undefined) {
-          return
-        }
-        options?.noteRecovered?.(p, key, at)
-        const patch = clearFallbackCooldownAfterSuccess(settings(), p, key, at)
-        if (patch) {
-          updateSettings?.(patch)
+        if (key !== undefined) {
+          options?.noteRecovered?.(p, key, at)
+          const patch = clearFallbackCooldownAfterSuccess(settings(), p, key, at)
+          if (patch) {
+            updateSettings?.(patch)
+          }
         }
       } catch (error) {
         console.warn('[accounts] Fallback cooldown recovery failed:', error)

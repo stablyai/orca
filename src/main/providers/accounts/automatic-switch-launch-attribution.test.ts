@@ -679,7 +679,6 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       ...cutA,
       cut: { turnItemId: 't-guess', chain: 0, fence: 1, turnEndedAt: NOW + 1_000 }
     }
-    const ok = () => true
     state = { automaticAccountSwitching: true }
     await recordManagedSourceCooldowns(
       'codex',
@@ -687,27 +686,26 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       0,
       NOW + 2_000,
       accounts,
-      ok,
+      () => true,
       deps
     )
     expect(state.accountFallbackCooldowns?.codex).toEqual({ 'acct-a': g0 + 1_000 })
     state = { automaticAccountSwitching: true }
-    const rec = {
+    await recordManagedSourceCooldowns('codex', [gCut], 0, NOW + 2_000, accounts, () => true, {
       ...deps,
-      hasRecoveredAfter: (k: string, s: number) => k === 'acct-a' && s < NOW + 1_500
-    }
-    await recordManagedSourceCooldowns('codex', [gCut], 0, NOW + 2_000, accounts, ok, rec)
-    const marked = applyManagedCooldownUpdates({}, 'codex', {}, { a: g0 }, NOW)!
-    const replaced = applyManagedCooldownUpdates(marked, 'codex', { a: NOW + HOUR }, {}, NOW)!
+      hasRecoveredAfter: (k, s) => k === 'acct-a' && s < NOW + 1_500
+    })
+    const m = applyManagedCooldownUpdates({}, 'codex', {}, { a: g0 }, NOW)!
+    const r = applyManagedCooldownUpdates(m, 'codex', { a: NOW + HOUR }, {}, NOW)!
     expect([
       state.accountCooldowns?.codex,
       isEligibleSwitchChain(1),
       isEligibleSwitchChain(5),
-      clearFallbackCooldownAfterSuccess(marked, 'codex', 'a', NOW - 1),
-      clearFallbackCooldownAfterSuccess(marked, 'codex', 'a', NOW + 1)?.accountCooldowns,
-      replaced.accountFallbackCooldowns,
-      applyManagedCooldownUpdates(replaced, 'codex', {}, { a: g0 }, NOW),
-      clearFallbackCooldownAfterSuccess(replaced, 'codex', 'a', NOW + 1)
+      clearFallbackCooldownAfterSuccess(m, 'codex', 'a', NOW - 1),
+      clearFallbackCooldownAfterSuccess(m, 'codex', 'a', NOW + 1)?.accountCooldowns,
+      r.accountFallbackCooldowns,
+      applyManagedCooldownUpdates(r, 'codex', {}, { a: g0 }, NOW),
+      clearFallbackCooldownAfterSuccess(r, 'codex', 'a', NOW + 1)
     ]).toEqual([undefined, true, false, null, { codex: {} }, { codex: {} }, null, null])
   })
 })

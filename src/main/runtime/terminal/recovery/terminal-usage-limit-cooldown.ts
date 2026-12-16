@@ -77,13 +77,8 @@ export function noteFreshOffHostLimit(
   if (limit.cause === 'prediction-denied' || !isFreshTerminalLimit(adapter, ended, reset, now)) {
     return false
   }
-  adapter.terminal?.noteOffHostLimit?.(
-    account,
-    reset,
-    now,
-    limit.group,
-    limit.resetsAt === undefined
-  )
+  const g = limit.resetsAt === undefined
+  adapter.terminal?.noteOffHostLimit?.(account, reset, now, limit.group, g)
   return true
 }
 
