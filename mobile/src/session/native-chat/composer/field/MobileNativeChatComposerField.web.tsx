@@ -44,6 +44,13 @@ function scrollTopOf(event: unknown): number {
     : 0
 }
 
+// Fold a DOM-only IME edit into the draft through the same change handler as typing.
+function reconcile(field: unknown, value: string): void {
+  if (field instanceof HTMLTextAreaElement && !field.readOnly && field.value !== value) {
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+}
+
 export function MobileNativeChatComposerField({
   value,
   skillToken,
@@ -54,6 +61,7 @@ export function MobileNativeChatComposerField({
   onAcceptSuggestion,
   onKeyPress,
   onWebPaste,
+  onSelectionChange,
   minHeight,
   maxHeight,
   ...props
@@ -79,12 +87,10 @@ export function MobileNativeChatComposerField({
   }, [input])
   // The text of the open composition, which the key handler cannot read from the field.
   const composingText = useRef('')
-  const finishComposition = useEffectEvent((field: HTMLTextAreaElement) => {
-    composingText.current = ''
+  const sync = useEffectEvent((field: HTMLTextAreaElement) => {
     const currentField: unknown = input.current
-    if (currentField === field && !field.readOnly && field.value !== value) {
-      // Reconcile a DOM-only IME commit through the same change handler as typing.
-      field.dispatchEvent(new Event('input', { bubbles: true }))
+    if (currentField === field) {
+      reconcile(field, value)
     }
   })
   useEffect(() => {
@@ -98,17 +104,24 @@ export function MobileNativeChatComposerField({
     const reset = () => {
       composingText.current = ''
     }
-    const finish = () => finishComposition(field)
+    const finish = () => {
+      composingText.current = ''
+      sync(field)
+    }
+    // Fold an IME edit in when it moves the caret, before layout re-renders the stale value.
+    const caret = () => sync(field)
     field.addEventListener('compositionstart', reset)
     field.addEventListener('compositionupdate', update)
     field.addEventListener('compositionend', finish)
     // Leaving the field can end an IME edit that fired neither input nor compositionend.
     field.addEventListener('blur', finish)
+    field.addEventListener('selectionchange', caret)
     return () => {
       field.removeEventListener('compositionstart', reset)
       field.removeEventListener('compositionupdate', update)
       field.removeEventListener('compositionend', finish)
       field.removeEventListener('blur', finish)
+      field.removeEventListener('selectionchange', caret)
     }
   }, [input])
   const hasSuggestion = onAcceptSuggestion !== undefined
@@ -167,6 +180,11 @@ export function MobileNativeChatComposerField({
         onScroll={skillToken ? (event) => setScrollTop(scrollTopOf(event)) : undefined}
         placeholder={dictationPreview ? undefined : placeholder}
         {...props}
+        onSelectionChange={(event) => {
+          // React skips selectionchange aimed at the field; this covers engines that aim it at the document.
+          reconcile(input.current, value)
+          onSelectionChange?.(event)
+        }}
         onKeyPress={(event) => {
           onKeyPress?.(event)
           const key = event.nativeEvent

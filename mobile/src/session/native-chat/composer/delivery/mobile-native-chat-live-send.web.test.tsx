@@ -126,6 +126,14 @@ function pressWithoutBlur(label: string): void {
   expect(document.activeElement).toBe(field())
 }
 
+// The IME's edit moves the caret; Chrome aims selectionchange at the field, WebKit at the document.
+function imeWriteMovingCaret(text: string, at: EventTarget): void {
+  act(() => {
+    imeWrite(field(), text)
+    at.dispatchEvent(new Event('selectionchange', { bubbles: true }))
+  })
+}
+
 let draft = ''
 function Chat({ onSend }: { onSend: (text: string) => Promise<boolean> }) {
   const [value, setValue] = useState('')
@@ -157,6 +165,18 @@ describe('chat composer send', () => {
     act(() => root.render(<Chat onSend={onSend} />))
     type('你好')
     imeWrite(field(), ' ')
+    pressWithoutBlur('Send message')
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('keeps a DOM-only deletion through the re-render its caret move causes', () => {
+    const onSend = vi.fn(async (_text: string) => true)
+    act(() => root.render(<Chat onSend={onSend} />))
+    type('你好')
+    imeWriteMovingCaret(' ', field())
+    // Then layout re-renders the composer, as its content-size handler does in a browser.
+    act(() => root.render(<Chat onSend={async (text) => onSend(text)} />))
+    expect(field().value).toBe(' ')
     pressWithoutBlur('Send message')
     expect(onSend).not.toHaveBeenCalled()
   })
@@ -202,6 +222,17 @@ describe('bot item comment send', () => {
     imeWrite(field(), ' ')
     pressWithoutBlur('Comment')
     expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('keeps a DOM-only rewrite through the re-render its caret move causes', () => {
+    const onSend = vi.fn(() => null)
+    act(() => root.render(<Comment uid="caret" onSend={onSend} />))
+    type('你好')
+    // React's own select handling re-renders the field on this caret move.
+    imeWriteMovingCaret('你好，这是一段很长的听写内容。', document)
+    expect(field().value).toBe('你好，这是一段很长的听写内容。')
+    pressWithoutBlur('Comment')
+    expect(onSend).toHaveBeenCalledWith('你好，这是一段很长的听写内容。', [], null, [])
   })
 })
 
