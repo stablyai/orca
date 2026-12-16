@@ -14,11 +14,16 @@ export function createSiblingTransferPath(destinationPath: string, suffix: strin
   return join(dirname(destinationPath), `.${randomUUID()}.${suffix}`)
 }
 
-export async function cleanupLocalTransferPath(filePath: string | null): Promise<void> {
+export async function cleanupLocalTransferPath(filePath: string | null): Promise<boolean> {
   if (!filePath) {
-    return
+    return true
   }
-  await rm(filePath, { force: true }).catch(() => {})
+  try {
+    await rm(filePath, { force: true })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function inspectDownloadDestination(
@@ -75,7 +80,7 @@ export async function promoteDownloadedFile(
   tempPath: string,
   destinationPath: string,
   destinationExisted: boolean
-): Promise<void> {
+): Promise<{ retainedLink: string } | undefined> {
   const key = await manualSaveKey(tempPath, destinationPath)
   if (pendingManualSaves.has(key)) {
     throw new Error('Another download is saving to this destination')
@@ -87,22 +92,24 @@ export async function promoteDownloadedFile(
   } finally {
     pendingManualSaves.delete(key)
   }
-  if (cleanupPath !== tempPath) {
-    await cleanupLocalTransferPath(cleanupPath)
+  if ((await cleanupLocalTransferPath(cleanupPath)) || cleanupPath !== tempPath) {
     return
   }
 
-  // A hidden hard link keeps the saved bytes alive after the user deletes the download.
+  // The file is already saved. A retained hard link can outlive the visible download.
   try {
-    await rm(tempPath, { force: true })
-  } catch {
-    try {
-      await unlink(tempPath)
-    } catch (error) {
-      if (!isENOENT(error)) {
-        throw new Error(`Download saved, but a temporary link may remain at ${tempPath}`)
-      }
+    await unlink(tempPath)
+  } catch (error) {
+    if (!isENOENT(error) && !(await cleanupLocalTransferPath(tempPath))) {
+      return { retainedLink: tempPath }
     }
+  }
+  return undefined
+}
+
+async function rejectDownloadDirectory(filePath: string): Promise<void> {
+  if ((await lstat(filePath)).isDirectory()) {
+    throw new Error('Cannot download to a directory')
   }
 }
 
@@ -126,16 +133,14 @@ async function finishManualSave(
     return null
   }
 
-  await inspectDownloadDestination(destinationPath)
+  await rejectDownloadDirectory(destinationPath)
   const backupPath = createSiblingTransferPath(destinationPath, 'backup')
   let backupCreated = false
   try {
     await rename(destinationPath, backupPath)
     backupCreated = true
     // A directory may have taken the selected file's place after the last lookup.
-    if ((await lstat(backupPath)).isDirectory()) {
-      throw new Error('Cannot download to a directory')
-    }
+    await rejectDownloadDirectory(backupPath)
     await rename(tempPath, destinationPath)
     return backupPath
   } catch (error) {
