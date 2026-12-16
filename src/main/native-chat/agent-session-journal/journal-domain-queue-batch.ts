@@ -12,7 +12,7 @@ import {
   refuseUnclassified
 } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { queueBatchCompatibility } from '../../../shared/agent-session/view/structured-agent-session-queue-batch'
-import { queuedMessageShowsAsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageShowsAsCard as showsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import { SendBody } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { journalDomainHeldMessageIds } from './journal-domain-edit-leases'
@@ -24,7 +24,7 @@ import {
 import { JournalSqlScope } from './journal-sql-scope'
 import {
   insertJournalDomainQueueRow,
-  journalDomainAdmittedPersonal,
+  journalDomainAdmittedPersonal as isPersonalCard,
   replaceJournalDomainQueueRow
 } from './journal-domain-queue-rows'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
@@ -174,15 +174,15 @@ export function admitJournalQueueBatch(
   const rows = live.filter(({ card }) => {
     const message = {
       body: card.body,
+      messageId: card.messageId,
+      position: card.position,
       state: card.state === 'returned' ? ('returned' as const) : ('waiting' as const),
-      queuePaused: paused && queuePauseHolding(pauses, card) !== undefined,
-      unattended: journalDomainAdmittedPersonal(card) ? undefined : (true as const),
       ...(card.holdReason !== null && card.state === 'waiting' ? { paused: true as const } : {})
     }
     // Waiting mail is normally drawn in the transcript. If a client shows it as a card,
     // keep that member in the compatibility check so the entire request is refused.
     return (
-      queuedMessageShowsAsCard(message, paused) &&
+      showsCard(message, paused && (isPersonalCard(card) || !!queuePauseHolding(pauses, card))) &&
       (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId))
     )
   })
