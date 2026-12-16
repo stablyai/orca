@@ -309,7 +309,7 @@ export function NativeChatNoticeRow({
         summary={t('components.native-chat.notices.details', 'Details')}
       />
     ) : null
-  const row = (resolved: boolean): React.JSX.Element => (
+  const row = (resolved: boolean, action?: React.ReactNode): React.JSX.Element => (
     <div
       // A usage-limit notice copies its error through the transcript's Copy message.
       data-native-chat-message-id={
@@ -328,15 +328,30 @@ export function NativeChatNoticeRow({
           <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
         ) : null}
       </div>
-      <NativeChatSetupButton
-        failureKind={block.failure?.kind}
-        rowId={block.restartFailureId ?? messageId}
-      />
+      {action !== undefined ? (
+        action
+      ) : (
+        <NativeChatSetupButton
+          failureKind={block.failure?.kind}
+          rowId={block.restartFailureId ?? messageId}
+        />
+      )}
       {resolved ? null : <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />}
       {resolved && block.restartFailureId ? null : details}
     </div>
   )
   if (!named && failure?.kind === 'notSignedIn') {
+    if (block.restartFailureId) {
+      return (
+        <NativeChatTranscriptSignInNotice
+          restart
+          agentName={agentName}
+          account={failure.account}
+          rowId={block.restartFailureId}
+          fallback={row}
+        />
+      )
+    }
     // The fact names the failure, so an older host's longer sentence still reads as the short one;
     // words beyond the standard sentence stay under Details.
     const hostWords = nativeChatSignInHostWords(block.text, failure, agentName)
@@ -351,7 +366,7 @@ export function NativeChatNoticeRow({
       <NativeChatTranscriptSignInNotice
         agentName={agentName}
         account={failure.account}
-        rowId={block.restartFailureId ?? messageId}
+        rowId={messageId}
         fallback={row}
         details={
           block.providerFrame || signInDetail ? (
