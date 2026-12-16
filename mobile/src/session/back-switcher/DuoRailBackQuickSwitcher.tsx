@@ -28,6 +28,7 @@ import { useBackSwitcherHoldDelayMs } from './back-switcher-hold-delay-preferenc
 import { useBackSwitcherData } from './use-back-switcher-data'
 
 const TAP_SUPPRESS_WINDOW_MS = 350
+const TAP_DEDUP_WINDOW_MS = 250
 
 type PopoverBridge = {
   updatePointer: (x: number, y: number) => void
@@ -61,6 +62,7 @@ export function DuoRailBackQuickSwitcher({
   const activeRef = useRef(false)
   const suppressTapRef = useRef(false)
   const lastClosedAtRef = useRef(0)
+  const lastTapAtRef = useRef(0)
   const pointerRef = useRef<{ x: number; y: number } | null>(null)
   const bridgeRef = useRef<PopoverBridge | null>(null)
 
@@ -73,10 +75,17 @@ export function DuoRailBackQuickSwitcher({
   }, [enabled, open])
 
   const handleTapBack = useCallback(() => {
-    if (suppressTapRef.current || Date.now() - lastClosedAtRef.current < TAP_SUPPRESS_WINDOW_MS) {
+    const now = Date.now()
+    if (
+      activeRef.current ||
+      suppressTapRef.current ||
+      now - lastClosedAtRef.current < TAP_SUPPRESS_WINDOW_MS ||
+      now - lastTapAtRef.current < TAP_DEDUP_WINDOW_MS
+    ) {
       suppressTapRef.current = false
       return
     }
+    lastTapAtRef.current = now
     onBack()
   }, [onBack])
 
@@ -118,25 +127,43 @@ export function DuoRailBackQuickSwitcher({
     }, 0)
   }, [])
 
-  const gesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .enabled(enabled)
-        .activateAfterLongPress(enabled ? holdDelayMs : BACK_SWITCHER_LONG_PRESS_MS)
-        .minDistance(0)
-        .shouldCancelWhenOutside(false)
-        .runOnJS(true)
-        .onStart((event) => {
-          handleGestureStart(event.absoluteX, event.absoluteY)
-        })
-        .onUpdate((event) => {
-          handleGestureUpdate(event.absoluteX, event.absoluteY)
-        })
-        .onFinalize((_event, success) => {
-          handleGestureFinalize(success)
-        }),
-    [enabled, holdDelayMs, handleGestureStart, handleGestureUpdate, handleGestureFinalize]
-  )
+  const gesture = useMemo(() => {
+    const pan = Gesture.Pan()
+      .enabled(enabled)
+      .activateAfterLongPress(enabled ? holdDelayMs : BACK_SWITCHER_LONG_PRESS_MS)
+      .minDistance(0)
+      .shouldCancelWhenOutside(false)
+      .runOnJS(true)
+      .onStart((event) => {
+        handleGestureStart(event.absoluteX, event.absoluteY)
+      })
+      .onUpdate((event) => {
+        handleGestureUpdate(event.absoluteX, event.absoluteY)
+      })
+      .onFinalize((_event, success) => {
+        handleGestureFinalize(success)
+      })
+    const tap = Gesture.Tap()
+      .enabled(enabled)
+      .maxDuration(Math.max(100, (enabled ? holdDelayMs : BACK_SWITCHER_LONG_PRESS_MS) - 1))
+      .shouldCancelWhenOutside(true)
+      .runOnJS(true)
+      .onEnd((_event, success) => {
+        if (success) {
+          handleTapBack()
+        }
+      })
+    return Gesture.Exclusive(pan, tap)
+  }, [
+    enabled,
+    holdDelayMs,
+    handleGestureStart,
+    handleGestureUpdate,
+    handleGestureFinalize,
+    handleTapBack
+  ])
+
+  const buttonContent = children({ onPress: handleTapBack, onLongPress: NOOP })
 
   return (
     <>
@@ -162,17 +189,21 @@ export function DuoRailBackQuickSwitcher({
           ...(open ? { zIndex: 1002 } : {})
         }}
       >
-        <GestureDetector gesture={gesture} touchAction="none">
-          <View
-            style={{
-              width: frame.size,
-              height: frame.size,
-              ...(typeof document !== 'undefined' ? WEB_NO_SELECT : {})
-            }}
-          >
-            {children({ onPress: handleTapBack, onLongPress: NOOP })}
-          </View>
-        </GestureDetector>
+        {enabled ? (
+          <GestureDetector gesture={gesture} touchAction="none">
+            <View
+              style={{
+                width: frame.size,
+                height: frame.size,
+                ...(typeof document !== 'undefined' ? WEB_NO_SELECT : {})
+              }}
+            >
+              {buttonContent}
+            </View>
+          </GestureDetector>
+        ) : (
+          buttonContent
+        )}
       </View>
     </>
   )
@@ -184,6 +215,14 @@ const WEB_NO_SELECT = {
   WebkitTouchCallout: 'none'
 } as const as object
 
+type DuoRailBackQuickSwitcherPopoverProps = Omit<
+  DuoRailBackQuickSwitcherProps,
+  'onBack' | 'children'
+> & {
+  pointerRef: { current: { x: number; y: number } | null }
+  bridgeRef: { current: PopoverBridge | null }
+}
+
 function DuoRailBackQuickSwitcherPopover({
   frame,
   strip,
@@ -192,15 +231,7 @@ function DuoRailBackQuickSwitcherPopover({
   insets,
   pointerRef,
   bridgeRef
-}: {
-  frame: DuoRailControlFrame
-  strip: SideRailStrip
-  windowWidth: number
-  windowHeight: number
-  insets: { top: number; right: number; bottom: number; left: number }
-  pointerRef: { current: { x: number; y: number } | null }
-  bridgeRef: { current: PopoverBridge | null }
-}) {
+}: DuoRailBackQuickSwitcherPopoverProps) {
   const t = useMobileTranslation()
   const scheme = useMobileColorScheme()
   const colors = paletteForScheme(scheme)
@@ -228,16 +259,7 @@ function DuoRailBackQuickSwitcherPopover({
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const highlightedItemRef = useRef<BackSwitcherItem | null>(null)
 
-  const latestRef = useRef({
-    popoverFrame,
-    entries: layout.entries,
-    maxScrollOffset,
-    currentWorktreeId,
-    currentExecutionHost,
-    openBotHome,
-    openMobileSession
-  })
-  latestRef.current = {
+  const latest = {
     popoverFrame,
     entries: layout.entries,
     maxScrollOffset,
@@ -246,6 +268,8 @@ function DuoRailBackQuickSwitcherPopover({
     openBotHome,
     openMobileSession
   }
+  const latestRef = useRef(latest)
+  latestRef.current = latest
 
   const syncHitTest = useCallback((x: number, y: number) => {
     const { popoverFrame: currentFrame, entries } = latestRef.current
