@@ -500,7 +500,9 @@
       "photosAccessDenied": "请在“设置”中允许 Orca 添加照片",
       "imageTooLarge": "图片过大",
       "previousImage": "上一张图片",
-      "nextImage": "下一张图片"
+      "nextImage": "下一张图片",
+      "imageLoading": "正在载入图片",
+      "imageLoadFailed": "无法载入图片"
     },
     "nativeChatProse": {
       "attachedImage": "附件图片",
@@ -516,7 +518,6 @@
       "durationSeconds": "{{seconds}} 秒",
       "edited": "编辑了",
       "editing": "正在编辑",
-      "exitCode": "退出码 {{exitCode}}",
       "fetched": "获取了",
       "fetching": "正在获取",
       "listed": "列出了",
@@ -540,7 +541,8 @@
       "triedSearchWeb": "尝试搜索网页",
       "task": "任务",
       "scheduling": "正在安排",
-      "scheduled": "已安排"
+      "scheduled": "已安排",
+      "opensDetails": "打开详情"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重试加载完整消息",
@@ -1472,7 +1474,9 @@
     },
     "eventRow": {
       "running": "运行中",
-      "failed": "失败"
+      "failed": "失败",
+      "failedValue": "失败",
+      "doneValue": "完成"
     },
     "workerApproval": {
       "allowFor": "允许 {{worker}} 使用 {{tool}}？",
@@ -1593,6 +1597,46 @@
       "serverUnsupported": "此服务器暂不支持切换智能体",
       "hostUnreachable": "无法连接到 {{host}}",
       "loadFailed": "无法加载代理"
+    },
+    "turnSummary": {
+      "fileEdited": "已编辑 1 个文件",
+      "filesEdited": "已编辑 {{value0}} 个文件",
+      "fileRead": "已读取 1 个文件",
+      "filesRead": "已读取 {{value0}} 个文件",
+      "search": "1 次搜索",
+      "searches": "{{value0}} 次搜索",
+      "folderListed": "已列出 1 个文件夹",
+      "foldersListed": "已列出 {{value0}} 个文件夹",
+      "command": "1 条命令",
+      "commands": "{{value0}} 条命令",
+      "webSearch": "1 次网页搜索",
+      "webSearches": "{{value0}} 次网页搜索",
+      "browserStep": "1 步浏览器操作",
+      "browserSteps": "{{value0}} 步浏览器操作",
+      "integrationCall": "1 次集成调用",
+      "integrationCalls": "{{value0}} 次集成调用",
+      "agent": "1 个智能体",
+      "agents": "{{value0}} 个智能体",
+      "planUpdated": "已更新计划",
+      "tool": "1 个工具",
+      "tools": "{{value0}} 个工具",
+      "failed": "{{value0}} 项失败"
+    },
+    "toolSheet": {
+      "failed": "失败",
+      "done": "完成",
+      "stopped": "已停止",
+      "exitCode": "退出码 {{value0}}",
+      "copyFailed": "复制失败",
+      "copyCommand": "复制命令",
+      "copyOutput": "复制输出",
+      "command": "命令",
+      "output": "输出",
+      "openFile": "打开文件",
+      "copyAnswer": "复制回答",
+      "headOnly": "仅显示开头部分。重新打开以加载其余内容。",
+      "asked": "要求",
+      "answer": "回答"
     }
   },
   "common": {
@@ -1646,7 +1690,8 @@
     },
     "agentSpinner": {
       "monitoring": "监控后台任务",
-      "unconfirmed": "无法确认"
+      "unconfirmed": "无法确认",
+      "sleeping": "休眠中"
     },
     "agentStateDot": {
       "monitoring": "监控后台任务",
@@ -2161,7 +2206,17 @@
         "model": "选择模型",
         "effort": "选择推理强度",
         "planSwitch": "切换到计划模式",
-        "buildSwitch": "切换到构建模式"
+        "buildSwitch": "切换到构建模式",
+        "antigravityBoost": "调用 Boost 多智能体编排器处理复杂任务",
+        "antigravityBrowser": "调用浏览器智能体执行网页任务",
+        "antigravityCompact": "立即压缩对话（总结历史以释放上下文窗口）",
+        "antigravityGoal": "持续运行直至指定目标完全达成",
+        "antigravityGrillMe": "通过提问访谈对齐计划",
+        "antigravityLearn": "回顾近期的成功或纠正以沉淀可复用技能或规则",
+        "antigravityPlan": "执行任务前先仔细规划",
+        "antigravitySchedule": "按定期计划或一次性计时器执行指令",
+        "antigravityTeamwork": "调用多智能体团队自主处理大型项目",
+        "antigravityUsage": "显示会话 Token 用量与账户配额"
       },
       "turnDiff": {
         "partial": "部分差异",
@@ -2238,15 +2293,23 @@
         "commandDescription": "从最新回复为此聊天创建分支"
       },
       "usage": {
-        "description": "显示此聊天所用 Codex 账户的用量",
+        "description": "显示此聊天的账号和用量",
         "sharedAccount": "当前共享账户",
-        "failed": "无法加载 Codex 用量，请重试",
+        "failed": "无法加载 {{provider}} 用量。",
         "codexVersion": "此 Codex 版本不报告用量，请更新 Codex",
         "apiKeyAuth": "使用 API 密钥时无法查看 Codex 用量，请使用 ChatGPT 账户登录 Codex 以查看用量",
-        "title": "Codex 用量",
-        "loading": "正在加载 Codex 用量…",
+        "title": "{{provider}} 用量",
+        "loading": "正在加载 {{provider}} 用量…",
         "account": "此聊天使用的账户",
-        "retry": "重试"
+        "retry": "重试",
+        "noQuota": "无法获取此账号的配额。",
+        "claudeAccount": "Claude 账号",
+        "googleAccount": "已保存的 Google 账号",
+        "customAuth": "API 密钥或自定义端点",
+        "geminiKey": "Gemini API 密钥",
+        "signedOut": "未登录",
+        "unknown": "账号不可用",
+        "payPerUse": "按量付费"
       },
       "workerDock": {
         "coordinator": "等待协调者",
@@ -2292,6 +2355,15 @@
         "role": {
           "generalPurpose": "通用"
         }
+      },
+      "botContext": {
+        "soul": "已应用更新后的灵魂",
+        "memory": "记忆已在此聊天之外编辑"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 项更改",
+        "changes_other": "{{count}} 项更改",
+        "tidiedMemory": "已整理记忆"
       }
     },
     "hostOfflineBanner": {
@@ -9075,7 +9147,10 @@
         "moved": "此链接已在其他地方更新。请重新打开“分享 bot”查看",
         "unavailable": "Orca Cloud 暂不支持分享 bot",
         "avatarRefused": "Orca Cloud 拒绝了此 bot 的头像。请换一张图片后重试",
-        "tooLarge": "此 bot 太大，无法分享。请去掉部分记忆或技能后重试"
+        "tooLarge": "此 bot 太大，无法分享。请去掉部分记忆或技能后重试",
+        "unreachable": "无法连接到 Orca Cloud。请检查网络连接后重试。",
+        "newerSchema": "请更新 Orca 以打开这个共享 bot。",
+        "packageInvalid": "无法打开这个共享 bot。请向分享者索取新链接。"
       },
       "reconnect": "请重新登录 Orca 以分享",
       "flag": {

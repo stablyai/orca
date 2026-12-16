@@ -508,7 +508,9 @@
       "photosAccessDenied": "Permita que o Orca adicione fotos em Ajustes",
       "imageTooLarge": "Esta imagem é grande demais",
       "previousImage": "Imagem anterior",
-      "nextImage": "Próxima imagem"
+      "nextImage": "Próxima imagem",
+      "imageLoading": "Carregando imagem",
+      "imageLoadFailed": "Não foi possível carregar a imagem"
     },
     "nativeChatProse": {
       "attachedImage": "Imagem anexada",
@@ -524,7 +526,6 @@
       "durationSeconds": "{{seconds}}s",
       "edited": "Editou",
       "editing": "Editando",
-      "exitCode": "saída {{exitCode}}",
       "fetched": "Obteve",
       "fetching": "Obtendo",
       "listed": "Listou",
@@ -548,7 +549,8 @@
       "triedSearchWeb": "Tentou buscar na web",
       "task": "Tarefa",
       "scheduling": "Agendando",
-      "scheduled": "Agendado"
+      "scheduled": "Agendado",
+      "opensDetails": "Abre os detalhes"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tentar carregar mensagem completa",
@@ -1460,7 +1462,9 @@
     },
     "eventRow": {
       "running": "Em execução",
-      "failed": "Falhou"
+      "failed": "Falhou",
+      "failedValue": "falhou",
+      "doneValue": "concluído"
     },
     "workerApproval": {
       "allowFor": "Permitir {{tool}} para {{worker}}?",
@@ -1643,6 +1647,46 @@
       "serverUnsupported": "Este servidor ainda não pode trocar de agente",
       "hostUnreachable": "Não é possível alcançar {{host}}",
       "loadFailed": "Não foi possível carregar os agentes"
+    },
+    "turnSummary": {
+      "fileEdited": "1 arquivo editado",
+      "filesEdited": "{{value0}} arquivos editados",
+      "fileRead": "1 arquivo lido",
+      "filesRead": "{{value0}} arquivos lidos",
+      "search": "1 busca",
+      "searches": "{{value0}} buscas",
+      "folderListed": "1 pasta listada",
+      "foldersListed": "{{value0}} pastas listadas",
+      "command": "1 comando",
+      "commands": "{{value0}} comandos",
+      "webSearch": "1 busca na web",
+      "webSearches": "{{value0}} buscas na web",
+      "browserStep": "1 etapa do navegador",
+      "browserSteps": "{{value0}} etapas do navegador",
+      "integrationCall": "1 chamada de integração",
+      "integrationCalls": "{{value0}} chamadas de integração",
+      "agent": "1 agente",
+      "agents": "{{value0}} agentes",
+      "planUpdated": "plano atualizado",
+      "tool": "1 ferramenta",
+      "tools": "{{value0}} ferramentas",
+      "failed": "{{value0}} com falha"
+    },
+    "toolSheet": {
+      "failed": "Falhou",
+      "done": "Concluído",
+      "stopped": "Parado",
+      "exitCode": "saída {{value0}}",
+      "copyFailed": "Falha ao copiar",
+      "copyCommand": "Copiar comando",
+      "copyOutput": "Copiar saída",
+      "command": "Comando",
+      "output": "Saída",
+      "openFile": "Abrir arquivo",
+      "copyAnswer": "Copiar resposta",
+      "headOnly": "Mostrando apenas o início. Reabra para carregar o restante.",
+      "asked": "Pedido",
+      "answer": "Resposta"
     }
   },
   "common": {
@@ -1696,7 +1740,8 @@
     },
     "agentSpinner": {
       "monitoring": "Monitorando tarefas em segundo plano",
-      "unconfirmed": "Não foi possível confirmar"
+      "unconfirmed": "Não foi possível confirmar",
+      "sleeping": "Suspenso"
     },
     "agentStateDot": {
       "monitoring": "Monitorando tarefas em segundo plano",
@@ -2195,7 +2240,17 @@
         "model": "Escolher o modelo",
         "effort": "Escolher o esforço de raciocínio",
         "planSwitch": "Mudar para o modo Plan",
-        "buildSwitch": "Mudar para o modo Build"
+        "buildSwitch": "Mudar para o modo Build",
+        "antigravityBoost": "Acionar o orquestrador multiagente Boost para tarefas complexas",
+        "antigravityBrowser": "Acionar um agente de navegador para tarefas na web",
+        "antigravityCompact": "Compactar a conversa agora (resumir o histórico para liberar a janela de contexto)",
+        "antigravityGoal": "Executar até concluir totalmente o objetivo especificado",
+        "antigravityGrillMe": "Fazer perguntas para alinhar um plano",
+        "antigravityLearn": "Analisar acertos ou correções recentes para registrar skills ou regras reutilizáveis",
+        "antigravityPlan": "Planejar com cuidado antes de executar uma tarefa",
+        "antigravitySchedule": "Executar uma instrução em um agendamento recorrente ou como temporizador único",
+        "antigravityTeamwork": "Acionar uma equipe de agentes para conduzir projetos grandes com autonomia",
+        "antigravityUsage": "Mostrar o uso de tokens da sessão e a cota da conta"
       },
       "composer": {
         "clearDescription": "Limpar contexto da conversa",
@@ -2274,15 +2329,23 @@
         "commandDescription": "Criar uma ramificação deste chat a partir da resposta mais recente"
       },
       "usage": {
-        "description": "Mostrar o uso da conta Codex deste chat",
+        "description": "Mostrar a conta e o uso deste chat",
         "sharedAccount": "Conta compartilhada atual",
-        "failed": "O uso do Codex não pôde ser carregado. Tente novamente.",
+        "failed": "Não foi possível carregar o uso de {{provider}}.",
         "codexVersion": "Esta versão do Codex não informa o uso. Atualize o Codex.",
         "apiKeyAuth": "O uso do Codex não está disponível com uma chave de API. Faça login no Codex com uma conta ChatGPT para visualizar o uso.",
-        "title": "Uso do Codex",
-        "loading": "Carregando uso do Codex…",
+        "title": "Uso de {{provider}}",
+        "loading": "Carregando o uso de {{provider}}…",
         "account": "Conta usada por este chat",
-        "retry": "Tentar novamente"
+        "retry": "Tentar novamente",
+        "noQuota": "A cota não está disponível para esta conta.",
+        "claudeAccount": "Conta do Claude",
+        "googleAccount": "Conta do Google salva",
+        "customAuth": "Chave de API ou endpoint personalizado",
+        "geminiKey": "Chave de API do Gemini",
+        "signedOut": "Sem sessão iniciada",
+        "unknown": "Conta indisponível",
+        "payPerUse": "Pagamento por uso"
       },
       "workerDock": {
         "coordinator": "Aguardando o coordenador",
@@ -2334,6 +2397,16 @@
         "role": {
           "generalPurpose": "Uso geral"
         }
+      },
+      "botContext": {
+        "soul": "Alma atualizada aplicada",
+        "memory": "Memória editada fora deste chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} mudança",
+        "changes_other": "{{count}} mudanças",
+        "tidiedMemory": "Memória organizada",
+        "changes_many": "{{count}} mudanças"
       }
     },
     "hostOfflineBanner": {
@@ -9227,7 +9300,10 @@
         "moved": "Este link foi atualizado em outro lugar. Abra Compartilhar bot de novo para vê-lo.",
         "unavailable": "O Orca Cloud ainda não aceita compartilhamentos de bots.",
         "avatarRefused": "O Orca Cloud recusou a imagem do bot. Escolha outra imagem e tente novamente.",
-        "tooLarge": "Este bot é grande demais para compartilhar. Deixe de fora parte da memória ou das skills e tente novamente."
+        "tooLarge": "Este bot é grande demais para compartilhar. Deixe de fora parte da memória ou das skills e tente novamente.",
+        "unreachable": "Não foi possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
+        "newerSchema": "Atualize o Orca para abrir este bot compartilhado.",
+        "packageInvalid": "Não foi possível abrir este bot compartilhado. Peça um novo link a quem compartilhou."
       },
       "reconnect": "Entre no Orca de novo para compartilhar.",
       "flag": {

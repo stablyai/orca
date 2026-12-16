@@ -33,6 +33,11 @@
         "remaining": "Remaining",
         "heading": "Usage percentages",
         "description": "Usage bars on Home and Accounts show how much of each limit is used or left. Saved on this phone."
+      },
+      "files": {
+        "compactFolders": "Compact folders",
+        "heading": "Files",
+        "compactFoldersDescription": "Show nested folders in one row, like src/main/kotlin."
       }
     },
     "aboutScreen": {
@@ -1437,7 +1442,8 @@
     },
     "agentSpinner": {
       "monitoring": "Monitoring background tasks",
-      "unconfirmed": "Couldn’t confirm"
+      "unconfirmed": "Couldn’t confirm",
+      "sleeping": "Sleeping"
     },
     "agentStateDot": {
       "monitoring": "Monitoring background tasks",
@@ -2023,15 +2029,23 @@
         "commandDescription": "Fork this chat from its latest response"
       },
       "usage": {
-        "description": "Show usage for this chat’s Codex account",
+        "description": "Show account and usage for this chat",
         "sharedAccount": "Current shared account",
-        "failed": "Codex usage couldn’t be loaded. Try again.",
+        "failed": "{{provider}} usage couldn't be loaded.",
         "codexVersion": "This Codex version doesn’t report usage. Update Codex.",
         "apiKeyAuth": "Codex usage isn’t available with an API key. Sign in to Codex with a ChatGPT account to view usage.",
-        "title": "Codex usage",
-        "loading": "Loading Codex usage…",
+        "title": "{{provider}} usage",
+        "loading": "Loading {{provider}} usage…",
         "account": "Account used by this chat",
-        "retry": "Retry"
+        "retry": "Try again",
+        "noQuota": "Quota isn't available for this account.",
+        "claudeAccount": "Claude account",
+        "googleAccount": "Saved Google account",
+        "customAuth": "API key or custom endpoint",
+        "geminiKey": "Gemini API key",
+        "signedOut": "Not signed in",
+        "unknown": "Account unavailable",
+        "payPerUse": "Pay per use"
       },
       "workerDock": {
         "coordinator": "Waiting on coordinator",
@@ -2058,7 +2072,17 @@
         "model": "Choose the model",
         "effort": "Choose reasoning effort",
         "planSwitch": "Switch to Plan mode",
-        "buildSwitch": "Switch to Build mode"
+        "buildSwitch": "Switch to Build mode",
+        "antigravityBoost": "Invoke the Boost multi-agent orchestrator for complex tasks.",
+        "antigravityBrowser": "Invoke a browser agent for web tasks.",
+        "antigravityCompact": "Compact the conversation now (summarize history to free up the context window).",
+        "antigravityGoal": "Run until the specified goal is completely finished.",
+        "antigravityGrillMe": "Interview me to align on a plan.",
+        "antigravityLearn": "Reflect on recent successes or corrections to capture reusable skills or rules.",
+        "antigravityPlan": "Plan carefully before executing a task.",
+        "antigravitySchedule": "Run an instruction on a recurring schedule or as a one-time timer.",
+        "antigravityTeamwork": "Invoke a team of agents to autonomously tackle large projects.",
+        "antigravityUsage": "Show session token usage and account quota"
       },
       "steer": {
         "notAnswered": "Not answered",
@@ -2086,6 +2110,15 @@
         "role": {
           "generalPurpose": "General purpose"
         }
+      },
+      "botContext": {
+        "soul": "Updated soul applied",
+        "memory": "Memory edited outside this chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes",
+        "tidiedMemory": "Tidied memory"
       }
     },
     "hostOfflineBanner": {
@@ -4199,7 +4232,6 @@
       "durationMinutes": "{{minutes}}m {{seconds}}s",
       "durationHours": "{{hours}}h {{minutes}}m {{seconds}}s",
       "result": "Result",
-      "exitCode": "exit {{exitCode}}",
       "running": "Running",
       "ran": "Ran",
       "reading": "Reading",
@@ -4226,7 +4258,8 @@
       "triedSearchWeb": "Tried to search the web",
       "task": "Task",
       "scheduling": "Scheduling",
-      "scheduled": "Scheduled"
+      "scheduled": "Scheduled",
+      "opensDetails": "Opens its details"
     },
     "nativeChatUserMessageFold": {
       "showLess": "Show less",
@@ -4374,7 +4407,9 @@
       "photosAccessDenied": "Allow Orca to add photos in Settings",
       "imageTooLarge": "This image is too large",
       "previousImage": "Previous image",
-      "nextImage": "Next image"
+      "nextImage": "Next image",
+      "imageLoading": "Loading image",
+      "imageLoadFailed": "Couldn't load image"
     },
     "nativeChatVisual": {
       "defaultTitle": "Visualization",
@@ -4972,7 +5007,9 @@
     },
     "eventRow": {
       "running": "Running",
-      "failed": "Failed"
+      "failed": "Failed",
+      "failedValue": "failed",
+      "doneValue": "done"
     },
     "workerApproval": {
       "allowFor": "Allow {{tool}} for {{worker}}?",
@@ -5089,6 +5126,46 @@
       "serverUnsupported": "This server can't switch agents yet",
       "hostUnreachable": "Can't reach {{host}}",
       "loadFailed": "Couldn't load agents"
+    },
+    "turnSummary": {
+      "fileEdited": "1 file edited",
+      "filesEdited": "{{value0}} files edited",
+      "fileRead": "1 file read",
+      "filesRead": "{{value0}} files read",
+      "search": "1 search",
+      "searches": "{{value0}} searches",
+      "folderListed": "1 folder listed",
+      "foldersListed": "{{value0}} folders listed",
+      "command": "1 command",
+      "commands": "{{value0}} commands",
+      "webSearch": "1 web search",
+      "webSearches": "{{value0}} web searches",
+      "browserStep": "1 browser step",
+      "browserSteps": "{{value0}} browser steps",
+      "integrationCall": "1 integration call",
+      "integrationCalls": "{{value0}} integration calls",
+      "agent": "1 agent",
+      "agents": "{{value0}} agents",
+      "planUpdated": "plan updated",
+      "tool": "1 tool",
+      "tools": "{{value0}} tools",
+      "failed": "{{value0}} failed"
+    },
+    "toolSheet": {
+      "failed": "Failed",
+      "done": "Done",
+      "stopped": "Stopped",
+      "exitCode": "exit {{value0}}",
+      "copyFailed": "Copy failed",
+      "copyCommand": "Copy command",
+      "copyOutput": "Copy output",
+      "command": "Command",
+      "output": "Output",
+      "openFile": "Open file",
+      "copyAnswer": "Copy answer",
+      "headOnly": "Showing the start only. Reopen to load the rest.",
+      "asked": "Asked",
+      "answer": "Answer"
     }
   },
   "sourceControl": {
@@ -8562,7 +8639,10 @@
         "moved": "This link was updated somewhere else. Open Share bot again to see it.",
         "unavailable": "Orca Cloud doesn’t accept bot shares yet.",
         "avatarRefused": "Orca Cloud refused the bot’s picture. Pick another picture, then try again.",
-        "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again."
+        "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again.",
+        "unreachable": "Couldn't reach Orca Cloud. Check your connection and try again.",
+        "newerSchema": "Update Orca to open this shared bot.",
+        "packageInvalid": "This shared bot couldn't be opened. Ask the person who shared it for a new link."
       },
       "reconnect": "Sign in to Orca again to share.",
       "flag": {
@@ -9938,6 +10018,7 @@
     "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it."
   },
   "workspaceRepos": {
+    "defaults": "Project defaults",
     "load": "Could not load repos. Creating uses project defaults.",
     "retry": "Retry",
     "title": "Repos",

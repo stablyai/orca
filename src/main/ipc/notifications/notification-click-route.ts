@@ -42,14 +42,16 @@ export function resolveChatNoticeClickRoute(
     : null
 }
 
-export function openNotificationClickRoute(
+export async function openNotificationClickRoute(
   route: NotificationClickRoute,
   workspaceIdentity?: WorkspaceIdentity | null
-): void {
+): Promise<void> {
   const { worktreeId, repoId, paneKey, paneTarget, isChat } = route
-  void selectWorkspace(workspaceIdentity ?? workspaceIdentityFor(worktreeId), {
+  // Route by the tab without revealing it: a tab moved to its own window is drawn there, and afterSelect focuses the notified leaf.
+  await selectWorkspace(workspaceIdentity ?? workspaceIdentityFor(worktreeId), {
     focus: true,
     ...(repoId !== null ? { repoId } : {}),
+    ...(paneTarget ? { ownerTabId: paneTarget.tabId } : {}),
     afterSelect: (win) => {
       if (!paneTarget) {
         return

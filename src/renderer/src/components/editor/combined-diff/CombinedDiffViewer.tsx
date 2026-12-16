@@ -138,7 +138,6 @@ export default function CombinedDiffViewer({
     setSectionHeights,
     setSections
   })
-  useCombinedDiffStaleBaselineRefresh({ sections, registry })
   const { ensureSectionLoaded, requestSectionReload, retrySection } = useCombinedDiffSectionRetry({
     invalidateViewStateCache: restore.invalidateViewStateCache,
     registry,
@@ -148,6 +147,7 @@ export default function CombinedDiffViewer({
 
   // Share one incremental scan across virtualizer keys, restore signals and toolbar collapse state.
   const sectionRowKeys = useCombinedDiffSectionRowKeys({ generation, sections })
+  useCombinedDiffStaleBaselineRefresh({ baselineReloads: sectionRowKeys.baselineReloads, registry })
   const sectionIndexByKey = useCombinedDiffSectionIndexMap({
     entrySignature: entrySet.entrySignature,
     sections

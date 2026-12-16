@@ -187,7 +187,7 @@ export class LarkHostService {
       appId,
       new LarkRestClient({ appId, appSecret, region, ...(baseUrl ? { baseUrl } : {}) })
     )
-    this.bridge.startWatching()
+    this.bridge.startWatching(true)
     const started = await this.wsManager.connectApp({
       appId,
       appSecret,
