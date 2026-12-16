@@ -1,4 +1,5 @@
 import { memo, useCallback, useLayoutEffect, useMemo } from 'react'
+import { createWorktreePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
 import { useShallow } from '@/store/shallow'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -157,6 +158,40 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     [worktreeId, parkedTerminalTabIds]
   )
 
+  // Keep the same lease across title updates, including while a sibling hydrates scrollback.
+  const prewarmTabIds = useShallow((tabs: readonly TerminalTab[]) => {
+    if (!hiddenTerminalPrewarm || isWorktreeActive) {
+      return null
+    }
+    const ids = new Set<string>()
+    for (const { id } of tabs) {
+      if (
+        assignments.get(id)?.isActiveInGroup &&
+        shouldMountBackgroundWorktreeTab(backgroundMountTabIds, id) &&
+        !parkedTerminalTabIds.has(id) &&
+        !findActivityTerminalPortal(activityTerminalPortals, { worktreeId, tabId: id })
+      ) {
+        ids.add(id)
+      }
+    }
+    return ids
+  })(terminalTabs)
+
+  const prewarm = useMemo(() => {
+    if (!prewarmTabIds || !hiddenTerminalPrewarm) {
+      return null
+    }
+    if (hiddenTerminalPrewarm === 'layout') {
+      return 'layout'
+    }
+    const focus =
+      activeTerminalTabId && prewarmTabIds.has(activeTerminalTabId) ? activeTerminalTabId : null
+    return createWorktreePanePrewarm(focus, {
+      targetTabIds: prewarmTabIds,
+      onFocusedReady: hiddenTerminalPrewarm.onFocusedReady
+    })
+  }, [activeTerminalTabId, hiddenTerminalPrewarm, prewarmTabIds])
+
   if (!worktreePath) {
     return null
   }
@@ -201,7 +236,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isWorktreeActive={isWorktreeActive}
             isVisible={isVisible}
             isActive={isActive}
-            hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
+            hiddenPrewarm={prewarmTabIds?.has(terminalTab.id) ? prewarm : null}
             unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}
