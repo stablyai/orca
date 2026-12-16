@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { editJsoncPath } from '../../shared/json/jsonc-edit'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { readCrashNulFilledHookConfigBackup } from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 import { isZCodeHooksEnabled, readZCodeEventMap, type ZCodeConfig } from './hook-settings'
@@ -13,7 +15,7 @@ export type ZCodeConfigSource = {
 
 export function parseZCodeConfigText(text: string, diagnosticName: string): ZCodeConfig | null {
   const errors: ParseError[] = []
-  const parsed = parseJsonc(text, errors)
+  const parsed = parseJsonc(withoutByteOrderMark(text), errors)
   if (errors.length > 0) {
     console.warn(
       `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`
@@ -55,13 +57,6 @@ export function readZCodeConfigSource(configPath: string): ZCodeConfigSource | n
   )
 }
 
-const JSON_EDIT_FORMATTING = { formattingOptions: { insertSpaces: true, tabSize: 2 } } as const
-
-/** Undefined removes the JSON key. */
-function editJsonPath(text: string, path: readonly string[], value: unknown): string {
-  return applyEdits(text, modify(text, [...path], value, JSON_EDIT_FORMATTING))
-}
-
 /** Edit original JSON text so user key order/indentation survive. ZCode uses strict JSON.parse, so JSONC comments are unsupported. */
 export function serializeZCodeConfig(originalText: string | null, nextConfig: ZCodeConfig): string {
   if (originalText === null) {
@@ -75,7 +70,7 @@ export function serializeZCodeConfig(originalText: string | null, nextConfig: ZC
   let text = originalText
   const nextEnabled = isZCodeHooksEnabled(nextConfig)
   if (isZCodeHooksEnabled(previous) !== nextEnabled) {
-    text = editJsonPath(text, ['hooks', 'enabled'], nextEnabled)
+    text = editJsoncPath(text, ['hooks', 'enabled'], nextEnabled)
   }
   // Edit only changed events so unrelated user hook formatting stays untouched.
   for (const eventName of new Set([...Object.keys(previousEvents), ...Object.keys(nextEvents)])) {
@@ -83,7 +78,7 @@ export function serializeZCodeConfig(originalText: string | null, nextConfig: ZC
     if (JSON.stringify(previousEvents[eventName]) === JSON.stringify(nextValue)) {
       continue
     }
-    text = editJsonPath(text, ['hooks', 'events', eventName], nextValue)
+    text = editJsoncPath(text, ['hooks', 'events', eventName], nextValue)
   }
   return text
 }

@@ -16,9 +16,9 @@ import type { AgentSessionSubscribeEvent } from '../../shared/agent-session/agen
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
-import { refusalIsTransientStartFailure } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { BackgroundRunPower } from './bot-background-run'
 import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
+import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -48,21 +48,6 @@ export type BotTurnEnd =
       interrupted?: true
     }
   | { unavailable: BotRunUnavailable }
-
-/** Pre-start failure flags for a bot turn end rejected before any turn opened. */
-export function botTurnStartFailureFlags(
-  ended: Extract<BotTurnEnd, { outcome: AgentJournalTurnOutcome }>
-): { notStarted?: true; retryableStartFailure?: true } {
-  if (ended.refused !== true && ended.refusal === undefined) {
-    return {}
-  }
-  return {
-    notStarted: true,
-    ...(refusalIsTransientStartFailure(ended.refusal)
-      ? { retryableStartFailure: true as const }
-      : {})
-  }
-}
 
 /** The message a run sent, which names the turn it started, and its body's fingerprint, which a
  *  queued card keeps until it is edited. */
@@ -134,12 +119,15 @@ async function readRunTurn(
       break
   }
   const shared = placed.kind === 'shared'
-  const outcome = readAgentJournalTurnOutcome(sent.turn)
   if (sent.turn.state === 'running') {
     return null
   }
+  // Cut by its chat's close that it asked for: no verdict, and nothing of the chat left to wait on.
+  const verdict = readAgentJournalTurnOutcome(sent.turn)
+  const cut = !verdict && chatClosedOnItsOwnTurn(send)
+  const outcome = cut ? 'success' : verdict
   // A turn that stops on a question for the user has not finished yet; a failure still ends it.
-  if (outcome === 'success' && (await observed.asking(sent.itemId)) !== null) {
+  if (!cut && outcome === 'success' && (await observed.asking(sent.itemId)) !== null) {
     return null
   }
   if (shared && outcome === 'success') {
@@ -150,7 +138,7 @@ async function readRunTurn(
       ? { outcome: 'failure', message: '', interrupted: true }
       : unavailable('unread')
   }
-  if (waitForBackground && !shared && outcome === 'success') {
+  if (waitForBackground && !shared && !cut && outcome === 'success') {
     return resolveRunBackgroundWork(
       observed.journal,
       sent,
@@ -259,6 +247,7 @@ export function watchBotTurnEnds(
       if (ended) {
         throw stopped()
       }
+      watchChatClosingOnItsOwnTurn(send, abort.signal)
       let changes = 0
       let lastWorkSignature: string | undefined
       let waitingBackground = false

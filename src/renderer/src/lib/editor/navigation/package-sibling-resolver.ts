@@ -13,16 +13,56 @@ export function clearJavaSiblingDirCache(): void {
   javaDirCache.clear()
 }
 
+const PACKAGE_HEADER_WINDOW = 4096
+// Caps the leading-comment skip so a huge or unterminated comment never scans the whole file.
+const MAX_LEADING_COMMENT_CHARS = 64 * 1024
+
+const LEADING_WHITESPACE = /\s+/y
+
+function packageDeclarationWindow(sourceText: string): string {
+  const header = sourceText.slice(0, MAX_LEADING_COMMENT_CHARS)
+  let index = 0
+  while (index < header.length) {
+    LEADING_WHITESPACE.lastIndex = index
+    if (LEADING_WHITESPACE.test(header)) {
+      index = LEADING_WHITESPACE.lastIndex
+      continue
+    }
+    if (header.startsWith('//', index)) {
+      const newline = header.indexOf('\n', index + 2)
+      if (newline === -1) {
+        return ''
+      }
+      index = newline + 1
+      continue
+    }
+    if (header.startsWith('/*', index)) {
+      const close = header.indexOf('*/', index + 2)
+      if (close === -1) {
+        return ''
+      }
+      index = close + 2
+      continue
+    }
+    break
+  }
+  return sourceText
+    .slice(index, index + PACKAGE_HEADER_WINDOW)
+    .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+}
+
 export function extractGoPackageName(sourceText: string): string | null {
-  const withoutComments = sourceText.slice(0, 4096).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
-  const match = /^\s*package\s+([A-Za-z_][A-Za-z0-9_]*)\b/m.exec(withoutComments)
+  const match = /^\s*package\s+([A-Za-z_][A-Za-z0-9_]*)\b/m.exec(
+    packageDeclarationWindow(sourceText)
+  )
   return match ? match[1] : null
 }
 
 /** Extracts the `package com.acme.app;` declaration from a Java source file (comment-safe). */
 export function extractJavaPackageName(sourceText: string): string | null {
-  const head = sourceText.slice(0, 4096).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
-  const match = /^\s*package\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*;/m.exec(head)
+  const match = /^\s*package\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*;/m.exec(
+    packageDeclarationWindow(sourceText)
+  )
   return match ? match[1] : null
 }
 

@@ -23,7 +23,11 @@ import {
   validateNewTabEntryAbsolutePath,
   validateNewTabEntryRelativePath
 } from './tab-create-entry-path-validation'
-import { classifyExplicitUrl, classifyHostUrl } from './tab-create-entry-url-classification'
+import {
+  classifyExplicitUrl,
+  classifyHostUrl,
+  getHostClassificationReadiness
+} from './tab-create-entry-url-classification'
 
 export type TabEntryOptionsContext = {
   taskMembers?: readonly TaskFolderMemberCheckout[]
@@ -193,7 +197,9 @@ export function getTabEntryOptions(
       : toOptions([explicitUrl], limit)
   }
 
-  const hostUrl = classifyHostUrl(trimmed, undefined, t)
+  const domainReadiness = getHostClassificationReadiness(trimmed)
+  const domainParserUnready = domainReadiness !== 'ready'
+  const hostUrl = domainParserUnready ? null : classifyHostUrl(trimmed, undefined, t)
   let newFile: TabEntryActionClassification | null = null
   let pathError: unknown = null
   try {
@@ -212,6 +218,9 @@ export function getTabEntryOptions(
 
   const fileStatus = fileListStatusOption(fileList, t)
   if (fileStatus) {
+    if (domainParserUnready) {
+      return [fileStatus]
+    }
     if (hostUrl?.kind === 'blocked') {
       return [fileStatus]
     }
@@ -242,11 +251,33 @@ export function getTabEntryOptions(
     const options: TabEntryActionClassification[] = [...exactExistingFiles]
     if (hostUrl?.kind === 'host-url') {
       options.push(hostUrl)
-    } else if (!hostUrl && newFile) {
+    } else if (!domainParserUnready && !hostUrl && newFile) {
       options.push(search)
     }
     options.push(...existingFiles.filter((file) => file.matchKind === 'literal-basename'))
     return toOptions(options, actionLimit)
+  }
+  // Never fall through to `new-file` for an ambiguous domain+path while ICANN suffix parsing is pending or failed.
+  if (domainReadiness === 'loading') {
+    return [
+      blockedOption(
+        'loading',
+        t('auto.components.tab.bar.tab.create.entry.classifier.097a982ee0', 'Loading files...')
+      )
+    ]
+  }
+  if (domainReadiness === 'failed') {
+    return existingFiles.length > 0
+      ? toOptions(existingFiles, actionLimit)
+      : [
+          blockedOption(
+            'invalid-url',
+            t(
+              'auto.components.tab.bar.tab.create.entry.classifier.90eb94dc48',
+              'Enter an http:// or https:// URL.'
+            )
+          )
+        ]
   }
   if (hostUrl?.kind === 'blocked') {
     return [blockedOption('invalid-url', hostUrl.message)]

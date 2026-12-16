@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,7 +28,7 @@ export function resolveKagiSessionLinkDraftState(
 
 export function KagiSessionLinkForm(): React.JSX.Element {
   const t = useTranslate()
-  const browserKagiSessionLink = useAppStore((s) => s.browserKagiSessionLink)
+  const browserKagiSessionLink = useAppStoreKey('browserKagiSessionLink')
   const setBrowserKagiSessionLink = appStoreActions.setBrowserKagiSessionLink
   const persistedDraft = browserKagiSessionLink ?? ''
   const [draftState, setDraftState] = useState(() =>
