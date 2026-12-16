@@ -268,16 +268,16 @@ export function mergeWorkspacePortScans(
 
 const inFlightWorkspacePortScans = new Map<string, Promise<WorkspacePortScanResult>>()
 
-function workspacePortScanRequestKey(target: RuntimeClientTarget, repoId?: string): string {
-  return JSON.stringify([workspacePortRuntimeTargetKey(target), repoId ?? null])
-}
-
 export async function scanWorkspacePortsForTarget(
   target: RuntimeClientTarget,
   repoId?: string,
   options?: { background?: boolean }
 ): Promise<WorkspacePortScanResult> {
-  const key = workspacePortScanRequestKey(target, repoId)
+  const key = JSON.stringify([
+    workspacePortRuntimeTargetKey(target),
+    repoId ?? null,
+    options?.background === true
+  ])
   const existing = inFlightWorkspacePortScans.get(key)
   if (existing) {
     return existing

@@ -38,18 +38,28 @@ export async function createLiveProfileStateStore(
   // Consume before retirement to preserve the bootstrap revision fence.
   const parsed = initial.takeParsedState?.()
   const serializedState = initial.serializedState
-  const authority = new ProfileStateWorkerAuthority(
-    initial.authority.retireForWorker(),
-    workerOptions
-  )
-  let workerReady = false
+  let admitted = false
+  // Before admission, the startup recovery path owns error reporting.
+  const authority = new ProfileStateWorkerAuthority(initial.authority.retireForWorker(), {
+    ...workerOptions,
+    onFailure: (error) => {
+      if (admitted) {
+        workerOptions.onFailure?.(error)
+      }
+    },
+    onSaveDelayChanged: (delayed) => {
+      if (admitted) {
+        workerOptions.onSaveDelayChanged?.(delayed)
+      }
+    }
+  })
   try {
     // Newly created and migrated databases were just validated. Existing files still need
     // the worker's off-main integrity check, schema upgrades and writable revision fence.
     if (prepared.classification === 'sqlite-only' || prepared.classification === 'both') {
       await authority.assertCurrentRevision()
     }
-    workerReady = true
+    admitted = true
     // COMPAT(profile-pre-migration-backup): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
     const skipLayoutOwnerLoadRepairs =
       (await ensureProfileStatePreMigrationBackup(options.databaseFile, options.profileId, (job) =>
@@ -95,7 +105,7 @@ export async function createLiveProfileStateStore(
     } catch (closeError) {
       console.error('[persistence] Failed to close a refused profile writer:', closeError)
     }
-    if (!workerReady) {
+    if (!admitted) {
       if (
         error instanceof ProfileStateDatabaseOpenError &&
         !isNonCorruptProfileStateOpenError(error)

@@ -1,8 +1,7 @@
 // Per-PTY buffers preserve split ANSI/URLs; cache printed dev-server origins rather than kernel bind addresses.
 import {
   MAX_CACHE_ENTRIES,
-  MAX_PENDING_ENTRIES,
-  PENDING_PRE_BIND_LIMIT,
+  bufferPendingPtyOutput,
   PtyBuffer,
   cacheKey,
   dedupeChangeEvents,
@@ -19,8 +18,9 @@ import {
   shouldEvictAdvertisedUrlAfterScan,
   updateAdvertisedUrlScanSnapshots
 } from './advertised-url-reconciliation'
-import { ownRetainedString } from '../../shared/text/own-retained-string'
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
+import { getPtyExecutionHost } from '../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import type { WorkspacePortAdvertisedUrlChangedEvent } from '../../shared/workspace/ports/workspace-ports'
 
 export const MAX_ADVERTISED_URL_SCAN_SNAPSHOTS = 512
 export type HostKind = 'custom' | 'loopback' | 'private-ip' | 'public-ip'
@@ -54,12 +54,13 @@ export type AdvertisedUrlWatcherOptions = {
 export class AdvertisedUrlWatcher {
   private readonly buffers = new Map<string, PtyBuffer>()
   private readonly ptyToWorktree = new Map<string, string>()
+  private readonly localPtys = new Set<string>()
   private readonly pending = new Map<string, string>()
   private readonly cache = new Map<CacheKey, AdvertisedUrl>()
   private readonly scanSnapshots = new Map<string, Map<number, number | undefined>>()
   private readonly validationBaselines = new Map<CacheKey, ListenerScanState>()
   private readonly startupAbsentAllowances = new Set<CacheKey>()
-  private readonly listeners = new Set<(event: AdvertisedUrlChangeEvent) => void>()
+  private readonly listeners = new Set<(event: WorkspacePortAdvertisedUrlChangedEvent) => void>()
   private readonly now: () => number
   private readonly maxCacheEntries: number
 
@@ -68,19 +69,26 @@ export class AdvertisedUrlWatcher {
     this.maxCacheEntries = options.maxCacheEntries ?? MAX_CACHE_ENTRIES
   }
 
-  onDidChange(listener: (event: AdvertisedUrlChangeEvent) => void): () => void {
+  onDidChange(listener: (event: WorkspacePortAdvertisedUrlChangedEvent) => void): () => void {
     this.listeners.add(listener)
     return () => {
       this.listeners.delete(listener)
     }
   }
 
-  bindPty(ptyId: string, worktreeId: string): void {
+  bindPty(ptyId: string, worktreeId: string, connectionId: string | null = null): void {
+    const local = connectionId === null && getPtyExecutionHost(ptyId) === null
     const pending = this.pending.get(ptyId)
-    if (this.ptyToWorktree.get(ptyId) === worktreeId && pending === undefined) {
-      return
-    }
     this.ptyToWorktree.set(ptyId, worktreeId)
+    if (local) {
+      const first = this.localPtys.size === 0
+      this.localPtys.add(ptyId)
+      if (first) {
+        this.emitChange({ kind: 'first-local-pty' })
+      }
+    } else {
+      this.localPtys.delete(ptyId)
+    }
     if (pending !== undefined) {
       this.pending.delete(ptyId)
       this.ingest(ptyId, pending)
@@ -89,6 +97,7 @@ export class AdvertisedUrlWatcher {
 
   unbindPty(ptyId: string): void {
     this.ptyToWorktree.delete(ptyId)
+    this.localPtys.delete(ptyId)
     this.buffers.delete(ptyId)
     this.pending.delete(ptyId)
     const removedEvents: AdvertisedUrlChangeEvent[] = []
@@ -116,6 +125,7 @@ export class AdvertisedUrlWatcher {
         continue
       }
       this.ptyToWorktree.delete(ptyId)
+      this.localPtys.delete(ptyId)
       this.buffers.delete(ptyId)
     }
 
@@ -143,22 +153,7 @@ export class AdvertisedUrlWatcher {
     const worktreeId = this.ptyToWorktree.get(ptyId)
     if (!worktreeId) {
       // Daemon data can precede spawn-handler workspace binding; replay on bindPty.
-      const prior = this.pending.get(ptyId) ?? ''
-      const combined = prior + chunk
-      const merged =
-        combined.length > PENDING_PRE_BIND_LIMIT
-          ? ownRetainedString(combined.slice(-PENDING_PRE_BIND_LIMIT))
-          : combined
-      // Reinsert to refresh LRU order before evicting old unbound PTYs.
-      this.pending.delete(ptyId)
-      this.pending.set(ptyId, merged)
-      while (this.pending.size > MAX_PENDING_ENTRIES) {
-        const oldest = this.pending.keys().next().value
-        if (oldest === undefined) {
-          break
-        }
-        this.pending.delete(oldest)
-      }
+      bufferPendingPtyOutput(this.pending, ptyId, chunk)
       return
     }
     let buffer = this.buffers.get(ptyId)
@@ -192,7 +187,7 @@ export class AdvertisedUrlWatcher {
     }
   }
 
-  private emitChange(event: AdvertisedUrlChangeEvent): void {
+  private emitChange(event: WorkspacePortAdvertisedUrlChangedEvent): void {
     for (const listener of this.listeners) {
       try {
         listener(event)
@@ -213,10 +208,7 @@ export class AdvertisedUrlWatcher {
         entry.validatedListenerPid = currentListenerPid
       } else if (entry.validatedListenerPid !== currentListenerPid) {
         // A changed listener PID invalidates the old banner.
-        this.cache.delete(key)
-        this.validationBaselines.delete(key)
-        this.startupAbsentAllowances.delete(key)
-        this.emitChange({ worktreeId, port })
+        this.invalidate(worktreeId, port)
         return undefined
       }
     }
@@ -290,7 +282,7 @@ export class AdvertisedUrlWatcher {
   }
 
   hasTrackedPtys(): boolean {
-    return this.ptyToWorktree.size > 0 || this.pending.size > 0
+    return this.localPtys.size > 0 || this.pending.size > 0
   }
 
   getTrackedWorktreeIds(): Set<string> {
@@ -317,6 +309,7 @@ export class AdvertisedUrlWatcher {
   clear(): void {
     this.buffers.clear()
     this.ptyToWorktree.clear()
+    this.localPtys.clear()
     this.pending.clear()
     this.cache.clear()
     this.scanSnapshots.clear()

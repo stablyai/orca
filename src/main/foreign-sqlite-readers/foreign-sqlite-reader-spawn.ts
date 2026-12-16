@@ -24,10 +24,9 @@ import {
   openCodeGoStoredCredentialUnreadable,
   type OpenCodeGoStoredCredentialRead
 } from './opencode-go-credential-result'
-import {
-  openCodePromptFailureUnavailable,
-  type OpenCodePromptFailureQuery,
-  type OpenCodePromptFailureResult
+import type {
+  OpenCodePromptFailureQuery,
+  OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
 import type { CodexStateThreadInfo } from './foreign-sqlite-reader-protocol'
 import type { CodexStateDbBackfillRead } from './codex-state-db-backfill-result'
@@ -141,12 +140,10 @@ export async function readOpenCodeGoCredential(
   return sharedClient.readOpenCodeGoCredential(dbPath)
 }
 
-export async function readOpenCodePromptFailure(
+export function readOpenCodePromptFailure(
   query: OpenCodePromptFailureQuery
 ): Promise<OpenCodePromptFailureResult> {
-  if (await sqliteDatabaseAbsent(query.dbPath)) {
-    return openCodePromptFailureUnavailable()
-  }
+  // Prompt recovery holds the prompt lock. All disk access must fit the reader's deadline.
   return sharedClient.readOpenCodePromptFailure(query)
 }
 

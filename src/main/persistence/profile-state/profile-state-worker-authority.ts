@@ -40,7 +40,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   private stopping: Promise<void> | undefined
   private readonly idleStop: ProfileStateIdleWriterStop
   private readonly inFlight = new Set<Promise<unknown>>()
-  private readonly reopenPolicy = new ProfileStateWriterReopenPolicy()
+  private readonly reopenPolicy: ProfileStateWriterReopenPolicy
   private stoppedFailure: Error | undefined
   private backups: ProfileStateBackupRotation
   private closing: Promise<void> | undefined
@@ -49,6 +49,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     private readonly initialization: ProfileStateWriterInitialization,
     private readonly options: ProfileStateWorkerAuthorityOptions = {}
   ) {
+    this.reopenPolicy = new ProfileStateWriterReopenPolicy(Date.now, options.onSaveDelayChanged)
     this.idleStop = new ProfileStateIdleWriterStop({
       delay: () => this.options.writerIdleStopMs,
       maxDelay: () => this.options.writerIdleStopMaxMs,
@@ -258,7 +259,9 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     if (this.writer !== writer) {
       return
     }
-    if (!this.reopenPolicy.recordFailure(error)) {
+    if (!this.reopenPolicy.recordFailure(error, this.stoppedRevision === undefined)) {
+      // Keep the faulted connection for close and reject future edits before notifying listeners.
+      this.stoppedFailure = error instanceof Error ? error : new Error(String(error))
       reportTerminalReopenFailure(this.options.onFailure, this.reopenPolicy.terminalFailure(error))
       return
     }

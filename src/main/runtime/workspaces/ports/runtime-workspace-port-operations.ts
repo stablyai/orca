@@ -20,8 +20,8 @@ import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { RuntimeWorkspaceSleepOperations } from '../sleep/runtime-workspace-sleep-operations'
 export abstract class RuntimeWorkspacePortOperations extends RuntimeWorkspaceSleepOperations {
-  async scanWorkspacePorts(repoId?: string): Promise<WorkspacePortScanResult> {
-    return scanWorkspacePortProbes(await this.getWorkspacePortProbes(repoId))
+  async scanWorkspacePorts(repoId?: string, background = false): Promise<WorkspacePortScanResult> {
+    return scanWorkspacePortProbes(await this.getWorkspacePortProbes(repoId), { background })
   }
 
   async killWorkspacePort(args: WorkspacePortKillRequest): Promise<WorkspacePortKillResult> {

@@ -1,9 +1,9 @@
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { translate } from '@/i18n/i18n'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
+import { selectWorkspacePortHosts } from '@/lib/workspace-ports/workspace-port-hosts'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   mergeWorkspacePortScans,
@@ -11,7 +11,10 @@ import {
   scanWorkspacePortsForTarget,
   workspacePortScanKeyForTarget
 } from '@/lib/workspace-ports/workspace-port-actions'
-import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  getRuntimeTargetHostId,
+  runtimeRpcTargetForAuthorityKey
+} from '@/runtime/rpc/targets/runtime-client-target'
 import {
   installWindowVisibilityInterval,
   isWindowVisible
@@ -28,6 +31,7 @@ const WORKSPACE_PORT_SCAN_INTERVAL_MS = 30_000
 const WORKSPACE_PORT_ADVERTISED_URL_SETTLE_MS = 1_000
 type WorkspacePortScannerRefreshOptions = {
   force?: boolean
+  activation?: boolean
   targets?: readonly RuntimeClientTarget[]
 }
 // Why: keep live ports through one dropped SSH/IPC scan while reachable empty scans clear now.
@@ -47,16 +51,18 @@ function makeUnavailableScan(reason: string): WorkspacePortScanResult {
 export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }): null {
   const settings = useAppStoreKey('settings')
   const repos = useAppStoreKey('repos')
-  const hasWorktrees = useAppStore((state) =>
-    getCachedHasAnyWorktrees(selectWorktreesByRepo(state))
+  const workspaceHosts = useAppStoreFields(
+    ['repos', 'worktreesByRepo', 'folderWorkspaces', 'projectGroups'],
+    useShallow(selectWorkspacePortHosts)
   )
+  const hasWorkspaces = workspaceHosts.size > 0
+  const previousWorkspaceHosts = useRef(workspaceHosts)
   const setWorkspacePortScan = appStoreActions.setWorkspacePortScan
   const setWorkspacePortScanProjection = appStoreActions.setWorkspacePortScanProjection
   const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
-  const inFlightRef = useRef<Promise<void> | null>(null)
   const generationRef = useRef(0)
   const wasEnabledRef = useRef(false)
-  const lastRefreshStartedAtByKeyRef = useRef(new Map<string, number>())
+  const lastRefreshByKeyRef = useRef(new Map<string, { startedAt: number }>())
   const scanTargetsRef = useRef<RuntimeClientTarget[]>([])
   const portScanDebounceRef = useRef<PortScanDebounceState>(new Map())
 
@@ -80,9 +86,9 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
   const refresh = useCallback(
     (options: WorkspacePortScannerRefreshOptions = {}) => {
       const allTargets = scanTargetsRef.current
-      if (!hasWorktrees || allTargets.length === 0) {
+      if (!hasWorkspaces || allTargets.length === 0) {
         portScanDebounceRef.current.clear()
-        lastRefreshStartedAtByKeyRef.current.clear()
+        lastRefreshByKeyRef.current.clear()
         setWorkspacePortScan(null)
         return Promise.resolve()
       }
@@ -90,36 +96,34 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       if (requestedTargets.length === 0) {
         return Promise.resolve()
       }
-      if (inFlightRef.current) {
-        return inFlightRef.current
-      }
-      const now = Date.now()
+      const batch = { startedAt: Date.now() }
       const targets = options.force
         ? requestedTargets
         : requestedTargets.filter((target) => {
             // Keep cadence per host so adding runtimes cannot restart healthy remote scans.
             const key = workspacePortScanKeyForTarget(target)
-            const lastStartedAt = lastRefreshStartedAtByKeyRef.current.get(key)
+            const lastStartedAt = lastRefreshByKeyRef.current.get(key)?.startedAt
             return (
-              lastStartedAt === undefined || now - lastStartedAt >= WORKSPACE_PORT_SCAN_INTERVAL_MS
+              lastStartedAt === undefined ||
+              batch.startedAt - lastStartedAt >= WORKSPACE_PORT_SCAN_INTERVAL_MS
             )
           })
       if (targets.length === 0) {
         return Promise.resolve()
       }
       for (const target of targets) {
-        lastRefreshStartedAtByKeyRef.current.set(workspacePortScanKeyForTarget(target), now)
+        lastRefreshByKeyRef.current.set(workspacePortScanKeyForTarget(target), batch)
       }
 
       const generation = generationRef.current
       const publishedAtStart = useAppStore.getState().workspacePortScansByKey
-      const promise = Promise.all(
+      return Promise.all(
         targets.map(async (target) => {
           const key = workspacePortScanKeyForTarget(target)
           try {
-            // The always-on scan is a poll: it must neither hold an idle WSL host up nor wake it.
+            // A local activation must not join a pre-activation empty poll. Never wake idle WSL hosts.
             const result = await scanWorkspacePortsForTarget(target, undefined, {
-              background: true
+              background: target.kind !== 'local' || !options.activation
             })
             return { key, result }
           } catch (error) {
@@ -136,59 +140,51 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
             }
           }
         })
-      )
-        .then((results) => {
-          if (generation === generationRef.current) {
-            const activeTargetKeys = new Set(
-              allTargets.map((target) => workspacePortScanKeyForTarget(target))
-            )
-            const publishedScans = useAppStore.getState().workspacePortScansByKey
-            const reconciled = reconcileTransientPortScanFailures(
-              results,
-              publishedScans,
-              portScanDebounceRef.current,
-              WORKSPACE_PORT_SCAN_FAILURE_THRESHOLD,
-              activeTargetKeys
-            )
-            const scansByKey = Object.fromEntries(
-              Object.entries(publishedScans).filter(([key]) => activeTargetKeys.has(key))
-            )
-            // Late manual publishes can re-add pruned keys; remove inactive hosts again to prevent permanent unavailable notices.
-            let sourceChanged =
-              Object.keys(scansByKey).length !== Object.keys(publishedScans).length
-            for (const { key, result } of reconciled) {
-              // A refresh the user started while this batch ran is newer; keep it.
-              if (key in scansByKey && scansByKey[key] !== publishedAtStart[key]) {
-                continue
-              }
-              if (!sourceChanged) {
-                sourceChanged = scansByKey[key] !== result
-              }
-              scansByKey[key] = result
+      ).then((results) => {
+        if (generation === generationRef.current) {
+          const activeTargetKeys = new Set(
+            allTargets.map((target) => workspacePortScanKeyForTarget(target))
+          )
+          const publishedScans = useAppStore.getState().workspacePortScansByKey
+          // A targeted refresh can finish while an older poll is still waiting for another host.
+          const reconciled = reconcileTransientPortScanFailures(
+            results.filter(({ key }) => lastRefreshByKeyRef.current.get(key) === batch),
+            publishedScans,
+            portScanDebounceRef.current,
+            WORKSPACE_PORT_SCAN_FAILURE_THRESHOLD,
+            activeTargetKeys
+          )
+          const scansByKey = Object.fromEntries(
+            Object.entries(publishedScans).filter(([key]) => activeTargetKeys.has(key))
+          )
+          // Late manual publishes can re-add pruned keys; remove inactive hosts again to prevent permanent unavailable notices.
+          let sourceChanged = Object.keys(scansByKey).length !== Object.keys(publishedScans).length
+          for (const { key, result } of reconciled) {
+            // A refresh the user started while this batch ran is newer; keep it.
+            if (key in scansByKey && scansByKey[key] !== publishedAtStart[key]) {
+              continue
             }
-            const merged = mergeWorkspacePortScans(scansByKey)
-            const projectionKey =
-              allTargets.length > 1
-                ? WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY
-                : workspacePortScanKeyForTarget(allTargets[0])
-            if (sourceChanged || useAppStore.getState().workspacePortScan?.key !== projectionKey) {
-              // Publish once per poll so large host sets cannot notify every subscriber once per host.
-              replaceWorkspacePortScans(
-                sourceChanged ? scansByKey : publishedScans,
-                merged ? { key: projectionKey, result: merged } : null
-              )
+            if (!sourceChanged) {
+              sourceChanged = scansByKey[key] !== result
             }
+            scansByKey[key] = result
           }
-        })
-        .finally(() => {
-          if (inFlightRef.current === promise) {
-            inFlightRef.current = null
+          const merged = mergeWorkspacePortScans(scansByKey)
+          const projectionKey =
+            allTargets.length > 1
+              ? WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY
+              : workspacePortScanKeyForTarget(allTargets[0])
+          if (sourceChanged || useAppStore.getState().workspacePortScan?.key !== projectionKey) {
+            // Publish once per poll so large host sets cannot notify every subscriber once per host.
+            replaceWorkspacePortScans(
+              sourceChanged ? scansByKey : publishedScans,
+              merged ? { key: projectionKey, result: merged } : null
+            )
           }
-        })
-      inFlightRef.current = promise
-      return promise
+        }
+      })
     },
-    [hasWorktrees, setWorkspacePortScan, replaceWorkspacePortScans]
+    [hasWorkspaces, setWorkspacePortScan, replaceWorkspacePortScans]
   )
 
   useEffect(() => {
@@ -196,10 +192,10 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       wasEnabledRef.current = false
       return
     }
-    if (!hasWorktrees) {
+    if (!hasWorkspaces) {
       wasEnabledRef.current = false
       portScanDebounceRef.current.clear()
-      lastRefreshStartedAtByKeyRef.current.clear()
+      lastRefreshByKeyRef.current.clear()
       setWorkspacePortScan(null)
       return
     }
@@ -209,9 +205,9 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
     const targetKeys = new Set(
       scanTargetsRef.current.map((target) => workspacePortScanKeyForTarget(target))
     )
-    for (const key of lastRefreshStartedAtByKeyRef.current.keys()) {
+    for (const key of lastRefreshByKeyRef.current.keys()) {
       if (!targetKeys.has(key)) {
-        lastRefreshStartedAtByKeyRef.current.delete(key)
+        lastRefreshByKeyRef.current.delete(key)
       }
     }
     const publishedScans = useAppStore.getState().workspacePortScansByKey
@@ -261,18 +257,32 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
 
     return () => {
       generationRef.current += 1
-      inFlightRef.current = null
       stopVisibleInterval()
     }
   }, [
     enabled,
-    hasWorktrees,
+    hasWorkspaces,
     refresh,
     scanTargetsSignature,
     setWorkspacePortScan,
     setWorkspacePortScanProjection,
     replaceWorkspacePortScans
   ])
+
+  useEffect(() => {
+    const previous = previousWorkspaceHosts.current
+    previousWorkspaceHosts.current = workspaceHosts
+    if (!enabled || !previous.size || !isWindowVisible()) {
+      return
+    }
+    const targets = scanTargetsRef.current.filter((target) => {
+      const host = getRuntimeTargetHostId(target)
+      return workspaceHosts.has(host) && !previous.has(host)
+    })
+    if (targets.length) {
+      void refresh({ force: true, activation: true, targets })
+    }
+  }, [enabled, refresh, workspaceHosts])
 
   useEffect(() => {
     if (!enabled) {
@@ -291,7 +301,13 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       retryTimer = null
     }
 
-    const unsubscribe = window.api.workspacePorts.onAdvertisedUrlChanged(() => {
+    const unsubscribe = window.api.workspacePorts.onAdvertisedUrlChanged((event) => {
+      if ('kind' in event) {
+        if (isWindowVisible() && hasWorkspaces) {
+          void refresh({ force: true, activation: true, targets: [LOCAL_TARGET] })
+        }
+        return
+      }
       eventSequence += 1
       const sequence = eventSequence
       clearRetryTimer()
@@ -328,7 +344,7 @@ export function WorkspacePortScanner({ enabled = true }: { enabled?: boolean }):
       clearRetryTimer()
       unsubscribe()
     }
-  }, [enabled, refresh])
+  }, [enabled, hasWorkspaces, refresh])
 
   return null
 }

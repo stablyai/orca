@@ -43,12 +43,12 @@ export type WorkspacePort =
 
 export type WorkspacePortScanRequest = {
   repoId?: string
+  background?: boolean
 }
 
-export type WorkspacePortAdvertisedUrlChangedEvent = {
-  worktreeId: string
-  port: number
-}
+export type WorkspacePortAdvertisedUrlChangedEvent =
+  | { worktreeId: string; port: number }
+  | { kind: 'first-local-pty' }
 
 /** Asks whether a scanned listener serves a web page. Loopback only; the scan supplies host and port. */
 export type WorkspacePortPageProbeRequest = {

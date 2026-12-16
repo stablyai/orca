@@ -110,7 +110,10 @@ export async function runWorkspacePortScanForTarget(
   repoId?: string,
   options?: { background?: boolean }
 ): Promise<WorkspacePortScanResult> {
-  const params = repoId ? { repoId } : {}
+  const params = {
+    ...(repoId ? { repoId } : {}),
+    ...(options?.background ? { background: true } : {})
+  }
   if (target.kind === 'local') {
     return requireWorkspacePortScanResult(await window.api.workspacePorts.scan(params))
   }

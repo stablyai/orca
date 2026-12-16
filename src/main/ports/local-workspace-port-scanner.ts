@@ -33,6 +33,7 @@ export async function scanWorkspacePorts(
   options: WorkspacePortScanOptions = {}
 ): Promise<WorkspacePortScanResult> {
   if (
+    options.background === true &&
     !options.requireMetadata &&
     worktrees.length === 0 &&
     !options.probeCache?.probes.length &&

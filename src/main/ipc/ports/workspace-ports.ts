@@ -38,13 +38,16 @@ export function registerWorkspacePortIpcHandlers(
     (_event, rawArgs?: unknown): Promise<WorkspacePortScanResult> => {
       const args = parseScanRequest(rawArgs)
       const probeCache = getCachedStoreWorkspacePortProbes(store, args?.repoId)
-      const key = probeCache.cacheKey
+      const key = args?.background ? `poll:${probeCache.cacheKey}` : probeCache.cacheKey
       const existing = inFlightScans.get(key)
       if (existing) {
         return existing
       }
 
-      const promise = scanWorkspacePortProbes(probeCache.probes, { probeCache }).finally(() => {
+      const promise = scanWorkspacePortProbes(probeCache.probes, {
+        probeCache,
+        background: args?.background
+      }).finally(() => {
         if (inFlightScans.get(key) === promise) {
           inFlightScans.delete(key)
         }
@@ -84,7 +87,7 @@ export function registerWorkspacePortHandlers(
 
   unsubscribeAdvertisedUrlChanges?.()
   unsubscribeAdvertisedUrlChanges = advertisedUrlEvents.onDidChange((event) => {
-    if (!hasStoreWorkspacePortProbe(store, event.worktreeId)) {
+    if ('worktreeId' in event && !hasStoreWorkspacePortProbe(store, event.worktreeId)) {
       return
     }
     broadcastWorkspacePortAdvertisedUrlChanged(getWindows, event)
@@ -116,8 +119,11 @@ function parseScanRequest(value: unknown): WorkspacePortScanRequest | undefined 
   if (!value || typeof value !== 'object') {
     return undefined
   }
-  const repoId = (value as { repoId?: unknown }).repoId
-  return typeof repoId === 'string' && repoId.length > 0 ? { repoId } : undefined
+  const repoId = 'repoId' in value ? value.repoId : undefined
+  return {
+    ...(typeof repoId === 'string' && repoId.length > 0 ? { repoId } : {}),
+    background: 'background' in value && value.background === true
+  }
 }
 
 function parseKillRequest(value: unknown): WorkspacePortKillRequest | null {

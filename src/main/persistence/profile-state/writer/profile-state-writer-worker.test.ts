@@ -282,6 +282,55 @@ describe('persistent profile state write worker', () => {
     })
   })
 
+  it('stops admitting edits and reports once if the first lazy writer is missing', async () => {
+    const f = fixture()
+    const failures: Error[] = []
+    const authority = new ProfileStateWorkerAuthority(f.initialization, {
+      workerPath: join(f.root, 'missing.cjs'),
+      onFailure: (error) => failures.push(error)
+    })
+    try {
+      const write = () => authority.writeSerializedState(Buffer.from('{}'))
+      await expect(write()).rejects.toMatchObject({ code: 'profile-state-writer-exit' })
+      expect(() => authority.assertWritable()).toThrow(failures[0])
+      await expect(write()).rejects.toBe(failures[0])
+      expect(failures).toHaveLength(1)
+    } finally {
+      await authority.close()
+    }
+  })
+
+  it('keeps a contended first open retryable and clears the save delay after recovery', async () => {
+    const f = fixture()
+    const busy = script(
+      f.root,
+      `
+      require('node:worker_threads').parentPort.postMessage({
+        id: 0, ok: false, error: {
+          code: 'unreadable', message: 'Open failed', outcome: 'known-failure',
+          cause: { message: 'database is locked', errcode: 5 }
+        }
+      })
+    `
+    )
+    const delays: boolean[] = []
+    const authority = new ProfileStateWorkerAuthority(f.initialization, {
+      workerPath: busy,
+      onSaveDelayChanged: (delayed) => delays.push(delayed)
+    })
+    try {
+      const write = () => authority.writeSerializedState(Buffer.from('{"settings":{"saved":true}}'))
+      await expect(write()).rejects.toMatchObject({ code: 'unreadable' })
+      expect(delays).toEqual([true])
+      writeFileSync(busy, `require(${JSON.stringify(workerPath)})`)
+      await write()
+      expect(delays).toEqual([true, false])
+      expect(readState(f.path, f.profileId)).toEqual({ settings: { saved: true } })
+    } finally {
+      await authority.close()
+    }
+  })
+
   it('fences the first lazy write against an intervening revision even during close', async () => {
     const f = fixture()
     const authority = new ProfileStateWorkerAuthority(f.initialization, { workerPath })
