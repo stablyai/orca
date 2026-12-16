@@ -32,6 +32,7 @@ import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overl
 import { applyAsyncWindowIcon } from './desktop-integration/async-window-icon'
 import {
   clampUIZoomLevel,
+  setUIZoomLevelIfChanged,
   uiZoomFactorFromLevel
 } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import { ensureAppWindowChromeIpcInstalled } from './app-window-chrome-ipc'
@@ -131,13 +132,14 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   const hasNativeTitleBarOverlay =
     !companion && usesNativeTitleBarOverlay(process.platform, linuxTilingWindowMode)
 
+  const initiallyShown = false
   const window = new BrowserWindow({
     width: savedBounds?.width ?? size.width,
     height: savedBounds?.height ?? size.height,
     ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
     ...minimum,
     title: options.title(),
-    show: false,
+    show: initiallyShown,
     autoHideMenuBar: true,
     ...(companion
       ? {
@@ -181,7 +183,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     }
     window.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
     window.webContents.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
-    attachWindowActivityRelay(window)
+    attachWindowActivityRelay(window, initiallyShown)
   }
 
   registerAppWindow(window, {
@@ -215,7 +217,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       const level = clampUIZoomLevel(
         options.getInitialZoomLevel?.() ?? resolveMainWindowZoomLevel(nativeSettings)
       )
-      window.webContents.setZoomLevel(level)
+      setUIZoomLevelIfChanged(window.webContents, level)
       if (!companion) {
         syncWindowChrome(window, uiZoomFactorFromLevel(level))
       }

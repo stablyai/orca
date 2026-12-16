@@ -36,9 +36,7 @@ export function diffGutterWidth(gutterChars: number, fontSize: number): number {
 }
 
 export const toolStylesSheet = themedStyleSheet((colors) => ({
-  run: {
-    marginTop: spacing.xs
-  },
+  run: {},
   viewedImages: {
     flexDirection: 'row',
     flexWrap: 'wrap',

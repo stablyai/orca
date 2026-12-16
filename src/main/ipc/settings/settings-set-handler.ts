@@ -146,12 +146,48 @@ export async function handleSettingsSet(
     notifyListeners: true,
     originWebContentsId: event.sender.id
   }
-  const result = saveConsent
-    ? await saveConsent(event.sender.id)
-    : 'alwaysForceDeleteWorktrees' in sanitizedArgs ||
-        'alwaysForceDeletePreservedBranches' in sanitizedArgs
-      ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
-      : store.updateSettings(sanitizedArgs, updateOptions)
+  const enablingRailAndInbox =
+    sanitizedArgs.experimentalAppRail === true && sanitizedArgs.experimentalActivityCenter === true
+  let result: GlobalSettings
+  if (saveConsent) {
+    result = await saveConsent(event.sender.id)
+  } else if (enablingRailAndInbox) {
+    // A native menu edit can land while this write waits for an earlier profile save.
+    const edited = new Set<string>()
+    const unsubscribe = store.onSettingsChanged((updates) => {
+      for (const key of Object.keys(updates)) {
+        edited.add(key)
+      }
+    })
+    let superseded = false
+    try {
+      result = await store.updateSettingsAndFlush(sanitizedArgs, {
+        ...updateOptions,
+        shouldUpdate: (current) => {
+          superseded = Object.entries(sanitizedArgs).some(([key, requested]) => {
+            const value = Reflect.get(current, key)
+            return (
+              !Object.is(value, requested) &&
+              (edited.has(key) || !Object.is(value, Reflect.get(before, key)))
+            )
+          })
+          return !superseded
+        }
+      })
+    } finally {
+      unsubscribe()
+    }
+    if (superseded) {
+      throw new Error('App rail preferences changed while saving')
+    }
+  } else if (
+    'alwaysForceDeleteWorktrees' in sanitizedArgs ||
+    'alwaysForceDeletePreservedBranches' in sanitizedArgs
+  ) {
+    result = await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
+  } else {
+    result = store.updateSettings(sanitizedArgs, updateOptions)
+  }
   if (args.theme) {
     nativeTheme.themeSource = store.getSettings().theme
   }
