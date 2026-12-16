@@ -16,6 +16,7 @@ import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/a
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
 import {
+  inspectMcpAppModelContext,
   MCP_APP_MODEL_CONTEXT_MAX_BYTES,
   setMcpAppModelContext
 } from '../../../../../native-chat/mcp-apps/mcp-app-model-context'
@@ -100,9 +101,11 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppModelContextParams,
-    handler: ({ sessionId, itemId, content, structuredContent }, ctx) =>
+    handler: ({ sessionId, itemId, content, structuredContent, inspect, removeIf }, ctx) =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
+        if (inspect || removeIf !== undefined)
+          return inspectMcpAppModelContext(sessionId, itemId, removeIf)
         const text = [
           ...(content ?? []).map((block) => block.text),
           ...(structuredContent ? [JSON.stringify(structuredContent)] : [])

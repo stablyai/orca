@@ -11,6 +11,7 @@ export function getDefaultNativeChatSettings() {
     nativeChatIdleCompaction: true,
     nativeChatClaudeArtifactTool: false,
     nativeChatInlineVisuals: true,
+    nativeChatMcpAppViews: 'expanded',
     nativeChatLinkPreviews: true,
     nativeChatOpenedPullRequests: true,
     nativeChatScrollToLatestOnSend: true,

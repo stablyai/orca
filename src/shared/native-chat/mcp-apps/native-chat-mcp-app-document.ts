@@ -45,6 +45,33 @@ var post=port.postMessage.bind(port),close=port.close.bind(port);
 var check=new Event("orca-mcp-app-document-check"),confirmed=false;
 var checkDocument=document.dispatchEvent.bind(document);
 document.addEventListener(check.type,function(event){if(event===check)confirmed=true;},true);
+function wheelCanLeaveView(event) {
+  var path = event.composedPath()
+  for (var i = 0; i < path.length; i++) {
+    var node = path[i]
+    if (node.nodeType !== 1) continue
+    var style = window.getComputedStyle(node), overflow = style.overflowY
+    if (node !== document.scrollingElement && overflow !== 'auto' && overflow !== 'scroll' && overflow !== 'overlay') continue
+    if (style.overscrollBehaviorY === 'contain' || style.overscrollBehaviorY === 'none') return false
+    if (overflow === 'hidden' || overflow === 'clip') continue
+    var remaining = node.scrollHeight - node.clientHeight
+    if (remaining > 0 && (event.deltaY < 0 ? node.scrollTop > 1 : node.scrollTop < remaining - 1)) return false
+  }
+  return true
+}
+function reader(value){host.postMessage({reader:value,proof:${JSON.stringify(proof)}},'*')}
+window.addEventListener('wheel',function(event){
+if(!event.isTrusted||event.ctrlKey||!event.deltaY||!wheelCanLeaveView(event))return;
+queueMicrotask(function(){if(!event.defaultPrevented)reader(event.deltaY)})
+},{passive:true});
+window.addEventListener('touchmove',function(event){if(event.isTrusted)reader('touch')},{passive:true});
+document.addEventListener('click',function(event){
+if(!event.isTrusted||event.defaultPrevented)return;
+var link=event.target.closest&&event.target.closest('a[href]');
+if(!link||link.getAttribute('href').startsWith('#'))return;
+event.preventDefault();
+if(/^https?:/i.test(link.href))reader(link.href);
+});
 document.currentScript.remove();
 function stop(){if(!live)return;live=false;post({closed:true});close();}
 window.addEventListener("pagehide",function(event){if(event.isTrusted)stop();},true);

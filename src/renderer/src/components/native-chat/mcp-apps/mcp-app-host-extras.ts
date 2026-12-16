@@ -4,7 +4,7 @@ import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-
 
 type Params = Record<string, unknown>
 
-export type McpAppDisplayMode = 'inline' | 'fullscreen'
+export type McpAppDisplayMode = 'inline' | 'fullscreen' | 'pip'
 
 export type McpAppDownload =
   /** The content as the app sent it: text, or base64 that saving takes as it is. */
@@ -153,7 +153,7 @@ export function answerMcpAppExtraRequest(
       // A mode this host lacks, or the app didn't declare, keeps the current one, as the spec answers.
       if (
         !extras.requestDisplayMode ||
-        (mode !== 'inline' && mode !== 'fullscreen') ||
+        (mode !== 'inline' && mode !== 'fullscreen' && mode !== 'pip') ||
         mode === current ||
         (appModes !== undefined && !appModes.includes(mode))
       ) {

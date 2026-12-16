@@ -1,4 +1,6 @@
+import { McpAppContextControl } from './McpAppContextControl'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -31,15 +33,19 @@ type Loaded = { snapshot: McpAppSnapshot; appVersion: string } | 'unavailable' |
 /** Mount near the viewport, then keep the frame mounted so the app's state survives scrolling away. */
 function NativeChatMcpApp({
   owner,
-  app
+  app,
+  collapsed
 }: {
+  collapsed: boolean
   owner: NativeChatVisualOwner
   app: NativeChatMcpAppRef
 }): React.JSX.Element {
   const t = useTranslate()
+  const [expanded, setExpanded] = useState(!collapsed)
   const boxRef = useRef<HTMLDivElement | null>(null)
   const [near, setNear] = useState(false)
   const [loaded, setLoaded] = useState<Loaded>(null)
+  const [contextRevision, setContextRevision] = useState(0)
   const [opened, setOpened] = useState(0)
   const isVisible = useNativeChatPaneVisible()
   // A failed read is tried again when the chat shows again, as well as from its button.
@@ -47,13 +53,18 @@ function NativeChatMcpApp({
     setLoaded(null)
   }
   const row = useMemo<McpAppRow>(
-    () => ({ target: owner.target, sessionId: owner.sessionId, itemId: app.itemId }),
-    [app.itemId, owner.sessionId, owner.target]
+    () => ({
+      target: owner.target,
+      sessionId: owner.sessionId,
+      itemId: app.itemId,
+      tabId: owner.tabId
+    }),
+    [app.itemId, owner.tabId, owner.sessionId, owner.target]
   )
 
   useEffect(() => {
     const element = boxRef.current
-    if (!element || near) {
+    if (!expanded || !element || near) {
       return
     }
     return observeTranscriptVisibility(element, (visible) => {
@@ -61,10 +72,10 @@ function NativeChatMcpApp({
         setNear(true)
       }
     })
-  }, [near])
+  }, [near, expanded])
 
   useEffect(() => {
-    if (!near || !isVisible || loaded) {
+    if (!expanded || !near || !isVisible || loaded) {
       return
     }
     let current = true
@@ -83,8 +94,21 @@ function NativeChatMcpApp({
     return () => {
       current = false
     }
-  }, [isVisible, loaded, near, row])
+  }, [expanded, isVisible, loaded, near, row])
 
+  const context = <McpAppContextControl row={row} revision={contextRevision} />
+  if (!expanded) {
+    return (
+      <>
+        <Button size="xs" variant="ghost" onClick={() => setExpanded(true)}>
+          {t('components.native-chat.mcpApp.showNamed', 'Show {{server}} app', {
+            server: app.server
+          })}
+        </Button>
+        {context}
+      </>
+    )
+  }
   if (loaded === 'unavailable') {
     return (
       <p className="mt-1 flex items-center gap-2 text-xs text-chat-foreground-faint">
@@ -99,11 +123,14 @@ function NativeChatMcpApp({
   }
   return (
     <div ref={boxRef} className="mt-1">
+      {context}
       {/* A hidden chat keeps no app running; showing it again starts the app anew. */}
       {loaded ? (
         <NativeChatMcpAppFrame
           key={opened}
           onRetired={() => setLoaded((current) => (current === loaded ? null : current))}
+          onContextChanged={() => setContextRevision((n) => n + 1)}
+          onCollapse={() => setExpanded(false)}
           onReopen={() => setOpened((count) => count + 1)}
           row={row}
           app={app}
@@ -131,18 +158,27 @@ export function NativeChatMcpApps({
 }: {
   blocks: readonly NativeChatBlock[]
 }): React.JSX.Element | null {
+  const mode = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatMcpAppViews ?? 'expanded'
+  )
   const owner = useNativeChatVisualOwner()
   const apps = useMemo(
     () => blocks.flatMap((block) => (isToolCallBlock(block) && block.mcpApp ? [block.mcpApp] : [])),
     [blocks]
   )
-  if (!owner || apps.length === 0) {
+  if (mode === 'disabled' || !owner || apps.length === 0) {
     return null
   }
   return (
     <>
       {apps.map((app) => (
-        <NativeChatMcpApp key={app.itemId} owner={owner} app={app} />
+        <NativeChatMcpApp
+          key={mode + ':' + app.itemId}
+          collapsed={mode === 'collapsed'}
+          owner={owner}
+          app={app}
+        />
       ))}
     </>
   )

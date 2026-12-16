@@ -11,7 +11,16 @@ export type McpAppModelContextUpdate = {
 }
 
 class McpAppModelContext {
-  private readonly latest = new Map<string, string>()
+  private readonly latest = new Map<string, { raw: string; quoted: string }>()
+
+  inspect(itemId: string, removeIf?: string): string | null {
+    const value = this.latest.get(itemId)?.raw
+    if (value !== undefined && value === removeIf) {
+      this.latest.delete(itemId)
+      return null
+    }
+    return value ?? null
+  }
 
   /** Replaces this app's context; empty text clears it. */
   set({ itemId, server, tool, text }: McpAppModelContextUpdate): void {
@@ -22,10 +31,10 @@ class McpAppModelContext {
     // The row id needs no escaping; server and tool names are free text, so they stay out of the tag.
     const id = itemId.replace(/[^\w.:-]/g, '_')
     const body = text.replaceAll('</mcp-app-context', '<\\/mcp-app-context')
-    this.latest.set(
-      itemId,
-      `<mcp-app-context id="${id}">\nThe ${server} app (${tool}) in this chat reports:\n${body}\n</mcp-app-context>`
-    )
+    this.latest.set(itemId, {
+      raw: text,
+      quoted: `<mcp-app-context id="${id}">\nThe ${server} app (${tool}) in this chat reports:\n${body}\n</mcp-app-context>`
+    })
     for (const oldest of this.latest.keys()) {
       if (this.latest.size <= MAX_APPS) {
         break
@@ -45,7 +54,7 @@ class McpAppModelContext {
     }
     const read = new Map(this.latest)
     return {
-      text: [...read.values()].join('\n\n'),
+      text: [...read.values()].map((entry) => entry.quoted).join('\n\n'),
       delivered: () => {
         for (const [itemId, text] of read) {
           if (this.latest.get(itemId) === text) {
@@ -81,6 +90,18 @@ export function setMcpAppModelContext(sessionId: string, update: McpAppModelCont
   }
 }
 
+export function inspectMcpAppModelContext(
+  sessionId: string,
+  itemId: string,
+  removeIf?: string
+): string | null {
+  const context = contexts.get(sessionId)
+  const text = context?.inspect(itemId, removeIf) ?? null
+  if (context?.empty()) {
+    contexts.delete(sessionId)
+  }
+  return text
+}
 export function dropMcpAppModelContext(sessionId: string): void {
   contexts.delete(sessionId)
 }

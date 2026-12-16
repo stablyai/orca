@@ -1,5 +1,7 @@
 // What the chat offers one app frame beyond the core protocol: messages, model context, downloads and full screen.
 
+import { createElement } from 'react'
+import { requestNativeChatComposerFocus } from '../composer/focus/native-chat-composer-focus-intent'
 import type { ConfirmationDialogOptions } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { NativeChatMcpAppRef } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
@@ -26,6 +28,7 @@ export type McpAppFrameExtrasDeps = {
   /** Commits at once, so a prompt that follows is not hidden under the full-screen app. */
   setDisplayMode: (mode: McpAppDisplayMode) => void
   isCurrent: () => boolean
+  contextChanged: () => void
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -97,6 +100,7 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
       if (!trustedMessageApps.has(trustKey)) {
         const t = deps.t()
         deps.setDisplayMode('inline')
+        let edit = false
         const approved = await deps.confirm({
           title: t(
             'components.native-chat.mcpApp.messageTitle',
@@ -107,6 +111,19 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
           ),
           // All of what would be sent stays readable, a long message scrolling in place.
           description: text,
+          details: deps.row.tabId
+            ? createElement(
+                'label',
+                { className: 'flex items-center gap-2 text-sm' },
+                createElement('input', {
+                  type: 'checkbox',
+                  onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                    edit = event.currentTarget.checked
+                  }
+                }),
+                t('components.native-chat.mcpApp.editDraft', 'Edit in composer instead of sending')
+              )
+            : undefined,
           descriptionClassName: 'max-h-48 overflow-y-auto whitespace-pre-wrap break-words',
           confirmLabel: t('components.native-chat.mcpApp.messageSend', 'Send'),
           surface: 'security',
@@ -115,11 +132,20 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
               'components.native-chat.mcpApp.messageTrust',
               "Don't ask again for this app in this chat"
             ),
-            onConfirmed: () => trustedMessageApps.add(trustKey)
+            onConfirmed: () => {
+              if (!edit) {
+                trustedMessageApps.add(trustKey)
+              }
+            }
           }
         })
         if (!approved) {
           throw new Error('Declined by the user.')
+        }
+        if (edit && deps.row.tabId) {
+          requireCurrent()
+          requestNativeChatComposerFocus(deps.row.tabId, { append: text })
+          return
         }
       }
       requireCurrent()
@@ -127,7 +153,8 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
         throw new Error("The chat didn't take the message.")
       }
     },
-    updateModelContext: (context) => setMcpAppModelContext(deps.row, context),
+    updateModelContext: (context) =>
+      setMcpAppModelContext(deps.row, context).then(deps.contextChanged),
     // The paired web client has no save dialog, so apps there aren't offered downloads.
     downloadFile: isWebClientLocation()
       ? undefined
@@ -155,7 +182,7 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
     requestDisplayMode: async (mode) => {
       // Full screen covers the chat, so only the person's click grants it, and not while the chat asks them something.
       if (
-        mode === 'fullscreen' &&
+        mode !== 'inline' &&
         (!MCP_APP_FULLSCREEN_SUPPORTED || !clickedInApp() || deps.chat()?.awaitingUser === true)
       ) {
         return deps.displayMode()

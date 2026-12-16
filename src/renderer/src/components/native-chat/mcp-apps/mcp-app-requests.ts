@@ -10,7 +10,12 @@ import type {
   McpAppToolResult
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 
-export type McpAppRow = { target: RuntimeClientTarget; sessionId: string; itemId: string }
+export type McpAppRow = {
+  target: RuntimeClientTarget
+  sessionId: string
+  itemId: string
+  tabId?: string
+}
 
 // Snapshots run to megabytes; keep the few a reader scrolls back and forth between.
 const KEPT_DOCUMENTS = 8
@@ -99,6 +104,13 @@ export function readMcpAppResource(row: McpAppRow, uri: string): Promise<unknown
   return request(row, 'agentSession.mcpAppReadResource', { uri })
 }
 
+export function inspectMcpAppContext(row: McpAppRow, removeIf?: string): Promise<string | null> {
+  return request<string | null>(
+    row,
+    'agentSession.mcpAppSetModelContext',
+    removeIf === undefined ? { inspect: true } : { removeIf }
+  )
+}
 export function setMcpAppModelContext(
   row: McpAppRow,
   context: { content?: unknown[]; structuredContent?: Record<string, unknown> }
