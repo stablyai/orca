@@ -21,11 +21,12 @@ import type { StoredAntigravityAccount } from '../../antigravity/native-account-
 import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
-import type {
-  AutomaticAccountSwitchCut,
-  AutomaticAccountSwitchResult,
-  AutomaticAccountSwitchSkip,
-  HostAutomaticAccountSwitchRequest
+import {
+  isProvenChargeCut,
+  type AutomaticAccountSwitchCut,
+  type AutomaticAccountSwitchResult,
+  type AutomaticAccountSwitchSkip,
+  type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 import {
   boundedSwitchAwait,
@@ -49,9 +50,11 @@ export function collectAgyGroupResets(
     reasons: readonly AutomaticAccountSwitchSkip[]
     accountCount: number
     triggerHop: number | undefined
+    chargeTrigger: boolean
     candidateAccountId: string
   }
 ) {
+  let cooldownResetAt = deps.chargeTrigger ? resetAt : 0
   const groupResets: Record<string, number> = {}
   const handledHops = new Map([[cutId, deps.triggerHop]])
   const departed = new Set([cutId])
@@ -86,17 +89,20 @@ export function collectAgyGroupResets(
     if (otherGroup === group) {
       if (otherReset > now) {
         resetAt = Math.max(resetAt, otherReset)
+        if (isProvenChargeCut(other)) {
+          cooldownResetAt = Math.max(cooldownResetAt, otherReset)
+        }
       }
       if (canJoin) {
         handledHops.set(otherId, other.onward ? root.visited.size + 1 : undefined)
       }
-    } else if (otherReset > now) {
+    } else if (otherReset > now && isProvenChargeCut(other)) {
       const key = agyCooldownKey(source, otherGroup)
       groupResets[key] = Math.max(groupResets[key] ?? 0, otherReset)
     }
   }
   const walkIds = [...departed]
-  return { resetAt, handledHops, walkIds, groupResets }
+  return { resetAt, cooldownResetAt, handledHops, walkIds, groupResets }
 }
 
 // Keep a live service's overflow stops from rotating the durable FIFO on every sweep.
@@ -135,6 +141,7 @@ export function commitAgySwitchSelection(args: {
   candidate: { accountId: string; label: string }
   chosen: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential } | undefined
   resetAt: number
+  cooldownResetAt: number
   walkIds: readonly string[]
   handledHops: ReadonlyMap<string, number | undefined>
   groupResets: Record<string, number> | undefined
@@ -215,8 +222,8 @@ export function commitAgySwitchSelection(args: {
             recorded = nextAutomaticAccountSwitchState(
               beforeState,
               'antigravity',
-              resetAt > at ? agyCooldownKey(source, group) : undefined,
-              resetAt,
+              args.cooldownResetAt > at ? agyCooldownKey(source, group) : undefined,
+              args.cooldownResetAt,
               quotaCuts.agyWalkBatch([...queued.walkUpdates, ...args.walkIds], source),
               at,
               queued.resets

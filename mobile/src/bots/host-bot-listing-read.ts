@@ -44,11 +44,7 @@ export async function readHostBotListing(
   const failed: HostBotListing | null = isServer ? null : { kind: 'read-failed', ...named }
   const bots = await readHostBots(target.client, target.key)
   if (bots.kind === 'no-capability') {
-    return {
-      kind: 'update-needed',
-      ...named,
-      ...(target.installationId ? { installationId: target.installationId } : {})
-    }
+    return { kind: 'update-needed', ...named }
   }
   if (bots.kind !== 'bots') {
     return failed
