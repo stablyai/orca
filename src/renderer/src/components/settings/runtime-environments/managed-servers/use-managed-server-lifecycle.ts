@@ -11,6 +11,7 @@ import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runti
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { managedServerOutcomeLabel } from './managed-server-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 export type ManagedServerAction =
   | 'update'
@@ -110,9 +111,19 @@ export function useManagedServerLifecycle({
     }
   }, [api, environment.id, mountedRef])
 
+  // An update from the updates dialog lands in the store; reload so the inline Update clears.
+  const updatedFromDialog = useAppStoreKey(
+    'remoteServerUpdates',
+    (entries) => entries.get(environment.id)?.phase === 'updated'
+  )
   useEffect(() => {
     void loadStatus()
   }, [loadStatus])
+  useEffect(() => {
+    if (updatedFromDialog) {
+      void loadStatus()
+    }
+  }, [loadStatus, updatedFromDialog])
 
   const run = async (action: ManagedServerAction): Promise<void> => {
     const pastLiveTerminals = action === 'forceUpdate' ? confirmingForceUpdate : null

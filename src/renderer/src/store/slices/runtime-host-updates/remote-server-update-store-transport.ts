@@ -9,6 +9,13 @@ import type {
 import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { remoteServerUpdateErrorMessage } from '@/runtime/hosts/updates/remote-server-update-errors'
+import { getManagedOrcadApi } from '@/runtime/hosts/installation/managed-orcad-api-availability'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { orcadUpdateAnywayConfirmation } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  forceUpdateMessage,
+  managedServerOutcomeLabel
+} from '@/components/settings/runtime-environments/managed-servers/managed-server-copy'
 
 /**
  * With `pairings`, the host refuses updater calls for a server re-paired since they were read.
@@ -56,6 +63,15 @@ export function createTransport(
       throw error
     }
   }
+  const managedOrcad = getManagedOrcadApi()
+  const managed = async <TResult>(call: () => Promise<TResult>): Promise<TResult> => {
+    host()
+    try {
+      return await call()
+    } catch (error) {
+      throw new Error(readIpcErrorDetail(error) ?? String(error))
+    }
+  }
   const callPinned = <TResult>(environmentId: string, method: string, params?: unknown) =>
     callUpdater<TResult>(environmentId, method, params, undefined, expectedRuntimeId)
   return {
@@ -77,7 +93,26 @@ export function createTransport(
     install: (environmentId, options) => callPinned(environmentId, 'updater.install', options),
     wait: (milliseconds) => new Promise((resolve) => window.setTimeout(resolve, milliseconds)),
     describeError: remoteServerUpdateErrorMessage,
-    fencesRuntimeId: Boolean(expectedRuntimeId)
+    fencesRuntimeId: Boolean(expectedRuntimeId),
+    ...(managedOrcad
+      ? {
+          getManagedStatus: (environmentId: string) =>
+            managed(() =>
+              managedOrcad.getStatus({ selector: environmentId, terminalCensus: false })
+            ),
+          updateManaged: (environmentId, pastLiveTerminals) =>
+            managed(() =>
+              managedOrcad.update({
+                selector: environmentId,
+                ...(pastLiveTerminals ? { pastLiveTerminals } : {})
+              })
+            ),
+          describeManagedOutcome: (result, held) =>
+            held
+              ? forceUpdateMessage(undefined, orcadUpdateAnywayConfirmation(result) === 'uncounted')
+              : managedServerOutcomeLabel(result)
+        }
+      : {})
   }
 }
 

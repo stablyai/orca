@@ -1,5 +1,8 @@
 import { ArrowUpCircle, RefreshCw, RotateCcw, ServerOff, Trash2, Wrench } from 'lucide-react'
-import type { OrcadManagedRuntimeStatus } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  orcadManagedStatusOffersUpdate,
+  type OrcadManagedRuntimeStatus
+} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
@@ -109,19 +112,17 @@ export function managedServerHasPrimaryAction(lifecycle: ManagedServerLifecycle)
   )
 }
 
-// SSH-managed hosts are excluded from Update all, so healthy outdated rows expose Update inline.
+// The updates dialog offers the same Update through orcadManagedStatusOffersUpdate.
 export function managedServerHasUpdateAction(lifecycle: ManagedServerLifecycle): boolean {
-  const { status, statusError, recovery } = lifecycle
+  const { status, statusError } = lifecycle
   return (
-    recovery === null &&
     statusError === null &&
     status !== null &&
-    status.migration === null &&
     !lifecycle.confirmingForceUpdate &&
     !lifecycle.confirmingStop &&
     !lifecycle.confirmingForget &&
     !lifecycle.confirmingRestore &&
-    Boolean(status.availableUpdate || status.deferredUpdate)
+    orcadManagedStatusOffersUpdate(status)
   )
 }
 

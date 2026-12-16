@@ -11,7 +11,10 @@ import {
   getUpdateCheckClickOptions,
   getUpdateCheckHint
 } from '@/app-shell/updates/update-check-click-options'
-import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  isRemoteServerBatchUpdatable,
+  type RemoteServerUpdateEntry
+} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -25,8 +28,8 @@ import { appStoreActions } from '@/store/actions'
 import { cn } from '@/lib/class-names'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 
-const isEligible = (entry: RemoteServerUpdateEntry): boolean =>
-  entry.phase === 'available' || entry.phase === 'failed'
+// A row held for terminals waits for its own Update anyway in the updates dialog.
+const isEligible = isRemoteServerBatchUpdatable
 
 type Snapshot =
   | { phase: 'owed' | 'failed' }

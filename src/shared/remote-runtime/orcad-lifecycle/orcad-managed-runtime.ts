@@ -217,6 +217,15 @@ export type OrcadManagedRuntimeStatus = {
   availableUpdate?: string | null
 }
 
+/** True when this desktop can update the host now: no recovery or migration, and a build to move to. */
+export function orcadManagedStatusOffersUpdate(status: OrcadManagedRuntimeStatus): boolean {
+  return (
+    status.recovery === null &&
+    status.migration === null &&
+    Boolean(status.availableUpdate || status.deferredUpdate)
+  )
+}
+
 export type OrcadManagedConversionResult =
   | {
       /** Committed on the server and retired from the SSH host. */

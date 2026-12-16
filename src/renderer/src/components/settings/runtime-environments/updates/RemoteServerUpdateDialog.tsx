@@ -14,7 +14,10 @@ import { Progress } from '@/components/ui/progress'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
-import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  isRemoteServerBatchUpdatable,
+  type RemoteServerUpdateEntry
+} from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
@@ -120,7 +123,9 @@ function ServerUpdateRow({
           <Button type="button" variant="outline" size="xs" onClick={onUpdate} disabled={disabled}>
             {entry.phase === 'failed'
               ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry')
-              : t('auto.components.settings.RemoteServerUpdateDialog.update', 'Update server')}
+              : entry.updateAnyway
+                ? t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')
+                : t('auto.components.settings.RemoteServerUpdateDialog.update', 'Update server')}
           </Button>
         ) : null}
       </div>
@@ -161,9 +166,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   const running = useAppStoreKey('remoteServerUpdatesRunning')
   const refresh = appStoreActions.refreshRemoteServerUpdates
   const start = appStoreActions.startRemoteServerUpdates
-  const eligible = entries.filter(
-    (entry) => entry.phase === 'available' || entry.phase === 'failed'
-  )
+  const eligible = entries.filter(isRemoteServerBatchUpdatable)
   const allCurrent =
     entries.length > 0 &&
     !checking &&
@@ -252,7 +255,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
-        className="flex max-h-[min(720px,calc(100vh-2rem))] flex-col sm:max-w-2xl"
+        className="flex h-[min(36rem,calc(100dvh-2rem))] flex-col sm:max-w-2xl"
         onCloseAutoFocus={restoreUpdateDialogFocus}
       >
         <DialogHeader>
@@ -283,7 +286,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
           </div>
         ) : null}
 
-        <div className="scrollbar-sleek min-h-0 overflow-y-auto rounded-lg border border-border/50 bg-card/30">
+        <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto rounded-lg border border-border/50 bg-card/30">
           {entries.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-muted-foreground">
               {checking ? (
@@ -311,7 +314,11 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
                   disabled={updatesBlocked}
                   onUpdate={() => {
                     if (currentCheck) {
-                      void start([entry.environmentId], currentCheck)
+                      void start(
+                        [entry.environmentId],
+                        currentCheck,
+                        entry.updateAnyway ? { updateAnyway: true } : undefined
+                      )
                     }
                   }}
                 />
