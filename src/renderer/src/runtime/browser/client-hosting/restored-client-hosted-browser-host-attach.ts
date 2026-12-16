@@ -252,7 +252,12 @@ async function prepareBrowserClientHost(
   } else if (failure || lost) {
     retryReclaimAfterFailure(environmentId, failure?.error)
   } else if (reclaimRetries.has(environmentId)) {
-    noteReclaimHosted(environmentId)
+    // A server placement is main's decision (the Browser setting), not a host that came back: nothing to settle or retry.
+    if (hosting) {
+      noteReclaimHosted(environmentId)
+    } else {
+      forgetReclaim(environmentId)
+    }
   } else if (asked && !hosting) {
     void reclaimBrowserClientHost(environmentId)
   }

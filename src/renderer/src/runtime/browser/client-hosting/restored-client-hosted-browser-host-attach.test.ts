@@ -108,6 +108,7 @@ describe('browser client host recovery', () => {
 it('reclaims a lost host with backoff, and only while this desktop owes pages to a host in contact', async () => {
   vi.useFakeTimers()
   let dialable = false
+  let serverKeepsPages = false
   let inContact = true
   let hostedBy: string | null = null
   let lose = (_event: { environmentId: string }): void => {}
@@ -115,7 +116,9 @@ it('reclaims a lost host with backoff, and only while this desktop owes pages to
     if (!dialable) {
       throw new Error('Could not connect to the remote Orca runtime.')
     }
-    return { kind: 'client' as const, browserHostClientId: 'this-desktop' }
+    return serverKeepsPages
+      ? { kind: 'server' as const }
+      : { kind: 'client' as const, browserHostClientId: 'this-desktop' }
   })
   vi.stubGlobal('api', { browser: { readClientHostId: () => 'this-desktop' } })
   vi.stubGlobal('window', {
@@ -196,21 +199,28 @@ it('reclaims a lost host with backoff, and only while this desktop owes pages to
   inContact = false
   await settled(9)
 
-  // Dials work again: one attempt hosts and the retry ends.
+  // The server keeps the pages (Settings › Browser): an answer, not a failure, so one ask and no wait.
   inContact = true
   dialable = true
+  serverKeepsPages = true
   lost()
   await vi.advanceTimersByTimeAsync(0)
-  expect(prepare).toHaveBeenCalledTimes(10)
+  await settled(10)
+
+  // The desktop may host again: one attempt hosts and the retry ends.
+  serverKeepsPages = false
+  lost()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(prepare).toHaveBeenCalledTimes(11)
 
   // Lost again at once, many times over: it waits out the backoff instead of spinning.
   for (let i = 0; i < 50; i += 1) {
     lost()
   }
   await vi.advanceTimersByTimeAsync(1_000)
-  expect(prepare).toHaveBeenCalledTimes(10)
+  expect(prepare).toHaveBeenCalledTimes(11)
   await vi.advanceTimersByTimeAsync(1_500)
-  await settled(11)
+  await settled(12)
 
   stop()
 })
