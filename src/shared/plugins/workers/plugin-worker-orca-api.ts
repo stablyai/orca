@@ -255,10 +255,12 @@ export function createPluginWorkerOrcaApi(input: {
         if (typeof provider?.beforeTurn !== 'function' || tables.memoryProvider) {
           throw new TypeError('Register one memory provider with beforeTurn per worker')
         }
+        let active = true
         tables.memoryProvider = provider
         return {
           dispose() {
-            if (tables.memoryProvider === provider) {
+            if (active && tables.memoryProvider === provider) {
+              active = false
               delete tables.memoryProvider
             }
           }

@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { pluginMemoryTurnSchema } from '../../../../shared/plugins/workers/plugin-host-protocol'
 import type { BotMemoryProvider } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
 
@@ -12,5 +13,5 @@ export async function runMemoryTurn(
     return null
   }
   const note = await provider?.beforeTurn(input, signal)
-  return typeof note === 'string' ? note.slice(0, 4000) : null
+  return typeof note === 'string' ? sliceAtCodeUnitLimit(note, 4000) : null
 }

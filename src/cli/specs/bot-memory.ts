@@ -8,7 +8,7 @@ export const BOT_MEMORY_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot memory provider --bot <name> --plugin <publisher.id|off> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'plugin'],
     notes: [
-      'Only the owner can select a provider. The approved worker receives private Home Chat message text and may store or forward it.',
+      'Only the owner can select a provider. The approved worker receives private Home Chat text typed on the host desktop and may store or forward it.',
       'Use --plugin off to disconnect. This keeps existing data and leaves native memory unchanged.'
     ]
   },
