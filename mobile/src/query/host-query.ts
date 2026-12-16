@@ -7,6 +7,7 @@ import {
   useQueries,
   useQuery,
   type QueryClient,
+  type QueryKey,
   type StaleTimeFunction,
   type UseQueryOptions,
   type UseQueryResult
@@ -50,7 +51,7 @@ export type HostQuerySignal = {
   events: readonly HostSignalEvent['type'][]
   floorMs?: number
   // Narrows a listed event to the queries it names; without it every query in the family is stale.
-  matches?: (event: HostSignalEvent, target: HostQueryTarget) => boolean
+  matches?: (event: HostSignalEvent, target: HostQueryTarget, key?: QueryKey) => boolean
 }
 
 type HostQueryFetch<TInput extends HostQueryParams, TData> = (
@@ -64,7 +65,12 @@ type HostQueryFetch<TInput extends HostQueryParams, TData> = (
 // `live` marks an action's read (readHostQueryLive), which must not be served from a host-side cache.
 // `previousFromStore` says `previous` is an earlier launch's copy that no read in this document confirmed.
 // `hostId` names the paired host, for a fetch that shares another family's per-host single-flight.
-export type HostQueryRead = { live: boolean; previousFromStore: boolean; hostId: string }
+export type HostQueryRead = {
+  live: boolean
+  previousFromStore: boolean
+  hostId: string
+  queryKey?: QueryKey
+}
 
 export function defineHostQuery<TInput extends HostQueryParams, TData>(
   query: HostQuery<TInput, TData> & { fetch: HostQueryFetch<TInput, TData> }
@@ -95,9 +101,10 @@ function buildHostQueryOptions<TInput extends HostQueryParams, TData, TSelected 
     queryKey,
     // No abort signal: the host has no cancel, and a screen that unmounts still wants the answer cached.
     queryFn: fetch
-      ? ({ client: queryClient }) =>
+      ? ({ client: queryClient, queryKey: activeKey }) =>
           fetch(hostReadClient(client), target, input, queryClient.getQueryData<TData>(queryKey), {
             live: false,
+            queryKey: activeKey,
             previousFromStore: holdsRestoredHostQueryData(queryClient, hashKey(queryKey)),
             hostId
           })

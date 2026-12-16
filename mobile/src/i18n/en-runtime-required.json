@@ -692,6 +692,7 @@
       "answeredCount_other": "You answered <answer>{{count}} questions</answer>"
     },
     "restartNote": {
+      "asked": "Orca asked the agent to continue after the restart.",
       "continued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
       "notConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
       "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
@@ -798,6 +799,10 @@
       "needsYou_other": "{{count}} need you"
     },
     "native-chat": {
+      "botContext": {
+        "memory": "Memory edited outside this chat",
+        "soul": "Updated soul applied"
+      },
       "botRequest": {
         "asked": "Asked",
         "handedTo": "Handed to"
@@ -815,6 +820,10 @@
         "summaryNotesChanged_other": "{{count}} notes changed",
         "summaryRemoved_one": "{{count}} removed",
         "summaryRemoved_other": "{{count}} removed"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes"
       },
       "turnDiff": {
         "changed_one": "Changed {{count}} file",

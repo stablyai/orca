@@ -75,6 +75,8 @@ describe('quoteCliCommandArgument on Windows', () => {
     clearShellEnv()
     process.env.MSYSTEM = 'MINGW64'
 
+    // A nested cmd.exe inherits MSYSTEM but passes single quotes through literally.
+    expect(quoteCliCommandArgument('a+tag@example.com')).toBe('a+tag@example.com')
     expect(quoteCliCommandArgument('path:C:/work/$review')).toBe("'path:C:/work/$review'")
     expect(quoteCliCommandArgument("C:/it's `n $(x)")).toBe(`'C:/it'\\''s \`n $(x)'`)
   })

@@ -24,3 +24,39 @@ export function shiftMarkdownPositions(node: Nodes, offset: number, lines: numbe
     node.children.forEach((child) => shiftMarkdownPositions(child, offset, lines))
   }
 }
+
+// Each saved string must point into this version. Otherwise every row can retain an older reply.
+export function rereadMarkdownNode<T extends Nodes>(node: T, text: string): T | undefined {
+  if (node.data && node.type !== 'listItem') {
+    return
+  }
+  if (node.type === 'text' || node.type === 'inlineCode') {
+    const from = node.position?.start.offset
+    const to = node.position?.end.offset
+    if (from === undefined || to === undefined) {
+      return
+    }
+    const pad = node.type === 'inlineCode' ? 1 : 0
+    const value = text.slice(from + pad, to - pad)
+    return value === node.value ? { ...node, value } : undefined
+  }
+  if (
+    node.type !== 'listItem' &&
+    node.type !== 'tableCell' &&
+    node.type !== 'paragraph' &&
+    node.type !== 'strong' &&
+    node.type !== 'emphasis' &&
+    node.type !== 'delete'
+  ) {
+    return
+  }
+  const children: Nodes[] = []
+  for (const child of node.children) {
+    const updated = rereadMarkdownNode(child, text)
+    if (!updated) {
+      return
+    }
+    children.push(updated)
+  }
+  return { ...node, children }
+}

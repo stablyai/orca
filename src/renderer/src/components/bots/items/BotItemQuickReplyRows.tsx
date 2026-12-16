@@ -209,13 +209,13 @@ export function BotItemQuickReplyRows({
               aria-pressed={multi || current !== undefined ? on : undefined}
               className={cn(
                 ROW,
-                'items-start py-[7.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                'items-start py-[7.5px] outline-none focus:relative focus:z-10 focus:ring-2 focus:ring-ring/50',
                 // The suggested row takes the card's own surface, lifted off the block's tint.
                 reply.recommended
                   ? 'bg-background hover:bg-background/70 dark:bg-muted dark:hover:bg-muted/70'
                   : multi && on
-                    ? 'bg-foreground/[0.06] hover:bg-foreground/[0.08] dark:bg-foreground/[0.08] dark:hover:bg-foreground/[0.11]'
-                    : 'hover:bg-foreground/5'
+                    ? 'bg-foreground/[0.06] hover:bg-foreground/[0.08] focus:bg-foreground/[0.08] dark:bg-foreground/[0.08] dark:hover:bg-foreground/[0.11] dark:focus:bg-foreground/[0.11]'
+                    : 'hover:bg-foreground/5 focus:bg-foreground/5'
               )}
               onClick={(event) => {
                 if (event.altKey || event.shiftKey) {

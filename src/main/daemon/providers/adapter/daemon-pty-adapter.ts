@@ -39,7 +39,7 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   constructor(opts: DaemonPtyAdapterOptions) {
     super(opts)
     // Registered after the base listener, which marks the sessions awaiting recovery first.
-    this.client.onDisconnected(() => this.recoverAfterEndpointLoss())
+    this.removeRecoveryListener = this.client.onDisconnected(() => this.recoverAfterEndpointLoss())
   }
 
   supportsFencedTermination(_id: string, requireIdle?: true): boolean {
@@ -135,7 +135,7 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   }
 
   protected setupEventRouting(): void {
-    if (this.removeEventListener) {
+    if (this.removeEventListener || !this.removeRecoveryListener) {
       return
     }
 
