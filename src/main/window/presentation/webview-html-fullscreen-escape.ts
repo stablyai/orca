@@ -11,6 +11,12 @@ const EXIT_HOST_WEBVIEW_FULLSCREEN_SCRIPT =
 
 type BeforeInputListener = (event: ElectronEvent, input: Input) => void
 
+const fullscreenGuestExits = new WeakMap<WebContents, () => void>()
+
+export function exitGuestHtmlFullscreenIfActive(guest: WebContents): void {
+  fullscreenGuestExits.get(guest)?.()
+}
+
 function isPlainEscapeKeyDown(input: Input): boolean {
   return (
     input.type === 'keyDown' &&
@@ -42,16 +48,20 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
     void host.executeJavaScript(EXIT_HOST_WEBVIEW_FULLSCREEN_SCRIPT).catch(() => {})
   }
 
+  const exitSingleGuestHtmlFullscreen = (guest: WebContents): void => {
+    if (!guest.isDestroyed()) {
+      // Isolated world bypasses page overrides and exits nested iframe fullscreen where host fullscreenElement is null.
+      void guest
+        .executeJavaScriptInIsolatedWorld(WEBVIEW_FULLSCREEN_EXIT_WORLD_ID, [
+          { code: EXIT_GUEST_FULLSCREEN_SCRIPT }
+        ])
+        .catch(() => {})
+    }
+  }
+
   const exitWebviewHtmlFullscreen = (): void => {
     for (const guest of fullscreenGuests) {
-      if (!guest.isDestroyed()) {
-        // Isolated world bypasses page overrides and exits nested iframe fullscreen where host fullscreenElement is null.
-        void guest
-          .executeJavaScriptInIsolatedWorld(WEBVIEW_FULLSCREEN_EXIT_WORLD_ID, [
-            { code: EXIT_GUEST_FULLSCREEN_SCRIPT }
-          ])
-          .catch(() => {})
-      }
+      exitSingleGuestHtmlFullscreen(guest)
     }
     exitHostWebviewFullscreen()
   }
@@ -142,10 +152,17 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
         return
       }
       fullscreenGuests.add(guest)
+      fullscreenGuestExits.set(guest, () => {
+        exitSingleGuestHtmlFullscreen(guest)
+        if (fullscreenGuests.size <= 1) {
+          exitHostWebviewFullscreen()
+        }
+      })
       syncEscapeHooks()
     }
 
     const onLeaveHtmlFullScreen = (): void => {
+      fullscreenGuestExits.delete(guest)
       if (!fullscreenGuests.delete(guest)) {
         return
       }
@@ -153,6 +170,7 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
     }
 
     const onGuestRenderProcessGone = (): void => {
+      fullscreenGuestExits.delete(guest)
       if (!fullscreenGuests.delete(guest)) {
         return
       }
@@ -168,6 +186,7 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
     guest.once('destroyed', () => {
       attachedGuests.delete(guest)
       detachEscapeListener(guest)
+      fullscreenGuestExits.delete(guest)
       const wasFullscreen = fullscreenGuests.delete(guest)
       if (wasFullscreen && fullscreenGuests.size === 0) {
         exitHostWebviewFullscreen()
@@ -176,15 +195,22 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
     })
   }
 
-  const onHostRenderProcessGone = (): void => {
+  const clearFullscreenGuests = (): void => {
+    for (const guest of fullscreenGuests) {
+      fullscreenGuestExits.delete(guest)
+    }
     fullscreenGuests.clear()
+  }
+
+  const onHostRenderProcessGone = (): void => {
+    clearFullscreenGuests()
     syncEscapeHooks()
   }
 
   host.on('did-attach-webview', onDidAttachWebview)
   host.on('render-process-gone', onHostRenderProcessGone)
   window.once('closed', () => {
-    fullscreenGuests.clear()
+    clearFullscreenGuests()
     attachedGuests.clear()
     syncEscapeHooks()
     if (!host.isDestroyed()) {

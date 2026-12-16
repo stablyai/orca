@@ -26,6 +26,7 @@ import {
   freeBrowserClientPageGuest,
   wakeBrowserClientPage
 } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
+import { exitGuestHtmlFullscreenIfActive } from '../../window/presentation/webview-html-fullscreen-escape'
 
 const completedDiscards = new WeakMap<Electron.WebContents, Map<number, string>>()
 
@@ -56,6 +57,9 @@ export function registerBrowserGuestDiscardHandlers(): void {
         })
       ) {
         setBrowserGuestSemanticVisibility(guest, report.visible)
+        if (report.visible === false) {
+          exitGuestHtmlFullscreenIfActive(guest)
+        }
       }
     }
   })
