@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { link, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
@@ -49,7 +51,22 @@ export async function assertDestinationStillUnclaimed(destinationPath: string): 
   throw new Error('Destination file appeared before download completed')
 }
 
-export async function promoteDownloadedFile(
+const manualSaveQueues = new Map<string, Promise<void>>()
+
+// Serialize only the final claim and replacement. Staging stays independent even for the same name.
+export function promoteDownloadedFile(
+  tempPath: string,
+  destinationPath: string,
+  destinationExisted: boolean
+): Promise<void> {
+  const normalized = normalizeRuntimePathForLocalPlatform(destinationPath, process.platform)
+  const key = process.platform === 'darwin' ? normalized.toLowerCase() : normalized
+  return runKeyedSerializedOperation(manualSaveQueues, key, () =>
+    finishManualSave(tempPath, destinationPath, destinationExisted)
+  )
+}
+
+async function finishManualSave(
   tempPath: string,
   destinationPath: string,
   destinationExisted: boolean
