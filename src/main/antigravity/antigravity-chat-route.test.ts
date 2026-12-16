@@ -20,6 +20,8 @@ import { AgentModelCatalogUnavailableError } from '../native-chat/agent-model-ca
 let credentialPresence: 'present' | 'absent' | 'locked' = 'absent'
 let lastPresenceEnv: NodeJS.ProcessEnv | undefined
 let refuseAuth = false
+let transientAuthRefusals = 0
+let listSessionsCalls = 0
 let listSessionsGate: PromiseWithResolvers<void> | null = null
 const tempHomes: string[] = []
 
@@ -51,8 +53,13 @@ vi.mock('./antigravity-acp-runtime-probe', async (importOriginal) => ({
       }
     }
     const listSessions = async () => {
+      listSessionsCalls += 1
       if (listSessionsGate) {
         await listSessionsGate.promise
+      }
+      if (transientAuthRefusals > 0) {
+        transientAuthRefusals -= 1
+        throw new AcpAuthRequiredError('Authentication required')
       }
       const settingsText = env.HOME
         ? await readFile(
@@ -102,6 +109,8 @@ afterEach(async () => {
   credentialPresence = 'absent'
   lastPresenceEnv = undefined
   refuseAuth = false
+  transientAuthRefusals = 0
+  listSessionsCalls = 0
   listSessionsGate = null
   forgetAntigravityHostAcpChecks()
   noteAgyLoginChanged()
@@ -343,4 +352,14 @@ it('reads agy as signed in through AGY_ADC_AUTH without a Google login', async (
     env: { HOME: home, USERPROFILE: home, AGY_ADC_AUTH: '1' }
   }
   expect(await antigravityAgySignIn(adcInput)).toBe('signedIn')
+})
+
+it('retries a transient -32000 session/list refusal while agy finishes loading keyring auth on startup', async () => {
+  credentialPresence = 'present'
+  transientAuthRefusals = 1
+  const withoutGateway = { ...gatewayInput({ method: 'oauth-personal' }), env: {} }
+
+  expect(await antigravityAgySignIn(withoutGateway)).toBe('signedIn')
+  expect(listSessionsCalls).toBe(2)
+  expect(antigravityChatSignIn.get().value.auth).toBe('signedIn')
 })

@@ -29,6 +29,7 @@ import {
 } from './antigravity-oauth-network-error'
 import { agyAuthProbeConfigFingerprint } from './agy-non-google-auth'
 import { antigravityTakesSystemPrompt } from '../acp/launch/acp-instructions'
+import { listAntigravityProbeSessionsWithStartupRetry } from './antigravity-host-acp-auth-retry'
 
 /** The oldest agy shown to run a chat on a home it is given (`--gemini-dir`) and to ignore an
  *  inherited GEMINI_API_KEY unless its own settings pick a key provider (checked on 1.5.5, 1.5.13
@@ -201,27 +202,19 @@ export async function checkAntigravityHostAcp(
         // answer "Authentication required" until it has. Unlike session/new, listing writes no
         // conversation into agy's history.
         if (sessions) {
-          try {
-            await connection.listSessions({ cwd: folder })
-          } catch (error) {
-            if (
-              launchContext &&
-              error instanceof AcpAgentError &&
-              error.code === ACP_AUTH_REQUIRED_CODE
-            ) {
-              const network = await readAntigravityOAuthNetworkError({
-                args: launchContext.args,
-                cwd: folder,
-                env: resolveProviderChildEnv({ env, envToDelete }, process.env),
-                pid: connection.pid,
-                launchedAtMs: launchContext.launchedAtMs
-              })
-              if (network) {
-                throw new AntigravityOAuthNetworkError(network.detail)
-              }
+          await listAntigravityProbeSessionsWithStartupRetry(connection, folder, async () => {
+            if (!launchContext) {
+              return null
             }
-            throw error
-          }
+            const network = await readAntigravityOAuthNetworkError({
+              args: launchContext.args,
+              cwd: folder,
+              env: resolveProviderChildEnv({ env, envToDelete }, process.env),
+              pid: connection.pid,
+              launchedAtMs: launchContext.launchedAtMs
+            })
+            return network ? new AntigravityOAuthNetworkError(network.detail) : null
+          })
         }
       }
     ).then(
