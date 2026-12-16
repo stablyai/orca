@@ -120,6 +120,11 @@ function findUnescapedPipes(text: string): number[] {
   if (!text.includes('|')) {
     return []
   }
+  if(!text.includes('\\') && !text.includes('`')){
+    const positions:number[]=[]
+    for(let i=text.indexOf('|');i>=0;i=text.indexOf('|',i+1)) positions.push(i)
+    return positions
+  }
   const codeSpans = indexCodeSpans(text)
   const positions: number[] = []
   for (let index = 0; index < text.length;) {
