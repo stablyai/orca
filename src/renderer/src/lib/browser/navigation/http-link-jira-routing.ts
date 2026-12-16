@@ -9,6 +9,17 @@ export function explicitJiraBrowserOpenSignal(): AbortSignal {
   return browserPicks.signal
 }
 
+/** A browser choice for a Jira issue supersedes earlier Jira clicks in this window. */
+export function cancelPendingJiraOpensForBrowserPick(url: string): void {
+  if (!parseJiraIssueUrl(url)) {
+    return
+  }
+  // No link-open request: that would also drop other pending links and editor line reveals.
+  const replaced = browserPicks
+  browserPicks = new AbortController()
+  replaced.abort()
+}
+
 /** Tries a Jira issue address in Tasks before any browser. A held modifier or an explicit browser
  *  action picked its destination, so it is not taken, and the Jira clicks still reading their issue
  *  open nothing. When Tasks does not open the issue, `openInBrowser` opens it where the click would
@@ -21,21 +32,20 @@ export function tryOpenJiraIssueLinkInTasks(
   opts: OpenHttpLinkOptions,
   openInBrowser: (browserOpts: OpenHttpLinkOptions) => void
 ): boolean {
-  if (!parseJiraIssueUrl(url)) {
+  if (opts.modifierHeld || opts.explicitBrowser) {
+    cancelPendingJiraOpensForBrowserPick(url)
     return false
   }
-  if (opts.modifierHeld || opts.explicitBrowser) {
-    // No link-open request: that would also drop other pending links and editor line reveals.
-    const replaced = browserPicks
-    browserPicks = new AbortController()
-    replaced.abort()
+  if (!parseJiraIssueUrl(url)) {
     return false
   }
   // Register before the import so a slow load cannot supersede a newer request.
   const isCurrentRequest = opts.linkContext?.isCurrentRequest ?? beginLinkOpenRequest()
   const replacedByBrowser = explicitJiraBrowserOpenSignal()
+  // Keep checking the click while the browser prepares a tab or a localhost label.
+  const isCurrentClick = (): boolean => !replacedByBrowser.aborted && isCurrentRequest()
   void import('@/lib/work-items/jira/open-jira-issue-link').then((m) => {
-    if (replacedByBrowser.aborted || !isCurrentRequest()) {
+    if (!isCurrentClick()) {
       return
     }
     return m.openJiraIssueLinkInTasks(
@@ -43,7 +53,12 @@ export function tryOpenJiraIssueLinkInTasks(
       (canReveal) =>
         openInBrowser({
           ...opts,
-          linkContext: { linkIntent: null, ...opts.linkContext, canReveal }
+          linkContext: {
+            linkIntent: null,
+            ...opts.linkContext,
+            canReveal,
+            isCurrentRequest: isCurrentClick
+          }
         }),
       {
         isCurrentRequest,
