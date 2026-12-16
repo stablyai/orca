@@ -24,7 +24,9 @@ import {
   FolderWorkspaceSelector,
   FolderWorkspaceUpdate
 } from '../../../../../shared/rpc-contract/workspaces/folder-workspace-params'
+<<<<<<< HEAD
 import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
+import { folderWorkspaceCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 
 function assertMobileCanChangeFolder({ runtime, clientKind }: RpcContext, id: string) {
   if (clientKind !== 'mobile') {
@@ -87,15 +89,20 @@ export const FOLDER_WORKSPACE_METHODS = [
         throw new Error('folder_workspace_project_group_not_found')
       }
       const viewerSupported = terminalImageViewerSupported(context)
+      const { clientMutationId: _id, clientMutationReplayOnly: _replay, ...createParams } = params
       return rememberClientWrite('folderWorkspace.create', clientWriteId, context, () =>
-        context.runtime.createFolderWorkspace({
-          ...params,
-          signal: context.signal,
-          creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
-          ...(viewerSupported !== undefined
-            ? { terminalImageViewerSupported: viewerSupported }
-            : {})
-        })
+        context.runtime.dedupeFolderWorkspaceCreate(
+          folderWorkspaceCreateDedupeOptions(params, context.pairedDeviceId),
+          () =>
+            context.runtime.createFolderWorkspace({
+              ...createParams,
+              signal: context.signal,
+              creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
+              ...(viewerSupported !== undefined
+                ? { terminalImageViewerSupported: viewerSupported }
+                : {})
+            })
+        )
       )
     }
   }),

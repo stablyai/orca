@@ -67,10 +67,27 @@ function hashPayload(payload: unknown): string {
 }
 
 function worktreeCreateMutationScope(
-  operation: 'worktree.create' | 'agent.launch',
+  operation: 'worktree.create' | 'agent.launch' | 'folderWorkspace.create',
   pairedDeviceId?: string
 ): string {
   return `${pairedDeviceId ? `device:${pairedDeviceId}` : 'local'}:${operation}`
+}
+
+export function folderWorkspaceCreateDedupeOptions(
+  params: Record<string, unknown> & {
+    clientMutationId?: string
+    clientMutationReplayOnly?: boolean
+  },
+  pairedDeviceId?: string
+): WorktreeCreateDedupeOptions {
+  const { clientMutationId, clientMutationReplayOnly, ...payload } = params
+  return {
+    scope: worktreeCreateMutationScope('folderWorkspace.create', pairedDeviceId),
+    clientMutationId,
+    payload,
+    replayOnly: clientMutationReplayOnly === true,
+    resourceLabel: 'folder workspace'
+  }
 }
 
 /** Drop refreshed display titles from linked references so remote title edits never block a retry. */
@@ -119,6 +136,7 @@ export type WorktreeCreateDedupeOptions = {
   clientMutationId: string | undefined
   payload: unknown
   replayOnly?: boolean
+  resourceLabel?: 'worktree' | 'folder workspace'
 }
 
 export function worktreeCreateDedupeOptions(
@@ -179,7 +197,13 @@ export class WorktreeCreateIdempotencyLedger {
     create: () => Promise<T>,
     worktreeIdOf?: (result: T) => string
   ): Promise<T> {
-    const { scope, clientMutationId, payload, replayOnly = false } = options
+    const {
+      scope,
+      clientMutationId,
+      payload,
+      replayOnly = false,
+      resourceLabel = 'worktree'
+    } = options
     if (!clientMutationId) {
       return create()
     }
@@ -191,7 +215,7 @@ export class WorktreeCreateIdempotencyLedger {
         return Promise.reject(
           createCodedError(
             'request_mismatch',
-            `Worktree create request ${clientMutationId} was already used with different parameters. Retry with the exact original parameters, or omit --retry-request to start a new create.`,
+            `${resourceLabel} create request ${clientMutationId} was already used with different parameters. Retry with the exact original parameters, or omit --retry-request to start a new create.`,
             { effectsApplied: false, requestId: clientMutationId }
           )
         )
@@ -203,7 +227,7 @@ export class WorktreeCreateIdempotencyLedger {
       return Promise.reject(
         createCodedError(
           RETRY_NOT_REPLAYABLE_CODE,
-          `Worktree create request ${clientMutationId} is no longer in this host's active or recent create ledger (it may have expired, been evicted, or the host may have restarted). Nothing was created by this retry; inspect worktree ps before deciding whether to start a new create without --retry-request.`,
+          `${resourceLabel} create request ${clientMutationId} is no longer in this host's active or recent create ledger (it may have expired, been evicted, or the host may have restarted). Nothing was created by this retry; inspect the host's workspace catalog before deciding whether to start a new create without --retry-request.`,
           { effectsApplied: false, requestId: clientMutationId, reason: 'receipt_absent' }
         )
       )
