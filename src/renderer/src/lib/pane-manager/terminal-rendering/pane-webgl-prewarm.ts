@@ -20,6 +20,7 @@ export type SchedulePanePrewarm = (tabId: string, manager: PrewarmManager) => ()
 
 function tryPrewarm(pane: ManagedPaneInternal, transferSlot?: () => boolean): boolean {
   if (
+    pane.webglAddon ||
     pane.webglAttachFailedSinceRecovery ||
     !clearPaneWebglContextLossForRetry(pane) ||
     (transferSlot && !transferSlot())
@@ -44,11 +45,15 @@ function prewarmHiddenPaneRendering(
   let pending = false
   const active: PrewarmCandidate[] = []
   const siblings: PrewarmCandidate[] = []
+  const warmSiblings: PrewarmCandidate[] = []
   for (const owner of managers) {
     const activeId = owner.getActivePane()?.id
     owner.forEachInternalPane((pane) => {
       if (pane.webglAddon) {
         setWebglPaneSuspended(pane.terminal, false)
+        if (owner !== focus) {
+          warmSiblings.push({ owner, pane })
+        }
         return
       }
       if (isPaneAwaitingWebglAddon(pane)) {
@@ -67,7 +72,8 @@ function prewarmHiddenPaneRendering(
       }
     })
   }
-  const candidates = [...active, ...siblings]
+  // Focus can evict a warm sibling. Give it one last turn if the slot stays free.
+  const candidates = [...active, ...siblings, ...warmSiblings]
   reserveHiddenWebglPrewarm(candidates, tryPrewarm, lease, focus, managers)
   return pending || candidates.some(({ pane }) => isPaneAwaitingWebglAddon(pane))
 }
