@@ -62,11 +62,20 @@ export function nativeChatFindGeometry(transcript: Element): NativeChatFindGeome
   }
   const clipsOfMatch = (match: Range): readonly Clip[] =>
     clipsOf(match.startContainer.parentElement)
+  let fade: number | undefined
+  // Text under the transcript's end fade is dimmed, so a match there still needs scrolling into view.
+  const view = (): Box => {
+    const rect = transcript.getBoundingClientRect()
+    fade ??=
+      Number.parseFloat(getComputedStyle(transcript).getPropertyValue('--native-chat-dock-fade')) ||
+      0
+    return { top: rect.top, bottom: rect.bottom - fade, left: rect.left, right: rect.right }
+  }
   return {
     inView: (match, bar) => {
       const rect = match.getBoundingClientRect()
       return (
-        within(rect, transcript.getBoundingClientRect()) &&
+        within(rect, view()) &&
         !(bar && overlaps(rect, bar)) &&
         clipsOfMatch(match).every(
           (clip) => !clip.scrolls || within(rect, clip.element.getBoundingClientRect())

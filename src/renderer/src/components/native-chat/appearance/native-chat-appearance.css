@@ -146,6 +146,13 @@
   }
 }
 
+/* Registered so find reads the fade as px. */
+@property --native-chat-dock-fade {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 /* A chat transcript fades into the pane just above the message box. The fade fits inside its 32px end
    padding, so nothing is faded at scroll end, and the 12px scrollbar lanes, where no text sits, stay whole. */
 [data-native-chat-scroll]:has(> .native-chat-transcript-inset) {
