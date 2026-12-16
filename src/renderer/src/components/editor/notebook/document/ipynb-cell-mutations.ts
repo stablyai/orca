@@ -3,7 +3,7 @@ import {
   parseJsonWithoutByteOrderMark,
   withByteOrderMarkOf
 } from '../../../../../../shared/text/byte-order-mark'
-import { isRecord, type IpynbCellKind } from './ipynb-parse'
+import { ipynbCellProtection, isRecord, type IpynbCellKind } from './ipynb-parse'
 
 function splitIpynbSource(source: string): string[] {
   if (!source) {
@@ -47,10 +47,40 @@ function serializeNotebook(content: string, root: Record<string, unknown>): stri
   return withByteOrderMarkOf(content, `${JSON.stringify(root, null, 1)}\n`)
 }
 
-export function updateIpynbCellSource(content: string, index: number, source: string): string {
+function notebookWithoutCodeOutputs(content: string): string {
   const root = parseNotebookRoot(content)
-  ensureCell(root, index).source = splitIpynbSource(source)
-  return serializeNotebook(content, root)
+  const cells = (root.cells as unknown[]).map((cell) => {
+    if (!isRecord(cell) || cell.cell_type !== 'code') {
+      return cell
+    }
+    const { outputs: _outputs, execution_count: _executionCount, ...rest } = cell
+    return rest
+  })
+  return JSON.stringify({ ...root, cells })
+}
+
+export function applyIpynbStructuralChange(
+  requestedContent: string,
+  currentContent: string,
+  mutate: (content: string) => string
+): string {
+  if (requestedContent !== currentContent) {
+    // Index-based actions can follow output commits, but a reload may have changed their target.
+    try {
+      if (
+        notebookWithoutCodeOutputs(requestedContent) !== notebookWithoutCodeOutputs(currentContent)
+      ) {
+        return currentContent
+      }
+    } catch {
+      return currentContent
+    }
+  }
+  return mutate(currentContent)
+}
+
+export function updateIpynbCellSource(content: string, index: number, source: string): string {
+  return updateIpynbCellSources(content, [{ index, source }])
 }
 
 export function updateIpynbCellSources(
@@ -61,10 +91,15 @@ export function updateIpynbCellSources(
     return content
   }
   const root = parseNotebookRoot(content)
+  let changed = false
   for (const update of updates) {
-    ensureCell(root, update.index).source = splitIpynbSource(update.source)
+    const cell = ensureCell(root, update.index)
+    if (ipynbCellProtection(cell.metadata).editable !== false) {
+      cell.source = splitIpynbSource(update.source)
+      changed = true
+    }
   }
-  return serializeNotebook(content, root)
+  return changed ? serializeNotebook(content, root) : content
 }
 
 // Why: like VS Code's serializer, a cell in the notebook's own language carries no
@@ -87,6 +122,9 @@ function clearVscodeLanguageId(cell: Record<string, unknown>): void {
 export function updateIpynbCellKind(content: string, index: number, kind: IpynbCellKind): string {
   const root = parseNotebookRoot(content)
   const cell = ensureCell(root, index)
+  if (ipynbCellProtection(cell.metadata).editable === false) {
+    return content
+  }
   cell.cell_type = kind
   if (kind === 'code') {
     cell.outputs = Array.isArray(cell.outputs) ? cell.outputs : []
@@ -128,6 +166,10 @@ export function insertIpynbCell(content: string, index: number, kind: IpynbCellK
 export function deleteIpynbCell(content: string, index: number): string {
   const root = parseNotebookRoot(content)
   const cells = root.cells as unknown[]
+  const cell = cells[index]
+  if (isRecord(cell) && ipynbCellProtection(cell.metadata).deletable === false) {
+    return content
+  }
   if (cells.length <= 1) {
     cells.splice(0, cells.length, {
       cell_type: 'code',

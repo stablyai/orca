@@ -236,6 +236,7 @@ function IpynbSourceEditor({
     )
     const editorInstance = monaco.editor.create(container, {
       dropIntoEditor: { enabled: false },
+      readOnly: cell.editable === false,
       model,
       automaticLayout: true,
       // Match preview geometry; the decorations lane supplies the inset without a gutter.
@@ -358,6 +359,7 @@ function IpynbSourceEditor({
     lineHeightRef.current = typographyOptions.lineHeight
     editorInstance.updateOptions({
       ...typographyOptions,
+      readOnly: cell.editable === false,
       wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
     syncingSourceRef.current = true
@@ -367,7 +369,7 @@ function IpynbSourceEditor({
       syncingSourceRef.current = false
     }
     fitHeightRef.current?.()
-  }, [source, cell.language, cell.kind, typographyOptions])
+  }, [source, cell.language, cell.kind, cell.editable, typographyOptions])
 
   return <div ref={containerRef} />
 }

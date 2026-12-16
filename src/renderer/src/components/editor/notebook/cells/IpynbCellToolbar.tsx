@@ -143,6 +143,8 @@ export function IpynbRunPrompt({
 
 export function IpynbCellToolbar({
   kind,
+  editable,
+  deletable,
   canMoveUp,
   canMoveDown,
   onKindChange,
@@ -151,6 +153,8 @@ export function IpynbCellToolbar({
   onDelete
 }: {
   kind: IpynbCellKind
+  editable: boolean
+  deletable: boolean
   canMoveUp: boolean
   canMoveDown: boolean
   onKindChange: (kind: IpynbCellKind) => void
@@ -177,6 +181,7 @@ export function IpynbCellToolbar({
       </IpynbToolbarButton>
       <IpynbToolbarButton
         label={t('auto.components.editor.IpynbViewer.781abd6926', 'Delete cell')}
+        disabled={!deletable}
         onClick={onDelete}
       >
         <Trash2 />
@@ -230,7 +235,7 @@ export function IpynbCellToolbar({
             }}
           >
             {CELL_KINDS.map((candidate) => (
-              <DropdownMenuRadioItem key={candidate} value={candidate}>
+              <DropdownMenuRadioItem key={candidate} value={candidate} disabled={!editable}>
                 {cellKindLabel(candidate, t)}
               </DropdownMenuRadioItem>
             ))}

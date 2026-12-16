@@ -244,9 +244,10 @@ export default function IpynbViewer({
           ) : (
             notebook.cells.map((cell, index) => {
               const cellKey = getIpynbCellKey(cell, index)
-              const source = hasIpynbSourceDraft(sourceDrafts, cellKey)
-                ? (sourceDrafts[cellKey] ?? '')
-                : cell.source
+              const source =
+                cell.editable !== false && hasIpynbSourceDraft(sourceDrafts, cellKey)
+                  ? (sourceDrafts[cellKey] ?? '')
+                  : cell.source
               return (
                 <section
                   key={cellKey}
@@ -265,6 +266,16 @@ export default function IpynbViewer({
                     ) : null}
                   </div>
                   <div className="min-w-0 flex-1">
+                    {cell.deletable === false ? (
+                      <p className="px-3 pb-1 text-xs text-muted-foreground">
+                        {cell.editable === false
+                          ? t('auto.components.editor.IpynbViewer.readOnlyCell', 'Read-only cell')
+                          : t(
+                              'auto.components.editor.IpynbViewer.cellCannotBeDeleted',
+                              'Cell cannot be deleted'
+                            )}
+                      </p>
+                    ) : null}
                     <IpynbCellSource
                       modelKey={
                         cell.id === null ? null : JSON.stringify([fileId, scrollCacheKey, cell.id])
@@ -287,6 +298,8 @@ export default function IpynbViewer({
                   </div>
                   <IpynbCellToolbar
                     kind={cell.kind}
+                    editable={cell.editable !== false}
+                    deletable={cell.deletable !== false}
                     canMoveUp={index > 0}
                     canMoveDown={index < notebook.cells.length - 1}
                     onKindChange={(kind) => updateCellKind(index, kind)}

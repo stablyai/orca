@@ -19806,6 +19806,8 @@
           "7005960d73": "Code",
           "8dbe39a152": "More cell actions",
           "fa8fd99cf1": "Cell type",
+          "readOnlyCell": "Read-only cell",
+          "cellCannotBeDeleted": "Cell cannot be deleted",
           "kernelStarting": "Starting…",
           "kernelInstalling": "Installing ipykernel…",
           "kernelDead": "Kernel died",

@@ -12,7 +12,9 @@ export type IpynbOutputItem = {
   value: unknown
 }
 
-export type IpynbCell = {
+type IpynbCellProtection = { editable?: false; deletable?: false }
+
+export type IpynbCell = IpynbCellProtection & {
   id: string | null
   kind: IpynbCellKind
   language: string
@@ -49,6 +51,16 @@ const SHELL_KERNEL_LANGUAGES = new Set(['bash', 'sh', 'zsh', 'shellscript'])
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function ipynbCellProtection(metadata: unknown): IpynbCellProtection {
+  if (!isRecord(metadata)) {
+    return {}
+  }
+  if (metadata.editable === false) {
+    return { editable: false, deletable: false }
+  }
+  return metadata.deletable === false ? { deletable: false } : {}
 }
 
 export function concatIpynbMultilineString(value: unknown): string {
@@ -167,6 +179,7 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
     source: concatIpynbMultilineString(rawCell.source),
     executionCount: typeof rawCell.execution_count === 'number' ? rawCell.execution_count : null,
     outputs,
+    ...ipynbCellProtection(rawCell.metadata),
     ...(isRecord(rawCell.attachments) ? { attachments: rawCell.attachments } : {})
   }
 }

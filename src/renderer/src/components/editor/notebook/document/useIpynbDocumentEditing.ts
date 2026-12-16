@@ -14,6 +14,7 @@ import {
   captureViewEditGeneration
 } from '../../save/flush/editor-stale-view-edit'
 import {
+  applyIpynbStructuralChange,
   deleteIpynbCell,
   insertIpynbCell,
   moveIpynbCell,
@@ -224,7 +225,7 @@ export function useIpynbDocumentEditing({
   const updateCellSource = useCallback(
     (index: number, source: string): void => {
       const cell = notebookRef.current?.cells[index]
-      if (!cell) {
+      if (!cell || cell.editable === false) {
         return
       }
       const key = getIpynbCellKey(cell, index)
@@ -251,10 +252,18 @@ export function useIpynbDocumentEditing({
 
   const applyStructuralChange = useCallback(
     (getNextContent: (latestContent: string) => string): void => {
-      const latestContent = flushSourceDrafts()
+      const requestedContent = flushSourceDrafts()
       onDeactivateEditor()
       requestStructuralFrame(structuralFrameIdsRef, () => {
-        applyContent(getNextContent(latestContent))
+        const currentContent = contentRef.current
+        const nextContent = applyIpynbStructuralChange(
+          requestedContent,
+          currentContent,
+          getNextContent
+        )
+        if (nextContent !== currentContent) {
+          applyContent(nextContent)
+        }
       })
     },
     [applyContent, flushSourceDrafts, onDeactivateEditor]
