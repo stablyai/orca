@@ -1,3 +1,4 @@
+import { iterateNulDelimitedFields } from '../commands/nul-delimited-fields'
 import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
 import type { GitWorktreeInfo } from '../../worktree/types'
 
@@ -96,7 +97,7 @@ function splitNulWorktreeList(output: string): string[][] {
   const blocks: string[][] = []
   let currentBlock: string[] = []
 
-  for (const field of output.split('\0')) {
+  for (const field of iterateNulDelimitedFields(output)) {
     if (field) {
       currentBlock.push(field)
       continue
