@@ -153,7 +153,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
   )
   refs.selectionDisposablesRef.current.set(
     pane.id,
-    onStableTerminalSelectionChange(pane.terminal, () => {
+    onStableTerminalSelectionChange(pane.terminal, (whenStable) => {
       const shouldWritePrimarySelection = isPrimarySelectionEnabled()
       const shouldWriteClipboard = settingsRef.current?.terminalClipboardOnSelect === true
       if (!shouldWritePrimarySelection && !shouldWriteClipboard) {
@@ -176,16 +176,18 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
         }
         const timer = window.setTimeout(() => {
           refs.selectionCaptureTimersRef.current.delete(pane.id)
-          if (!isPrimarySelectionEnabled() || !pane.terminal.hasSelection()) {
-            return
-          }
-          if (terminalSelectionExceedsPrimaryLimit(pane.terminal)) {
-            return
-          }
-          const selection = readTerminalClipboardSelection(pane.terminal)
-          if (selection) {
-            setPrimarySelectionText(selection)
-          }
+          whenStable(() => {
+            if (!isPrimarySelectionEnabled() || !pane.terminal.hasSelection()) {
+              return
+            }
+            if (terminalSelectionExceedsPrimaryLimit(pane.terminal)) {
+              return
+            }
+            const selection = readTerminalClipboardSelection(pane.terminal)
+            if (selection) {
+              setPrimarySelectionText(selection)
+            }
+          })
         }, 100)
         refs.selectionCaptureTimersRef.current.set(pane.id, timer)
       }

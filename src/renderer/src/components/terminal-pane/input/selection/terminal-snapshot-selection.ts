@@ -22,25 +22,42 @@ type SnapshotSelection = {
 
 const pending = new WeakMap<Terminal, SnapshotSelection>()
 
-// A mouse release between replay writes must not publish the temporarily shifted text.
-export function onStableTerminalSelectionChange(terminal: Terminal, publish: () => void) {
+type StableSelectionReader = (read: () => void) => void
+
+// A mouse release or a primary-selection timer can land between replay writes.
+export function onStableTerminalSelectionChange(
+  terminal: Terminal,
+  publish: (whenStable: StableSelectionReader) => void
+) {
+  let disposed = false
+  const whenStable: StableSelectionReader = (read) => {
+    if (disposed) {
+      return
+    }
+    const selection = pending.get(terminal)
+    if (selection?.shifted()) {
+      // A timer for an earlier release must not replace the latest selection change.
+      selection.publish ??= () => {
+        if (!disposed) {
+          read()
+        }
+      }
+      return
+    }
+    read()
+  }
+  const changed = (): void => publish(whenStable)
   const subscription = terminal.onSelectionChange(() => {
     const selection = pending.get(terminal)
     if (selection) {
-      selection.publish = selection.shifted() ? publish : undefined
-      if (selection.publish) {
-        return
-      }
+      selection.publish = undefined
     }
-    publish()
+    whenStable(changed)
   })
   return {
     dispose() {
+      disposed = true
       subscription.dispose()
-      const selection = pending.get(terminal)
-      if (selection?.publish === publish) {
-        selection.publish = undefined
-      }
     }
   }
 }
