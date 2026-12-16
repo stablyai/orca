@@ -4,6 +4,7 @@ import { stubBots } from '../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { Bot } from '../../../../shared/bot-types'
+import type { Worktree } from '../../../../shared/worktree/types'
 import { mascotAvatar } from '../../../../shared/bot-avatar'
 import {
   botChatFoldKey,
@@ -99,20 +100,28 @@ export function fixtureFor(
   folds: Record<string, 'open' | 'folded'> = {},
   botFolded = false,
   /** One worker, selected, with this many child workspaces of its own. */
-  selected?: { worker: string; children: number }
+  selected?: { worker: string; children: number },
+  /** Workspaces a chat created with no Dispatch: the host's read names no chat for them. */
+  created: { name: string; chatId: string }[] = []
 ) {
   const tree = treeOf(chats)
-  const line = (id: string) => {
+  const line = (id: string, botOwner?: Worktree['botOwner']) => {
     const name = id.slice('repo-1::/'.length)
     return makeWorktree({
       id,
       instanceId: `${name}-instance`,
       repoId: 'repo-1',
       path: `/${name}`,
-      displayName: name
+      displayName: name,
+      ...(botOwner ? { botOwner } : {})
     })
   }
-  const lines = Object.keys(tree.workspaceChats).map(line)
+  const lines = [
+    ...Object.keys(tree.workspaceChats).map((id) => line(id)),
+    ...created.map(({ name, chatId }) =>
+      line(`repo-1::/${name}`, { installationId: 'fixture', botId: BOT.id, how: 'created', chatId })
+    )
+  ]
   const selectedId = selected ? `repo-1::/${selected.worker}` : null
   const children = selected
     ? Array.from({ length: selected.children }, (_, index) =>
@@ -123,6 +132,7 @@ export function fixtureFor(
   return defineFixture({
     width: 260,
     store: {
+      ...(created.length > 0 ? { ownLineageInstallationId: 'fixture' } : {}),
       folderWorkspaces: [
         makeFolderWorkspace({
           id: BOT.folderWorkspaceId,

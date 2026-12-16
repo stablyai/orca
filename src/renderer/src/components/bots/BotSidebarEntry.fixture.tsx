@@ -197,3 +197,18 @@ export const runListed = runFixture(false)
 
 /** Opened from a notification: the same row, selected in place. */
 export const runOpen = runFixture(true)
+
+/** Workspaces two chats created with `worktree create`, no Dispatch: each lists under its own chat. */
+export const createdByChat = fixtureFor(
+  [
+    chat('home', 'Home Chat', 'home', {}, { tab: true }),
+    chat('side-bug', 'Investigate a bug', 'side', {}, { tab: true, lastActiveAt: NOW - 60_000 })
+  ],
+  { home: 'open', 'side-bug': 'open' },
+  false,
+  undefined,
+  [
+    { name: 'investigate-remote-crash', chatId: 'side-bug' },
+    { name: 'home-made-workspace', chatId: 'home' }
+  ]
+)
