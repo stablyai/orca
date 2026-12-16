@@ -20,7 +20,6 @@ import {
 } from './tail/terminal-tail-read'
 import { DEFAULT_TERMINAL_READ_LIMIT } from './tail/terminal-tail-limits'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
-import { nextCoveringSuspendedScrollbackDepth } from '../../../daemon/sessions/suspended-emulator-checkpoint'
 import {
   projectTerminalTailLines,
   projectTerminalVisibleLines
@@ -227,34 +226,16 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
       }
     }
     const generation = this.getPtyLifecycleGeneration(ptyId)
-    const read = state.writeChain.then(async () => {
-      const slot = state.emulator.idleSlot
-      const preview = slot?.peekSuspendedCheckpoint()?.preview
-      if (
-        !providerSnapshot.visibleScreenOnly &&
-        slot &&
-        preview &&
-        rowLimit > preview.tailRowCount &&
-        preview.tailRowCount < preview.visibleRange.totalLength &&
-        !(await slot.wake())
-      ) {
-        return { lines: [] }
-      }
-      if (
-        this.headlessTerminals.get(ptyId) !== state ||
-        this.getPtyLifecycleGeneration(ptyId) !== generation
-      ) {
-        return { lines: [] }
-      }
-      return providerSnapshot.visibleScreenOnly
-        ? projectTerminalVisibleLines(state.emulator)
-        : projectTerminalTailLines(state.emulator, rowLimit)
-    })
-    state.writeChain = read.then(
-      () => {},
-      () => {}
-    )
-    return read
+    await state.writeChain
+    if (
+      this.headlessTerminals.get(ptyId) !== state ||
+      this.getPtyLifecycleGeneration(ptyId) !== generation
+    ) {
+      return { lines: [] }
+    }
+    return providerSnapshot.visibleScreenOnly
+      ? projectTerminalVisibleLines(state.emulator)
+      : projectTerminalTailLines(state.emulator, rowLimit)
   }
 
   protected async readProviderTerminalTailLines(
@@ -268,7 +249,7 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
       ptyId,
       snapshotOptions.visibleScreenOnly
         ? { scrollbackRows: 0, visibleProjection: true }
-        : { scrollbackRows: nextCoveringSuspendedScrollbackDepth(lineLimit) },
+        : { scrollbackRows: lineLimit },
       snapshotOptions
     )
     if (!snapshot) {

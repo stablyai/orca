@@ -20,23 +20,15 @@ function hasNoRegisteredOscLinks(service: { _dataByLinkId?: { size?: number } })
   return service._dataByLinkId?.size === 0
 }
 
-export function* collectHeadlessOscLinkRanges(
+export function collectHeadlessOscLinkRanges(
   terminal: Terminal,
   scrollbackRows: number | undefined,
-  restoredLinks: TerminalOscLinkRange[],
-  batchRows?: number
-): Generator<undefined, TerminalOscLinkRange[]> {
+  restoredLinks: TerminalOscLinkRange[] = []
+): TerminalOscLinkRange[] {
   const buffer = terminal.buffer.active
   const startRow =
     scrollbackRows === undefined ? 0 : Math.max(0, buffer.length - terminal.rows - scrollbackRows)
-  return yield* collectOscLinkRangesInRows(
-    terminal,
-    buffer,
-    startRow,
-    buffer.length,
-    restoredLinks,
-    batchRows
-  )
+  return collectOscLinkRangesInRows(terminal, buffer, startRow, buffer.length, restoredLinks)
 }
 
 /** Read normal-buffer rows [0, endRow), even while the alternate buffer is active. */
@@ -45,18 +37,16 @@ export function collectNormalBufferOscLinkRanges(
   endRow: number
 ): TerminalOscLinkRange[] {
   const buffer = terminal.buffer.normal
-  return collectOscLinkRangesInRows(terminal, buffer, 0, Math.min(endRow, buffer.length), []).next()
-    .value!
+  return collectOscLinkRangesInRows(terminal, buffer, 0, Math.min(endRow, buffer.length), [])
 }
 
-function* collectOscLinkRangesInRows(
+function collectOscLinkRangesInRows(
   terminal: Terminal,
   buffer: IBuffer,
   startRow: number,
   endRow: number,
-  restoredLinks: TerminalOscLinkRange[],
-  batchRows?: number
-): Generator<undefined, TerminalOscLinkRange[]> {
+  restoredLinks: TerminalOscLinkRange[]
+): TerminalOscLinkRange[] {
   // Headless xterm exposes OSC 8 metadata only through this private service.
   const service = (terminal as TerminalWithOscLinks)._core?._oscLinkService
   if (!service) {
@@ -71,9 +61,6 @@ function* collectOscLinkRangesInRows(
     // Reuse a cell to avoid allocating for every scrollback position.
     const scratchCell = buffer.getNullCell()
     for (let row = startRow; row < endRow; row += 1) {
-      if (batchRows && row !== startRow && (row - startRow) % batchRows === 0) {
-        yield undefined
-      }
       const line = buffer.getLine(row)
       if (!line) {
         continue

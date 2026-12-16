@@ -1,5 +1,5 @@
 diff --git a/src/SerializeAddon.ts b/src/SerializeAddon.ts
-index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee18e6d173 100644
+index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..f27e76ea1ebe3fd646d2adde2188f29385c1914e 100644
 --- a/src/SerializeAddon.ts
 +++ b/src/SerializeAddon.ts
 @@ -5,13 +5,59 @@
@@ -63,19 +63,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
  function constrain(value: number, low: number, high: number): number {
    return Math.max(low, Math.min(value, high));
  }
-@@ -33,6 +79,11 @@ abstract class BaseSerializeHandler {
-   }
- 
-   public serialize(range: IBufferRange, excludeFinalCursorPosition?: boolean): string {
-+    return this.serializeRows(range, excludeFinalCursorPosition).next().value!;
-+  }
-+
-+  // PATCH(orca): keep the same handler, pen and wrap state across idle checkpoint turns.
-+  public *serializeRows(range: IBufferRange, excludeFinalCursorPosition?: boolean, batchRows?: number): Generator<undefined, string> {
-     // we need two of them to flip between old and new cell
-     const cell1 = this._buffer.getNullCell();
-     const cell2 = this._buffer.getNullCell();
-@@ -52,16 +103,22 @@ abstract class BaseSerializeHandler {
+@@ -52,11 +98,14 @@ abstract class BaseSerializeHandler {
          // A line can be longer than cols, so stop at the edge of the grid
          const endLineColumn = row === range.end.y ? endColumn : Math.min(line.length, this._terminal.cols);
          for (let col = startLineColumn; col < endLineColumn; col++) {
@@ -91,23 +79,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
            this._nextCell(c, oldCell, row, col);
            oldCell = c;
          }
-       }
-       this._rowEnd(row, row === endRow);
-+      if (batchRows && row < endRow && (row - startRow + 1) % batchRows === 0) {
-+        yield undefined;
-+      }
-     }
- 
-     this._afterSerialize();
-@@ -132,6 +189,7 @@ function attributesEquals(cell1: IBufferCell | IAttributeData, cell2: IBufferCel
- 
- class StringSerializeHandler extends BaseSerializeHandler {
-   private _rowIndex: number = 0;
-+  private _emittedRows: number = 0;
-   private _allRows: string[] = new Array<string>();
-   private _allRowSeparators: string[] = new Array<string>();
-   private _currentRow: string = '';
-@@ -150,12 +208,16 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -150,12 +199,16 @@ class StringSerializeHandler extends BaseSerializeHandler {
  
    // this is a null cell for reference for checking whether background is empty or not
    private _backgroundCell: IBufferCell = this._buffer.getNullCell();
@@ -124,7 +96,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
  
    protected _beforeSerialize(rows: number, start: number, end: number): void {
      this._allRows = new Array<string>(rows);
-@@ -173,6 +235,9 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -173,6 +226,9 @@ class StringSerializeHandler extends BaseSerializeHandler {
      if (this._nullCellCount > 0 && !equalBg(this._cursorStyle, this._backgroundCell)) {
        // use clear right to set background.
        this._currentRow += `\u001b[${this._nullCellCount}X`;
@@ -134,7 +106,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
      }
  
      let rowSeparator = '';
-@@ -199,7 +264,10 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -199,7 +255,10 @@ class StringSerializeHandler extends BaseSerializeHandler {
          this._lastCursorCol = 0;
        } else {
          rowSeparator = '';
@@ -146,7 +118,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
          const thisRowLastSecondChar = currentLine.getCell(currentLineLength - 2, this._thisRowLastSecondChar)!;
          const nextRowFirstChar = nextLine.getCell(0, this._nextRowFirstChar)!;
          const isNextRowFirstCharDoubleWidth = nextRowFirstChar.getWidth() > 1;
-@@ -313,7 +381,20 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -313,7 +372,20 @@ class StringSerializeHandler extends BaseSerializeHandler {
          }
          if (flagsChanged) {
            if (cell.isInverse() !== oldCell.isInverse()) { sgrSeq.push(cell.isInverse() ? 7 : 27); }
@@ -168,7 +140,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
            if (!equalUnderline(cell, oldCell)) {
              const style = cell.getUnderlineStyle();
              if (style === UnderlineStyle.NONE) {
-@@ -340,7 +421,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -340,7 +412,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
            if (cell.isBlink() !== oldCell.isBlink()) { sgrSeq.push(cell.isBlink() ? 5 : 25); }
            if (cell.isInvisible() !== oldCell.isInvisible()) { sgrSeq.push(cell.isInvisible() ? 8 : 28); }
            if (cell.isItalic() !== oldCell.isItalic()) { sgrSeq.push(cell.isItalic() ? 3 : 23); }
@@ -177,7 +149,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
            if (cell.isStrikethrough() !== oldCell.isStrikethrough()) { sgrSeq.push(cell.isStrikethrough() ? 9 : 29); }
          }
        }
-@@ -349,6 +430,20 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -349,6 +421,20 @@ class StringSerializeHandler extends BaseSerializeHandler {
      return sgrSeq;
    }
  
@@ -198,7 +170,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
    protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number): void {
      // a width 0 cell don't need to be count because it is just a placeholder after a CJK character;
      const isPlaceHolderCell = cell.getWidth() === 0;
-@@ -359,12 +454,21 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -359,12 +445,21 @@ class StringSerializeHandler extends BaseSerializeHandler {
  
      // this cell don't have content
      const isEmptyCell = cell.getChars() === '';
@@ -223,7 +195,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
  
      /**
       *  handles style change
-@@ -398,7 +502,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -398,7 +493,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
      /**
       *  handles actual content
       */
@@ -232,7 +204,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
        this._nullCellCount += cell.getWidth();
      } else {
        if (this._nullCellCount > 0) {
-@@ -414,7 +518,22 @@ class StringSerializeHandler extends BaseSerializeHandler {
+@@ -414,7 +509,22 @@ class StringSerializeHandler extends BaseSerializeHandler {
          this._nullCellCount = 0;
        }
  
@@ -256,27 +228,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
  
        // update cursor
        this._lastContentCursorRow = this._lastCursorRow = row;
-@@ -422,12 +541,35 @@ class StringSerializeHandler extends BaseSerializeHandler {
-     }
-   }
- 
-+  // PATCH(orca): keep the final row for cursor fixup and never emit a possibly trimmed separator.
-+  public takeCompletedRows(): string {
-+    const end = this._buffer.length - this._firstRow <= this._terminal.rows
-+      ? Math.min(this._rowIndex - 1, this._lastContentCursorRow - this._firstRow)
-+      : this._rowIndex - 1;
-+    const parts: string[] = [];
-+    while (this._emittedRows < end) {
-+      const i = this._emittedRows++;
-+      parts.push(this._allRows[i], this._allRowSeparators[i]);
-+      this._allRows[i] = this._allRowSeparators[i] = '';
-+    }
-+    return parts.join('');
-+  }
-+
-   protected _serializeString(excludeFinalCursorPosition: boolean): string {
-     let rowEnd = this._allRows.length;
- 
+@@ -428,6 +538,15 @@ class StringSerializeHandler extends BaseSerializeHandler {
      // the fixup is only required for data without scrollback
      // because it will always be placed at last line otherwise
      if (this._buffer.length - this._firstRow <= this._terminal.rows) {
@@ -292,15 +244,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
        rowEnd = this._lastContentCursorRow + 1 - this._firstRow;
        this._lastCursorCol = this._lastContentCursorCol;
        this._lastCursorRow = this._lastContentCursorRow;
-@@ -435,13 +577,16 @@ class StringSerializeHandler extends BaseSerializeHandler {
- 
-     let content = '';
- 
--    for (let i = 0; i < rowEnd; i++) {
-+    for (let i = this._emittedRows; i < rowEnd; i++) {
-       content += this._allRows[i];
-       if (i + 1 < rowEnd) {
-         content += this._allRowSeparators[i];
+@@ -442,6 +561,9 @@ class StringSerializeHandler extends BaseSerializeHandler {
        }
      }
  
@@ -310,56 +254,7 @@ index 1bfa6f01567b50437cd7bdbd83ba17cd79af83af..34f17d23563322235f633ef107f75fee
      // restore the cursor
      if (!excludeFinalCursorPosition) {
        const realCursorRow = this._buffer.baseY + this._buffer.cursorY;
-@@ -605,6 +750,48 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
-       ? this._serializeBufferByRange(this._terminal, this._terminal.buffer.normal, options.range, true)
-       : this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.normal, options?.scrollback);
- 
-+    return this._finishSerialization(content, options);
-+  }
-+
-+  // PATCH(orca): stream both buffers, retaining each final row for cursor and mode restoration.
-+  public *serializeIncremental(batchRows: number, scrollback?: number, normalOnly = false): Generator<{ ansi: string; alternate: boolean }, string> {
-+    if (!this._terminal) {
-+      throw new Error('Cannot use addon until it has been loaded');
-+    }
-+    const terminal = this._terminal;
-+    let content = yield* this._serializeBufferIncremental(terminal, terminal.buffer.normal, batchRows, scrollback);
-+    if (normalOnly) {
-+      return content;
-+    }
-+    if (terminal.buffer.active.type === 'alternate') {
-+      const alternate = yield* this._serializeBufferIncremental(terminal, terminal.buffer.alternate, batchRows);
-+      content += `\u001b[?1049h${alternate}`;
-+    }
-+    return this._finishSerialization(content, { excludeAltBuffer: true });
-+  }
-+
-+  private *_serializeBufferIncremental(terminal: Terminal, buffer: IBuffer, batchRows: number, scrollback?: number): Generator<{ ansi: string; alternate: boolean }, string> {
-+    const start = scrollback === undefined ? 0 : Math.max(0, buffer.length - terminal.rows - scrollback);
-+    const handler = new StringSerializeHandler(buffer, terminal);
-+    const rows = handler.serializeRows({
-+      start: { x: 0, y: start },
-+      end: { x: terminal.cols, y: buffer.length - 1 }
-+    }, false, batchRows);
-+    const alternate = buffer.type === 'alternate';
-+    let prefix = alternate ? '\u001b[H' : '';
-+    let step = rows.next();
-+    while (!step.done) {
-+      yield { ansi: prefix + handler.takeCompletedRows(), alternate };
-+      prefix = '';
-+      step = rows.next();
-+    }
-+    return prefix + step.value;
-+  }
-+
-+  private _finishSerialization(content: string, options?: ISerializeOptions): string {
-+    if (!this._terminal) {
-+      throw new Error('Cannot use addon until it has been loaded');
-+    }
-     // Alternate buffer
-     if (!options?.excludeAltBuffer) {
-       if (this._terminal.buffer.active.type === 'alternate') {
-@@ -619,6 +806,9 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
+@@ -619,6 +741,9 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
        content += this._serializeScrollRegion(this._terminal);
      }
  

@@ -45,30 +45,17 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     if (!state) {
       return null
     }
-    const slot = state.emulator.idleSlot
-    // Reserve the read's position before later live writes can queue behind an in-flight wake.
-    const suspended = Boolean(slot?.peekSuspendedCheckpoint())
-    if (!suspended) {
-      await state.writeChain
-      await state.ownership.settle()
-    }
+    await state.writeChain
+    await state.ownership.settle()
     // Capture image and applied progress in the same ordered operation as parsing.
-    const completion = state.writeChain.then(async () => {
-      if (suspended) {
-        await state.ownership.settle()
-      }
+    const completion = state.writeChain.then(() => {
       if (this.readableHeadlessTerminal(ptyId) !== state) {
         return null
       }
       // Why: normal history is separated from an active alternate frame, so the
       // caller's scrollback policy can be honored without painting it into alt.
       const scrollbackRows = opts.scrollbackRows ?? 0
-      const snapshot = slot
-        ? await slot.getSnapshotOnChain(scrollbackRows)
-        : state.emulator.getSnapshot({ scrollbackRows })
-      if (!snapshot || this.readableHeadlessTerminal(ptyId) !== state) {
-        return null
-      }
+      const snapshot = state.emulator.getSnapshot({ scrollbackRows })
       const terminalOwner = state.ownership.owner
       const pendingEscapeTailAnsi =
         state.rendererSeedSeq !== undefined
@@ -308,6 +295,5 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
 }
 
 function disposeHeadlessEmulator(state: RuntimeHeadlessTerminal): void {
-  state.emulator.idleSlot?.markDisposed()
   state.writeChain.finally(() => state.emulator.dispose()).catch(() => state.emulator.dispose())
 }

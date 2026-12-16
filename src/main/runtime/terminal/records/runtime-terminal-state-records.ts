@@ -14,7 +14,7 @@ import type { TerminalSideEffectFact } from '../../../../shared/terminal/output/
 import type { TerminalTitleTracker } from '../../../../shared/terminal/output/terminal-output-side-effects'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import type { RuntimeHeadlessEmulator } from '../output/idle-suspendable-headless-emulator'
+import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RetainedTailRedrawCursor } from '../output/tail/terminal-tail-redraw-buffer'
 import type { TerminalLineRing } from '../output/tail/terminal-line-ring'
@@ -235,7 +235,7 @@ export type RuntimePtyTitleTrackerEntry = {
 }
 
 export type RuntimeHeadlessTerminal = {
-  emulator: RuntimeHeadlessEmulator
+  emulator: HeadlessEmulator
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror

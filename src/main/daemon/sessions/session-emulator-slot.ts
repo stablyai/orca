@@ -1,15 +1,18 @@
-import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import type { HeadlessEmulator, HeadlessEmulatorWriteOptions } from '../emulation/headless-emulator'
+import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
-import { readSnapshotBlockSteps, snapshotBlockBytes } from './suspended-snapshot-blocks'
-import { IdleEmulatorSuspend } from './idle-emulator-suspend'
 import {
+  computeSuspendTimerDelayMs,
+  dequeuePacedSuspend,
+  enqueuePacedSuspend
+} from './idle-emulator-suspend-pacer'
+import {
+  EXITED_SESSION_IDLE_SUSPEND_MS,
   disposeEmulatorSafely,
+  evaluateCanSuspend,
+  normalizeIdleSuspendMs,
   projectResidentVisibleProjection,
   readSuspendedSnapshot,
-  suspendedSnapshotBlock,
-  rehydrateEmulatorSteps,
-  type RehydratedEmulator,
+  rehydrateOrFallbackEmulator,
   tryCaptureSuspendedCheckpoint,
   tryDecompressSuspendedVisibleProjection,
   type BaseVisibleProjectionSnapshot,
@@ -18,13 +21,7 @@ import {
   type SuspendedEmulatorCheckpoint
 } from './suspended-emulator-checkpoint'
 
-function measureSuspendedCheckpointBytes(checkpoint: SuspendedEmulatorCheckpoint): number {
-  let bytes = snapshotBlockBytes(checkpoint.payload)
-  for (const block of Object.values(checkpoint.trimmedSnapshotBlocks ?? {})) {
-    bytes += snapshotBlockBytes(block, checkpoint.payload)
-  }
-  return bytes + (checkpoint.preview?.compressedTailRows?.byteLength ?? 0)
-}
+const MAX_DEFERRED_SUSPEND_RETRIES = 5
 
 type EmulatorSlotState =
   | { kind: 'resident'; emulator: HeadlessEmulator }
@@ -37,16 +34,17 @@ export type SessionEmulatorSlotOptions = {
   recreateOptions: EmulatorRecreateOptions
   canSuspend: () => boolean
   idleSuspendMs?: number | null | undefined
-  incrementalSuspend?: { getGeneration: () => number }
 }
 
 export class SessionEmulatorSlot {
   private state: EmulatorSlotState
   private readonly recreateOptions: EmulatorRecreateOptions
-  private readonly idleSuspend: IdleEmulatorSuspend
-  private readonly getGeneration?: () => number
-  private waking?: Promise<HeadlessEmulator | null>
-  private readingSnapshot = false
+  private readonly canSuspend: () => boolean
+  private currentDelayMs: number | null
+  private idleTimer: ReturnType<typeof setTimeout> | null = null
+  private lastActivityAt = Date.now()
+  private activitySinceArm = false
+  private deferredRetries = 0
   private readOnlyDisposed = false
   private lastDisposedCwd: string | null = null
 
@@ -55,19 +53,9 @@ export class SessionEmulatorSlot {
       ? { kind: 'suspended', checkpoint: opts.initialCheckpoint }
       : { kind: 'resident', emulator: opts.emulator! }
     this.recreateOptions = opts.recreateOptions
-    this.getGeneration = opts.incrementalSuspend?.getGeneration
-    const { canSuspend } = opts
-    this.idleSuspend = new IdleEmulatorSuspend({
-      delayMs: opts.idleSuspendMs,
-      getGeneration: this.getGeneration,
-      canSuspend: () => !this.readingSnapshot && canSuspend(),
-      getResident: () => (this.readOnlyDisposed ? null : this.peekResident()),
-      commit: (emulator, checkpoint) => {
-        this.state = { kind: 'suspended', checkpoint }
-        disposeEmulatorSafely(emulator)
-      }
-    })
-    this.idleSuspend.arm()
+    this.canSuspend = opts.canSuspend
+    this.currentDelayMs = normalizeIdleSuspendMs(opts.idleSuspendMs)
+    this.armTimerIfNeeded()
   }
 
   exportCheckpoint(): SuspendedEmulatorCheckpoint | null {
@@ -80,7 +68,7 @@ export class SessionEmulatorSlot {
 
   get diagnostics(): EmulatorSuspendDiagnostics {
     const suspendedBytes =
-      this.state.kind === 'suspended' ? measureSuspendedCheckpointBytes(this.state.checkpoint) : 0
+      this.state.kind === 'suspended' ? this.state.checkpoint.compressedPayloadJson.byteLength : 0
     return { emulatorState: this.state.kind, suspendedBytes }
   }
 
@@ -88,47 +76,85 @@ export class SessionEmulatorSlot {
     return this.ensureResident().responderParser
   }
 
-  /** Returns the resident emulator without waking a suspended checkpoint. */
-  peekResident = (): HeadlessEmulator | null =>
-    this.state.kind === 'resident' ? this.state.emulator : null
-
-  /** Returns the suspended checkpoint without waking the emulator. */
-  peekSuspendedCheckpoint = (): SuspendedEmulatorCheckpoint | null =>
-    this.state.kind === 'suspended' ? this.state.checkpoint : null
-
-  /** Reads alternate-screen mode without waking a suspended checkpoint. */
-  peekAlternateScreen = (): boolean | null =>
-    this.state.kind === 'suspended'
-      ? this.state.checkpoint.visibleProjection.modes.alternateScreen
-      : this.state.kind === 'resident'
-        ? this.state.emulator.isAlternateScreen
-        : null
-
-  /** Rehydrates if suspended without recording activity (for passive reads); returns null when disposed. */
-  ensureResidentReadOnly = (): HeadlessEmulator | null =>
-    this.state.kind === 'disposed' ? null : this.ensureResident()
-
-  /** Rehydrates if suspended and records activity; returns null when inactive/disposed. */
-  activateResident = (): HeadlessEmulator | null => this.activateEmulator()
-
-  private isInactive = (): boolean => this.readOnlyDisposed || this.state.kind === 'disposed'
+  private isInactive(): boolean {
+    return this.readOnlyDisposed || this.state.kind === 'disposed'
+  }
 
   noteActivity(): void {
-    if (!this.isInactive()) {
-      this.idleSuspend.noteActivity()
+    if (this.isInactive()) {
+      return
+    }
+    dequeuePacedSuspend(this)
+    this.lastActivityAt = Date.now()
+    this.activitySinceArm = true
+    this.deferredRetries = 0
+    if (this.state.kind === 'resident') {
+      this.armTimerIfNeeded()
     }
   }
 
   notePreconditionChanged(): void {
-    this.idleSuspend.notePreconditionChanged()
+    if (this.readOnlyDisposed || this.state.kind !== 'resident') {
+      return
+    }
+    this.deferredRetries = 0
+    this.armTimerIfNeeded()
   }
 
   noteSessionExited(): void {
-    this.idleSuspend.noteSessionExited()
+    if (this.readOnlyDisposed || this.currentDelayMs === null) {
+      return
+    }
+    this.deferredRetries = 0
+    const nextDelay = Math.min(this.currentDelayMs, EXITED_SESSION_IDLE_SUSPEND_MS)
+    if (nextDelay < this.currentDelayMs) {
+      this.currentDelayMs = nextDelay
+      if (this.state.kind === 'resident') {
+        this.cancelTimer()
+        this.armTimerIfNeeded()
+      }
+    }
   }
 
   suspendNow(): boolean {
-    return this.idleSuspend.suspendNow()
+    if (this.readOnlyDisposed || this.state.kind !== 'resident') {
+      return false
+    }
+    const { emulator } = this.state
+    const verdict = evaluateCanSuspend(this.canSuspend, emulator)
+    if (verdict === 'disable') {
+      this.currentDelayMs = null
+      this.cancelTimer()
+      return false
+    }
+    if (verdict === 'defer') {
+      if (this.deferredRetries < MAX_DEFERRED_SUSPEND_RETRIES) {
+        this.deferredRetries += 1
+        this.armTimerIfNeeded()
+      }
+      return false
+    }
+    this.cancelTimer()
+    const checkpoint = tryCaptureSuspendedCheckpoint(emulator)
+    if (!checkpoint) {
+      this.currentDelayMs = null
+      return false
+    }
+    this.state = { kind: 'suspended', checkpoint }
+    this.deferredRetries = 0
+    disposeEmulatorSafely(emulator)
+    return true
+  }
+
+  private remainingIdleMs(): number {
+    if (!this.activitySinceArm || this.currentDelayMs === null) {
+      return 0
+    }
+    return this.currentDelayMs - Math.max(0, Date.now() - this.lastActivityAt)
+  }
+
+  runPacedSuspend(): void {
+    this.handleIdleExpiry(false)
   }
 
   private activateEmulator(): HeadlessEmulator | null {
@@ -140,19 +166,10 @@ export class SessionEmulatorSlot {
     return emulator
   }
 
-  write = (data: string, opts?: HeadlessEmulatorWriteOptions): Promise<void> => {
-    if (this.getGeneration && this.state.kind === 'suspended') {
-      return this.wake().then((resident) => resident?.write(data, opts))
-    }
-    return this.activateEmulator()?.write(data, opts) ?? Promise.resolve()
-  }
+  write = (data: string): Promise<void> => this.activateEmulator()?.write(data) ?? Promise.resolve()
 
   writeFireAndForget = (data: string): void => {
-    if (this.getGeneration && this.state.kind === 'suspended') {
-      void this.write(data)
-    } else {
-      this.activateEmulator()?.writeFireAndForget(data)
-    }
+    this.activateEmulator()?.writeFireAndForget(data)
   }
 
   resize(cols: number, rows: number): void {
@@ -169,23 +186,24 @@ export class SessionEmulatorSlot {
   }
 
   clearScrollback(): void {
-    if (!this.isInactive()) {
-      this.ensureResident().clearScrollback()
-      this.noteActivity()
+    if (this.isInactive()) {
+      return
     }
+    this.ensureResident().clearScrollback()
+    this.noteActivity()
   }
 
-  isCursorOnEmptyPromptLine = (): boolean =>
-    this.state.kind === 'suspended' && this.state.checkpoint.preview
-      ? this.state.checkpoint.preview.cursorOnEmptyPromptLine
-      : (this.ensureResidentReadOnly()?.isCursorOnEmptyPromptLine() ?? false)
+  isCursorOnEmptyPromptLine(): boolean {
+    return this.activateEmulator()?.isCursorOnEmptyPromptLine() ?? false
+  }
 
-  getCwd = (): string | null =>
-    this.state.kind === 'suspended'
+  getCwd(): string | null {
+    return this.state.kind === 'suspended'
       ? this.state.checkpoint.cwd
       : this.state.kind === 'resident'
         ? this.state.emulator.getCwd()
         : this.lastDisposedCwd
+  }
 
   getPartialEscapeTailAnsi = (): string =>
     this.state.kind === 'suspended'
@@ -201,36 +219,40 @@ export class SessionEmulatorSlot {
         ? this.state.emulator.getAppliedSize()
         : null
 
-  flushParsedWrites = (): Promise<void> => {
-    if (this.waking) {
-      return this.waking.then((resident) => resident?.write(''))
-    }
-    return this.state.kind === 'resident' ? this.state.emulator.write('') : Promise.resolve()
-  }
+  flushParsedWrites = (): Promise<void> =>
+    this.state.kind === 'resident' ? this.state.emulator.write('') : Promise.resolve()
 
-  private readSuspendedOrResident<T>(
-    readSuspended: (checkpoint: SuspendedEmulatorCheckpoint) => T | null,
-    readResident: (emulator: HeadlessEmulator) => T
-  ): T | null {
+  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
     if (this.state.kind === 'disposed') {
       return null
     }
-    const cached = this.state.kind === 'suspended' ? readSuspended(this.state.checkpoint) : null
-    // Passive reads never record activity so periodic preview polling cannot pin idle TUIs resident.
-    return cached ?? readResident(this.ensureResident())
+    const cached =
+      this.state.kind === 'suspended'
+        ? readSuspendedSnapshot(this.state.checkpoint, opts.scrollbackRows)
+        : null
+    if (cached) {
+      return cached
+    }
+    const emulator = this.ensureResident()
+    this.noteActivity()
+    return emulator.getSnapshot(opts)
   }
 
-  getSnapshot = (opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null =>
-    this.readSuspendedOrResident(
-      (checkpoint) => readSuspendedSnapshot(checkpoint, opts.scrollbackRows),
-      (emulator) => emulator.getSnapshot(opts)
-    )
-
-  getVisibleProjection = (): BaseVisibleProjectionSnapshot | null =>
-    this.readSuspendedOrResident(
-      tryDecompressSuspendedVisibleProjection,
-      projectResidentVisibleProjection
-    )
+  getVisibleProjection(): BaseVisibleProjectionSnapshot | null {
+    if (this.state.kind === 'disposed') {
+      return null
+    }
+    const cached =
+      this.state.kind === 'suspended'
+        ? tryDecompressSuspendedVisibleProjection(this.state.checkpoint)
+        : null
+    if (cached) {
+      return cached
+    }
+    const emulator = this.ensureResident()
+    this.noteActivity()
+    return projectResidentVisibleProjection(emulator)
+  }
 
   markDisposed(): void {
     this.readOnlyDisposed = true
@@ -238,7 +260,11 @@ export class SessionEmulatorSlot {
   }
 
   cancelTimer(): void {
-    this.idleSuspend.cancel()
+    dequeuePacedSuspend(this)
+    if (this.idleTimer !== null) {
+      clearTimeout(this.idleTimer)
+      this.idleTimer = null
+    }
   }
 
   dispose(): void {
@@ -252,75 +278,6 @@ export class SessionEmulatorSlot {
     this.state = { kind: 'disposed' }
   }
 
-  /** Main awaits this inside the PTY chain. Preview reads retain the checkpoint until publication. */
-  wake(): Promise<HeadlessEmulator | null> {
-    if (this.isInactive()) {
-      return Promise.resolve(null)
-    }
-    if (this.state.kind !== 'suspended') {
-      return Promise.resolve(this.peekResident())
-    }
-    this.waking ??= this.replay(this.state.checkpoint).finally(() => {
-      this.waking = undefined
-    })
-    return this.waking
-  }
-
-  async getSnapshotOnChain(scrollbackRows: number): Promise<TerminalSnapshot | null> {
-    const checkpoint = this.peekSuspendedCheckpoint()
-    const block = checkpoint && suspendedSnapshotBlock(checkpoint, scrollbackRows)
-    if (block) {
-      try {
-        return await this.runWhileCurrent(readSnapshotBlockSteps(block))
-      } catch {
-        // A corrupt cached depth can still be read from the full checkpoint.
-      }
-    }
-    const resident = checkpoint ? await this.wake() : this.peekResident()
-    if (!resident) {
-      return null
-    }
-    this.readingSnapshot = true
-    try {
-      return await this.runWhileCurrent(resident.getSnapshotSteps(scrollbackRows))
-    } finally {
-      this.readingSnapshot = false
-    }
-  }
-
-  private async runWhileCurrent<T>(steps: Generator<void, T | null>): Promise<T | null> {
-    const state = this.state
-    const generation = this.getGeneration?.()
-    while (!this.isInactive() && this.state === state && this.getGeneration?.() === generation) {
-      const step = steps.next()
-      if (step.done) {
-        return step.value
-      }
-      await yieldToEventLoop()
-    }
-    steps.return(null)
-    return null
-  }
-
-  private async replay(checkpoint: SuspendedEmulatorCheckpoint): Promise<HeadlessEmulator | null> {
-    const generation = this.getGeneration?.()
-    const restored = await this.runWhileCurrent(
-      rehydrateEmulatorSteps(checkpoint, this.recreateOptions)
-    )
-    if (!restored) {
-      return this.isInactive() ? null : this.peekResident()
-    }
-    if (
-      this.isInactive() ||
-      this.getGeneration?.() !== generation ||
-      this.peekSuspendedCheckpoint() !== checkpoint
-    ) {
-      disposeEmulatorSafely(restored.emulator)
-      return this.isInactive() ? null : this.peekResident()
-    }
-    return this.publish(restored)
-  }
-
   private ensureResident(): HeadlessEmulator {
     if (this.state.kind === 'resident') {
       return this.state.emulator
@@ -328,21 +285,49 @@ export class SessionEmulatorSlot {
     if (this.state.kind === 'disposed') {
       throw new Error('Emulator has been disposed')
     }
-    const replay = rehydrateEmulatorSteps(this.state.checkpoint, this.recreateOptions)
-    let step = replay.next()
-    while (!step.done) {
-      step = replay.next()
+    const { emulator, recoveredFromFailure } = rehydrateOrFallbackEmulator(
+      this.state.checkpoint,
+      this.recreateOptions
+    )
+    if (recoveredFromFailure) {
+      this.currentDelayMs = null
     }
-    return this.publish(step.value!)
+    this.state = { kind: 'resident', emulator }
+    this.lastActivityAt = Date.now()
+    this.activitySinceArm = false
+    this.armTimerIfNeeded()
+    return emulator
   }
 
-  private publish({ emulator, recoveredFromFailure }: RehydratedEmulator): HeadlessEmulator {
-    this.state = { kind: 'resident', emulator }
-    if (recoveredFromFailure) {
-      this.idleSuspend.disable()
-    } else {
-      this.idleSuspend.arm()
+  private canRunIdleTimer = (): boolean =>
+    !this.readOnlyDisposed &&
+    this.idleTimer === null &&
+    this.currentDelayMs !== null &&
+    this.state.kind === 'resident'
+
+  private armTimerIfNeeded(delayOverrideMs?: number): void {
+    if (!this.canRunIdleTimer() || this.currentDelayMs === null) {
+      return
     }
-    return emulator
+    const delayMs = computeSuspendTimerDelayMs(this.currentDelayMs, delayOverrideMs)
+    this.activitySinceArm = false
+    const timer = setTimeout(() => {
+      this.idleTimer = null
+      this.handleIdleExpiry(true)
+    }, delayMs)
+    timer.unref?.()
+    this.idleTimer = timer
+  }
+
+  private handleIdleExpiry(usePacer: boolean): void {
+    if (!this.canRunIdleTimer()) {
+      return
+    }
+    const remaining = this.remainingIdleMs()
+    if (remaining > 0) {
+      this.armTimerIfNeeded(remaining)
+    } else {
+      return usePacer ? enqueuePacedSuspend(this) : void this.suspendNow()
+    }
   }
 }

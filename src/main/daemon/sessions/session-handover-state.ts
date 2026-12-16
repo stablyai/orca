@@ -1,4 +1,3 @@
-import { asJsonBlock } from './suspended-snapshot-blocks'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import { buildFreshShellViewportSequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
@@ -76,11 +75,9 @@ export type OutputPlaneHandoverHydration = {
 export function serializeSuspendedCheckpoint(
   checkpoint: SuspendedEmulatorCheckpoint
 ): SerializedEmulatorCheckpoint {
-  const payload = asJsonBlock(checkpoint.payload)
-  // Trimmed depths are local read caches and can share a large alternate frame.
   return {
-    compressedPayloadBase64: Buffer.from(payload.compressedJson).toString('base64'),
-    uncompressedByteLength: payload.uncompressedByteLength,
+    compressedPayloadBase64: Buffer.from(checkpoint.compressedPayloadJson).toString('base64'),
+    uncompressedByteLength: checkpoint.uncompressedByteLength,
     visibleProjection: checkpoint.visibleProjection,
     cols: checkpoint.cols,
     rows: checkpoint.rows,
@@ -95,10 +92,10 @@ export function deserializeSuspendedCheckpoint(
   serialized: SerializedEmulatorCheckpoint
 ): SuspendedEmulatorCheckpoint {
   return {
-    payload: {
-      compressedJson: Uint8Array.from(Buffer.from(serialized.compressedPayloadBase64, 'base64')),
-      uncompressedByteLength: serialized.uncompressedByteLength
-    },
+    compressedPayloadJson: Uint8Array.from(
+      Buffer.from(serialized.compressedPayloadBase64, 'base64')
+    ),
+    uncompressedByteLength: serialized.uncompressedByteLength,
     visibleProjection: serialized.visibleProjection,
     cols: serialized.cols,
     rows: serialized.rows,

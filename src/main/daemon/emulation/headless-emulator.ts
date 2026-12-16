@@ -12,7 +12,6 @@ import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/q
 import {
   canSuspendHeadlessTerminal,
   flushHeadlessParseBarrier,
-  isHeadlessParserGround,
   trackModifyOtherKeys,
   trackProtectedContent,
   writeHeadlessParseBarrier
@@ -22,7 +21,10 @@ import {
   restoreHeadlessExtraSuspendState,
   type HeadlessEmulatorExtraSuspendState
 } from './headless-emulator-suspend-state'
-import * as snapshots from './headless-emulator-snapshot'
+import {
+  buildHeadlessSnapshotMetadata,
+  buildHeadlessTerminalSnapshot
+} from './headless-emulator-snapshot'
 import { TerminalOscCwdTitleScanner } from './terminal-osc-cwd-title-scanner'
 import {
   installTerminalViewAttributeResponder,
@@ -205,13 +207,18 @@ export class HeadlessEmulator {
       this.terminal.write(data, () => {
         this.pendingAsyncWrites -= 1
         this.queryReplyForwardingDepth -= forward ? 1 : 0
-        this.trackEscapeTail(data, opts)
+        this.partialEscapeTail = advancePreScannedPartialEscapeTail(
+          this.partialEscapeTail,
+          data,
+          opts?.preScannedEscapeTail
+        )
         resolve()
       })
     })
   }
 
   get canSuspendSynchronously(): boolean {
+    // Defer if partialEscapeTail is non-empty (even when xterm returned to ground state on a malformed sequence).
     return (
       this.partialEscapeTail.length === 0 &&
       canSuspendHeadlessTerminal(this.terminal, this.disposed, this.pendingAsyncWrites)
@@ -236,14 +243,12 @@ export class HeadlessEmulator {
     } finally {
       this.queryReplyForwardingDepth -= forwardDelta
     }
-    this.trackEscapeTail(data, opts)
+    this.partialEscapeTail = advancePreScannedPartialEscapeTail(
+      this.partialEscapeTail,
+      data,
+      opts?.preScannedEscapeTail
+    )
     return true
-  }
-
-  private trackEscapeTail(data: string, opts?: HeadlessEmulatorWriteOptions): void {
-    const before = this.partialEscapeTail
-    const tail = advancePreScannedPartialEscapeTail(before, data, opts?.preScannedEscapeTail)
-    this.partialEscapeTail = tail && isHeadlessParserGround(this.terminal) ? '' : tail
   }
 
   resize(cols: number, rows: number): void {
@@ -266,24 +271,20 @@ export class HeadlessEmulator {
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {
-    return this.getSnapshotSteps(opts.scrollbackRows, 'sync').next().value!
-  }
-
-  getSnapshotSteps(scrollbackRows?: number, writeRows: snapshots.SnapshotRowWriter = 'collect') {
-    return snapshots.buildHeadlessTerminalSnapshot(
+    const { cwd, lastTitle } = this.oscText
+    return buildHeadlessTerminalSnapshot(
       this.terminal,
       this.serializer,
-      this.oscText,
+      cwd,
+      lastTitle,
       this.restoredOscLinks,
       this.partialEscapeTail,
-      scrollbackRows,
-      writeRows
+      opts
     )
   }
 
   getSnapshotMetadata() {
-    const { cwd, lastTitle } = this.oscText
-    return snapshots.buildHeadlessSnapshotMetadata(this.terminal, cwd, lastTitle)
+    return buildHeadlessSnapshotMetadata(this.terminal, this.oscText.cwd, this.oscText.lastTitle)
   }
 
   get isAlternateScreen(): boolean {
@@ -307,16 +308,12 @@ export class HeadlessEmulator {
     return emulatorRows.readHeadlessTerminalBottomLines(this.terminal, maxNonBlank, maxRows)
   }
 
-  getRowSteps(limit?: number, options?: TerminalGridReadOptions, batched = true) {
-    return emulatorRows.readHeadlessTerminalRows(this.terminal, limit, options, batched)
+  getVisibleRows(options?: TerminalGridReadOptions): emulatorRows.HeadlessTerminalRow[] {
+    return emulatorRows.readHeadlessTerminalRows(this.terminal, undefined, options)
   }
 
-  getVisibleRows(options?: TerminalGridReadOptions) {
-    return this.getRowSteps(undefined, options, false).next().value!
-  }
-
-  getBufferTailRows(limit: number) {
-    return this.getRowSteps(limit, undefined, false).next().value!
+  getBufferTailRows(limit: number): emulatorRows.HeadlessTerminalRow[] {
+    return emulatorRows.readHeadlessTerminalRows(this.terminal, limit)
   }
 
   get isSynchronizedOutput(): boolean {
@@ -335,22 +332,27 @@ export class HeadlessEmulator {
     return emulatorRows.readHeadlessTerminalLines(this.terminal, limit)
   }
 
-  captureExtraSuspendState = (): HeadlessEmulatorExtraSuspendState =>
-    readHeadlessExtraSuspendState(this.terminal, this.restoredOscLinks)
+  captureExtraSuspendState(): HeadlessEmulatorExtraSuspendState {
+    return readHeadlessExtraSuspendState(this.terminal)
+  }
 
   restoreExtraSuspendState(state: HeadlessEmulatorExtraSuspendState | undefined): void {
     restoreHeadlessExtraSuspendState(this.terminal, state)
-    this.restoredOscLinks = state?.restoredOscLinks?.slice() ?? this.restoredOscLinks
   }
 
-  getCwd = (): string | null => this.oscText.cwd
-  setCwd = (cwd: string | null): void => {
+  getCwd(): string | null {
+    return this.oscText.cwd
+  }
+
+  setCwd(cwd: string | null): void {
     this.oscText.cwd = cwd
   }
-  setLastTitle = (title: string): void => {
+
+  setLastTitle(title: string): void {
     this.oscText.lastTitle = title
   }
-  setRestoredOscLinks = (links: TerminalOscLinkRange[] | undefined): void => {
+
+  setRestoredOscLinks(links: TerminalOscLinkRange[] | undefined): void {
     this.restoredOscLinks = links?.slice() ?? []
   }
 
