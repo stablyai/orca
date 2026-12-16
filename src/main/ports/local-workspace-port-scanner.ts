@@ -100,13 +100,7 @@ export async function readPortListener(
   if (!listener) {
     return undefined
   }
-  const owner = attributePortToNormalizedWorkspaces(listener, index)
-  const probe =
-    owner &&
-    probes.find(
-      (row) => row.id === owner.worktreeId && row.repoId === owner.repoId && row.path === owner.path
-    )
-  return { listener, probe }
+  return { listener, probe: attributePortToNormalizedWorkspaces(listener, index)?.probe }
 }
 
 export async function scanWorkspacePorts(
@@ -227,8 +221,11 @@ export async function scanWorkspacePorts(
     const ports = attributedPorts
       .map((port) => {
         const id = port.owner?.worktreeId
-        if (!id || scan.wasRemoved(id)) {
+        if (!id) {
           return enrichPort(port, undefined)
+        }
+        if (scan.wasRemoved(id)) {
+          return enrichPort({ ...port, probe: undefined }, undefined)
         }
         return enrichPort(
           port,

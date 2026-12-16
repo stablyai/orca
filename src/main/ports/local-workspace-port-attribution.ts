@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { WorkspacePortPathIndex } from './workspace-port-path-index'
 import type {
   WorkspacePort,
@@ -25,10 +26,8 @@ export function attributePortToWorkspace(
   port: Pick<RawListeningPort, 'cwd' | 'commandLine'>,
   worktrees: WorkspacePortProbe[]
 ): WorkspacePortOwner | undefined {
-  return attributePortToNormalizedWorkspaces(
-    port,
-    new WorkspacePortPathIndex(normalizeWorkspacePortProbes(worktrees))
-  )
+  const index = new WorkspacePortPathIndex(normalizeWorkspacePortProbes(worktrees))
+  return toOwner(attributePortToNormalizedWorkspaces(port, index))
 }
 
 export function normalizeWorkspacePortProbes(
@@ -83,15 +82,20 @@ export function refreshMissingTrackedWorktreeAliases(
   )
 }
 
+type WorkspacePortMatch = {
+  probe: WorkspacePortProbe
+  confidence: WorkspacePortOwner['confidence']
+}
+
 export function attributePortToNormalizedWorkspaces(
   port: Pick<RawListeningPort, 'cwd' | 'commandLine'>,
   index: WorkspacePortPathIndex
-): WorkspacePortOwner | undefined {
+): WorkspacePortMatch | undefined {
   const cwd = port.cwd ? normalizeComparablePath(port.cwd) : null
 
   const cwdMatch = cwd ? index.findCwd(cwd) : undefined
   if (cwdMatch) {
-    return toOwner(cwdMatch.worktree, 'cwd')
+    return { probe: cwdMatch.worktree, confidence: 'cwd' }
   }
 
   if (!port.commandLine) {
@@ -99,9 +103,14 @@ export function attributePortToNormalizedWorkspaces(
   }
 
   const commandMatch = index.findCommand(normalizeComparableText(port.commandLine))
-  return commandMatch ? toOwner(commandMatch.worktree, 'command') : undefined
+  return commandMatch ? { probe: commandMatch.worktree, confidence: 'command' } : undefined
 }
-type AttributedListeningPort = { port: RawListeningPort; owner: WorkspacePortOwner | undefined }
+
+type AttributedListeningPort = {
+  port: RawListeningPort
+  owner: WorkspacePortOwner | undefined
+  probe?: WorkspacePortProbe
+}
 
 export function attributePortsToWorkspaces(
   ports: readonly RawListeningPort[],
@@ -118,17 +127,17 @@ export function attributePortsToWorkspaces(
     }
     return index
   }
-  return ports.map((port) => ({
-    port,
-    owner:
+  return ports.map((port) => {
+    const match =
       worktrees.length > 0 && (port.cwd || port.commandLine)
         ? attributePortToNormalizedWorkspaces(port, getIndex())
         : undefined
-  }))
+    return { port, owner: toOwner(match), probe: match?.probe }
+  })
 }
 
 export function enrichPort(
-  { port, owner }: AttributedListeningPort,
+  { port, owner, probe }: AttributedListeningPort,
   urlWatcher: Pick<AdvertisedUrlWatcher, 'lookup'> | undefined,
   readOnly = false
 ): WorkspacePort {
@@ -151,6 +160,8 @@ export function enrichPort(
         : undefined
     return {
       ...base,
+      // Clients enable Stop from the PID. URL validation above still needs the observed PID.
+      pid: probe?.hostId === LOCAL_EXECUTION_HOST_ID && probe.instanceId ? port.pid : undefined,
       protocol: advertised?.protocol ?? base.protocol,
       kind: 'workspace',
       owner,
@@ -228,10 +239,11 @@ export function isContainerProcess(
   return /\b(com\.[\w.-]+\.backend|com\.container\w*|container\w*)\b/.test(haystack)
 }
 
-function toOwner(
-  worktree: WorkspacePortProbe,
-  confidence: WorkspacePortOwner['confidence']
-): WorkspacePortOwner {
+function toOwner(match: WorkspacePortMatch | undefined): WorkspacePortOwner | undefined {
+  if (!match) {
+    return undefined
+  }
+  const { probe: worktree, confidence } = match
   return {
     worktreeId: worktree.id,
     repoId: worktree.repoId,

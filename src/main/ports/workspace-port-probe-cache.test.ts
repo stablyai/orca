@@ -10,6 +10,7 @@ import {
   makeRepo,
   testState
 } from '../persistence/persistence-test-harness'
+import { joinRepoWorktreeRows } from '../runtime/workspaces/catalog/repo-worktree-row-resolution'
 import {
   getRuntimeFolderWorkspaceInstanceId,
   mergeRuntimeFolderWorkspace
@@ -449,6 +450,38 @@ describe('workspace-port-probe-cache', () => {
 
     store.updateRepo(repo, { kind: 'folder' })
     expect(getStoreWorkspacePortProbes(store)).toMatchObject([{ id: root.id, path: workDir }])
+  })
+
+  it('offers Stop for a shared repo ID only after Git confirms the local checkout', async () => {
+    const store = createStore()
+    const repo = makeRepo({ id: 'repo', kind: 'git', path: workDir })
+    store.addRepo(repo)
+    store.addRepo({ ...repo, executionHostId: 'runtime:pc' })
+    const id = `repo::${workDir}`
+    const git = { path: workDir, head: '', branch: '', isBare: false, isMainWorktree: true }
+    const probes = (ok: boolean) =>
+      joinRepoWorktreeRows(
+        { store, listFolderWorkspaces: () => [] },
+        repo,
+        { ok, worktrees: [git] },
+        store.getAllWorktreeMeta()
+      )
+    const request = { pid: 42, port: 5173 }
+    vi.spyOn(process, 'kill').mockReturnValue(true)
+    vi.spyOn(platformScanner, 'scanPlatformListeningPorts').mockResolvedValue({
+      metadataAvailable: true,
+      ports: [{ ...request, host: '127.0.0.1', cwd: workDir }]
+    })
+
+    const fallback = await scanWorkspacePorts(probes(false))
+    expect(fallback.ports[0]).toMatchObject({ kind: 'workspace', owner: { worktreeId: id } })
+    expect(fallback.ports[0]?.pid).toBeUndefined()
+    expect(getStoreWorkspacePortProbes(store)).toEqual([])
+
+    const verified = await scanWorkspacePorts(probes(true))
+    expect(verified.ports[0]).toMatchObject({ kind: 'workspace', pid: 42 })
+    expect(store.getWorktreeMetaForHost(id, 'runtime:pc')).toBeUndefined()
+    expect(await killWorkspacePort(store, request, () => probes(true))).toEqual({ ok: true })
   })
 
   it('allows RPC Stop only while the stored folder still owns the runtime task root', async () => {
