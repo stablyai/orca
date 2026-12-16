@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useAppStore } from '../../../store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
@@ -7,7 +8,7 @@ import type {
   TerminalQuickCommand,
   TerminalQuickCommandScope
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/TerminalQuickCommandDialog'
+import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
 import { getCachedTerminalGroupIdForWorktree } from '../controller/tab-state/terminal-unified-tab-lookup'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { TerminalPaneStoreController } from '../controller/use-terminal-pane-store-bindings'
@@ -37,7 +38,8 @@ export function useTerminalQuickCommandEditor({
       ? 'This Repo'
       : null
   const quickCommandGroupId =
-    useAppStore(
+    useAppStoreFields(
+      ['unifiedTabsByWorktree', 'activeGroupIdByWorktree'],
       (state) =>
         getCachedTerminalGroupIdForWorktree(state.unifiedTabsByWorktree, worktreeId, tabId) ??
         state.activeGroupIdByWorktree[worktreeId] ??

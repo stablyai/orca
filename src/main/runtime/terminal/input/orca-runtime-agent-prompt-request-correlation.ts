@@ -1,10 +1,14 @@
 import { OrcaRuntimeWithHookSilentSendGuard } from './terminal-hook-silent-send-guard'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type {
   AgentPromptTurnStartEvidence,
   AgentPromptWaitTextCache
 } from './agent-prompt-submission-verification'
-import { verifyAgentPromptSubmission } from './agent-prompt-submission-verification'
+import {
+  isTerminalSendSettlementAgent,
+  verifyAgentPromptSubmission
+} from './agent-prompt-submission-verification'
 import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 import {
   readAgentPromptAftermath,
@@ -32,6 +36,46 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       ptyId,
       processIncarnation: incarnationId ?? `${this.runtimeId}:${ptyId}:${generation}`,
       generation
+    }
+  }
+
+  /** Register a spawn-baseline prompt receipt so carried argv launches reuse observeTerminalAgentPrompt. */
+  registerCarriedLaunchPromptDelivery(
+    handle: string,
+    agent: TerminalAgent | null,
+    requestId: string
+  ): RuntimeTerminalPromptDelivery | undefined {
+    try {
+      const binding = this.getTerminalPromptRequestBinding(handle)
+      const settlementAgent = isTerminalSendSettlementAgent(agent) ? agent : null
+      if (settlementAgent) {
+        this.registerAgentPromptRequest(binding.ptyId, binding.generation, requestId, 0, null)
+      }
+      return {
+        requestId,
+        stages: ['input_accepted'],
+        provider: settlementAgent ?? 'unsupported',
+        observation: settlementAgent ? 'supported' : 'unsupported',
+        processIncarnation: binding.processIncarnation,
+        generation: binding.generation,
+        baselineWorkingSequence: 0,
+        baselineExplicitWorkingStartedAt: null,
+        baselinePermissionSequence: 0
+      }
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Release an unclaimed prompt-correlation registration (e.g. when a brief fetch settled the turn first). */
+  forgetTerminalAgentPromptRequest(handle: string, prompt: RuntimeTerminalPromptDelivery): void {
+    try {
+      const binding = this.getTerminalPromptRequestBinding(handle)
+      if (binding.processIncarnation === prompt.processIncarnation) {
+        this.forgetAgentPromptRequest(binding.ptyId, prompt.generation, prompt.requestId)
+      }
+    } catch {
+      // Terminal already closed; PTY cleanup clears its correlation entries.
     }
   }
 

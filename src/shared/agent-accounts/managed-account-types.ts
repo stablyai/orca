@@ -8,6 +8,8 @@ export type ManagedDataAccountSummary = {
   label: string
   integrations: string[]
   createdAt: number
+  /** Set when Orca saw a sign-in fail on this profile; cleared when it signs in again. */
+  signedOutAt?: number
 }
 
 export type ManagedDataAccountsState = {
@@ -28,6 +30,7 @@ export type CodexManagedAccount = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  signedOutAt?: number
 }
 
 export type CodexManagedAccountSummary = {
@@ -84,6 +87,7 @@ export type ClaudeManagedAccount = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  signedOutAt?: number
 }
 
 export type ClaudeManagedAccountSummary = {
@@ -122,6 +126,8 @@ export type ClaudeAccountSignIn = {
   wslDistro?: string | null
 }
 
+export type ClaudeSystemDefaultSignInIssue = 'missing' | 'expired'
+
 export type ClaudeRateLimitAccountsState = {
   accounts: ClaudeManagedAccountSummary[]
   activeAccountId: string | null
@@ -133,6 +139,8 @@ export type ClaudeRateLimitAccountsState = {
   systemDefaultHome?: string
   /** An older Orca's copy-based switching once wrote an account's login into System default. */
   systemDefaultMayBeCopied?: boolean
+  /** The host's System default Claude login is missing, expired, or refused as signed out. */
+  systemDefaultNeedsSignIn?: ClaudeSystemDefaultSignInIssue
 }
 
 /** A Claude switch made over runtime RPC, e.g. from the phone. */
@@ -144,6 +152,8 @@ export type ClaudeAccountSelectionChange = {
   runningSessions?: ClaudeAccountSwitchRunningSessions
   /** Nothing was selected: this answers the Ask a switch to this account left open. */
   answersAskFor?: string | null
+  /** Opaque token from the Ask summary being answered so an older toast cannot answer a later switch. */
+  answersAskId?: string
 }
 
 /** What a server did with its running Claude terminals when its account switched. */
@@ -154,6 +164,10 @@ export type ClaudeHostRunningSessionsMove = {
   notMoved: number
   /** Of `notMoved`, those the server restarts when the same switch is sent again with `restart`. */
   canRestart?: number
+  /** Identifies this Ask so only a reply to this exact toast can restart the sessions it counted. */
+  askId?: string
+  /** Of `restarting`, those starting a new conversation because the server doesn't know theirs. */
+  fresh?: number
 }
 
 /** `runningSessions` is absent from older servers, and from hosts whose window moves its own. */

@@ -7,13 +7,17 @@ import type {
   GitForkSyncResult
 } from '../../../shared/git/remotes/git-fork-sync'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type {
+  GitAbortOperationRequest,
   ContinueRebaseAction,
   ContinueRebaseRequest,
   ContinueRebaseResult,
-  RebaseFromBaseResult
+  RebaseFromBaseResult,
+  GitPullResult
 } from '../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
 import type { GitStageWorktreeScope } from '../../../shared/git/paths/git-stage-worktree-scope'
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
 import type { HostedReviewProvider } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
@@ -23,8 +27,12 @@ import type { TextGenerationFailureFields } from '../../../shared/text-generatio
 
 export type GitOperationApi = {
   appendGitignore: (args: { worktreePath: string; folderName: string }) => Promise<boolean>
-  abortMerge: (args: { worktreePath: string; connectionId?: string }) => Promise<void>
-  abortRebase: (args: { worktreePath: string; connectionId?: string }) => Promise<void>
+  abortMerge: (
+    args: { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
+  ) => Promise<void>
+  abortRebase: (
+    args: { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
+  ) => Promise<void>
   continueRebase: (
     args: {
       worktreePath: string
@@ -37,6 +45,7 @@ export type GitOperationApi = {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
+    forSync?: boolean
   }) => Promise<void>
   syncFork: (args: {
     worktreePath: string
@@ -54,12 +63,13 @@ export type GitOperationApi = {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
-  }) => Promise<void>
+    afterFetch?: boolean
+  }) => Promise<GitPullResult>
   fastForward: (args: {
     worktreePath: string
     connectionId?: string
     pushTarget?: GitPushTarget
-  }) => Promise<void>
+  }) => Promise<GitPullResult>
   rebaseFromBase: (args: {
     worktreePath: string
     baseRef: string
@@ -69,7 +79,7 @@ export type GitOperationApi = {
     worktreePath: string
     message: string
     connectionId?: string
-  }) => Promise<{ success: boolean; error?: string }>
+  }) => Promise<GitCommitOutcome>
   createBranch: (args: {
     worktreePath: string
     name: string
@@ -86,11 +96,13 @@ export type GitOperationApi = {
     commitId: string
     connectionId?: string
   }) => Promise<GitCommitActionResult>
-  sequencerAbort: (args: {
-    worktreePath: string
-    operation: GitCommitAction
-    connectionId?: string
-  }) => Promise<void>
+  sequencerAbort: (
+    args: {
+      worktreePath: string
+      operation: GitCommitAction
+      connectionId?: string
+    } & GitAbortOperationRequest
+  ) => Promise<void>
   sequencerContinue: (args: {
     worktreePath: string
     operation: GitCommitAction
@@ -99,7 +111,7 @@ export type GitOperationApi = {
   completeMerge: (args: {
     worktreePath: string
     connectionId?: string
-  }) => Promise<{ success: boolean; error?: string }>
+  }) => Promise<GitCommitOutcome>
   generateCommitMessage: (args: {
     worktreePath: string
     /** Raw (unstripped) worktree meta key; validated against worktreePath in main. */
@@ -181,5 +193,6 @@ export type GitOperationApi = {
     worktreePath: string
     filePaths: string[]
     connectionId?: string
-  }) => Promise<void>
+    stagedPaths?: string[]
+  }) => Promise<void | DiscardStagedReceipt>
 }

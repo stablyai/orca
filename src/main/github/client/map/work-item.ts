@@ -1,4 +1,5 @@
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { isDefaultGitHubHost } from '../../../../shared/github/repositories/repository-identity-key'
 import {
   authorFieldsFromUnknown,
   createdAtFromUnknown,
@@ -6,19 +7,26 @@ import {
   usersFromUnknown,
   latestReviewsFromUnknown,
   numberFromUnknown,
+  issueStateReasonFieldFromUnknown,
   normalizePRMergeable,
   normalizeReviewDecision,
   isAutoMergeEnabled,
   deriveWorkItemCheckSummary,
   type MainWorkItem
 } from './work-item-field-coercion'
-export function mapIssueWorkItem(item: Record<string, unknown>): MainWorkItem {
+export function mapIssueWorkItem(
+  item: Record<string, unknown>,
+  ownerRepo: OwnerRepo | null = null
+): MainWorkItem {
   return {
     id: `issue:${String(item.number)}`,
     type: 'issue',
     number: Number(item.number),
     title: String(item.title ?? ''),
-    state: String(item.state ?? 'open') === 'closed' ? 'closed' : 'open',
+    state: String(item.state ?? 'open').toLowerCase() === 'closed' ? 'closed' : 'open',
+    ...issueStateReasonFieldFromUnknown(
+      'state_reason' in item ? item.state_reason : item.stateReason
+    ),
     url: String(item.html_url ?? item.url ?? ''),
     labels: Array.isArray(item.labels)
       ? item.labels
@@ -33,7 +41,9 @@ export function mapIssueWorkItem(item: Record<string, unknown>): MainWorkItem {
     ...createdAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),
     ...(typeof item.comments === 'number' ? { commentCount: item.comments } : {}),
-    ...(item.assignees !== undefined ? { assignees: usersFromUnknown(item.assignees) } : {})
+    ...(item.assignees !== undefined ? { assignees: usersFromUnknown(item.assignees) } : {}),
+    // GHES web URLs can name another host than the API; owner/repo stay URL-derived for renamed repos.
+    ...(ownerRepo?.host && !isDefaultGitHubHost(ownerRepo.host) ? { apiHost: ownerRepo.host } : {})
   }
 }
 

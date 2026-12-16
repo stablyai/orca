@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { basename } from '@/lib/path'
 import { translate } from '../../../../i18n/i18n'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
 
@@ -35,6 +37,11 @@ export function nativeChatAttachFailedNotice(names: readonly string[], cause = '
     : translate('components.native-chat.composer.attachFailed', "Couldn't attach {{files}}.", {
         files
       })
+}
+
+/** A drop whose composer closed before its files were ready has nowhere to show a notice, so it toasts. */
+export function reportNativeChatDropComposerClosed(paths: readonly string[]): void {
+  toast.error(nativeChatAttachFailedNotice(paths.map((path) => basename(path))))
 }
 
 export function nativeChatTooManyAttachmentsNotice(): string {

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import type {
@@ -30,12 +30,18 @@ export function SshForwardedPortsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const connectionId = portForwardOwnerKey(owner)
-  const forwards = useAppStore((s) => s.portForwardsByConnection[connectionId] ?? NO_FORWARDS)
+  const forwards = useAppStoreEntry(
+    'portForwardsByConnection',
+    connectionId,
+    (entry) => entry ?? NO_FORWARDS
+  )
   // Only SSH hosts save forwards across restarts, so only they have saved forwards that didn't start.
-  const unrestored = useAppStore((s) =>
-    owner.kind === 'ssh'
-      ? (s.unrestoredPortForwardsByConnection[connectionId] ?? NO_UNRESTORED)
-      : NO_UNRESTORED
+  const unrestored = useAppStoreKey(
+    'unrestoredPortForwardsByConnection',
+    (unrestoredPortForwardsByConnection) =>
+      owner.kind === 'ssh'
+        ? (unrestoredPortForwardsByConnection[connectionId] ?? NO_UNRESTORED)
+        : NO_UNRESTORED
   )
   const count = forwards.length + unrestored.length
   const [collapsed, setCollapsed] = useState(false)
@@ -49,14 +55,19 @@ export function SshForwardedPortsSection({
           onClick={() => setCollapsed((value) => !value)}
           aria-expanded={!collapsed}
         >
-          <ChevronRight
-            size={12}
-            className={cn('text-muted-foreground transition-transform', !collapsed && 'rotate-90')}
-          />
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             {t('auto.components.right.sidebar.PortsPanel.ddbe58d74e', 'Forwarded')}
           </span>
-          {count > 0 && <span className="ml-1 text-[10px] text-muted-foreground/60">{count}</span>}
+          {count > 0 && (
+            <span className="ml-1 shrink-0 text-[10px] text-muted-foreground/60">{count}</span>
+          )}
+          <ChevronRight
+            size={12}
+            className={cn(
+              'shrink-0 text-muted-foreground transition-transform',
+              !collapsed && 'rotate-90'
+            )}
+          />
         </button>
         <Button
           type="button"

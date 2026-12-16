@@ -1,5 +1,6 @@
 import type Database from '../../sqlite/sync-database'
 import { JournalSqlScope } from './journal-sql-scope'
+import { settleJournalLazyOutputs } from './journal-stored-output'
 
 /** Readiness and every value used for the answer belong to the same WAL snapshot. */
 export function readJournalSqlProjection<T>(
@@ -18,6 +19,8 @@ export function readJournalSqlProjection<T>(
       throw new Error('chat needs conversion before reading')
     }
     const result = read(new JournalSqlScope(db, sessionId, epoch))
+    // What leaves the read is restored from this snapshot; reads that kept no item restore nothing.
+    settleJournalLazyOutputs(result)
     db.exec('COMMIT')
     return result
   } catch (error) {

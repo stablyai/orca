@@ -7,16 +7,6 @@ export function artifactName(item: ArtifactListItem): string {
   return item.artifact.title || item.artifact.originalFileName || item.artifact.slug
 }
 
-export function formatByteSize(value: number): string {
-  if (value < 1024) {
-    return `${value} B`
-  }
-  if (value < 1024 * 1024) {
-    return `${(value / 1024).toFixed(1)} KB`
-  }
-  return `${(value / (1024 * 1024)).toFixed(1)} MB`
-}
-
 export function formatArtifactUpdatedAt(
   value: string,
   t: Translate = translate,

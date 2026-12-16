@@ -1,10 +1,13 @@
 import type {
+  WorkspaceCleanupAutomationRunLookup,
   WorkspaceCleanupCandidate,
   WorkspaceCleanupScanError,
   WorkspaceCleanupScanProgress
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { appendWorkspaceCleanupItems } from './workspace-cleanup-scan-primitives'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { WorkspaceCleanupGitEvidencePass } from './workspace-cleanup-git-evidence-reuse'
+import type { WorkspaceCleanupBotHoldsRuntime } from './workspace-cleanup-scan-bot-holds'
 
 const WORKSPACE_CLEANUP_PROGRESS_EMIT_INTERVAL_MS = 100
 
@@ -13,6 +16,18 @@ export type WorkspaceCleanupScanOptions = {
   signal?: AbortSignal
   /** The scanning host's orchestration database, so released workers' workspaces can be classified. */
   getOrchestrationDb?: () => OrchestrationDb | null
+  /** Manual review scans supply the host runtime so bot holds evaluate once per scan. */
+  botHoldsRuntime?: WorkspaceCleanupBotHoldsRuntime
+  /** Pass-scoped automation run lookup so repeated scans reuse one index unless invalidated. */
+  findAutomationRun?: WorkspaceCleanupAutomationRunLookup
+  /** Background runner only; manual scans always read fresh evidence. */
+  gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
+}
+
+export type WorkspaceCleanupScanRepoProgress = {
+  onWorktreesDiscovered?: (count: number) => void
+  onCandidateScanned?: (candidate: WorkspaceCleanupCandidate) => void
+  onErrors?: (errors: WorkspaceCleanupScanError[]) => void
 }
 
 export type WorkspaceCleanupProgressEmitter = {

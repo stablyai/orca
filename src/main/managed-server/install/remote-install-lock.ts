@@ -7,10 +7,10 @@ import {
   acquireInstallLockParentCommand,
   lockAgeSecondsCommand,
   tryCreateInstallLockCommand,
-  tryStealInstallLockCommand,
   type InstallLockOwnerFile
 } from './remote-install-lock-commands'
 import type { InstallLockExitedOwner } from './remote-install-lock-exited-owner'
+import { stealInstallLock } from './remote-install-lock-steal'
 import {
   tryTakeOverExitedHolder,
   type HolderTakeoverState
@@ -23,6 +23,8 @@ import {
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { removeRemoteTreeCommand } from '../../ssh/remote-exec/ssh-remote-commands'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
+import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
+import { isLocalInstallGateError } from './remote-install-local-gate'
 
 const INSTALL_LOCK_POLL_MS = 1_000
 // Fresh locks may become stale during our wait; infrequent rechecks permit recovery without an exec per poll.
@@ -50,7 +52,7 @@ async function unlessUnconfirmed<T>(work: Promise<T>, fallback: T): Promise<T> {
   try {
     return await work
   } catch (err) {
-    if (isUnconfirmedSshCommandTermination(err)) {
+    if (isUnconfirmedSshCommandTermination(err) || isLocalInstallGateError(err)) {
       throw err
     }
     return fallback
@@ -130,7 +132,10 @@ export async function acquireInstallLock(
     if (!(await unlessUnconfirmed(isClaimed(), true)) && !options?.signal?.aborted) {
       return true
     }
-    await unlessUnconfirmed(execHostCommand(conn, host, removeRemoteTreeCommand(host, lockDir)), '')
+    const release = options?.owner
+      ? removeOwnedInstallLockCommand(host, lockDir, options.owner)
+      : removeRemoteTreeCommand(host, lockDir)
+    await unlessUnconfirmed(execHostCommand(conn, host, release), '')
     options?.signal?.throwIfAborted()
     return false
   }
@@ -194,7 +199,7 @@ export async function acquireInstallLock(
       }
       sawHolder = true
     } catch (err) {
-      if (isUnconfirmedSshCommandTermination(err)) {
+      if (isUnconfirmedSshCommandTermination(err) || isLocalInstallGateError(err)) {
         throw err
       }
       options?.signal?.throwIfAborted()
@@ -213,7 +218,7 @@ export async function acquireInstallLock(
         options?.signal
       )
       if (steal) {
-        console.warn(`[ssh] Stealing ${stealReason(steal)} install lock at ${lockDir}`)
+        console.warn(`[ssh] Stealing ${stealReason(steal.trim())} install lock at ${lockDir}`)
         if (await keptAfterGcRecheck()) {
           return
         }
@@ -235,23 +240,16 @@ export async function acquireInstallLock(
       const exitedOwner = await exitedOwnerFor(lockDir, options)
       // Recover stale locks immediately, then recheck as fresh locks age.
       const steal = await unlessUnconfirmed(
-        execHostCommand(
-          conn,
-          host,
-          tryStealInstallLockCommand(
-            host,
-            lockDir,
-            INSTALL_LOCK_STALE_SECONDS,
-            options?.owner,
-            exitedOwner
-          ),
-          { signal: options?.signal }
-        ),
+        stealInstallLock(conn, host, lockDir, INSTALL_LOCK_STALE_SECONDS, {
+          owner: options?.owner,
+          exitedOwner,
+          signal: options?.signal
+        }),
         'BUSY'
       )
       options?.signal?.throwIfAborted()
       if (steal.trim().endsWith('OK')) {
-        const reason = stealReason(steal)
+        const reason = stealReason(steal.trim())
         if (exitedOwner && reason === 'exited-owner') {
           options?.exitedOwner?.reclaimed(exitedOwner.token)
         }
@@ -279,8 +277,7 @@ export async function acquireInstallLock(
   }
 }
 
-function stealReason(steal: string): string {
-  const result = steal.trim()
+function stealReason(result: string): string {
   if (result.endsWith('REBOOT_OK')) {
     return 'previous-boot'
   }

@@ -20,6 +20,7 @@ export function createBrowserClientPageRetainedHost(
   host.setAttribute('aria-hidden', 'true')
   Object.assign(host.style, {
     position: 'fixed',
+    display: 'flex',
     left: '-10000px',
     top: '0',
     width: '1px',

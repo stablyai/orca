@@ -10,16 +10,17 @@ export function getStateTone(item: GitHubWorkItem): string {
 }
 
 /** Filled counterpart of `getStateTone` for high-emphasis surfaces like the PR page header. */
-export function getSolidStateTone(item: GitHubWorkItem): string {
-  if (item.type === 'pr') {
-    if (item.state === 'merged') {
+export function getSolidStateTone({ state }: Pick<GitHubWorkItem, 'state'>): string {
+  switch (state) {
+    case 'merged':
       return 'bg-purple-600 text-white'
-    }
-    if (item.state === 'draft') {
+    case 'draft':
       return 'bg-slate-500 text-white'
-    }
+    case 'closed':
+      return 'bg-rose-600 text-white'
+    case 'open':
+      return 'bg-emerald-600 text-white'
   }
-  return item.state === 'closed' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
 }
 
 export function WorkItemStateBadge({

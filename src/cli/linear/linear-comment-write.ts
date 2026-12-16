@@ -7,7 +7,7 @@ import type {
 } from '../../shared/linear/agent-access'
 import type { LinearCommentAddResult } from '../../shared/linear/agent-result-types'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { callerChat } from '../automations/automation-caller-chat'
 import {
@@ -19,7 +19,7 @@ import {
   buildWriteTargetRequest,
   getOptionalWriteId,
   readLinearBody,
-  rejectAllWorkspaceForWrite
+  getWriteWorkspaceId
 } from './linear-request-builders'
 
 const LINEAR_WRITE_TIMEOUT_MS = 75_000
@@ -30,7 +30,8 @@ export const LINEAR_COMMENT_WRITE_HANDLERS: Record<string, CommandHandler> = {
     const request: LinearCommentAddRequest = {
       ...buildWriteTargetRequest(flags, cwd, client.isRemote),
       body,
-      replyTo: getOptionalStringFlag(flags, 'reply-to'),
+      // Why: an empty --reply-to dropped here would post the answer as a top-level comment.
+      replyTo: getPresentStringFlag(flags, 'reply-to'),
       writeId: getOptionalWriteId(flags),
       ...(client.isRemote ? {} : callerChat())
     }
@@ -40,11 +41,11 @@ export const LINEAR_COMMENT_WRITE_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatLinearCommentAdd)
   },
   'linear comment edit': async ({ flags, client, cwd, json }) => {
-    rejectAllWorkspaceForWrite(flags)
+    const workspaceId = getWriteWorkspaceId(flags)
     const request: LinearCommentEditRequest = {
       commentId: getRequiredStringFlag(flags, 'id'),
       body: await readLinearBody(flags, cwd, { required: true }),
-      workspaceId: getOptionalStringFlag(flags, 'workspace')
+      workspaceId
     }
     const response = await client.call<LinearCommentEditResult>('linear.commentEdit', request, {
       timeoutMs: LINEAR_WRITE_TIMEOUT_MS
@@ -52,10 +53,9 @@ export const LINEAR_COMMENT_WRITE_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatLinearCommentEdit)
   },
   'linear comment delete': async ({ flags, client, json }) => {
-    rejectAllWorkspaceForWrite(flags)
     const request: LinearCommentDeleteRequest = {
       commentId: getRequiredStringFlag(flags, 'id'),
-      workspaceId: getOptionalStringFlag(flags, 'workspace')
+      workspaceId: getWriteWorkspaceId(flags)
     }
     const response = await client.call<LinearCommentDeleteResult>('linear.commentDelete', request, {
       timeoutMs: LINEAR_WRITE_TIMEOUT_MS
