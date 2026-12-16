@@ -1,5 +1,4 @@
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { watchForPathAvailability } from '../../../filesystem/path-availability-watch'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -43,6 +42,10 @@ import {
   notifyGitStatusChangedForRemoteClients,
   notifyWatchedWorktreeCatalogChanged
 } from '../listing/watched-worktree-catalog-notification'
+import {
+  hasLiveFullWindowOrFallback,
+  type BroadcastableWindow
+} from '../../../host/full-window-broadcast-port'
 import { setWorktreeAdminWatchCoveragePredicate } from '../../../runtime/workspaces/catalog/worktree-scan-admin-budget'
 
 const activeWatches = new Map<string, ActiveWatch>()
@@ -50,7 +53,7 @@ setWorktreeAdminWatchCoveragePredicate(isLiveNativeGitCommonWatchRepo)
 let syncGeneration = 0
 let scheduledSync: ReturnType<typeof setTimeout> | null = null
 let latestSyncContext: {
-  mainWindow: BrowserWindow
+  mainWindow: BroadcastableWindow | null
   store: Store
   rewatchMountedPaths?: (paths: ReadonlySet<string>) => void
 } | null = null
@@ -63,7 +66,7 @@ export function setWorktreeGitStatusRefWatch(
 
 function createActiveWatch(
   target: WorktreeBaseWatchTarget,
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   store: Store,
   subscription: ActiveWatch['subscription'],
   gitStatusRefPaths: Set<string>
@@ -90,7 +93,7 @@ function createActiveWatch(
 
 async function subscribeTarget(
   target: WorktreeBaseWatchTarget,
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   store: Store
 ): Promise<ActiveWatch> {
   let activeWatch: ActiveWatch | null = null
@@ -135,7 +138,7 @@ async function subscribeTarget(
 
 async function replaceWatch(
   target: WorktreeBaseWatchTarget,
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   store: Store,
   generation: number
 ): Promise<void> {
@@ -172,7 +175,7 @@ async function replaceWatch(
           notifyGitStatusChangedForRemoteClients(repoId, null)
         }
         latestSyncContext?.rewatchMountedPaths?.(paths)
-        if (!watch.mainWindow.isDestroyed()) {
+        if (hasLiveFullWindowOrFallback(watch.mainWindow)) {
           scheduleWorktreeBaseDirectoryWatcherSync(store, watch.mainWindow)
         }
       }
@@ -229,7 +232,7 @@ const WORKTREE_BASE_WATCH_SYNC_CONCURRENCY = 8
 
 export async function syncWorktreeBaseDirectoryWatchers(
   store: Store,
-  mainWindow: BrowserWindow
+  mainWindow: BroadcastableWindow | null
 ): Promise<void> {
   const generation = ++syncGeneration
   const targets = await buildWorktreeBaseDirectoryWatchTargets(store)
@@ -260,14 +263,17 @@ export async function syncWorktreeBaseDirectoryWatchers(
 
 export function setWorktreeBaseDirectoryWatcherSyncContext(
   store: Store,
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   rewatchMountedPaths?: (paths: ReadonlySet<string>) => void
 ): void {
   latestSyncContext = { store, mainWindow, rewatchMountedPaths }
-  // Real windows release retained sync context on close; lean test windows may lack event methods.
-  if (typeof mainWindow.once === 'function') {
+  // Real windows release retained sync context when the last full window closes (F6).
+  if (mainWindow && 'once' in mainWindow && typeof mainWindow.once === 'function') {
     mainWindow.once('closed', () => {
-      if (latestSyncContext?.mainWindow === mainWindow) {
+      if (
+        latestSyncContext?.mainWindow === mainWindow &&
+        !hasLiveFullWindowOrFallback(mainWindow)
+      ) {
         latestSyncContext = null
       }
     })
@@ -276,14 +282,14 @@ export function setWorktreeBaseDirectoryWatcherSyncContext(
 
 export function scheduleWorktreeBaseDirectoryWatcherSync(
   store: Store,
-  mainWindow: BrowserWindow
+  mainWindow: BroadcastableWindow | null
 ): void {
   if (scheduledSync) {
     clearTimeout(scheduledSync)
   }
   scheduledSync = setTimeout(() => {
     scheduledSync = null
-    if (mainWindow.isDestroyed()) {
+    if (!hasLiveFullWindowOrFallback(mainWindow)) {
       return
     }
     void syncWorktreeBaseDirectoryWatchers(store, mainWindow)
@@ -291,7 +297,7 @@ export function scheduleWorktreeBaseDirectoryWatcherSync(
 }
 
 export function scheduleCurrentWorktreeBaseDirectoryWatcherSync(): void {
-  if (!latestSyncContext || latestSyncContext.mainWindow.isDestroyed()) {
+  if (!latestSyncContext || !hasLiveFullWindowOrFallback(latestSyncContext.mainWindow)) {
     return
   }
   scheduleWorktreeBaseDirectoryWatcherSync(latestSyncContext.store, latestSyncContext.mainWindow)

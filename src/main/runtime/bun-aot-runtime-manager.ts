@@ -21,13 +21,11 @@ export { bunAotRuntimeDownloadUrl, bunAotRuntimeInstallPath }
 export const BUN_AOT_STALL_TIMEOUT_MS = 15_000
 const PROGRESS_BROADCAST_INTERVAL_MS = 100
 
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    await access(path)
-    return true
-  } catch {
-    return false
-  }
+function fileExists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false
+  )
 }
 
 function trackLifecycle(
@@ -43,39 +41,44 @@ function trackLifecycle(
   extra: { duration_ms?: number; bytes?: number; error_code?: string } = {}
 ): void {
   const target = resolveBunAotTarget()
-  if (!target) {
-    return
+  if (target) {
+    track('bun_aot_runtime_lifecycle', {
+      action,
+      platform: target.platform,
+      arch: target.arch,
+      ...extra
+    })
   }
-  track('bun_aot_runtime_lifecycle', {
-    action,
-    platform: target.platform,
-    arch: target.arch,
-    ...extra
-  })
+}
+
+export function trackBunAotRuntimeBootOutcome(binaryPresent: boolean): void {
+  trackLifecycle(
+    binaryPresent ? 'boot_active' : 'boot_fallback',
+    binaryPresent ? undefined : { error_code: 'binary_missing' }
+  )
 }
 
 export async function initializeInstalledBunAotRuntime(options: {
   enabled: boolean
   userDataPath: string
   appVersion: string
+  trackBoot?: boolean
 }): Promise<boolean> {
-  if (!options.enabled || process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
-    setInstalledBunAotRuntimePath(null)
-    return false
-  }
-  if (!resolveBunAotTarget()) {
+  if (
+    !options.enabled ||
+    process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ||
+    !resolveBunAotTarget()
+  ) {
     setInstalledBunAotRuntimePath(null)
     return false
   }
   const installPath = bunAotRuntimeInstallPath(options.userDataPath, options.appVersion)
-  if (await fileExists(installPath)) {
-    setInstalledBunAotRuntimePath(installPath)
-    trackLifecycle('boot_active')
-    return true
+  const present = await fileExists(installPath)
+  setInstalledBunAotRuntimePath(present ? installPath : null)
+  if (options.trackBoot !== false) {
+    trackBunAotRuntimeBootOutcome(present)
   }
-  setInstalledBunAotRuntimePath(null)
-  trackLifecycle('boot_fallback', { error_code: 'binary_missing' })
-  return false
+  return present
 }
 
 export class BunAotRuntimeManager {

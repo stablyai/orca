@@ -1,5 +1,6 @@
 import type { PtySessionLifecycle } from '../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import { ipcRenderer } from 'electron'
+import { subscribeToPty, sendPty } from './pty-direct-port-bridge'
 import type { PtyModelRestoreNeededEvent } from '../../../shared/terminal/replay/pty-model-restore-marker'
 import type { TerminalSideEffectBatch } from '../../../shared/terminal/output/terminal-side-effect-facts'
 import type { PreloadApi } from '../../api-types'
@@ -61,45 +62,19 @@ export const ptyStreamAndSerializationApi = {
       midEscape?: true | 'unknown'
     }) => void
   ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: {
-        id: string
-        data: string
-        seq?: number
-        rawLength?: number
-        transformed?: boolean
-        background?: boolean
-        droppedOutput?: boolean
-        midEscape?: true | 'unknown'
-      }
-    ) => callback(data)
-    ipcRenderer.on('pty:data', listener)
-    return () => ipcRenderer.removeListener('pty:data', listener)
+    return subscribeToPty('pty:data', callback)
   },
   onReplay: (callback: (data: { id: string; data: string }) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: { id: string; data: string }) =>
-      callback(data)
-    ipcRenderer.on('pty:replay', listener)
-    return () => ipcRenderer.removeListener('pty:replay', listener)
+    return subscribeToPty('pty:replay', callback)
   },
   onModelRestoreNeeded: (callback: (event: PtyModelRestoreNeededEvent) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, event: PtyModelRestoreNeededEvent) =>
-      callback(event)
-    ipcRenderer.on('pty:modelRestoreNeeded', listener)
-    return () => ipcRenderer.removeListener('pty:modelRestoreNeeded', listener)
+    return subscribeToPty('pty:modelRestoreNeeded', callback)
   },
   onHiddenOutputActivity: (callback: (event: { ids: string[] }) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, event: { ids: string[] }) =>
-      callback(event)
-    ipcRenderer.on('pty:hiddenOutputActivity', listener)
-    return () => ipcRenderer.removeListener('pty:hiddenOutputActivity', listener)
+    return subscribeToPty('pty:hiddenOutputActivity', callback)
   },
   onSideEffect: (callback: (batch: TerminalSideEffectBatch) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, batch: TerminalSideEffectBatch) =>
-      callback(batch)
-    ipcRenderer.on('pty:sideEffect', listener)
-    return () => ipcRenderer.removeListener('pty:sideEffect', listener)
+    return subscribeToPty('pty:sideEffect', callback)
   },
   getSideEffectSnapshot: (id: string): Promise<TerminalSideEffectBatch | null> =>
     ipcRenderer.invoke('pty:sideEffectSnapshot', { id }),
@@ -115,27 +90,18 @@ export const ptyStreamAndSerializationApi = {
       hostLost?: true
     }) => void
   ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: {
-        id: string
-        code: number
-        preserveRendererBinding?: boolean
-        incarnationId?: string
-        hostId?: string
-        ptySourceDisowned?: true
-        replacedByRestart?: true
-        hostLost?: true
-      }
-    ) => callback(data)
-    ipcRenderer.on('pty:exit', listener)
-    return () => ipcRenderer.removeListener('pty:exit', listener)
+    return subscribeToPty('pty:exit', callback)
   },
   onSpawned: (callback: (data: PtySessionLifecycle) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: PtySessionLifecycle) =>
-      callback(data)
-    ipcRenderer.on('pty:spawned', listener)
-    return () => ipcRenderer.removeListener('pty:spawned', listener)
+    return subscribeToPty('pty:spawned', callback)
+  },
+  onDetached: (callback: (data: { id: string }) => void): (() => void) => {
+    return subscribeToPty('pty:detached', callback)
+  },
+  onHeldInputRefused: (
+    callback: (data: { id: string; chars: number; reason: string }) => void
+  ): (() => void) => {
+    return subscribeToPty('pty:heldInputRefused', callback)
   },
   onSerializeBufferRequest: (
     callback: (data: {
@@ -144,26 +110,13 @@ export const ptyStreamAndSerializationApi = {
       opts?: { scrollbackRows?: number }
     }) => void
   ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: {
-        requestId: string
-        ptyId: string
-        opts?: { scrollbackRows?: number }
-      }
-    ) => callback(data)
-    ipcRenderer.on('pty:serializeBuffer:request', listener)
-    return () => ipcRenderer.removeListener('pty:serializeBuffer:request', listener)
+    return subscribeToPty('pty:serializeBuffer:request', callback)
   },
   onClearBufferRequest: (callback: (data: { ptyId: string }) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: { ptyId: string }) => callback(data)
-    ipcRenderer.on('pty:clearBuffer:request', listener)
-    return () => ipcRenderer.removeListener('pty:clearBuffer:request', listener)
+    return subscribeToPty('pty:clearBuffer:request', callback)
   },
   onResetInputModesRequest: (callback: (data: { ptyId: string }) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: { ptyId: string }) => callback(data)
-    ipcRenderer.on('pty:resetInputModes:request', listener)
-    return () => ipcRenderer.removeListener('pty:resetInputModes:request', listener)
+    return subscribeToPty('pty:resetInputModes:request', callback)
   },
   sendSerializedBuffer: (
     requestId: string,
@@ -176,7 +129,7 @@ export const ptyStreamAndSerializationApi = {
       kittyKeyboardFlags?: number
     } | null
   ): void => {
-    ipcRenderer.send('pty:serializeBuffer:response', { requestId, snapshot })
+    sendPty('pty:serializeBuffer:response', { requestId, snapshot })
   },
   declarePendingPaneSerializer: (paneKey: string): Promise<number> =>
     ipcRenderer.invoke('pty:declarePendingPaneSerializer', { paneKey }),

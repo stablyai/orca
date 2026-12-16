@@ -47,6 +47,7 @@ import {
   createBranchSwitchHost,
   storeBackedBranchSwitchSources
 } from '../integrations/git/runtime-branch-switch-host'
+import type { AgentModelCatalogService } from '../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import { OrcaRuntimeWithFileCommands } from './runtime-file-command-state'
 import { getWorktreeCreatePrefetchGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -56,6 +57,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
     getRuntimeSettings: () => this.requireStore().getSettings(),
     getCommitMessageAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment(),
+    getStructuredAgentModelCatalog: () => this.structuredAgentModelCatalog(),
     // Override the resolver's one-second linked-issue cache so template generation sees link/unlink immediately.
     getWorktreeLinkedIssue: (worktreeId) => {
       const store = this.store
@@ -103,6 +105,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   })
 
   protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
+  abstract structuredAgentModelCatalog(): Promise<AgentModelCatalogService | undefined>
 
   /** The worktree a Review with AI run uses, on this host; SSH hosts this process does not serve throw. */
   async resolveAiReviewTarget(selector: string): Promise<AiReviewTarget> {

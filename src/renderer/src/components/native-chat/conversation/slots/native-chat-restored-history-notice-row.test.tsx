@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { agentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { i18n } from '@/i18n/i18n'
@@ -18,7 +21,10 @@ beforeAll(async () => {
       auto: { lib: { agent: { catalog: { '691dd11789': 'Antigravity-ZH' } } } },
       components: {
         'native-chat': {
-          failureWords: { sessionRestoredWithHistory: 'RESTORED-ZH {{agent}}' }
+          failureWords: {
+            sessionRestoredWithHistory: 'RESTORED-ZH {{agent}}',
+            sessionReplacedForMcpServers: 'MCP-REPLACED-ZH'
+          }
         }
       }
     },
@@ -46,7 +52,10 @@ function hostText(hostName: string): string {
 }
 
 /** What an Antigravity chat's transcript row shows for one restored-session status line. */
-function shownRow(text: string): string {
+function shownRow(
+  text: string,
+  failure: AgentSessionFailureFact = agentSessionFailureFact('sessionRestoredWithHistory')
+): string {
   const message: NativeChatMessage = {
     id: 'restored',
     role: 'system',
@@ -57,7 +66,7 @@ function shownRow(text: string): string {
         type: 'text',
         text,
         tone: 'warning',
-        failure: agentSessionFailureFact('sessionRestoredWithHistory')
+        failure
       }
     ]
   }
@@ -110,5 +119,11 @@ describe('restored-with-history notice under a translated agent label', () => {
     expect(shownRow(extra)).toContain(extra)
     const otherAgent = hostText('Codex')
     expect(shownRow(otherAgent)).toContain(otherAgent)
+  })
+
+  it('translates the host words for an MCP replacement', () => {
+    const fact = agentSessionFailureFact('sessionReplacedForMcpServers')
+    const host = agentSessionFailureWords(fact, { surface: 'row', agentName: 'Antigravity' }).text
+    expect(shownRow(host, fact)).toContain('MCP-REPLACED-ZH')
   })
 })

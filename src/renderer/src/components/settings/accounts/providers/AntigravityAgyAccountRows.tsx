@@ -1,7 +1,7 @@
-import { AlertCircle, LogIn, RefreshCw, Save, UserPlus } from 'lucide-react'
+import { AlertCircle, LogIn, RefreshCw, Save } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { agyAccountSearchText, agyAccountView, usesUnifiedLogin } from './antigravity-account-view'
+import { agyAccountSearchText, agyAccountView } from './antigravity-account-view'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
@@ -36,7 +36,8 @@ export function AntigravityAgyAccountRows({
   reorder,
   rename,
   pause,
-  signIn
+  signIn,
+  terminalOnly = false
 }: {
   state: AntigravityAccountState | null
   view?: ReturnType<typeof agyAccountView>
@@ -52,6 +53,8 @@ export function AntigravityAgyAccountRows({
   pause?: AccountsPanePaused
   /** This host's in-app agy sign-in; absent where Orca can't run it (a WSL distro). */
   signIn?: AntigravityChatSignInControls
+  /** Chats sign in another way, so agy's active account serves only the terminal. */
+  terminalOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -103,12 +106,9 @@ export function AntigravityAgyAccountRows({
           'The native account changed. Select a saved account again before launching agy.'
         )
   const changedNote = <span className="text-status-warning-text">{changedText}</span>
-  // An expired login already offers Sign in again on its row.
-  const addsAccount =
-    !adc &&
-    Boolean(state?.currentAccount) &&
-    !signingIn &&
-    (currentExpiredAt === undefined || !signIn)
+  // An expired login shows a failed sign-in on its row; any other login, under the accounts.
+  const alertBelow =
+    !adc && Boolean(state?.currentAccount) && !signingIn && currentExpiredAt === undefined
   // An error about the current login shows on its card when there is one, else above the cards.
   const currentCard = Boolean(
     showCurrent &&
@@ -176,15 +176,7 @@ export function AntigravityAgyAccountRows({
     )
   }
   // A running sign-in takes the current login's place; its panel sits under the header.
-  if (showCurrent && !signingIn && usesUnifiedLogin(state)) {
-    cards.push(
-      <AntigravityAgySignedInCard
-        key="current"
-        error={currentError}
-        note={changed ? changedNote : null}
-      />
-    )
-  } else if (showCurrent && !adc && !signingIn && state && !state.currentAccount) {
+  if (showCurrent && !adc && !signingIn && state && !state.currentAccount) {
     cards.push(
       <AccountCard
         key="signed-out"
@@ -310,7 +302,12 @@ export function AntigravityAgyAccountRows({
                 ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
                 : launchesUse && active
                   ? t('accounts.antigravity.loginNow', "agy's login right now")
-                  : null
+                  : active && terminalOnly && !adc
+                    ? t(
+                        'accounts.antigravity.terminalUses',
+                        'agy in the terminal uses this account'
+                      )
+                    : null
           return (
             <AntigravitySavedAccountCard
               key={account.id}
@@ -320,6 +317,7 @@ export function AntigravityAgyAccountRows({
               drifted={Boolean(launchesUse)}
               selecting={selectingId === account.id}
               limits={readings.get(account.id)}
+              unreadStatus={view.unreadStatus(account.id)}
               paused={pause?.isPaused('antigravity', account.id) === true}
               onTogglePause={pause && (() => pause.toggle('antigravity', account.id))}
               adc={adc}
@@ -331,7 +329,7 @@ export function AntigravityAgyAccountRows({
               busy={busy}
               rename={rename}
               signInAgain={
-                !adc && !usesUnifiedLogin(state) && signIn
+                !adc && signIn
                   ? { disabled: signIn.signInDisabled, onClick: signIn.addAccount }
                   : undefined
               }
@@ -343,6 +341,27 @@ export function AntigravityAgyAccountRows({
           )
         }}
       />
+    )
+  }
+  if (showSetup && alertBelow && signInAlert) {
+    cards.push(
+      <p key="sign-in-alert" className="text-xs">
+        {signInAlert}
+      </p>
+    )
+  } else if (showSetup && !signIn && !adc && state?.currentAccount) {
+    // Where Orca can't run agy's sign-in (a WSL distro), adding an account takes these steps.
+    cards.push(
+      <p
+        key="add-help"
+        data-settings-row=""
+        className="py-3 text-settings-detail text-muted-foreground"
+      >
+        {t(
+          'accounts.antigravity.addAccountHelp',
+          'To add an account, run /logout in agy, sign in again, then Save it here.'
+        )}
+      </p>
     )
   }
   return (
@@ -358,33 +377,6 @@ export function AntigravityAgyAccountRows({
         />
       ) : null}
       {cards}
-      {showSetup && addsAccount && (
-        <div data-settings-row="" className="flex flex-wrap items-center gap-3 py-3">
-          <p className="min-w-0 flex-1 basis-48 text-settings-detail text-muted-foreground">
-            {signIn
-              ? (signInAlert ??
-                t(
-                  'accounts.antigravity.addAccountInApp',
-                  'Sign in to another Google account. Both stay saved here to switch between.'
-                ))
-              : t(
-                  'accounts.antigravity.addAccountHelp',
-                  'To add an account, run /logout in agy, sign in again, then Save it here.'
-                )}
-          </p>
-          {signIn && (
-            <Button
-              size="toolbar"
-              variant="outline"
-              disabled={busy || signIn.signInDisabled}
-              onClick={signIn.addAccount}
-            >
-              <UserPlus />
-              {t('accounts.antigravity.addAccount', 'Add account')}
-            </Button>
-          )}
-        </div>
-      )}
     </>
   )
 }

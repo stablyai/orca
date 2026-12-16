@@ -7,7 +7,12 @@ import { mascotAvatar, PICKABLE_BOT_MASCOT_IDS } from '../../../../../shared/bot
 
 const mocks = vi.hoisted(() => {
   const catalog: Bot[] = []
-  return { catalog, uploadBotAvatar: vi.fn(), readBotAvatarPng: vi.fn(async () => null) }
+  const look: { src: string | null; outfit: null; held: boolean } = {
+    src: null,
+    outfit: null,
+    held: false
+  }
+  return { catalog, look, uploadBotAvatar: vi.fn(), readBotAvatarPng: vi.fn(async () => null) }
 })
 
 vi.mock('@/lib/bot-catalog', () => ({
@@ -16,7 +21,7 @@ vi.mock('@/lib/bot-catalog', () => ({
   readBotAvatarPng: mocks.readBotAvatarPng
 }))
 vi.mock('@/components/bots/bot-avatar-image', () => ({
-  useBotAvatarLook: () => ({ src: null, outfit: null })
+  useBotAvatarLook: () => mocks.look
 }))
 vi.mock('@/lib/bot-host-refresh', () => ({ beginBotHostUpdate: () => () => {} }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
@@ -57,6 +62,7 @@ describe('useBotPictureSetting', () => {
     stop()
     vi.useRealTimers()
     vi.clearAllMocks()
+    mocks.look = { src: null, outfit: null, held: false }
   })
 
   it('notes a pick as a choice and holds a ledger op until its save is acknowledged', async () => {
@@ -138,5 +144,25 @@ describe('useBotPictureSetting', () => {
       { kind: 'choice', key: KEY },
       { kind: 'idle', key: KEY }
     ])
+  })
+
+  it("never takes an earlier version's held picture as the kept upload's bytes", () => {
+    const upload = bot({ avatar: 'upload:v2' })
+    mocks.look = { src: 'data:image/png;base64,VjE=', outfit: null, held: true }
+    const { result } = renderHook(() => useBotPictureSetting(upload, vi.fn()))
+    expect(result.current.custom?.src).toBeNull()
+
+    // Undo needs the replaced upload's bytes; they are read from the host, not taken from the screen.
+    act(() => result.current.upload('TkVX', 0))
+    expect(mocks.readBotAvatarPng).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps the kept upload's own picture", () => {
+    mocks.look = { src: 'data:image/png;base64,VjI=', outfit: null, held: false }
+    const { result } = renderHook(() => useBotPictureSetting(bot({ avatar: 'upload:v2' }), vi.fn()))
+    expect(result.current.custom?.src).toBe('data:image/png;base64,VjI=')
+
+    act(() => result.current.upload('TkVX', 0))
+    expect(mocks.readBotAvatarPng).not.toHaveBeenCalled()
   })
 })

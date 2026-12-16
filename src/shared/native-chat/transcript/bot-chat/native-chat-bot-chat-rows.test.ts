@@ -206,12 +206,59 @@ it("keeps waiting mail, refused or unsent requests, failures, action cards and r
   ).toBe('kept')
 })
 
-it('leaves item bookkeeping out, and draws an ask as Needs you', () => {
+it('folds botContext and tidyUp notices as updates', () => {
+  expect(
+    nativeChatBotChatRowKind(
+      row(
+        {
+          blocks: [
+            {
+              type: 'text',
+              text: 'Updated soul applied · Memory edited outside this chat',
+              presentation: 'bot-context',
+              botContext: { botId: 'b1', changed: ['soul', 'memory'] }
+            }
+          ]
+        },
+        'system'
+      )
+    )
+  ).toBe('update')
+  expect(
+    nativeChatBotChatRowKind(
+      row(
+        {
+          blocks: [
+            {
+              type: 'text',
+              text: 'Tidied memory · 2 changes',
+              presentation: 'bot-tidy-up',
+              tidyUp: { botId: 'b1', changes: 2 }
+            }
+          ]
+        },
+        'system'
+      )
+    )
+  ).toBe('update')
+})
+
+it("folds the agent's own status moves as updates, hides owner/comment bookkeeping, and draws asks as Needs you", () => {
   const moved = row(
     {
       botItemNote: {
         noteId: 'n',
         by: 'bot',
+        entries: [{ ...ITEM, status: 'done', event: 'status', from: 'working', to: 'done' }]
+      }
+    },
+    'system'
+  )
+  const ownerMove = row(
+    {
+      botItemNote: {
+        noteId: 'n-owner-move',
+        by: 'owner',
         entries: [{ ...ITEM, status: 'done', event: 'status', from: 'working', to: 'done' }]
       }
     },
@@ -223,6 +270,16 @@ it('leaves item bookkeeping out, and draws an ask as Needs you', () => {
         noteId: 'n',
         by: 'owner',
         entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'Looks good' }]
+      }
+    },
+    'system'
+  )
+  const botComment = row(
+    {
+      botItemNote: {
+        noteId: 'n-bot-comment',
+        by: 'bot',
+        entries: [{ ...ITEM, status: 'working', event: 'commented', text: 'Working on it' }]
       }
     },
     'system'
@@ -240,7 +297,9 @@ it('leaves item bookkeeping out, and draws an ask as Needs you', () => {
     },
     'system'
   )
-  expect(nativeChatBotChatRowKind(moved)).toBe('hidden')
+  expect(nativeChatBotChatRowKind(moved)).toBe('update')
+  expect(nativeChatBotChatRowKind(ownerMove)).toBe('hidden')
   expect(nativeChatBotChatRowKind(ownerComment)).toBe('hidden')
+  expect(nativeChatBotChatRowKind(botComment)).toBe('hidden')
   expect(nativeChatBotChatRowKind(asked)).toBe('ask')
 })

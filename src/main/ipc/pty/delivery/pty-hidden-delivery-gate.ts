@@ -11,6 +11,12 @@ import {
   type HiddenTailChunk,
   type RetainedHiddenPtyTail
 } from './pty-hidden-delivery-tail'
+import {
+  clearHiddenPtyGateCollections,
+  collectHiddenPtyIdsForWindowPredicate,
+  detachPtyHiddenGateStateForMove,
+  resetHiddenPtyDeliveryStateForWindowPredicate
+} from './pty-hidden-delivery-window-scope'
 
 export type HiddenPtyDeliveryGateSettings = Pick<
   GlobalSettings,
@@ -270,37 +276,49 @@ export function hiddenRendererPtyDropEpisode(id: string): number | undefined {
   return droppedSinceHiddenPtys.get(id)?.episode
 }
 
-/** Reload clears renderer-owned marks/interest; runtime marks and unrestored drop episodes must survive. */
-export function resetRendererScopedHiddenPtyDeliveryState(): void {
-  hiddenRendererPtys.clear()
-  lastHiddenOutputActivityNoticeAt.clear()
-  deliveryInterestRendererPtys.clear()
-  rendererClaimedHiddenPtys.clear()
-  rendererRetainingGraphicsPtys.clear()
-  rendererRetainingTailPtys.clear()
-  visibleReportUnhideEpisodes.clear()
-  // The dead page's xterm is gone, so its tails have nothing to continue; the episodes restore from a snapshot.
-  clearHiddenPtyTails()
-  for (const latch of droppedSinceHiddenPtys.values()) {
-    delete latch.markerWithheld
-  }
-  for (const id of runtimeOwnedHiddenRendererPtys) {
-    hiddenRendererPtys.add(id)
-  }
+const hiddenGateState = {
+  hiddenRendererPtys,
+  lastHiddenOutputActivityNoticeAt,
+  deliveryInterestRendererPtys,
+  rendererClaimedHiddenPtys,
+  rendererRetainingGraphicsPtys,
+  rendererRetainingTailPtys,
+  visibleReportUnhideEpisodes,
+  runtimeOwnedHiddenRendererPtys,
+  droppedSinceHiddenPtys
+}
+
+/** Appends every PTY ID with renderer-owned hidden-gate state matching the predicate. */
+export function collectRendererScopedHiddenPtyIdsForPredicate(
+  shouldCollect: (id: string) => boolean,
+  into: Set<string>
+): void {
+  collectHiddenPtyIdsForWindowPredicate(hiddenGateState, shouldCollect, into)
+}
+
+/** Reload/close of one window clears renderer-owned marks only for PTYs held by that window. */
+export function resetRendererScopedHiddenPtyDeliveryStateForPredicate(
+  shouldReset: (id: string) => boolean
+): boolean {
+  return resetHiddenPtyDeliveryStateForWindowPredicate(
+    hiddenGateState,
+    shouldReset,
+    discardHiddenPtyTail
+  )
+}
+
+/** Detaches the outgoing window's hidden/interest claims when a PTY moves to another window. */
+export function detachPtyHiddenGateStateForWindowMove(id: string): boolean {
+  return detachPtyHiddenGateStateForMove(
+    hiddenGateState,
+    id,
+    unmarkHiddenRendererPty,
+    discardHiddenPtyTail
+  )
 }
 
 export function clearHiddenRendererPtyDeliveryState(id: string): void {
-  hiddenRendererPtys.delete(id)
-  lastHiddenOutputActivityNoticeAt.delete(id)
-  runtimeOwnedHiddenRendererPtys.delete(id)
-  rendererClaimedHiddenPtys.delete(id)
-  rendererRetainingGraphicsPtys.delete(id)
-  rendererRetainingTailPtys.delete(id)
-  visibleReportUnhideEpisodes.delete(id)
-  deliveryInterestRendererPtys.delete(id)
-  droppedSinceHiddenPtys.delete(id)
-  discardHiddenPtyTail(id)
-  clearPtyEscapeBoundary(id)
+  clearHiddenPtyGateCollections(hiddenGateState, id, discardHiddenPtyTail, clearPtyEscapeBoundary)
 }
 
 export type HiddenRendererPtyDeliveryDebug = {
