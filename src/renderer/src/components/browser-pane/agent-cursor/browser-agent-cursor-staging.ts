@@ -66,7 +66,7 @@ export function retireBrowserAgentActivity(
 export function retractActivityCursor(pageId: string, activityId?: string): void {
   const staging = activityId ? writableStaging(pageId) : stagingByPage.get(pageId)
   if (staging) {
-    staging.pending = undefined
+    staging.pending = staging.pending?.event.activityId ? staging.pending : undefined
     if (activityId) {
       staging.retracted = { activityId }
     }
