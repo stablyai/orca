@@ -250,31 +250,33 @@ function MobileNativeChatWorkerDockImpl({
   return (
     <>
       {parts === null ? null : (
-        <View style={stripList} testID="worker-dock-strip">
-          <View style={strip.box}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={line}
-              hitSlop={spacing.xs}
-              style={({ pressed }) => [strip.header, styles.header, pressed && strip.pressed]}
-              onPress={() => setOpen(true)}
-            >
-              <View style={styles.dotSlot}>
-                <AgentStateDot
-                  state={dotState(shown[0].state)}
-                  size={WORKER_DOCK_RING_SIZE}
-                  ringStrokeWidth={WORKER_DOCK_RING_STROKE}
-                  decorative
-                />
+        <Pressable
+          testID="worker-dock-strip"
+          accessibilityRole="button"
+          accessibilityLabel={line}
+          style={[stripList, styles.hitArea]}
+          onPress={() => setOpen(true)}
+        >
+          {({ pressed }) => (
+            <View style={strip.box}>
+              <View style={[strip.header, styles.header, pressed && strip.pressed]}>
+                <View style={styles.dotSlot}>
+                  <AgentStateDot
+                    state={dotState(shown[0].state)}
+                    size={WORKER_DOCK_RING_SIZE}
+                    ringStrokeWidth={WORKER_DOCK_RING_STROKE}
+                    decorative
+                  />
+                </View>
+                <Text style={styles.line} numberOfLines={1} ellipsizeMode="tail">
+                  {parts.count}
+                  {parts.status ? <Text style={styles.status}>{` · ${parts.status}`}</Text> : null}
+                </Text>
+                <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
               </View>
-              <Text style={styles.line} numberOfLines={1} ellipsizeMode="tail">
-                {parts.count}
-                {parts.status ? <Text style={styles.status}>{` · ${parts.status}`}</Text> : null}
-              </Text>
-              <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
-            </Pressable>
-          </View>
-        </View>
+            </View>
+          )}
+        </Pressable>
       )}
       {sheet}
     </>
@@ -289,6 +291,11 @@ const WORKER_DOCK_RING_SIZE = 12
 const WORKER_DOCK_RING_STROKE = 1.5
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  // The strip's 4pt vertical margins as padding: the clipped 36pt box keeps a 44pt tap target.
+  hitArea: {
+    marginVertical: 0,
+    paddingVertical: spacing.xs
+  },
   header: {
     gap: spacing.xs
   },

@@ -152,9 +152,8 @@ describe('SourceControlScopeProvider retained view invariants', () => {
         })
       })
       activeFlags[i] = false
-      act(() => {
-        rerender(renderAll())
-      })
+      // Rerender already uses act. An in-loop callback pins the marker via React's debug stack.
+      rerender(renderAll())
     }
 
     act(() => {
