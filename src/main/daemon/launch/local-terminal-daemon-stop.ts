@@ -45,20 +45,19 @@ export async function isLocalTerminalDaemonLive(userDataPath: string): Promise<b
   return (await liveDaemonProtocols(userDataPath)).length > 0
 }
 
+export class UnverifiedTerminalDaemonError extends Error {}
+
 /** Pin confirmation to the observed generations, including replacements on the same socket. */
 async function readLocalTerminalDaemons(userDataPath: string) {
   const live = await liveDaemonProtocols(userDataPath)
   return Promise.all(
     live.map(async ({ dir, protocol, relay }) => {
       const record = parseDaemonPidFile(await readFile(getDaemonPidPath(dir, protocol), 'utf8'))
-      if (
-        !record ||
-        !Number.isSafeInteger(record.pid) ||
-        record.pid <= 0 ||
-        record.startedAtMs === null ||
-        !record.launchNonce
-      ) {
+      if (!record || !Number.isSafeInteger(record.pid) || record.pid <= 0) {
         throw new Error('Could not verify the running terminal daemon.')
+      }
+      if (record.startedAtMs === null || !record.launchNonce) {
+        throw new UnverifiedTerminalDaemonError('Missing terminal daemon identity.')
       }
       const { pid, startedAtMs, launchNonce } = record
       const target = JSON.stringify([relay, protocol, pid, startedAtMs, launchNonce])
@@ -102,7 +101,7 @@ export async function stopLocalTerminalDaemons(
   }
   for (const { dir, protocol, relay, identity } of live) {
     await cleanupDaemonForProtocol(dir, protocol, identity, {
-      onShutdownDispatched: relay ? undefined : () => onPrimaryShutdown?.(protocol, identity)
+      onShutdownConfirmed: relay ? undefined : () => onPrimaryShutdown?.(protocol, identity)
     })
   }
   if (process.platform === 'darwin') {

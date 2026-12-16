@@ -8,7 +8,11 @@ import { track } from '../../telemetry/client'
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
 import { hasInProcessTerminalSessions } from '../../ipc/pty/provider/kill-all'
-import { isHostQuitPending, isHostStoppingOrShuttingDown } from '../quit/host-shutdown-state'
+import {
+  getHostDaemonLaunchSignal,
+  isHostQuitPending,
+  isHostStoppingOrShuttingDown
+} from '../quit/host-shutdown-state'
 import {
   getDaemonEndpointFacts,
   getDaemonLifecycleEpoch,
@@ -141,15 +145,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     track('daemon_start_failed', classifyError(error))
   }
   const runDaemonPtyProviderStartup = async (
-    signal: AbortSignal,
-    options: {
-      lazy: boolean
-      shouldInstall?: () => boolean
-      shouldKillOnAbort?: () => boolean
-      onCommitted?: () => void
-    }
+    options: Partial<DeferredDaemonInitContext> & { signal: AbortSignal; lazy: boolean }
   ): Promise<void> => {
-    const { lazy } = options
+    const { lazy, signal } = options
     logStartupMilestone('startup-service-start', {
       service: 'daemon-pty-provider',
       ...(lazy ? { lazy: true } : {})
@@ -161,7 +159,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       spawnAdmission: resolveTerminalSpawnAdmissionMode(),
       shouldInstall: options.shouldInstall,
       shouldKillOnAbort: options.shouldKillOnAbort,
-      onCommitted: options.onCommitted
+      onCommitted: lazy ? options.onCommitted : undefined
     })
     if (!getDaemonProvider()) {
       return
@@ -173,6 +171,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       const { restartLocalTerminalsAfterElevation } =
         await import('../../windows/windows-administrator-restart')
       await restartLocalTerminalsAfterElevation(signal)
+      options.onCommitted?.()
     }
     // Retained shells keep their launch-time Codex home despite routing changes.
     const { hasRetainedManagedHostPane, hasAnyRetainedCodexPane } =
@@ -216,6 +215,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     // clean idle desktop profiles defer spawning `orcad` until first local PTY or relay demand.
     startDaemonPtyProvider: async (signal) => {
       const startupEpoch = getDaemonLifecycleEpoch()
+      const launchSignal = getHostDaemonLaunchSignal()
       const hasRetainedCodexPane =
         !state.isServeMode && state.store !== null
           ? (await inspectRecordedRetainedCodexPanes()).hasAnyRetainedCodexPane
@@ -227,13 +227,12 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       })
       const armDeferredStartup = (): void => {
         registerDeferredDaemonProviderInitializer(
-          async (ctx: DeferredDaemonInitContext) => {
+          async (ctx) => {
             try {
-              await runDaemonPtyProviderStartup(ctx.signal, {
-                lazy: true,
-                shouldInstall: () => ctx.shouldInstall() && !hasInProcessTerminalSessions(),
-                shouldKillOnAbort: ctx.shouldKillOnAbort,
-                onCommitted: ctx.onCommitted
+              await runDaemonPtyProviderStartup({
+                ...ctx,
+                lazy: deferStartup,
+                shouldInstall: () => ctx.shouldInstall() && !hasInProcessTerminalSessions()
               })
             } catch (error) {
               if (!ctx.signal.aborted) {
@@ -245,17 +244,17 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
           { onTimeout: reportDaemonError }
         )
       }
+      const eligible = (): boolean =>
+        !signal.aborted &&
+        startupEpoch === getDaemonLifecycleEpoch() &&
+        !getDaemonProvider() &&
+        !hasInProcessTerminalSessions()
       const shouldInstall = (): boolean => {
-        if (
-          signal.aborted ||
-          startupEpoch !== getDaemonLifecycleEpoch() ||
-          getDaemonProvider() !== null ||
-          hasInProcessTerminalSessions()
-        ) {
+        if (!eligible()) {
           return false
         }
-        if (isHostQuitPending()) {
-          // Admission stays fenced until a veto. Committed teardown drops this initializer.
+        if (isHostQuitPending() || launchSignal.aborted) {
+          // A veto or a changed uninstall plan restores admission. Commit drops the initializer.
           armDeferredStartup()
           return false
         }
@@ -269,7 +268,15 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         armDeferredStartup()
         return
       }
-      await runDaemonPtyProviderStartup(signal, { lazy: false, shouldInstall })
+      try {
+        await runDaemonPtyProviderStartup({ signal, lazy: false, shouldInstall })
+      } catch (error) {
+        // An aborted launcher may reject before it reaches the next installation check.
+        if (!launchSignal.aborted || !eligible()) {
+          throw error
+        }
+        armDeferredStartup()
+      }
     },
     // Restored PTYs need live ORCA_AGENT_HOOK_* endpoint state before reconnecting.
     startAgentHookServer: async () => {

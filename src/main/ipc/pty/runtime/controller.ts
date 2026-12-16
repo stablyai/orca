@@ -133,9 +133,9 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
       return getLocalAutomaticWorkStatus(getLocalPtyProvider())
     },
-    resumeAutomaticWork: async () => {
+    resumeAutomaticWork: async (preview) => {
       await awaitLocalPtyStartup(null)
-      return resumeLocalAutomaticWork(getLocalPtyProvider())
+      return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
     },
     write: (ptyId, data, inputKind) => writePtyFromRuntimeController(deps, ptyId, data, inputKind),
     writeWithSettlement: (ptyId, data, inputKind) =>

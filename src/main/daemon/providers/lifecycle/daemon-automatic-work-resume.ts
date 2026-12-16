@@ -20,6 +20,7 @@ import type {
 } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import type {
   AutomaticWorkResumeOutcome,
+  AutomaticWorkResumePreview,
   AutomaticWorkStatus
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -28,10 +29,7 @@ import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { isDeferredDaemonInitPending } from './daemon-provider-state'
-import {
-  deferredTerminalLimitToken,
-  resolveTerminalLimitNonce
-} from './daemon-deferred-terminal-limit'
+import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 
 type LocalDaemons = { current: DaemonPtyAdapter; legacy: readonly DaemonPtyAdapter[] }
 
@@ -50,9 +48,17 @@ export async function getLocalAutomaticWorkStatus(
   provider: IPtyProvider
 ): Promise<AutomaticWorkStatus | null> {
   const daemons = localDaemons(provider)
-  if (daemons || !isDeferredDaemonInitPending()) {
-    return (await daemons?.current.getAutomaticWorkStatus()) ?? null
+  if (daemons) {
+    const legacyDaemonNonces = daemons.legacy.flatMap(
+      (adapter) => adapter.getLastAuthenticatedDaemonIdentity()?.launchNonce ?? []
+    )
+    const status = await daemons.current.getAutomaticWorkStatus()
+    return status && { ...status, legacyDaemonNonces }
   }
+  if (!isDeferredDaemonInitPending()) {
+    return null
+  }
+  const daemonNonce = deferredDaemonPreviewToken()
   const markerPath = automaticWorkMarkerPathFor(getDaemonPidPath(getDaemonRuntimeDirPath()))
   const [marker, records] = await Promise.all([
     readFile(markerPath, 'utf8').catch(() => ''),
@@ -62,6 +68,7 @@ export async function getLocalAutomaticWorkStatus(
   ])
   const now = Date.now()
   return {
+    daemonNonce,
     admission: resolveTerminalSpawnAdmissionMode(),
     mode: decideStartupAutomaticWorkMode(
       parseAutomaticWorkRunMarker(marker),
@@ -72,22 +79,25 @@ export async function getLocalAutomaticWorkStatus(
   }
 }
 
-// Resume current and legacy generations; only the current result is authoritative.
+// A stale current preview must not clear any of the legacy hosts either.
 export async function resumeLocalAutomaticWork(
-  provider: IPtyProvider
+  provider: IPtyProvider,
+  { daemonNonce, legacyDaemonNonces }: AutomaticWorkResumePreview
 ): Promise<AutomaticWorkResumeOutcome> {
   const daemons = localDaemons(provider)
   if (!daemons) {
     return null
   }
-  const [current] = await Promise.allSettled([
-    daemons.current.resumeAutomaticWork(),
-    ...daemons.legacy.map((adapter) => adapter.resumeAutomaticWork())
-  ])
-  if (current.status === 'rejected') {
-    throw current.reason
-  }
-  return current.value
+  const current = await daemons.current.resumeAutomaticWork(resolveDaemonPreviewNonce(daemonNonce))
+  await Promise.allSettled(
+    daemons.legacy.flatMap((adapter) => {
+      const nonce = adapter.getLastAuthenticatedDaemonIdentity()?.launchNonce
+      return nonce && legacyDaemonNonces?.includes(nonce)
+        ? [adapter.resumeAutomaticWork(nonce)]
+        : []
+    })
+  )
+  return current
 }
 
 export async function localTerminalLimit(
@@ -100,7 +110,7 @@ export async function localTerminalLimit(
     if (update === undefined && isDeferredDaemonInitPending()) {
       const policy = new HostTerminalPolicy()
       try {
-        return { ...(await policy.status(deferredTerminalLimitToken())), deferred: true }
+        return { ...(await policy.status(deferredDaemonPreviewToken())), deferred: true }
       } finally {
         policy.dispose()
       }
@@ -108,7 +118,7 @@ export async function localTerminalLimit(
     return null
   }
   const request = update
-    ? { ...update, daemonNonce: resolveTerminalLimitNonce(update.daemonNonce) }
+    ? { ...update, daemonNonce: resolveDaemonPreviewNonce(update.daemonNonce) }
     : undefined
   return (await daemons.current.terminalLimit(request)) ?? null
 }

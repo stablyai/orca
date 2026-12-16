@@ -28,16 +28,6 @@ export function countOrcaUninstallPendingKept(plan: OrcaUninstallPlan): number {
   ).length
 }
 
-/** The scripts stay while any agent still runs them; once a retry clears the last agent they can go. */
-export function shouldRemoveHookScriptsAfterAgentRetry(plan: OrcaUninstallPlan): boolean {
-  return (
-    plan.otherOrcaBuildName === null &&
-    plan.hookScripts !== null &&
-    plan.hookScripts.state !== 'removed' &&
-    plan.agents.every((entry) => entry.state === 'removed' || entry.state === 'kept-shared')
-  )
-}
-
 // An entry the step ran on but the returned plan no longer lists is gone from disk.
 function mergeById<T extends { state: OrcaUninstallEntryState }>(
   previous: T[],
@@ -76,7 +66,12 @@ export function mergeOrcaUninstallStepResult(
 ): OrcaUninstallPlan {
   switch (step) {
     case 'agent-hooks':
-      return { ...previous, agents: mergeById(previous.agents, next.agents, agentId, only) }
+      return {
+        ...previous,
+        agents: mergeById(previous.agents, next.agents, agentId, only),
+        hookScripts:
+          previous.hookScripts?.state === 'kept-shared' ? next.hookScripts : previous.hookScripts
+      }
     case 'cli-command':
       return { ...previous, cliCommand: mergeSimple(previous.cliCommand, next.cliCommand) }
     case 'background-service':

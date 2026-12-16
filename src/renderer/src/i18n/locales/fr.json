@@ -1648,7 +1648,8 @@
         "otherBuildUsesHooks": "{{otherBuild}} utilise toujours ces hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} les utilise toujours.",
         "stillInstalledUnits": "Toujours installés : {{units}}",
-        "stillUsedByAgents": "Toujours utilisé par {{names}}."
+        "stillUsedByAgents": "Toujours utilisé par {{names}}.",
+        "unverifiedDaemon": "Orca n’a pas pu vérifier l’identifiant du processus. Arrêtez manuellement le processus d’arrière-plan du terminal."
       }
     },
     "notifications": {

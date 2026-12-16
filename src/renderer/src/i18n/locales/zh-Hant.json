@@ -2413,7 +2413,8 @@
         "otherBuildUsesHooks": "{{otherBuild}} 仍在使用這些鉤子。",
         "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它們。",
         "stillInstalledUnits": "仍處於安裝狀態：{{units}}",
-        "stillUsedByAgents": "{{names}} 仍在使用。"
+        "stillUsedByAgents": "{{names}} 仍在使用。",
+        "unverifiedDaemon": "Orca 無法驗證行程 ID。請手動停止終端機背景行程。"
       }
     },
     "notifications": {

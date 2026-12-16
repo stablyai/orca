@@ -1188,7 +1188,8 @@
         "otherBuildUsesHooks": "{{otherBuild}} が引き続きこれらのフックを使用しています。",
         "otherBuildUsesScripts": "{{otherBuild}} が引き続き使用しています。",
         "stillInstalledUnits": "まだインストールされています: {{units}}",
-        "stillUsedByAgents": "{{names}} が引き続き使用しています。"
+        "stillUsedByAgents": "{{names}} が引き続き使用しています。",
+        "unverifiedDaemon": "Orca はプロセス ID を確認できませんでした。ターミナルのバックグラウンドプロセスを手動で停止してください。"
       }
     },
     "notifications": {

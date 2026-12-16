@@ -2747,7 +2747,8 @@
         "otherBuildUsesHooks": "{{otherBuild}} всё ещё использует эти хуки.",
         "otherBuildUsesScripts": "{{otherBuild}} всё ещё использует их.",
         "stillInstalledUnits": "Всё ещё установлено: {{units}}",
-        "stillUsedByAgents": "Всё ещё используется: {{names}}."
+        "stillUsedByAgents": "Всё ещё используется: {{names}}.",
+        "unverifiedDaemon": "Orca не удалось проверить идентификатор процесса. Остановите фоновый процесс терминалов вручную."
       }
     },
     "notifications": {

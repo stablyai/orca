@@ -3288,7 +3288,8 @@
         "otherBuildUsesHooks": "{{otherBuild}} ainda usa estes hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} ainda os usa.",
         "stillInstalledUnits": "Ainda instalados: {{units}}",
-        "stillUsedByAgents": "Ainda usado por {{names}}."
+        "stillUsedByAgents": "Ainda usado por {{names}}.",
+        "unverifiedDaemon": "O Orca não conseguiu verificar o ID do processo. Pare manualmente o processo em segundo plano do terminal."
       }
     },
     "notifications": {

@@ -2015,7 +2015,8 @@
         "otherBuildUsesHooks": "{{otherBuild}} bu kancaları hâlâ kullanıyor.",
         "otherBuildUsesScripts": "{{otherBuild}} bunları hâlâ kullanıyor.",
         "stillInstalledUnits": "Hâlâ kurulu: {{units}}",
-        "stillUsedByAgents": "Hâlâ {{names}} tarafından kullanılıyor."
+        "stillUsedByAgents": "Hâlâ {{names}} tarafından kullanılıyor.",
+        "unverifiedDaemon": "Orca işlem kimliğini doğrulayamadı. Terminalin arka plan işlemini elle durdurun."
       }
     },
     "notifications": {

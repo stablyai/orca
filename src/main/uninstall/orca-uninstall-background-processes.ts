@@ -11,6 +11,7 @@ import type {
   OrcaUninstallPlan,
   OrcaUninstallSimpleEntry
 } from '../../shared/uninstall/orca-uninstall-types'
+import { UnverifiedTerminalDaemonError } from '../daemon/launch/local-terminal-daemon-stop'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
 import type { OrcaUninstallHost } from './orca-uninstall-cleanup'
 import { translateMain } from '../i18n/main-i18n'
@@ -35,15 +36,24 @@ export async function serviceEntry(
 export async function terminalDaemonEntry(
   host: OrcaUninstallHost
 ): Promise<OrcaUninstallPlan['terminalDaemon']> {
-  const targets = await host.listTerminalDaemonTargets()
-  return targets.length > 0
-    ? {
-        targets,
-        location: collapseHomePath(daemonRuntimeDirFor(host.userDataPath), host.homeDir),
-        state: 'present',
-        detail: null
-      }
-    : null
+  const location = collapseHomePath(daemonRuntimeDirFor(host.userDataPath), host.homeDir)
+  try {
+    const targets = await host.listTerminalDaemonTargets()
+    return targets.length > 0 ? { targets, location, state: 'present', detail: null } : null
+  } catch (error) {
+    if (!(error instanceof UnverifiedTerminalDaemonError)) {
+      throw error
+    }
+    return {
+      targets: [],
+      location,
+      state: 'needs-user',
+      detail: translateMain(
+        'settings.uninstall.detail.unverifiedDaemon',
+        'Orca could not verify the process ID. Stop the terminal background process manually.'
+      )
+    }
+  }
 }
 
 export async function runBackgroundService(
@@ -123,7 +133,7 @@ export async function runTerminalDaemon(
 ): Promise<OrcaUninstallPlan['terminalDaemon']> {
   // Stop only a daemon that was confirmed in the plan; never silently kill an unplanned live daemon.
   const entry = plan.terminalDaemon
-  if (!entry || entry.state === 'removed') {
+  if (!entry || entry.state === 'removed' || entry.state === 'needs-user') {
     return entry
   }
   try {

@@ -1133,7 +1133,10 @@ import {
 import { CancelUsageLimitContinueParams } from './structured-agent-session/usage-limit-continue-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './terminal/agent-session-params'
 import { TerminalInferCodexQuestionSkip } from './terminal/terminal-codex-question-params'
-import { TerminalDaemonRestartSeveredParams } from './terminal/terminal-daemon-params'
+import {
+  AutomaticWorkResumeParams,
+  TerminalDaemonRestartSeveredParams
+} from './terminal/terminal-daemon-params'
 import {
   TerminalAgentId,
   TerminalFocus,
@@ -2415,7 +2418,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.show': RepoWithHost,
   'repo.sparsePresets': RepoSelector,
   'repo.update': RepoUpdate,
-  'runtime.automaticWork.resume': null,
+  'runtime.automaticWork.resume': AutomaticWorkResumeParams,
   'runtime.automaticWork.status': null,
   'runtime.clientCapabilities.update': ClientCapabilitiesUpdate,
   'runtime.clientEvents.claimLegacyJournalRetirement': ClaimLegacyJournalRetirementParams,

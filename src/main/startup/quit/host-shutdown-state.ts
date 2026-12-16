@@ -9,6 +9,10 @@ let hostUninstallValidationFences = 0
 let launchController = new AbortController()
 const launches = new Set<Promise<unknown>>()
 
+export function getHostDaemonLaunchSignal(): AbortSignal {
+  return launchController.signal
+}
+
 export async function runHostDaemonLaunch<T>(
   launch: (signal: AbortSignal) => Promise<T>,
   attempt?: AbortSignal
@@ -17,7 +21,10 @@ export async function runHostDaemonLaunch<T>(
     ? AbortSignal.any([launchController.signal, attempt])
     : launchController.signal
   signal.throwIfAborted()
-  const work = launch(signal)
+  return trackHostLaunch(launch(signal))
+}
+
+export async function trackHostLaunch<T>(work: Promise<T>): Promise<T> {
   launches.add(work)
   try {
     return await work
@@ -26,7 +33,7 @@ export async function runHostDaemonLaunch<T>(
   }
 }
 
-export async function drainHostDaemonLaunches(): Promise<void> {
+export async function drainHostLaunches(): Promise<void> {
   await Promise.allSettled(launches)
 }
 

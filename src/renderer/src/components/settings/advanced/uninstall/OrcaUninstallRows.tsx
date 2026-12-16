@@ -307,8 +307,21 @@ export function OrcaUninstallRows({ model }: { model: RowsModel }): React.JSX.El
         step="terminal-daemon"
         entry={plan.terminalDaemon}
         icon={<SquareTerminal className="size-3.5" />}
-        label={t('settings.uninstall.rows.terminalDaemon', 'Terminal background process')}
-        meta={t('settings.uninstall.closesTerminals', 'Open terminals will close.')}
+        label={
+          <>
+            {t('settings.uninstall.rows.terminalDaemon', 'Terminal background process')}
+            {plan.terminalDaemon?.state === 'needs-user' ? (
+              <span className="block text-xs text-muted-foreground">
+                {plan.terminalDaemon.detail}
+              </span>
+            ) : null}
+          </>
+        }
+        meta={
+          plan.terminalDaemon?.state === 'needs-user'
+            ? ''
+            : t('settings.uninstall.closesTerminals', 'Open terminals will close.')
+        }
         mono={false}
       />
     </>

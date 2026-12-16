@@ -43,7 +43,7 @@ import { acquireDeferredAdmissionFence } from '../daemon/providers/lifecycle/dae
 import { cancelAndDrainPendingLocalPtySpawns } from '../providers/local-pty/local-pty-spawn-state'
 import {
   acquireHostUninstallValidationFence,
-  drainHostDaemonLaunches,
+  drainHostLaunches,
   markHostUninstallFenced
 } from '../startup/quit/host-shutdown-state'
 import {
@@ -140,7 +140,7 @@ export function registerOrcaUninstallHandlers(
       const releaseHostFence = acquireHostUninstallValidationFence()
       const releaseDeferredFence = acquireDeferredAdmissionFence()
       try {
-        await Promise.all([cancelAndDrainPendingLocalPtySpawns(), drainHostDaemonLaunches()])
+        await Promise.all([cancelAndDrainPendingLocalPtySpawns(), drainHostLaunches()])
         if (!(await waitForDrainingDaemonInits())) {
           throw new Error('Terminal startup is still stopping. Try again in a moment.')
         }

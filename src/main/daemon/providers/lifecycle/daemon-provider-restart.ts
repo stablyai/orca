@@ -165,7 +165,7 @@ async function runRestartDaemon(
       runtimeDir,
       PROTOCOL_VERSION,
       expectedDaemonPid,
-      { isCanceled: isRestartCanceled, onShutdownDispatched: endCurrentSessions }
+      { isCanceled: isRestartCanceled, onShutdownConfirmed: endCurrentSessions }
     )
     let killedRelayCount = primaryCleanup.killedRelayCount ?? 0
     if (primaryCleanup.cleaned) {

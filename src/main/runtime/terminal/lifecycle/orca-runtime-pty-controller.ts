@@ -2,6 +2,7 @@ import { OrcaRuntimeWithGetRuntimeId } from '../../workspaces/session-hosts/get-
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import type {
   AutomaticWorkResumeOutcome,
+  AutomaticWorkResumePreview,
   AutomaticWorkStatus
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type {
@@ -29,7 +30,9 @@ export abstract class OrcaRuntimeWithPtyController extends OrcaRuntimeWithGetRun
     return (await this.ptyController?.getAutomaticWorkStatus?.()) ?? null
   }
 
-  async resumeAutomaticWork(): Promise<AutomaticWorkResumeOutcome> {
-    return (await this.ptyController?.resumeAutomaticWork?.()) ?? null
+  async resumeAutomaticWork(
+    preview: AutomaticWorkResumePreview
+  ): Promise<AutomaticWorkResumeOutcome> {
+    return (await this.ptyController?.resumeAutomaticWork?.(preview)) ?? null
   }
 }

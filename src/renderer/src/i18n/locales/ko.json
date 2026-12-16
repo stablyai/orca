@@ -986,7 +986,8 @@
         "otherBuildUsesHooks": "{{otherBuild}}에서 이 훅을 계속 사용 중입니다.",
         "otherBuildUsesScripts": "{{otherBuild}}에서 이 스크립트를 계속 사용 중입니다.",
         "stillInstalledUnits": "아직 설치됨: {{units}}",
-        "stillUsedByAgents": "{{names}}에서 계속 사용 중입니다."
+        "stillUsedByAgents": "{{names}}에서 계속 사용 중입니다.",
+        "unverifiedDaemon": "Orca에서 프로세스 ID를 확인하지 못했습니다. 터미널 백그라운드 프로세스를 직접 중지하세요."
       }
     },
     "notifications": {

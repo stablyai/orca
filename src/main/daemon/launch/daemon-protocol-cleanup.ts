@@ -4,7 +4,6 @@ import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incar
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
-import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { waitForDaemonEndpointAndProcessDead } from './daemon-live-handover-gate'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
@@ -69,7 +68,7 @@ export async function cleanupDaemonForProtocol(
   expectedOwner?: number | DaemonEndpointIdentity,
   options?: {
     isCanceled?: () => boolean
-    onShutdownDispatched?: () => void
+    onShutdownConfirmed?: () => void
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
     /** Reuse an already-connected adoption client so disconnecting it does not race idle self-retirement. */ existingClient?: DaemonClient
     /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */ observedPid?: number
@@ -187,13 +186,24 @@ export async function cleanupDaemonForProtocol(
       if (!client.isConnected()) {
         throw new DaemonConnectionLostError('Daemon disconnected before shutdown')
       }
-      // One shutdown RPC avoids racing per-session kills against daemon exit.
-      const shutdown = client.request('shutdown', { killSessions: true }).catch(() => {
-        // Shutdown may close the socket before replying.
-      })
       didRequestShutdown = true
-      options?.onShutdownDispatched?.()
-      await shutdown
+      try {
+        await client.request('shutdown', { killSessions: true })
+      } catch (error) {
+        // A disconnect can precede the reply, but a failed write can leave every pane alive.
+        if (
+          observedPid === undefined ||
+          !(await waitForDaemonEndpointAndProcessDead(
+            socketPath,
+            pidPath,
+            observedPid,
+            DAEMON_SELF_SHUTDOWN_WAIT_MS
+          ))
+        ) {
+          throw error
+        }
+      }
+      options?.onShutdownConfirmed?.()
     }
   } catch (error) {
     if (didRequestShutdown || options?.isCanceled?.()) {
@@ -301,10 +311,10 @@ async function readLegacyPidRecord(
 async function waitForDaemonEndpointExit(socketPath: string): Promise<boolean> {
   const deadline = Date.now() + DAEMON_SELF_SHUTDOWN_WAIT_MS
   while (Date.now() < deadline) {
-    if (!(await probeSocket(socketPath))) {
+    if (endpointIsProvenDead(await probeSocketConnect(socketPath))) {
       return true
     }
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  return !(await probeSocket(socketPath))
+  return endpointIsProvenDead(await probeSocketConnect(socketPath))
 }

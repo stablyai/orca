@@ -27,7 +27,7 @@ import {
   type AutomaticWorkStatus
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
-import type { AutomaticWorkRequestType } from '../../admission/daemon-automatic-work-protocol'
+import { requestAutomaticWork } from '../../admission/daemon-automatic-work-protocol'
 import type {
   DaemonAsyncIoHealth,
   DaemonAsyncIoStatus
@@ -299,27 +299,21 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   }
 
   async getAutomaticWorkStatus(): Promise<AutomaticWorkStatus | null> {
-    const status = await this.requestAutomaticWork<AutomaticWorkStatus>('automaticWorkStatus')
+    await this.ensureConnected()
+    const status = await requestAutomaticWork<AutomaticWorkStatus>(
+      this.client,
+      'automaticWorkStatus'
+    )
     return status === AUTOMATIC_WORK_RESUME_UNSUPPORTED ? null : status
   }
 
-  resumeAutomaticWork(): Promise<AutomaticWorkResumeOutcome> {
-    return this.requestAutomaticWork<AutomaticWorkResumeResult>('resumeAutomaticWork')
-  }
-
-  private async requestAutomaticWork<T>(
-    type: AutomaticWorkRequestType
-  ): Promise<T | typeof AUTOMATIC_WORK_RESUME_UNSUPPORTED> {
+  async resumeAutomaticWork(daemonNonce: string): Promise<AutomaticWorkResumeOutcome> {
     await this.ensureConnected()
-    try {
-      return await this.client.request<T>(type, undefined)
-    } catch (error) {
-      // Unsupported requests cannot prove a recorded pause is absent.
-      if (isUnknownRequestTypeError(error)) {
-        return AUTOMATIC_WORK_RESUME_UNSUPPORTED
-      }
-      throw error
-    }
+    return requestAutomaticWork<AutomaticWorkResumeResult>(
+      this.client,
+      'resumeAutomaticWork',
+      daemonNonce
+    )
   }
 
   async closeStartupQueryAuthority(id: string): Promise<number> {

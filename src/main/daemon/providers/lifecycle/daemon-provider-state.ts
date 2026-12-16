@@ -1,4 +1,4 @@
-import { bindDeferredTerminalLimit } from './daemon-deferred-terminal-limit'
+import { bindDeferredDaemonPreview } from './daemon-deferred-preview'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { hasInProcessTerminalSessions } from '../../../ipc/pty/provider/kill-all'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -83,7 +83,7 @@ export function installDaemonProvider(
 ): void {
   disconnectRetainedRelays()
   retainedRelays = retained
-  bindDeferredTerminalLimit(newAdapter)
+  bindDeferredDaemonPreview(newAdapter)
   clearDeferredDaemonProviderInitializer()
   spawner = newSpawner
   replaceDaemonProvider(newAdapter)

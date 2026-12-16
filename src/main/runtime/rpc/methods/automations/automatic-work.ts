@@ -1,3 +1,4 @@
+import { AutomaticWorkResumeParams } from '../../../../../shared/rpc-contract/terminal/terminal-daemon-params'
 import { defineMethod } from '../../core'
 import { AUTOMATIC_WORK_RESUME_UNSUPPORTED } from '../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 
@@ -16,9 +17,16 @@ export const AUTOMATIC_WORK_METHODS = [
     name: 'runtime.automaticWork.resume',
     permission: 'host-admin',
     share: 'not-shared',
-    params: null,
-    handler: async (_params, { runtime }) => {
-      const outcome = await runtime.resumeAutomaticWork()
+    params: AutomaticWorkResumeParams,
+    handler: async (params, { runtime }) => {
+      // The CLI requests an immediate resume without a displayed preview. Pin it before startup too.
+      const status = params.daemonNonce ? params : await runtime.getAutomaticWorkStatus()
+      const outcome = status?.daemonNonce
+        ? await runtime.resumeAutomaticWork({
+            daemonNonce: status.daemonNonce,
+            legacyDaemonNonces: status.legacyDaemonNonces
+          })
+        : null
       return outcome === AUTOMATIC_WORK_RESUME_UNSUPPORTED
         ? { automaticWork: null, terminalHostPredatesResume: true }
         : { automaticWork: outcome }

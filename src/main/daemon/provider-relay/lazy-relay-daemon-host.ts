@@ -272,19 +272,21 @@ export async function ensureLazyRelayClient(
   return ensurePromise
 }
 
-// Keep older generations' channels and retirement monitoring during a current-protocol restart.
-export function releaseCurrentLazyRelayClient(): DaemonClient | null {
-  currentEnsureEpoch += 1
-  const currentClient = adoptedClients.get(PROTOCOL_VERSION) ?? null
-  if (currentClient) {
-    adoptedClients.delete(PROTOCOL_VERSION)
-    currentClient.disconnect()
+export const currentLazyRelayClient = () => adoptedClients.get(PROTOCOL_VERSION)
+
+// Release only the captured host. A natural disconnect may already have dropped it.
+export function releaseCurrentLazyRelayClient(client: DaemonClient | undefined): void {
+  const current = currentLazyRelayClient()
+  if (current && current !== client) {
+    return
   }
+  currentEnsureEpoch += 1
+  adoptedClients.delete(PROTOCOL_VERSION)
+  client?.disconnect()
   cachedHandle?.releaseAdoptionLease?.()
   cachedHandle = null
   inFlightEnsure = null
   inFlightRuntimeDir = null
-  return currentClient
 }
 
 /** Disconnects all clients to lazy relay daemons without killing live relays on ordinary quit;

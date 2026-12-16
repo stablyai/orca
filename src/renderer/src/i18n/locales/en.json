@@ -2599,7 +2599,8 @@
         "otherBuildUsesHooks": "{{otherBuild}} still uses these hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} still uses them.",
         "stillInstalledUnits": "Still installed: {{units}}",
-        "stillUsedByAgents": "Still used by {{names}}."
+        "stillUsedByAgents": "Still used by {{names}}.",
+        "unverifiedDaemon": "Orca could not verify the process ID. Stop the terminal background process manually."
       },
       "planChanged": "The uninstall plan changed. Review it and confirm again."
     },

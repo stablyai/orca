@@ -2216,7 +2216,8 @@
         "otherBuildUsesHooks": "{{otherBuild}} verwendet diese Hooks noch.",
         "otherBuildUsesScripts": "{{otherBuild}} verwendet sie noch.",
         "stillInstalledUnits": "Noch installiert: {{units}}",
-        "stillUsedByAgents": "Noch verwendet von {{names}}."
+        "stillUsedByAgents": "Noch verwendet von {{names}}.",
+        "unverifiedDaemon": "Orca konnte die Prozess-ID nicht überprüfen. Beende den Hintergrundprozess des Terminals manuell."
       }
     },
     "notifications": {

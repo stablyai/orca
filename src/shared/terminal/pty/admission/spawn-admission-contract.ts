@@ -27,8 +27,14 @@ export type LegacyRestoreRecord = {
   identityDigest: string | null
 }
 
-/** What a daemon reports about automatic restores; `admission` says whether its gate enforces. */
-export type AutomaticWorkStatus = {
+/** A resume may only lift pauses on the hosts included in the preview. */
+export type AutomaticWorkResumePreview = {
+  daemonNonce: string
+  legacyDaemonNonces?: readonly string[]
+}
+
+/** Older hosts omit the preview. */
+export type AutomaticWorkStatus = Partial<AutomaticWorkResumePreview> & {
   admission: 'observe' | 'enforce'
   mode: AutomaticWorkMode
   /** Absent from daemons that predate the record; clients treat absence as none. */

@@ -9,10 +9,7 @@ import type {
 import { markOrcaUninstallStepFailed } from '../../../../../../shared/uninstall/orca-uninstall-steps'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
-import {
-  mergeOrcaUninstallStepResult,
-  shouldRemoveHookScriptsAfterAgentRetry
-} from './orca-uninstall-plan-state'
+import { mergeOrcaUninstallStepResult } from './orca-uninstall-plan-state'
 
 export type OrcaUninstallPhase = 'idle' | 'running' | 'done'
 
@@ -130,44 +127,32 @@ export function useOrcaUninstall(): OrcaUninstallModel {
       if (!planId || phase !== 'done') {
         return
       }
-      const run = (stepArgs: OrcaUninstallRunStepArgs): void => {
-        const keys = stepArgs.only?.map((id) => orcaUninstallRetryKey(stepArgs.step, id)) ?? [
-          orcaUninstallRetryKey(stepArgs.step)
-        ]
-        setRetrying((prev) => new Set([...prev, ...keys]))
-        const fold = (update: (current: OrcaUninstallPlan) => OrcaUninstallPlan): void => {
-          if (mountedRef.current && planRef.current?.planId === planId) {
-            // Into the latest plan, since retries can finish out of order.
-            applyPlan(update(planRef.current))
-          }
+      const keys = args.only?.map((id) => orcaUninstallRetryKey(args.step, id)) ?? [
+        orcaUninstallRetryKey(args.step)
+      ]
+      setRetrying((prev) => new Set([...prev, ...keys]))
+      const fold = (update: (current: OrcaUninstallPlan) => OrcaUninstallPlan): void => {
+        if (mountedRef.current && planRef.current?.planId === planId) {
+          // Into the latest plan, since retries can finish out of order.
+          applyPlan(update(planRef.current))
         }
-        window.api.orcaUninstall
-          .runStep({ ...stepArgs, planId })
-          .then(
-            (next) => {
-              fold((current) => mergeOrcaUninstallStepResult(current, next, stepArgs))
-              // The run kept the scripts for the agent that failed; now nothing uses them.
-              if (
-                stepArgs.step === 'agent-hooks' &&
-                mountedRef.current &&
-                planRef.current &&
-                shouldRemoveHookScriptsAfterAgentRetry(planRef.current)
-              ) {
-                run({ step: 'hook-scripts' })
-              }
-            },
-            (error) => {
-              console.error(`[uninstall] retry of ${stepArgs.step} failed:`, error)
-              fold((current) => markOrcaUninstallStepFailed(current, stepArgs, failureDetail()))
-            }
-          )
-          .finally(() => {
-            if (mountedRef.current) {
-              setRetrying((prev) => new Set([...prev].filter((key) => !keys.includes(key))))
-            }
-          })
       }
-      run(args)
+      window.api.orcaUninstall
+        .runStep({ ...args, planId })
+        .then(
+          (next) => {
+            fold((current) => mergeOrcaUninstallStepResult(current, next, args))
+          },
+          (error) => {
+            console.error(`[uninstall] retry of ${args.step} failed:`, error)
+            fold((current) => markOrcaUninstallStepFailed(current, args, failureDetail()))
+          }
+        )
+        .finally(() => {
+          if (mountedRef.current) {
+            setRetrying((prev) => new Set([...prev].filter((key) => !keys.includes(key))))
+          }
+        })
     },
     [applyPlan, mountedRef, phase, plan]
   )

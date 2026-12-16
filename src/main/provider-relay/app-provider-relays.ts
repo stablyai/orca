@@ -1,4 +1,4 @@
-import { assertProviderSpawnAllowed } from '../startup/quit/host-shutdown-state'
+import { assertProviderSpawnAllowed, trackHostLaunch } from '../startup/quit/host-shutdown-state'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
 import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
@@ -260,12 +260,14 @@ async function launchRelayed(
       const channel = providerRelayChannel(prepared.client)
       relay.assertBeforeSpawn?.()
       assertProviderSpawnAllowed()
-      const spawned = await spawnSettlingUnanswered(
-        channel,
-        chatKey,
-        () => channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep, front?.kept),
-        relay.recordSpawn,
-        relay.beforeSpawn ? spawnedBy?.launchNonce : undefined
+      const spawned = await trackHostLaunch(
+        spawnSettlingUnanswered(
+          channel,
+          chatKey,
+          () => channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep, front?.kept),
+          relay.recordSpawn,
+          relay.beforeSpawn ? spawnedBy?.launchNonce : undefined
+        )
       )
       if (!('relayId' in spawned)) {
         // Its daemon holds an agent of this chat that this app never placed (a spawn whose reply

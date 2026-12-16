@@ -6,8 +6,9 @@ import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
-  relayRuntimeDirFor,
-  releaseCurrentLazyRelayClient
+  currentLazyRelayClient,
+  releaseCurrentLazyRelayClient,
+  relayRuntimeDirFor
 } from '../../provider-relay/lazy-relay-daemon-host'
 import {
   providerRelayChannel,
@@ -31,11 +32,12 @@ export async function cleanupCurrentProtocolRelayDaemon(
   runtimeDir: string,
   isCanceled: () => boolean
 ): Promise<number> {
-  const relayClient = releaseCurrentLazyRelayClient()
+  const client = currentLazyRelayClient()
+  const identity = client?.getDaemonIdentity()
   const relayCleanup = await cleanupDaemonForProtocol(
     relayRuntimeDirFor(runtimeDir),
     PROTOCOL_VERSION,
-    undefined,
+    identity ?? undefined,
     { isCanceled }
   ).catch((error: unknown) => {
     console.warn(
@@ -44,7 +46,11 @@ export async function cleanupCurrentProtocolRelayDaemon(
     return null
   })
   if (relayCleanup?.cleaned) {
-    endProviderRelaysOfStoppedHost(relayClient)
+    const connected = client?.getDaemonIdentity()
+    if (!connected || connected.launchNonce === identity?.launchNonce) {
+      releaseCurrentLazyRelayClient(client)
+      endProviderRelaysOfStoppedHost(client ?? null)
+    }
   }
   return relayCleanup?.killedRelayCount ?? 0
 }

@@ -995,7 +995,8 @@
         "otherBuildUsesHooks": "{{otherBuild}} 仍在使用这些钩子。",
         "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它们。",
         "stillInstalledUnits": "仍已安装：{{units}}",
-        "stillUsedByAgents": "仍被 {{names}} 使用。"
+        "stillUsedByAgents": "仍被 {{names}} 使用。",
+        "unverifiedDaemon": "Orca 无法验证进程 ID。请手动停止终端后台进程。"
       }
     },
     "notifications": {

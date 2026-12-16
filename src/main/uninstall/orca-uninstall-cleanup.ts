@@ -291,8 +291,14 @@ export async function runOrcaUninstallStep(
 ): Promise<OrcaUninstallPlan> {
   const filter = only && only.length > 0 ? new Set(only) : null
   switch (step) {
-    case 'agent-hooks':
-      return { ...plan, agents: await runAgentHooks(plan, host, filter) }
+    case 'agent-hooks': {
+      const updated = { ...plan, agents: await runAgentHooks(plan, host, filter) }
+      // A retry can release the last reference even if Settings has already closed.
+      if (plan.hookScripts?.state === 'kept-shared' && !plan.otherOrcaBuildName) {
+        updated.hookScripts = await runHookScripts(updated, host)
+      }
+      return updated
+    }
     case 'cli-command':
       return { ...plan, cliCommand: await runCliCommand(plan, host) }
     case 'background-service':
