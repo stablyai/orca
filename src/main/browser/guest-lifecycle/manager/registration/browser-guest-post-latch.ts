@@ -143,16 +143,20 @@ export function createGuestProtectionRefresher(args: {
       const episode = timedOut
       // A late reply can request one new admission, never authorize the failed attempt.
       retry = setTimeout(() => {
-        cancelRetry()
-        if (
-          episode === readBrowserGuestHiddenEpisode(args.guest) &&
-          !episode.retriedRefresh &&
-          args.readProtection().protection === 'discardable' &&
-          !hasRecentBrowserGuestAudio(args.guest)
-        ) {
-          episode.retriedRefresh = true
-          args.changed(true)
+        retry = undefined
+        if (episode !== readBrowserGuestHiddenEpisode(args.guest) || episode.retriedRefresh) {
+          timedOut = undefined
+          return
         }
+        if (
+          args.readProtection().protection !== 'discardable' ||
+          hasRecentBrowserGuestAudio(args.guest, publish)
+        ) {
+          return
+        }
+        timedOut = undefined
+        episode.retriedRefresh = true
+        args.changed(true)
       }, REFRESH_RETRY_BACKOFF_MS)
       retry.unref?.()
     }

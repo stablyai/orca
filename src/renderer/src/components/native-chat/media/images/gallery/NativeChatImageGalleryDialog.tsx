@@ -90,8 +90,9 @@ export function NativeChatImageGalleryDialog({
   const [undecodable, setUndecodable] = useState<string | null>(null)
   const decoded = !readable || readable !== undecodable
   const src = decoded ? readable : undefined
-  const failed = blocked || !decoded || (local !== null && read.status === 'failed')
-  const rejected = blocked || (failed && image.label !== undefined && !image.validatedSrc)
+  const readFailed = local !== null && read.status === 'failed'
+  const failed = blocked || !decoded || readFailed
+  const rejected = blocked || (!decoded && image.label !== undefined && !image.validatedSrc)
   useLayoutEffect(() => {
     if (open && rejected) {
       onBlocked()
@@ -155,9 +156,20 @@ export function NativeChatImageGalleryDialog({
     <span
       role={status ? 'status' : undefined}
       aria-busy={status ? undefined : true}
-      className="rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground"
+      className="flex max-w-full items-center gap-2 rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground"
     >
-      {text}
+      <span className="truncate">{text}</span>
+      {status && readFailed ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={read.retry}
+        >
+          {t('common.retry', 'Retry')}
+        </Button>
+      ) : null}
     </span>
   )
 

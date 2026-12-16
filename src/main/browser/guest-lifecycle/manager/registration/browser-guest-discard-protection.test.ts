@@ -460,7 +460,7 @@ describe('browser guest discard protection across subframes', () => {
 
   it('lets late verification rearm once per hidden episode without admitting a timed-out challenge', async () => {
     vi.useFakeTimers()
-    const { guest, mainFrame, reply, verifyClean } = createFakeGuest()
+    const { guest, emitter, mainFrame, reply, verifyClean } = createFakeGuest()
     let rearms = 0
     const dispose = installBrowserGuestDiscardProtection(guest, (rearm) => {
       if (rearm) {
@@ -483,7 +483,11 @@ describe('browser guest discard protection across subframes', () => {
       setBrowserGuestSemanticVisibility(guest, false)
       await late()
       expect(rearms).toBe(0)
+      // Audio stopped during backoff. The late reply still belongs to this hidden episode.
+      emitter.emit('audio-state-changed')
       vi.advanceTimersByTime(10_000)
+      expect(rearms).toBe(0)
+      vi.advanceTimersByTime(60_000)
       expect(rearms).toBe(1)
       await late()
       vi.advanceTimersByTime(10_000)
@@ -550,18 +554,22 @@ describe('browser guest discard protection across subframes', () => {
       // When both frames answer clean on the fresh challenge, refresh admits discard.
       verifyClean(child)
       const cleanRefresh = refreshBrowserGuestDiscardProtection(guest)
+      const admission = child.challenges.at(-1)!
       reply(mainFrame, {
         generation: mainFrame.challenges.at(-1)!,
         dirty: false,
         pictureInPicture: false,
         contentType: 'text/html'
       })
+      // The initial reply crosses a background retry but still meets the admission deadline.
+      vi.advanceTimersByTime(310)
       reply(child, {
-        generation: child.challenges.at(-1)!,
+        generation: admission,
         dirty: false,
         pictureInPicture: false,
         contentType: 'text/html'
       })
+      vi.advanceTimersByTime(500)
       expect(await cleanRefresh).toBe(true)
     } finally {
       dispose()

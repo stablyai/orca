@@ -42,7 +42,7 @@ export function createSubframeProtectionController(args: {
 
   const snapshotSubframe = (
     frame: Electron.WebFrameMain,
-    options?: { deferPublish?: boolean; retryAttempt?: number }
+    options?: { deferPublish?: boolean; retryAttempt?: number; resend?: boolean }
   ): boolean => {
     if (guest.isDestroyed() || guest.isCrashed() || isGuestBlocked()) {
       return false
@@ -50,8 +50,12 @@ export function createSubframeProtectionController(args: {
     frames.index(frame)
     const subframes = getSubframes()
     const existing = subframes.get(frame)
-    const generation = randomUUID()
-    args.onChallenge(existing?.generation, generation)
+    // A background resend must not invalidate an admission reply already in flight.
+    const retryGeneration = options?.resend ? existing?.generation : null
+    const generation = retryGeneration ?? randomUUID()
+    if (!retryGeneration) {
+      args.onChallenge(existing?.generation, generation)
+    }
     const state = createSubframeState(existing, {
       generation,
       challenged: true,
@@ -66,7 +70,7 @@ export function createSubframeProtectionController(args: {
     try {
       frame.send(BROWSER_GUEST_PROTECTION_CHALLENGE, state.generation)
     } catch {
-      state.generation = null
+      state.generation = retryGeneration ?? null
       sent = false
     }
     scheduler.scheduleRetry()
@@ -80,7 +84,7 @@ export function createSubframeProtectionController(args: {
     unanswered: frames.unanswered,
     reconcile: frames.reconcile,
     retryFrame: (frame, retryAttempt) =>
-      snapshotSubframe(frame, { deferPublish: true, retryAttempt }),
+      snapshotSubframe(frame, { deferPublish: true, retryAttempt, resend: true }),
     publish
   })
 

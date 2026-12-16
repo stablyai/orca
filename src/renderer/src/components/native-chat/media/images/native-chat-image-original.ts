@@ -37,21 +37,31 @@ export function useNativeChatImageOriginal(
   return { src: blocked ? undefined : src, blocked }
 }
 
-/** The viewer body is keyed by owner and source. A failed replacement leaves the decoded frame intact. */
-export function useNativeChatImageFrame(failed: boolean, onRejected?: () => void) {
-  const [frame, setFrame] = useState<(NativeChatMediaLoaded & { src: string }) | null>(null)
+type ImageFrame = NativeChatMediaLoaded & { src: string }
+type ViewerPicture = {
+  key: string
+  stepped: boolean
+  frame: ImageFrame | null
+  copyable?: boolean
+}
+
+/** The picture and its copy permission change together, only after a successful decode. */
+export function useNativeChatImageFrame(key: string, copySrc?: string) {
+  const [state, setState] = useState<ViewerPicture>({ key, stepped: false, frame: null })
+  if (state.key !== key) {
+    setState({ key, stepped: true, frame: null })
+  }
+  const { frame, stepped } = state
   useLayoutEffect(() => {
     if (frame?.src.startsWith('blob:')) {
       return holdLocalImageUrl(frame.src)
     }
     return undefined
   }, [frame])
-  useLayoutEffect(() => {
-    if (!frame && failed) {
-      onRejected?.()
-    }
-  }, [failed, frame, onRejected])
-  return [frame, setFrame] as const
+  const onImageLoaded = (loaded: ImageFrame): void => {
+    setState({ key, stepped, frame: loaded, copyable: loaded.src === copySrc })
+  }
+  return { frame, stepped, onImageLoaded, copySrc: state.copyable ? frame?.src : undefined }
 }
 
 export type TilePreview = {

@@ -229,7 +229,10 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
     void action.run()
   }
   const fallback = (
-    <span role="status" className="text-sm text-muted-foreground">
+    <span
+      role="status"
+      className="rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground"
+    >
       {t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')}
     </span>
   )
@@ -243,9 +246,6 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
       alt={title}
       open={open && visible}
       onOpenChange={(nextOpen) => {
-        if (nextOpen && candidateSrc && !displaySrc) {
-          return
-        }
         if (nextOpen) {
           handingOff.current = false
           setRetryKey((key) => key + 1)

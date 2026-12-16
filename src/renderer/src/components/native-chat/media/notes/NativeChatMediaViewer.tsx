@@ -69,12 +69,9 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
   const actionsRef = useRef<ViewerDialogActions | null>(null)
   const closeShortcutRef = useImagePreviewCloseShortcut(() => void actionsRef.current?.close())
   const mediaKey = props.imageKey ?? props.source.path ?? props.source.url ?? props.title
-  const [stepState, setStepState] = useState({ key: mediaKey, stepped: false })
+  const picture = useNativeChatImageFrame(mediaKey, props.copySrc)
   // Kept on the stationary shell so repeated Next/Previous clicks never shift the dock under the pointer.
   const [frozenDockTop, setFrozenDockTop] = useState<number | null>(null)
-  if (stepState.key !== mediaKey) {
-    setStepState({ key: mediaKey, stepped: true })
-  }
   const focusMedia = useCallback(() => actionsRef.current?.focusMedia(), [])
   const focusHandlers = useNativeChatMediaViewerFocus(focusSession, focusMedia)
 
@@ -84,7 +81,7 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
       aria-describedby={undefined}
       showCloseButton={false}
       surface="media-canvas"
-      data-native-chat-copy-image-src={src ? props.copySrc : undefined}
+      data-native-chat-copy-image-src={picture.copySrc}
       {...focusHandlers}
       onInteractOutside={(event) => {
         props.onInteractOutside?.(event)
@@ -104,7 +101,7 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
         src={src}
         imageFailed={image.blocked || props.imageFailed}
         actionsRef={actionsRef}
-        animateSwap={stepState.stepped}
+        picture={picture}
         frozenDockTop={frozenDockTop}
         onFreezeDockTop={setFrozenDockTop}
       />
@@ -132,12 +129,12 @@ function ViewerBody({
   kind = 'image',
   onOpenInEditor,
   actionsRef,
-  animateSwap,
+  picture: { frame: imageLoaded, stepped: animateSwap, onImageLoaded },
   frozenDockTop,
   onFreezeDockTop
 }: NativeChatMediaViewerProps & {
   actionsRef: React.RefObject<ViewerDialogActions | null>
-  animateSwap: boolean
+  picture: ReturnType<typeof useNativeChatImageFrame>
   frozenDockTop: number | null
   onFreezeDockTop: (top: number | null) => void
 }): React.JSX.Element {
@@ -164,10 +161,11 @@ function ViewerBody({
   })
   const broken = src !== null && (isVideo ? video.player.broken : brokenSrc === src)
   const failed = !isVideo && (imageFailed || broken)
-  const [imageLoaded, setImageLoaded] = useNativeChatImageFrame(
-    failed,
-    editor.pending || editor.notes.length ? undefined : onImageRejected
-  )
+  const hasNotes = Boolean(editor.pending || editor.notes.length)
+  const reject = failed && !imageLoaded && !hasNotes ? onImageRejected : undefined
+  useLayoutEffect(() => {
+    reject?.()
+  }, [reject])
   const loaded = isVideo ? video.loaded : imageLoaded
   // Phones view sent notes; making notes needs a pointer and a keyboard, so they get no Annotate.
   const phone = window.matchMedia('(pointer: coarse)').matches
@@ -179,7 +177,10 @@ function ViewerBody({
   // An image too large to draw on, found once it loads, stays view-only even when opened to annotate.
   const annotating = wantsAnnotating && annotateReason === null
   // Where the notes panel shows now: beside the picture (wide or compact), as a sheet, or not at all.
-  const panelShown = annotating && !panelHidden ? layout : null
+  const panelShown =
+    !panelHidden && (annotating || editor.confirm || editor.status?.kind === 'error')
+      ? layout
+      : null
   const { notes } = editor
   // Focus stays on the viewport for keyboard pan, zoom, stepping, and Escape.
   const focusMedia = useCallback(() => {
@@ -225,7 +226,7 @@ function ViewerBody({
     position,
     onPrevious,
     onNext,
-    canStep: notes.length === 0 && !editor.pending,
+    canStep: !hasNotes,
     blockedReason: t(
       'components.native-chat.notes.stepBlocked',
       'Close or clear notes to move between images'
@@ -357,7 +358,7 @@ function ViewerBody({
         >
           <NativeChatMediaViewerPicture
             kind={kind}
-            src={src}
+            src={hasNotes && imageLoaded ? imageLoaded.src : src}
             title={title}
             broken={broken}
             view={loaded && viewOffset ? { size: loaded.size, scale, offset: viewOffset } : null}
@@ -377,7 +378,7 @@ function ViewerBody({
               editor.open(id)
             }}
             imageLoadedSrc={imageLoaded?.src ?? null}
-            onImageLoaded={setImageLoaded}
+            onImageLoaded={onImageLoaded}
             onImageError={() => setBrokenSrc(src)}
             fallback={fallback}
           />
@@ -405,10 +406,10 @@ function ViewerBody({
           notice={isVideo ? video.notice(annotating, scale) : undefined}
         />
       </div>
-      {annotating && !panelHidden ? (
+      {panelShown ? (
         <NativeChatMediaNotesHolder
           editor={editor}
-          layout={layout}
+          layout={panelShown}
           onHide={() => setPanelHidden(true)}
           onConfirmed={(reason) => {
             if (reason === 'close' || reason === 'clear') {
