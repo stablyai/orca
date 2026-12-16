@@ -61,9 +61,7 @@ function pruneImageCache(): void {
     monotonicNow(),
     pruneImageCache
   )
-  if (evictedKeys.length > 0) {
-    notifyKeysListeners(evictedKeys)
-  }
+  notifyKeysListeners(evictedKeys)
 }
 
 /** The bytes read for a cached image; undefined once it is no longer cached. */
@@ -126,9 +124,7 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
         : undefined)
     if (candidate === undefined) {
       URL.revokeObjectURL(url)
-      if (evictedKeys.length > 0) {
-        notifyKeysListeners(evictedKeys)
-      }
+      notifyKeysListeners(evictedKeys)
       return false
     }
     const wasProtected = isOversizedLocalImageProtected(candidate, now)
@@ -162,9 +158,7 @@ export function cacheLocalImageBlob(key: string, url: string, byteLength: number
   } else {
     clearOversizedLocalImageGrace(key)
   }
-  if (evictedKeys.length > 0) {
-    notifyKeysListeners(evictedKeys)
-  }
+  notifyKeysListeners(evictedKeys)
   notifyKeyListeners(key)
   return true
 }
