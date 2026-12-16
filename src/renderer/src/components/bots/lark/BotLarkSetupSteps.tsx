@@ -18,6 +18,7 @@ import {
   larkAdminApprovalUrl,
   larkAppDisplayName,
   larkRegionSupportsQr,
+  type LarkSetupError,
   type LarkSetupStep
 } from './lark-setup-step'
 
@@ -30,32 +31,59 @@ export type LarkStepCommon = {
 }
 
 export function LarkErrorAlert(p: {
-  error: string | null
+  id?: string
+  error: LarkSetupError | null
   service: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!p.error) {
     return null
   }
-  return (
-    <p role="alert" className="text-sm text-destructive">
-      {p.error === LARK_SETUP_ERR.invalidCredentials
+  const duplicateWhere =
+    p.error === LARK_SETUP_ERR.appAlreadyLinked
+      ? 'local'
+      : typeof p.error === 'object' && p.error.code === LARK_SETUP_ERR.appAlreadyLinked
+        ? p.error.where
+        : null
+  const message =
+    duplicateWhere === 'local'
+      ? t(
+          'bots.lark.error.appAlreadyLinkedLocal',
+          'This {{service}} app is already connected on this computer. Disconnect it first, or use a separate app.',
+          { service: p.service }
+        )
+      : duplicateWhere === 'unknown'
         ? t(
-            'bots.lark.error.invalidCredentials',
-            'Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.',
-            p
+            'bots.lark.error.appAlreadyLinked',
+            'This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app.',
+            { service: p.service }
           )
-        : p.error === LARK_SETUP_ERR.denied
+        : duplicateWhere !== null
           ? t(
-              'bots.lark.error.denied',
-              'Sign-in was cancelled in {{service}}. Scan again or set up manually.',
-              p
+              'bots.lark.error.appAlreadyLinkedHost',
+              'This {{service}} app is already connected on {{host}}. Disconnect it there, or use a separate app.',
+              { service: p.service, host: duplicateWhere.host }
             )
-          : t(
-              'bots.lark.error.generic',
-              'Could not connect to {{service}}. Try again or set up manually.',
-              p
-            )}
+          : p.error === LARK_SETUP_ERR.invalidCredentials
+            ? t(
+                'bots.lark.error.invalidCredentials',
+                'Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.',
+                p
+              )
+            : p.error === LARK_SETUP_ERR.denied
+              ? t(
+                  'bots.lark.error.denied',
+                  'Sign-in was cancelled in {{service}}. Scan again or set up manually.',
+                  p
+                )
+              : t(
+                  'bots.lark.error.generic',
+                  'Could not connect to {{service}}. Try again or set up manually.',
+                  p
+                )
+  return (
+    <p id={p.id} role="alert" className="text-sm text-destructive">
+      {message}
     </p>
   )
 }
@@ -240,15 +268,60 @@ export function LarkPendingAdminStep(
   }
 ): React.JSX.Element {
   const t = useTranslate()
+  const appName = larkAppDisplayName(p.step.app.botName, p.botName)
+  return (
+    <div className="space-y-4">
+      <p className="text-sm leading-relaxed">
+        <BotHowToAsk
+          text={t(
+            'bots.lark.setup.pendingMentionOnly',
+            'Direct messages and <code>@{{name}}</code> mentions work now (mention again for each group follow-up).',
+            { name: appName, ...HOW_TO_ASK_ESCAPED }
+          )}
+        />
+      </p>
+      <div className="space-y-2">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(
+            'bots.lark.setup.pendingOptionalAdmin',
+            'Optional: an org admin can approve thread following here.'
+          )}
+        </p>
+        <CopyFieldRow
+          text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
+          label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
+        />
+      </div>
+      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <DialogFooter>
+        <Button variant="ghost" disabled={p.busy} onClick={p.onCheckAgain}>
+          {p.busy && <Loader2 className="size-3.5 animate-spin" />}
+          {t('bots.lark.setup.checkAgain', 'Check again')}
+        </Button>
+        <Button autoFocus onClick={p.onClose}>
+          {t('bots.discord.setup.done', 'Done')}
+        </Button>
+      </DialogFooter>
+    </div>
+  )
+}
+
+export function LarkPendingEnableStep(
+  p: LarkStepCommon & {
+    step: Extract<LarkSetupStep, { kind: 'pending-enable' }>
+    onCheckAgain: () => void
+  }
+): React.JSX.Element {
+  const t = useTranslate()
   const org = p.step.app.tenantName || t('bots.lark.setup.yourOrg', 'Your organization')
   const appName = larkAppDisplayName(p.step.app.botName, p.botName)
   return (
     <div className="space-y-4">
       <p className="text-sm leading-relaxed">
         {t(
-          'bots.lark.setup.pendingBody',
-          '{{org}} requires a {{service}} admin to approve {{name}}’s group-message permission before it can read unmentioned thread replies.',
-          { org, service: p.service, name: p.botName }
+          'bots.lark.setup.pendingEnableBody',
+          '{{org}} requires a {{service}} admin to enable {{name}} before anyone can message it.',
+          { org, service: p.service, name: appName }
         )}
       </p>
       <p className="text-xs leading-relaxed text-muted-foreground">

@@ -26,8 +26,20 @@
   },
   "agents": {
     "list": {
+      "showMoreAgents_one": "Show {{count}} more agent",
+      "showMoreAgents_other": "Show {{count}} more agents",
+      "showMoreComputers_one": "Show {{count}} more computer",
+      "showMoreComputers_other": "Show {{count}} more computers",
+      "showMoreProjects_one": "Show {{count}} more project",
+      "showMoreProjects_other": "Show {{count}} more projects",
+      "showMoreWorkspaces_one": "Show {{count}} more workspace",
+      "showMoreWorkspaces_other": "Show {{count}} more workspaces",
       "workers_one": "{{count}} worker",
       "workers_other": "{{count}} workers"
+    },
+    "sections": {
+      "needYouCount_one": "{{count}} needs you",
+      "needYouCount_other": "{{count}} need you"
     }
   },
   "app": {
@@ -786,6 +798,10 @@
       "needsYou_other": "{{count}} need you"
     },
     "native-chat": {
+      "botContext": {
+        "memory": "Memory edited outside this chat",
+        "soul": "Updated soul applied"
+      },
       "botRequest": {
         "asked": "Asked",
         "handedTo": "Handed to"
@@ -803,6 +819,10 @@
         "summaryNotesChanged_other": "{{count}} notes changed",
         "summaryRemoved_one": "{{count}} removed",
         "summaryRemoved_other": "{{count}} removed"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes"
       },
       "turnDiff": {
         "changed_one": "Changed {{count}} file",

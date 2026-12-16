@@ -22,6 +22,7 @@ type SettingsRowProps = {
   descriptionId?: string
   htmlFor?: string
   labelAccessory?: React.ReactNode
+  note?: React.ReactNode
   alignTop?: boolean
   id?: string
   /** The setting the row edits; its declared scope labels the row while Settings shows another host. */
@@ -37,6 +38,7 @@ export function SettingsRow({
   descriptionId,
   htmlFor,
   labelAccessory,
+  note,
   alignTop,
   id,
   setting
@@ -73,6 +75,7 @@ export function SettingsRow({
             {description}
           </p>
         ) : null}
+        {note}
       </div>
       <div className="max-w-full shrink-0">{control}</div>
     </div>
@@ -82,8 +85,10 @@ export function SettingsRow({
 type SettingsSwitchRowProps = {
   label: React.ReactNode
   description?: React.ReactNode
+  labelAccessory?: React.ReactNode
+  note?: React.ReactNode
   checked: boolean
-  onChange: () => void
+  onChange: (checked: boolean) => void
   className?: string
   ariaLabel?: string
   disabled?: boolean
@@ -93,6 +98,8 @@ type SettingsSwitchRowProps = {
 export function SettingsSwitchRow({
   label,
   description,
+  labelAccessory,
+  note,
   checked,
   onChange,
   className,
@@ -109,6 +116,8 @@ export function SettingsSwitchRow({
       htmlFor={typeof label === 'string' || !ariaLabel ? switchId : undefined}
       description={description}
       descriptionId={descriptionId}
+      labelAccessory={labelAccessory}
+      note={note}
       className={className}
       setting={setting}
       control={
@@ -216,21 +225,25 @@ export function ColorField({
   fallback,
   onChange
 }: ColorFieldProps): React.JSX.Element {
+  const fieldId = useId()
   const normalized = normalizeColor(value, fallback)
 
   return (
     <SettingsRow
       label={label}
+      htmlFor={fieldId}
       description={description}
       control={
         <div className="flex items-center gap-2">
           <input
+            aria-label={label}
             type="color"
             value={normalized}
             onChange={(e) => onChange(e.target.value)}
-            className="h-8 w-10 rounded-md border border-input bg-transparent p-1"
+            className="h-8 w-10 rounded-md border border-input bg-transparent p-1 focus-visible:outline-hidden forced-colors:focus-visible:outline-[Highlight] focus-visible:ring-[3px] focus-visible:ring-ring/50"
           />
           <Input
+            id={fieldId}
             value={value}
             onChange={(e) => onChange(e.target.value)}
             placeholder={fallback}

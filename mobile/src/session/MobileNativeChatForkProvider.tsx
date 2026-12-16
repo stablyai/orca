@@ -4,6 +4,7 @@ import { saveMobileClipboardImageAsTempFile } from '../files/attachments/mobile-
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
+import { journalRowReplyText } from '../../../src/shared/agent-session/view/messages/antigravity-invented-user-turn'
 import type { StructuredAgentSessionForkSource } from '../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { nativeChatMessageCopyText } from '../../../src/shared/native-chat/transcript/messages/native-chat-message-copy-text'
@@ -59,6 +60,9 @@ async function prepareMessageDraft(
   let uncopyableImages = 0
   const blocks = await Promise.all(
     rawBlocks.map(async (block) => {
+      if (block.type === 'text') {
+        return { ...block, text: journalRowReplyText(message.id, message.role, block.text) }
+      }
       if (block.type !== 'image-ref' || block.path) {
         return block
       }

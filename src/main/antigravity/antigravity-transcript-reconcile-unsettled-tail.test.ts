@@ -56,7 +56,7 @@ function summarizeConversation(items: readonly AgentJournalRenderItem[]) {
     if (item.body.kind === 'status') {
       return `status:${item.body.presentation ?? item.body.text}`
     }
-    return `${item.body.kind}:${item.body.kind === 'turn' ? item.body.outcome : ''}`
+    return `${item.body.kind}:${item.body.kind === 'turn' ? (item.body.outcome ?? '') : ''}`
   })
 }
 
@@ -244,6 +244,7 @@ it('preserves a stopped final native turn with tool, diff, approval, and folded 
     'assistant:Background check done.',
     'status:continued-outside',
     'user:Verify dist output',
+    'turn:',
     'assistant:Dist output looks good.'
   ])
 
@@ -265,6 +266,7 @@ it('preserves a stopped final native turn with tool, diff, approval, and folded 
     'assistant:Repository inspected.',
     'status:continued-outside',
     'user:Rewrite build script from scratch',
+    'turn:',
     'assistant:Rewrote build script.'
   ])
 })
@@ -444,6 +446,7 @@ it('updates trailing imported-only turns on assistant drift while never classify
     'assistant:Native orphan reply',
     'status:continued-outside',
     'user:Imported follow-up',
+    'turn:',
     'assistant:Initial imported answer'
   ])
 
@@ -460,6 +463,7 @@ it('updates trailing imported-only turns on assistant drift while never classify
     'assistant:Native orphan reply',
     'status:continued-outside',
     'user:Imported follow-up',
+    'turn:',
     'assistant:Updated imported answer'
   ])
 })
