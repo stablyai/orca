@@ -15,7 +15,7 @@ const MAX_RECHECKS = 4
 type Authority = { key: string; label: string; target: RuntimeClientTarget }
 
 /** Each answering host once: its workers run on that host's Orca, whatever host they work on. */
-function workerAuthorities(entries: readonly AutomationHostCatalogEntry[]): Authority[] {
+export function workerAuthorities(entries: readonly AutomationHostCatalogEntry[]): Authority[] {
   const byKey = new Map<string, Authority>()
   for (const entry of entries) {
     const { authority } = entry.stableRef
