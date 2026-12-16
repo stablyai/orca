@@ -8,7 +8,9 @@ export function markRepoProjectMembersAsGit(
   repo: Repo
 ): void {
   const hostId = getRepoExecutionHostId(repo)
+  const now = Date.now()
   for (const project of projects ?? []) {
+    let changed = false
     for (const member of project.members ?? []) {
       if (
         member.repoId === repo.id &&
@@ -16,7 +18,13 @@ export function markRepoProjectMembersAsGit(
         (!member.sourceHostId || member.sourceHostId === hostId)
       ) {
         member.kind = 'git'
+        changed = true
       }
+    }
+    if (changed) {
+      // A member edit, so portable merges must see a newer revision, as project-record-mutations does.
+      project.configUpdatedAt = Math.max(now, (project.configUpdatedAt ?? 0) + 1)
+      project.updatedAt = now
     }
   }
 }

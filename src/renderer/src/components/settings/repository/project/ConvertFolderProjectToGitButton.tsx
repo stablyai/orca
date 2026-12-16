@@ -5,10 +5,13 @@ import { Button } from '../../../ui/button'
 
 /** Switches a Folder project to Git; the host refuses, with a reason, unless its folder can become a Git project. */
 export function ConvertFolderProjectToGitButton({
-  onOpen
+  onOpen,
+  disabled
 }: {
   /** Resolves null on success, or the host's reason (possibly empty) on failure. */
   onOpen: () => Promise<string | null>
+  /** True while the section saves members, so the two writes never overlap. */
+  disabled: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [opening, setOpening] = useState(false)
@@ -31,7 +34,7 @@ export function ConvertFolderProjectToGitButton({
       variant="outline"
       size="xs"
       className="mt-1.5"
-      disabled={opening}
+      disabled={opening || disabled}
       onClick={() => void open()}
     >
       {t('settings.repository.convertToGit.action', 'Open as Git repository')}

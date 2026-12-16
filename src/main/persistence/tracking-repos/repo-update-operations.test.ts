@@ -16,6 +16,7 @@ describe('repo update persistence', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only id and members are read here.
     const project = {
       id: 'repo:notes',
+      configUpdatedAt: 5,
       members: [
         { id: 'member_notes', displayName: 'notes', kind: 'folder', repoId: 'notes' },
         { id: 'member_docs', displayName: 'docs', kind: 'folder', sourcePath: '/projects/docs' }
@@ -32,5 +33,6 @@ describe('repo update persistence', () => {
     operations.updateRepo(repo, { kind: 'git' })
 
     expect(project.members?.map((member) => member.kind)).toEqual(['git', 'folder'])
+    expect(project.configUpdatedAt).toBeGreaterThan(5)
   })
 })

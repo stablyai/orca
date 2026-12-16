@@ -141,6 +141,17 @@ export function ProjectMembersSection({
     return () => setPendingOperations((count) => count - 1)
   }
 
+  // Member controls stay disabled while the host converts, and the switch queues with member saves,
+  // so a member save can't write back the Folder kind.
+  const openAsGitWhileSaving = async (): Promise<string | null> => {
+    const endOperation = beginOperation()
+    try {
+      return await runKeyedSerializedOperation(pendingWrites, project.id, openAsGit)
+    } finally {
+      endOperation()
+    }
+  }
+
   const persistMembers = (
     change: (current: ProjectMember[]) => ProjectMember[],
     memberId?: string
@@ -338,7 +349,10 @@ export function ProjectMembersSection({
                 onRemove={() => handleRemoveMember(member.id)}
                 action={
                   isAnchor && canOpenAsGit ? (
-                    <ConvertFolderProjectToGitButton onOpen={openAsGit} />
+                    <ConvertFolderProjectToGitButton
+                      onOpen={openAsGitWhileSaving}
+                      disabled={saving}
+                    />
                   ) : undefined
                 }
                 onUpdateDefaults={(updates) => {
