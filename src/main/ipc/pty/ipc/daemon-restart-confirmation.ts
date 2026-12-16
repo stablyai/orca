@@ -12,10 +12,15 @@ export function createDaemonRestartHandler() {
     | {
         token: string
         epoch: number
-        confirmedDaemon: DaemonEndpointIdentity
+        relayOnly?: boolean
+        confirmedDaemon?: DaemonEndpointIdentity
         confirmedRelay?: DaemonEndpointIdentity
       }
     | undefined
+  const relayRecovery = (): DaemonRestartResult => {
+    pending = { token: randomUUID(), epoch: getDaemonLifecycleEpoch(), relayOnly: true }
+    return { success: false, reason: 'relay-failed', relayNonce: pending.token }
+  }
   return async (_event: unknown, token?: string): Promise<DaemonRestartResult> => {
     const confirmation = token === undefined ? undefined : pending
     if (
@@ -30,16 +35,18 @@ export function createDaemonRestartHandler() {
         pending = {
           token: randomUUID(),
           epoch: getDaemonLifecycleEpoch(),
-          confirmedDaemon: result.adopted,
+          relayOnly: confirmation?.relayOnly,
+          confirmedDaemon: confirmation?.relayOnly ? undefined : result.adopted,
           confirmedRelay: result.adoptedRelay
         }
         return { success: false, reason: 'confirmation-required', adoptedNonce: pending.token }
       }
       pending = undefined
-      return result.status === 'restarted'
-        ? { success: true }
-        : { success: false, reason: result.status === 'stale' ? 'stale' : 'failed' }
+      return result.status === 'restarted' ? { success: true } : relayRecovery()
     } catch (err) {
+      if (confirmation?.relayOnly) {
+        return relayRecovery()
+      }
       if (
         err instanceof DaemonEndpointOwnershipError ||
         err instanceof DaemonRestartConflictError

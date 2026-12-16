@@ -15,6 +15,7 @@ import { DaemonRelayServer } from '../../server/daemon-relay-server'
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
 import { initDaemonPtyProvider } from './daemon-provider-init'
+import { cleanupCurrentProtocolRelayDaemon } from './daemon-provider-deferred-restart'
 import { restartDaemon } from './daemon-provider-restart'
 import {
   canStartDeferredDaemonForManualRestart,
@@ -164,9 +165,26 @@ it.skipIf(process.platform === 'win32')(
       await expect(restartDaemon({ confirmedDaemon: result.adopted })).rejects.toThrow(
         'relay changed'
       )
+      await expect(cleanupCurrentProtocolRelayDaemon(dir, () => false, null)).resolves.toEqual({
+        killedCount: 0,
+        failure: 'stale'
+      })
       await expect(observer.request('listSessions', undefined)).resolves.toMatchObject({
         sessions: []
       })
+      const provider = getDaemonProvider()
+      const retry = await restartDaemon({ relayOnly: true })
+      expect(retry).toMatchObject({
+        status: 'confirmation-required',
+        adoptedRelay: { launchNonce: 'relay' }
+      })
+      if (retry.status !== 'confirmation-required') {
+        throw new Error('Expected a relay confirmation')
+      }
+      await expect(
+        restartDaemon({ relayOnly: true, confirmedRelay: retry.adoptedRelay })
+      ).resolves.toMatchObject({ status: 'restarted' })
+      expect(getDaemonProvider()).toBe(provider)
     } finally {
       observer.disconnect()
       await shutdownDaemon()

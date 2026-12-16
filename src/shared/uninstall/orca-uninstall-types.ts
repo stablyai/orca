@@ -41,6 +41,7 @@ export type OrcaUninstallPath = {
 }
 
 export type OrcaUninstallAgentEntry = {
+  targetChange?: 'hook-paths'
   agent: string
   /** Every file Orca changes or deletes for this agent. */
   paths: OrcaUninstallPath[]
@@ -64,6 +65,7 @@ export type OrcaUninstallSimpleEntry = {
   detail: string | null
   /** Internal, not rendered: the directory the background service units were found in when planned. */
   unitDirectory?: string
+  targetChange?: 'service-units'
 }
 
 /** What would change, and after a step runs, what did. Steps with nothing to do are null or empty. */
@@ -72,7 +74,7 @@ export type OrcaUninstallPlan = {
   readonly planId?: string
   installKind: OrcaUninstallInstallKind
   agents: OrcaUninstallAgentEntry[]
-  cliCommand: (OrcaUninstallSimpleEntry & { commandName: string }) | null
+  cliCommand: (OrcaUninstallSimpleEntry & { commandName: string; commandPath?: string }) | null
   backgroundService: OrcaUninstallSimpleEntry | null
   hookScripts: OrcaUninstallSimpleEntry | null
   hosts: OrcaUninstallHostEntry[]

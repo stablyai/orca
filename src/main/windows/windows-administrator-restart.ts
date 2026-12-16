@@ -1,3 +1,5 @@
+import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
+import { translateMain } from '../i18n/main-i18n'
 import { existsSync } from 'node:fs'
 import { win32 } from 'node:path'
 import { app } from 'electron'
@@ -14,6 +16,7 @@ import {
   pendingHostUninstallValidation
 } from '../startup/quit/host-shutdown-state'
 import {
+  clearElevatedTerminalRestart,
   hasPendingElevatedTerminalRestart,
   RESTART_LOCAL_TERMINALS_ARG
 } from './windows-terminal-restart-request'
@@ -55,21 +58,60 @@ export function prepareWindowsAdministratorRestart(): Electron.RelaunchOptions {
 }
 
 export async function restartLocalTerminalsAfterElevation(signal: AbortSignal): Promise<void> {
-  if (
-    !hasPendingElevatedTerminalRestart() ||
-    signal.aborted ||
-    isHostShuttingDown() ||
-    (await getWindowsAdministratorStatus()) !== true
-  ) {
+  if (!hasPendingElevatedTerminalRestart()) {
+    return
+  }
+  clearElevatedTerminalRestart()
+  await attemptElevatedRestart(signal)
+}
+
+async function attemptElevatedRestart(signal: AbortSignal): Promise<void> {
+  if (signal.aborted || isHostShuttingDown() || (await getWindowsAdministratorStatus()) !== true) {
     return
   }
   const { restartDaemon } = await import('../daemon/providers/lifecycle/daemon-provider-restart')
-  if (signal.aborted || !hasPendingElevatedTerminalRestart() || deferElevatedRestart(signal)) {
+  if (signal.aborted || deferElevatedRestart(signal)) {
     return
   }
   const launchSignal = getHostDaemonLaunchSignal()
   try {
-    await restartDaemon()
+    const result = await restartDaemon({ elevated: true })
+    if (result.status !== 'confirmation-required' || signal.aborted || isBackgroundLaunch()) {
+      return
+    }
+    const { showMessageBoxOnMainWindow } =
+      await import('../startup/main-window/main-window-actions')
+    const { response } = await showMessageBoxOnMainWindow({
+      type: 'warning',
+      noLink: true,
+      defaultId: 1,
+      cancelId: 1,
+      buttons: [
+        translateMain('auto.components.shared.useDaemonActions.confirmRestart', 'Restart'),
+        translateMain('auto.components.shared.useDaemonActions.01af244097', 'Cancel')
+      ],
+      message: translateMain(
+        'components.shared.useDaemonActions.adoptedTitle',
+        'Restart the running terminal service?'
+      ),
+      detail: translateMain(
+        'components.shared.useDaemonActions.adoptedDescription',
+        'Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
+      )
+    })
+    if (
+      response === 0 &&
+      !signal.aborted &&
+      !launchSignal.aborted &&
+      !isHostShuttingDown() &&
+      !isHostUninstallFenced()
+    ) {
+      await restartDaemon({
+        elevated: true,
+        confirmedDaemon: result.adopted,
+        confirmedRelay: result.adoptedRelay
+      })
+    }
   } catch (error) {
     if (!deferElevatedRestart(signal, launchSignal)) {
       throw error
@@ -91,7 +133,7 @@ function deferElevatedRestart(signal: AbortSignal, launchSignal?: AbortSignal): 
     return false
   }
   void Promise.resolve(pending)
-    .then(() => restartLocalTerminalsAfterElevation(signal))
+    .then(() => attemptElevatedRestart(signal))
     .catch((error) => console.warn('[daemon] Elevated terminal restart failed:', error))
   return true
 }

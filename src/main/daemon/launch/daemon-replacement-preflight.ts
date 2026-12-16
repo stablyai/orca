@@ -94,11 +94,12 @@ export async function prepareDaemonReplacement(
   } = options
   // A restart can join an ordinary startup while it is probing the incumbent.
   const mayReplace = () =>
-    options.restartOwner === undefined
+    !options.signal?.aborted &&
+    (options.restartOwner === undefined
       ? !options.isRestartInFlight?.()
       : !!options.restartOwner &&
         !!incumbent &&
-        sameEndpointIdentity(options.restartOwner, incumbent)
+        sameEndpointIdentity(options.restartOwner, incumbent))
   const isCanceled = () => options.signal?.aborted === true || !mayReplace()
   const pidPath = getDaemonPidPath(runtimeDir)
   const probeHealth = () => checkDaemonHealth(socketPath, tokenPath)

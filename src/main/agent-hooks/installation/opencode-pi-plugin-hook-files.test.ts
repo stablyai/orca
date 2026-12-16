@@ -8,6 +8,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  realpathSync,
   writeFileSync
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
@@ -40,7 +41,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, writeFile, open }
 })
 
-import { removePluginHookFiles } from './opencode-pi-plugin-hook-files'
+import { findPluginHookFiles, removePluginHookFiles } from './opencode-pi-plugin-hook-files'
 
 const dirs: string[] = []
 const BOM = String.fromCharCode(0xfeff)
@@ -147,3 +148,33 @@ describe('removePluginHookFiles', () => {
     }
   )
 })
+
+it.skipIf(process.platform === 'win32')(
+  'refuses an unapproved OpenCode config after a symlink changes',
+  async () => {
+    const { dir, entry, href } = seedTuiPlugin()
+    const config = join(dir, 'tui.json')
+    const before = join(dir, 'before')
+    const after = join(dir, 'after')
+    const content = JSON.stringify({ plugin: [href] })
+    writeFileSync(before, content)
+    writeFileSync(after, content)
+    symlinkSync(before, config)
+    const locations = { homeDir: dir, openCodeConfigDir: dir }
+    const [preview] = await findPluginHookFiles(locations)
+    expect(preview.paths).toContain(realpathSync(before))
+    rmSync(config)
+    symlinkSync(after, config)
+    const [result] = await removePluginHookFiles({
+      ...locations,
+      assertApprovedPaths: (_, paths) => {
+        if (paths.some((path) => !preview.paths.includes(path))) {
+          throw new Error('unconfirmed')
+        }
+      }
+    })
+    expect(result.error).toBe('unconfirmed')
+    expect(readFileSync(after, 'utf8')).toBe(content)
+    expect(readFileSync(entry, 'utf8')).toContain('ORCA_AGENT_HOOK_PORT')
+  }
+)

@@ -15,6 +15,8 @@ export type OrcaUninstallApi = {
     onProgress: (plan: OrcaUninstallPlan, step: OrcaUninstallStep) => void
   ) => Promise<OrcaUninstallCommitPlanResult>
   /** Runs one step and returns the whole plan with that step's entries updated. */
-  runStep: (args: OrcaUninstallRunStepArgs & { planId: string }) => Promise<OrcaUninstallPlan>
+  runStep: (
+    args: OrcaUninstallRunStepArgs & { planId: string }
+  ) => Promise<OrcaUninstallCommitPlanResult>
   finish: (action: OrcaUninstallFinishAction, planId: string) => Promise<OrcaUninstallPlan | null>
 }

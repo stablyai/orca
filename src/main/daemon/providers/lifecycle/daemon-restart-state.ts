@@ -9,6 +9,8 @@ export class LocalPtyProviderChangedError extends Error {
 }
 
 export type RestartOptions = {
+  elevated?: boolean
+  relayOnly?: boolean
   expectedDaemonPid?: number
   confirmedDaemon?: DaemonEndpointIdentity
   confirmedRelay?: DaemonEndpointIdentity
@@ -31,6 +33,8 @@ function sameRequest(left: RestartOptions, right: RestartOptions): boolean {
   const sameOwner = (a?: DaemonEndpointIdentity, b?: DaemonEndpointIdentity) =>
     a && b ? sameEndpointIdentity(a, b) : a === b
   return (
+    left.relayOnly === right.relayOnly &&
+    left.elevated === right.elevated &&
     left.expectedDaemonPid === right.expectedDaemonPid &&
     !!left.endpointMayBeGone === !!right.endpointMayBeGone &&
     sameOwner(left.confirmedDaemon, right.confirmedDaemon) &&
@@ -39,6 +43,10 @@ function sameRequest(left: RestartOptions, right: RestartOptions): boolean {
 }
 
 let restartInFlight: { options: RestartOptions; result: Promise<RestartDaemonResult> } | null = null
+
+export function isElevatedDaemonRestartInFlight(): boolean {
+  return restartInFlight?.options.elevated === true
+}
 
 export function isDaemonRestartInFlight(): boolean {
   return restartInFlight !== null

@@ -57,7 +57,8 @@ export type DaemonLauncher = (
   launchNonce?: string,
   signal?: AbortSignal,
   /** null permits discovery only. Ordinary startup has no restart approval. */
-  restartOwner?: DaemonEndpointIdentity | null
+  restartOwner?: DaemonEndpointIdentity | null,
+  isRestartCanceled?: () => boolean
 ) => Promise<DaemonProcessHandle>
 
 export type DaemonSpawnerOptions = {
@@ -93,7 +94,8 @@ export class DaemonSpawner {
 
   async ensureRunning(
     signal?: AbortSignal,
-    restartOwner?: DaemonEndpointIdentity | null
+    restartOwner?: DaemonEndpointIdentity | null,
+    isRestartCanceled?: () => boolean
   ): Promise<DaemonConnectionInfo> {
     if (this.handle) {
       return { socketPath: this.socketPath, tokenPath: this.tokenPath }
@@ -117,7 +119,8 @@ export class DaemonSpawner {
         this.pidPath,
         randomUUID(),
         signal,
-        restartOwner
+        restartOwner,
+        isRestartCanceled
       )
       if (this.shutdownGeneration !== startGeneration) {
         launched.releaseAdoptionLease?.()
@@ -242,7 +245,11 @@ export function unlinkOwnedDaemonPidFile(
       const parsed: unknown = JSON.parse(content.trim())
       // Accept legacy integer records so stale ownership cannot block exclusive publication.
       if (typeof parsed === 'number') {
-        return expectedLaunchNonce === null && parsed === expectedPid
+        return (
+          expectedLaunchNonce === null &&
+          parsed === expectedPid &&
+          /^[1-9]\d*$/.test(content.trim())
+        )
       }
       if (!parsed || typeof parsed !== 'object') {
         return false

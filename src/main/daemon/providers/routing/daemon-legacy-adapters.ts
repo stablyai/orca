@@ -66,7 +66,7 @@ export async function discoverRelayDaemonVersions(
   skipVersions: ReadonlySet<number>,
   currentVersion: number,
   probeCurrent: (socketPath: string) => Promise<boolean>
-): Promise<{ versions: number[]; unreachable: boolean }> {
+): Promise<{ versions: number[]; unreachable: boolean; currentUnreachable: boolean }> {
   const versions: number[] = []
   let unreachable = false
   if (!skipVersions.has(currentVersion)) {
@@ -76,13 +76,18 @@ export async function discoverRelayDaemonVersions(
       unreachable = true
     }
   }
+  const currentUnreachable = unreachable
   const legacy = await discoverLegacyDaemonEndpoints(runtimeDir, {
     skipVersions,
     onUnreachable: () => {
       unreachable = true
     }
   })
-  return { versions: [...versions, ...legacy.map((e) => e.protocolVersion)], unreachable }
+  return {
+    versions: [...versions, ...legacy.map((e) => e.protocolVersion)],
+    unreachable,
+    currentUnreachable
+  }
 }
 
 /**

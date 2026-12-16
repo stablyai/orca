@@ -149,6 +149,13 @@ export function registerOrcaUninstallHandlers(
     return { host, plan }
   }
   const preview = async () => rememberPlan((await buildPlan()).plan)
+  const changedTargets = (plan: OrcaUninstallPlan) =>
+    plan.agents.some((entry) => entry.targetChange) || plan.backgroundService?.targetChange
+  const reconfirm = async (): Promise<OrcaUninstallCommitPlanResult> => {
+    committed = null
+    previews.clear()
+    return { status: 'reconfirm', plan: await preview() }
+  }
 
   ipc.handle('orcaUninstall:getPlan', () =>
     serialize(async () => (committed ? { ...committed, completed: true } : await preview()))
@@ -176,11 +183,13 @@ export function registerOrcaUninstallHandlers(
           return { status: 'reconfirm', plan: rememberPlan(latest) }
         }
         // Only the confirmed terminal step can stop a daemon, including an abandoned startup.
-        markHostUninstallFenced()
-        await cancelDeferredDaemonProviderInit('disconnect')
         previews.clear()
         let plan: OrcaUninstallPlan = { ...approved, planId }
         for (const step of ORCA_UNINSTALL_STEPS) {
+          if (step === 'terminal-daemon') {
+            markHostUninstallFenced()
+            await cancelDeferredDaemonProviderInit('disconnect')
+          }
           if (!getOrcaUninstallStepStates(plan, step).length) {
             continue
           }
@@ -198,6 +207,9 @@ export function registerOrcaUninstallHandlers(
               { step },
               translateMain('settings.uninstall.stepFailed', 'Orca could not finish this step.')
             )
+          }
+          if (changedTargets(plan)) {
+            return await reconfirm()
           }
         }
         return { status: 'committed', plan: recordCommit(plan) }
@@ -219,9 +231,15 @@ export function registerOrcaUninstallHandlers(
         const only = Array.isArray(args.only)
           ? args.only.filter((id): id is string => typeof id === 'string')
           : undefined
-        return recordCommit(
-          await runOrcaUninstallStep(plan, args.step, await createHost(store, pendingExits), only)
+        const next = await runOrcaUninstallStep(
+          plan,
+          args.step,
+          await createHost(store, pendingExits),
+          only
         )
+        return changedTargets(next)
+          ? reconfirm()
+          : { status: 'committed', plan: recordCommit(next) }
       })
   )
 

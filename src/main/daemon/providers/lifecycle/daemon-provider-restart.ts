@@ -1,7 +1,3 @@
-import {
-  clearElevatedTerminalRestart,
-  hasPendingElevatedTerminalRestart
-} from '../../../windows/windows-terminal-restart-request'
 import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
 import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
@@ -18,6 +14,7 @@ import {
 } from '../../launch/daemon-endpoint-adoption'
 import {
   getDaemonHistoryDir as getHistoryDir,
+  getDaemonRuntimeDirPath,
   getDaemonRuntimeDir as getRuntimeDir
 } from '../../launch/daemon-launch-paths'
 import {
@@ -41,6 +38,7 @@ import {
   cleanupCurrentProtocolRelayDaemon,
   currentRestartRelay,
   discoverRestartRelay,
+  retryRelayRestart,
   verifyRestartRelay,
   endProviderRelaysOfStoppedHost,
   recoverRetiredJobsForRestart,
@@ -63,13 +61,7 @@ import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-in
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 
 export async function restartDaemon(options: RestartOptions = {}): Promise<RestartDaemonResult> {
-  return runCoalescedDaemonRestart(options, async () => {
-    const result = await runRestartDaemon(options)
-    if (options.expectedDaemonPid === undefined && result.status === 'restarted') {
-      clearElevatedTerminalRestart()
-    }
-    return result
-  })
+  return runCoalescedDaemonRestart(options, () => runRestartDaemon(options))
 }
 
 async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonResult> {
@@ -84,9 +76,12 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       throw new Error('Daemon restart canceled during shutdown')
     }
   }
+  if (options.relayOnly) {
+    return retryRelayRestart(getDaemonRuntimeDirPath(), options.confirmedRelay, isRestartCanceled)
+  }
   const quarantine = getSeveredDaemon()
   const targeted = options.expectedDaemonPid !== undefined
-  const elevated = !targeted && hasPendingElevatedTerminalRestart()
+  const elevated = !targeted && options.elevated === true
   const initial = getDaemonProvider()
   const initialAdapter = initial && getCurrentDaemonAdapter(initial)
   const pinned =
@@ -136,13 +131,16 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   }
   const handle = currentSpawner.getHandle()
   const runtimeDir = getRuntimeDir()
-  const relay = targeted ? null : (knownRelay ?? (await discoverRestartRelay(runtimeDir)))
+  const { relay, incomplete } =
+    targeted || knownRelay
+      ? { relay: knownRelay, incomplete: false }
+      : await discoverRestartRelay(runtimeDir)
   assertActive()
   const adopted = handle?.adopted || handle?.launchNonce !== expectedOwner.launchNonce
   if (
     !targeted &&
     !options.confirmedDaemon &&
-    (handle?.inheritedSessions || (!elevated && (adopted || relay)))
+    (handle?.inheritedSessions || relay || (!elevated && adopted))
   ) {
     return {
       status: 'confirmation-required',
@@ -154,14 +152,14 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   if (options.confirmedRelay || relay) {
     await verifyRestartRelay(runtimeDir, relay, options.confirmedRelay)
   }
+  const cleanupRelay = async () =>
+    incomplete
+      ? { killedCount: 0, failure: 'partial' as const }
+      : cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled, relay)
   if (started && !adopted) {
-    await cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled, null)
+    const { failure } = await cleanupRelay()
     assertActive()
-    return { status: 'restarted', killedCount: deferredKills }
-  }
-  if (!targeted && !started) {
-    // A wedged retired service must not prevent restarting the current daemon.
-    await recoverRetiredJobsForRestart(runtimeDir)
+    return { status: failure ?? 'restarted', killedCount: deferredKills }
   }
   if (targeted || options.confirmedDaemon || currentAdapter instanceof DegradedDaemonPtyProvider) {
     await assertDaemonEndpointOwner(
@@ -218,14 +216,16 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       endProviderRelaysOfStoppedHost(primaryRelayHost)
     }
     assertActive()
+    if (!targeted) {
+      await recoverRetiredJobsForRestart(runtimeDir, expectedOwner, isRestartCanceled)
+      assertActive()
+    }
     // Even if the approved relay changed or failed to stop, restore the primary before reporting it.
-    const relayCleanup = targeted
-      ? { killedCount: 0, failure: undefined }
-      : await cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled, relay)
+    const relayCleanup = targeted ? { killedCount: 0, failure: undefined } : await cleanupRelay()
 
     assertActive()
     currentSpawner.resetHandle()
-    const info = await currentSpawner.ensureRunning(undefined, expectedOwner)
+    const info = await currentSpawner.ensureRunning(undefined, expectedOwner, isRestartCanceled)
     launched = true
     assertActive()
     const launchNonce = requireFreshDaemonLaunch(currentSpawner.getHandle())

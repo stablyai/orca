@@ -35,11 +35,12 @@ it('keeps a new marked extension of an already approved agent on uninstall retry
     await writeFile(approved, marker)
     await writeFile(added, marker)
     const result = await runOrcaUninstallStep(plan, 'agent-hooks', host, ['pi'])
-    expect(result.agents[0].state).toBe('error')
+    expect(result.agents[0]).toMatchObject({ state: 'error', targetChange: 'hook-paths' })
     expect(await readFile(added, 'utf8')).toBe(marker)
     await rm(added)
     const retry = await runOrcaUninstallStep(result, 'agent-hooks', host, ['pi'])
     expect(retry.agents[0].state).toBe('removed')
+    expect(retry.agents[0].targetChange).toBeUndefined()
     await expect(readFile(approved)).rejects.toMatchObject({ code: 'ENOENT' })
   } finally {
     await rm(homeDir, { recursive: true, force: true })

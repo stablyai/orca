@@ -24,13 +24,18 @@ export function hasChangedUninstallDestructiveTargets(
 }
 
 /** A partial removal can leave a subset for retry. Additions need new approval. */
-export function approvedAgentHookPaths(agents: OrcaUninstallPlan['agents'], homeDir: string) {
+export function approvedAgentHookPaths(
+  agents: OrcaUninstallPlan['agents'],
+  homeDir: string,
+  changed = new Set<string>()
+) {
   const approved = new Map(
     agents.map(({ agent, paths }) => [agent, new Set(paths.map((entry) => entry.path))])
   )
   return (agent: string, paths: readonly string[]): void => {
     const allowed = approved.get(agent)
     if (!allowed || paths.some((path) => !allowed.has(collapseHomePath(path, homeDir)))) {
+      changed.add(agent)
       throw new Error(
         'Agent hook files changed since confirmation. Review the uninstall plan again.'
       )

@@ -1,3 +1,6 @@
+import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
+import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
+import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import type { ChildProcess } from 'node:child_process'
@@ -288,15 +291,16 @@ export async function cleanupFailedChildLease(
   pidPath: string,
   error: unknown
 ): Promise<void> {
-  const removeExitedPidRecord = (): void => {
-    unlinkOwnedDaemonPidFile(pidPath, launched.identity.pid, launched.identity.launchNonce)
-  }
+  const removeExitedPidRecord = () =>
+    claimAndUnlinkDaemonPidFile(pidPath, (contents) => {
+      const owner = parseDaemonPidOwner(contents)
+      return !!owner && sameEndpointIdentity(owner, launched.identity)
+    })
   if (error instanceof DaemonEndpointOwnershipError) {
     await terminateLaunchedDaemonChild(launched.child)
-    removeExitedPidRecord()
-  } else if (childProcessHasExited(launched.child)) {
-    removeExitedPidRecord()
-  } else {
-    launched.child.once('exit', removeExitedPidRecord)
+  } else if (!childProcessHasExited(launched.child)) {
+    launched.child.once('exit', () => void removeExitedPidRecord())
+    return
   }
+  await removeExitedPidRecord()
 }

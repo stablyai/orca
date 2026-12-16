@@ -1,15 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import {
-  chmod,
-  lstat,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  rmdir,
-  stat,
-  unlink
-} from 'node:fs/promises'
+import { chmod, readdir, readFile, realpath, rm, rmdir, stat, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -74,6 +64,12 @@ function openCodeCandidates(configDir: string): string[] {
 
 /** Only files carrying Orca's marker; a user's file with the same name is never listed. */
 export async function findPluginHookFiles(locations: Locations = {}): Promise<PluginHookFiles[]> {
+  return (await discoverPluginHookFiles(locations)).map(({ agent, paths }) => ({ agent, paths }))
+}
+
+type Approval = (agent: string, paths: readonly string[]) => void
+
+async function discoverPluginHookFiles(locations: Locations) {
   const home = locations.homeDir ?? homedir()
   const configDir = locations.openCodeConfigDir ?? resolveOpenCodeConfigDirectory()
   const entries = await Promise.all([
@@ -89,23 +85,33 @@ export async function findPluginHookFiles(locations: Locations = {}): Promise<Pl
       )
     }))
   ])
-  return entries.filter((entry) => entry.paths.length > 0)
+  return Promise.all(
+    entries
+      .filter((entry) => entry.paths.length > 0)
+      .map(async ({ agent, paths: files }) => {
+        const paths = new Set(files)
+        if (agent === 'opencode') {
+          for (const file of files.filter(isTuiPlugin)) {
+            for (const edit of await tuiConfigEdits(file)) {
+              paths.add(edit.target)
+            }
+          }
+        }
+        return { agent, files, paths: [...paths] }
+      })
+  )
 }
 
-async function readTextOrNull(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, 'utf8')
-  } catch {
-    return null
-  }
+type TuiEdit = { configPath: string; target: string; raw: string; contents: string }
+
+function isTuiPlugin(path: string): boolean {
+  return path.endsWith(join('-tui', 'tui.js'))
 }
 
 // A complete, fsynced sibling is renamed over the config; writing in place truncates it first.
-async function replaceTuiConfig(configPath: string, contents: string): Promise<void> {
-  // A dotfile symlink stays: its file is replaced, as on install.
-  const target = (await lstat(configPath)).isSymbolicLink()
-    ? await realpath(configPath)
-    : configPath
+async function replaceTuiConfig(edit: TuiEdit, approve?: Approval): Promise<void> {
+  const { configPath, target, raw, contents } = edit
+  approve?.('opencode', [target])
   // Like the hooks.json writer: no creation mode on Windows, where it only sets read-only.
   const mode = process.platform === 'win32' ? undefined : (await stat(target)).mode & 0o7777
   const tmpPath = join(dirname(target), `.${basename(target)}.${process.pid}.${randomUUID()}.tmp`)
@@ -115,6 +121,11 @@ async function replaceTuiConfig(configPath: string, contents: string): Promise<v
       // The umask narrows a creation mode.
       await chmod(tmpPath, mode)
     }
+    const current = await realpath(configPath)
+    approve?.('opencode', [current])
+    if (current !== target || (await readFile(target, 'utf8')) !== raw) {
+      throw new Error('OpenCode configuration changed during removal.')
+    }
     await renameDurable(tmpPath, target)
   } finally {
     await rm(tmpPath, { force: true }).catch(() => {})
@@ -122,15 +133,22 @@ async function replaceTuiConfig(configPath: string, contents: string): Promise<v
 }
 
 // OpenCode 1.x lists the TUI copy in tui.json; a dangling entry would fail its plugin load.
-async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
+async function tuiConfigEdits(tuiEntry: string): Promise<TuiEdit[]> {
+  const edits: TuiEdit[] = []
   const configDir = dirname(dirname(dirname(tuiEntry)))
   const href = pathToFileURL(tuiEntry).href
   for (const name of ['tui.jsonc', 'tui.json']) {
     const configPath = join(configDir, name)
-    const raw = await readTextOrNull(configPath)
-    if (raw === null) {
-      continue
+    let target: string
+    try {
+      target = await realpath(configPath)
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        continue
+      }
+      throw error
     }
+    const raw = await readFile(target, 'utf8')
     const { bom, text } = splitByteOrderMark(raw)
     const errors: ParseError[] = []
     const tree = parseTree(text, errors, { allowTrailingComma: true })
@@ -146,17 +164,20 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
         next = removeJsonNode(next, items[index], items[index - 1])
       }
     }
-    if (next !== text) {
-      await replaceTuiConfig(configPath, bom + next)
+    if (next !== text && !edits.some((edit) => edit.target === target)) {
+      edits.push({ configPath, target, raw, contents: bom + next })
     }
   }
+  return edits
 }
 
-async function removeFile(path: string): Promise<void> {
-  const isTuiEntry = path.endsWith(`${join('-tui', 'tui.js')}`)
+async function removeFile(path: string, approve?: Approval): Promise<void> {
+  const isTuiEntry = isTuiPlugin(path)
   // Config first: if its rewrite fails, tui.js stays so the listed plugin loads and a retry finds it.
   if (isTuiEntry) {
-    await unregisterOpenCodeTuiEntry(path)
+    for (const edit of await tuiConfigEdits(path)) {
+      await replaceTuiConfig(edit, approve)
+    }
   }
   await unlink(path)
   if (isTuiEntry) {
@@ -170,19 +191,21 @@ async function removeFile(path: string): Promise<void> {
 export async function removePluginHookFiles(
   options: Locations & {
     agents?: readonly string[]
-    assertApprovedPaths?: (agent: string, paths: readonly string[]) => void
+    assertApprovedPaths?: Approval
   } = {}
 ): Promise<PluginHookRemoval[]> {
   const allowed = options.agents ? new Set(options.agents) : null
-  const found = (await findPluginHookFiles(options)).filter(
+  const found = (await discoverPluginHookFiles(options)).filter(
     (entry) => allowed === null || allowed.has(entry.agent)
   )
   return Promise.all(
-    found.map(async (entry) => {
+    found.map(async ({ files, ...entry }) => {
       try {
         options.assertApprovedPaths?.(entry.agent, entry.paths)
-        for (const path of entry.paths) {
-          await removeFile(path)
+        for (const path of files) {
+          if (await hasMarker(path, entry.agent === 'opencode' ? OPENCODE_MARKER : PI_MARKER)) {
+            await removeFile(path, options.assertApprovedPaths)
+          }
         }
         return { ...entry, error: null }
       } catch (error) {

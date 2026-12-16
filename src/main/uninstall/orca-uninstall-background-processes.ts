@@ -86,6 +86,7 @@ export async function runBackgroundService(
     if (moved) {
       return {
         ...entry,
+        targetChange: 'service-units',
         state: 'error',
         detail: translateMain(
           'settings.uninstall.backgroundService.directoryChanged',
@@ -97,7 +98,12 @@ export async function runBackgroundService(
     // Retry may find only the confirmed units that survived a partial removal.
     const approvedNames = new Set(entry.location.split(', '))
     if (units.some((unit) => !approvedNames.has(unit.name))) {
-      throw new Error('Service units changed since confirmation. Review the uninstall plan again.')
+      return {
+        ...entry,
+        state: 'error',
+        targetChange: 'service-units',
+        detail: 'Service units changed since confirmation. Review the uninstall plan again.'
+      }
     }
     for (const unit of units) {
       await removeServeServiceUnit(unit, run, host.uid)

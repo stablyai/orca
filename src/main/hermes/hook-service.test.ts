@@ -117,6 +117,34 @@ describe('HermesHookService', () => {
     }
   })
 
+  it('removes only marked homes and keeps malformed profiles retryable', async () => {
+    const home = makeTempHome()
+    const base = join(home, 'config.yaml')
+    const original = 'plugins: { enabled: [orca-status] }\n'
+    writeFileSync(base, original)
+    const valid = join(home, 'profiles', 'valid')
+    const broken = join(home, 'profiles', 'broken')
+    for (const profile of [valid, broken]) {
+      const dir = join(profile, 'plugins', 'orca-status')
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'plugin.yaml'), HERMES_PLUGIN_MARKER)
+      writeFileSync(join(dir, '__init__.py'), HERMES_PLUGIN_MARKER)
+      writeFileSync(join(profile, 'config.yaml'), profile === valid ? original : 'plugins: [')
+    }
+    const service = new HermesHookService()
+    const preview = await service.getRemovalStatus({})
+    expect([preview.configPath, ...(preview.additionalConfigPaths ?? [])]).not.toContain(base)
+    const result = service.remove()
+    expect(result.state).toBe('error')
+    expect(result.detail).toContain(join(broken, 'config.yaml'))
+    expect(readFileSync(base, 'utf8')).toBe(original)
+    expect(existsSync(join(valid, 'plugins', 'orca-status'))).toBe(false)
+    expect(existsSync(join(broken, 'plugins', 'orca-status'))).toBe(true)
+    writeFileSync(join(broken, 'config.yaml'), original)
+    expect(service.remove().state).toBe('not_installed')
+    expect(readFileSync(base, 'utf8')).toBe(original)
+  })
+
   it.each(['__init__.py', 'plugin.yaml'])(
     'preserves an existing unmanaged local %s instead of overwriting it',
     async (fileName) => {

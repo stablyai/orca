@@ -9,7 +9,8 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
 import { attachOnlyViewOf, attachViewAfterHiddenStart } from '../pane/attach-only-view'
-import { attachPaneView } from './attach-pane'
+import { normalizePtySpawnSessionId } from '../spawn/spawn-operation'
+import { attachPaneView, mayAttachPty } from './attach-pane'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { isDeferredDaemonInitPending } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
@@ -28,11 +29,16 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
   const ipcMain = getPtyIpc()
   const { getLocalPtyStartupPromise } = deps
 
-  ipcMain.handle('pty:spawn', async (_event, args: PtySpawnIpcArgs) => {
+  ipcMain.handle('pty:spawn', async (event, args: PtySpawnIpcArgs) => {
     if (isActiveManagedAuthBlocked()) {
       throw new Error('Sign in is required by your organization before starting terminals.')
     }
     const execute = async (): Promise<Awaited<ReturnType<typeof runPtyIpcSpawn>>> => {
+      const mayAttach = (id: string) => mayAttachPty(deps, event, id)
+      const sessionId = normalizePtySpawnSessionId(args.sessionId)
+      if (attachOnlyViewOf(args) && sessionId && !mayAttach(sessionId)) {
+        throw new Error('terminal_pane_owner_changed')
+      }
       const hostId = getConnectionExecutionHostId(args.connectionId)
       if (hostId === LOCAL_EXECUTION_HOST_ID && isHostStoppingOrShuttingDown()) {
         throw new LocalPtyHostShuttingDownError()
@@ -53,12 +59,18 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
         }
         await startupPromise
       }
-      if (attachOnlyViewOf(args) && args.sessionId && args.initiallyHidden !== true) {
-        return await attachViewAfterHiddenStart(
-          args.sessionId,
-          deps.transitionSpawnHiddenRendererPtyDeliveryState,
-          () => runPtyIpcSpawn(deps, args)
-        )
+      if (attachOnlyViewOf(args)) {
+        if (sessionId && !mayAttach(sessionId)) {
+          throw new Error('terminal_pane_owner_changed')
+        }
+        const attach = () => runPtyIpcSpawn(deps, args, undefined, mayAttach)
+        return sessionId && args.initiallyHidden !== true
+          ? attachViewAfterHiddenStart(
+              sessionId,
+              deps.transitionSpawnHiddenRendererPtyDeliveryState,
+              attach
+            )
+          : attach()
       }
       return await runPtyIpcSpawn(deps, args)
     }

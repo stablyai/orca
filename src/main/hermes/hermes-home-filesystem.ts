@@ -24,14 +24,23 @@ export function getPluginDir(home: string): string {
  *  plugin, plus the existing `wanted` homes while they carry no copy of their own. */
 export function listManagedProfileHomes(
   roots: readonly string[],
-  wanted: ReadonlySet<string>
+  wanted: ReadonlySet<string>,
+  strict = false
 ): string[] {
   const homes = new Set([
     ...roots.flatMap((root) => {
       const profilesDir = join(root, 'profiles')
       try {
-        return [root, ...readdirSync(profilesDir).map((name) => join(profilesDir, name))]
-      } catch {
+        return [
+          root,
+          ...readdirSync(profilesDir, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+            .map((entry) => join(profilesDir, entry.name))
+        ]
+      } catch (error) {
+        if (strict && !isNoEntryError(error)) {
+          throw error
+        }
         return [root]
       }
     }),
@@ -40,6 +49,9 @@ export function listManagedProfileHomes(
   // A HERMES_HOME pinned to a missing folder must not get a Hermes home created there.
   return [...homes].filter((home) => {
     const files = getPluginFilesState(getPluginDir(home))
+    if (strict && files.error) {
+      throw new Error(files.detail ?? 'Could not inspect Hermes plugin files.')
+    }
     return files.managed || (wanted.has(home) && !files.present && existsSync(home))
   })
 }
@@ -48,12 +60,29 @@ export async function listManagedHermesRemovalPaths(roots: readonly string[]): P
   const paths: string[] = []
   for (const root of roots) {
     const profiles = join(root, 'profiles')
-    const names = await readdir(profiles).catch(() => [])
-    for (const home of [root, ...names.map((name) => join(profiles, name))]) {
+    const entries = await readdir(profiles, { withFileTypes: true }).catch((error: unknown) => {
+      if (!isNoEntryError(error)) {
+        throw error
+      }
+      return []
+    })
+    for (const home of [
+      root,
+      ...entries
+        .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+        .map((entry) => join(profiles, entry.name))
+    ]) {
       const dir = getPluginDir(home)
       const files = [getManifestPath(dir), getInitPath(dir)]
       const contents = await Promise.all(
-        files.map((path) => readFile(path, 'utf8').catch(() => ''))
+        files.map((path) =>
+          readFile(path, 'utf8').catch((error: unknown) => {
+            if (!isNoEntryError(error)) {
+              throw error
+            }
+            return ''
+          })
+        )
       )
       if (contents.every((text) => text.includes(HERMES_PLUGIN_MARKER))) {
         paths.push(getConfigPath(home), dir)

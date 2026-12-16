@@ -16,6 +16,20 @@ import type { PtySpawnIpcDeps } from './spawn-types'
 
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
+export function mayAttachPty(
+  deps: PtySpawnIpcDeps,
+  event: IpcMainInvokeEvent | undefined,
+  id: string
+): boolean {
+  const holders = deps.ptyWindowHolders
+  return (
+    !event ||
+    !holders ||
+    (holders.resolveSlotForSender(event.sender) !== null &&
+      holders.isHoldingOrUnheldFullWindowEvent(event, id))
+  )
+}
+
 export async function attachPaneView(
   deps: PtySpawnIpcDeps,
   raw: unknown,
@@ -36,10 +50,7 @@ export async function attachPaneView(
   const { worktreeId, tabId, leafId, cols, rows, initiallyHidden } = request
   // Waits for any start of the pane in main, so the attach is ordered after it, never a frame.
   const pane = { worktreeId, tabId, leafId }
-  const mayAttach = (id: string) =>
-    !event ||
-    !deps.ptyWindowHolders ||
-    deps.ptyWindowHolders.isHoldingOrUnheldFullWindowEvent(event, id)
+  const mayAttach = (id: string) => mayAttachPty(deps, event, id)
   const found = await deps.runtime.settledPaneForAttach(pane)
   if (found.ptyId === null) {
     return { state: 'unknown' }
@@ -58,16 +69,21 @@ export async function attachPaneView(
       }
     }
     const attach = (): Promise<PtySpawnResult> =>
-      runPtyIpcSpawn(deps, {
-        cols,
-        rows,
-        worktreeId,
-        tabId,
-        leafId,
-        sessionId,
-        attachOnlyView: true,
-        ...(initiallyHidden ? { initiallyHidden } : {})
-      })
+      runPtyIpcSpawn(
+        deps,
+        {
+          cols,
+          rows,
+          worktreeId,
+          tabId,
+          leafId,
+          sessionId,
+          attachOnlyView: true,
+          ...(initiallyHidden ? { initiallyHidden } : {})
+        },
+        undefined,
+        mayAttach
+      )
     try {
       const terminal = initiallyHidden
         ? await attach()

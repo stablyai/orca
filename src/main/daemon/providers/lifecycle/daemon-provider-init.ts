@@ -48,9 +48,8 @@ import { getMacDaemonTccAttributionHealth } from '../../permissions/daemon-tcc-a
 import { createCurrentDaemonAdapter } from './daemon-current-adapter'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
-import { isDaemonRestartInFlight } from './daemon-restart-state'
+import { isDaemonRestartInFlight, isElevatedDaemonRestartInFlight } from './daemon-restart-state'
 import { requireFreshDaemonLaunch } from './daemon-provider-deferred-restart'
-import { hasPendingElevatedTerminalRestart } from '../../../windows/windows-terminal-restart-request'
 import { DaemonSpawner, getDaemonPidPath } from '../../launch/daemon-spawner'
 import { clearSeveredDaemon, installSeveredDaemonController } from './daemon-host-image-state'
 import {
@@ -164,7 +163,7 @@ export async function initDaemonPtyProvider(
       adoptRetainedRelay(runtimeDir, retained, adapter)
     // An elevated restart must adopt the incumbent for teardown without routing new shells to it.
     const replacingIncumbent =
-      options.manualRestart && handle?.adopted && hasPendingElevatedTerminalRestart()
+      options.manualRestart && handle?.adopted && isElevatedDaemonRestartInFlight()
     routedAdapter =
       handle?.mode === 'degraded-new-pty-fallback' || replacingIncumbent
         ? new DegradedDaemonPtyProvider({

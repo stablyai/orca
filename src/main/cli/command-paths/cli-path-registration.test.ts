@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { readlinkSync, symlinkSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -52,3 +52,43 @@ describe('Windows CLI PATH registration with quoted entries', () => {
     }
   })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'never follows PATH to a second macOS link on an uninstall retry',
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-cli-remove-'))
+    try {
+      const launcher = join(root, 'bin', 'orca')
+      const first = join(root, 'first')
+      const second = join(root, 'second')
+      const approved = join(first, 'orca')
+      for (const dir of [join(root, 'bin'), first, second]) {
+        mkdirSync(dir)
+      }
+      writeFileSync(launcher, 'stub', { mode: 0o755 })
+      symlinkSync(launcher, approved)
+      symlinkSync(launcher, join(second, 'orca'))
+      const installer = new CliInstaller({
+        platform: 'darwin',
+        isPackaged: true,
+        defaultMacCommandPath: approved,
+        processPathEnv: [first, second].join(':'),
+        resourcesPath: root,
+        appPath: root,
+        userDataPath: join(root, 'data'),
+        homePath: root,
+        execPath: join(root, 'Orca')
+      })
+      expect((await installer.getStatus()).commandPath).toBe(approved)
+      expect(await installer.remove(approved)).toMatchObject({
+        commandPath: approved,
+        state: 'not_installed'
+      })
+      expect((await installer.getStatus()).commandPath).toBe(join(second, 'orca'))
+      await installer.remove(approved)
+      expect(readlinkSync(join(second, 'orca'))).toBe(launcher)
+    } finally {
+      removeTreeSync(root)
+    }
+  }
+)

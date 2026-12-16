@@ -1,23 +1,15 @@
+import { createOutOfProcessLauncher } from '../launch/daemon-out-of-process-launcher'
+import { isDaemonRestartInFlight } from '../providers/lifecycle/daemon-restart-state'
 import { isHostUninstallFenced } from '../../startup/quit/host-shutdown-state'
-import { mkdir } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import { relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { probeDaemonSocket } from '../launch/daemon-launch-paths'
-import { createOutOfProcessLauncher } from '../launch/daemon-out-of-process-launcher'
-import {
-  getDaemonPidPath,
-  getDaemonSocketPath,
-  getDaemonTokenPath,
-  type DaemonLauncher,
-  type DaemonProcessHandle
-} from '../launch/daemon-spawner'
+import { launchRelayDaemon, openRelayClient, relayLaunchPolicy } from './lazy-relay-launch'
+import type { DaemonLauncher, DaemonProcessHandle } from '../launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { discoverRelayDaemonVersions } from '../providers/routing/daemon-legacy-adapters'
 import { createLegacyClientRetirementMonitor } from '../providers/routing/daemon-legacy-idle-retirement'
-import { DaemonClient } from '../transport/client/daemon-client'
+import type { DaemonClient } from '../transport/client/daemon-client'
 import { killAllLazyRelayDaemons } from './lazy-relay-daemon-shutdown'
-
-const RELAY_CONNECT_TIMEOUT_MS = 5_000
 
 let activeRuntimeDir: string | null = null
 const adoptedClients = new Map<number, DaemonClient>()
@@ -26,6 +18,9 @@ let inFlightEnsure: Promise<DaemonClient | null> | null = null
 let inFlightRuntimeDir: string | null = null
 let inFlightAdopt: Promise<DaemonClient[]> | null = null
 let inFlightAdoptRuntimeDir: string | null = null
+let currentAdoptIncomplete = false
+export const isCurrentRelayAdoptionIncomplete = (): boolean => currentAdoptIncomplete
+let launchController: AbortController | undefined
 let lastAdoptIncomplete = false
 export const isLazyRelayAdoptionIncomplete = (): boolean => lastAdoptIncomplete
 let shutdownEpoch = 0
@@ -103,34 +98,26 @@ async function connectRelayClient(
     epoch !== shutdownEpoch ||
     isHostUninstallFenced() ||
     (protocolVersion === PROTOCOL_VERSION && ensureEpoch !== currentEnsureEpoch)
-  const socketPath = getDaemonSocketPath(relayRuntimeDir, protocolVersion)
-  const tokenPath = getDaemonTokenPath(relayRuntimeDir, protocolVersion)
-  const client = new DaemonClient({ socketPath, tokenPath, protocolVersion })
-  try {
-    await client.ensureConnectedWithin(RELAY_CONNECT_TIMEOUT_MS)
-    if (isStale() || !client.getDaemonIdentity()?.providerRelay) {
-      client.disconnect()
-      return null
-    }
-    resetClientsForRuntimeDir(relayRuntimeDir)
-    const previous = adoptedClients.get(protocolVersion)
-    if (previous) {
-      if (previous.isConnected()) {
-        client.disconnect()
-        return { client: previous, owned: false }
-      }
-      dropClient(previous)
-    }
-    attachClientLifecycle(client, relayRuntimeDir)
-    adoptedClients.set(protocolVersion, client)
-    if (protocolVersion < PROTOCOL_VERSION) {
-      void legacyRetirement.check(client)
-    }
-    return { client, owned: true }
-  } catch {
-    client.disconnect()
+  const client = await openRelayClient(relayRuntimeDir, protocolVersion)
+  if (!client || isStale()) {
+    client?.disconnect()
     return null
   }
+  resetClientsForRuntimeDir(relayRuntimeDir)
+  const previous = adoptedClients.get(protocolVersion)
+  if (previous) {
+    if (previous.isConnected()) {
+      client.disconnect()
+      return { client: previous, owned: false }
+    }
+    dropClient(previous)
+  }
+  attachClientLifecycle(client, relayRuntimeDir)
+  adoptedClients.set(protocolVersion, client)
+  if (protocolVersion < PROTOCOL_VERSION) {
+    void legacyRetirement.check(client)
+  }
+  return { client, owned: true }
 }
 
 /**
@@ -153,7 +140,7 @@ export async function adoptExistingLazyRelayClients(
   const adoptPromise = (async (): Promise<DaemonClient[]> => {
     const existing = connectedAdoptedClients(relayRuntimeDir)
     const connectedVersions = new Set(existing.map((client) => client.protocolVersion))
-    const { versions, unreachable } = await discoverRelayDaemonVersions(
+    const { versions, unreachable, currentUnreachable } = await discoverRelayDaemonVersions(
       relayRuntimeDir,
       connectedVersions,
       PROTOCOL_VERSION,
@@ -171,6 +158,10 @@ export async function adoptExistingLazyRelayClients(
     const finalClients = connectedAdoptedClients(relayRuntimeDir)
     const finalVersions = new Set(finalClients.map((c) => c.protocolVersion))
     const dropped = [...connectedVersions].some((v) => !finalVersions.has(v))
+    currentAdoptIncomplete =
+      currentUnreachable ||
+      ((connectedVersions.has(PROTOCOL_VERSION) || versions.includes(PROTOCOL_VERSION)) &&
+        !finalVersions.has(PROTOCOL_VERSION))
     lastAdoptIncomplete = unreachable || results.includes(null) || dropped
     return finalClients
   })().finally(() => {
@@ -191,15 +182,14 @@ export async function adoptExistingLazyRelayClients(
  */
 export async function ensureLazyRelayClient(
   primaryRuntimeDir: string | null,
-  launcherFactory: (relayDir: string) => DaemonLauncher = (relayDir) =>
-    createOutOfProcessLauncher(relayDir, {
-      macosLoginSessionWatch: process.platform === 'darwin',
-      disableRustDaemon: true,
-      macLaunchdLabelSuffix: 'relay',
-      entryFileName: 'daemon-relay-entry.js'
-    })
+  launcherFactory?: (relayDir: string) => DaemonLauncher
 ): Promise<DaemonClient | null> {
-  if (!primaryRuntimeDir || !isLazyRelayPlatform() || isHostUninstallFenced()) {
+  if (
+    !primaryRuntimeDir ||
+    !isLazyRelayPlatform() ||
+    isHostUninstallFenced() ||
+    isDaemonRestartInFlight()
+  ) {
     return null
   }
   const relayRuntimeDir = relayRuntimeDirFor(primaryRuntimeDir)
@@ -215,23 +205,31 @@ export async function ensureLazyRelayClient(
   const ensureEpoch = currentEnsureEpoch
   const isCanceled = (): boolean =>
     epoch !== shutdownEpoch || ensureEpoch !== currentEnsureEpoch || isHostUninstallFenced()
+  const retireCanceledLaunch = async (handle: DaemonProcessHandle) => {
+    const owned = !handle.adopted && !handle.inheritedSessions
+    if (owned && epoch !== shutdownEpoch && lastShutdownKillDaemon) {
+      await handle.shutdown().catch(() => {})
+    }
+  }
+  const controller = new AbortController()
+  launchController = controller
   const ensurePromise: Promise<DaemonClient | null> = (async (): Promise<DaemonClient | null> => {
     try {
-      const socketPath = getDaemonSocketPath(relayRuntimeDir)
-      const tokenPath = getDaemonTokenPath(relayRuntimeDir)
-      const pidPath = getDaemonPidPath(relayRuntimeDir)
-      await mkdir(relayRuntimeDir, { recursive: true, mode: 0o700 })
-      await mkdir(dirname(socketPath), { recursive: true, mode: 0o700 })
-      if (isCanceled()) {
+      const launcher =
+        launcherFactory?.(relayRuntimeDir) ??
+        createOutOfProcessLauncher(relayRuntimeDir, relayLaunchPolicy(isCanceled))
+      const handle = await launchRelayDaemon(
+        relayRuntimeDir,
+        controller.signal,
+        isCanceled,
+        launcher
+      )
+      if (!handle) {
         return null
       }
-      const launcher = launcherFactory(relayRuntimeDir)
-      const handle = await launcher(socketPath, tokenPath, pidPath)
       if (isCanceled()) {
         handle.releaseAdoptionLease?.()
-        if (epoch !== shutdownEpoch && lastShutdownKillDaemon) {
-          await handle.shutdown().catch(() => {})
-        }
+        await retireCanceledLaunch(handle)
         return null
       }
       cachedHandle = handle
@@ -250,9 +248,7 @@ export async function ensureLazyRelayClient(
           dropClient(connected.client)
           connected.client.disconnect()
         }
-        if (epoch !== shutdownEpoch && lastShutdownKillDaemon) {
-          await handle.shutdown().catch(() => {})
-        }
+        await retireCanceledLaunch(handle)
         return null
       }
       // Keep the handle even when the connect failed: a kill-on-shutdown must still reach this daemon.
@@ -263,6 +259,7 @@ export async function ensureLazyRelayClient(
     }
   })().finally(() => {
     if (inFlightEnsure === ensurePromise) {
+      launchController = undefined
       inFlightEnsure = null
       inFlightRuntimeDir = null
     }
@@ -280,6 +277,7 @@ export function releaseCurrentLazyRelayClient(client: DaemonClient | undefined):
   if (current && current !== client) {
     return
   }
+  launchController?.abort()
   currentEnsureEpoch += 1
   adoptedClients.delete(PROTOCOL_VERSION)
   client?.disconnect()
@@ -296,6 +294,7 @@ export async function shutdownLazyRelayClient(options?: {
   primaryRuntimeDir?: string | null
 }): Promise<DaemonClient | null> {
   shutdownEpoch += 1
+  launchController?.abort()
   currentEnsureEpoch += 1
   lastShutdownKillDaemon = Boolean(options?.killDaemon)
   const clients = [...adoptedClients.entries()]
@@ -314,6 +313,7 @@ export async function shutdownLazyRelayClient(options?: {
   activeRuntimeDir = null
   inFlightEnsure = inFlightRuntimeDir = null
   inFlightAdopt = inFlightAdoptRuntimeDir = null
+  currentAdoptIncomplete = false
   lastAdoptIncomplete = false
   for (const [, client] of clients) {
     client.disconnect()

@@ -1,13 +1,14 @@
+import type { RestartDaemonResult } from './daemon-restart-state'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fallback-shutdown'
 import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { recoverRetiredMacDaemonJobs } from '../../executable-host/macos/macos-retired-daemon-recovery'
-import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
   adoptExistingLazyRelayClients,
   currentLazyRelayClient,
+  isCurrentRelayAdoptionIncomplete,
   releaseCurrentLazyRelayClient,
   relayRuntimeDirFor
 } from '../../provider-relay/lazy-relay-daemon-host'
@@ -44,9 +45,13 @@ export function currentRestartRelay() {
 
 type RestartRelay = ReturnType<typeof currentRestartRelay>
 
-export async function discoverRestartRelay(runtimeDir: string): Promise<RestartRelay> {
-  await adoptExistingLazyRelayClients(runtimeDir)
-  return currentRestartRelay()
+export async function discoverRestartRelay(runtimeDir: string) {
+  try {
+    await adoptExistingLazyRelayClients(runtimeDir)
+    return { relay: currentRestartRelay(), incomplete: isCurrentRelayAdoptionIncomplete() }
+  } catch {
+    return { relay: null, incomplete: true }
+  }
 }
 
 export async function verifyRestartRelay(
@@ -78,7 +83,16 @@ export async function cleanupCurrentProtocolRelayDaemon(
     return error instanceof DaemonEndpointOwnershipError ? ('stale' as const) : ('partial' as const)
   })
   if (typeof relayCleanup === 'string') {
-    return approved ? { killedCount: 0, failure: relayCleanup } : { killedCount: 0 }
+    return { killedCount: 0, failure: relayCleanup }
+  }
+  if (!approved && !relayCleanup.cleaned) {
+    return {
+      killedCount: 0,
+      failure:
+        relayCleanup.idleOutcome === 'busy' || relayCleanup.idleOutcome === 'replaced'
+          ? 'stale'
+          : 'partial'
+    }
   }
   const killedCount = relayCleanup.killedRelayCount ?? 0
   if (approved) {
@@ -99,6 +113,34 @@ export async function cleanupCurrentProtocolRelayDaemon(
   return { killedCount }
 }
 
+export async function retryRelayRestart(
+  runtimeDir: string,
+  confirmed: DaemonEndpointIdentity | undefined,
+  isCanceled: () => boolean
+): Promise<RestartDaemonResult> {
+  const { relay, incomplete } = await discoverRestartRelay(runtimeDir)
+  if (incomplete || isCanceled()) {
+    return { status: 'partial', killedCount: 0 }
+  }
+  if (relay && (!confirmed || !sameEndpointIdentity(confirmed, relay.identity))) {
+    return {
+      status: 'confirmation-required',
+      adopted: relay.identity,
+      adoptedRelay: relay.identity,
+      killedCount: 0
+    }
+  }
+  if (relay) {
+    await verifyRestartRelay(runtimeDir, relay, confirmed)
+  }
+  const { killedCount, failure } = await cleanupCurrentProtocolRelayDaemon(
+    runtimeDir,
+    isCanceled,
+    relay
+  )
+  return { status: failure ?? 'restarted', killedCount }
+}
+
 export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): string {
   if (handle?.adopted || handle?.inheritedSessions) {
     throw new DaemonEndpointOwnershipError(
@@ -111,8 +153,12 @@ export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): st
   return handle.launchNonce
 }
 
-export async function recoverRetiredJobsForRestart(runtimeDir: string): Promise<void> {
-  await recoverRetiredMacDaemonJobs(runtimeDir).catch((error: unknown) => {
+export async function recoverRetiredJobsForRestart(
+  runtimeDir: string,
+  owner: DaemonEndpointIdentity,
+  isCanceled: () => boolean
+): Promise<void> {
+  await recoverRetiredMacDaemonJobs(runtimeDir, { owner, isCanceled }).catch((error: unknown) => {
     console.warn(
       `[daemon] Retired macOS terminal service recovery failed: ${error instanceof Error ? error.message : String(error)}`
     )
@@ -129,16 +175,11 @@ export async function restartDeferredOrRetryableDaemon(
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
-  const runtimeDir = getDaemonRuntimeDirPath()
   const local = getLocalPtyProvider()
   const fallbackKilledCount =
     local instanceof LocalPtyProvider
       ? await shutdownDegradedFallbackSessions(new Map(), local, isRestartCanceled)
       : 0
-  if (isRestartCanceled()) {
-    throw new Error('Daemon restart canceled during shutdown')
-  }
-  await recoverRetiredJobsForRestart(runtimeDir)
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }

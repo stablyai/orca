@@ -58,7 +58,8 @@ export function createOutOfProcessLauncher(
     pid,
     nonce,
     signal,
-    restartOwner
+    restartOwner,
+    isRestartCanceled
   ) => {
     signal?.throwIfAborted()
     const entryPath = getDaemonEntryPath(policy.entryFileName)
@@ -130,6 +131,13 @@ export function createOutOfProcessLauncher(
         const macResult = await launchMacDaemonFromStableBundle(
           {
             ...targetParams,
+            recovery:
+              restartOwner && isRestartCanceled
+                ? {
+                    owner: restartOwner,
+                    isCanceled: () => signal?.aborted === true || isRestartCanceled()
+                  }
+                : undefined,
             runtimeDir,
             macLaunchdLabelSuffix: overrides.macLabelSuffix,
             stagedMacHandover: overrides.stagedMacHandover,
@@ -298,9 +306,10 @@ export function createOutOfProcessLauncher(
       throw error
     }
   }
-  return (socketPath, tokenPath, pidPath, nonce, signal, restartOwner) =>
+  return (socketPath, tokenPath, pidPath, nonce, signal, restartOwner, isRestartCanceled) =>
     runHostDaemonLaunch(
-      (combined) => launch(socketPath, tokenPath, pidPath, nonce, combined, restartOwner),
+      (combined) =>
+        launch(socketPath, tokenPath, pidPath, nonce, combined, restartOwner, isRestartCanceled),
       signal
     )
 }

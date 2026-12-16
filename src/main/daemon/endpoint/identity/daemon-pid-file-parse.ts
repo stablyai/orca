@@ -22,7 +22,7 @@ export type ParsedDaemonPid = {
 
 /** Require a byte after the PID digits: a torn prefix can name an unrelated process and misdirect quarantine. */
 export function salvagePidFromCorruptDaemonRecord(contents: string): number | null {
-  const match = /"pid"\s*:\s*(\d+)(?=\D)/.exec(contents)
+  const match = /"pid"\s*:\s*([1-9]\d*)(?=[\s,}])/.exec(contents)
   if (!match) {
     return null
   }
@@ -68,6 +68,9 @@ export function parseDaemonPidFile(contents: string): ParsedDaemonPid | null {
     // Legacy daemons wrote the pid file as a bare integer.
   }
 
+  if (!/^[1-9]\d*$/.test(trimmed)) {
+    return null
+  }
   const pid = Number(trimmed)
   return Number.isSafeInteger(pid) && pid > 0
     ? {

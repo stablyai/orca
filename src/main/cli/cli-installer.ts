@@ -30,7 +30,7 @@ export class CliInstaller extends CliPathRegistration {
     )
   }
 
-  async getStatus(): Promise<CliInstallStatus> {
+  async getStatus(confirmedPath?: string): Promise<CliInstallStatus> {
     const defaultSpec = this.resolveInstallSpec()
     if (!defaultSpec) {
       return {
@@ -74,15 +74,18 @@ export class CliInstaller extends CliPathRegistration {
       }
     }
 
-    return this.getStatusForLauncher(launcherPath)
+    return this.getStatusForLauncher(launcherPath, confirmedPath)
   }
 
-  private async getStatusForLauncher(launcherPath: string): Promise<CliInstallStatus> {
+  private async getStatusForLauncher(
+    launcherPath: string,
+    confirmedPath?: string
+  ): Promise<CliInstallStatus> {
     const defaultSpec = this.resolveInstallSpec()
     if (!defaultSpec) {
       throw new Error('CLI registration is not implemented on this platform.')
     }
-    const spec = await this.resolveActiveInstallSpec(defaultSpec, launcherPath)
+    const spec = await this.resolveActiveInstallSpec(defaultSpec, launcherPath, confirmedPath)
     const inspectedStatus =
       spec.installMethod === 'symlink'
         ? await this.inspectSymlink(spec.commandPath, launcherPath)
@@ -160,13 +163,19 @@ export class CliInstaller extends CliPathRegistration {
       : this.getStatus()
   }
 
-  async remove(): Promise<CliInstallStatus> {
-    return this.runAppImageRegistrationOperation(() => this.removeUnlocked())
+  async remove(confirmedPath?: string): Promise<CliInstallStatus> {
+    return this.runAppImageRegistrationOperation(() => this.removeUnlocked(confirmedPath))
   }
 
-  private async removeUnlocked(): Promise<CliInstallStatus> {
+  private async removeUnlocked(confirmedPath?: string): Promise<CliInstallStatus> {
+    const status = await this.getStatus(confirmedPath)
+    if (
+      confirmedPath !== undefined &&
+      (status.commandPath !== confirmedPath || !status.supported)
+    ) {
+      throw new Error('Could not verify the confirmed CLI command path.')
+    }
     await this.removeLinuxBareOrcaDispatcher()
-    const status = await this.getStatus()
     if (!status.supported || !status.commandPath || !status.launcherPath || !status.installMethod) {
       await this.removeLinuxAppImagePayloads()
       return status
@@ -175,7 +184,7 @@ export class CliInstaller extends CliPathRegistration {
       await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
       if (this.platform === 'win32') {
         await this.removeWindowsPathEntry(dirname(status.commandPath))
-        return this.getStatus()
+        return this.getStatus(confirmedPath)
       }
       await this.removeLinuxAppImagePayloads()
       return status
@@ -189,7 +198,7 @@ export class CliInstaller extends CliPathRegistration {
 
     if (status.state === 'stale' && this.isAppImageRegistrationOwnedBySibling(status)) {
       await this.removeLinuxAppImagePayloads()
-      return this.getStatus()
+      return this.getStatus(confirmedPath)
     }
 
     if (status.installMethod === 'symlink') {
@@ -203,7 +212,7 @@ export class CliInstaller extends CliPathRegistration {
     }
 
     await this.removeLinuxAppImagePayloads()
-    return this.getStatus()
+    return this.getStatus(confirmedPath)
   }
 
   // Removing the `orca` command also retires the bare-name dispatcher headless serve installed.

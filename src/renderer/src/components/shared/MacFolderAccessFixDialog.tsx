@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../ui/dialog'
+import { DaemonActionDialog, useDaemonActions } from './useDaemonActions'
 import { macFolderAccessFolderName } from './mac-folder-access-folder-name'
 
 const FILES_AND_FOLDERS_PANE = { id: 'files-and-folders' } as const
@@ -257,6 +258,8 @@ function FolderAccessFix({
   const retireNotice = useMacFolderAccessFixStore((s) => s.retireNotice)
   const [restartState, setRestartState] = useState<RestartState>('idle')
   const [adoptedNonce, setAdoptedNonce] = useState<string>()
+  const relayActions = useDaemonActions()
+  const { setPending } = relayActions
   const [resetState, setResetState] = useState<ResetState>('idle')
   const mountedRef = useMountedRef()
   const { cwdClass, daemonScope } = mismatch
@@ -306,8 +309,12 @@ function FolderAccessFix({
         setRestartState('idle')
         return
       }
-      setRestartState(result.success ? 'done' : 'failed')
-      if (result.success) {
+      const relayFailed = !result.success && result.reason === 'relay-failed'
+      if (relayFailed) {
+        setPending({ adoptedNonce: result.relayNonce, relay: 'review' })
+      }
+      setRestartState(result.success || relayFailed ? 'done' : 'failed')
+      if (result.success || relayFailed) {
         setAdoptedNonce(undefined)
         // The replaced daemon will never be polled again; retire its toast without counting dismissal.
         retireNotice(daemonScope)
@@ -317,7 +324,11 @@ function FolderAccessFix({
         setRestartState('failed')
       }
     }
-  }, [adoptedNonce, cwdClass, daemonScope, mountedRef, retireNotice])
+  }, [adoptedNonce, cwdClass, daemonScope, mountedRef, retireNotice, setPending])
+
+  if (relayActions.pending) {
+    return <DaemonActionDialog api={relayActions} />
+  }
 
   const folder = macFolderAccessFolderName(cwdClass, t)
   const busy = restartState === 'busy' || resetState === 'busy'

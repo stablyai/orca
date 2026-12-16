@@ -61,7 +61,8 @@ async function replacePty(
 export async function runPtyIpcSpawn(
   deps: PtySpawnIpcDeps,
   request: PtySpawnIpcArgs,
-  deferredStartupPromise?: Promise<void>
+  deferredStartupPromise?: Promise<void>,
+  mayAttach?: (id: string) => boolean
 ) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createPtyIpcSpawnState(deps, args)
@@ -111,6 +112,9 @@ export async function runPtyIpcSpawn(
     },
     facts: () => ({
       validateDispatch: () => {
+        if (mayAttach && (!ctx.spawnOptions.sessionId || !mayAttach(ctx.spawnOptions.sessionId))) {
+          throw new Error('terminal_pane_owner_changed')
+        }
         ctx.paneAgentLaunch?.refuseIfClosed()
 
         refuseClosedPaneSpawn(deps.store, ctx.args.tabId, ctx.args.leafId)
