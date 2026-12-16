@@ -31,6 +31,10 @@ const { mockState, useAppStoreMock, chatProviderState } = vi.hoisted(() => {
 
 vi.mock('@/store/index', () => ({ useAppStore: useAppStoreMock }))
 vi.mock('@/store', () => ({ useAppStore: useAppStoreMock }))
+// The Custom ACP agent's icon reads `settings` by key; none here, so it shows its default.
+vi.mock('@/store/use-app-store-keys', () => ({
+  useAppStoreKey: (_key: string, selector?: (value: undefined) => unknown) => selector?.(undefined)
+}))
 vi.mock('@/store/retained-views/app-state-view', () => ({
   useAppStateValue: (selector: (state: typeof mockState) => unknown) => selector(mockState)
 }))

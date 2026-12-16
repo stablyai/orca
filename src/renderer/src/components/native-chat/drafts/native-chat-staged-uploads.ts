@@ -211,6 +211,7 @@ export async function prepareStagedInputUploads<
   T extends {
     text: string
     attachments?: readonly { path: string; connectionId?: string | null }[]
+    files?: readonly string[]
   }
 >(
   current: () => StagedUploadStore,

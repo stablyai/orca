@@ -1,3 +1,4 @@
+import { registerAssistantHandlers } from '../assistants/assistant-handlers'
 import { broadcastWhenWslDistroRunning } from './preflight/preflight-wsl-refusal-retry'
 import type { BrowserWindow } from 'electron'
 import { ipcMain } from 'electron'
@@ -30,6 +31,7 @@ export function registerRepoHandlers(
     registerLazyIpcHandleGroup,
     broadcastWhenWslDistroRunning
   )
+  registerAssistantHandlers(store, runtime)
   registerLazyIpcHandleGroup(REPO_FOLDER_PICKER_CHANNELS, async (ipc) => {
     const { registerRepoFolderPickerHandlers, newestLocalProjectParent } =
       await import('./repos/repo-folder-picker-handlers')

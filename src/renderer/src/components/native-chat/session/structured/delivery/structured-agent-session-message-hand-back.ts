@@ -107,7 +107,9 @@ export function returnMessageToComposer(
    *  (a message from an earlier session), where the strip returns unless the box holds another reply. */
   replyCustody?: number | null,
   /** For a chat whose tab may be gone, so its workspace's removal still finds the draft. */
-  owner?: NativeChatComposerDraftOwner
+  owner?: NativeChatComposerDraftOwner,
+  /** Files it was sent with attached by path: they come back as attached pills. */
+  files?: AgentJournalMessageItem['files']
 ): boolean {
   // Its `[Image #k]` markers become chips for its k-th image, by the ids its images get below.
   const imageIds = blocks.flatMap((block, index) =>
@@ -142,10 +144,12 @@ export function returnMessageToComposer(
   if (text === '' && images.length === 0) {
     return true
   }
+  const attached = new Set(files)
   const fileSpans = text.includes('@')
     ? nativeChatAttachmentSpans(
         text,
-        (path) => isAttachmentCardPath(path) || isNativeChatStagedUploadPath(path)
+        (path) =>
+          isAttachmentCardPath(path) || isNativeChatStagedUploadPath(path) || attached.has(path)
       )
     : []
   let document = skills?.length || fileSpans.length > 0 ? promptTextContent(text) : undefined
@@ -183,6 +187,8 @@ export function handBackStructuredAgentSessionMessage(
     imageConnectionIds,
     expiredUploadIds,
     body.skills,
-    replyCustody
+    replyCustody,
+    undefined,
+    body.files
   )
 }

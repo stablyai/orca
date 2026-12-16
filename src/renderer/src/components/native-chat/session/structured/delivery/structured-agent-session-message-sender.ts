@@ -1,6 +1,5 @@
 import { settleStructuredLaunchFirstMessageFromJournal } from '@/lib/agent-session/launch/structured-agent-session-launch-input'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { structuredAgentSessionSendBody } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import {
@@ -15,6 +14,7 @@ import {
   resetStructuredAgentSessionFencesForTests
 } from './structured-agent-session-send-attempt'
 import {
+  structuredAgentSessionInputBody,
   takeStructuredAgentSessionSendSlot,
   type StructuredAgentSessionCreateSend,
   type StructuredAgentSessionReservedSend,
@@ -163,7 +163,7 @@ function createSendReservation(
         return false
       }
       updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
-        body: structuredAgentSessionSendBody(input.text, input.attachments ?? [], input.skills),
+        body: structuredAgentSessionInputBody(input),
         previewUris: (input.attachments ?? []).map((image) => image.previewUri)
       })
       return true

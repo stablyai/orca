@@ -4,7 +4,10 @@ import type {
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionSendWire } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_SEND_FILES_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
+} from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { StructuredAgentSessionSendRequest } from './structured-agent-session-send-slot'
 import { useCallback, useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -73,6 +76,12 @@ export function useStructuredAgentSessionSends(args: {
     useStructuredAgentSessionHostCapabilityState(
       target,
       AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
+    ) === 'supported'
+  // Likewise for `files`; there the `@path` text stands alone.
+  const takesFiles =
+    useStructuredAgentSessionHostCapabilityState(
+      target,
+      AGENT_SESSION_SEND_FILES_RUNTIME_CAPABILITY
     ) === 'supported'
   const subscribe = useCallback(
     (listener: () => void) => subscribeToStructuredAgentSessionPendingSends(sessionId, listener),
@@ -144,6 +153,7 @@ export function useStructuredAgentSessionSends(args: {
         ...wire,
         ...captured,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
+        ...(takesFiles && request?.files?.length ? { files: request.files } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})
       })
       if (!sent) {
@@ -170,6 +180,7 @@ export function useStructuredAgentSessionSends(args: {
       sendOptions,
       sessionId,
       stopping,
+      takesFiles,
       takesSkills,
       target
     ]
