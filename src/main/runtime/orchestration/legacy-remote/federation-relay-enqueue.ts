@@ -147,7 +147,7 @@ export function enqueueFederationRelay(
       }
       throw new OrchestrationError(
         'relay_quota_exceeded',
-        `Federated Dispatch ${params.dispatchId} has no relay capacity.`
+        "Messages waiting for that computer are full; nothing was sent. They'll be delivered when it reconnects."
       )
     }
     const latest = this.db

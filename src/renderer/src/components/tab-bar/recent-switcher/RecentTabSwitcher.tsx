@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { FileText, GitGraph, GitCompare, Globe2, TerminalSquare } from 'lucide-react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../../store/index'
 import { activateCyclableTab } from '../../../lib/workspace/tabs/ipc-tab-switch'
 import { getShortcutPlatform } from '../../../lib/keyboard/shortcut-platform'
@@ -13,20 +12,87 @@ import {
   isRecentTabSwitcherCommitRelease,
   matchesRecentTabSwitcherChord
 } from '../../../../../shared/keybindings/window-shortcut-policy'
+import type { WindowWorkspaceRef } from '../../../../../shared/window-ownership/window-claims'
+import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import {
+  focusWindowByKey,
+  splitWindowsElsewhere,
+  workspaceRefForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
 import {
   buildRecentTabSwitcherModel,
   getNextRecentTabSwitcherIndex,
   normalizeCtrlTabOrderMode,
   type RecentTabSwitcherItem
 } from './recent-tab-switching'
-import { useTranslate } from '@/i18n/use-translate'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { cn } from '@/lib/class-names'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+
+const LazyRecentTabSwitcherOverlay = lazyWithRetry(
+  () =>
+    import('./RecentTabSwitcherOverlay').then((module) => ({
+      default: module.RecentTabSwitcherOverlay
+    })),
+  { reloadKey: 'recent-tab-switcher-overlay' }
+)
 
 type SwitcherState = {
   items: RecentTabSwitcherItem[]
   selectedIndex: number
   targetWorktreeId: string
+  targetRef: WindowWorkspaceRef | null
+  otherWindowTabs: readonly OtherWindowTabOverview[]
+}
+
+type PendingLookup = {
+  generation: number
+  targetWorktreeId: string
+  targetRef: WindowWorkspaceRef
+  directions: (1 | -1)[]
+  released: boolean
+  fallbackItem?: RecentTabSwitcherItem
+}
+
+function sameWorkspaceRef(a: WindowWorkspaceRef, b: WindowWorkspaceRef): boolean {
+  return a.hostId === b.hostId && a.workspaceKey === b.workspaceKey
+}
+
+function isLiveWorkspaceRef(targetRef: WindowWorkspaceRef): boolean {
+  const liveState = useAppStore.getState()
+  if (liveState.activeView !== 'terminal' || !liveState.activeWorktreeId) {
+    return false
+  }
+  const liveRef = workspaceRefForRenderer(
+    liveState.activeWorktreeId,
+    liveState.activeWorkspaceExecutionHostId
+  )
+  return sameWorkspaceRef(liveRef, targetRef)
+}
+
+function commitSwitcherItem(
+  selected: RecentTabSwitcherItem,
+  targetWorktreeId: string,
+  targetRef: WindowWorkspaceRef | null
+): void {
+  if (selected.ownerWindowKey) {
+    const ref =
+      selected.ownerHostId && selected.ownerWorkspaceKey
+        ? { hostId: selected.ownerHostId, workspaceKey: selected.ownerWorkspaceKey }
+        : targetRef
+    const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
+    if (select && ref) {
+      void select(ref, { focus: true, ...(selected.tabId ? { tabId: selected.tabId } : {}) })
+    } else {
+      void focusWindowByKey(selected.ownerWindowKey)
+    }
+    return
+  }
+  const store = useAppStore.getState()
+  if (targetWorktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+    activateFloatingWorkspaceCyclableTab(store, selected)
+  } else {
+    activateCyclableTab(store, selected)
+  }
 }
 
 function consumeKeyboardEvent(event: KeyboardEvent): void {
@@ -34,31 +100,11 @@ function consumeKeyboardEvent(event: KeyboardEvent): void {
   event.stopPropagation()
 }
 
-function TabIcon({ item }: { item: RecentTabSwitcherItem }): React.JSX.Element {
-  const className = 'size-3.5 shrink-0 text-muted-foreground'
-  if (item.type === 'terminal') {
-    return <TerminalSquare className={className} />
-  }
-  if (item.type === 'browser') {
-    return <Globe2 className={className} />
-  }
-  if (item.contentType === 'git-graph') {
-    return <GitGraph className={className} />
-  }
-  if (
-    item.contentType === 'diff' ||
-    item.contentType === 'conflict-review' ||
-    item.contentType === 'check-details'
-  ) {
-    return <GitCompare className={className} />
-  }
-  return <FileText className={className} />
-}
-
 export default function RecentTabSwitcher(): React.JSX.Element | null {
-  const t = useTranslate()
   const [switcher, setSwitcher] = useState<SwitcherState | null>(null)
   const switcherRef = useRef<SwitcherState | null>(null)
+  const pendingRef = useRef<PendingLookup | null>(null)
+  const openGenerationRef = useRef(0)
 
   const setSwitcherState = useCallback((next: SwitcherState | null): void => {
     switcherRef.current = next
@@ -67,8 +113,24 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
 
   const openOrAdvance = useCallback(
     (direction: 1 | -1): void => {
-      const store = useAppStore.getState()
       const current = switcherRef.current
+      if (pendingRef.current) {
+        if (!pendingRef.current.released) {
+          pendingRef.current.directions.push(direction)
+          if (!current) {
+            return
+          }
+        } else {
+          // A new Ctrl+Tab supersedes a released pending lookup before its reply arrives.
+          openGenerationRef.current += 1
+          pendingRef.current = null
+        }
+      }
+      // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
+      if (!current && isModalBackdropShown()) {
+        return
+      }
+      const store = useAppStore.getState()
       const targetWorktreeId =
         current?.targetWorktreeId ??
         (isFloatingWorkspacePanelFocused() ? FLOATING_TERMINAL_WORKTREE_ID : store.activeWorktreeId)
@@ -76,47 +138,168 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       if ((!isFloating && store.activeView !== 'terminal') || !targetWorktreeId) {
         return
       }
+      const targetRef = current
+        ? current.targetRef
+        : isFloating
+          ? null
+          : workspaceRefForRenderer(targetWorktreeId, store.activeWorkspaceExecutionHostId)
 
+      const mode = normalizeCtrlTabOrderMode(store.settings?.ctrlTabOrderMode)
+      const otherWindowTabs = current?.otherWindowTabs ?? []
       const model = buildRecentTabSwitcherModel(
         store,
         targetWorktreeId,
-        normalizeCtrlTabOrderMode(store.settings?.ctrlTabOrderMode)
+        mode,
+        otherWindowTabs,
+        targetRef?.hostId
       )
-      if (!model) {
-        return
+      const selectedKey = current?.items[current.selectedIndex]?.key ?? null
+      if (model) {
+        const currentIndex =
+          selectedKey == null
+            ? model.activeIndex
+            : model.items.findIndex((item) => item.key === selectedKey)
+        const selectedIndex = getNextRecentTabSwitcherIndex(
+          model.items.length,
+          currentIndex,
+          direction
+        )
+        setSwitcherState({
+          items: model.items,
+          selectedIndex,
+          targetWorktreeId,
+          targetRef,
+          otherWindowTabs
+        })
       }
 
-      const selectedKey = current?.items[current.selectedIndex]?.key ?? null
-      const currentIndex =
-        selectedKey == null
-          ? model.activeIndex
-          : model.items.findIndex((item) => item.key === selectedKey)
-      const selectedIndex = getNextRecentTabSwitcherIndex(
-        model.items.length,
-        currentIndex,
-        direction
-      )
-      setSwitcherState({ items: model.items, selectedIndex, targetWorktreeId })
+      // First open on a split workspace: append tabs held by other windows once fetched.
+      if (
+        !current &&
+        !isFloating &&
+        targetRef &&
+        splitWindowsElsewhere(targetRef.workspaceKey, targetRef.hostId).length > 0 &&
+        typeof window !== 'undefined' &&
+        typeof window.api?.ownership?.listOtherWindowTabs === 'function'
+      ) {
+        const generation = (openGenerationRef.current += 1)
+        pendingRef.current = {
+          generation,
+          targetWorktreeId,
+          targetRef,
+          directions: [direction],
+          released: false
+        }
+        const commitFallback = (pending: PendingLookup | null): void => {
+          if (pending?.released && pending.fallbackItem && isLiveWorkspaceRef(targetRef)) {
+            openGenerationRef.current += 1
+            commitSwitcherItem(pending.fallbackItem, targetWorktreeId, targetRef)
+          }
+        }
+        void window.api.ownership
+          .listOtherWindowTabs()
+          .then((entries) => {
+            if (openGenerationRef.current !== generation) {
+              if (pendingRef.current?.generation === generation) {
+                pendingRef.current = null
+              }
+              return
+            }
+            const pending =
+              pendingRef.current?.generation === generation ? pendingRef.current : null
+            if (pending) {
+              pendingRef.current = null
+            }
+            const matching = entries.filter(
+              (entry) =>
+                entry.hostId === targetRef.hostId && entry.workspaceKey === targetRef.workspaceKey
+            )
+            if (matching.length === 0) {
+              commitFallback(pending)
+              return
+            }
+            const liveState = useAppStore.getState()
+            const activeSwitcher = switcherRef.current
+            if (activeSwitcher) {
+              if (
+                !activeSwitcher.targetRef ||
+                !sameWorkspaceRef(activeSwitcher.targetRef, targetRef)
+              ) {
+                return
+              }
+            } else if (!isLiveWorkspaceRef(targetRef)) {
+              return
+            }
+            const nextModel = buildRecentTabSwitcherModel(
+              liveState,
+              targetWorktreeId,
+              normalizeCtrlTabOrderMode(liveState.settings?.ctrlTabOrderMode),
+              matching,
+              targetRef.hostId
+            )
+            if (!nextModel) {
+              commitFallback(pending)
+              return
+            }
+            let nextIndex = nextModel.activeIndex
+            for (const step of pending?.directions ?? [direction]) {
+              nextIndex = getNextRecentTabSwitcherIndex(nextModel.items.length, nextIndex, step)
+            }
+            if (pending?.released) {
+              openGenerationRef.current += 1
+              const selected = nextModel.items[nextIndex]
+              if (selected) {
+                commitSwitcherItem(selected, targetWorktreeId, targetRef)
+              }
+              return
+            }
+            setSwitcherState({
+              items: nextModel.items,
+              selectedIndex: nextIndex,
+              targetWorktreeId,
+              targetRef,
+              otherWindowTabs: matching
+            })
+          })
+          .catch(() => {
+            if (pendingRef.current?.generation === generation) {
+              const pending = pendingRef.current
+              pendingRef.current = null
+              if (openGenerationRef.current === generation) {
+                commitFallback(pending)
+              }
+            }
+          })
+      }
     },
     [setSwitcherState]
   )
 
   const commit = useCallback((): void => {
     const current = switcherRef.current
-    setSwitcherState(null)
-    const selected = current?.items[current.selectedIndex]
-    if (!selected) {
+    if (pendingRef.current) {
+      if (!pendingRef.current.released) {
+        pendingRef.current.released = true
+        if (current) {
+          pendingRef.current.fallbackItem = current.items[current.selectedIndex]
+          setSwitcherState(null)
+        }
+      }
       return
     }
-    const store = useAppStore.getState()
-    if (current.targetWorktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
-      activateFloatingWorkspaceCyclableTab(store, selected)
-    } else {
-      activateCyclableTab(store, selected)
+    if (current) {
+      openGenerationRef.current += 1
+      setSwitcherState(null)
+      const selected = current.items[current.selectedIndex]
+      if (selected) {
+        commitSwitcherItem(selected, current.targetWorktreeId, current.targetRef)
+      }
     }
   }, [setSwitcherState])
 
   const cancel = useCallback((): void => {
+    openGenerationRef.current += 1
+    pendingRef.current = null
     setSwitcherState(null)
   }, [setSwitcherState])
 
@@ -140,7 +323,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         openOrAdvance(event.shiftKey ? -1 : 1)
         return
       }
-      if (!switcherRef.current) {
+      if (!switcherRef.current && !pendingRef.current) {
         return
       }
       if (event.key === 'Escape') {
@@ -149,7 +332,10 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       }
     }
     const onKeyUp = (event: KeyboardEvent): void => {
-      if (!switcherRef.current || !isRecentTabSwitcherCommitRelease(event)) {
+      const awaitingRelease = Boolean(
+        switcherRef.current || (pendingRef.current && !pendingRef.current.released)
+      )
+      if (!awaitingRelease || !isRecentTabSwitcherCommitRelease(event)) {
         return
       }
       consumeKeyboardEvent(event)
@@ -169,40 +355,9 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
     return null
   }
 
-  return createPortal(
-    <div className="pointer-events-none fixed inset-0 z-[100] flex items-start justify-center pt-[12vh]">
-      <div
-        className="w-[min(22.5rem,calc(100vw-3rem))] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-floating"
-        role="listbox"
-        aria-label={t('auto.components.tab.bar.RecentTabSwitcher.07ad4cd0b7', 'Switch tabs')}
-      >
-        <div className="border-b border-border px-2 py-1 text-2xs font-semibold text-muted-foreground">
-          {t('auto.components.tab.bar.RecentTabSwitcher.329638ff6f', 'Switch Tab')}
-        </div>
-        <div className="max-h-[min(18rem,60vh)] overflow-hidden py-0.5">
-          {switcher.items.map((item, index) => {
-            const selected = index === switcher.selectedIndex
-            return (
-              <div
-                key={item.key}
-                role="option"
-                aria-selected={selected}
-                className={cn(
-                  'flex h-6 items-center gap-1.5 px-2 text-xs',
-                  selected ? 'bg-accent text-accent-foreground' : 'text-foreground'
-                )}
-              >
-                <TabIcon item={item} />
-                <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                {item.isDirty ? (
-                  <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
-                ) : null}
-              </div>
-            )
-          })}
-        </div>
-      </div>
-    </div>,
-    document.body
+  return (
+    <React.Suspense fallback={null}>
+      <LazyRecentTabSwitcherOverlay items={switcher.items} selectedIndex={switcher.selectedIndex} />
+    </React.Suspense>
   )
 }

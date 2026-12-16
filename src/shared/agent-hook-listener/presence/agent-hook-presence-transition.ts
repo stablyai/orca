@@ -114,13 +114,18 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
   } else if (
     fromHook &&
     !exit &&
-    (rootVerdict === 'unknown' || rootVerdict === 'unattached') &&
+    (rootVerdict === 'unknown' ||
+      rootVerdict === 'unattached' ||
+      (rootVerdict === undefined && sender?.platform === 'win32')) &&
     !(recorded?.process && sender && isSameAgentProcess(recorded.process, sender))
   ) {
     // Unproven evidence records nothing over an association; into an empty slot a generic unknown
     // keeps main's captured process as a fallback, while an unverified tmux session stays status-only.
     event =
-      rootVerdict === 'unknown' && !owned && event.agentPresence?.process
+      rootVerdict === 'unknown' &&
+      !owned &&
+      sender?.platform !== 'win32' &&
+      event.agentPresence?.process
         ? { ...event, agentPresence: { ...event.agentPresence, fallback: true as const } }
         : { ...event, agentPresence: undefined }
   }

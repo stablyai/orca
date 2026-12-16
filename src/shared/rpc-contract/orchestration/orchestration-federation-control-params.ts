@@ -26,6 +26,7 @@ export const FederationOutputReadParams = lazyZodSchema(() =>
 
 export const FederationFleetSnapshotParams = lazyZodSchema(() =>
   z.object({
-    dispatchIds: z.array(requiredString('Missing Dispatch ID')).min(1).max(100)
+    dispatchIds: z.array(requiredString('Missing Dispatch ID')).min(1).max(100),
+    includeModelWait: z.boolean().optional()
   })
 )

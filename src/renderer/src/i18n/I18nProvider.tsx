@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { useAppStore } from '../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   i18n,
   setRendererPluginLanguagePacks,
@@ -12,7 +12,7 @@ import { initializeLanguageDetection, useLanguageReadiness } from './language-re
 import { TranslationScopeProvider } from './translation-scope-provider'
 
 export function I18nProvider({ children }: { children: ReactNode }): React.JSX.Element {
-  const uiLanguage = useAppStore((state) => state.settings?.uiLanguage ?? null)
+  const uiLanguage = useAppStoreKey('settings', (settings) => settings?.uiLanguage ?? null)
   const packs = usePluginLanguagePacks()
   const retryCount = useLanguageReadiness((state) => state.retryCount)
   const systemLocale = useLanguageReadiness((state) =>

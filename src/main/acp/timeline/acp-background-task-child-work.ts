@@ -10,8 +10,20 @@ import type { ProviderTimelineEvent } from '../../native-chat/agent-session-time
 // Keep task Stop handles distinct from subagent handles.
 const TASK_ID_PREFIX = 'acp-task:'
 
-function acpBackgroundTaskHandle(taskId: string): AgentChildWorkEvidenceHandle {
+export function acpBackgroundTaskHandle(taskId: string): AgentChildWorkEvidenceHandle {
   return { idKind: 'task_id', id: `${TASK_ID_PREFIX}${taskId}` }
+}
+
+export function acpBackgroundTaskRemovedEvidence(
+  taskIds: readonly string[],
+  observedAt: number
+): AgentChildWorkEvidence[] {
+  return taskIds.flatMap((taskId) => {
+    const handle = acpBackgroundTaskHandle(taskId)
+    return handle.id.length > AGENT_CHILD_WORK_ID_MAX_LENGTH
+      ? []
+      : [{ type: 'removed' as const, observedAt, handle }]
+  })
 }
 
 export function acpBackgroundTaskStopId(childId: string): string | undefined {
@@ -37,11 +49,14 @@ export function acpBackgroundTaskChildWork(
 ): AgentChildWorkEvidence[] {
   return backgroundTaskBlocks(event).flatMap((block): AgentChildWorkEvidence[] => {
     const handle = acpBackgroundTaskHandle(block.taskId)
-    if (handle.id.length > AGENT_CHILD_WORK_ID_MAX_LENGTH || inferred(block.taskId)) {
+    if (handle.id.length > AGENT_CHILD_WORK_ID_MAX_LENGTH) {
       return []
     }
     if (isSettledBackgroundTaskState(block.state)) {
       return [{ type: 'removed', observedAt, handle }]
+    }
+    if (inferred(block.taskId)) {
+      return []
     }
     return [
       {

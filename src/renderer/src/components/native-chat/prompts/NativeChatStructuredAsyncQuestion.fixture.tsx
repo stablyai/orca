@@ -53,7 +53,7 @@ export const olderQuestion = defineFixture({
     <div className="bg-background p-3">
       {nativeChatStructuredAsyncQuestion(
         { target: { kind: 'local' }, agent: 'codex', sessionId: 'chat-older', tabId: 'tab' },
-        { epoch: 'epoch', prompts: [], submissions: [] },
+        { epoch: 'epoch', prompts: [], submissions: [], isWorking: false },
         { messages: [NOTICE], readPhase: 'ready' },
         { send: () => true },
         { queuedMessages: { cards: [] } }

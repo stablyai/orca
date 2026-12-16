@@ -4,6 +4,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { BotGroupRemoteAsk as RemoteAsk } from '../../../../shared/bots/bot-group'
 import { botGroupRemoteAskLines } from '../../../../shared/bots/bot-group-remote-ask-lines'
 import { quietBotAnswer } from '../../../../shared/bot-quiet-result'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { NativeChatMarkdown } from '../native-chat/markdown/NativeChatMarkdown'
 import { BotAvatar } from './BotAvatar'
 
@@ -33,7 +34,7 @@ export function BotGroupRemoteAsk({ ask }: { ask: RemoteAsk }): React.JSX.Elemen
         <BotAvatar
           bot={{
             id: ask.botId,
-            hostId: `runtime:${ask.environmentId}`,
+            hostId: toRuntimeExecutionHostId(ask.environmentId),
             name: ask.name,
             avatar: ask.avatar,
             avatarColor: ask.avatarColor,
@@ -67,14 +68,24 @@ export function BotGroupRemoteAsk({ ask }: { ask: RemoteAsk }): React.JSX.Elemen
           {status}
         </span>
       </div>
-      {detail ? <p className="text-xs text-chat-foreground-faint">{detail}</p> : null}
-      {quiet?.words ? <NativeChatMarkdown content={quiet.words} variant="document" /> : null}
+      {detail ? (
+        <p className="text-xs text-chat-foreground-faint [overflow-wrap:anywhere]">{detail}</p>
+      ) : null}
+      {quiet?.words ? (
+        <NativeChatMarkdown
+          content={quiet.words}
+          variant="document"
+          className="text-sm text-chat-foreground"
+        />
+      ) : null}
       {quiet?.nothingToReport ? (
         <p className="text-xs text-chat-foreground-faint">
           {t('bots.chat.nothingToReport', 'Nothing to report')}
         </p>
       ) : null}
-      {shortened ? <p className="text-xs text-chat-foreground-faint">{shortened}</p> : null}
+      {shortened ? (
+        <p className="text-xs text-chat-foreground-faint [overflow-wrap:anywhere]">{shortened}</p>
+      ) : null}
     </section>
   )
 }

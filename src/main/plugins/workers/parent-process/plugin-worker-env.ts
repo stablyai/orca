@@ -1,8 +1,47 @@
+import type { ChildProcess, ForkOptions, SpawnOptions } from 'node:child_process'
 import {
   getAppEnvironment,
   hasAppEnvironment
 } from '../../../../shared/app-lifecycle/app-environment'
+import {
+  isBunAotExecutable,
+  isBunCompiledExecutable
+} from '../../../../shared/runtime/bun-compiled-executable'
+import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
+import {
+  PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
+  PLUGIN_WORKER_PARENT_WATCHDOG_FD
+} from '../child-runtime/plugin-worker-parent-watchdog'
+
+export const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptions['stdio']
+
+export function pluginWorkerForkOptions(
+  env: NodeJS.ProcessEnv,
+  electron = process.versions.electron !== undefined
+): ForkOptions {
+  if (process.platform !== 'win32' || !electron) {
+    return { env, stdio: pluginWorkerStdio }
+  }
+  // Electron workers can leave libuv's job without detaching a hidden Windows console.
+  // Overlapped gives the watchdog an async pipe handle so normal worker exit does not cancel a blocking read.
+  return {
+    detached: true,
+    stdio: [...pluginWorkerStdio, 'overlapped'],
+    env: { ...env, [PLUGIN_WORKER_PARENT_WATCHDOG_ENV]: '1' }
+  }
+}
+
+export function attachPluginWorkerWatchdogPipe(child: ChildProcess): void {
+  const watchdogPipe = child.stdio?.[PLUGIN_WORKER_PARENT_WATCHDOG_FD]
+  if (!watchdogPipe) {
+    return
+  }
+  watchdogPipe.on('error', () => {})
+  child.once('exit', () => watchdogPipe.destroy())
+}
 
 // Allowlist worker environment to exclude shell/CI credentials from third-party code.
 
@@ -36,13 +75,20 @@ const WORKER_ENV_ALLOWLIST = [
   // Windows profile folders (paths, not credentials): the `orca` CLI finds the running app under %APPDATA%.
   'APPDATA',
   'LOCALAPPDATA',
+  // Windows OpenSSH exits at startup without %ProgramData%.
+  'PROGRAMDATA',
   // The profile Orca runs from (a path, not a credential), so a worker's `orca` CLI reaches this app.
   'ORCA_USER_DATA_PATH',
-  // The user's TLS trust settings (paths and a flag, not credentials), so corporate CAs verify.
+  // The user's TLS trust settings (paths and a flag, not credentials), so corporate CAs verify
+  // for Node and for the git, curl and Python requests children a worker runs.
   'NODE_EXTRA_CA_CERTS',
   'NODE_USE_SYSTEM_CA',
   'SSL_CERT_FILE',
-  'SSL_CERT_DIR'
+  'SSL_CERT_DIR',
+  'GIT_SSL_CAINFO',
+  'GIT_SSL_CAPATH',
+  'CURL_CA_BUNDLE',
+  'REQUESTS_CA_BUNDLE'
 ] as const
 
 export function buildPluginWorkerEnv(
@@ -73,6 +119,9 @@ export function buildPluginWorkerEnv(
   // Workers have no terminal; a git credential prompt would hang or grab the launching terminal.
   env.GIT_TERMINAL_PROMPT = '0'
   env.ELECTRON_RUN_AS_NODE = '1'
+  if (isBunCompiledExecutable() && !isBunAotExecutable()) {
+    env.BUN_BE_BUN = '1'
+  }
   return env
 }
 
@@ -80,4 +129,26 @@ export function buildPluginWorkerEnv(
 export function pluginWorkerEnv(): Record<string, string> {
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : undefined
   return buildPluginWorkerEnv(process.env, process.platform, userDataPath)
+}
+
+export function resolvePluginHostAotLaunch(): {
+  program: string
+  args: string[]
+  env: Record<string, string>
+  serialization: 'json' | 'advanced'
+} | null {
+  const desktopAotRuntime = isBunAotExecutable() ? null : resolveDesktopBunAotRuntimePath()
+  const program = isBunAotExecutable() ? process.execPath : desktopAotRuntime
+  if (!program) {
+    return null
+  }
+  const env = pluginWorkerEnv()
+  deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
+  return {
+    program,
+    args: buildOrcaInternalChildArgs('plugin-host-entry'),
+    env,
+    // Node↔Bun IPC uses JSON serialization; Bun↔Bun keeps advanced serialization.
+    serialization: desktopAotRuntime ? 'json' : 'advanced'
+  }
 }

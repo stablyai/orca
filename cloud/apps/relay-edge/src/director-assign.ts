@@ -4,6 +4,10 @@
 // hello and re-asks, and a phone's invite move (which needs a strictly newer epoch) can follow.
 import type { StoredAssignment } from './object-store'
 
+// How long a row naming another cell is left to the legacy director before this endpoint takes the
+// host back: far longer than a legacy move away (export, push, commit) takes.
+export const TAKE_BACK_AFTER_MS = 15 * 60_000
+
 export type DirectorAsk = { userId: string; relayHostId: string; cellUrl: string }
 
 export type DirectorAssignPlan =
@@ -23,12 +27,27 @@ export function planDirectorAssign(input: {
   frozen: boolean
   cellId: string
   ask: DirectorAsk
+  // Set once this endpoint is the only director (DIRECTOR_TAKE_BACK): rows naming another cell
+  // are then left over from a cell that no longer serves, never a placement still in use.
+  takeBack: boolean
+  // When the stored row last changed (null: unknown).
+  updatedAt: number | null
+  now: number
 }): DirectorAssignPlan {
   const { current, handedUrl, ask } = input
   if (input.frozen) { return { outcome: 'frozen' } }
   // A fresh object: the host's first placement. Leftovers of an unplaced object are void.
   if (!current) { return { outcome: 'assign', assignmentEpoch: 1, write: { wipe: true } } }
-  if (current.relayHostId !== ask.relayHostId || current.cellId !== input.cellId) { return { outcome: 'elsewhere' } }
+  if (current.relayHostId !== ask.relayHostId) { return { outcome: 'elsewhere' } }
+  if (current.cellId !== input.cellId) {
+    // Without take-back the host stays the legacy director's. With it, a row left for long enough
+    // is taken back with a newer epoch and none of the object's devices: they are the snapshot
+    // exported when the host moved away, and a phone revoked since must not come back. Its phones
+    // pair again; a host that kept asking here would otherwise never connect.
+    const settled = input.updatedAt !== null && input.now - input.updatedAt >= TAKE_BACK_AFTER_MS
+    if (!input.takeBack || !settled) { return { outcome: 'elsewhere' } }
+    return { outcome: 'assign', assignmentEpoch: current.assignmentEpoch + 1, write: { wipe: true } }
+  }
   // Another account on the same machine (the object is per relayHostId): the earlier account's
   // devices and invites are void, as on a legacy move onto the edge.
   if (current.userId !== ask.userId) { return { outcome: 'assign', assignmentEpoch: current.assignmentEpoch + 1, write: { wipe: true } } }
