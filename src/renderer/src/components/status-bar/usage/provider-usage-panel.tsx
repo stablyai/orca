@@ -223,6 +223,7 @@ function ProviderRateLimitWindowSection({
 }
 
 export function ProviderPanel({
+  displayName,
   p,
   inverted = false,
   className,
@@ -233,6 +234,7 @@ export function ProviderPanel({
   refreshButton,
   usageSignInHint
 }: {
+  displayName?: string
   p: ProviderRateLimits | null
   inverted?: boolean
   className?: string
@@ -264,7 +266,7 @@ export function ProviderPanel({
     )
   }
 
-  const name = getProviderDisplayName(p.provider)
+  const name = displayName ?? getProviderDisplayName(p.provider)
 
   if (p.status === 'unavailable') {
     return (

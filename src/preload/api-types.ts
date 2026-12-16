@@ -1,3 +1,4 @@
+import type { KimiDesktopApi } from '../shared/agent-usage/kimi-api'
 import type {
   AntigravityAccountsApi,
   ClaudeAccountsApi,
@@ -201,6 +202,7 @@ export type PreloadApi = {
   }
   minimaxCredentials: MinimaxCredentialsApi
   zcodePlanCredentials: ZcodePlanCredentialsApi
+  kimiApi?: KimiDesktopApi
   deepseekCredentials: DeepSeekCredentialsApi
   grokAccounts: GrokAccountsApi
   cursorAccounts: CursorAccountsApi

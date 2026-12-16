@@ -1,5 +1,6 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { KimiMenu } from './KimiBalanceView'
 import { UsageRosterPanel } from './UsageRosterPanel'
 import { ClaudeSwitcherMenu } from '../accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from '../accounts/CodexSwitcherMenu'
@@ -18,6 +19,7 @@ export function StatusBarUsageMenuPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const {
+    kimiBalance,
     anyFetching,
     canSignInFromUsageRow,
     handleManageAccounts,
@@ -36,6 +38,15 @@ export function StatusBarUsageMenuPanel({
   } = controller
   return (
     <UsageRosterPanel
+      localBalance={
+        kimiBalance && (
+          <KimiMenu
+            balance={kimiBalance}
+            mode={statusBarUsageMode}
+            display={usagePercentageDisplay}
+          />
+        )
+      }
       // Why: a WSL distro's accounts are managed on this device, so its rows stay actionable.
       actionsAvailable={
         remoteOwner === null ||

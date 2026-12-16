@@ -94,6 +94,14 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
     registerZcodePlanCredentialsHandlers(rateLimits, ipc)
   })
 
+  registerLazyIpcHandleGroup(
+    ['kimiApi:read', 'kimiApi:refresh', 'kimiApi:replace', 'kimiApi:automatic'],
+    async (ipc) => {
+      const { registerKimiHandlers } = await import('../accounts/kimi-api')
+      registerKimiHandlers(ipc)
+    }
+  )
+
   registerLazyIpcHandleGroup(DEEPSEEK_CREDENTIALS_CHANNELS, async (ipc) => {
     const { registerDeepSeekCredentialsHandlers } = await import('../accounts/deepseek-credentials')
     registerDeepSeekCredentialsHandlers(rateLimits, ipc)

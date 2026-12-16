@@ -1,3 +1,4 @@
+import { useKimiMeter } from '../usage/use-kimi-balance'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useEffect, useRef, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
@@ -45,10 +46,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const { rateLimits, remoteOwner, refreshRemote } = ownerUsage
   const remoteOwned = remoteOwner !== null
   const settings = useAppStoreKey('settings')
-  const refreshRateLimits = appStoreActions.refreshRateLimits
-  const refreshProviderUsage = appStoreActions.refreshProviderUsage
-  const openSettingsTarget = appStoreActions.openSettingsTarget
-  const openSettingsPage = appStoreActions.openSettingsPage
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
     useAppStoreKey('usagePercentageDisplay')
   )
@@ -57,7 +54,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageMenuFocusHandoff = useStatusBarMenuFocusHandoff()
   const statusBarVisible = useAppStoreKey('statusBarVisible')
   const statusBarItems = useAppStoreKey('statusBarItems')
-  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   // Why: reuse the floating-button's unread dot so activity shows for either trigger location (see FloatingTerminalToggleButton).
   const hasFloatingUnread = useAppStore(selectFloatingWorkspaceHasUnread)
   const floatingTerminalEnabled = settings?.floatingTerminalEnabled === true
@@ -99,9 +95,10 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       canRefresh: hostScope !== null,
       isAllRefreshing: isRefreshing,
       refreshRemote,
-      refreshLocal: refreshProviderUsage
+      refreshLocal: appStoreActions.refreshProviderUsage
     })
 
+  const kimiBalance = useKimiMeter(statusBarVisible && !remoteOwned, usageMachine.pickedHostId)
   if (!statusBarVisible) {
     return null
   }
@@ -193,10 +190,10 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showDeepSeek ? visibleDeepSeek : null
     ].filter((p): p is ProviderRateLimits => p !== null)
   )
-  const hasVisibleUsageMeters = rosterProviders.length > 0
+  const hasVisibleUsageMeters = rosterProviders.length > 0 || Boolean(kimiBalance)
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: isUsageEmptyState(rateLimits, usageSettings),
+    empty: !kimiBalance && isUsageEmptyState(rateLimits, usageSettings),
     hasMeters: hasVisibleUsageMeters
   })
   const anyVisible = hasVisibleUsageMeters || showResourceUsage
@@ -224,7 +221,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     await runWithFinally(
       () =>
         Promise.all([
-          (refreshRemote ?? refreshRateLimits)(displayedAccounts),
+          kimiBalance ? window.api.kimiApi?.refresh(true).catch(() => undefined) : undefined,
+          (refreshRemote ?? appStoreActions.refreshRateLimits)(displayedAccounts),
           refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
         ]),
       () => {
@@ -239,8 +237,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       return
     }
     setUsageMenuOpen(false)
-    openSettingsTarget({ pane: 'stats', repoId: null, hostScope })
-    openSettingsPage()
+    appStoreActions.openSettingsTarget({ pane: 'stats', repoId: null, hostScope })
+    appStoreActions.openSettingsPage()
   }
   const handleOpenProviderAccounts = (provider: ProviderRateLimits['provider'] | null): void => {
     if (!hostScope) {
@@ -252,26 +250,27 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       return
     }
     setUsageMenuOpen(false)
-    openSettingsTarget({
+    appStoreActions.openSettingsTarget({
       pane: 'accounts',
       repoId: null,
       hostScope,
       ...(sectionId ? { sectionId } : {})
     })
-    openSettingsPage()
+    appStoreActions.openSettingsPage()
   }
   const canSignInFromUsageRow = (provider: ProviderRateLimits['provider']): boolean =>
     hostScope !== null && usageRowSignInOpensSettings(provider, settings)
   const handleUsageMenuOpenChange = (nextOpen: boolean): void => {
     if (nextOpen) {
       usageMenuFocusHandoff.reset()
-      recordFeatureInteraction('usage-tracking')
+      appStoreActions.recordFeatureInteraction('usage-tracking')
     }
     setUsageMenuOpen(nextOpen)
   }
 
   return {
     anyFetching,
+    kimiBalance,
     anyVisible,
     canSignInFromUsageRow,
     detectedAgentIds,
@@ -291,7 +290,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     menuPoint,
     ownerUsage,
     petEnabled,
-    recordFeatureInteraction,
+    recordFeatureInteraction: appStoreActions.recordFeatureInteraction,
     remoteOwner,
     rosterProviders,
     setMenuOpen,

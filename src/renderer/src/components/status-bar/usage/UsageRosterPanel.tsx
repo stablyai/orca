@@ -35,6 +35,7 @@ import { UsageNoteInfo } from './UsageNoteInfo'
 type ProviderId = ProviderRateLimits['provider']
 
 export function UsageRow({
+  displayName,
   p,
   display,
   state,
@@ -46,6 +47,7 @@ export function UsageRow({
   isRefreshing = false,
   action
 }: {
+  displayName?: string
   p: ProviderRateLimits
   display: UsagePercentageDisplay
   noteId?: string
@@ -61,7 +63,7 @@ export function UsageRow({
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
   const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance)
-  const name = getUsageRowProviderName(p)
+  const name = displayName ?? getUsageRowProviderName(p)
   const plan = formatPlanLabel(p.planType, p.provider)
   const isCompact = mode === 'compact'
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
@@ -212,6 +214,7 @@ export function UsageRow({
 
 /** Render one usage row per provider; hosts can wrap rows with account controls or detail menus. */
 export function UsageRosterPanel({
+  localBalance,
   providers,
   display,
   statusBarUsageMode,
@@ -228,6 +231,7 @@ export function UsageRosterPanel({
   machine,
   renderRow
 }: {
+  localBalance?: React.ReactNode
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
   machine?: UsageMachineView
@@ -363,6 +367,7 @@ export function UsageRosterPanel({
           </DropdownMenuItem>
         )
       })}
+      {localBalance}
       <div className="border-t border-border/70" />
       <DropdownMenuItem
         disabled={!actionsAvailable}

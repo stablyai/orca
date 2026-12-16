@@ -20,6 +20,7 @@ import {
   ProviderSegment,
   isUsageUrgent
 } from './usage/StatusBarProviderSegment'
+import { KimiChip } from './usage/KimiChip'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
 import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
@@ -52,6 +53,7 @@ export function StatusBarUsageArea({
   const t = useTranslate()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
+    kimiBalance,
     anyFetching,
     anyVisible,
     handleRefresh,
@@ -140,7 +142,7 @@ export function StatusBarUsageArea({
                   ) : null}
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {/* A picked machine with no usage still needs something to click. */}
-                  {rosterProviders.length === 0 ? (
+                  {!kimiBalance && rosterProviders.length === 0 ? (
                     <span className="text-muted-foreground">
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>
@@ -156,6 +158,7 @@ export function StatusBarUsageArea({
                       hostLabel={remoteOwner?.label}
                     />
                   ))}
+                  {kimiBalance && <KimiChip balance={kimiBalance} footer />}
                   {hiddenProviders.length > 0 ? (
                     <UsageOverflowChip
                       hidden={hiddenProviders}
