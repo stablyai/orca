@@ -190,7 +190,7 @@ it('marks Hermes messages ineligible for /steer as interrupting and gates busy h
   }
 })
 
-it('keeps a waiting automation run out of the tray and shows it, as its automation and never steering, only when held', () => {
+it('keeps a waiting automation run out of the tray and shows it, as its automation with no send of its own, only when held', () => {
   const run = (extra: Partial<AgentSessionQueuedMessage> = {}): AgentSessionQueuedMessage =>
     message('run', 1, undefined, {
       body: {
@@ -231,10 +231,8 @@ it('keeps a waiting automation run out of the tray and shows it, as its automati
     const queuePaused = held.state === 'waiting' && !held.paused
     const [card] = projectQueuedMessageCards([held], [], { ...working, queuePaused })
     expect([card?.automationRun, card?.displayText]).toEqual([true, 'Watch PR'])
-    // The person didn't write it, so it never steers or interrupts: it runs after the turn.
-    const action = held.state === 'returned' ? 'send' : 'resume'
-    expect(queuedMessageCardSendNowAction(card!, true, false)).toBe(action)
-    expect(queuedMessageCardSendNowAction(card!, true, true)).toBe(action)
+    // It has no send of its own, so the head-send shortcut never takes it; it goes when the queue does.
     expect(headSendableQueuedMessageCard([card!], true, true)).toBeNull()
+    expect(headSendableQueuedMessageCard([card!], false, false)).toBeNull()
   }
 })

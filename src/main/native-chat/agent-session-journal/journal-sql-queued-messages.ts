@@ -70,16 +70,8 @@ export type JournalSqlQueueWrite =
   | { kind: 'queue-return'; messageIds: readonly string[] }
   | { kind: 'queue-withdraw'; messageIds: readonly string[]; systemMail?: true }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
-  /** Sends the card into the running turn once the agent can take it. pauseFloor: released, it
-   *  says whether a queue pause still holds it. */
-  | {
-      kind: 'queue-steer'
-      messageId: string
-      keepQueued?: true
-      pauseFloor?: JournalReopenFloor | null
-      /** A pick for another agent passes a failed turn's pause, as the drain lets it. */
-      passesFailure?: true
-    }
+  /** Sends the card into the running turn once the agent can take it. */
+  | { kind: 'queue-steer'; messageId: string; keepQueued?: true }
 
 /**
  * The one ordered queue of a SQL journal: every read is a named procedure on a reader snapshot and
@@ -286,21 +278,13 @@ export class SqlJournalQueuedMessages {
     ) as Promise<AgentSessionQueuedMessageMoveResult>
   }
 
-  /** checkPause: released for its own turn, whether a queue pause still holds the card. */
-  steerWhenReady(
-    messageId: string,
-    keepQueued = false,
-    checkPause = false,
-    picksOtherAgent = false
-  ): Promise<{ card: QueuedMessageRow | null; paused?: true }> {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: queue-steer returns its card and pause from its writer command.
+  steerWhenReady(messageId: string, keepQueued = false): Promise<QueuedMessageRow | null> {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: queue-steer returns the card from its writer command.
     return this.port.write({
       kind: 'queue-steer',
       messageId,
-      ...(keepQueued ? { keepQueued: true as const } : {}),
-      ...(keepQueued && checkPause ? { pauseFloor: this.reopenFloor() } : {}),
-      ...(keepQueued && checkPause && picksOtherAgent ? { passesFailure: true as const } : {})
-    }) as Promise<{ card: QueuedMessageRow | null; paused?: true }>
+      ...(keepQueued ? { keepQueued: true as const } : {})
+    }) as Promise<QueuedMessageRow | null>
   }
 
   private async read<K extends Exclude<JournalSqlQueueRead['kind'], 'next-input-card'>>(

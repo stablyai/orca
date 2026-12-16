@@ -292,13 +292,10 @@ const canSendQueuedHead = (
 ): boolean =>
   card.hold !== 'paused' && card.hold !== 'returned' && !card.command && !card.targetsOtherAgent
 
-/** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands, cross-agent, interrupting cards and automation runs never steer. */
+/** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands, cross-agent and interrupting cards never steer. */
 export const queuedMessageCardSteers = (
-  card: Pick<
-    QueuedMessageCard,
-    'hold' | 'command' | 'targetsOtherAgent' | 'interruptsTurn' | 'automationRun'
-  >
-): boolean => canSendQueuedHead(card) && !card.interruptsTurn && !card.automationRun
+  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent' | 'interruptsTurn'>
+): boolean => canSendQueuedHead(card) && !card.interruptsTurn
 
 /** The first eligible waiting card that will move the chat to another agent, or null. */
 export function queuedAgentSwitch(
@@ -316,8 +313,8 @@ export function headSendableQueuedMessageCard(
 ): QueuedMessageCard | null {
   const head = cards[0]
   const eligible = agentWorking && !steerInterrupts ? queuedMessageCardSteers : canSendQueuedHead
-  // An automation run never joins or ends a running turn, so the shortcut skips it then.
-  return head && eligible(head) && !(agentWorking && head.automationRun) ? head : null
+  // An automation run has no send of its own: it goes when the queue does.
+  return head && eligible(head) && !head.automationRun ? head : null
 }
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */

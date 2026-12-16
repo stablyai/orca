@@ -30,7 +30,6 @@ import {
 } from './queued-messages/queued-message-table'
 import { queuedMessageUpdateDecision } from './queued-messages/queued-message-update'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
-import { journalDomainQueuePauseHoldsCard } from './journal-domain-queue-pauses'
 import { STOP_WITHDRAWAL } from './journal-domain-control-command'
 import {
   recordJournalConnectorReplies,
@@ -48,7 +47,7 @@ export type JournalDomainQueueResult =
   | { kind: 'queue-return' }
   | { kind: 'queue-withdraw'; cards: QueuedMessageRow[] }
   | { kind: 'queue-move'; move: AgentSessionQueuedMessageMoveResult }
-  | { kind: 'queue-steer'; card: QueuedMessageRow | null; paused?: true }
+  | { kind: 'queue-steer'; card: QueuedMessageRow | null }
 
 export type JournalDomainQueuePlacement = { messageId: string; position: number }
 
@@ -231,7 +230,7 @@ export function applyJournalDomainQueueCommand(
     }
     case 'queue-steer': {
       const prior = current(operation.messageId)
-      const deliveryMode = operation.keepQueued ? 'queue' : 'steer'
+      const deliveryMode = operation.keepQueued ? prior?.card.deliveryMode : 'steer'
       if (
         prior?.card.state === 'waiting' &&
         !prior.card.body.command &&
@@ -239,14 +238,7 @@ export function applyJournalDomainQueueCommand(
       ) {
         changes = [{ prior, card: { ...prior.card, deliveryMode, holdReason: null } }]
       }
-      const card = changes[0]?.card ?? prior?.card ?? null
-      // Checked on the released card, so a pause that skipped it while it was held still counts.
-      const { pauseFloor, passesFailure } = operation
-      const paused =
-        pauseFloor !== undefined &&
-        card !== null &&
-        journalDomainQueuePauseHoldsCard(db, target, pauseFloor, card, passesFailure === true)
-      result = { kind: 'queue-steer', card, ...(paused ? { paused: true as const } : {}) }
+      result = { kind: 'queue-steer', card: changes[0]?.card ?? prior?.card ?? null }
       break
     }
   }

@@ -186,7 +186,7 @@ export async function runJournalSqlCommand(
             : result.result.kind === 'queue-move'
               ? result.result.move
               : result.result.kind === 'queue-steer'
-                ? { card: result.result.card, paused: result.result.paused }
+                ? result.result.card
                 : result.result.kind === 'queue-withdraw'
                   ? result.result.cards
                   : undefined

@@ -146,18 +146,17 @@ export async function sendQueuedStructuredAgentMessage(
       const picksOtherAgent = queuedPick.queuedCardPicksOtherAgent(context, record, row)
       const pickRefusal = picksOtherAgent
         ? await queuedPick.queuedSendPickRefusal(context, caller, ctx.sessionId, row, work)
-        : queuedPick.queuedRunSendRefusal(row, work)
+        : null
       if (pickRefusal) {
         return { ok: false, refusal: pickRefusal }
       }
-      const ownTurn = picksOtherAgent || queuedPick.queuedRunOwnsTurn(row)
-      if (await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, ownTurn)) {
-        const held = await queuedPick.releaseQueuedCard(ctx.journal, row, ownTurn, picksOtherAgent)
+      if (
+        await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, picksOtherAgent)
+      ) {
+        const card =
+          (await ctx.journal.queuedMessages.steerWhenReady(messageId, picksOtherAgent)) ?? row
         interruptTurnId = await queuedPick.turnToInterrupt(ctx.journal, row, picksOtherAgent, work)
-        const queued = queuedReceipt(held.card ?? row)
-        return held.paused
-          ? invalid('The queue is paused. Resume it after this turn to run this message.')
-          : { ok: true, value: { clientMessageId: operationId, queued } }
+        return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
       }
       const submissionId = operationId
       const released =

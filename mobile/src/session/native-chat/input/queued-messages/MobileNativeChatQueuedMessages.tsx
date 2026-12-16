@@ -17,6 +17,7 @@ import {
   type MobileQueuedCardActions
 } from './mobile-queued-card-actions'
 import { headSendableQueuedMessageCard } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
 import {
   queueBatchBlockText,
   type AgentSessionQueuePause
@@ -24,7 +25,7 @@ import {
 import type { QueueBatchControl } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
-import { MobileQueuedMessageCardRow, mobileQueuedSendNowAction } from './MobileQueuedMessageCardRow'
+import { MobileQueuedMessageCardRow } from './MobileQueuedMessageCardRow'
 import { MobileQueuedCardHeader } from './MobileQueuedCardHeader'
 import { MobileQueuedMessageScrollList } from './MobileQueuedMessageScrollList'
 import { useQueuedRowShow } from './mobile-queued-row-frame'
@@ -287,8 +288,13 @@ export function MobileNativeChatQueuedMessages({
     onEdit !== undefined &&
     editor === undefined &&
     !busyIds.has(menuCard.messageId)
-  const menuAction = menuCard && mobileQueuedSendNowAction(menuCard, agentWorking, steerInterrupts)
-  const menuInterrupts = menuAction === 'interrupt'
+  const menuInterrupts =
+    menuCard !== undefined &&
+    queuedMessageCardSendNowAction(
+      menuCard,
+      agentWorking && (steerInterrupts || menuCard.interruptsTurn || !menuCard.needsAttention),
+      steerInterrupts
+    ) === 'interrupt'
   return (
     <MobileNativeChatQueueFrame editing={editor !== undefined}>
       <MobileNativeChatQueueFrame box editing={editor !== undefined}>
@@ -340,15 +346,13 @@ export function MobileNativeChatQueuedMessages({
         visible={menuCard !== undefined}
         title={menuCard?.line}
         actions={[
-          ...(menuCard && !menuCard.waitsForAgent
+          ...(menuCard && !menuCard.waitsForAgent && !menuCard.automationRun
             ? [
                 {
                   id: 'sendNow',
                   label: menuInterrupts
                     ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
-                    : menuAction === 'resume'
-                      ? t('session.queuedMessageCardRow.resumeRun', 'Resume')
-                      : t('session.queuedMessageCardRow.sendNow', 'Send now'),
+                    : t('session.queuedMessageCardRow.sendNow', 'Send now'),
                   ...(menuInterrupts
                     ? {
                         hint: t(
@@ -357,7 +361,7 @@ export function MobileNativeChatQueuedMessages({
                         )
                       }
                     : {}),
-                  icon: menuInterrupts ? CircleStop : menuAction === 'resume' ? Play : Send,
+                  icon: menuInterrupts ? CircleStop : Send,
                   disabled: busyIds.has(menuCard.messageId) || steerHeld,
                   onPress: () => void run(menuCard.messageId, onSend)
                 }

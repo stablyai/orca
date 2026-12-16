@@ -24115,8 +24115,6 @@
         "resume": "Resume",
         "fromSender": "From",
         "automationSender": "Automation",
-        "resumeRun": "Resume",
-        "resumeRunHint": "Runs in its place in the queue.",
         "pausedSendFailedWaiting": "Couldn't send — press Send to retry once the agent finishes.",
         "save": "Save",
         "editingMessage": "Editing message",

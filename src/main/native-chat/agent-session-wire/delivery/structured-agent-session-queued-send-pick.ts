@@ -42,56 +42,19 @@ export function queuedCardPicksOtherAgent(
   )
 }
 
-/** An automation run is not the person's words: Send gives it its own turn, never the running one. */
-export function queuedRunOwnsTurn(row: QueuedMessageRow): boolean {
-  return row.body.origin === 'automation-run'
-}
-
-/** Marks a card that waits for the running turn; a released automation run also says whether a
- *  queue pause still holds it, checked on the released card. */
-export function releaseQueuedCard(
-  journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
-  row: QueuedMessageRow,
-  ownTurn: boolean,
-  picksOtherAgent: boolean
-): Promise<{ card: QueuedMessageRow | null; paused?: true }> {
-  const run = queuedRunOwnsTurn(row)
-  return journal.queuedMessages.steerWhenReady(row.messageId, ownTurn, run, picksOtherAgent)
-}
-
-/** A returned automation run is resent once the running turn ends, never released into it. */
-export function queuedRunSendRefusal(
-  row: QueuedMessageRow,
-  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
-): AgentSessionWireRefusal | null {
-  return queuedRunOwnsTurn(row) && row.state === 'returned' && queuedSendBusy(work)
-    ? refuseUnclassified(
-        'agent_session_operation_invalid',
-        'Send this message again once the current turn ends.'
-      )
-    : null
-}
-
-/** A running turn, or submissions it owes, that a manual Send would have to steer into. */
-export function queuedSendBusy(
-  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
-): boolean {
-  return work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
-}
-
 /** A manual Send that can't hand over now stays a card. Work that can't take input yet (starting,
- *  stopping, a different Codex choice) gets it as a steer; a card that needs its own turn (a pick
- *  for another agent, an automation run) never steers, and goes once the turn ends. */
+ *  stopping, a different Codex choice) gets it as a steer; a card picked for another agent never
+ *  steers, and switches once the turn ends. */
 export async function queuedSendWaits(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,
   record: AgentSessionRecord | null,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
   row: QueuedMessageRow,
-  ownTurn: boolean
+  picksOtherAgent: boolean
 ): Promise<boolean> {
-  const busy = queuedSendBusy(work)
-  if (ownTurn) {
+  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
+  if (picksOtherAgent) {
     return busy
   }
   return (
@@ -151,7 +114,7 @@ export async function queuedSendPickRefusal(
   if (deviceRefusal) {
     return deviceRefusal
   }
-  const busy = queuedSendBusy(work)
+  const busy = work.activeTurnId() !== null || work.queueState().owedEnteredSubmissions.length > 0
   // Check open worker tasks even while busy so manual Send never interrupts a turn for a blocked switch.
   const block = await sessionProviderSwitchOwedWorkBlock(
     context,
@@ -225,19 +188,14 @@ export function queuedSendOptions(
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-/** The running turn a pick may end: only when the drain would hand this card over next, and
- *  never for an automation run, which waits for its own turn. */
+/** The running turn a pick may end: only when the drain would hand this card over next. */
 export async function turnToInterrupt(
   journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
   row: QueuedMessageRow,
   picksOtherAgent: boolean,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
 ): Promise<string | null> {
-  if (
-    !picksOtherAgent ||
-    queuedRunOwnsTurn(row) ||
-    work.queueState().owedEnteredSubmissions.length > 0
-  ) {
+  if (!picksOtherAgent || work.queueState().owedEnteredSubmissions.length > 0) {
     return null
   }
   const next = await journal.queuedMessages.nextInputCard()

@@ -7,12 +7,10 @@ import type {
 import {
   createQueuePauseContext,
   failedQueueTurnSequence,
-  queuePauseHoldingInContext,
   type QueuePauseContext,
   type QueuePauseFacts
 } from './queued-messages/queued-message-pause'
 import { JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS } from './journal-sql-accepted-inputs'
-import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
@@ -177,17 +175,4 @@ export function writeJournalDomainQueueReopenMark(
     throw new Error('journal queue reopen targets a retired chat epoch')
   }
   invalidateJournalDomainQueue(db, target, sequence)
-}
-
-/** Whether a queue pause holds this card as it is now, read as the drain reads it; a pick for
- *  another agent passes a failed turn's pause, as the drain lets it. */
-export function journalDomainQueuePauseHoldsCard(
-  db: Database.Database,
-  target: Target,
-  reopenFloor: JournalReopenFloor | null,
-  card: QueuedMessageRow,
-  passesFailure: boolean
-): boolean {
-  const context = readJournalDomainQueuePauseContext(db, target, reopenFloor, [card.messageId])
-  return queuePauseHoldingInContext(context, card, passesFailure) !== undefined
 }
