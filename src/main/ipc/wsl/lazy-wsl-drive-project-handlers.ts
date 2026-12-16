@@ -24,7 +24,7 @@ export function registerLazyWslDriveProjectHandlers(
 ): void {
   const channels = [...WSL_DRIVE_PROJECT_HANDLER_CHANNELS, ...WSL_DRIVE_UNC_CONVERSION_CHANNELS]
   for (const channel of channels) {
-    ipcMain.removeHandler(channel)
+    ipcMain.removeHandler?.(channel)
   }
   registerLazyIpcHandleGroup(channels, async (ipc) => {
     const { registerWslDriveProjectHandlers } = await import('./wsl-drive-project-handlers')

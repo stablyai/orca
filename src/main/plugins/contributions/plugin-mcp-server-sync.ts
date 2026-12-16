@@ -1,5 +1,6 @@
 // Keeps the host's MCP server list in step with the servers approved plugins add.
 import { stat } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { botToolsPath } from '../../bots/bot-tools-path'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import { pluginMcpServerTool } from '../../../shared/plugins/contributions/plugin-mcp-server-contribution'
@@ -52,9 +53,10 @@ export function pluginMcpServers(service: PluginSource): PluginMcpServers {
   return { declared, held }
 }
 
-async function hostListMissing(): Promise<boolean> {
+async function hostListDirectoryMissing(): Promise<boolean> {
   try {
-    await stat(botToolsPath(mcpHostListFolder()))
+    // Guarded saves briefly move the file aside, but its directory stays in place.
+    await stat(dirname(botToolsPath(mcpHostListFolder())))
     return false
   } catch (error) {
     // Only absence rules out stale entries. Other errors need the sync's retry path.
@@ -97,7 +99,11 @@ export function installPluginMcpServerSync(
         // Why after settling: mid-refresh nothing reads as approved, which would drop every server.
         await service.whenReady()
         const plugins = pluginMcpServers(service)
-        if (plugins.declared.length === 0 && plugins.held.size === 0 && (await hostListMissing())) {
+        if (
+          plugins.declared.length === 0 &&
+          plugins.held.size === 0 &&
+          (await hostListDirectoryMissing())
+        ) {
           settled = null
           failures = 0
           continue
