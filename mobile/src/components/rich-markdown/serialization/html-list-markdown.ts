@@ -1,15 +1,17 @@
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { endsSourceBreak } from './html-emphasis-delimiter'
 import { inlineNodesMarkdown, LINE_BREAK_TAG, trailingLineBreaks } from './html-inline-markdown'
-import { openingFence } from './markdown-code-fence'
+import { escapeFenceLikeLines } from './markdown-code-fence'
 import { WRAP_INDENT_ATTRIBUTE } from './markdown-inline-render'
 import { escapeBulletRuleText } from './markdown-list-parse'
 
 // Only a wrap break writes a newline here; an empty line between two would end the item, so it is dropped.
 function itemInlineMarkdown(nodes: Iterable<Node>): string {
-  const markdown = inlineNodesMarkdown(nodes, 'item')
-    .replace(/\n\s*\n/g, '\n')
-    .trim()
+  const markdown = escapeFenceLikeLines(
+    inlineNodesMarkdown(nodes, 'item')
+      .replace(/\n\s*\n/g, '\n')
+      .trim()
+  )
   // A lone trailing <br> not from the source is the browser's invisible caret placeholder; a run of two draws an empty line.
   const trailing = trailingLineBreaks(markdown)
   return trailing.count === 1 && trailing.start > 0 && !endsSourceBreak(nodes)
@@ -98,10 +100,6 @@ function listItemCodeBlocks(item: Element, isTask: boolean): string | null {
         return null
       }
       if (tag === 'pre') {
-        const language = node.getAttribute('data-language') ?? ''
-        if (openingFence(`\`\`\`${language}`)?.language !== language) {
-          return null
-        }
         flush()
         push(codeBlockMarkdown(node), true)
         continue

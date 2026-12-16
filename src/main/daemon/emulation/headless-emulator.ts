@@ -11,8 +11,10 @@ import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/termin
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import {
   canSuspendHeadlessTerminal,
+  flushHeadlessParseBarrier,
   trackModifyOtherKeys,
-  trackProtectedContent
+  trackProtectedContent,
+  writeHeadlessParseBarrier
 } from './headless-emulator-modes'
 import {
   readHeadlessExtraSuspendState,
@@ -189,15 +191,16 @@ export class HeadlessEmulator {
   }
 
   write(data: string, opts?: HeadlessEmulatorWriteOptions): Promise<void> {
-    if (this.disposed || this.tryWriteSync(data, opts)) {
+    if (this.disposed || (data && this.tryWriteSync(data, opts))) {
       return Promise.resolve()
+    }
+    if (!data) {
+      return flushHeadlessParseBarrier(this.terminal, this.pendingAsyncWrites)
     }
     const forward = opts?.forwardQueryReplies === true
     this.oscText.scanOrApplyPreScanned(data, opts?.preScannedOscTitle)
     if (forward) {
-      this.terminal.write('', () => {
-        this.queryReplyForwardingDepth += 1
-      })
+      writeHeadlessParseBarrier(this.terminal, () => (this.queryReplyForwardingDepth += 1))
     }
     this.pendingAsyncWrites += 1
     return new Promise<void>((resolve) => {
@@ -268,11 +271,12 @@ export class HeadlessEmulator {
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {
+    const { cwd, lastTitle } = this.oscText
     return buildHeadlessTerminalSnapshot(
       this.terminal,
       this.serializer,
-      this.oscText.cwd,
-      this.oscText.lastTitle,
+      cwd,
+      lastTitle,
       this.restoredOscLinks,
       this.partialEscapeTail,
       opts

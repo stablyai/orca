@@ -64,11 +64,15 @@ export function forgetAgyLogin(
 
 export async function syncAntigravityUsageAfterAccountMutation(
   runtime: OrcaRuntimeService,
-  target: AntigravityAccountTarget
+  target: AntigravityAccountTarget,
+  usageMenu = false
 ): Promise<void> {
   await runtime
     .getUsageRateLimits?.()
-    ?.syncAntigravityAccountsSnapshot(target, { refreshIfActiveChanged: true })
+    ?.syncAntigravityAccountsSnapshot(target, {
+      refreshIfActiveChanged: true,
+      ...(usageMenu ? { origin: 'usage-menu' as const } : {})
+    })
     .catch(() => {})
 }
 

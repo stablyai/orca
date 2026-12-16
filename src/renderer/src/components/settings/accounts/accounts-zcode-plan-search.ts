@@ -15,7 +15,7 @@ const getBaseAccountsZcodePlanSearchEntries = createLocalizedCatalog((): Setting
     ),
     description: translate(
       'auto.components.settings.accounts.search.zcodePlan.description',
-      'Track Z.AI or Zhipu (BigModel) GLM Coding Plan usage. Pick the site and save the plan API key.'
+      'Choose Z.AI or Zhipu (BigModel) and enter your GLM Coding Plan API key.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.zcodePlan.kw.glm', 'glm'),

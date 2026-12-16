@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { accessSync, constants } from 'node:fs'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { RuntimeClientError } from '../connection/types'
 
 const electron = process.env.ORCA_CLI_ELECTRON_EXECUTABLE
@@ -7,8 +8,18 @@ delete process.env.ORCA_CLI_ELECTRON_EXECUTABLE
 const packagedElectron =
   process.platform === 'darwin' && electron && isAbsolute(electron) ? electron : null
 
+const appRoot = process.env.ORCA_CLI_APP_ROOT
+delete process.env.ORCA_CLI_APP_ROOT
+// A compiled runtime lives in the profile and its __dirname names the build machine's checkout.
+const packagedAppRoot = isBunCompiledExecutable() && appRoot && isAbsolute(appRoot) ? appRoot : null
+
 export function getPackagedElectronExecutable(): string | null {
   return packagedElectron
+}
+
+/** `<Resources>/app.asar.unpacked` of the app whose launcher started this compiled runtime. */
+export function getPackagedAppRoot(): string | null {
+  return packagedAppRoot
 }
 
 /** App-owned operations retain the root app's update and process identity. */
