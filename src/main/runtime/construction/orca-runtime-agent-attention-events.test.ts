@@ -1,9 +1,8 @@
-// Every build's runtime publishes terminalAgentAttention, including the shipped one, where the
-// sidebar-inputs switch is off and its runtime layers are not in the class chain (#70636).
+// Every build's runtime publishes terminalAgentAttention, with the sidebar-inputs switch on or off
+// (off in shipped builds, where its runtime layers are not in the class chain) (#70636).
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentPaneChange } from '../../agent-hooks/observations/agent-transition-detector'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type * as AttentionEvents from '../client/events/terminal-agent-attention-events'
 
 const published = vi.hoisted(() => {
@@ -46,9 +45,8 @@ const moved = (to: 'done' | 'needs-you' | 'working'): AgentPaneChange => ({
   transition: null
 })
 
-describe('agent attention events in a shipped-build runtime', () => {
+describe('agent attention events in a real runtime', () => {
   it('subscribes once and emits for a finish and a need for input', () => {
-    expect(ORCA_SIDEBAR_INPUTS_IS_MAIN).toBe(false)
     const runtime = new OrcaRuntimeService(partialRuntimeStore())
     expect(published.listeners).toHaveLength(1)
 
