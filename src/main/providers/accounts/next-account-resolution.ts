@@ -1,15 +1,6 @@
 import { join } from 'node:path'
-import {
-  accountsAfterInOrder,
-  combineAccountQuotaDemands,
-  deriveAccountQuotaDemand,
-  evaluatePayerDemand,
-  isFableModel
-} from '../../../shared/agent-accounts/next-account-in-order'
-import {
-  hostCooldownPayer,
-  indexProviderCooldowns
-} from '../../../shared/agent-accounts/account-cooldown-codec'
+import * as order from '../../../shared/agent-accounts/next-account-in-order'
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
@@ -27,6 +18,7 @@ import { memoizeStringResult } from '../../../shared/collections/string-result-c
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
+import { effectiveProviderCooldowns } from '../../../shared/settings/account-fallback-cooldowns'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   canonicalPath,
@@ -50,6 +42,7 @@ export type AccountCandidateSettings = Partial<
     | 'providerAccountOrder'
     | 'pausedAccounts'
     | 'managedAccountDisplayNames'
+    | 'accountFallbackCooldowns'
   >
 >
 
@@ -82,30 +75,27 @@ export function latestAccountReading(
 type AccountReading = ReturnType<typeof latestAccountReading>
 type AccountAuthentication = { lastAuthenticatedAt: number }
 
-export { isFableModel }
+export const isFableModel = order.isFableModel
 
-const recoveryDemand = (
-  provider: OrderedAccountProvider,
-  chats: readonly RecoveryHistorySubject[]
-) =>
-  combineAccountQuotaDemands(
-    provider,
+const recoveryDemand = (p: OrderedAccountProvider, chats: readonly RecoveryHistorySubject[]) =>
+  order.combineAccountQuotaDemands(
+    p,
     chats.map((e) =>
-      deriveAccountQuotaDemand({
-        provider,
+      order.deriveAccountQuotaDemand({
+        provider: p,
         model: e.record?.options?.model ?? ('model' in e ? e.model : undefined)
       })
     )
   )
 
 const evalClaude = (
-  latest: AccountReading,
+  r: AccountReading,
   auth: AccountAuthentication,
   w: 'fableWeekly' | undefined,
   now: number,
   staleMs: number
 ) =>
-  evaluatePayerDemand({ provider: 'claude', scope: w ? 'fable' : 'ordinary' }, latest, now, {
+  order.evaluatePayerDemand({ provider: 'claude', scope: w ? 'fable' : 'ordinary' }, r, now, {
     auth,
     staleMs
   })
@@ -113,11 +103,11 @@ const evalClaude = (
 /** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
  *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
 export const spentUntilKnownReset = (
-  latest: AccountReading,
-  account: AccountAuthentication,
-  modelWindow: 'fableWeekly' | undefined,
+  r: AccountReading,
+  a: AccountAuthentication,
+  w: 'fableWeekly' | undefined,
   now: number
-) => evalClaude(latest, account, modelWindow, now, 0).knownResetAt
+) => evalClaude(r, a, w, now, 0).knownResetAt
 
 // A confirmed sign-out holds until the account signs in again; a renewable access token does not.
 export function usageRejectsLogin(latest: AccountReading, account: AccountAuthentication): boolean {
@@ -126,11 +116,11 @@ export function usageRejectsLogin(latest: AccountReading, account: AccountAuthen
 }
 
 export const classifyAccountUsage = (
-  latest: AccountReading,
-  account: AccountAuthentication,
-  modelWindow: 'fableWeekly' | undefined,
+  r: AccountReading,
+  a: AccountAuthentication,
+  w: 'fableWeekly' | undefined,
   now: number
-) => evalClaude(latest, account, modelWindow, now, STALE_THRESHOLD_MS).status
+) => evalClaude(r, a, w, now, STALE_THRESHOLD_MS).status
 
 export type NextHostAccountResolution =
   | { candidate: AccountCandidate }
@@ -160,7 +150,7 @@ export async function resolveNextHostAccount(input: {
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
-  const candidates = accountsAfterInOrder(ordered, activeAccount.id)
+  const candidates = order.accountsAfterInOrder(ordered, activeAccount.id)
   if (!candidates.length) {
     return { reason: 'no-other-account' }
   }
@@ -176,7 +166,16 @@ export async function resolveNextHostAccount(input: {
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
   const demand = recoveryDemand(provider, input.affectedChats)
-  const cooldownIndex = indexProviderCooldowns(provider, cooldowns)
+  const cdSrc = cooldowns
+    ? {
+        accountCooldowns: { [provider]: cooldowns },
+        accountFallbackCooldowns: settings.accountFallbackCooldowns
+      }
+    : undefined
+  const cooldownIndex = codec.indexProviderCooldowns(
+    provider,
+    cdSrc && effectiveProviderCooldowns(cdSrc, provider, observations, now)
+  )
   const names = settings.managedAccountDisplayNames
   const flags = {
     historyBlocked: false,
@@ -269,14 +268,13 @@ export async function resolveNextHostAccount(input: {
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
     const payers = login.covered
-      ? [hostCooldownPayer(provider, null, true), hostCooldownPayer(provider, account.id, false)]
-      : [hostCooldownPayer(provider, account.id, false)]
-    const { status: usage } = evaluatePayerDemand(demand, latest, now, {
-      payers,
-      cd: cooldownIndex,
-      auth: account,
-      staleMs: STALE_THRESHOLD_MS
-    })
+      ? [
+          codec.hostCooldownPayer(provider, null, true),
+          codec.hostCooldownPayer(provider, account.id)
+        ]
+      : [codec.hostCooldownPayer(provider, account.id)]
+    const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
+    const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
     if (usage === 'spent') {
       skip(account, 'coolingDown')
       continue

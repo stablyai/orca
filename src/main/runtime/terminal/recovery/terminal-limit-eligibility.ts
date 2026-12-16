@@ -16,19 +16,10 @@ import {
 import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
+import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
 import { STALE_THRESHOLD_MS as STALE } from '../../../rate-limits/service/service-types'
-import {
-  deriveAccountQuotaDemand,
-  evaluatePayerDemand,
-  payerCooldownUntil,
-  subscriptionSpentUntil,
-  type AccountQuotaDemand
-} from '../../../../shared/agent-accounts/next-account-in-order'
-import {
-  canonicalCooldownPayerId,
-  hostCooldownPayer,
-  indexProviderCooldowns
-} from '../../../../shared/agent-accounts/account-cooldown-codec'
+import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
+import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import type { AgyQuotaGroup } from '../../../antigravity/agy-quota-group'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-route'
@@ -85,7 +76,7 @@ export function managedBackup(
     const known = spentUntilKnownReset(reading, account, model, now) ?? 0
     const fresh =
       reading && freshThrough(reading) > now
-        ? subscriptionSpentUntil(reading, model, now)
+        ? demandEval.subscriptionSpentUntil(reading, model, now)
         : undefined
     return ['blocked', Math.max(cooldown, known, freshEnd(reading, fresh))]
   }
@@ -104,7 +95,6 @@ export function limitProjector(
   let agy: ReturnType<LimitUsage['cachedAntigravityAccounts']> | undefined
   return (scope: LimitScope, adapter: AutomaticSwitchAdapter) => {
     const provider = scopeProvider(scope)
-    const cooldowns = settings.accountCooldowns?.[provider]
     const tuple: Primitive[] = [adapter.after()]
     let next = Infinity
     const deadline = (at: number) => {
@@ -114,7 +104,7 @@ export function limitProjector(
     }
     const targetHold = (
       id: string | null,
-      group: string | AccountQuotaDemand | undefined,
+      group: string | demandEval.AccountQuotaDemand | undefined,
       cooldown: number,
       end: number
     ) => {
@@ -123,22 +113,32 @@ export function limitProjector(
       deadline(Math.max(cooldown, end || hold || 0))
     }
     const paused = readPausedAccountIds(settings, provider)
-    const demand = deriveAccountQuotaDemand({ provider, group: scope })
-    const cdIdx = indexProviderCooldowns(provider, cooldowns)
+    const demand = demandEval.deriveAccountQuotaDemand({ provider, group: scope })
+    const readObserved = (lane: 'claude' | 'codex') => {
+      if (!observed.has(lane)) {
+        observed.set(lane, usage?.cachedAccountUsage(lane, true))
+      }
+      return observed.get(lane)
+    }
+    const effCd = effectiveProviderCooldowns(settings, provider, readObserved, now)
+    const cdIdx = codec.indexProviderCooldowns(provider, effCd)
     const cooldown = (id: string | null) =>
-      payerCooldownUntil(provider, [hostCooldownPayer(provider, id)], demand, cdIdx, now) ?? 0
+      demandEval.payerCooldownUntil(
+        provider,
+        [codec.hostCooldownPayer(provider, id)],
+        demand,
+        cdIdx,
+        now
+      ) ?? 0
     const holdOpts = { staleMs: STALE, allowOverage: true, retainStale: false }
     const freshSpent = (r: Reading) => {
-      const v = evaluatePayerDemand(demand, r, now, holdOpts)
+      const v = demandEval.evaluatePayerDemand(demand, r, now, holdOpts)
       return v.status === 'spent' ? freshEnd(r, v.freesAt) : 0
     }
     if (provider !== 'antigravity') {
       const lane = provider
       const model = scope === 'fable' ? 'fableWeekly' : undefined
-      if (!observed.has(lane)) {
-        observed.set(lane, usage?.cachedAccountUsage(lane, true))
-      }
-      const readings = observed.get(lane)
+      const readings = readObserved(lane)
       const selected = hostSelectionId(lane, settings)
       const system = latestAccountReading(readings, null)
       const target = (id: string | null) => {
@@ -188,7 +188,7 @@ export function limitProjector(
         savedChatAuthIsPersonal(settings.antigravityChatAuth),
         !antigravitySignInHoldsNativeLogin()
       )
-      const canonicalId = (id: string) => canonicalCooldownPayerId('antigravity', id)
+      const canonicalId = (id: string) => codec.canonicalCooldownPayerId('antigravity', id)
       const active = host === null ? undefined : canonicalId(host)
       targetHold(
         host,

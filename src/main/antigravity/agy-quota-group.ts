@@ -5,15 +5,8 @@ import type {
   RateLimitRuntimeTarget
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
-import {
-  accountsAfterInOrder,
-  deriveAccountQuotaDemand,
-  payerCooldownUntil
-} from '../../shared/agent-accounts/next-account-in-order'
-import {
-  encodeAccountCooldownKey,
-  hostCooldownPayer
-} from '../../shared/agent-accounts/account-cooldown-codec'
+import * as order from '../../shared/agent-accounts/next-account-in-order'
+import * as codec from '../../shared/agent-accounts/account-cooldown-codec'
 import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../shared/agent-accounts/switch-destination'
 import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
@@ -74,7 +67,7 @@ export function agyRecordQuotaGroup(
 }
 
 export const agyCooldownKey = (accountId: string, group: AgyQuotaGroup): string =>
-  encodeAccountCooldownKey('antigravity', { kind: 'managed', id: accountId }, `a.${group}`) ??
+  codec.encodeAccountCooldownKey('antigravity', { kind: 'managed', id: accountId }, `a.${group}`) ??
   `${accountId}:${group}`
 
 export function agyGroupSpentUntil(
@@ -120,14 +113,9 @@ export function agyCooldownUntil(
   group: AgyQuotaGroup,
   now: number
 ) {
-  const d = deriveAccountQuotaDemand({ provider: 'antigravity', group })
-  return payerCooldownUntil(
-    'antigravity',
-    [hostCooldownPayer('antigravity', account)],
-    d,
-    cooldowns,
-    now
-  )
+  const p = [codec.hostCooldownPayer('antigravity', account)]
+  const d = order.deriveAccountQuotaDemand({ provider: 'antigravity', group })
+  return order.payerCooldownUntil('antigravity', p, d, cooldowns, now)
 }
 
 export const isAgyAccountCoolingDown = (
@@ -166,7 +154,7 @@ export function readAgySwitchBackups(
   const backups: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential }[] = []
   const flags = { paused: false, notSignedIn: false }
   const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
-  for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
+  for (const account of order.accountsAfterInOrder(ordered, vault.selectedAccountId)) {
     if (source.subject && source.subject === account.subject) {
       continue
     }

@@ -45,6 +45,9 @@ export function subscriptionSpentUntil(
 const FABLE_RE = /^(?:(?:[a-z]+\.)?anthropic[/.])?(?:claude-)?fable(?=$|[-\s\d[])/i
 const GEM_RE = /^(?:google\/)?(?:gemini|gemma)-|^tab_/i
 const TP_RE = /^(?:anthropic\/|openai\/)?(?:claude-|gpt-|o[134](?:-|$))/i
+type Payers = readonly (CooldownPayer | undefined)[]
+type CD = CooldownMap | ProviderCooldownIndex
+type Reading = ProviderRateLimits | null | undefined
 export type AccountQuotaDemand = {
   provider: Provider
   scope: 'fable' | 'ordinary' | 'gemini' | '3p' | 'all' | 'unknown'
@@ -57,52 +60,44 @@ export type PayerDemandVerdict = {
   freshUntil?: number
 }
 export type EvaluatePayerDemandOpts = {
-  payers?: readonly (CooldownPayer | undefined)[]
-  cd?: CooldownMap | ProviderCooldownIndex
+  payers?: Payers
+  cd?: CD
   auth?: { lastAuthenticatedAt: number }
   staleMs: number
   allowOverage?: boolean
   retainStale?: boolean
 }
-export const isFableModel = (model: string | undefined) => FABLE_RE.test(model?.trim() ?? '')
-export function deriveAccountQuotaDemand(input: {
+type Demand = AccountQuotaDemand
+export const isFableModel = (m: string | undefined) => FABLE_RE.test(m?.trim() ?? '')
+export function deriveAccountQuotaDemand(i: {
   provider: Provider
   model?: string
   group?: string
   integration?: string
-}): AccountQuotaDemand {
-  const [ig, m, g] = [input.integration?.trim(), input.model?.trim(), input.group?.trim()]
-  let scope: AccountQuotaDemand['scope'] = g === 'unknown' ? 'unknown' : 'all'
-  if (input.provider === 'claude') {
-    scope =
-      g === 'unknown' || g === 'all'
-        ? g
-        : g === 'fable' || isFableModel(m || g)
-          ? 'fable'
-          : 'ordinary'
-  } else if (input.provider === 'antigravity') {
-    scope = g === 'gemini' || g === '3p' ? g : 'unknown'
-    if (!g) {
-      const gem = ig === 'google' || Boolean(m && GEM_RE.test(m))
-      const tp = ig === 'anthropic' || ig === 'openai' || Boolean(m && TP_RE.test(m))
-      scope = gem ? 'gemini' : tp ? '3p' : 'unknown'
-    }
+}): Demand {
+  const [p, ig, m, g] = [i.provider, i.integration?.trim(), i.model?.trim(), i.group?.trim()]
+  let scope: Demand['scope'] = g === 'unknown' ? 'unknown' : 'all'
+  if (p === 'claude') {
+    const f = g === 'fable' || isFableModel(m || g)
+    scope = g === 'unknown' || g === 'all' ? g : f ? 'fable' : 'ordinary'
+  } else if (p === 'antigravity') {
+    const gem = !g && (ig === 'google' || Boolean(m && GEM_RE.test(m)))
+    const tp = !g && (ig === 'anthropic' || ig === 'openai' || Boolean(m && TP_RE.test(m)))
+    scope = g === 'gemini' || g === '3p' ? g : gem ? 'gemini' : tp ? '3p' : 'unknown'
   }
-  return { provider: input.provider, scope, ...(ig ? { integration: ig } : {}) }
+  return { provider: p, scope, ...(ig ? { integration: ig } : {}) }
 }
-export const combineAccountQuotaDemands = (
-  p: Provider,
-  ds: readonly AccountQuotaDemand[]
-): AccountQuotaDemand =>
-  !ds.length
-    ? deriveAccountQuotaDemand({ provider: p })
-    : ds.every((d) => d.scope === ds[0].scope && d.integration === ds[0].integration)
-      ? ds[0]
-      : {
-          provider: p,
-          scope: p === 'antigravity' || ds.some((d) => d.scope === 'unknown') ? 'unknown' : 'all'
-        }
-export const bucketAppliesToDemand = (p: Provider, b: CooldownBucket, d: AccountQuotaDemand) => {
+export const combineAccountQuotaDemands = (p: Provider, ds: readonly Demand[]): Demand => {
+  if (!ds.length) {
+    return deriveAccountQuotaDemand({ provider: p })
+  }
+  if (ds.every((d) => d.scope === ds[0].scope && d.integration === ds[0].integration)) {
+    return ds[0]
+  }
+  const unk = p === 'antigravity' || ds.some((d) => d.scope === 'unknown')
+  return { provider: p, scope: unk ? 'unknown' : 'all' }
+}
+export const bucketAppliesToDemand = (p: Provider, b: CooldownBucket, d: Demand) => {
   if (b === 'all') {
     return true
   }
@@ -116,102 +111,101 @@ export const bucketAppliesToDemand = (p: Provider, b: CooldownBucket, d: Account
     p === 'antigravity' ? (/^a\.(?:id\.)?(all|gemini|3p)(?:\.|$)/.exec(b)?.[1] ?? 'all') : 'all'
   return g === 'all' || d.scope === 'all' || d.scope === 'unknown' || g === d.scope
 }
-export function payerCooldownUntil(
+export const payerCooldownUntil = (
   p: Provider,
-  payers: readonly (CooldownPayer | undefined)[],
-  demand: AccountQuotaDemand,
-  cd: CooldownMap | ProviderCooldownIndex | undefined,
+  ps: Payers,
+  d: Demand,
+  cd: CD | undefined,
   now: number
-): number | undefined {
-  const active = payers.filter((x): x is CooldownPayer => x !== undefined)
-  const latest =
-    cd && active.length
-      ? matchCooldownUntil(p, active, cd, now, (b) => bucketAppliesToDemand(p, b, demand))
+) => {
+  const act = ps.filter((x): x is CooldownPayer => x !== undefined)
+  const u =
+    cd && act.length
+      ? matchCooldownUntil(p, act, cd, now, (b) => bucketAppliesToDemand(p, b, d))
       : 0
-  return latest > now ? latest : undefined
+  return u > now ? u : undefined
 }
-export function isHostAccountCoolingDown(
+export const isHostAccountCoolingDown = (
   p: Provider,
   id: string | null,
   cd: CooldownMap | undefined,
   now: number,
   model?: string
-) {
+) => {
   const d = deriveAccountQuotaDemand({ provider: p, model })
   return payerCooldownUntil(p, [hostCooldownPayer(p, id)], d, cd, now) !== undefined
 }
-type Reading = ProviderRateLimits | null | undefined
-const demandWindows = (r: ProviderRateLimits, d?: AccountQuotaDemand) =>
-  d?.provider !== 'antigravity'
-    ? [
-        r.session,
-        r.weekly,
-        r.monthly,
-        d?.provider === 'claude' && d.scope !== 'ordinary' ? r.fableWeekly : null
-      ]
-    : (r.buckets ?? []).filter((b) =>
-        d.scope === 'all' || d.scope === 'unknown'
-          ? true
-          : b.id
-            ? b.id.startsWith(`${d.scope}-`)
-            : Boolean(b.group) && /^gemini\b/i.test(b.group ?? '') === (d.scope === 'gemini')
-      )
-const hasRoom = (r: ProviderRateLimits, d?: AccountQuotaDemand) =>
+const demandWins = (r: ProviderRateLimits, d?: Demand) => {
+  if (d?.provider !== 'antigravity') {
+    return [
+      r.session,
+      r.weekly,
+      r.monthly,
+      d?.provider === 'claude' && d.scope !== 'ordinary' ? r.fableWeekly : null
+    ]
+  }
+  return (r.buckets ?? []).filter((b) =>
+    d.scope === 'all' || d.scope === 'unknown'
+      ? true
+      : b.id
+        ? b.id.startsWith(`${d.scope}-`)
+        : Boolean(b.group) && /^gemini\b/i.test(b.group ?? '') === (d.scope === 'gemini')
+  )
+}
+const hasRoom = (r: ProviderRateLimits, d?: Demand) =>
   d?.provider === 'antigravity'
-    ? demandWindows(r, d).some((b) => b != null && b.usedPercent < 100)
+    ? demandWins(r, d).some((b) => b != null && b.usedPercent < 100)
     : rateLimitShowsRoom(r) ||
       (d?.provider === 'claude' && d.scope === 'fable' && (r.fableWeekly?.usedPercent ?? 100) < 100)
-export const demandReadingSpentUntil = (r: Reading, d?: AccountQuotaDemand, at = Infinity) =>
+export const demandReadingSpentUntil = (r: Reading, d?: Demand, at = Infinity) =>
   !r || r.status !== 'ok' || overageCarriesTurns(r.extraUsage)
     ? undefined
-    : spentLimitWindowsUntil(demandWindows(r, d), at)
-export const demandReadingShowsRoom = (r?: Reading, d?: AccountQuotaDemand) =>
+    : spentLimitWindowsUntil(demandWins(r, d), at)
+export const demandReadingShowsRoom = (r?: Reading, d?: Demand) =>
   Boolean(
     r?.status === 'ok' && d?.scope !== 'unknown' && !demandReadingSpentUntil(r, d) && hasRoom(r, d)
   )
 const fin = (n: number | null | undefined): n is number =>
   typeof n === 'number' && Number.isFinite(n)
 export function evaluatePayerDemand(
-  demand: AccountQuotaDemand,
+  d: Demand,
   r: Reading,
   now: number,
-  opts: EvaluatePayerDemandOpts
+  o: EvaluatePayerDemandOpts
 ): PayerDemandVerdict {
-  const p = demand.provider
-  const cdUntil = opts.payers ? payerCooldownUntil(p, opts.payers, demand, opts.cd, now) : undefined
+  const p = d.provider
+  const cdU = o.payers ? payerCooldownUntil(p, o.payers, d, o.cd, now) : undefined
   const ok = r?.status === 'ok' && (p !== 'antigravity' || r.error === null) ? r : null
-  const fresh = ok && now - ok.updatedAt <= opts.staleMs ? ok : null
-  const sameGen = !opts.auth || !ok || ok.updatedAt >= opts.auth.lastAuthenticatedAt
-  const active = fresh ?? (opts.retainStale !== false && ok && sameGen ? ok : null)
-  const overage = Boolean(
-    (opts.allowOverage && active && overageCarriesTurns(active.extraUsage)) ||
-    (p === 'antigravity' && active?.extraUsage?.enabled)
+  const fresh = ok && now - ok.updatedAt <= o.staleMs ? ok : null
+  const sameGen = !o.auth || !ok || ok.updatedAt >= o.auth.lastAuthenticatedAt
+  const act = fresh ?? (o.retainStale !== false && ok && sameGen ? ok : null)
+  const over = Boolean(
+    (o.allowOverage && act && overageCarriesTurns(act.extraUsage)) ||
+    (p === 'antigravity' && act?.extraUsage?.enabled)
   )
-  let [unknown, rKnown] = [false, 0]
-  for (const w of active && !overage ? demandWindows(active, demand) : []) {
+  let [unk, rK] = [false, 0]
+  for (const w of act && !over ? demandWins(act, d) : []) {
     if (w && w.usedPercent >= 100) {
-      unknown ||= Boolean(fresh) && !fin(w.resetsAt)
-      rKnown = fin(w.resetsAt) && w.resetsAt > now ? Math.max(rKnown, w.resetsAt) : rKnown
+      unk ||= Boolean(fresh) && !fin(w.resetsAt)
+      rK = fin(w.resetsAt) && w.resetsAt > now ? Math.max(rK, w.resetsAt) : rK
     }
   }
-  const known = Math.max(cdUntil ?? 0, rKnown) || undefined
-  const retained = Math.max(cdUntil ?? 0, sameGen ? rKnown : 0) || undefined
-  const freshUntil = fresh ? fresh.updatedAt + opts.staleMs + 1 : undefined
-  if (unknown || known !== undefined) {
+  const known = Math.max(cdU ?? 0, rK) || undefined
+  const ret = Math.max(cdU ?? 0, sameGen ? rK : 0) || undefined
+  const fU = fresh ? fresh.updatedAt + o.staleMs + 1 : undefined
+  if (unk || known !== undefined) {
     return {
       status: 'spent',
-      freesAt: unknown ? null : known,
-      ...(retained && { knownResetAt: retained }),
-      ...(freshUntil && { freshUntil })
+      freesAt: unk ? null : known,
+      ...(ret && { knownResetAt: ret }),
+      ...(fU && { freshUntil: fU })
     }
   }
-  const room = Boolean(fresh && demand.scope !== 'unknown' && hasRoom(fresh, demand))
-  return { status: room ? 'room' : 'unknown', ...(room && freshUntil ? { freshUntil } : {}) }
+  const room = Boolean(fresh && d.scope !== 'unknown' && hasRoom(fresh, d))
+  return { status: room ? 'room' : 'unknown', ...(room && fU ? { freshUntil: fU } : {}) }
 }
 export const earliestViablePayerResetAt = (vs: readonly PayerDemandVerdict[], now: number) => {
-  if (!vs.length || vs.some((v) => v.status !== 'spent')) {
-    return undefined
-  }
-  const t = vs.flatMap((v) => (fin(v.freesAt) && v.freesAt > now ? [v.freesAt] : []))
+  const ok = vs.length > 0 && vs.every((v) => v.status === 'spent')
+  const t = ok ? vs.flatMap((v) => (fin(v.freesAt) && v.freesAt > now ? [v.freesAt] : [])) : []
   return t.length ? Math.min(...t) : undefined
 }

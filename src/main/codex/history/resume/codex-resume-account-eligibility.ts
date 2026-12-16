@@ -7,6 +7,7 @@ import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usa
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
+import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import {
   getSystemCodexHomePath,
@@ -29,6 +30,7 @@ type CodexResumeEligibilitySettings = Partial<
   Pick<
     GlobalSettings,
     | 'accountCooldowns'
+    | 'accountFallbackCooldowns'
     | 'activeCodexManagedAccountId'
     | 'activeCodexManagedAccountIdsByRuntime'
     | 'codexManagedAccounts'
@@ -59,7 +61,7 @@ export function isCodexHostAccountBlocked(args: {
   const latest = observations
     ? getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })
     : null
-  const cd = settings.accountCooldowns?.codex
+  const cd = effectiveProviderCooldowns(settings, 'codex', observations, now)
   const payers = [hostCooldownPayer('codex', accountId)]
   const opts = { payers, cd, auth: account, staleMs: STALE_THRESHOLD_MS, retainStale: !!account }
   const spent =

@@ -12,28 +12,23 @@ const NOW = 1_800_000_000_000
 const track = (cd: Record<string, number>) => {
   const c = { ownKeys: 0, gets: 0 }
   const proxy = new Proxy(cd, {
-    ownKeys: (t) => {
-      c.ownKeys += 1
-      return Reflect.ownKeys(t)
-    },
-    get: (t, p, r) => {
-      c.gets += 1
-      return Reflect.get(t, p, r)
-    }
+    ownKeys: (t) => ((c.ownKeys += 1), Reflect.ownKeys(t)),
+    get: (t, p, r) => ((c.gets += 1), Reflect.get(t, p, r))
   })
   return { proxy, c }
 }
 
 describe('B2 scale contract (N=10 vs 10N=100)', () => {
   it('runs 0 reads OFF, 0 roster walks warm, and O(N) lookups on AGY & targetHold sweeps', () => {
+    const loc = { executionHostId: 'local', wslDistro: null }
     const rec = {
       provider: 'claude',
       options: { model: 'claude-sonnet-4-6' },
-      location: { executionHostId: 'local', wslDistro: null },
+      location: loc,
       launchedAccount: { accountId: 'acct-0' }
     }
     const run = (n: number) => {
-      const accts: ClaudeManagedAccount[] = Array.from({ length: n }, (_, i) => ({
+      const mkA = (i: number): ClaudeManagedAccount => ({
         id: `acct-${i}`,
         email: `u${i}@e`,
         authMethod: 'subscription-oauth',
@@ -41,80 +36,50 @@ describe('B2 scale contract (N=10 vs 10N=100)', () => {
         createdAt: 0,
         updatedAt: 0,
         lastAuthenticatedAt: NOW - 10_000
-      }))
-      const maps = vi.spyOn(accts, 'map')
-      const obs = new Map()
-      const lookups = vi.spyOn(obs, 'get')
-      const cachedAccountUsage = vi.fn(() => obs)
-      const cd: Record<string, number> = {}
-      const agyCd: Record<string, number> = {}
+      })
+      const accts = Array.from({ length: n }, (_, i) => mkA(i))
+      const [maps, obs] = [vi.spyOn(accts, 'map'), new Map()]
+      const [gets, used] = [vi.spyOn(obs, 'get'), vi.fn(() => obs)]
+      const [cd, agyCd]: [Record<string, number>, Record<string, number>] = [{}, {}]
       for (let i = 0; i < n; i += 1) {
-        cd[encodeAccountCooldownKey('claude', { kind: 'managed', id: `acct-${i}` }, 'c.5h') ?? ''] =
-          NOW + (i + 1) * 60_000
-        for (const g of ['gemini', '3p', 'all']) {
-          agyCd[`acct-${i}:${g}`] = NOW + 60_000
-        }
+        const k = encodeAccountCooldownKey('claude', { kind: 'managed', id: `acct-${i}` }, 'c.5h')
+        cd[k ?? ''] = NOW + (i + 1) * 60_000
+        ;['gemini', '3p', 'all'].forEach((g) => (agyCd[`acct-${i}:${g}`] = NOW + 60_000))
       }
+      const rt = { host: 'acct-0', wsl: {} }
       const base: Partial<AccountSwitchSettings> = {
         activeClaudeManagedAccountId: 'acct-0',
-        activeClaudeManagedAccountIdsByRuntime: { host: 'acct-0', wsl: {} },
+        activeClaudeManagedAccountIdsByRuntime: rt,
         claudeManagedAccounts: accts,
         accountCooldowns: { claude: cd }
       }
       let s: Partial<AccountSwitchSettings> = { ...base, automaticAccountSwitching: false }
       const rl = {
-        cachedAccountUsage,
+        cachedAccountUsage: used,
         cachedAntigravityAccounts: () => [],
         cachedUsageRevision: () => 1
       }
-      const deps = usageLimitAutoContinueSwitchDeps(
-        () => s,
-        () => rl
-      )
-      const snap = () => [
-        cachedAccountUsage.mock.calls.length,
-        lookups.mock.calls.length,
-        maps.mock.calls.length
-      ]
-      for (let i = 0; i < n; i += 1) {
-        expect(deps.earliestSwitchResetAt(rec, NOW)).toBeUndefined()
-      }
+      const [getS, getRl] = [() => s, () => rl]
+      const deps = usageLimitAutoContinueSwitchDeps(getS, getRl)
+      const snap = () => [used.mock.calls.length, gets.mock.calls.length, maps.mock.calls.length]
+      accts.forEach(() => expect(deps.earliestSwitchResetAt(rec, NOW)).toBeUndefined())
       const off = snap()
       s = { ...base, automaticAccountSwitching: true }
       expect(deps.earliestSwitchResetAt(rec, NOW)).toBe(NOW + 120_000)
       const cold = snap()
-      for (let i = 0; i < n; i += 1) {
-        expect(deps.earliestSwitchResetAt(rec, NOW + 100)).toBe(NOW + 120_000)
-      }
+      accts.forEach(() => expect(deps.earliestSwitchResetAt(rec, NOW + 100)).toBe(NOW + 120_000))
       const warm = snap()
-      const agy = track(agyCd)
-      const claude = track(cd)
-      const hold = switchTargetHold(
-        'claude',
-        () => ({ accountCooldowns: { claude: claude.proxy } }),
-        () => null
-      )
+      const [agy, claude] = [track(agyCd), track(cd)]
+      const holdS = () => ({ accountCooldowns: { claude: claude.proxy } })
+      const hold = switchTargetHold('claude', holdS, () => null)
+      const ord = { provider: 'claude' as const, scope: 'ordinary' as const }
       for (let i = 0; i < n; i += 1) {
         expect(agyCooldownUntil(agy.proxy, `acct-${i}`, 'gemini', NOW)).toBe(NOW + 60_000)
-        expect(hold(`acct-${i}`, { provider: 'claude', scope: 'ordinary' }, NOW)).toBe(
-          NOW + (i + 1) * 60_000
-        )
+        expect(hold(`acct-${i}`, ord, NOW)).toBe(NOW + (i + 1) * 60_000)
       }
-      return { off, cold, warm, agy: agy.c, hold: claude.c }
+      return [off, cold, warm, agy.c.ownKeys, agy.c.gets, claude.c.ownKeys, claude.c.gets]
     }
-    expect(run(10)).toEqual({
-      off: [0, 0, 0],
-      cold: [1, 9, 0],
-      warm: [1, 9, 0],
-      agy: { ownKeys: 1, gets: 50 },
-      hold: { ownKeys: 0, gets: 10 }
-    })
-    expect(run(100)).toEqual({
-      off: [0, 0, 0],
-      cold: [1, 99, 0],
-      warm: [1, 99, 0],
-      agy: { ownKeys: 1, gets: 500 },
-      hold: { ownKeys: 0, gets: 100 }
-    })
+    expect(run(10)).toEqual([[0, 0, 0], [1, 9, 0], [1, 9, 0], 1, 50, 0, 10])
+    expect(run(100)).toEqual([[0, 0, 0], [1, 99, 0], [1, 99, 0], 1, 500, 0, 100])
   })
 })

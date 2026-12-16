@@ -4,20 +4,18 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
-import {
-  deriveAccountQuotaDemand,
-  earliestViablePayerResetAt,
-  evaluatePayerDemand
-} from '../../../../shared/agent-accounts/next-account-in-order'
-import {
-  hostCooldownPayer,
-  indexProviderCooldowns
-} from '../../../../shared/agent-accounts/account-cooldown-codec'
+import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
+import * as cdCodec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
+import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
+import {
+  createAccountRecoveryDeps,
+  type AccountRecoveryOptions
+} from './account-recovery-turn-feed'
 import {
   continuesAfterUsageLimit,
   lowerSwitchFloorForCut
@@ -195,53 +193,60 @@ export function withSavedAccounts(
   }
 }
 
+type SwitchRateLimits = Pick<
+  RateLimitService,
+  'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
+>
+const isSwitchProvider = (p: string): p is 'claude' | 'codex' | 'antigravity' =>
+  p === 'claude' || p === 'codex' || p === 'antigravity'
 export function earliestOtherCoolingDownAccountResetAt(
-  provider: string,
-  settings: Partial<AccountSwitchSettings>,
+  p: string,
+  s: Partial<AccountSwitchSettings>,
   now: number,
-  rateLimits?: Pick<RateLimitService, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
+  rl?: Pick<SwitchRateLimits, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
   model?: string,
   freshness?: { staleAt: number },
   sourceId?: string | null
 ): number | undefined {
-  if (
-    settings.automaticAccountSwitching !== true ||
-    (provider !== 'claude' && provider !== 'codex' && provider !== 'antigravity')
-  ) {
+  if (s.automaticAccountSwitching !== true || !isSwitchProvider(p)) {
     return undefined
   }
-  const paused = readPausedAccountIds(settings, provider)
-  const demand = deriveAccountQuotaDemand({ provider, model })
-  const cd = indexProviderCooldowns(provider, settings.accountCooldowns?.[provider])
+  const paused = readPausedAccountIds(s, p)
+  const demand = demandEval.deriveAccountQuotaDemand({ provider: p, model })
+  const obs = p === 'antigravity' ? undefined : rl?.cachedAccountUsage(p, true)
+  const cd = cdCodec.indexProviderCooldowns(p, effectiveProviderCooldowns(s, p, obs, now))
   const check = (
     id: string,
-    r: Parameters<typeof evaluatePayerDemand>[1],
+    r: Parameters<typeof demandEval.evaluatePayerDemand>[1],
     auth?: { lastAuthenticatedAt: number }
   ) => {
-    const payers = [hostCooldownPayer(provider, id)]
-    const v = evaluatePayerDemand(demand, r, now, { payers, cd, staleMs: STALE_THRESHOLD_MS, auth })
+    const opts = {
+      payers: [cdCodec.hostCooldownPayer(p, id)],
+      cd,
+      staleMs: STALE_THRESHOLD_MS,
+      auth
+    }
+    const v = demandEval.evaluatePayerDemand(demand, r, now, opts)
     if (freshness && v.freshUntil !== undefined) {
       freshness.staleAt = Math.min(freshness.staleAt, v.freshUntil - 1)
     }
     return v
   }
-  if (provider === 'antigravity') {
-    const agy = rateLimits?.cachedAntigravityAccounts() ?? []
-    const verdicts =
+  if (p === 'antigravity') {
+    const agy = rl?.cachedAntigravityAccounts() ?? []
+    const isSrc = (a: (typeof agy)[number]) =>
+      sourceId !== undefined ? a.accountId === sourceId : Boolean(a.selected ?? a.active)
+    const vs =
       agy.length < 2
         ? []
-        : agy.flatMap((a) => {
-            const src =
-              sourceId !== undefined ? a.accountId === sourceId : Boolean(a.selected ?? a.active)
-            return src || paused.has(a.accountId) ? [] : [check(a.accountId, a.rateLimits)]
-          })
-    return earliestViablePayerResetAt(verdicts, now)
+        : agy.flatMap((a) =>
+            isSrc(a) || paused.has(a.accountId) ? [] : [check(a.accountId, a.rateLimits)]
+          )
+    return demandEval.earliestViablePayerResetAt(vs, now)
   }
-  const activeId = sourceId !== undefined ? sourceId : hostSelectionId(provider, settings)
-  const obs = rateLimits?.cachedAccountUsage(provider)
-  const roster =
-    (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-  const verdicts = roster.flatMap((a) => {
+  const activeId = sourceId !== undefined ? sourceId : hostSelectionId(p, s)
+  const roster = (p === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts) ?? []
+  const vs = roster.flatMap((a) => {
     if (a.id === activeId || switchDestinationBlock(a, paused)) {
       return []
     }
@@ -250,16 +255,14 @@ export function earliestOtherCoolingDownAccountResetAt(
     const out = Math.max(a.signedOutAt ?? -Infinity, (r && usageSignedOutAt(r)) ?? -Infinity)
     return out >= a.lastAuthenticatedAt ? [] : [check(a.id, r, a)]
   })
-  return earliestViablePayerResetAt(verdicts, now)
+  return demandEval.earliestViablePayerResetAt(vs, now)
 }
 
 export function usageLimitAutoContinueSwitchDeps(
   settings: () => Partial<AccountSwitchSettings>,
-  rateLimits: () => Pick<
-    RateLimitService,
-    'cachedAccountUsage' | 'cachedAntigravityAccounts' | 'cachedUsageRevision'
-  > | null,
-  updateSettings?: (patch: Partial<GlobalSettings>) => void
+  rateLimits: () => (SwitchRateLimits & Partial<Pick<RateLimitService, 'onUsageRevision'>>) | null,
+  updateSettings?: (patch: Partial<GlobalSettings>) => void,
+  recovery?: AccountRecoveryOptions
 ) {
   const cache = new Map<
     string,
@@ -268,6 +271,7 @@ export function usageLimitAutoContinueSwitchDeps(
   return {
     isEnabled: () => continuesAfterUsageLimit(settings()),
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
+    ...createAccountRecoveryDeps(settings, rateLimits, updateSettings, recovery),
     allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {
       const floors = provider
         ? lowerSwitchFloorForCut(provider, settings(), turnEndedAt)
@@ -277,7 +281,7 @@ export function usageLimitAutoContinueSwitchDeps(
       }
     },
     earliestSwitchResetAt: (
-      record: {
+      rec: {
         provider: string
         options?: { model?: string }
         location?: { executionHostId?: string; wslDistro?: string | null }
@@ -286,21 +290,21 @@ export function usageLimitAutoContinueSwitchDeps(
       now: number,
       at?: number
     ) => {
-      const [s, p] = [settings(), record.provider]
+      const [s, p] = [settings(), rec.provider]
       if (
         s.automaticAccountSwitching !== true ||
-        (p !== 'claude' && p !== 'codex' && p !== 'antigravity') ||
+        !isSwitchProvider(p) ||
         (at !== undefined && at <= automaticAccountSwitchAfter(s, p))
       ) {
         return undefined
       }
       const rl = rateLimits()
       const rev = rl?.cachedUsageRevision() ?? 0
-      const m = record.options?.model
-      const srcId = record.launchedAccount?.accountId
+      const m = rec.options?.model
+      const srcId = rec.launchedAccount?.accountId
       const src = srcId ?? (p === 'antigravity' ? '' : (hostSelectionId(p, s) ?? ''))
-      const d = deriveAccountQuotaDemand({ provider: p, model: m })
-      const key = `${record.location?.executionHostId ?? 'local'}:${record.location?.wslDistro ?? 'host'}|${src}|${d.provider}:${d.scope}`
+      const d = demandEval.deriveAccountQuotaDemand({ provider: p, model: m })
+      const key = `${rec.location?.executionHostId ?? 'local'}:${rec.location?.wslDistro ?? 'host'}|${src}|${d.provider}:${d.scope}`
       const hit = cache.get(key)
       if (hit && hit.s === s && hit.rl === rl && hit.rev === rev && now < hit.until) {
         return hit.val

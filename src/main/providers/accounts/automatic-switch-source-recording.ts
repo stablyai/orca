@@ -1,8 +1,4 @@
-import {
-  cooldownEntriesFromCut,
-  hostCooldownPayer,
-  prunePayerCooldowns
-} from '../../../shared/agent-accounts/account-cooldown-codec'
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type {
   ClaudeManagedAccount,
@@ -23,11 +19,21 @@ import {
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
-import { usageLimitContinueIdentity } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
+import {
+  applyManagedCooldownUpdates,
+  createProviderRecoveryCheck,
+  DEFAULT_ACCOUNT_COOLDOWN_MS
+} from '../../../shared/settings/account-fallback-cooldowns'
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import {
+  isEligibleSwitchChain,
+  usageLimitContinueIdentity
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+export { isEligibleSwitchChain }
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import { isProvenChargeCut, type AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
@@ -90,19 +96,20 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
   deps: {
     settings: () => T
     saveState: (patch: AccountSwitchStatePatch) => void
+    rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
     skipHome?: (homePath: string) => Promise<boolean>
+    hasRecoveredAfter?: (key: string, since: number) => boolean
   }
 ): Promise<T> {
-  const currentSettings = deps.settings()
-  const existing = currentSettings.accountCooldowns?.[provider]
-  const handled = readAutomaticAccountSwitchHandledCuts(currentSettings, provider)
-  const updates: Record<string, number> = {}
+  const handled = readAutomaticAccountSwitchHandledCuts(deps.settings(), provider)
+  const explicitUpdates: Record<string, number> = {}
+  const guessedUpdates: Record<string, number> = {}
   const skippedHomes = new Map<string, boolean>()
   for (const entry of cuts) {
     const cutId = `${entry.id}:${usageLimitContinueIdentity(entry.cut)}`
     if (
       entry.onward ||
-      entry.cut.chain !== 0 ||
+      !isEligibleSwitchChain(entry.cut.chain) ||
       entry.cut.turnEndedAt <= after ||
       entry.cut.turnEndedAt > now ||
       readHandledSwitchRoot(handled, cutId).present ||
@@ -125,27 +132,34 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
     const isSys =
       entry.sourceProof?.kind === 'system' || key === HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
     const account = isSys ? undefined : accounts.find((a) => a.id === key)
-    const payer = hostCooldownPayer(provider, key, isSys)
-    if (!payer || (account && account.lastAuthenticatedAt > entry.cut.turnEndedAt)) {
-      continue
+    const payer = codec.hostCooldownPayer(provider, key, isSys)
+    if (payer && (!account || account.lastAuthenticatedAt <= entry.cut.turnEndedAt)) {
+      codec.mergeCooldownUpdates(
+        { explicit: explicitUpdates, guessed: guessedUpdates },
+        codec.cooldownUpdatesFromCut(provider, payer, entry.cut, now)
+      )
     }
-    for (const [k, u] of Object.entries(cooldownEntriesFromCut(provider, payer, entry.cut, now))) {
-      if (Number.isFinite(u) && u > Math.max(now, existing?.[k] ?? 0, updates[k] ?? 0)) {
-        updates[k] = u
+  }
+  // Recheck synchronously after awaits so a concurrent turn completion cannot be overwritten.
+  const guessedEntries = Object.entries(guessedUpdates)
+  if (guessedEntries.length > 0) {
+    const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
+    const recovered = createProviderRecoveryCheck(provider, obs, deps.hasRecoveredAfter)
+    for (const [k, u] of guessedEntries) {
+      if (recovered(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
+        delete guessedUpdates[k]
       }
     }
   }
-  if (Object.keys(updates).length > 0) {
-    const { accountCooldowns } = nextAutomaticAccountSwitchState(
-      deps.settings(),
-      provider,
-      undefined,
-      0,
-      [],
-      now,
-      updates
-    )
-    deps.saveState({ accountCooldowns })
+  const patch = applyManagedCooldownUpdates(
+    deps.settings(),
+    provider,
+    explicitUpdates,
+    guessedUpdates,
+    now
+  )
+  if (patch) {
+    deps.saveState(patch)
   }
   return deps.settings()
 }
@@ -217,11 +231,10 @@ export function pruneProviderCooldownMarks(
     provider === 'claude' || provider === 'codex'
       ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
       : undefined
-  return prunePayerCooldowns(
-    provider,
-    cooldowns,
-    [...removedIds].map((id) => (id !== systemKey ? hostCooldownPayer(provider, id) : undefined))
+  const payers = [...removedIds].map((id) =>
+    id !== systemKey ? codec.hostCooldownPayer(provider, id) : undefined
   )
+  return codec.prunePayerCooldowns(provider, cooldowns, payers)
 }
 
 /** Deletes the three exact cooldown keys for a removed host Antigravity account. */
@@ -246,5 +259,19 @@ export function pruneRemovedAgyCooldownsOnStore(
     store.updateSettings?.({
       accountCooldowns: { ...existing, antigravity: pruned }
     })
+  }
+}
+
+export function nextManagedSwitchState(
+  before: AccountSwitchSettings,
+  p: OrderedAccountProvider,
+  cd: { explicit: Record<string, number>; guessed: Record<string, number> },
+  handledIds: readonly string[],
+  at: number
+) {
+  const h = nextAutomaticAccountSwitchState(before, p, undefined, 0, handledIds, at)
+  return {
+    automaticAccountSwitchHandledCuts: h.automaticAccountSwitchHandledCuts,
+    ...applyManagedCooldownUpdates(before, p, cd.explicit, cd.guessed, at, true)!
   }
 }

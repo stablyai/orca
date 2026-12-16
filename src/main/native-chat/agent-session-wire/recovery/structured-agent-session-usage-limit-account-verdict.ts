@@ -1,9 +1,4 @@
-import {
-  demandReadingShowsRoom,
-  demandReadingSpentUntil,
-  deriveAccountQuotaDemand,
-  type AccountQuotaDemand
-} from '../../../../shared/agent-accounts/next-account-in-order'
+import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
@@ -15,14 +10,16 @@ import type {
 export const recordQuotaDemand = (
   r: { provider: string; options?: { model?: string } } | null | undefined,
   group?: string
-) =>
-  r && (r.provider === 'claude' || r.provider === 'codex' || r.provider === 'antigravity')
-    ? deriveAccountQuotaDemand({
-        provider: r.provider,
-        model: r.options?.model,
+) => {
+  const p = r?.provider
+  return p === 'claude' || p === 'codex' || p === 'antigravity'
+    ? demandEval.deriveAccountQuotaDemand({
+        provider: p,
+        model: r?.options?.model,
         group: group || undefined
       })
     : undefined
+}
 
 export type UsageLimitAccountHold = {
   cut: string
@@ -56,7 +53,7 @@ export function accountHoldVerdict({
   relaunched: boolean
   scope: UsageLimitAccountScope | undefined
   hold: UsageLimitAccountHold
-  demand?: AccountQuotaDemand
+  demand?: demandEval.AccountQuotaDemand
   now: number
   roomAt: (
     account: string | undefined,
@@ -69,7 +66,8 @@ export function accountHoldVerdict({
     reading?.status === 'ok' &&
     reading.usageMetadata?.source !== 'live-session' &&
     reading.updatedAt >= since
-  const spent = (at?: number) => account && reading && demandReadingSpentUntil(reading, demand, at)
+  const spent = (at?: number) =>
+    account && reading && demandEval.demandReadingSpentUntil(reading, demand, at)
   const covering = fresh(cut.resetsAt) && spent(cut.resetsAt)
   const anchor = Math.max(
     cut.resetsAt,
@@ -127,7 +125,7 @@ export function accountHoldVerdict({
     reading &&
     fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
     now - reading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
-    demandReadingShowsRoom(reading, demand)
+    demandEval.demandReadingShowsRoom(reading, demand)
       ? reading.updatedAt
       : roomAt(account?.key, reading)
   // Room read since a relaunch outranks any earlier spending, as it does for a resetless cut.

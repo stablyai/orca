@@ -66,6 +66,17 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
               [provider]: prunedCooldowns
             }
           }
+          const prunedFallbacks = pruneProviderCooldownMarks(
+            (updates.accountFallbackCooldowns ?? current.accountFallbackCooldowns)?.[provider],
+            provider,
+            removedIds
+          )
+          if (prunedFallbacks) {
+            updates.accountFallbackCooldowns = {
+              ...(updates.accountFallbackCooldowns ?? current.accountFallbackCooldowns),
+              [provider]: prunedFallbacks
+            }
+          }
           if (ids?.length) {
             const filtered = ids.filter((id) => liveById.has(id))
             if (filtered.length !== ids.length) {

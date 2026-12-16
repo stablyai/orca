@@ -2,16 +2,10 @@ import type {
   ProviderRateLimits,
   AntigravityAccountUsage
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  deriveAccountQuotaDemand,
-  evaluatePayerDemand,
-  type AccountQuotaDemand
-} from '../../../../shared/agent-accounts/next-account-in-order'
-import {
-  canonicalCooldownPayerId,
-  hostCooldownPayer
-} from '../../../../shared/agent-accounts/account-cooldown-codec'
+import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
+import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
@@ -41,23 +35,25 @@ export function switchTargetHold(
     | undefined
   return (
     account: string | null | undefined,
-    group: string | AccountQuotaDemand | undefined,
+    group: string | demandEval.AccountQuotaDemand | undefined,
     now: number
   ) => {
-    const service = rateLimits()
-    const state = settings()
-    const cooldowns = state.accountCooldowns?.[provider]
+    const [service, state] = [rateLimits(), settings()]
     const demand =
       typeof group === 'object'
         ? group
-        : deriveAccountQuotaDemand({
+        : demandEval.deriveAccountQuotaDemand({
             provider,
             ...(provider === 'antigravity' ? { group } : { model: group || undefined })
           })
-    const evalHold = (selected: string | null, reading: ProviderRateLimits | null) => {
-      const v = evaluatePayerDemand(demand, reading, now, {
-        payers: [hostCooldownPayer(provider, selected)],
-        cd: cooldowns,
+    const evalHold = (
+      selected: string | null,
+      reading: ProviderRateLimits | null,
+      cd = state.accountCooldowns?.[provider]
+    ) => {
+      const v = demandEval.evaluatePayerDemand(demand, reading, now, {
+        payers: [codec.hostCooldownPayer(provider, selected)],
+        cd,
         staleMs: STALE_THRESHOLD_MS,
         allowOverage: true,
         retainStale: false
@@ -68,14 +64,11 @@ export function switchTargetHold(
       if (!account) {
         return null
       }
-      account = canonicalCooldownPayerId('antigravity', account)
+      account = codec.canonicalCooldownPayerId('antigravity', account)
       const accounts = service?.cachedAntigravityAccounts()
       if (agy?.accounts !== accounts || agy?.id !== account) {
-        agy = {
-          accounts,
-          id: account,
-          reading: accounts?.find((a) => a.accountId === account)?.rateLimits ?? null
-        }
+        const reading = accounts?.find((a) => a.accountId === account)?.rateLimits ?? null
+        agy = { accounts, id: account, reading }
       }
       return evalHold(account, agy.reading)
     }
@@ -92,6 +85,7 @@ export function switchTargetHold(
         wslDistro: null
       })
     }
-    return evalHold(selected, reading)
+    const obs = service ? cached?.observations : undefined
+    return evalHold(selected, reading, effectiveProviderCooldowns(state, provider, obs, now))
   }
 }

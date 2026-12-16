@@ -1,56 +1,56 @@
 import { isTerminalAccountSpent, type TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
+import type { AccountCooldowns } from '../../../../shared/settings/host-owned-settings'
+import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import {
-  nextAutomaticAccountSwitchState,
-  type AccountCooldowns
-} from '../../../../shared/settings/host-owned-settings'
-import {
-  cooldownEntriesFromCut,
-  hostCooldownPayer
-} from '../../../../shared/agent-accounts/account-cooldown-codec'
+  applyManagedCooldownUpdates,
+  DEFAULT_ACCOUNT_COOLDOWN_MS
+} from '../../../../shared/settings/account-fallback-cooldowns'
+import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
+type CooldownPatch = {
+  accountCooldowns?: AccountCooldowns
+  accountFallbackCooldowns?: AccountCooldowns
+}
 export type CooldownStore<T = unknown> = {
-  getSettings(): T & { accountCooldowns?: AccountCooldowns }
-  updateSettings?(patch: { accountCooldowns?: AccountCooldowns }): void
+  getSettings(): T & CooldownPatch
+  updateSettings?(patch: CooldownPatch): void
 }
 
 export function offHostLimitRecorder(
   storeForHost: () => CooldownStore | undefined,
-  provider: 'claude' | 'codex' | 'antigravity'
+  provider: 'claude' | 'codex' | 'antigravity',
+  hasRecoveredAfter?: (key: string, since: number) => boolean
 ): NonNullable<AutomaticSwitchTerminalAdapter['noteOffHostLimit']> {
   return (accountId, resetAt, now, group, limit, turnEndedAt) => {
     const store = storeForHost()
-    if (!store?.updateSettings) {
+    const payer = store?.updateSettings ? codec.hostCooldownPayer(provider, accountId) : undefined
+    if (!store?.updateSettings || !payer) {
       return
     }
-    const settings = store.getSettings()
-    const existing = settings.accountCooldowns?.[provider]
-    const cut = { ...limit, resetsAt: limit?.resetsAt ?? resetAt, turnEndedAt: turnEndedAt ?? now }
-    const payer = hostCooldownPayer(provider, accountId)
-    const fallback =
+    const cut = { ...(limit ?? { resetsAt: resetAt }), turnEndedAt: turnEndedAt ?? now }
+    const fb =
       provider === 'antigravity'
         ? `a.${group === 'gemini' || group === '3p' ? group : 'all'}`
         : 'all'
-    const updates = payer ? cooldownEntriesFromCut(provider, payer, cut, now, fallback) : {}
-    const fresh = Object.fromEntries(
-      Object.entries(updates).filter(([k, u]) => u > Math.max(now, existing?.[k] ?? 0))
-    )
-    if (!Object.keys(fresh).length) {
-      return
+    const raw = codec.cooldownUpdatesFromCut(provider, payer, cut, now, fb)
+    const agy = provider === 'antigravity'
+    const [ex, gu] = agy ? [{ ...raw.guessed, ...raw.explicit }, {}] : [raw.explicit, raw.guessed]
+    if (!agy && hasRecoveredAfter) {
+      const hk = hostCooldownAccountKey(provider, accountId)
+      Object.entries(gu).forEach(([k, u]) => {
+        if (hasRecoveredAfter(hk, u - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
+          delete gu[k]
+        }
+      })
     }
-    const { accountCooldowns } = nextAutomaticAccountSwitchState(
-      settings,
-      provider,
-      undefined,
-      0,
-      [],
-      now,
-      fresh
-    )
-    store.updateSettings({ accountCooldowns })
+    const patch = applyManagedCooldownUpdates(store.getSettings(), provider, ex, gu, now)
+    if (patch) {
+      store.updateSettings(agy ? { accountCooldowns: patch.accountCooldowns } : patch)
+    }
   }
 }
 

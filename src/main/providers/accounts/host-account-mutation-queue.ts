@@ -1,10 +1,7 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import {
-  hostCooldownPayer,
-  prunePayerCooldowns
-} from '../../../shared/agent-accounts/account-cooldown-codec'
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   dismissAutomaticAccountSwitchCuts,
   type AutomaticAccountSwitchSettings
@@ -12,7 +9,7 @@ import {
 
 type FloorSettings = Pick<
   AutomaticAccountSwitchSettings,
-  'automaticAccountSwitchFloors' | 'accountCooldowns'
+  'automaticAccountSwitchFloors' | 'accountCooldowns' | 'accountFallbackCooldowns'
 >
 type HostSelectionSettings = Partial<
   Pick<
@@ -95,17 +92,22 @@ export class HostAccountMutationQueue {
   private pickedAccountMarkCleared(
     settings: FloorSettings,
     picked: string | null
-  ): Pick<FloorSettings, 'accountCooldowns'> | null {
+  ): Pick<FloorSettings, 'accountCooldowns' | 'accountFallbackCooldowns'> | null {
     try {
       const covered = picked !== null && this.coveredBySystemDefault(picked)
-      const rest = prunePayerCooldowns(this.provider, settings.accountCooldowns?.[this.provider], [
-        hostCooldownPayer(this.provider, picked, covered),
-        covered && picked ? { kind: 'managed', id: picked } : undefined
-      ])
-      if (!rest) {
+      const payers = [
+        codec.hostCooldownPayer(this.provider, picked, covered),
+        covered && picked ? { kind: 'managed' as const, id: picked } : undefined
+      ]
+      const drop = (m: FloorSettings['accountCooldowns']) => {
+        const rest = codec.prunePayerCooldowns(this.provider, m?.[this.provider], payers)
+        return rest ? { ...m, [this.provider]: rest } : undefined
+      }
+      const [cd, fb] = [drop(settings.accountCooldowns), drop(settings.accountFallbackCooldowns)]
+      if (!cd && !fb) {
         return null
       }
-      return { accountCooldowns: { ...settings.accountCooldowns, [this.provider]: rest } }
+      return { ...(cd && { accountCooldowns: cd }), ...(fb && { accountFallbackCooldowns: fb }) }
     } catch (error) {
       // The pick already committed; a failed login read must not replace its result.
       console.warn('[accounts] Could not clear the picked account limit mark:', error)
