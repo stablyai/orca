@@ -172,3 +172,22 @@ it("settles only the settling session's kept banners, and forgets those already 
   expect(registry.hasAnnouncement({ notificationId: 'prompt:p1' })).toBe(false)
   expect(settled('s1')).toEqual([])
 })
+
+it('lets a later copy retry a displayed completion whose shown banner the OS failed', () => {
+  const registry = createAnnouncedNotificationRegistry()
+  const completion = { ...origin, cause: { kind: 'completion', requestId: 'r1' } } as const
+  const request = {
+    source: 'agent-task-complete' as const,
+    notificationId: 'turn:r1',
+    paneKey: 'chat:s1',
+    structuredOrigin: completion,
+    displayedCompletion: true as const
+  }
+  const reservation = registry.reserveNative('chat:s1', 'turn:r1', completion, request)
+  registry.record('chat:s1', 'turn:r1', completion, request, 'desktop')
+  reservation.release()
+  expect(registry.isDesktopDuplicate(request)).toBe(true)
+
+  registry.desktopBannerFailed('turn:r1')
+  expect(registry.isDesktopDuplicate(request)).toBe(false)
+})

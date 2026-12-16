@@ -23,6 +23,12 @@ export function createDesktopBannerClaims(maxClaims: number) {
         claim.shown = true
       }
     },
+    /** The OS failed a shown banner: later copies may retry it. */
+    failShown: (notificationId: string): void => {
+      if (claims.get(notificationId)?.shown) {
+        claims.delete(notificationId)
+      }
+    },
     /** A reservation evicted or cancelled before its banner leaves nothing to dedupe against. */
     release: (notificationId: string, owner: object): void => {
       const claim = claims.get(notificationId)

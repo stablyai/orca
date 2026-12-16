@@ -36,7 +36,8 @@ export function deliverNativeNotification(
   args: NotificationDispatchRequest,
   notificationOptions: ReturnType<typeof buildNotificationOptions>,
   settings: NotificationSettings,
-  runtime?: NotificationWorkspaceRuntime
+  runtime?: NotificationWorkspaceRuntime,
+  onFailed?: () => void
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
   if (getEffectiveNotificationSoundId(settings) !== 'system') {
     notificationOptions.silent = true
@@ -88,6 +89,7 @@ export function deliverNativeNotification(
     // Feed permission-card fallback evidence.
     recordNotificationDeliveryOutcome('failed')
     release()
+    onFailed?.()
   }
   notification.on('failed', failedHandler)
 
