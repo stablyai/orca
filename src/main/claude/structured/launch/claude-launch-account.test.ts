@@ -80,8 +80,10 @@ describe('prepareClaudeLaunchAccount records who chose the account', () => {
 })
 
 describe('claudeLaunchAccountFor with no router installed', () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver below reads no record field
-  const record = {} as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the launch history is read
+  const record = { providerHandleChain: [] } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the launch history is read
+  const resumed = { providerHandleChain: [{ handle: 'h' }] } as never
 
   it('asks the resolver and refuses an explicit account that cannot be resolved', async () => {
     await expect(
@@ -93,6 +95,20 @@ describe('claudeLaunchAccountFor with no router installed', () => {
         record
       )
     ).rejects.toThrow(/matches no saved account/)
+  })
+
+  it('does not ask the resolver again once the chat has started: a resume follows the host', async () => {
+    let asked = 0
+    const account = await claudeLaunchAccountFor(
+      undefined,
+      async () => {
+        asked += 1
+        return { kind: 'managed', accountId: 'a1', source: 'plugin' }
+      },
+      resumed
+    )
+    expect(asked).toBe(0)
+    expect(await account.prepare({}, join('/', 'record'))).toMatchObject({ source: 'host' })
   })
 
   it('refuses a resolved account it has no router to apply', async () => {

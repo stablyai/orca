@@ -9,7 +9,6 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
-import { claudeLaunchAccountHomeHonouringPin } from '../../../claude/structured/launch/claude-pinned-launch-account-home'
 import { getCompatibleSelectedCodexHomePath } from '../../../ipc/pty/host-env/codex-home'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
@@ -78,15 +77,6 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
   async resolveStructuredAgentLaunchAccountHome(
     record: AgentSessionRecord,
     purpose: 'read' | 'identity' = 'read'
-  ): Promise<AgentSessionAccountHome | null> {
-    return claudeLaunchAccountHomeHonouringPin(record, () =>
-      this.selectedStructuredAgentLaunchAccountHome(record, purpose)
-    )
-  }
-
-  private async selectedStructuredAgentLaunchAccountHome(
-    record: AgentSessionRecord,
-    purpose: 'read' | 'identity'
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
     const metadata = structuredAgentRuntimeMetadata(provider)

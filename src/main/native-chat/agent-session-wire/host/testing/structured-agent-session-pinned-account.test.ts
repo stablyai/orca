@@ -6,7 +6,6 @@ import {
 import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
-import { claudeLaunchAccountHomeHonouringPin } from '../../../../claude/structured/launch/claude-pinned-launch-account-home'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
@@ -17,7 +16,9 @@ const home = (path: string) => ({ variable: 'CLAUDE_CONFIG_DIR', path })
  *  Claude process is scripted. The host's account check is the production composition. */
 async function claudeChat(source: 'plugin' | 'host') {
   let selected = '/homes/a'
-  const launchHome = () => (source === 'plugin' ? '/homes/a' : selected)
+  // A pin is a starting choice: only the first launch uses it, a later start follows the host.
+  let launched = false
+  const launchHome = () => (source === 'plugin' && !launched ? '/homes/a' : selected)
   const current = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
@@ -31,8 +32,7 @@ async function claudeChat(source: 'plugin' | 'host') {
     hostDeps: { statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => [] } }
   })
   rig = current
-  current.host.deps.launchAccountHome = (record) =>
-    claudeLaunchAccountHomeHonouringPin(record, async () => home(selected))
+  current.host.deps.launchAccountHome = async () => home(selected)
   const idle = () =>
     eventually(() =>
       expect(
@@ -44,6 +44,7 @@ async function claudeChat(source: 'plugin' | 'host') {
     await idle()
   }
   await turn('one')
+  launched = true
   return {
     starts: () => current.starts.mock.calls.length,
     childHome: () => current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.accountHome,
@@ -55,15 +56,15 @@ async function claudeChat(source: 'plugin' | 'host') {
   }
 }
 
-it('keeps a pinned agent on its account across a host switch and the sends after it', async () => {
+it('lets the host selection move a pinned agent off its pin, once and without a restart loop', async () => {
   const chat = await claudeChat('plugin')
   const before = chat.starts()
   await chat.switchHostTo('/homes/b')
   for (const item of ['two', 'three', 'four']) {
     await chat.turn(item)
   }
-  expect(chat.starts() - before).toBe(0)
-  expect(chat.childHome()).toMatchObject({ path: '/homes/a' })
+  expect(chat.starts() - before).toBe(1)
+  expect(chat.childHome()).toMatchObject({ path: '/homes/b' })
 })
 
 it('still moves an unpinned agent to the newly selected account, once', async () => {

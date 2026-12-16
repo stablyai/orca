@@ -98,14 +98,25 @@ export type ClaudeRequestedAccountDeps = {
   resolveRequestedAccount?: ClaudeAccountResolver
 }
 
-/** Asks once which account a session launches under, then pins and prepares as that account. */
+/** True once this chat has started before: a pin is a starting choice, so a resume, a relaunch or
+ *  an automatic switch after a usage limit follows the current account selection instead. */
+export function claudeChatHasLaunched(record: AgentSessionRecord): boolean {
+  return (
+    record.providerHandleChain.length > 0 ||
+    record.launchedAccount !== undefined ||
+    record.acquiredAccount !== undefined
+  )
+}
+
+/** Asks once which account a first launch runs under, then pins and prepares as that account. */
 export async function claudeLaunchAccountFor(
   router: ClaudeProfileRouter | undefined,
   resolve: ClaudeAccountResolver | undefined,
   record: AgentSessionRecord
 ) {
-  // Asked on every launch: an explicit account that cannot be resolved is refused even with no router.
-  const requested = (await resolve?.(record)) ?? null
+  // Asked on the first launch only; an explicit account that cannot be resolved is refused even
+  // with no router. Later starts follow the host selection so a limit can move the chat.
+  const requested = claudeChatHasLaunched(record) ? null : ((await resolve?.(record)) ?? null)
   if (requested && !router) {
     // Why: with no router the launch would run on the record's home, not the account it was pinned to.
     throw new Error('A pinned account cannot be applied: no Claude account router is available')
