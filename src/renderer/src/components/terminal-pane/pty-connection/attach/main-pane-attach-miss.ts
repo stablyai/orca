@@ -50,7 +50,13 @@ export function onPaneAttachMiss(
       showPaneStartFailure(session, miss.reason)
       break
     case 'exited':
-      // Main's start ran and its terminal is gone; nothing runs it again but a user act.
+      // Main's start ran and its terminal is gone; show the user's recovery acts on the pane.
+      session.deps.onPaneProcessDied?.({
+        paneId: session.pane.id,
+        ...(miss.exitCode !== undefined ? { exitCode: miss.exitCode } : {}),
+        startup: null,
+        reason: 'process-failed'
+      })
       break
     case 'unstarted':
     case 'unknown': {

@@ -4,6 +4,7 @@ import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stab
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import {
   readLiveRuntimePaneTitle,
   readLiveRuntimePaneTitles
@@ -112,7 +113,9 @@ export function startParkedPtyWatcher(args: {
       return
     }
     // Match the sole-newborn guard: keep an untouched startup shell’s failure readable instead of stranding the user on Landing.
-    if (pane.untouchedFreshSpawn) {
+    const keepsFailedExitInMainLayout =
+      code !== 0 && runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId) === null
+    if (pane.untouchedFreshSpawn || keepsFailedExitInMainLayout) {
       entry.disposersByPtyId.get(ptyId)?.()
       entry.disposersByPtyId.delete(ptyId)
       // Consume newborn exit instead of retaining a sleep tombstone: replay on reveal would bypass the fresh-spawn guard and close the tab. Retained paneIdByPtyId prevents re-registration.

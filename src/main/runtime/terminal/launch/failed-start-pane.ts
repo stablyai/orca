@@ -276,15 +276,27 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     /** It keeps a sleep or resume record: with no live terminal, it wakes on view. */
     resumable: boolean
     start: PaneStartFact | null
+    exitCode?: number
   }> {
     const found = await this.settledPaneStart(pane)
+    const verdict = found.ptyId ? this.getPtyLivenessVerdict(found.ptyId) : null
+    const cause = verdict?.status === 'exited' ? verdict.cause : undefined
+    const pty = found.ptyId ? this.ptysById.get(found.ptyId) : undefined
+    const lastExitCode = pty && !pty.connected ? pty.lastExitCode : null
+    const exitCode =
+      cause?.kind === 'exited'
+        ? cause.exitCode
+        : typeof lastExitCode === 'number' && lastExitCode >= 0
+          ? lastExitCode
+          : undefined
     return {
       ...found,
       resumable: storedPaneResumeRecordIn(
         this.getWorkspaceSessionForWorktree(pane.worktreeId),
         pane
       ),
-      start: this.paneStartStatuses.peek(`${pane.tabId}:${pane.leafId}`)
+      start: this.paneStartStatuses.peek(`${pane.tabId}:${pane.leafId}`),
+      ...(exitCode !== undefined ? { exitCode } : {})
     }
   }
 

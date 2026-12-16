@@ -75,9 +75,9 @@ describe('attachPaneView', () => {
   })
 
   it('answers a close or another owner winning the race as a state, never an error', async () => {
-    const bound = depsFor({ ptyId: 'pty-1', consumed: true, start: null })
+    const bound = depsFor({ ptyId: 'pty-1', consumed: true, start: null, exitCode: 1 })
     spawned.next = new Error(PANE_NOT_LIVE_ERROR)
-    await expect(attachPaneView(bound, request)).resolves.toEqual({ state: 'exited' })
+    await expect(attachPaneView(bound, request)).resolves.toEqual({ state: 'exited', exitCode: 1 })
     spawned.next = new Error('terminal_pane_closed')
     await expect(attachPaneView(bound, request)).resolves.toEqual({ state: 'unknown' })
     spawned.next = new Error('terminal_pane_owner_changed')

@@ -147,7 +147,12 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
   )
 
   if (deferredReattachSessionId) {
-    startDeferredSessionReattachUnlessHiddenAgentResume(session, deferredReattachSessionId)
+    if (mainStartsLocalPane(session) && !resumesFromSleepingNote) {
+      // Main owns local restored panes: a retained dead binding answers `exited` through attachPane.
+      attachMainStartedPane(session)
+    } else {
+      startDeferredSessionReattachUnlessHiddenAgentResume(session, deferredReattachSessionId)
+    }
   } else if (detachedRemoteLeafPtyId || detachedLivePtyId || eagerLivePtyId) {
     // Attach exact mirrored-leaf PTYs or adopt live eager agents; neither should spawn a replacement host tab.
     const attachPtyId = detachedRemoteLeafPtyId ?? detachedLivePtyId ?? eagerLivePtyId!

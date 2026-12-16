@@ -25,10 +25,12 @@ export function TerminalProcessExitOverlay({
         'auto.components.terminal.pane.TerminalProcessExitOverlay.capacityDetail',
         'Git Bash reached its 128-console limit. Close unused Git Bash terminals, then restart this terminal.'
       )
-    : t(
-        'auto.components.terminal.pane.TerminalProcessExitOverlay.failedDetail',
-        'The shell process ended with exit code {{code}}. Its output is preserved.'
-      ).replace('{{code}}', String(processExit.exitCode))
+    : processExit.exitCode !== undefined
+      ? t(
+          'auto.components.terminal.pane.TerminalProcessExitOverlay.failedDetail',
+          'The shell process ended with exit code {{code}}. Its output is preserved.'
+        ).replace('{{code}}', String(processExit.exitCode))
+      : null
 
   return (
     <div className="pointer-events-none absolute inset-0 z-40 flex items-end justify-center p-4">
@@ -38,7 +40,7 @@ export function TerminalProcessExitOverlay({
       >
         <div className="space-y-1">
           <div className="text-sm font-medium text-foreground">{title}</div>
-          <div className="text-xs text-muted-foreground">{detail}</div>
+          {detail === null ? null : <div className="text-xs text-muted-foreground">{detail}</div>}
         </div>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>

@@ -4,6 +4,7 @@ import {
 } from '../../provider-notices/terminal-notice-lifetime'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import {
   consumeCommittedPtyShutdownExit,
   deferPtyShutdownExit,
@@ -61,6 +62,29 @@ export function initializePanePtyExit(session: ConnectPanePtySession): void {
 /** A tab's sole pane keeps a dead terminal it freshly spawned and the user never typed into. */
 function keepsUntouchedFreshPane(session: ConnectPanePtySession, ptyId: string): boolean {
   return session.spawnedFreshPtyId === ptyId && !Number.isFinite(session.lastTerminalInputAt)
+}
+
+function showProcessFailure(
+  session: ConnectPanePtySession,
+  exitCode: number,
+  startup: ConnectPanePtySession['paneStartup']
+): boolean {
+  if (exitCode === 0 || !session.deps.onPaneProcessDied) {
+    return false
+  }
+  if (
+    (session.runtimeEnvironmentId ??
+      runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), session.deps.worktreeId)) !== null
+  ) {
+    return false
+  }
+  session.deps.onPaneProcessDied({
+    paneId: session.pane.id,
+    exitCode,
+    startup,
+    reason: 'process-failed'
+  })
+  return true
 }
 
 /** Bound consecutive host-loss respawns so a crash-looping PTY host cannot spin a visible pane. */
@@ -235,6 +259,9 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       if (keepsUntouchedFreshPane(session, ptyId)) {
         return
       }
+      if (showProcessFailure(session, exitCode, processExitState.startup)) {
+        return
+      }
       session.deps.onPtyExitRef.current(ptyId, exitCode)
       return
     }
@@ -247,6 +274,9 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     ) {
       // Keep visible newborn split failures; hidden no-output proves nothing under delivery gating and would strand a blank ghost pane.
       session.focusSurvivingPtyPaneAfterKeptExit()
+      return
+    }
+    if (showProcessFailure(session, exitCode, processExitState.startup)) {
       return
     }
     // Main closes the exited pane; the window removes it when main's frame does.

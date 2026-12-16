@@ -3,7 +3,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import {
+  LEAF_A,
+  PTY_A,
   REPO,
+  TAB_ID,
   WORKTREE_ID,
   setupMainOwnedWorkspace
 } from '../layout/main-owned-workspace-runtime-fixture'
@@ -12,6 +15,21 @@ const TAB = 'tab-seeded'
 const LEAF = '44444444-4444-4444-8444-444444444444'
 
 describe('a main-held pane’s start', () => {
+  it('reports a retained exited pane’s exit code to a view attach', async () => {
+    const fixture = await setupMainOwnedWorkspace()
+    const { runtime } = fixture
+
+    await runtime.onPtyExit(PTY_A, 1)
+
+    await expect(
+      runtime.settledPaneForAttach({
+        worktreeId: WORKTREE_ID,
+        tabId: TAB_ID,
+        leafId: LEAF_A
+      })
+    ).resolves.toMatchObject({ ptyId: PTY_A, exitCode: 1 })
+  })
+
   it('reveals nothing to the window', async () => {
     const fixture = await setupMainOwnedWorkspace()
     const { runtime } = fixture
