@@ -94,4 +94,54 @@ describe('agent model routes', () => {
       'rapid-mlx/qwen4-35b-a3b-4bit'
     ])
   })
+
+  it('qualifies omp/opencode ids, honors models allowlist, and exposes configured efforts', () => {
+    const [splash] = normalizeAgentModelRouteSources([
+      {
+        id: 'omlx-splash',
+        label: 'oMLX Splash',
+        baseUrl: 'http://127.0.0.1:8000',
+        agents: ['hermes', 'omp', 'opencode', 'codex'],
+        command: '/opt/omlx-agent {agent} --route-model={model}',
+        models: ['mlx-community--Qwen4-35B-A3B-4bit'],
+        labels: { 'mlx-community--Qwen4-35B-A3B-4bit': 'Qwen4 35B A3B' },
+        efforts: ['low', 'medium', 'high']
+      }
+    ])
+    const routes = routesFromLiveModels([
+      {
+        source: splash!,
+        models: [
+          { id: 'incoai--Qwen4-35B-A3B-DFlash2' },
+          { id: 'mlx-community--Qwen4-35B-A3B-4bit' }
+        ]
+      }
+    ])
+    expect(routes.hermes?.map((r) => r.model)).toEqual(['mlx-community--Qwen4-35B-A3B-4bit'])
+    expect(routes.codex?.map((r) => r.model)).toEqual(['mlx-community--Qwen4-35B-A3B-4bit'])
+    expect(routes.omp?.map((r) => r.model)).toEqual([
+      'omlx-splash/mlx-community--Qwen4-35B-A3B-4bit'
+    ])
+    expect(routes.opencode?.map((r) => r.model)).toEqual([
+      'omlx-splash/mlx-community--Qwen4-35B-A3B-4bit'
+    ])
+    const listed = withAgentModelRouteModels(
+      { agentModelRoutes: normalizeAgentModelRoutes(routes) },
+      'hermes',
+      { origin: 'unknown' as const },
+      new Set(['mlx-community--Qwen4-35B-A3B-4bit'])
+    )
+    expect(listed.origin === 'unknown' ? [] : listed.models).toEqual([
+      {
+        id: 'mlx-community--Qwen4-35B-A3B-4bit',
+        label: 'Qwen4 35B A3B · oMLX Splash',
+        isDefault: false,
+        efforts: [
+          { value: 'low', label: 'Low' },
+          { value: 'medium', label: 'Medium' },
+          { value: 'high', label: 'High' }
+        ]
+      }
+    ])
+  })
 })
