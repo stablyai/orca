@@ -128,13 +128,7 @@ const DISPATCH_ID = '<dispatch-id>'
 
 type StandingRulesParams = Pick<
   PreambleParams,
-  | 'devMode'
-  | 'cliCommand'
-  | 'runsOnNativeWindows'
-  | 'runsInAntigravity'
-  | 'workerKind'
-  | 'canDispatchSubWorkers'
-  | 'subWorkersInOwnRun'
+  'devMode' | 'cliCommand' | 'runsOnNativeWindows' | 'runsInAntigravity' | 'workerKind'
 > & { chat: boolean }
 
 function preambleCli(params: Pick<PreambleParams, 'devMode' | 'cliCommand'>): string {
@@ -152,11 +146,6 @@ function buildStandingRules(params: StandingRulesParams): string {
     workerKind: params.workerKind ?? 'prompt-returning-agent',
     chat
   })
-  const subDispatch = params.canDispatchSubWorkers
-    ? params.subWorkersInOwnRun
-      ? buildOwnRunSubDispatchSection(cli)
-      : buildSubDispatchSection(cli, WORKER)
-    : ''
 
   // Use one-line recipes across POSIX/PowerShell/cmd; fence comments and use plain reasons to avoid misleading Chat rendering (STA-8200).
   return `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
@@ -195,10 +184,11 @@ ${antigravitySandboxLine(cli, params.runsInAntigravity)}Replace ${WORKER}, ${TAS
   # Optional passive progress for long runs: ${cli} orchestration task-update --from ${WORKER} --note '<status>'
 \`\`\`
 
-${postDoneInstructions}${subDispatch}`
+${postDoneInstructions}`
 }
 
-/** This Dispatch's values: who it reports to, its ids, mail waiting, base drift. */
+/** This Dispatch's values: who it reports to, its ids, mail waiting, base drift, and sub-dispatch,
+ *  which depends on the Dispatch's depth. */
 function buildDispatchValues(params: PreambleParams, chat: boolean): string {
   const cli = preambleCli(params)
   const check = checkLines({
@@ -210,6 +200,11 @@ function buildDispatchValues(params: PreambleParams, chat: boolean): string {
   // Show real drift even below refusal threshold so workers notice stale artifacts early.
   const drift =
     params.baseDrift && params.baseDrift.behind > 0 ? buildDriftSection(params.baseDrift) : ''
+  const subDispatch = params.canDispatchSubWorkers
+    ? params.subWorkersInOwnRun
+      ? buildOwnRunSubDispatchSection(cli)
+      : buildSubDispatchSection(cli, params.workerHandle)
+    : ''
   return `${DISPATCH_PREAMBLE_VALUES_MARKER}
 ${dispatchIdentityLines(params)}
 
@@ -222,7 +217,7 @@ Finish with:
 \`\`\`sh
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 \`\`\`
-${check ? `\n${check.trimEnd()}` : ''}${drift}`
+${check ? `\n${check.trimEnd()}` : ''}${drift}${subDispatch}`
 }
 
 /** Standing rules first, byte-identical across Dispatches, then this Dispatch's values and task. */

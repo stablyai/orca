@@ -31,7 +31,9 @@ const second: PreambleParams = {
   coordinatedFrom: 'host-b',
   workerHandle: 'orca_session_id:worker-two',
   configured: { model: 'model-b', effort: 'high' },
-  canDispatchSubWorkers: true,
+  // A helper at the nesting cap gets no sub-dispatch section; a federated worker gets its own-Run one.
+  canDispatchSubWorkers: false,
+  subWorkersInOwnRun: true,
   unreadMail: true,
   baseDrift: { base: 'origin/main', behind: 3, recentSubjects: ['fix: one', 'feat: two'] }
 }
