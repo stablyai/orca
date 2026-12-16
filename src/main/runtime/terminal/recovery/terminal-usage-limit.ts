@@ -132,7 +132,8 @@ export class TerminalUsageLimit {
         this.settledOutcomeKeys,
         change.paneKey,
         eligibleRow,
-        () => this.handle(change.paneKey, eligibleRow, adapter, failed, now, onward, isRestored),
+        (entry) =>
+          this.handle(change.paneKey, eligibleRow, adapter, failed, now, onward, isRestored, entry),
         !!failed
       )
     }
@@ -173,15 +174,14 @@ export class TerminalUsageLimit {
     limit: AutomaticSwitchTerminalLimit | null,
     now: number,
     pending: ActiveTerminalOnward | null,
-    isRestored: boolean
+    isRestored: boolean,
+    entry: outcomes.TerminalOutcomeEntry
   ): Promise<TerminalLimitSwitchOutcome> {
     const terminal = adapter.terminal!
-    const lookup = outcomes.findTerminalLimitPane(terminal, paneKey, isRestored)
+    const lookup = outcomes.findTerminalLimitPane(terminal, paneKey, limit !== null)
     const pane = lookup instanceof Promise ? await lookup : lookup
     if (!pane) {
-      if (isRestored) {
-        outcomes.markTerminalOutcomeUnhydrated(this.outcomeByPane, paneKey, row.stateStartedAt)
-      }
+      entry.unhydrated = isRestored ? true : undefined
       return UNMOVED
     }
     const account = terminal.paneAccount(pane)
@@ -195,7 +195,7 @@ export class TerminalUsageLimit {
     if (agy && (!session || (row.providerSession && row.providerSession.id !== session))) {
       return UNMOVED
     }
-    outcomes.markTerminalOutcomeResolvedAccount(this.outcomeByPane, paneKey, row.stateStartedAt)
+    entry.resolvedAccount = true
     const mover = this.deps.paneMover()
     const move = { paneKey, adapter, pane, account, mover, deps: this.deps }
     if (!limit) {
@@ -205,7 +205,7 @@ export class TerminalUsageLimit {
     try {
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
       const isCurrent = () =>
-        isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, row.stateStartedAt)
+        isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
       const prediction = limit.cause === 'prediction-denied'
       const resetAt = cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now)
       const fresh = isFreshTerminalLimit(adapter, turnEndedAt, resetAt, now, prediction)
@@ -301,7 +301,7 @@ export class TerminalUsageLimit {
         originalCut,
         outcome,
         this.deps.readHookRow(paneKey)?.stateStartedAt,
-        row.stateStartedAt
+        entry.stateStartedAt
       )
       trackTerminalSwitchContinued(adapter.provider, result, outcome, this.deps.now() - turnEndedAt)
       return outcome

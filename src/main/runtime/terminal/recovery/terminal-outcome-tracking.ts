@@ -51,28 +51,6 @@ export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: nu
   at
 })
 
-export function markTerminalOutcomeResolvedAccount(
-  outcomeByPane: OutcomeByPane,
-  paneKey: string,
-  stateStartedAt: number
-): void {
-  const entry = outcomeByPane.get(paneKey)
-  if (entry?.stateStartedAt === stateStartedAt) {
-    entry.resolvedAccount = true
-  }
-}
-
-export function markTerminalOutcomeUnhydrated(
-  outcomeByPane: OutcomeByPane,
-  paneKey: string,
-  stateStartedAt: number
-): void {
-  const entry = outcomeByPane.get(paneKey)
-  if (entry?.stateStartedAt === stateStartedAt) {
-    entry.unhydrated = true
-  }
-}
-
 export function awaitTerminalOutcome(
   entry: TerminalOutcomeEntry | undefined,
   stateStartedAt: number
@@ -106,7 +84,7 @@ export function trackTerminalOutcome(
   settledOutcomeKeys: Set<string>,
   paneKey: string,
   row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } },
-  run: () => Promise<TerminalLimitSwitchOutcome>,
+  run: (entry: TerminalOutcomeEntry) => Promise<TerminalLimitSwitchOutcome>,
   register: boolean
 ): void {
   let bind!: (p: Promise<TerminalLimitSwitchOutcome>) => void
@@ -122,7 +100,7 @@ export function trackTerminalOutcome(
     outcomeByPane.set(paneKey, entry)
   }
   bind(
-    run()
+    run(entry)
       .catch((error: unknown) => {
         console.warn('[runtime] terminal usage-limit handling failed', { paneKey, error })
         return { outcome: 'unmoved' as const }
@@ -138,7 +116,7 @@ export function trackTerminalOutcome(
 export function findTerminalLimitPane(
   terminal: AutomaticSwitchTerminalAdapter,
   paneKey: string,
-  isRestored: boolean
+  hasLimit: boolean
 ): AutomaticSwitchTerminalPane | null | Promise<AutomaticSwitchTerminalPane | null> {
   const find = () => {
     const paneForKey = terminal.paneForKey
@@ -148,7 +126,5 @@ export function findTerminalLimitPane(
           (panes) => panes.find((pane) => pane.paneKey === paneKey) ?? null
         )
   }
-  return isRestored && !isTerminalPaneAccountsWarm()
-    ? warmTerminalPaneAccounts().then(find)
-    : find()
+  return hasLimit && !isTerminalPaneAccountsWarm() ? warmTerminalPaneAccounts().then(find) : find()
 }

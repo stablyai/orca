@@ -21,7 +21,7 @@ export function matchTerminalPaneAccount(
     sessionId?: string | null
   }
 ): PersistedPaneAccountMatch {
-  if (!record) {
+  if (!record || record.provider !== expected.provider) {
     return { matched: false, hasRecord: false }
   }
   const tokenMismatch =
@@ -33,7 +33,6 @@ export function matchTerminalPaneAccount(
     Boolean(expected.sessionId) &&
     record.sessionId !== expected.sessionId
   if (
-    record.provider !== expected.provider ||
     record.paneKey !== expected.paneKey ||
     !expected.incarnationId ||
     record.incarnationId !== expected.incarnationId ||
@@ -98,12 +97,21 @@ export function createPersistedPaneAccountOps<T extends { incarnationId?: string
       if (!pty?.incarnationId || !paneKey) {
         return
       }
+      const existing = peekTerminalPaneAccount(ptyId)
+      const launchTokenHash =
+        hooks.getHydratedLaunchTokenHashForPaneKey(paneKey) ??
+        (existing?.provider === provider &&
+        existing.paneKey === paneKey &&
+        existing.incarnationId === pty.incarnationId
+          ? existing.launchTokenHash
+          : undefined)
       recordTerminalPaneAccount(ptyId, {
         provider,
         paneKey,
         incarnationId: pty.incarnationId,
         accountId,
-        ...(sessionId ? { sessionId } : {})
+        launchTokenHash,
+        sessionId: sessionId ?? undefined
       })
     },
     forget: (ptyId) => forgetTerminalPaneAccount(ptyId)
