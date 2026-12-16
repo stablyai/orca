@@ -211,6 +211,10 @@ export function buildFolderWorkspaceRow(
     depth: occurrence?.depth ?? 0,
     groupDepth
   }
+  if (occurrence?.placement === 'pinned') {
+    row.pinnedRowKey = occurrence.key
+    row.key = `folder-workspace:${occurrence.key}`
+  }
   if (options?.hostContextLabel) {
     row.hostContextLabel = options.hostContextLabel
   }

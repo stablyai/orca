@@ -15,6 +15,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
+import { Badge } from '@/components/ui/badge'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
@@ -241,7 +242,18 @@ function CardTitlePrSlot({
 
 export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
-    <CardTitle props={props} card={card} />
+    <>
+      <CardTitle props={props} card={card} />
+      {card.pinnedFolderGroupName &&
+        !card.titleRenaming &&
+        card.settings?.worktreeCardProjectName !== false && (
+          <Badge variant="projectName" className="max-w-[40%]">
+            <span dir="auto" className="min-w-0 truncate">
+              {card.pinnedFolderGroupName}
+            </span>
+          </Badge>
+        )}
+    </>
   )),
   TitleStatus: part([], () => <WorktreeCardTitleStatus />),
   TitlePrSlot: part(['hasHoverDetails'], (props, _children, card) => (
