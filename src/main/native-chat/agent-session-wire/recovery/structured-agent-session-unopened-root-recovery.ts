@@ -70,8 +70,8 @@ export function createUnopenedRootRecovery(deps: UnopenedRootRecoveryDeps): Unop
   const pickCandidates = async (unloaded: readonly string[]): Promise<string[]> => {
     const db = deps.openDeps.journalDatabase
     const indexed = await readRunningRootCandidateSessions(db, unloaded)
-    if (indexed !== null) {
-      return indexed
+    if (disposed || indexed !== null) {
+      return indexed ?? []
     }
     for (const id of unloaded.slice(UNINDEXED_POINT_FALLBACK_LIMIT)) {
       unindexedTail.add(id)

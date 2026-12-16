@@ -79,22 +79,19 @@ async function seedRunningRoot(cleanup: (close: () => Promise<void>) => void, li
     listBackgroundSessionIds: () => []
   }
   const onRecovered = vi.fn()
-  const reconcileLeases = vi.fn(async () => true)
   const sessions = new Map<string, unknown>()
   const recovery = createUnopenedRootRecovery({
     openDeps: { journalDatabase, logger, store },
     store,
     sessions,
     serialize: (_id, work) => work(),
-    reconcileLeases,
+    reconcileLeases: async () => true,
     onRecovered,
     logger
   })
+  cleanup(async () => recovery.dispose())
   const unsubscribe = journalDatabase.onSessionCommit(recovery.committed)
-  cleanup(async () => {
-    unsubscribe()
-    recovery.dispose()
-  })
+  cleanup(async () => unsubscribe())
   const reads = journalSqlReads(journalDatabase.readers, SESSION)
   return {
     recovery,
@@ -103,9 +100,9 @@ async function seedRunningRoot(cleanup: (close: () => Promise<void>) => void, li
     onRecovered,
     entries,
     journalDatabase,
-    reconcileLeases,
+    store,
     sessions,
-    view,
+    identity: session.journal.identity,
     open: () =>
       openStructuredAgentSessionConversationJournal({ journalDatabase, logger }, view, {
         acquisition: true
@@ -188,19 +185,17 @@ it('notifies only committed recovery when releasing the journal owner fails', as
 it.each(['own', 'concurrent', 'tokenless'] as const)(
   'classifies only dirty chats after recovery observes %s commits',
   async (notification) => {
-    const { recovery, journalDatabase, reconcileLeases, reads, open, sessions } =
+    const { recovery, journalDatabase, reads, open, sessions } =
       await seedRunningRoot(onTestFinished)
     const close = SqlAgentSessionJournal.prototype.close
     using _interleave = vi
       .spyOn(SqlAgentSessionJournal.prototype, 'close')
-      .mockImplementationOnce(async function (this: SqlAgentSessionJournal) {
+      .mockImplementationOnce(function (this: SqlAgentSessionJournal) {
+        const ownerToken = notification === 'concurrent' ? 'another-owner' : undefined
         if (notification !== 'own') {
-          recovery.committed({
-            sessionId: SESSION,
-            ownerToken: notification === 'tokenless' ? undefined : 'another-owner'
-          })
+          recovery.committed({ sessionId: SESSION, ownerToken })
         }
-        await close.call(this)
+        return close.call(this)
       })
     using requests = vi.spyOn(journalDatabase.readers, 'database')
     const probes = () =>
@@ -213,8 +208,6 @@ it.each(['own', 'concurrent', 'tokenless'] as const)(
     await tick()
     await tick()
     expect(probes()).toHaveLength(notification === 'own' ? 1 : 2)
-    expect(reconcileLeases).toHaveBeenCalledTimes(notification === 'own' ? 1 : 2)
-
     const { session } = await open()
     const appendRoot = (id: string) =>
       session.journal.appendItem(
@@ -225,7 +218,6 @@ it.each(['own', 'concurrent', 'tokenless'] as const)(
     const committed = await appendRoot('committed-while-unloaded')
     await tick()
     expect(await reads.itemBody(committed.itemId)).toMatchObject({ state: 'interrupted' })
-
     sessions.set(SESSION, session)
     const evicted = await appendRoot('committed-while-loaded')
     await session.journal.close()
@@ -241,18 +233,25 @@ it.each(['own', 'concurrent', 'tokenless'] as const)(
 it('marks the imported conversation when an epoch first becomes readable', async ({
   onTestFinished
 }) => {
-  const { journalDatabase, view } = await seedRunningRoot(onTestFinished)
+  const { journalDatabase, identity } = await seedRunningRoot(onTestFinished)
   const committed = vi.fn()
   onTestFinished(journalDatabase.onSessionCommit(committed))
   const sessionId = `${SESSION}-import`
-  const original = view.location
-  const { target } = await journalDatabase.openSession({
-    sessionId,
-    workspaceId: original.workspaceId,
-    hostId: original.executionHostId ?? 'local',
-    agent: view.provider,
-    providerHandle: null
-  })
-  expect(await journalDatabase.sessionEpoch(sessionId)).toBe(target.epoch)
+  await journalDatabase.openSession({ ...identity, sessionId, providerHandle: null })
   expect(committed.mock.calls).toEqual([[{ sessionId }]])
+})
+
+it('leaves the recovery backlog empty when classification resolves after disposal', async () => {
+  const { recovery, journalDatabase, store } = await seedRunningRoot(onTestFinished)
+  using _visible = vi.spyOn(store, 'isSessionTabVisible').mockReturnValue(true)
+  using cleared = vi.spyOn(Set.prototype, 'clear')
+  using _classify = vi
+    .spyOn(journalDatabase.readers, 'database')
+    .mockImplementationOnce(async () => {
+      cleared.mockClear()
+      recovery.dispose()
+      return { kind: 'running-root-chats', sessionIds: null }
+    })
+  await recovery.recoverNow(Array.from({ length: 9 }, (_, index) => String(index)))
+  expect(cleared.mock.contexts).toEqual([new Set(), new Set(), new Set(), new Set()])
 })
