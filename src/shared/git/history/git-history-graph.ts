@@ -127,11 +127,12 @@ export function appendGitHistoryViewModels(
     const historyItemId = historyItem.id
     const firstParentId = historyItem.parentIds[0]
     const kind = historyItemId === currentRef?.revision ? 'HEAD' : 'node'
-    const inputSwimlanes = state.frontier.map(cloneNode)
+    const inputSwimlanes: GitHistoryGraphNode[] = []
     const outputSwimlanes: GitHistoryGraphNode[] = []
     let firstParentAdded = false
 
-    for (const node of inputSwimlanes) {
+    for (const node of state.frontier) {
+      inputSwimlanes.push(cloneNode(node))
       if (node.id === historyItemId) {
         if (!firstParentAdded && firstParentId !== undefined) {
           outputSwimlanes.push({
