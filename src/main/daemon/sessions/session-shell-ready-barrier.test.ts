@@ -104,12 +104,12 @@ describe('SessionShellReadyBarrier typeahead clear invariants', () => {
 })
 
 it.each([
-  { promptFirst: false, command: 'first\rsecond\r', option: '' },
-  { promptFirst: true, command: 'first\rsecond\r', option: '' },
-  { promptFirst: true, command: 'first\rif ($true) {\rsecond\r}\r', option: ';orca-input-end' }
+  { promptFirst: false, command: 'first\rsecond\r' },
+  { promptFirst: true, command: 'first\rsecond\r' },
+  { promptFirst: true, command: 'first\rif ($true) {\rsecond\r}\r' }
 ])(
-  'holds pwsh cursor replies through the last startup line ($promptFirst, $option)',
-  ({ promptFirst, command, option }) => {
+  'holds pwsh cursor replies across app markers until the final startup input ($promptFirst, $command)',
+  ({ promptFirst, command }) => {
     const { subprocess, writes, output } = recordingShell('/opt/pwsh')
     const session = new Session({
       sessionId: 'pwsh',
@@ -134,12 +134,15 @@ it.each([
       if (promptFirst) {
         session.writeStartupCommand(command)
       }
-      output('\x1b[6n\x1b]133;C\x07\r\nPS> \x9b6n\x1b]133;')
+      const application = '\x1b]133;A\x07\x1b]133;B\x07\x1b]133;C\x07\x1b]133;D;0\x07'
+      output(`\x1b[6n\x1b]133;C;orca-input-pending\x07${application}\r\nPS> \x9b6n\x1b]133;`)
       expect(session.shellStartupPending).toBe(true)
-      output(`C${option}\x07app\x1b[6n`)
+      output('C;orca-input-end\x07app\x1b[6n')
       expect(session.shellStartupPending).toBe(false)
       expect(writes).toEqual(['\x1b[2;5R', command, '\x1b[2;5R', '\x1b[3;5R'])
-      expect(display).toBe(`profile\r\nPS> \x1b]133;C\x07\r\nPS> \x1b]133;C${option}\x07app\x1b[6n`)
+      expect(display).toBe(
+        `profile\r\nPS> \x1b]133;C;orca-input-pending\x07${application}\r\nPS> \x1b]133;C;orca-input-end\x07app\x1b[6n`
+      )
     } finally {
       session.dispose()
     }

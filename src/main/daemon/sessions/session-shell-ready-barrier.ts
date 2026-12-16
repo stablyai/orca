@@ -1,6 +1,7 @@
 import { createOsc133CommandFinishedScanner } from '../../../shared/terminal/output/terminal-osc133-command-finished'
 import {
   POWERSHELL_STARTUP_INPUT_END,
+  POWERSHELL_STARTUP_INPUT_PENDING,
   SHELL_READY_TIMEOUT_MS,
   shellReadyMarkerComesFromLineEditor
 } from '../../../shared/terminal/output/shell-ready-marker-timing'
@@ -304,7 +305,7 @@ export class SessionShellReadyBarrier {
 // PSReadLine submits each CR separately and queries the cursor again between startup lines.
 function trackPowerShellStartupInput() {
   let lines = 0,
-    started = 0,
+    waitingForReader = false,
     finished = 0,
     boundary = -1
   const scanner = createOsc133CommandFinishedScanner(
@@ -312,7 +313,9 @@ function trackPowerShellStartupInput() {
       finished++
     },
     (end, option) => {
-      if (boundary < 0 && (++started === lines || option === POWERSHELL_STARTUP_INPUT_END)) {
+      // Programs can emit their own C/D markers between lines. Only the wrapper knows the last input.
+      waitingForReader ||= option === POWERSHELL_STARTUP_INPUT_PENDING
+      if (boundary < 0 && (lines === 1 || option === POWERSHELL_STARTUP_INPUT_END)) {
         boundary = end
       }
     }
@@ -326,7 +329,11 @@ function trackPowerShellStartupInput() {
         return -1
       }
       const lastFinish = scanner.scan(data)
-      return boundary >= 0 ? boundary : finished >= lines ? lastFinish : -1
+      if (boundary >= 0) {
+        return boundary
+      }
+      // Without PSReadLine there are only prompt completion markers.
+      return !waitingForReader && finished >= lines ? lastFinish : -1
     }
   }
 }

@@ -1,4 +1,7 @@
-import { POWERSHELL_STARTUP_INPUT_END } from '../../../shared/terminal/output/shell-ready-marker-timing'
+import {
+  POWERSHELL_STARTUP_INPUT_END,
+  POWERSHELL_STARTUP_INPUT_PENDING
+} from '../../../shared/terminal/output/shell-ready-marker-timing'
 import { buildStartupCommandSubmission } from '../../../shared/shell/launch/startup-command-submission'
 import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import { getPowerShellOmpShellWrapper } from './omp-shell-wrapper'
@@ -12,10 +15,10 @@ function buildPowerShellOsc133Bootstrap(publishReady: boolean, inputLines = 1): 
   const countInput =
     inputLines > 1
       ? `
-$end = ''
+$inputMarker = ''
 if ($Global:__OrcaOsc133State.InputLines -gt 0) {
     $Global:__OrcaOsc133State.InputLines -= ([string]$commandLine).Split([char]10).Length
-    if ($Global:__OrcaOsc133State.InputLines -le 0) { $end = ';${POWERSHELL_STARTUP_INPUT_END}' }
+    $inputMarker = if ($Global:__OrcaOsc133State.InputLines -le 0) { ';${POWERSHELL_STARTUP_INPUT_END}' } else { ';${POWERSHELL_STARTUP_INPUT_PENDING}' }
 }`
       : ''
   const firstPrompt = publishReady
@@ -103,7 +106,7 @@ ${getPowerShellAgentWrappers()}
         $null -ne $Global:__OrcaOsc133State.OriginalReadLine) {
         function Global:PSConsoleHostReadLine {
             $commandLine = $Global:__OrcaOsc133State.OriginalReadLine.Invoke()${countInput}
-            [Console]::Write("$($Global:__OrcaOsc133State.Esc)]133;C${countInput ? '$end' : ''}$($Global:__OrcaOsc133State.Bel)")
+            [Console]::Write("$($Global:__OrcaOsc133State.Esc)]133;C${countInput ? '$inputMarker' : ''}$($Global:__OrcaOsc133State.Bel)")
             return $commandLine
         }
     }
