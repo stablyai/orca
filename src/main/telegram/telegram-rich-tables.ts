@@ -10,6 +10,11 @@ export const TELEGRAM_RICH_MAX_TABLE_COLUMNS = 20
 export const TELEGRAM_RICH_COMPACT_TABLE_MIN_COLUMNS = 4
 
 const TABLE_DELIM_CELL_RE = /^:?-+:?$/
+const TABLE_BLOCK_BREAK_RE = /^\s*(?:#{1,6}\s|>|[-*+]\s|\d+\.\s|```|~~~)/
+
+export function isTableBodyLine(line: string): boolean {
+  return line.includes('|') && line.trim() !== '' && !TABLE_BLOCK_BREAK_RE.test(line)
+}
 
 function parseTableRow(line: string): string[] {
   const trimmed = line
@@ -43,6 +48,7 @@ export function parseTableAlignments(
 export type ReadMarkdownTableResult =
   | { kind: 'table'; block: TelegramInputRichBlockTable; nextLine: number }
   | { kind: 'oversized'; nextLine: number }
+  | { kind: 'lossy_row'; nextLine: number }
 
 /** Reads a GFM table starting at lines[start]; returns null for header-only or non-table text. */
 export function readMarkdownTableBlock(
@@ -56,7 +62,7 @@ export function readMarkdownTableBlock(
   }
   const bodyLines: string[] = []
   let j = start + 2
-  while (j < lines.length && (lines[j] ?? '').includes('|') && (lines[j] ?? '').trim() !== '') {
+  while (j < lines.length && isTableBodyLine(lines[j] ?? '')) {
     bodyLines.push(lines[j] ?? '')
     j += 1
   }
@@ -66,6 +72,11 @@ export function readMarkdownTableBlock(
   const headers = parseTableRow(headerLine)
   if (headers.length > TELEGRAM_RICH_MAX_TABLE_COLUMNS) {
     return { kind: 'oversized', nextLine: j }
+  }
+  const parsedRows = bodyLines.map((row) => parseTableRow(row))
+  // Rich conversion must be lossless; bail out so delivery falls back rather than dropping cells.
+  if (parsedRows.some((vals) => vals.length > headers.length)) {
+    return { kind: 'lossy_row', nextLine: j }
   }
   const makeCell = (raw: string, col: number, isHeader: boolean): TelegramRichBlockTableCell => {
     const trimmed = raw.trim()
@@ -78,10 +89,7 @@ export function readMarkdownTableBlock(
   }
   const cells: TelegramRichBlockTableCell[][] = [
     headers.map((header, col) => makeCell(header, col, true)),
-    ...bodyLines.map((row) => {
-      const vals = parseTableRow(row)
-      return headers.map((_h, col) => makeCell(vals[col] ?? '', col, false))
-    })
+    ...parsedRows.map((vals) => headers.map((_h, col) => makeCell(vals[col] ?? '', col, false)))
   ]
   const block: TelegramInputRichBlockTable = {
     type: 'table',

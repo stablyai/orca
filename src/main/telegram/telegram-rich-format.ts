@@ -41,6 +41,7 @@ export type TelegramRichSkipReason =
   | 'exceeds_block_limit'
   | 'exceeds_depth_limit'
   | 'table_too_wide'
+  | 'table_row_overflow'
 
 export type TelegramRichStats = {
   textChars: number
@@ -137,6 +138,9 @@ export function evaluateTelegramRichMessage(
   }
   if (features.hasOversizedTable) {
     return { useRich: false, reason: 'table_too_wide' }
+  }
+  if (features.hasLossyTable) {
+    return { useRich: false, reason: 'table_row_overflow' }
   }
   if (blocks.length === 0) {
     return { useRich: false, reason: 'empty' }
