@@ -220,9 +220,11 @@ export class JournalSqlDatabase {
   openSession(
     identity: AgentSessionJournalIdentity,
     savedAt = Date.now(),
-    recover?: JournalOpenRecovery
+    recover?: JournalOpenRecovery,
+    signal?: AbortSignal
   ) {
     return this.serialize(identity.sessionId, async () => {
+      signal?.throwIfAborted()
       assertJournalChatReadable(this.readOnly)
       let epoch = await this.conversions.ensure(identity.sessionId)
       if (epoch === null) {
@@ -250,6 +252,7 @@ export class JournalSqlDatabase {
         epoch = founded
         this.conversions.rememberReady(identity.sessionId, epoch)
       }
+      signal?.throwIfAborted()
       const target = { sessionId: identity.sessionId, epoch, ownerToken: randomUUID() }
       try {
         return {

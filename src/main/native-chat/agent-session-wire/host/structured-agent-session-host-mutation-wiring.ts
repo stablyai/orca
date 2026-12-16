@@ -92,15 +92,8 @@ export function createStructuredAgentSessionHostMutationContext(
     childWorkOpen: input.clientDelivery.childWorkOpen,
     childWorkIncomplete: input.clientDelivery.childWorkIncomplete,
     serialize: input.serialize,
-    openConversation: async (sessionId) => {
-      const open = input.sessions.get(sessionId)
-      if (open || input.lifetime.isDisposed()) {
-        return open ?? null
-      }
-      // Quit drains in-flight opens before closing journals. A retired host cannot reopen one.
-      const session = await input.trackProviderOperation(input.conversationDelivery.open(sessionId))
-      return input.lifetime.isDisposed() ? null : session
-    },
+    openConversation: (sessionId) =>
+      input.conversationDelivery.open(sessionId, { signal: input.lifetime.signal }),
     claimAgent: (sessionId, callerKey) =>
       agentStart.claimOperationStart(input.attachContext(), sessionId, callerKey),
     startFlights: input.runtimeState.startFlights,

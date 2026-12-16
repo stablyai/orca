@@ -112,22 +112,18 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   static async open(
     options: Pick<
       AgentSessionJournalOptions,
-      'database' | 'identity' | 'now' | 'recover' | 'keptWriter' | 'onRecoveryFailure'
+      'database' | 'identity' | 'now' | 'recover' | 'keptWriter' | 'onRecoveryFailure' | 'signal'
     >
   ): Promise<SqlAgentSessionJournal> {
+    const { database, identity } = options
     const now = options.now ?? Date.now
-    const { target, commit } = await options.database.openSession(
-      options.identity,
+    const { target, commit } = await database.openSession(
+      identity,
       now(),
-      options.keptWriter ? 'keptWriter' : options.recover
+      options.keptWriter ? 'keptWriter' : options.recover,
+      options.signal
     )
-    const journal = new SqlAgentSessionJournal(
-      options.database,
-      options.identity,
-      target,
-      now,
-      commit
-    )
+    const journal = new SqlAgentSessionJournal(database, identity, target, now, commit)
     for (const failure of commit.openRecovery?.failures ?? []) {
       options.onRecoveryFailure?.(failure)
     }

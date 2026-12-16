@@ -52,12 +52,9 @@ import { structuredAgentSessionFailureWordsContext } from '../operations/structu
 export function createStructuredAgentSessionConversationLifetime(
   host: StructuredAgentSessionConversationLifetimeHost
 ) {
-  let disposed = false
-  const isDisposed = () => disposed
+  const shutdown = new AbortController()
   const { sessions, serialize } = host
   const deps = () => host.context().deps
-  const missingRecord = () =>
-    agentSessionRefusalError('agent_session_identity_required', { reason: 'recordMissing' })
   const readRefusals = createJournalOpenReadRefusals(
     deferredStructuredAgentSessionLogger(() => deps().logger)
   )
@@ -186,7 +183,7 @@ export function createStructuredAgentSessionConversationLifetime(
     sessions,
     serialize,
     now: () => host.context().now(),
-    isDisposed,
+    isDisposed: () => shutdown.signal.aborted,
     deliveryActive: host.deliveryActive,
     childWorkOpen: host.childWorkOpen,
     viewed: host.viewed,
@@ -272,11 +269,11 @@ export function createStructuredAgentSessionConversationLifetime(
         }
       }),
     dispose: (): void => {
-      disposed = true
+      shutdown.abort(new AgentSessionRefusalError(AGENT_SESSION_NOT_ATTACHED))
       idleSweep.dispose()
       host.context().runtimeState.startupAttempts.dispose()
     },
-    isDisposed,
+    signal: shutdown.signal,
     /** Reuse open handles without waiting for startup; serialize new opens. Use before await because close may drop them. */
     conversation: async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
       const open = sessions.get(sessionId)
@@ -286,18 +283,21 @@ export function createStructuredAgentSessionConversationLifetime(
       }
       const record = deps().store.getConversation(sessionId)
       if (!record) {
-        throw missingRecord()
+        throw agentSessionRefusalError('agent_session_identity_required', {
+          reason: 'recordMissing'
+        })
       }
       return serialize(sessionId, async () => {
         // Recheck at execution: queued reads may run after quit.
-        if (disposed) {
-          throw new AgentSessionRefusalError(AGENT_SESSION_NOT_ATTACHED)
-        }
+        shutdown.signal.throwIfAborted()
         const session = await host.open(sessionId).catch((error: unknown) => {
           throw readRefusals.refusal(sessionId, error)
         })
+        shutdown.signal.throwIfAborted()
         if (!session) {
-          throw missingRecord()
+          throw agentSessionRefusalError('agent_session_identity_required', {
+            reason: 'recordMissing'
+          })
         }
         readRefusals.forget(sessionId)
         return session

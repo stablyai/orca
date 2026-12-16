@@ -61,6 +61,8 @@ export type StructuredAgentSessionGoneRun = {
 /** Acquisition retains prior death evidence because reservation clears it. */
 export type StructuredAgentSessionConversationOpenOptions = {
   acquisition?: boolean
+  /** Quit invalidates a cold open until its journal belongs to the host. */
+  signal?: AbortSignal
   skipStaleOnIncomplete?: boolean
 }
 
@@ -80,16 +82,21 @@ export async function openStructuredAgentSessionConversation(
   options: StructuredAgentSessionConversationOpenOptions = {}
 ): Promise<StructuredAgentSessionHostSession | null> {
   const open = context.sessions.get(sessionId)
-  if (open) {
-    return open
+  if (open || options.signal?.aborted) {
+    return open ?? null
   }
   const record = context.deps.store.getConversation(sessionId)
   if (!record) {
     return null
   }
   const opened = await openStructuredAgentSessionConversationJournal(context.deps, record, options)
+  // Quit may have passed its close snapshot while the journal was opening.
+  if (options.signal?.aborted) {
+    await opened.session.journal.close()
+    return null
+  }
   await context.adoptOpened(sessionId, opened)
-  return opened.session
+  return options.signal?.aborted ? null : opened.session
 }
 
 /** Caller adopts the unindexed journal; settlement needs store ownership history. */
@@ -126,6 +133,7 @@ export async function openStructuredAgentSessionConversationJournal(
   const journal = await openAgentSessionJournal({
     identity,
     database: deps.journalDatabase,
+    signal: options.signal,
     ...(kept ? {} : { recover: { fence } }),
     ...(keptWriter ? { keptWriter: true as const } : {}),
     onRecoveryFailure: ({ step, failure }) => {
@@ -149,43 +157,60 @@ export async function openStructuredAgentSessionConversationJournal(
         }
       : {})
   })
-  // No local child writes unopened journals; settle the gone generation before readers/new children.
-  let incomplete = false
-  if (!options.acquisition && !kept) {
-    incomplete = await settleGoneGeneration(deps, record, journal, {
-      readHistory: true,
-      skipStaleOnIncomplete: options.skipStaleOnIncomplete
-    })
+  const session = { journal, params, child: null }
+  if (options.signal?.aborted) {
+    return { session }
   }
+  // Close immediately on quit so a late recovery read cannot settle a replacement host’s turn.
+  const retire = () => {
+    // The caller awaits this same close before returning.
+    void journal.close().catch(() => {})
+  }
+  options.signal?.addEventListener('abort', retire, { once: true })
   try {
-    // CI lines that landed while the chat was closed go in before any new turn can start.
-    await deliverPendingPullRequestEvents({
-      database: prWatchStorage(deps.journalDatabase),
-      journal,
-      sessionId,
-      fence
-    })
-  } catch (error) {
-    deps.logger.warn('appending CI lines on open failed', {
-      scope: 'open-pr-events',
-      sessionId,
-      error
-    })
-  }
-  // A switch that committed before its divider row landed gets the row now.
-  const switched = keptWriter ? null : store?.getRecord?.(sessionId)
-  if (switched?.providerSwitchDivider) {
+    // No local child writes unopened journals; settle the gone generation before readers/new children.
+    let incomplete = false
+    if (!options.acquisition && !kept) {
+      incomplete = await settleGoneGeneration(deps, record, journal, {
+        readHistory: true,
+        skipStaleOnIncomplete: options.skipStaleOnIncomplete
+      })
+    }
     try {
-      await writeOwedProviderSwitchDivider(journal, switched)
+      if (options.signal?.aborted) {
+        return { session }
+      }
+      // CI lines that landed while the chat was closed go in before any new turn can start.
+      await deliverPendingPullRequestEvents({
+        database: prWatchStorage(deps.journalDatabase),
+        journal,
+        sessionId,
+        fence
+      })
     } catch (error) {
-      deps.logger.warn('writing an owed switch divider on open failed', {
-        scope: 'open-switch-divider',
+      deps.logger.warn('appending CI lines on open failed', {
+        scope: 'open-pr-events',
         sessionId,
         error
       })
     }
+    // A switch that committed before its divider row landed gets the row now.
+    const switched = keptWriter || options.signal?.aborted ? null : store?.getRecord?.(sessionId)
+    if (switched?.providerSwitchDivider) {
+      try {
+        await writeOwedProviderSwitchDivider(journal, switched)
+      } catch (error) {
+        deps.logger.warn('writing an owed switch divider on open failed', {
+          scope: 'open-switch-divider',
+          sessionId,
+          error
+        })
+      }
+    }
+    return { session, ...(incomplete ? { incomplete: true } : {}) }
+  } finally {
+    options.signal?.removeEventListener('abort', retire)
   }
-  return { session: { journal, params, child: null }, ...(incomplete ? { incomplete: true } : {}) }
 }
 
 /** New released-owner death proof can refine prior unverifiable work; no-op after revision. */

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../../../sqlite/sync-database'
 import { journalDomainDatabasePath } from '../../../agent-session-journal/database/journal-host-database'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -89,4 +89,32 @@ it('a late send cannot reopen a journal on a retired host', async () => {
   const result = await previous.send(QUEUED_RIG_CALLER, params)
   expect(result).toMatchObject({ ok: false, refusal: { code: 'agent_session_ownership_unknown' } })
   expect(await rig.submission(params.envelope.clientOperationId)).toBeUndefined()
+})
+
+it('a suspended open cannot recover the replacement host’s new message as abandoned', async () => {
+  rig = await createQueuedMessageTestRig({ restartable: true })
+  await rig.restartHostProcess()
+  const database = rig.host.deps.journalDatabase
+  const open = database.openSession.bind(database)
+  const entered = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  vi.spyOn(database, 'openSession').mockImplementationOnce(async (...args) => {
+    entered.resolve()
+    await resume.promise
+    return open(...args)
+  })
+  const stale = rig.host.history({ sessionId: SESSION, direction: 'tail' })
+  await entered.promise
+  await rig.restartHostProcess()
+  const fresh = rig.send('still pending', 'queue-if-active', {
+    internal: true,
+    fence: rig.store.getConversation(SESSION)!.currentFence
+  })
+  const received = await fresh.result
+  resume.resolve()
+  await expect(stale).rejects.toMatchObject({
+    refusal: { code: 'agent_session_ownership_unknown' }
+  })
+  expect(received.ok).toBe(true)
+  expect(await rig.journal().reads.submission(fresh.id)).toMatchObject({ dispatchState: 'pending' })
 })
