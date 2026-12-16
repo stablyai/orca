@@ -33,6 +33,7 @@ function measureGutter(lines: readonly SelectionLine[]): number {
 }
 
 export function stripTerminalSelectionGutter(selection: string): string {
+  if(!selection || !/^[ \r\n]/.test(selection)) return selection
   const lines = selection.split('\n').map(parseLine)
   const gutter = measureGutter(lines)
   if (gutter === 0) {
