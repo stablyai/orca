@@ -7,95 +7,40 @@ import { writeTomlConfigAtomically } from '../toml/config-toml-atomic-write'
 import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-resolution'
 import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
 import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
-import {
-  PROMOTED_STRUCTURED_KEYS,
-  readPromotedSettingValuesFromContent
-} from '../toml/config-toml-promoted-setting-values'
+import { readPromotedSettingValuesFromContent } from '../toml/config-toml-promoted-setting-values'
 import { recoverInterruptedGuardedFileOperation } from '../../../filesystem/atomic-file-publication'
 import {
   getCodexSettingsBaselinePath,
   isGuestCarryForwardEmpty,
   observeCodexSettingsBaseline,
-  writeCodexSettingsBaseline,
+  type CodexSourceOwnership,
+  type CodexSource,
   type CodexSettingsConflict
 } from './config-settings-baseline'
 import { collectPromotionChanges } from './config-settings-promotion-changes'
 import { extractOrdinaryCodexSettings } from '../toml/config-toml-runtime-owned-sections'
 import {
   applyCodexRegistrationPromotions,
-  planCodexRegistrationPromotion,
-  readCodexRegistrationBaseline
+  planCodexRegistrationPromotion
 } from './config-plugin-registration-promotion'
 import { hasCodexRegistrationEntries } from '../toml/config-toml-plugin-registration-tables'
-import {
-  isCodexNativeSourceCheckPending,
-  startCodexNativeSourceCheck
-} from './codex-native-source-check'
+import { isCodexNativeSourceCheckPending } from './codex-native-source-check'
 import { migrateGuestCarryForward } from './codex-config-guest-carry-forward'
 
-export type CodexSettingsBaselineSnapshotOptions = {
-  conflicts?: ReadonlyMap<string, CodexSettingsConflict>
-  /** False for bootstrap baselines, which cannot establish canonical registration ownership. */
-  mirroredRegistrations?: boolean
-  /** Names copied from the canonical source in this mirror pass. */
-  mirroredMcpServers?: ReadonlySet<string>
-  mirroredMcpServerRoot?: boolean
-  nativeSource?: boolean
-  /** Source config whose native-source mark this pass trusted without resolving it. */
-  confirmNativeSource?: string
-}
-
-/** Snapshot only after a successful mirror so pending runtime changes remain promotable. */
-export function snapshotCodexRuntimeSettingsBaseline(
-  runtimeHomePath = getOrcaManagedCodexHomePath(),
-  options: CodexSettingsBaselineSnapshotOptions = {}
-): boolean {
-  try {
-    const runtimeTomlPath = join(runtimeHomePath, 'config.toml')
-    // An empty baseline lets the first Codex write be detected and promoted.
-    const observation = observeAgentStateFile(runtimeTomlPath)
-    if (observation.kind === 'indeterminate') {
-      throw observation.error
-    }
-    const runtimeConfig = observation.kind === 'present' ? observation.value : ''
-    const conflicts = options.conflicts ?? new Map<string, CodexSettingsConflict>()
-    const runtimeValues = readPromotedSettingValuesFromContent(runtimeConfig)
-    const settings = new Map<string, string | null>()
-    for (const key of PROMOTED_STRUCTURED_KEYS) {
-      const value = runtimeValues.get(key)
-      if (!conflicts.has(key) && !value?.multiline) {
-        // Null distinguishes known absence from keys added by a later schema.
-        settings.set(key, value?.raw ?? null)
-      }
-    }
-    writeCodexSettingsBaseline(runtimeHomePath, {
-      settings,
-      conflicts,
-      registrations: options.mirroredRegistrations
-        ? readCodexRegistrationBaseline(runtimeConfig)
-        : new Map(),
-      mcpServers: options.mirroredMcpServers ?? new Set(),
-      mcpServerRoot: options.mirroredMcpServerRoot ?? false,
-      nativeSource: options.nativeSource
-    })
-    if (options.confirmNativeSource) {
-      startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
-    }
-    return true
-  } catch (error) {
-    console.warn('[codex-settings-promotion] failed to snapshot settings baseline', error)
-    return false
-  }
-}
+export {
+  snapshotCodexRuntimeSettingsBaseline,
+  type CodexSettingsBaselineSnapshotOptions
+} from './config-settings-snapshot'
 
 export type CodexSettingsPromotionHomes = {
+  source?: CodexSource
   runtimeHomePath: string
   systemHomePath: string
   /** A WSL distro's managed home, synced inside the distro; it receives no host resource links. */
   guestHome?: boolean
 }
 
-export type CodexSettingsPromotionPlan = {
+export type CodexSettingsPromotionPlan = CodexSourceOwnership & {
   conflicts: ReadonlyMap<string, CodexSettingsConflict>
   runtimeValuesToPreserve: ReadonlyMap<string, string | null>
   /** MCP names the previous mirror copied from the canonical source. */
@@ -159,6 +104,10 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     recoverInterruptedGuardedFileOperation(getCodexSettingsBaselinePath(runtimeHomePath))
     baselineObservation = observeCodexSettingsBaseline(runtimeHomePath)
   }
+  const baseline = baselineObservation.kind === 'present' ? baselineObservation.baseline : null
+  if (baseline?.pending || baseline?.source?.identity !== homes.source?.identity) {
+    throw new Error('Codex source transition required')
+  }
   const knownNative =
     baselineObservation.kind === 'present' &&
     baselineObservation.baseline.nativeSource === true &&
@@ -178,7 +127,12 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
   if (runtimeTomlObservation.kind === 'absent') {
-    const absentPlan = { ...emptyPromotionPlan(), observedRuntimeConfig: null }
+    const absentPlan = {
+      ...emptyPromotionPlan(),
+      source: baseline?.source,
+      excludedLinks: baseline?.excludedLinks,
+      observedRuntimeConfig: null
+    }
     return hostSource
       ? { ...absentPlan, nativeSource: 'path' in hostSource.writeTarget }
       : { ...absentPlan, nativeSource: true, confirmNativeSource: systemTomlPath }
@@ -187,7 +141,6 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     // An unreadable baseline cannot authorize mirroring over possible runtime edits.
     throw new Error('Codex settings baseline could not be read')
   }
-  const baseline = baselineObservation.kind === 'present' ? baselineObservation.baseline : null
   if (baseline?.guestCarryForward && !isGuestCarryForwardEmpty(baseline.guestCarryForward)) {
     // Redo the pass on the files this just rewrote; the next one finds nothing left to carry.
     migrateGuestCarryForward(
@@ -234,6 +187,8 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
         ).length === 0))
   const clean = nothingToWrite && conflicts.size === 0 && runtimeValuesToPreserve.size === 0
   const pending = {
+    source: baseline?.source,
+    excludedLinks: baseline?.excludedLinks,
     conflicts,
     runtimeValuesToPreserve,
     mirroredMcpServers,

@@ -1,3 +1,4 @@
+import type { CodexSource } from '../../configuration/settings/config-settings-baseline'
 import type { CodexHookPassEffects } from './codex-hook-install-effects'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
@@ -20,11 +21,12 @@ import {
 
 /** A user-hook refresh pass's file effects, up to legacy cleanup; runs on the Codex trust worker. */
 export function writeCodexRuntimeUserHookRefreshEffects(
-  runtimeHomePath: string
+  runtimeHomePath: string,
+  transition?: { source?: CodexSource; systemHomePath: string }
 ): CodexHookPassEffects {
   const configPath = getConfigPath(runtimeHomePath)
   // Save in-Orca approvals before rewriting the runtime positions they are keyed against.
-  let complete = promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
+  let complete = !!transition || promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
   const config = readHooksJson(configPath)
   if (!config) {
     // Malformed runtime hooks must not prevent legacy cleanup during disabled launch prep.
@@ -42,7 +44,12 @@ export function writeCodexRuntimeUserHookRefreshEffects(
   }
 
   const isManagedCommand = createManagedCommandMatcher(getCodexManagedScriptFileName())
-  const hookPlan = getRuntimeHooksWithSystemUserHooks(config.hooks, isManagedCommand, configPath)
+  const hookPlan = getRuntimeHooksWithSystemUserHooks(
+    config.hooks,
+    isManagedCommand,
+    configPath,
+    transition?.systemHomePath
+  )
   if (!hookPlan) {
     return {
       kind: 'status',
@@ -63,10 +70,12 @@ export function writeCodexRuntimeUserHookRefreshEffects(
     const tomlPath = getCodexConfigTomlPath(runtimeHomePath)
     // The enabled state goes in the first write so an interrupted pass never leaves a disable enabled.
     const trustEntries = hookPlan.trustEntries.map(({ entry, enabled }) => ({ ...entry, enabled }))
-    const mirrored = syncSystemConfigIntoManagedCodexHome({
-      runtimeHomePath,
-      systemHomePath: getSystemCodexHomePath()
-    })
+    const mirrored =
+      !!transition ||
+      syncSystemConfigIntoManagedCodexHome({
+        runtimeHomePath,
+        systemHomePath: getSystemCodexHomePath()
+      })
     complete = mirrored && complete
     // Write current user hashes before stale cleanup removes managed trust with status hooks unavailable.
     upsertHookTrustEntries(tomlPath, trustEntries)
@@ -83,6 +92,6 @@ export function writeCodexRuntimeUserHookRefreshEffects(
       }
     }
   }
-  const snapshotted = snapshotCodexRuntimeHookTrustProvenance(runtimeHomePath)
+  const snapshotted = snapshotCodexRuntimeHookTrustProvenance(runtimeHomePath, transition?.source)
   return { kind: 'written', complete: complete && snapshotted }
 }

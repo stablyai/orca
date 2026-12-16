@@ -1,5 +1,4 @@
 import {
-  cpSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -15,7 +14,8 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   clearCopiedResourceMarker,
-  markCopiedResource,
+  copySystemCodexResourceAsOwnedFallback,
+  recoverResourceCopy,
   targetIsOwnedFallbackCopy
 } from './codex-managed-home-resource-copy-marker'
 import { syncSystemCodexRulesIntoManagedHome } from './codex-managed-home-rules'
@@ -30,7 +30,7 @@ export const CODEX_BUNDLED_MARKETPLACE_NAMES = ['openai-bundled', 'openai-bundle
 const CODEX_SKILLS_ENTRY = 'skills'
 const CODEX_SYSTEM_SKILLS_DIR = '.system'
 
-const CODEX_SYSTEM_RESOURCE_ENTRIES = [
+export const CODEX_SYSTEM_RESOURCE_ENTRIES = [
   CODEX_SKILLS_ENTRY,
   'hooks',
   'plugins',
@@ -43,6 +43,10 @@ const CODEX_SYSTEM_RESOURCE_ENTRIES = [
 ] as const
 
 export function getSystemCodexHomePath(): string {
+  return getImplicitCodexHomePath()
+}
+
+export function getImplicitCodexHomePath(): string {
   return join(homedir(), '.codex')
 }
 
@@ -113,17 +117,20 @@ export function syncCodexGlobalInstructionsIntoManagedHome({
   })
 }
 
-function linkSystemCodexResource(
+export function linkSystemCodexResource(
   systemHomePath: string,
   managedHomePath: string,
   entryName: string,
-  { preferCopy = false }: { preferCopy?: boolean } = {}
+  { preferCopy = false, transition = false }: { preferCopy?: boolean; transition?: boolean } = {}
 ): void {
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
   // Distinguish unreadable sources from absent ones before deleting a managed copy.
   const sourceObservation = observeResolvedPathEntry(sourcePath)
   if (sourceObservation.kind === 'indeterminate') {
+    if (transition) {
+      throw sourceObservation.error
+    }
     return
   }
   if (sourceObservation.kind === 'absent') {
@@ -145,6 +152,9 @@ function linkSystemCodexResource(
   // Unreadable targets must not enter the copier's removal path.
   const targetObservation = observe(() => lstatSync(targetPath))
   if (targetObservation.kind === 'indeterminate') {
+    if (transition) {
+      throw targetObservation.error
+    }
     return
   }
   if (targetObservation.kind === 'present') {
@@ -156,7 +166,8 @@ function linkSystemCodexResource(
     )
     const isReplaceable =
       isOwnedFallbackCopy ||
-      (entryName === CODEX_SKILLS_ENTRY &&
+      (!transition &&
+        entryName === CODEX_SKILLS_ENTRY &&
         targetObservation.value.isDirectory() &&
         holdsOnlyCodexSystemSkills(targetPath))
     if (!isReplaceable) {
@@ -182,6 +193,9 @@ function linkSystemCodexResource(
     }
   }
 
+  if (!transition && targetObservation.kind === 'absent') {
+    recoverResourceCopy(managedHomePath, entryName)
+  }
   mkdirSync(dirname(targetPath), { recursive: true })
   if (preferCopy) {
     copySystemCodexResourceAsOwnedFallback(sourcePath, targetPath, managedHomePath, entryName)
@@ -219,42 +233,6 @@ function holdsOnlyCodexSystemSkills(skillsPath: string): boolean {
   return entry.name === CODEX_SYSTEM_SKILLS_DIR && entry.isDirectory()
 }
 
-function copySystemCodexResourceAsOwnedFallback(
-  sourcePath: string,
-  targetPath: string,
-  managedHomePath: string,
-  entryName: string,
-  symlinkError?: unknown
-): void {
-  try {
-    rmSync(targetPath, { recursive: true, force: true })
-    cpSync(sourcePath, targetPath, {
-      recursive: true,
-      force: false,
-      errorOnExist: true,
-      // Materialize symlinked instructions: WSL cannot use a copied host-side link.
-      dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
-    })
-    markCopiedResource(managedHomePath, entryName, sourcePath)
-  } catch (copyError) {
-    // Roll back unmarked copies; later sync cannot safely refresh or remove them.
-    try {
-      rmSync(targetPath, { recursive: true, force: true })
-    } catch (cleanupError) {
-      console.warn(
-        '[codex-home] Failed to remove incomplete resource copy:',
-        entryName,
-        cleanupError
-      )
-    }
-    console.warn(
-      '[codex-home] Failed to mirror system Codex resource:',
-      entryName,
-      symlinkError ?? copyError
-    )
-  }
-}
-
 function copiedFileContentsMatch(
   sourcePath: string,
   targetPath: string
@@ -281,7 +259,7 @@ function targetAlreadyPointsToSource(targetPath: string, sourcePath: string): bo
   }
 }
 
-function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
+export function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
   if (process.platform !== 'win32') {
     return actualTarget === expectedTarget
   }
@@ -292,7 +270,7 @@ function normalizeWindowsLinkTarget(linkTarget: string): string {
   return linkTarget.replace(/^\\\\\?\\/, '').toLowerCase()
 }
 
-function removeCopiedResourceIfOwned(
+export function removeCopiedResourceIfOwned(
   targetPath: string,
   managedHomePath: string,
   entryName: string,
@@ -309,7 +287,7 @@ function removeCopiedResourceIfOwned(
   clearCopiedResourceMarker(managedHomePath, entryName)
 }
 
-function removeSymlinkedResourceIfOwned(targetPath: string, sourcePath: string): boolean {
+export function removeSymlinkedResourceIfOwned(targetPath: string, sourcePath: string): boolean {
   try {
     if (!lstatSync(targetPath).isSymbolicLink()) {
       return false

@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import {
   observedExistsSync as existsSync,
   readObservedFileSync as readFileSync
 } from '../../../filesystem/file-content-observation'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
@@ -77,17 +78,22 @@ export function assertHooksJsonGeneration(
 
 export function backupRealHomeHooksJsonOnce(
   userDataPath: string,
-  previousRaw: string | null
+  previousRaw: string | null,
+  sourceIdentity?: string
 ): void {
   if (previousRaw === null) {
     return
   }
   const backupDir = getRealHomeHookStateDir(userDataPath)
-  const backupPath = join(backupDir, 'hooks.json.pre-orca')
+  const backupPath = join(
+    backupDir,
+    sourceIdentity ? createHash('sha256').update(sourceIdentity).digest('hex') : '',
+    'hooks.json.pre-orca'
+  )
   if (existsSync(backupPath)) {
     return
   }
   // Backup failure must prevent real-home mutation and retain the managed lane.
-  mkdirSync(backupDir, { recursive: true })
+  mkdirSync(dirname(backupPath), { recursive: true })
   writeFileAtomically(backupPath, previousRaw, { mode: 0o600 })
 }

@@ -1,4 +1,8 @@
 import {
+  observeCodexSettingsBaseline,
+  type CodexSource
+} from '../../configuration/settings/config-settings-baseline'
+import {
   readObservedFileSync as readFileSync,
   observedExistsSync as existsSync,
   observeFilePublication
@@ -41,11 +45,16 @@ type HookTrustProvenanceEntry = {
 }
 
 type HookTrustProvenanceFile = {
+  sourceIdentity?: string
   version: 1 | 2
   entries: Record<string, HookTrustProvenanceEntry>
 }
 
-type HookTrustProvenance = { version: number; entries: Map<string, HookTrustProvenanceEntry> }
+type HookTrustProvenance = {
+  sourceIdentity?: string
+  version: number
+  entries: Map<string, HookTrustProvenanceEntry>
+}
 
 // Version 1 snapshots could not record these events, so a missing entry there proves nothing.
 const EVENTS_UNRECORDED_BY_PROVENANCE_V1: ReadonlySet<CodexEventLabel> = new Set(['session_end'])
@@ -82,7 +91,11 @@ function readHookTrustProvenance(runtimeHomePath: string): HookTrustProvenance |
       }
     }
     const version = (parsed as HookTrustProvenanceFile).version
-    return { version: typeof version === 'number' ? version : 1, entries: result }
+    return {
+      sourceIdentity: (parsed as HookTrustProvenanceFile).sourceIdentity,
+      version: typeof version === 'number' ? version : 1,
+      entries: result
+    }
   } catch {
     return null
   }
@@ -100,7 +113,8 @@ export function invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath: strin
 
 /** Snapshot after all trust writes to distinguish Orca changes from later user approvals. */
 export function snapshotCodexRuntimeHookTrustProvenance(
-  runtimeHomePath: string = getOrcaManagedCodexHomePath()
+  runtimeHomePath: string = getOrcaManagedCodexHomePath(),
+  source?: CodexSource
 ): boolean {
   try {
     // Why: a snapshot of another writer's edit would later pass for Orca's own output.
@@ -118,7 +132,7 @@ export function snapshotCodexRuntimeHookTrustProvenance(
         ...(state.enabled !== undefined ? { enabled: state.enabled } : {})
       }
     }
-    const file: HookTrustProvenanceFile = { version: 2, entries }
+    const file: HookTrustProvenanceFile = { version: 2, sourceIdentity: source?.identity, entries }
     const serialized = `${JSON.stringify(file, null, 2)}\n`
     assertGuardedFileCurrent(getProvenancePath(runtimeHomePath))
     writeFileSync(getProvenancePath(runtimeHomePath), serialized, {
@@ -135,10 +149,11 @@ export function snapshotCodexRuntimeHookTrustProvenance(
 
 /** Promote user approvals into canonical config before the mirror replaces runtime trust. */
 export function promoteCodexRuntimeHookApprovalsToSystem(
-  runtimeHomePath: string = getOrcaManagedCodexHomePath()
+  runtimeHomePath: string = getOrcaManagedCodexHomePath(),
+  source?: CodexSource
 ): boolean {
   try {
-    promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath)
+    promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath, source)
     return true
   } catch (error) {
     // Promotion failures must not block hook installation or Codex launch.
@@ -147,8 +162,11 @@ export function promoteCodexRuntimeHookApprovalsToSystem(
   }
 }
 
-function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string): void {
-  const systemHomePath = getSystemCodexHomePath()
+function promoteCodexRuntimeHookApprovalsToSystemUnsafe(
+  runtimeHomePath: string,
+  source?: CodexSource
+): void {
+  const systemHomePath = source?.path ?? getSystemCodexHomePath()
   const runtimeHooksPath = join(runtimeHomePath, 'hooks.json')
   const systemHooksPath = join(systemHomePath, 'hooks.json')
   const canonicalRuntimeHooksPath = getCodexExplicitHomeHookSourcePath(runtimeHooksPath)
@@ -161,7 +179,7 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
   }
   // Without provenance, stale mirrored trust could be mistaken for an approval and undo a revocation.
   const provenance = readHookTrustProvenance(runtimeHomePath)
-  if (!provenance) {
+  if (!provenance || provenance.sourceIdentity !== source?.identity) {
     return
   }
   const runtimeTrust = readHookTrustEntries(runtimeTomlPath)
@@ -237,6 +255,14 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
     )
   }
   if (promotions.length > 0) {
+    const baseline = observeCodexSettingsBaseline(runtimeHomePath)
+    if (
+      baseline.kind === 'indeterminate' ||
+      (baseline.kind === 'present' &&
+        (baseline.baseline.pending || baseline.baseline.source?.identity !== source?.identity))
+    ) {
+      return
+    }
     upsertHookTrustEntries(join(systemHomePath, 'config.toml'), promotions)
   }
 }

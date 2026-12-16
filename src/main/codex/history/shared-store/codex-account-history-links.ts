@@ -226,6 +226,7 @@ export async function shareCodexAccountHistory(
  * index. History already shared stays in the store. False when a link or migration stayed.
  */
 export async function unshareCodexAccountHistory(args: {
+  excluded?: ReadonlySet<string>
   accountHome: string
   storeHome: string
   platform?: NodeJS.Platform
@@ -246,6 +247,7 @@ export async function unshareCodexAccountHistory(args: {
     const link = join(args.accountHome, entry.name)
     if (
       !isSharedDirectoryName(entry.name) ||
+      args.excluded?.has(entry.name) ||
       // Lock folders stay shared: swapping them could split a live writer's namespace.
       entry.name.endsWith('-locks') ||
       !(await isLinkedDirectory(link, join(args.storeHome, entry.name)))

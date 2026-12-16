@@ -16,7 +16,7 @@ import {
   createCodexHookTrustEntry,
   getCodexUserHookMirrorSignature
 } from '../../hooks/definitions/codex-hook-identity'
-import { getSystemCodexConfigTomlPath } from '../../hooks/definitions/codex-hook-definition'
+import { dirname, join } from 'node:path'
 
 export type TrustedSystemHookSignatureState = {
   enabled: boolean
@@ -31,7 +31,7 @@ export function getTrustedSystemUserHookSignatures(
   const signatures = new Map<string, TrustedSystemHookSignatureState>()
   let trustEntries: Map<string, CodexHookTrustState>
   try {
-    trustEntries = readHookTrustEntries(getSystemCodexConfigTomlPath())
+    trustEntries = readHookTrustEntries(join(dirname(systemConfigPath), 'config.toml'))
   } catch (error) {
     // Invalid system config disables user-trust mirroring without blocking managed hooks.
     console.warn('[codex-hook-service] failed to read system hook trust entries', error)

@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { removeManagedCommands } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { readHooksJsonWithRaw } from '../../../agent-hooks/installation/configuration/hooks-json-read'
@@ -37,12 +38,15 @@ function removeCodexPluginEnvironmentCommands(definitions: HookDefinition[]): Ho
 export function getRuntimeHooksWithSystemUserHooks(
   runtimeHooks: Record<string, HookDefinition[]> | undefined,
   isManagedCommand: (command: string | undefined) => boolean,
-  runtimeConfigPath: string = getConfigPath()
+  runtimeConfigPath: string = getConfigPath(),
+  systemHomePath?: string
 ): {
   hooks: Record<string, HookDefinition[]>
   trustEntries: MirroredRuntimeUserHookTrustEntry[]
 } | null {
-  const systemConfigPath = getSystemConfigPath()
+  const systemConfigPath = systemHomePath
+    ? join(systemHomePath, 'hooks.json')
+    : getSystemConfigPath()
   if (systemConfigPath === runtimeConfigPath) {
     return { hooks: { ...runtimeHooks }, trustEntries: [] }
   }

@@ -1,4 +1,8 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
+import { observe } from '../codex-path-observation'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { randomUUID } from 'node:crypto'
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
@@ -11,12 +15,12 @@ function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): 
 export function markCopiedResource(
   managedHomePath: string,
   entryName: string,
-  sourcePath: string
+  sourcePath: string | null,
+  stage?: string
 ): void {
   const markerPath = getResourceCopyMarkerPath(managedHomePath, entryName)
   mkdirSync(dirname(markerPath), { recursive: true })
-  writeFileSync(markerPath, `${JSON.stringify({ sourcePath }, null, 2)}\n`, {
-    encoding: 'utf-8',
+  writeFileAtomically(markerPath, `${JSON.stringify({ sourcePath, stage }, null, 2)}\n`, {
     mode: 0o600
   })
 }
@@ -36,9 +40,11 @@ function parseCopiedResourceSourcePath(text: string): string | null {
 
 function readCopiedResourceSourcePath(managedHomePath: string, entryName: string): string | null {
   try {
-    return parseCopiedResourceSourcePath(
-      readFileSync(getResourceCopyMarkerPath(managedHomePath, entryName), 'utf-8')
-    )
+    const text = readFileSync(getResourceCopyMarkerPath(managedHomePath, entryName), 'utf8')
+    if (text.includes('"stage"') && recoverResourceCopy(managedHomePath, entryName, text)) {
+      return null
+    }
+    return parseCopiedResourceSourcePath(text)
   } catch {
     return null
   }
@@ -89,4 +95,85 @@ function isSameCopySource(recorded: string, sourcePath: string): boolean {
     process.platform !== 'win32' &&
     (parseWslUncPath(recorded)?.linuxPath ?? toLinuxPath(recorded)) === sourcePath
   )
+}
+
+function stageResourceCopy(home: string, entry: string): string {
+  const stage = `.orca-copy-${randomUUID()}`
+  markCopiedResource(home, entry, null, stage)
+  return stage
+}
+
+// A surviving stage means the rename never published this copy.
+export function recoverResourceCopy(home: string, entry: string, text?: string): boolean {
+  let stage: unknown
+  try {
+    stage = JSON.parse(text ?? readFileSync(getResourceCopyMarkerPath(home, entry), 'utf8'))?.stage
+  } catch {
+    return false
+  }
+  if (typeof stage !== 'string' || !/^\.orca-copy-[0-9a-f-]{36}$/.test(stage)) {
+    return false
+  }
+  const temporary = join(dirname(join(home, entry)), stage)
+  try {
+    lstatSync(temporary)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return false
+    }
+    throw error
+  }
+  markCopiedResource(home, entry, null, stage)
+  rmSync(temporary, { recursive: true, force: true })
+  clearCopiedResourceMarker(home, entry)
+  return true
+}
+
+export function copySystemCodexResourceAsOwnedFallback(
+  sourcePath: string,
+  targetPath: string,
+  managedHomePath: string,
+  entryName: string,
+  symlinkError?: unknown
+): void {
+  let temporary: string | undefined
+  try {
+    const stage = stageResourceCopy(managedHomePath, entryName)
+    temporary = join(dirname(targetPath), stage)
+    cpSync(sourcePath, temporary, {
+      recursive: true,
+      force: false,
+      errorOnExist: true,
+      // Materialize symlinked instructions: WSL cannot use a copied host-side link.
+      dereference: entryName === 'AGENTS.md'
+    })
+    markCopiedResource(managedHomePath, entryName, sourcePath, stage)
+    if (
+      !renameFileWithWindowsRetry(
+        temporary,
+        targetPath,
+        () => observe(() => lstatSync(targetPath)).kind === 'absent'
+      )
+    ) {
+      throw new Error('Codex resource changed during copy')
+    }
+    markCopiedResource(managedHomePath, entryName, sourcePath)
+  } catch (copyError) {
+    try {
+      if (temporary) {
+        recoverResourceCopy(managedHomePath, entryName)
+      }
+    } catch (cleanupError) {
+      console.warn(
+        '[codex-home] Failed to remove incomplete resource copy:',
+        entryName,
+        cleanupError
+      )
+    }
+    console.warn(
+      '[codex-home] Failed to mirror system Codex resource:',
+      entryName,
+      symlinkError ?? copyError
+    )
+  }
 }

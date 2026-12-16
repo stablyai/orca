@@ -28,13 +28,17 @@ function readRuleFiles(dir: string): Map<string, string> | null {
 /** Keep account approvals in its own default.rules when importing global rules. */
 export function syncSystemCodexRulesIntoManagedHome(
   systemHomePath: string,
-  managedHomePath: string
+  managedHomePath: string,
+  transition = false
 ): void {
   const sourceDir = join(systemHomePath, RULES_DIR_NAME)
   const targetDir = join(managedHomePath, RULES_DIR_NAME)
   try {
     const target = observe(() => lstatSync(targetDir))
     if (target.kind === 'indeterminate') {
+      if (transition) {
+        throw target.error
+      }
       return
     }
     if (target.kind === 'present') {
@@ -50,9 +54,16 @@ export function syncSystemCodexRulesIntoManagedHome(
     const desired = readRuleFiles(sourceDir)
     // Unreadable globals keep the last imported copies so restrictions are not silently dropped.
     if (!desired) {
+      if (transition) {
+        throw new Error('Could not read Codex rules')
+      }
       return
     }
-    const existing = readRuleFiles(targetDir) ?? new Map<string, string>()
+    let existing = readRuleFiles(targetDir)
+    if (!existing && transition) {
+      throw new Error('Could not read managed rules')
+    }
+    existing ??= new Map<string, string>()
     for (const name of existing.keys()) {
       if (
         name.startsWith(GLOBAL_RULE_COPY_PREFIX) &&
@@ -69,6 +80,9 @@ export function syncSystemCodexRulesIntoManagedHome(
       }
     }
   } catch (error) {
+    if (transition) {
+      throw error
+    }
     console.warn('[codex-home] Failed to import global Codex rules:', error)
   }
 }

@@ -1,3 +1,4 @@
+import type { CodexSource } from '../../configuration/settings/config-settings-baseline'
 import { mkdirSync } from 'node:fs'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
@@ -43,12 +44,13 @@ export type CodexHookPassEffects =
 /** An install pass's file effects, up to legacy cleanup; synchronous so it runs on the Codex trust worker. */
 export function writeCodexHookInstallEffects(
   runtimeHomePath: string,
-  hashes: CodexHookHashes
+  hashes: CodexHookHashes,
+  transition?: { source?: CodexSource; systemHomePath: string }
 ): CodexHookPassEffects {
   const configPath = getConfigPath(runtimeHomePath)
   const scriptPath = getManagedScriptPath()
   // Save in-Orca approvals before rewriting their runtime positions or cleaning stale trust.
-  let complete = promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
+  let complete = !!transition || promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
   const config = readHooksJson(configPath)
   if (!config) {
     return {
@@ -66,7 +68,12 @@ export function writeCodexHookInstallEffects(
   // Match by filename to catch older builds' commands and relocated userData paths.
   const isManagedCommand = createManagedCommandMatcher(getCodexManagedScriptFileName())
   const command = getManagedCommand(scriptPath)
-  const hookPlan = getRuntimeHooksWithSystemUserHooks(config.hooks, isManagedCommand, configPath)
+  const hookPlan = getRuntimeHooksWithSystemUserHooks(
+    config.hooks,
+    isManagedCommand,
+    configPath,
+    transition?.systemHomePath
+  )
   if (!hookPlan) {
     return {
       kind: 'status',
@@ -156,10 +163,12 @@ export function writeCodexHookInstallEffects(
     invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath)
     // Config mirroring and approvals need the home before hooks.json creates it.
     mkdirSync(runtimeHomePath, { recursive: true })
-    const mirrored = syncSystemConfigIntoManagedCodexHome({
-      runtimeHomePath,
-      systemHomePath: getSystemCodexHomePath()
-    })
+    const mirrored =
+      !!transition ||
+      syncSystemConfigIntoManagedCodexHome({
+        runtimeHomePath,
+        systemHomePath: getSystemCodexHomePath()
+      })
     complete = mirrored && complete
     writeCodexHookApprovalsBeforeEntries(
       tomlPath,
@@ -177,7 +186,7 @@ export function writeCodexHookInstallEffects(
   } catch (error) {
     return { kind: 'status', status: trustWriteError(configPath, true, error) }
   }
-  const snapshotted = snapshotCodexRuntimeHookTrustProvenance(runtimeHomePath)
+  const snapshotted = snapshotCodexRuntimeHookTrustProvenance(runtimeHomePath, transition?.source)
   return { kind: 'written', complete: complete && snapshotted }
 }
 
