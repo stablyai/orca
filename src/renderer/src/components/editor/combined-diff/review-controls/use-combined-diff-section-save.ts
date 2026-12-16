@@ -4,7 +4,8 @@ import type { editor as monacoEditor } from 'monaco-editor'
 import { useAppStore } from '@/store'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { diffFileText } from '../../diff/monaco-view/diff-model-file-text'
+import { diffSectionHasBom, type DiffSection } from '../../diff/sections/diff-section-types'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import {
   getStoredTextDiffContent,
@@ -48,7 +49,6 @@ export function useCombinedDiffSectionSave({
         return undefined
       }
 
-      const content = modifiedEditor?.getValue() ?? section.modifiedContent
       const absolutePath = joinGitFilePath(file.filePath, section.path)
       // Why: edits live in modifiedContent; the diff result keeps the text loaded from (or last
       // written to) disk, unless a large diff pruned it, in which case no version is known.
@@ -61,6 +61,13 @@ export function useCombinedDiffSectionSave({
           ? section.diffResult
           : undefined
       const loaded = writtenContent ?? loadedResult?.modifiedContent
+      const content = modifiedEditor
+        ? diffFileText(
+            loaded ?? section.modifiedContent,
+            modifiedEditor.getValue(),
+            diffSectionHasBom(section)
+          )
+        : section.modifiedContent
       const utf8DiskSignature =
         writtenContent === undefined ? loadedResult?.modifiedUtf8DiskSignature : undefined
       const markConflict = (): void =>

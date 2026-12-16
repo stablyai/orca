@@ -3,7 +3,12 @@ import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
 import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
-import { diffModifiedFileText } from '../../diff/monaco-view/diff-model-file-text'
+import {
+  diffFileText,
+  diffModelContents,
+  diffModelText,
+  restoreDiffLeadingCharacter
+} from '../../diff/monaco-view/diff-model-file-text'
 import { needsFinalNewline } from '../../save/transforms/editor-final-newline'
 import { byteOrderMarkRichEditing } from '../../markdown/source-scanning/markdown-frontmatter'
 import { syncContentOnMount, syncContentUpdate } from './monaco-content-sync'
@@ -154,8 +159,7 @@ function openDiffModel(fileText: string): monaco.editor.ITextModel {
 
 /** What the Changes view emits after an edit. */
 function changesText(diffModel: monaco.editor.ITextModel, shownFileText: string): string {
-  const editorInstance = { getValue: () => diffModel.getValue() }
-  return diffModifiedFileText(editorInstance, { current: { modifiedContent: shownFileText } })
+  return diffModelContents('', shownFileText, shownFileText).fileText(diffModel.getValue())
 }
 
 describe('typing in Changes for a BOM file', () => {
@@ -192,5 +196,26 @@ describe('typing in Changes for a BOM file', () => {
     syncContentUpdate(host, emitted)
     expect(getModelText(editModel)).toBe(`${onDisk}Z`)
     expect(editModel.canUndo()).toBe(true)
+  })
+})
+
+describe('combined diff file text', () => {
+  it('keeps a literal U+FEFF editable after saving it at the start of a plain file', () => {
+    const model = openDiffModel('alpha')
+    typeAt(model, 1, 1, BOM)
+    const saved = diffFileText('alpha', model.getValue(), false)
+    expect(saved).toBe('\uFEFFalpha')
+    expect(diffModelText(saved, false)).toBe('\uFEFFalpha')
+    model.undo()
+    expect(diffFileText(saved, model.getValue(), false)).toBe('alpha')
+  })
+
+  it('keeps a second U+FEFF alongside the file marker through model creation', () => {
+    const disk = '\uFEFF\uFEFFalpha'
+    const shown = diffModelText(disk, true)
+    const model = monaco.editor.createModel(shown, 'plaintext')
+    models.push(model)
+    restoreDiffLeadingCharacter(model, shown)
+    expect(diffFileText(disk, model.getValue(), true)).toBe('\uFEFF\uFEFFalpha')
   })
 })

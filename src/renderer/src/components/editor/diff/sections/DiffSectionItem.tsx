@@ -27,7 +27,12 @@ import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-meas
 import { Collapse } from '@/components/ui/collapse'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 import { onDiffModelEdit, useDiffModelLineEnding } from '../monaco-view/diff-model-line-ending'
-import { isEditableDiffSection } from './diff-section-types'
+import { diffFileText } from '../monaco-view/diff-model-file-text'
+import {
+  diffSectionHasBom,
+  diffSectionSavedContent,
+  isEditableDiffSection
+} from './diff-section-types'
 import { isEditorContentAtBaseline } from '../../model-lifetime/buffer-text/editor-content-dirty-state'
 import { appStoreActions } from '@/store/actions'
 
@@ -262,7 +267,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(original)
     const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modified)
     const modelContentSub = onDiffModelEdit(modified, () => {
-      const current = modified.getValue()
+      const text = modified.getValue()
       setSections((prev) => {
         let changed = false
         const next = prev.map((s, i) => {
@@ -270,6 +275,8 @@ export const DiffSectionItem = memo(function DiffSectionItem({
             return s
           }
 
+          const modelHasBom = diffSectionHasBom(s)
+          const current = diffFileText(diffSectionSavedContent(s), text, modelHasBom)
           // Monaco holds a file with one line ending throughout, so an undone edit in a file that
           // mixes them never matches the loaded text exactly. Compare the way editor tabs do.
           const dirty = !isEditorContentAtBaseline(
@@ -288,6 +295,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
           return {
             ...s,
             modifiedContent: current,
+            modelHasBom,
             dirty,
             largeDiffRenderLimit: getLiveDiffSectionRenderLimit({
               section: s,
