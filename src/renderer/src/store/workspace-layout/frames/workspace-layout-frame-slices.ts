@@ -15,6 +15,7 @@ import { buildHydratedEditorSessionState } from '../../slices/editor/hydration/h
 import { editorPlacementIndex } from '../../slices/editor/tabs/workspace-editor-files'
 import { migrateHydratedEditorTabsAndGroups } from '../../slices/editor/file-ids/hydrated-editor-file-ids'
 import { buildHydratedTabState } from '../../slices/tabs/tabs-hydration'
+import { pickShownTab, pushRecentTabId } from '../../slices/tabs/tab-selection-history'
 import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
 import { restoreActiveTabIdByWorktree } from '../../terminals/hydration/workspace-terminal-active-tabs'
 import { buildWorkspaceTerminalLayoutPlan } from '../../terminals/hydration/workspace-terminal-layout-plan'
@@ -90,31 +91,39 @@ function stampExecutionHosts(
   )
 }
 
-/** Keep the current or most recent tab. If neither survives, try the closing tab's neighbor before
- *  the first tab. */
+/** Choose a replacement when the visible tab leaves the layout. */
 function withShownTabs(
   groupsByWorktree: AppState['groupsByWorktree'],
+  unifiedTabsByWorktree: AppState['unifiedTabsByWorktree'],
   viewGroups: DesktopLayoutView['groups']
 ): AppState['groupsByWorktree'] {
   return Object.fromEntries(
-    Object.entries(groupsByWorktree).map(([key, groups]) => [
-      key,
-      groups.map((group) => {
-        if (group.activeTabId !== null || group.tabOrder.length === 0) {
-          return group
-        }
-        const recent = group.recentTabIds ?? []
-        const closed = viewGroups[key]?.[group.id]?.activeTabId
-        const next = closed ? pendingCloseNextActiveTabId(key, closed) : undefined
-        const activeTabId =
-          recent.at(-1) ?? (next && group.tabOrder.includes(next) ? next : group.tabOrder[0]!)
-        const recentTabIds =
-          recent.at(-1) === activeTabId
-            ? recent
-            : [...recent.filter((id) => id !== activeTabId), activeTabId]
-        return { ...group, activeTabId, recentTabIds }
-      })
-    ])
+    Object.entries(groupsByWorktree).map(([key, groups]) => {
+      let rows: Set<string> | undefined
+      const isTab = (id: string): boolean =>
+        (rows ??= new Set((unifiedTabsByWorktree[key] ?? []).map((tab) => tab.id))).has(id)
+      return [
+        key,
+        groups.map((group) => {
+          if (group.activeTabId !== null || group.tabOrder.length === 0) {
+            return group
+          }
+          const closed = viewGroups[key]?.[group.id]?.activeTabId
+          const activeTabId = pickShownTab(group.tabOrder, isTab, {
+            recentTabIds: group.recentTabIds,
+            successor: closed ? pendingCloseNextActiveTabId(key, closed) : undefined
+          })
+          if (activeTabId === null) {
+            return group
+          }
+          return {
+            ...group,
+            activeTabId,
+            recentTabIds: pushRecentTabId(group.recentTabIds, activeTabId)
+          }
+        })
+      ]
+    })
   )
 }
 
@@ -218,7 +227,11 @@ function buildLayoutFrameSlicesTitledBy(
     terminalLayoutsByTabId,
     activeTabIdByWorktree,
     ...editorTabs,
-    groupsByWorktree: withShownTabs(editorTabs.groupsByWorktree, view.groups),
+    groupsByWorktree: withShownTabs(
+      editorTabs.groupsByWorktree,
+      editorTabs.unifiedTabsByWorktree,
+      view.groups
+    ),
     openFiles,
     editorDrafts: editor.state.editorDrafts,
     markdownFrontmatterVisible: editor.state.markdownFrontmatterVisible,

@@ -6,7 +6,10 @@ import {
   type LayoutFrameStoreState
 } from './workspace-layout-frame-store-patch'
 import { buildLayoutFrameSlices, type LayoutFrameSlices } from './workspace-layout-frame-slices'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type {
+  PublishedTab,
+  PublishedWorkspaceLayout
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
 import {
   readRecordChanges,
@@ -285,5 +288,72 @@ describe('buildLayoutFrameSlices group fallback selection', () => {
     })
     const groupA = slices.groupsByWorktree[wt]?.find((group) => group.id === 'group-a')
     expect(groupA?.activeTabId).toBe('tab-chat')
+  })
+
+  it('shows the most recent tab the window still draws when main does not know it yet', () => {
+    const wt = 'repo::/wt'
+    const terminal = (id: string, index: number): PublishedTab => {
+      const leafId = `00000000-0000-4000-8000-00000000000${index + 1}`
+      return {
+        id,
+        kind: 'terminal',
+        entityId: id,
+        executionHostId: 'local',
+        createdAt: index + 1,
+        customTitle: null,
+        color: null,
+        isPinned: false,
+        isPreview: false,
+        terminal: { root: { type: 'leaf', leafId }, panes: [{ leafId }] }
+      }
+    }
+    // Main's group `g` with these tabs; the window's view was on A after visiting R.
+    const slices = (ids: string[]): LayoutFrameSlices =>
+      buildLayoutFrameSlices({
+        layouts: {
+          [wt]: {
+            worktreeId: wt,
+            groups: [{ id: 'g', tabIds: ids }],
+            groupLayout: { type: 'leaf', groupId: 'g' },
+            tabs: ids.map(terminal),
+            editorFiles: [],
+            browserTabs: []
+          }
+        },
+        facts: {
+          tabLabels: {},
+          terminalRows: {},
+          scrollback: {},
+          browserTabs: {},
+          browserPagesByWorkspace: {},
+          localOnlyScrollbackByTabId: {}
+        },
+        view: {
+          activeRepoId: null,
+          activeWorktreeId: wt,
+          activeTabId: 'A',
+          activeTabIdByWorktree: { [wt]: 'A' },
+          activeGroupIdByWorktree: { [wt]: 'g' },
+          activeFileIdByWorktree: {},
+          activeBrowserTabIdByWorktree: {},
+          activeTabTypeByWorktree: { [wt]: 'terminal' },
+          markdownFrontmatterVisible: {},
+          groups: { [wt]: { g: { activeTabId: 'A', recentTabIds: ['R', 'A'] } } },
+          lastFocusedAt: {},
+          panes: {},
+          editorDrafts: {}
+        }
+      })
+    // The window draws L, A and R, which it holds until main answers; A then closes.
+    const state = { ...storeState({}), ...slices(['L', 'A', 'R']) }
+    const held = {
+      isTabHeld: (ws: string, id: string) => ws === wt && id === 'R',
+      isGroupLayoutHeld: () => false
+    }
+    const patch = buildLayoutFrameStorePatch(state, slices(['L']), [wt], undefined, undefined, held)
+
+    const group = { ...state, ...patch }.groupsByWorktree[wt]?.find(({ id }) => id === 'g')
+    expect(group?.tabOrder).toEqual(['L', 'R'])
+    expect(group?.activeTabId).toBe('R')
   })
 })

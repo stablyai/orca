@@ -62,6 +62,31 @@ export function recordRecentTabActivation(
   return pushRecentTabId(withPrevious, nextTabId)
 }
 
+/** Show the chosen tab, else the most recent, the closing tab's successor, then the first; never a
+ *  launch slot. */
+export function pickShownTab(
+  tabOrder: readonly string[],
+  isTab: (id: string) => boolean,
+  {
+    chosen = [],
+    recentTabIds = [],
+    successor
+  }: {
+    chosen?: readonly (string | null | undefined)[]
+    recentTabIds?: readonly string[]
+    successor?: string
+  }
+): string | null {
+  const live = (id: string | null | undefined): id is string =>
+    !!id && tabOrder.includes(id) && isTab(id)
+  return (
+    chosen.find(live) ??
+    recentTabIds.findLast(live) ??
+    (live(successor) ? successor : tabOrder.find(isTab)) ??
+    null
+  )
+}
+
 /** Prefer previous MRU tab on close; newly hydrated groups may know only the current tab, so fall back to visual neighbor. */
 export function pickNextActiveTab(
   tabOrder: string[],
