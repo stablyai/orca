@@ -192,6 +192,8 @@ export const CONNECTOR_ACT_ERROR_CODES = [
   'look_around_reads_only',
   // `bot reply --react` in a run no message woke, or where reactions aren't available.
   'no_waking_message',
+  // Files, cards, buttons, reactions or line notes in a Telegram, Feishu / Lark or iMessage chat.
+  'local_connector_text_only',
   // `bot reply --leave-thread` outside a Slack thread the bot follows, from a turn not running or not
   // a person's, or whose leave couldn't be saved.
   'not_a_thread',

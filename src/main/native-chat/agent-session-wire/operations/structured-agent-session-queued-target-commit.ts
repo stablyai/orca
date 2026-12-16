@@ -61,6 +61,8 @@ export function createHostSwitchHandoverHooks(
     childWorkOpen: input.clientDelivery.childWorkOpen,
     readStopping: input.clientDelivery.readStopping,
     publish: (id, journal) => input.clientDelivery.subscribers.publish(id, journal),
+    clearPromptSuggestion: (id) =>
+      input.clientDelivery.subscribers.promptSuggestions.publish(id, null),
     publishWorkChanged: (id) => input.clientDelivery.publishGenerationEnded(id),
     now: () => input.deps.now?.() ?? Date.now()
   })
