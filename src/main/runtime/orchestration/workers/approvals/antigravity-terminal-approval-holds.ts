@@ -10,7 +10,10 @@ import {
   type AntigravityPermissionPrompt
 } from '../../../terminal/wait/antigravity-permission-prompt'
 import { reportWorkerApprovalClosed } from '../turn-stops/worker-turn-stop-report'
-import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import type {
+  WorkerApprovalDecision,
+  WorkerApprovalPayload
+} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import type { RuntimeTerminalRowMetadata } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { firstWithin } from './first-within'
 import type {
@@ -159,7 +162,7 @@ export class AntigravityTerminalApprovalHolds {
   async answer(input: {
     dispatchId: string
     approvalId: string
-    decision: 'allow' | 'deny'
+    decision: WorkerApprovalDecision
     message: string
   }): Promise<TerminalWorkerApprovalAnswer> {
     const { dispatchId, approvalId, decision } = input

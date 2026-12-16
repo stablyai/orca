@@ -289,7 +289,7 @@ function describeNextStep(
   if (stop.approval) {
     const { summary, approvalId, allowedActions } = stop.approval
     const where = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ? 'chat' : 'terminal'
-    const shown = allowedActions.map(approvalText.describeApprovalAction).join('/')
+    const shown = approvalText.describeOfferedActions(stop.approval)
     const given = [
       ...(summary.detail ? [replaceWrappedDispatchCapabilities(summary.detail).value] : []),
       ...(summary.reason

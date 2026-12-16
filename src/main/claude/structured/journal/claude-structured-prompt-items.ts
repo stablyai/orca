@@ -18,7 +18,12 @@ import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
 
 const APPROVAL_OPTIONS: readonly AgentJournalPromptOption[] = [
   { id: 'allow', label: 'Allow', intent: 'allow_once' },
-  { id: 'allowForSession', label: 'Allow for this session', intent: 'allow_always' },
+  {
+    id: 'allowForSession',
+    label: 'Allow for this session',
+    intent: 'allow_always',
+    sessionOnly: true
+  },
   { id: 'deny', label: 'Deny', intent: 'reject_once' }
 ]
 

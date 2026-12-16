@@ -25,7 +25,10 @@ import {
   type TerminalWorkerApprovalCloseHow,
   type TerminalWorkerApprovalHold
 } from './terminal-worker-approval-hold'
-import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import type {
+  WorkerApprovalDecision,
+  WorkerApprovalPayload
+} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { TERMINAL_APPROVAL_ID_PREFIX } from './worker-approval-report'
 import { TerminalWorkerApprovalBook } from './terminal-worker-approval-book'
 import {
@@ -205,7 +208,7 @@ export class TerminalWorkerApprovalHolds
   async answer(input: {
     dispatchId: string
     approvalId: string
-    decision: 'allow' | 'deny'
+    decision: WorkerApprovalDecision
     message: string
   }): Promise<TerminalWorkerApprovalAnswer> {
     const notOpen: TerminalWorkerApprovalAnswer = {

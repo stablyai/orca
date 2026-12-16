@@ -5,8 +5,7 @@ import type { WorkerApprovalRecordTone } from '../../../orchestration/approvals/
 import {
   ORCHESTRATION_APPROVAL_CALLER_PREFIX,
   ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX,
-  ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX,
-  SESSION_ALLOW_OPTION_IDS
+  ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX
 } from '../../../orchestration/approvals/worker-approval-payload'
 import { approvalRecordTool } from './agent-session-approval-tool'
 import {
@@ -50,7 +49,7 @@ export function ownApprovalRecord(
   // Orca answers a worker's prompt by allowing (once or for the session) or refusing this call.
   const allows =
     option?.intent === 'allow_once' ||
-    (option?.intent === 'allow_always' && SESSION_ALLOW_OPTION_IDS.has(option.id))
+    (option?.intent === 'allow_always' && option.sessionOnly === true)
   const tone = allows ? 'allowed' : 'denied'
   if (allows || option?.intent === 'reject_once') {
     if (resolvedBy.startsWith(ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX)) {

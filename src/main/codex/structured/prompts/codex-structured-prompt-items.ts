@@ -43,7 +43,12 @@ const APPROVAL_DECISION_INTENTS: Partial<Record<CodexApprovalDecision, AgentJour
 
 function codexApprovalOption(decision: CodexApprovalDecision): AgentJournalPromptOption {
   const intent = APPROVAL_DECISION_INTENTS[decision]
-  return { id: decision, label: APPROVAL_DECISION_LABELS[decision], ...(intent ? { intent } : {}) }
+  return {
+    id: decision,
+    label: APPROVAL_DECISION_LABELS[decision],
+    ...(intent ? { intent } : {}),
+    ...(decision === 'acceptForSession' ? { sessionOnly: true as const } : {})
+  }
 }
 
 const PENDING = {
@@ -132,7 +137,8 @@ function codexMcpToolApprovalItem(params: Record<string, unknown>): AgentJournal
       // MCP cancel skips only this call and the turn continues, so it reads as Deny, not Stop.
       label: APPROVAL_DECISION_LABELS[decision === 'cancel' ? 'decline' : decision],
       // MCP cancel refuses this one call; the turn continues.
-      intent: decision === 'cancel' ? 'reject_once' : APPROVAL_DECISION_INTENTS[decision]
+      intent: decision === 'cancel' ? 'reject_once' : APPROVAL_DECISION_INTENTS[decision],
+      ...(decision === 'acceptForSession' ? { sessionOnly: true as const } : {})
     })),
     resolution: { ...PENDING }
   }

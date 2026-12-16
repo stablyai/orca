@@ -10,6 +10,7 @@ import {
 import { workerApprovalPayload } from '../../../../orchestration/workers/approvals/worker-approval'
 import {
   closedApproval,
+  type WorkerApprovalAnswerDecision,
   type WorkerApprovalDecision
 } from '../../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { closeReportedApproval } from '../../../../orchestration/workers/approvals/worker-approval-report'
@@ -31,7 +32,7 @@ import { replaceWrappedDispatchCapabilities } from '../../../../orchestration/te
 export type WorkerApprovalAnswerReceipt = {
   approvalId: string
   dispatchId: string
-  decision: WorkerApprovalDecision
+  decision: WorkerApprovalAnswerDecision
   /** The worker's own label for the option Orca picked. */
   option: string
   /** The agent's answer could not carry the reason, so Orca queued it on the original dispatch. */
@@ -120,6 +121,7 @@ export async function answerWorkerApproval(
     const reasonMessage = reasonDelivered
       ? null
       : mailApprovalReason(params, ctx, access, dispatch, answered.approval.summary.title)
+    const outcomeDecision: WorkerApprovalDecision = params.decision === 'deny' ? 'deny' : 'allow'
     reportWorkerApprovalClosed(
       db,
       dispatch,
@@ -127,7 +129,7 @@ export async function answerWorkerApproval(
         from: worker,
         approval: closedApproval(answered.approval, {
           by: access.answeredBy,
-          decision: params.decision,
+          decision: outcomeDecision,
           reason: reasonDelivered || access.answeredBy === 'coordinator' ? access.reason : null,
           reasonDelivered
         })
@@ -177,6 +179,7 @@ export async function answerWorkerApproval(
     dispatch,
     answered.prompt.body.displayName ?? answered.prompt.body.title
   )
+  const outcomeDecision: WorkerApprovalDecision = params.decision === 'deny' ? 'deny' : 'allow'
   reportWorkerApprovalClosed(
     db,
     dispatch,
@@ -192,7 +195,8 @@ export async function answerWorkerApproval(
         },
         outcome: {
           by: access.answeredBy,
-          decision: params.decision,
+          decision: outcomeDecision,
+          ...(params.decision === 'allowForSession' ? { forSession: true as const } : {}),
           reason: access.answeredBy === 'coordinator' ? access.reason : null,
           reasonDelivered: false
         }

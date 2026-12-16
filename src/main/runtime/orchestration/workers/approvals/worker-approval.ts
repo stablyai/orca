@@ -7,7 +7,7 @@ import type {
 
 import {
   closedApproval,
-  SESSION_ALLOW_OPTION_IDS,
+  type WorkerApprovalAnswerDecision,
   type WorkerApprovalDecision,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
@@ -109,7 +109,7 @@ export function antigravityApprovalPayload(
   return redactWorkerApprovalPayload(outcome ? closedApproval(open, outcome) : open)
 }
 
-const INTENT_OF: Record<'allow' | 'deny', AgentJournalPromptOption['intent']> = {
+const INTENT_OF: Record<WorkerApprovalDecision, AgentJournalPromptOption['intent']> = {
   allow: 'allow_once',
   deny: 'reject_once'
 }
@@ -117,18 +117,16 @@ const INTENT_OF: Record<'allow' | 'deny', AgentJournalPromptOption['intent']> = 
 // Bounds the escalation, not the prompt: the full text stays in the worker's chat.
 const SUMMARY_DETAIL_MAX_CHARS = 2_000
 
-/** The one option a decision may pick: allow once, allow for the session when the prompt offers its
- *  own session-scoped allow, or reject once. Never a standing rule, a stop, or a guess by position;
+/** The one option a decision may pick: allow once, allow for the session when the provider marks a
+ *  session-scoped option, or reject once. Never a standing rule, a stop, or a guess by position;
  *  none, or more than one, means Orca cannot answer it. */
 export function workerApprovalOption(
   options: readonly AgentJournalPromptOption[],
-  decision: WorkerApprovalDecision
+  decision: WorkerApprovalAnswerDecision
 ): AgentJournalPromptOption | null {
   const matching =
     decision === 'allowForSession'
-      ? options.filter(
-          (option) => option.intent === 'allow_always' && SESSION_ALLOW_OPTION_IDS.has(option.id)
-        )
+      ? options.filter((option) => option.intent === 'allow_always' && option.sessionOnly === true)
       : options.filter((option) => option.intent === INTENT_OF[decision])
   return matching.length === 1 ? matching[0] : null
 }
@@ -136,23 +134,33 @@ export function workerApprovalOption(
 export function workerApprovalActions(
   options: readonly AgentJournalPromptOption[]
 ): WorkerApprovalDecision[] {
-  return (['allow', 'allowForSession', 'deny'] as const).filter((decision) =>
+  return (['allow', 'deny'] as const).filter((decision) =>
     Boolean(workerApprovalOption(options, decision))
   )
 }
 
+export function workerApprovalAllowsForSession(
+  options: readonly AgentJournalPromptOption[]
+): boolean {
+  return Boolean(workerApprovalOption(options, 'allowForSession'))
+}
+
 /** What the picked option meant, read back from a settled prompt. */
-export function workerApprovalDecisionOf(
-  item: AgentJournalApprovalItem
-): WorkerApprovalDecision | null {
+export function workerApprovalDecisionOf(item: AgentJournalApprovalItem): {
+  decision: WorkerApprovalDecision | null
+  forSession?: true
+} {
   const selected = item.options.find((option) => option.id === item.resolution.selectedOptionId)
   if (selected?.intent === 'allow_once') {
-    return 'allow'
+    return { decision: 'allow' }
   }
   if (selected?.intent === 'allow_always') {
-    return SESSION_ALLOW_OPTION_IDS.has(selected.id) ? 'allowForSession' : 'allow'
+    return { decision: 'allow', ...(selected.sessionOnly ? { forSession: true as const } : {}) }
   }
-  return selected?.intent === 'reject_once' || selected?.intent === 'reject_always' ? 'deny' : null
+  if (selected?.intent === 'reject_once' || selected?.intent === 'reject_always') {
+    return { decision: 'deny' }
+  }
+  return { decision: null }
 }
 
 export function workerApprovalPayload(input: {
@@ -172,6 +180,7 @@ export function workerApprovalPayload(input: {
       : null
   const wrapped = detailMask?.wrapped === true || titleMask.wrapped || reasonMask?.wrapped === true
   const actions = workerApprovalActions(item.options)
+  const allowForSession = !wrapped && workerApprovalAllowsForSession(item.options)
   const open: WorkerApprovalPayload = {
     v: 1,
     approvalId: input.approvalId,
@@ -185,6 +194,7 @@ export function workerApprovalPayload(input: {
     },
     // Refuse automatic allow whenever cross-line capability redaction touched the prompt text.
     allowedActions: wrapped ? actions.filter((action) => action === 'deny') : actions,
+    ...(allowForSession ? { allowForSession: true as const } : {}),
     ...(item.personOnly || wrapped ? { personOnly: true } : {})
   }
   return outcome ? redactWorkerApprovalPayload(closedApproval(open, outcome)) : open

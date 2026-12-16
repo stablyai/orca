@@ -13,7 +13,7 @@ import {
   ORCHESTRATION_APPROVAL_CALLER_PREFIX,
   ORCHESTRATION_COORDINATOR_APPROVAL_CALLER_PREFIX,
   ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX,
-  type WorkerApprovalDecision,
+  type WorkerApprovalAnswerDecision,
   type WorkerApprovalOutcome
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 
@@ -48,9 +48,11 @@ export function chatApprovalCloseOutcome(
   ) {
     return null
   }
+  const decided = prompt ? workerApprovalDecisionOf(prompt.body) : { decision: null }
   return {
     by: resolution?.state === 'resolved' ? 'worker-chat' : 'unknown',
-    decision: prompt ? workerApprovalDecisionOf(prompt.body) : null,
+    decision: decided.decision,
+    ...(decided.forSession ? { forSession: true as const } : {}),
     reason: null,
     reasonDelivered: false
   }
@@ -78,7 +80,7 @@ export async function answerChatWorkerApproval(input: {
   sessionId: string
   approvalId: string
   dispatchId: string
-  decision: WorkerApprovalDecision
+  decision: WorkerApprovalAnswerDecision
   /** An agent answers for the coordinator: the agent's person-only prompts stay with the person. */
   byAgent?: boolean
   readPrompt?: ChatWorkerPromptReader
@@ -113,6 +115,9 @@ export async function answerChatWorkerApproval(input: {
   }
   const option = workerApprovalOption(prompt.body.options, decision)
   if (!option) {
+    if (!open) {
+      return notOpen
+    }
     return {
       ok: false,
       code: 'approval_option_missing',

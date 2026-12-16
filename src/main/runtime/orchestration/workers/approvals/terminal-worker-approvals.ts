@@ -7,7 +7,7 @@ import type {
 } from '../../../../agent-hooks/server/claude-permission-hook-hold'
 import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
 import type {
-  WorkerApprovalDecision,
+  WorkerApprovalAnswerDecision,
   WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import type { RuntimeTerminalRowMetadata } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -178,11 +178,18 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
   async answer(input: {
     dispatchId: string
     approvalId: string
-    decision: WorkerApprovalDecision
+    decision: WorkerApprovalAnswerDecision
     message: string
   }): Promise<TerminalWorkerApprovalAnswer> {
     const decision = input.decision
     if (decision !== 'allow' && decision !== 'deny') {
+      if (!this.isHeld(input.approvalId)) {
+        return {
+          ok: false,
+          code: 'approval_not_open',
+          message: `Approval ${input.approvalId} is no longer open; nothing was answered.`
+        }
+      }
       return {
         ok: false,
         code: 'approval_option_missing',
