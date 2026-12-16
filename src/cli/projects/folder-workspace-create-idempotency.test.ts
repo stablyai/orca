@@ -9,6 +9,10 @@ import {
 
 const REQUEST_ID = '44444444-4444-4444-8444-444444444444'
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function client(): RuntimeClient {
   const value = new RuntimeClient('/mock/orca', undefined, null)
   vi.spyOn(value, 'call')
@@ -35,8 +39,11 @@ describe('folder workspace create timeout recovery', () => {
     } catch (error) {
       expect(error).toBeInstanceOf(RuntimeClientError)
       if (error instanceof RuntimeClientError) {
-        const errorData = error.data as Record<string, unknown>
-        requestId = errorData.requestId as string
+        if (!isRecord(error.data)) {
+          throw new Error('Expected structured timeout recovery data')
+        }
+        const errorData = error.data
+        requestId = typeof errorData.requestId === 'string' ? errorData.requestId : undefined
         expect(errorData).toMatchObject({
           folderWorkspaceCreateOutcome: 'unknown',
           retrySafe: true,
