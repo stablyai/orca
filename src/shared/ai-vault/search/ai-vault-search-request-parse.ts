@@ -8,6 +8,10 @@ import {
 import { resolveSessionSearchLimit } from './ai-vault-search-limit'
 import type { AiVaultSearchScopeIdentity } from './ai-vault-search-scope'
 import type { AiVaultSearchRequest } from './ai-vault-search-types'
+import {
+  AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
+  type AiVaultSearchNamedSession
+} from './ai-vault-search-title-match'
 
 const VALID_AGENTS: ReadonlySet<string> = new Set<string>(AI_VAULT_AGENTS)
 const VALID_SORTS: ReadonlySet<string> = new Set<string>(AI_VAULT_SEARCH_SORTS)
@@ -124,6 +128,26 @@ function parseFilters(raw: unknown): NonNullable<AiVaultSearchRequest['filters']
   return filters
 }
 
+function parseNamedSessions(raw: unknown): AiVaultSearchNamedSession[] {
+  if (!Array.isArray(raw) || raw.length > AI_VAULT_SEARCH_NAMED_SESSIONS_MAX) {
+    throw new Error('Invalid search namedSessions.')
+  }
+  return raw.map((entry: unknown) => {
+    if (
+      !isRecord(entry) ||
+      typeof entry.agent !== 'string' ||
+      entry.agent.length < 1 ||
+      entry.agent.length > 64 ||
+      typeof entry.sessionId !== 'string' ||
+      entry.sessionId.length < 1 ||
+      entry.sessionId.length > 512
+    ) {
+      throw new Error('Invalid search namedSessions.')
+    }
+    return { agent: entry.agent, sessionId: entry.sessionId }
+  })
+}
+
 function parseWithin(raw: unknown): AiVaultSearchScopeIdentity {
   if (!isRecord(raw)) {
     throw new Error('Invalid search scope identity.')
@@ -202,6 +226,15 @@ export function parseAiVaultSearchRequest(raw: unknown): AiVaultSearchRequest {
   }
   if (raw.within !== undefined) {
     result.within = parseWithin(raw.within)
+  }
+  if (raw.namedSessions !== undefined) {
+    result.namedSessions = parseNamedSessions(raw.namedSessions)
+  }
+  if (raw.titles !== undefined) {
+    if (typeof raw.titles !== 'boolean') {
+      throw new Error('Invalid titles flag.')
+    }
+    result.titles = raw.titles
   }
   if (raw.debug !== undefined) {
     if (typeof raw.debug !== 'boolean') {

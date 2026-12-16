@@ -2,6 +2,7 @@ import { realpath } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { ipcMain, type WebContents } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { translateMain } from '../i18n/main-i18n'
 import type { Store } from '../persistence/loading-store/store'
 import {
   resolveDesktopAuthorizedPath,
@@ -9,6 +10,7 @@ import {
 } from './filesystem/access/local-file-access-resolution'
 import { createSenderScopedRequestCancellations } from './renderer-requests/sender-scoped-request-cancellation'
 import { startNotebookKernel, type NotebookKernel } from '../notebook/notebook-kernel'
+import { trackRunningNotebookKernel } from '../notebook/running-notebook-kernels'
 import {
   createNotebookVenv,
   describePython,
@@ -18,6 +20,7 @@ import {
 import { notebookVenvParent } from '../../shared/editor/notebooks/notebook-venv-location'
 import type {
   CreateVenvResult,
+  KernelFrame,
   KernelFrameEvent,
   KernelStartResult,
   PythonEnvironment,
@@ -75,36 +78,56 @@ export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar =
   ipc.handle(
     'notebook:startKernel',
     async (event, args: { filePath: string; python: string }): Promise<KernelStartResult> => {
+      const closedBeforeStart = () => ({
+        status: 'failed' as const,
+        detail: translateMain(
+          'editor.notebook.errors.closedBeforeKernelStart',
+          'The notebook closed before its kernel started.'
+        )
+      })
       const owner = event.sender
       if (owner.isDestroyed()) {
-        return { status: 'failed', detail: 'The notebook closed before its kernel started.' }
+        return closedBeforeStart()
       }
       // Keyed by notebook so a superseded start cannot shut down or replace the newer kernel.
       const controller = startCancellations.begin(event, args.filePath)
       if (!controller) {
-        return { status: 'failed', detail: 'The notebook closed before its kernel started.' }
+        return closedBeforeStart()
       }
       try {
         // Use the real notebook folder so relative imports and data paths follow disk layout.
         const cwd = dirname(await realpath(await resolveUserNamedRegularFile(args.filePath, store)))
         if (controller.signal.aborted || owner.isDestroyed()) {
-          return { status: 'failed', detail: 'The notebook closed before its kernel started.' }
+          return closedBeforeStart()
         }
         const kernels = kernelsOf(owner)
         kernels.get(args.filePath)?.shutdown()
+        const sendFrame = (frame: KernelFrame): void => {
+          if (!owner.isDestroyed()) {
+            owner.send('notebook:kernelFrame', {
+              filePath: args.filePath,
+              frame
+            } satisfies KernelFrameEvent)
+          }
+        }
         const { kernel, ready, exited } = startNotebookKernel({
           python: args.python,
           cwd,
-          onFrame: (frame) => {
-            if (!owner.isDestroyed()) {
-              owner.send('notebook:kernelFrame', {
-                filePath: args.filePath,
-                frame
-              } satisfies KernelFrameEvent)
+          onFrame: sendFrame
+        })
+        kernels.set(args.filePath, kernel)
+        trackRunningNotebookKernel({
+          cwd,
+          python: args.python,
+          exited,
+          shutdown: () => {
+            kernel.shutdown()
+            // A requested shutdown sends no exit frame; a superseded kernel must not mark its replacement dead.
+            if (kernels.get(args.filePath) === kernel) {
+              sendFrame({ type: 'exit', detail: '' })
             }
           }
         })
-        kernels.set(args.filePath, kernel)
         void exited.then(() => {
           if (kernels.get(args.filePath) === kernel) {
             kernels.delete(args.filePath)

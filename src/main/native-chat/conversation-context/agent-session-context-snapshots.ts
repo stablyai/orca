@@ -31,6 +31,21 @@ export function agentSessionContextSnapshotRoot(stateDirectory: string): string 
   return getOwnedTempStagingRoot(tmpdir(), `orca-handoff-${profile}`)
 }
 
+/** Removes a forgotten chat's hand-off snapshot and invalidates any in-flight publication. */
+export async function removeAgentSessionContextSnapshot(
+  stateDirectory: string,
+  sessionId: string
+): Promise<void> {
+  const root = agentSessionContextSnapshotRoot(stateDirectory)
+  const name = createHash('sha256').update(sessionId).digest('hex')
+  const path = join(root, `${name}.txt`)
+  claims.delete(path)
+  await runKeyedSerializedOperation(publications, path, async () => {
+    publishedAt.delete(path)
+    await rm(path, { force: true, maxRetries: 3 })
+  })
+}
+
 /** One snapshot per chat, replaced on each hand-off and swept by age and folder size. Parts stream to disk in order. */
 export async function writeAgentSessionContextSnapshot(
   stateDirectory: string,

@@ -359,3 +359,97 @@ describe('teardown', () => {
     expect(panel()).toBeNull()
   })
 })
+
+describe('pane resize and hidden retention', () => {
+  it('preserves visibility and tick capacity on 0x0 hidden measurement while reacting to real narrow resizes', () => {
+    let width = 800
+    let height = 900
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => height)
+
+    const observers: FakeResizeObserver[] = []
+    class FakeResizeObserver implements ResizeObserver {
+      readonly callback: ResizeObserverCallback
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback
+        observers.push(this)
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+
+    const notifyResize = (): void => {
+      act(() => {
+        for (const observer of observers) {
+          observer.callback([], observer)
+        }
+      })
+    }
+
+    render({ loaded: 20 })
+    expect(ticks()).toHaveLength(20)
+
+    // Retained hidden pane reports 0x0; rail state must not be poisoned.
+    width = 0
+    height = 0
+    notifyResize()
+    expect(container.querySelector('[data-native-chat-rail]')).not.toBeNull()
+    expect(ticks()).toHaveLength(20)
+
+    // Real narrow resize hides the rail.
+    width = 400
+    height = 900
+    notifyResize()
+    expect(container.querySelector('[data-native-chat-rail]')).toBeNull()
+    expect(ticks()).toHaveLength(0)
+
+    // Resizing back above the width threshold restores visibility and tick capacity.
+    width = 800
+    height = 900
+    notifyResize()
+    expect(container.querySelector('[data-native-chat-rail]')).not.toBeNull()
+    expect(ticks()).toHaveLength(20)
+  })
+})
+
+describe('rail width threshold', () => {
+  it('matches the 512px container query at a fractional 511.5px content width', () => {
+    // A 541.5px scroller with 15px classic gutters: clientWidth rounds its 511.5px content up to 512.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(512)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(542)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 541.5, 400)
+    )
+    const observers: ResizeObserverCallback[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class implements ResizeObserver {
+        constructor(callback: ResizeObserverCallback) {
+          observers.push(callback)
+        }
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      }
+    )
+    const resize = (width: number): void => {
+      act(() => {
+        for (const callback of observers) {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rail reads only contentRect.
+          callback([{ contentRect: new DOMRect(0, 0, width, 900) } as ResizeObserverEntry], {
+            disconnect() {}
+          } as ResizeObserver)
+        }
+      })
+    }
+
+    render({ loaded: 20 })
+    expect(container.querySelector('[data-native-chat-rail]')).toBeNull()
+    resize(512)
+    expect(ticks()).toHaveLength(20)
+    resize(511.5)
+    expect(container.querySelector('[data-native-chat-rail]')).toBeNull()
+  })
+})

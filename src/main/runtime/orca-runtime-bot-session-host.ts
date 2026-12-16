@@ -1,11 +1,15 @@
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
+import type { BotAgent } from '../../shared/bot-types'
+import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
 import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
 import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
+import { noteBotHomePermissionPicked } from '../bots/bot-home-permission-sync'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
@@ -21,7 +25,7 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
-  protected abstract scrubBotToolSecrets(bot: WiredBot): Promise<void>
+  protected abstract scrubBotToolSecrets(bot: WiredBot, agent?: BotAgent): Promise<void>
 
   /** A bot session's gate on a queued message; the runtime overrides it. */
   protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}
@@ -55,6 +59,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         store,
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,
+        rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
         chats: botChatJournal(),
         work: this.botWork,
         lookAround: this.lookAround,
@@ -66,11 +71,13 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
         pairedBotRosters: this.pairedBotRosters.read,
         clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot) => this.scrubBotToolSecrets(bot)
+        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent)
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
+      onPermissionPicked: (sessionId: string, callerKey: string) =>
+        noteBotHomePermissionPicked(this.bots, sessionId, callerKey),
       teammateListsChat: (sessionId: string, workspaceId: string) =>
         this.teammateListsChat(sessionId, workspaceId),
       // The read gate's group membership, so published command availability follows it.
@@ -111,6 +118,8 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
       readBotWorkspacePlace: (scope: Muted[1]) =>
         this.readBotWorkspacePlace(scope.workspaceId, scope.executionHostId),
       readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
+      isBotHome: (workspaceId: string) =>
+        this.wiredBotLookup.byHome(physicalWorkspaceOf(workspaceId)) !== null,
       repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
     }
   }

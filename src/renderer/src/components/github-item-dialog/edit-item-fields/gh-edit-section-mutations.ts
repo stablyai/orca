@@ -62,7 +62,10 @@ export function runGHEditStateChange({
   }
   // The record publishes Tasks copies; the dialog patches only its own state and Project origin row.
   const before = { ...item, state: localState }
-  const change = { state: newState }
+  const change = {
+    state: newState,
+    stateReason: newState === 'closed' ? (closeAction?.stateReason ?? null) : null
+  }
   // Set only for an edit a record owns from the start; it settles through that owner.
   let owner: ((success: boolean) => GitHubWorkItem) | undefined
   void run('state', {

@@ -1,4 +1,6 @@
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { TabDragActivationSnapshot } from '@/store/slices/tabs/tabs-slice-contract'
 
 /** Intents outlive their frame only when a tab never mounts again; keep the newest few. */
 const MAX_INTENTS = 64
@@ -117,4 +119,157 @@ export function dropMovedTabSelection(intent: MovedTabSelection): void {
   if (movedTabSelections.get(intent.tabId) === intent) {
     movedTabSelections.delete(intent.tabId)
   }
+}
+
+/**
+ * A tab this window asked main to create, selected in the frame flush that first draws it.
+ * `selection` is the workspace's focused selection at send; any change before the frame lands drops it.
+ */
+export type CreatedTabSelection = {
+  worktreeId: string
+  tabId: string
+  selection: string
+}
+
+const createdTabSelections = new Map<string, CreatedTabSelection>()
+
+/** A newer create in the workspace replaces any older pending selection; the returned call drops this one. */
+export function expectCreatedTabSelection(intent: CreatedTabSelection): () => void {
+  for (const [tabId, other] of createdTabSelections) {
+    if (other.worktreeId === intent.worktreeId) {
+      createdTabSelections.delete(tabId)
+    }
+  }
+  remember(createdTabSelections, intent.tabId, intent)
+  return () => {
+    if (createdTabSelections.get(intent.tabId) === intent) {
+      createdTabSelections.delete(intent.tabId)
+    }
+  }
+}
+
+export function pendingCreatedTabSelections(): readonly CreatedTabSelection[] {
+  return [...createdTabSelections.values()]
+}
+
+export function hasPendingCreatedTabSelection(tabId: string): boolean {
+  return createdTabSelections.has(tabId)
+}
+
+export function dropCreatedTabSelection(intent: CreatedTabSelection): void {
+  if (createdTabSelections.get(intent.tabId) === intent) {
+    createdTabSelections.delete(intent.tabId)
+  }
+}
+
+export function dropCreatedTabSelectionById(tabId: string): void {
+  createdTabSelections.delete(tabId)
+}
+
+/** Explicit activation in a workspace supersedes any pending created-tab selection for another tab. */
+export function clearCreatedTabSelectionsForWorktree(
+  worktreeId: string,
+  exceptTabId?: string
+): void {
+  for (const [tabId, intent] of createdTabSelections) {
+    if (intent.worktreeId === worktreeId && tabId !== exceptTabId) {
+      createdTabSelections.delete(tabId)
+    }
+  }
+}
+
+export type PendingCreatedTabOutcome = 'main' | 'local' | 'dropped'
+
+/** A main-first terminal tab create still in flight so immediate follow-up mutations can route to it. */
+export type PendingCreatedTab = {
+  worktreeId: string
+  tabId: string
+  settled: Promise<PendingCreatedTabOutcome>
+}
+
+const pendingCreatedTabs = new Map<string, PendingCreatedTab>()
+
+export function registerPendingCreatedTab(
+  worktreeId: string,
+  tabId: string
+): (outcome: PendingCreatedTabOutcome, immediate?: boolean) => void {
+  let resolve!: (outcome: PendingCreatedTabOutcome) => void
+  const settled = new Promise<PendingCreatedTabOutcome>((res) => {
+    resolve = res
+  })
+  const entry: PendingCreatedTab = { worktreeId, tabId, settled }
+  remember(pendingCreatedTabs, tabId, entry)
+  let done = false
+  return (outcome, immediate = false) => {
+    if (done) {
+      return
+    }
+    done = true
+    resolve(outcome)
+    if (immediate) {
+      if (pendingCreatedTabs.get(tabId) === entry) {
+        pendingCreatedTabs.delete(tabId)
+      }
+      return
+    }
+    // Remove after queued flush microtasks so the tab is already in the store when the entry clears.
+    void settled.then(() => {
+      if (pendingCreatedTabs.get(tabId) === entry) {
+        pendingCreatedTabs.delete(tabId)
+      }
+    })
+  }
+}
+
+export function pendingCreatedTab(tabId: string): PendingCreatedTab | undefined {
+  return pendingCreatedTabs.get(tabId)
+}
+
+/**
+ * A tab drag whose pointerup cleanup waits for main's answering frame so the drag-end state change
+ * and frame move commit together in one store write and one React commit.
+ */
+export type HeldDragEnd = {
+  worktreeId: string
+  snapshot: TabDragActivationSnapshot | null
+  previewSelectionKey: string
+  matches: (layout: PublishedWorkspaceLayout | undefined) => boolean
+  resolve: () => void
+  onSelectionSuperseded?: () => void
+}
+
+const heldDragEnds = new Set<HeldDragEnd>()
+
+export function holdDragEndForFrame(held: HeldDragEnd): () => void {
+  heldDragEnds.add(held)
+  return () => {
+    heldDragEnds.delete(held)
+  }
+}
+
+/** Claims every held drag-end whose workspace changed in this flush and whose move is now in `cache`. */
+export function takeMatchingHeldDragEnds(
+  changed: readonly string[],
+  cache: Readonly<Record<string, PublishedWorkspaceLayout | undefined>>
+): HeldDragEnd[] {
+  if (heldDragEnds.size === 0 || changed.length === 0) {
+    return []
+  }
+  const changedSet = changed.length === 1 ? null : new Set(changed)
+  const singleChanged = changed.length === 1 ? changed[0] : null
+  const taken: HeldDragEnd[] = []
+  for (const held of heldDragEnds) {
+    const inChanged = changedSet
+      ? changedSet.has(held.worktreeId)
+      : held.worktreeId === singleChanged
+    if (inChanged && held.matches(cache[held.worktreeId])) {
+      heldDragEnds.delete(held)
+      taken.push(held)
+    }
+  }
+  return taken
+}
+
+export function hasHeldDragEnds(): boolean {
+  return heldDragEnds.size > 0
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildTabCreateMenuOptions,
   findMatchingTabCreateMenuOptions,
   type TabCreateMenuOption
 } from './tab-create-menu-options'
@@ -51,5 +52,23 @@ describe('findMatchingTabCreateMenuOptions', () => {
       }
     ]
     expect(matchingIds('e\u0301mulateur', options)).toEqual(['new-simulator'])
+  })
+
+  it('matches a Windows shell by its executable name when its label is translated', () => {
+    const options = buildTabCreateMenuOptions({
+      hasNewBrowser: false,
+      hasNewMarkdown: false,
+      hasOpenMarkdown: false,
+      hasSimulator: false,
+      simulatorIsGoTo: false,
+      terminalOnly: false,
+      windowsShellEntries: [
+        { label: 'PowerShell', shell: 'powershell.exe' },
+        { label: 'Komut İstemi', shell: 'cmd.exe' }
+      ]
+    })
+    expect(matchingIds('cmd', options)).toEqual(['new-terminal-shell:cmd.exe'])
+    expect(matchingIds('exe', options)).toEqual([])
+    expect(matchingIds('x', options)).toEqual([])
   })
 })

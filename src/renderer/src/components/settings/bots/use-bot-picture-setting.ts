@@ -55,20 +55,19 @@ export function useBotPictureSetting(
   /** A picture starts being taken in (a paste, drop or file): a choice from now. The returned call
    *  runs once it is read, whichever way. */
   beginIntake: () => () => void
-  /** How many pictures were uploaded so far (taken in, or a generated one picked), for telling
-   *  whether one came after a moment. */
-  uploads: () => number
 } {
   // A saved look is drawn for Slack at once, without waiting for the Bots sidebar.
   const update = withSlackIconPublish(save, bot.hostId)
   const t = useTranslate()
   const [kept, setKeptState] = useState(() => keptFrom(bot.avatar, 0, -1))
   const [shown, setShown] = useState(() => savedChoice(bot.avatar))
-  const keptSrc = useBotAvatarLook({
+  const keptLook = useBotAvatarLook({
     id: bot.id,
     hostId: bot.hostId,
     avatar: kept?.png ? null : (kept?.avatar ?? null)
-  }).src
+  })
+  // Saves and Undo send this src as the kept upload's PNG, so an earlier version's held picture is not it.
+  const keptSrc = keptLook.held ? null : keptLook.src
   const src = kept?.png ? `${PNG_DATA_URL_PREFIX}${kept.png}` : keptSrc
   const savedDescription = useSavedPictureDescription({
     id: bot.id,
@@ -188,11 +187,9 @@ export function useBotPictureSetting(
     png: Promise<string | null>
   } | null>(null)
 
-  const uploads = useRef(0)
   const upload = (png: string, after: number): void => {
     nextChoice()
     noteBotPictureChoice(key)
-    uploads.current += 1
     const previous = live.kept
     const replacesUpload = isUploadAvatar(previous?.avatar ?? null)
     const shownPng = live.src?.startsWith(PNG_DATA_URL_PREFIX)
@@ -339,7 +336,6 @@ export function useBotPictureSetting(
     beginIntake: () => {
       noteBotPictureChoice(key)
       return beginBotPictureOp(key).end
-    },
-    uploads: () => uploads.current
+    }
   }
 }

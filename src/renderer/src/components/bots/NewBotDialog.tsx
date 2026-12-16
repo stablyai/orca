@@ -9,7 +9,7 @@ import {
   AddRemoteHostDialog,
   type AddRemoteHostMode
 } from '@/components/sidebar/host-admission/ssh/AddRemoteHostDialog'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   Dialog,
   DialogContent,
@@ -79,7 +79,7 @@ export function NewBotDialog({
   onCreated,
   initialName,
   initialPurpose,
-  initialAgent,
+  initialSetup,
   initialProjectId,
   agentAskedBy,
   takingOver,
@@ -112,7 +112,7 @@ export function NewBotDialog({
   const menu = useNewBotAgentMenu(hostId, open)
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
   const runnable = agentAskedBy ? botAgentChoices(menu.model, undefined, true) : undefined
-  const agentSetup = useBotAgentSetup(menu, hostId, initialAgent, fromShare && 'ask', runnable)
+  const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, fromShare && 'ask', runnable)
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
@@ -129,7 +129,10 @@ export function NewBotDialog({
   const purposeTooLong = identityTooLong(proposal, draft, t)
   const nameInvalid = submitted && !trimmedName
   // From Bot templates itself (Blank bot), the row would only lead back to it.
-  const fromTemplates = useAppStore((state) => state.activeModal === 'bot-templates')
+  const fromTemplates = useAppStoreKey(
+    'activeModal',
+    (activeModal) => activeModal === 'bot-templates'
+  )
   // From a template: what it comes with, its skills kept unless switched off; an older host takes the seed only.
   const template = botTemplate(proposal?.templateId)
   const templatePackages = useBotHostHas(hostId, BOTS_TEMPLATES_RUNTIME_CAPABILITY)
@@ -231,6 +234,7 @@ export function NewBotDialog({
                 )
               : { name: trimmedName }),
             ...agentSetup.setup,
+            launch: agentSetup.setup.launch,
             avatar: picture.avatar,
             avatarColor: picture.avatarColor,
             avatarOutfit: picture.avatarOutfit,
@@ -362,8 +366,8 @@ export function NewBotDialog({
               disabled={creating}
               showSubmitFeedback={submitted}
               agentAsked={
-                agentAskedBy && initialAgent && agentSetup.initial
-                  ? { by: agentAskedBy, agent: initialAgent, on: agentSetup.initial }
+                agentAskedBy && initialSetup && agentSetup.initial
+                  ? { by: agentAskedBy, agent: initialSetup.agent, on: agentSetup.initial }
                   : undefined
               }
             />

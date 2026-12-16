@@ -1,3 +1,9 @@
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import {
+  relayedPlacementRootExited,
+  type AgentSessionRunPlacement
+} from '../../shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionDeathEvidence } from '../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { probeAgentSessionProcessIdentity } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { readEchoedAgentSessionSpawnToken } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
@@ -11,12 +17,47 @@ export async function provenGone(identity: AgentSessionProcessIdentity, readToke
   return probe?.outcome === 'pid-absent' || probe?.outcome === 'identity-mismatch'
 }
 
+/** One process's start-time-only exit proof: 2 s while in-flight/negative, 5 min once proven gone. */
+const PROCESS_PROOF_FRESH_MS = 2_000
+const PROCESS_PROOF_KEPT_MS = 5 * 60_000
+const processProofs = new Map<string, { expiresAt: number; gone: Promise<boolean> }>()
+
+function pruneProcessProofs(now: number): void {
+  processProofs.forEach((old, k) => now >= old.expiresAt && processProofs.delete(k))
+}
+
+export function processProvenGone(
+  key: string,
+  identity: AgentSessionProcessIdentity
+): Promise<boolean> {
+  if (identity.processStartTimeMs === null) {
+    return provenGone(identity, false)
+  }
+  const now = Date.now()
+  const cached = processProofs.get(key)
+  if (cached && now < cached.expiresAt) {
+    return cached.gone
+  }
+  const gone = provenGone(identity, false)
+  pruneProcessProofs(now)
+  processProofs.set(key, { expiresAt: now + PROCESS_PROOF_FRESH_MS, gone })
+  void gone.then((isGone) => {
+    if (!isGone) {
+      return
+    }
+    const settledAt = Date.now()
+    pruneProcessProofs(settledAt)
+    processProofs.set(key, { expiresAt: settledAt + PROCESS_PROOF_KEPT_MS, gone })
+  })
+  return gone
+}
+
 /**
  * Agents outliving a dead daemon are probed four at a time in arrival order, at most one probe per
  * agent. At most 256 wait in the queue; past that a probe waits in the overflow, which moves into
  * the queue first as room frees, so every awaited run is reached however many there are. A
- * chat's interest and its waiters leave the moment its run is fenced off (close, deletion, new
- * run) or decided; a probe nobody waits on and no run needs leaves its queue at once. Each
+ * chat's interest and its waiters leave when its run is fenced off (close, deletion, new run) or
+ * its last in-flight ask settles a decided run; an unneeded probe leaves its queue at once. Each
  * caller waits only its own deadline, then detaches. A proof that lands with no one waiting is kept
  * for the next ask.
  */
@@ -29,8 +70,8 @@ type AgentProbe = {
   state: 'overflow' | 'queued' | 'running' | 'dropped'
   /** Chats whose current run needs this agent's answer. */
   chats: Set<string>
-  /** Each caller still waiting, with the chat it asks for (null: an observe-only ask). */
-  waiters: Map<(gone: boolean) => void, string | null>
+  /** Each caller still waiting, with its chat/currency check (null: an observe-only ask). */
+  waiters: Map<(gone: boolean) => void, { chatKey: string; current: () => boolean } | null>
 }
 let agentProbesRunning = 0
 /** Probes queued or running, by agent. The queue (at most 256) and the overflow behind it keep
@@ -112,23 +153,36 @@ function unindex(chatKey: string, key: string): void {
   }
 }
 
-/** The chat's run was fenced off or decided: it needs no probe, and its callers stop waiting. */
-export function cancelProviderRelayExitProbes(chatKey: string): void {
+/** Cancels probes for `chatKey`; when `staleOnly`, only wakes waiters whose ask is no longer current. */
+export function cancelProviderRelayExitProbes(chatKey: string, staleOnly = false): void {
   const keys = probesByChat.get(chatKey)
   if (!keys) {
     return
   }
-  probesByChat.delete(chatKey)
+  if (!staleOnly) {
+    probesByChat.delete(chatKey)
+  }
   for (const key of keys) {
     const probe = agentProbes.get(key) ?? overflow.get(key)
     if (!probe) {
       continue
     }
-    probe.chats.delete(chatKey)
+    let hasCurrentWaiter = false
     for (const [waiter, asker] of probe.waiters) {
-      if (asker === chatKey) {
+      if (asker?.chatKey !== chatKey) {
+        continue
+      }
+      if (!staleOnly || !asker.current()) {
         probe.waiters.delete(waiter)
         waiter(false)
+      } else {
+        hasCurrentWaiter = true
+      }
+    }
+    if (!staleOnly || !hasCurrentWaiter) {
+      probe.chats.delete(chatKey)
+      if (staleOnly) {
+        unindex(chatKey, key)
       }
     }
     dropIfUnneeded(probe)
@@ -163,12 +217,12 @@ export function agentProvenGone(
   agent: AgentSessionProcessIdentity,
   deadlineMs: number
 ): Promise<boolean> {
+  if (asker && !asker.current()) {
+    return Promise.resolve(false)
+  }
   const key = `${agent.hostId}:${agent.pid}:${agent.processStartTimeMs}:${agent.spawnToken}`
   if (takeAgentExit(key)) {
     return Promise.resolve(true)
-  }
-  if (asker && !asker.current()) {
-    return Promise.resolve(false)
   }
   let probe = agentProbes.get(key) ?? overflow.get(key)
   if (!probe) {
@@ -194,7 +248,53 @@ export function agentProvenGone(
       resolve(false)
     }, deadlineMs)
     timer.unref?.()
-    joined.waiters.set(waiter, chatKey)
+    joined.waiters.set(waiter, asker)
     admitNextAgentProbe()
   })
+}
+
+export async function processesProvenGone(
+  record: {
+    lease?: {
+      ownerProcess: AgentSessionProcessIdentity | null
+      deathEvidence?: AgentSessionDeathEvidence | null
+    }
+    ownerObservation?: {
+      ownerProcess: AgentSessionProcessIdentity | null
+      deathEvidence?: AgentSessionDeathEvidence | null
+    }
+  },
+  asker: Parameters<typeof agentProvenGone>[0],
+  placement: Extract<AgentSessionRunPlacement, { kind: 'relayed' }>,
+  deadlineMs: number,
+  requireTreeCloseProof: boolean
+): Promise<'daemon-and-agent-gone' | 'agent-gone' | 'unproven'> {
+  const { daemon, agent } = placement
+  // A live daemon normally decides alone; without subtree-proof requirements, proving a pooled
+  // shared server gone by pid+start time (or a root-exited non-pooled agent gone) is enough.
+  const daemonGone = await processProvenGone(`daemon:${daemon.instance}`, {
+    hostId: agent.hostId,
+    pid: daemon.pid,
+    processStartTimeMs: Math.round(daemon.startedAtMs),
+    spawnToken: ''
+  })
+  if (
+    !daemonGone &&
+    (requireTreeCloseProof ||
+      (!placement.workload && !relayedPlacementRootExited(record, placement)))
+  ) {
+    return 'unproven'
+  }
+  // Never probe spawnToken on a shared server: its env does not hold each chat's token.
+  const gone = placement.workload
+    ? await withTimeout(
+        processProvenGone(
+          `server:${agent.hostId}:${agent.pid}:${agent.processStartTimeMs ?? ''}`,
+          agent
+        ),
+        deadlineMs,
+        false
+      )
+    : await agentProvenGone(asker, agent, deadlineMs)
+  return gone ? (daemonGone ? 'daemon-and-agent-gone' : 'agent-gone') : 'unproven'
 }
