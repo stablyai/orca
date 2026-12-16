@@ -55,7 +55,7 @@ export function SkillUsageExamplesSection({
           key={`${example.id}-dialog`}
           example={example}
           icon={resolveIcon(example)}
-          slashCommand={slashCommand}
+          slashCommand={example.slashCommand ?? slashCommand}
           open={selectedExampleId === example.id}
           onOpenChange={(open) => setSelectedExampleId(open ? example.id : null)}
         />

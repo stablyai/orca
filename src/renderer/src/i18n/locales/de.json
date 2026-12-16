@@ -3312,17 +3312,19 @@
       "bunAotRuntime": {
         "title": "Bun-AOT-Laufzeit",
         "description": "Eine native Laufzeit für schnelleren Start und geringeren Speicherverbrauch herunterladen.",
-        "copy": "Bun AOT (~88 MB) herunterladen, um Hintergrund-Hilfsprozesse schneller und mit weniger Speicher zu starten. Zum Anwenden neu starten. Deaktivieren, um wieder Electron zu verwenden.",
+        "copy": "Hintergrund-Hilfsprozesse in der nativen Bun-AOT-Laufzeit ausführen, um schneller und mit weniger Speicher zu starten. Zum Wechseln zurück zu Electron deaktivieren; dieser experimentelle Schalter wird nach dem Neustart ausgeblendet.",
         "active": "In dieser Sitzung aktiv.",
         "toggleLabel": "Bun-AOT-Laufzeit umschalten",
         "restartBanner": "Starte Orca neu, um die Laufzeitänderung anzuwenden.",
+        "restartDisableBanner": "Starte Orca neu, um zu Electron zurückzukehren. Dieser experimentelle Schalter wird nach dem Neustart ausgeblendet.",
+        "hiddenOnCloseBanner": "Dieses Experiment ist für neue Aktivierungen pausiert und dieser Schalter wird ausgeblendet, nachdem du die Einstellungen schließt.",
         "restarting": "Wird neu gestartet…",
         "restartNow": "Jetzt neu starten",
         "dialog": {
           "disableTitle": "Neu starten, um Standard-Laufzeit wiederherzustellen",
           "readyTitle": "Bun-AOT-Laufzeit bereit",
           "downloadTitle": "Bun-AOT-Laufzeit wird heruntergeladen",
-          "disableDesc": "Orca wechselt beim Neustart zurück zur Standard-Electron-Hilfslaufzeit.",
+          "disableDesc": "Orca wechselt beim Neustart zurück zur Standard-Electron-Hilfslaufzeit. Dieses Experiment ist für neue Aktivierungen pausiert und der Schalter wird nach dem Neustart ausgeblendet.",
           "readyDesc": "Starte Orca neu, um Hintergrund-Hilfsprozesse mit der kompilierten Bun-AOT-Laufzeit zu starten.",
           "downloadDesc": "Die native Bun-AOT-Hilfsdatei für dein System wird geladen. Du kannst jederzeit abbrechen, um bei der Standard-Laufzeit zu bleiben."
         },
@@ -18928,6 +18930,7 @@
           "reconnectTitle": "Die Sitzung des Orca-Kontos ist abgelaufen.",
           "reconnectBody": "Erneut anmelden, um Orca Relay zu nutzen, oder LAN verwenden, um über Tailscale oder dasselbe Wi‑Fi-Netzwerk zu koppeln.",
           "notEntitledTitle": "Orca Relay ist in diesem Orca-Konto nicht enthalten.",
+          "certificateBody": "Orca konnte das Serverzertifikat nicht überprüfen. Versuche es mit einem anderen Netzwerk oder verwende LAN, um über Tailscale oder dasselbe Wi‑Fi-Netzwerk zu koppeln.",
           "rateLimitedBody": "Orca Relay ist ausgelastet. Eine Minute warten und erneut versuchen oder LAN verwenden, um über Tailscale oder dasselbe Wi‑Fi-Netzwerk zu koppeln.",
           "signInTitle": "Orca Relay erfordert ein Orca-Konto.",
           "signInBody": "Melde dich unter Einstellungen > Orca-Konto an, um Orca Relay zu nutzen, oder nutze LAN zum Koppeln über Tailscale oder dasselbe WLAN."
@@ -24196,6 +24199,7 @@
         "settingsRejected": "Codex konnte das ausgewählte Modell und den Denkaufwand nicht anwenden. Diese Zieländerung wurde nicht gesendet. Die Auswahl prüfen und erneut versuchen.",
         "settingsUnconfirmed": "Codex hat das ausgewählte Modell und den Denkaufwand nicht bestätigt. Diese Zieländerung wurde nicht gesendet. Den Chat prüfen und erneut versuchen.",
         "pauseUnconfirmed": "Codex wurde gestoppt, aber das Pausieren des Ziels wurde nicht bestätigt. Das Ziel vor dem Fortfahren prüfen.",
+        "workloadUnconfirmed": "Codex hat die Stoppanforderung angenommen. Orca konnte nicht bestätigen, dass alle Hintergrundaufgaben beendet sind. Prüfe vor dem Fortfahren, ob noch Befehle laufen.",
         "stopUnconfirmed": "Codex konnte „Stoppen“ nicht bestätigen. Den Chat vor dem Fortfahren prüfen.",
         "noGoal": "Codex hat in diesem Chat kein Ziel, das geändert werden kann. Mit /goal und anschließender Zielbeschreibung ein Ziel festlegen."
       },
@@ -25969,9 +25973,9 @@
           "archive": "Archivieren",
           "delete": "Löschen",
           "merged": "Gemergte Arbeitsbereiche löschen",
-          "mergedDescription": "Alle Änderungen des Arbeitsbereichs sind in einem gemergten Pull Request enthalten.",
+          "mergedDescription": "Alle Änderungen sind in einem gemergten Pull Request oder per Squash oder Rebase im Basis-Branch.",
           "unchanged": "Unveränderte Arbeitsbereiche löschen",
-          "unchangedDescription": "Keine Commits über den Standard-Branch hinaus und keine Bearbeitungen.",
+          "unchangedDescription": "Keine lokalen Änderungen. Alle Commits sind im Basis-Branch enthalten. Auch Fast-Forwards ohne PR zählen.",
           "inactiveCleanUp": "Inaktive Arbeitsbereiche bereinigen",
           "inactive": "Inaktive Arbeitsbereiche löschen",
           "automationRuns": "Abgeschlossene Automatisierungs-Arbeitsbereiche löschen",
@@ -26077,6 +26081,7 @@
           "delete": "löschen",
           "automatic": "automatisch",
           "pullRequest": "PR",
+          "defaultBranch": "Standard-Branch",
           "inactiveDescription": "Seit einer Anzahl von Tagen keine Aktivität.",
           "stale": "veraltet",
           "days": "Tage",
@@ -28438,6 +28443,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Orca konnte keines der von GitHub zurückgegebenen Elemente den ausgewählten Repositorys zuordnen."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",
@@ -35470,6 +35478,7 @@
     "antigravityKeychainUnanswered": "Der Schlüsselbund hat nicht geantwortet. Entsperre ihn und versuche es erneut.",
     "antigravityKeychainDenied": "Orca wurde der Zugriff auf die agy-Anmeldung im Schlüsselbund verweigert. Erlaube den Zugriff bei Nachfrage, um Konten anzuzeigen oder zu wechseln.",
     "antigravityMultipleSignInRequests": "Antigravity hat mehr als eine Google-Anmeldeanfrage gestartet.",
+    "orcaAccountCertificateFailed": "Orca konnte das Zertifikat des Anmeldeservers nicht überprüfen ({{code}}). Prüfe deine Netzwerk- oder Proxy-Einstellungen.",
     "orcaAccountOrgPolicyInvalid": "Dieses Gerät hat eine ungültige Organisationsrichtlinie ({{error}}). Wende dich an deinen IT-Administrator.",
     "orcaAccountOrgNotApproved": "Dieses Gerät wird von deiner Organisation verwaltet. Melde dich mit einem Konto an, das zu einer genehmigten Organisation gehört.",
     "gitAmInProgress": "Schließe das laufende git am ab oder brich es ab, bevor du committest.",
