@@ -56,8 +56,8 @@ export function runWorktreeDeleteWithToast(
     return loadChunkWithRetry(() => import('./delete-worktree-failure-toast'), {
       reloadKey: 'delete-worktree-failure-toast',
       canRecover: () => false
-    })
-      .then(({ showDeleteWorktreeFailureToast }) => {
+    }).then(
+      ({ showDeleteWorktreeFailureToast }) => {
         showDeleteWorktreeFailureToast({
           error,
           canForceDelete: state?.canForceDelete ?? false,
@@ -88,8 +88,8 @@ export function runWorktreeDeleteWithToast(
           nestedRemovalTarget: route ? target : undefined,
           onNestedDeleted: () => options.onForceDeleted?.(target)
         })
-      })
-      .catch((importError: unknown) => {
+      },
+      (importError: unknown) => {
         console.error('Failed to load delete-worktree failure toast:', importError)
         const fallbackAction = state?.canWaiveArchiveHook
           ? {
@@ -133,7 +133,8 @@ export function runWorktreeDeleteWithToast(
           ),
           { description: error, ...(fallbackAction ? { action: fallbackAction } : {}) }
         )
-      })
+      }
+    )
   }
 
   // Recapture focus and report completion for caller bookkeeping regardless of the waiver chosen.

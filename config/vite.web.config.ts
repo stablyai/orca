@@ -67,6 +67,8 @@ export default defineConfig({
     reportCompressedSize: false,
     chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,
     target: 'es2022',
+    // Match Tailwind CSS v4's browser floor so Lightning CSS minify does not re-emit lab() fallbacks.
+    cssTarget: ['chrome111', 'safari16.4', 'firefox128'],
     rollupOptions: {
       input: resolve('src/renderer/web-index.html'),
       onwarn: ignoreIneffectiveDynamicImport,
