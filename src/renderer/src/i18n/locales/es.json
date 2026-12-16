@@ -1967,8 +1967,7 @@
         "updateAllNarrow": "Todo",
         "retryAllNarrow": "Reintentar",
         "manualHelpIcon": "Acerca de la actualización manual",
-        "howToUpdate": "Cómo actualizar",
-        "updateAnywayOne": "Actualizar de todos modos {{name}}"
+        "howToUpdate": "Cómo actualizar"
       },
       "status": {
         "browserBlockGuidance": "Finaliza el proceso del navegador (PID {{pids}}) y vuelve a intentarlo. Su servidor sigue en marcha.",

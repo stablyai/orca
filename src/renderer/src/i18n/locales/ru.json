@@ -3169,8 +3169,7 @@
         "updateAllNarrow": "Все",
         "retryAllNarrow": "Повторить",
         "manualHelpIcon": "О ручном обновлении",
-        "howToUpdate": "Как обновить",
-        "updateAnywayOne": "Всё равно обновить {{name}}"
+        "howToUpdate": "Как обновить"
       },
       "status": {
         "browserBlockGuidance": "Завершите процесс браузера (PID {{pids}}) и повторите попытку. Его сервер продолжит работу.",

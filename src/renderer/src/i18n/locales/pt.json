@@ -4046,8 +4046,7 @@
         "updateAllNarrow": "Tudo",
         "retryAllNarrow": "Repetir",
         "manualHelpIcon": "Sobre a atualização manual",
-        "howToUpdate": "Como atualizar",
-        "updateAnywayOne": "Atualizar mesmo assim {{name}}"
+        "howToUpdate": "Como atualizar"
       },
       "status": {
         "browserBlockGuidance": "Encerre o processo do navegador (PID {{pids}}) e tente de novo. O servidor dele continua em execução.",
