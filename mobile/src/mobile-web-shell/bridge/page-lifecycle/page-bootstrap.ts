@@ -54,7 +54,7 @@ export type ShellPageBootstrapOptions = {
   client: BridgeRpcClient | null
   replaceUrl: (href: string) => void
   mount: (client: BridgeRpcClient, session: BridgeShellSession) => void
-  refuseUnroutedShell: () => void
+  refuseUnroutedShell: (locale: BridgeShellSession['uiLocale']) => void
 }
 
 // Wait for init to prime synchronous getters, then rewrite history before Expo Router mounts; the served / path names no screen.
@@ -75,7 +75,7 @@ export function bootstrapShellPage(options: ShellPageBootstrapOptions): void {
     if (session.route === null) {
       // An older shell will never name a route in a later init; stop with the explanation instead of leaving a blank document waiting.
       stampPageMountState(target, 'shell-too-old')
-      refuseUnroutedShell()
+      refuseUnroutedShell(session.uiLocale)
       return true
     }
     replaceUrl(shellRouteHref(session.route))

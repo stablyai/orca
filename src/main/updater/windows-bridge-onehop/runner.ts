@@ -12,7 +12,7 @@ import {
   WINDOWS_BRIDGE_ONEHOP_VERIFY_TIMEOUT_MS,
   type OneHopRunnerDeps
 } from './config'
-import type { FinishingUpdateWindowHandle } from './finishing-window'
+import type { FinishingUpdatePhase, FinishingUpdateWindowHandle } from './finishing-window'
 import {
   evaluateOneHopEligibility,
   invokeInstallAndAwaitQuit,
@@ -108,11 +108,11 @@ export async function runWindowsBridgeOneHop<
     ceilingTimer = null
     checkWindowTimer = null
   }
-  const ensureFinishingWindow = (detail: string, percent: number | null): void => {
+  const ensureFinishingWindow = (phase: FinishingUpdatePhase): void => {
     if (!finishingWindow) {
       finishingWindow = deps.createFinishingWindow()
     }
-    finishingWindow.setProgress(detail, percent)
+    finishingWindow.setProgress(phase, null)
     finishingWindow.show()
   }
   const detachListeners = (): void => {
@@ -156,7 +156,7 @@ export async function runWindowsBridgeOneHop<
       checkWindowTimer = setTimeout(() => {
         checkWindowTimer = null
         if (!controller.signal.aborted && !handedOffToInstaller) {
-          ensureFinishingWindow('Checking for update, please wait...', null)
+          ensureFinishingWindow('checking')
         }
       }, checkWindowDelayMs)
       checkWindowTimer.unref?.()
@@ -232,7 +232,7 @@ export async function runWindowsBridgeOneHop<
     clearTimers()
     armPhaseTimer(downloadStallTimeoutMs)
     armCeilingTimer(downloadMaxDurationMs)
-    ensureFinishingWindow('Downloading update, please wait...', null)
+    ensureFinishingWindow('downloading')
     const trackDownloadProgress = createDownloadProgressTracker()
     let inVerifyPhase = false
     const progressHandler = (progress: {
@@ -256,7 +256,7 @@ export async function runWindowsBridgeOneHop<
       if (Number.isFinite(progress.percent)) {
         const hasKnownTotal = progress.total === undefined || progress.total > 0
         finishingWindow?.setProgress(
-          'Downloading update, please wait...',
+          'downloading',
           hasKnownTotal ? Math.max(0, Math.min(100, Math.round(progress.percent))) : null
         )
       }
@@ -278,7 +278,7 @@ export async function runWindowsBridgeOneHop<
 
     clearTimers()
     handedOffToInstaller = true
-    getFinishingWindow()?.setProgress('Installing… Orca will reopen in a moment', null)
+    getFinishingWindow()?.setProgress('installing', null)
     const handoff = await invokeInstallAndAwaitQuit(
       updater,
       deps,

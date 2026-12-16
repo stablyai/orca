@@ -17,7 +17,7 @@ import {
   WINDOWS_SIGNING_BRIDGE_FLOOR,
   WINDOWS_UPDATE_ORIGIN_FILENAME
 } from './config'
-import type { FinishingUpdateWindowHandle } from './finishing-window'
+import type { FinishingUpdatePhase, FinishingUpdateWindowHandle } from './finishing-window'
 import { runWindowsBridgeOneHop, type OneHopAutoUpdater, type OneHopRunnerDeps } from './runner'
 import {
   evaluateOneHopEligibility,
@@ -107,17 +107,17 @@ class FakeAutoUpdater extends EventEmitter implements OneHopAutoUpdater<FakeToke
 
 function makeFakeWindow(): {
   handle: FinishingUpdateWindowHandle
-  progress: { detail: string; percent: number | null }[]
+  progress: { phase: FinishingUpdatePhase; percent: number | null }[]
   closedQuietly: () => boolean
 } {
   let closedQuietly = false
-  const progress: { detail: string; percent: number | null }[] = []
+  const progress: { phase: FinishingUpdatePhase; percent: number | null }[] = []
   return {
     progress,
     closedQuietly: () => closedQuietly,
     handle: {
       show: vi.fn(),
-      setProgress: (detail, percent) => progress.push({ detail, percent }),
+      setProgress: (phase, percent) => progress.push({ phase, percent }),
       closeQuietly: () => {
         closedQuietly = true
       }
@@ -339,10 +339,10 @@ describe('runWindowsBridgeOneHop', () => {
       expect(h.updater.receivedDownloadToken).toBe(h.token)
       expect(h.updater.quitAndInstallCalls).toEqual([[false, true]])
       expect(h.fakeWindow.progress).toEqual([
-        { detail: 'Downloading update, please wait...', percent: null },
-        { detail: 'Downloading update, please wait...', percent: null },
-        { detail: 'Downloading update, please wait...', percent: 42 },
-        { detail: 'Installing… Orca will reopen in a moment', percent: null }
+        { phase: 'downloading', percent: null },
+        { phase: 'downloading', percent: null },
+        { phase: 'downloading', percent: 42 },
+        { phase: 'installing', percent: null }
       ])
       expect(h.setStartupUpdateInstallInProgress).toHaveBeenCalledWith(true)
       expect(h.armExitWatchdog).toHaveBeenCalledTimes(1)

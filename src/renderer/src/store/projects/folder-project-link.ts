@@ -15,6 +15,7 @@ import type {
   ProjectHostSetupExistingFolderArgs,
   ProjectHostSetupResult
 } from '../../../../shared/project/project-types'
+import { translate } from '@/i18n/i18n'
 import type { AppState } from '../types'
 import { assertNotSshProjectHost, prepareProjectHostSetupMutation } from './project-host-routing'
 
@@ -25,7 +26,7 @@ export async function prepareFolderProjectPin(
 ): Promise<((result: ProjectHostSetupResult) => Promise<void>) | undefined> {
   const { projectId, hostId, path } = args
   if (!isRuntimePathAbsolute(path)) {
-    throw new Error('Project path must be an absolute path')
+    throw new Error(translate('folderLink.absolutePath', 'Project path must be an absolute path'))
   }
   const pathKey = normalizeRuntimePathForComparison(path)
   const destination = state.repos.find(
@@ -77,7 +78,12 @@ export async function prepareFolderProjectPin(
   }
   const source = unbound[0]
   if (unbound.length !== 1 || source.kind !== 'folder') {
-    throw new Error('Cannot identify a unique source folder. Select the project again.')
+    throw new Error(
+      translate(
+        'folderLink.ambiguousSource',
+        'Cannot identify a unique source folder. Select the project again.'
+      )
+    )
   }
   const sourceHost = getRepoExecutionHostId(source)
   assertNotSshProjectHost(state, sourceHost)
@@ -93,7 +99,12 @@ export async function prepareFolderProjectPin(
       result.setup.projectId !== projectId ||
       result.setup.setupState !== 'ready'
     ) {
-      throw new Error('Could not confirm the folder link on the destination host.')
+      throw new Error(
+        translate(
+          'folderLink.destinationFailed',
+          'Could not confirm the folder link on the destination host.'
+        )
+      )
     }
     try {
       const pinned = await state.updateProjectHostSetup(pin)
@@ -106,7 +117,10 @@ export async function prepareFolderProjectPin(
       }
     } catch (cause) {
       throw new Error(
-        'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.',
+        translate(
+          'folderLink.sourceFailed',
+          'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.'
+        ),
         { cause }
       )
     }

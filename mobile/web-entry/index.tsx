@@ -55,7 +55,11 @@ import {
 import { PageFaultBoundary } from '../src/mobile-web-shell/bridge/page-lifecycle/page-fault-boundary'
 import type { BridgeUiLocale } from '../src/mobile-web-shell/bridge/protocol/bridge-envelope'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../src/mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
-import { activateMobileUiLocale, subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
+import {
+  activateMobileUiLocale,
+  subscribeMobileUiLanguage,
+  translate
+} from '../src/i18n/mobile-i18n'
 import { startPageLocaleCatalogs } from '../src/i18n/page-locale-catalog-source'
 import { getUiIntlLocale } from '../src/i18n/ui-intl-locale'
 import { readDeviceUiLocaleTags, resolveUiLocaleFromTags } from '../src/i18n/system-ui-locale'
@@ -150,10 +154,13 @@ function renderShellTooOldPanel(container: HTMLElement): void {
     'justify-content:center;gap:8px;padding:24px;text-align:center'
   const title = document.createElement('div')
   title.style.cssText = 'font-weight:600'
-  title.textContent = 'Update Orca to open this workspace'
+  title.textContent = translate('webShell.tooOld.title', 'Update Orca to open this workspace')
   const body = document.createElement('div')
   body.style.cssText = 'color:#9a9a9a;font-size:14px'
-  body.textContent = 'This version of the app cannot open the workspace it downloaded.'
+  body.textContent = translate(
+    'webShell.tooOld.body',
+    'This version of the app cannot open the workspace it downloaded.'
+  )
   panel.append(title, body)
   container.replaceChildren(panel)
 }
@@ -302,7 +309,10 @@ bootstrapShellPage({
         )
       )
   },
-  refuseUnroutedShell: () => {
-    renderShellTooOldPanel(container)
+  refuseUnroutedShell: (locale) => {
+    const paint = () => renderShellTooOldPanel(container)
+    paint()
+    subscribeMobileUiLanguage(paint)
+    void activatePageUiLocale(locale)
   }
 })

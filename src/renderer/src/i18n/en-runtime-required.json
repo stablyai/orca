@@ -176,6 +176,8 @@
       "TaskPage": {
         "changedFileCount_one": "{{count}} file",
         "changedFileCount_other": "{{count}} files",
+        "gitlabInvolvementUpdate": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
+        "gitlabSearchUpdate": "Searching issues requires a newer Orca server. Update the server and try again.",
         "labelCount_one": "{{count}} label",
         "labelCount_other": "{{count}} labels",
         "memberCount_one": "{{count}} member",

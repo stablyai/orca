@@ -76,7 +76,7 @@ export async function runWindowsBridgeOneHopStartup(
       createUpdaterLogger: createUpdaterDiagnosticLogger,
       resolveInstallDirectory: () =>
         resolveWindowsUpdateInstallDirectory(process.platform, process.execPath),
-      createFinishingWindow: createFinishingUpdateWindow,
+      createFinishingWindow: () => createFinishingUpdateWindow(settings.uiLanguage),
       setStartupUpdateInstallInProgress,
       armExitWatchdog: () => armUpdateInstallExitWatchdog(),
       disarmExitWatchdog: disarmUpdateInstallExitWatchdog,

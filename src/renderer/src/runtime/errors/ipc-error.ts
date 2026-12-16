@@ -32,6 +32,13 @@ export function unwrapIpcErrorMessage(
   // Strip class names only from unwrapped main errors; preserve local TypeError identity.
   const unwrapped = wrapped ? detail.replace(ERROR_CLASS_PREFIX, '').trim() : detail
   switch (unwrapped) {
+    case 'This folder is already linked to another project.':
+      return t('folderLink.alreadyLinked', 'This folder is already linked to another project.')
+    case 'A folder project must link to a folder on the selected host.':
+      return t(
+        'folderLink.folderRequired',
+        'A folder project must link to a folder on the selected host.'
+      )
     case OPENCODE_MODEL_VERSION_REFUSAL:
       return t('agentLaunch.opencode.updateRequired', OPENCODE_MODEL_VERSION_REFUSAL)
     case OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL:

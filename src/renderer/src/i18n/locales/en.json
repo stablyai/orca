@@ -5949,7 +5949,9 @@
         },
         "shownCount_one": "{{count}} shown",
         "gitlabSearchIssues": "Search GitLab issues or #123",
-        "gitlabSearchMrs": "Search GitLab merge requests"
+        "gitlabSearchMrs": "Search GitLab merge requests",
+        "gitlabSearchUpdate": "Searching issues requires a newer Orca server. Update the server and try again.",
+        "gitlabInvolvementUpdate": "Filtering merge requests by you requires a newer Orca server. Update the server and try again."
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -23566,7 +23568,10 @@
         "mentionChecking": "Checking the bot's chat…",
         "clearingHold": "Clearing this chat…",
         "sendingPreviousMessage": "Sending your previous message…",
-        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish"
+        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish",
+        "uploadNotSent": "Not sent: can't reach {{host}}.",
+        "uploadHostUnreachable": "Can't reach {{host}}.",
+        "uploadIncompletePrefix": "{{name}} didn't finish uploading. "
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -35641,5 +35646,19 @@
   "rightSidebar": {
     "loadingNamedPanel": "Loading {{panel}}…",
     "loadingPanel": "Loading panel…"
+  },
+  "folderLink": {
+    "absolutePath": "Project path must be an absolute path",
+    "ambiguousSource": "Cannot identify a unique source folder. Select the project again.",
+    "destinationFailed": "Could not confirm the folder link on the destination host.",
+    "sourceFailed": "The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.",
+    "updateRequired": "Update Orca on this host to link folder projects.",
+    "alreadyLinked": "This folder is already linked to another project.",
+    "folderRequired": "A folder project must link to a folder on the selected host."
+  },
+  "windowsBridge": {
+    "checking": "Checking for update, please wait...",
+    "downloading": "Downloading update, please wait...",
+    "installing": "Installing… Orca will reopen in a moment"
   }
 }

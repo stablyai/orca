@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises'
 import { BrowserWindow, screen } from 'electron'
 import installerIcon from '../../../../resources/build/icon.ico?asset'
 import classicIcon from '../../../../resources/icon.png?asset'
+import type { UiLanguage } from '../../../shared/i18n/ui-language'
+import { mainI18n, setMainUiLanguage, translateMain } from '../../i18n/main-i18n'
 import { showWindowWithoutStealingFocus } from '../../window/activation/foreground-activation-policy'
 import { isQuittingForUpdate } from '../updater-service-slot'
 
@@ -12,9 +14,11 @@ const WINDOW_HEIGHT = 154
 // NSIS SpiderBanner sits ~5px below workArea vertical center on Windows 10/11.
 const NSIS_CENTER_Y_OFFSET = 5
 
+export type FinishingUpdatePhase = 'checking' | 'downloading' | 'installing'
+
 export type FinishingUpdateWindowHandle = {
   show: () => void
-  setProgress: (detail: string, percent: number | null) => void
+  setProgress: (phase: FinishingUpdatePhase, percent: number | null) => void
   closeQuietly: () => void
 }
 
@@ -74,7 +78,7 @@ export function buildFinishingUpdateHtml(iconDataUri: string | null): string {
     : ''
 
   return `<!doctype html>
-<html lang="en">
+<html>
 <head>
 <meta charset="utf-8">
 <meta name="color-scheme" content="light">
@@ -100,7 +104,7 @@ export function buildFinishingUpdateHtml(iconDataUri: string | null): string {
   <div class="header">
     ${iconMarkup}
     <div class="text-row">
-      <span id="status">Checking for update, please wait...</span>
+      <span id="status"></span>
       <span id="pct"></span>
     </div>
   </div>
@@ -124,7 +128,7 @@ function getCenteredNsisBounds(): { x?: number; y?: number } {
   }
 }
 
-export function createFinishingUpdateWindow(): FinishingUpdateWindowHandle {
+export function createFinishingUpdateWindow(language: UiLanguage): FinishingUpdateWindowHandle {
   const position = getCenteredNsisBounds()
   // Match NSIS "Orca Setup" dialog: 383x154 light frame, minimize enabled, maximize/close disabled,
   // and omit `icon` so Windows uses Orca.exe's native multi-res resources/build/icon.ico resource.
@@ -158,7 +162,7 @@ export function createFinishingUpdateWindow(): FinishingUpdateWindowHandle {
   let loaded = false
   let readyToShow = false
   let wantShow = false
-  let pendingUpdate: { detail: string; percent: number | null } | null = null
+  let pendingUpdate: { phase: FinishingUpdatePhase; percent: number | null } | null = null
   let closingQuietly = false
 
   // Block Alt+F4 / WM_CLOSE while active, but never block app.quit() once update handoff commits.
@@ -168,7 +172,7 @@ export function createFinishingUpdateWindow(): FinishingUpdateWindowHandle {
     }
   })
 
-  const applyProgress = (detail: string, percent: number | null): void => {
+  const applyProgress = (phase: FinishingUpdatePhase, percent: number | null): void => {
     if (win.isDestroyed() || win.webContents.isDestroyed()) {
       return
     }
@@ -183,10 +187,17 @@ export function createFinishingUpdateWindow(): FinishingUpdateWindowHandle {
       // Ignore taskbar progress errors during teardown.
     }
     if (!loaded) {
-      pendingUpdate = { detail, percent: clamped }
+      pendingUpdate = { phase, percent: clamped }
       return
     }
+    const detail =
+      phase === 'checking'
+        ? translateMain('windowsBridge.checking', 'Checking for update, please wait...')
+        : phase === 'downloading'
+          ? translateMain('windowsBridge.downloading', 'Downloading update, please wait...')
+          : translateMain('windowsBridge.installing', 'Installing… Orca will reopen in a moment')
     const script = `(() => {
+      document.documentElement.lang = ${JSON.stringify(mainI18n.language)};
       const status = document.getElementById('status');
       const pct = document.getElementById('pct');
       const bar = document.getElementById('bar');
@@ -217,12 +228,18 @@ export function createFinishingUpdateWindow(): FinishingUpdateWindowHandle {
     if (pendingUpdate) {
       const next = pendingUpdate
       pendingUpdate = null
-      applyProgress(next.detail, next.percent)
+      applyProgress(next.phase, next.percent)
     }
   })
 
-  void readInstallerIconDataUri()
-    .then((iconDataUri) => {
+  // The bridge precedes menu initialization. Load the language with the icon, off the updater path.
+  void Promise.all([
+    readInstallerIconDataUri(),
+    setMainUiLanguage(language).catch((error) => {
+      console.warn('[i18n] Could not localize the update window:', error)
+    })
+  ])
+    .then(([iconDataUri]) => {
       if (win.isDestroyed()) {
         return
       }
@@ -238,9 +255,7 @@ export function createFinishingUpdateWindow(): FinishingUpdateWindowHandle {
         showWindowWithoutStealingFocus(win)
       }
     },
-    setProgress: (detail, percent) => {
-      applyProgress(detail, percent)
-    },
+    setProgress: applyProgress,
     closeQuietly: () => {
       closingQuietly = true
       if (!win.isDestroyed()) {

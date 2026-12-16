@@ -1,4 +1,18 @@
 {
+  "folderLink": {
+    "absolutePath": "專案路徑必須是絕對路徑",
+    "ambiguousSource": "無法確定哪個資料夾是來源。請重新選取專案。",
+    "destinationFailed": "無法確認目標主機上的資料夾連結。",
+    "sourceFailed": "已新增目標資料夾，但無法確認來源資料夾的連結。請重新連線至來源主機，再試一次這項設定。",
+    "updateRequired": "請先更新這台主機上的 Orca，才能連結資料夾專案。",
+    "alreadyLinked": "這個資料夾已連結到其他專案。",
+    "folderRequired": "資料夾專案必須連結到所選主機上的資料夾。"
+  },
+  "windowsBridge": {
+    "checking": "正在檢查更新，請稍候…",
+    "downloading": "正在下載更新，請稍候…",
+    "installing": "正在安裝… Orca 即將重新開啟"
+  },
   "agentLaunch": {
     "connectSsh": "連線至此工作區的 SSH 主機，然後再試一次。",
     "sshUnavailable": "此 SSH 主機無法啟動終端工作階段。請在工作區中開啟終端，並在該處啟動代理程式。",
@@ -5926,7 +5940,9 @@
         "changedFileCount_one": "{{count}} 個檔案",
         "shownCount_one": "已顯示 {{count}} 項",
         "gitlabSearchIssues": "搜尋 GitLab 議題或 #123",
-        "gitlabSearchMrs": "搜尋 GitLab 合併請求"
+        "gitlabSearchMrs": "搜尋 GitLab 合併請求",
+        "gitlabSearchUpdate": "搜尋議題需要較新版本的 Orca 伺服器。請更新伺服器後再試一次。",
+        "gitlabInvolvementUpdate": "篩選你參與的合併請求需要較新版本的 Orca 伺服器。請更新伺服器後再試一次。"
       },
       "Terminal": {
         "73768427cf": "關閉",
@@ -23497,7 +23513,10 @@
         "mentionChecking": "正在檢查機器人的聊天…",
         "clearingHold": "正在清除此聊天…",
         "sendingPreviousMessage": "正在傳送你的上一則訊息…",
-        "sendTemporarilyBlocked": "暫時無法傳送，請等目前的操作完成"
+        "sendTemporarilyBlocked": "暫時無法傳送，請等目前的操作完成",
+        "uploadNotSent": "未傳送：無法連線至 {{host}}。",
+        "uploadHostUnreachable": "無法連線至 {{host}}。",
+        "uploadIncompletePrefix": "{{name}} 未完成上傳。"
       },
       "tool": {
         "exitCode": "結束碼 {{value0}}",

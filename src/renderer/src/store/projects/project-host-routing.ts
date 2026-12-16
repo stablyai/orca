@@ -24,6 +24,7 @@ import {
   type ProjectHostSetupTarget
 } from '../../../../shared/project/host-setup/project-host-setup-target'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { translate } from '@/i18n/i18n'
 import type { AppState } from '../types'
 import { findSoleHostCopy } from '../../../../shared/worktree/host-qualified-identity'
 
@@ -166,7 +167,7 @@ export async function assertProjectHostSetupMutationRuntimeCapabilities(
     await assertRuntimeEnvironmentCapability(
       target.environmentId,
       PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY,
-      'Update Orca on this host to link folder projects.',
+      translate('folderLink.updateRequired', 'Update Orca on this host to link folder projects.'),
       15_000
     )
   }
