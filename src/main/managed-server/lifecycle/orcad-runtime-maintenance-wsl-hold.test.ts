@@ -98,14 +98,24 @@ function contextFor(host: string, overrides: TargetOverrides): OrcadRemoteContex
   } as unknown as OrcadRemoteContext
 }
 
-function runUpdate(host: string, overrides: TargetOverrides = {}, signal?: AbortSignal) {
+function runUpdate(
+  host: string,
+  overrides: TargetOverrides = {},
+  signal?: AbortSignal,
+  offeredUpdate?: { version: string; onTransportChanged: (id: string) => void }
+) {
   const managed = { environment: { id: 'env-1' }, deployment: { remotePort: 1 } }
   return runManagedOrcadUpdate(
     '/tmp/user-data',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only environment.id and deployment.remotePort are read.
     managed as unknown as Parameters<typeof runManagedOrcadUpdate>[1],
     contextFor(host, overrides),
-    { localOrcadDir: '/tmp/orcad', signal }
+    {
+      localOrcadDir: '/tmp/orcad',
+      signal,
+      offeredVersion: offeredUpdate?.version,
+      onTransportChanged: offeredUpdate?.onTransportChanged
+    }
   )
 }
 
@@ -152,10 +162,14 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
   it('does not probe or hold WSL for a non-loopback host', async () => {
     mocks.deployOrcad.mockResolvedValue({ outcome: 'already-active', fullVersion: 'v2' })
 
-    await expect(runUpdate('build-box.example.com')).resolves.toMatchObject({
+    const onTransportChanged = vi.fn()
+    await expect(
+      runUpdate('build-box.example.com', {}, undefined, { version: 'v2', onTransportChanged })
+    ).resolves.toMatchObject({
       outcome: 'already-current'
     })
 
+    expect(onTransportChanged).not.toHaveBeenCalled()
     expect(mocks.execCommand).not.toHaveBeenCalled()
     expect(mocks.spawnProcess).not.toHaveBeenCalled()
   })

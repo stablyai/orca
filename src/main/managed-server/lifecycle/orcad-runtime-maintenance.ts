@@ -50,6 +50,7 @@ export async function updateManagedOrcadEnvironment(
   userDataPath: string,
   args: LifecycleArgs & {
     force?: boolean
+    onTransportChanged?: (environmentId: string) => void
     offer?: OrcadManagedUpdateOffer
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
     endInProcessTerminals?: boolean
@@ -80,7 +81,13 @@ export async function updateManagedOrcadEnvironment(
       userDataPath,
       managed,
       await resolveLinkedOrcadContext(managed.environment, managed.deployment, args.signal),
-      { signal: args.signal, force, admitRecord, offeredVersion: offer?.bundledVersion }
+      {
+        signal: args.signal,
+        force,
+        admitRecord,
+        offeredVersion: offer?.bundledVersion,
+        onTransportChanged: args.onTransportChanged
+      }
     )
     // A completed manual update clears automatic failure suppression; deferred attempts do not.
     if (!offer && result.outcome !== 'deferred') {
@@ -100,6 +107,7 @@ export async function runManagedOrcadUpdate(
     localOrcadDir?: string
     admitRecord?: OrcadDeployOptions['admitRecord']
     offeredVersion?: string
+    onTransportChanged?: (environmentId: string) => void
   }
 ): Promise<OrcadManagedDeployResult> {
   const { signal } = args
@@ -150,12 +158,18 @@ export async function runManagedOrcadUpdate(
     }
     clearManagedOrcadUpdateDeferral(environment.id)
     const alreadyActive = result.outcome === 'already-active'
+    if (!alreadyActive) {
+      args.onTransportChanged?.(environment.id)
+    }
     const managed = { environmentId: environment.id, hostLabel: context.target.label }
     if (args.offeredVersion && args.offeredVersion !== result.fullVersion) {
       throw new Error('The bundled build changed. Check for updates again.')
     }
     const started =
       alreadyActive && !args.offeredVersion && (await wakeAlreadyActiveOrcad(slot, managed))
+    if (started) {
+      args.onTransportChanged?.(environment.id)
+    }
     const readiness = await probeManagedOrcadReadiness(
       context,
       localOrcadDir,
@@ -169,6 +183,9 @@ export async function runManagedOrcadUpdate(
       readiness
     })
     const updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
+    if (updated.pairingRevision !== environment.pairingRevision) {
+      args.onTransportChanged?.(environment.id)
+    }
     if (started || result.outcome !== 'already-active') {
       await followLaunchedServerPort(userDataPath, environment.id)
     }

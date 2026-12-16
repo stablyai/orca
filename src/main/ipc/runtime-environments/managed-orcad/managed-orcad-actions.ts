@@ -171,14 +171,26 @@ export async function updateOfferedManagedOrcad(
   return applyManagedOrcadUpdate(options, { selector, offer })
 }
 
+const pendingTransportRepairs = new Map<string, symbol>()
+
 async function applyManagedOrcadUpdate(
   options: ManagedOrcadActionOptions,
   args: Parameters<typeof updateManagedOrcadEnvironment>[1]
 ) {
-  const result = await updateManagedOrcadEnvironment(options.getUserDataPath(), args)
+  const userDataPath = options.getUserDataPath()
+  const repairKey = (id: string) => JSON.stringify([userDataPath, id])
+  const result = await updateManagedOrcadEnvironment(userDataPath, {
+    ...args,
+    onTransportChanged: (id) => pendingTransportRepairs.set(repairKey(id), Symbol())
+  })
   if (result.outcome !== 'deferred') {
-    if (result.outcome === 'updated' || args.offer) {
+    const key = repairKey(result.environment.id)
+    const repair = pendingTransportRepairs.get(key)
+    if (result.outcome === 'updated' || repair) {
       await options.invalidateTransport(result.environment.id)
+      if (pendingTransportRepairs.get(key) === repair) {
+        pendingTransportRepairs.delete(key)
+      }
     }
     const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
     if (targetId) {
