@@ -10,10 +10,17 @@ export type AppMenuSnapshotItem =
       readonly submenu?: readonly AppMenuSnapshotItem[]
     }
 
+export type AppMenuSnapshot = {
+  /** Identifies the native menu instance; every rebuild gets a new one. */
+  readonly generation: number
+  readonly items: readonly AppMenuSnapshotItem[]
+}
+
 export type AppMenuActivation = {
+  /** Rejects selections from a snapshot of a menu that has since been rebuilt. */
+  readonly generation: number
   /** Item indexes from the top-level menu down to the activated item. */
   readonly path: readonly number[]
-  /** Guards against the menu being rebuilt between snapshot and activation. */
   readonly label: string
   readonly shiftKey: boolean
   readonly ctrlKey: boolean

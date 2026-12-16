@@ -5,7 +5,7 @@ import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
 import type { TitleBarOverlayColors } from './presentation/window-title-bar-overlay'
 import type {
   AppMenuActivation,
-  AppMenuSnapshotItem
+  AppMenuSnapshot
 } from '../../shared/app-lifecycle/windows/app-menu-snapshot'
 import { activateAppMenuItem, snapshotAppMenu } from '../menu/app-menu-snapshot'
 
@@ -92,9 +92,9 @@ export function ensureAppWindowChromeIpcInstalled(): void {
   })
 
   ipcMain.removeHandler?.('menu:get-app-menu')
-  ipcMain.handle('menu:get-app-menu', (event): AppMenuSnapshotItem[] => {
+  ipcMain.handle('menu:get-app-menu', (event): AppMenuSnapshot => {
     const menu = fullSenderWindow(event) ? Menu.getApplicationMenu() : null
-    return menu ? snapshotAppMenu(menu) : []
+    return menu ? snapshotAppMenu(menu) : { generation: 0, items: [] }
   })
 
   ipcMain.on('menu:activate-app-menu-item', (event, activation: AppMenuActivation) => {

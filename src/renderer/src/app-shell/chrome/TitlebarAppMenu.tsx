@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type Ref } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type Ref } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -17,6 +17,7 @@ import {
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import type {
   AppMenuActivation,
+  AppMenuSnapshot,
   AppMenuSnapshotItem
 } from '../../../../shared/app-lifecycle/windows/app-menu-snapshot'
 
@@ -27,7 +28,7 @@ function AppMenuItems({
 }: {
   items: readonly AppMenuSnapshotItem[]
   path: readonly number[]
-  onActivate: (activation: AppMenuActivation) => void
+  onActivate: (activation: Omit<AppMenuActivation, 'generation'>) => void
 }): React.JSX.Element[] {
   return items.map((item, index) => {
     // The path is the item's identity: activation resolves it against the native menu.
@@ -40,7 +41,7 @@ function AppMenuItems({
       return (
         <DropdownMenuSub key={key}>
           <DropdownMenuSubTrigger disabled={!item.enabled}>{item.label}</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
+          <DropdownMenuSubContent scrollable>
             <AppMenuItems items={item.submenu ?? []} path={itemPath} onActivate={onActivate} />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
@@ -90,9 +91,10 @@ export function TitlebarAppMenu({
   const t = useTranslate()
   const label = t('auto.App.8b0b8eb54f', 'Application menu')
   const [open, setOpen] = useState(false)
-  const [items, setItems] = useState<AppMenuSnapshotItem[]>([])
+  const [snapshot, setSnapshot] = useState<AppMenuSnapshot>({ generation: 0, items: [] })
   const restoreFocusRef = useRef<HTMLElement | null>(null)
   const pendingRef = useRef<AppMenuActivation | null>(null)
+  const escapedRef = useRef(false)
 
   const handleOpenChange = (next: boolean): void => {
     if (!next) {
@@ -103,21 +105,37 @@ export function TitlebarAppMenu({
     restoreFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null
     // Snapshot on every open: the native menu is rebuilt when checkboxes and window state change.
-    void window.api.ui.getAppMenu().then((snapshot) => {
-      setItems(snapshot)
-      setOpen(snapshot.length > 0)
+    escapedRef.current = false
+    void window.api.ui.getAppMenu().then((next) => {
+      setSnapshot(next)
+      setOpen(next.items.length > 0)
     })
   }
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    // Window capture runs before Radix's document-level Escape handler closes the menu (submenus included).
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        escapedRef.current = true
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [open])
 
   const handleCloseAutoFocus = (event: Event): void => {
     const target = restoreFocusRef.current
     restoreFocusRef.current = null
-    if (target?.isConnected && target !== document.body) {
+    const pending = pendingRef.current
+    pendingRef.current = null
+    // An outside click that dismissed the menu keeps whatever focus it chose.
+    if ((pending || escapedRef.current) && target?.isConnected && target !== document.body) {
       event.preventDefault()
       target.focus({ preventScroll: true })
     }
-    const pending = pendingRef.current
-    pendingRef.current = null
     if (pending) {
       window.api.ui.activateAppMenuItem(pending)
     }
@@ -144,10 +162,10 @@ export function TitlebarAppMenu({
       </Tooltip>
       <DropdownMenuContent align="start" onCloseAutoFocus={handleCloseAutoFocus}>
         <AppMenuItems
-          items={items}
+          items={snapshot.items}
           path={[]}
           onActivate={(activation) => {
-            pendingRef.current = activation
+            pendingRef.current = { ...activation, generation: snapshot.generation }
           }}
         />
       </DropdownMenuContent>

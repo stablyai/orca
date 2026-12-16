@@ -38,7 +38,7 @@ export function createWebUiNativeWindowApi() {
     isWindowActive: () => Promise.resolve(isWebWindowActive()),
     onWindowActiveChanged: onWebWindowActiveChanged,
     requestClose: () => {},
-    getAppMenu: () => Promise.resolve([]),
+    getAppMenu: () => Promise.resolve({ generation: 0, items: [] }),
     activateAppMenuItem: () => {},
     openSettings: () => {},
     onWindowCloseRequested: () => noopUnsubscribe,

@@ -4,7 +4,7 @@ import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agen
 import { ipcRenderer, webFrame } from 'electron'
 import type {
   AppMenuActivation,
-  AppMenuSnapshotItem
+  AppMenuSnapshot
 } from '../../../shared/app-lifecycle/windows/app-menu-snapshot'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
@@ -249,7 +249,7 @@ export const uiClipboardAndWindowControlsApi = {
   requestClose: (): void => {
     ipcRenderer.send('window:request-close')
   },
-  getAppMenu: (): Promise<AppMenuSnapshotItem[]> => ipcRenderer.invoke('menu:get-app-menu'),
+  getAppMenu: (): Promise<AppMenuSnapshot> => ipcRenderer.invoke('menu:get-app-menu'),
   activateAppMenuItem: (activation: AppMenuActivation): void => {
     ipcRenderer.send('menu:activate-app-menu-item', activation)
   },

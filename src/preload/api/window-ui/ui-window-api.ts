@@ -7,7 +7,7 @@ import type {
 } from '../../../shared/clipboard/clipboard-paste-content'
 import type {
   AppMenuActivation,
-  AppMenuSnapshotItem
+  AppMenuSnapshot
 } from '../../../shared/app-lifecycle/windows/app-menu-snapshot'
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import type {
@@ -100,7 +100,7 @@ export type UiWindowApi = {
   onWindowShownChanged?: (callback: (shown: boolean) => void) => () => void
   requestClose: () => void
   /** Native application menu snapshot for the themed titlebar "⋯" menu (Windows/Linux). */
-  getAppMenu: () => Promise<AppMenuSnapshotItem[]>
+  getAppMenu: () => Promise<AppMenuSnapshot>
   activateAppMenuItem: (activation: AppMenuActivation) => void
   openSettings: () => void
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void) => () => void
