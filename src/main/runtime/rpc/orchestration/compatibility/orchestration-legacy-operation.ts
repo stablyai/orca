@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { MAIL_EXAMPLE_NOTE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { RpcRequest } from '../../core'
 import type {
   MessageType,
@@ -175,8 +174,9 @@ export function supportedLegacyHints(
   ) {
     return []
   }
+  const quoting = String.raw`(The legacy relay accepts inline --body only. Use plain words in double quotes in cmd.exe. In fish, double literal backslashes first. Write an apostrophe as '\'' in Bash, zsh or fish and '' in PowerShell. Avoid embedded quotes and trailing backslashes in Windows PowerShell 5.1.)`
   return [
-    `\`${cliCommand} orchestration reply --id ${message.id} --from ${principal.terminal_handle} --body '...'\` ${MAIL_EXAMPLE_NOTE}`
+    `\`${cliCommand} orchestration reply --id ${message.id} --from ${principal.terminal_handle} --body '...'\` ${quoting}`
   ]
 }
 
