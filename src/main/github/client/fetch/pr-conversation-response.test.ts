@@ -75,3 +75,22 @@ it('keeps old-file line numbers separate from new-file previews for a comment on
     )
   ).toEqual([10, null, 11, 12])
 })
+
+it.each([
+  [12, '-removed'],
+  [11, undefined]
+] satisfies [number, string | undefined][])(
+  'accepts only a repeated start for a one-line deletion without an original range (start %i)',
+  async (startLine, expected) => {
+    const thread = reviewThread({
+      diffSide: 'LEFT',
+      startDiffSide: null,
+      startLine,
+      rootHunk: { nodes: [{ diffHunk: '@@ -12 +11,0 @@\n-removed' }] }
+    })
+    const {
+      reviewComments: [root]
+    } = await mapPRConversationSources({ reviewThreads: { nodes: [thread] } })
+    expect(root.originalDiffHunk).toBe(expected)
+  }
+)

@@ -247,7 +247,10 @@ function rootDiffHunk(thread: PRReviewThread): Pick<PRComment, 'diffHunk' | 'ori
   }
 
   const { line, startLine, originalLine, originalStartLine, startDiffSide } = thread
-  const matchesOriginal = line === originalLine && startLine === originalStartLine
+  // GitHub can repeat the current line on a single deletion while leaving its original start unset.
+  const repeatedStart = startLine === line && originalStartLine === null && startDiffSide === null
+  const matchesOriginal =
+    line === originalLine && (startLine === originalStartLine || repeatedStart)
   const outdated = line === null && startLine === null
   const startsOnLeft =
     startDiffSide === 'LEFT' || (startDiffSide == null && originalStartLine === null)
