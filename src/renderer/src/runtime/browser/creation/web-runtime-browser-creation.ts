@@ -5,6 +5,7 @@ import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-se
 import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
 import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-browser-materialization-wait'
 import {
+  hasAdoptedRemoteBrowserPage,
   isStagedWebRuntimeBrowserTabLive,
   resolveStagedWebRuntimeBrowserTabGroupId,
   StagedWebRuntimeBrowserTabCancelledError
@@ -136,8 +137,19 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     }
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.
     // Accepted cancellation bound: until create answers, the unnamed host page can survive up to the RPC timeout, as in unreconciled cleanup.
+    // Adoption can replace the staged row while the create is in flight; that is not a user close,
+    // and cancelling would close the page the host just created.
     const stagedClosedByUser = (): boolean =>
-      context.staged !== null && !isStagedWebRuntimeBrowserTabLive(context.staged, args.worktreeId)
+      context.staged !== null &&
+      !isStagedWebRuntimeBrowserTabLive(context.staged, args.worktreeId) &&
+      !(
+        context.createdPageId &&
+        hasAdoptedRemoteBrowserPage({
+          environmentId,
+          worktreeId: args.worktreeId,
+          remotePageId: context.createdPageId
+        })
+      )
     if (stagedClosedByUser()) {
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }

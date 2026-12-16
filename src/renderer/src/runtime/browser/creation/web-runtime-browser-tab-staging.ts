@@ -114,6 +114,26 @@ export function isStagedWebRuntimeBrowserTabLive(
   )
 }
 
+/** True when the host snapshot/frame already adopted the created page under its own row in this
+ *  worktree: the staged row disappearing mid-create is then adoption, not the user closing it.
+ *  Adoption can land while the create RPC is still in flight (the host writes the tab and its
+ *  frame before the page starts), especially when the host minted its own page id. */
+export function hasAdoptedRemoteBrowserPage(args: {
+  environmentId: string
+  worktreeId: string
+  remotePageId: string
+}): boolean {
+  if (findWorkspaceIdForRemotePage(args) === null) {
+    return false
+  }
+  return Object.values(useAppStore.getState().remoteBrowserPageHandlesByPageId).some(
+    (handle) =>
+      handle.environmentId === args.environmentId &&
+      handle.remotePageId === args.remotePageId &&
+      handle.staged !== true
+  )
+}
+
 /** Follow staged tabs to their current group after a user move or materialization waits time out in the abandoned group. */
 export function resolveStagedWebRuntimeBrowserTabGroupId(
   staged: StagedWebRuntimeBrowserTab,
