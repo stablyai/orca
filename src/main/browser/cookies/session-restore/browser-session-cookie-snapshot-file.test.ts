@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setSecretStore, type SecretStore } from '../../../../shared/secure-storage/secret-store'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import {
+  readSessionCookieSnapshotOutcome,
   readSessionCookieSnapshotState,
   writeSessionCookieSnapshot
 } from './browser-session-cookie-snapshot-file'
@@ -42,27 +43,30 @@ afterEach(() => {
 
 describe('session cookie snapshot across keychains', () => {
   it('starts a separate slot only for a working, non-mock OS keychain and keeps prior sealed data', async () => {
-    const cases: { store: SecretStore; opensFreshSlot: boolean }[] = [
-      { store: keyedStore('ours'), opensFreshSlot: true },
+    const cases: {
+      store: SecretStore
+      reason: 'keychain_locked' | 'keychain_unavailable' | null
+    }[] = [
+      { store: keyedStore('ours'), reason: null },
       // The key may only be missing for now: the file must stay unread for a later launch.
       {
         store: keyedStore('ours', {
           describeSealing: () => ({ kind: 'none', reason: 'basic_text' })
         }),
-        opensFreshSlot: false
+        reason: 'keychain_unavailable'
       },
-      { store: keyedStore('ours', { describeSealing: undefined }), opensFreshSlot: false },
-      { store: keyedStore('ours', { mockKeychain: () => true }), opensFreshSlot: false },
+      { store: keyedStore('ours', { describeSealing: undefined }), reason: 'keychain_unavailable' },
+      { store: keyedStore('ours', { mockKeychain: () => true }), reason: 'keychain_unavailable' },
       {
         store: keyedStore('ours', {
           decryptString: () => {
             throw new Error('keychain refused')
           }
         }),
-        opensFreshSlot: false
+        reason: 'keychain_locked'
       }
     ]
-    for (const { store: secretStore, opensFreshSlot } of cases) {
+    for (const { store: secretStore, reason } of cases) {
       const dir = mkdtempSync(join(tmpdir(), 'orca-session-cookie-snapshot-'))
       dirs.push(dir)
       const file = join(dir, 'default.json')
@@ -74,9 +78,13 @@ describe('session cookie snapshot across keychains', () => {
       writeFileSync(file, original)
       setSecretStore(secretStore)
 
-      const read = await readSessionCookieSnapshotState(file)
+      const read = await readSessionCookieSnapshotOutcome(file)
 
-      expect(read).toEqual(opensFreshSlot ? { cookies: [], alternates: [theirs] } : null)
+      expect(read).toEqual(
+        reason
+          ? { ok: false, reason }
+          : { ok: true, snapshot: { cookies: [], alternates: [theirs] } }
+      )
       expect(readFileSync(file, 'utf8')).toBe(original)
     }
   })

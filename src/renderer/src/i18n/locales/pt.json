@@ -2640,7 +2640,8 @@
           "maximum": "máximo",
           "pty": "pty",
           "capacity": "capacidade"
-        }
+        },
+        "deferred": "Alterar esse limite inicia o daemon do terminal."
       },
       "wordSeparators": {
         "description": "Estes caracteres, incluindo espaços, separam palavras ao clicar duas vezes.",
@@ -2649,6 +2650,9 @@
       "fontSize": {
         "decrease": "Diminuir tamanho da fonte",
         "increase": "Aumentar tamanho da fonte"
+      },
+      "manageSessions": {
+        "degraded": "Os novos shells locais serão encerrados quando você sair do Orca. Reinicie o daemon para voltar a usar terminais persistentes."
       }
     },
     "agents": {
@@ -3319,8 +3323,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} ainda usa estes hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} ainda os usa.",
         "stillInstalledUnits": "Ainda instalados: {{units}}",
-        "stillUsedByAgents": "Ainda usado por {{names}}."
-      }
+        "stillUsedByAgents": "Ainda usado por {{names}}.",
+        "unverifiedDaemon": "O Orca não conseguiu verificar o ID do processo. Pare manualmente o processo em segundo plano do terminal."
+      },
+      "planChanged": "O plano de desinstalação mudou. Revise-o e confirme novamente."
     },
     "notifications": {
       "perfNotices": {
@@ -4397,17 +4403,19 @@
       "bunAotRuntime": {
         "title": "Runtime Bun AOT",
         "description": "Baixe um runtime nativo para iniciar mais rápido e usar menos memória.",
-        "copy": "Baixe o Bun AOT (~88 MB) para iniciar auxiliares de segundo plano mais rápido e usar menos memória. Reinicie para aplicar. Desative para voltar ao Electron.",
+        "copy": "Executa os auxiliares em segundo plano no runtime nativo Bun AOT para iniciar mais rápido e usar menos memória. Desative para voltar ao Electron; esta opção experimental ficará oculta após reiniciar.",
         "active": "Ativo nesta sessão.",
         "toggleLabel": "Alternar runtime Bun AOT",
         "restartBanner": "Reinicie o Orca para aplicar a alteração do runtime.",
+        "restartDisableBanner": "Reinicie o Orca para voltar ao Electron. Esta opção experimental ficará oculta após reiniciar.",
+        "hiddenOnCloseBanner": "Este experimento está pausado para novas ativações e esta opção ficará oculta depois que você fechar as Configurações.",
         "restarting": "Reiniciando…",
         "restartNow": "Reiniciar agora",
         "dialog": {
           "disableTitle": "Reiniciar para restaurar o runtime padrão",
           "readyTitle": "Runtime Bun AOT pronto",
           "downloadTitle": "Baixando runtime Bun AOT",
-          "disableDesc": "O Orca voltará para o runtime auxiliar padrão do Electron ao reiniciar.",
+          "disableDesc": "O Orca voltará para o runtime auxiliar padrão do Electron ao reiniciar. Este experimento está pausado para novas ativações e a opção ficará oculta após reiniciar.",
           "readyDesc": "Reinicie o Orca para iniciar os auxiliares em segundo plano com o runtime Bun AOT compilado.",
           "downloadDesc": "Baixando o binário auxiliar nativo Bun AOT para sua máquina. Você pode cancelar quando quiser para permanecer no runtime padrão."
         },
@@ -20762,6 +20770,7 @@
           "reconnectTitle": "Sua sessão da conta Orca expirou.",
           "reconnectBody": "Entre novamente para usar o Orca Relay, ou use a LAN para parear pelo Tailscale ou o mesmo Wi‑Fi.",
           "notEntitledTitle": "O Orca Relay não está incluído nesta conta Orca.",
+          "certificateBody": "O Orca não conseguiu verificar o certificado do servidor. Tente outra rede ou use a LAN para parear pelo Tailscale ou pela mesma rede Wi‑Fi.",
           "rateLimitedBody": "O Orca Relay está ocupado. Aguarde um minuto e tente novamente ou use a LAN para parear pelo Tailscale ou pela mesma rede Wi‑Fi.",
           "signInTitle": "O Orca Relay precisa de uma conta do Orca.",
           "signInBody": "Entre em Configurações > Conta do Orca para usar o Orca Relay, ou use LAN para parear pelo Tailscale ou na mesma rede Wi‑Fi."
@@ -24493,7 +24502,10 @@
         "mentionChecking": "Verificando o chat do bot…",
         "clearingHold": "Limpando este chat…",
         "sendingPreviousMessage": "Enviando sua mensagem anterior…",
-        "sendTemporarilyBlocked": "Não é possível enviar agora — aguarde a ação atual terminar"
+        "sendTemporarilyBlocked": "Não é possível enviar agora — aguarde a ação atual terminar",
+        "uploadNotSent": "Não enviada: não é possível acessar {{host}}.",
+        "uploadHostUnreachable": "Não é possível acessar {{host}}.",
+        "uploadIncomplete": "O upload de {{name}} não foi concluído. {{reason}}"
       },
       "tool": {
         "exitCode": "saída {{value0}}",
@@ -25588,7 +25600,17 @@
         "renameSessionTerminal": "Renomear a sessão no terminal",
         "timelineTerminal": "Explorar a linha do tempo da sessão no terminal",
         "exportTerminal": "Exportar a sessão no terminal",
-        "buildSwitch": "Mudar para o modo Build"
+        "buildSwitch": "Mudar para o modo Build",
+        "antigravityBoost": "Acionar o orquestrador multiagente Boost para tarefas complexas",
+        "antigravityBrowser": "Acionar um agente de navegador para tarefas na web",
+        "antigravityCompact": "Compactar a conversa agora (resumir o histórico para liberar a janela de contexto)",
+        "antigravityGoal": "Executar até concluir totalmente o objetivo especificado",
+        "antigravityGrillMe": "Fazer perguntas para alinhar um plano",
+        "antigravityLearn": "Analisar acertos ou correções recentes para registrar skills ou regras reutilizáveis",
+        "antigravityPlan": "Planejar com cuidado antes de executar uma tarefa",
+        "antigravitySchedule": "Executar uma instrução em um agendamento recorrente ou como temporizador único",
+        "antigravityTeamwork": "Acionar uma equipe de agentes para conduzir projetos grandes com autonomia",
+        "antigravityUsage": "Mostrar o uso de tokens da sessão e a cota da conta"
       },
       "transcript": {
         "imageFallback": "Imagem"
@@ -28005,6 +28027,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Não foi possível reiniciar o serviço do terminal.",
+        "serviceChanged": "O serviço do terminal mudou. Confira novamente a solicitação de reinicialização.",
+        "relayDone": "O relay de agentes foi reiniciado.",
+        "relayExpired": "A solicitação para reiniciar o relay expirou. O serviço do terminal já foi reiniciado.",
+        "relayFailed": "O serviço do terminal foi reiniciado, mas não foi possível reiniciar o relay de agentes.",
+        "relayTitle": "Reiniciar o relay de agentes?",
+        "relayRetryFailed": "Não foi possível conectar ao relay de agentes. Tente novamente.",
+        "relayReview": "Verifique o relay novamente sem reiniciar seus terminais. O Orca pedirá sua confirmação antes de parar os agentes em execução.",
+        "relayConfirm": "Ao reiniciar o relay, os agentes que ele executa serão interrompidos. O trabalho não salvo será perdido. Seus terminais continuarão abertos.",
+        "checkRelay": "Verificar relay",
+        "restartRelay": "Reiniciar relay",
+        "checkingRelay": "Verificando…",
+        "adoptedTitle": "Reiniciar o serviço do terminal em execução?",
+        "adoptedDescription": "O Orca se conectou a um serviço de terminal existente. Reiniciá-lo encerrará todos os terminais e agentes desse serviço, inclusive os que não têm uma aba aberta. O trabalho não salvo será perdido.",
         "killAllSessionsDescription": "Encerra todas as sessões de terminal e seus agentes, inclusive as sem aba aberta. O trabalho não salvo é perdido.",
         "someSessionsUnchecked": "Não foi possível verificar algumas sessões."
       }
@@ -33126,6 +33161,7 @@
       "newGroup": "Novo grupo",
       "peerReadItems": "{{bot}} leu uma atualização dos itens dele",
       "pairedComputersOnly": "Os grupos só podem adicionar bots de computadores pareados.",
+      "relayedWslUnsupported": "Bots no host WSL de outro computador só podem estar em um grupo com bots desse mesmo host.",
       "remoteAsked": "Pergunta enviada em {{computer}}",
       "remoteMayAnswer": "Ainda pode responder em {{computer}}.",
       "remoteNeedsChat": "Abra um chat com {{name}} uma vez e adicione-o ao grupo.",
@@ -33943,6 +33979,7 @@
       "groupNameTaken": "{{name}} já está neste grupo. Os membros precisam de nomes diferentes para que as menções não fiquem ambíguas.",
       "groupPostFromHost": "Para publicar em um grupo com bots em outros computadores, use {{host}}.",
       "groupPeerTooOld": "Atualize o Orca em {{host}} para adicionar os bots dele a um grupo.",
+      "groupRelayedWslHost": "Bots no host WSL de outro computador só podem estar em um grupo com bots desse mesmo host.",
       "attachmentUnreadable": "Não é possível ler {{name}}.",
       "attachmentTooLarge": "{{name}} passa de {{maxMb}} MB.",
       "attachmentUploading": "{{name}} ainda está sendo enviado.",
@@ -36118,6 +36155,7 @@
     "antigravityKeychainUnanswered": "O Keychain não respondeu. Desbloqueie-o e tente novamente.",
     "antigravityKeychainDenied": "O acesso do Orca ao login do agy no Keychain foi negado. Permita o acesso quando solicitado para mostrar ou trocar de conta.",
     "antigravityMultipleSignInRequests": "O Antigravity iniciou mais de uma solicitação de login do Google.",
+    "orcaAccountCertificateFailed": "O Orca não conseguiu verificar o certificado do servidor de login ({{code}}). Confira as configurações de rede ou de proxy.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tem uma política de organização inválida ({{error}}). Entre em contato com o administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo é gerenciado pela sua organização. Entre com uma conta pertencente a uma organização aprovada.",
     "gitAmInProgress": "Conclua ou aborte o git am em andamento antes de fazer commit.",
