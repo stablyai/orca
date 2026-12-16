@@ -20,7 +20,7 @@ import {
   updateIpynbCellKind,
   updateIpynbCellSources
 } from './ipynb-cell-mutations'
-import { parseIpynb, type IpynbCellKind, type ParsedIpynb } from './ipynb-parse'
+import { parseIpynb, type IpynbCell, type IpynbCellKind, type ParsedIpynb } from './ipynb-parse'
 import {
   getIpynbCellKey,
   rebaseIpynbSourceDrafts,
@@ -31,6 +31,17 @@ const NOTEBOOK_SOURCE_COMMIT_DELAY_MS = 400
 
 export function hasIpynbSourceDraft(drafts: Record<string, string>, key: string): boolean {
   return Object.hasOwn(drafts, key)
+}
+
+function sameCellOrder(before: IpynbCell[], after: IpynbCell[] | null): boolean {
+  if (before.length !== after?.length) {
+    return false
+  }
+  return before.every(({ id, kind, source }, index) => {
+    const cell = after[index]
+    // Legacy cells of the same kind have only their source to distinguish a reorder.
+    return id === cell.id && kind === cell.kind && (id !== null || source === cell.source)
+  })
 }
 
 function cancelStructuralFrames(frameIds: MutableRefObject<number[]>): void {
@@ -249,16 +260,37 @@ export function useIpynbDocumentEditing({
     [fileId, queueSourceDraftCommit]
   )
 
-  const applyStructuralChange = useCallback(
-    (getNextContent: (latestContent: string) => string): void => {
+  function applyStructuralChange(
+    getNextContent: (content: string) => string,
+    deleteIndex?: number
+  ): void {
+    if (!notebook || !sameCellOrder(notebook.cells, latestCells())) {
+      return
+    }
+    const generation = captureViewEditGeneration(fileId)
+    flushSourceDrafts()
+    const expected = latestCells()
+    onDeactivateEditor()
+    requestStructuralFrame(structuralFrameIdsRef, () => {
+      if (generation.discarded || !expected || !sameCellOrder(expected, latestCells())) {
+        return
+      }
       const latestContent = flushSourceDrafts()
-      onDeactivateEditor()
-      requestStructuralFrame(structuralFrameIdsRef, () => {
-        applyContent(getNextContent(latestContent))
-      })
-    },
-    [applyContent, flushSourceDrafts, onDeactivateEditor]
-  )
+      if (
+        deleteIndex !== undefined &&
+        expected[deleteIndex]?.source !== latestCells()?.[deleteIndex]?.source
+      ) {
+        return
+      }
+      // Flushed drafts must not shadow a different cell at the same legacy position.
+      if (Object.keys(sourceDraftsRef.current).length > 0) {
+        sourceDraftsRef.current = {}
+        draftBasesRef.current = {}
+        setSourceDrafts(sourceDraftsRef.current)
+      }
+      applyContent(getNextContent(latestContent))
+    })
+  }
 
   const updateCellKind = (index: number, kind: IpynbCellKind): void => {
     applyStructuralChange((latestContent) => updateIpynbCellKind(latestContent, index, kind))
@@ -270,7 +302,7 @@ export function useIpynbDocumentEditing({
     applyStructuralChange((latestContent) => moveIpynbCell(latestContent, index, direction))
   }
   const deleteCell = (index: number): void => {
-    applyStructuralChange((latestContent) => deleteIpynbCell(latestContent, index))
+    applyStructuralChange((latestContent) => deleteIpynbCell(latestContent, index), index)
   }
 
   return {
