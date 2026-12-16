@@ -28433,6 +28433,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Keines der von GitHub zurückgegebenen Elemente gehört zu den in Orca ausgewählten Repositorys."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",

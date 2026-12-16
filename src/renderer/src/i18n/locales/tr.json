@@ -28436,6 +28436,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub'dan dönen öğelerin hiçbiri Orca'da seçili repository'lerle eşleşmiyor."
+    },
     "layout": {
       "board": "Pano",
       "roadmap": "Yol haritası",

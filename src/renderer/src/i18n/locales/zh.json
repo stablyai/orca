@@ -28402,6 +28402,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub 返回的事项均不在 Orca 中所选的仓库内"
+    },
     "layout": {
       "board": "看板",
       "roadmap": "路线图",

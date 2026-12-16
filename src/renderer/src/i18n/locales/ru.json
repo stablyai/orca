@@ -29498,6 +29498,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "Ни один из элементов, полученных от GitHub, не относится к выбранным в Orca репозиториям."
+    },
     "layout": {
       "board": "Доска",
       "roadmap": "Дорожная карта",
