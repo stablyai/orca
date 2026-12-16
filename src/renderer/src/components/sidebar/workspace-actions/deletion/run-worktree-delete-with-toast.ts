@@ -44,7 +44,7 @@ export function runWorktreeDeleteWithToast(
   const showFailureToast = (
     error: string,
     state: ReturnType<typeof getDeleteStateForWorktreeHost>
-  ): void => {
+  ): Promise<void> => {
     const currentState = useAppStore.getState()
     const route = target.executionHostId
       ? resolveWorktreeOperationRouteForHost(currentState, worktreeId, target.executionHostId)
@@ -52,8 +52,8 @@ export function runWorktreeDeleteWithToast(
     const hasKnownChanges =
       (useAppStore.getState().gitStatusByWorktree[worktreeId]?.length ?? 0) > 0
     // Lazy: the failure toast chunk loads only when a delete actually fails.
-    void import('./delete-worktree-failure-toast')
-      .then(({ showDeleteWorktreeFailureToast }) =>
+    return import('./delete-worktree-failure-toast')
+      .then(({ showDeleteWorktreeFailureToast }) => {
         showDeleteWorktreeFailureToast({
           error,
           canForceDelete: state?.canForceDelete ?? false,
@@ -84,8 +84,10 @@ export function runWorktreeDeleteWithToast(
           nestedRemovalTarget: route ? target : undefined,
           onNestedDeleted: () => options.onForceDeleted?.(target)
         })
-      )
-      .catch(() => toast.error(error))
+      })
+      .catch(() => {
+        toast.error(error)
+      })
   }
 
   // Recapture focus and report completion for caller bookkeeping regardless of the waiver chosen.
@@ -111,7 +113,7 @@ export function runWorktreeDeleteWithToast(
         useAppStore.getState().deleteStateByWorktreeId
       )
       if (retryState?.canForceDelete === true || retryState?.canWaiveArchiveHook === true) {
-        showFailureToast(description, retryState)
+        void showFailureToast(description, retryState)
         return
       }
       toast.error(
@@ -173,11 +175,11 @@ export function runWorktreeDeleteWithToast(
         }
         return true
       }
-      showFailureToast(
+      // Settle only after the failure toast shows, as callers report completion on resolve.
+      return showFailureToast(
         result.error,
         getDeleteStateForWorktreeHost(deleteTarget, useAppStore.getState().deleteStateByWorktreeId)
-      )
-      return false
+      ).then(() => false)
     })
     .catch((err: unknown) => {
       toast.error(

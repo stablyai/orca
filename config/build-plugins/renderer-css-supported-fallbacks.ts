@@ -71,9 +71,26 @@ function isFullyOverridden(previous: Rule | undefined, next: Rule | undefined): 
   )
 }
 
-function ruleLocation(rule: Rule): Location | undefined {
-  const loc = (rule as { value?: { loc?: Location } }).value?.loc
-  return loc && typeof loc.line === 'number' && typeof loc.column === 'number' ? loc : undefined
+function ruleValue(rule: Rule): object | undefined {
+  const value: unknown = 'value' in rule ? rule.value : undefined
+  return value && typeof value === 'object' ? value : undefined
+}
+
+function ruleStart(rule: Rule, toOffset: (loc: Location) => number): number | undefined {
+  const value = ruleValue(rule)
+  const loc: unknown = value && 'loc' in value ? value.loc : undefined
+  if (!loc || typeof loc !== 'object' || !('line' in loc) || !('column' in loc)) {
+    return undefined
+  }
+  const { line, column } = loc
+  return typeof line === 'number' && typeof column === 'number'
+    ? toOffset({ line, column })
+    : undefined
+}
+
+function childRules(rule: Rule): Rule[] {
+  const value = ruleValue(rule)
+  return value && 'rules' in value && Array.isArray(value.rules) ? value.rules : []
 }
 
 function collectEdits(
@@ -83,18 +100,21 @@ function collectEdits(
   toOffset: (loc: Location) => number,
   edits: Edit[]
 ): void {
-  const locations = rules.map(ruleLocation)
-  if (locations.some((loc) => loc === undefined)) {
-    return
+  const starts: number[] = []
+  for (const rule of rules) {
+    const start = ruleStart(rule, toOffset)
+    if (start === undefined) {
+      return
+    }
+    starts.push(start)
   }
-  const starts = (locations as Location[]).map(toOffset)
   rules.forEach((rule, index) => {
     const start = starts[index]
     const spanEnd = index + 1 < rules.length ? starts[index + 1] : containerEnd
-    const children = (rule as { value?: { rules?: unknown } }).value?.rules
+    const children = childRules(rule)
     const close = css.lastIndexOf('}', spanEnd - 1)
-    if (Array.isArray(children) && children.length > 0 && close > start) {
-      collectEdits(css, children as Rule[], close, toOffset, edits)
+    if (children.length > 0 && close > start) {
+      collectEdits(css, children, close, toOffset, edits)
     }
     if (rule.type !== 'supports' || !isAlwaysSupported(rule.value.condition)) {
       return
@@ -134,7 +154,7 @@ export function unwrapSupportedCssFallbacks(css: string, filename = 'input.css')
     code: Buffer.from(minified),
     visitor: {
       StyleSheet(stylesheet) {
-        collectEdits(minified, stylesheet.rules as Rule[], minified.length, toOffset, edits)
+        collectEdits(minified, stylesheet.rules, minified.length, toOffset, edits)
       }
     }
   })
