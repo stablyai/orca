@@ -71,9 +71,13 @@ it("drops an attribution and its account move once the chat's pin changes", asyn
   expect(holds.withSwitchReset('bot', CUT).resetsAt).toBeUndefined()
 })
 
-it("drops the old pin's quota hold when the next pass attributes under a new pin", async () => {
-  let pin = 'bot-b'
-  installClaudeAccountPins((ws) => (ws === 'bot-home' ? pin : null))
+const SPENT_UNTIL = SWITCHED + 3_600_000
+
+/** A bot chat pinned to B, whose spent account lives in another home than the launch that hit the
+ *  limit; C's account has no reading source yet. */
+function pinnedToSpentB() {
+  const state = { pin: 'bot-b', witness: 'same-selection', launch: HOST }
+  installClaudeAccountPins((ws) => (ws === 'bot-home' ? state.pin : null))
   const record = {
     provider: 'claude',
     location: { workspaceId: 'bot-home', wslDistro: null },
@@ -81,51 +85,70 @@ it("drops the old pin's quota hold when the next pass attributes under a new pin
     launchedAccount: { fence: 3, accountHome: BOT },
     lease: { runtimeFence: 3 }
   }
-  const spentUntil = SWITCHED + 3_600_000
-  let launch: LegacyAgentSessionAccountHome = HOST
-  const holds = new UsageLimitAccountHolds()
+  const spent = {
+    provider: 'claude',
+    session: {
+      usedPercent: 100,
+      resetsAt: SPENT_UNTIL,
+      windowMinutes: 300,
+      resetDescription: null
+    },
+    weekly: null,
+    updatedAt: SWITCHED + 5_000,
+    error: null,
+    status: 'ok'
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attribution reads only these fields
   const host = {
     store: { getRecord: () => record },
-    launchAccountHome: async () => launch,
+    launchAccountHome: async () => state.launch,
     usageLimitAutoContinue: {
-      accountWitness: () => 'same-selection',
-      // Pin C's account has no reading source yet.
+      accountWitness: () => state.witness,
       accountUsage: async () =>
-        pin === 'bot-c'
+        state.pin === 'bot-c'
           ? undefined
           : {
               scope: HOST.path,
-              account: {
-                key: HOST.path,
-                read: () => ({
-                  provider: 'claude',
-                  session: {
-                    usedPercent: 100,
-                    resetsAt: spentUntil,
-                    windowMinutes: 300,
-                    resetDescription: null
-                  },
-                  weekly: null,
-                  updatedAt: SWITCHED + 5_000,
-                  error: null,
-                  status: 'ok'
-                }),
-                refresh: () => true
-              }
+              account: { key: HOST.path, read: () => spent, refresh: () => true }
             }
     }
   } as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
-  holds.beginPass(SWITCHED)
-  await holds.attribute('bot', host, CUT, SWITCHED)
-  const moved = { ...holds.withSwitchReset('bot', CUT), resetsAt: SWITCHED }
-  // Pin B's account is spent: the chat is held until its reset.
-  expect(holds.verdict('bot', moved, SWITCHED + 20_000).resetsAt).toBe(spentUntil)
+  return { state, host, holds: new UsageLimitAccountHolds() }
+}
 
+async function heldOnSpentB(chat: ReturnType<typeof pinnedToSpentB>) {
+  chat.holds.beginPass(SWITCHED)
+  await chat.holds.attribute('bot', chat.host, CUT, SWITCHED)
+  const moved = { ...chat.holds.withSwitchReset('bot', CUT), resetsAt: SWITCHED }
+  // Pin B's account is spent: the chat is held until its reset.
+  expect(chat.holds.verdict('bot', moved, SWITCHED + 20_000).resetsAt).toBe(SPENT_UNTIL)
+  return moved
+}
+
+async function attributedUnderC(chat: ReturnType<typeof pinnedToSpentB>) {
+  chat.state.pin = 'bot-c'
+  chat.state.launch = BOT
+  chat.holds.beginPass(SWITCHED + 30_000)
+  await chat.holds.attribute('bot', chat.host, CUT, SWITCHED + 30_000)
+}
+
+it("drops the old pin's quota hold when the next pass attributes under a new pin", async () => {
+  const chat = pinnedToSpentB()
+  const moved = await heldOnSpentB(chat)
   // Next pass, pinned to C: B's spent account no longer holds the chat.
-  pin = 'bot-c'
-  launch = BOT
-  holds.beginPass(SWITCHED + 30_000)
-  await holds.attribute('bot', host, CUT, SWITCHED + 30_000)
-  expect(holds.verdict('bot', moved, SWITCHED + 40_000).resetsAt).toBe(SWITCHED)
+  await attributedUnderC(chat)
+  expect(chat.holds.verdict('bot', moved, SWITCHED + 40_000).resetsAt).toBe(SWITCHED)
+})
+
+it("drops the old pin's quota hold after a selection change already dropped its binding", async () => {
+  const chat = pinnedToSpentB()
+  const moved = await heldOnSpentB(chat)
+  // The host selection changes under the same pin: the binding goes, B's hold stays.
+  chat.state.witness = 'new-selection'
+  expect(chat.holds.bindingHolds('bot', chat.host, chat.holds.attributionBinding('bot'))).toBe(
+    false
+  )
+  // Then the pin moves to C, whose account has no reading: B's reset must not hold C's send.
+  await attributedUnderC(chat)
+  expect(chat.holds.verdict('bot', moved, SWITCHED + 40_000).resetsAt).toBe(SWITCHED)
 })
