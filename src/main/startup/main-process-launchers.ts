@@ -14,6 +14,7 @@ import {
 } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { waitForSpawnWorkerReady } from '../git/command-runner/process-capture/strict-posix-worker-run'
 import {
+  WorkerThreadChildProcess,
   isAbandonedWorkerChildError,
   canSpawnOnWorkerThread,
   spawnProcessOnWorkerThread,
@@ -21,6 +22,8 @@ import {
 } from '../worker-thread-child-process/worker-thread-child-process'
 import { setWindowsDiscovery } from '../worker-thread-child-process/windows-discovery'
 import {
+  childHasExited,
+  killFallbackRoot,
   canSignalNumericPid,
   liveWorkerRootPid
 } from '../git/command-runner/process-capture/windows-pid-signal-admission'
@@ -30,7 +33,12 @@ async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
   const deadline = timeout === null ? null : Date.now() + timeout
   const ready = await waitForSpawnWorkerReady(timeout, spec.signal)
   const remaining = deadline === null ? null : deadline - Date.now()
-  if (ready !== 'ready' || spec.signal?.aborted || (remaining !== null && remaining <= 0)) {
+  if (
+    process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1' ||
+    ready !== 'ready' ||
+    spec.signal?.aborted ||
+    (remaining !== null && remaining <= 0)
+  ) {
     throw new Error('Version worker unavailable or deadline expired')
   }
   return runProcess({
@@ -54,6 +62,7 @@ export function installMainProcessLaunchers(): void {
     }
     return
   }
+  // Disabled discovery reports unavailable without moving a launch back onto main.
   setWindowsDiscovery({
     abandoned: (error) =>
       isAbandonedWorkerChildError(error) ||
@@ -61,7 +70,7 @@ export function installMainProcessLaunchers(): void {
     runVersion,
     query: queryWindowsDiscovery,
     spawnShell(spec) {
-      if (!canSpawnOnWorkerThread()) {
+      if (process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1' || !canSpawnOnWorkerThread()) {
         throw new Error('Shell worker unavailable')
       }
       const child = spawnProcessOnWorkerThread(spec)
@@ -97,16 +106,41 @@ export function installMainProcessLaunchers(): void {
       return child
     }
   })
-  if (process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED !== '1') {
-    setDefaultWindowsTaskkillLauncher((pid) => {
+  setDefaultWindowsTaskkillLauncher((pid, root) => {
+    const handle: unknown = root
+    const owned = handle instanceof WorkerThreadChildProcess ? handle : undefined
+    if (childHasExited(root)) {
+      throw new Error('Tree root already exited')
+    }
+    // A native child still holds its PID at admission. Reject any process born since then.
+    const creationTimeMs = owned?.creationTimeMs
+    const target = { pid, creationTimeMs, createdBefore: owned ? undefined : Date.now() }
+    const launch = (id?: number) => {
       const child = spawnProcessOnWorkerThread({
         program: windowsSystem32Binary('taskkill.exe'),
-        args: ['/pid', String(pid), '/t', '/f']
+        args: ['/pid', String(pid), '/t', '/f'],
+        treeRoot: { ...target, id }
       })
-      child.stdin.on('error', () => {})
       child.stdin.end()
       child.discardOutput()
-      return child
+      return Object.assign(child, {
+        fallback: () => killFallbackRoot(root, creationTimeMs == null)
+      })
+    }
+    const first = launch(owned?.id)
+    return Object.assign(first, {
+      recover(error: unknown) {
+        if (
+          !first.pid &&
+          isAbandonedWorkerChildError(error) &&
+          creationTimeMs != null &&
+          liveWorkerRootPid(owned) === pid &&
+          canSignalNumericPid(target)
+        ) {
+          return launch()
+        }
+        return undefined
+      }
     })
-  }
+  })
 }

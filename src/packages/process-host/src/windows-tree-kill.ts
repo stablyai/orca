@@ -18,8 +18,12 @@ export type WindowsTreeKill = {
 }
 
 type Killer = Pick<ChildProcess, 'pid' | 'kill'> &
-  NodeJS.EventEmitter & { cancelPendingSpawn?: () => void }
-type TaskkillLauncher = (rootPid: number) => Killer
+  NodeJS.EventEmitter & {
+    cancelPendingSpawn?: () => void
+    recover?: (error: unknown) => Killer | undefined
+    fallback?: () => void
+  }
+type TaskkillLauncher = (rootPid: number, root: ChildProcess) => Killer
 
 const launchSystemTaskkill: TaskkillLauncher = (rootPid) =>
   nodeSpawn(windowsSystem32Binary('taskkill.exe'), ['/pid', String(rootPid), '/t', '/f'], {
@@ -93,12 +97,16 @@ export function startWindowsTreeKill(
     clearTimeout(afterRootExit)
     child.off('exit', onRootExit)
     if (next === 'unverifiable') {
-      killRoot()
+      if (killer?.fallback) {
+        killer.fallback()
+      } else {
+        killRoot()
+      }
     }
     resolveSettled(next)
   }
   try {
-    killer = launchTaskkill(rootPid)
+    killer = launchTaskkill(rootPid, child)
   } catch {
     finish('unverifiable')
     return kill
@@ -116,13 +124,31 @@ export function startWindowsTreeKill(
       /* Priority changes are best effort; keep tracking the original termination. */
     }
   }
-  if (killer.pid === undefined) {
-    killer.once('spawn', prioritize)
-  } else {
-    prioritize()
+  const watch = (walk: Killer): void => {
+    killer = walk
+    if (walk.pid === undefined) {
+      walk.once('spawn', prioritize)
+    } else {
+      prioritize()
+    }
+    walk.once('error', (error) => {
+      if (verdict !== 'live') {
+        return
+      }
+      const replacement = walk.recover?.(error)
+      if (replacement) {
+        watch(replacement)
+      } else {
+        finish('unverifiable')
+      }
+    })
+    walk.once('close', (code) => {
+      if (killer === walk) {
+        finish(code === 0 ? 'exited' : 'unverifiable')
+      }
+    })
   }
-  killer.once('error', () => finish('unverifiable'))
-  killer.once('close', (code) => finish(code === 0 ? 'exited' : 'unverifiable'))
+  watch(killer)
   deadline = setTimeout(abandon, WINDOWS_TASKKILL_DEADLINE_MS)
   deadline.unref?.()
   child.once('exit', onRootExit)

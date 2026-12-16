@@ -1,6 +1,8 @@
 import { delimiter, win32 as pathWin32 } from 'node:path'
-import { pendingShellConfiguration } from './windows-shell-configuration'
-import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
+import {
+  pendingShellConfiguration,
+  windowsDiscovery
+} from '../../worker-thread-child-process/windows-discovery'
 import type { ShellHydrationFailureReason } from '../../../shared/shell/launch/shell-path-hydration-types'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import { parseCapturedPath, shellPathProbe } from './shell-path-probe'
@@ -135,9 +137,7 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
       child = spawnShellProbe(shell, probe.args, shellProbeEnv(), probe.detached, true)
     } catch {
       // Synchronous spawn failure (for example Store pwsh EPERM) must reach fallback selection.
-      resolve(
-        windowsDiscovery ? workerFailure : { segments: [], ok: false, failureReason: 'spawn_error' }
-      )
+      resolve(windowsDiscovery ? workerFailure : { ...workerFailure })
       return
     }
     const lifetime = bindShellProbeLifetime(child)
@@ -157,7 +157,11 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
     const timer = setTimeout(() => {
       // Bound slow rc setup so agent discovery can fall back rather than wait forever.
       lifetime.kill()
-      finish({ segments: [], ok: false, failureReason: 'timeout' })
+      finish(
+        windowsDiscovery && !child.pid
+          ? workerFailure
+          : { segments: [], ok: false, failureReason: 'timeout' }
+      )
     }, SPAWN_TIMEOUT_MS)
 
     const onStdoutData = (chunk: Buffer): void => {
@@ -165,11 +169,7 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
     }
 
     const onError = (error: Error): void => {
-      finish(
-        windowsDiscovery?.abandoned(error)
-          ? workerFailure
-          : { segments: [], ok: false, failureReason: 'spawn_error' }
-      )
+      finish(windowsDiscovery?.abandoned(error) ? workerFailure : { ...workerFailure })
     }
 
     const onClose = (): void => {
@@ -201,9 +201,7 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
   const configuring =
     options.shellOverride === undefined && !options.spawner && pendingShellConfiguration()
   if (configuring) {
-    return configuring.then((ok): Promise<HydrationResult> | HydrationResult =>
-      ok ? hydrateShellPath(options) : { segments: [], ok: false, failureReason: 'spawn_error' }
-    )
+    return configuring.then((ok) => (ok ? hydrateShellPath(options) : workerFailure))
   }
   if (cached && (!options.force || (options.force === 'if-idle' && cached.pending))) {
     return cached.result

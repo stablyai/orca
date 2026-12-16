@@ -158,15 +158,16 @@ export class WorkerThreadChildProcessHost {
     })
   }
 
-  discover(query: DiscoveryQuery): Promise<DiscoveryResult> {
+  discover(query: DiscoveryQuery, signal?: AbortSignal): Promise<DiscoveryResult> {
     const id = this.nextId++
     return new Promise((resolve, reject) => {
-      if (!this.ensureWorker()) {
+      if (workerDisabled() || signal?.aborted || !this.ensureWorker()) {
         throw new Error('Discovery worker unavailable')
       }
       this.host.clearIdleTimer()
       const finish = (result?: DiscoveryResult): void => {
         clearTimeout(timer)
+        signal?.removeEventListener('abort', cancel)
         this.discoveries.delete(id)
         this.scheduleIdleIfEmpty()
         if (result) {
@@ -175,22 +176,23 @@ export class WorkerThreadChildProcessHost {
           reject(new Error('Windows discovery failed'))
         }
       }
-      const timer = setTimeout(finish, 10_000)
+      const cancel = (): void => {
+        this.post({ type: 'cancel-discover', id })
+        finish()
+      }
+      signal?.addEventListener('abort', cancel)
+      const timer = setTimeout(cancel, 10_000)
       timer.unref?.()
       this.discoveries.set(id, finish)
-      if (!this.post({ type: 'discover', id, query })) {
+      if (!this.post({ type: 'discover', id, query, deadlineAt: Date.now() + 10000 })) {
         finish()
       }
     })
   }
 
   private idle(): boolean {
-    return (
-      this.discoveries.size === 0 &&
-      this.children.size === 0 &&
-      this.providerOwners.size === 0 &&
-      this.liveProviderOwners.size === 0
-    )
+    const { children, discoveries, providerOwners, liveProviderOwners } = this
+    return !(children.size || discoveries.size || providerOwners.size || liveProviderOwners.size)
   }
 
   private scheduleIdleIfEmpty(): void {
@@ -201,7 +203,8 @@ export class WorkerThreadChildProcessHost {
 
   private post(request: WorkerThreadChildRequest): boolean {
     const worker = this.host.current
-    if (!worker || (request.type !== 'discover' && !this.children.has(request.id))) {
+    const { id } = request
+    if (!worker || (!this.discoveries.has(id) && !this.children.has(id))) {
       return false
     }
     try {
@@ -339,12 +342,10 @@ export function spawnProviderOwnerOnWorkerThread(
 
 /** True when a spawn now would reach a live worker; callers that must not fail can spawn locally instead. */
 export function canSpawnOnWorkerThread(): boolean {
-  return !workerDisabled() && shared().available()
+  return shared().available()
 }
 
-export async function queryWindowsDiscovery(query: DiscoveryQuery): Promise<DiscoveryResult> {
-  if (workerDisabled()) {
-    throw new Error('Discovery worker disabled')
-  }
-  return shared().discover(query)
-}
+export const queryWindowsDiscovery = (
+  query: DiscoveryQuery,
+  signal?: AbortSignal
+): Promise<DiscoveryResult> => shared().discover(query, signal)

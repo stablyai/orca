@@ -1,3 +1,4 @@
+import { delimiter } from 'node:path'
 /** A detached login-shell probe gets no terminal signals, so its owner ends it: on timeout and when the owner exits. */
 import type { ChildProcess } from 'node:child_process'
 import { signalProcessTree } from '@orca/process-host/process-tree-termination'
@@ -54,6 +55,7 @@ export function bindShellProbeLifetime(
   if ('discardOutput' in child) {
     return {
       kill: () => {
+        child.cancelPendingSpawn()
         child.discardOutput()
         kill()
       },
@@ -62,4 +64,13 @@ export function bindShellProbeLifetime(
   }
   process.once('exit', kill)
   return { kill, release: () => process.off('exit', kill) }
+}
+
+/** Shell PATH order first, then Orca's own entries the shell lacks, so nothing reachable before goes missing. */
+export function keepOrcaPathEntries(
+  captured: NodeJS.ProcessEnv,
+  orcaEnv: NodeJS.ProcessEnv
+): NodeJS.ProcessEnv {
+  const segments = [captured.PATH, orcaEnv.PATH].flatMap((value) => value?.split(delimiter) ?? [])
+  return { ...captured, PATH: [...new Set(segments.filter(Boolean))].join(delimiter) }
 }

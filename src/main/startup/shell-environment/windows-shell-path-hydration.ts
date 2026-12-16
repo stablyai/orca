@@ -5,9 +5,13 @@ import {
   seedDefaultGitBashAvailability
 } from '../../pty/shell-startup/git-bash'
 import type { WindowsPowerShellImplementation } from '../../providers/shell-launch/windows/powershell'
-import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
-import { selectWindowsShell } from './select-windows-shell'
-import { publishShellConfiguration } from './windows-shell-configuration'
+import {
+  windowsDiscovery,
+  publishShellConfiguration
+} from '../../worker-thread-child-process/windows-discovery'
+import { win32 as pathWin32 } from 'node:path'
+import { resolveEffectiveWindowsPowerShell } from '../../providers/shell-launch/windows/powershell'
+import type { DiscoveryResult } from '../../worker-thread-child-process/worker-thread-child-process-protocol'
 import {
   configureWindowsShellPathHydration,
   hydrateShellPath,
@@ -54,8 +58,8 @@ export function createWindowsShellPathHydration(options: WindowsShellPathHydrati
     if (!worker) {
       const result = selectWindowsShell(
         { shell, implementation },
-        options.resolveGitBashPath ?? resolveWindowsGitBashShellPath,
-        options.resolvePowerShellChain ?? resolveWindowsPowerShellSpawnChain
+        options.resolveGitBashPath,
+        options.resolvePowerShellChain
       )
       configure(result.shell, result.gitBashPath, result.fallback)
       return Promise.resolve(true)
@@ -64,9 +68,9 @@ export function createWindowsShellPathHydration(options: WindowsShellPathHydrati
     if (!defaultBash) {
       void warmGitBashAvailabilityCache()
     }
-    return publishShellConfiguration(async () => {
+    return publishShellConfiguration(async (signal) => {
       try {
-        const result = await worker.query({ kind: 'shell', shell, implementation })
+        const result = await worker.query({ kind: 'shell', shell, implementation }, signal)
         if (version !== generation || result.kind !== 'shell') {
           return false
         }
@@ -119,4 +123,27 @@ export function createWindowsShellPathHydration(options: WindowsShellPathHydrati
       }
     }
   }
+}
+
+export function selectWindowsShell(
+  { shell, implementation }: { shell: string; implementation?: WindowsPowerShellImplementation },
+  resolveGitBashPath: (shell: string) => string | null = resolveWindowsGitBashShellPath,
+  resolvePowerShellChain: (
+    family: 'powershell.exe' | 'pwsh.exe'
+  ) => string[] = resolveWindowsPowerShellSpawnChain
+): Extract<DiscoveryResult, { kind: 'shell' }> {
+  const basename = pathWin32.basename(shell).toLowerCase()
+  const family = resolveEffectiveWindowsPowerShell({
+    shellFamily: basename === 'powershell.exe' || basename === 'pwsh.exe' ? basename : undefined,
+    implementation,
+    pwshAvailable: true
+  })
+  if (!family) {
+    return { kind: 'shell', shell, gitBashPath: resolveGitBashPath(shell), fallback: null }
+  }
+  const [profile = 'cmd.exe', ...rest] = resolvePowerShellChain(family)
+  const fallback = rest.find((candidate) =>
+    /^(?:powershell|pwsh)\.exe$/i.test(pathWin32.basename(candidate))
+  )
+  return { kind: 'shell', shell: profile, gitBashPath: null, fallback: fallback ?? null }
 }

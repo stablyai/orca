@@ -1,17 +1,12 @@
-import { ChildProcess } from 'node:child_process'
+import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
+import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setSyncSpawnBoundary } from '@orca/process-host/spawn-observer'
-import {
-  setDefaultWindowsTaskkillLauncher,
-  startWindowsTreeKill
-} from '@orca/process-host/windows-tree-kill'
+import { setDefaultWindowsTaskkillLauncher } from '@orca/process-host/windows-tree-kill'
 import { readAgentCliVersion } from '../agent-launch/preflight/agent-cli-version-probe'
 import { setWindowsDiscovery } from '../worker-thread-child-process/windows-discovery'
-import {
-  canSpawnOnWorkerThread,
-  queryWindowsDiscovery
-} from '../worker-thread-child-process/worker-thread-child-process'
+import { queryWindowsDiscovery } from '../worker-thread-child-process/worker-thread-child-process'
 import type {
   WorkerThreadChildEvent,
   WorkerThreadChildRequest
@@ -24,6 +19,7 @@ import {
 import { installMainProcessLaunchers } from './main-process-launchers'
 import { captureLoginShellEnvironment } from './shell-environment/login-shell-environment'
 import {
+  configureWindowsShellPathHydration,
   _resetHydrateShellPathCache,
   hydrateShellPath,
   resolveProfileLoadingShell
@@ -113,9 +109,16 @@ it('keeps an unavailable worker distinct from proven absence without a local ret
   await vi.advanceTimersByTimeAsync(0)
   send({ type: 'ready' })
   vi.stubEnv('ORCA_CHILD_PROCESS_WORKER_DISABLED', '1')
-  expect(canSpawnOnWorkerThread()).toBe(false)
+  await expect(queryWindowsDiscovery({ kind: 'registry' })).rejects.toThrow()
   expect(await read).toEqual({ version: null })
   expect(messages).toEqual([])
+  const git = { program: 'git.exe', args: ['status'] }
+  for (const flag of ['1', '0']) {
+    vi.stubEnv('ORCA_CHILD_PROCESS_WORKER_DISABLED', flag)
+    expect(launchProcessSpecOnWindowsWorker(git, undefined, () => {})).toBeTruthy()
+    expect(latest('spawn').spec.program).toBe('git.exe')
+    close(latest('spawn').id)
+  }
 })
 
 it('rejects lost replies and recovers after a worker dies mid-probe', async () => {
@@ -145,6 +148,7 @@ it('expires a missed discovery reply without committing it to the next read', as
   const expired = expect(lost).rejects.toThrow()
   await vi.advanceTimersByTimeAsync(10_000)
   await expired
+  expect(latest('cancel-discover').id).toBe(id)
   const next = queryWindowsDiscovery({ kind: 'registry' })
   send({ type: 'discovered', id })
   send({ type: 'discovered', id: latest('discover').id, result: { kind: 'registry', reads: [] } })
@@ -152,6 +156,10 @@ it('expires a missed discovery reply without committing it to the next read', as
 })
 
 it('keeps the previous machine hive when only the user hive is readable', async () => {
+  invalidatePersistedWindowsPathCache()
+  const first = buildLocalPreflightEnv([])
+  const cold = await buildLocalPreflightEnv([], { useCachedWindowsPathOnly: true })
+  expect(cold?.PATH).not.toContain('C:\\new-tool')
   expect(readPersistedWindowsPathSegments()).toEqual([])
   const read = readPersistedWindowsPathSegmentsAsync()
   function reply(machine: string | null, user: string): void {
@@ -169,14 +177,23 @@ it('keeps the previous machine hive when only the user hive is readable', async 
       }
     })
   }
-  reply('machine', 'old')
-  expect(await read).toEqual(['machine', 'old'])
+  expect(messages.filter((m) => m.type === 'discover')).toHaveLength(1)
+  reply('machine', 'C:\\new-tool')
+  expect((await first)?.PATH).toContain('C:\\new-tool')
+  expect(await read).toEqual(['machine', 'C:\\new-tool'])
   const refresh = readPersistedWindowsPathSegmentsAsync({ forceRefresh: true })
   reply(null, 'new')
   expect(await refresh).toEqual(['machine', 'new'])
 })
 
-it('gates probes on selection alone and drops a late configuration', async () => {
+function replyShell(
+  shell: string,
+  id = latest('discover').id,
+  gitBashPath: string | null = null
+): void {
+  send({ type: 'discovered', id, result: { kind: 'shell', shell, gitBashPath, fallback: null } })
+}
+function hydrationOwner() {
   const merged: string[][] = []
   const owner = createWindowsShellPathHydration({
     merge: (segments) => {
@@ -184,23 +201,19 @@ it('gates probes on selection alone and drops a late configuration', async () =>
       return segments
     }
   })
+  return { merged, owner }
+}
+it('gates probes on selection alone and drops a late configuration', async () => {
+  const { merged, owner } = hydrationOwner()
   owner.configure('git-bash')
   const old = latest('discover').id
   const login = captureLoginShellEnvironment()
   const path = owner.hydrate('pwsh.exe')
   expect((await captureLoginShellEnvironment({ cachedOnly: true })).status).toBe('fallback')
-  expect(messages.map((m) => m.type)).toEqual(['discover', 'discover'])
-  send({
-    type: 'discovered',
-    id: latest('discover').id,
-    result: { kind: 'shell', shell: 'C:\\new\\pwsh.exe', gitBashPath: null, fallback: null }
-  })
+  expect(messages.map((m) => m.type)).toEqual(['discover', 'cancel-discover', 'discover'])
+  replyShell('C:\\new\\pwsh.exe')
   await vi.advanceTimersByTimeAsync(0)
-  send({
-    type: 'discovered',
-    id: old,
-    result: { kind: 'shell', shell: 'git-bash', gitBashPath: 'old', fallback: null }
-  })
+  replyShell('git-bash', old, 'old')
   const launches = messages.filter((m) => m.type === 'spawn')
   expect(launches).toHaveLength(2)
   for (const { id, spec } of launches) {
@@ -220,29 +233,15 @@ it('gates probes on selection alone and drops a late configuration', async () =>
 })
 
 it('discards both captures if the configured shell changes while they run', async () => {
-  const merged: string[][] = []
-  const owner = createWindowsShellPathHydration({
-    merge: (segments) => {
-      merged.push(segments)
-      return segments
-    }
-  })
+  const { merged, owner } = hydrationOwner()
   const path = owner.hydrate('pwsh.exe')
-  send({
-    type: 'discovered',
-    id: latest('discover').id,
-    result: { kind: 'shell', shell: 'C:\\old\\pwsh.exe', gitBashPath: null, fallback: null }
-  })
+  replyShell('C:\\old\\pwsh.exe')
   const login = captureLoginShellEnvironment()
   await vi.advanceTimersByTimeAsync(0)
   const running = messages.filter((m) => m.type === 'spawn')
   expect(running).toHaveLength(2)
   owner.configure('cmd.exe')
-  send({
-    type: 'discovered',
-    id: latest('discover').id,
-    result: { kind: 'shell', shell: 'cmd.exe', gitBashPath: null, fallback: null }
-  })
+  replyShell('cmd.exe')
   await owner.whenReady()
   for (const { id } of running) {
     close(
@@ -259,6 +258,7 @@ it('withdraws slow shell captures and backs off only timed-out login fallbacks',
   const options = { shellOverride: 'C:\\slow\\pwsh.exe', refreshAfterMs: 10_000 }
   const first = captureLoginShellEnvironment(options)
   const id = latest('spawn').id
+  send({ type: 'spawn', id, pid: 42 })
   await vi.advanceTimersByTimeAsync(5000)
   expect((await first).status).toBe('fallback')
   expect(latest('kill')).toMatchObject({ id, signal: 'SIGKILL' })
@@ -271,28 +271,32 @@ it('withdraws slow shell captures and backs off only timed-out login fallbacks',
   expect(latest('spawn').id).not.toBe(id)
   close(latest('spawn').id)
   const path = hydrateShellPath({ shellOverride: options.shellOverride })
+  await vi.advanceTimersByTimeAsync(0)
+  send({ type: 'spawn', id: latest('spawn').id, pid: 43 })
   await vi.advanceTimersByTimeAsync(10_000)
   expect(await path).toMatchObject({ failureReason: 'timeout' })
   expect(latest('kill').id).toBe(latest('spawn').id)
   close(latest('spawn').id)
 })
 
-it('waits for worker taskkill proof and bounds a lost close', async () => {
-  const tree = startWindowsTreeKill(new ChildProcess(), 123, () => {})
-  const { id, spec } = latest('spawn')
-  expect(spec.program).toMatch(/System32\\taskkill.exe$/i)
-  expect(spec.args).toEqual(['/pid', '123', '/t', '/f'])
-  expect(tree.verdict()).toBe('live')
-  close(id)
-  expect(await tree.settled).toBe('exited')
-  const exited = new ChildProcess()
-  const cancelled = startWindowsTreeKill(exited, 789, () => {})
-  exited.emit('exit', 0, null)
-  expect(latest('cancel-spawn').id).toBe(latest('spawn').id)
-  await vi.advanceTimersByTimeAsync(2000)
-  expect(await cancelled.settled).toBe('unverifiable')
-  const lost = startWindowsTreeKill(new ChildProcess(), 456, () => {})
-  await vi.advanceTimersByTimeAsync(30_000)
-  expect(await lost.settled).toBe('unverifiable')
-  expect(latest('kill').id).toBe(latest('spawn').id)
+it('retries the preferred shell after congestion before either spawn acknowledgement', async () => {
+  const preferred = 'C:\\queued\\pwsh.exe'
+  configureWindowsShellPathHydration(preferred, null, 'powershell.exe')
+  const read = () =>
+    Promise.all([captureLoginShellEnvironment({ keepCaptured: true }), hydrateShellPath()])
+  const first = read()
+  await vi.advanceTimersByTimeAsync(10000)
+  expect(messages.filter((m) => m.type === 'cancel-spawn')).toHaveLength(2)
+  expect((await first)[0].status).toBe('fallback')
+  const next = read()
+  await vi.advanceTimersByTimeAsync(0)
+  const launches = messages.filter((m) => m.type === 'spawn')
+  expect(launches.map((m) => m.spec.program)).toEqual(Array(4).fill(preferred))
+  for (const { id } of launches) {
+    close(
+      id,
+      '__ORCA_SHELL_PATH__bin__ORCA_SHELL_PATH____ORCA_LOGIN_SHELL_ENV_START__{"V":"1"}__ORCA_LOGIN_SHELL_ENV_END__'
+    )
+  }
+  expect((await next)[0].status).toBe('captured')
 })

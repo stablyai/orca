@@ -103,6 +103,8 @@ export class WorkerThreadChildProcess extends EventEmitter {
     >
   ): void {
     switch (event.type) {
+      case 'discovered':
+        return
       case 'group-terminated':
         this.ownedGroupTerminated = true
         this.emit('group-terminated')

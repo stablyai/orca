@@ -11,11 +11,43 @@ type WindowsDiscovery = {
   abandoned: (error: unknown) => boolean
   runVersion: typeof runProcess
   spawnShell: (spec: WorkerThreadChildSpec) => WorkerThreadChildProcess
-  query: (query: DiscoveryQuery) => Promise<DiscoveryResult>
+  query: (query: DiscoveryQuery, signal?: AbortSignal) => Promise<DiscoveryResult>
 }
 
 export let windowsDiscovery: WindowsDiscovery | undefined
 
 export function setWindowsDiscovery(discovery?: WindowsDiscovery): void {
   windowsDiscovery = discovery
+}
+
+// A probe may wait for selection, never for hydration (which itself runs a probe).
+export let shellSelectionGeneration = 0
+let pending: Promise<boolean> | undefined
+let selection: AbortController | undefined
+let retry: (() => Promise<boolean>) | undefined
+
+export function publishShellConfiguration(
+  select: (signal: AbortSignal) => Promise<boolean>
+): Promise<boolean> {
+  shellSelectionGeneration++
+  selection?.abort()
+  retry = undefined
+  selection = new AbortController()
+  const current = select(selection.signal).then((ok) => {
+    if (pending !== current) {
+      return true
+    }
+    pending = undefined
+    selection = undefined
+    if (!ok) {
+      retry = () => publishShellConfiguration(select)
+    }
+    return ok
+  })
+  pending = current
+  return current
+}
+
+export function pendingShellConfiguration(): Promise<boolean> | undefined {
+  return pending ?? retry?.()
 }

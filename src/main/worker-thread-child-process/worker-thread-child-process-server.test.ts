@@ -166,3 +166,58 @@ describe('serveWorkerThreadChildProcesses Windows creation-time capture', () => 
     expect(vi.mocked(readWindowsProcessCreationTime)).not.toHaveBeenCalled()
   })
 })
+
+vi.mock('../pty/environment/windows-environment-path', () => ({ readRegistryHives: vi.fn() }))
+vi.mock('../startup/shell-environment/windows-shell-path-hydration', () => ({
+  selectWindowsShell: vi.fn(() => ({ kind: 'shell', shell: 'cmd.exe' }))
+}))
+
+it.each([10, 100])(
+  'skips %i stale discoveries while live launches and selection proceed',
+  async (count) => {
+    const { readRegistryHives } = await import('../pty/environment/windows-environment-path.js')
+    const { selectWindowsShell } =
+      await import('../startup/shell-environment/windows-shell-path-hydration.js')
+    vi.mocked(selectWindowsShell).mockClear()
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    vi.mocked(readWindowsProcessCreationTime).mockReturnValue(222)
+    const { port, send, events } = createTestPort()
+    serveWorkerThreadChildProcesses(port)
+    const deadlineAt = Number.MAX_SAFE_INTEGER
+    for (let id = 1; id <= count; id++) {
+      send({
+        type: 'discover',
+        id,
+        deadlineAt: id % 2 ? 0 : deadlineAt,
+        query: id % 2 ? { kind: 'registry' } : { kind: 'shell', shell: 'stale' }
+      })
+      if (id % 2 === 0) {
+        send({ type: 'cancel-discover', id })
+      }
+    }
+    const root = createFakeChild(900)
+    vi.mocked(spawnProcess).mockReturnValueOnce(root).mockReturnValueOnce(createFakeChild(901))
+    send({ type: 'spawn', id: 101, spec: { program: 'git.exe', args: [] } })
+    const spec = { program: 'taskkill.exe', args: [], treeRoot: { pid: 900, id: 101 } }
+    send({ type: 'spawn', id: 102, spec })
+    send({ type: 'discover', id: 103, deadlineAt, query: { kind: 'shell', shell: 'cmd.exe' } })
+    await vi.waitFor(() => expect(events).toHaveLength(4))
+    expect(events).toContainEqual(expect.objectContaining({ type: 'discovered', id: 103 }))
+    expect(events.filter((e) => e.type === 'spawn').map((e) => e.id)).toEqual([101, 102])
+    expect(readRegistryHives).not.toHaveBeenCalled()
+    expect(selectWindowsShell).toHaveBeenCalledTimes(1)
+    send({ type: 'spawn', id: 104, spec })
+    Object.assign(root, { exitCode: 0 })
+    root.emit('exit', 0, null)
+    const native = { pid: 900, createdBefore: 222 }
+    const replaced = { pid: 900, creationTimeMs: 111 }
+    send({ type: 'spawn', id: 105, spec: { ...spec, treeRoot: native } })
+    send({ type: 'spawn', id: 106, spec: { ...spec, treeRoot: replaced } })
+    await vi.waitFor(() =>
+      expect(events.flatMap((e) => (e.type === 'spawn-error' ? [e.id] : []))).toEqual([
+        104, 105, 106
+      ])
+    )
+    expect(spawnProcess).toHaveBeenCalledTimes(2)
+  }
+)

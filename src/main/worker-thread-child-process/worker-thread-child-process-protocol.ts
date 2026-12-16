@@ -1,3 +1,4 @@
+import type { WorkerThreadChildPort } from './worker-thread-child-process-server'
 import type { WindowsPowerShellImplementation } from '../providers/shell-launch/windows/powershell'
 import type { RegistryPathRead } from '../pty/environment/windows-path-registry-fallback'
 
@@ -24,6 +25,7 @@ export type WorkerThreadChildSpec = {
   gitEnvRecipe?: WorkerThreadGitEnvRecipe
   terminationBarrier?: true
   boundOutputAfterExit?: true
+  treeRoot?: { id?: number; pid: number; creationTimeMs?: number | null; createdBefore?: number }
 }
 
 export type WorkerThreadProviderOwnerSpec = {
@@ -36,7 +38,8 @@ export type WorkerThreadProviderOwnerSpec = {
 }
 
 export type WorkerThreadChildRequest =
-  | { type: 'discover'; id: number; query: DiscoveryQuery }
+  | { type: 'discover'; id: number; query: DiscoveryQuery; deadlineAt: number }
+  | { type: 'cancel-discover'; id: number }
   | { type: 'spawn'; id: number; spec: WorkerThreadChildSpec }
   | { type: 'spawn-provider-owner'; id: number; spec: WorkerThreadProviderOwnerSpec }
   | { type: 'stdin-write'; id: number; data: string | Uint8Array }
@@ -85,3 +88,52 @@ export type WorkerThreadChildEvent =
       signal: NodeJS.Signals | null
       retained?: true
     }
+
+type Discover = Extract<WorkerThreadChildRequest, { type: 'discover' }>
+
+export function discoveryQueue(port: WorkerThreadChildPort) {
+  const pending = new Map<number, Discover>()
+  let scheduled = false
+  const next = (): void => {
+    const request = pending.values().next().value
+    if (!request) {
+      scheduled = false
+      return
+    }
+    const { id, query, deadlineAt } = request
+    const active = (): boolean => pending.has(id) && Date.now() < deadlineAt
+    const run = async (): Promise<DiscoveryResult | undefined> => {
+      if (!active()) {
+        return
+      }
+      if (query.kind === 'shell') {
+        const { selectWindowsShell } =
+          await import('../startup/shell-environment/windows-shell-path-hydration.js')
+        return active() ? selectWindowsShell(query) : undefined
+      }
+      const { readRegistryHives } = await import('../pty/environment/windows-environment-path.js')
+      return active()
+        ? { kind: 'registry', reads: await readRegistryHives(process.env, ';') }
+        : undefined
+    }
+    const finish = (result?: DiscoveryResult): void => {
+      if (active()) {
+        port.postMessage({ type: 'discovered', id, result })
+      }
+      pending.delete(id)
+      setImmediate(next)
+    }
+    void run().then(finish, () => finish())
+  }
+  return (request: Discover | { type: 'cancel-discover'; id: number }): void => {
+    if (request.type === 'cancel-discover') {
+      pending.delete(request.id)
+    } else {
+      pending.set(request.id, request)
+      if (!scheduled) {
+        scheduled = true
+        setImmediate(next)
+      }
+    }
+  }
+}
