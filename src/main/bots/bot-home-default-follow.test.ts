@@ -1,3 +1,4 @@
+import { StaleBotSetupError } from './bot-controller-store'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -483,6 +484,35 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
     } finally {
       await rig.dispose()
     }
+  })
+
+  it('keeps a queued launch edit when a switch still expects the previous setup', async () => {
+    const initial = makeTestBot({
+      id: 'bot-1',
+      agent: 'codex',
+      chatSessionId: 'owner-home',
+      chatAgent: 'codex',
+      folderWorkspaceId: 'home-bot-1'
+    })
+    const env = await createBotHarness(initial)
+    const edit = env.bots.update(initial.id, { agent: 'codex', launch: { model: 'gpt-5.4' } })
+    const change = env.bots.setHome(
+      initial.id,
+      'owner',
+      {
+        sessionId: 'owner-home',
+        agent: 'claude',
+        expectedSetup: { agent: initial.agent, launch: initial.launch }
+      },
+      { agent: 'claude', launch: null }
+    )
+    await expect(change).rejects.toThrow(StaleBotSetupError)
+    await edit
+    expect(env.bot()).toMatchObject({
+      agent: 'codex',
+      chatAgent: 'codex',
+      launch: { model: 'gpt-5.4' }
+    })
   })
 
   it('does not write stale defaults back through #64993 and does not repoint a replaced Home', async () => {

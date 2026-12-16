@@ -31322,6 +31322,8 @@
       "switchInfo": "Botu, açık sohbetleri, grupları ve otomasyonları günceller. Yeni sağlayıcı sonraki mesajla sohbet geçmişini alabilir.",
       "switchFailed": "Değişiklik onaylanamadı. Sohbetleri kontrol edip yeniden deneyin.",
       "switchEmpty": "Açık sohbet yok",
+      "switchRefresh": "Yenile",
+      "switchRetained": "Bu sağlayıcıyı zaten kullanan sohbetlerin modeli ve akıl yürütme düzeyi korundu.",
       "switchBusy": "Tüm sohbetlerin bitmesini bekleyin.",
       "settings": "Bot ayarları…",
       "share": "Paylaş…",

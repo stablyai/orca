@@ -148,17 +148,25 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (value) => JSON.stringify(value.chats, null, 2))
   },
   'bot chats stage': async ({ client, flags, json }) => {
-    const result = await callBots<{ status: string }>(client, 'bots.chatTargets', {
-      change: {
-        sessionId: getPresentStringFlag(flags, 'chat'),
-        revision: getPresentStringFlag(flags, 'revision'),
-        scope: getPresentStringFlag(flags, 'scope'),
-        agent: getPresentStringFlag(flags, 'agent'),
-        model: getPresentStringFlag(flags, 'model'),
-        effort: getPresentStringFlag(flags, 'effort')
+    const result = await callBots<{ status: string; retainedOptions?: number }>(
+      client,
+      'bots.chatTargets',
+      {
+        change: {
+          sessionId: getPresentStringFlag(flags, 'chat'),
+          revision: getPresentStringFlag(flags, 'revision'),
+          scope: getPresentStringFlag(flags, 'scope'),
+          agent: getPresentStringFlag(flags, 'agent'),
+          model: getPresentStringFlag(flags, 'model'),
+          effort: getPresentStringFlag(flags, 'effort')
+        }
       }
-    })
-    printResult(result, json, (value) => value.status)
+    )
+    printResult(result, json, (value) =>
+      value.retainedOptions
+        ? `${value.status} · Chats keeping their existing model or effort: ${value.retainedOptions}`
+        : value.status
+    )
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')

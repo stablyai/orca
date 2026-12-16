@@ -87,6 +87,7 @@ export function BotRow({
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
+  const titleContainer = React.useRef<HTMLDivElement>(null)
   const [switching, setSwitching] = React.useState(false)
   const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home, { skipHostReads: isMarker })
@@ -126,6 +127,7 @@ export function BotRow({
   return (
     <>
       <BotSidebarRow
+        titleContainerRef={titleContainer}
         avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
@@ -235,7 +237,17 @@ export function BotRow({
         menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
         selection={selection}
       />
-      {switching && <BotSwitchDialog bot={bot} close={() => setSwitching(false)} />}
+      {switching && (
+        <BotSwitchDialog
+          restoreFocus={() =>
+            titleContainer.current
+              ?.querySelector<HTMLElement>('[tabindex="0"]')
+              ?.focus({ preventScroll: true })
+          }
+          bot={bot}
+          close={() => setSwitching(false)}
+        />
+      )}
       {sharing === 'people' ? (
         <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(null)} />
       ) : null}

@@ -32318,6 +32318,8 @@
       "switchInfo": "Atualiza o bot, as conversas abertas, os grupos e as automações. O novo provedor pode receber o histórico na próxima mensagem.",
       "switchFailed": "Não foi possível confirmar a troca. Confira as conversas e tente novamente.",
       "switchEmpty": "Nenhuma conversa aberta",
+      "switchRefresh": "Atualizar",
+      "switchRetained": "As conversas que já usavam este provedor mantiveram o modelo e o nível de raciocínio.",
       "switchBusy": "Aguarde a conclusão de todas as conversas.",
       "settings": "Configurações do bot…",
       "connecting": "Conectando…",

@@ -52,6 +52,7 @@ export type BotSidebarRowProps = {
   dragHandle?: boolean
   /** Set for a row that folds: whether it is unfolded. */
   expanded?: boolean
+  titleContainerRef?: React.Ref<HTMLDivElement>
   onOpen: (event: { detail: number; target: EventTarget; repeat?: boolean }) => void
   onRename: (name: string) => Promise<void>
   beginRename?: boolean
@@ -124,6 +125,7 @@ export function BotSidebarRow({
   dimmed = false,
   actionsDisabled = false,
   dragHandle = false,
+  titleContainerRef,
   onOpen,
   onRename,
   beginRename = false,
@@ -237,6 +239,7 @@ export function BotSidebarRow({
                     'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring'
                 )}
                 // The name takes focus only while it can be renamed; otherwise the row still can.
+                ref={titleContainerRef}
                 tabIndex={actionsDisabled ? 0 : undefined}
                 onFocus={(event) => setKeyboardFocus(event.target.matches(':focus-visible'))}
                 onBlur={() => setKeyboardFocus(false)}

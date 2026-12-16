@@ -31589,6 +31589,8 @@
       "switchInfo": "更新机器人、已打开的聊天、群组和自动化。发送下一条消息时，新提供商可能会收到聊天记录。",
       "switchFailed": "无法确认切换。请检查聊天后重试。",
       "switchEmpty": "没有打开的聊天",
+      "switchRefresh": "刷新",
+      "switchRetained": "已使用此提供商的对话保留了原有模型和推理强度。",
       "switchBusy": "请等待所有聊天完成。",
       "settings": "Bot 设置…",
       "share": "共享…",

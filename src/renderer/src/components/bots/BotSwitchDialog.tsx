@@ -28,9 +28,11 @@ type Chat = {
 }
 export function BotSwitchDialog({
   bot,
+  restoreFocus,
   close
 }: {
   bot: Bot
+  restoreFocus: () => void
   close: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -73,35 +75,50 @@ export function BotSwitchDialog({
           }
         }
       : { agent: bot.agent }
-  const ready =
-    target &&
-    rows?.every((c) => c.state === 'idle') &&
-    pick &&
-    (pick.agent !== bot.agent || rows.some((c) => c.current.agent !== pick.agent)) &&
-    !saving &&
-    !error
+  const busy = rows?.some((c) => c.state !== 'idle')
+  const choices = menu.choices.filter(
+    (agent) => agent !== bot.agent || rows?.some((c) => c.current.agent !== agent)
+  )
+  function refresh() {
+    fail(false)
+    setRows(undefined)
+    setPick(undefined)
+    retry((n) => n + 1)
+  }
+  const ready = target && !busy && pick && choices.includes(pick.agent) && !saving && !error
   async function apply(): Promise<void> {
     if (!ready || !target || !pick) {
       return
     }
     save(true)
     try {
-      const result = await callBotRpc<{ status: string }>(bot, 'bots.chatTargets', {
-        change: {
-          sessionId: target.id,
-          scope: 'bot',
-          revision: target.botRevision,
-          agent: pick.agent,
-          model: pick.launch?.model,
-          effort: pick.launch?.options?.effort
+      const result = await callBotRpc<{ status: string; retainedOptions?: number }>(
+        bot,
+        'bots.chatTargets',
+        {
+          change: {
+            sessionId: target.id,
+            scope: 'bot',
+            revision: target.botRevision,
+            agent: pick.agent,
+            model: pick.launch?.model,
+            effort: pick.launch?.options?.effort
+          }
         }
-      })
+      )
       if (result.status !== 'applied') {
         fail(true)
         save(false)
         return
       }
-      toast.success([bot.name, pick.agent, t('settings.bots.saved', 'Saved')].join(' · '))
+      toast.success([bot.name, pick.agent, t('settings.bots.saved', 'Saved')].join(' · '), {
+        description: result.retainedOptions
+          ? t(
+              'bots.row.switchRetained',
+              'Chats already on this provider kept their model and effort.'
+            )
+          : undefined
+      })
       close()
     } catch {
       fail(true)
@@ -117,7 +134,13 @@ export function BotSwitchDialog({
         }
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          restoreFocus()
+        }}
+        className="sm:max-w-md"
+      >
         <DialogHeader>
           <DialogTitle>
             <span className="flex items-center gap-2">
@@ -140,15 +163,7 @@ export function BotSwitchDialog({
                 'Could not confirm the switch. Check the chats and try again.'
               )}
             </p>
-            <Button
-              variant="outline"
-              onClick={() => {
-                fail(false)
-                setRows(undefined)
-                setPick(undefined)
-                retry((n) => n + 1)
-              }}
-            >
+            <Button variant="outline" onClick={refresh}>
               {t('bots.chats.searchRetry', 'Try again')}
             </Button>
           </>
@@ -164,15 +179,15 @@ export function BotSwitchDialog({
             <BotAgentLaunchPicker
               key={target.id}
               model={menu.model}
-              choices={menu.choices}
+              choices={choices}
               value={pick ?? setup}
               worktreeId={folderWorkspaceKey(bot.folderWorkspaceId)}
               withPermission={false}
               variant="switcher"
-              disabled={saving || rows.some((c) => c.state !== 'idle')}
+              disabled={saving || busy}
               onChange={setPick}
             />
-            {rows.some((c) => c.state !== 'idle') && (
+            {busy && (
               <p className="text-xs text-muted-foreground">
                 {t('bots.row.switchBusy', 'Wait for all chats to finish.')}
               </p>
@@ -180,6 +195,11 @@ export function BotSwitchDialog({
           </>
         )}
         <DialogFooter>
+          {busy && !error && (
+            <Button variant="outline" disabled={saving} onClick={refresh}>
+              {t('bots.row.switchRefresh', 'Refresh')}
+            </Button>
+          )}
           <Button variant="outline" disabled={saving} onClick={close}>
             {t('common.cancel', 'Cancel')}
           </Button>

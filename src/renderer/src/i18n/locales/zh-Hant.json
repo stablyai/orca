@@ -31838,6 +31838,8 @@
       "switchInfo": "更新機器人、已開啟的聊天、群組和自動化。傳送下一則訊息時，新供應商可能會收到聊天記錄。",
       "switchFailed": "無法確認切換。請檢查聊天後重試。",
       "switchEmpty": "沒有開啟的聊天",
+      "switchRefresh": "重新整理",
+      "switchRetained": "已使用此供應商的對話保留原本的模型和推理強度。",
       "switchBusy": "請等待所有聊天完成。",
       "settings": "機器人設定…",
       "waitingFor": "正在等待 {{label}}",

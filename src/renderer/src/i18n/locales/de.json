@@ -31777,6 +31777,8 @@
       "switchInfo": "Ändert den Bot, offene Chats, Gruppen und Automatisierungen. Der neue Anbieter kann bei der nächsten Nachricht den Chatverlauf erhalten.",
       "switchFailed": "Wechsel nicht bestätigt. Chats prüfen und erneut versuchen.",
       "switchEmpty": "Keine offenen Chats",
+      "switchRefresh": "Aktualisieren",
+      "switchRetained": "Chats bei diesem Anbieter haben Modell und Denkstufe beibehalten.",
       "switchBusy": "Warte, bis alle Chats fertig sind.",
       "settings": "Bot-Einstellungen…",
       "waitingFor": "Wartet auf {{label}}",

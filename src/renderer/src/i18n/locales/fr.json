@@ -32383,6 +32383,8 @@
       "switchInfo": "Met à jour le bot, les discussions ouvertes, les groupes et les automatisations. Le nouveau fournisseur pourra recevoir l’historique au prochain message.",
       "switchFailed": "Changement non confirmé. Vérifiez les discussions et réessayez.",
       "switchEmpty": "Aucune discussion ouverte",
+      "switchRefresh": "Actualiser",
+      "switchRetained": "Les chats utilisant déjà ce fournisseur ont conservé leur modèle et leur niveau de raisonnement.",
       "switchBusy": "Attendez la fin de toutes les discussions.",
       "settings": "Paramètres du bot…",
       "waitingFor": "Attend {{label}}",

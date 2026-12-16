@@ -1,3 +1,6 @@
+import { StaleBotSetupError } from '../../../bots/bot-controller-store'
+import type { StructuredAgentSessionTargetSelection as Selection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { targets } from './bot-chat-target-list'
 import { BotLaunchSchema } from '../../../../shared/bots/bot-launch'
 import { randomUUID } from 'node:crypto'
@@ -74,15 +77,24 @@ async function switchBot(ctx: RpcContext, change: Change) {
   if (!bot?.chatSessionId) {
     return result('stale')
   }
-  const done: { before: Row; after: Row }[] = []
+  const store = readAgentSessionRecordStore()
+  if (!store) {
+    return result('stale')
+  }
+  const done: { before: Row; after: Row; selection: Selection | null }[] = []
+  let retainedOptions = 0
   async function rollback(status: string) {
-    for (const { before, after } of done.toReversed()) {
+    for (const { before, after, selection } of done.toReversed()) {
       try {
-        const r = await stageOne(ctx, {
-          sessionId: after.id,
-          revision: after.revision,
-          ...before.current
-        })
+        const r = await stageOne(
+          ctx,
+          {
+            sessionId: after.id,
+            revision: after.revision,
+            agent: before.current.agent
+          },
+          selection
+        )
         if (r.status !== 'applied') {
           status = 'unknown'
         }
@@ -94,18 +106,34 @@ async function switchBot(ctx: RpcContext, change: Change) {
   }
   try {
     for (const row of rows) {
-      if (
-        row.current.agent === agent &&
-        (!model || model === row.current.model) &&
-        (!effort || effort === row.current.effort)
-      ) {
+      const record = store.getRecord(row.id)
+      if (!record) {
+        return await rollback('stale')
+      }
+      const selection = record.stagedTargetSelection ?? null
+      if (row.current.agent === agent) {
+        if ((model && model !== row.current.model) || (effort && effort !== row.current.effort)) {
+          retainedOptions++
+        }
         continue
       }
-      const r = await stageOne(ctx, { ...change, sessionId: row.id, revision: row.revision })
+      if (
+        row.active === agent &&
+        ((model && model !== record.options?.model) ||
+          (effort && effort !== record.options?.effort))
+      ) {
+        retainedOptions++
+      }
+      const r = await stageOne(ctx, {
+        agent,
+        ...(row.active === agent ? {} : { model, effort }),
+        sessionId: row.id,
+        revision: row.revision
+      })
       if (!('after' in r) || !r.after) {
         return await rollback(r.status)
       }
-      done.push({ before: row, after: r.after })
+      done.push({ before: row, after: r.after, selection })
     }
     const latest = targets(ctx).filter((c) => c.bot === bot.id)
     if (
@@ -126,26 +154,24 @@ async function switchBot(ctx: RpcContext, change: Change) {
     if (!choice || choice.agent !== agent) {
       return await rollback('stale')
     }
+    const nextModel = model ?? choice.model
+    const nextEffort = effort ?? choice.effort
     const launch =
-      choice.model || choice.effort
-        ? { model: choice.model, options: choice.effort ? { effort: choice.effort } : undefined }
+      nextModel || nextEffort
+        ? { model: nextModel, options: nextEffort ? { effort: nextEffort } : undefined }
         : null
     if (launch && !BotLaunchSchema.safeParse(launch).success) {
       return await rollback('unsupported')
     }
-    const previous = ctx.runtime.bots.list().find((b) => b.id === home.bot)
-    if (
-      !previous ||
-      previous.agent !== bot.agent ||
-      JSON.stringify(previous.launch) !== JSON.stringify(bot.launch) ||
-      previous.chatSessionId !== bot.chatSessionId
-    ) {
-      return await rollback('stale')
-    }
     const saved = await ctx.runtime.bots.setHome(
       bot.id,
       'owner',
-      { sessionId: bot.chatSessionId, agent, onlyIfSameHomeRoot: (id) => id },
+      {
+        sessionId: bot.chatSessionId,
+        agent,
+        onlyIfSameHomeRoot: (id) => id,
+        expectedSetup: { agent: bot.agent, launch: bot.launch }
+      },
       { agent, launch }
     )
     if (saved.agent !== agent || saved.chatSessionId !== bot.chatSessionId) {
@@ -153,13 +179,13 @@ async function switchBot(ctx: RpcContext, change: Change) {
     }
     const after = targets(ctx).find((c) => c.id === home.id)
     return after && after.defaults.agent === agent
-      ? { ...result('applied'), after }
+      ? { ...result('applied'), after, retainedOptions }
       : result('unknown')
-  } catch {
-    return rollback('unknown')
+  } catch (error) {
+    return rollback(error instanceof StaleBotSetupError ? 'stale' : 'unknown')
   }
 }
-async function stageOne(ctx: RpcContext, change: Change) {
+async function stageOne(ctx: RpcContext, change: Change, restore?: Selection | null) {
   const { sessionId, revision, agent, model, effort } = change
   const read = () => targets(ctx, sessionId)[0]
   const before = read()
@@ -170,14 +196,18 @@ async function stageOne(ctx: RpcContext, change: Change) {
   if (before.state !== 'idle') {
     return outcome('busy')
   }
-  if (before.current.agent === agent && before.active === agent) {
+  if (restore === undefined && before.current.agent === agent && before.active === agent) {
     return outcome('unsupported')
   }
   const host = requireStructuredSessionHost(ctx, sessionId)
   requireStructuredAgentAudience(ctx, agent)
   const options = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) }
   const targetSelection =
-    agent === before.active ? null : { agent, ...(model || effort ? { options } : {}) }
+    restore !== undefined
+      ? restore
+      : agent === before.active
+        ? null
+        : { agent, ...(model || effort ? { options } : {}) }
   const accepted = targetSelection
     ? filterSupportedSwitchOptions(host.deps.agents, agent, options)
     : readAgentSessionRecordStore()?.getRecord(sessionId)?.options
@@ -208,6 +238,13 @@ async function stageOne(ctx: RpcContext, change: Change) {
     }
   }
   const after = read()
+  const saved = readAgentSessionRecordStore()?.getRecord(sessionId)
+  if (
+    !saved ||
+    !structuredTargetSelectionsEqual(saved.stagedTargetSelection, targetSelection ?? undefined)
+  ) {
+    return outcome('unknown')
+  }
   if (
     !after ||
     after.current.agent !== agent ||

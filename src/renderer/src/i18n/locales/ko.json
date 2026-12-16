@@ -32079,6 +32079,8 @@
       "switchInfo": "봇과 열린 채팅, 그룹, 자동화에 적용합니다. 다음 메시지와 함께 새 제공업체에 채팅 기록이 전송될 수 있습니다.",
       "switchFailed": "변경을 확인할 수 없습니다. 채팅을 확인하고 다시 시도하세요.",
       "switchEmpty": "열린 채팅 없음",
+      "switchRefresh": "새로 고침",
+      "switchRetained": "이미 이 제공자를 사용하는 채팅은 모델과 추론 수준을 유지했습니다.",
       "switchBusy": "모든 채팅 작업이 끝날 때까지 기다리세요.",
       "settings": "봇 설정…",
       "waitingFor": "{{label}} 대기 중",

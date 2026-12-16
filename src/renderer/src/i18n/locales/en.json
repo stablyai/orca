@@ -30752,6 +30752,8 @@
       "switchInfo": "Update the bot, its open chats, groups and automations. The new provider may receive chat history on the next message.",
       "switchFailed": "Could not confirm the switch. Check the chats and try again.",
       "switchEmpty": "No open chats",
+      "switchRefresh": "Refresh",
+      "switchRetained": "Chats already on this provider kept their model and effort.",
       "switchBusy": "Wait for all chats to finish.",
       "settings": "Bot settings…",
       "share": "Share…",
