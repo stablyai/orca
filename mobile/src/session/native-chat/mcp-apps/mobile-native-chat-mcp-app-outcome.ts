@@ -33,7 +33,8 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
   let pending: symbol | undefined
   let marker: string | null = null
   let lostReply = false
-  let active = false
+  let active: string | null = null
+  let unsettled: string | null = null
   let chain = Promise.resolve()
   function serialize<T>(run: () => Promise<T>): Promise<T> {
     const next = chain.then(run)
@@ -49,7 +50,17 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
       listener()
     }
   }
+  async function settle(expectedValue: string, value: string | null) {
+    const reply = await store
+      ?.write('draft', [{ key, value, expectedValue, claim: 'settle' }])
+      .catch(() => undefined)
+    unsettled = reply?.written ? null : expectedValue
+    return reply?.written
+  }
   async function restore() {
+    if (active) {
+      return true
+    }
     const read = await store?.read('draft', [key])
     if (read?.status !== 'ok' || read.values[0] === undefined) {
       return false
@@ -66,6 +77,9 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
   async function clear() {
     // A late reply or acknowledgement must not erase a newer page's warning.
     const expected = marker
+    if (unsettled && unsettled === expected) {
+      await settle(unsettled, null)
+    }
     if (!(await restore())) {
       return false
     }
@@ -103,35 +117,34 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         if (pending) {
           return 'unknown' as const
         }
+        if (unsettled) {
+          await settle(unsettled, null)
+        }
         const value = encodeDeviceStoreValue(randomV4Uuid())
         const reply = await store
           ?.write('draft', [{ key, value, expectedValue: null, claim: 'hold' }])
           .catch(() => undefined)
         if (!reply?.written) {
           // A missing reply may have left a claim, but no tool was dispatched.
-          await store
-            ?.write('draft', [{ key, value: null, expectedValue: value, claim: 'settle' }])
-            .catch(() => undefined)
+          await settle(value, null)
           await restore()
           return pending ? ('unknown' as const) : ('unavailable' as const)
         }
         marker = value
-        active = true
+        active = value
+        unsettled = null
         return 'started' as const
       }),
     finish: (unknown: boolean) =>
       serialize(async () => {
-        if (!active || !marker) {
+        if (!active) {
           return
         }
-        active = false
-        const expectedValue = marker
+        const expectedValue = active
+        active = null
         // A lost reply gets a fresh warning. An acknowledgement made before settlement is stale.
         const value = unknown ? encodeDeviceStoreValue(randomV4Uuid()) : null
-        const reply = await store
-          ?.write('draft', [{ key, value, expectedValue, claim: 'settle' }])
-          .catch(() => undefined)
-        if (reply?.written) {
+        if (await settle(expectedValue, value)) {
           marker = value
         } else {
           await restore().catch(() => false)

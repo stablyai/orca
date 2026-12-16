@@ -13,12 +13,21 @@ import { mobileMcpAppOutcome } from './mobile-native-chat-mcp-app-outcome'
 
 const devices = new WeakMap<Map<string, string>, Pick<DeviceStore, 'read' | 'write'>>()
 
-function mount(rows: Map<string, string>, writable = true, loseDeleteReply = false) {
+function mount(
+  rows: Map<string, string>,
+  writable = true,
+  loseDeleteReply = false,
+  loseHoldAndCleanup = false
+) {
   const page = createDeviceStorePage()
   const store: PageDeviceStore = {
     available: () => true,
     read: (table, keys) => device.read('host', table, keys),
     write: async (table, ops) => {
+      if (loseHoldAndCleanup && ops[0]?.claim === 'settle') {
+        loseHoldAndCleanup = false
+        throw new Error('Cleanup never reached the shell')
+      }
       if (!writable) {
         return { written: false, refusal: 'unavailable' }
       }
@@ -28,6 +37,9 @@ function mount(rows: Map<string, string>, writable = true, loseDeleteReply = fal
         { action: 'write', table, ops },
         page
       )
+      if (loseHoldAndCleanup && ops[0]?.claim === 'hold') {
+        throw new Error('Lost reservation response')
+      }
       if (!('written' in result) || (loseDeleteReply && ops[0]?.value === null)) {
         return { written: false, refusal: 'unavailable' }
       }
@@ -168,5 +180,37 @@ it('reconciles a lost deletion reply against the durable row before warning', as
   expect(await view.begin()).toBe('started')
   await view.finish(false)
   expect(view.snapshot()).toBeUndefined()
+  expect(await view.begin()).toBe('started')
+})
+
+it('recovers an abandoned hold on the same page when both setup and cleanup replies are missing', async () => {
+  const rows = new Map<string, string>()
+  const view = mount(rows, true, false, true)
+  expect(await view.begin()).toBe('unknown')
+  const warning = view.snapshot()
+  if (!warning) {
+    throw new Error('Missing abandoned hold')
+  }
+  await view.acknowledge(warning)
+  expect(await view.begin()).toBe('started')
+  await view.finish(false)
+  expect(rows.size).toBe(0)
+})
+
+it('settles the original call after a subscriber observes a missing marker', async () => {
+  const rows = new Map<string, string>()
+  const view = mount(rows)
+  expect(await view.begin()).toBe('started')
+  rows.clear()
+  const unsubscribe = view.subscribe(() => {})
+  await view.finish(true)
+  unsubscribe()
+  expect(await view.begin()).toBe('unknown')
+  expect(rows.size).toBe(1)
+  const warning = view.snapshot()
+  if (!warning) {
+    throw new Error('Missing outcome warning')
+  }
+  await view.acknowledge(warning)
   expect(await view.begin()).toBe('started')
 })

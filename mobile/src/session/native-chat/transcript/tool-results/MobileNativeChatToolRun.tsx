@@ -239,6 +239,7 @@ export function ToolRun({
     return (
       <View testID={mobileNativeChatMemberId('run')}>
         {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
+        <MobileNativeChatMcpAppViews blocks={blocks} />
         {members}
         {interruptedCopy ? (
           <Text
