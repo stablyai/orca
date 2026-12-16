@@ -62,6 +62,7 @@ export async function manualUpdateResult(
       : `${updated.program} (${updated.realPath})`
   const reads = agentCliVersionReadNote(agent, location, after, latest)
   const ran = [output, reads].filter(Boolean).join('\n\n')
+  // The update has run by now; a reason that can't be read must not cost its result.
   const reason = await npmFailureReason({
     agent,
     npm,
@@ -70,7 +71,7 @@ export async function manualUpdateResult(
     installed: after,
     latest,
     endedOnItsOwn: result.stoppedBecause === null
-  })
+  }).catch(() => '')
   // First, where every client's failure view starts: an updater's own output can run long.
   return { ok: false, output: [reason, ran].filter(Boolean).join('\n\n'), command }
 }

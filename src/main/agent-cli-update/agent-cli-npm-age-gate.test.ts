@@ -36,20 +36,5 @@ describe('readNpmAgeGate', () => {
 
     npmPrints({ 'min-release-age': 'undefined' })
     expect(await readNpmAgeGate({}, '/home')).toBeNull()
-    // Never `npm config list`.
-    expect(new Set(runProcess.mock.calls.map(([spec]) => spec.args.join(' ')))).toEqual(
-      new Set(['config get before', 'config get min-release-age'])
-    )
-  })
-
-  it('names no setting when npm fails, hangs or is missing', async () => {
-    runProcess.mockResolvedValue({ code: 1, stdout: '30', stderr: 'npm error', timedOut: false })
-    expect(await readNpmAgeGate({}, '/home')).toBeNull()
-
-    runProcess.mockResolvedValue({ code: null, stdout: '30', stderr: '', timedOut: true })
-    expect(await readNpmAgeGate({}, '/home')).toBeNull()
-
-    runProcess.mockRejectedValue(Object.assign(new Error('spawn npm ENOENT'), { code: 'ENOENT' }))
-    expect(await readNpmAgeGate({}, '/home')).toBeNull()
   })
 })

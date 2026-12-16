@@ -41,7 +41,7 @@ import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
-import { watchNpmRuns } from './agent-cli-npm-failure'
+import { watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 
@@ -241,8 +241,8 @@ async function updateAgentCli(
     return { ok: false, output: `Run this to update:\n${plan.command}` }
   }
   const command = planCommand(cli, plan)
-  // npm logs this update's runs where a failure can read what it reported.
-  const npm = await watchNpmRuns(agent, agentCliUpdaterEnvironment(agent, cli.env))
+  // Where the updater's npm runs log, for a failure to read what npm reported.
+  const npm: NpmRunLogs = {}
   let result: UpdaterRun
   const release = await installers.acquire(() => (run.manual ? 0 : 1), run.auto?.signal)
   try {
@@ -260,7 +260,7 @@ async function updateAgentCli(
       program: cli.program,
       args: plan.args,
       cwd: homedir(),
-      env: npm.env,
+      env: await watchNpmRuns(npm, agent, agentCliUpdaterEnvironment(agent, cli.env)),
       ...agentCliUpdaterLimits(agent, cli.realPath)
     })
   } catch (error) {

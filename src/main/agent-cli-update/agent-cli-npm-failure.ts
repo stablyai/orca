@@ -5,10 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../shared/app-lifecycle/identity/app-version'
+import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { resolveWindowsCommand } from '../windows/windows-command-paths'
 import { npmAgeGateNote, readNpmAgeGate } from './agent-cli-npm-age-gate'
@@ -17,32 +14,37 @@ import { npmAgeGateNote, readNpmAgeGate } from './agent-cli-npm-age-gate'
 const LOG_HEAD_BYTES = 16 * 1024
 const LOG_TAIL_BYTES = 256 * 1024
 const SHOWN_LINES = 24
-// Runs only after a failed update in which npm reported nothing, so a slow npm delays that failure view by at most this.
+const SHOWN_LINE_CHARS = 400
+// Runs only after a failed update in which npm ran and reported nothing, so a slow npm delays that failure view by at most this.
 const DRY_RUN_MS = 15_000
-const NPM_PACKAGE = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/
+const NPM_PACKAGE = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/
 
 type NpmFailure = { command: string; errors: string[] }
 
-/** Where one update's npm runs log, and the updater environment that sends them there. */
-export type NpmRunLogs = { dir: string | null; env: Record<string, string> }
+/** Where one update's npm runs log and the environment that sends them there; empty until its updater starts. */
+export type NpmRunLogs = { dir?: string; env?: Record<string, string> }
 
 /**
- * Sends the npm (8.x and later) an updater runs to an empty log folder of this agent's, kept until
- * its next update so the log npm points at stays readable. Without a folder, npm logs where it did.
+ * The updater's `env`, with the npm (8.19 and later) it runs logging to an empty folder of this
+ * agent's. The folder is kept until the agent's next update runs, so the log npm points at stays
+ * readable. Without a folder, npm logs where it did.
  */
 export async function watchNpmRuns(
+  logs: NpmRunLogs,
   agent: AgentCliUpdateAgent,
   env: Record<string, string>
-): Promise<NpmRunLogs> {
+): Promise<Record<string, string>> {
   try {
     const dir = join(getProfileUserDataPath(), 'agent-cli-update-npm-logs', agent)
     await rm(dir, { recursive: true, force: true })
     await mkdir(dir, { recursive: true })
     // npm reads the variable in any case, so a copy the user set in another case would compete.
     const rest = Object.entries(env).filter(([key]) => !/^npm_config_logs[-_]dir$/i.test(key))
-    return { dir, env: { ...Object.fromEntries(rest), npm_config_logs_dir: dir } }
+    logs.dir = dir
+    logs.env = { ...Object.fromEntries(rest), npm_config_logs_dir: dir }
+    return logs.env
   } catch {
-    return { dir: null, env }
+    return env
   }
 }
 
@@ -118,16 +120,27 @@ function npmPackageAt(realPath: string): string | null {
 }
 
 // npm changes nothing on a dry run; it only says whether it would install that exact release.
-async function dryRunInstall(spec: string, env: Record<string, string>, cwd: string) {
+async function dryRunFailures(
+  spec: string,
+  env: Record<string, string>,
+  logsDir: string
+): Promise<NpmFailure[]> {
+  const args = ['install', '--global', '--dry-run', '--no-audit', '--no-fund', spec]
+  // Logged apart from the updater's runs, so what Orca asked is shown as such.
+  const dir = join(logsDir, 'check')
   await runProcess({
     // A bare name finds only npm.exe on Windows; installs ship npm.cmd.
     program: resolveWindowsCommand('npm', env),
-    args: ['install', '--global', '--dry-run', '--no-audit', '--no-fund', spec],
-    cwd,
-    env,
+    args,
+    // Where the updater ran, so npm reads the same config.
+    cwd: homedir(),
+    env: { ...env, npm_config_logs_dir: dir },
     timeoutMs: DRY_RUN_MS,
-    maxOutputBytes: 1024
+    maxOutputBytes: 1024,
+    terminationBarrier: true
   }).catch(() => undefined)
+  const { failures } = await readNpmRuns(dir)
+  return failures.map(({ errors }) => ({ command: ['npm', ...args].join(' '), errors }))
 }
 
 const blockedByAge = (failure: NpmFailure): boolean =>
@@ -143,42 +156,31 @@ export async function npmFailureReason(update: {
   realPath: string
   /** The failure view's text so far. */
   output: string
+  /** Read after the update, and behind `latest` when both are known. */
   installed: string | null
   latest: string | null
   /** False when Orca stopped the updater, which is then the reason. */
   endedOnItsOwn: boolean
 }): Promise<string> {
   const { installed, latest } = update
-  const { dir: logsDir, env } = update.npm
-  if (!logsDir) {
+  const { dir, env } = update.npm
+  if (!dir || !env) {
     return ''
   }
-  // Where the updater ran, so npm reads the same config.
-  const cwd = homedir()
-  let runs = await readNpmRuns(logsDir)
+  let { ran, failures } = await readNpmRuns(dir)
   // npm can leave a release out without an error: an age setting or a mirror that lags makes it
   // answer with an older one, and the updater then reports that it is current or installs that.
-  const pkg = runs.ran && runs.failures.length === 0 ? npmPackageAt(update.realPath) : null
-  if (
-    pkg &&
-    update.endedOnItsOwn &&
-    installed &&
-    latest &&
-    isValidAppVersion(latest) &&
-    compareAppVersions(installed, latest) < 0
-  ) {
-    await dryRunInstall(`${pkg}@${latest}`, env, cwd)
-    runs = await readNpmRuns(logsDir)
+  const pkg = ran && failures.length === 0 ? npmPackageAt(update.realPath) : null
+  if (pkg && update.endedOnItsOwn && installed && latest && isValidAppVersion(latest)) {
+    failures = await dryRunFailures(`${pkg}@${latest}`, env, dir)
   }
-  const ageNote = runs.failures.some(blockedByAge)
-    ? npmAgeGateNote(update.agent, await readNpmAgeGate(env, cwd))
+  const ageNote = failures.some(blockedByAge)
+    ? npmAgeGateNote(update.agent, await readNpmAgeGate(env, homedir()))
     : ''
-  const lines = runs.failures
+  const lines = failures
     .filter((failure) => !failure.errors.every((line) => update.output.includes(line)))
-    .flatMap(({ command, errors }) => [
-      command,
-      ...errors.map((line) => `npm error ${line}`.trimEnd())
-    ])
+    .flatMap(({ command, errors }) => [command, ...errors.map((line) => `npm error ${line}`)])
+    .map((line) => line.slice(0, SHOWN_LINE_CHARS).trimEnd())
   const shown = lines.length > SHOWN_LINES ? [...lines.slice(0, SHOWN_LINES), '…'] : lines
   return [ageNote, shown.join('\n')].filter(Boolean).join('\n\n')
 }
