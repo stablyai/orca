@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { KEYBINDING_DEFINITIONS } from '../../../shared/keybindings/definitions'
 import { globalShortcut, Menu, dialog, type BrowserWindow } from 'electron'
 import {
@@ -7,10 +8,11 @@ import {
 import { getKeybindingConflictIdentity } from '../../../shared/keybindings/matching-key'
 import type { PluginService } from '../plugin-service'
 import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resident-worker'
-import { getUserPluginsDir } from '../discovery/plugin-discovery'
+import { getUserPluginsDir, type ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { serializePluginMutation } from '../installation/plugin-mutation-queue'
 import {
   chords,
+  ensureShortcutInstallationId,
   readDesktopShortcuts,
   writeDesktopShortcuts,
   type DesktopShortcut as Binding
@@ -18,7 +20,12 @@ import {
 import { translateMain } from '../../i18n/main-i18n'
 
 const scopes = [...new Set(KEYBINDING_DEFINITIONS.map((definition) => definition.scope))]
-const sameCommand = (a: Binding, b: Binding): boolean => a.key === b.key && a.command === b.command
+type Target = Omit<Binding, 'installationId' | 'chord'>
+const shortcutRoot = (plugin: ValidDiscoveredPlugin): string =>
+  plugin.isDev ? plugin.rootDir : dirname(plugin.rootDir)
+const sameCommand = (a: Target, b: Target): boolean => a.key === b.key && a.command === b.command
+const sameTarget = (a: Target, b: Target): boolean =>
+  sameCommand(a, b) && a.root === b.root && a.dev === b.dev
 
 export class PluginDesktopShortcuts {
   private readonly registered = new Map<string, Binding>()
@@ -62,10 +69,12 @@ export class PluginDesktopShortcuts {
     )
   }
 
-  private eligible(binding: Binding): boolean {
+  private eligible(binding: Target): boolean {
     const plugin = this.service.findApprovedPlugin(binding.key, true)
     return (
-      plugin?.rootDir === binding.root &&
+      !!plugin &&
+      plugin.isDev === !!binding.dev &&
+      shortcutRoot(plugin) === binding.root &&
       plugin.manifest.capabilities.some((c) => c.kind === 'desktop:shortcut') &&
       plugin.manifest.contributes.commands.some(
         (c) => c.id === binding.command && !c.action && !c.replaces && c.when !== 'workspace'
@@ -131,8 +140,13 @@ export class PluginDesktopShortcuts {
         generation === this.removals.get(key) && !!live && pluginApprovedRevision(live) === revision
       )
     }
-    const target = { key, command, root: plugin.rootDir, chord: '' }
-    const current = this.saved?.find((binding) => sameCommand(binding, target))
+    const target: Target = {
+      key,
+      command,
+      root: shortcutRoot(plugin),
+      ...(plugin.isDev && { dev: true })
+    }
+    const current = this.saved?.find((binding) => sameTarget(binding, target))
     const assign = async (chord: string): Promise<void> => {
       const previous = this.saved
       try {
@@ -140,20 +154,32 @@ export class PluginDesktopShortcuts {
         if (!(await authorized()) || !this.eligible(target)) {
           return
         }
-        this.saved = saved
+        let next = saved
           .filter((item) => !sameCommand(item, target))
           .map((item) => {
             const active = this.registered.get(item.chord)
-            return active && active.root === item.root && sameCommand(active, item) ? active : item
+            return active &&
+              active.installationId === item.installationId &&
+              sameTarget(active, item)
+              ? active
+              : item
           })
         if (chord) {
-          if (this.saved.some((item) => item.chord === chord && this.eligible(item))) {
+          if (next.some((item) => item.chord === chord && this.eligible(item))) {
             throw new Error('conflict')
           }
-          this.saved = this.saved.filter((item) => item.chord !== chord)
-          this.pending = { ...target, chord }
-          this.saved.push(this.pending)
+          next = next.filter((item) => item.chord !== chord)
+          const installationId = await ensureShortcutInstallationId(
+            this.service.options.userDataPath,
+            key
+          )
+          if (!(await authorized()) || !this.eligible(target)) {
+            return
+          }
+          this.pending = { ...target, chord, installationId }
+          next.push(this.pending)
         }
+        this.saved = next
         this.refresh()
         if (chord && this.registered.get(chord) !== this.pending) {
           throw new Error('conflict')

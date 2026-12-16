@@ -21,6 +21,8 @@ Closing a window, cancelling, slow startup and errors in a successfully loaded p
 
 ## Recover system shortcuts
 
+A saved shortcut belongs to one installation. Disabling the plugin releases the shortcut. Enabling it again or approving an in-place update can restore it. After an uninstall, even on an older Orca build, assign the shortcut again. If Orca cannot verify the installation ID in the plugin data directory, it ignores that shortcut. This includes shortcuts saved before Orca recorded installation IDs.
+
 If Orca cannot read `plugin-desktop-shortcuts.json` during uninstall, it keeps the original file and records removed plugin keys in `plugin-desktop-shortcuts.json.pending-removals` in the same profile. Quit Orca, back up both files and repair the JSON or restore read access. Leave the pending file in place. On startup Orca removes those keys from the repaired file before registering shortcuts. Assign a new shortcut explicitly after reinstalling a plugin.
 
 If Orca cannot save a required removal or record it for recovery, uninstall stops before deleting plugin files or clearing approval. Check free space and write permissions in the profile, then retry.

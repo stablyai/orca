@@ -1,7 +1,10 @@
-import { readFile, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, unlink } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { getPluginsDataDir } from '../discovery/plugin-discovery'
+import { pluginDataDir } from '../storage/plugin-storage-store'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 
 export const chords = ['P', 'S', 'D', 'R', 'T', 'I', 'O', 'X'].map(
@@ -12,10 +15,38 @@ const savedBinding = lazyZodSchema(() =>
     key: z.string(),
     command: z.string(),
     root: z.string(),
+    dev: z.literal(true).optional(),
+    installationId: z.uuid().optional().catch(undefined),
     chord: z.string().refine((value) => chords.includes(value))
   })
 )
-export type DesktopShortcut = z.infer<typeof savedBinding>
+type SavedBinding = z.infer<typeof savedBinding>
+export type DesktopShortcut = SavedBinding & { installationId: string }
+
+// Older builds delete plugin data on uninstall, even when they leave the shortcut file behind.
+function installationPath(userDataPath: string, key: string): string {
+  return join(pluginDataDir(getPluginsDataDir(userDataPath), key), 'desktop-shortcut-id.json')
+}
+
+async function readInstallationId(userDataPath: string, key: string): Promise<string | undefined> {
+  const value = await readJson(installationPath(userDataPath, key))
+  return z.uuid().safeParse(value).data
+}
+
+export async function ensureShortcutInstallationId(
+  userDataPath: string,
+  key: string
+): Promise<string> {
+  const current = await readInstallationId(userDataPath, key)
+  if (current) {
+    return current
+  }
+  const path = installationPath(userDataPath, key)
+  const id = randomUUID()
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+  await writePluginFileAtomically(path, JSON.stringify(id), { mode: 0o600 })
+  return id
+}
 
 function shortcutPath(userDataPath: string): string {
   return join(userDataPath, 'plugin-desktop-shortcuts.json')
@@ -36,7 +67,7 @@ function pendingPath(userDataPath: string): string {
   return `${shortcutPath(userDataPath)}.pending-removals`
 }
 
-async function readBindings(userDataPath: string): Promise<DesktopShortcut[] | undefined> {
+async function readBindings(userDataPath: string): Promise<SavedBinding[] | undefined> {
   const data = await readJson(shortcutPath(userDataPath))
   return z.array(savedBinding).max(chords.length).optional().parse(data)
 }
@@ -51,6 +82,21 @@ async function pendingRemovals(userDataPath: string): Promise<Set<string>> {
 }
 
 export async function readDesktopShortcuts(userDataPath: string): Promise<DesktopShortcut[]> {
+  const verified: DesktopShortcut[] = []
+  for (const binding of await applyPendingRemovals(userDataPath)) {
+    const { installationId, key } = binding
+    if (!installationId) {
+      continue
+    }
+    const current = await readInstallationId(userDataPath, key).catch(() => undefined)
+    if (current === installationId) {
+      verified.push({ ...binding, installationId })
+    }
+  }
+  return verified
+}
+
+async function applyPendingRemovals(userDataPath: string): Promise<SavedBinding[]> {
   const saved = await readBindings(userDataPath)
   const pending = await pendingRemovals(userDataPath)
   if (!pending.size) {
@@ -66,7 +112,7 @@ export async function readDesktopShortcuts(userDataPath: string): Promise<Deskto
 
 export function writeDesktopShortcuts(
   userDataPath: string,
-  bindings: DesktopShortcut[]
+  bindings: SavedBinding[]
 ): Promise<void> {
   return writePluginFileAtomically(shortcutPath(userDataPath), JSON.stringify(bindings), {
     mode: 0o600
@@ -75,9 +121,9 @@ export function writeDesktopShortcuts(
 
 async function removeBindings(
   userDataPath: string,
-  saved: DesktopShortcut[],
+  saved: SavedBinding[],
   keys: Set<string>
-): Promise<DesktopShortcut[]> {
+): Promise<SavedBinding[]> {
   const remaining = saved.filter((binding) => !keys.has(binding.key))
   if (remaining.length !== saved.length) {
     await writeDesktopShortcuts(userDataPath, remaining)
