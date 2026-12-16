@@ -16,6 +16,7 @@ import { createTerminalPtyBindingActions } from './pty/terminal-pty-bindings'
 import { createTerminalPtyReleaseActions } from './pty/terminal-pty-release'
 import { createTerminalUnverifiedPtyLossActions } from './pty/terminal-unverified-pty-loss'
 import { createTerminalDisownedPtySourceActions } from './pty/terminal-disowned-pty-sources'
+import { createTerminalPaneHibernationActions } from './sleep/terminal-pane-hibernation'
 import { createTerminalShutdownActions } from './sleep/terminal-shutdown'
 import { createTerminalRestartActions } from './pty/terminal-restart-state'
 import { createTerminalLayoutActions } from './layout/terminal-layout-state'
@@ -26,7 +27,6 @@ import { createPairedTerminalTabCloseIntentSlice } from './retirement/paired-ter
 import { recordTerminalTabRename } from '@/lib/agent-session/history/session-names/terminal-session-name-recording'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { getTerminalTabOwnerWorktreeIds } from './ownership/terminal-tab-owner-index'
-import { createLazyActionGroup } from '../slices/worktrees/lazy-core-slice-actions'
 
 export const createTerminalSlice: (
   ...args: [
@@ -103,12 +103,7 @@ export const createTerminalSlice: (
   ...createTerminalPtyReleaseActions(set, get),
   ...createTerminalUnverifiedPtyLossActions(set),
   ...createTerminalDisownedPtySourceActions(set),
-  // Awaited by the idle hibernation sweep and re-validates the pane binding when it runs; loads on first call.
-  shutdownCompletedAgentPaneForHibernation: createLazyActionGroup(() =>
-    import('./sleep/terminal-pane-hibernation').then((m) =>
-      m.createTerminalPaneHibernationActions(set, get)
-    )
-  )((actions) => actions.shutdownCompletedAgentPaneForHibernation),
+  ...createTerminalPaneHibernationActions(set, get),
   ...createTerminalShutdownActions(set, get),
   ...createTerminalRestartActions(set, get),
   ...createTerminalLayoutActions(set, get),
