@@ -12,12 +12,8 @@ import {
 // Why: a chat view released while hidden comes back where its reader left off, not at the end.
 // A newer read generation can supersede the first page while the chat's read owner reactivates.
 const MAX_RESTORE_ATTEMPTS = 5
-/**
- * Older pages (200 rows each) an unanchored return reads to reach its bookmark; anchored returns
- * (with a saved sequence) can page deeper so trimmed parked chats still reach deep bookmarks.
- */
+/** A sequence can prove a bookmark is missing, but reaching it still takes one remote read per page. */
 export const NATIVE_CHAT_RESTORE_MAX_PAGES = 3
-export const NATIVE_CHAT_ANCHORED_RESTORE_MAX_PAGES = 50
 
 export type NativeChatReadingPosition = { messageId: string; offset: number; sequence?: number }
 
@@ -242,12 +238,7 @@ export function useNativeChatReadingPosition({
       }
     } else {
       restoringRef.current = position
-      const budget = {
-        pages:
-          position.sequence !== undefined
-            ? NATIVE_CHAT_ANCHORED_RESTORE_MAX_PAGES
-            : NATIVE_CHAT_RESTORE_MAX_PAGES
-      }
+      const budget = { pages: NATIVE_CHAT_RESTORE_MAX_PAGES }
       const attempt = (tries: number): void => {
         latest.current.jumpTo(
           position,

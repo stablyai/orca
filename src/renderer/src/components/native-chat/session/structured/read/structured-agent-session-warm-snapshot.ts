@@ -1,5 +1,6 @@
 import { trimStructuredAgentSessionHistory } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
 import type { StructuredAgentSessionState } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { runningStructuredAgentSessionTurnId } from '../../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
 
 export const MAX_WARM_SNAPSHOT_ENTRY_BYTES = 512 * 1024
@@ -54,8 +55,9 @@ function warmTranscript(state: StructuredAgentSessionState): StructuredAgentSess
     retainedOwnItemLimit: state.retainedOwnItemLimit,
     retainedItemCap: state.retainedItemCap,
     hasOlder: state.hasOlder,
-    status: 'ready',
+    status: state.status,
     hostClock: state.hostClock,
+    subagentRoster: state.subagentRoster,
     latestTurn: state.latestTurn,
     actionablePromptIds: state.actionablePromptIds,
     working: state.working,
@@ -67,11 +69,24 @@ export function buildCompactWarmReadSnapshot(
   current: StructuredAgentSessionReadSnapshot,
   maxBytes = MAX_WARM_SNAPSHOT_ENTRY_BYTES
 ): StructuredAgentSessionReadSnapshot | null {
-  if (current.state.epoch === null || current.state.cursor === null) {
+  const { state, providerSession } = current
+  if (
+    state.status !== 'ready' ||
+    state.error !== undefined ||
+    state.readRefusal !== undefined ||
+    state.epoch === null ||
+    state.cursor === null
+  ) {
     return null
   }
+  const runningTurn = runningStructuredAgentSessionTurnId(state)
+  let withoutProvider: StructuredAgentSessionReadSnapshot | null = null
   for (const ownLimit of WARM_SNAPSHOT_OWN_ITEM_STEPS) {
-    const trimmed = trimStructuredAgentSessionHistory(current.state, ownLimit)
+    const trimmed = trimStructuredAgentSessionHistory(state, ownLimit)
+    // Cursor resume skips hydration, so older hosts need the running turn row in the tail.
+    if (runningTurn !== null && runningStructuredAgentSessionTurnId(trimmed) !== runningTurn) {
+      break
+    }
     const candidate: StructuredAgentSessionReadSnapshot = {
       state: warmTranscript(trimmed),
       loadingOlder: false,
@@ -79,20 +94,18 @@ export function buildCompactWarmReadSnapshot(
       initialHistoryAutoLoad: current.initialHistoryAutoLoad,
       current: false
     }
-    if (trimmed.subagentRoster || current.providerSession) {
-      const withMetadata = {
-        ...candidate,
-        state: { ...candidate.state, subagentRoster: trimmed.subagentRoster },
-        providerSession: current.providerSession
-      }
-      if (estimateWarmReadSnapshotBytes(withMetadata) <= maxBytes) {
-        return withMetadata
-      }
+    const complete = providerSession ? { ...candidate, providerSession } : candidate
+    if (estimateWarmReadSnapshotBytes(complete) <= maxBytes) {
+      return complete
     }
-    if (estimateWarmReadSnapshotBytes(candidate) <= maxBytes) {
-      return candidate
+    if (
+      providerSession &&
+      !withoutProvider &&
+      estimateWarmReadSnapshotBytes(candidate) <= maxBytes
+    ) {
+      withoutProvider = candidate
     }
   }
-  // A cursor without its tail would skip hydration and leave no oldest row to page from.
-  return null
+  // Without the roster, a resumed subagent view cannot find its off-page spawn.
+  return withoutProvider
 }

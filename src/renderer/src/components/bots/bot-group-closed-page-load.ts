@@ -17,6 +17,7 @@ type PageSlot = {
   endAt: number | null
   load: GroupClosedMemberRead['list']['loadMoreClosed']
   fetched?: readonly BotItem[]
+  error?: unknown
 }
 
 export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
@@ -61,6 +62,11 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
       }
       try {
         const pages = [...slots]
+        const failed = pages.find((page) => 'error' in page)
+        if (failed) {
+          fail(failed.error)
+          return
+        }
         const items = botItemsClosedInTimeOrder(pages)
         const more = pages.some((page) => page.more)
         const owners = new Map<string, Bot>()
@@ -98,17 +104,15 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
           slot.fetched = page.items
           slot.more = page.more
           slot.endAt = null
-          slot.load = null
-          reconcile()
         } catch (error) {
-          if (activeLoads.has(reconcile) && slots.has(slot)) {
-            if (memberKeysRef.current.has(slot.key)) {
-              fail(error)
-            } else {
-              reconcile()
-            }
+          if (!activeLoads.has(reconcile) || !slots.has(slot)) {
+            return
           }
+          // The failing member may leave before the remaining pages finish.
+          slot.error = error
         }
+        slot.load = null
+        reconcile()
       })
     }
   })

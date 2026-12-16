@@ -227,14 +227,15 @@ export function useNativeChatNavigation({
       if (subagentId === null) {
         releaseHistory()
         scrollToBottom()
-      } else if (budget.pages > 0) {
+      }
+      if (budget.pages === 0) {
+        offerManualPaging?.()
+      } else if (subagentId !== null) {
         startHistoryJump({ kind: 'subagent', agentId: subagentId, budget }, (result) => {
           if (result === 'budget-exhausted') {
             offerManualPaging?.()
           }
         })
-      } else {
-        offerManualPaging?.()
       }
     }
   })

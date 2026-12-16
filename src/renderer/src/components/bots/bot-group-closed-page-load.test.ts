@@ -6,7 +6,7 @@ import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemsClosedPage } from './items/use-bot-items-shown-list'
 import { runGroupClosedPageLoad } from './bot-group-closed-page-load'
 
-it('a drained Closed page cannot rejoin an outstanding merge when its member returns', async () => {
+it.each(['before', 'after'])('keeps the last page if a peer fails %s leaving', async (when) => {
   const local = makeTestBot()
   const paired = stampBotHost('runtime:away', local)
   const left = Promise.withResolvers<BotItemsClosedPage>()
@@ -30,10 +30,18 @@ it('a drained Closed page cannot rejoin an outstanding merge when its member ret
     pagedOwners
   })
   await Promise.resolve()
-  members.delete(botRefKey(paired))
-  activeLoads.forEach((reconcile) => reconcile())
+  const leave = () => {
+    members.delete(botRefKey(paired))
+    activeLoads.forEach((reconcile) => reconcile())
+  }
+  if (when === 'after') {
+    leave()
+  }
   left.reject(new Error('unsubscribed'))
   await Promise.resolve()
+  if (when === 'before') {
+    leave()
+  }
   members.add(botRefKey(paired))
   activeLoads.forEach((reconcile) => reconcile())
   const item = makeTestBotItem(1, { status: 'done' })

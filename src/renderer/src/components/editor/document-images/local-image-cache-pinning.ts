@@ -48,9 +48,9 @@ export function releaseLocalImageCachePin(
   if (!unpinLocalImageCacheKey(key)) {
     return
   }
-  // Keep recently unpinned images warm through the scroll grace window (bounded by total cache cap).
+  // The deferred prune schedules expiry once for the whole release batch.
   if (cache.has(key)) {
-    protectLocalImageGrace(key, now + graceMs, now, cache, onExpire)
+    graceUntil.set(key, now + graceMs)
   }
   scheduleDeferredLocalImageCachePrune(onExpire)
 }
@@ -95,12 +95,13 @@ export function isLocalImageGraceProtected(key: string, now: number): boolean {
   return until !== undefined && until > now
 }
 
-export function pruneExpiredLocalImageGraceEntries(
+export function pruneLocalImageGraceEntries(
   cache: Map<string, string>,
   bytesByKey: Map<string, number>,
-  maxUnpinnedBytes: number,
+  limits: { maxUnpinnedBytes: number; maxUnpinnedEntries: number },
   now: number,
-  evictedKeys: string[]
+  evictedKeys: string[],
+  excludeKey?: string
 ): void {
   for (const [key, until] of graceUntil) {
     if (!cache.has(key) || isLocalImageCacheKeyPinned(key)) {
@@ -109,9 +110,18 @@ export function pruneExpiredLocalImageGraceEntries(
     }
     if (until <= now) {
       graceUntil.delete(key)
-      if ((bytesByKey.get(key) ?? 0) > maxUnpinnedBytes) {
+      if ((bytesByKey.get(key) ?? 0) > limits.maxUnpinnedBytes) {
         evictLocalImageCacheKey(cache, bytesByKey, key, evictedKeys)
       }
+    }
+  }
+  // Drain a large release in order before looking for individual LRU victims.
+  for (const key of graceUntil.keys()) {
+    if (graceUntil.size <= limits.maxUnpinnedEntries) {
+      break
+    }
+    if (key !== excludeKey) {
+      evictLocalImageCacheKey(cache, bytesByKey, key, evictedKeys)
     }
   }
 }
@@ -125,26 +135,21 @@ export function scheduleLocalImageGracePrune(
     clearTimeout(gracePruneTimer)
     gracePruneTimer = null
   }
-  let nextExpiry = Number.POSITIVE_INFINITY
+  // All entries have the same grace period, so the first live key expires first.
   for (const [key, until] of graceUntil) {
     if (!cache.has(key) || isLocalImageCacheKeyPinned(key)) {
       graceUntil.delete(key)
       continue
     }
-    if (until < nextExpiry) {
-      nextExpiry = until
-    }
+    gracePruneTimer = setTimeout(
+      () => {
+        gracePruneTimer = null
+        onExpire()
+      },
+      Math.max(1, until - now)
+    )
+    break
   }
-  if (nextExpiry === Number.POSITIVE_INFINITY) {
-    return
-  }
-  gracePruneTimer = setTimeout(
-    () => {
-      gracePruneTimer = null
-      onExpire()
-    },
-    Math.max(1, nextExpiry - now)
-  )
 }
 
 export function findUnpinnedLocalImageEvictionCandidate(
@@ -212,11 +217,13 @@ export function measureLocalImageCacheUsage(
     const bytes = bytesByKey.get(key) ?? 0
     if (isLocalImageCacheKeyPinned(key)) {
       pinnedBytes += bytes
-    } else if (now !== undefined && isLocalImageGraceProtected(key, now)) {
+      continue
+    }
+    unpinnedEntries += 1
+    if (now !== undefined && isLocalImageGraceProtected(key, now)) {
       graceBytes += bytes
     } else {
       unpinnedBytes += bytes
-      unpinnedEntries += 1
     }
   }
   return { pinnedBytes, graceBytes, unpinnedBytes, unpinnedEntries }
@@ -248,7 +255,7 @@ export function pruneLocalImageCacheEntries(
   onExpire: () => void
 ): string[] {
   const evictedKeys: string[] = []
-  pruneExpiredLocalImageGraceEntries(cache, bytesByKey, limits.maxUnpinnedBytes, now, evictedKeys)
+  pruneLocalImageGraceEntries(cache, bytesByKey, limits, now, evictedKeys)
   // Discard orphaned entries and expired oversized unpinned entries first so one large image never flushes thumbnails.
   for (const [key, byteLength] of bytesByKey) {
     if (!cache.has(key)) {
@@ -270,6 +277,15 @@ export function pruneLocalImageCacheEntries(
     now
   )
   let totalBytes = pinnedBytes + graceBytes + unpinnedBytes
+  const ordinaryCandidate = () =>
+    findUnpinnedLocalImageEvictionCandidate(
+      cache,
+      bytesByKey,
+      limits.maxUnpinnedBytes,
+      undefined,
+      now
+    )
+  const graceCandidate = () => findGraceLocalImageEvictionCandidate(cache, undefined, now)
   while (
     unpinnedEntries > limits.maxUnpinnedEntries ||
     unpinnedBytes > limits.maxUnpinnedBytes ||
@@ -281,33 +297,17 @@ export function pruneLocalImageCacheEntries(
     const totalDeficit = totalBytes - limits.maxPinnedBytes
     const candidate =
       !overUnpinned && overTotal && unpinnedBytes < totalDeficit
-        ? (findGraceLocalImageEvictionCandidate(cache, undefined, now) ??
-          findUnpinnedLocalImageEvictionCandidate(
-            cache,
-            bytesByKey,
-            limits.maxUnpinnedBytes,
-            undefined,
-            now
-          ))
-        : (findUnpinnedLocalImageEvictionCandidate(
-            cache,
-            bytesByKey,
-            limits.maxUnpinnedBytes,
-            undefined,
-            now
-          ) ??
-          (overTotal ? findGraceLocalImageEvictionCandidate(cache, undefined, now) : undefined))
+        ? (graceCandidate() ?? ordinaryCandidate())
+        : (ordinaryCandidate() ?? (overTotal ? graceCandidate() : undefined))
     if (candidate === undefined) {
       break
     }
     const wasProtected = isLocalImageGraceProtected(candidate, now)
     const evictedBytes = evictLocalImageCacheKey(cache, bytesByKey, candidate, evictedKeys)
-    if (wasProtected) {
-      graceBytes -= evictedBytes
-    } else {
+    if (!wasProtected) {
       unpinnedBytes -= evictedBytes
-      unpinnedEntries -= 1
     }
+    unpinnedEntries -= 1
     totalBytes -= evictedBytes
   }
   scheduleLocalImageGracePrune(now, cache, onExpire)
