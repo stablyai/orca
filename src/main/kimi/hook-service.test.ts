@@ -57,6 +57,22 @@ describe('Kimi hook config ownership', () => {
     expect(existsSync(join(home, '.orca'))).toBe(false)
   })
 
+  it('keeps reporting a managed command when the table cannot be safely rewritten', async () => {
+    const hook = `[[hooks]]\nevent = "Stop"\ncommand = "${command}"\n`
+    for (const text of [
+      `${hook}matcher = """\n[a-z]*\n"""\n`,
+      `${buildManagedKimiHooksBlock(command)}\n[settings]\nnotes = """\n`
+    ]) {
+      writeFileSync(configPath, text)
+      const retained = { state: 'error', managedHooksPresent: true }
+      expect(kimiHookService.getStatus()).toMatchObject(retained)
+      expect(kimiHookService.remove()).toMatchObject(retained)
+      expect(kimiHookService.install()).toMatchObject(retained)
+      expect(await kimiHookService.installRemote(localDiskSftp(), home)).toMatchObject(retained)
+      expect(readFileSync(configPath, 'utf-8')).toBe(text)
+    }
+  })
+
   it('drops the block an older install appended, locally and remotely', async () => {
     const broken = `${inline}\n${buildManagedKimiHooksBlock(command)}\n`
     writeFileSync(configPath, broken)

@@ -5,7 +5,7 @@ import {
   applyManagedKimiHooks,
   buildManagedKimiHooksBlock,
   KIMI_HOOK_EVENTS,
-  readManagedKimiHookEvents,
+  inspectManagedKimiHooks,
   removeManagedKimiHooks,
   type ManagedCommandMatcher
 } from './kimi-hook-config-toml'
@@ -159,7 +159,7 @@ describe('TOML basic-string command ownership', () => {
     install(configText, posixCommand, isManagedPosix)
 
   it('counts every event in the POSIX block Orca writes', () => {
-    const events = readManagedKimiHookEvents(
+    const { events } = inspectManagedKimiHooks(
       buildManagedKimiHooksBlock(posixCommand),
       isManagedPosix
     )
