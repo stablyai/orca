@@ -2985,7 +2985,12 @@
       "vimMode": "Modo Vim",
       "title": "Atalhos do editor",
       "description": "Use os movimentos e comandos do Vim em arquivos e diffs editáveis.",
-      "default": "Padrão"
+      "default": "Padrão",
+      "insertEscape": {
+        "title": "Escape no modo de inserção",
+        "description": "Teclas digitadas rapidamente no modo de inserção que funcionam como Esc, como jj ou jk. Deixe em branco para desativar.",
+        "keyword": "escape"
+      }
     },
     "editorEndOfLine": {
       "title": "Finais de linha",

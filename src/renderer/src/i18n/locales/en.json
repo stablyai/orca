@@ -2450,7 +2450,12 @@
       "vimMode": "Vim mode",
       "title": "Editor keybindings",
       "description": "Use Vim motions and commands in editable files and diffs.",
-      "default": "Default"
+      "default": "Default",
+      "insertEscape": {
+        "title": "Insert mode escape",
+        "description": "Keys typed quickly in insert mode that act as Esc, such as jj or jk. Leave blank to turn off.",
+        "keyword": "escape"
+      }
     },
     "editorEndOfLine": {
       "title": "Line endings",

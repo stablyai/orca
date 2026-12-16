@@ -897,7 +897,12 @@
       "vimMode": "Vim 模式",
       "title": "编辑器快捷键",
       "description": "在可编辑的文件和差异视图中使用 Vim 移动键和命令。",
-      "default": "默认"
+      "default": "默认",
+      "insertEscape": {
+        "title": "插入模式退出键",
+        "description": "在插入模式中快速输入时视为 Esc 的按键，例如 jj 或 jk。留空即可关闭。",
+        "keyword": "退出"
+      }
     },
     "editorEndOfLine": {
       "title": "换行符",

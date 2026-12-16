@@ -2100,7 +2100,12 @@
       "vimMode": "Vim-Modus",
       "title": "Tastenbelegung im Editor",
       "description": "Vim-Navigation und -Befehle in bearbeitbaren Dateien und Diffs verwenden.",
-      "default": "Standard"
+      "default": "Standard",
+      "insertEscape": {
+        "title": "Escape im Einfügemodus",
+        "description": "Schnell im Einfügemodus getippte Tasten, die wie Esc wirken, zum Beispiel jj oder jk. Leer lassen zum Deaktivieren.",
+        "keyword": "Escape"
+      }
     },
     "editorEndOfLine": {
       "title": "Zeilenenden",

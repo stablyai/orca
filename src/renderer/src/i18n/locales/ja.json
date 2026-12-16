@@ -1081,7 +1081,12 @@
       "vimMode": "Vim モード",
       "title": "エディターのキーバインド",
       "description": "編集可能なファイルや差分で Vim の移動操作とコマンドを使います。",
-      "default": "デフォルト"
+      "default": "デフォルト",
+      "insertEscape": {
+        "title": "挿入モードのエスケープ",
+        "description": "挿入モードで素早く入力すると Esc として動作するキーです (jj や jk など)。空欄にするとオフになります。",
+        "keyword": "エスケープ"
+      }
     },
     "editorEndOfLine": {
       "title": "改行コード",

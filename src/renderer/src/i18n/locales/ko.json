@@ -897,7 +897,12 @@
       "vimMode": "Vim 모드",
       "title": "편집기 키바인딩",
       "description": "편집 가능한 파일과 diff에서 Vim 이동 키와 명령을 사용합니다.",
-      "default": "기본값"
+      "default": "기본값",
+      "insertEscape": {
+        "title": "입력 모드 Esc 대체 키",
+        "description": "입력 모드에서 빠르게 누르면 Esc로 동작하는 키입니다(예: jj, jk). 비워 두면 꺼집니다.",
+        "keyword": "이스케이프"
+      }
     },
     "editorEndOfLine": {
       "title": "줄 끝 형식",

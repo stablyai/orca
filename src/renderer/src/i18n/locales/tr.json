@@ -2655,7 +2655,12 @@
       "vimMode": "Vim modu",
       "title": "Düzenleyici tuş atamaları",
       "description": "Düzenlenebilir dosyalarda ve fark görünümlerinde Vim hareketlerini ve komutlarını kullanın.",
-      "default": "Varsayılan"
+      "default": "Varsayılan",
+      "insertEscape": {
+        "title": "Ekleme modundan çıkış",
+        "description": "Ekleme modunda hızlıca yazıldığında Esc gibi davranan tuşlar, örneğin jj veya jk. Kapatmak için boş bırakın.",
+        "keyword": "çıkış"
+      }
     },
     "editorEndOfLine": {
       "title": "Satır sonları",

@@ -906,7 +906,12 @@
       "vimMode": "Modo Vim",
       "title": "Atajos del editor",
       "description": "Usa los movimientos y comandos de Vim en archivos y diferencias editables.",
-      "default": "Predeterminados"
+      "default": "Predeterminados",
+      "insertEscape": {
+        "title": "Escape en modo inserción",
+        "description": "Teclas pulsadas rápidamente en modo inserción que actúan como Esc, como jj o jk. Déjalo vacío para desactivarlo.",
+        "keyword": "escape"
+      }
     },
     "editorEndOfLine": {
       "title": "Finales de línea",

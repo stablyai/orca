@@ -1944,7 +1944,12 @@
       "vimMode": "Vim 模式",
       "title": "編輯器快速鍵",
       "description": "在可編輯的檔案和差異檢視中使用 Vim 移動鍵和指令。",
-      "default": "預設"
+      "default": "預設",
+      "insertEscape": {
+        "title": "插入模式退出鍵",
+        "description": "在插入模式中快速輸入時視為 Esc 的按鍵，例如 jj 或 jk。留空即可關閉。",
+        "keyword": "退出"
+      }
     },
     "editorEndOfLine": {
       "title": "行尾字元",
