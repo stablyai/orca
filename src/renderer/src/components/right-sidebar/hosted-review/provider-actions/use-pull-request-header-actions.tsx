@@ -19,7 +19,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { HostedReviewActionModel } from './HostedReviewActions'
 import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 import {
-  ActionTooltip,
+  HeaderActionTooltip,
   AiBlockerActionButton,
   MergedReviewActions,
   shouldUseAutoMergePrimary,
@@ -244,10 +244,11 @@ export function usePullRequestHeaderActions(props: {
   const mergeSplit = (
     <TooltipProvider>
       <ButtonGroup className="shrink-0">
-        <ActionTooltip
+        <HeaderActionTooltip
           disabled={mergeDisabled}
-          showEnabled={Boolean(mergeActionHint)}
-          text={mergeDisabled ? resolvedMerge.tooltip : mergeActionHint}
+          label={mergeLabel}
+          hint={mergeActionHint}
+          text={resolvedMerge.tooltip}
           className={cn('inline-flex shrink-0', hasMenuItems && '[&>button]:rounded-r-none')}
         >
           <FitButton
@@ -260,7 +261,7 @@ export function usePullRequestHeaderActions(props: {
             label={mergeLabel}
             icon={<MergeIcon className={cn('size-3.5', spin)} />}
           />
-        </ActionTooltip>
+        </HeaderActionTooltip>
         {hasMenuItems && useGreenMerge && (
           <span aria-hidden className={divCls}>
             <span className="block size-full bg-white/25" />

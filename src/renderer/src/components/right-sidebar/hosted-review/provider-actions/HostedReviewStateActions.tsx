@@ -76,6 +76,24 @@ export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction })
   )
 }
 
+/** ActionTooltip for a header action whose label can step down to an icon: it then names the action. */
+export function HeaderActionTooltip(
+  p: Omit<React.ComponentProps<typeof ActionTooltip>, 'showEnabled'> & {
+    label: string
+    hint?: string
+  }
+) {
+  const iconOnly = useIconOnlyHeaderAction()
+  const { label, hint, ...rest } = p
+  return (
+    <ActionTooltip
+      {...rest}
+      showEnabled={Boolean(hint) || iconOnly}
+      text={p.disabled ? p.text : (hint ?? label)}
+    />
+  )
+}
+
 export function ActionTooltip(p: {
   disabled: boolean
   showEnabled?: boolean

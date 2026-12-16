@@ -9,7 +9,6 @@ import type { ChecksPanelRefreshState } from '../refresh/use-checks-panel-manual
 import type { ChecksPanelAiQueueState } from '../review-actions/use-checks-panel-ai-queue'
 import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
 import type { ChecksPanelComposerState } from '../review-actions/use-checks-panel-composer-state'
-import type { ChecksPanelBranchActionsState } from '../review-actions/use-checks-panel-branch-actions'
 
 export type ChecksPanelActiveContentModel = Pick<
   ChecksPanelControllerState,
@@ -29,7 +28,6 @@ export type ChecksPanelActiveContentModel = Pick<
   | 'commentsLoaded'
   | 'commentsLoading'
   | 'commentsSelectionClearRequest'
-  | 'conflictDetailsRefreshing'
   | 'detachedHeadDisplay'
   | 'editingTitle'
   | 'gitLabPipelineCheck'
@@ -37,7 +35,6 @@ export type ChecksPanelActiveContentModel = Pick<
   | 'isPanelVisible'
   | 'isRefreshing'
   | 'isResolvingConflictsWithAI'
-  | 'isSyncingBranch'
   | 'pendingCommentResolutionRef'
   | 'repo'
   | 'saveLaunchActionDefault'
@@ -94,5 +91,4 @@ export type ChecksPanelActiveContentModel = Pick<
   Pick<ChecksPanelRefreshState, 'handleRefresh' | 'manualRefreshError'> &
   Pick<ChecksPanelAiQueueState, 'handleResolveCommentsWithAI' | 'handleResolveConflictsWithAI'> &
   Pick<ChecksPanelReviewState, 'sourceControlAiActionsVisible'> &
-  Pick<ChecksPanelComposerState, 'stateRequestKey'> &
-  Pick<ChecksPanelBranchActionsState, 'handleSyncBranch'>
+  Pick<ChecksPanelComposerState, 'stateRequestKey'>
