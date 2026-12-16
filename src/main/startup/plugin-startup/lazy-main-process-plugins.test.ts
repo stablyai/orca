@@ -18,7 +18,10 @@ import {
 import type * as IdlePluginInventory from './idle-plugin-inventory'
 import { setupMainProcessPlugins } from './lazy-main-process-plugins'
 import type { InitializeMainProcessPluginsOptions } from './main-process-plugins'
-import { createPluginAutoUpdateStartupController } from './plugin-startup-background-tasks'
+import {
+  createPluginAutoUpdateStartupController,
+  createPluginEffectiveEnablementSync
+} from './plugin-startup-background-tasks'
 import { PluginDiscoveryTracker } from '../../plugins/activation/plugin-refresh-settlement'
 import {
   ensurePluginRuntimeForRpc,
@@ -29,7 +32,13 @@ import {
   setPluginSystemToggleForRpc
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import { PLUGIN_LIST_METHODS } from '../../runtime/rpc/methods/plugins/plugin-list-rpc'
-import { PLUGIN_METHODS } from '../../runtime/rpc/methods/plugins/plugins'
+import {
+  PLUGIN_METHODS,
+  requirePluginServiceReady
+} from '../../runtime/rpc/methods/plugins/plugins'
+import { handleSetPluginSystemEnabledRpc } from '../../runtime/rpc/methods/plugins/plugin-system-enabled-rpc'
+import type { PluginMarketplaceServicesPair } from './lazy-plugin-marketplace-services'
+import { watchTeamPluginPolicy } from './team-plugin-policy-reconciliation'
 import { eraseRpcMethods, type RpcContext } from '../../runtime/rpc/core'
 
 type TeamCapabilitiesStub = {
@@ -83,6 +92,7 @@ vi.mock('./idle-plugin-inventory', async (actual) => {
 
 vi.mock('../../orca-profiles/cloud-auth/active-team-capabilities', () => ({
   getActiveTeamCapabilities: () => mocks.activeTeamCapabilities.current,
+  getActiveTeamProfileScope: () => undefined,
   onTeamCapabilitiesInvalidated: (listener: () => void) => {
     mocks.teamPolicyListeners.add(listener)
     return () => {
@@ -150,6 +160,25 @@ function createStubPluginService(overrides: Record<string, unknown> = {}): Plugi
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub PluginService provides the exact fields exercised by each test.
   return stub as unknown as PluginService
+}
+
+function discoveryService(
+  tracker: PluginDiscoveryTracker,
+  refresh?: () => Promise<void>
+): PluginService {
+  return createStubPluginService({
+    getLatestEnqueuedScanId: tracker.getLatestEnqueuedScanId,
+    getLastDiscovery: tracker.getLastDiscovery,
+    onDiscoveryCompleted: tracker.subscribe,
+    refresh
+  })
+}
+
+function bindOnStartup(service: PluginService): void {
+  mocks.initializeMainProcessPlugins.mockImplementationOnce(async (core) => {
+    core.pluginService = service
+    setPluginServiceForRpc(service)
+  })
 }
 
 function createStubAppEnvironment(userDataPath: string, version: string): AppEnvironment {
@@ -321,26 +350,13 @@ describe('lazy main-process plugin startup invariants', () => {
     const core = createTestCore()
     const store = createTestStore()
     const initGate = Promise.withResolvers<void>()
-    const refresh = vi.fn(async () => {})
-    mocks.initializeMainProcessPlugins.mockImplementationOnce(async (c) => {
-      const service = createStubPluginService({
-        options: {
-          isPluginSystemEnabled: () => store.getSettings().pluginSystemEnabled === true,
-          userDataPath: '/tmp/orca-test-userdata',
-          hostVersion: '1.0.0',
-          getDevPluginPaths: () => [],
-          getPluginConsents: () => ({}),
-          getDisabledPlugins: () => []
-        },
+    bindOnStartup(
+      createStubPluginService({
         initialize: () => initGate.promise,
-        whenReady: async () => {},
-        getDiscovered: () => [],
         getLatestRefresh: () => initGate.promise,
-        refresh
+        refresh: async () => {}
       })
-      c.pluginService = service
-      setPluginServiceForRpc(service)
-    })
+    )
 
     await setupMainProcessPlugins(core, store)
     const firstEnable = rpcMethod('plugins.setSystemEnabled').handler({ enabled: true }, rpcContext)
@@ -358,70 +374,227 @@ describe('lazy main-process plugin startup invariants', () => {
     core.stopLazyPluginWatchers?.()
   })
 
-  it('waits for matching enabled discovery before starting auto-updater and stops immediately on disable', () => {
+  it('starts updates only on fresh enabled inventory across manual mode and rapid toggles', () => {
     const core = createTestCore()
+    const store = createTestStore({ pluginSystemEnabled: true, pluginUpdatePolicy: 'manual' })
     const tracker = new PluginDiscoveryTracker()
-    const service = createStubPluginService({
-      getDiscoveryGeneration: () => tracker.getGeneration(),
-      getEnabledDiscoveryGeneration: () => tracker.getEnabledGeneration(),
-      onDiscoveryCompleted: (listener: (event: { generation: number; enabled: boolean }) => void) =>
-        tracker.subscribe(listener)
-    })
+    const service = discoveryService(tracker)
     core.pluginService = service
-    let wanted = true
-    const syncPluginAutoUpdate = vi.fn()
-    const controller = createPluginAutoUpdateStartupController({
+    const runs: number[] = []
+    let running = false
+    const isAutoUpdateOn = () => store.getSettings().pluginUpdatePolicy === 'auto'
+    const isAutoUpdateWanted = () =>
+      store.getSettings().pluginSystemEnabled === true && isAutoUpdateOn()
+    const autoUpdateStartup = createPluginAutoUpdateStartupController({
       core,
       pluginService: service,
       delayMs: 60_000,
-      isAutoUpdateWanted: () => wanted,
-      syncPluginAutoUpdate
+      isAutoUpdateWanted,
+      syncPluginAutoUpdate: () => {
+        running = isAutoUpdateWanted()
+        if (running) {
+          runs.push(tracker.getLastDiscovery()?.scanId ?? 0)
+        }
+      }
     })
+    const enablement = createPluginEffectiveEnablementSync({
+      store,
+      isPackaged: false,
+      requestBundledPluginBootstrap: vi.fn(),
+      requestOfficialMarketplaceSeed: vi.fn(),
+      refreshKillList: vi.fn(),
+      syncKillListPeriodicRefresh: vi.fn(),
+      autoUpdateStartup
+    })
+    const toggle = (pluginSystemEnabled: boolean) => {
+      store.updateSettings({ pluginSystemEnabled })
+      enablement.sync()
+      return tracker.allocateScanId()
+    }
 
-    // Lifting a startup ban before enabled discovery completes must wait instead of running against empty inventory.
-    controller.syncAfterEnabledDiscovery(service.getEnabledDiscoveryGeneration())
-    expect(syncPluginAutoUpdate).not.toHaveBeenCalled()
+    tracker.recordCompleted(tracker.allocateScanId(), true)
+    tracker.recordCompleted(toggle(false), false)
+    const manualEnable = toggle(true)
+    store.updateSettings({ pluginUpdatePolicy: 'auto' })
+    enablement.sync(true)
+    expect(runs).toEqual([])
+    tracker.recordCompleted(manualEnable, true)
+    expect(runs).toEqual([3])
 
-    // A disabled discovery does not satisfy the enabled-discovery wait.
-    tracker.recordCompleted(false)
-    expect(syncPluginAutoUpdate).not.toHaveBeenCalled()
-
-    // Once enabled discovery succeeds, auto-update runs immediately.
-    tracker.recordCompleted(true)
-    expect(syncPluginAutoUpdate).toHaveBeenCalledTimes(1)
-
-    // Disabling stops updates immediately without waiting for discovery.
-    wanted = false
-    controller.stopNow()
-    expect(syncPluginAutoUpdate).toHaveBeenCalledTimes(2)
-    controller.dispose()
+    const stale = tracker.allocateScanId()
+    const disabled = toggle(false)
+    expect(running).toBe(false)
+    const fresh = toggle(true)
+    tracker.recordCompleted(stale, true)
+    tracker.recordCompleted(disabled, false)
+    expect(runs).toEqual([3])
+    tracker.recordCompleted(fresh, true)
+    expect(runs).toEqual([3, 6])
+    autoUpdateStartup.dispose()
   })
+
+  it('reports a team ban during cold discovery after background rollback', async () => {
+    const core = createTestCore()
+    const store = createTestStore()
+    const init = Promise.withResolvers<void>()
+    bindOnStartup(
+      createStubPluginService({
+        initialize: () => init.promise,
+        getLatestRefresh: () => init.promise,
+        refresh: async () => {}
+      })
+    )
+
+    await setupMainProcessPlugins(core, store)
+    const rolledBack = Promise.withResolvers<void>()
+    store.onSettingsChanged(({ pluginSystemEnabled }) => {
+      if (pluginSystemEnabled === false) {
+        rolledBack.resolve()
+      }
+    })
+    const enable = handleSetPluginSystemEnabledRpc({
+      enabled: true,
+      requireServiceReady: async (options) => {
+        const service = await requirePluginServiceReady(options)
+        await rolledBack.promise
+        return service
+      },
+      listPlugins: async () => []
+    })
+    await core.pendingPluginInitialization
+    mocks.activeTeamCapabilities.current = {
+      flags: { [ORCA_CLOUD_TEAM_POLICY_FLAGS.plugins]: false }
+    }
+    init.resolve()
+    await expect(enable).rejects.toThrow(/team policy/i)
+    expect(store.getSettings().pluginSystemEnabled).toBe(false)
+    core.stopLazyPluginWatchers?.()
+  })
+
+  it.each(['cold', 'warm'])(
+    'shares a %s enable through discovery and listing despite a later policy failure',
+    async (mode) => {
+      const core = createTestCore()
+      const store = createTestStore()
+      const discovery = Promise.withResolvers<void>()
+      const listing = Promise.withResolvers<void>()
+      const startedListing = Promise.withResolvers<void>()
+      const policy = Promise.withResolvers<void>()
+      let latest = discovery.promise
+      bindOnStartup(
+        createStubPluginService({
+          initialize: () => discovery.promise,
+          getLatestRefresh: () => latest,
+          refresh: () => discovery.promise
+        })
+      )
+      await setupMainProcessPlugins(core, store)
+      if (mode === 'warm') {
+        await ensurePluginRuntimeForRpc()
+      }
+
+      const enable = () =>
+        handleSetPluginSystemEnabledRpc({
+          enabled: true,
+          requireServiceReady: requirePluginServiceReady,
+          listPlugins: async () => {
+            startedListing.resolve()
+            await listing.promise
+            return []
+          }
+        })
+      const first = enable()
+      await core.pendingPluginInitialization
+      latest = policy.promise
+      const duringDiscovery = enable()
+      discovery.resolve()
+      await startedListing.promise
+      const duringListing = enable()
+      policy.reject(new Error('unrelated policy scan failed'))
+      await policy.promise.catch(() => {})
+      listing.resolve()
+      const [result, second, third] = await Promise.all([first, duringDiscovery, duringListing])
+      expect(result).toEqual({ enabled: true, plugins: [] })
+      expect(second).toBe(result)
+      expect(third).toBe(result)
+      expect(store.getSettings().pluginSystemEnabled).toBe(true)
+      core.stopLazyPluginWatchers?.()
+    }
+  )
+
+  it.each(['next discovery', 'timed retry'])(
+    'waits for fresh inventory on %s after a policy scan fails',
+    async (recovery) => {
+      const tracker = new PluginDiscoveryTracker()
+      const older = tracker.allocateScanId()
+      const policy = Promise.withResolvers<void>()
+      const fresh = Promise.withResolvers<void>()
+      const installedFrom = Promise.withResolvers<number>()
+      const service = discoveryService(tracker, () => {
+        const id = tracker.allocateScanId()
+        return id === 2
+          ? policy.promise
+          : fresh.promise.then(() => tracker.recordCompleted(id, true))
+      })
+      const services = {
+        marketplace: {},
+        installer: {
+          readInstallLockfile: async () => {
+            installedFrom.resolve(tracker.getLastDiscovery()?.scanId ?? 0)
+            return {
+              plugins: { 'acme.req': { pluginKey: 'acme.req', source: { kind: 'bundled' } } }
+            }
+          }
+        }
+      }
+      mocks.activeTeamCapabilities.current = {
+        flags: {},
+        teamPolicy: { requiredPlugins: ['acme.req'] }
+      }
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+      if (recovery === 'timed retry') {
+        tracker.recordCompleted(older, true)
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an installed bundled plugin needs only the lockfile read.
+      const getServices = async () => services as unknown as PluginMarketplaceServicesPair
+      const stop = watchTeamPluginPolicy(service, getServices, 0, createTestStore())
+      try {
+        if (recovery === 'next discovery') {
+          tracker.recordCompleted(older, true)
+        }
+        policy.reject(new Error('policy discovery failed'))
+        await policy.promise.catch(() => {})
+        if (recovery === 'timed retry') {
+          now.mockReturnValue(1_000 + 15 * 60_000)
+          for (const listener of mocks.teamPolicyListeners) {
+            listener()
+          }
+        } else {
+          void service.refresh()
+        }
+        expect(tracker.getLatestEnqueuedScanId()).toBe(3)
+        fresh.resolve()
+        await expect(installedFrom.promise).resolves.toBe(3)
+      } finally {
+        stop()
+        now.mockRestore()
+      }
+    }
+  )
 
   it('rolls back and reconciles bound service when initial refresh fails after cold enable', async () => {
     const core = createTestCore()
     const store = createTestStore()
     const refresh = vi.fn(async () => {})
-    mocks.initializeMainProcessPlugins.mockImplementationOnce(async (c) => {
-      const initFailure = Promise.reject(new Error('discovery failed'))
-      void initFailure.catch(() => {})
-      const service = createStubPluginService({
-        options: {
-          isPluginSystemEnabled: () => store.getSettings().pluginSystemEnabled === true,
-          userDataPath: '/tmp/orca-test-userdata',
-          hostVersion: '1.0.0',
-          getDevPluginPaths: () => [],
-          getPluginConsents: () => ({}),
-          getDisabledPlugins: () => []
-        },
+    const initFailure = Promise.reject(new Error('discovery failed'))
+    void initFailure.catch(() => {})
+    bindOnStartup(
+      createStubPluginService({
         initialize: () => initFailure,
-        whenReady: async () => {},
-        getDiscovered: () => [],
         getLatestRefresh: () => initFailure,
         refresh
       })
-      c.pluginService = service
-      setPluginServiceForRpc(service)
-    })
+    )
 
     await setupMainProcessPlugins(core, store)
     await expect(

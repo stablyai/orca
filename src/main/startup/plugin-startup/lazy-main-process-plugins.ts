@@ -48,11 +48,10 @@ export async function setupMainProcessPlugins(core: DesktopCore, store: Store): 
     if ('pluginSystemEnabled' in updates) {
       const nextEnabled = updates.pluginSystemEnabled === true
       const prevEnabled = lastKnownPluginSystemEnabled
-      lastKnownPluginSystemEnabled = nextEnabled
-      // Duplicate true->true writes during a pending cold enable join the same attempt instead of invalidating its rollback.
-      if (nextEnabled && prevEnabled && activeColdEnableRollback) {
+      if (nextEnabled === prevEnabled) {
         return
       }
+      lastKnownPluginSystemEnabled = nextEnabled
       systemToggleRevision += 1
       if (!core.pluginService || activeColdEnableRollback) {
         activeColdEnableRollback = nextEnabled

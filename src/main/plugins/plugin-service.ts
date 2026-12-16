@@ -43,8 +43,7 @@ import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginChangeEvent } from '../../shared/plugins/events/plugin-change-event'
 import {
   PluginDiscoveryTracker,
-  waitForPluginRefreshSettlement,
-  type PluginDiscoveryCompletedEvent
+  waitForPluginRefreshSettlement
 } from './activation/plugin-refresh-settlement'
 import { PluginReconciledRevisions } from './activation/plugin-reconciled-revisions'
 import { invokePluginWorkerCommand } from './commands/plugin-command-invocation'
@@ -136,13 +135,11 @@ export class PluginService {
 
   readonly notifyAppearanceChanged = () => this.notifyChanged(true)
 
-  readonly getDiscoveryGeneration = (): number => this.discovery.getGeneration()
+  readonly getLatestEnqueuedScanId = this.discovery.getLatestEnqueuedScanId
 
-  readonly getEnabledDiscoveryGeneration = (): number => this.discovery.getEnabledGeneration()
+  readonly getLastDiscovery = this.discovery.getLastDiscovery
 
-  readonly onDiscoveryCompleted = (
-    listener: (info: PluginDiscoveryCompletedEvent) => void
-  ): (() => void) => this.discovery.subscribe(listener)
+  readonly onDiscoveryCompleted = this.discovery.subscribe
 
   onChanged(listener: (event: PluginChangeEvent) => void): () => void {
     this.changeListeners.add(listener)
@@ -170,7 +167,10 @@ export class PluginService {
     const enabled = this.options.isPluginSystemEnabled()
     const devPaths = this.options.getDevPluginPaths()
     const consentLists = snapshotPluginConsentLists(this.options)
-    this.latestRefresh = this.enqueue(() => this.performRefresh(enabled, devPaths, consentLists))
+    const scanId = this.discovery.allocateScanId()
+    this.latestRefresh = this.enqueue(() =>
+      this.performRefresh(enabled, devPaths, consentLists, scanId)
+    )
     return this.latestRefresh
   }
 
@@ -184,7 +184,8 @@ export class PluginService {
   private async performRefresh(
     enabled: boolean,
     devPaths: string[],
-    consentLists: PluginConsentLists
+    consentLists: PluginConsentLists,
+    scanId: number
   ): Promise<void> {
     if (this.disposed) {
       return
@@ -223,7 +224,7 @@ export class PluginService {
       refresh: () => void this.refresh()
     })
     this.notifyChanged(false)
-    this.discovery.recordCompleted(enabled)
+    this.discovery.recordCompleted(scanId, enabled)
   }
 
   readonly getDiscovered = (): readonly DiscoveredPlugin[] => this.installed.discovered

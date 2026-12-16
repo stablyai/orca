@@ -209,9 +209,7 @@ export async function initializeMainProcessPlugins(
     rollbacks.push(() => autoUpdateStartup.dispose())
     const effectiveEnablementSync = createPluginEffectiveEnablementSync({
       store,
-      pluginService,
       isPackaged: app.isPackaged,
-      isAutoUpdateOn: () => isPluginAutoUpdateOn(store.getSettings()),
       requestBundledPluginBootstrap,
       requestOfficialMarketplaceSeed,
       refreshKillList: () => void killListService.refresh().catch(warnSafetyListRefresh),
@@ -253,6 +251,7 @@ export async function initializeMainProcessPlugins(
     const initialPolicySnapshot = teamPluginPolicySnapshot()
     // Initialization discovers manifests only; workers/panel reads wait for explicit triggers.
     const initialRefresh = core.pluginService.initialize()
+    const initialRefreshScanId = core.pluginService.getLatestEnqueuedScanId()
     void initialRefresh
       .then(() => {
         logStartupMilestone('plugin-system-initialized', {
@@ -272,7 +271,11 @@ export async function initializeMainProcessPlugins(
       reconcileTeamPolicyImmediately ? 0 : PLUGIN_MARKETPLACE_SEED_STARTUP_DELAY_MS,
       store,
       {
-        initialRefresh: { snapshot: initialPolicySnapshot, promise: initialRefresh },
+        initialRefresh: {
+          snapshot: initialPolicySnapshot,
+          scanId: initialRefreshScanId,
+          promise: initialRefresh
+        },
         onPolicyChanged: () => effectiveEnablementSync.sync()
       }
     )

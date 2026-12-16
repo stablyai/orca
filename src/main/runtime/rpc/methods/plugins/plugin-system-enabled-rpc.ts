@@ -14,7 +14,16 @@ import {
 const POLICY_BLOCKED_ERROR = 'Plugins are disabled by your team policy'
 const SUPERSEDED_ERROR = 'Plugin system state changed while applying toggle'
 
+type ToggleResult = { enabled: boolean; plugins: PluginHostListEntry[] }
+type PendingToggleOperation = {
+  enabled: boolean
+  owner: PluginSystemToggleForRpc['setEnabled']
+  isCurrent: () => boolean
+  promise: Promise<ToggleResult>
+}
+
 let fallbackToggleRevision = 0
+let activeToggleOperation: PendingToggleOperation | null = null
 
 function assertNotPolicyBlocked(enabled: boolean): void {
   if (enabled && isPluginSystemBlockedByTeamPolicy()) {
@@ -50,28 +59,20 @@ function createToggleTracker(toggle: PluginSystemToggleForRpc): {
   return {
     isCurrent,
     assertCurrent: (expectedEnabled: boolean) => {
+      assertNotPolicyBlocked(expectedEnabled)
       if (!isCurrent() || toggle.getEnabled() !== expectedEnabled) {
         throw new Error(SUPERSEDED_ERROR)
       }
-      assertNotPolicyBlocked(expectedEnabled)
     }
   }
 }
 
-async function awaitColdServiceRefresh(service: PluginService): Promise<void> {
-  const initRefresh = typeof service.initialize === 'function' ? service.initialize() : null
-  const latestRefresh =
-    typeof service.getLatestRefresh === 'function' ? service.getLatestRefresh() : null
-  if (initRefresh && latestRefresh && latestRefresh !== initRefresh) {
-    await Promise.all([initRefresh, latestRefresh])
-  } else if (initRefresh) {
-    await initRefresh
-  } else if (latestRefresh) {
-    await latestRefresh
-  } else {
-    await service.whenReady()
-    await service.refresh()
-  }
+function refreshAfterSettingsChange(
+  service: PluginService,
+  previousRefresh: Promise<void> | null
+): Promise<void> {
+  const nextRefresh = service.getLatestRefresh?.()
+  return nextRefresh && nextRefresh !== previousRefresh ? nextRefresh : service.refresh()
 }
 
 async function rollbackColdEnableIfOwner(
@@ -85,38 +86,28 @@ async function rollbackColdEnableIfOwner(
   }
   const bound = getPluginServiceForRpc()
   if (!toggle.getEnabled()) {
-    // Shared cold-enable settlement may have already flipped settings to false; wait for its disabled refresh.
-    const pendingRefresh =
-      bound && typeof bound.getLatestRefresh === 'function' ? bound.getLatestRefresh() : null
-    if (pendingRefresh && pendingRefresh !== failedRefresh) {
-      await pendingRefresh.catch(() => {})
-    } else if (bound) {
-      await bound.refresh().catch(() => {})
+    // Background rollback may already have queued the disabled scan.
+    if (bound) {
+      await refreshAfterSettingsChange(bound, failedRefresh).catch(() => {})
     }
     return
   }
   if (!tracker.isCurrent()) {
     return
   }
-  const beforeRollback =
-    bound && typeof bound.getLatestRefresh === 'function' ? bound.getLatestRefresh() : null
+  const beforeRollback = bound?.getLatestRefresh?.() ?? null
   fallbackToggleRevision += 1
   toggle.setEnabled(false)
-  if (!bound) {
-    return
+  if (bound) {
+    await refreshAfterSettingsChange(bound, beforeRollback).catch(() => {})
   }
-  const afterRollback =
-    typeof bound.getLatestRefresh === 'function' ? bound.getLatestRefresh() : null
-  await (afterRollback && afterRollback !== beforeRollback ? afterRollback : bound.refresh()).catch(
-    () => {}
-  )
 }
 
 export async function handleSetPluginSystemEnabledRpc(input: {
   enabled: boolean
   requireServiceReady: (options?: PluginRuntimeLoaderOptions) => Promise<PluginService>
   listPlugins: () => Promise<PluginHostListEntry[]>
-}): Promise<{ enabled: boolean; plugins: PluginHostListEntry[] }> {
+}): Promise<ToggleResult> {
   assertNotPolicyBlocked(input.enabled)
   let toggle = resolveToggleController()
   if (!toggle && !getPluginServiceForRpc()) {
@@ -126,68 +117,80 @@ export async function handleSetPluginSystemEnabledRpc(input: {
   if (!toggle) {
     throw new Error('Turning plugins on or off is not available on this runtime')
   }
+  const { enabled } = input
+  const wasEnabled = toggle.getEnabled()
+  if (
+    wasEnabled === enabled &&
+    activeToggleOperation?.enabled === enabled &&
+    activeToggleOperation.owner === toggle.setEnabled &&
+    activeToggleOperation.isCurrent()
+  ) {
+    return activeToggleOperation.promise
+  }
+
   const existingService = getPluginServiceForRpc()
-  const joiningPendingColdEnable =
-    input.enabled && toggle.getEnabled() && toggle.isColdEnablePending?.() === true
-  if (!existingService || joiningPendingColdEnable) {
-    const priorEnabled = toggle.getColdEnablePriorEnabled
-      ? toggle.getColdEnablePriorEnabled()
-      : toggle.getEnabled()
-    if (!joiningPendingColdEnable) {
-      fallbackToggleRevision += 1
-      toggle.setEnabled(input.enabled)
-    }
-    const tracker = createToggleTracker(toggle)
-    if (!input.enabled) {
-      const idle = await listIdlePluginsForRpc()
-      if (idle !== null) {
-        tracker.assertCurrent(false)
-        return { enabled: false, plugins: idle }
-      }
-    }
-    let failedRefresh: Promise<void> | null = null
-    try {
-      const service =
-        existingService ?? (await input.requireServiceReady({ activatedAtRuntime: input.enabled }))
-      failedRefresh =
-        typeof service.getLatestRefresh === 'function' ? service.getLatestRefresh() : null
-      if (!input.enabled) {
-        tracker.assertCurrent(false)
-      }
-      // Await cold discovery before supersession checks so a rejected init surfaces its real error even if background rollback already flipped settings to false.
-      await awaitColdServiceRefresh(service)
-      tracker.assertCurrent(input.enabled)
-      const plugins = await input.listPlugins()
-      tracker.assertCurrent(input.enabled)
-      return { enabled: input.enabled, plugins }
-    } catch (error) {
-      if (input.enabled) {
-        await rollbackColdEnableIfOwner(toggle, tracker, priorEnabled, failedRefresh)
-      } else {
+  const joiningColdEnable = enabled && wasEnabled && toggle.isColdEnablePending?.()
+  const priorEnabled = toggle.getColdEnablePriorEnabled?.() ?? wasEnabled
+  const previousRefresh = joiningColdEnable ? null : (existingService?.getLatestRefresh?.() ?? null)
+  if (wasEnabled !== enabled) {
+    fallbackToggleRevision += 1
+    toggle.setEnabled(enabled)
+  }
+  const tracker = createToggleTracker(toggle)
+
+  const settle = async (): Promise<ToggleResult> => {
+    if (existingService && !joiningColdEnable) {
+      await refreshAfterSettingsChange(existingService, previousRefresh)
+      tracker.assertCurrent(enabled)
+    } else {
+      if (!enabled) {
         const idle = await listIdlePluginsForRpc()
         if (idle !== null) {
           tracker.assertCurrent(false)
-          return { enabled: false, plugins: idle }
+          return { enabled, plugins: idle }
         }
       }
-      throw error
+      let initialRefresh: Promise<void> | null = null
+      try {
+        const service =
+          existingService ?? (await input.requireServiceReady({ activatedAtRuntime: enabled }))
+        // Later policy scans do not own this enable's rollback.
+        initialRefresh =
+          service.initialize?.() ??
+          service.getLatestRefresh?.() ??
+          service.whenReady().then(() => service.refresh())
+        await initialRefresh
+        tracker.assertCurrent(enabled)
+      } catch (error) {
+        if (enabled) {
+          await rollbackColdEnableIfOwner(toggle, tracker, priorEnabled, initialRefresh)
+        } else {
+          const idle = await listIdlePluginsForRpc()
+          if (idle !== null) {
+            tracker.assertCurrent(false)
+            return { enabled, plugins: idle }
+          }
+        }
+        throw error
+      }
+    }
+    const plugins = await input.listPlugins()
+    tracker.assertCurrent(enabled)
+    return { enabled, plugins }
+  }
+
+  const operation = {
+    enabled,
+    owner: toggle.setEnabled,
+    isCurrent: tracker.isCurrent,
+    promise: settle()
+  }
+  activeToggleOperation = operation
+  try {
+    return await operation.promise
+  } finally {
+    if (activeToggleOperation === operation) {
+      activeToggleOperation = null
     }
   }
-  const previousRefresh =
-    typeof existingService.getLatestRefresh === 'function'
-      ? existingService.getLatestRefresh()
-      : null
-  fallbackToggleRevision += 1
-  toggle.setEnabled(input.enabled)
-  const tracker = createToggleTracker(toggle)
-  const nextRefresh =
-    typeof existingService.getLatestRefresh === 'function'
-      ? existingService.getLatestRefresh()
-      : null
-  // Reuse the settings listener's refresh instead of queueing a duplicate discovery pass.
-  await (nextRefresh && nextRefresh !== previousRefresh ? nextRefresh : existingService.refresh())
-  tracker.assertCurrent(input.enabled)
-  const plugins = await input.listPlugins()
-  tracker.assertCurrent(input.enabled)
-  return { enabled: input.enabled, plugins }
 }

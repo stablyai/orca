@@ -32,7 +32,7 @@ export function teamPluginPolicySnapshot(): string | undefined {
 
 export type WatchTeamPluginPolicyOptions = {
   /** Shared initial discovery promise so an immediate policy wake reuses it instead of queueing a second pass. */
-  initialRefresh?: { snapshot: string | undefined; promise: Promise<void> }
+  initialRefresh?: { snapshot: string | undefined; scanId: number; promise: Promise<void> }
   onPolicyChanged?: () => void
 }
 
@@ -45,7 +45,7 @@ export function watchTeamPluginPolicy(
 ): () => void {
   let lastSnapshot: string | undefined = options?.initialRefresh?.snapshot
   let initialInstallPending = true
-  let pendingRecovery: { snapshot: string; minGeneration: number } | null = null
+  let pendingScan: { scanId: number; failed: boolean } | null = null
   let disposed = false
   let lastAttemptAt = 0
   let pending = Promise.resolve()
@@ -79,15 +79,14 @@ export function watchTeamPluginPolicy(
     const policy = team?.teamPolicy
     const scope = getActiveTeamProfileScope()
     const snapshot = teamPluginPolicySnapshot()
-    const currentGeneration = plugins.getDiscoveryGeneration?.() ?? 0
+    const lastDiscovery = plugins.getLastDiscovery()
     const changed = snapshot !== lastSnapshot
     const firstInstallPass = initialInstallPending && snapshot !== undefined
-    const recoveryReady =
-      pendingRecovery !== null &&
-      pendingRecovery.snapshot === snapshot &&
-      currentGeneration > pendingRecovery.minGeneration
+    const recoveryReady = pendingScan?.failed && (lastDiscovery?.scanId ?? 0) > pendingScan.scanId
     const retry =
-      Boolean(policy?.requiredPlugins?.length) && Date.now() - lastAttemptAt >= 15 * 60_000
+      (!pendingScan || pendingScan.failed) &&
+      Boolean(policy?.requiredPlugins?.length) &&
+      Date.now() - lastAttemptAt >= 15 * 60_000
     if (!changed && !firstInstallPass && !recoveryReady && !retry) {
       return
     }
@@ -96,41 +95,36 @@ export function watchTeamPluginPolicy(
       options?.onPolicyChanged?.()
     }
     initialInstallPending = false
-    pendingRecovery = null
     lastSnapshot = snapshot
     lastAttemptAt = Date.now()
+
+    const initial =
+      firstInstallPass && !changed && !initialRefreshFailed ? pendingInitialRefresh : null
+    pendingInitialRefresh = null
     // Revoke activation even if the previous installer is still waiting on its catalog.
-    let refreshed: Promise<void> | undefined
-    if (changed) {
-      pendingInitialRefresh = null
-      refreshed = plugins.refresh()
-    } else if (firstInstallPass) {
-      if (
-        pendingInitialRefresh &&
-        !initialRefreshFailed &&
-        pendingInitialRefresh.snapshot === snapshot
-      ) {
-        refreshed = pendingInitialRefresh.promise
-      } else if (currentGeneration === 0) {
-        refreshed = plugins.refresh()
-      }
-      pendingInitialRefresh = null
-    } else if (!recoveryReady && currentGeneration === 0) {
-      refreshed = plugins.refresh()
-    }
-    // Observe discovery failure independently of the installer queue so recovery never misses a refresh finishing before an older installer.
+    const needsRefresh = changed || !lastDiscovery || (pendingScan?.failed && !recoveryReady)
+    const refreshed = initial?.promise ?? (needsRefresh ? plugins.refresh() : undefined)
+    pendingScan = null
     if (refreshed && snapshot !== undefined) {
-      const expectedSnapshot = snapshot
-      void refreshed.catch(() => {
-        if (disposed || lastSnapshot !== expectedSnapshot) {
-          return
+      const scan = { scanId: initial?.scanId ?? plugins.getLatestEnqueuedScanId(), failed: false }
+      pendingScan = scan
+      // Arm recovery before the installer queue drains, ignoring successes queued before this policy.
+      void refreshed.then(
+        () => {
+          if (pendingScan === scan) {
+            pendingScan = null
+          }
+        },
+        () => {
+          if (disposed || pendingScan !== scan) {
+            return
+          }
+          scan.failed = true
+          if ((plugins.getLastDiscovery()?.scanId ?? 0) > scan.scanId) {
+            reconcile()
+          }
         }
-        if ((plugins.getDiscoveryGeneration?.() ?? 0) > currentGeneration) {
-          reconcile()
-          return
-        }
-        pendingRecovery = { snapshot: expectedSnapshot, minGeneration: currentGeneration }
-      })
+      )
     }
     pending = Promise.allSettled([pending, refreshed])
       .then(async ([, refresh]) => {
@@ -183,17 +177,11 @@ export function watchTeamPluginPolicy(
       })
   }
 
-  const stopDiscoveryWatch =
-    plugins.onDiscoveryCompleted?.(({ generation }) => {
-      if (
-        !disposed &&
-        pendingRecovery !== null &&
-        pendingRecovery.snapshot === lastSnapshot &&
-        generation > pendingRecovery.minGeneration
-      ) {
-        reconcile()
-      }
-    }) ?? null
+  const stopDiscoveryWatch = plugins.onDiscoveryCompleted(({ scanId }) => {
+    if (!disposed && pendingScan?.failed && scanId > pendingScan.scanId) {
+      reconcile()
+    }
+  })
   const unsubscribe = onTeamCapabilitiesInvalidated(reconcile)
   let initial: ReturnType<typeof setTimeout> | null = null
   if (scheduleDelayMs <= 0) {
@@ -204,7 +192,7 @@ export function watchTeamPluginPolicy(
   }
   return () => {
     disposed = true
-    stopDiscoveryWatch?.()
+    stopDiscoveryWatch()
     if (initial) {
       clearTimeout(initial)
     }

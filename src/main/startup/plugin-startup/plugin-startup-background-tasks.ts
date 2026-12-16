@@ -51,13 +51,14 @@ export function createPluginAutoUpdateStartupController(input: {
 }): {
   onInitialDiscoverySettled: (immediate: boolean) => void
   onInitialDiscoveryFailed: () => void
-  syncAfterEnabledDiscovery: (minEnabledGeneration: number) => void
+  onEnabled: () => void
+  onUpdatePolicyChanged: () => void
   stopNow: () => void
   dispose: () => void
 } {
   let started = false
+  let firstEnabledScanId = 1
   let timer: ReturnType<typeof setTimeout> | null = null
-  let pendingMinEnabledGeneration: number | null = null
   let stopDiscoveryWatch: (() => void) | null = null
 
   const clearTimer = (): void => {
@@ -68,7 +69,6 @@ export function createPluginAutoUpdateStartupController(input: {
   }
 
   const clearDiscoveryWatch = (): void => {
-    pendingMinEnabledGeneration = null
     stopDiscoveryWatch?.()
     stopDiscoveryWatch = null
   }
@@ -83,7 +83,12 @@ export function createPluginAutoUpdateStartupController(input: {
     input.syncPluginAutoUpdate(true)
   }
 
-  const syncAfterEnabledDiscovery = (minEnabledGeneration: number): void => {
+  const hasEnabledInventory = (): boolean => {
+    const last = input.pluginService.getLastDiscovery()
+    return last !== null && last.enabled && last.scanId >= firstEnabledScanId
+  }
+
+  const syncAfterEnabledDiscovery = (): void => {
     if (input.core.pluginService !== input.pluginService) {
       return
     }
@@ -92,20 +97,12 @@ export function createPluginAutoUpdateStartupController(input: {
       return
     }
     clearTimer()
-    if (input.pluginService.getEnabledDiscoveryGeneration() > minEnabledGeneration) {
+    if (hasEnabledInventory()) {
       runEnabledSync()
       return
     }
-    pendingMinEnabledGeneration =
-      pendingMinEnabledGeneration === null
-        ? minEnabledGeneration
-        : Math.max(pendingMinEnabledGeneration, minEnabledGeneration)
-    stopDiscoveryWatch ??= input.pluginService.onDiscoveryCompleted(({ generation, enabled }) => {
-      if (
-        enabled &&
-        pendingMinEnabledGeneration !== null &&
-        generation > pendingMinEnabledGeneration
-      ) {
+    stopDiscoveryWatch ??= input.pluginService.onDiscoveryCompleted(() => {
+      if (hasEnabledInventory()) {
         runEnabledSync()
       }
     })
@@ -125,14 +122,14 @@ export function createPluginAutoUpdateStartupController(input: {
     onInitialDiscoverySettled: (immediate) => {
       if (
         started ||
-        pendingMinEnabledGeneration !== null ||
+        stopDiscoveryWatch !== null ||
         input.core.pluginService !== input.pluginService ||
         !input.isAutoUpdateWanted()
       ) {
         return
       }
-      if (input.pluginService.getEnabledDiscoveryGeneration() === 0) {
-        syncAfterEnabledDiscovery(0)
+      if (!hasEnabledInventory()) {
+        syncAfterEnabledDiscovery()
         return
       }
       if (immediate) {
@@ -147,10 +144,15 @@ export function createPluginAutoUpdateStartupController(input: {
     },
     onInitialDiscoveryFailed: () => {
       if (!started && input.isAutoUpdateWanted()) {
-        syncAfterEnabledDiscovery(0)
+        syncAfterEnabledDiscovery()
       }
     },
-    syncAfterEnabledDiscovery,
+    onEnabled: () => {
+      // Settings and policy listeners enqueue discovery after this callback, even in manual mode.
+      firstEnabledScanId = input.pluginService.getLatestEnqueuedScanId() + 1
+      syncAfterEnabledDiscovery()
+    },
+    onUpdatePolicyChanged: syncAfterEnabledDiscovery,
     stopNow,
     dispose: () => {
       clearTimer()
@@ -161,16 +163,14 @@ export function createPluginAutoUpdateStartupController(input: {
 
 export function createPluginEffectiveEnablementSync(input: {
   store: Store
-  pluginService: PluginService
   isPackaged: boolean
-  isAutoUpdateOn: () => boolean
   requestBundledPluginBootstrap: () => void
   requestOfficialMarketplaceSeed: () => void
   refreshKillList: () => void
   syncKillListPeriodicRefresh: (enabled: boolean) => void
   autoUpdateStartup: Pick<
     ReturnType<typeof createPluginAutoUpdateStartupController>,
-    'syncAfterEnabledDiscovery' | 'stopNow'
+    'onEnabled' | 'onUpdatePolicyChanged' | 'stopNow'
   >
 }): { sync: (policyUpdate?: boolean) => void; resetBaseline: (allowed: boolean) => void } {
   let wasEffectivelyEnabled = isPluginSystemEffectivelyEnabled(input.store.getSettings())
@@ -193,21 +193,15 @@ export function createPluginEffectiveEnablementSync(input: {
         return
       }
       if (becameEnabled) {
+        input.autoUpdateStartup.onEnabled()
         input.requestBundledPluginBootstrap()
         input.requestOfficialMarketplaceSeed()
         if (input.isPackaged) {
           input.refreshKillList()
           input.syncKillListPeriodicRefresh(true)
         }
-        input.autoUpdateStartup.syncAfterEnabledDiscovery(
-          input.pluginService.getEnabledDiscoveryGeneration()
-        )
       } else if (policyUpdate) {
-        if (input.isAutoUpdateOn()) {
-          input.autoUpdateStartup.syncAfterEnabledDiscovery(0)
-        } else {
-          input.autoUpdateStartup.stopNow()
-        }
+        input.autoUpdateStartup.onUpdatePolicyChanged()
       }
     }
   }

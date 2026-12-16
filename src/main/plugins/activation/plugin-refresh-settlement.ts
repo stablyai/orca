@@ -1,25 +1,27 @@
-export type PluginDiscoveryCompletedEvent = { generation: number; enabled: boolean }
+export type PluginDiscoveryCompletedEvent = { readonly scanId: number; readonly enabled: boolean }
 
 export class PluginDiscoveryTracker {
-  private generation = 0
-  private enabledGeneration = 0
+  private latestEnqueuedScanId = 0
+  private lastDiscovery: PluginDiscoveryCompletedEvent | null = null
   private readonly listeners = new Set<(event: PluginDiscoveryCompletedEvent) => void>()
 
-  readonly getGeneration = (): number => this.generation
+  readonly getLatestEnqueuedScanId = (): number => this.latestEnqueuedScanId
 
-  readonly getEnabledGeneration = (): number => this.enabledGeneration
+  readonly getLastDiscovery = (): PluginDiscoveryCompletedEvent | null => this.lastDiscovery
 
-  subscribe(listener: (event: PluginDiscoveryCompletedEvent) => void): () => void {
+  allocateScanId(): number {
+    this.latestEnqueuedScanId += 1
+    return this.latestEnqueuedScanId
+  }
+
+  readonly subscribe = (listener: (event: PluginDiscoveryCompletedEvent) => void): (() => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
 
-  recordCompleted(enabled: boolean): void {
-    this.generation += 1
-    if (enabled) {
-      this.enabledGeneration = this.generation
-    }
-    const event = { generation: this.generation, enabled }
+  recordCompleted(scanId: number, enabled: boolean): void {
+    const event = { scanId, enabled }
+    this.lastDiscovery = event
     for (const listener of this.listeners) {
       listener(event)
     }
