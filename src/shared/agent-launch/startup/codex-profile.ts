@@ -88,10 +88,18 @@ export function codexCommandArgs(
     return []
   }
   const commands: CodexCommand[] = []
-  let exportedHome: string | null | undefined
-  let codexHomeExported = inheritedCodexHome !== undefined
-  let exportedCodexHome: string | null | undefined = inheritedCodexHome
-  let localCodexHome: string | null | undefined = inheritedCodexHome
+  type Variable = { local: string | null | undefined; exported: boolean | null }
+  const homeState: Variable = { local: undefined, exported: true }
+  const codexState: Variable = {
+    local: inheritedCodexHome,
+    exported: inheritedCodexHome !== undefined
+  }
+  const visible = (state: Variable, absent: string | null | undefined) =>
+    state.exported === null ? null : state.exported ? state.local : absent
+  const literal = ({ text, expanded }: { text: string; expanded: boolean }) => {
+    const value = text.slice(text.indexOf('=') + 1)
+    return expanded || value.startsWith('~') ? null : value
+  }
   let cwdChanged = false
   let words: { text: string; expanded: boolean }[] = []
   let previous = ''
@@ -114,51 +122,51 @@ export function codexCommandArgs(
       options += option.slice(1)
     }
     const operand = head
-    let home = exportedHome
-    let codexHome = exportedCodexHome
+    let home = visible(homeState, null)
+    let codexHome = visible(codexState, '')
     while (head < words.length && /^[A-Za-z_]\w*=/.test(words[head].text)) {
-      const { text, expanded } = words[head]
-      const value = text.slice(text.indexOf('=') + 1)
-      const literal = expanded || value.startsWith('~') ? null : value
-      if (text.startsWith('CODEX_HOME=')) {
-        codexHome = literal
-      } else if (text.startsWith('HOME=')) {
-        home = literal
+      const word = words[head++]
+      if (word.text.startsWith('CODEX_HOME=')) {
+        codexHome = literal(word)
+      } else if (word.text.startsWith('HOME=')) {
+        home = literal(word)
       }
-      head += 1
     }
-    const functionOnly = options.includes('f')
     if (shell === 'posix' && (exporting || unsetting || head === words.length)) {
-      // Only a foreground command changes the parent. A conditional may never run.
-      if (!isolated && !functionOnly) {
-        for (const { text } of words.slice(operand)) {
-          const key = text.split('=', 1)[0]
-          if (key === 'HOME') {
-            exportedHome = conditional || unsetting || options.includes('n') ? null : home
-          } else if (key === 'CODEX_HOME') {
-            if (conditional) {
-              exportedCodexHome = localCodexHome = null
-            } else if (unsetting) {
-              codexHomeExported = false
-              localCodexHome = undefined
-              exportedCodexHome = ''
-            } else {
-              if (text.includes('=')) {
-                localCodexHome = codexHome
-              }
-              if (exporting) {
-                codexHomeExported = !options.includes('n')
-                if (!codexHomeExported) {
-                  exportedCodexHome = ''
-                }
-              }
-              if (codexHomeExported) {
-                exportedCodexHome = localCodexHome === undefined ? '' : localCodexHome
-              }
+      const valid = exporting ? /^[np]*$/.test(options) : /^[vn]*$/.test(options)
+      if (!isolated && valid) {
+        for (const word of words.slice(operand)) {
+          const key = word.text.split('=', 1)[0]
+          const state = key === 'HOME' ? homeState : key === 'CODEX_HOME' ? codexState : null
+          if (!state) {
+            continue
+          }
+          if (conditional) {
+            state.local = null
+            if (exporting || unsetting) {
+              state.exported = null
+            }
+          } else if (unsetting) {
+            state.local = undefined
+            state.exported = false
+          } else {
+            if (word.text.includes('=')) {
+              state.local = literal(word)
+            }
+            if (exporting) {
+              state.exported = !options.includes('n')
             }
           }
         }
       }
+    } else if (
+      shell === 'powershell' &&
+      !isCodexExecutable(words[head]?.text) &&
+      words.some(({ text }) => /(?:^|[${])env:(CODEX_HOME|HOME)(?:$|[}=])/i.test(text))
+    ) {
+      // PowerShell can change the process environment with assignments and provider commands.
+      codexState.local = null
+      codexState.exported = true
     } else if (head < words.length && isCodexExecutable(words[head].text)) {
       const args = words.slice(head + 1)
       commands.push({

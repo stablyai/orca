@@ -11,8 +11,7 @@ import {
   rmdir,
   stat,
   symlink,
-  unlink,
-  writeFile
+  unlink
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { homedir } from 'node:os'
@@ -38,18 +37,23 @@ function absent(error: unknown): null {
 const retirementPrefix = 'profile-retired-'
 
 async function restoreRetiredProfile(retired: string, file: string, entry: BigIntStats) {
+  // Exclude the entry from future recovery before attempting a restore that might conflict.
+  const preserved = `${retired}.preserved`
+  try {
+    await rename(retired, preserved)
+  } catch (error) {
+    throw new Error(`Could not quarantine profile replacement at ${retired}`, { cause: error })
+  }
   try {
     // Windows hard links on a symlink can resolve to its target.
     if (!entry.isFile() && !(entry.isSymbolicLink() && process.platform !== 'win32')) {
       throw new Error('Cannot safely restore the profile entry')
     }
-    await link(retired, file)
+    await link(preserved, file)
   } catch (error) {
-    // A conflicting copy must not reappear after someone deletes the newer profile.
-    await writeFile(join(dirname(retired), '.preserved'), '', { flag: 'wx' }).catch(() => undefined)
-    throw new Error(`Profile replacement preserved at ${retired}`, { cause: error })
+    throw new Error(`Profile replacement preserved at ${preserved}`, { cause: error })
   }
-  await unlink(retired)
+  await unlink(preserved)
 }
 
 async function recoverRetiredProfiles(home: string): Promise<void> {

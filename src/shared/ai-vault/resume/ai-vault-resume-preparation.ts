@@ -47,8 +47,13 @@ export type AiVaultPrepareSessionResumeResult = {
   forkedSession?: AiVaultConversationCopy & { agent: AiVaultAgent }
 }
 
+// Only the host preparing a saved chat can authorize writes based on its profile.
+export const VALIDATE_CODEX_CHAT_FORK_DESTINATION = Symbol('validateCodexChatForkDestination')
+
 export type AiVaultSessionResumePreparation = (
-  args: AiVaultPrepareSessionResumeArgs
+  args: AiVaultPrepareSessionResumeArgs & {
+    [VALIDATE_CODEX_CHAT_FORK_DESTINATION]?: (codexHome: string) => Promise<void>
+  }
 ) => Promise<AiVaultPrepareSessionResumeResult>
 
 const LEGACY_MOBILE_PREPARATION_FORBIDDEN_MESSAGE =

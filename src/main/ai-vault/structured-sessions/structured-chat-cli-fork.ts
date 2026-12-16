@@ -10,10 +10,11 @@ import {
 import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { pendingAgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type {
-  AiVaultPrepareChatForkArgs,
-  AiVaultPrepareSessionResumeResult,
-  AiVaultSessionResumePreparation
+import {
+  VALIDATE_CODEX_CHAT_FORK_DESTINATION,
+  type AiVaultPrepareChatForkArgs,
+  type AiVaultPrepareSessionResumeResult,
+  type AiVaultSessionResumePreparation
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -169,6 +170,17 @@ export async function prepareStructuredChatCliFork(
     agent === 'codex' && isLegacyAgentSessionAccountHome(record.accountHome)
       ? record.accountHome.path
       : null
+  const validateProfileHome = async (targetHome: string): Promise<void> => {
+    if (!profile || !codexHome) {
+      throw new Error('The original Codex account home is unavailable.')
+    }
+    await readCodexProfileThreadConfig(
+      targetHome,
+      profile,
+      targetHome === codexHome ? undefined : codexHome
+    )
+    requireCurrent()
+  }
   requireCurrent()
   const result = await prepare({
     agent,
@@ -176,7 +188,18 @@ export async function prepareStructuredChatCliFork(
     filePath,
     codexHome,
     executionHostId: LOCAL_EXECUTION_HOST_ID,
-    fork: true
+    fork: true,
+    ...(profile
+      ? {
+          [VALIDATE_CODEX_CHAT_FORK_DESTINATION]: async (destinationHome: string) => {
+            const launchHome = getSystemCodexHomePath()
+            await validateProfileHome(launchHome)
+            if (destinationHome !== launchHome) {
+              await validateProfileHome(destinationHome)
+            }
+          }
+        }
+      : {})
   })
   const preparedHome = result.useRealCodexHome ? null : (result.substituteCodexHome ?? codexHome)
   if (codexHome && (result.useRealCodexHome || result.substituteCodexHome)) {
@@ -193,16 +216,7 @@ export async function prepareStructuredChatCliFork(
     }
   }
   if (profile) {
-    if (!codexHome) {
-      throw new Error('The original Codex account home is unavailable.')
-    }
-    const targetHome = preparedHome ?? getSystemCodexHomePath()
-    await readCodexProfileThreadConfig(
-      targetHome,
-      profile,
-      targetHome === codexHome ? undefined : codexHome
-    )
-    requireCurrent()
+    await validateProfileHome(preparedHome ?? getSystemCodexHomePath())
   }
   return {
     ...result,
