@@ -23,6 +23,7 @@ import {
   resolveTrustedCompanionSetupSteps
 } from '../../runtime/workspaces/task-folder/companion-setup-script'
 import type { Store } from '../../persistence/loading-store/store'
+import type { WorktreeMetaCreateMutation } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type {
@@ -1938,9 +1939,10 @@ async function performLocalWorktreeCreate(
   const now = Date.now()
   // Review head SHA/ref seeds creation; Source Control comparison uses the review target branch.
   const metadataBaseRef = args.compareBaseRef ?? remoteTrackingBase?.ref ?? baseBranch
-  const metaUpdates: Partial<WorktreeMeta> = {
+  const metaUpdates: Partial<WorktreeMeta> & WorktreeMetaCreateMutation = {
     // Path IDs can be reused after external deletion; rotate instance identity to reject stale lineage.
     instanceId: randomUUID(),
+    replaceExisting: true,
     ...(args.comment ? { comment: args.comment } : {}),
     ...(store.getProjectHostSetups
       ? getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)

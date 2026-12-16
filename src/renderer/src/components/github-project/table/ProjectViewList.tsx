@@ -6,6 +6,7 @@ import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-
 import ColumnResizeHandle from './ColumnResizeHandle'
 import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRow from './ProjectRow'
+import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
 import { groupRows, sortRows } from '../../../../../shared/github/projects/project-group-sort'
 import { getAvailableColumns, loadHiddenColumns, saveHiddenColumns } from './columns'
@@ -47,7 +48,7 @@ function buildProjectGridTemplate(
 }
 
 type Props = {
-  table: GitHubProjectTable
+  table: VisibleProjectTable
   onOpenDialog?: (row: GitHubProjectRow) => void
   onEditField?: (
     row: GitHubProjectRow,
@@ -175,7 +176,7 @@ export default function ProjectViewList({
   }
 
   if (table.rows.length === 0) {
-    return <ProjectItemsEmptyState filter={table.selectedView.filter} />
+    return <ProjectItemsEmptyState table={table} />
   }
 
   const activeSort: SortOverride | null = sortOverride
@@ -283,7 +284,7 @@ function ProjectHeaderRow({
   const t = useTranslate()
   return (
     <div
-      className="sticky top-0 z-10 grid items-center gap-3 border-b border-border/60 bg-background px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
+      className="sticky top-0 z-10 grid items-center gap-3 border-b border-border/60 bg-background/95 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground backdrop-blur"
       style={{ gridTemplateColumns: gridTemplate }}
     >
       {fields.map((f, idx) => {
@@ -300,7 +301,7 @@ function ProjectHeaderRow({
               !frozen && 'relative',
               frozen &&
                 cn(
-                  'relative z-20 before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
+                  'relative z-20 backdrop-blur before:absolute before:-left-3 before:top-0 before:bottom-0 before:w-3 before:bg-inherit',
                   PROJECT_FROZEN_COLUMN_HEADER_SURFACE_CLASS
                 ),
               idx === 1 && 'border-r border-border/50'
