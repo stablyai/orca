@@ -74,8 +74,6 @@ function retainEntry(entry: ThumbnailCacheEntry): ThumbnailHandle {
     released = true
     entry.refs = Math.max(0, entry.refs - 1)
     if (entry.refs === 0) {
-      // Only live tiles need the original bytes for a synchronous file drag.
-      delete entry.originalBlob
       if (entry.url === null && entry.ephemeralNegative) {
         deleteCacheEntry(entry)
       } else {
@@ -86,7 +84,6 @@ function retainEntry(entry: ThumbnailCacheEntry): ThumbnailHandle {
   return {
     url: entry.url,
     blocked: entry.blocked,
-    originalBlob: entry.originalBlob,
     release
   }
 }
@@ -188,18 +185,7 @@ export function acquireNativeChatImageThumbnail(
       }
       const existing = thumbnailCache.get(key)
       if (existing) {
-        const handle = retainEntry(existing)
-        if (!handle.url || handle.originalBlob) {
-          return handle
-        }
-        return generateThumbnailWithSlot(src, null, signal).then(({ originalBlob }) => {
-          if (!originalBlob || signal.aborted) {
-            handle.release()
-            return { url: null, blocked: true, release: () => {} }
-          }
-          existing.originalBlob = originalBlob
-          return { ...handle, originalBlob }
-        })
+        return retainEntry(existing)
       }
       const activeJob = startOrJoinJob(key, src, geometry)
       let waited = true
@@ -235,7 +221,7 @@ export function useNativeChatImageThumbnail(
   active: boolean,
   geometry: ThumbnailGeometry,
   cacheKey: string | null
-): { src: string | undefined; previousSrc?: string; originalBlob?: Blob; blocked: boolean } {
+): { src: string | undefined; previousSrc?: string; blocked: boolean } {
   const identity = cacheKey ?? src
   const geometryKey = formatThumbnailGeometryKey(geometry)
   const activeHandleRef = useRef<{
@@ -306,7 +292,7 @@ export function useNativeChatImageThumbnail(
     if (retained.blocked) {
       return { src: undefined, blocked: true }
     }
-    return { src: retained.url ?? src, originalBlob: retained.originalBlob, blocked: false }
+    return { src: retained.url ?? src, blocked: false }
   }
   if (retained && !retained.blocked && retained.identity === identity) {
     return { src: retained.url ?? retained.src, previousSrc: retained.src, blocked: false }

@@ -6,8 +6,9 @@ import { basename, dirname } from '@/lib/path'
 import { useLocalImageSrcResult } from '@/components/editor/document-images/useLocalImageSrc'
 import { localImagePathToSrc } from '@/components/editor/document-images/local-image-src-path'
 import type { NativeChatImageRuntimeContext } from '../../media/images/native-chat-image-runtime-context'
-import { nativeChatImageDragProps } from '../../media/images/native-chat-image-drag'
+import { useNativeChatImageExport } from '../../media/images/native-chat-image-drag'
 import { useNativeChatImageOriginal } from '../../media/images/native-chat-image-original'
+import { useNativeChatImageThumbnail } from '../../media/images/native-chat-image-thumbnail'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
@@ -249,12 +250,20 @@ function NativeChatImageThumbnail({
     chatImageAccess()
   )
   const preview = useNativeChatImageOriginal(attachment.previewUrl)
-  const file = useNativeChatImageOriginal(local.src, undefined, Boolean(attachment.previewUrl))
+  const file = useNativeChatImageThumbnail(
+    local.src,
+    !isPending && local.status !== 'failed',
+    { targetWidth: 192, targetHeight: 192, crop: 'cover-center' },
+    local.cacheKey
+  )
   const [rejectedSrc, setRejectedSrc] = useState<string>()
-  const decodeFailed = file.src !== undefined && file.src === rejectedSrc
-  const availableSrc = decodeFailed ? undefined : file.src
-  const fileSrc = !isPending && local.status === 'ready' ? availableSrc : undefined
-  const thumbnailSrc = preview.src ?? availableSrc
+  const [failedThumbnail, setFailedThumbnail] = useState<string>()
+  const decodeFailed = local.src !== undefined && local.src === rejectedSrc
+  const availableSrc = file.src && !file.previousSrc && !decodeFailed ? local.src : undefined
+  const fileSrc = local.status === 'ready' ? availableSrc : undefined
+  const fileThumbnail = file.src === failedThumbnail ? availableSrc : file.src
+  const thumbnailSrc = decodeFailed ? preview.src : (fileThumbnail ?? preview.src)
+  const imageExport = useNativeChatImageExport(thumbnailSrc, fileSrc)
   const fileKey = isPending ? null : (local.cacheKey ?? attachment.path)
   const readFailed = !isPending && (local.status === 'failed' || decodeFailed)
   const imageFailed = isPending ? preview.blocked : file.blocked || readFailed
@@ -283,8 +292,6 @@ function NativeChatImageThumbnail({
     !converting &&
     !isAgentInlineImagePath(attachment.pendingName)
   const KindIcon = isFile ? FileText : ImageIcon
-  // The thumbnail may be the downscaled clipboard preview; copy only the file.
-  const copySrc = copyableNativeChatImageSrc(fileSrc)
 
   return (
     <>
@@ -311,23 +318,24 @@ function NativeChatImageThumbnail({
                 ? `${label} (${uploadProgress}%)`
                 : label
           }
-          data-native-chat-copy-image-src={copySrc}
+          data-native-chat-copy-image-src={imageExport.copySrc}
           onClick={() =>
             canRetryUpload ? retryNativeChatStagedUpload(attachment.path) : setIsOpen(true)
           }
-          className={`flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
+          className={`relative flex size-full items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring${uploadFailed ? ' border-destructive/70' : ' border-border'}`}
         >
           {thumbnailSrc ? (
             <img
               src={thumbnailSrc}
               alt={label}
-              {...nativeChatImageDragProps(
-                thumbnailSrc,
-                fileSrc,
-                file.originalBlob,
-                attachment.path,
-                filename
-              )}
+              {...imageExport.imageProps}
+              onError={() => {
+                if (fileSrc && thumbnailSrc !== fileSrc) {
+                  setFailedThumbnail(thumbnailSrc)
+                } else if (fileSrc) {
+                  setRejectedSrc(fileSrc)
+                }
+              }}
               className={`size-full object-cover transition-opacity duration-200${isPending || uploadProgress !== undefined || uploadFailed ? ' opacity-55' : ''}`}
             />
           ) : isPending ? (
@@ -335,6 +343,7 @@ function NativeChatImageThumbnail({
           ) : (
             <KindIcon className="size-5 text-muted-foreground" />
           )}
+          {imageExport.dragSource}
         </button>
         {isPending && thumbnailSrc ? (
           <NativeChatUploadPendingDisc className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
@@ -355,7 +364,7 @@ function NativeChatImageThumbnail({
         onOpenChange={setIsOpen}
         src={fileSrc ?? null}
         validatedSrc={fileSrc}
-        validatedPreviewSrc={thumbnailSrc}
+        validatedPreviewSrc={availableSrc ?? preview.src}
         refreshingSrc={local.status === 'loading' ? availableSrc : undefined}
         imageKey={JSON.stringify([attachment.id, notesScopeKey, fileKey])}
         imageFailed={imageFailed}
@@ -377,7 +386,7 @@ function NativeChatImageThumbnail({
             : 0
         }
         onInteractOutside={keepPreviewOpenForChatMenu}
-        copySrc={copySrc}
+        copySrc={copyableNativeChatImageSrc(fileSrc)}
         fallback={
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             {isPending ? (

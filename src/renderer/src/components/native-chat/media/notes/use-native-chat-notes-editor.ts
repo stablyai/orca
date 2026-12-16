@@ -134,17 +134,16 @@ export function useNativeChatNotesEditor(initial: {
     if (!text || lockedRef.current) {
       return false
     }
-    record()
     if (pending) {
+      record()
       setNotes((current) => [...current, { ...pending, text }])
-    } else if (editingId) {
-      setNotes((current) =>
-        current.map((note) => (note.id === editingId ? { ...note, text } : note))
-      )
+    } else if (editing && editing.text.trim() !== text) {
+      record()
+      setNotes((current) => current.map((n) => (n.id === editing.id ? { ...n, text } : n)))
     }
     closeEditor()
     return true
-  }, [closeEditor, editingId, pending, record, text])
+  }, [closeEditor, editing, pending, record, text])
 
   const remove = useCallback(
     (id: string) => {

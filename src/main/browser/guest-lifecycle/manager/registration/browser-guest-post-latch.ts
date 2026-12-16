@@ -123,29 +123,29 @@ export function createGuestProtectionRefresher(args: {
 }) {
   let published: BrowserGuestDiscardProtection | undefined
   let hadPictureInPicture = false
-  let timedOut: ReturnType<typeof readBrowserGuestHiddenEpisode>
+  let retryEpisode: ReturnType<typeof readBrowserGuestHiddenEpisode>
   let retry: ReturnType<typeof setTimeout> | undefined
   const cancelRetry = (): void => {
-    timedOut = undefined
+    retryEpisode = undefined
     clearTimeout(retry)
     retry = undefined
   }
   const publish = (invalidateDocument = false): BrowserGuestDiscardProtection => {
     const next = args.readProtection()
     const clean =
-      (hadPictureInPicture || timedOut !== undefined) &&
+      (hadPictureInPicture || retryEpisode !== undefined) &&
       next.protection === 'discardable' &&
       !hasRecentBrowserGuestAudio(args.guest, publish)
     const cleared = hadPictureInPicture && clean
     if (cleared) {
       cancelRetry()
-    } else if (timedOut && clean && !retry) {
-      const episode = timedOut
-      // A late reply can request one new admission, never authorize the failed attempt.
+    } else if (retryEpisode && clean && !retry) {
+      const episode = retryEpisode
+      // Clean reports can request one new admission, never authorize the interrupted attempt.
       retry = setTimeout(() => {
         retry = undefined
         if (episode !== readBrowserGuestHiddenEpisode(args.guest) || episode.retriedRefresh) {
-          timedOut = undefined
+          retryEpisode = undefined
           return
         }
         if (
@@ -154,7 +154,7 @@ export function createGuestProtectionRefresher(args: {
         ) {
           return
         }
-        timedOut = undefined
+        retryEpisode = undefined
         episode.retriedRefresh = true
         args.changed(true)
       }, REFRESH_RETRY_BACKOFF_MS)
@@ -177,14 +177,14 @@ export function createGuestProtectionRefresher(args: {
   }
   const outstanding = new Set<string>()
   let challenging = false
-  let finish: ((ok: boolean) => void) | undefined
+  let finish: ((outcome: 'admit' | 'reject' | 'interrupted') => void) | undefined
   const clear = (): void => {
     cancelRetry()
-    finish?.(false)
+    finish?.('reject')
   }
   const checkComplete = (): void => {
     if (!challenging && outstanding.size === 0) {
-      finish?.(publish().protection === 'discardable')
+      finish?.(publish().protection === 'discardable' ? 'admit' : 'reject')
     }
   }
   const refresh = (
@@ -202,24 +202,27 @@ export function createGuestProtectionRefresher(args: {
     const episode = readBrowserGuestHiddenEpisode(args.guest)
     return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
-        finish?.(false)
-        if (
-          episode &&
-          !episode.retriedRefresh &&
-          episode === readBrowserGuestHiddenEpisode(args.guest)
-        ) {
-          timedOut = episode
+        finish?.('interrupted')
+        if (retryEpisode) {
           // A detached frame may have left the live tree clean before the timeout.
           publish()
         }
       }, timeoutMs)
       timer.unref?.()
-      finish = (ok) => {
+      finish = (outcome) => {
         finish = undefined
         outstanding.clear()
         clearTimeout(timer)
         signal?.removeEventListener('abort', clear)
-        resolve(ok)
+        if (
+          outcome === 'interrupted' &&
+          episode &&
+          !episode.retriedRefresh &&
+          episode === readBrowserGuestHiddenEpisode(args.guest)
+        ) {
+          retryEpisode = episode
+        }
+        resolve(outcome === 'admit')
       }
       signal?.addEventListener('abort', clear, { once: true })
       challenging = true
@@ -239,8 +242,8 @@ export function createGuestProtectionRefresher(args: {
     clear,
     abortForSameDocumentNavigation(): void {
       if (finish) {
-        finish(false)
-        // Rotate live challenges without cancelling a timed-out check's hidden-episode retry.
+        finish('interrupted')
+        // Only reports for the new challenges can rearm the hidden episode.
         args.challengeAllFrames()
       }
     },

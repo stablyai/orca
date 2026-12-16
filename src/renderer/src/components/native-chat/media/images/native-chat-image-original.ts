@@ -12,11 +12,10 @@ import {
 /** A file reread can replace the blob URL after its tile joined the viewer. */
 export function useNativeChatImageOriginal(
   src: string | undefined,
-  validatedSrc?: string,
-  retainForDrag = false
-): { src: string | undefined; blocked: boolean; originalBlob?: Blob } {
+  validatedSrc?: string
+): { src: string | undefined; blocked: boolean } {
   const pending = src !== validatedSrc && needsNativeChatImageInspection(src) ? src : undefined
-  const [result, setResult] = useState<{ src: string; blocked: boolean; originalBlob?: Blob }>()
+  const [result, setResult] = useState<{ src: string; blocked: boolean }>()
   if (result && result.src !== pending) {
     setResult(undefined)
   }
@@ -25,24 +24,18 @@ export function useNativeChatImageOriginal(
       return
     }
     const controller = new AbortController()
-    void generateThumbnailWithSlot(pending, null, controller.signal).then(
-      ({ blocked, originalBlob }) => {
-        if (!controller.signal.aborted) {
-          setResult({
-            src: pending,
-            blocked,
-            originalBlob: retainForDrag ? originalBlob : undefined
-          })
-        }
+    void generateThumbnailWithSlot(pending, null, controller.signal).then(({ blocked }) => {
+      if (!controller.signal.aborted) {
+        setResult({ src: pending, blocked })
       }
-    )
+    })
     return () => controller.abort()
-  }, [pending, retainForDrag])
+  }, [pending])
   if (pending && result?.src !== pending) {
     return { src: undefined, blocked: false }
   }
   const blocked = Boolean(pending && result?.blocked)
-  return { src: blocked ? undefined : src, blocked, originalBlob: result?.originalBlob }
+  return { src: blocked ? undefined : src, blocked }
 }
 
 /** Only a previously active annotation session can keep using its full original during a reread. */

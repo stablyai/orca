@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
-import { nativeChatImageDragProps } from './native-chat-image-drag'
+import { useNativeChatImageExport } from './native-chat-image-drag'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
-import { copyableNativeChatImageSrc } from './native-chat-image-copy'
 import type { TilePreview } from './native-chat-image-original'
 import { nativeChatImageLabel } from './native-chat-image-label'
 import {
@@ -171,6 +170,7 @@ function NativeChatImageTileContent({
   const originalSrc = thumbnail.previousSrc ? undefined : read.originalSrc
   const renderedSrc =
     thumbnail.src && fallbackToOriginalSrc === displaySrc ? displaySrc : thumbnail.src
+  const imageExport = useNativeChatImageExport(renderedSrc, originalSrc)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
   const tooltip = uploadFailed
@@ -260,10 +260,10 @@ function NativeChatImageTileContent({
         type="button"
         aria-label={`${viewImageLabel}: ${label}`}
         title={tooltip}
-        data-native-chat-copy-image-src={copyableNativeChatImageSrc(originalSrc)}
+        data-native-chat-copy-image-src={imageExport.copySrc}
         onClick={onOpen}
         className={cn(
-          'flex size-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'relative flex size-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border bg-chat-canvas transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           uploadFailed ? 'border-destructive/70' : 'border-border'
         )}
       >
@@ -271,13 +271,7 @@ function NativeChatImageTileContent({
           src={renderedSrc}
           alt={label}
           decoding="async"
-          {...nativeChatImageDragProps(
-            renderedSrc,
-            originalSrc,
-            thumbnail.originalBlob,
-            source,
-            label
-          )}
+          {...imageExport.imageProps}
           onError={() => {
             if (displaySrc && renderedSrc !== displaySrc) {
               setFallbackToOriginalSrc(displaySrc)
@@ -291,6 +285,7 @@ function NativeChatImageTileContent({
             (uploadProgress !== undefined || uploadFailed) && 'opacity-55'
           )}
         />
+        {imageExport.dragSource}
       </button>
       {uploadOverlay}
     </div>

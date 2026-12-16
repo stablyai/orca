@@ -33,6 +33,23 @@ it('keeps typed words across matching history until the user reverts to the disp
   expect(result.current.draftText).toBe('A')
 })
 
+it('keeps Redo when a saved draft matches the note restored by Undo', () => {
+  const { result } = renderHook(() =>
+    useNativeChatNotesEditor({ notes: [{ id: 'n', number: 1, text: 'A', mark }] })
+  )
+  act(() => result.current.open('n'))
+  act(() => result.current.setDraftText('B'))
+  act(() => result.current.commit())
+  act(() => result.current.open('n'))
+  act(() => result.current.setDraftText(' A '))
+  act(() => result.current.undo())
+  act(() => expect(result.current.commit()).toBe(true))
+  expect(result.current.editing).toBeNull()
+  expect(result.current.canUndo).toBe(false)
+  act(() => expect(result.current.redo()).toBe(true))
+  expect(result.current.notes[0].text).toBe('B')
+})
+
 it('reserves a pending pin’s frame when restoring history, counting the same millisecond once', () => {
   const notes = Array.from({ length: 8 }, (_, index) => ({
     id: String(index + 1),
