@@ -12,6 +12,7 @@ const BASH: readonly (readonly [string, string])[] = [
   ['orca bot chats open chat:1 --bot ranger --focus', 'changes which tabs are open'],
   ['orca bot chats --bot ranger open chat:1 --focus', 'changes which tabs are open'],
   ['orca bot chats --json open chat:1', 'changes which tabs are open'],
+  ['orca bot chats close chat:1 --bot ranger', 'closes chats'],
   ['orca bot chats --bot open', ALLOW],
   ['git log -3', ALLOW],
   ["gh pr list --search 'is:open draft'", ALLOW],
