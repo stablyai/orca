@@ -145,6 +145,8 @@ export async function runSessionSearchPass(
               signal,
               rows,
               recentPassCodexRoots,
+              // Retry refused wires once per scheduled sweep, never on each backlog drain.
+              retryKimiWires: args.full && !args.skipPurge,
               overdue,
               onCandidateIndex: (index) => {
                 activeCandidateIndex = index

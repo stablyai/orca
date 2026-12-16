@@ -20,6 +20,7 @@ type SessionSearchReadDecisionArgs = {
   cursor: SessionSearchIndexedFile | null
   /** Oldest transcript mtime to index; null means all history. */
   cutoffMs: number | null
+  retryKimiWires?: boolean
 }
 
 export function sessionSearchReadDecision(
@@ -40,8 +41,12 @@ export function sessionSearchReadDecision(
   }
   // A refused wire can leave the previously committed manifest current.
   const failed = row.state === 'failed' || (file.contentRevision !== undefined && row.failCount > 0)
+  // Restoring read access can leave both the manifest and the wire stat unchanged.
+  const retryWire =
+    args.retryKimiWires && candidate.agent === 'kimi' && file.contentRevision !== undefined
   if (
     failed &&
+    !retryWire &&
     row.failCount >= SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT &&
     row.failedMtimeMs === file.mtimeMs
   ) {

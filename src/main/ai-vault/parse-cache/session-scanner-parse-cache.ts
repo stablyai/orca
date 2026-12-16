@@ -22,6 +22,7 @@ import {
   storeSessionParseCacheEntry,
   type SessionParseCacheEntry
 } from './session-parse-cache-store'
+import { cachedKimiPreview } from './kimi-session-preview'
 import { sidecarUnchanged } from './session-sidecar-stat'
 import {
   mergeSkippedTranscriptRecords,
@@ -259,13 +260,7 @@ async function parseCachedInLane(
         }
       })
   if (incomplete && candidate.agent === 'kimi') {
-    const previous =
-      entry?.platform === platform &&
-      entry.mtimeMs === file.mtimeMs &&
-      entry.sizeBytes === file.sizeBytes
-        ? entry.session
-        : null
-    return { key, session: previous ?? enriched.session }
+    return { key, session: cachedKimiPreview(candidate, platform) ?? enriched.session }
   }
   storeSessionParseCacheEntry(key, {
     agent: candidate.agent,
