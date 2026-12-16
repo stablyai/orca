@@ -48,10 +48,11 @@
 }
 
 .native-chat-markdown code {
-  border: 1px solid var(--chat-inline-code-border-color);
+  /* Native selection skips inline padding and borders, leaving gaps between prose and code. */
   border-radius: var(--radius-sm, 0.375rem);
   background: var(--chat-inline-code-surface);
-  padding: 0.0625rem 0.3125rem;
+  box-shadow: 0 0 0 1px var(--chat-inline-code-border-color);
+  padding: 0.0625rem 0;
   color: var(--chat-inline-code-foreground, var(--chat-code-foreground));
   font-size: var(--chat-inline-code-ratio, 0.8571428571em);
 }
@@ -64,9 +65,9 @@
 }
 
 .native-chat-markdown pre code {
-  border: none;
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
   padding: 0;
   color: inherit;
   font-size: inherit;
