@@ -9046,6 +9046,7 @@
       "groupNameTaken": "{{name}} is already in this group. Members need different names so mentions stay unambiguous.",
       "groupPostFromHost": "To post in a group with bots on other computers, use {{host}}.",
       "groupPeerTooOld": "Update Orca on {{host}} to add its bots to a group.",
+      "groupRelayedWslHost": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
       "attachmentUnreadable": "{{name}} can't be read.",
       "attachmentTooLarge": "{{name}} is over {{maxMb}} MB.",
       "attachmentUploading": "{{name}} is still uploading.",

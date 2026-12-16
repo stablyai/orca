@@ -14,17 +14,40 @@ import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runt
 // The members dialog's roster across computers: which hosts a room here can hold, and how a
 // group's saved remote members map to and from the catalog's bots.
 
-/** A room here can hold this computer's bots and paired computers' bots, never an SSH host's, nor
- *  one on a paired computer's WSL host: agent mail has no identity through that computer's relay. */
+/** A room here can hold this computer's bots and paired computers' bots, never an SSH host's. */
 export function mixable(hostId: ExecutionHostId): boolean {
   const parsed = parseRoutableExecutionHostId(hostId)
-  return parsed?.kind === 'local' || (parsed?.kind === 'runtime' && !isRelayedWslBotHost(hostId))
+  return parsed?.kind === 'local' || parsed?.kind === 'runtime'
 }
 
-/** Whether a room here can't take this bot. A member it already holds on a paired computer's WSL
- *  host stays toggleable, so it can still be removed; once unpicked it can't be picked again. */
-export function blocksPick(hostId: ExecutionHostId, picked: boolean): boolean {
-  return !mixable(hostId) && !(picked && isRelayedWslBotHost(hostId))
+/**
+ * Whether a pick that may span computers can't take this bot. A group only on one paired
+ * computer's WSL host lives on that host, so it is made there as before; one mixing that host's bots
+ * with any other host's would ask them by agent mail, which has no identity through that computer's
+ * relay yet. A picked member stays toggleable so it can always be removed.
+ */
+export function blocksPick(
+  hostId: ExecutionHostId,
+  {
+    picked,
+    pickHosts,
+    roomHere
+  }: {
+    picked: boolean
+    /** The hosts of the bots picked now. */
+    pickHosts: ReadonlySet<ExecutionHostId>
+    /** The room already lives on this computer (editing a room here). */
+    roomHere: boolean
+  }
+): boolean {
+  if (picked) {
+    return !mixable(hostId) && !isRelayedWslBotHost(hostId)
+  }
+  const otherHosts = [...pickHosts].filter((other) => other !== hostId)
+  if (isRelayedWslBotHost(hostId)) {
+    return roomHere || otherHosts.length > 0
+  }
+  return !mixable(hostId) || (!roomHere && otherHosts.some(isRelayedWslBotHost))
 }
 
 /** Whether this bot host is a paired computer's own WSL host, reached through that computer. */

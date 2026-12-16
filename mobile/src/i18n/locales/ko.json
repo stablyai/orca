@@ -9347,6 +9347,7 @@
       "groupNameTaken": "{{name}}은(는) 이미 이 그룹에 있습니다. 멘션이 헷갈리지 않도록 멤버 이름은 서로 달라야 합니다.",
       "groupPostFromHost": "다른 컴퓨터의 봇이 있는 그룹에 게시하려면 {{host}}을(를) 사용하세요.",
       "groupPeerTooOld": "그룹에 봇을 추가하려면 {{host}}의 Orca를 업데이트하세요.",
+      "groupRelayedWslHost": "다른 컴퓨터의 WSL 호스트에 있는 봇은 같은 호스트의 봇과만 그룹을 만들 수 있습니다.",
       "attachmentUnreadable": "{{name}}을(를) 읽을 수 없습니다.",
       "attachmentTooLarge": "{{name}}이(가) {{maxMb}}MB를 넘습니다.",
       "attachmentUploading": "{{name}}을(를) 아직 업로드하는 중입니다.",

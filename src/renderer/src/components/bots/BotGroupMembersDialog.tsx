@@ -113,12 +113,18 @@ export function BotGroupMembersDialog({
   const pickHost = group?.hostId ?? picked[0]?.hostId ?? null
   const elsewhere = (bot: Bot) =>
     canMix
-      ? blocksPick(bot.hostId, selected.includes(botRefKey(bot)))
+      ? blocksPick(bot.hostId, {
+          picked: selected.includes(botRefKey(bot)),
+          pickHosts,
+          roomHere: group !== undefined
+        })
       : pickHost !== null && bot.hostId !== pickHost
-  // A paired computer's WSL host has its own reason, so it is never told it isn't paired.
-  const relayedWsl = (bot: Bot) => canMix && isRelayedWslBotHost(bot.hostId)
+  // Held out by a paired computer's WSL host (its own or a pick's), so it has its own reason and is
+  // never told it isn't paired.
+  const pickOnRelayedWsl = [...pickHosts].some(isRelayedWslBotHost)
+  const relayedWsl = (bot: Bot) => canMix && (isRelayedWslBotHost(bot.hostId) || pickOnRelayedWsl)
   const someElsewhere = shownBots.some((bot) => elsewhere(bot) && !relayedWsl(bot))
-  const someRelayedWsl = shownBots.some(relayedWsl)
+  const someRelayedWsl = shownBots.some((bot) => elsewhere(bot) && relayedWsl(bot))
   const toggle = (bot: Bot) => {
     const key = botRefKey(bot)
     const on = selected.includes(key)
@@ -329,7 +335,7 @@ export function BotGroupMembersDialog({
             <p id="bot-group-relayed-wsl" className="mt-2 text-xs text-muted-foreground">
               {t(
                 'bots.groups.relayedWslUnsupported',
-                "Bots on another computer's WSL host can't join a group yet."
+                "Bots on another computer's WSL host can only be in a group with bots on that same host."
               )}
             </p>
           ) : null}
