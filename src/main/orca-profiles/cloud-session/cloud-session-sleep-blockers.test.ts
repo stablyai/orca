@@ -5,6 +5,10 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type WebSocket from 'ws'
+import {
+  CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
+  CONNECTOR_PATHS
+} from '../../../shared/connectors/connector-cloud-contract'
 import { initializeActiveTeamProfile } from '../cloud-auth/active-team-capabilities'
 import { getOrcaProfileAuthStatusFromProfile } from '../cloud-auth/profile-cloud-auth-status'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
@@ -57,6 +61,53 @@ function seedProfile(userDataPath: string, expiresAt: number, refreshToken = 'rt
   })
   linkOrcaProfileToCloud(active.profile.id, SLEEP_FIXTURE_USER, userDataPath, CAPS)
   return ensureActiveOrcaProfile(userDataPath)
+}
+
+function createFakeBrokerControlSocket(): WebSocket {
+  const sock = Object.assign(new EventEmitter(), {
+    readyState: 1,
+    send(data: string) {
+      const parsed: unknown = JSON.parse(data)
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        'type' in parsed &&
+        parsed.type === 'host-hello'
+      ) {
+        queueMicrotask(() =>
+          sock.emit(
+            'message',
+            Buffer.from(
+              JSON.stringify({
+                type: 'host-hello-ack',
+                v: 1,
+                generation: 1,
+                controlResumeSecret: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+                leaseExpiresAt: Date.now() + 300_000,
+                activeConnIds: [],
+                pendingConns: []
+              })
+            ),
+            false
+          )
+        )
+      }
+    },
+    ping: () => {
+      queueMicrotask(() => sock.emit('pong'))
+    },
+    close: () => {
+      sock.readyState = 3
+      sock.emit('close', 1000)
+    },
+    terminate: () => {
+      sock.readyState = 3
+      sock.emit('close', 1006)
+    }
+  })
+  queueMicrotask(() => sock.emit('open'))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub socket implements EventEmitter methods used by RelayControlClient.
+  return sock as unknown as WebSocket
 }
 
 describe('PR #70736 sleep-gate regression proofs', () => {
@@ -524,30 +575,26 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     expect(helloAttempts).toBe(2)
   })
 
-  // Round 3 Item 3 (Codex R3 Blocker 4)
-  it('preserves server Retry-After across suspend and resume on live RelaySessionBroker token renewal', async () => {
+  // Round 3 Item 3 (Codex R3 Blocker 4) & Round 4 Fix (c) (relay-renewal-origin.ts:104)
+  async function verifyBrokerRetryAfterAcrossSuspend(status: 429 | 503): Promise<void> {
     vi.useFakeTimers({ now: 1_700_000_000_000 })
     const authConfig = server.authConfig()
-    const keypair = {
-      publicKey: nacl.box.keyPair().publicKey,
-      secretKey: nacl.box.keyPair().secretKey,
-      publicKeyB64: ''
-    }
+    const kp = nacl.box.keyPair()
+    const keypair = { publicKey: kp.publicKey, secretKey: kp.secretKey, publicKeyB64: '' }
     let relayTokenCalls = 0
     const fakeFetch: typeof globalThis.fetch = async (input) => {
-      const url = String(input)
-      if (url.endsWith('/v1/desktop/auth/relay-token')) {
+      if (String(input).endsWith('/v1/desktop/auth/relay-token')) {
         relayTokenCalls++
         if (relayTokenCalls === 2) {
           publishSystemSuspend()
-          return new Response(JSON.stringify({ error: 'rate_limited' }), {
-            status: 429,
-            headers: { 'content-type': 'application/json', 'retry-after': '60' }
-          })
+          return new Response(
+            JSON.stringify({ error: status === 429 ? 'rate_limited' : 'service_unavailable' }),
+            { status, headers: { 'content-type': 'application/json', 'retry-after': '60' } }
+          )
         }
         return new Response(
           JSON.stringify({
-            relayToken: `relay_jwt_${relayTokenCalls}`,
+            relayToken: `relay_jwt_${status}_${relayTokenCalls}`,
             expiresAt: Date.now() + (relayTokenCalls === 1 ? 90_500 : 300_000)
           }),
           { status: 200, headers: { 'content-type': 'application/json' } }
@@ -558,63 +605,16 @@ describe('PR #70736 sleep-gate regression proofs', () => {
           v: 1,
           cellUrl: server.baseUrl,
           assignmentEpoch: 1,
-          lease: 'lease_r3_01'
+          lease: `lease_${status}`
         }),
         { status: 200, headers: { 'content-type': 'application/json' } }
       )
     }
 
-    const createControlSocket = (): WebSocket => {
-      const sock = Object.assign(new EventEmitter(), {
-        readyState: 1,
-        send(data: string) {
-          const parsed: unknown = JSON.parse(data)
-          if (
-            parsed &&
-            typeof parsed === 'object' &&
-            'type' in parsed &&
-            parsed.type === 'host-hello'
-          ) {
-            queueMicrotask(() =>
-              sock.emit(
-                'message',
-                Buffer.from(
-                  JSON.stringify({
-                    type: 'host-hello-ack',
-                    v: 1,
-                    generation: 1,
-                    controlResumeSecret: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-                    leaseExpiresAt: Date.now() + 300_000,
-                    activeConnIds: [],
-                    pendingConns: []
-                  })
-                ),
-                false
-              )
-            )
-          }
-        },
-        ping: () => {
-          queueMicrotask(() => sock.emit('pong'))
-        },
-        close: () => {
-          sock.readyState = 3
-          sock.emit('close', 1000)
-        },
-        terminate: () => {
-          sock.readyState = 3
-          sock.emit('close', 1006)
-        }
-      })
-      queueMicrotask(() => sock.emit('open'))
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub socket implements EventEmitter methods used by RelayControlClient.
-      return sock as unknown as WebSocket
-    }
-
     const broker = await RelaySessionBroker.connect({
       authConfig,
-      accessToken: 'at_broker_r3',
-      identity: { userId: 'u_r3', profileId: 'p_r3', organizationId: 'o_r3' },
+      accessToken: `at_broker_${status}`,
+      identity: { userId: `u_${status}`, profileId: `p_${status}`, organizationId: `o_${status}` },
       keypair,
       appVersion: '1.0.0',
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handshake only invokes attachTransport/prepareEarlyRelayE2EE.
@@ -623,17 +623,17 @@ describe('PR #70736 sleep-gate regression proofs', () => {
         prepareEarlyRelayE2EE: () => {}
       } as unknown as MobileSocketWiring,
       isCurrent: () => true,
-      refreshAccessToken: async () => ({ accessToken: 'at_broker_r3' }),
+      refreshAccessToken: async () => ({ accessToken: `at_broker_${status}` }),
       onStatus: () => {},
       fetch: fakeFetch,
       now: () => Date.now(),
       random: () => 0.5,
-      createControlSocket
+      createControlSocket: createFakeBrokerControlSocket
     })
     cleanups.push(() => broker.closeNow())
     expect(relayTokenCalls).toBe(1)
 
-    // Advance 1s so renewal fires (90.5s lease -> ~500ms delay) and receives 429 Retry-After: 60 during suspend.
+    // Advance 1s so renewal fires (90.5s lease -> ~500ms delay) and receives Retry-After: 60 during suspend.
     await vi.advanceTimersByTimeAsync(1_000)
     expect(relayTokenCalls).toBe(2)
 
@@ -647,6 +647,28 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(relayTokenCalls).toBe(3)
     expect(broker.isLive()).toBe(true)
+  }
+
+  function startStubPollClient(
+    userId: string,
+    call: ConstructorParameters<typeof ConnectorPollClient>[0]['transport']['call']
+  ): ConnectorPollClient {
+    const seamFixture = fakeSeam()
+    cleanups.push(() => seamFixture.disable())
+    const client = new ConnectorPollClient({
+      transport: { call },
+      events: new ConnectorTurnEvents(userDataPath, userId),
+      seam: seamFixture.seam,
+      machine: fakeMachine(() => seamFixture),
+      random: () => 0.1
+    })
+    cleanups.push(() => client.stop())
+    client.start()
+    return client
+  }
+
+  it('preserves server Retry-After across suspend and resume on live RelaySessionBroker token renewal', async () => {
+    await verifyBrokerRetryAfterAcrossSuspend(429)
   })
 
   // Round 3 Item 4 (Fable R3 Defect #1)
@@ -697,5 +719,155 @@ describe('PR #70736 sleep-gate regression proofs', () => {
     await vi.advanceTimersByTimeAsync(10)
     expect(statuses).not.toContain('offline')
     expect(coordinator.readiness().ready).toBe(true)
+  })
+
+  // Round 4 Fix (a): connector-poll-client.ts:156, :284 & Codex R4
+  it('retries foreground setup hello on timed backoff while suspended, unblocks a later helloTaken, and honors Retry-After', async () => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 })
+    const failed503 = (retryAfterMs: number | null = null) => ({
+      ok: false as const,
+      status: 503,
+      error: 'unavailable',
+      reason: 'unavailable',
+      retryAfterMs
+    })
+    const okHello = (rev: number, features: string[] = ['answer']) => ({
+      v: 1,
+      helloRev: rev,
+      features
+    })
+
+    // Case 1: foreground helloTaken() active during failed first hello -> retries on timed backoff while still suspended.
+    publishSystemSuspend()
+    let attemptsA = 0
+    const clientA = startStubPollClient('u_r4_a', async (path, _body, schema) =>
+      path === CONNECTOR_PATHS.hello
+        ? ++attemptsA === 1
+          ? failed503()
+          : { ok: true, value: schema.parse(okHello(attemptsA)) }
+        : new Promise(() => {})
+    )
+    const takenA = clientA.helloTaken()
+    await vi.advanceTimersByTimeAsync(3_000)
+    await takenA
+    expect(attemptsA).toBe(2)
+    clientA.stop()
+
+    // Case 2: failed hello parked before helloTaken() -> later helloTaken() releases suspend-only wait and honors Retry-After.
+    let attemptsB = 0
+    const clientB = startStubPollClient('u_r4_b', async (path, _body, schema) =>
+      path === CONNECTOR_PATHS.hello
+        ? ++attemptsB === 1
+          ? failed503(5_000)
+          : { ok: true, value: schema.parse(okHello(attemptsB)) }
+        : new Promise(() => {})
+    )
+    await vi.advanceTimersByTimeAsync(100)
+    expect(attemptsB).toBe(1)
+    const takenB = clientB.helloTaken()
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(attemptsB).toBe(1)
+    await vi.advanceTimersByTimeAsync(1_200)
+    await takenB
+    expect(attemptsB).toBe(2)
+    clientB.stop()
+
+    // Case 3: audience-v2 400 event-batch refusal parked while suspended -> helloTaken() releases eventRequests pause.
+    publishSystemResume()
+    let attemptsC = 0
+    let eventsCalls = 0
+    const pollHold = Promise.withResolvers<{
+      ok: false
+      status: number
+      error: string
+      reason: string
+      retryAfterMs: null
+    }>()
+    const clientC = startStubPollClient('u_r4_c', async (path, _body, schema) => {
+      if (path === CONNECTOR_PATHS.hello) {
+        return {
+          ok: true,
+          value: schema.parse(okHello(++attemptsC, [CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE]))
+        }
+      }
+      if (path === CONNECTOR_PATHS.events) {
+        if (++eventsCalls === 1) {
+          publishSystemSuspend()
+          return {
+            ok: false,
+            status: 400,
+            error: 'bad_request',
+            reason: 'invalid_audience',
+            retryAfterMs: null
+          }
+        }
+        return { ok: true, value: schema.parse(undefined) }
+      }
+      return attemptsC === 1 ? pollHold.promise : new Promise(() => {})
+    })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(attemptsC).toBe(1)
+    expect(eventsCalls).toBe(1)
+    pollHold.resolve({
+      ok: false,
+      status: 409,
+      error: 'hello_required',
+      reason: 'hello_required',
+      retryAfterMs: null
+    })
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(attemptsC).toBe(1)
+    const takenC = clientC.helloTaken()
+    await vi.advanceTimersByTimeAsync(500)
+    await takenC
+    expect(attemptsC).toBe(2)
+    clientC.stop()
+  })
+
+  // Round 4 Fix (b): connector-poll-client.ts:278
+  it('keeps unattended rehello after a 409 poll refusal gated while suspended until resume', async () => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 })
+    let helloAttempts = 0
+    const pollHold = Promise.withResolvers<{
+      ok: false
+      status: number
+      error: string
+      reason: string
+      retryAfterMs: null
+    }>()
+    startStubPollClient('u_r4_409', async (path, _body, schema) => {
+      if (path === CONNECTOR_PATHS.hello) {
+        return {
+          ok: true,
+          value: schema.parse({ v: 1, helloRev: ++helloAttempts, features: ['answer'] })
+        }
+      }
+      if (path === CONNECTOR_PATHS.events) {
+        return { ok: true, value: schema.parse(undefined) }
+      }
+      return helloAttempts === 1 ? pollHold.promise : new Promise(() => {})
+    })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(helloAttempts).toBe(1)
+
+    publishSystemSuspend()
+    pollHold.resolve({
+      ok: false,
+      status: 409,
+      error: 'hello_required',
+      reason: 'hello_required',
+      retryAfterMs: null
+    })
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(helloAttempts).toBe(1)
+
+    publishSystemResume()
+    await vi.advanceTimersByTimeAsync(50)
+    expect(helloAttempts).toBe(2)
+  })
+
+  // Round 4 Fix (c): relay-renewal-origin.ts:104
+  it('preserves server Retry-After from a wrapped 503 RelayTokenUnansweredError across suspend and resume', async () => {
+    await verifyBrokerRetryAfterAcrossSuspend(503)
   })
 })

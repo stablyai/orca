@@ -101,7 +101,8 @@ export function relayRenewalRetryDelayMs(
   options: Pick<RelaySessionBrokerOptions, 'now' | 'random'>,
   error?: unknown
 ): number | null {
-  const retryAfterMs = error instanceof RelayHttpError ? (error.retryAfterMs ?? 0) : 0
+  const retrySource = error instanceof RelayTokenUnansweredError ? error.cause : error
+  const retryAfterMs = retrySource instanceof RelayHttpError ? (retrySource.retryAfterMs ?? 0) : 0
   if (isBackgroundRefreshSuspended()) {
     return retryAfterMs
   }

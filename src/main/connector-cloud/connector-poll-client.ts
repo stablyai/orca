@@ -42,6 +42,7 @@ export class ConnectorPollClient {
   private helloSaid = ''
   // Whether it listed the bots; one sent before the cloud said it takes pages leaves them out.
   private botsSaid = false
+  private hadHello = false
   // Hellos go one at a time, so a late answer never replaces a newer revision.
   private saying: Promise<ConnectorFailure | null> = Promise.resolve(null)
   private readonly pollBackoff = new pollControl.ConnectorPollBackoff()
@@ -91,7 +92,7 @@ export class ConnectorPollClient {
         }
         this.helloRev = null
         this.wake.helloDropped()
-        return this.backoff(failure)
+        return this.backoff(failure, true)
       }
     })
     // Every hello restarts the numbering with a snapshot.
@@ -121,8 +122,9 @@ export class ConnectorPollClient {
     // Checked once the hello in flight lands: a change during the first one is not left to the next cycle.
     const say = () => (this.helloRev === null ? null : this.helloIfOwed())
     this.saying = this.saying.then(say, say)
-    // Waiting out a 409's spread with no hello: the next cycle says it now.
+    // Waiting out a 409's spread or suspended rehello: the next cycle says it now.
     this.respread.cut()
+    this.pollBackoff.releaseSuspendWait()
   }
 
   /** Posts an agent's reply to its conversation's thread while this client runs. `observe` sees
@@ -152,13 +154,15 @@ export class ConnectorPollClient {
 
   /** Resolves after an accepted hello, a stop, or the setup wait's deadline. */
   helloTaken(): Promise<void> {
-    const signal = AbortSignal.any([this.stopped.signal, AbortSignal.timeout(10_000)])
-    const hello = this.until(() => this.helloRev !== null && this.botsSaid, signal)
-    return abortSignal
-      .waitForPromiseWithSignal(hello, signal)
-      .catch((error: unknown) =>
-        abortSignal.isAbortSignalReason(signal, error) ? undefined : Promise.reject(error)
-      )
+    return this.pollBackoff.withForegroundSetup(() => {
+      const signal = AbortSignal.any([this.stopped.signal, AbortSignal.timeout(10_000)])
+      const ready = () => this.helloRev !== null && this.botsSaid
+      return abortSignal
+        .waitForPromiseWithSignal(this.until(ready, signal), signal)
+        .catch((error: unknown) =>
+          abortSignal.isAbortSignalReason(signal, error) ? undefined : Promise.reject(error)
+        )
+    })
   }
 
   /** Resolves after the current hello and all work settle, or once stopped. */
@@ -211,23 +215,24 @@ export class ConnectorPollClient {
 
   /** One hello-if-needed and one held poll; returns why to stop, or null to go on. */
   private async cycle(): Promise<string | null> {
-    const refused = await this.sayHello()
-    if (this.stopped.signal.aborted) {
+    const { signal } = this.stopped
+    await this.pollBackoff.waitUnattendedRehello(this.helloRev === null && this.hadHello, signal)
+    const refused = signal.aborted ? null : await this.sayHello()
+    if (signal.aborted) {
       return null
     }
     if (refused) {
-      return connectorStop(refused) ?? this.backoff(refused)
+      return connectorStop(refused) ?? this.backoff(refused, true)
     }
     const { helloRev } = this
     // Stopped during the hello (null), or a wake-channel wait that ended without a poll.
-    const holdMs = await this.wake.hold(helloRev, () => this.helloRev, this.stopped.signal)
+    const holdMs = await this.wake.hold(helloRev, () => this.helloRev, signal)
     if (helloRev === null || holdMs === null) {
       return null
     }
     const polledAt = Date.now()
     // The capability of the hello this poll runs under, whatever a newer one says by its answer.
     const outbox = this.options.events.replyAccount()
-    const { signal } = this.stopped
     const body = holdMs === undefined ? { v: 1, helloRev } : { v: 1, helloRev, holdMs }
     const polled = await this.transport.call(
       contract.CONNECTOR_PATHS.poll,
@@ -304,6 +309,7 @@ export class ConnectorPollClient {
     }
     this.helloSaid = saidJson
     this.botsSaid = said.bots !== null
+    this.hadHello = true
     this.features = new Set(answer.features)
     const current = this.helloRev !== null
     this.helloRev = null
@@ -325,8 +331,8 @@ export class ConnectorPollClient {
     this.eventRequests.watch()
   }
 
-  private readonly backoff = (failure: ConnectorFailure): Promise<null> =>
-    this.pollBackoff.wait(failure, this.random, this.stopped.signal)
+  private readonly backoff = (failure: ConnectorFailure, foreground = false): Promise<null> =>
+    this.pollBackoff.wait(failure, this.random, this.stopped.signal, foreground)
 
   private async post(
     path: string,

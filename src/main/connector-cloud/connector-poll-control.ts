@@ -128,7 +128,9 @@ export async function waitWhileBackgroundSuspended(signal: AbortSignal): Promise
 export class ConnectorPollBackoff {
   private failures = 0
   private notBefore = 0
+  private foregroundWaiters = 0
   private retryWake: AbortController | null = null
+  private readonly suspendWakes = new Set<AbortController>()
   private unsubResume: (() => void) | null = null
 
   attachResume(signal: AbortSignal, onResume: () => void): void {
@@ -156,6 +158,43 @@ export class ConnectorPollBackoff {
     this.failures = 0
     this.retryWake?.abort()
     this.retryWake = null
+    this.releaseSuspendWait()
+  }
+
+  /** Ends suspend-only waits so foreground setup can proceed while still honoring Retry-After. */
+  releaseSuspendWait(): void {
+    for (const wake of this.suspendWakes) {
+      wake.abort()
+    }
+    this.suspendWakes.clear()
+  }
+
+  withForegroundSetup<T>(work: () => Promise<T>): Promise<T> {
+    this.foregroundWaiters++
+    this.releaseSuspendWait()
+    return work().finally(() => {
+      this.foregroundWaiters--
+    })
+  }
+
+  async waitUnattendedRehello(needed: boolean, signal: AbortSignal): Promise<void> {
+    if (!needed || this.foregroundWaiters > 0) {
+      return
+    }
+    await this.waitWhileSuspended(signal)
+  }
+
+  private async waitWhileSuspended(signal: AbortSignal): Promise<void> {
+    if (!isBackgroundRefreshSuspended() || signal.aborted) {
+      return
+    }
+    const wake = new AbortController()
+    this.suspendWakes.add(wake)
+    try {
+      await waitWhileBackgroundSuspended(AbortSignal.any([signal, wake.signal]))
+    } finally {
+      this.suspendWakes.delete(wake)
+    }
   }
 
   private async waitFloor(signal: AbortSignal): Promise<void> {
@@ -165,13 +204,19 @@ export class ConnectorPollBackoff {
     }
   }
 
-  async wait(failure: ConnectorFailure, random: () => number, signal: AbortSignal): Promise<null> {
+  async wait(
+    failure: ConnectorFailure,
+    random: () => number,
+    signal: AbortSignal,
+    allowForeground = false
+  ): Promise<null> {
     const floorMs = Math.min(failure.retryAfterMs ?? 0, CONNECTOR_MAX_RETRY_AFTER_MS)
     if (floorMs > 0) {
       this.notBefore = Math.max(this.notBefore, Date.now() + floorMs)
     }
-    if (isBackgroundRefreshSuspended()) {
-      await waitWhileBackgroundSuspended(signal)
+    const pauseForSuspend = !(allowForeground && this.foregroundWaiters > 0)
+    if (pauseForSuspend && isBackgroundRefreshSuspended()) {
+      await this.waitWhileSuspended(signal)
     } else {
       const wake = (this.retryWake = new AbortController())
       try {
