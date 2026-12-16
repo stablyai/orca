@@ -1,7 +1,10 @@
 import { expect, it } from 'vitest'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import {
   setupLayoutOwnerRuntime,
+  setupTerminals,
   WORKTREE_ID
 } from '../layout/orca-runtime-layout-owner-start-fixture'
 import { registerBoundPty, withBoundPane } from '../layout/bind-first-pane.test-fixture'
@@ -158,3 +161,71 @@ it.each([
     }
   }
 )
+
+/** The phone's row for a terminal whose agent titles it, after a phone or CLI rename. */
+async function phoneRowAfterRename(
+  method: string,
+  name: string,
+  { windowClosed = false, deps }: { windowClosed?: boolean; deps?: RuntimeConstructionDependencies }
+) {
+  const { runtime, terminals, showInWindow } = await setupTerminals(1, deps)
+  const terminal = terminals[0]!
+  const ptyId = terminal.ptyId!
+  await showInWindow(terminal.tabId!)
+  if (windowClosed) {
+    // Main keeps the panes without a window.
+    runtime.markGraphUnavailable(1)
+  }
+  runtime.onPtyData(ptyId, '\x1b]0;⠋ Codex\x07', 1)
+  await (method === 'terminal.rename'
+    ? runtime.renameTerminal(terminal.handle, name)
+    : runtime.setMobileSessionTabProps(`id:${WORKTREE_ID}`, {
+        tabId: terminal.tabId!,
+        customTitle: name
+      }))
+  // The agent keeps titling its terminal: a rename names the tab, it does not end the agent.
+  runtime.onPtyData(ptyId, '\x1b]0;⠙ Codex\x07', 2)
+  const { tabs } = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+  return tabs.find((tab) => tab.type === 'terminal' && tab.ptyId === ptyId)
+}
+
+it.each([
+  ['terminal.rename', false],
+  ['session.tabs.setTabProps', false],
+  ['terminal.rename', true],
+  ['session.tabs.setTabProps', true]
+])(
+  "keeps a renamed terminal's agent on the phone (%s, window closed: %s)",
+  async (method, windowClosed) => {
+    // No status hooks: the agent's terminal title is all the phone has to go on.
+    expect(await phoneRowAfterRename(method, 'Release review', { windowClosed })).toMatchObject({
+      customTitle: 'Release review',
+      agentStatus: { state: 'working' }
+    })
+  }
+)
+
+it('keeps a hooked agent and its chat session on the phone when its terminal is renamed bash', async () => {
+  const now = Date.now()
+  const hookRow: Omit<AgentStatusIpcPayload, 'paneKey'> = {
+    agentType: 'codex',
+    providerSession: { key: 'session_id', id: 'codex-session' },
+    prompt: '',
+    state: 'working',
+    receivedAt: now,
+    stateStartedAt: now,
+    connectionId: null
+  }
+  const deps = {
+    getAgentProviderSessionRowsForPane: (paneKey: string) => [{ ...hookRow, paneKey }]
+  }
+
+  const row = await phoneRowAfterRename('terminal.rename', 'bash', { deps })
+  expect(row).toMatchObject({
+    customTitle: 'bash',
+    agentStatus: {
+      state: 'working',
+      providerSession: hookRow.providerSession
+    }
+  })
+})
