@@ -332,4 +332,61 @@ describe('a desktop-only tab arriving in another window', () => {
       'https://saved.test/one'
     )
   })
+
+  it('adds no saved pages for desktop-only tabs outside the window’s part of the workspace', () => {
+    const cache = new RemoteServerLayoutCache(ENV)
+    const hostId = toRuntimeExecutionHostId(ENV)
+    const fanout = new RemoteServerWindowFanout(
+      cache,
+      (_windowKey, ws) =>
+        ws === workspaceIdentityOf(hostId, WS)
+          ? { kind: 'groups', groupIds: new Set(['g-1']) }
+          : { kind: 'none' },
+      () => {}
+    )
+    fanout.readDesktopOverlay = () => overlay
+    const frames: WorkspaceLayoutStreamFrame[] = []
+    fanout.subscribe({ subscriptionId: 'sub', windowKey: 'win', emit: (f) => frames.push(f) })
+    const before: PublishedWorkspaceLayout = {
+      ...layout(),
+      groups: [
+        { id: 'g-1', tabIds: ['term', 'tab-server'] },
+        { id: 'g-2', tabIds: ['tab-mine'] }
+      ]
+    }
+    const snap = cache.applyFrame({
+      type: 'snapshot',
+      epoch: 'ep-1',
+      seq: 1,
+      workspaces: [{ key: WS, layout: before }]
+    })
+    if (snap.kind !== 'resync') {
+      fanout.fanout(snap)
+    }
+    // The server changes a server tab's pages in g-1; the desktop-only tab sits in g-2.
+    const after: PublishedWorkspaceLayout = {
+      ...before,
+      browserPagesByWorkspace: { server: [page('s-1', 'server', 'https://server.test/')] }
+    }
+    const change = diffPublishedLayouts(
+      WS,
+      indexPublishedLayout(before),
+      indexPublishedLayout(after),
+      after
+    )!
+    const result = cache.applyFrame({
+      type: 'records',
+      epoch: 'ep-1',
+      seq: 2,
+      workspaces: [change]
+    })
+    if (result.kind !== 'resync') {
+      fanout.fanout(result)
+    }
+    const sent = frames.at(-1)
+    const records = sent?.type === 'records' ? sent.workspaces[0] : undefined
+    const pages =
+      records?.change === 'records' ? records.workspace?.browserPagesByWorkspace : undefined
+    expect(pages ?? {}).not.toHaveProperty('mine')
+  })
 })

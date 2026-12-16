@@ -166,8 +166,16 @@ export function desktopGuardedShareFrames(
   read: DesktopOverlayReader
 ): ShareFrames {
   const frames = createWindowShareFrames({ ...params, drafts: desktopOverlayDrafts(read) })
+  // A window drawing part of a workspace guards only the browser tabs its part holds.
+  const heldHere = (key: string): PublishedWorkspaceLayout | undefined => {
+    const full = params.getShownLayout(key)
+    const held = params.groups.browserTabsOf(key)
+    return full && held
+      ? { ...full, browserTabs: full.browserTabs.filter((tab) => held.has(tab.id)) }
+      : full
+  }
   const guard = (change: WorkspaceLayoutRecordChange | null) =>
-    change ? withDesktopOverlayRecords(change, read(), params.getShownLayout(change.key)) : null
+    change ? withDesktopOverlayRecords(change, read(), heldHere(change.key)) : null
   return {
     ...frames,
     project: (change) => guard(frames.project(change)),

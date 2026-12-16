@@ -139,6 +139,11 @@ export class WindowGroupShareProjector {
     return this.views.get(key)?.groups
   }
 
+  /** The browser tabs this window holds of a workspace it draws in part. */
+  browserTabsOf(key: string): ReadonlySet<string> | undefined {
+    return this.views.get(key)?.browserTabs
+  }
+
   forget(key: string): void {
     this.views.delete(key)
   }
