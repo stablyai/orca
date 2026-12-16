@@ -2,7 +2,10 @@ import { session, type AuthInfo, type Session } from 'electron'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { getElectronProxyCredentialsForChallenge } from '../../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../../network/electron-proxy-request-guard'
-import { applyElectronProxySettings } from '../../network/proxy-settings'
+import {
+  applyElectronProxySettings,
+  getProxySessionApplicationReadiness
+} from '../../network/proxy-settings'
 
 // Must match electron-updater's NET_SESSION_NAME partition and options (out/electronHttpExecutor.js).
 const ELECTRON_UPDATER_PARTITION = 'electron-updater'
@@ -11,14 +14,23 @@ let guardedSession: Session | null = null
 let latestProxySettings: NetworkProxySettings | null = null
 
 /** Install the guard and publish the first pending policy synchronously before electron-updater runs. */
-export function prepareElectronUpdaterProxySession(fallbackSettings?: NetworkProxySettings): void {
-  if (guardedSession) {
-    return
+export function prepareElectronUpdaterProxySession(
+  fallbackSettings?: NetworkProxySettings
+): Session {
+  const settings = latestProxySettings ?? fallbackSettings
+  if (!settings) {
+    throw new Error('Updater proxy settings are not configured')
   }
-  const updaterSession = session.fromPartition(ELECTRON_UPDATER_PARTITION, { cache: false })
-  installElectronProxyRequestGuard(updaterSession)
-  guardedSession = updaterSession
-  void applyProxyToElectronUpdaterSession(latestProxySettings ?? fallbackSettings ?? {})
+  if (!guardedSession) {
+    const updaterSession = session.fromPartition(ELECTRON_UPDATER_PARTITION, { cache: false })
+    installElectronProxyRequestGuard(updaterSession)
+    guardedSession = updaterSession
+  } else if (getProxySessionApplicationReadiness(guardedSession) !== false) {
+    // Share a pending application and retry only once the previous attempt has failed.
+    return guardedSession
+  }
+  void applyProxyToElectronUpdaterSession(settings)
+  return guardedSession
 }
 
 /** electron-updater uses its own partition, so app proxy settings must be applied to it separately. */

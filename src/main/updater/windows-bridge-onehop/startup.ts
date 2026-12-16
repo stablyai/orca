@@ -3,6 +3,7 @@ import { app } from 'electron'
 import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import { isReleaseChannel } from '../../../shared/updater/release-channel'
 import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
+import { awaitProxySessionApplication } from '../../network/proxy-settings'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { mainProcessState as state } from '../../startup/main-process-state'
@@ -34,11 +35,13 @@ export async function runWindowsBridgeOneHopStartup(
     const userDataPath = getCanonicalUserDataPath()
     const currentVersion = app.getVersion()
     const nativeSettings = state.nativeSettings
-    const settings = nativeSettings?.getSettings()
-    const ui = nativeSettings?.getUI()
-    const rawChannelOverride = ui?.releaseChannelOverride
+    if (!nativeSettings) {
+      return 'continue'
+    }
+    const settings = nativeSettings.getSettings()
+    const rawChannelOverride = nativeSettings.getUI().releaseChannelOverride
     const releaseChannelOverride = isReleaseChannel(rawChannelOverride) ? rawChannelOverride : null
-    const updateDelayDays = normalizeUpdateDelayDays(settings?.updateDelayDays)
+    const updateDelayDays = normalizeUpdateDelayDays(settings.updateDelayDays)
     const teamPolicy = applyEmergencyUpdateFloor(
       getActiveTeamCapabilities()?.teamPolicy,
       getEmergencyUpdateFloor(),
@@ -65,11 +68,11 @@ export async function runWindowsBridgeOneHopStartup(
           getUpdateDelayDays: () => updateDelayDays,
           signal
         }),
-      loadAutoUpdater: () => {
-        const updater = loadElectronAutoUpdater()
-        prepareElectronUpdaterProxySession(nativeSettings?.getSettings())
-        return updater
-      },
+      prepareUpdaterProxy: () =>
+        awaitProxySessionApplication(
+          prepareElectronUpdaterProxySession(nativeSettings.getSettings())
+        ),
+      loadAutoUpdater: loadElectronAutoUpdater,
       createUpdaterLogger: createUpdaterDiagnosticLogger,
       resolveInstallDirectory: () =>
         resolveWindowsUpdateInstallDirectory(process.platform, process.execPath),

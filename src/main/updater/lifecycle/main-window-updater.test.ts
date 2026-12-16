@@ -45,8 +45,10 @@ describe('scheduleMainWindowAutoUpdaterSetup', () => {
 
   it('keeps the updater partition idle through setup, proxy edits and unrelated login events', async () => {
     loadUpdaterService.mockResolvedValue({ setupAutoUpdater: () => {} })
-    await scheduleForShownWindow()
     const { ensureAutoUpdaterConfigured } = await import('./main-window-updater')
+    await expect(ensureAutoUpdaterConfigured()).rejects.toThrow()
+    await scheduleForShownWindow()
+    await ensureAutoUpdaterConfigured()
     await ensureAutoUpdaterConfigured()
 
     const { applyProxyToElectronUpdaterSession, handleElectronUpdaterProxyLogin } =

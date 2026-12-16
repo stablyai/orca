@@ -53,6 +53,42 @@ afterEach(async () => {
   }
 })
 
+it('refuses an unseeded launch and retries the configured policy after a failed application', async () => {
+  const { applyProxyToElectronUpdaterSession, prepareElectronUpdaterProxySession } =
+    await import('./electron-updater-proxy-session')
+  let guard: RequestGuard
+  let failing = true
+  let route = 'direct'
+  fromPartition.mockReturnValue({
+    webRequest: {
+      onBeforeRequest: (listener: RequestGuard) => {
+        guard = listener
+      }
+    },
+    setProxy: async ({ proxyRules }: { proxyRules: string }) => {
+      if (failing) {
+        throw new Error('Proxy unavailable')
+      }
+      route = proxyRules
+    }
+  })
+  const request = (): Promise<string> =>
+    new Promise((resolve) => guard({}, ({ cancel }) => resolve(cancel ? 'blocked' : route)))
+
+  expect(() => prepareElectronUpdaterProxySession()).toThrow()
+  expect(fromPartition).not.toHaveBeenCalled()
+  await applyProxyToElectronUpdaterSession({ httpProxyUrl: 'http://configured.test:8080' })
+  prepareElectronUpdaterProxySession()
+  const first = request()
+  await vi.runAllTimersAsync()
+  expect(await first).toBe('blocked')
+  expect(await request()).toBe('blocked')
+
+  failing = false
+  prepareElectronUpdaterProxySession()
+  expect(await request()).toBe('http://configured.test:8080')
+})
+
 it.each(['darwin', 'linux', 'win32', 'windows-bridge'] as const)(
   'holds the first %s update request through a racing proxy change',
   async (target) => {
@@ -61,6 +97,7 @@ it.each(['darwin', 'linux', 'win32', 'windows-bridge'] as const)(
     }
     const { applyProxyToElectronUpdaterSession, handleElectronUpdaterProxyLogin } =
       await import('./electron-updater-proxy-session')
+    const started = Promise.withResolvers<void>()
     const applying = Promise.withResolvers<void>()
     let guard: RequestGuard
     const routes: string[] = []
@@ -73,6 +110,7 @@ it.each(['darwin', 'linux', 'win32', 'windows-bridge'] as const)(
       },
       setProxy: async ({ proxyRules }: { proxyRules: string }) => {
         if (policies.length === 0) {
+          started.resolve()
           await applying.promise
         }
         policies.push(proxyRules)
@@ -87,11 +125,12 @@ it.each(['darwin', 'linux', 'win32', 'windows-bridge'] as const)(
       return null
     })
 
+    let bridge: Promise<'installing' | 'continue'> | undefined
     if (target === 'windows-bridge') {
       userData = await mkdtemp(join(tmpdir(), 'orca-updater-'))
       vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
       const { runWindowsBridgeOneHopStartup } = await import('../windows-bridge-onehop/startup')
-      await runWindowsBridgeOneHopStartup('1.4.306')
+      bridge = runWindowsBridgeOneHopStartup('1.4.306')
     } else {
       await applyProxyToElectronUpdaterSession({ httpProxyUrl: 'http://old.test' })
       await applyProxyToElectronUpdaterSession({ httpProxyUrl: 'http://first.test' })
@@ -99,7 +138,10 @@ it.each(['darwin', 'linux', 'win32', 'windows-bridge'] as const)(
       const { UpdaterSetup } = await import('./updater-setup')
       new UpdaterSetup().checkForUpdatesFromMenu()
     }
-    await vi.advanceTimersByTimeAsync(0)
+    await started.promise
+    if (bridge) {
+      expect(updater.checkForUpdates).not.toHaveBeenCalled()
+    }
     expect(fromPartition).toHaveBeenCalledExactlyOnceWith('electron-updater', { cache: false })
     expect(routes).toEqual([])
 
@@ -108,6 +150,7 @@ it.each(['darwin', 'linux', 'win32', 'windows-bridge'] as const)(
     })
     applying.resolve()
     await changed
+    await bridge
     expect(policies).toEqual([
       target === 'windows-bridge' ? 'http://startup.test' : 'http://first.test',
       'http://latest.test:8080'

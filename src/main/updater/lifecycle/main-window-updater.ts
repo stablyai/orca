@@ -31,9 +31,16 @@ const UPDATER_SETUP_AFTER_PAINT_MS = 3_000
 
 // Manual checks may precede deferred setup or follow a failed one; entry points must configure first.
 let pendingAutoUpdaterSetup: (() => Promise<void>) | null = null
+let autoUpdaterConfigured = false
 
-export function ensureAutoUpdaterConfigured(): Promise<void> {
-  return pendingAutoUpdaterSetup ? pendingAutoUpdaterSetup() : Promise.resolve()
+export async function ensureAutoUpdaterConfigured(): Promise<void> {
+  if (pendingAutoUpdaterSetup) {
+    return pendingAutoUpdaterSetup()
+  }
+  // The native menu can be installed before the first window schedules setup.
+  if (!autoUpdaterConfigured) {
+    throw new Error('Update checks require initial updater setup')
+  }
 }
 
 type UpdaterSetupHooks = {
@@ -171,6 +178,7 @@ async function setupAutoUpdaterWithAppProxy(
       }
     )
   )
+  autoUpdaterConfigured = true
 }
 
 /** Headless serve has no window-driven setup; defer the slow require past readiness so remote updater support becomes available (#22261). */
