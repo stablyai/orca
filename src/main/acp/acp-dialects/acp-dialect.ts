@@ -18,8 +18,7 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
-import type { AcpModelCommand } from './acp-model-command-dialect'
-import type { AcpEffortDialect } from './acp-effort-dialect'
+import type { AcpEffortDialect, AcpModelCommand } from './acp-model-command-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
 import type {
   StructuredAgentListedSelection,
