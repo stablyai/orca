@@ -180,7 +180,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
             <div
               key={vItem.key}
               data-index={vItem.index}
-              className="absolute left-0 right-0"
+              className="absolute left-1.5 right-1.5"
               style={{ height: vItem.size, transform: `translateY(${vItem.start}px)` }}
             >
               <InlineInputRow
@@ -216,7 +216,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
           <div
             key={vItem.key}
             data-index={vItem.index}
-            className={cn('absolute left-0 right-0', isInDropTarget && 'bg-border')}
+            className={cn('absolute left-1.5 right-1.5', isInDropTarget && 'bg-border')}
             style={{ height: vItem.size, transform: `translateY(${vItem.start}px)` }}
           >
             <FileExplorerRow
