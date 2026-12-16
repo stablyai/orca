@@ -430,6 +430,44 @@ describe('ActivityInboxBotItemPopover link dismissal', () => {
     })
     expect(openMailto).not.toHaveBeenCalled()
     expect(onOpenChange).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-link-action-popover]')).not.toBeNull()
+    fireEvent.click(document.querySelector('[data-link-action-popover] button:not([aria-label])')!)
+    expect(openMailto).toHaveBeenCalledWith('mailto:hi@example.com')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    // Cmd-click in actions mode opens directly without the chooser.
+    cleanup()
+    vi.clearAllMocks()
+    render(
+      <PopoverLinkHarness onOpenChangeSpy={onOpenChange}>
+        <BotItemMarkdown text="Contact [email](mailto:hi@example.com)." />
+      </PopoverLinkHarness>
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'email' }), { metaKey: true })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(openMailto).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[data-link-action-popover]')).toBeNull()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    // Plain click in none mode leaves the link to default handling: no handoff, no chooser.
+    cleanup()
+    vi.clearAllMocks()
+    setPlainLinkBehavior('none')
+    render(
+      <PopoverLinkHarness onOpenChangeSpy={onOpenChange}>
+        <BotItemMarkdown text="Contact [email](mailto:hi@example.com)." />
+      </PopoverLinkHarness>
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'email' }))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(openMailto).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-link-action-popover]')).toBeNull()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    setPlainLinkBehavior('actions')
 
     // Plain click in open mode hands off to the mail app and closes.
     cleanup()
