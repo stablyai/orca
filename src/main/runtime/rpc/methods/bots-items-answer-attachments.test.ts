@@ -19,7 +19,6 @@ import {
   pruneAgentSessionAttachmentClaims
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { sweepAgentSessionAttachments } from '../../../native-chat/agent-session-attachments/agent-session-attachment-sweep'
-import { applyJournalWriterEffect } from '../../../native-chat/agent-session-journal/journal-writer-effects'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
@@ -34,12 +33,21 @@ import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
 import { admitBotItemFiles } from './bots-items-bot-files'
 import { botItemMailId, sendBotItemMail } from './bots-items-mail'
+import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
 
 const ORIGINAL = 'eae99fff-0cb1-49a9-877d-b90ceb29375a'
 const HOME = '54889ba4-947c-4531-8221-8ab6aea262a9'
 const ANOTHER_BOT_HOME = '9745ea23-ea63-43d8-9a38-7ac457e021b7'
 const AGENT = { kind: 'bot', botId: 'repair-bot', chatId: ORIGINAL } as const
 const NOW = 1_800_000_000_000
+
+it('refuses retired in-chat answer parameters instead of converting them into item comments', () => {
+  const { params } = BOT_ITEM_OWNER_COMMENT_METHOD
+  const comment = { item: 'item-1', text: 'CSV', requestId: 'reply', questionId: 'e2' }
+  expect(params.safeParse(comment).success).toBe(true)
+  expect(params.safeParse({ ...comment, answersOpenQuestion: true }).success).toBe(false)
+  expect(params.safeParse({ ...comment, answerLine: 0 }).success).toBe(false)
+})
 
 it('claims an item answer for the chat it actually mails and replays the same answer after restart', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-item-answer-'))
@@ -112,7 +120,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
       })
     )
     if (replaceDuringClaim && sessionId === ORIGINAL) {
-      reset = runtimeBotChats(context.runtime).withChat(bot.id, async () => {
+      reset = runtimeBotChats(context.runtime).withChat(bot.id, 'owner', async () => {
         chats.delete(ORIGINAL)
         retired.resolve()
         await successorReady.promise
@@ -141,9 +149,10 @@ it('claims an item answer for the chat it actually mails and replays the same an
       getOrchestrationDb: () => mail,
       ensureStructuredAgentSessionHost: async () => {},
       publishStructuredAgentSessionTab: async () => {},
+      chatTabPersonOf: () => 'owner',
       notifyMessageArrived: () => {},
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: { list: () => [bot], assertEnabled: () => {} },
+      bots: { list: () => [bot], assertEnabled: () => {}, setHome: async () => bot },
       botItems: {
         store: () => items,
         openedStore: () => items,
@@ -203,9 +212,21 @@ it('claims an item answer for the chat it actually mails and replays the same an
       sweepAgentSessionAttachments(
         attachments,
         {
+          legacyCustodyKnown: () => true,
+          endLegacyCustody: () => {},
+          candidate: (id, now, mark) =>
+            mark
+              ? journal.writeAutocommit((db) => markUnclaimedUploadForSweep(db, id, now))
+                ? 'unclaimed'
+                : 'protected'
+              : 'unclaimed',
+          resume: (id) =>
+            journal.db
+              .prepare('SELECT 1 FROM agent_session_attachment_claims WHERE upload_id=?')
+              .get(id)
+              ? 'protected'
+              : 'unclaimed',
           listBeingSwept: () => listUploadsBeingSwept(journal.db),
-          markForSweep: (id, now) =>
-            journal.writeAutocommit((db) => markUnclaimedUploadForSweep(db, id, now)),
           finishSweep: (id) => journal.writeAutocommit((db) => finishUploadSweep(db, id)),
           pruneClaims: () => {
             journal.writeAutocommit((db) =>
@@ -214,13 +235,9 @@ it('claims an item answer for the chat it actually mails and replays the same an
                 recordedSessionIds: chats
               })
             )
+            return true
           },
           retention: {
-            isUnclaimed: (uploadId) =>
-              applyJournalWriterEffect(journal.db, dir, {
-                kind: 'sweep',
-                operation: { kind: 'unclaimed', uploadId }
-              }) === true,
             uploads: async () => {
               retentionReads++
               return new Set(items.owedCommentAttachmentUploads(attachments.rootDir))
@@ -242,9 +259,9 @@ it('claims an item answer for the chat it actually mails and replays the same an
         })
       ])
       await sweep()
-      expect(retentionReads).toBe(0)
-      await sweep()
       expect(retentionReads).toBe(1)
+      await sweep()
+      expect(retentionReads).toBe(2)
     } finally {
       successorReady.resolve()
       await Promise.allSettled([sending, reset])
@@ -414,9 +431,10 @@ it('admits bot --file attachments to Home Chat when the item chat is closed or d
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises admitBotItemFiles against real item, attachment and mail stores.
   const context = {
     runtime: {
-      bots: { list: () => [bot] },
+      bots: { list: () => [bot], setHome: async () => bot },
       ensureStructuredAgentSessionHost: async () => undefined,
       publishStructuredAgentSessionTab: async () => undefined,
+      chatTabPersonOf: () => 'owner',
       getOrchestrationDb: () => mail,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }
@@ -489,6 +507,7 @@ it('admits bot --file attachments to Home Chat when the item chat is closed or d
         },
         ensureStructuredAgentSessionHost: async () => undefined,
         publishStructuredAgentSessionTab: async () => undefined,
+        chatTabPersonOf: () => 'owner',
         getOrchestrationDb: () => mail,
         lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
       }

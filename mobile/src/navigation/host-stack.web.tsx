@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Navigator, usePathname } from 'expo-router'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -9,6 +9,7 @@ import { runStackMotion } from './host-stack-motion.web'
 import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
+import { BackClaimScopeContext, RouteShownContext } from './route-shown'
 import {
   RouteScreenPaintProvider,
   reportAfterFirstPaint,
@@ -17,7 +18,7 @@ import {
 } from '../mobile-web-shell/bridge/page-lifecycle/page-first-paint'
 
 // Expo native-stack’s web view ignores animation and switches display; reuse StackRouter with a view that retains popped screens through their exit slide.
-export function HostStack({ animation }: { animation: HostStackAnimation }) {
+export const HostStack = memo(function HostStack({ animation }: { animation: HostStackAnimation }) {
   const t = useMobileTranslation()
   useReportedPageLocation()
   return (
@@ -28,7 +29,7 @@ export function HostStack({ animation }: { animation: HostStackAnimation }) {
       <HostStackContent animation={animation} />
     </Navigator>
   )
-}
+})
 
 // Mount the view on the stack the shell's open target leaves, so it starts with only the target drawn.
 function HostStackContent({ animation }: { animation: HostStackAnimation }) {
@@ -184,7 +185,11 @@ function StackScreen({
       }}
       style={[styles.screen, transparent && styles.transparent, visible ? null : styles.hidden]}
     >
-      <RouteScreenPaintProvider report={report}>{children}</RouteScreenPaintProvider>
+      <RouteScreenPaintProvider report={report}>
+        <BackClaimScopeContext value={routeKey}>
+          <RouteShownContext value={visible}>{children}</RouteShownContext>
+        </BackClaimScopeContext>
+      </RouteScreenPaintProvider>
     </View>
   )
 }

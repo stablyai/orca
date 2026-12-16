@@ -2,6 +2,7 @@
 // sign-in flows a client starts here. Only the client that started a flow can see or answer it.
 import { googleClientView, type GoogleClientView } from '../../shared/google/google-client-config'
 import { googleClientFile, parseGoogleClientFile } from './google-client-file'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   GoogleAccountView,
   GoogleClientKeyState,
@@ -15,6 +16,7 @@ import {
   type GoogleServiceChoice
 } from '../../shared/google/google-scopes'
 import { CallerOwnedSignInFlows } from '../runtime/caller-owned-sign-in-flows'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import {
   googleAccessToken,
   GoogleAccountUnavailableError,
@@ -85,7 +87,7 @@ export class GoogleConnect {
     this.flows = new CallerOwnedSignInFlows(
       async (_route, channel, options) => {
         if (!options) {
-          throw new Error('The Google sign-in did not start.')
+          throw new HostCopyError('googleSignInNotStarted')
         }
         // Kept before a reconnect saves a newer connectedAt, and after a first account is saved.
         await resolveGoogleDefaultAccount()
@@ -103,7 +105,7 @@ export class GoogleConnect {
           }
           return googleCallbackQuery(address, googlePromptExpectation(prompt))
         },
-        describeFailure: (message) => ({ error: message.slice(0, 600) }),
+        describeFailure: (message) => ({ error: sliceAtCodeUnitLimit(message, 600) }),
         busyMessage:
           'A Google sign-in is already running on this computer. Finish or cancel it first.',
         // Google's page is often finished at this computer while the phone that started it sleeps; its
@@ -140,7 +142,7 @@ export class GoogleConnect {
   async importClient(fileText: string): Promise<GoogleClientView> {
     const parsed = parseGoogleClientFile(fileText)
     if (!parsed.ok) {
-      throw new Error(parsed.message)
+      throw new HostCopyError(parsed.messageCode, parsed.messageParams)
     }
     const { clientId, clientSecret, projectId } = parsed
     const config = {
@@ -298,6 +300,8 @@ function toWire(status: {
   phase: GoogleSignInStatus['phase']
   prompt?: GoogleSignInPrompt
   error?: string
+  errorCode?: string
+  errorParams?: Record<string, string>
   account?: GoogleAccountView
 }): GoogleSignInStatus {
   return {
@@ -306,6 +310,8 @@ function toWire(status: {
     phase: status.phase,
     ...(status.prompt ? { prompt: status.prompt } : {}),
     ...(status.error ? { error: status.error } : {}),
+    ...(status.errorCode ? { errorCode: status.errorCode } : {}),
+    ...(status.errorParams ? { errorParams: status.errorParams } : {}),
     ...(status.account ? { account: status.account } : {})
   }
 }

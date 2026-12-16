@@ -107,6 +107,10 @@ vi.mock('../../session/native-chat/input/prompts/MobileNativeChatWorkerApproval'
   dispatchOpener: () => null
 }))
 
+vi.mock('../../components/icons/MobileAgentIcon', () => ({
+  MobileAgentIcon: () => null
+}))
+
 vi.mock('lucide-react-native', () => ({
   Check: 'Check',
   ChevronDown: 'ChevronDown',
@@ -492,6 +496,11 @@ describe('worker accessibility labels across native chat dock and both Links sur
     })
 
     const labels = rowLabels(tree!.root)
+    for (const badge of ['idle', 'coordinator', 'working']) {
+      expect(tree!.root.findAllByProps({ testID: `event-badge-${badge}` }).length).toBeGreaterThan(
+        0
+      )
+    }
     expect(labels).toContain('Worker idle, Idle, 15s')
     expect(labels.some((l) => l.includes('Idle, Done'))).toBe(false)
     expect(labels).toContain('Worker failed, Failed, 15s')

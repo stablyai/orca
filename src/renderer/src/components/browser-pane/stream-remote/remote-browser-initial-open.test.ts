@@ -9,12 +9,13 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   assertRuntimeEnvironmentCapability: vi.fn(async () => {})
 }))
 
+const { setFrameDrawnServerWorkspaces } =
+  await import('@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set')
 const { useAppStore } = await import('@/store/index')
+const { makeWorktree } = await import('@/store/slices/worktrees/worktree.test-fixture')
 const { markHydratedBrowserPageHandles } =
   await import('@/store/slices/browser/hosts/browser-initialization-presentation-ownership')
 const staging = await import('@/runtime/browser/creation/web-runtime-browser-tab-staging')
-const { noteFramesTakingOverStagedBrowserTabs } =
-  await import('@/store/workspace-layout/frames/workspace-layout-frame-browser-handover')
 const { openWorkspacePortInStreamedBrowser } =
   await import('@/lib/workspace-ports/workspace-port-remote-browser-open')
 const { applyWebSessionTabsSnapshot } =
@@ -110,6 +111,28 @@ function mirrorRow(pageId: string, url = 'about:blank'): string {
 describe('remote browser pending initial open', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    useAppStore.setState({
+      repos: [
+        {
+          id: 'repo-remote',
+          path: '/remote/repo',
+          displayName: 'remote',
+          badgeColor: '#000',
+          addedAt: 0,
+          executionHostId: `runtime:${ENV}`
+        }
+      ],
+      worktreesByRepo: {
+        'repo-remote': [
+          makeWorktree({
+            id: WT,
+            repoId: 'repo-remote',
+            path: '/remote/repo',
+            hostId: `runtime:${ENV}`
+          })
+        ]
+      }
+    })
   })
   afterEach(() => {
     for (const pageId of touched) {
@@ -128,6 +151,53 @@ describe('remote browser pending initial open', () => {
     )
     vi.useRealTimers()
   })
+
+  it.each(['missing', 'superseded'] as const)(
+    'keeps an interrupted server row when its retry is %s',
+    async (outcome) => {
+      const pending = Promise.withResolvers<unknown>()
+      const methods: string[] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the probe returns the tab metadata read by the pane.
+      const callRpc = (async (_target, method) => {
+        methods.push(method)
+        if (methods.length === 1) {
+          throw rpcError('runtime_unavailable', 'offline')
+        }
+        if (methods.length === 2) {
+          return pending.promise
+        }
+        return { tab: { title: 'Restored' } }
+      }) as RemoteBrowserRpcCall
+      const harness = createHarness({ supportsScreencast: () => true, callRpc })
+      const { lifecycle, identity } = harness
+      mirrorRow(identity.tabId)
+      setFrameDrawnServerWorkspaces(ENV, new Set([WT]))
+      try {
+        const park = lifecycle.open()
+        await vi.advanceTimersByTimeAsync(0)
+        lifecycle.contactRegained()
+        await vi.advanceTimersByTimeAsync(0)
+        if (outcome === 'superseded') {
+          park()
+          lifecycle.open()
+          await vi.advanceTimersByTimeAsync(0)
+          harness.streams[0].emitReady()
+          pending.reject(rpcError('runtime_unavailable', 'stale'))
+          await vi.advanceTimersByTimeAsync(0)
+          expect(lifecycle.tokens.remotePage).toBe(identity.tabId)
+        } else {
+          pending.reject(rpcError('browser_tab_not_found', 'absent'))
+          await vi.advanceTimersByTimeAsync(0)
+          expect(harness.reconnectOffered).toBe(true)
+        }
+        expect(harness.closedPages).toEqual([])
+        expect(methods).not.toContain('browser.tabCreate')
+      } finally {
+        lifecycle.dispose()
+        setFrameDrawnServerWorkspaces(ENV, new Set())
+      }
+    }
+  )
 
   it('only marks http(s) addresses and never throws on input that fails to normalize or parse', () => {
     expect(isRemoteBrowserInitialOpenUrl('https://example.com/docs')).toBe(true)
@@ -208,30 +278,6 @@ describe('remote browser pending initial open', () => {
     expect(isPending('host-page')).toBe(false)
   })
 
-  it('follows a frame handover to the server page id', () => {
-    const staged = stage('https://example.com/', 'provisional')!
-    staging.rehomeStagedWebRuntimeBrowserTab(staged, {
-      environmentId: ENV,
-      worktreeId: WT,
-      remotePageId: 'server-page'
-    })
-    noteFramesTakingOverStagedBrowserTabs(
-      useAppStore.getState(),
-      { browserPagesByWorkspace: { 'frame-tab': [{ id: 'server-page' }] } },
-      [staged.workspaceId],
-      new Set(['frame-tab'])
-    )
-    touched.add('server-page')
-    expect(isPending(staged.pageId)).toBe(false)
-    expect(isPending('server-page')).toBe(true)
-    mirrorRow('server-page')
-    settle(staged.pageId)
-    vi.advanceTimersByTime(19_999)
-    expect(isPending('server-page')).toBe(true)
-    setPageUrl('server-page', 'https://example.com/')
-    expect(isPending('server-page')).toBe(false)
-  })
-
   it('ends on an authoritative commit without a blank report, and never on the staged address', () => {
     const staged = stage('https://example.com/docs', 'remote-b')!
     useAppStore.getState().updateBrowserPageState(staged.pageId, { loading: true })
@@ -269,32 +315,6 @@ describe('remote browser pending initial open', () => {
       'about:blank'
     )
     expect(shouldShowRemoteBrowserNewTabPage(true, isPending(staged.pageId))).toBe(true)
-  })
-
-  it.each([
-    { url: 'https://example.com/other', loadError: null },
-    {
-      url: 'about:blank',
-      loadError: { code: -105, description: 'ERR_NAME_NOT_RESOLVED', validatedUrl: 'about:blank' }
-    }
-  ])('ends at handover when the destination already reported $url', ({ url, loadError }) => {
-    const staged = stage('https://example.com/docs', 'provisional')!
-    staging.rehomeStagedWebRuntimeBrowserTab(staged, {
-      environmentId: ENV,
-      worktreeId: WT,
-      remotePageId: 'host-page'
-    })
-    mirrorRow('host-page', url)
-    useAppStore.getState().updateBrowserPageState('host-page', { loadError })
-    expect(isPending(staged.pageId)).toBe(true)
-    noteFramesTakingOverStagedBrowserTabs(
-      useAppStore.getState(),
-      { browserPagesByWorkspace: { 'frame-tab': [{ id: 'host-page' }] } },
-      [staged.workspaceId],
-      new Set(['frame-tab'])
-    )
-    expect(isPending(staged.pageId)).toBe(false)
-    expect(isPending('host-page')).toBe(false)
   })
 
   it('ends when placement restages a server open onto this client', () => {
@@ -343,7 +363,9 @@ describe('remote browser pending initial open', () => {
         setPaneNotice: () => {},
         setPaneBusy: () => {},
         navigationSequence: { current: 0 },
-        applyRemoteTabMetadata: () => {}
+        applyRemoteTabMetadata: () => {},
+        readFiledRemoteHistoryUrl: () => undefined,
+        countRemoteRevisit: () => {}
       },
       'browser.reload'
     )

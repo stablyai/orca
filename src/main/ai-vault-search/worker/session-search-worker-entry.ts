@@ -7,10 +7,10 @@ import { SessionSearchStore } from '../storage/session-search-store'
 import type { SessionSearchStateCounts } from '../storage/session-search-store-types'
 import { SessionSearchEngine } from '../query/session-search-engine'
 import { createSessionSearchService } from '../session-search-service'
-import { PARTIAL_FILE_CURSOR } from '../storage/session-search-file-cursor'
 import type { SessionSearchFileWrite } from '../storage/session-search-index-writer'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
 import type * as Protocol from './session-search-worker-protocol'
+import { readSessionSearchSnapshotRows } from './session-search-worker-snapshot-rows'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 
@@ -48,34 +48,7 @@ function discardWrite(handle: number): void {
 }
 
 function rows(path?: string): Protocol.SessionSearchSnapshotRow[] {
-  if (!store) {
-    return []
-  }
-  return store.connection
-    .prepare(`SELECT f.path, CAST(f.dev AS REAL) AS dev, CAST(f.ino AS REAL) AS ino,
-    f.mtime_ms, f.size_bytes, f.state, f.fail_count, f.failed_mtime_ms, f.byte_offset, f.prefix_hash,
-    s.agent, s.content_hash, s.content_hash_count FROM files f LEFT JOIN sessions s ON s.id=f.session_row_id
-    ${path === undefined ? '' : 'WHERE f.path = ?'}`)
-    .all(...(path === undefined ? [] : [path]))
-    .map((row) => ({
-      path: String(row.path),
-      identity:
-        typeof row.dev === 'number' && typeof row.ino === 'number'
-          ? { dev: row.dev, ino: row.ino }
-          : null,
-      mtimeMs: Number(row.mtime_ms),
-      sizeBytes: row.size_bytes === null ? null : Number(row.size_bytes),
-      state: row.state === 'due' ? 'due' : row.state === 'failed' ? 'failed' : 'current',
-      failCount: Number(row.fail_count),
-      failedMtimeMs: row.failed_mtime_ms === null ? null : Number(row.failed_mtime_ms),
-      byteOffset: row.byte_offset === PARTIAL_FILE_CURSOR ? null : Number(row.byte_offset),
-      prefixHash: typeof row.prefix_hash === 'string' ? row.prefix_hash : null,
-      agent: typeof row.agent === 'string' ? row.agent : null,
-      contentHash: {
-        hash: typeof row.content_hash === 'string' ? row.content_hash : null,
-        count: Number(row.content_hash_count ?? 0)
-      }
-    }))
+  return store ? readSessionSearchSnapshotRows(store.connection, path) : []
 }
 function snapshot(): Protocol.SessionSearchSnapshotRow[] {
   if (!store) {
@@ -131,6 +104,7 @@ async function execute({
   if (c.op === 'open') {
     if (c.reader) {
       reader = new SyncDatabase(c.path, { readonly: true, fileMustExist: true })
+      reader.pragma('busy_timeout = 5000')
       engine = new SessionSearchEngine(reader, { retentionCutoffMs: c.cutoff })
       reader.pragma('query_only = ON')
       return { id }
@@ -236,6 +210,17 @@ async function execute({
       store.removeFile(c.path)
       path = c.path
       break
+    case 'updateCwds': {
+      const updated = store.applySessionCwds(c.updates)
+      return {
+        id,
+        accepted: true,
+        snapshot: reset,
+        deltas: updated.length > 0 ? updated.map(delta) : undefined,
+        counts,
+        generation: readIndexGeneration(store.connection)
+      }
+    }
     case 'purge': {
       store.setRetentionCutoffMs(c.cutoff)
       const before = [...files.keys()]
@@ -291,7 +276,10 @@ parentPort?.on('message', (request: Protocol.SearchWorkerRequest) => {
         id: request.id,
         accepted: false,
         failure:
-          command.op === 'begin' || command.op === 'batch' || command.op === 'finish'
+          command.op === 'begin' ||
+          command.op === 'batch' ||
+          command.op === 'finish' ||
+          command.op === 'updateCwds'
             ? 'write'
             : undefined,
         error: error instanceof Error ? error.message : 'Session search failed'

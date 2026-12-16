@@ -2,8 +2,7 @@ import { JournalSqlForkCopy } from '../journal-sql-fork-copy'
 import type { JournalForkPreparationInput } from '../journal-fork-preparation'
 import { randomUUID } from 'node:crypto'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
-import type { AgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
+import type { LoadedAgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
 import { JournalSqlOwner } from '../journal-sql-owner'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { JournalSqlConversions } from '../journal-sql-conversions'
@@ -17,7 +16,10 @@ import type { CommandReceiptScope } from '../writing/command-receipt-schema'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
+import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
+
+type InstalledRecords = LoadedAgentSessionStoreState & Pick<JournalSqlStoredRecords, 'deletedChats'>
 
 /** The runtime owns workers, never a writable connection or a retained chat projection. */
 type JournalSqlDatabaseOptions = {
@@ -31,6 +33,7 @@ export class JournalSqlDatabase {
   readonly readers: JournalSqlReaderPool
   readonly conversions: JournalSqlConversions
   private readonly activity = new JournalSqlActivity()
+  isSessionActive = (sessionId: string): boolean => this.activity.isSessionActive(sessionId)
   private readonly maintenance: JournalSqlBackgroundMaintenance
   private readonly sessions = new Map<string, Promise<unknown>>()
   readonly sending = new JournalSqlSendingChats((sessionId) => this.writer.promote(sessionId))
@@ -56,7 +59,8 @@ export class JournalSqlDatabase {
           })
         }
       },
-      () => assertJournalChatReadable(this.readOnly)
+      () => assertJournalChatReadable(this.readOnly),
+      (sessionId, signal) => this.maintenance.completePromptEligibility(sessionId, signal)
     )
     this.conversions = new JournalSqlConversions(writer, this.readers, this.activity.waitForIdle)
     this.maintenance = createJournalSqlMaintenance(
@@ -92,22 +96,16 @@ export class JournalSqlDatabase {
   }
 
   /** An invalid acknowledged result cannot become a stale base for another write. */
-  fault(error: Error): void {
-    this.writer.fault(error)
-  }
+  fault = (error: Error): void => this.writer.fault(error)
 
   /** The installed record-store slot owns maintenance, including before chat-host construction. */
   startMaintenance(): Promise<void> {
     return this.readOnly || this.closed ? Promise.resolve() : this.maintenance.start()
   }
 
-  stopMaintenance(): void {
-    this.maintenance.stop()
-  }
+  stopMaintenance = (): void => this.maintenance.stop()
 
-  holdActivity(): () => void {
-    return this.activity.hold()
-  }
+  holdActivity = (): (() => void) => this.activity.hold()
 
   setSessionActive(sessionId: string, active: boolean): void {
     this.activity.setSessionActive(sessionId, active)
@@ -144,12 +142,10 @@ export class JournalSqlDatabase {
     )
   }
 
-  async loadRecords(): Promise<AgentSessionStoreState> {
-    return this.observeRecords(this.readOnly)
-  }
+  loadRecords = (): Promise<LoadedAgentSessionStoreState> => this.observeRecords(this.readOnly)
 
   /** One installation transaction owns both invalidation and the rows exposed to this host. */
-  async installRecords(): Promise<AgentSessionStoreState> {
+  async installRecords(): Promise<InstalledRecords> {
     this.assertOpen()
     if (this.readOnly) {
       return this.observeRecords(true)
@@ -162,7 +158,7 @@ export class JournalSqlDatabase {
     }
   }
 
-  private async observeRecords(unreconciled: boolean): Promise<AgentSessionStoreState> {
+  private async observeRecords(unreconciled: boolean): Promise<LoadedAgentSessionStoreState> {
     this.assertOpen()
     const result = await this.readers.database({
       kind: 'records',
@@ -174,8 +170,11 @@ export class JournalSqlDatabase {
     return this.restoreRecordTabs(result.records)
   }
 
-  private restoreRecordTabs(stored: JournalSqlStoredRecords): AgentSessionStoreState {
-    const { backgroundSessions, sessionTabs, ...records } = stored
+  private restoreRecordTabs({
+    backgroundSessions,
+    sessionTabs,
+    ...records
+  }: JournalSqlStoredRecords): InstalledRecords {
     return {
       ...records,
       sessionTabs: sessionTabs && agentSessionTabTableFromStored(sessionTabs, backgroundSessions)
@@ -195,9 +194,12 @@ export class JournalSqlDatabase {
     return result.receipt
   }
 
-  async sessionEpoch(sessionId: string): Promise<string | null> {
+  async sessionEpoch(
+    sessionId: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<string | null> {
     this.assertOpen()
-    const result = await this.readers.database({ kind: 'epoch', sessionId })
+    const result = await this.readers.database({ kind: 'epoch', sessionId }, options)
     if (result.kind !== 'epoch') {
       throw new Error('journal reader returned no epoch')
     }
@@ -307,6 +309,9 @@ export class JournalSqlDatabase {
     this.sessions.set(sessionId, settled)
     return result
   }
+
+  onSessionCommit: JournalSqlOwner['onSessionCommit'] = (listener) =>
+    this.writer.onSessionCommit(listener)
 
   close(): Promise<void> {
     this.closing ??= this.finishClose().catch((error: unknown) => {

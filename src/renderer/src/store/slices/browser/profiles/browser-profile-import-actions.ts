@@ -156,12 +156,7 @@ export function createBrowserProfileImportActions(
         return
       }
       try {
-        const browsers = (await window.api.browser.sessionDetectBrowsers()) as {
-          family: string
-          label: string
-          profiles: { name: string; directory: string }[]
-          selectedProfile: string
-        }[]
+        const browsers = await window.api.browser.sessionDetectBrowsers()
         set((s) =>
           getBrowserSettingsHostId(s) === hostId
             ? {

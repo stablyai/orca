@@ -9,15 +9,16 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botTurns, runtimeBotAutomationSessions } from './bot-automation-sessions'
 import { systemBackgroundRunPower } from './bot-background-run-power'
 import { requireStructuredHost } from './bot-chat-session'
-import { noteInChat } from './bot-chat-status-line'
+import { writeInChat } from './bot-chat-status-line'
+import { lookAroundOffNoteBody } from '../../shared/bots/bot-look-around-off-note'
 import {
   limitedLookContinuesInItsChat,
-  LOOK_FAILURES_TO_TURN_OFF
+  LOOK_FAILURES_TO_TURN_OFF,
+  supersededLimitedLooks
 } from './bot-look-around-failures'
 import { BotLookAroundRunner } from './bot-look-around-runner'
 import { watchContinuedLooks } from './bot-look-around-continued'
-
-const LOOK_TURNED_OFF = `Look around turned off: the last ${LOOK_FAILURES_TO_TURN_OFF} looks failed. Turn it back on in Settings.`
+import { closeSupersededLooks } from './bot-superseded-look-close'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 const runners = new WeakMap<object, BotLookAroundRunner>()
@@ -73,10 +74,19 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
           !!cut && host.usageLimitContinue.readState(sessionId, cut)?.state === 'scheduled'
       })
     },
+    closeSupersededLooks: async (sessionIds) => {
+      if (sessionIds.length > 0) {
+        await closeSupersededLooks(await requireStructuredHost(runtime), sessionIds)
+      }
+    },
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     turnOff: async (bot) => {
       await runtime.bots.update(bot.id, { lookAround: { on: false } })
-      noteInChat(bot.chatSessionId ?? undefined, LOOK_TURNED_OFF)
+      writeInChat(
+        bot.chatSessionId ?? undefined,
+        lookAroundOffNoteBody({ botId: bot.id, count: LOOK_FAILURES_TO_TURN_OFF }),
+        'look-around'
+      )
     },
     power: systemBackgroundRunPower(),
     now: Date.now
@@ -93,7 +103,12 @@ function watchContinuedLooksOnce(runtime: OrcaRuntimeService): void {
   }
   continuedLookWatches.add(runtime)
   void requireStructuredHost(runtime)
-    .then((host) => watchContinuedLooks(host, runtime.lookAround, Date.now))
+    .then((host) =>
+      // The continued look is the newest, so the limited looks before it are superseded.
+      watchContinuedLooks(host, runtime.lookAround, Date.now, (botId) => {
+        void closeSupersededLooks(host, supersededLimitedLooks(runtime.lookAround.get(botId).runs))
+      })
+    )
     .catch((error: unknown) => {
       continuedLookWatches.delete(runtime)
       console.warn('[bots] could not watch continued looks', error)
@@ -133,5 +148,11 @@ export function bindLookAroundToAutomations(
     void Promise.resolve()
       .then(() => runtime.botItems.usageLimitTick(Date.now()))
       .catch((error: unknown) => console.warn('[bots] usage-limit tick failed', error))
+    // Note-only Waiting items past 3 days check back once (throttled & idle-sleeping in BotItemsHost).
+    if (hasEnabledBots()) {
+      void Promise.resolve()
+        .then(() => runtime.botItems.waitingCheckBackTick(Date.now()))
+        .catch((error: unknown) => console.warn('[bots] waiting check-back tick failed', error))
+    }
   }
 }

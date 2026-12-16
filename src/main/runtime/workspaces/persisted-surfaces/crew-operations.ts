@@ -127,7 +127,8 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
       crewStatusFreshness: this.crewStatusFreshness,
       orchestrationDbChanges: this.orchestrationDbChanges,
       agentTransitions: this.agentTransitions,
-      onClientEvent: (listener) => this.onClientEvent(listener)
+      // Every list's terminals: a crew shows workers wherever they run.
+      onClientEvent: (listener) => this.onClientEvent(listener, { tabLists: 'every' })
     }
   }
 }

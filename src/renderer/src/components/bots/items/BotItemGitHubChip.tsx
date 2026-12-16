@@ -16,8 +16,14 @@ import { useBotItemLivePr } from './use-bot-item-live-pr'
 
 /** A PR or issue chip: the GitHub card a chat's link shows when Orca can look the item up, opening
  *  below the chip so a second line's card leaves the first line in view; the tooltip otherwise. */
-export function BotItemGitHubChip({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Element {
-  const row = useBotItemLivePr(hostRow)
+export function BotItemGitHubChip({
+  row: hostRow,
+  visible
+}: {
+  row: BotItemGitHubRow
+  visible: boolean
+}): React.JSX.Element {
+  const row = useBotItemLivePr(hostRow, visible)
   const t = useTranslate()
   const openWeb = useOpenWeb()
   const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)

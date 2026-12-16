@@ -47,6 +47,7 @@ describe('getWorkspaceCleanupGroup', () => {
 
   it('keeps a clean, checked row in Nothing local', () => {
     expect(group([])).toBe('nothing-local')
+    expect(group(['open-pr'])).toBe('nothing-local')
   })
 
   it('lets an unqueueable row win over local-file risk', () => {

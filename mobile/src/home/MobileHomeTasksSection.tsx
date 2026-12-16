@@ -58,7 +58,8 @@ function HomeSection(
         <ListRow
           title={props.title}
           leading={<Icon size={18} color={colors.textSecondary} />}
-          navigates
+          navigates={props.connectedHosts.length === 1}
+          picker={props.connectedHosts.length > 1}
           onPress={() => hostPicker.pickHost(props.onOpen)}
         />
       </View>

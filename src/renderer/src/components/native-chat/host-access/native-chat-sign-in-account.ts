@@ -1,7 +1,17 @@
+import {
+  getManagedAccountDisplayName,
+  getOptionalEmailAccountInlineLabel
+} from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type {
   AgentSessionAccountKind,
   AgentSessionUnavailable
 } from '../../../../../shared/agent-session/failures/agent-session-availability'
+import type {
+  AntigravityAccountUsage,
+  RateLimitRuntimeTarget
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
@@ -81,4 +91,66 @@ export function nativeChatAgySignedOutBeforeSend(
   submissions: readonly unknown[] | undefined
 ): AgentSessionUnavailable | null {
   return agySignedOut === true && (submissions?.length ?? 0) === 0 ? AGY_SIGNED_OUT : null
+}
+
+/** Local managed account id that sign-in targets for Claude/Codex, or null. */
+export function activeManagedSignInAccountId(
+  settings: GlobalSettings | null | undefined,
+  input: {
+    agent: string
+    account: AgentSessionAccountKind | undefined
+    target: RuntimeClientTarget
+  }
+): string | null {
+  if (!settings || input.target.kind !== 'local') {
+    return null
+  }
+  if (input.agent === 'claude' && input.account !== 'system') {
+    return (
+      settings.activeClaudeManagedAccountIdsByRuntime?.host ??
+      settings.activeClaudeManagedAccountId ??
+      null
+    )
+  }
+  return input.agent === 'codex' && input.account === 'managed'
+    ? (settings.activeCodexManagedAccountIdsByRuntime?.host ??
+        settings.activeCodexManagedAccountId ??
+        null)
+    : null
+}
+
+/** Display label for the local saved account that sign-in targets (Claude/Codex/Antigravity). */
+export function activeSignInAccountLabel(
+  state: {
+    settings: GlobalSettings | null | undefined
+    rateLimits: {
+      antigravityTarget?: RateLimitRuntimeTarget
+      antigravityAccounts?: readonly AntigravityAccountUsage[]
+    }
+  },
+  input: { agent: string; target: RuntimeClientTarget },
+  accountId: string | null
+): string | undefined {
+  if (input.target.kind !== 'local') {
+    return undefined
+  }
+  if (input.agent === 'antigravity') {
+    if (state.rateLimits.antigravityTarget?.runtime === 'wsl') {
+      return undefined
+    }
+    const accounts = state.rateLimits.antigravityAccounts ?? []
+    const active = accounts.find((a) => a.selected) ?? accounts.find((a) => a.active)
+    return active ? getOptionalEmailAccountInlineLabel(active, '') || undefined : undefined
+  }
+  const { settings } = state
+  if (!settings || !accountId) {
+    return undefined
+  }
+  const provider = input.agent === 'codex' ? 'codex' : 'claude'
+  const accounts =
+    provider === 'codex' ? settings.codexManagedAccounts : settings.claudeManagedAccounts
+  return (
+    getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, accountId) ??
+    accounts.find((a) => a.id === accountId)?.email
+  )
 }

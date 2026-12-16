@@ -1,10 +1,12 @@
 // Anchored side popover for answering a bot's item directly from the Activity inbox without switching
 // workspaces. Reuses BotItemView so quick replies, multi-step asks, comments, attachments, status and
 // snooze behave identically to the bot's Home panel.
-import React, { useEffect, useId, useRef } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ExternalLink, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { overlayFocusContains } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -16,15 +18,47 @@ import {
   typeIntoBotItemComment
 } from '@/components/bots/items/bot-item-comment-typing'
 import { registerDictationInputOwner } from '@/components/dictation/dictation-insertion-target'
+import { BotItemAnswerSentContext } from '@/components/bots/items/bot-item-answer-sent'
+import { BotItemLinkOpenedContext } from '@/components/bots/items/bot-item-link-opened'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
+import {
+  activityPopoverCollisionPadding,
+  readAppHeaderHeight
+} from './activity-inbox-popover-bounds'
 
 // Toasts render outside the React tree, and item rows handle their own toggle/switch on click.
 // Nested menus/dialogs/pickers inside BotItemView are React descendants, so Radix DismissableLayer keeps them open.
-const KEEP_OPEN_OUTSIDE_SELECTOR = '[data-sonner-toaster], [data-activity-inbox-item-row]'
+// The whole row, so its read/clear actions and checkbox don't dismiss the popover either.
+const KEEP_OPEN_OUTSIDE_SELECTOR =
+  '[data-sonner-toaster], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls]'
+
+const NESTED_HOVER_CARD_SELECTOR = '[data-slot="hover-card-content"][data-inside-popover]'
+
+function eventTargetElement(target: EventTarget | null): Element | null {
+  return target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+}
 
 function shouldIgnoreOutsideInteraction(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(KEEP_OPEN_OUTSIDE_SELECTOR) !== null
+  const element = eventTargetElement(target)
+  return element !== null && element.closest(KEEP_OPEN_OUTSIDE_SELECTOR) !== null
+}
+
+function isEmbeddedPageElement(target: EventTarget | null): target is HTMLElement {
+  return (
+    target instanceof HTMLElement && (target.tagName === 'WEBVIEW' || target.tagName === 'IFRAME')
+  )
+}
+
+function isOwnedPopoverTarget(content: HTMLElement, target: EventTarget | null): boolean {
+  if (target instanceof Node && content.contains(target)) {
+    return true
+  }
+  const element = eventTargetElement(target)
+  return (
+    element !== null &&
+    (overlayFocusContains(content, element) || element.closest(NESTED_HOVER_CARD_SELECTOR) !== null)
+  )
 }
 
 export function ActivityInboxBotItemPopover({
@@ -42,7 +76,7 @@ export function ActivityInboxBotItemPopover({
   canOpenInBot?: boolean
   onOpenChange: (open: boolean) => void
   onOpenInBot: () => void
-  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLLIElement>) => React.ReactNode
+  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
 }): React.JSX.Element {
   return (
     <ActivityInboxBotItemPopoverFrame
@@ -84,20 +118,85 @@ export function ActivityInboxBotItemPopoverFrame({
   canOpenInBot?: boolean
   onOpenChange: (open: boolean) => void
   onOpenInBot: () => void
-  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLLIElement>) => React.ReactNode
+  renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
   children: (commentRef: React.RefObject<BotItemCommentBoxHandle | null>) => React.ReactNode
 }): React.JSX.Element {
   const contentId = useId()
-  const anchorRef = useRef<HTMLLIElement | null>(null)
+  const anchorRef = useRef<HTMLDivElement | null>(null)
+  const contentRef = useRef<HTMLDivElement | null>(null)
   const paneRef = useRef<HTMLDivElement | null>(null)
   const commentRef = useRef<BotItemCommentBoxHandle | null>(null)
   // Radix fires onCloseAutoFocus in a setTimeout after unmount, so record inside-dismissal intent before closing.
   const dismissedFromInsideRef = useRef(false)
+  const [headerHeight, setHeaderHeight] = useState(0)
 
-  const closeFromInside = (): void => {
+  // Measured on open, before paint, so the popover never lands over the title bar.
+  useLayoutEffect(() => {
+    if (open) {
+      setHeaderHeight(readAppHeaderHeight(anchorRef.current))
+    }
+  }, [open])
+  const collisionPadding = useMemo(
+    () => activityPopoverCollisionPadding(headerHeight),
+    [headerHeight]
+  )
+
+  const closeFromInside = useLatestHandler((): void => {
     dismissedFromInsideRef.current = true
     onOpenChange(false)
-  }
+  })
+
+  const closeFromOutside = useLatestHandler((): void => {
+    dismissedFromInsideRef.current = false
+    onOpenChange(false)
+  })
+
+  // Radix defers outside-press dismissal to click and skips it when propagation stops or focus enters a guest <webview>/<iframe>.
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const isBlockedByHigherModal = (content: HTMLElement): boolean =>
+      content.style.pointerEvents === 'none'
+    const onPointerDown = (event: PointerEvent): void => {
+      const content = contentRef.current
+      if (
+        !content ||
+        isBlockedByHigherModal(content) ||
+        isOwnedPopoverTarget(content, event.target) ||
+        shouldIgnoreOutsideInteraction(event.target)
+      ) {
+        return
+      }
+      closeFromOutside()
+    }
+    const dismissForEmbeddedPage = (target: EventTarget | null): void => {
+      const content = contentRef.current
+      if (
+        !content ||
+        isBlockedByHigherModal(content) ||
+        !isEmbeddedPageElement(target) ||
+        isOwnedPopoverTarget(content, target)
+      ) {
+        return
+      }
+      closeFromOutside()
+    }
+    const onFocusIn = (event: FocusEvent): void => {
+      dismissForEmbeddedPage(event.target)
+    }
+    const onWindowBlur = (): void => {
+      dismissForEmbeddedPage(document.activeElement)
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('focusin', onFocusIn, true)
+    window.addEventListener('blur', onWindowBlur)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('focusin', onFocusIn, true)
+      window.removeEventListener('blur', onWindowBlur)
+    }
+  }, [open, closeFromOutside])
 
   const openInBot = (): void => {
     dismissedFromInsideRef.current = false
@@ -108,13 +207,14 @@ export function ActivityInboxBotItemPopoverFrame({
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverAnchor asChild>{renderAnchor(contentId, anchorRef)}</PopoverAnchor>
       <PopoverContent
+        ref={contentRef}
         id={contentId}
         aria-label={itemTitle}
         tone="panel"
         side="right"
         align="center"
         sideOffset={8}
-        collisionPadding={12}
+        collisionPadding={collisionPadding}
         sticky="always"
         wheelScroll
         onOpenAutoFocus={(event) => {
@@ -126,9 +226,15 @@ export function ActivityInboxBotItemPopoverFrame({
           if (dismissedFromInsideRef.current) {
             dismissedFromInsideRef.current = false
             event.preventDefault()
-            anchorRef.current?.querySelector<HTMLButtonElement>('button')?.focus({
-              preventScroll: true
-            })
+            // Focus moved on (say to another row) before this deferred callback ran: leave it there.
+            if (document.activeElement && document.activeElement !== document.body) {
+              return
+            }
+            anchorRef.current
+              ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
+              ?.focus({
+                preventScroll: true
+              })
           }
         }}
         onEscapeKeyDown={(event) => {
@@ -153,7 +259,7 @@ export function ActivityInboxBotItemPopoverFrame({
             event.preventDefault()
           }
         }}
-        className="flex h-[min(860px,calc(100vh-24px),var(--radix-popover-content-available-height,860px))] w-[min(460px,var(--radix-popover-content-available-width,460px))] min-w-[280px] flex-col [--bot-item-surface:var(--popover)]"
+        className="flex h-[var(--radix-popover-content-available-height,calc(100vh-24px))] w-[min(460px,var(--radix-popover-content-available-width,460px))] min-w-[280px] flex-col [--bot-item-gutter:16px] [--bot-item-surface:var(--color-panel-surface)]"
       >
         <ActivityInboxBotItemPopoverPane
           bot={bot}
@@ -213,7 +319,7 @@ function ActivityInboxBotItemPopoverPane({
         }
       }}
     >
-      <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-2">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-4 py-2">
         <BotAvatar bot={bot} className="size-4 shrink-0 rounded-full text-[9px]" />
         <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
           {bot.name}
@@ -239,7 +345,12 @@ function ActivityInboxBotItemPopoverPane({
         </Button>
       </div>
       <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {children(commentRef)}
+        {/* Sending an answer or opening a link closes the popover and returns focus to its row when idle. */}
+        <BotItemAnswerSentContext value={onClose}>
+          <BotItemLinkOpenedContext value={onClose}>
+            {children(commentRef)}
+          </BotItemLinkOpenedContext>
+        </BotItemAnswerSentContext>
       </fieldset>
     </div>
   )

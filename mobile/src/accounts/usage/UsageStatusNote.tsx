@@ -4,6 +4,7 @@ import {
   getProviderUsageStatusLabel,
   type UsageStatusCopySource
 } from '../../../../src/shared/agent-usage/status-copy/usage-error-copy'
+import { formatRateLimitUserFacingError } from '../../../../src/shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import type { ProviderRateLimits } from '../accounts-snapshot'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { type } from '../../theme/mobile-theme'
@@ -30,17 +31,38 @@ function readStatusCopySource(limits: ProviderRateLimits): UsageStatusCopySource
 }
 
 /** Why a provider's usage did not refresh, in desktop's words; a status, not an alarm. */
-export function UsageStatusNote({ limits }: { limits: ProviderRateLimits }) {
+export function UsageStatusNote({
+  limits,
+  chatUsage
+}: {
+  limits: ProviderRateLimits
+  chatUsage?: boolean
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  if (chatUsage && !limits.error && limits.status === 'unavailable') {
+    const metadata: unknown = limits.usageMetadata
+    const billed =
+      metadata &&
+      typeof metadata === 'object' &&
+      'chatBilledMethod' in metadata &&
+      metadata.chatBilledMethod
+    return (
+      <Text style={styles.message}>
+        {billed
+          ? t('components.native-chat.usage.payPerUse', 'Pay per use')
+          : t('components.native-chat.usage.noQuota', "Quota isn't available for this account.")}
+      </Text>
+    )
+  }
   if (!limits.error) {
     return null
   }
-  // Desktop shows an unavailable provider's own reason as is.
+  // An unavailable provider shows its own reason, translated when the catalog knows it, as on desktop.
   if (limits.status === 'unavailable') {
     return (
       <Text style={styles.message} numberOfLines={2}>
-        {limits.error}
+        {formatRateLimitUserFacingError(limits.error, t)}
       </Text>
     )
   }

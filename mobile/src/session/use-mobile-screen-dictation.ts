@@ -38,7 +38,9 @@ export function useMobileScreenDictation(
   scope: MobileScreenDictationScope,
   nativeChatController: MobileDictationChat,
   sendLiveTerminalInput: (handle: string, bytes: string) => Promise<boolean>,
-  route: MobileDictationScreenRoute
+  route: MobileDictationScreenRoute,
+  /** A page of this screen's own is in front of it (a session's agent Items), whose fields it fills. */
+  ownPageInFront = false
 ) {
   const {
     hostId,
@@ -70,7 +72,7 @@ export function useMobileScreenDictation(
   )
   const shown = mobileDictationShownOnScreen({
     ownedHere: host.owner?.sessionKey === sessionKey,
-    inFront
+    inFront: inFront || ownPageInFront
   })
   // Only the screen showing the dictation re-renders on its every word; the rest see one idle object and whether it is busy.
   const dictation = useSyncExternalStore(

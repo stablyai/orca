@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
+import { ANTIGRAVITY_EFFORT_FLAGS, ANTIGRAVITY_MODEL_FLAGS } from './antigravity-recipe-options'
 import type {
   CommitMessageAgentSpec,
   CommitMessageModel,
@@ -9,6 +10,7 @@ type SecondaryAgentSpecDeps = {
   BASIC_THINKING_LEVELS: ThinkingLevel[]
   OPENAI_THINKING_LEVELS: ThinkingLevel[]
   parseCursorModels: (stdout: string) => CommitMessageModel[]
+  parseAntigravityModels: (stdout: string) => CommitMessageModel[]
   parseLineModels: (stdout: string) => CommitMessageModel[]
 }
 
@@ -16,6 +18,7 @@ export function buildSecondaryCommitMessageAgentSpecs({
   BASIC_THINKING_LEVELS,
   OPENAI_THINKING_LEVELS,
   parseCursorModels,
+  parseAntigravityModels,
   parseLineModels
 }: SecondaryAgentSpecDeps): Partial<Record<TuiAgent, CommitMessageAgentSpec>> {
   return {
@@ -256,6 +259,28 @@ export function buildSecondaryCommitMessageAgentSpecs({
       ],
       // Plans hide models they do not offer; Auto runs on any plan.
       defaultModelId: 'auto'
+    },
+    antigravity: {
+      id: 'antigravity',
+      modelFlag: [{ aliases: ANTIGRAVITY_MODEL_FLAGS }],
+      effortFlag: [{ aliases: ANTIGRAVITY_EFFORT_FLAGS }],
+      label: 'Antigravity',
+      binary: 'agy',
+      // Empty --print selects stream input without consuming the next flag (agy >= 1.1.15).
+      promptDelivery: 'stdin',
+      buildArgs: ({ model, thinkingLevel }) => [
+        '--print=',
+        '--input-format=stream-json',
+        '--output-format=stream-json',
+        '--sandbox',
+        ...(model && model !== 'default' ? ['--model', model] : []),
+        ...(thinkingLevel ? ['--effort', thinkingLevel] : [])
+      ],
+      singletonOptions: [ANTIGRAVITY_MODEL_FLAGS, ANTIGRAVITY_EFFORT_FLAGS],
+      modelSource: 'dynamic',
+      modelDiscovery: { binary: 'agy', args: ['models'], parse: parseAntigravityModels },
+      models: [{ id: 'default', label: 'Config default' }],
+      defaultModelId: 'default'
     },
     jcode: {
       id: 'jcode',

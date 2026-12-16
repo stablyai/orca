@@ -2,11 +2,17 @@ import { translate } from '../../../i18n/mobile-i18n'
 import type { MobileHostedReviewEligibilityReply } from './hosted-review-reply-schema'
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
+import { hostedReviewProviderSupportsDraft } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import { hostedReviewCopy } from './hosted-review-copy'
 import {
+  hostedReviewCreateFailureDetail,
+  hostedReviewCreateFailureText
+} from './hosted-review-create-failure-text'
+import {
   hostedReviewCreateRun,
   hostedReviewEligibilityRead,
+  sendMobileHostedReviewCreate,
   type MobileHostedReviewCreateReply
 } from './mobile-hosted-review-operations'
 import { pushMobileHostedReviewBranch } from './mobile-hosted-review-git-preparation'
@@ -155,7 +161,7 @@ export function buildMobileHostedReviewCreateParams(
     ...(input.head && input.head.trim().length > 0 ? { head: input.head.trim() } : {}),
     title: input.title.trim(),
     ...(input.body.trim().length > 0 ? { body: input.body.trim() } : {}),
-    draft: input.draft,
+    draft: input.draft && hostedReviewProviderSupportsDraft(input.provider),
     ...(input.useTemplate !== undefined ? { useTemplate: input.useTemplate } : {})
   }
 }
@@ -186,7 +192,7 @@ function formatMobileHostedReviewCreateError(
     return ''
   }
   if (!pushed) {
-    return result.error
+    return hostedReviewCreateFailureText(result, provider, translate)
   }
   const prefix = provider === 'gitlab' ? /^Create MR failed:\s*/i : /^Create PR failed:\s*/i
   return translate(
@@ -194,7 +200,7 @@ function formatMobileHostedReviewCreateError(
     'Push succeeded, but {{shortLabel}} creation failed: {{error}}',
     {
       shortLabel: hostedReviewCopy(provider, translate).shortLabel,
-      error: result.error.replace(prefix, '')
+      error: hostedReviewCreateFailureDetail(result, translate) ?? result.error.replace(prefix, '')
     }
   )
 }
@@ -234,7 +240,7 @@ export async function createMobileHostedReview(
       }
       pushed = true
     }
-    const reply = await hostedReviewCreateRun.request(
+    const reply = await sendMobileHostedReviewCreate(
       client,
       buildMobileHostedReviewCreateParams(worktreeId, input)
     )

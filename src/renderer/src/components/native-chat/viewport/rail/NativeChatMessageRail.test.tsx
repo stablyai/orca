@@ -53,8 +53,10 @@ function Rail({ loaded, outline = 0, listEnabled = true, onSelect }: Props): Rea
     () =>
       Array.from({ length: outline }, (_, index) => ({
         id: `m${index}`,
+        slotIndex: null,
         text: `older ${index + 1}`,
-        hasImages: false
+        hasImages: false,
+        timestamp: null
       })),
     [outline]
   )
@@ -178,15 +180,22 @@ describe('NativeChatMessageRail in a tall pane', () => {
     expect(labels.at(-1)).toBe('Message 180 of 180: prompt 180')
   })
 
-  it('caps 20 loaded and 160 outline messages at 20 ticks with no list', () => {
-    render({ loaded: 20, outline: 160 })
+  it('lists older outline messages when few are loaded, and a pick pages them in', async () => {
+    const keys = user()
+    render({ loaded: 5, outline: 35 })
     expect(ticks()).toHaveLength(20)
     hoverRail()
-    wait(400)
+    wait(200)
+    expect(panel()).not.toBeNull()
+    await keys.click(filter()!)
+    await keys.keyboard('older 7')
+    expect(panel()?.textContent).toContain('1 of 40')
+    // An outline row has no slot yet: the pick goes to the jump that pages history in.
+    await keys.keyboard('{Enter}')
+    expect(onSelect).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'm6', slotIndex: null })
+    )
     expect(panel()).toBeNull()
-    // An outline tick keeps today's jump, which pages history in.
-    act(() => ticks()[0]!.click())
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'm0', slotIndex: null }))
   })
 
   it('closes the list and its timers when loaded history trims back to 20', () => {
@@ -202,8 +211,28 @@ describe('NativeChatMessageRail in a tall pane', () => {
   })
 })
 
+describe('NativeChatMessageRail in a 140px pane', () => {
+  it('lists 12 loaded messages on hover once the pane samples them to 8 ticks', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(140)
+    render({ loaded: 12 })
+    expect(ticks()).toHaveLength(8)
+    hoverRail()
+    wait(200)
+    expect(panel()).not.toBeNull()
+  })
+
+  it('keeps 8 loaded messages as ticks with no list', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(140)
+    render({ loaded: 8 })
+    expect(ticks()).toHaveLength(8)
+    hoverRail()
+    wait(400)
+    expect(panel()).toBeNull()
+  })
+})
+
 describe('rail keys', () => {
-  it('walks into unsampled outline ticks; Space jumps one; Alt+↓ lists only loaded', async () => {
+  it('walks into unsampled outline ticks; Space jumps one; Alt+↓ lists every message', async () => {
     const keys = user()
     render({ loaded: 30, outline: 150 })
     act(() => tabStop().focus())
@@ -216,9 +245,8 @@ describe('rail keys', () => {
     await keys.keyboard('{Alt>}{ArrowDown}{/Alt}')
     expect(document.activeElement).toBe(filter())
     expect(panel()?.getAttribute('role')).toBe('dialog')
-    // Only the 30 loaded prompts are listed; the 150 outline ones are not.
     await keys.keyboard('p')
-    expect(panel()?.textContent).toContain('30 of 30')
+    expect(panel()?.textContent).toContain('30 of 180')
     // Esc clears the query, then returns to the outline tick that opened the list.
     await keys.keyboard('{Escape}{Escape}')
     expect(panel()).toBeNull()
@@ -329,5 +357,99 @@ describe('teardown', () => {
     expect(panel()).toBeNull()
     wait(1000)
     expect(panel()).toBeNull()
+  })
+})
+
+describe('pane resize and hidden retention', () => {
+  it('preserves visibility and tick capacity on 0x0 hidden measurement while reacting to real narrow resizes', () => {
+    let width = 800
+    let height = 900
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => height)
+
+    const observers: FakeResizeObserver[] = []
+    class FakeResizeObserver implements ResizeObserver {
+      readonly callback: ResizeObserverCallback
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback
+        observers.push(this)
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+
+    const notifyResize = (): void => {
+      act(() => {
+        for (const observer of observers) {
+          observer.callback([], observer)
+        }
+      })
+    }
+
+    render({ loaded: 20 })
+    expect(ticks()).toHaveLength(20)
+
+    // Retained hidden pane reports 0x0; rail state must not be poisoned.
+    width = 0
+    height = 0
+    notifyResize()
+    expect(container.querySelector('[data-native-chat-rail]')).not.toBeNull()
+    expect(ticks()).toHaveLength(20)
+
+    // Real narrow resize hides the rail.
+    width = 400
+    height = 900
+    notifyResize()
+    expect(container.querySelector('[data-native-chat-rail]')).toBeNull()
+    expect(ticks()).toHaveLength(0)
+
+    // Resizing back above the width threshold restores visibility and tick capacity.
+    width = 800
+    height = 900
+    notifyResize()
+    expect(container.querySelector('[data-native-chat-rail]')).not.toBeNull()
+    expect(ticks()).toHaveLength(20)
+  })
+})
+
+describe('rail width threshold', () => {
+  it('matches the 512px container query at a fractional 511.5px content width', () => {
+    // A 541.5px scroller with 15px classic gutters: clientWidth rounds its 511.5px content up to 512.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(512)
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(542)
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 541.5, 400)
+    )
+    const observers: ResizeObserverCallback[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class implements ResizeObserver {
+        constructor(callback: ResizeObserverCallback) {
+          observers.push(callback)
+        }
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      }
+    )
+    const resize = (width: number): void => {
+      act(() => {
+        for (const callback of observers) {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rail reads only contentRect.
+          callback([{ contentRect: new DOMRect(0, 0, width, 900) } as ResizeObserverEntry], {
+            disconnect() {}
+          } as ResizeObserver)
+        }
+      })
+    }
+
+    render({ loaded: 20 })
+    expect(container.querySelector('[data-native-chat-rail]')).toBeNull()
+    resize(512)
+    expect(ticks()).toHaveLength(20)
+    resize(511.5)
+    expect(container.querySelector('[data-native-chat-rail]')).toBeNull()
   })
 })

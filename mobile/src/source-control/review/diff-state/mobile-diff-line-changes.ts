@@ -12,10 +12,12 @@ export function* buildMobileDiffChanges(
   originalKeys: string[],
   modifiedKeys: string[]
 ): Generator<MobileDiffChange> {
-  const changes = diffArrays(originalKeys, modifiedKeys, { maxEditLength: MAX_EDIT_LENGTH })
-  if (changes) {
-    yield* changes
-    return
+  if (Math.abs(originalKeys.length - modifiedKeys.length) <= MAX_EDIT_LENGTH) {
+    const changes = diffArrays(originalKeys, modifiedKeys, { maxEditLength: MAX_EDIT_LENGTH })
+    if (changes) {
+      yield* changes
+      return
+    }
   }
   const anchors = findMobileDiffLineAnchors(originalKeys, modifiedKeys)
   if (anchors.length === 0) {
@@ -35,11 +37,15 @@ export function* buildMobileDiffChanges(
         originalSection.length > 0 && modifiedSection.length > 0
           ? Math.min(MAX_EDIT_LENGTH, editBudget)
           : 0
-      const sectionChanges =
-        maxEditLength > 0
-          ? diffArrays(originalSection, modifiedSection, { maxEditLength })
-          : undefined
-      editBudget -= sectionChanges ? countEdits(sectionChanges) : maxEditLength
+      const canRunMyers =
+        maxEditLength > 0 &&
+        Math.abs(originalSection.length - modifiedSection.length) <= maxEditLength
+      const sectionChanges = canRunMyers
+        ? diffArrays(originalSection, modifiedSection, { maxEditLength })
+        : undefined
+      if (canRunMyers) {
+        editBudget -= sectionChanges ? countEdits(sectionChanges) : maxEditLength
+      }
       yield* sectionChanges ?? buildPrefixSuffixChanges(originalSection, modifiedSection)
     }
     if (originalIndex < originalKeys.length) {

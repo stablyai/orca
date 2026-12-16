@@ -10,6 +10,7 @@ import { Button } from '../../ui/button'
 import { SettingsBadge } from '../form-controls/SettingsFormControls'
 import { isSpeechModelDownloading, type VoiceSpeechModelRowData } from './voice-speech-model-rows'
 import { speechModelDescription } from './voice-speech-model-descriptions'
+import { speechModelLabel } from './speech-model-label'
 import { VoiceSpeechModelQuality } from './VoiceSpeechModelQuality'
 
 export type VoiceSpeechModelRowActions = {
@@ -57,6 +58,7 @@ export function VoiceSpeechModelRow({
   onChooseFile
 }: VoiceSpeechModelRowProps): React.JSX.Element {
   const t = useTranslate()
+  const modelLabel = speechModelLabel(manifest, t)
   const isCloud = manifest.provider !== 'local'
   const retired = quality === null
   const ready = state?.status === 'ready'
@@ -194,7 +196,7 @@ export function VoiceSpeechModelRow({
         }
       )
     : t('auto.components.settings.VoicePane.6fa734ed95', 'Delete {{value0}}', {
-        value0: manifest.label
+        value0: modelLabel
       })
 
   return (
@@ -210,7 +212,7 @@ export function VoiceSpeechModelRow({
     >
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className="text-sm font-medium">{manifest.label}</span>
+          <span className="text-sm font-medium">{modelLabel}</span>
           {recommended ? (
             <SettingsBadge>
               {t('components.settings.voice.models.recommended', 'Recommended')}

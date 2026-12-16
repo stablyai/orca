@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
@@ -65,14 +66,18 @@ export class DaemonRequestRouter {
       case 'toolRelayFrontServe':
       case 'toolRelayFrontRevoke':
         throw new Error('Tool relay front requests are answered before routing')
-      case 'startHistorySeedTransfer': {
+      case 'canImportHandover':
+      case 'exportHandoverState':
+      case 'importHandoverState':
+      case 'abortHandoverState':
+      case 'completeHandoverRetirement':
+      case 'rebindEndpoint':
+        throw new Error('Handover requests are answered before routing')
+      case 'startHistorySeedTransfer':
         if (!client?.authenticatedPairEstablished || client.streamSocket === null) {
           throw new Error('Daemon client connection is incomplete; reconnect')
         }
-        return {
-          transferId: this.options.historySeedTransfers.start(clientId, request.payload)
-        }
-      }
+        return { transferId: this.options.historySeedTransfers.start(clientId, request.payload) }
       case 'appendHistorySeedTransfer':
         this.options.historySeedTransfers.append(
           clientId,
@@ -112,7 +117,8 @@ export class DaemonRequestRouter {
           client,
           request.payload.sessionId,
           request.payload.cols,
-          request.payload.rows
+          request.payload.rows,
+          request.payload.cell
         )
       case 'pausePty':
         this.options.host.pauseProducer(request.payload.sessionId)
@@ -180,12 +186,16 @@ export class DaemonRequestRouter {
       case 'requestRepaint':
         this.options.host[request.type](request.payload.sessionId)
         return {}
-      case 'listSessions':
+      case 'listSessions': {
+        const ids = request.payload?.sessionIds
+        // A malformed target lists everything: a caller filtering the reply still finds its rows.
+        const targeted = Array.isArray(ids) && ids.every((id) => typeof id === 'string')
         return {
-          sessions: this.options.host.listSessions(),
-          liveRelays: this.options.relays.liveCount,
-          runningRelays: this.options.relays.runningCount
+          sessions: this.options.host.listSessions(targeted ? ids : undefined),
+          // Targeted reads ask about named PTYs only; skipping relay counts avoids walking every relay per lookup.
+          ...(targeted ? {} : this.options.relays.sessionCounts())
         }
+      }
       case 'shutdownIfIdle':
         return answerShutdownIfIdle(this.options, clientId, request.id)
       case 'getSnapshot':
@@ -204,12 +214,6 @@ export class DaemonRequestRouter {
       case 'ptySpawnHealth':
       case 'asyncIoHealth':
         return this.health.handle(request)
-      case 'exportSessions':
-        return this.options.host.exportSessions(
-          request.payload.targetSocketPath,
-          request.payload.targetToken,
-          request.payload.senderBinPath
-        )
       case 'shutdown':
         return answerShutdown(this.options, clientId, request.id, request.payload.killSessions)
     }
@@ -238,10 +242,11 @@ export class DaemonRequestRouter {
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
     cols: number,
-    rows: number
+    rows: number,
+    cell?: PtyCellSize
   ): Record<string, never> {
     try {
-      this.options.host.resize(sessionId, cols, rows)
+      this.options.host.resize(sessionId, cols, rows, cell)
     } catch (error) {
       if (error instanceof SessionNotFoundError) {
         this.sendSessionLostEvent(client, sessionId)

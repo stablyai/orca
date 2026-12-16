@@ -95,9 +95,19 @@ export async function localizeManifestString(
     const messages = asRecord(await readJson(messagesPath)) ?? {}
     const wanted = match[1].toLowerCase()
     for (const [key, entry] of Object.entries(messages)) {
-      const message = asRecord(entry)?.message
+      const record = asRecord(entry)
+      const message = record?.message
       if (key.toLowerCase() === wanted && typeof message === 'string') {
-        return message
+        const placeholders = new Map(
+          Object.entries(asRecord(record?.placeholders) ?? {}).map(([name, placeholder]) => [
+            name.toLowerCase(),
+            asRecord(placeholder)?.content
+          ])
+        )
+        return message.replace(/\$([\w@]+)\$/g, (whole, name: string) => {
+          const content = placeholders.get(name.toLowerCase())
+          return typeof content === 'string' ? content : whole
+        })
       }
     }
   } catch {

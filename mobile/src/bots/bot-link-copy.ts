@@ -83,6 +83,18 @@ export function botLinkMissingLine(t: Translate): string {
   return t('bots.link.missing', 'None of your paired computers has this bot.')
 }
 
+/** An agent's link to its tracked work, opened by someone whose computers don't have that agent. */
+export function botItemLinkNotOwnerLine(t: Translate): string {
+  return t(
+    'bots.link.itemNotOwner',
+    'This work is tracked in its owner’s Orca. Only the agent’s owner can open it.'
+  )
+}
+
+export function botItemLinkMissingLine(t: Translate): string {
+  return t('bots.link.itemMissing', 'That item isn’t on this computer.')
+}
+
 export function botLinkOfflineLine(t: Translate, name: string | undefined): string {
   if (name === undefined) {
     return t(

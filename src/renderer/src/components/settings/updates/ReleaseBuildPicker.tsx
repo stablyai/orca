@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '../../ui/button'
 import {
   Command,
@@ -40,16 +40,26 @@ export function ReleaseBuildPicker({
   selectedTag,
   runningVersion,
   onSelect,
+  onRefresh,
+  onRefreshFocusLost,
+  refreshing = false,
   disabled,
-  placeholder
+  placeholder,
+  triggerRef,
+  contentRef
 }: {
   builds: readonly ReleaseBuild[]
   selectedTag: string | null
   /** Marks the build this app is running so it reads as current, not as a switch target. */
   runningVersion?: string | null
   onSelect: (tag: string) => void
+  onRefresh?: () => void
+  onRefreshFocusLost?: () => void
+  refreshing?: boolean
   disabled: boolean
   placeholder: string
+  triggerRef?: React.RefObject<HTMLButtonElement | null>
+  contentRef?: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
   const buildLabel = t('auto.components.settings.ReleaseBuildPicker.build', 'Build')
@@ -58,6 +68,10 @@ export function ReleaseBuildPicker({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const languageRevision = useUiLanguageRevision()
+  // Clear open when disabled so a later repopulation cannot reopen from stale state.
+  if (disabled && open) {
+    setOpen(false)
+  }
   const entries = useMemo(
     () =>
       builds.map((build) => {
@@ -76,6 +90,17 @@ export function ReleaseBuildPicker({
   const filtered = entries.filter((entry) => terms.every((term) => entry.searchText.includes(term)))
   const selected = entries.find((entry) => entry.tag === selectedTag)
 
+  const handleSurfaceBlur = (event: React.FocusEvent): void => {
+    const next = event.relatedTarget instanceof Node ? event.relatedTarget : null
+    if (next === null) {
+      return
+    }
+    if (contentRef?.current?.contains(next) || triggerRef?.current?.contains(next)) {
+      return
+    }
+    onRefreshFocusLost?.()
+  }
+
   return (
     <Popover
       open={open && !disabled}
@@ -86,6 +111,7 @@ export function ReleaseBuildPicker({
     >
       <PopoverTrigger asChild>
         <Button
+          ref={triggerRef}
           type="button"
           variant="outline"
           size="sm"
@@ -93,6 +119,7 @@ export function ReleaseBuildPicker({
           aria-label={buildLabel}
           aria-expanded={open && !disabled}
           disabled={disabled}
+          onBlur={handleSurfaceBlur}
           className="min-w-0 flex-1 justify-between"
         >
           <span className={cn('truncate', !selected && 'text-muted-foreground')}>
@@ -102,9 +129,16 @@ export function ReleaseBuildPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        ref={contentRef}
         align="start"
         aria-label={searchLabel}
         className="w-[var(--radix-popover-trigger-width)]"
+        onBlur={handleSurfaceBlur}
+        onCloseAutoFocus={(event) => {
+          if (disabled) {
+            event.preventDefault()
+          }
+        }}
       >
         <Command shouldFilter={false} defaultValue={selectedTag ?? undefined} label={searchLabel}>
           <CommandInput
@@ -114,6 +148,39 @@ export function ReleaseBuildPicker({
               'auto.components.settings.ReleaseBuildPicker.searchPlaceholder',
               'Search builds…'
             )}
+            trailing={
+              onRefresh ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  type="button"
+                  className="ms-1 shrink-0"
+                  aria-label={t(
+                    'auto.components.settings.ReleaseChannelSection.refresh',
+                    'Refresh build list'
+                  )}
+                  // Keep focus stable while spinning; click/key handlers enforce the guard.
+                  aria-disabled={refreshing}
+                  onClick={() => {
+                    if (!refreshing) {
+                      onRefresh()
+                    }
+                  }}
+                  // cmdk picks its highlighted row on Enter; isolate this button's activation keys.
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      if (!refreshing) {
+                        onRefresh()
+                      }
+                    }
+                  }}
+                >
+                  {refreshing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                </Button>
+              ) : undefined
+            }
           />
           <CommandList label={buildLabel} className="max-h-64">
             <CommandEmpty>

@@ -47,7 +47,10 @@ export function webhookResultsTo(resultsTo: AutomationBotResultsTo, t: Translate
 }
 
 export function webhookStarts(hook: PhoneWebhook, t: Translate): string {
-  return `“${hook.automationName}” · ${webhookResultsTo(hook.resultsTo, t)}`
+  return t('bots.webhooks.startsAutomation', '“{{automation}}” · {{results}}', {
+    automation: hook.automationName,
+    results: webhookResultsTo(hook.resultsTo, t)
+  })
 }
 
 export function webhookChecks(adapter: WebhookAdapterId | null, t: Translate): string {

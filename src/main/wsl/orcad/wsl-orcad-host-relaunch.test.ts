@@ -18,8 +18,22 @@ vi.mock('../../managed-server/activation/orcad-activation-lock', () => ({
 vi.mock('../../managed-server/activation/orcad-activation-record-store', () => ({
   readOrcadActivationRecord: async () => ({ active: '1.4.269' })
 }))
-vi.mock('../../managed-server/lifecycle/orcad-managed-remote-stop', () => ({
-  readRemoteOrcadManagedStopTarget: async () => ({ state: 'ready', context: {} })
+vi.mock(import('../../managed-server/lifecycle/orcad-managed-remote-stop'), async (original) => ({
+  ...(await original()),
+  readRemoteOrcadManagedStopTarget: async () => ({
+    state: 'ready',
+    fencedManagedStop: true,
+    context: {
+      version: '1.4.269',
+      runtimeId: 'test-runtime',
+      instance: {
+        pid: 1,
+        startedAtMs: 2000,
+        nonce: 'test-start',
+        lockPath: '/home/qa/.orca/orcad.lock'
+      }
+    }
+  })
 }))
 vi.mock('../../managed-server/lifecycle/orcad-rollback-terminal-barrier', () => ({
   stopIncumbentBehindTerminalBarrier: stopIncumbent
@@ -43,7 +57,7 @@ function relaunch(census: OrcadTerminalCensus, recounted: OrcadTerminalCensus = 
   const incumbent: WslOrcadIncumbent = {
     census,
     readiness: null,
-    recount: async () => recounted,
+    recount: async () => ({ ...recounted, admissionClosedUntil: 60_000 }),
     releaseAdmission: async () => {}
   }
   // Restarts are remembered per environment for the session; keep cases independent.

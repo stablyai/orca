@@ -36,7 +36,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.workspaceCleanup.search.automaticDescription',
-          'Whether automatic cleanup is on, when it runs next, and running the rules now.'
+          'Check cleanup status, see the next run or run the rules now.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -57,6 +57,20 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           )
         ]
       },
+      botWorkspaces: {
+        title: translate(
+          'components.settings.workspaceCleanup.rules.botWorkspaces',
+          'Delete finished bot workspaces'
+        ),
+        description: translate(
+          'components.settings.workspaceCleanup.rules.botWorkspacesDescription',
+          'Delete after the bot’s work lands or after 7 idle days. Keep workspaces with uncommitted changes and retain unmerged branches.'
+        ),
+        keywords: [
+          ...cleanupKeywords(),
+          ...translateSearchKeyword('components.settings.workspaceCleanup.search.bots', 'bots')
+        ]
+      },
       merged: {
         title: translate(
           'components.settings.workspaceCleanup.rules.merged',
@@ -64,7 +78,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.workspaceCleanup.rules.mergedDescription',
-          'The pull request is merged and everything in the workspace is in it.'
+          'All workspace changes are in a merged pull request.'
         ),
         keywords: [
           ...cleanupKeywords(),
@@ -110,7 +124,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.workspaceCleanup.rules.automationRunsDescription',
-          'Workspaces an automation run created, once the run has finished.'
+          'Delete once the automation finishes.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -122,11 +136,11 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
       orchestrationWorkers: {
         title: translate(
           'components.settings.workspaceCleanup.rules.orchestrationWorkers',
-          'Delete released orchestration worker workspaces'
+          'Delete released worker workspaces'
         ),
         description: translate(
           'components.settings.workspaceCleanup.rules.orchestrationWorkersDescription',
-          'Workspaces an orchestration worker used, once the coordinator has released it.'
+          'Delete once the orchestration coordinator releases the worker.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -142,7 +156,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.workspaceCleanup.protection.keepIgnoredFilesDescription',
-          "Files like .env and local config can't be recovered. node_modules and build output don't count."
+          'Doesn’t protect finished bot workspaces, node_modules or build output. Deleted .env and local config files can’t be recovered.'
         ),
         keywords: [
           ...translateSearchKeyword(
@@ -177,5 +191,6 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
 )
 
 export function getWorkspaceCleanupSettingsSearchEntries(): SettingsSearchEntry[] {
-  return Object.values(getWorkspaceCleanupSettingsSearchParts())
+  const { botWorkspaces: _botWorkspaces, ...cleanupPage } = getWorkspaceCleanupSettingsSearchParts()
+  return Object.values(cleanupPage)
 }

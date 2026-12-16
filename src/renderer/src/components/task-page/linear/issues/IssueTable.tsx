@@ -4,13 +4,16 @@ import { ChevronDown, FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { cn } from '@/lib/class-names'
+import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
+import { LinearIssueDueDate } from './linear-issue-due-date'
 import { LinearStateCell } from './task-page-linear-state-cell'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { formatRelativeTime } from '../../task-page-source-context'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
 export function TaskPageLinearIssueTable({
   model
 }: {
@@ -32,7 +35,7 @@ export function TaskPageLinearIssueTable({
   } = model
   let sectionCollapsed = false
   return (
-    <div className="divide-y divide-border/50">
+    <div className={cn('divide-y divide-border/50', LIST_TABLE_SPAN_TRACKS_CLASS)}>
       {linearIssueListRows.map((row) => {
         if (row.type === 'section') {
           const collapsed = collapsedSections.has(row.key)
@@ -53,13 +56,16 @@ export function TaskPageLinearIssueTable({
               }}
               className="flex h-9 w-full cursor-pointer items-center justify-start gap-2 rounded-md bg-muted/35 rail-page-row-gutter py-2 text-left text-sm font-medium whitespace-nowrap transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-accent/50"
             >
-              <ChevronDown
-                className={cn('size-3 shrink-0 text-muted-foreground', collapsed && '-rotate-90')}
-              />
               <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
                 {row.label}
               </span>
               <span className="shrink-0 text-[11px] text-muted-foreground">{row.count}</span>
+              <ChevronDown
+                className={cn(
+                  'size-3 shrink-0 text-muted-foreground transition-transform',
+                  collapsed && '-rotate-90'
+                )}
+              />
             </button>
           )
         }
@@ -111,19 +117,22 @@ export function TaskPageLinearIssueTable({
               </span>
             </div>
 
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
-                {effectiveLinearDisplayProperties.has('priority') ? (
-                  <LinearPriorityIcon priority={issue.priority} />
-                ) : null}
-                <span className="shrink-0 font-mono text-[11px] text-muted-foreground lg:hidden">
-                  {issue.identifier}
-                </span>
-                <h3 className="min-w-0 truncate text-[13px] font-medium text-foreground">
-                  {issue.title}
-                </h3>
+            <div className="grid min-w-0 items-center gap-x-1.5 gap-y-1 max-lg:@max-md/rail-page:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="flex min-w-0 items-center gap-2 max-lg:@max-md/rail-page:contents">
+                <div className="col-span-full flex min-w-0 items-center gap-2">
+                  {effectiveLinearDisplayProperties.has('priority') ? (
+                    <LinearPriorityIcon priority={issue.priority} />
+                  ) : null}
+                  <span className="shrink-0 font-mono text-[11px] text-muted-foreground lg:hidden">
+                    {issue.identifier}
+                  </span>
+                  <h3 className="min-w-0 truncate text-[13px] font-medium text-foreground">
+                    {issue.title}
+                  </h3>
+                </div>
+                <LinearIssueDueDate dueDate={issue.dueDate} stateType={issue.state.type} />
               </div>
-              <div className="mt-1 flex min-w-0 items-center gap-1.5 lg:!hidden">
+              <div className="col-start-1 row-start-2 flex min-w-0 items-center gap-1.5 lg:!hidden">
                 {effectiveLinearDisplayProperties.has('state') ? (
                   <LinearStateCell
                     issue={issue}
@@ -203,7 +212,7 @@ export function TaskPageLinearIssueTable({
                           className="size-5 rounded-full"
                         />
                       ) : (
-                        (issue.assignee?.displayName?.slice(0, 1) ?? '-')
+                        (avatarInitialFor(issue.assignee?.displayName) ?? '-')
                       )}
                     </div>
                   </TooltipTrigger>

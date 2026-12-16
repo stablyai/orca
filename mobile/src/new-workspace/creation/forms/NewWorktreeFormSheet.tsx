@@ -1,3 +1,4 @@
+import type { useWorkspaceRepos } from './WorkspaceRepoPicker'
 import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
 import {
   AddProjectView,
@@ -48,6 +49,7 @@ export function NewWorktreeFormSheet(props: {
   addFlow: AddProjectFlow<undefined> | null
   /** Set when this computer takes new projects from the phone: the empty state offers the ways. */
   onAddProject: ((way: AddProjectWay) => void) | null
+  repoSelection: ReturnType<typeof useWorkspaceRepos>
   project: Selection | null
   runTarget: (Selection & { hostId: string }) | null
   projectBadgeColor: string | null
@@ -73,7 +75,8 @@ export function NewWorktreeFormSheet(props: {
   onClose: () => void
   onOpenExternalUrl: (url: string) => void
   onOpenProject: () => void
-  onOpenRunTarget: () => void
+  /** Absent while a project group is picked: the group fixes where it runs. */
+  onOpenRunTarget: (() => void) | undefined
   onOpenSource: () => void
   onClearError: () => void
   onConnect: () => void
@@ -156,6 +159,8 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
       ) : (
         <>
           <NewWorktreeProjectTargetFields
+            creating={props.creating}
+            repoSelection={props.repoSelection}
             project={props.project}
             runTarget={props.runTarget}
             projectBadgeColor={props.projectBadgeColor}
@@ -195,7 +200,7 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
               key="agent"
               title={agentLabel}
               leading={<MobileAgentIcon agentId={props.selectedAgent.id} size={20} />}
-              navigates
+              picker
               disabled={gated}
               onPress={props.onOpenAgent}
               accessibilityLabel={`${t('components.newWorktreeFormSheet.agent', 'Agent')}, ${agentLabel}`}

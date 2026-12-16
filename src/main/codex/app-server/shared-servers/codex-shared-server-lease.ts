@@ -85,17 +85,31 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     return this.keptWorkload !== null
   }
 
+  get launchAccount() {
+    return this.host.spec?.launchAccount
+  }
+
   /** What the chat sees of the daemon running its server; absent when its run ends with this app. */
   get relay(): CodexAppServerConnection['relay'] {
     return codexSharedLeaseRelayView(this)
+  }
+
+  /** Marks a temporary delete lease as closing/releasing before claiming threads so server
+   *  requests are refused and any backlogged shared reader wakes up. */
+  beginDeleteRelease(): void {
+    this.state = 'closing'
+    this.releasing = true
+    this.noteWaiting()
   }
 
   /** Leaves this app stopping nothing of its run (quit, or a kept run's failed reopen). */
   endQuietly(): void {
     if (this.state !== 'ended') {
       this.state = 'ended'
+      this.releasing = false
       this.workload = () => 'exited'
       endCodexLeaseQuietly(this)
+      this.noteWaiting()
     }
   }
 
@@ -136,7 +150,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     }
     // The server was initialized once when it started; Codex refuses a second initialize.
     if (method === 'initialize') {
-      return Promise.resolve({})
+      return Promise.resolve(this.host.initializeResult ?? {})
     }
     return sendCodexLeaseRequest(this, method, params, options)
   }
@@ -157,10 +171,8 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.host.connection.notify(method, params)
   }
 
-  respond(id: number | string, result: unknown): void {
-    if (this.state === 'open' && this.host.answer(id)) {
-      this.host.connection.respond(id, result)
-    }
+  respond(id: number | string, result: unknown): boolean {
+    return this.state === 'open' && this.host.answer(id) && this.host.connection.respond(id, result)
   }
 
   respondWithError(id: number | string, code: number, message: string): void {
@@ -242,6 +254,10 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     if (pid !== undefined) {
       await this.handlers.onSpawned?.(pid)
     }
+  }
+
+  markOutdated = (): void => {
+    this.host.draining = true
   }
 
   close(): Promise<boolean> {

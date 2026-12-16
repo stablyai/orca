@@ -403,41 +403,13 @@ function showRailPage(page: 'tasks' | 'terminal'): void {
   })
 }
 
-it('hides the hint without counting it as seen when a rail page hides the list, and shows it again after', () => {
+it('never shows the footer hint while the rail is on, since the board button lives on the rail', () => {
   seedEligible()
   showRailPage('terminal')
   render(<Harness />)
-  expect(hintShowing()).toBe(true)
-  advance(5000)
-
-  showRailPage('tasks')
-  // Gone at once (no fade over the Tasks page) and not marked seen.
-  expect(hintBubble()).toBeNull()
-  expect(seenKey()).toBeNull()
   advance(WORKSPACE_BOARD_MOVED_HINT_DURATION_MS)
   expect(hintBubble()).toBeNull()
   expect(seenKey()).toBeNull()
-
-  // Back on Workspaces it shows again for a full 12 s, then counts as seen.
-  showRailPage('terminal')
-  expect(hintShowing()).toBe(true)
-  advance(WORKSPACE_BOARD_MOVED_HINT_DURATION_MS - 1)
-  expect(hintShowing()).toBe(true)
-  advance(1)
-  expect(hintShowing()).toBe(false)
-  expect(seenKey()).toBe('true')
-})
-
-it('waits on a saved Tasks page and shows when Workspaces first becomes visible', () => {
-  seedEligible()
-  showRailPage('tasks')
-  render(<Harness />)
-  advance(WORKSPACE_BOARD_MOVED_HINT_DURATION_MS * 2)
-  expect(hintBubble()).toBeNull()
-  expect(seenKey()).toBeNull()
-
-  showRailPage('terminal')
-  expect(hintShowing()).toBe(true)
 })
 
 it('never shows to a first-time user who opens the board and then remounts the sidebar', () => {

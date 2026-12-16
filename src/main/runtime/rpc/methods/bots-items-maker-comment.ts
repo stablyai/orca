@@ -48,6 +48,7 @@ export async function commentAsMaker(
   const sent = await sendItemRequest(context, {
     type: 'status',
     to: `orca_session_id:${chat.sessionId}`,
+    chatPicked: true,
     messageId: `msg_item_${randomUUID().replaceAll('-', '')}`,
     ...botItemMakerCommentMail(item, writer.bot.name, text, images)
   })

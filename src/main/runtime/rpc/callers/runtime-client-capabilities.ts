@@ -1,12 +1,18 @@
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import {
+  MAX_RUNTIME_CLIENT_CAPABILITIES,
+  MAX_RUNTIME_CLIENT_CAPABILITY_LENGTH
+} from '../../../../shared/rpc-contract/host-management/runtime-client-capabilities-params'
 
 export function parseRuntimeClientCapabilities(value: unknown): readonly RuntimeCapability[] {
-  if (!Array.isArray(value) || value.length > 64) {
+  if (!Array.isArray(value) || value.length > MAX_RUNTIME_CLIENT_CAPABILITIES) {
     return []
   }
   const capabilities = value.filter(
     (capability): capability is RuntimeCapability =>
-      typeof capability === 'string' && capability.length > 0 && capability.length <= 128
+      typeof capability === 'string' &&
+      capability.length > 0 &&
+      capability.length <= MAX_RUNTIME_CLIENT_CAPABILITY_LENGTH
   )
   return capabilities.length === value.length ? capabilities : []
 }

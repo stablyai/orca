@@ -1,8 +1,13 @@
 import { RailPageScroll } from '@/components/rail-page/RailPage'
-import React, { useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import {
+  LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS,
+  LIST_TABLE_SPAN_TRACKS_CLASS
+} from '@/lib/list-interaction/list-table-layout'
+import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AutomationRunsDashboardEntry } from './automation-runs-dashboard-model'
@@ -40,19 +45,49 @@ export function AutomationRunsTable({
 }): React.JSX.Element {
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLDivElement>(null)
+  const rowsRef = useRef<HTMLDivElement>(null)
+  const [scrollMargin, setScrollMargin] = useState(0)
   const loadMoreRequestedRef = useRef(false)
+  const [sentinel, scrolledUnder] = useScrolledUnder()
   useEffect(() => {
     if (!loading) {
       loadMoreRequestedRef.current = false
     }
   }, [loading])
+  const hasEntries = entries.length > 0
+  useLayoutEffect(() => {
+    const rows = rowsRef.current
+    const scrollElement = scrollRef.current
+    if (!hasEntries || !rows || !scrollElement) {
+      return
+    }
+    const measure = (): void => {
+      const next = Math.round(
+        rows.getBoundingClientRect().top -
+          scrollElement.getBoundingClientRect().top +
+          scrollElement.scrollTop
+      )
+      setScrollMargin((current) => (current === next ? current : next))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined' || !headerRef.current) {
+      return
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(headerRef.current)
+    return () => observer.disconnect()
+  }, [hasEntries])
   const virtualizer = useVirtualizer({
     count: entries.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => RUN_ROW_HEIGHT_PX,
     overscan: RUN_ROW_OVERSCAN,
     initialRect: RUNS_VIEWPORT_INITIAL_RECT,
-    getItemKey: (index) => entries[index]?.key ?? index
+    getItemKey: useCallback((index: number) => entries[index]?.key ?? index, [entries]),
+    scrollMargin,
+    scrollPaddingStart: scrollMargin,
+    useFlushSync: false
   })
   useRevealAutomationRun(
     // Why: the same run id can appear under two hosts; the qualified key picks the right row.
@@ -79,10 +114,13 @@ export function AutomationRunsTable({
           }
         }}
       >
+        <div ref={sentinel} aria-hidden className={LIST_TABLE_SCROLL_EDGE_SENTINEL_CLASS} />
         <div
+          ref={headerRef}
+          data-scrolled-under={scrolledUnder ? '' : undefined}
           className={cn(
             AUTOMATION_RUNS_DASHBOARD_GRID_CLASS,
-            'sticky top-0 z-10 shrink-0 border-b border-border/60 bg-background rail-page-row-gutter py-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground'
+            'sticky top-0 z-10 shrink-0 border-b border-transparent bg-background data-[scrolled-under]:border-border/60 rail-page-row-gutter py-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground'
           )}
         >
           <AutomationRunTableHeaderCells withAutomation />
@@ -105,7 +143,11 @@ export function AutomationRunsTable({
             </div>
           </div>
         ) : (
-          <div className="relative w-full shrink-0" style={{ height: virtualizer.getTotalSize() }}>
+          <div
+            ref={rowsRef}
+            className="relative w-full shrink-0"
+            style={{ height: virtualizer.getTotalSize() }}
+          >
             {virtualizer.getVirtualItems().map((virtualRow) => {
               const entry = entries[virtualRow.index]
               if (!entry) {
@@ -116,8 +158,11 @@ export function AutomationRunsTable({
                   key={virtualRow.key}
                   data-index={virtualRow.index}
                   ref={virtualizer.measureElement}
-                  className="absolute left-0 top-0 w-full border-b border-border/50"
-                  style={{ transform: `translateY(${virtualRow.start}px)` }}
+                  className={cn(
+                    'absolute left-0 top-0 border-b border-border/50',
+                    LIST_TABLE_SPAN_TRACKS_CLASS
+                  )}
+                  style={{ transform: `translateY(${virtualRow.start - scrollMargin}px)` }}
                 >
                   <button
                     type="button"

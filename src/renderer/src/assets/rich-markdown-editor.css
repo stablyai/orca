@@ -1037,6 +1037,11 @@
   background: var(--accent);
   color: var(--foreground);
 }
+.rich-markdown-code-block-wrapper .code-block-copy-label {
+  font-size: 11px;
+  margin-left: 3px;
+  font-family: var(--font-sans, sans-serif);
+}
 
 .mermaid-preview,
 .carousel-preview {
@@ -1058,123 +1063,12 @@
   background: transparent;
 }
 
-/* React NodeView has no code wrapper; Lowlight decorates pre directly, requiring pre > .hljs-* selectors. */
-.rich-markdown-code-block-wrapper .hljs-keyword {
-  color: #cf222e;
-}
-.rich-markdown-code-block-wrapper .hljs-string {
-  color: #0a3069;
-}
-.rich-markdown-code-block-wrapper .hljs-number {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-comment {
-  color: #6e7781;
-  font-style: italic;
-}
-.rich-markdown-code-block-wrapper .hljs-function {
-  color: #8250df;
-}
-.rich-markdown-code-block-wrapper .hljs-title {
-  color: #8250df;
-}
-.rich-markdown-code-block-wrapper .hljs-built_in {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-type {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-attr {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-selector-class {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-variable {
-  color: #953800;
-}
-.rich-markdown-code-block-wrapper .hljs-meta {
-  color: #6e7781;
-}
-.rich-markdown-code-block-wrapper .hljs-tag {
-  color: #116329;
-}
-.rich-markdown-code-block-wrapper .hljs-name {
-  color: #116329;
-}
-.rich-markdown-code-block-wrapper .hljs-params {
-  color: #953800;
-}
-.rich-markdown-code-block-wrapper .hljs-literal {
-  color: #0550ae;
-}
-.rich-markdown-code-block-wrapper .hljs-regexp {
-  color: #0a3069;
-}
-.rich-markdown-code-block-wrapper .hljs-operator {
-  color: #cf222e;
-}
-.rich-markdown-code-block-wrapper .hljs-property {
-  color: #0550ae;
+.rich-markdown-code-block-wrapper .orca-hl {
+  color: var(--orca-hl-light);
 }
 
-.dark .rich-markdown-code-block-wrapper .hljs-keyword {
-  color: #ff7b72;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-string {
-  color: #a5d6ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-number {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-comment {
-  color: #8b949e;
-  font-style: italic;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-function {
-  color: #d2a8ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-title {
-  color: #d2a8ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-built_in {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-type {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-attr {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-selector-class {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-variable {
-  color: #ffa657;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-meta {
-  color: #8b949e;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-tag {
-  color: #7ee787;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-name {
-  color: #7ee787;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-params {
-  color: #ffa657;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-literal {
-  color: #79c0ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-regexp {
-  color: #a5d6ff;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-operator {
-  color: #ff7b72;
-}
-.dark .rich-markdown-code-block-wrapper .hljs-property {
-  color: #79c0ff;
+.dark .rich-markdown-code-block-wrapper .orca-hl {
+  color: var(--orca-hl-dark);
 }
 
 .rich-markdown-editor hr {
@@ -1433,17 +1327,6 @@
   color: var(--muted-foreground);
 }
 
-.rich-markdown-emoji-menu .EmojiPickerReact {
-  --epr-bg-color: var(--popover);
-  --epr-category-label-bg-color: var(--popover);
-  --epr-text-color: var(--popover-foreground);
-  --epr-search-input-bg-color: transparent;
-  --epr-search-input-border-color: var(--border);
-  --epr-hover-bg-color: var(--accent);
-  border: none;
-  font-family: Geist, sans-serif;
-}
-
 .rich-markdown-doc-link-menu[data-slot='popover-content'] {
   position: relative;
   display: flex;
@@ -1537,67 +1420,4 @@
 .rich-markdown-editor .rich-markdown-doc-link-preview.rich-markdown-doc-link-preview--missing {
   color: var(--muted-foreground);
   text-decoration-style: dashed;
-}
-
-.rich-markdown-link-bubble {
-  position: fixed;
-  z-index: 60;
-  -webkit-app-region: no-drag;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 6px;
-  border: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--background) 92%, transparent);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-  backdrop-filter: blur(16px);
-}
-
-.rich-markdown-link-url {
-  padding: 2px 6px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono, monospace);
-  cursor: text;
-  user-select: text;
-  outline: none;
-}
-
-.rich-markdown-link-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  min-width: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted-foreground);
-}
-
-.rich-markdown-link-button:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-
-.rich-markdown-link-input {
-  font-size: 13px;
-  width: 280px;
-  padding: 4px 8px;
-  border: none;
-  background: transparent;
-  color: var(--foreground);
-  outline: none;
-  font-family: var(--font-mono, monospace);
-}
-
-.rich-markdown-link-input::placeholder {
-  color: var(--muted-foreground);
 }

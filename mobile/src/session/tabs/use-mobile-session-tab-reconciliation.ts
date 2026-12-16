@@ -50,6 +50,10 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     nativeChatStream,
     fetchTerminals,
     applySessionTabs,
+    hasSenderSyncNeed,
+    observeListSenderResult,
+    captureListSenderFence,
+    noteSenderSyncFailure,
     terminalInventoryRecoveryScope,
     registerTerminalInventoryRecoveryAction
   } = scope
@@ -98,9 +102,10 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
       closedTabTombstonesRef.current.size > 0 ||
       pendingBrowserFocusPageIdRef.current !== null ||
       hasConnectedTerminalAbsentFromSessionTabs(terminalsRef.current, sessionTabsRef.current) ||
+      hasSenderSyncNeed() ||
       // Exhausted/absent chat handles need a fresh tab snapshot to discover the graph reload’s replacement.
       nativeChatStream.hasTabsRecoveryNeed(),
-    [nativeChatStream]
+    [hasSenderSyncNeed, nativeChatStream]
   )
   const getSessionTabsApplicationRevision = useCallback(
     () => appliedSessionTabsRevisionRef.current,
@@ -123,6 +128,20 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     worktreeId,
     diagnosticsRef: terminalDiagnosticsRef
   })
+  const handleFetchFailed = useCallback(
+    (code: string): void => {
+      noteSenderSyncFailure()
+      sessionTabsFetchReporting.onFetchFailed(code)
+    },
+    [noteSenderSyncFailure, sessionTabsFetchReporting]
+  )
+  const handleFetchErrored = useCallback(
+    (error: unknown): void => {
+      noteSenderSyncFailure()
+      sessionTabsFetchReporting.onFetchErrored(error)
+    },
+    [noteSenderSyncFailure, sessionTabsFetchReporting]
+  )
   const {
     fetchSessionTabs,
     ensureSessionTabs,
@@ -135,6 +154,8 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     worktreeId,
     applySessionTabs,
     consumeAcceptedSessionTabs,
+    observeListResult: observeListSenderResult,
+    captureListFence: captureListSenderFence,
     fetchTerminals,
     terminalInventoryRecoveryScopeKey: terminalInventoryRecoveryScope,
     hasRecoveryNeed: hasSessionTabsRecoveryNeed,
@@ -142,7 +163,9 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     getPendingTerminalRecoveryContextKey,
     onPendingTerminalRecoveryParked: setParkedPendingTerminalContext,
     getApplicationRevision: getSessionTabsApplicationRevision,
-    ...sessionTabsFetchReporting
+    ...sessionTabsFetchReporting,
+    onFetchFailed: handleFetchFailed,
+    onFetchErrored: handleFetchErrored
   })
 
   useEffect(

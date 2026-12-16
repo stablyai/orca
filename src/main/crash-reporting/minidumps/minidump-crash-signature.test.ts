@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseMinidumpCrashSignature } from './minidump-crash-signature'
+import { minidumpSignatureDetails, parseMinidumpCrashSignature } from './minidump-crash-signature'
 
 const STREAM_TYPE_MODULE_LIST = 4
 const STREAM_TYPE_EXCEPTION = 6
@@ -245,5 +245,43 @@ describe('parseMinidumpCrashSignature', () => {
     expect(signature?.exceptionAddress).toBe('0x104060024')
     expect(signature?.faultingModule).toBe('lib1030.dylib')
     expect(signature?.faultingModuleOffset).toBe('0x24')
+  })
+
+  it('keeps Chromium delay-load failure annotations and drops unknown annotations', async () => {
+    const { dump } = buildDump({
+      annotations: {
+        ptype: 'renderer',
+        'DelayLoad-ModuleName': 'USER32.dll',
+        'DelayLoad-LastError': '1114',
+        'DelayLoad-ProcName': 'GetSystemMetrics',
+        'DelayLoad-ProcOrdinal': '42',
+        'command-line': 'Orca.exe --secret-arg=1',
+        'unknown-custom-key': 'user-data'
+      },
+      simpleAnnotations: {
+        'unknown-simple-key': 'should-be-dropped'
+      }
+    })
+
+    const signature = await parseMinidumpCrashSignature(dump)
+
+    expect(signature).not.toBeNull()
+    if (!signature) {
+      return
+    }
+    expect(signature.annotations).toEqual({
+      ptype: 'renderer',
+      'DelayLoad-ModuleName': 'USER32.dll',
+      'DelayLoad-LastError': '1114',
+      'DelayLoad-ProcName': 'GetSystemMetrics',
+      'DelayLoad-ProcOrdinal': '42'
+    })
+    expect(minidumpSignatureDetails(signature)).toEqual({
+      minidumpProcessType: 'renderer',
+      minidumpAnnotation_DelayLoad_ModuleName: 'USER32.dll',
+      minidumpAnnotation_DelayLoad_LastError: '1114',
+      minidumpAnnotation_DelayLoad_ProcName: 'GetSystemMetrics',
+      minidumpAnnotation_DelayLoad_ProcOrdinal: '42'
+    })
   })
 })

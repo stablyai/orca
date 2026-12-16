@@ -1,4 +1,4 @@
-import { ipcMain, type BrowserWindow } from 'electron'
+import { app, ipcMain, type BrowserWindow } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RuntimeWorktreeLifecycleEvent } from '../runtime/workspaces/lifecycle/worktree-lifecycle-event'
@@ -105,8 +105,8 @@ export function registerWorktreeHandlers(
     store
   )
 
-  registerWorktreeCatalogHandlers(context)
-  registerDetectedWorktreeHandlers(context)
+  registerWorktreeCatalogHandlers(context, ipcMain)
+  registerDetectedWorktreeHandlers(context, ipcMain)
 
   registerLazyIpcHandleGroup(WORKTREE_HOST_CATALOG_CHANNELS, async (ipc) => {
     const { registerHostCatalogHandlers } =
@@ -127,7 +127,14 @@ export function registerWorktreeHandlers(
   registerLazyIpcHandleGroup(WORKTREE_CREATE_CHANNELS, async (ipc) => {
     const { registerWorktreeCreateHandlers } =
       await import('./worktrees/create/register-worktree-create-handlers')
-    registerWorktreeCreateHandlers(context, ipc)
+    const { windowOfSender } = await import('../window/app-window-registry')
+    const { ownerOf, sendToSenderWindow } = await import('../window/app-window-routing')
+    registerWorktreeCreateHandlers(context, ipc, {
+      resolveSenderWindow: windowOfSender,
+      ownerOf,
+      sendToSenderWindow,
+      getUserDataPath: () => app.getPath('userData')
+    })
   })
   registerLazyIpcHandleGroup(WORKTREE_REVIEW_BASE_CHANNELS, async (ipc) => {
     const { registerReviewBaseHandlers } =
@@ -165,8 +172,11 @@ export function registerWorktreeHandlers(
     registerWorktreeHookInspectionHandler(context, ipc)
   })
   registerLazyIpcHandleGroup(WORKTREE_HOOK_FILE_CHANNELS, async (ipc) => {
-    const { registerWorktreeHookFileHandlers } =
-      await import('./hooks/register-worktree-hook-file-handlers')
-    registerWorktreeHookFileHandlers(context, ipc)
+    const [{ registerWorktreeHookFileHandlers }, { broadcastWhenWslDistroRunning }] =
+      await Promise.all([
+        import('./hooks/register-worktree-hook-file-handlers'),
+        import('./preflight/preflight-wsl-refusal-retry')
+      ])
+    registerWorktreeHookFileHandlers(context, ipc, broadcastWhenWslDistroRunning)
   })
 }

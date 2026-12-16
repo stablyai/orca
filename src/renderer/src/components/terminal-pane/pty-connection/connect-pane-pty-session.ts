@@ -5,9 +5,13 @@ import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import type { TerminalIdleCursorReset } from '../emulation/terminal-idle-cursor-reset'
 import type { TerminalStreamPosition } from '../pty-transport/delivery/terminal-stream-position'
 import type { PtyDataMeta } from '../pty-transport/delivery/pty-dispatcher'
+import type { PanePredictiveEchoController } from './predictive-echo/pane-predictive-echo-controller'
 
 // Extracted installers share the closure’s mutable bindings through this bag without changing call order.
 export type ConnectPanePtySession = {
+  cacheKey: string
+  disposed: boolean
+  waitTeardowns: (() => void)[]
   pane: ManagedPane
   manager: PaneManager
   deps: PtyConnectionDeps
@@ -28,6 +32,7 @@ export type ConnectPanePtySession = {
     options?: { repairsOwnSkips?: boolean }
   ) => string | null
   admitRecoveryBytes: (data: string) => string
+  predictiveEcho?: PanePredictiveEchoController
   // oxlint-disable-next-line typescript/no-explicit-any -- session bag for mechanical extract
   [key: string]: any
 }

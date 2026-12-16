@@ -1,7 +1,12 @@
+import {
+  SHARE_BY_ATTACHMENT,
+  SHARE_BY_SESSION,
+  SHARE_SELF
+} from '../../../../../../shared/bots/bot-share-rpc-methods'
 // Store client chat attachments on this host under the structured-session gate, separate from session-host access.
 // Negotiate attachments.v1; older hosts return method_not_found.
 
-import { defineMethod, type RpcContext } from '../../../core'
+import { defineMethod, defineStreamingMethod, type RpcContext } from '../../../core'
 import {
   requireInstalledStructuredHost,
   structuredCallerFor
@@ -16,7 +21,9 @@ import {
 import { remoteFileContentBudget } from '../../files/files-remote-content-budget'
 import type { AgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { getAgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import { botItemOwnerActor } from '../../bots-caller-gates'
+import { receiveAttachmentUploadStream } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-upload-stream-receiver'
+import { AGENT_SESSION_ATTACHMENT_STREAM_METHOD } from '../../../../../../shared/agent-session/agent-session-attachment-upload-stream'
+import { ownerActor } from '../../bots-items-owner-person'
 import { resolveItem } from '../../bots-items-write-support'
 
 async function requireStore(
@@ -34,6 +41,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
   defineMethod({
     name: 'agentSessionAttachment.readTextChunk',
     permission: 'workspace',
+    share: SHARE_BY_ATTACHMENT,
     params: AttachmentTextReadParams,
     handler: async (params, ctx) => {
       const { store } = await requireStore(ctx)
@@ -43,10 +51,11 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
   defineMethod({
     name: 'agentSessionAttachment.uploadStart',
     permission: 'workspace',
+    share: SHARE_BY_SESSION,
     params: AttachmentUploadStartParams,
     handler: async (params, ctx) => {
       if ('item' in params) {
-        botItemOwnerActor(ctx)
+        ownerActor(ctx)
         const { runtime } = ctx
         const item = await resolveItem(runtime.botItems.store(), params.item)
         if (!runtime.bots.list().some((bot) => bot.id === item.ownerBotId)) {
@@ -62,6 +71,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
   defineMethod({
     name: 'agentSessionAttachment.uploadAppend',
     permission: 'workspace',
+    share: SHARE_SELF,
     params: AttachmentUploadAppendParams,
     handler: async (params, ctx) => {
       const { store, callerKey } = await requireStore(ctx)
@@ -71,15 +81,39 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
   defineMethod({
     name: 'agentSessionAttachment.uploadCommit',
     permission: 'workspace',
+    share: SHARE_SELF,
     params: AttachmentUploadIdParams,
     handler: async (params, ctx) => {
       const { store, callerKey } = await requireStore(ctx)
       return store.commitUpload({ callerKey, uploadId: params.uploadId })
     }
   }),
+  defineStreamingMethod({
+    name: AGENT_SESSION_ATTACHMENT_STREAM_METHOD,
+    permission: 'workspace',
+    share: SHARE_SELF,
+    params: AttachmentUploadIdParams,
+    handler: async ({ uploadId }, ctx, emit) => {
+      const { registerBinaryMessageHandler, signal } = ctx
+      if (!registerBinaryMessageHandler) {
+        throw new Error('Uploading an attachment needs a binary connection.')
+      }
+      const { store, callerKey } = await requireStore(ctx)
+      await receiveAttachmentUploadStream(
+        store,
+        { uploadId, callerKey },
+        {
+          emit,
+          registerBinaryMessageHandler,
+          signal
+        }
+      )
+    }
+  }),
   defineMethod({
     name: 'agentSessionAttachment.uploadAbort',
     permission: 'workspace',
+    share: SHARE_SELF,
     params: AttachmentUploadIdParams,
     handler: async (params, ctx) => {
       const { store, callerKey } = await requireStore(ctx)
@@ -89,6 +123,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
   defineMethod({
     name: 'agentSessionAttachment.read',
     permission: 'workspace',
+    share: SHARE_BY_ATTACHMENT,
     params: AttachmentReadParams,
     handler: async (params, ctx) => {
       const { store } = await requireStore(ctx)

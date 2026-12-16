@@ -6,7 +6,7 @@ import {
   type AccessibilityActionEvent,
   type AccessibilityActionInfo
 } from 'react-native'
-import { Check, ChevronRight } from 'lucide-react-native'
+import { Check, ChevronRight, ChevronsUpDown } from 'lucide-react-native'
 import { triggerMediumImpact, triggerSelection } from '../../platform/haptics/haptics'
 import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -25,11 +25,17 @@ export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
 
 type ListRowProps = {
   title: string
+  /** Drawn in place of the title's text, e.g. with a search's matches in bold; `title` stays its label. */
+  titleContent?: ReactNode
   /** The title is a sentence (a fact, a message) and wraps rather than cutting off. */
   wrapTitle?: boolean
+  /** With wrapTitle, the most lines it wraps to before it cuts off. */
+  titleLines?: number
   /** A long title loses its middle; 'email' keeps the name before "@", which tells same-domain accounts apart. */
   titleEllipsis?: 'middle' | 'email'
   subtitle?: string
+  /** Drawn in place of the subtitle's text, as `titleContent`. */
+  subtitleContent?: ReactNode
   /** The subtitle is code, e.g. a command, and is set in the monospace face. */
   subtitleMono?: boolean
   /** A subtitle that is a status to act on, e.g. "Needs sign-in", in its tone's colour. */
@@ -60,8 +66,10 @@ type ListRowProps = {
   valueIcon?: ReactNode
   /** Anything after the value: a switch, a badge, a spinner. */
   accessory?: ReactNode
-  /** Draws a chevron: the row opens a picker or another screen. */
+  /** Draws ›: the row pushes another page, or a page inside its sheet. */
   navigates?: boolean
+  /** Draws ⇕: the row opens a picker for its value over this page. */
+  picker?: boolean
   /** Draws a check: the row is the picked option. */
   selected?: boolean
   /** A checkbox row that draws its own tick: its state for screen readers. */
@@ -73,6 +81,8 @@ type ListRowProps = {
   accent?: boolean
   /** 'settings' (default) keeps the title at 400; 'content' (an item in a list of things) sets it at 500. */
   emphasis?: 'settings' | 'content'
+  /** Uses 14pt title and tabular 14pt value while keeping the row's padding and leading rail. */
+  compactText?: boolean
   /** Something new to read: the title at 600. */
   strong?: boolean
   onPress?: () => void
@@ -90,12 +100,15 @@ type ListRowProps = {
   testID?: string
 }
 
-/** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron or check. */
+/** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron, ⇕ or check. */
 export function ListRow({
   title,
+  titleContent,
   wrapTitle = false,
+  titleLines,
   titleEllipsis,
   subtitle,
+  subtitleContent,
   subtitleMono = false,
   subtitleColor,
   subtitleNote,
@@ -112,12 +125,14 @@ export function ListRow({
   valueIcon,
   accessory,
   navigates = false,
+  picker = false,
   selected,
   checked,
   expanded,
   destructive = false,
   accent = false,
   emphasis = 'settings',
+  compactText = false,
   strong = false,
   onPress,
   onLongPress,
@@ -140,6 +155,7 @@ export function ListRow({
   ]
   const titleStyle = [
     listRowStyles.title,
+    compactText && listRowStyles.titleCompact,
     emphasis === 'content' && listRowStyles.titleContent,
     strong && listRowStyles.titleStrong,
     destructive && listRowStyles.titleDestructive,
@@ -150,11 +166,11 @@ export function ListRow({
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
-        <Text style={titleStyle} numberOfLines={wrapTitle ? undefined : 1}>
+        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>
           {titlePrefix !== undefined ? (
             <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
           ) : null}
-          {title}
+          {titleContent ?? title}
         </Text>
       )}
       {subtitle !== undefined ? (
@@ -173,7 +189,7 @@ export function ListRow({
                 {' · '}
               </>
             ) : null}
-            {subtitle}
+            {subtitleContent ?? subtitle}
             {subtitleNote ? (
               <Text style={{ color: subtitleNote.color }}>{` · ${subtitleNote.text}`}</Text>
             ) : null}
@@ -205,7 +221,11 @@ export function ListRow({
       {value !== undefined ? (
         <WithIcon icon={valueIcon} shrink>
           <Text
-            style={[listRowStyles.value, valueColor !== undefined && { color: valueColor }]}
+            style={[
+              listRowStyles.value,
+              compactText && listRowStyles.valueCompact,
+              valueColor !== undefined && { color: valueColor }
+            ]}
             numberOfLines={1}
           >
             {value}
@@ -216,6 +236,7 @@ export function ListRow({
       {selected ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
       {selected === false ? <View style={listRowStyles.checkSpace} /> : null}
       {navigates ? <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} /> : null}
+      {picker ? <ChevronsUpDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
     </>
   )
   if (onPress === undefined) {
@@ -318,6 +339,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
     fontVariant: ['tabular-nums']
   },
   title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
+  titleCompact: { fontSize: type.chatRow.fontSize, lineHeight: type.chatRow.lineHeight },
   titleContent: { fontWeight: '500' },
   titlePrefix: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
   titleStrong: { fontWeight: '600' },
@@ -326,6 +348,11 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
   subtitleMono: { fontFamily: typography.monoFamily },
   value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
+  valueCompact: {
+    fontSize: type.chatRow.fontSize,
+    lineHeight: type.chatRow.lineHeight,
+    fontVariant: ['tabular-nums']
+  },
   checkSpace: { width: 17 },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minWidth: 0 },
   shrink: { flexShrink: 1 }

@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handOverCoordinatorChatRuns } from '../../../../orchestration/db/runs/run-coordinator-handover'
 import { BotItemsStore } from '../../../../../bots/bot-items-store'
-import {
-  BOT_ITEMS_OPS,
-  callBotItemsOp,
-  type BotItemsRemote
-} from '../../../../../bots/bot-items-ops'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
 import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots-request-outcome'
@@ -13,6 +8,7 @@ import type * as RecipientRouting from './recipient-routing'
 import {
   caller,
   DOCS_CHAT,
+  memoryBotItemsRemote,
   RANGER_CHAT,
   RANGER_THREAD,
   sessionsOf,
@@ -56,15 +52,11 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     mail = setupBotMail(harness)
     sessionsOf.ranger!.push(RANGER_THIRD_CHAT)
     mail.bots[0]!.chatSessionId = RANGER_THREAD
-    withChat.mockImplementation((botId, work) =>
+    withChat.mockImplementation((botId, _of, work) =>
       work(botId === 'ranger' ? RANGER_THREAD : DOCS_CHAT)
     )
     items = BotItemsStore.open(':memory:')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one async wrapper per op of the real store, as the DB worker answers them.
-    const remote = Object.fromEntries(
-      BOT_ITEMS_OPS.map((op) => [op, async (...args: unknown[]) => callBotItemsOp(items, op, args)])
-    ) as unknown as BotItemsRemote
-    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(remote)
+    vi.spyOn(mail.runtime.botItems, 'store').mockReturnValue(memoryBotItemsRemote(items))
     vi.spyOn(mail.runtime.botItems, 'chatRootOf').mockImplementation((id) => id)
   })
   afterEach(() => {
@@ -204,14 +196,9 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The fix is ready' })
   })
 
-  it("keeps a worker's status passive while its creator owes a sibling chat a reply", async () => {
+  /** A worker started from Ranger's home chat; its handle. */
+  const startWorker = () => {
     const { db, runtime } = mail
-    const { uid } = addItem('Fix the install docs')
-    await mail.send(RANGER_CHAT, {
-      to: RANGER_HOME_ADDRESS,
-      type: 'question',
-      body: 'Is it ready?'
-    })
     const run = db.createRun({
       objective: 'Check the install docs',
       coordinatorHandle: 'term_coord',
@@ -237,16 +224,45 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       setupState: 'not_applicable'
     })
     db.markWorkerDispatchReady(dispatch.id)
+    return handle
+  }
+
+  it("keeps a worker's status passive while its creator owes a sibling chat a reply", async () => {
+    const { uid } = addItem('Fix the install docs')
+    await mail.send(RANGER_CHAT, {
+      to: RANGER_HOME_ADDRESS,
+      type: 'question',
+      body: 'Is it ready?'
+    })
+    const handle = startWorker()
 
     await expect(
       harness.call(
         'orchestration.send',
         { from: handle, to: RANGER_CHAT_ADDRESS, type: 'status', subject: 'FYI' },
-        { runtime }
+        { runtime: mail.runtime }
       )
     ).resolves.toMatchObject({ recorded: { item: items.get(uid)!.number, bot: 'Ranger' } })
     expect(messageCount()).toEqual({ n: 1 })
     expect(wakesOf(RANGER_CHAT_ADDRESS)).toBe(0)
+  })
+
+  it("records a worker's status to a bot its creator owes an answer, and still holds the creator's", async () => {
+    const { uid } = addItem('Fix the install docs')
+    await mail.send(DOCS_CHAT, { to: 'bot:Ranger', type: 'handoff', body: 'b' })
+    const handle = startWorker()
+
+    await expect(
+      harness.call(
+        'orchestration.send',
+        { from: handle, to: 'bot:Docs', type: 'status', subject: 'FYI' },
+        { runtime: mail.runtime }
+      )
+    ).resolves.toMatchObject({ recorded: { item: items.get(uid)!.number, bot: 'Ranger' } })
+    await expect(
+      mail.send(RANGER_THREAD, { to: 'bot:Docs', type: 'status', subject: 'FYI' })
+    ).rejects.toMatchObject({ code: 'bot_ask_waiting' })
+    expect(comments(uid)).toHaveLength(1)
   })
 
   it('only names a question between the two chats involved in the status', async () => {

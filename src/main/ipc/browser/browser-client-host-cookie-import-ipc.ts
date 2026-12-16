@@ -11,6 +11,7 @@ import {
   sshCookieImportRoute
 } from '../../browser/cookies/client-route/client-route-cookie-import-source-store'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
+import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 type ClientHostCookieImportTargetArgs = {
@@ -52,15 +53,21 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
       args: ClientHostCookieImportTargetArgs & {
         browserFamily: string
         browserProfile?: string
+        sites?: unknown
       }
     ): Promise<BrowserCookieImportResult | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
       }
+      const sites = parseCookieImportSites(args.sites)
+      if (!sites.ok) {
+        return { ok: false, reason: sites.reason }
+      }
       return importCookiesIntoClientRoutePartition({
         ...clientHostCookieImportTarget(args),
         browserFamily: args.browserFamily,
-        browserProfile: args.browserProfile
+        browserProfile: args.browserProfile,
+        ...(sites.sites ? { cookieImportOptions: { sites: sites.sites } } : {})
       })
     }
   )

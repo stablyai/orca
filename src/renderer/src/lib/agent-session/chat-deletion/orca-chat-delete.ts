@@ -8,12 +8,10 @@ import { persistConfirmationSkipPreference } from '@/components/dismiss/confirma
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  getRuntimeEnvironmentRevision,
-  resolveContinuedRuntimeEnvironmentRevision
-} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store'
 import {
@@ -32,8 +30,6 @@ export type OrcaChatDeleteTarget = {
   sessionId: string
   /** The pairing that listed the chat (Session History's row); else the current one when asked. */
   pairingRevision?: number
-  /** Close the chat's tab after confirmation, before the host deletes the chat. */
-  onBeforeDelete?: () => void | Promise<void>
 }
 
 const SETTINGS_SECTION_ID = 'general-skip-delete-chat-confirm'
@@ -77,9 +73,10 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
       }
       // Pinned before the prompt: a re-pair while it is open must not receive the delete.
       const pairingRevision = environmentId
-        ? target.pairingRevision !== undefined
-          ? resolveContinuedRuntimeEnvironmentRevision(environmentId, target.pairingRevision)
-          : getRuntimeEnvironmentRevision(environmentId)
+        ? resolveContinuedRuntimeEnvironmentRevision(
+            pairingEnvironmentId(environmentId),
+            target.pairingRevision
+          )
         : undefined
       if (environmentId && pairingRevision === undefined) {
         // No pairing to pin (the row's was replaced by another machine, or none is known yet).
@@ -103,7 +100,7 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
           description: hostLabel
             ? translate(
                 'chats.delete.descriptionHost',
-                "It's deleted permanently from {{host}}. This can't be undone.",
+                "Removes this chat from {{host}}. This can't be undone.",
                 { host: hostLabel }
               )
             : translate('chats.delete.undone', "This can't be undone."),
@@ -125,7 +122,6 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
           return false
         }
       }
-      await target.onBeforeDelete?.()
       try {
         const result = await callStructuredAgentSession<OrcaChatDeleteResult>(
           callTarget,
