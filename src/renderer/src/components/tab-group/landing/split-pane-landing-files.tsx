@@ -1,4 +1,5 @@
 import { useDeferredValue, useMemo } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
@@ -19,12 +20,14 @@ export function LandingFileResults({
   worktreeId,
   worktreePath,
   targetGroupId,
+  onPicked,
   query,
   onResultsChange
 }: {
   worktreeId: string
   worktreePath: string
   targetGroupId?: string
+  onPicked?: () => void
   query: string
   onResultsChange: () => void
 }): React.JSX.Element | null {
@@ -72,9 +75,19 @@ export function LandingFileResults({
                 deferredQuery,
                 undefined,
                 targetGroupId
-              ).catch((error: unknown) =>
-                toast.error(error instanceof Error ? error.message : String(error))
               )
+                .then((fileId) => {
+                  if (!fileId || !onPicked) {
+                    return
+                  }
+                  const active = appStoreActions.getActiveTab(worktreeId)
+                  if (active?.entityId === fileId && active.groupId === targetGroupId) {
+                    onPicked()
+                  }
+                })
+                .catch((error: unknown) =>
+                  toast.error(error instanceof Error ? error.message : String(error))
+                )
             }}
           >
             <FileTypeIcon filePath={path} className="size-4 text-muted-foreground" />

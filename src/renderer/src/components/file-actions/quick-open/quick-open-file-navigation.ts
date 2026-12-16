@@ -32,7 +32,7 @@ export async function openQuickOpenFile(
   rawQuery?: string,
   assertInteractionCurrent: () => void = () => {},
   targetGroupId?: string
-): Promise<void> {
+): Promise<string | undefined> {
   const guard = captureFileExplorerOperationGuard(
     worktreeId,
     getFileExplorerOperationOwner(worktreeId)
@@ -164,7 +164,11 @@ export async function openQuickOpenFile(
       language: detectLanguage(filePath),
       mode: 'edit'
     },
-    { targetGroupId, requireSelectionForResult: !literalSelected && navigation.line !== undefined }
+    {
+      targetGroupId,
+      requireSelectionForResult:
+        !!targetGroupId || (!literalSelected && navigation.line !== undefined)
+    }
   )
   if (!literalSelected && navigation.line !== undefined) {
     const fileId = typeof opened === 'string' ? opened : await opened
@@ -182,7 +186,9 @@ export async function openQuickOpenFile(
       navigation.column,
       fileId
     )
+    return fileId
   }
+  return targetGroupId ? opened : undefined
 }
 
 function chooseFileNotDirectoryMessage(): string {

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -15,7 +16,9 @@ export default function NewTabChooserDialog(): React.JSX.Element {
   const worktreeId = typeof target?.worktreeId === 'string' ? target.worktreeId : null
   const groupId = typeof target?.groupId === 'string' ? target.groupId : null
   const visible = worktreeId !== null && groupId !== null
-  const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible)
+  const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible, {
+    preferCapturedElement: true
+  })
 
   return (
     <Dialog open={visible} onOpenChange={(open) => !open && appStoreActions.closeModal()}>
@@ -36,6 +39,10 @@ export default function NewTabChooserDialog(): React.JSX.Element {
             worktreeId={worktreeId}
             groupId={groupId}
             onPicked={() => {
+              // A delayed file pick must not dismiss a newer modal.
+              if (useAppStore.getState().modalData !== target) {
+                return
+              }
               skipReturnFocus()
               appStoreActions.closeModal()
             }}
@@ -73,7 +80,7 @@ function NewTabChooserBody({
       <LandingChooser
         worktreeId={worktreeId}
         groupId={groupId}
-        autoFocus
+        autoFocus={false}
         requireEmptyGroup={false}
         onPicked={onPicked}
       />

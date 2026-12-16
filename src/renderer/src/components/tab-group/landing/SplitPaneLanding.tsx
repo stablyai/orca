@@ -190,9 +190,10 @@ export function LandingChooser({
       }
       return
     }
-    void openMobileEmulatorTab(worktreeId, { targetGroupId: groupId }).catch(
-      showClientCreationActionError
-    )
+    void openMobileEmulatorTab(worktreeId, {
+      targetGroupId: groupId,
+      placement: requireEmptyGroup ? undefined : 'activeGroup'
+    }).catch(showClientCreationActionError)
   }
 
   const actions: LandingAction[] = [
@@ -368,6 +369,7 @@ export function LandingChooser({
           {worktreePath ? (
             <LandingFileResults
               targetGroupId={requireEmptyGroup ? undefined : groupId}
+              onPicked={onPicked}
               worktreeId={worktreeId}
               worktreePath={worktreePath}
               query={query}
