@@ -41,7 +41,7 @@ import {
   CommentMoreMenu,
   CopyButton
 } from '../comments/comment-controls'
-import { reviewCommentImageMarkdown } from '../comments/review-comment-markdown'
+import { reviewCommentMediaMarkdown } from '../comments/review-comment-markdown'
 import type { PRCommentsListProps } from '../comments/use-comments-list-state'
 
 const SPIN = 'animate-spin motion-reduce:animate-none'
@@ -314,7 +314,7 @@ export function ReviewCommentThread(
                   content={c.body}
                   variant="document"
                   className="text-sm"
-                  extension={reviewCommentImageMarkdown}
+                  extension={reviewCommentMediaMarkdown}
                   bodyImageUrls={c.bodyImageUrls}
                 />
               </div>
