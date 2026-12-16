@@ -55,7 +55,7 @@ describe('feed preview layout', () => {
     ).toEqual({ computerCount: 2 })
     expect(
       decodeFeedPreviewLayout(JSON.stringify({ botsTotal: 7, active: active([60, 82, 82], 5) }))
-    ).toEqual({ botsTotal: 7, active: active([60, 82, 82], 5) })
+    ).toEqual({ botsTotal: 7, active: active([60, 82, 82], 3) })
   })
 
   it('keeps a fresh settle over a delayed older read, and fills the rest from it', async () => {
@@ -117,5 +117,31 @@ describe('feed preview layout', () => {
     layout.clearFeedPreviewLayout()
     await settle()
     expect(await storage.getItem(KEY)).toBeNull()
+  })
+
+  it('writes nothing and notifies nobody as active counts churn above 3', async () => {
+    for (const updates of [10, 100]) {
+      storage = createInMemoryAsyncStorage()
+      const layout = await load()
+      layout.seedFeedPreviewLayout(Promise.resolve(null))
+      await settle()
+      layout.recordFeedPreviewLayout({ active: active([82, 60, 82], 3) })
+      await settle()
+
+      const snapshot = layout.getFeedPreviewLayout()
+      const setItem = vi.spyOn(storage, 'setItem')
+      const listener = vi.fn()
+      const unsubscribe = layout.subscribeFeedPreviewLayout(listener)
+
+      for (let i = 0; i < updates; i += 1) {
+        layout.recordFeedPreviewLayout({ active: active([82, 60, 82], 4 + i) })
+      }
+      await settle()
+      unsubscribe()
+
+      expect(setItem).toHaveBeenCalledTimes(0)
+      expect(listener).toHaveBeenCalledTimes(0)
+      expect(layout.getFeedPreviewLayout()).toBe(snapshot)
+    }
   })
 })

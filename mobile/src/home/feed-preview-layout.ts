@@ -43,7 +43,7 @@ function decodeActive(value: unknown): FeedActiveLayout | undefined {
   ) {
     return undefined
   }
-  return { count, heights, width, fontScale }
+  return { count: Math.min(count, MAX_ROWS), heights, width, fontScale }
 }
 
 /** Each field stands alone: a missing or corrupt one falls back without dropping the others. */
@@ -141,6 +141,10 @@ function sameActive(a: FeedActiveLayout | undefined, b: FeedActiveLayout | undef
   )
 }
 
+function normalizeActive(value: FeedActiveLayout | undefined): FeedActiveLayout | undefined {
+  return value ? { ...value, count: Math.min(value.count, MAX_ROWS) } : undefined
+}
+
 /** Records a settled section's shape for the next cold open; never redraws the Feed that settled it. */
 export function recordFeedPreviewLayout(patch: FeedPreviewLayout): void {
   let changed = false
@@ -150,12 +154,18 @@ export function recordFeedPreviewLayout(patch: FeedPreviewLayout): void {
       continue
     }
     written.add(field)
+    if (field === 'active') {
+      const active = normalizeActive(patch.active)
+      if (!sameActive(layout.active, active)) {
+        changed = true
+        next.active = active
+      }
+      continue
+    }
     const value = patch[field]
-    const same =
-      field === 'active' ? sameActive(layout.active, patch.active) : layout[field] === value
-    if (!same) {
+    if (layout[field] !== value) {
       changed = true
-      Object.assign(next, { [field]: value })
+      next[field] = value
     }
   }
   if (changed) {

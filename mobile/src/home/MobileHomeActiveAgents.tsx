@@ -56,14 +56,15 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(
   // Rows that land in a placeholder's room fade in; rows Home already had at launch just draw.
   const [arriving] = useState(props.rows.length === 0 && props.pending)
   const count = props.rows.length
+  const shownCount = shown.length
   const shownKeys = JSON.stringify(shown.map((row) => row.key))
   const { keys, heights, onRowLayout } = useShownRowHeights(shownKeys)
   useEffect(() => {
     if (props.pending || keys !== shownKeys) {
       return
     }
-    recordFeedPreviewLayout({ active: { count, heights, width, fontScale } })
-  }, [props.pending, keys, heights, shownKeys, count, width, fontScale])
+    recordFeedPreviewLayout({ active: { count: shownCount, heights, width, fontScale } })
+  }, [props.pending, keys, heights, shownKeys, shownCount, width, fontScale])
   const settled = !props.pending && count > 0
   const rows =
     shown.length > 0 ? (
