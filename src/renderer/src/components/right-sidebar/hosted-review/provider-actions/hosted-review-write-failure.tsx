@@ -10,8 +10,10 @@ export type HostedReviewWriteFailure = {
   details: string | null
 }
 
+// Anchored: a bare "403" can be a PR number, and a 403 rate limit is worth retrying.
 const PERMISSION =
-  /\b403\b|not accessible|forbidden|insufficient (?:scope|permission)|must have (?:push|admin|write|maintain)|permission/i
+  /not accessible by|\bforbidden\b|insufficient[ _](?:scope|permission)|must have (?:push|admin|write|maintain)|does not have (?:the )?(?:right )?permission|\bHTTP 403\b/i
+const RATE_LIMIT = /rate limit/i
 const NETWORK =
   /ECONN(?:REFUSED|RESET)|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|timed? ?out|network|unreachable|could not resolve host|socket hang up/i
 
@@ -22,7 +24,12 @@ export function classifyHostedReviewWriteFailure(
 ): HostedReviewWriteFailure {
   const raw = failure.message?.trim() || null
   const code = failure.errorCode ?? ''
-  if (code.endsWith('PermissionDenied') || (raw && PERMISSION.test(raw))) {
+  // A coded failure's text is Orca's own sentence, not the provider's, so it is never the Details.
+  const details = code ? null : raw
+  if (
+    code.endsWith('PermissionDenied') ||
+    (!code && raw && PERMISSION.test(raw) && !RATE_LIMIT.test(raw))
+  ) {
     return {
       kind: 'permission',
       cause: translate(
@@ -30,35 +37,36 @@ export function classifyHostedReviewWriteFailure(
         "You don't have permission to change this {{review}}.",
         { review: copy.reviewLabel }
       ),
-      details: raw
+      details
     }
   }
-  if (code === 'networkError' || (raw && NETWORK.test(raw))) {
+  if (code === 'networkError' || (!code && raw && NETWORK.test(raw))) {
     return {
       kind: 'network',
       cause: translate('pullRequestSidebar.writeUnreachable', "Can't reach {{host}}.", {
         host: copy.hostName
       }),
-      details: raw
+      details
     }
   }
-  return { kind: 'other', cause: null, details: raw }
+  // Anything else keeps its own sentence on screen, as before.
+  return { kind: 'other', cause: raw, details: null }
 }
 
 function FailureDescription({ failure }: { failure: HostedReviewWriteFailure }) {
   const t = useTranslate()
   return (
-    <span className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1">
       {failure.cause && <span>{failure.cause}</span>}
       {failure.details && failure.details !== failure.cause && (
         <details className="text-muted-foreground">
           <summary className="cursor-pointer">
             {t('pullRequestSidebar.writeFailureDetails', 'Details')}
           </summary>
-          <span className="break-words">{failure.details}</span>
+          <div className="break-words">{failure.details}</div>
         </details>
       )}
-    </span>
+    </div>
   )
 }
 
