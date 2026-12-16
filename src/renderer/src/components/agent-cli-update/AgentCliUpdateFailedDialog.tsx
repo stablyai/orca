@@ -74,6 +74,8 @@ function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): R
         )
       }
       error={failed?.output || t('agentCliUpdate.noOutput', 'The command printed nothing.')}
+      // A target that gained an explanation since its run shows the current reason, not stale output.
+      reason={update?.message ?? null}
       detailsFinishedAt={failed?.finishedAt ?? null}
       action={
         // An install Orca can only explain has nothing to try again.
