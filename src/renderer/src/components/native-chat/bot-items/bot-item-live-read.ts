@@ -1,12 +1,18 @@
 // A chat item as its host has it, one read per (host, bot, item) shared by every row and chip that
 // shows it: read when the first of them mounts, and again when a host's items notice can name it.
 // The last read stays for the session, so a row that mounts again paints from it. No timer.
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botItemLastRead, showBotItem } from '@/components/bots/items/use-bot-items'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { botItemHostWaitingAsk } from '../../../../../shared/bots/bot-item-question-answers'
 import { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
+import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import {
+  nativeChatBotNoteAskedItems,
+  type NativeChatBotAskedItem
+} from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 
 type LiveItem = {
   item: BotItem | null
@@ -24,6 +30,8 @@ type LiveBot = { shown: Map<string, LiveItem>; stopNotices: () => void }
 const IDLE_LIMIT = 200
 const liveItems = new Map<string, LiveItem>()
 const liveBots = new Map<string, LiveBot>()
+const cacheListeners = new Set<() => void>()
+const resolvedAskKeys = new Set<string>()
 
 function liveItemKey(bot: BotRef, uid: string): string {
   return `${botRefKey(bot)}\u0000${uid}`
@@ -64,6 +72,9 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
     if (!sameForRows(entry.item, page.item)) {
       entry.item = page.item
       for (const listener of entry.listeners) {
+        listener()
+      }
+      for (const listener of cacheListeners) {
         listener()
       }
     }
@@ -168,6 +179,118 @@ export function useBotItemLiveRead(bot: BotRef | null, uid: string): BotItem | n
     () => (hostId && id ? (liveItems.get(liveItemKey({ hostId, id }, uid))?.item ?? null) : null),
     [hostId, id, uid]
   )
+  return useSyncExternalStore(subscribe, snapshot)
+}
+
+/** Whether an asked item still waits on the owner; unknown live reads stay open by default. */
+export function isBotAskedItemWaiting(
+  item: NativeChatBotAskedItem,
+  live: BotItem | null | undefined
+): boolean {
+  return (
+    !live ||
+    (item.questionId
+      ? botItemHostWaitingAsk(live) === item.questionId
+      : live.status === 'needs_you')
+  )
+}
+
+type WatchedAsk = {
+  messageId: string
+  checks: { key: string; item: NativeChatBotAskedItem }[]
+}
+
+const NO_WATCHED_ASKS: readonly WatchedAsk[] = []
+
+function subscribeCache(listener: () => void): () => void {
+  cacheListeners.add(listener)
+  return () => {
+    cacheListeners.delete(listener)
+  }
+}
+
+function sameStringSet(
+  a: ReadonlySet<string> | undefined,
+  b: ReadonlySet<string> | undefined
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b || a.size !== b.size) {
+    return false
+  }
+  for (const id of a) {
+    if (!b.has(id)) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Passively watches cached live reads (driven by mounted rows) to report asks that moved on. */
+export function useResolvedAskMessageIds(
+  enabled: boolean,
+  bot: BotRef | null,
+  messages: readonly NativeChatMessage[]
+): ReadonlySet<string> | undefined {
+  const hostId = bot?.hostId ?? null
+  const botId = bot?.id ?? null
+  const asks = useMemo(() => {
+    if (!enabled || !hostId || !botId) {
+      return NO_WATCHED_ASKS
+    }
+    const askList: WatchedAsk[] = []
+    for (const message of messages) {
+      const note = message.botItemNote
+      if (!note) {
+        continue
+      }
+      const items = nativeChatBotNoteAskedItems(note)
+      if (!items.length) {
+        continue
+      }
+      const itemBot: BotRef = { hostId, id: note.owner?.botId ?? botId }
+      const checks = items.map((item) => ({ key: liveItemKey(itemBot, item.uid), item }))
+      askList.push({ messageId: message.id, checks })
+    }
+    return askList.length ? askList : NO_WATCHED_ASKS
+  }, [enabled, hostId, botId, messages])
+  const subscribe = asks.length ? subscribeCache : subscribeToNothing
+  const previousRef = useRef<ReadonlySet<string> | undefined>(undefined)
+  const snapshot = useCallback((): ReadonlySet<string> | undefined => {
+    if (!asks.length) {
+      previousRef.current = undefined
+      return undefined
+    }
+    let next: Set<string> | undefined
+    for (const ask of asks) {
+      const resolved = ask.checks.every(({ key, item }) => {
+        const askKey = `${key}\u0000${item.questionId ?? ''}`
+        const live = liveItems.get(key)?.item
+        if (live != null) {
+          const done = !isBotAskedItemWaiting(item, live)
+          if (done) {
+            resolvedAskKeys.add(askKey)
+          } else {
+            resolvedAskKeys.delete(askKey)
+          }
+          return done
+        }
+        return resolvedAskKeys.has(askKey)
+      })
+      if (resolved) {
+        if (next === undefined) {
+          next = new Set()
+        }
+        next.add(ask.messageId)
+      }
+    }
+    if (sameStringSet(previousRef.current, next)) {
+      return previousRef.current
+    }
+    previousRef.current = next
+    return next
+  }, [asks])
   return useSyncExternalStore(subscribe, snapshot)
 }
 
