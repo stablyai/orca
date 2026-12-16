@@ -1,4 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
+import { getPrimarySelectionRevision } from '@/lib/clipboard/primary-selection/primary-selection'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
 import { guardParserHandler } from '../../emulation/terminal-parser-handler-guard'
 import { terminalSelectionExceedsPrimaryLimit } from './terminal-primary-selection-limit'
@@ -47,6 +48,9 @@ export function onStableTerminalSelectionChange(
     if (!enabled.primary && !enabled.clipboard) {
       return
     }
+    const primaryRevision = getPrimarySelectionRevision()
+    const clipboardRevision =
+      prior && enabled.clipboard ? window.api.ui.getClipboardWriteRevision() : undefined
     let deferred = false
     const whenStable: StableSelectionReader = (read) => {
       // Both clipboards are shared. A deferred release cannot supersede a newer pane’s copy.
@@ -64,9 +68,19 @@ export function onStableTerminalSelectionChange(
     whenStable(() => {
       // A later opt-in cannot authorize an earlier gesture.
       const current = deferred ? getCopyTargets() : enabled
-      publish(whenStable, {
+      // An editor or an explicit Copy can publish without a new terminal selection.
+      const readPrimary: StableSelectionReader = (read) =>
+        whenStable(() => {
+          if (!deferred || primaryRevision === getPrimarySelectionRevision()) {
+            read()
+          }
+        })
+      publish(readPrimary, {
         primary: enabled.primary && current.primary,
-        clipboard: enabled.clipboard && current.clipboard
+        clipboard:
+          enabled.clipboard &&
+          current.clipboard &&
+          (!deferred || clipboardRevision === window.api.ui.getClipboardWriteRevision())
       })
     })
   })

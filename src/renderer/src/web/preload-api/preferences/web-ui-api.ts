@@ -4,6 +4,7 @@ import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
+import { createClipboardWriteOrder } from '../../../../../shared/clipboard/clipboard-write-order'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   readWebClipboardPasteContent,
@@ -46,6 +47,7 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
 
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
 export function createWebUiApi(): WebUiApi {
+  const clipboardWrites = createClipboardWriteOrder()
   const explorerRoots = createWebExplorerRootSync()
   /** Captures the target host and strips browser-local or unsupported fields before sending a UI update. */
   const prepareHostUpdates = (updates: UIUpdates) => {
@@ -176,17 +178,21 @@ export function createWebUiApi(): WebUiApi {
     restoreNativeChatPastes: async () => [],
     onAgentSessionUploadRemoved: () => noopUnsubscribe,
     readClipboardImageThumbnail: () => readClipboardImageThumbnail().catch(() => null),
-    writeClipboardText: writeWebClipboardText,
-    writeTerminalClipboardText: writeWebClipboardText,
-    writeSecretClipboardText: writeWebSecretClipboardText,
+    getClipboardWriteRevision: clipboardWrites.current,
+    writeClipboardText: clipboardWrites.track(writeWebClipboardText),
+    writeTerminalClipboardText: clipboardWrites.track(writeWebClipboardText),
+    writeSecretClipboardText: clipboardWrites.track(writeWebSecretClipboardText),
     writeSelectionClipboardText: () =>
       Promise.reject(new Error('Selection clipboard is unavailable in the web client')),
-    writeClipboardImage: writeWebClipboardImage,
+    writeClipboardImage: clipboardWrites.track(writeWebClipboardImage),
     writeClipboardFile: () => Promise.resolve({ ok: false, reason: 'unsupported-platform' }),
     performNativePaste: () => {
       document.execCommand?.('paste')
     },
     performNativeSelectionAction: async (action) => {
+      if (action === 'copy') {
+        clipboardWrites.begin()
+      }
       try {
         return document.execCommand?.(action === 'copy' ? 'copy' : 'selectAll') === true
       } catch {

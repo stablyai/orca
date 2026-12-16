@@ -7,6 +7,7 @@ const PRIMARY_SELECTION_NATIVE_PASTE_SUPPRESSION_MS = 750
 
 let enabled = false
 let primarySelectionText = ''
+let primarySelectionRevision = 0
 let nativePasteSuppressionUntil = 0
 
 type SelectionClipboardApi = {
@@ -48,6 +49,7 @@ export function setPrimarySelectionEnabled(nextEnabled: boolean): void {
   enabled = nextEnabled
   if (!enabled) {
     primarySelectionText = ''
+    primarySelectionRevision++
     nativePasteSuppressionUntil = 0
   }
 }
@@ -77,11 +79,16 @@ export function getPrimarySelectionText(): string {
   return enabled ? primarySelectionText : ''
 }
 
+export function getPrimarySelectionRevision(): number {
+  return primarySelectionRevision
+}
+
 export function setPrimarySelectionText(text: string): boolean {
   if (!canStorePrimarySelectionText(text)) {
     return false
   }
   primarySelectionText = text
+  primarySelectionRevision++
   const selectionClipboardApi = shouldUseSystemPrimarySelectionClipboard()
     ? getSelectionClipboardApi()
     : null
