@@ -233,6 +233,10 @@ export class DesktopCommands implements PluginDesktopCommands {
     }
   }
 
+  forgetShortcuts(key: string): void {
+    this.shortcuts.forget(key)
+  }
+
   revoke(key: string): void {
     if (this.activation?.key === key) {
       this.activation.cancel()

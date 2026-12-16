@@ -21,6 +21,7 @@ export type PluginDesktopCommands = {
 
 export type PluginDesktopController = PluginDesktopCommands & {
   menu(senderId: number, key: string, command: string): Promise<void>
+  forgetShortcuts(key: string): void
   revoke(key: string): void
   dispose(): void
 }

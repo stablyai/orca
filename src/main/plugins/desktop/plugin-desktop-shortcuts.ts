@@ -1,10 +1,5 @@
-import { onPluginRemoved } from '../installation/plugin-removal-events'
 import { KEYBINDING_DEFINITIONS } from '../../../shared/keybindings/definitions'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { globalShortcut, Menu, dialog, type BrowserWindow } from 'electron'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
   findKeybindingActionsForBinding,
   formatKeybinding
@@ -12,58 +7,42 @@ import {
 import { getKeybindingConflictIdentity } from '../../../shared/keybindings/matching-key'
 import type { PluginService } from '../plugin-service'
 import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resident-worker'
-import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
+import { getUserPluginsDir } from '../discovery/plugin-discovery'
+import { serializePluginMutation } from '../installation/plugin-mutation-queue'
+import {
+  chords,
+  readDesktopShortcuts,
+  writeDesktopShortcuts,
+  type DesktopShortcut as Binding
+} from './plugin-desktop-shortcut-storage'
 import { translateMain } from '../../i18n/main-i18n'
 
 const scopes = [...new Set(KEYBINDING_DEFINITIONS.map((definition) => definition.scope))]
-const chords = ['P', 'S', 'D', 'R', 'T', 'I', 'O', 'X'].map((letter) => `Ctrl+Alt+Shift+${letter}`)
-const savedBinding = lazyZodSchema(() =>
-  z.strictObject({
-    key: z.string(),
-    command: z.string(),
-    root: z.string(),
-    chord: z.string().refine((value) => chords.includes(value))
-  })
-)
-type Binding = z.infer<typeof savedBinding>
 const sameCommand = (a: Binding, b: Binding): boolean => a.key === b.key && a.command === b.command
 
 export class PluginDesktopShortcuts {
   private readonly registered = new Map<string, Binding>()
-  private saved: Binding[] = []
-  private readonly path: string
+  private saved?: Binding[]
+  private readonly pluginsDir: string
   private disposed = false
   private pending?: Binding
-  private readonly stopRemoval: () => void
   private mutations: Promise<void>
 
   constructor(
     private readonly service: PluginService,
     private readonly run: (key: string, command: string) => void
   ) {
-    this.path = join(service.options.userDataPath, 'plugin-desktop-shortcuts.json')
-    this.mutations = readFile(this.path, 'utf8')
-      .then((text) => {
-        this.saved = z.array(savedBinding).max(chords.length).parse(JSON.parse(text))
-        this.refresh()
-      })
-      .catch(() => {})
-    this.stopRemoval = onPluginRemoved((key) => {
-      this.mutations = this.mutations
-        .then(async () => {
-          if (!this.saved.some((binding) => binding.key === key)) {
-            return
-          }
-          this.saved = this.saved.filter((binding) => binding.key !== key)
-          this.refresh()
-          await this.persist()
-        })
-        .catch(() => console.warn('[plugins] could not remove system shortcut'))
-    })
+    const { userDataPath } = service.options
+    this.pluginsDir = getUserPluginsDir(userDataPath)
+    this.mutations = serializePluginMutation(this.pluginsDir, async () => {
+      this.saved = await readDesktopShortcuts(userDataPath)
+      this.refresh()
+    }).catch(() => console.warn('[plugins] could not load system shortcuts'))
   }
 
-  private persist(): Promise<void> {
-    return writePluginFileAtomically(this.path, JSON.stringify(this.saved), { mode: 0o600 })
+  forget(key: string): void {
+    this.saved = this.saved?.filter((binding) => binding.key !== key)
+    this.refresh()
   }
 
   private conflicts(chord: string): boolean {
@@ -93,9 +72,10 @@ export class PluginDesktopShortcuts {
   }
 
   refresh(): void {
-    const desired = this.disposed
-      ? []
-      : this.saved.filter((b) => this.eligible(b) && !this.conflicts(b.chord))
+    const desired =
+      this.disposed || !this.saved
+        ? []
+        : this.saved.filter((b) => this.eligible(b) && !this.conflicts(b.chord))
     for (const [chord, binding] of this.registered) {
       if (!desired.includes(binding)) {
         globalShortcut.unregister(chord)
@@ -147,14 +127,15 @@ export class PluginDesktopShortcuts {
       return !!live && pluginApprovedRevision(live) === revision
     }
     const target = { key, command, root: plugin.rootDir, chord: '' }
-    const current = this.saved.find((binding) => sameCommand(binding, target))
+    const current = this.saved?.find((binding) => sameCommand(binding, target))
     const assign = async (chord: string): Promise<void> => {
-      if (!(await authorized()) || !this.eligible(target)) {
-        return
-      }
       const previous = this.saved
       try {
-        this.saved = previous.filter((item) => !sameCommand(item, target))
+        const saved = previous ?? (await readDesktopShortcuts(this.service.options.userDataPath))
+        if (!(await authorized()) || !this.eligible(target)) {
+          return
+        }
+        this.saved = saved.filter((item) => !sameCommand(item, target))
         if (chord) {
           if (this.saved.some((item) => item.chord === chord && this.eligible(item))) {
             throw new Error('conflict')
@@ -167,7 +148,7 @@ export class PluginDesktopShortcuts {
         if (chord && this.registered.get(chord) !== this.pending) {
           throw new Error('conflict')
         }
-        await this.persist()
+        await writeDesktopShortcuts(this.service.options.userDataPath, this.saved)
       } catch {
         this.saved = previous
         this.refresh()
@@ -216,9 +197,9 @@ export class PluginDesktopShortcuts {
             ? formatKeybinding(chord, process.platform).join('')
             : translateMain('plugins.desktop.off', 'Off'),
           click: () => {
-            this.mutations = this.mutations
-              .then(() => assign(chord))
-              .catch(() => console.warn('[plugins] could not update system shortcut'))
+            this.mutations = serializePluginMutation(this.pluginsDir, () => assign(chord)).catch(
+              () => console.warn('[plugins] could not update system shortcut')
+            )
           }
         })
       }
@@ -227,7 +208,6 @@ export class PluginDesktopShortcuts {
   }
 
   dispose(): void {
-    this.stopRemoval()
     this.disposed = true
     this.refresh()
   }

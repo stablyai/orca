@@ -2,6 +2,7 @@ import type { PluginLockfile } from '../../../shared/plugins/installation/plugin
 import type { Store } from '../../persistence/loading-store/store'
 import { isBundledPluginKey } from '../bootstrap/plugin-bundled-bootstrap'
 import { getPluginsDataDir, getUserPluginsDir } from '../discovery/plugin-discovery'
+import { removeDesktopShortcuts } from '../desktop/plugin-desktop-shortcut-storage'
 import { clearRemovedPluginSettings } from './plugin-removal-settings'
 import type { PluginService } from '../plugin-service'
 import { readPluginLockfile, removeInstalledPlugin } from './plugin-install'
@@ -13,7 +14,7 @@ import {
 
 type UninstallingPluginService = Pick<
   PluginService,
-  'getDiscovered' | 'removePlugin' | 'refresh'
+  'getDiscovered' | 'removePlugin' | 'refresh' | 'desktopCommands'
 > & {
   readonly options: Pick<PluginService['options'], 'userDataPath' | 'bundledPluginRoot'>
 }
@@ -58,6 +59,8 @@ export async function uninstallInstalledPlugin(input: {
       pluginKey,
       // Why before deletion: a crash or failed frame clear must not leave dirty storage reusable on reinstall.
       beforeRemove: async () => {
+        await removeDesktopShortcuts(pluginService.options.userDataPath, pluginKey)
+        pluginService.desktopCommands?.forgetShortcuts(pluginKey)
         if (
           input.afterRemove ||
           (await hasPersistedPluginFramePartition(pluginService.options.userDataPath, pluginKey))
