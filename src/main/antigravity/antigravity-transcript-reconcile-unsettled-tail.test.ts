@@ -14,13 +14,13 @@ import {
 } from './antigravity-transcript-reconcile.test-fixture'
 
 const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString()
-const agyUserLine = (stepIndex: number, text: string, seconds: number) =>
+const agyUserLine = (stepIndex: number, text: string, seconds?: number) =>
   JSON.stringify({
     step_index: stepIndex,
     source: 'USER_EXPLICIT',
     type: 'USER_INPUT',
     status: 'DONE',
-    created_at: at(seconds),
+    created_at: seconds === undefined ? undefined : at(seconds),
     content: `<USER_REQUEST>${text}</USER_REQUEST>`
   })
 const agyReplyLine = (stepIndex: number, text: string, seconds: number) =>
@@ -380,7 +380,7 @@ it('retains repeated identical replies and native tools when agy omitted the fai
   await harness.writeTranscript(
     [
       ...withExternalRepeat('Edited reply.'),
-      agyUserLine(8, 'Check schema', 16),
+      agyUserLine(8, 'Check schema'),
       agyReplyLine(9, 'Schema verified.', 16.4)
     ],
     30

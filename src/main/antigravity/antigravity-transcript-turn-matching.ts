@@ -11,7 +11,6 @@ import type {
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { antigravityExecutionMatches } from './antigravity-transcript-execution'
 import {
   matchesAntigravityAttachmentPromptText,
   matchesAntigravityPromptText
@@ -145,13 +144,12 @@ function antigravityAssistantsMatch(
   return true
 }
 
-export function antigravityShiftedTurnsMatch(
+export function antigravityTurnContentMatches(
   journal: AntigravityJournalTurn,
   transcript: AntigravityTranscriptTurn,
   promptMatched: boolean
 ): boolean {
   return (
-    antigravityExecutionMatches(journal, transcript) &&
     (promptMatched || antigravityUserPromptsMatch(journal, transcript)) &&
     antigravityAssistantsMatch(journal, transcript)
   )

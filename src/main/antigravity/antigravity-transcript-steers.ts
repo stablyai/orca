@@ -1,7 +1,7 @@
 import { antigravityExecutionMatches } from './antigravity-transcript-execution'
 import {
   antigravityRewindIsConfirmed,
-  antigravityShiftedTurnsMatch,
+  antigravityTurnContentMatches,
   findAntigravityReconcileMatchedPrefix,
   type AntigravityJournalTurn,
   type AntigravityTranscriptTurn
@@ -102,6 +102,7 @@ function alignRecordedRetries(
 ): TranscriptMatch | undefined {
   let aligned: AntigravityJournalTurn[] | undefined
   let firstChange = turns.length
+  let lastUndatedRetry = -1
   for (let i = 1; i < turns.length; i++) {
     const turn = turns[i]!
     if (
@@ -110,21 +111,34 @@ function alignRecordedRetries(
       turn.assistTextDigest !== null
     ) {
       const priorTurns = aligned ?? turns
+      let dated = -1
+      let undated = -1
       for (let slot = (aligned?.length ?? i) - 1; slot >= 0; slot--) {
         const prior = priorTurns[slot]!
         if (!unansweredFailure(prior) || !samePrompt(prior, turn)) {
           break
         }
         const recorded = transcript[slot]
-        if (
-          recorded?.fullAssistDigest === turn.assistTextDigest &&
-          antigravityExecutionMatches(turn, recorded)
-        ) {
-          aligned ??= turns.slice(0, slot)
-          aligned.length = slot
-          firstChange = Math.min(firstChange, slot)
+        if (recorded?.fullAssistDigest !== turn.assistTextDigest) {
+          continue
+        }
+        if (antigravityExecutionMatches(turn, recorded)) {
+          dated = slot
           break
         }
+        // Only reconsider an undated retry already retained by the original comparison.
+        if (undated < 0 && i < matchedPrefix && antigravityExecutionMatches(turn, recorded, true)) {
+          undated = slot
+        }
+      }
+      const slot = dated >= 0 ? dated : undated
+      if (slot >= 0) {
+        if (dated < 0) {
+          lastUndatedRetry = slot
+        }
+        aligned ??= turns.slice(0, slot)
+        aligned.length = slot
+        firstChange = Math.min(firstChange, slot)
       }
     }
     aligned?.push(turn)
@@ -146,14 +160,22 @@ function alignRecordedRetries(
     }
   }
   let revisedImports: Set<number> | undefined
+  let lastMatchedImport = -1
+  let result: TranscriptMatch = { journalTurns: aligned, matchedPrefix: aligned.length }
   for (let i = firstChange; i < aligned.length; i++) {
     const turn = aligned[i]!
     const recorded = transcript[i]
     const promptMatched = i < matchedPrefix && samePrompt(turns[i]!, turn)
-    if (recorded && antigravityShiftedTurnsMatch(turn, recorded, promptMatched)) {
+    const sameExecution =
+      recorded &&
+      antigravityExecutionMatches(turn, recorded, lastMatchedImport >= 0 || i <= lastUndatedRetry)
+    if (sameExecution && turn.importedOnly) {
+      lastMatchedImport = i
+    }
+    if (sameExecution && antigravityTurnContentMatches(turn, recorded, promptMatched)) {
       continue
     }
-    if (turn.importedOnly && recorded && antigravityExecutionMatches(turn, recorded)) {
+    if (turn.importedOnly && sameExecution) {
       ;(revisedImports ??= new Set()).add(i)
       continue
     }
@@ -165,7 +187,9 @@ function alignRecordedRetries(
     if (original < matchedPrefix) {
       return undefined
     }
-    return { journalTurns: turns, matchedPrefix: original, importFrom: i, revisedImports }
+    result = { journalTurns: turns, matchedPrefix: original, importFrom: i }
+    break
   }
-  return { journalTurns: aligned, matchedPrefix: aligned.length, revisedImports }
+  // A persisted import must confirm the cursor shift before an undated candidate can affect replay.
+  return lastUndatedRetry > lastMatchedImport ? undefined : { ...result, revisedImports }
 }

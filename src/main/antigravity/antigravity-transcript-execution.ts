@@ -69,7 +69,8 @@ function sameImportedStep(itemId: string | null, recordId: string | undefined): 
 // A later external run can repeat the same prompt and reply with different tools.
 export function antigravityExecutionMatches(
   journal: AntigravityJournalTurn,
-  transcript: AntigravityTranscriptTurn
+  transcript: AntigravityTranscriptTurn,
+  allowMissingTimes = false
 ): boolean {
   if (journal.importedOnly) {
     const replies = journal.importedAssistantIds ?? []
@@ -79,24 +80,31 @@ export function antigravityExecutionMatches(
       replies.every((id, index) => sameImportedStep(id, transcript.assistants[index]?.recordId))
     )
   }
+  // A matched provider step can establish position. Reject conflicting dates and undated wakeups.
+  const allowUndated =
+    allowMissingTimes &&
+    !journal.userTextEmpty &&
+    journal.assistTextDigest !== null &&
+    journal.assistTextDigest === transcript.fullAssistDigest
   const sentAt = journal.nativeCompletion?.sentAt
   const completedAt = journal.nativeCompletion?.completedAt
   const request = transcript.user?.observedAt
   if (
     sentAt === undefined ||
     completedAt === undefined ||
-    request === undefined ||
-    request < sentAt ||
-    request > completedAt
+    (request === undefined ? !allowUndated : request < sentAt || request > completedAt)
   ) {
     return false
   }
   // A tool-only wakeup contributes no assistant step to the transcript.
   const wakeups = journal.nativeCompletion?.wakeups?.filter((wakeup) => wakeup.hasReply)
-  let previous = request
+  let previous = request ?? sentAt
   let end = completedAt
   let next = 0
   for (const { observedAt, afterSystemMessage } of transcript.assistants) {
+    if (allowUndated && observedAt === undefined && !afterSystemMessage) {
+      continue
+    }
     if (observedAt === undefined || observedAt < previous) {
       return false
     }
