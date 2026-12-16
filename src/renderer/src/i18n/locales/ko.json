@@ -25796,7 +25796,10 @@
       "remaining": "{{profile}}에서 일부 Google 쿠키를 제거하지 못했습니다. 다시 시도하세요.",
       "unverified": "{{profile}}의 Google 쿠키를 확인할 수 없습니다. 다시 시도하세요.",
       "fe3f6e1721": "Google 쿠키",
-      "explanationUpdated": "Orca는 기기에 연결된 Google 쿠키를 건너뜁니다. 로그인에 문제가 있으면 현재 프로필의 Google 쿠키를 지우고 다시 로그인하세요. 다른 사이트는 로그인 상태를 유지합니다."
+      "explanationUpdated": "Orca는 기기에 연결된 Google 쿠키를 건너뜁니다. 로그인에 문제가 있으면 현재 프로필의 Google 쿠키를 지우고 다시 로그인하세요. 다른 사이트는 로그인 상태를 유지합니다.",
+      "desktopProfile": "{{profile}}(이 컴퓨터)",
+      "serverProfile": "{{profile}}(서버)",
+      "confirmBoth": "이 컴퓨터의 페이지와 스트리밍되는 페이지 모두에서 Google에서 로그아웃됩니다. 다른 사이트는 로그인 상태로 유지됩니다."
     },
     "loadFailure": {
       "connectionNotSecure": "연결이 안전하지 않습니다",
@@ -26256,7 +26259,9 @@
       "cookieWarning": {
         "undecryptable": "쿠키 {{count}}개를 복호화할 수 없었습니다. 브라우저를 닫거나 쿠키 파일을 가져와 보세요.",
         "partitionSkipped": "쿠키 {{count}}개의 사이트 파티션을 읽을 수 없었습니다.",
-        "writeRejected": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다."
+        "writeRejected": "쿠키 {{count}}개를 세션에 저장할 수 없었습니다.",
+        "undecryptableServer_other": "서버에서 쿠키 {{count}}개를 복호화할 수 없었습니다. Orca에서 해당 사이트에 로그인하세요.",
+        "undecryptableServer_one": "서버에서 쿠키 {{count}}개를 복호화할 수 없었습니다. Orca에서 해당 사이트에 로그인하세요."
       },
       "actionShort": "가져오기",
       "completeSubtitle": "{{browser}} 가져오기 요약",
@@ -26380,7 +26385,9 @@
         "sourceMissingDescription": "새로고침할 소스를 선택하세요.",
         "chooseSource": "소스 선택…",
         "refreshed_one": "{{source}}에서 사이트 {{count}}개를 새로고침했습니다",
-        "keptChanged_one": "Orca에서 변경된 사이트 {{count}}개를 유지했습니다: {{sites}}"
+        "keptChanged_one": "Orca에서 변경된 사이트 {{count}}개를 유지했습니다: {{sites}}",
+        "rejected_other": "Chromium이 쿠키 {{count}}개를 거부했습니다.",
+        "rejected_one": "Chromium이 쿠키 {{count}}개를 거부했습니다."
       },
       "rowSiteCount_one": "사이트 {{count}}개"
     },

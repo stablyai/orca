@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { BrowserCookieRefreshOptions } from '../../../../../../shared/browser/cookies/browser-cookie-refresh'
+import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { useAppStoreEntry, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
   cookieRefreshRouteKey,
   readBrowserCookieRefreshSource,
+  refreshEnvironmentId,
   runBrowserCookieRefresh,
   type BrowserCookieRefreshRoute,
   type CookieRefreshSnapshot
@@ -39,13 +44,35 @@ export function useBrowserCookieRefresh({
 }) {
   const mountedRef = useMountedRef()
   const [revision, setRevision] = useState(0)
-  const routeKey = cookieRefreshRouteKey({ profileId, pageRoute, destinationRoute })
-  const refreshing = useIsCookieRefreshActive({ profileId, pageRoute, destinationRoute })
+  const route = { profileId, pageRoute, destinationRoute }
+  const routeKey = cookieRefreshRouteKey(route)
+  const refreshing = useIsCookieRefreshActive(route)
+  const environmentId = enabled ? refreshEnvironmentId(route) : null
+  const pairedId = environmentId && pairingEnvironmentId(environmentId)
+  const pairingRevision = useAppStoreKeyWhen(
+    Boolean(pairedId),
+    'runtimeEnvironments',
+    (environments) =>
+      pairedId
+        ? listedRuntimeEnvironmentRevision(
+            environments.find((env) => env.id === pairedId),
+            pairedId
+          )
+        : undefined,
+    undefined
+  )
+  const profile = useAppStoreEntry(
+    'browserSessionProfilesByHostId',
+    environmentId ? toRuntimeExecutionHostId(environmentId) : null,
+    (profiles) => profiles?.find((entry) => entry.id === profileId)
+  )
+  const sourceKey = JSON.stringify([routeKey, pairingRevision, revision])
   const [loaded, setLoaded] = useState<{
     key: string
+    profile: typeof profile
     snapshot: CookieRefreshSnapshot | null
     loadedAt: number
-  }>({ key: routeKey, snapshot: null, loadedAt: 0 })
+  } | null>(null)
   const onChooseSourceRef = useRef(onChooseSource)
   const routeRef = useRef<BrowserCookieRefreshRoute>({ profileId, pageRoute, destinationRoute })
 
@@ -68,15 +95,16 @@ export function useBrowserCookieRefresh({
     let current = true
     void readBrowserCookieRefreshSource(routeRef.current).then((snapshot) => {
       if (current) {
-        setLoaded({ key: routeKey, snapshot, loadedAt: Date.now() })
+        setLoaded({ key: sourceKey, profile, snapshot, loadedAt: Date.now() })
       }
     })
     return () => {
       current = false
     }
-  }, [enabled, routeKey, revision])
+  }, [enabled, sourceKey, profile])
 
-  const snapshot = loaded.key === routeKey ? loaded.snapshot : null
+  const current = enabled && loaded?.key === sourceKey && loaded.profile === profile ? loaded : null
+  const snapshot = current?.snapshot
 
   const runRefresh = (
     displayed: CookieRefreshSnapshot,
@@ -109,7 +137,7 @@ export function useBrowserCookieRefresh({
 
   return {
     source: snapshot?.source ?? null,
-    loadedAt: loaded.key === routeKey ? loaded.loadedAt : 0,
+    loadedAt: current?.loadedAt ?? 0,
     refreshing,
     refresh: () => {
       if (snapshot) {

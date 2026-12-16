@@ -410,7 +410,10 @@
       "remaining": "{{profile}} profilinden bazı Google çerezleri kaldırılamadı. Yeniden deneyin.",
       "unverified": "{{profile}} profilinin Google çerezleri denetlenemedi. Yeniden deneyin.",
       "fe3f6e1721": "Google çerezleri",
-      "explanationUpdated": "Orca, cihaza bağlı Google çerezlerini atlar. Oturum açma sorunlarında etkin profildeki Google çerezlerini temizleyip yeniden oturum açın. Diğer sitelerde oturumunuz açık kalır."
+      "explanationUpdated": "Orca, cihaza bağlı Google çerezlerini atlar. Oturum açma sorunlarında etkin profildeki Google çerezlerini temizleyip yeniden oturum açın. Diğer sitelerde oturumunuz açık kalır.",
+      "desktopProfile": "{{profile}} (bu bilgisayar)",
+      "serverProfile": "{{profile}} (sunucu)",
+      "confirmBoth": "Bu bilgisayardaki sayfalarda ve akışla gelen sayfalarda Google oturumunuz kapatılır. Diğer sitelerdeki oturumlarınız açık kalır."
     },
     "loadFailure": {
       "connectionNotSecure": "Bağlantı güvenli değil",
@@ -870,7 +873,9 @@
       "cookieWarning": {
         "undecryptable": "{{count}} çerezin şifresi çözülemedi. Tarayıcıyı kapatmayı veya bir çerez dosyasını içe aktarmayı deneyin.",
         "partitionSkipped": "{{count}} çerezin site bölümü okunamadı.",
-        "writeRejected": "{{count}} çerez oturuma yazılamadı."
+        "writeRejected": "{{count}} çerez oturuma yazılamadı.",
+        "undecryptableServer_one": "Sunucu {{count}} çerezin şifresini çözemedi. Orca’da ilgili sitelerde oturum açın.",
+        "undecryptableServer_other": "Sunucu {{count}} çerezin şifresini çözemedi. Orca’da ilgili sitelerde oturum açın."
       },
       "actionShort": "İçe aktar",
       "completeSubtitle": "{{browser}} için özet",
@@ -995,7 +1000,9 @@
         "upToDate": "Zaten güncel",
         "sourceMissingTitle": "{{source}} bulunamadı",
         "sourceMissingDescription": "Nereden yenileneceğini seçin.",
-        "chooseSource": "Kaynak seç…"
+        "chooseSource": "Kaynak seç…",
+        "rejected_one": "Chromium {{count}} çerezi reddetti.",
+        "rejected_other": "Chromium {{count}} çerezi reddetti."
       }
     },
     "docPreview": {

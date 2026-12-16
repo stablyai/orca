@@ -25796,7 +25796,10 @@
       "remaining": "{{profile}} から一部の Google Cookie を削除できませんでした。もう一度お試しください。",
       "unverified": "{{profile}} の Google Cookie を確認できませんでした。もう一度お試しください。",
       "fe3f6e1721": "Google Cookie",
-      "explanationUpdated": "Orca はデバイスに紐づく Google Cookie を除外します。ログインに問題がある場合は、現在のプロファイルの Google Cookie を消去してログインし直してください。他のサイトのログイン状態は維持されます。"
+      "explanationUpdated": "Orca はデバイスに紐づく Google Cookie を除外します。ログインに問題がある場合は、現在のプロファイルの Google Cookie を消去してログインし直してください。他のサイトのログイン状態は維持されます。",
+      "desktopProfile": "{{profile}}（このコンピューター）",
+      "serverProfile": "{{profile}}（サーバー）",
+      "confirmBoth": "このコンピューター上のページとストリーミングされたページの両方で Google からログアウトします。他のサイトはログインしたままになります。"
     },
     "loadFailure": {
       "connectionNotSecure": "接続は安全ではありません",
@@ -26256,7 +26259,9 @@
       "cookieWarning": {
         "undecryptable": "{{count}} 件の Cookie を復号できませんでした。ブラウザーを閉じるか、Cookie ファイルをインポートしてください。",
         "partitionSkipped": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
-        "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
+        "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。",
+        "undecryptableServer_other": "サーバーで {{count}} 件の Cookie を復号できませんでした。Orca で該当するサイトにログインしてください。",
+        "undecryptableServer_one": "サーバーで {{count}} 件の Cookie を復号できませんでした。Orca で該当するサイトにログインしてください。"
       },
       "actionShort": "インポート",
       "completeSubtitle": "{{browser}} のインポート概要",
@@ -26380,7 +26385,9 @@
         "sourceMissingDescription": "更新元を選択してください。",
         "chooseSource": "ソースを選択…",
         "refreshed_one": "{{source}} から {{count}} 件のサイトを更新しました",
-        "keptChanged_one": "Orca で変更された {{count}} 件のサイトはそのままにしました: {{sites}}"
+        "keptChanged_one": "Orca で変更された {{count}} 件のサイトはそのままにしました: {{sites}}",
+        "rejected_other": "Chromium が {{count}} 件の Cookie を拒否しました。",
+        "rejected_one": "Chromium が {{count}} 件の Cookie を拒否しました。"
       },
       "rowSiteCount_one": "{{count}} 件のサイト"
     },

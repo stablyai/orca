@@ -72,7 +72,7 @@ export const cookieRefreshRouteKey = ({
           ? `runtime:${destinationRoute.environmentId}:${profileId}`
           : `local:${profileId}`
 
-const refreshEnvironmentId = (route: BrowserCookieRefreshRoute): string | null =>
+export const refreshEnvironmentId = (route: BrowserCookieRefreshRoute): string | null =>
   route.pageRoute?.kind === 'client-host'
     ? route.pageRoute.environmentId
     : route.destinationRoute?.kind === 'remote-runtime'
@@ -157,8 +157,17 @@ export async function runBrowserCookieRefresh(
   { target, hostId, hostLabel, machine }: CookieRefreshSnapshot,
   options: BrowserCookieRefreshOptions
 ): Promise<BrowserCookieImportExecutionResult> {
-  const finish = (res: BrowserCookieImportResult) =>
-    retainCookieImportExecutionHost(res, hostId, hostLabel, machine)
+  const finish = (res: BrowserCookieImportResult) => {
+    if (
+      res.ok ||
+      res.reasonCode === 'noRefreshSource' ||
+      res.reasonCode === 'connectionEnded' ||
+      res.reasonCode === 'serverRepaired'
+    ) {
+      notifyCookieRefreshSourcesChanged()
+    }
+    return retainCookieImportExecutionHost(res, hostId, hostLabel, machine)
+  }
   const { environmentId, pairingRevision } = target
   if (
     environmentId &&
@@ -197,9 +206,6 @@ export async function runBrowserCookieRefresh(
         appStoreActions.recordFeatureInteraction('cookie-import')
       }
       await appStoreActions.fetchBrowserSessionProfiles(hostId).catch(() => {})
-    }
-    if (result.ok || result.reasonCode === 'noRefreshSource') {
-      notifyCookieRefreshSourcesChanged()
     }
     return finish(result)
   } catch (error) {

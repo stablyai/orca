@@ -88,8 +88,16 @@ export function emitBrowserCookieRefreshToast({
           onClick: onIncludeChanged
         }
       : undefined
-  const degraded = Boolean(result.summary.warning || partitionNote)
-  const extraNotes = [locationNote, warningNote, partitionNote, googleNote]
+  const rejected = result.summary.writeRejectedCookies ?? 0
+  const rejectionNote =
+    rejected > 0
+      ? translate('browser.cookieRefresh.toast.rejected', 'Chromium rejected {{count}} cookies.', {
+          count: rejected,
+          defaultValue_one: 'Chromium rejected {{count}} cookie.'
+        })
+      : null
+  const degraded = Boolean(rejectionNote || warningNote || partitionNote)
+  const extraNotes = [rejectionNote, locationNote, warningNote, partitionNote, googleNote]
   if (refreshedSites.length > 0) {
     const notes = [keptNote, ...extraNotes]
     ;(degraded ? toast.warning : toast.success)(
@@ -110,11 +118,12 @@ export function emitBrowserCookieRefreshToast({
       action,
       duration: 12_000
     })
-  } else if (warningNote || partitionNote) {
-    const rest = warningNote
-      ? [locationNote, partitionNote, googleNote]
-      : [locationNote, googleNote]
-    toast.warning(warningNote ?? partitionNote ?? '', { ...noteOptions(rest), duration: 12_000 })
+  } else if (rejectionNote || warningNote || partitionNote) {
+    const title = rejectionNote ?? warningNote ?? partitionNote
+    toast.warning(title, {
+      ...noteOptions(extraNotes.filter((note) => note !== title)),
+      duration: 12_000
+    })
   } else {
     toast.success(translate('browser.cookieRefresh.toast.upToDate', 'Already up to date'), {
       ...noteOptions([locationNote, googleNote]),

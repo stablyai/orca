@@ -464,7 +464,10 @@
       "remaining": "Не удалось удалить некоторые куки Google из {{profile}}. Повторите попытку.",
       "unverified": "Не удалось проверить куки Google для {{profile}}. Повторите попытку.",
       "fe3f6e1721": "Куки Google",
-      "explanationUpdated": "Orca пропускает файлы cookie Google, привязанные к устройству. Если возникают проблемы со входом, очистите файлы cookie Google в активном профиле и войдите снова. На других сайтах вход сохранится."
+      "explanationUpdated": "Orca пропускает файлы cookie Google, привязанные к устройству. Если возникают проблемы со входом, очистите файлы cookie Google в активном профиле и войдите снова. На других сайтах вход сохранится.",
+      "desktopProfile": "{{profile}} (этот компьютер)",
+      "serverProfile": "{{profile}} (сервер)",
+      "confirmBoth": "Вы выйдете из аккаунта Google на страницах этого компьютера и на транслируемых страницах. На других сайтах вы останетесь в системе."
     },
     "loadFailure": {
       "connectionNotSecure": "Соединение не защищено",
@@ -970,7 +973,11 @@
       "cookieWarning": {
         "undecryptable": "Не удалось расшифровать файлы cookie ({{count}}). Попробуйте закрыть браузер или импортировать файл с cookie.",
         "partitionSkipped": "Пропущены файлы cookie с нечитаемыми разделами сайтов ({{count}}).",
-        "writeRejected": "Не удалось записать файлы cookie в сессию ({{count}})."
+        "writeRejected": "Не удалось записать файлы cookie в сессию ({{count}}).",
+        "undecryptableServer_one": "Серверу не удалось расшифровать {{count}} файл cookie. Войдите на этот сайт в Orca.",
+        "undecryptableServer_few": "Серверу не удалось расшифровать {{count}} файла cookie. Войдите на эти сайты в Orca.",
+        "undecryptableServer_many": "Серверу не удалось расшифровать {{count}} файлов cookie. Войдите на эти сайты в Orca.",
+        "undecryptableServer_other": "Серверу не удалось расшифровать {{count}} файла cookie. Войдите на эти сайты в Orca."
       },
       "actionShort": "Импортировать",
       "completeSubtitle": "Результаты импорта из {{browser}}",
@@ -1079,7 +1086,11 @@
         "upToDate": "Уже актуально",
         "sourceMissingTitle": "Источник {{source}} не найден",
         "sourceMissingDescription": "Выберите источник для обновления.",
-        "chooseSource": "Выбрать источник…"
+        "chooseSource": "Выбрать источник…",
+        "rejected_one": "Chromium отклонил {{count}} файл cookie.",
+        "rejected_few": "Chromium отклонил {{count}} файла cookie.",
+        "rejected_many": "Chromium отклонил {{count}} файлов cookie.",
+        "rejected_other": "Chromium отклонил {{count}} файла cookie."
       }
     },
     "docPreview": {

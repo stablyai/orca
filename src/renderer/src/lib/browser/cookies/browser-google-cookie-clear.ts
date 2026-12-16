@@ -34,7 +34,7 @@ export async function captureGoogleCookieClearTarget(
   hostId: ExecutionHostId,
   profileId: string,
   label: string | undefined,
-  remote: boolean,
+  resolveServer: boolean,
   pairingRevision: number | undefined
 ) {
   const parsedHost = parseExecutionHostId(hostId)
@@ -63,16 +63,10 @@ export async function captureGoogleCookieClearTarget(
     pairingRevision
   })
   assertPairingCurrent()
-  if (local !== null) {
-    return {
-      available: true,
-      target: { local, label: targetLabel }
-    }
-  }
   if (!environmentId || !remoteGoogleCookieClearAvailable(environmentId)) {
-    return { available: false }
+    return local ? { available: true, target: { local, label: targetLabel } } : { available: false }
   }
-  if (!remote) {
+  if (!resolveServer) {
     return { available: true }
   }
   const observation = await appStoreActions.fetchBrowserSessionProfiles(hostId)
@@ -86,11 +80,12 @@ export async function captureGoogleCookieClearTarget(
     getRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId)) !== pairingRevision ||
     !remoteGoogleCookieClearAvailable(environmentId)
   ) {
-    return { available: false }
+    throw new Error('Google cookie destination changed')
   }
   return {
     available: true,
     target: {
+      local: local ?? undefined,
       environmentId,
       profileId,
       label: targetLabel,
@@ -100,55 +95,8 @@ export async function captureGoogleCookieClearTarget(
   }
 }
 
-export async function confirmAndClearGoogleCookies(
-  target: GoogleCookieClearTarget,
-  confirm: ConfirmationDialogContextValue
-): Promise<void> {
-  const profileId = 'local' in target ? target.local.profileId : target.profileId
-  const relayWarning =
-    'local' in target ? null : relayedCookieClearWarning(target.environmentId, translate)
-  const values = {
-    profile: translateBrowserSessionProfileLabel(
-      target.label || (profileId === 'default' ? 'Default' : 'Browser profile'),
-      profileId
-    )
-  }
-  if (
-    !(await confirm({
-      title: translate(
-        'browser.googleCookieClear.confirmTitle',
-        'Clear Google cookies from {{profile}}?',
-        values
-      ),
-      description:
-        relayWarning ??
-        translate(
-          'browser.googleCookieClear.confirmDescription',
-          "You'll be signed out of Google in Orca's browser for this profile. Other sites stay signed in."
-        ),
-      confirmLabel: translate('browser.googleCookieClear.clear', 'Clear'),
-      cancelLabel: translate('browser.googleCookieClear.cancel', 'Cancel'),
-      confirmVariant: 'destructive'
-    }))
-  ) {
-    return
-  }
-  let result: GoogleCookieClearResult = 'unverified'
-  try {
-    result =
-      'local' in target
-        ? await window.api.browser.sessionClearGoogleCookies(target.local)
-        : await callRuntimeRpc<GoogleCookieClearResult>(
-            { kind: 'environment', environmentId: target.environmentId },
-            'browser.profileClearGoogleCookies',
-            { profileId: target.profileId, executorRuntimeId: target.executorRuntimeId },
-            {
-              expectedEnvironmentPairingRevision: target.pairingRevision
-            }
-          )
-  } catch {
-    /* The result below also covers a disconnected or replaced destination. */
-  }
+function resultMessage(result: GoogleCookieClearResult, profile: string): string {
+  const values = { profile }
   const messages: Record<GoogleCookieClearResult, string> = {
     cleared: translate(
       'browser.googleCookieClear.cleared',
@@ -167,12 +115,106 @@ export async function confirmAndClearGoogleCookies(
     ),
     unverified: translate(
       'browser.googleCookieClear.unverified',
-      "Couldn't check {{profile}}'s Google cookies. Try again.",
+      "Couldn't check Google cookies in {{profile}}. Try again.",
       values
     )
   }
-  const message = messages[result] ?? messages.unverified
-  if (result !== 'cleared' && result !== 'empty') {
+  return messages[result] ?? messages.unverified
+}
+
+function clearedOrEmpty(result: GoogleCookieClearResult): boolean {
+  return result === 'cleared' || result === 'empty'
+}
+
+async function clearStore(
+  clear: () => Promise<GoogleCookieClearResult>
+): Promise<GoogleCookieClearResult> {
+  try {
+    const result = await clear()
+    return clearedOrEmpty(result) || result === 'remaining' ? result : 'unverified'
+  } catch {
+    return 'unverified'
+  }
+}
+
+export async function confirmAndClearGoogleCookies(
+  target: GoogleCookieClearTarget,
+  confirm: ConfirmationDialogContextValue
+): Promise<void> {
+  const desktop = target.local
+  const server = 'executorRuntimeId' in target ? target : null
+  const profileId = 'executorRuntimeId' in target ? target.profileId : target.local.profileId
+  const profile = translateBrowserSessionProfileLabel(target.label, profileId)
+  const desktopProfile = desktop?.environmentId
+    ? translate('browser.googleCookieClear.desktopProfile', '{{profile}} (this computer)', {
+        profile
+      })
+    : profile
+  const serverProfile = translate(
+    'browser.googleCookieClear.serverProfile',
+    '{{profile}} (server)',
+    { profile }
+  )
+  const both = Boolean(desktop && server)
+  const scopedProfile = both ? profile : server ? serverProfile : desktopProfile
+  const relayWarning = relayedCookieClearWarning(server?.environmentId ?? null, translate)
+  if (
+    !(await confirm({
+      title: translate(
+        'browser.googleCookieClear.confirmTitle',
+        'Clear Google cookies from {{profile}}?',
+        { profile: scopedProfile }
+      ),
+      description: both
+        ? translate(
+            'browser.googleCookieClear.confirmBoth',
+            'This signs you out of Google in pages on this computer and in streamed pages. Other sites stay signed in.'
+          )
+        : (relayWarning ??
+          translate(
+            'browser.googleCookieClear.confirmDescription',
+            "You'll be signed out of Google in Orca's browser for this profile. Other sites stay signed in."
+          )),
+      confirmLabel: translate('browser.googleCookieClear.clear', 'Clear'),
+      cancelLabel: translate('browser.googleCookieClear.cancel', 'Cancel'),
+      confirmVariant: 'destructive'
+    }))
+  ) {
+    return
+  }
+  const [localResult, serverResult] = await Promise.all([
+    desktop ? clearStore(() => window.api.browser.sessionClearGoogleCookies(desktop)) : null,
+    server
+      ? clearStore(() =>
+          callRuntimeRpc<GoogleCookieClearResult>(
+            { kind: 'environment', environmentId: server.environmentId },
+            'browser.profileClearGoogleCookies',
+            { profileId: server.profileId, executorRuntimeId: server.executorRuntimeId },
+            { expectedEnvironmentPairingRevision: server.pairingRevision }
+          )
+        )
+      : null
+  ])
+  if (
+    localResult &&
+    serverResult &&
+    (!clearedOrEmpty(localResult) || !clearedOrEmpty(serverResult))
+  ) {
+    const localMessage = resultMessage(localResult, desktopProfile)
+    const serverMessage = resultMessage(serverResult, serverProfile)
+    if (clearedOrEmpty(localResult)) {
+      toast.error(serverMessage, { description: localMessage })
+    } else {
+      toast.error(localMessage, { description: serverMessage })
+    }
+    return
+  }
+  const result =
+    localResult === 'cleared' || serverResult === 'cleared'
+      ? 'cleared'
+      : (localResult ?? serverResult ?? 'unverified')
+  const message = resultMessage(result, scopedProfile)
+  if (!clearedOrEmpty(result)) {
     toast.error(message)
   } else if (relayWarning) {
     toast.warning(message, { description: relayWarning })

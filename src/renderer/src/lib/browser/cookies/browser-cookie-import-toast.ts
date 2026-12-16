@@ -19,7 +19,19 @@ const HANDLED_UNDECRYPTABLE_REASONS: Record<UndecryptableReason, true> = {
   unknown: true
 }
 
-function formatCookieImportWarning(warning: CookieImportWarning): string {
+export function serverCookieDecryptionWarning(warning: CookieImportWarning): string {
+  return translate(
+    'browser.import.cookieWarning.undecryptableServer',
+    "The server couldn't decrypt {{count}} cookies. Sign in to those sites in Orca.",
+    {
+      count: warning.failedCookies + (warning.otherFailedCookies ?? 0),
+      defaultValue_one:
+        "The server couldn't decrypt {{count}} cookie. Sign in to that site in Orca."
+    }
+  )
+}
+
+function formatCookieImportWarning(warning: CookieImportWarning, remote: boolean): string {
   const code: unknown = warning.code
   if (!isHandledWireDiscriminant(code, HANDLED_WARNING_CODES)) {
     return translate(
@@ -36,6 +48,13 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
           '{{value0}} cookies could not be decrypted and were skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.',
           { value0: warning.failedCookies }
         )
+      }
+      if (
+        remote &&
+        (warning.reason === 'app-bound-encryption' ||
+          warning.keyringFailure?.cause === 'key-unavailable')
+      ) {
+        return serverCookieDecryptionWarning(warning)
       }
       switch (warning.reason) {
         case 'app-bound-encryption':
@@ -217,10 +236,12 @@ export function browserCookieImportSummaryNotes(
   locationNote: string | null
 } {
   return {
-    warningNote: summary.warning ? formatCookieImportWarning(summary.warning) : null,
+    warningNote: summary.warning
+      ? formatCookieImportWarning(summary.warning, execution.executionMachine === 'remote')
+      : null,
     partitionNote: partitionSkippedImportMessage(summary),
     googleNote: summary.googleCookiesSkipped ? googleCookiesSkippedMessage(execution) : null,
-    locationNote: cookieImportLocationDescription(execution)
+    locationNote: summary.importedCookies > 0 ? cookieImportLocationDescription(execution) : null
   }
 }
 

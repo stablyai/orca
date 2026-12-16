@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
+import { serverCookieDecryptionWarning } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
 import { appStoreActions } from '@/store/actions'
 import type { BrowserCookieImportHost } from '@/store/slices/browser/profiles/browser-profile-slice-contract'
@@ -17,15 +18,20 @@ export type RunBrowserDataImportResult = {
   historyMergedCount: number | null
 }
 
-function summarizeCookieWarning(summary: BrowserCookieImportSummary): string | undefined {
+function summarizeCookieWarning(
+  summary: BrowserCookieImportSummary,
+  machine: BrowserCookieImportHost['machine']
+): string | undefined {
   const parts: string[] = []
   if (summary.warning?.code === 'cookies-undecryptable') {
     parts.push(
-      translate(
-        'browser.import.cookieWarning.undecryptable',
-        "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
-        { count: summary.warning.failedCookies }
-      )
+      machine === 'remote'
+        ? serverCookieDecryptionWarning(summary.warning)
+        : translate(
+            'browser.import.cookieWarning.undecryptable',
+            "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
+            { count: summary.warning.failedCookies }
+          )
     )
   }
   if (summary.partitionSkippedCookies && summary.partitionSkippedCookies > 0) {
@@ -85,7 +91,7 @@ export async function runBrowserDataImport(
       args.detectedHost
     )
     if (cookieRes.ok) {
-      const warning = summarizeCookieWarning(cookieRes.summary)
+      const warning = summarizeCookieWarning(cookieRes.summary, cookieRes.executionMachine)
       const failedAll = cookieRes.summary.importedCookies === 0 && warning !== undefined
       merged.cookies = {
         status: failedAll ? 'error' : warning ? 'warning' : 'success',

@@ -16,4 +16,6 @@ export type GoogleCookieClearRemoteReceipt = {
   profileId: string
   label?: string
 }
-export type GoogleCookieClearTarget = GoogleCookieClearLocalReceipt | GoogleCookieClearRemoteReceipt
+export type GoogleCookieClearTarget =
+  | GoogleCookieClearLocalReceipt
+  | (GoogleCookieClearRemoteReceipt & { local?: GoogleCookieClearLocalTarget })

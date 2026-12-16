@@ -11,6 +11,13 @@ import {
 } from './browser-cookie-refresh'
 
 let directory: string
+const browser = {
+  family: 'chrome' as const,
+  label: 'Chrome',
+  cookiesPath: '',
+  profiles: [],
+  selectedProfile: 'Default'
+}
 const jar = ['example.com', 'example.org'].map((domain) => ({
   domain,
   name: 'sid',
@@ -26,13 +33,6 @@ vi.mock('../browser-cookie-clear-store', () => ({
 
 it('pins the follow-up to the published refresh and leaves a later sign-out alone', async () => {
   directory = mkdtempSync(join(tmpdir(), 'orca-cookie-refresh-'))
-  const browser = {
-    family: 'chrome' as const,
-    label: 'Chrome',
-    cookiesPath: '',
-    profiles: [],
-    selectedProfile: 'Default'
-  }
   const partition = 'persist:refresh'
   try {
     const publish = await stageBrowserCookieImport(
@@ -88,6 +88,47 @@ it('pins the follow-up to the published refresh and leaves a later sign-out alon
       changedSites: keptChangedSites
     })
     expect(followUp).toMatchObject({ targets: ['example.com'] })
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+it('does not mark a rejected refresh as current in the result or the saved record', async () => {
+  directory = mkdtempSync(join(tmpdir(), 'orca-cookie-refresh-'))
+  const partition = 'persist:rejected'
+  try {
+    const publish = await stageBrowserCookieImport(browser, partition, {}, ['example.net'], 0)
+    await publish!()
+    const record = (await readCookieImportRecord(partition))!
+    const plan = await prepareCookieRefresh(browser, partition, { record })
+    if ('result' in plan) {
+      throw new Error('Expected a refresh plan')
+    }
+    expect(plan.targets).toEqual(['example.net'])
+    const staged: PublishCookieRecord[] = []
+    const result = await finishCookieRefresh(
+      partition,
+      plan,
+      {
+        ok: true,
+        profileId: '',
+        summary: {
+          totalCookies: 1,
+          importedCookies: 0,
+          skippedCookies: 1,
+          writeRejectedCookies: 1,
+          domains: []
+        }
+      },
+      () => true,
+      (commit) => staged.push(commit)
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      summary: { writeRejectedCookies: 1, refresh: { upToDateSites: [], refreshedSites: [] } }
+    })
+    await staged[0]!()
+    expect(await readCookieImportRecord(partition)).toEqual(record)
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

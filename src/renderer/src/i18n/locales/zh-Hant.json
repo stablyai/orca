@@ -410,7 +410,10 @@
       "remaining": "無法從「{{profile}}」中移除部分 Google Cookie，請再試一次。",
       "unverified": "無法檢查「{{profile}}」的 Google Cookie，請再試一次。",
       "fe3f6e1721": "Google Cookie",
-      "explanationUpdated": "Orca 會略過與裝置綁定的 Google Cookie。若登入有問題，請清除目前設定檔中的 Google Cookie，再重新登入。其他網站會保持登入狀態。"
+      "explanationUpdated": "Orca 會略過與裝置綁定的 Google Cookie。若登入有問題，請清除目前設定檔中的 Google Cookie，再重新登入。其他網站會保持登入狀態。",
+      "desktopProfile": "{{profile}}（這台電腦）",
+      "serverProfile": "{{profile}}（伺服器）",
+      "confirmBoth": "這會讓你在這台電腦上的頁面和串流頁面登出 Google，其他網站仍保持登入狀態。"
     },
     "loadFailure": {
       "connectionNotSecure": "連線不安全",
@@ -870,7 +873,9 @@
       "cookieWarning": {
         "undecryptable": "無法解密 {{count}} 個 Cookie。請試著關閉瀏覽器或匯入 Cookie 檔案。",
         "partitionSkipped": "有 {{count}} 個 Cookie 的網站分割區無法讀取。",
-        "writeRejected": "無法將 {{count}} 個 Cookie 寫入工作階段。"
+        "writeRejected": "無法將 {{count}} 個 Cookie 寫入工作階段。",
+        "undecryptableServer_other": "伺服器無法解密 {{count}} 個 Cookie。請在 Orca 中登入相關網站。",
+        "undecryptableServer_one": "伺服器無法解密 {{count}} 個 Cookie。請在 Orca 中登入相關網站。"
       },
       "actionShort": "匯入",
       "completeSubtitle": "{{browser}} 匯入摘要",
@@ -1000,7 +1005,9 @@
         "sourceMissingDescription": "選擇要從中重新整理的來源。",
         "chooseSource": "選擇來源…",
         "refreshed_one": "已從 {{source}} 重新整理 {{count}} 個網站",
-        "keptChanged_one": "保留了 {{count}} 個在 Orca 中已變更的網站：{{sites}}"
+        "keptChanged_one": "保留了 {{count}} 個在 Orca 中已變更的網站：{{sites}}",
+        "rejected_other": "Chromium 拒絕了 {{count}} 個 Cookie。",
+        "rejected_one": "Chromium 拒絕了 {{count}} 個 Cookie。"
       },
       "rowSiteCount_one": "{{count}} 個網站"
     }

@@ -108,7 +108,7 @@ export function useGoogleCookieClear(hostId: ExecutionHostId, profileId: string,
         toast.error(
           t(
             'browser.googleCookieClear.unverified',
-            "Couldn't check {{profile}}'s Google cookies. Try again.",
+            "Couldn't check Google cookies in {{profile}}. Try again.",
             {
               profile: translateBrowserSessionProfileLabel(
                 label || (profileId === 'default' ? 'Default' : 'Browser profile'),

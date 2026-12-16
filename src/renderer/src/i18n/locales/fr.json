@@ -43,7 +43,10 @@
       "remaining": "Certains cookies Google n’ont pas pu être supprimés de {{profile}}. Réessayez.",
       "unverified": "Impossible de vérifier les cookies Google de {{profile}}. Réessayez.",
       "fe3f6e1721": "Cookies Google",
-      "explanationUpdated": "Orca ignore les cookies Google liés à l’appareil. En cas de problème de connexion, effacez les cookies Google du profil actif, puis reconnectez-vous. Les autres sites restent connectés."
+      "explanationUpdated": "Orca ignore les cookies Google liés à l’appareil. En cas de problème de connexion, effacez les cookies Google du profil actif, puis reconnectez-vous. Les autres sites restent connectés.",
+      "desktopProfile": "{{profile}} (cet ordinateur)",
+      "serverProfile": "{{profile}} (serveur)",
+      "confirmBoth": "Vous serez déconnecté de Google sur les pages de cet ordinateur et sur les pages diffusées. Les autres sites restent connectés."
     },
     "newTab": {
       "emptyHint": "Recherchez ou saisissez une adresse ci-dessus. Les sites que vous visitez, les serveurs de développement exécutés dans cet espace de travail, ainsi que sa PR et son ticket s’afficheront ici.",
@@ -511,7 +514,10 @@
       "cookieWarning": {
         "undecryptable": "Cookies impossibles à déchiffrer : {{count}}. Essayez de fermer le navigateur ou d’importer un fichier de cookies.",
         "partitionSkipped": "Cookies dont la partition de site était illisible : {{count}}.",
-        "writeRejected": "Cookies impossibles à enregistrer dans la session : {{count}}."
+        "writeRejected": "Cookies impossibles à enregistrer dans la session : {{count}}.",
+        "undecryptableServer_one": "Le serveur n’a pas pu déchiffrer {{count}} cookie. Connectez-vous à ce site dans Orca.",
+        "undecryptableServer_many": "Le serveur n’a pas pu déchiffrer {{count}} cookies. Connectez-vous à ces sites dans Orca.",
+        "undecryptableServer_other": "Le serveur n’a pas pu déchiffrer {{count}} cookies. Connectez-vous à ces sites dans Orca."
       },
       "actionShort": "Importer",
       "completeSubtitle": "Récapitulatif pour {{browser}}",
@@ -643,7 +649,10 @@
         "upToDate": "Déjà à jour",
         "sourceMissingTitle": "{{source}} est introuvable",
         "sourceMissingDescription": "Choisissez la source d'actualisation.",
-        "chooseSource": "Choisir la source…"
+        "chooseSource": "Choisir la source…",
+        "rejected_one": "Chromium a refusé {{count}} cookie.",
+        "rejected_many": "Chromium a refusé {{count}} cookies.",
+        "rejected_other": "Chromium a refusé {{count}} cookies."
       }
     },
     "docPreview": {

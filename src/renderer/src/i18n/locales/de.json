@@ -410,7 +410,10 @@
       "remaining": "Einige Google-Cookies konnten nicht aus {{profile}} entfernt werden. Erneut versuchen.",
       "unverified": "Google-Cookies von {{profile}} konnten nicht geprüft werden. Erneut versuchen.",
       "fe3f6e1721": "Google-Cookies",
-      "explanationUpdated": "Orca überspringt gerätegebundene Google-Cookies. Lösche bei Anmeldeproblemen die Google-Cookies im aktiven Profil und melde dich erneut an. Bei anderen Websites bleibst du angemeldet."
+      "explanationUpdated": "Orca überspringt gerätegebundene Google-Cookies. Lösche bei Anmeldeproblemen die Google-Cookies im aktiven Profil und melde dich erneut an. Bei anderen Websites bleibst du angemeldet.",
+      "desktopProfile": "{{profile}} (dieser Computer)",
+      "serverProfile": "{{profile}} (Server)",
+      "confirmBoth": "Du wirst auf Seiten auf diesem Computer und auf gestreamten Seiten von Google abgemeldet. Auf anderen Websites bleibst du angemeldet."
     },
     "loadFailure": {
       "connectionNotSecure": "Die Verbindung ist nicht sicher",
@@ -870,7 +873,9 @@
       "cookieWarning": {
         "undecryptable": "Cookies, die nicht entschlüsselt werden konnten: {{count}}. Den Browser schließen oder eine Cookie-Datei importieren.",
         "partitionSkipped": "Cookies mit unlesbaren Website-Partitionen: {{count}}.",
-        "writeRejected": "Cookies, die nicht in die Sitzung geschrieben werden konnten: {{count}}."
+        "writeRejected": "Cookies, die nicht in die Sitzung geschrieben werden konnten: {{count}}.",
+        "undecryptableServer_one": "Der Server konnte {{count}} Cookie nicht entschlüsseln. Melde dich in Orca bei dieser Website an.",
+        "undecryptableServer_other": "Der Server konnte {{count}} Cookies nicht entschlüsseln. Melde dich in Orca bei diesen Websites an."
       },
       "actionShort": "Importieren",
       "completeSubtitle": "Zusammenfassung für {{browser}}",
@@ -995,7 +1000,9 @@
         "upToDate": "Bereits auf dem neuesten Stand",
         "sourceMissingTitle": "{{source}} wurde nicht gefunden",
         "sourceMissingDescription": "Wähle aus, woraus aktualisiert werden soll.",
-        "chooseSource": "Quelle wählen…"
+        "chooseSource": "Quelle wählen…",
+        "rejected_one": "Chromium hat {{count}} Cookie abgelehnt.",
+        "rejected_other": "Chromium hat {{count}} Cookies abgelehnt."
       }
     },
     "docPreview": {

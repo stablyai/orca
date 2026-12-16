@@ -422,9 +422,12 @@
       "cleared": "Google cookies cleared from {{profile}}.",
       "empty": "No Google cookies to clear in {{profile}}.",
       "remaining": "Some Google cookies couldn't be removed from {{profile}}. Try again.",
-      "unverified": "Couldn't check {{profile}}'s Google cookies. Try again.",
+      "unverified": "Couldn't check Google cookies in {{profile}}. Try again.",
       "fe3f6e1721": "Google cookies",
-      "explanationUpdated": "Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the selected profile, then sign in again. Other sites stay signed in."
+      "explanationUpdated": "Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the selected profile, then sign in again. Other sites stay signed in.",
+      "desktopProfile": "{{profile}} (this computer)",
+      "serverProfile": "{{profile}} (server)",
+      "confirmBoth": "This signs you out of Google in pages on this computer and in streamed pages. Other sites stay signed in."
     },
     "loadFailure": {
       "connectionNotSecure": "Connection isn't secure",
@@ -940,7 +943,9 @@
       "cookieWarning": {
         "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
         "partitionSkipped": "{{count}} cookies had unreadable site partitions.",
-        "writeRejected": "{{count}} cookies couldn't be written to the session."
+        "writeRejected": "{{count}} cookies couldn't be written to the session.",
+        "undecryptableServer_one": "The server couldn't decrypt {{count}} cookie. Sign in to that site in Orca.",
+        "undecryptableServer_other": "The server couldn't decrypt {{count}} cookies. Sign in to those sites in Orca."
       },
       "actionShort": "Import",
       "completeSubtitle": "Summary for {{browser}}",
@@ -1042,7 +1047,9 @@
         "upToDate": "Already up to date",
         "sourceMissingTitle": "{{source}} wasn't found",
         "sourceMissingDescription": "Choose where to refresh from.",
-        "chooseSource": "Choose source…"
+        "chooseSource": "Choose source…",
+        "rejected_one": "Chromium rejected {{count}} cookie.",
+        "rejected_other": "Chromium rejected {{count}} cookies."
       }
     }
   },

@@ -230,11 +230,12 @@ export async function finishCookieRefresh(
   ) {
     return imported
   }
+  const summary = imported?.ok
+    ? imported.summary
+    : { totalCookies: 0, importedCookies: 0, skippedCookies: 0, domains: [] }
   // An import can change other targets between planning and acquiring the jar lock.
   const written =
-    imported?.ok && imported.summary.importedCookies > 0
-      ? importedSites(imported.summary.domains, plan.targets)
-      : new Set<string>()
+    summary.importedCookies > 0 ? importedSites(summary.domains, plan.targets) : new Set<string>()
   const after = await readJarSiteFingerprints(partition, written)
   const writtenTargets = plan.targets.filter((s) => written.has(s))
   const refreshedSites = writtenTargets.filter((s) =>
@@ -247,9 +248,11 @@ export async function finishCookieRefresh(
       siteValuesDiffer(plan.before.get(s) ?? [], after.get(s) ?? [], true)
   )
   const refreshed = new Set(refreshedSites)
+  const rejected = (summary.writeRejectedCookies ?? 0) > 0
   const refresh: NonNullable<BrowserCookieImportSummary['refresh']> = {
     refreshedSites,
-    upToDateSites: plan.targets.filter((s) => !refreshed.has(s)),
+    // Rejections are counted across the batch, so no unchanged site is provably current.
+    upToDateSites: rejected ? [] : plan.targets.filter((s) => !refreshed.has(s)),
     keptChangedSites: plan.keptChangedSites
   }
   stage(async () => {
@@ -257,7 +260,7 @@ export async function finishCookieRefresh(
       source: plan.source,
       full: false,
       at: plan.now,
-      refreshed: true,
+      refreshed: !rejected || refreshed.size > 0,
       sites: siteRecords(after, sitesToUpdate, (site) =>
         refreshed.has(site) ? plan.now : (plan.record.sites[site]?.importedAt ?? plan.now)
       ),
@@ -269,8 +272,5 @@ export async function finishCookieRefresh(
       refresh.recordRevision = cookieImportRecordRevision(published)
     }
   })
-  const summary = imported?.ok
-    ? imported.summary
-    : { totalCookies: 0, importedCookies: 0, skippedCookies: 0, domains: [] }
   return { ok: true, profileId: '', summary: { ...summary, refresh } }
 }

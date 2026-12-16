@@ -1766,7 +1766,10 @@
       "remaining": "Não foi possível remover alguns cookies do Google de {{profile}}. Tente novamente.",
       "unverified": "Não foi possível verificar os cookies do Google de {{profile}}. Tente novamente.",
       "fe3f6e1721": "Cookies do Google",
-      "explanationUpdated": "O Orca ignora cookies do Google vinculados ao dispositivo. Se houver problemas de login, limpe os cookies do Google no perfil ativo e entre novamente. Os outros sites continuam conectados."
+      "explanationUpdated": "O Orca ignora cookies do Google vinculados ao dispositivo. Se houver problemas de login, limpe os cookies do Google no perfil ativo e entre novamente. Os outros sites continuam conectados.",
+      "desktopProfile": "{{profile}} (este computador)",
+      "serverProfile": "{{profile}} (servidor)",
+      "confirmBoth": "Você sairá da sua conta do Google tanto nas páginas deste computador quanto nas páginas transmitidas. Outros sites permanecerão conectados."
     },
     "passwords": {
       "savePrompt": {
@@ -1977,7 +1980,10 @@
       "cookieWarning": {
         "undecryptable": "Cookies que não foi possível descriptografar: {{count}}. Tente fechar o navegador ou importar um arquivo de cookies.",
         "partitionSkipped": "Cookies com partições de site ilegíveis: {{count}}.",
-        "writeRejected": "Cookies que não foi possível gravar na sessão: {{count}}."
+        "writeRejected": "Cookies que não foi possível gravar na sessão: {{count}}.",
+        "undecryptableServer_one": "O servidor não conseguiu descriptografar {{count}} cookie. Entre nesse site no Orca.",
+        "undecryptableServer_many": "O servidor não conseguiu descriptografar {{count}} cookies. Entre nesses sites no Orca.",
+        "undecryptableServer_other": "O servidor não conseguiu descriptografar {{count}} cookies. Entre nesses sites no Orca."
       },
       "actionShort": "Importar",
       "completeSubtitle": "Resumo de {{browser}}",
@@ -2109,7 +2115,10 @@
         "upToDate": "Já está atualizado",
         "sourceMissingTitle": "{{source}} não foi encontrado",
         "sourceMissingDescription": "Escolha de onde atualizar.",
-        "chooseSource": "Escolher fonte…"
+        "chooseSource": "Escolher fonte…",
+        "rejected_one": "O Chromium rejeitou {{count}} cookie.",
+        "rejected_many": "O Chromium rejeitou {{count}} cookies.",
+        "rejected_other": "O Chromium rejeitou {{count}} cookies."
       }
     },
     "docPreview": {

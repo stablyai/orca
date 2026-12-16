@@ -1,10 +1,20 @@
+let unsubscribeProfiles: (() => void) | undefined
 const sourceListeners = new Set<() => void>()
 const activeKeys = new Set<string>()
 const activeListeners = new Set<() => void>()
 
 export const subscribeCookieRefreshSources = (fn: () => void): (() => void) => {
+  unsubscribeProfiles ??= window.api.browser.onSessionProfilesChanged(
+    notifyCookieRefreshSourcesChanged
+  )
   sourceListeners.add(fn)
-  return () => void sourceListeners.delete(fn)
+  return () => {
+    sourceListeners.delete(fn)
+    if (sourceListeners.size === 0) {
+      unsubscribeProfiles?.()
+      unsubscribeProfiles = undefined
+    }
+  }
 }
 export const notifyCookieRefreshSourcesChanged = (): void => sourceListeners.forEach((fn) => fn())
 export const isCookieRefreshActive = (routeKey: string): boolean => activeKeys.has(routeKey)
