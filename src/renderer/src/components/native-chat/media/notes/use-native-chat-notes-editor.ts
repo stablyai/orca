@@ -54,8 +54,12 @@ export function useNativeChatNotesEditor(initial: {
   if (restoredSrc && !notes.length) {
     setRestoredSrc(undefined)
   }
-  const imageSrc = notes.length ? (restoredSrc ?? initial.imageSrc) : undefined
-  const snapshot = useMemo(() => ({ notes, imageSrc }), [notes, imageSrc])
+  // A pending pin holds its frame, but only committed notes belong in Undo history.
+  const imageSrc = notes.length || pending ? (restoredSrc ?? initial.imageSrc) : undefined
+  const snapshot = useMemo(
+    () => ({ notes, imageSrc: notes.length ? imageSrc : undefined }),
+    [notes, imageSrc]
+  )
   const record = useCallback(() => {
     setPast((current) => [...current.slice(1 - HISTORY_MAX), snapshot])
     setFuture([])

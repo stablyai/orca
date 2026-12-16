@@ -179,7 +179,7 @@ function ViewerBody({
   const placing = annotating && originalLoaded
   const placementReason =
     hasNotes && imageLoaded && !originalLoaded
-      ? notePlacement.locked(t, originalSrc, failed)
+      ? notePlacement.locked(t, originalSrc, failed, editor.notes.length === 0)
       : undefined
   // Where the notes panel shows now: beside the picture (wide or compact), as a sheet, or not at all.
   const showNotes = annotating || editor.confirm || editor.status?.kind === 'error'

@@ -116,6 +116,7 @@ export function NativeChatMediaNotesPanel({
           <NoteEditor
             editor={editor}
             note={pending}
+            showDiscard={Boolean(placementReason && notes.length === 0)}
             time={timeOf(pending)}
             onClosed={onEditorClosed}
           />
@@ -246,11 +247,13 @@ function NoteEditor({
   editor,
   note,
   time,
+  showDiscard,
   onClosed
 }: {
   editor: NativeChatNotesEditor
   note: NativeChatMediaNote
   time: string | null
+  showDiscard?: boolean
   onClosed: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -273,32 +276,30 @@ function NoteEditor({
       onClosed()
     }
   }
+  const { number } = note
+  const closeLabel = adding
+    ? t('components.native-chat.notes.discardNew', 'Discard note {{number}}', { number })
+    : t('components.native-chat.notes.closeEditor', 'Close editor')
   const heading = adding
     ? t('components.native-chat.notes.newNote', 'New note')
-    : t('components.native-chat.notes.noteNumber', 'Note {{number}}', { number: note.number })
+    : t('components.native-chat.notes.noteNumber', 'Note {{number}}', { number })
   return (
     <div
       data-note-editor=""
       className="my-1.5 rounded-lg border border-media-paper-border bg-media-paper p-2 focus-within:border-media-note focus-within:ring-1 focus-within:ring-media-note"
     >
       <div className="mb-1 flex items-center gap-1.5 text-xs text-media-paper-muted">
-        <NoteNumber number={note.number} />
+        <NoteNumber number={number} />
         <span>{time ? `${heading} ${time}` : heading}</span>
         <span className="flex-1" />
         <Button
           type="button"
           onClick={close}
-          aria-label={
-            adding
-              ? t('components.native-chat.notes.discardNew', 'Discard note {{number}}', {
-                  number: note.number
-                })
-              : t('components.native-chat.notes.closeEditor', 'Close editor')
-          }
+          aria-label={closeLabel}
           variant="media-paper-ghost"
-          size="icon-xs"
+          size={showDiscard ? 'xs' : 'icon-xs'}
         >
-          <X className="size-3" />
+          {showDiscard ? closeLabel : <X className="size-3" />}
         </Button>
       </div>
       <textarea
