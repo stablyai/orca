@@ -55,7 +55,7 @@ export function resolvePullRequestHeaderMergeAction(input: {
   hasPendingChecks: boolean
   t?: CopyTranslate
 }): { label: string; useAutoMerge: boolean; disabled: boolean; tooltip: string } {
-  const tr = input.t ?? ((_key: string, fallback: string) => fallback)
+  const t = input.t ?? ((_key: string, fallback: string) => fallback)
   const useAutoMerge =
     input.autoMergeActionKind === 'enable' &&
     shouldUseAutoMergePrimary('enable', {
@@ -66,8 +66,8 @@ export function resolvePullRequestHeaderMergeAction(input: {
       directOk: input.directMergeAvailable
     })
   const label = input.merging
-    ? tr('auto.components.right.sidebar.HostedReviewActions.d2ca293f3d', 'Working...')
-    : tr('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')
+    ? t('pullRequestSidebar.merging', 'Merging…')
+    : t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')
   const disabled = !input.directMergeAvailable && !useAutoMerge
   const tooltip =
     input.autoMergeActionKind === 'disable' && !input.directMergeAvailable && input.autoMergeTooltip
@@ -138,8 +138,8 @@ export function usePullRequestHeaderActions(props: {
       (review.provider === 'github' || review.provider === 'gitlab')
     ) {
       const readyLabel = readying
-        ? t('auto.components.right.sidebar.HostedReviewActions.d2ca293f3d', 'Working...')
-        : t('pullRequestSidebar.markReady', 'Mark ready')
+        ? t('auto.components.right.sidebar.HostedReviewActions.markingReady', 'Marking ready...')
+        : t('pullRequestSidebar.readyForReview', 'Ready for review')
       const readyDis = readying || stateUpdating !== null
       const ReadyIcon = readying ? LoaderCircle : isGitLab ? GitMerge : GitPullRequestArrow
       const readyBtn = (
