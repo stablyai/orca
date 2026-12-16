@@ -118,7 +118,8 @@ export function createBotTurnContext(
           orcaRules,
           prior: given.get(sessionId),
           resumed,
-          thread
+          thread,
+          endPending: turnEnd.pending(sessionId)
         })
       )
       // A resumed conversation keeps the memory/ it saw, so its first turn tells what changed since.

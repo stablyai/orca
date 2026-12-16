@@ -69,17 +69,22 @@ export function launchedBotTurnGiven(launch: {
   resumed: boolean
   /** The provider conversation it carries on, when resumed. */
   thread?: string | null
+  /** The earlier launch's turn end is still running: a compaction it has yet to apply may have
+   *  dropped what its turns gave. */
+  endPending?: boolean
 }): BotTurnGiven {
   const { files, delivered, prior } = launch
   const thread = launch.thread ?? null
   // A resume in this host of the conversation the earlier launch ran still holds what its turns
   // gave, so an unchanged file is not sent again. A restart, an unknown copy, another conversation,
-  // a compaction since (which makes the copy unknown) or a record that no longer vouches for the
-  // context (a rewind or /clear drops its receipt) sends it.
+  // a compaction since (which makes the copy unknown), a turn end still running (which may yet
+  // apply one) or a record that no longer vouches for the context (a rewind or /clear drops its
+  // receipt) sends it.
   const kept =
     !delivered &&
     launch.resumed &&
     launch.orcaRules.recorded !== null &&
+    !launch.endPending &&
     prior !== undefined &&
     prior.soul !== null &&
     prior.memory !== null &&
@@ -214,6 +219,7 @@ export function createBotTurnEndWait<T>(given: ReadonlyMap<string, T>, waitMs = 
       void done.finally(() => drop(sessionId, done))
     },
     clear: (sessionId: string): boolean => ending.delete(sessionId),
+    pending: (sessionId: string): boolean => ending.has(sessionId),
     stored: async (sessionId: string): Promise<T | undefined> => {
       const pending = given.has(sessionId) ? ending.get(sessionId) : undefined
       if (pending) {

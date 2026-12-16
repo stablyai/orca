@@ -397,3 +397,49 @@ it.each(['person', 'mail'] as const)(
     expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
   }
 )
+
+it('the first turn of a resume that lands before a slow turn end applies its compaction sends the files', async () => {
+  let n = 0
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', 'person', {
+    recentChats: async () => ({ key: `recent-${++n}`, text: `Recent chats ${n}` }),
+    turnEndWaitMs: 5
+  })
+  await chat.started()
+  await chat.turn()
+  await chat.ended(false)
+  // The idle stop's last turn compacted; its turn end is still running when the chat resumes.
+  let release = (): void => {}
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await chat.ended(true, gate)
+  await chat.resumed()
+  const first = await chat.send()
+  expect(first?.text).toContain('Be brief.')
+  expect(first?.text).toContain('- 2026-11-01 ships on Fridays')
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  // The compaction it then applies makes the next turn send them once more; after that, nothing.
+  await chat.resumed()
+  expect((await chat.turn()).soulSent).toBe(true)
+  await chat.resumed()
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+})
+
+it('an unchanged resume with no turn end pending still sends nothing', async () => {
+  let n = 0
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', 'person', {
+    recentChats: async () => ({ key: `recent-${++n}`, text: `Recent chats ${n}` }),
+    turnEndWaitMs: 5
+  })
+  await chat.started()
+  await chat.turn()
+  await chat.ended(false)
+  await chat.resumed()
+  const first = await chat.send()
+  expect(first?.text).not.toContain('Be brief.')
+  expect(first?.text).toContain('Recent chats')
+  await chat.ended(false)
+  await chat.resumed()
+  expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
+})
