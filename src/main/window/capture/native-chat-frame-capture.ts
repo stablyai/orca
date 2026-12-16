@@ -9,11 +9,6 @@ import {
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { assertTrustedClipboardSender } from '../clipboard/clipboard-ipc-sender-trust'
-import {
-  pluginPanelCaptureRect,
-  withPaintingWhileHidden,
-  type BitmapImageFactory
-} from '../../plugins/view/plugin-view-capture'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { admitNativeChatMediaWork } from './native-chat-media-admission'
 import {
@@ -68,6 +63,38 @@ export type NativeChatFrameCapturePlan = {
   peakBytes: number
 }
 
+type BitmapImageFactory = (bitmap: Buffer, size: { width: number; height: number }) => NativeImage
+
+function scaleCaptureRect(
+  rect: NativeChatFrameCaptureRect,
+  zoomFactor: number
+): NativeChatFrameCaptureRect {
+  const zoom = Number.isFinite(zoomFactor) && zoomFactor > 0 ? zoomFactor : 1
+  return {
+    x: Math.max(0, Math.round(rect.x * zoom)),
+    y: Math.max(0, Math.round(rect.y * zoom)),
+    width: Math.round(rect.width * zoom),
+    height: Math.round(rect.height * zoom)
+  }
+}
+
+async function withContentPaintingWhileHidden<T>(
+  contents: WebContents,
+  body: () => Promise<T>
+): Promise<T> {
+  const restore = !contents.isDestroyed() && contents.getBackgroundThrottling()
+  if (restore) {
+    contents.setBackgroundThrottling(false)
+  }
+  try {
+    return await body()
+  } finally {
+    if (restore && !contents.isDestroyed()) {
+      contents.setBackgroundThrottling(true)
+    }
+  }
+}
+
 /** How a frame rect is read: clipped to what the window paints, cut into tiles no larger than the
  *  tile edge in device pixels, and scaled to an output within the edge and pixel limits. Throws
  *  when nothing of it is on screen or the work would exceed the peak budget. */
@@ -75,7 +102,7 @@ export function planNativeChatFrameCapture(
   rect: NativeChatFrameCaptureRect,
   env: { zoomFactor: number; viewport: { width: number; height: number }; scaleFactor: number }
 ): NativeChatFrameCapturePlan {
-  const points = pluginPanelCaptureRect(rect, env.zoomFactor)
+  const points = scaleCaptureRect(rect, env.zoomFactor)
   const left = Math.max(0, points.x)
   const top = Math.max(0, points.y)
   const right = Math.min(Math.floor(env.viewport.width), points.x + points.width)
@@ -152,7 +179,7 @@ async function captureNow(
 ): Promise<{ png: Uint8Array; width: number; height: number }> {
   const plan = planNativeChatFrameCapture(rect, { ...env, zoomFactor: contents.getZoomFactor() })
   const { output } = plan
-  const pixels = await withPaintingWhileHidden([contents], async () => {
+  const pixels = await withContentPaintingWhileHidden(contents, async () => {
     const assembled = Buffer.alloc(output.width * output.height * 4)
     for (const { source, target } of plan.tiles) {
       const shot = await contents.capturePage(source, { stayHidden: true })

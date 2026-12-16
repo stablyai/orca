@@ -74,8 +74,7 @@ export function useQuickReplyPaneKeys({
   isMac,
   replies,
   onPick,
-  onAnswerInBox,
-  onStepped
+  onAnswerInBox
 }: {
   rows: React.RefObject<HTMLDivElement | null>
   optionButtons: React.RefObject<(HTMLButtonElement | null)[]>
@@ -84,7 +83,6 @@ export function useQuickReplyPaneKeys({
   replies: readonly BotItemQuickReply[]
   onPick: (reply: BotItemQuickReply) => void
   onAnswerInBox: (words: string) => void
-  onStepped: () => void
 }): void {
   const onPaneKey = useEffectEvent((event: KeyboardEvent): void => {
     const node = rows.current
@@ -111,16 +109,12 @@ export function useQuickReplyPaneKeys({
       return
     }
     if (isNavCandidate) {
-      if (
-        stepQuickReplyOptionFocus({
-          event,
-          isMac,
-          optionButtons: optionButtons.current.slice(0, replies.length),
-          otherField: field.current
-        })
-      ) {
-        onStepped()
-      }
+      stepQuickReplyOptionFocus({
+        event,
+        isMac,
+        optionButtons: optionButtons.current.slice(0, replies.length),
+        otherField: field.current
+      })
       return
     }
     if (isEditableTarget(event.target)) {
