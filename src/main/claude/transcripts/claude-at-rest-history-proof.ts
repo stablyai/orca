@@ -1,3 +1,5 @@
+import { isCompletedClaudeLocalCommand } from './claude-transcript-prompt'
+import { isLocalCommandCaveatRow } from './claude-rewind-fork'
 import type { AtRestHistoryFileProof } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import { isClaudeTaskNotificationTurnStart } from '../structured/journal/claude-internal-message-content'
@@ -42,7 +44,16 @@ export async function proveClaudeExternalHistoryAdvance(
   let prompt: Record<string, unknown> | undefined
   let reply: Record<string, unknown> | undefined
   let text: Record<string, unknown> | undefined
-  for (const row of tail.rows) {
+  for (let i = 0; i < tail.rows.length; i++) {
+    const row = tail.rows[i]!
+    const command = isLocalCommandCaveatRow(row) ? i + 1 : i
+    if (
+      tail.rows[command] &&
+      isCompletedClaudeLocalCommand(tail.rows[command]!, tail.rows[command + 1])
+    ) {
+      i = command + 1
+      continue
+    }
     if (isClaudeTranscriptRootPrompt(row)) {
       if (prompt && !reply) {
         return false

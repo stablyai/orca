@@ -1,7 +1,7 @@
 import type * as FsPromises from 'node:fs/promises'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -48,7 +48,13 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 })
 
 let active: RestTestRig | undefined
+beforeEach(() =>
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval']
+  })
+)
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   await active?.dispose()
   active = undefined
@@ -109,10 +115,10 @@ async function warmChat() {
         )
       ).ok
     ).toBe(true)
-    await vi.waitFor(() => {
-      expect(rig.adapter.dispatch).toHaveBeenCalledTimes(count)
-      expect(rig.host.collaboratorsForTests().runtimeState.hasDeliveryWork(SESSION)).toBe(false)
-    })
+    const { conversationDelivery, runtimeState } = rig.host.collaboratorsForTests()
+    await conversationDelivery.loop.wake(SESSION)
+    expect(rig.adapter.dispatch).toHaveBeenCalledTimes(count)
+    expect(runtimeState.hasDeliveryWork(SESSION)).toBe(false)
   }
   await send('Initial', 1)
   const ctx = rig.host.collaboratorsForTests()
@@ -138,6 +144,15 @@ async function warmChat() {
 
 const outside = claudeTurn('1', 'd0', 10, 'Outside', 'Terminal reply')
 
+const exitCommand = claudePrompt('exit', 'd1', 13, '<command-name>/exit</command-name>')
+const exitOutput = claudePrompt(
+  'stdout',
+  'exit',
+  14,
+  '<local-command-stdout>Bye!</local-command-stdout>'
+)
+
+// #70589 guards one stat and zero journal reads, transcript opens or directory walks per unchanged warm focus.
 it('keeps unchanged warm focus metadata-only despite unrelated journal writes and rejects incomplete or divergent tails', async () => {
   const { rig, session, refresh, write, settle } = await warmChat()
   const requests = vi.spyOn(ReaderSlot.prototype, 'request')
@@ -168,6 +183,9 @@ it('keeps unchanged warm focus metadata-only despite unrelated journal writes an
     [claudeReply('fix', 'd0', 5, 'Updated reply')],
     [claudePrompt('u1', 'd0', 10, 'Outside'), claudeReply('a1', 'u1', 11, 'Partial', null)],
     claudeTurn('x', 'missing', 5, 'Branch', 'Unrelated'),
+    [...outside, exitCommand],
+    [...outside, claudePrompt('exit', 'd1', 13, 'Unanswered'), exitOutput],
+    [...outside, exitCommand, exitOutput, claudePrompt('after', 'stdout', 15, 'Unanswered')],
     [...outside, claudePrompt('u2', 'd1', 14, 'Next')],
     [...claudeTurn('x', 'd0', 5, 'Branch', 'Unrelated'), ...outside]
   ]) {
@@ -178,33 +196,49 @@ it('keeps unchanged warm focus metadata-only despite unrelated journal writes an
   expect(session.child).not.toBeNull()
 })
 
-it('releases only the stale attachment under Never and delivers an older-clock terminal turn once to a subscriber', async () => {
-  const { rig, session, refresh, write, send } = await warmChat()
-  const sub = collectSubscriber()
-  const unsubscribe = await rig.host.subscribe({ id: 'viewer', sessionId: SESSION, emit: sub.emit })
-  try {
-    await write(outside)
-    await refresh()
-    expect(session.child).toBeNull()
-    expect(rig.host.hasSession(SESSION)).toBe(true)
-    await refresh()
-    await vi.waitFor(() =>
+it.each([false, true])(
+  'releases only the stale attachment under Never and delivers an older-clock exchange once (terminal exit %s)',
+  async (exited) => {
+    const { rig, session, refresh, write, send } = await warmChat()
+    const sub = collectSubscriber()
+    const delivered = Promise.withResolvers<void>()
+    const unsubscribe = await rig.host.subscribe({
+      id: 'viewer',
+      sessionId: SESSION,
+      emit: (event) => {
+        sub.emit(event)
+        if (readerSaw(sub.events).texts.includes('Terminal reply')) {
+          delivered.resolve()
+        }
+      }
+    })
+    try {
+      await write(exited ? [...outside, exitCommand, exitOutput] : outside)
+      await refresh()
+      expect(session.child).toBeNull()
+      expect(rig.host.hasSession(SESSION)).toBe(true)
+      await refresh()
+      await delivered.promise
       expect(readerSaw(sub.events).texts.filter((t) => t === 'Terminal reply')).toHaveLength(1)
-    )
-    await send('follow up', 2)
-    expect(rig.adapter.acquire).toHaveBeenCalledTimes(2)
-  } finally {
-    unsubscribe()
+      await send('follow up', 2)
+      expect(rig.adapter.acquire).toHaveBeenCalledTimes(2)
+    } finally {
+      unsubscribe()
+    }
   }
-})
+)
 
 it('lets a send win during idle confirmation and abandons a changed source', async () => {
   const { rig, session, refresh, write, send, settle } = await warmChat()
   await write(outside)
   const confirmation = Promise.withResolvers<'idle'>()
-  rig.adapter.confirmIdle.mockImplementationOnce(() => confirmation.promise)
+  const confirming = Promise.withResolvers<void>()
+  rig.adapter.confirmIdle.mockImplementationOnce(() => {
+    confirming.resolve()
+    return confirmation.promise
+  })
   const flight = refresh()
-  await vi.waitFor(() => expect(rig.adapter.confirmIdle).toHaveBeenCalled())
+  await confirming.promise
   await send('concurrent', 2)
   confirmation.resolve('idle')
   await flight
