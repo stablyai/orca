@@ -541,7 +541,8 @@
       "triedSearchWeb": "ウェブ検索を試行",
       "task": "タスク",
       "scheduling": "スケジュール中",
-      "scheduled": "スケジュール済み"
+      "scheduled": "スケジュール済み",
+      "opensDetails": "詳細を開く"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "メッセージ全文を再取得",
@@ -1415,7 +1416,9 @@
     },
     "eventRow": {
       "running": "実行中",
-      "failed": "失敗"
+      "failed": "失敗",
+      "failedValue": "失敗",
+      "doneValue": "完了"
     },
     "workerApproval": {
       "allowFor": "{{worker}} の {{tool}} を許可しますか？",
@@ -1594,6 +1597,46 @@
       "serverUnsupported": "このサーバーではまだ Agent を切り替えられません",
       "hostUnreachable": "{{host}} に接続できません",
       "loadFailed": "Agent を読み込めませんでした"
+    },
+    "turnSummary": {
+      "fileEdited": "1 件のファイルを編集",
+      "filesEdited": "{{value0}} 件のファイルを編集",
+      "fileRead": "1 件のファイルを読み込み",
+      "filesRead": "{{value0}} 件のファイルを読み込み",
+      "search": "1 回検索",
+      "searches": "{{value0}} 回検索",
+      "folderListed": "1 件のフォルダを一覧表示",
+      "foldersListed": "{{value0}} 件のフォルダを一覧表示",
+      "command": "1 件のコマンド",
+      "commands": "{{value0}} 件のコマンド",
+      "webSearch": "1 回ウェブ検索",
+      "webSearches": "{{value0}} 回ウェブ検索",
+      "browserStep": "1 件のブラウザ操作",
+      "browserSteps": "{{value0}} 件のブラウザ操作",
+      "integrationCall": "1 件の連携呼び出し",
+      "integrationCalls": "{{value0}} 件の連携呼び出し",
+      "agent": "1 件の Agent",
+      "agents": "{{value0}} 件の Agent",
+      "planUpdated": "プランを更新",
+      "tool": "1 件のツール",
+      "tools": "{{value0}} 件のツール",
+      "failed": "{{value0}} 件失敗"
+    },
+    "toolSheet": {
+      "failed": "失敗",
+      "done": "完了",
+      "stopped": "停止",
+      "exitCode": "終了コード {{value0}}",
+      "copyFailed": "コピーに失敗しました",
+      "copyCommand": "コマンドをコピー",
+      "copyOutput": "出力をコピー",
+      "command": "コマンド",
+      "output": "出力",
+      "openFile": "ファイルを開く",
+      "copyAnswer": "回答をコピー",
+      "headOnly": "先頭のみ表示しています。残りを読み込むには再度開いてください。",
+      "asked": "依頼",
+      "answer": "回答"
     }
   },
   "common": {

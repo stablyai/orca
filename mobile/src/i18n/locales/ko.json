@@ -885,7 +885,8 @@
       "triedSearchWeb": "웹 검색 시도",
       "task": "작업",
       "scheduling": "예약 중",
-      "scheduled": "예약됨"
+      "scheduled": "예약됨",
+      "opensDetails": "세부 정보 열기"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "전체 메시지 다시 불러오기",
@@ -1430,7 +1431,9 @@
     },
     "eventRow": {
       "running": "실행 중",
-      "failed": "실패"
+      "failed": "실패",
+      "failedValue": "실패",
+      "doneValue": "완료"
     },
     "workerApproval": {
       "allowFor": "{{worker}}에게 {{tool}}을(를) 허용할까요?",
@@ -1594,6 +1597,46 @@
       "serverUnsupported": "이 서버에서는 아직 에이전트를 전환할 수 없음",
       "hostUnreachable": "{{host}}에 연결할 수 없습니다",
       "loadFailed": "에이전트를 불러올 수 없습니다"
+    },
+    "turnSummary": {
+      "fileEdited": "파일 1개 수정됨",
+      "filesEdited": "파일 {{value0}}개 수정됨",
+      "fileRead": "파일 1개 읽음",
+      "filesRead": "파일 {{value0}}개 읽음",
+      "search": "검색 1회",
+      "searches": "검색 {{value0}}회",
+      "folderListed": "폴더 1개 나열됨",
+      "foldersListed": "폴더 {{value0}}개 나열됨",
+      "command": "명령 1개",
+      "commands": "명령 {{value0}}개",
+      "webSearch": "웹 검색 1회",
+      "webSearches": "웹 검색 {{value0}}회",
+      "browserStep": "브라우저 단계 1개",
+      "browserSteps": "브라우저 단계 {{value0}}개",
+      "integrationCall": "통합 호출 1개",
+      "integrationCalls": "통합 호출 {{value0}}개",
+      "agent": "에이전트 1개",
+      "agents": "에이전트 {{value0}}개",
+      "planUpdated": "계획 업데이트됨",
+      "tool": "도구 1개",
+      "tools": "도구 {{value0}}개",
+      "failed": "{{value0}}개 실패"
+    },
+    "toolSheet": {
+      "failed": "실패",
+      "done": "완료",
+      "stopped": "중지됨",
+      "exitCode": "종료 코드 {{value0}}",
+      "copyFailed": "복사 실패",
+      "copyCommand": "명령 복사",
+      "copyOutput": "출력 복사",
+      "command": "명령",
+      "output": "출력",
+      "openFile": "파일 열기",
+      "copyAnswer": "답변 복사",
+      "headOnly": "앞부분만 표시하고 있습니다. 나머지를 불러오려면 다시 여세요.",
+      "asked": "요청",
+      "answer": "답변"
     }
   },
   "common": {
