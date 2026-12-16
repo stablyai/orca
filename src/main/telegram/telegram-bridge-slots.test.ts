@@ -460,13 +460,14 @@ describe('TelegramTurnSlots', () => {
     })
     stalledSweep.resolve()
     await vi.waitFor(() => expect(deletes().length).toBeGreaterThan(deletesBeforeFail))
-    // Wait for the failed sweep's finally block to release the single-flight guard.
-    await new Promise<void>((resolve) => setImmediate(resolve))
     expect(restartedStore.listPendingStatusMessages(BOT_ID).length).toBeGreaterThanOrEqual(1)
     sweepSpy.mockRestore()
     const deletesBeforeRetry = deletes().length
-    await restarted.drainReplies(BOT_ID)
-    await vi.waitFor(() => expect(restartedStore.listPendingStatusMessages(BOT_ID)).toEqual([]))
+    // Repeat drain inside waitFor so a call skipped while the failed sweep is unwinding retries cleanly.
+    await vi.waitFor(async () => {
+      await restarted.drainReplies(BOT_ID)
+      expect(restartedStore.listPendingStatusMessages(BOT_ID)).toEqual([])
+    })
     expect(deletes().length).toBeGreaterThan(deletesBeforeRetry)
     const deletesAfterSweep = deletes().length
     await restarted.drainReplies(BOT_ID)
