@@ -1,15 +1,16 @@
 import { defaultFilter } from 'cmdk'
 import {
-  composeQuickOpenText,
+  type ComposedSearchQuery,
+  composeSearchCandidate,
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '../../../../../shared/quick-open/composed-search-text'
 
-function scoreWorkspaceName(name: string, rawQuery: string, composedQuery: string | null): number {
+function scoreWorkspaceName(name: string, rawQuery: string, query: ComposedSearchQuery): number {
   const score = defaultFilter(name, rawQuery, [])
-  return score > 0 || composedQuery === null
+  return score > 0 || query.composed === null
     ? score
-    : defaultFilter(composeQuickOpenText(name.toLowerCase()), composedQuery, [])
+    : defaultFilter(composeSearchCandidate(name.toLowerCase(), query), query.composed, [])
 }
 
 /** cmdk's own ranking, retried on NFC-composed text so a workspace macOS stored decomposed (NFD) still matches. */
@@ -20,11 +21,11 @@ export function filterWorkspaceComboboxOptions<T extends { displayName: string }
   if (!rawQuery) {
     return worktrees
   }
-  const composedQuery = toComposedSearchQuery(rawQuery).composed
+  const query = toComposedSearchQuery(rawQuery)
   return worktrees
     .map((worktree) => ({
       worktree,
-      score: scoreWorkspaceName(worktree.displayName.trim(), rawQuery, composedQuery)
+      score: scoreWorkspaceName(worktree.displayName.trim(), rawQuery, query)
     }))
     .filter((scored) => scored.score > 0)
     .sort((a, b) => b.score - a.score)

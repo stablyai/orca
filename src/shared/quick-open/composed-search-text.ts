@@ -7,17 +7,33 @@ export function composeQuickOpenText(text: string): string {
 }
 
 // Why: toLowerCase picks ς or σ by position in the word; fold both to σ so the two sides agree.
+export const foldFinalSigma = (text: string): string => text.replaceAll('\u03c2', '\u03c3')
+
 export function lowerQuickOpenText(text: string): string {
-  return composeQuickOpenText(text.toLowerCase()).replaceAll('\u03c2', '\u03c3')
+  const lower = text.toLowerCase()
+  return NON_ASCII.test(lower) ? foldFinalSigma(lower.normalize('NFC')) : lower
 }
 
-export type ComposedSearchQuery = { lower: string; composed: string | null }
+export type ComposedSearchQuery = { lower: string; composed: string | null; foldSigma: boolean }
 
 // Compose after lowercasing; NFC first can leave J + U+030C split. ASCII
 // queries skip the composed fallback, which only helps non-ASCII queries.
 export function toComposedSearchQuery(query: string): ComposedSearchQuery {
   const lower = query.toLowerCase()
-  return { lower, composed: NON_ASCII.test(lower) ? lower.normalize('NFC') : null }
+  if (!NON_ASCII.test(lower)) {
+    return { lower, composed: null, foldSigma: false }
+  }
+  const composed = foldFinalSigma(lower.normalize('NFC'))
+  return { lower, composed, foldSigma: composed.includes('\u03c3') }
+}
+
+// A query without σ matches a folded candidate exactly as an unfolded one, so only sigma queries fold.
+export function composeSearchCandidate(lowerText: string, query: ComposedSearchQuery): string {
+  if (!NON_ASCII.test(lowerText)) {
+    return lowerText
+  }
+  const composed = lowerText.normalize('NFC')
+  return query.foldSigma ? foldFinalSigma(composed) : composed
 }
 
 // Plain match first keeps hits like 'cafe' in a decomposed 'Café'; the composed
@@ -31,7 +47,7 @@ export function matchComposedSearchText<T>(
   if (plain !== null || query.composed === null) {
     return plain
   }
-  const composedText = composeQuickOpenText(lowerText)
+  const composedText = composeSearchCandidate(lowerText, query)
   // Already composed on both sides: the retry would repeat the plain miss.
   return composedText === lowerText && query.composed === query.lower
     ? null

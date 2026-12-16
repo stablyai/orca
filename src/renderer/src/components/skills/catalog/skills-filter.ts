@@ -4,9 +4,9 @@ import type {
 } from '../../../../../shared/skills/discovery/skills'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import {
-  composeQuickOpenText,
+  lowerQuickOpenText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '../../../../../shared/quick-open/composed-search-text'
 import { skillMatchesAgent } from './skill-agent-filter'
 
 export type SkillsFilterState = {
@@ -35,7 +35,7 @@ const composedSkillNames = new WeakMap<DiscoveredSkill, string>()
 function composedSkillName(skill: DiscoveredSkill): string {
   let composed = composedSkillNames.get(skill)
   if (composed === undefined) {
-    composed = composeQuickOpenText(skill.name.toLowerCase())
+    composed = lowerQuickOpenText(skill.name)
     composedSkillNames.set(skill, composed)
   }
   return composed
