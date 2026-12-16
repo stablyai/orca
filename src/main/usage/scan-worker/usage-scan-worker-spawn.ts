@@ -16,6 +16,7 @@ import type {
   UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
 import {
+  scanAntigravityUsageOnWorker,
   scanClaudeUsageOnWorker,
   scanCodexUsageOnWorker,
   scanMuseUsageOnWorker,
@@ -129,6 +130,19 @@ export function scanMuseUsageFilesViaWorker(
     async (body) => (await getSharedClient()).scan(body),
     worktrees,
     sourceCache
+  )
+}
+
+export function scanAntigravityUsageFilesViaWorker(
+  worktrees: UsageScanWorktreeRef[],
+  sourceCache: UsageSourceCacheRef,
+  roots: Parameters<typeof scanAntigravityUsageOnWorker>[3]
+): ReturnType<typeof scanAntigravityUsageOnWorker> {
+  return scanAntigravityUsageOnWorker(
+    async (body) => (await getSharedClient()).scan(body),
+    worktrees,
+    sourceCache,
+    roots
   )
 }
 

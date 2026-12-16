@@ -40,6 +40,10 @@ export function UsageOverviewPane(): React.JSX.Element {
   const museScanState = useAppStoreKey('museUsageScanState')
   const museSummary = useAppStoreKey('museUsageSummary')
   const museDaily = useAppStoreKey('museUsageDaily')
+  const antigravityFailure = useAppStoreKey('antigravityUsageFailure')
+  const antigravityScanState = useAppStoreKey('antigravityUsageScanState')
+  const antigravitySummary = useAppStoreKey('antigravityUsageSummary')
+  const antigravityDaily = useAppStoreKey('antigravityUsageDaily')
   const observeClaudeUsage = appStoreActions.observeClaudeUsage
   const observeCodexUsage = appStoreActions.observeCodexUsage
   const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
@@ -52,12 +56,15 @@ export function UsageOverviewPane(): React.JSX.Element {
   const enableCodexUsage = appStoreActions.enableCodexUsage
   const enableOpenCodeUsage = appStoreActions.enableOpenCodeUsage
   const enableMuseUsage = appStoreActions.enableMuseUsage
+  const refreshAntigravityUsage = appStoreActions.refreshAntigravityUsage
+  const enableAntigravityUsage = appStoreActions.enableAntigravityUsage
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
   useUsageObservation(observeCodexUsage)
   useUsageObservation(observeOpenCodeUsage)
   useUsageObservation(observeMuseUsage)
+  useUsageObservation(appStoreActions.observeAntigravityUsage)
 
   const overview = useMemo(
     () =>
@@ -81,9 +88,17 @@ export function UsageOverviewPane(): React.JSX.Element {
           scanState: museScanState,
           summary: museSummary,
           daily: museDaily
+        },
+        antigravity: {
+          scanState: antigravityScanState,
+          summary: antigravitySummary,
+          daily: antigravityDaily
         }
       }),
     [
+      antigravityDaily,
+      antigravityScanState,
+      antigravitySummary,
       claudeDaily,
       claudeScanState,
       claudeSummary,
@@ -105,7 +120,8 @@ export function UsageOverviewPane(): React.JSX.Element {
     { name: 'Claude', message: usageFailureMessage(claudeFailure, t) },
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
-    { name: 'Muse', message: usageFailureMessage(museFailure, t) }
+    { name: 'Muse', message: usageFailureMessage(museFailure, t) },
+    { name: 'Antigravity', message: usageFailureMessage(antigravityFailure, t) }
   ]
   const failureGroups = new Map<string, string[]>()
   for (const { name, message } of failures) {
@@ -117,7 +133,8 @@ export function UsageOverviewPane(): React.JSX.Element {
     claude: claudeScanState,
     codex: codexScanState,
     opencode: openCodeScanState,
-    muse: museScanState
+    muse: museScanState,
+    antigravity: antigravityScanState
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
   const canRefresh =
@@ -138,6 +155,9 @@ export function UsageOverviewPane(): React.JSX.Element {
         : Promise.resolve(),
       museScanState?.enabled || museFailure || !museScanState
         ? refreshMuseUsage()
+        : Promise.resolve(),
+      antigravityScanState?.enabled || antigravityFailure || !antigravityScanState
+        ? refreshAntigravityUsage()
         : Promise.resolve()
     ])
   }
@@ -329,8 +349,10 @@ export function UsageOverviewPane(): React.JSX.Element {
                   void enableCodexUsage()
                 } else if (provider.id === 'opencode') {
                   void enableOpenCodeUsage()
-                } else {
+                } else if (provider.id === 'muse') {
                   void enableMuseUsage()
+                } else {
+                  void enableAntigravityUsage()
                 }
               }}
             />

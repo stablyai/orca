@@ -1,10 +1,11 @@
 import type {
   BackendConnectionListener,
-  BackendConnectionPurpose
+  BackendConnectionPurpose,
+  UsageProviderKey
 } from '../../shared/backend/backend-service-constants'
 import type { PreloadApi } from '../api-types'
 
-type UsageProviderApiKey = 'claudeUsage' | 'codexUsage' | 'openCodeUsage' | 'museUsage'
+type UsageProviderApiKey = UsageProviderKey
 type UsageProviderApi = PreloadApi[UsageProviderApiKey]
 type UsageRangeArgs = { scope: string; range: string }
 
