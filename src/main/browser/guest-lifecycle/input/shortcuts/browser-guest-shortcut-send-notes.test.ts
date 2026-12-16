@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm'
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import { forwardGuestShortcutInput } from './browser-guest-shortcut-dispatch'
@@ -79,7 +80,7 @@ describe('forwardGuestShortcutInput send notes shortcut', () => {
 })
 
 describe('setupGuestShortcutForwarding send notes shortcut', () => {
-  function setup(bindings: string[], executeJavaScript: () => Promise<unknown>) {
+  function setup(bindings: string[], executeJavaScript: (script: string) => Promise<unknown>) {
     const guest = Object.assign(new EventEmitter(), { executeJavaScript: vi.fn(executeJavaScript) })
     const send = vi.fn()
     const dispose = setupGuestShortcutForwarding({
@@ -93,6 +94,35 @@ describe('setupGuestShortcutForwarding send notes shortcut', () => {
     })
     return { guest, send, dispose }
   }
+
+  it.each([
+    ['custom host', { localName: 'note-field', shadowRoot: null }, false],
+    ['standard host', { localName: 'div', shadowRoot: null }, false],
+    [
+      'open root',
+      {
+        localName: 'note-field',
+        shadowRoot: { activeElement: { localName: 'input', tagName: 'INPUT' } }
+      },
+      false
+    ],
+    ['button', { localName: 'button', tagName: 'BUTTON' }, true],
+    ['page', { localName: 'body', matches: () => false }, true]
+  ] as const)(
+    'checks guest focus before forwarding from a %s',
+    async (_, activeElement, forwards) => {
+      const { guest, send, dispose } = setup(['Mod+Alt+Shift+9'], async (script) =>
+        runInNewContext(script, { document: { activeElement } })
+      )
+      try {
+        guest.emit('before-input-event', { preventDefault: vi.fn() }, notesInput)
+        await new Promise((resolve) => setImmediate(resolve))
+        expect(send).toHaveBeenCalledTimes(forwards ? 1 : 0)
+      } finally {
+        dispose()
+      }
+    }
+  )
 
   it('leaves the key with the page when the focus check fails', async () => {
     const { guest, send, dispose } = setup(['Mod+Alt+Shift+9'], () =>

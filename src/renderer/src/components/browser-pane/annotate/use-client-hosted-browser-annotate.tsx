@@ -58,6 +58,7 @@ export function useClientHostedBrowserAnnotate(
   const browserHostGeneration = placement?.browserHostGeneration
   const pageHostGeneration = placement?.pageHostGeneration
   const toolSwitch = useBrowserPageAnnotateTools({
+    annotationSend: annotate.annotationSend,
     grab: annotate.grab,
     grabAnnotations: annotate.grabAnnotations,
     markup,

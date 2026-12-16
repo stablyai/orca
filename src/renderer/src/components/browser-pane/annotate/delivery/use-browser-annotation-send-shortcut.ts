@@ -9,15 +9,19 @@ export function useBrowserAnnotationSendShortcut(
   send: {
     /** Empty when no annotation can be sent right now. */
     browserAnnotationsPrompt: string
+    handleAnnotationBannerSendOpenChange: (open: boolean) => void
     handleAnnotationTraySendOpenChange: (open: boolean) => void
   },
+  paletteActive: boolean,
   /** Absent while the page is hidden or its surface leaves chords to another owner. */
   shortcuts?: { workspaceId: string; chromeShortcutScope: BrowserChromeShortcutScope }
 ): void {
   const chromeShortcutScope = shortcuts?.chromeShortcutScope ?? 'inactive'
   const workspaceId = shortcuts?.workspaceId
   const prompt = send.browserAnnotationsPrompt
-  const openTraySend = send.handleAnnotationTraySendOpenChange
+  const openSend = paletteActive
+    ? send.handleAnnotationBannerSendOpenChange
+    : send.handleAnnotationTraySendOpenChange
   useEffect(
     () =>
       registerBrowserAnnotationSendShortcut((request) => {
@@ -38,9 +42,9 @@ export function useBrowserAnnotationSendShortcut(
         if (!prompt) {
           return 'empty'
         }
-        openTraySend(true)
+        openSend(true)
         return 'opened'
       }),
-    [browserTabId, chromeShortcutScope, openTraySend, prompt, workspaceId]
+    [browserTabId, chromeShortcutScope, openSend, prompt, workspaceId]
   )
 }

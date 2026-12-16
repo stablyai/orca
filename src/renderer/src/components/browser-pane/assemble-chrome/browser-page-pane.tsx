@@ -264,6 +264,7 @@ export function BrowserPagePane({
     setFindOpen
   })
   const toolSwitch = useBrowserPageAnnotateTools({
+    annotationSend,
     grab,
     grabAnnotations,
     markup,

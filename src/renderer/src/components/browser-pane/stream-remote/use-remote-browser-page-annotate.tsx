@@ -120,6 +120,7 @@ export function useRemoteBrowserPageAnnotate({
     subscribeFrames
   )
   const toolSwitch = useBrowserPageAnnotateTools({
+    annotationSend: annotate.annotationSend,
     grab: annotate.grab,
     grabAnnotations: annotate.grabAnnotations,
     markup,
