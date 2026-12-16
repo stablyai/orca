@@ -10,6 +10,11 @@ import type { NativeChatMessage } from '../../native-chat-types'
 import { projectStructuredItemToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
 import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/agent-session-turn-record'
 import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
+import { restartDisplayMessage } from '../notices/native-chat-provider-retry-runs'
+
+export function createNativeChatDisplayProjection(project: ItemProjector) {
+  return createStructuredQuestionProjection((item) => restartDisplayMessage(item, project(item)))
+}
 
 type Projection = { message: NativeChatMessage | null; questionKey: string | null }
 type ItemProjector = (item: AgentJournalRenderItem) => NativeChatMessage | null
@@ -70,8 +75,7 @@ function projectItem(
   let message = projectMessage(item)
   let key: string | null = null
   if (body.kind === 'question') {
-    const questions = body.questions?.length ? body.questions : [{ question: body.question }]
-    key = questionKey(questions)
+    key = questionKey(body.questions?.length ? body.questions : [body])
     if (body.resolution.state === 'pending') {
       // A system row preserves question identity through tool folding; the receipt renders its body.
       message = {
@@ -273,10 +277,7 @@ export function createStructuredQuestionProjection(
   projectMessage: ItemProjector = projectStructuredItemToNativeChat
 ) {
   const projections = new WeakMap<AgentJournalRenderItem, Projection>()
-  const histories = new WeakMap<
-    readonly AgentJournalRenderItem[],
-    ReturnType<typeof projectQuestions>
-  >()
+  const histories = new WeakMap<readonly AgentJournalRenderItem[], QuestionTranscript>()
   const project = (item: AgentJournalRenderItem) => projectItem(item, projections, projectMessage)
   const transcript = (items: readonly AgentJournalRenderItem[]) => {
     let projection = histories.get(items)
@@ -298,11 +299,8 @@ export function createStructuredQuestionProjection(
         previous = reused
       } else {
         const projection = transcript(items)
-        previous = {
-          items,
-          projection,
-          rowOf: questionRowIndexes(items, projection.messages, project)
-        }
+        const rowOf = questionRowIndexes(items, projection.messages, project)
+        previous = { items, projection, rowOf }
       }
       return previous.projection
     }
@@ -310,6 +308,7 @@ export function createStructuredQuestionProjection(
   return {
     transcript,
     stream,
+    messageFor: (item: AgentJournalRenderItem) => project(item).message,
     messages: (items: readonly AgentJournalRenderItem[]) => transcript(items).messages
   }
 }

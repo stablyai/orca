@@ -59,6 +59,7 @@ export const NATIVE_CHAT_ROLES = ['user', 'assistant', 'tool', 'reasoning', 'sys
 export type NativeChatRole = (typeof NATIVE_CHAT_ROLES)[number]
 
 export type NativeChatTextBlock = {
+  restartFailureId?: string
   type: 'text'
   text: string
   /** Optional journal display hints; readers narrow only the values they know. */
@@ -252,6 +253,7 @@ export type NativeChatBlock =
 
 /** Structured rows preserve journal producer linkage; terminal-backed rows omit it. */
 export type NativeChatMessage = NativeChatJournalRowFields & {
+  restartArtifact?: 'instruction' | 'note' | 'startFailure'
   /** Client projection: this answer preceded a goal check grouped into its goal row. */
   goalCheckAnswer?: true
   /** The journal revision a structured row was saved at: a save bumps it, live text keeps it. */
@@ -362,9 +364,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
 
 /** Split reasoning and its answer share the provider's row identity. */
 export function nativeChatSemanticRowId(message: NativeChatMessage): string {
-  return message.role === 'reasoning' && message.id.endsWith(':reasoning')
-    ? message.id.slice(0, -':reasoning'.length)
-    : message.id
+  const { role, id } = message
+  return role === 'reasoning' && id.endsWith(':reasoning') ? id.slice(0, -':reasoning'.length) : id
 }
 
 /** New hosts expose the cursor; older messages retain their reasoning/answer id convention. */

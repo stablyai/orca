@@ -10,7 +10,10 @@ import {
   isAgentSessionContextClear,
   isNativeChatContextClear
 } from '../conversation-context/agent-session-context-clear'
-import { isNativeChatProviderRetryRow } from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
+import {
+  endsRestartRun,
+  isNativeChatProviderRetryRow
+} from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
 import {
   compareNativeChatTranscriptMessages,
   sameNativeChatRowPlacement
@@ -24,6 +27,7 @@ import { projectStructuredItemsToNativeChat } from './structured-agent-session-p
 import { deliveredAgentMailRow } from './structured-agent-session-echo-rows'
 import {
   projectStructuredAgentSessionMessageRows,
+  type DisplayItemProjector,
   type StructuredAgentSessionItemProjector,
   type StructuredAgentSessionMessageRows,
   type StructuredAgentSessionOptimisticMessage
@@ -40,8 +44,12 @@ function drawsOnlyItsOwnRow(item: AgentJournalRenderItem): boolean {
   )
 }
 
-function independentRow(row: NativeChatMessage | undefined): boolean {
-  return row === undefined || (!isNativeChatProviderRetryRow(row) && !isNativeChatContextClear(row))
+function independentRow(row: NativeChatMessage, canClaimStartFailure: boolean): boolean {
+  return (
+    (!row.restartArtifact || (row.restartArtifact === 'startFailure' && !canClaimStartFailure)) &&
+    !isNativeChatProviderRetryRow(row) &&
+    !isNativeChatContextClear(row)
+  )
 }
 
 type MessageStream = StructuredAgentSessionMessageRows & {
@@ -128,8 +136,8 @@ function reuseMessages(
     if (
       at === undefined ||
       (drawn !== old && (!queuedId || deliveredAgentMailRow(old, queuedId) !== drawn)) ||
-      !independentRow(old) ||
-      !independentRow(row) ||
+      !independentRow(old, previous.canClaimStartFailure) ||
+      !independentRow(row, previous.canClaimStartFailure) ||
       !sameNativeChatRowPlacement(old, row)
     ) {
       return null
@@ -158,10 +166,11 @@ function reuseMessages(
     return null
   }
   const rows = projectItems(appended)
+  let { canClaimStartFailure } = previous
   let last = previous.output[previous.conversationEnd - 1]
   for (const row of rows) {
     if (
-      !independentRow(row) ||
+      !independentRow(row, canClaimStartFailure) ||
       !row.journalPosition ||
       previous.rowAt.has(row.id) ||
       previous.submissionIds.has(row.id) ||
@@ -169,6 +178,9 @@ function reuseMessages(
       (last && compareNativeChatTranscriptMessages(last, row) >= 0)
     ) {
       return null
+    }
+    if (canClaimStartFailure && endsRestartRun(row)) {
+      canClaimStartFailure = false
     }
     last = row
   }
@@ -184,6 +196,7 @@ function reuseMessages(
       ...rows,
       ...base.slice(previous.conversationEnd)
     ],
+    canClaimStartFailure,
     conversationEnd: previous.conversationEnd + rows.length
   }
 }
@@ -191,7 +204,8 @@ function reuseMessages(
 /** One consumer's messages across commits: re-derive only revised or appended items when nothing else can
  * change, else project in full. */
 export function createStructuredAgentSessionMessageProjection(
-  projectItems: StructuredAgentSessionItemProjector = projectStructuredItemsToNativeChat
+  projectItems: StructuredAgentSessionItemProjector = projectStructuredItemsToNativeChat,
+  messageFor?: DisplayItemProjector
 ) {
   let previous: MessageStream | null = null
   return (
@@ -208,7 +222,13 @@ export function createStructuredAgentSessionMessageProjection(
     previous =
       reused ??
       withRowIndex(
-        projectStructuredAgentSessionMessageRows(items, optimistic, submissions, projectItems),
+        projectStructuredAgentSessionMessageRows(
+          items,
+          optimistic,
+          submissions,
+          projectItems,
+          messageFor
+        ),
         items,
         optimistic,
         submissions

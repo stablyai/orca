@@ -10,7 +10,10 @@ import {
   agentJournalSubmissionReturnedToCard,
   isQueuedAgentJournalSubmission
 } from '../requests/agent-session-queued-submission'
-import { collapseProviderRetryRuns } from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
+import {
+  collapseProviderRetryRuns,
+  partitionTranscriptItems
+} from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
 import {
   keepStoppedSendsInSendOrder,
   placeStoppedSends,
@@ -150,17 +153,26 @@ export function projectStructuredAgentSessionMessages(
   items: readonly AgentJournalRenderItem[],
   optimistic: readonly StructuredAgentSessionOptimisticMessage[],
   submissions: readonly AgentJournalSubmission[],
-  projectItems = projectStructuredItemsToNativeChat
+  projectItems = projectStructuredItemsToNativeChat,
+  messageFor?: DisplayItemProjector
 ): NativeChatMessage[] {
-  return projectStructuredAgentSessionMessageRows(items, optimistic, submissions, projectItems)
-    .output
+  return projectStructuredAgentSessionMessageRows(
+    items,
+    optimistic,
+    submissions,
+    projectItems,
+    messageFor
+  ).output
 }
 
 export type StructuredAgentSessionItemProjector = (
   items: readonly AgentJournalRenderItem[]
 ) => NativeChatMessage[]
 
+export type DisplayItemProjector = (item: AgentJournalRenderItem) => NativeChatMessage | null
+
 export type StructuredAgentSessionMessageRows = {
+  canClaimStartFailure: boolean
   output: NativeChatMessage[]
   /** Rows before the held cards and optimistic echoes. */
   conversationEnd: number
@@ -171,7 +183,8 @@ export function projectStructuredAgentSessionMessageRows(
   items: readonly AgentJournalRenderItem[],
   optimistic: readonly StructuredAgentSessionOptimisticMessage[],
   submissions: readonly AgentJournalSubmission[],
-  projectItems: StructuredAgentSessionItemProjector
+  projectItems: StructuredAgentSessionItemProjector,
+  messageFor?: DisplayItemProjector
 ): StructuredAgentSessionMessageRows {
   // Keep stopped-before-start sends in conversation history; queued handoffs stay in their cards.
   const stoppedBeforeStart = new Map(
@@ -197,15 +210,8 @@ export function projectStructuredAgentSessionMessageRows(
     items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
   )
   const replacedFailures = resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
-  const visibleItems: AgentJournalRenderItem[] = []
-  const unsentItems: AgentJournalRenderItem[] = []
-  for (const item of items) {
-    if (inPlace.has(item.itemId)) {
-      unsentItems.push(item)
-    } else if (!rejected.has(item.itemId) && !replacedFailures.has(item.itemId)) {
-      visibleItems.push(item)
-    }
-  }
+  const { visibleItems, unsentItems, pendingBoundary, restartBoundaries } =
+    partitionTranscriptItems(items, rejected, inPlace, replacedFailures, messageFor)
   const journalled = new Set(visibleItems.map((item) => item.itemId))
   const submissionsByItemId = new Map(
     submissions.map((submission) => [
@@ -258,9 +264,8 @@ export function projectStructuredAgentSessionMessageRows(
   if (shownStopped.size > 0) {
     moved = keepStoppedSendsInSendOrder(delivered, stoppedBeforeStart, shownStopped) || moved
   }
-  const ordered = moved
-    ? Array.from(collapseProviderRetryRuns(delivered)).sort(compareNativeChatTranscriptMessages)
-    : collapseProviderRetryRuns(delivered)
+  const { rows, canClaimStartFailure } = collapseProviderRetryRuns(delivered, restartBoundaries)
+  const ordered = moved ? rows.sort(compareNativeChatTranscriptMessages) : rows
   const conversation =
     shownStopped.size > 0 ? withStopRowsAfterStoppedSends(ordered, shownStopped) : ordered
   // Merge unsent rows at journal positions after stop grouping so each run retains one stop notice.
@@ -280,6 +285,7 @@ export function projectStructuredAgentSessionMessageRows(
   ]
   return {
     output,
+    canClaimStartFailure: canClaimStartFailure && !pendingBoundary,
     conversationEnd: placed.length,
     hasStoppedSends: stoppedBeforeStart.size > 0
   }

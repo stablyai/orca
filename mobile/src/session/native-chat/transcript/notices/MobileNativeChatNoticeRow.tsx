@@ -41,7 +41,7 @@ import { mobileNativeChatNoticeStylesSheet } from './mobile-native-chat-notice-s
 import { MobileNativeChatToneIcon } from './MobileNativeChatToneIcon'
 import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
-import { noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
+import { noticeDetailText, noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
@@ -127,19 +127,20 @@ export function MobileNativeChatNoticeRow({
   const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
-  const failureDetail = agentSessionFailureDetailText(failure)
+  // Built before sign-in, so a finished Sign in clears it like any failure's detail.
+  const failureDetail = noticeDetailText(notice, agentSessionFailureDetailText(failure), names, t)
   // A setup failure a later successful turn resolved reads as history: muted, with no action.
+  const failureId = notice.restartFailureId ?? cardId
   const resolved =
     isAgentSessionSetupFailureKind(failure?.kind) &&
-    cardId !== undefined &&
-    names.unresolvedFailureRows !== undefined &&
-    !names.unresolvedFailureRows.has(cardId)
+    failureId !== undefined &&
+    names.unresolvedFailureRows?.has(failureId) === false
   const { signIn, shownText, detail, signedIn } = nativeChatNoticeSignIn({
     failure: failure?.kind === 'notSignedIn' && !resolved ? failure : null,
-    rowId: cardId,
+    rowId: failureId,
     names,
     lineText,
-    failureDetail,
+    failureDetail: resolved && notice.restartFailureId ? undefined : failureDetail,
     t
   })
   const muted = resolved || signedIn

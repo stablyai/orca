@@ -11,6 +11,10 @@ import { hasJournalLookupIndex } from './journal-sql-index-presence'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
 
+import { isClippedRestartContinuationInstruction } from '../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+
+const OUTLINE_VERSION = 3
+
 export type JournalOutlineCache = {
   sessionId: string
   epoch: string
@@ -39,9 +43,9 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
       const outline = scope.decode<AgentSessionConversationOutline & { cacheVersion?: number }>(
         stored.outline_json
       )
-      // Stamped outlines were built with the restart message removed.
-      if (outline.cacheVersion === undefined) {
-        return { outline }
+      const { cacheVersion, ...current } = outline
+      if (cacheVersion === OUTLINE_VERSION) {
+        return { outline: current }
       }
     } catch {
       // A damaged cache can be reconstructed from the current compact source.
@@ -54,18 +58,26 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
     : `SELECT outline_source_json FROM journal_items
     INDEXED BY journal_items_visible_position WHERE session_id=? AND epoch=? AND hidden=0
     AND outline_source_json IS NOT NULL ORDER BY sequence,sequence_index,ordinal`
-  const sources = db
-    .prepare(sourcesSql)
-    .all(...prefix)
-    .map((row) => scope.decode<JournalOutlineSource>(row.outline_source_json))
-  const byId = new Map(sources.map((source) => [source.item.itemId, source]))
+  const items = []
+  const byId = new Map<string, JournalOutlineSource>()
+  for (const row of db.prepare(sourcesSql).all(...prefix)) {
+    const source = scope.decode<JournalOutlineSource>(row.outline_source_json)
+    const { message, item } = source
+    const block =
+      message?.role === 'user' && message.blocks.length === 1 ? message.blocks[0] : undefined
+    if (block?.type === 'text' && isClippedRestartContinuationInstruction(block.text)) {
+      continue
+    }
+    items.push(item)
+    byId.set(item.itemId, source)
+  }
   const submissions = db
     .prepare(`SELECT outline_json FROM journal_submission_attempts
     INDEXED BY journal_submission_ordinal WHERE session_id=? AND epoch=? AND current=1 ORDER BY ordinal`)
     .all(...prefix)
     .map((row) => scope.decode<AgentJournalSubmission>(row.outline_json))
   const entries = projectAgentSessionConversationOutline(
-    sources.map((source) => source.item),
+    items,
     submissions,
     (messages, keys) => {
       const replies = new Map<string, string>()
@@ -100,7 +112,7 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
       sequence,
       revision,
       budgetBytes,
-      json: JSON.stringify(outline)
+      json: JSON.stringify({ ...outline, cacheVersion: OUTLINE_VERSION })
     } satisfies JournalOutlineCache
   }
 }
