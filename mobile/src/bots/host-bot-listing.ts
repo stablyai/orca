@@ -106,12 +106,10 @@ export type HostBotListing =
 
 /** Merges a fresh listing into the previous list, retaining groups/thread facts only for the same installation. */
 export function mergeHostBotListing(
-  previous: readonly HostBotListing[],
-  hostId: ExecutionHostId,
+  last: HostBotListing | undefined,
   listing: HostBotListing,
   threads: boolean
-): readonly HostBotListing[] {
-  const last = previous.find((entry) => entry.hostId === hostId)
+): HostBotListing {
   const sameInstall =
     listing.kind === 'listed' &&
     last?.kind === 'listed' &&
@@ -126,10 +124,7 @@ export function mergeHostBotListing(
     ...(keepOwnWork && kept.ownChats ? { ownChats: kept.ownChats } : {}),
     ...(keepOwnWork && kept.othersWork ? { othersWork: kept.othersWork } : {})
   }
-  return [
-    ...previous.filter((entry) => entry.hostId !== hostId),
-    { ...listing, ...threadFacts, ...(groups ? { groups } : {}) }
-  ]
+  return { ...listing, ...threadFacts, ...(groups ? { groups } : {}) }
 }
 
 /** A down server's word, as its workspace pill says it; a computer that's simply away is "Offline",

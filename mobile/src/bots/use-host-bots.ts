@@ -9,21 +9,17 @@ import { shownHostBotListings, type HostBotListing } from './host-bot-listing'
 import { hostBotsKey } from './host-bots-read'
 import type { ListingTarget } from './host-bot-listing-read'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
-import { listingOptions, MAX_RETRIES, scheduleListing } from './host-bot-listing-query'
+import {
+  deadlineFor,
+  listingOptions,
+  MAX_RETRIES,
+  botTimers,
+  retryListings
+} from './host-bot-listing-query'
 import { useKeptServerBotListings } from './use-kept-server-bot-listings'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 const NO_LISTINGS: readonly HostBotListing[] = []
-
-export type HostBotsResult = {
-  listings: readonly HostBotListing[]
-  /** Any active target's first read is still pending or auto-retrying, or a confirmed down server is hydrating from disk. */
-  pending: boolean
-  /** Paired host answered with 0 bots and 0 groups. */
-  localConfirmedEmpty: boolean
-  /** Paired host confirmed Bots are switched off. */
-  botsOff: boolean
-}
 
 /** Each host's bots for its list: the paired host's, and every relayed server's, as `shownHostBotListings` keeps them. */
 export function useHostBots(args: {
@@ -40,7 +36,7 @@ export function useHostBots(args: {
   refreshGeneration?: number
   /** True while a kept-mounted sidebar is hidden: stops timers and reads while preserving listings. */
   paused?: boolean
-}): HostBotsResult {
+}) {
   const t = useMobileTranslation()
   const {
     client,
@@ -49,46 +45,43 @@ export function useHostBots(args: {
     hostCapabilities,
     hostLabel,
     serverHosts,
-    confirmedServerHosts,
+    confirmedServerHosts: confirmed,
     refreshGeneration = 0,
     paused = false
   } = args
   const cache = useQueryClient()
-  const connected = connState === 'connected'
   const relaysCreate = hostCapabilities.includes(BOTS_CREATE_RUNTIME_CAPABILITY)
+  const [listings, setListings] = useState<readonly HostBotListing[]>(NO_LISTINGS)
+  const [listedFor, setListedFor] = useState(pairedHostId)
+  const retained = useMemo(
+    () => new Map((listedFor === pairedHostId ? listings : NO_LISTINGS).map((l) => [l.hostId, l])),
+    [listedFor, pairedHostId, listings]
+  )
   const targets: ListingTarget[] = []
   if (client && pairedHostId) {
-    targets.push({
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      hostLabel,
-      client,
-      key: hostBotsKey(pairedHostId)
-    })
-    for (const host of confirmedServerHosts ?? []) {
-      if (host.relay !== 'ready') {
-        continue
-      }
-      const scoped = rpcClientForExecutionHost(client, hostCapabilities, host.hostId)
+    const key = hostBotsKey(pairedHostId)
+    targets.push({ hostId: LOCAL_EXECUTION_HOST_ID, hostLabel, client, key })
+    for (const { hostId, label, relay, installationId } of confirmed ?? []) {
+      const scoped =
+        relay === 'ready' && rpcClientForExecutionHost(client, hostCapabilities, hostId)
       if (scoped) {
-        targets.push({
-          hostId: host.hostId,
-          hostLabel: host.label,
-          client: scoped,
-          key: hostBotsKey(pairedHostId, host.hostId),
-          ...(host.installationId ? { installationId: host.installationId } : {})
-        })
+        const key = hostBotsKey(pairedHostId, hostId)
+        targets.push({ hostId, hostLabel: label, client: scoped, key, installationId })
       }
     }
   }
-  const enabled = connected && !paused
-  const queries = targets.map((target) => listingOptions(client!, pairedHostId!, target, enabled))
+  const enabled = connState === 'connected' && !paused
+  const queries = targets.map((target) =>
+    listingOptions(client!, pairedHostId!, target, enabled, retained.get(target.hostId))
+  )
   const { live, failed, waiting, deadlines } = useQueries({
     queries,
+    subscribed: !paused,
     combine(results) {
       const live: HostBotListing[] = []
       const failed: ListingTarget['hostId'][] = []
       let waiting = false
-      const deadlines = results.map((result, index) => {
+      const deadlines = (paused ? [] : results).map((result, index) => {
         if (result.data) {
           live.push(result.data.listing)
         } else if (result.isError && result.errorUpdateCount > MAX_RETRIES) {
@@ -96,88 +89,60 @@ export function useHostBots(args: {
         } else {
           waiting = true
         }
-        return {
-          key: queries[index]!.queryKey,
-          dataAt: result.dataUpdatedAt,
-          errorAt: result.errorUpdatedAt,
-          fetch: result.fetchStatus
-        }
+        return deadlineFor(queries[index]!.queryKey, result)
       })
       return { live, failed, waiting, deadlines }
     }
   })
-  // A warm mount paints the current answers immediately. Keep them for disconnected hosts.
-  const [listings, setListings] = useState<readonly HostBotListing[]>(live)
-  const [listedFor, setListedFor] = useState(pairedHostId)
-  const [lastLive, setLastLive] = useState(live)
-  if (lastLive !== live || listedFor !== pairedHostId) {
+  const [lastLive, setLastLive] = useState<HostBotListing[]>()
+  if ((!paused && lastLive !== live) || listedFor !== pairedHostId) {
     setListedFor(pairedHostId)
     setLastLive(live)
-    const prior = listedFor === pairedHostId ? listings : NO_LISTINGS
-    setListings([
-      ...live,
-      ...prior.filter((entry) => !live.some((answer) => answer.hostId === entry.hostId))
-    ])
+    const next = new Map(retained)
+    for (const entry of live) {
+      next.set(entry.hostId, entry)
+    }
+    setListings([...next.values()])
   }
+  const timers = useMemo(() => botTimers(cache), [cache])
+  useEffect(() => () => timers([]), [timers])
   const lastRefreshGeneration = useRef(refreshGeneration)
   useEffect(() => {
-    if (!enabled) {
-      return
-    }
-    if (lastRefreshGeneration.current !== refreshGeneration) {
+    timers(enabled ? deadlines : [])
+    if (enabled && lastRefreshGeneration.current !== refreshGeneration) {
       lastRefreshGeneration.current = refreshGeneration
-      void cache.resetQueries({
-        queryKey: ['orca', pairedHostId, 'bots.listing'],
-        type: 'active',
-        predicate: ({ state }) =>
-          !state.data && state.status === 'error' && state.fetchStatus === 'idle'
-      })
+      if (pairedHostId) {
+        retryListings(cache, pairedHostId)
+      }
     }
-    const timers = deadlines.map(({ key }) => scheduleListing(cache, key))
-    return () => timers.forEach((timer) => clearTimeout(timer))
-  }, [cache, enabled, deadlines, refreshGeneration, pairedHostId])
+  }, [cache, enabled, deadlines, refreshGeneration, pairedHostId, timers])
 
   const hydratedServerIds = useKeptServerBotListings({
     pairedHostId,
-    serverHosts: confirmedServerHosts ?? serverHosts,
+    serverHosts: paused ? [] : (confirmed ?? serverHosts),
     listings,
     setListings
   })
-  const failedHostIds = useMemo(() => new Set(failed), [failed])
-  const pending =
-    enabled &&
-    (waiting ||
-      !!confirmedServerHosts?.some(
-        (host) =>
-          host.relay !== 'ready' &&
-          host.relay !== 'update-needed' &&
-          !hydratedServerIds.has(host.hostId) &&
-          !listings.some(
-            (l) =>
-              l.hostId === host.hostId &&
-              l.kind === 'listed' &&
-              l.installationId === host.installationId
-          )
-      ))
+  const hydrating = confirmed?.some(({ hostId, relay, installationId }) => {
+    const last = retained.get(hostId)
+    return (
+      relay !== 'ready' &&
+      relay !== 'update-needed' &&
+      !hydratedServerIds.has(hostId) &&
+      !(last?.kind === 'listed' && last.installationId === installationId)
+    )
+  })
+  const pending = enabled && (waiting || !!hydrating)
   const shownListings = useMemo(
     () =>
       shownHostBotListings(listings, serverHosts, t, {
-        confirmedServerHosts,
+        confirmedServerHosts: confirmed,
         hydratedServerIds,
-        failedHostIds,
+        failedHostIds: new Set(failed),
         relaysCreate,
         localHostLabel: hostLabel
       }),
-    [
-      listings,
-      serverHosts,
-      t,
-      confirmedServerHosts,
-      hydratedServerIds,
-      failedHostIds,
-      hostLabel,
-      relaysCreate
-    ]
+    [listings, serverHosts, t, confirmed, hydratedServerIds, failed, hostLabel, relaysCreate]
   )
 
   const localListing = live.find((listing) => listing.hostId === LOCAL_EXECUTION_HOST_ID)
@@ -188,13 +153,5 @@ export function useHostBots(args: {
     Array.isArray(localListing.groups) &&
     localListing.groups.length === 0
 
-  return useMemo(
-    () => ({
-      listings: shownListings,
-      pending,
-      localConfirmedEmpty,
-      botsOff
-    }),
-    [shownListings, pending, localConfirmedEmpty, botsOff]
-  )
+  return { listings: shownListings, pending, localConfirmedEmpty, botsOff }
 }

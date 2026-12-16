@@ -36,7 +36,7 @@ function afterReadsOf(queryClient: QueryClient): Map<string, AfterRead> {
     const after = pending.get(query.queryHash)
     if (type === 'updated' && after && query.state.fetchStatus === 'idle') {
       pending.delete(query.queryHash)
-      if (after === 'refetch') {
+      if (after === 'refetch' && query.isActive()) {
         refetchHostQueryAfterInFlight(queryClient, query)
       } else {
         void markStale(queryClient, query)

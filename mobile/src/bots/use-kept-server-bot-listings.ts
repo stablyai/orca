@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { HostBotListing } from './host-bot-listing'
 import { keepServerBotListing, readKeptServerBotListings } from './kept-server-bot-listings'
 import { useKeptByKey } from '../hooks/use-kept-by-key'
 
-const NO_SLOTS: ReadonlySet<string> = new Set()
+const EMPTY: ReadonlySet<ExecutionHostId> = new Set()
 
 /** Starts each listed server from its kept listing, keeps each newer read, and forgets a server once the desktop stops listing it.
  *  Returns the current server ids whose disk hydration has settled for this paired host. */
@@ -24,21 +24,22 @@ export function useKeptServerBotListings(args: {
   const reading = useRef(new Set<string>())
   // Only a listing that changed is handed on, its write waiting for the burst to settle; a kept one is already stored.
   const handed = useRef(new Map<string, HostBotListing>())
-  const [hydratedSlots, setHydratedSlots] = useState<ReadonlySet<string>>(NO_SLOTS)
+  const [hydrated, setHydrated] = useState(EMPTY)
   const [hydratedFor, setHydratedFor] = useState(pairedHostId)
   if (hydratedFor !== pairedHostId) {
     setHydratedFor(pairedHostId)
-    setHydratedSlots(NO_SLOTS)
+    setHydrated(EMPTY)
   }
   // A read that lands after the screen moved to another paired host, or went away, is dropped.
   const shownFor = useRef<string | undefined>(undefined)
+  const hasServers = serverIds.length > 0
   useEffect(() => {
-    shownFor.current = pairedHostId
+    shownFor.current = hasServers ? pairedHostId : undefined
     return () => {
       shownFor.current = undefined
-      seeded.current.clear()
     }
-  }, [pairedHostId])
+  }, [pairedHostId, hasServers])
+  useEffect(() => () => seeded.current.clear(), [pairedHostId])
   useEffect(() => {
     if (!pairedHostId) {
       return
@@ -70,12 +71,7 @@ export function useKeptServerBotListings(args: {
           ...kept.filter((entry) => !previous.some((listing) => listing.hostId === entry.hostId))
         ])
       }
-      // One completion tick even on an empty disk response so down notices can settle.
-      setHydratedSlots((previous) => {
-        const next = new Set(previous)
-        unread.forEach((hostId) => next.add(slot(hostId)))
-        return next
-      })
+      setHydrated((previous) => new Set([...previous, ...unread]))
     })
   }, [pairedHostId, serverIds, setListings])
 
@@ -112,13 +108,5 @@ export function useKeptServerBotListings(args: {
     lastServerIds.current = serverIds
   }, [pairedHostId, serverIds])
 
-  return useMemo(
-    () =>
-      new Set(
-        pairedHostId
-          ? serverIds.filter((hostId) => hydratedSlots.has(`${pairedHostId}\n${hostId}`))
-          : []
-      ),
-    [pairedHostId, serverIds, hydratedSlots]
-  )
+  return hydrated
 }
