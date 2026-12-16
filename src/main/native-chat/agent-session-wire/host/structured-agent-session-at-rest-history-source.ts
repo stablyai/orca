@@ -259,12 +259,6 @@ export function createAtRestHistorySourceCache(options?: {
         previousCleanProof: cached.lastCleanProof
       }
     },
-    cachedPath(sessionId: string, identityKey: string) {
-      const entry = entries.peek(sessionId)
-      return entry?.kind === 'found' && entry.identityKey === identityKey
-        ? entry.proof.transcriptPath
-        : undefined
-    },
     statAdmittedFile,
     commitClean: (token: AtRestHistorySourceToken, input: AtRestHistoryWriteInput) =>
       recordFound('clean', token, input),

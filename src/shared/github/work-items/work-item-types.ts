@@ -17,12 +17,16 @@ import type {
   GitHubRepositoryIdentity
 } from '../repositories/repository-identity'
 
+export type GitHubIssueStateReason = 'completed' | 'not_planned' | 'duplicate' | 'reopened'
+
 export type GitHubWorkItem = {
   id: string
   type: 'issue' | 'pr'
   number: number
   title: string
   state: 'open' | 'closed' | 'merged' | 'draft'
+  /** Issue-only; older hosts omit it. */
+  stateReason?: GitHubIssueStateReason | null
   url: string
   labels: string[]
   updatedAt: string

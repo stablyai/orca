@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 
-export type GitHubWorkItemStatusItem = Pick<GitHubWorkItem, 'type' | 'state'>
+export type GitHubWorkItemStatusItem = Pick<GitHubWorkItem, 'type' | 'state' | 'stateReason'>
 
 export function getTaskPageGitHubWorkItemStateLabel(
   item: GitHubWorkItemStatusItem,
@@ -21,9 +21,19 @@ export function getTaskPageGitHubWorkItemStateLabel(
     return t('auto.components.TaskPage.606a85c774', 'Open')
   }
 
-  return item.state === 'closed'
-    ? t('auto.components.TaskPage.d09bf34db7', 'Closed')
-    : t('auto.components.TaskPage.606a85c774', 'Open')
+  if (item.state === 'closed') {
+    if (item.stateReason === 'completed') {
+      return t('auto.components.TaskPage.issueStateCompleted', 'Completed')
+    }
+    if (item.stateReason === 'not_planned') {
+      return t('auto.components.TaskPage.issueStateNotPlanned', 'Not planned')
+    }
+    if (item.stateReason === 'duplicate') {
+      return t('auto.components.TaskPage.issueStateDuplicate', 'Duplicate')
+    }
+    return t('auto.components.TaskPage.d09bf34db7', 'Closed')
+  }
+  return t('auto.components.TaskPage.606a85c774', 'Open')
 }
 
 // Match merge/check pill tones across themes; draft remains neutral because it is not actionable.
@@ -42,6 +52,12 @@ export function getTaskPageGitHubWorkItemStateTone(item: GitHubWorkItemStatusIte
   }
 
   if (item.state === 'closed') {
+    if (item.stateReason === 'completed') {
+      return 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300'
+    }
+    if (item.stateReason === 'not_planned' || item.stateReason === 'duplicate') {
+      return 'border-slate-500/30 bg-slate-500/10 text-slate-600 dark:text-slate-300'
+    }
     return 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300'
   }
   return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
