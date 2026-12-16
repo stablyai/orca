@@ -14,7 +14,6 @@ import {
   applyDocumentTheme,
   readCachedPluginAppTheme
 } from './app-shell/appearance/document-theme'
-import { installTypingLatencyDiagnostic } from './diagnostics/typing-latency/diagnostic'
 import { installFocusedHostGestureWake } from './runtime/rpc/calls/focused-host-gesture-wake'
 import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-status-install'
 import { installAppKeyboardRouter } from './lib/keyboard/app-keyboard-router'
@@ -41,7 +40,6 @@ const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 recordRendererCrashBreadcrumb('renderer_bootstrap_started', { dev: import.meta.env.DEV })
 installRendererCrashDiagnostics()
-installTypingLatencyDiagnostic()
 installFocusedHostGestureWake()
 const disposeRelayedWslHostStatuses = installRelayedWslHostStatuses()
 import.meta.hot?.dispose(disposeRelayedWslHostStatuses)
@@ -94,6 +92,10 @@ getOrCreateRendererRoot(rootElement, import.meta.hot?.data).render(
   </StrictMode>
 )
 recordRendererCrashBreadcrumb('renderer_bootstrap_rendered')
+// Only lag-capture scripts drive this probe, long after boot.
+void import('./diagnostics/typing-latency/diagnostic')
+  .then(({ installTypingLatencyDiagnostic }) => installTypingLatencyDiagnostic())
+  .catch(() => {})
 
 // Defer pane-webgl-renderer and the 243KB WebGL addon until after first render; keeps pane-manager off boot’s import graph (matches web/main.tsx).
 const primeWebgl = (): void => {

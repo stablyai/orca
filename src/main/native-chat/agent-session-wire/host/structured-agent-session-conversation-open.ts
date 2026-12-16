@@ -31,6 +31,7 @@ import type {
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
+import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 
 export type OpenedStructuredAgentSessionConversation = {
@@ -53,6 +54,8 @@ export type StructuredAgentSessionConversationOpenDeps = {
 export type StructuredAgentSessionGoneRun = {
   record: AgentSessionConversationView
   journal: AgentSessionJournal
+  /** Present when the host admits a running root for gone-run catch-up. */
+  runningItem?: AgentJournalRenderItem
   logger: StructuredAgentSessionHostDeps['logger']
   assertCurrent?: () => void
   /** Aborted when the chat closes or the host stops. */
@@ -231,16 +234,23 @@ async function settleGoneGeneration(
   /** Only where no agent of this app writes the chat. */
   options?: StructuredAgentSessionConversationOpenOptions & { readHistory: boolean }
 ): Promise<boolean> {
-  if (options?.readHistory) {
-    const incomplete = await catchUpGoneRun(deps, record, journal, options.assertGoneRunCurrent)
-    if (incomplete && options.skipStaleOnIncomplete) {
-      return true
-    }
-  }
-  options?.assertGoneRunCurrent?.()
+  const assertCurrent = options?.assertGoneRunCurrent
   try {
-    await repairRunningUsageLimitTurn(journal, record.currentFence)
-    options?.assertGoneRunCurrent?.()
+    let running = await journal.reads.runningTurn({ root: true })
+    assertCurrent?.()
+    if (options?.readHistory && running && isRootAgentJournalItem(running.item)) {
+      const incomplete = await catchUpGoneRun(deps, record, journal, assertCurrent, running.item)
+      assertCurrent?.()
+      if (incomplete && options.skipStaleOnIncomplete) {
+        return true
+      }
+      running = await journal.reads.runningTurn({ root: true })
+      assertCurrent?.()
+    }
+    if (running) {
+      await repairRunningUsageLimitTurn(journal, record.currentFence, running)
+      assertCurrent?.()
+    }
     await settleStaleStructuredAgentSessionState({
       journal,
       sessionId: record.sessionId,
@@ -251,15 +261,13 @@ async function settleGoneGeneration(
       failureTextContext: structuredAgentSessionFailureWordsContext(record)
     })
   } catch (error) {
-    if (options?.assertGoneRunCurrent && isPermanentJournalFailure(error)) {
+    assertCurrent?.()
+    if (assertCurrent && isPermanentJournalFailure(error)) {
       throw error
     }
     // Best effort; next open/acquisition retries.
-    deps.logger.warn("settling a gone agent's work on open failed", {
-      scope: 'open-dead-generation',
-      sessionId: record.sessionId,
-      error
-    })
+    const fields = { scope: 'open-dead-generation', sessionId: record.sessionId, error }
+    deps.logger.warn("settling a gone agent's work on open failed", fields)
     return true
   }
   return false
@@ -270,35 +278,26 @@ async function catchUpGoneRun(
   deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents'>,
   record: AgentSessionConversationView,
   journal: AgentSessionJournal,
-  assertCurrent?: () => void
+  assertCurrent?: () => void,
+  runningItem?: AgentJournalRenderItem
 ): Promise<boolean> {
   const adapter = deps.agents?.registration(record.provider)?.adapter
   if (!adapter?.catchUpGoneRun) {
     return false
   }
   try {
-    const running = await journal.reads.runningTurn()
-    assertCurrent?.()
-    if (running && isRootAgentJournalItem(running.item)) {
-      return (
-        (await adapter.catchUpGoneRun({ record, journal, logger: deps.logger, assertCurrent })) ===
-        'incomplete'
-      )
-    }
+    const input = { record, journal, runningItem, logger: deps.logger, assertCurrent }
+    return (await adapter.catchUpGoneRun(input)) === 'incomplete'
   } catch (error) {
     assertCurrent?.()
     if (assertCurrent && isPermanentJournalFailure(error)) {
       throw error
     }
     // Settlement goes on as it would without the history.
-    deps.logger.warn("reading a gone agent's history on open failed", {
-      scope: 'open-gone-run-history',
-      sessionId: record.sessionId,
-      error
-    })
+    const fields = { scope: 'open-gone-run-history', sessionId: record.sessionId, error }
+    deps.logger.warn("reading a gone agent's history on open failed", fields)
     return true
   }
-  return false
 }
 
 export function attachParamsForRecord(
