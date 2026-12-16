@@ -5,7 +5,8 @@ import {
   conversationPlaceText,
   type ConnectorSource,
   type ExternalConversationBot,
-  type ExternalConversationLink
+  type ExternalConversationLink,
+  type SlackPlace
 } from '../../shared/connectors/external-conversation-link'
 import type {
   ConnectorAsker,
@@ -47,6 +48,8 @@ export type ReplyTarget = {
   bot?: ExternalConversationBot
   /** Where its replies land, as a bot reads it. */
   place: string
+  /** Validated Slack coordinates for opaque Slack links, when known. */
+  slackPlace?: SlackPlace
   /** The delivery whose answer the running turn owes this conversation: its opener's stamp. */
   answerDeliveryId?: string
 }
@@ -72,6 +75,7 @@ export function replyTargetOf(
     turnId,
     worktreeId: workspace.worktreeId,
     ...(link.bot ? { bot: link.bot } : {}),
+    ...(link.slackPlace ? { slackPlace: link.slackPlace } : {}),
     place: conversationPlaceText(link)
   }
 }

@@ -122,5 +122,6 @@ it('a run whose Home another caller replaces still has no result of its own', as
   const { chats, ended } = await runningInHome('Halfway there.')
   // The owner's New Home Chat, or a script: not the run's turn.
   await chats.reset('bot-1', 'owner')
-  expect(await ended).toEqual({ unavailable: 'unread' })
+  // Cut with no verdict: it ends interrupted, never completed with what it had said.
+  expect(await ended).toEqual({ outcome: 'failure', message: '', interrupted: true })
 })

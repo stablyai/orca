@@ -43,7 +43,7 @@ export function accountStatusCopy(
   if (state === 'local') {
     return t(
       'auto.components.settings.orcaAccount.signedOut',
-      'Sign in to extend Orca with cloud features, including Artifacts and Orca Relay.'
+      'Sign in to use Artifacts, Orca Relay and other cloud features.'
     )
   }
   return t('auto.components.settings.orcaAccount.checking', 'Checking account status…')
@@ -268,7 +268,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
               title={t('auto.components.settings.orcaAccount.skillsTitle', 'Skill sharing')}
               description={t(
                 'auto.components.settings.orcaAccount.skillsDescription',
-                'Share one skill or a whole set behind an unlisted link, and install them on any machine you use.'
+                'Share skills through an unlisted link and install them on other devices.'
               )}
             />
           </div>

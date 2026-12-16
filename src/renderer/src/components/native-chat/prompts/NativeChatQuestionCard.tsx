@@ -212,7 +212,7 @@ export function NativeChatQuestionCard({
     // Focus first, so Enter after any digit acts on the row that digit named.
     if (showsPreviews && via === 'digit') {
       cardRef.current
-        ?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')
+        ?.querySelectorAll<HTMLButtonElement>('[data-native-chat-question-option]')
         [optionIndex]?.focus()
     }
     // Enter on a chosen single-select row does what the footer says (Next/Submit), never deselects.

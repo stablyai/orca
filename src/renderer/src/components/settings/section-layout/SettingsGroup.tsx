@@ -1,4 +1,5 @@
 import type React from 'react'
+import { useComposedRefs } from 'radix-ui/internal'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
@@ -10,6 +11,33 @@ export const SETTINGS_GROUP_BLEED_CLASS = '-mx-5'
 export const SETTINGS_GROUP_ROW_BLEED_CLASS = '-mx-5 px-5'
 // The one indent step for rows that sit under another row or an Advanced disclosure.
 export const SETTINGS_GROUP_NESTED_INSET_CLASS = 'pl-5'
+// A titled block in a card of several blocks; the card clips the first block's rule.
+export const SETTINGS_GROUP_BLOCK_CLASS = 'space-y-3 border-t border-border py-4'
+// A list of rows inside such a block.
+export const SETTINGS_GROUP_LIST_CLASS = 'divide-y divide-border rounded-lg border border-border'
+
+export function SettingsGroupInsetList({
+  rowCount,
+  label,
+  children
+}: {
+  rowCount: number
+  label: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className={SETTINGS_GROUP_LIST_CLASS}>
+      <SettingsGroupScrollRows
+        rowCount={rowCount}
+        label={label}
+        inset
+        rowsClassName="divide-y divide-border"
+      >
+        {children}
+      </SettingsGroupScrollRows>
+    </div>
+  )
+}
 
 type SettingsGroupProps = {
   title?: React.ReactNode
@@ -147,31 +175,64 @@ export const SETTINGS_GROUP_SCROLL_ROW_LIMIT = 5
 export function SettingsGroupScrollRows({
   rowCount,
   label,
+  rowsRef,
+  preserveRowState = false,
+  inset = false,
+  rowsClassName,
   children
 }: {
   rowCount: number
   /** Names the list for a keyboard that scrolls it; include the visible heading text. */
   label: string
+  /** Keep controls mounted when a live list crosses the scroll threshold. */
+  preserveRowState?: boolean
+  /** The element rows sit in, for lists that place retained row hosts themselves. */
+  rowsRef?: React.Ref<HTMLDivElement>
+  /** Rows of a list with its own frame (an inset or bordered list), not a SettingsGroup card: the
+   *  scroller keeps to the list's edges and every shown child is a row, marked or not. */
+  inset?: boolean
+  /** On the element capped rows sit in, for row rules that select direct children (divide-y). */
+  rowsClassName?: string
   children?: React.ReactNode
 }): React.JSX.Element {
-  if (rowCount <= SETTINGS_GROUP_SCROLL_ROW_LIMIT) {
+  const capped = rowCount > SETTINGS_GROUP_SCROLL_ROW_LIMIT
+  if (!capped && !rowsRef && (rowCount === 0 || !(inset || rowsClassName || preserveRowState))) {
     return <>{children}</>
   }
-  return <CappedSettingsRows label={label}>{children}</CappedSettingsRows>
+  return (
+    <CappedSettingsRows
+      capped={capped}
+      label={label}
+      rowsRef={rowsRef}
+      inset={inset}
+      rowsClassName={rowsClassName}
+    >
+      {children}
+    </CappedSettingsRows>
+  )
 }
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
 
 function CappedSettingsRows({
+  capped,
   label,
+  rowsRef: externalRowsRef,
+  inset,
+  rowsClassName,
   children
 }: {
+  capped: boolean
   label: string
+  rowsRef?: React.Ref<HTMLDivElement>
+  inset: boolean
+  rowsClassName?: string
   children?: React.ReactNode
 }): React.JSX.Element {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
+  const setRows = useComposedRefs(rowsRef, externalRowsRef)
   // Why: Tab reaches rows below the cap through their controls; read-only rows have none, so the
   // scroller itself takes focus for the arrow and page keys.
   const [scrollerFocusable, setScrollerFocusable] = useState(false)
@@ -185,11 +246,28 @@ function CappedSettingsRows({
     if (!scroller || !rows) {
       return
     }
-    const listRows = (): HTMLElement[] => [
-      ...rows.querySelectorAll<HTMLElement>(':scope > [data-settings-row]')
-    ]
+    if (!capped) {
+      scroller.style.maxHeight = ''
+      return
+    }
+    const leadingRows = (): HTMLElement[] => {
+      const leading: HTMLElement[] = []
+      for (const child of rows.children) {
+        if (
+          child instanceof HTMLElement &&
+          (inset ? !child.hidden : child.hasAttribute('data-settings-row'))
+        ) {
+          leading.push(child)
+          if (leading.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT) {
+            break
+          }
+        }
+      }
+      return leading
+    }
+    let watched: HTMLElement[] = []
     const fit = (): void => {
-      const next = listRows()[SETTINGS_GROUP_SCROLL_ROW_LIMIT]
+      const next = watched[SETTINGS_GROUP_SCROLL_ROW_LIMIT]
       const box = next?.getBoundingClientRect()
       const height = box ? box.top + box.height / 2 - rows.getBoundingClientRect().top : 0
       scroller.style.maxHeight = height > 0 ? `${height}px` : ''
@@ -197,6 +275,7 @@ function CappedSettingsRows({
     const readFocusable = (): void =>
       setScrollerFocusable(rows.querySelector(FOCUSABLE_SELECTOR) === null)
     if (typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') {
+      watched = leadingRows()
       fit()
       readFocusable()
       return
@@ -206,9 +285,8 @@ function CappedSettingsRows({
     // the boundary growing while one below shrinks. A child-list observer re-targets it when rows
     // are added, removed or replaced.
     const resize = new ResizeObserver(fit)
-    let watched: HTMLElement[] = []
     const track = (): void => {
-      const leading = listRows().slice(0, SETTINGS_GROUP_SCROLL_ROW_LIMIT + 1)
+      const leading = leadingRows()
       for (const row of watched) {
         if (!leading.includes(row)) {
           resize.unobserve(row)
@@ -238,34 +316,54 @@ function CappedSettingsRows({
       controls.disconnect()
       resize.disconnect()
     }
-  }, [])
+  }, [capped, inset])
   return (
     // Why: the scroller bleeds to the card edges so the bar sits in the card's right inset. The
     // container gives 100cqi = the scroller's full width while 100% = its width minus a classic
     // scrollbar, so the end padding shrinks by exactly the bar and rows keep the card's columns.
+    // An inset list has no card inset to bleed into; its rows carry their own padding.
     <div
-      data-settings-scroll-rows=""
-      className={cn(SETTINGS_GROUP_BLEED_CLASS, 'relative @container')}
+      data-settings-scroll-rows={capped ? '' : undefined}
+      className={cn(
+        !capped ? 'contents' : 'relative',
+        capped && !inset && `${SETTINGS_GROUP_BLEED_CLASS} @container`
+      )}
     >
       <div
         ref={scrollerRef}
-        data-settings-scroller=""
-        {...(scrollerFocusable ? { tabIndex: 0, role: 'group', 'aria-label': label } : {})}
+        data-settings-scroller={capped ? '' : undefined}
+        {...(capped && scrollerFocusable
+          ? { tabIndex: 0, role: 'group', 'aria-label': label }
+          : {})}
         // Why: scroll-py-3 keeps a Tab-focused control and its ring clear of the scroller edge; the
         // persistent thumb shows rows sit below the cap.
-        className="peer scrollbar-sleek scrollbar-sleek-persistent scroll-py-3 overflow-y-auto overscroll-contain outline-none"
+        className={
+          capped
+            ? 'peer scrollbar-sleek scrollbar-sleek-persistent scroll-py-3 overflow-y-auto overscroll-contain outline-none'
+            : 'contents'
+        }
       >
-        <div ref={rowsRef} className="ps-5 pe-[max(0px,calc(1.25rem_-_100cqi_+_100%))]">
+        <div
+          ref={setRows}
+          className={cn(
+            !capped && 'contents',
+            capped && !inset && 'ps-5 pe-[max(0px,calc(1.25rem_-_100cqi_+_100%))]',
+            rowsClassName
+          )}
+        >
           {children}
         </div>
       </div>
-      {scrollerFocusable ? (
+      {capped && scrollerFocusable ? (
         // Why: the scroller's own ring would run to the card edges; this one stays put with 6px
         // clear of the row column, ends at the scrollbar gutter and is inset so nothing clips it.
         // An outline, not a box-shadow ring, so forced-colors mode still draws it.
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-y-1 start-3 end-3 rounded-md peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-ring"
+          className={cn(
+            'pointer-events-none absolute inset-y-1 rounded-md peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-ring',
+            inset ? 'inset-x-1' : 'start-3 end-3'
+          )}
         />
       ) : null}
     </div>

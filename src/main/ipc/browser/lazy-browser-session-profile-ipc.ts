@@ -1,8 +1,9 @@
 import { ipcMain } from 'electron'
+import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
+import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
-  'browser:session:listProfiles',
   'browser:session:createProfile',
   'browser:session:ensureManagedProfile',
   'browser:identity:get',
@@ -30,6 +31,10 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
 ] as const
 
 export function registerLazyBrowserSessionProfileHandlers(): void {
+  ipcMain.removeHandler('browser:session:listProfiles')
+  ipcMain.handle('browser:session:listProfiles', (event) =>
+    isTrustedBrowserRenderer(event.sender) ? browserSessionRegistry.listProfiles() : []
+  )
   for (const channel of BROWSER_SESSION_PROFILE_IPC_CHANNELS) {
     ipcMain.removeHandler(channel)
   }

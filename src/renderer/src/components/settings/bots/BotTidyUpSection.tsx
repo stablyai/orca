@@ -89,7 +89,7 @@ export function BotTidyUpSection({
               )
             : t(
                 'settings.bots.tidyUp.onDescription',
-                'Merges repeats, marks facts that changed, files details into topic files and moves old lines to memory/archive.md. Changes memory files only; it can’t post or touch projects.'
+                'Merge duplicates, flag changes, organize topics and move old notes to memory/archive.md. Only memory files change.'
               )}
         </p>
       ) : null}
