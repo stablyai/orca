@@ -1,5 +1,6 @@
 // A bot session's launch instructions, recorded in its turn context as what its agent was given.
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentInstructionsReplacedAfterOpen } from '../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { Bot } from '../../shared/bot-types'
 import { botRulesBlock, botSessionPreamble } from './bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
@@ -28,6 +29,8 @@ type BotSessionLaunch = Pick<
   providerHandleChain: readonly unknown[]
   /** See `StructuredAgentDefinition.instructionsEachStart`. */
   instructionsEachStart: boolean
+  /** See `StructuredAgentDefinition.instructionsReplacedAfterOpen`. */
+  instructionsReplacedAfterOpen?: StructuredAgentInstructionsReplacedAfterOpen
 }
 
 /** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
@@ -65,7 +68,10 @@ export async function botSessionInstructions(
           name: bot.name,
           delivered: rulesDelivered(record),
           recorded: record.instructionsKey ?? null,
-          rebuilt: record.instructionsEachStart
+          rebuilt: record.instructionsEachStart,
+          ...(record.instructionsReplacedAfterOpen
+            ? { replacedAfterOpen: record.instructionsReplacedAfterOpen }
+            : {})
         },
         record.providerHandleChain.length > 0
       )

@@ -22,6 +22,7 @@ import {
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
 import { createBotTurnContext } from './bot-turn-context'
+import { botRulesCopiesFolder, createBotRulesCopies } from './bot-rules-copies'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
@@ -164,7 +165,9 @@ export function botStructuredSessionWiring(
     },
     deps.recentChats,
     deps.unansweredQuestionNote,
-    (botId) => botById(botId)?.name ?? null
+    (botId) => botById(botId)?.name ?? null,
+    undefined,
+    createBotRulesCopies(localBotHomeFilesystem, botRulesCopiesFolder())
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
@@ -197,12 +200,12 @@ export function botStructuredSessionWiring(
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
   return {
-    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
+    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, instructions) => {
       const bot = botOfRecord(record)
       const base = await botSessionInstructions(
         turnContext,
         bot ? [bot] : [],
-        { ...record, instructionsEachStart: eachStart },
+        { ...record, ...instructions },
         launchDirectory,
         linkedSkills
       )

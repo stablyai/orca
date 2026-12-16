@@ -48,9 +48,31 @@ describe('standing instructions on every start', () => {
     })
   })
 
+  it('declares when an agent can replace its opening prompt after open', () => {
+    const replaced = Object.fromEntries(
+      [
+        CLAUDE_STRUCTURED_AGENT,
+        CODEX_STRUCTURED_AGENT,
+        PI_RPC_AGENT,
+        ...ACP_LAUNCH_SPECS.map(acpStructuredAgentDefinition)
+      ]
+        .filter((definition) => definition.instructionsReplacedAfterOpen !== undefined)
+        .map((definition) => [definition.agent, definition.instructionsReplacedAfterOpen])
+    )
+    expect(replaced).toEqual({
+      claude: 'resume',
+      hermes: 'shared',
+      goose: 'shared',
+      gemini: 'shared'
+    })
+  })
+
   it('makes a reopened chat count as given its Tools and Rules only when its agent declares it', async () => {
     const bot = { id: 'b1', name: 'Scout', agent: 'cursor' as const, folderWorkspaceId: 'home' }
-    const launchedWith = async (instructionsEachStart: boolean) => {
+    const launchedWith = async (
+      instructionsEachStart: boolean,
+      instructionsReplacedAfterOpen?: 'resume' | 'shared'
+    ) => {
       const launched: Parameters<BotTurnContext['launched']>[] = []
       await botSessionInstructions(
         {
@@ -65,20 +87,38 @@ describe('standing instructions on every start', () => {
           forkedFrom: undefined,
           location: { workspaceId: folderWorkspaceKey('home') },
           providerHandleChain: [{ nativeId: 'cursor-session' }],
-          instructionsEachStart
+          instructionsEachStart,
+          instructionsReplacedAfterOpen
         },
         '/bots/scout',
         null,
         { readText: async () => null }
       )
       const [, , , , startsFresh, rules] = launched[0]
-      return { startsFresh, delivered: rules.delivered, rebuilt: rules.rebuilt }
+      return {
+        startsFresh,
+        delivered: rules.delivered,
+        rebuilt: rules.rebuilt,
+        replacedAfterOpen: rules.replacedAfterOpen
+      }
     }
-    expect(await launchedWith(true)).toEqual({ startsFresh: true, delivered: true, rebuilt: true })
-    expect(await launchedWith(false)).toEqual({
+    expect(await launchedWith(true)).toEqual({
+      startsFresh: true,
+      delivered: true,
+      rebuilt: true,
+      replacedAfterOpen: undefined
+    })
+    expect(await launchedWith(false, 'resume')).toEqual({
       startsFresh: false,
       delivered: false,
-      rebuilt: false
+      rebuilt: false,
+      replacedAfterOpen: 'resume'
+    })
+    expect(await launchedWith(true, 'shared')).toEqual({
+      startsFresh: true,
+      delivered: true,
+      rebuilt: true,
+      replacedAfterOpen: 'shared'
     })
   })
 })

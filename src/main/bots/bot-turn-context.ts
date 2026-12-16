@@ -18,6 +18,7 @@ import {
 import type { BotTurnContext, BotFirstRun, Held } from './bot-turn-context-types'
 import type { StructuredAgentSessionTurnContextPlan as TurnPlan } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-update'
+import { type BotRulesCopies, NO_BOT_RULES_COPIES } from './bot-rules-copies'
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
@@ -65,7 +66,9 @@ export function createBotTurnContext(
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
   /** Current metadata, so a rename also reaches an already-running chat. */
   currentBotName: (botId: string) => string | null = () => null,
-  turnEndWaitMs?: number
+  turnEndWaitMs?: number,
+  /** The Tools and Rules chats were given, so an update sends only what changed. */
+  copies: BotRulesCopies = NO_BOT_RULES_COPIES
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -93,7 +96,8 @@ export function createBotTurnContext(
   /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
   const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) => {
     const known = { ...entry.orcaRules, name: currentBotName(entry.botId) ?? entry.orcaRules.name }
-    return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
+    const keep = (orcaRules: Given['orcaRules']): void => update(sessionId, { orcaRules })
+    return withBotRulesUpdate(known, held, plan, keep, copies, sessionId)
   }
   return {
     launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed) => {
@@ -135,9 +139,9 @@ export function createBotTurnContext(
       update(sessionId, { skillsNow: section, skills: delivered ? fingerprint(section) : null }),
     // A worker's report or an attachment starts turns too; outside changes to the bot's files and the
     // skills replacement must not wait for a person's words.
-    launchedInstructions: (sessionId) => {
+    launchedInstructions: (sessionId, created = false) => {
       const entry = given.get(sessionId)
-      return entry ? botLaunchedInstructions(entry.orcaRules) : null
+      return entry ? botLaunchedInstructions(entry.orcaRules, copies, { sessionId, created }) : null
     },
     launchUpdate: async (sessionId, message, held) => {
       const stored = await storedAfterTurn(sessionId)
