@@ -188,7 +188,7 @@ describe('paired-server worker Dispatch usage', () => {
     expect(asked).toEqual([
       {
         environmentId: 'env-a',
-        request: { dispatchId: id, agent: 'claude', startedAt, completedAt }
+        request: { dispatchId: id, agent: 'claude', startedAt, completedAt, nextStartedAt: null }
       }
     ])
     expect(summarizeWorkerPromptCache(readWorkerDispatchUsage(db, { now: NOW }))).toEqual([
@@ -199,5 +199,53 @@ describe('paired-server worker Dispatch usage', () => {
         })
       })
     ])
+  })
+
+  it('passes the next Dispatch to the same terminal to the paired server, so its window stops there', async () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    const settle = (handle: string, createdAt: number, completedAt: number | null): string => {
+      const task = db.createTask({ runId: 'run_legacy_local', spec: `task ${createdAt}` })
+      const { id } = createRootDispatch(db, task.id, handle)
+      db.db
+        .prepare(
+          `UPDATE dispatch_contexts SET status = ?, created_at = ?, dispatched_at = ?, completed_at = ?
+            WHERE id = ?`
+        )
+        .run(
+          completedAt === null ? 'dispatched' : 'completed',
+          toSqliteUtcTimestamp(createdAt),
+          new Date(createdAt).toISOString(),
+          completedAt === null ? null : new Date(completedAt).toISOString(),
+          id
+        )
+      db.db
+        .prepare(
+          `INSERT INTO worker_dispatches (dispatch_id, state, stage, worktree_id, start_options)
+           VALUES (?, 'succeeded', 'accepted', 'wt-remote', ?)`
+        )
+        .run(id, JSON.stringify({ agent: 'cline', on: 'env-a' }))
+      db.db
+        .prepare(
+          `INSERT INTO federated_dispatches (dispatch_id, environment_id, environment_name, peer_fingerprint)
+           VALUES (?, 'env-a', 'host-a', 'peer-a')`
+        )
+        .run(id)
+      return id
+    }
+    const first = settle('term_kept', NOW - 20 * MINUTE, NOW - 10 * MINUTE)
+    const nextAt = NOW - 10 * MINUTE + 10_000
+    settle('term_kept', nextAt, null)
+    const asked: { dispatchId: string; nextStartedAt: number | null }[] = []
+    await recordSettledWorkerUsage(
+      db,
+      { claudeUsage: null, codexUsage: null },
+      NOW,
+      async (_env, request) => {
+        asked.push(request)
+        return known('claude', 0)
+      }
+    )
+    expect(asked).toMatchObject([{ dispatchId: first, nextStartedAt: nextAt }])
   })
 })
