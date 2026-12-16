@@ -41,7 +41,7 @@ export function GHEditSectionLabelsColumn({
 }): React.JSX.Element {
   const t = useTranslate()
   const colorFor = (name: string): string | undefined =>
-    resolveGitHubLabelColor(name, labelColors, repoLabels.labelColors)
+    resolveGitHubLabelColor(name, repoLabels.labelColors, labelColors)
   return (
     <section className="min-w-0">
       <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
@@ -141,7 +141,7 @@ export function GHEditSectionLabelsPill({
 }): React.JSX.Element {
   const t = useTranslate()
   const colorFor = (name: string): string | undefined =>
-    resolveGitHubLabelColor(name, labelColors, repoLabels.labelColors)
+    resolveGitHubLabelColor(name, repoLabels.labelColors, labelColors)
   return (
     <Popover open={popoverOpen} onOpenChange={onPopoverOpenChange}>
       <PopoverTrigger asChild>

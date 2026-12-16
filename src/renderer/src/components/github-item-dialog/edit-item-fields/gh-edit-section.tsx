@@ -276,7 +276,7 @@ function GHEditSectionItem({
       runGHEditLabelToggle({
         item,
         label,
-        labelColor: resolveGitHubLabelColor(label, item.labelColors, repoLabels.labelColors),
+        labelColor: resolveGitHubLabelColor(label, repoLabels.labelColors, item.labelColors),
         localLabels,
         itemNumber: item.number,
         itemRepoId: item.repoId,

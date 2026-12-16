@@ -114,18 +114,20 @@ function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   return [Math.round((rn + m) * 255), Math.round((gn + m) * 255), Math.round((bn + m) * 255)]
 }
 
-/** Darken light-mode chip text until it clears 4.5:1 contrast over the 18%-tinted white surface (needed for yellow/green/cyan hues). */
+/** Darken light-mode chip text until the serialized HSL clears 4.5:1 contrast over the 18%-tinted white surface. */
 function lightForegroundLightness(h: number, s: number, r: number, g: number, b: number): number {
   const bg: [number, number, number] = [
     Math.round(r * 0.18 + 255 * 0.82),
     Math.round(g * 0.18 + 255 * 0.82),
     Math.round(b * 0.18 + 255 * 0.82)
   ]
-  let l = 0.32
-  while (l > 0.12 && contrastRatio(hslToRgb(h, s, l), bg) < 4.5) {
-    l = Math.max(0.12, l - 0.02)
+  const cssHue = Number(h.toFixed(0)) % 360
+  const cssSat = Number((s * 100).toFixed(0)) / 100
+  let lPct = 32
+  while (lPct > 12 && contrastRatio(hslToRgb(cssHue, cssSat, lPct / 100), bg) < 4.5) {
+    lPct = Math.max(12, lPct - 2)
   }
-  return l
+  return lPct / 100
 }
 
 function rgbToHsl(r: number, g: number, b: number): [number, number, number] {

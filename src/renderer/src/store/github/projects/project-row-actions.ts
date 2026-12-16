@@ -288,13 +288,15 @@ export function patchGitHubProjectRowContent(
   }
   if (patch.labels !== undefined) {
     const existingByName = new Map(previousRow.content.labels.map((l) => [l.name, l]))
-    nextContent.labels = patch.labels.map(
-      (name) =>
-        existingByName.get(name) ?? {
-          name,
-          color: getGitHubLabelColor(patch.labelColors, name) ?? '808080'
-        }
-    )
+    nextContent.labels = patch.labels.map((name) => {
+      const color = getGitHubLabelColor(patch.labelColors, name)
+      const existing = existingByName.get(name)
+      return !existing
+        ? { name, color: color ?? '808080' }
+        : color && existing.color !== color
+          ? { ...existing, color }
+          : existing
+    })
   }
   if (patch.assignees !== undefined) {
     const existingByLogin = new Map(previousRow.content.assignees.map((u) => [u.login, u]))

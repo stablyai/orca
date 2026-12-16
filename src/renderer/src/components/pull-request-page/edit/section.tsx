@@ -214,7 +214,7 @@ export function GHEditSection({
                   className="inline-flex items-center gap-1 text-3xs text-foreground"
                 >
                   <GitHubLabelColorDot
-                    color={resolveGitHubLabelColor(name, item.labelColors, repoLabels.labelColors)}
+                    color={resolveGitHubLabelColor(name, repoLabels.labelColors, item.labelColors)}
                   />
                   {name}
                 </span>
@@ -243,8 +243,8 @@ export function GHEditSection({
                       label,
                       labelColor: resolveGitHubLabelColor(
                         label,
-                        item.labelColors,
-                        repoLabels.labelColors
+                        repoLabels.labelColors,
+                        item.labelColors
                       ),
                       localLabels,
                       item,
@@ -271,7 +271,7 @@ export function GHEditSection({
                     {localLabels.includes(label) && checkIcon}
                   </span>
                   <GitHubLabelColorDot
-                    color={resolveGitHubLabelColor(label, item.labelColors, repoLabels.labelColors)}
+                    color={resolveGitHubLabelColor(label, repoLabels.labelColors, item.labelColors)}
                   />
                   <span className="min-w-0 truncate">{label}</span>
                 </button>
