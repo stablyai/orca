@@ -5,11 +5,7 @@ import {
 } from '../agent-usage/rate-limits/account-usage-observations'
 import { rateLimitShowsRoom } from '../agent-usage/rate-limits/rate-limit-spent-windows'
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
-import {
-  restoreAutomaticAccountSwitchProviderMap,
-  type AccountCooldowns,
-  type AutomaticAccountSwitchProvider as P
-} from './host-owned-settings'
+import type { AccountCooldowns, AutomaticAccountSwitchProvider as P } from './host-owned-settings'
 
 export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
 type CooldownSettings = {
@@ -172,20 +168,3 @@ export const clearFallbackCooldownsAfterReadings = (s: CooldownSettings, p: MP, 
   obs
     ? clearFallbackCooldownKeys(s, p, (k, start) => showsRoomAfter(hostReading(obs, p, k), start))
     : null
-
-export const restoreFallbackCooldownPatch = (
-  latest: Pick<CooldownSettings, 'accountFallbackCooldowns'>,
-  before: Pick<CooldownSettings, 'accountFallbackCooldowns'>,
-  recorded: Pick<CooldownSettings, 'accountFallbackCooldowns'>,
-  p: P
-) =>
-  recorded.accountFallbackCooldowns?.[p] !== undefined &&
-  latest.accountFallbackCooldowns?.[p] === recorded.accountFallbackCooldowns[p]
-    ? {
-        accountFallbackCooldowns: restoreAutomaticAccountSwitchProviderMap(
-          latest.accountFallbackCooldowns,
-          p,
-          before.accountFallbackCooldowns?.[p]
-        )
-      }
-    : undefined

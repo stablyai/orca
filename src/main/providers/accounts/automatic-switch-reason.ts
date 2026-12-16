@@ -21,7 +21,6 @@ import {
   type SwitchDestinationAccount
 } from '../../../shared/agent-accounts/switch-destination'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
-import { restoreFallbackCooldownPatch } from '../../../shared/settings/account-fallback-cooldowns'
 
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<
@@ -106,19 +105,25 @@ export function restoreAutomaticSwitchStatePatch(
   ) {
     return null
   }
-  return {
-    accountCooldowns: restoreAutomaticAccountSwitchProviderMap(
-      latest.accountCooldowns,
-      provider,
-      before.accountCooldowns?.[provider]
-    ),
-    automaticAccountSwitchHandledCuts: restoreAutomaticAccountSwitchProviderMap(
+  const restore = <T>(
+    cur: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
+    prev: T | undefined
+  ) => restoreAutomaticAccountSwitchProviderMap(cur, provider, prev)
+  const patch: SwitchStatePatch = {
+    accountCooldowns: restore(latest.accountCooldowns, before.accountCooldowns?.[provider]),
+    automaticAccountSwitchHandledCuts: restore(
       latest.automaticAccountSwitchHandledCuts,
-      provider,
       before.automaticAccountSwitchHandledCuts?.[provider]
-    ),
-    ...restoreFallbackCooldownPatch(latest, before, recorded, provider)
+    )
   }
+  const recFb = recorded.accountFallbackCooldowns?.[provider]
+  if (recFb !== undefined && latest.accountFallbackCooldowns?.[provider] === recFb) {
+    patch.accountFallbackCooldowns = restore(
+      latest.accountFallbackCooldowns,
+      before.accountFallbackCooldowns?.[provider]
+    )
+  }
+  return patch
 }
 
 export async function persistRejectedSwitchAccounts(
