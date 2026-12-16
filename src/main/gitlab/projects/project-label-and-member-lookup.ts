@@ -84,6 +84,8 @@ export async function readGitLabLabelCandidates(
   }
 }
 
+const CHOICES_BUDGET_MS = 25_000
+
 /** Reviewer choices for one exact merge request project: inherited members, people only. */
 export async function readGitLabReviewerCandidates(
   repoPath: string,
@@ -103,8 +105,9 @@ export async function readGitLabReviewerCandidates(
       `projects/${encodedProject(project.path)}/members/all`,
       connectionId,
       localGitOptions,
-      undefined,
-      { pinHost: true, maxPages: 10 }
+      // Finish inside the 30 s client timeout so the operation slot is released with it.
+      AbortSignal.timeout(CHOICES_BUDGET_MS),
+      { pinHost: true, maxPages: 10, deadline: Date.now() + CHOICES_BUDGET_MS }
     )
     // A member of both the project and a parent group is listed once per membership.
     const users = new Map<number, { login: string; avatarUrl: string; id: number }>()

@@ -9,8 +9,11 @@ const PAGE_SIZE = 100
 // Bound guessed pages when a proxy strips, garbles or stalls next-page headers.
 const MAX_PROBED_PAGES = 50
 
-/** maxPages: stop after this many pages and keep them, for bounded picker choices. */
-type PageOptions = { pinHost?: boolean; maxPages?: number }
+/**
+ * maxPages / deadline (epoch ms): stop and keep the pages read so far, for bounded picker
+ * choices that must finish before their caller gives up.
+ */
+type PageOptions = { pinHost?: boolean; maxPages?: number; deadline?: number }
 
 /** A page after the first failed, so the rows read so far are not the whole list. */
 export class GitLabIncompletePaginationError extends Error {}
@@ -68,7 +71,14 @@ export async function consumeGitLabPages<T>(
           ...hostArgs,
           `${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${page}`
         ],
-        glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+        options?.deadline
+          ? {
+              ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
+              // The signal also ends retries and backoff, which a per-attempt timeout doesn't.
+              signal,
+              timeout: Math.max(1_000, options.deadline - Date.now())
+            }
+          : glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
       pageItems = parseGlabJsonList<T>(body)
       nextPageHeader = headers['x-next-page']
@@ -82,7 +92,10 @@ export async function consumeGitLabPages<T>(
       throw error
     }
     consume(pageItems)
-    if (options?.maxPages && page >= options.maxPages) {
+    if (
+      (options?.maxPages && page >= options.maxPages) ||
+      (options?.deadline && Date.now() >= options.deadline)
+    ) {
       break
     }
     // Follow only a header naming the next page after a non-empty one; a skip would hide rows.

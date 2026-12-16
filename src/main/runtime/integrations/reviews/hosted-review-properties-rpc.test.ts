@@ -305,6 +305,12 @@ it('reads one reviewer snapshot and lists teams only when the viewer may', async
     ok: true,
     result: { users: [{ login: 'maya' }], teams: [{ slug: 'web', combinedSlug: 'acme/web' }] }
   })
+  // Both reads share one deadline signal that also stops retries after the client gives up.
+  const [, assignees] = gh.mock.calls.at(-2) ?? []
+  const [, teamsCall] = gh.mock.calls.at(-1) ?? []
+  expect(assignees?.signal).toBeInstanceOf(AbortSignal)
+  expect(assignees?.signal).toBe(teamsCall?.signal)
+  expect(assignees?.timeout).toBeLessThanOrEqual(25_000)
   gh.mockResolvedValueOnce({ stdout: '{"login":"maya","avatar_url":"a"}\n', stderr: '' })
   gh.mockRejectedValueOnce(new Error('HTTP 403: Must have admin rights to Repository.'))
   await expect(call('hostedReview.reviewerCandidates')).resolves.toMatchObject({
