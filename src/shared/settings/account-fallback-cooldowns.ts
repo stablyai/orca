@@ -52,26 +52,27 @@ export const hasActiveFallbackCooldown = (s: CooldownSettings, p: MP, now: numbe
   Object.entries(s.accountFallbackCooldowns?.[p] ?? {}).some(
     ([k, u]) => isActive(u, now) && s.accountCooldowns?.[p]?.[k] === u
   )
-export const activeCooldownKeys = (
+type ObsArg = UsageObs | ((provider: MP) => UsageObs)
+export const effectiveProviderCooldowns = (
   s: CooldownSettings,
   p: P,
-  observations: UsageObs | ((provider: MP) => UsageObs),
+  obsArg: ObsArg,
   now: number
 ) => {
-  const check = (p === 'claude' || p === 'codex') && hasActiveFallbackCooldown(s, p, now)
-  const obs = check
-    ? typeof observations === 'function'
-      ? observations(p)
-      : observations
-    : undefined
-  return Object.entries(s.accountCooldowns?.[p] ?? {})
-    .filter(
-      ([k, u]) =>
-        isActive(u, now) && (!check || cooldownHolds(s, p, k, hostReading(obs, p, k), now))
-    )
+  const raw = s.accountCooldowns?.[p]
+  if (!raw || (p !== 'claude' && p !== 'codex') || !hasActiveFallbackCooldown(s, p, now)) {
+    return raw
+  }
+  const obs = typeof obsArg === 'function' ? obsArg(p) : obsArg
+  return Object.fromEntries(
+    Object.entries(raw).filter(([k]) => cooldownHolds(s, p, k, hostReading(obs, p, k), now))
+  )
+}
+export const activeCooldownKeys = (s: CooldownSettings, p: P, obsArg: ObsArg, now: number) =>
+  Object.entries(effectiveProviderCooldowns(s, p, obsArg, now) ?? {})
+    .filter(([, u]) => isActive(u, now))
     .map(([k]) => k)
     .sort()
-}
 const pack = (
   s: CooldownSettings,
   p: P,
@@ -101,7 +102,10 @@ export function applyManagedCooldownUpdates(
     }
   }
   let changed = alwaysReturn
-  const apply = (updates: Readonly<Record<string, number>>, isGuess: boolean) => {
+  for (const [updates, isGuess] of [
+    [explicit, false],
+    [guessed, true]
+  ] as const) {
     for (const [k, u] of Object.entries(updates)) {
       if ((isGuess && k in explicit) || !isActive(u, now)) {
         continue
@@ -123,8 +127,6 @@ export function applyManagedCooldownUpdates(
       changed = true
     }
   }
-  apply(explicit, false)
-  apply(guessed, true)
   return changed ? pack(s, p, nextC, nextM) : null
 }
 function clearFallbackCooldownKeys(

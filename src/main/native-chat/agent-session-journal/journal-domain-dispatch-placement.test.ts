@@ -18,10 +18,7 @@ import { agentSessionFailureWords } from '../../../shared/agent-session/failures
 import { codexTurnLifecycleIdentity } from '../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import {
-  agentJournalItemKey,
-  agentJournalSubmissionKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AgentJournalSubmissionSchema } from '../../../shared/agent-session/journal/agent-session-journal-submission-schema'
 import { savedRewindKeys } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
@@ -101,7 +98,8 @@ function journal() {
       },
       now++
     )
-  const acceptSteer = (id: string, turnId: string, via: 'start' | 'steer' = 'steer') =>
+  /** The agent took the message as a steer and answered it in `turnId`. */
+  const acceptSteer = (id: string, turnId: string) =>
     applyJournalDomainDispatch(
       db,
       target,
@@ -112,7 +110,7 @@ function journal() {
           fence: 1,
           state: 'accepted',
           providerIdentity: { provider: 'orca', clientMessageId: id },
-          answeredInTurn: { turn: codexTurnLifecycleIdentity('chat', turnId), via }
+          answeredInTurn: { turn: codexTurnLifecycleIdentity('chat', turnId), via: 'steer' }
         }
       },
       now++
@@ -153,18 +151,9 @@ describe('a steer answered in a turn', () => {
     chat.send('m2')
     const before = chat.scope('m2')
     chat.acceptSteer('m2', 't1')
-    expect(chat.answeringTurn('m2')).toBeDefined()
+    const turnItemId = chat.answeringTurn('m2')!
+    expect(turnItemId).toBeDefined()
     expect(chat.scope('m2')).toEqual(before)
-  })
-
-  it('does not let a follow-up steer mask its turn usage-limit cut', () => {
-    const chat = journal()
-    chat.send('m1')
-    chat.openTurn('t1', 'm1')
-    chat.acceptSteer('m1', 't1', 'start')
-    chat.send('m2')
-    chat.acceptSteer('m2', 't1')
-    const turnItemId = agentJournalItemKey(codexTurnLifecycleIdentity('chat', 't1'))
     const resetsAt = 1_800_003_600_000
     chat.openTurn('t1', 'm1', 50)
     const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })

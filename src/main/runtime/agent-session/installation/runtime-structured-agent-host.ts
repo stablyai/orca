@@ -33,7 +33,6 @@ import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
-import { activeCooldownKeys } from '../../../../shared/settings/account-fallback-cooldowns'
 import { createHostAccountRecovery } from './account-recovery-turn-feed'
 import {
   usageLimitAccountSources,
@@ -159,11 +158,12 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     })
     const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
     const recovery = createHostAccountRecovery(
+      settings,
       (provider) => this.structuredAgentLaunchEnv(provider, settings()),
       this.accounts
     )
     const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') =>
-      `${accountSources.accountWitness(provider)}:${activeCooldownKeys(settings(), provider, (p) => this.accounts.usageRateLimits()?.cachedAccountUsage(p, true), now).join(',')}${extra}`
+      `${accountSources.accountWitness(provider)}:${recovery.activeCooldownKeys(provider, now).join(',')}${extra}`
     const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
@@ -250,7 +250,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       paneMover,
       accountSources,
       recovery,
-      readCooldowns: (provider: AutomaticSwitchProvider) => settings().accountCooldowns?.[provider]
+      readCooldowns: (p: AutomaticSwitchProvider) => recovery.readCooldowns(p)
     }
   }
 

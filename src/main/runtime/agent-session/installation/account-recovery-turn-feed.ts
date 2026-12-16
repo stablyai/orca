@@ -3,13 +3,19 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
 import {
+  activeCooldownKeys,
   clearFallbackCooldownAfterSuccess,
   clearFallbackCooldownsAfterReadings,
+  effectiveProviderCooldowns,
   hasActiveFallbackCooldown
 } from '../../../../shared/settings/account-fallback-cooldowns'
+import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+type RecoverySettings = Partial<
+  Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>
+>
 type UsageReader = Pick<RateLimitService, 'cachedAccountUsage'> &
   Partial<Pick<RateLimitService, 'onUsageRevision'>>
 export type AccountRecoveryOptions = {
@@ -29,14 +35,22 @@ const setBounded = <V>(map: Map<string, V>, key: string, value: V, limit: number
   }
 }
 export function createHostAccountRecovery(
+  settings: () => RecoverySettings,
   launchEnv: (p: MP) => Readonly<Record<string, string | undefined>>,
   rateLimitsSource?: AccountRecoveryOptions['rateLimitsSource']
 ) {
   // In-memory only: after restart, a still-open guessed cut re-arms until the next recovery reading.
   const recoveredAt = new Map<string, number>()
+  const obs = (p: MP) => rateLimitsSource?.usageRateLimits()?.cachedAccountUsage(p, true)
   return {
     hasRecoveredAfter: (p: MP, key: string, since: number) =>
       (recoveredAt.get(`${p}:${key}`) ?? -Infinity) > since,
+    activeCooldownKeys: (p: AutomaticAccountSwitchProvider, now: number) =>
+      activeCooldownKeys(settings(), p, obs, now),
+    readCooldowns: (p: string) =>
+      p === 'claude' || p === 'codex'
+        ? effectiveProviderCooldowns(settings(), p, obs, Date.now())
+        : settings().accountCooldowns?.[p as AutomaticAccountSwitchProvider],
     options: {
       noteRecovered: (p, key, at) => {
         if (Number.isFinite(at)) {
@@ -56,7 +70,7 @@ export function createHostAccountRecovery(
   }
 }
 export function createAccountRecoveryDeps(
-  settings: () => Partial<Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>>,
+  settings: () => RecoverySettings,
   rateLimits: () => UsageReader | null,
   updateSettings: ((patch: Partial<GlobalSettings>) => void) | undefined,
   options?: AccountRecoveryOptions
@@ -96,19 +110,20 @@ export function createAccountRecoveryDeps(
       }
       const source = options?.rateLimitsSource
       let stop: (() => void) | undefined
+      const sweep = (s: UsageReader) => {
+        const now = Date.now()
+        for (const p of ['claude', 'codex'] as const) {
+          const patch = hasActiveFallbackCooldown(settings(), p, now)
+            ? clearFallbackCooldownsAfterReadings(settings(), p, s.cachedAccountUsage(p, true))
+            : null
+          if (patch) {
+            updateSettings(patch)
+          }
+        }
+      }
       const bind = (s: UsageReader | null) => {
         stop?.()
-        stop = s?.onUsageRevision?.(() => {
-          const now = Date.now()
-          for (const p of ['claude', 'codex'] as const) {
-            const patch = hasActiveFallbackCooldown(settings(), p, now)
-              ? clearFallbackCooldownsAfterReadings(settings(), p, s.cachedAccountUsage(p, true))
-              : null
-            if (patch) {
-              updateSettings(patch)
-            }
-          }
-        })
+        stop = s ? (sweep(s), s.onUsageRevision?.(() => sweep(s))) : undefined
       }
       bind(source ? source.usageRateLimits() : rateLimits())
       source?.onRateLimits.add(bind)
@@ -133,11 +148,17 @@ export function subscribeAccountRecoveryFeed(
         onObserved: (id, running, awaiting = false) => {
           const c = seen.get(id)
           if (running && (!c || c[0] === null)) {
-            const r = c?.[3] ? c[2] : null
+            const r = c?.[3] ? (c[2] ?? c[1]) : null
             put(id, c ? (r ?? Date.now()) : 0, c?.[1] ?? 0, r, false, c?.[4])
           } else if (!running && (!c || c[0] !== null || c[3] !== awaiting)) {
             const idle = !c ? (awaiting ? 0 : Date.now()) : awaiting ? c[1] : Date.now()
-            const start = !c ? (awaiting ? 0 : null) : c[0] !== null || c[3] ? (c[2] ?? c[0]) : c[1]
+            const start = !c
+              ? awaiting
+                ? 0
+                : null
+              : c[0] !== null || c[3]
+                ? (c[2] ?? c[0] ?? c[1])
+                : c[1]
             put(id, null, idle, start, awaiting, c?.[4])
           }
         },
