@@ -43,7 +43,7 @@ import {
 } from './diff-model-line-ending'
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useDiffViewerEditorOptions } from './use-diff-viewer-editor-options'
-import { diffModifiedFileText } from './diff-model-file-text'
+import { diffModifiedFileText, diffModifiedModelText } from './diff-model-file-text'
 import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
 import { appStoreActions } from '@/store/actions'
 import { useEditorAutoFocusOwnerRef } from '../../commands/editor-command-owner-context'
@@ -56,6 +56,7 @@ export default function DiffViewer({
   modifiedModelKey,
   originalContent,
   modifiedContent,
+  savedContent = modifiedContent,
   language: coreLanguage,
   filePath,
   relativePath,
@@ -137,10 +138,11 @@ export default function DiffViewer({
   }, [scrollToDiffCommentId, diffComments, worktreeId])
 
   // A draft keeps its captured owner across a same-tab rename but saves under the file's current path.
-  const propsRef = useRef({ relativePath, language, onSave, originalContent, modifiedContent })
+  const contents = { originalContent, modifiedContent, savedContent }
+  const propsRef = useRef({ relativePath, language, onSave, ...contents })
   useLayoutEffect(() => {
-    propsRef.current = { relativePath, language, onSave, originalContent, modifiedContent }
-  }, [relativePath, language, onSave, originalContent, modifiedContent])
+    propsRef.current = { relativePath, language, onSave, ...contents }
+  })
   const handleCreateComment = useCallback(
     async ({
       lineNumber,
@@ -409,7 +411,7 @@ export default function DiffViewer({
             className={wholeFileDiffTintClass(originalContent, modifiedContent)}
             language={language}
             original={withoutByteOrderMark(originalContent)}
-            modified={withoutByteOrderMark(modifiedContent)}
+            modified={diffModifiedModelText(savedContent, modifiedContent)}
             theme={monacoTheme}
             loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
             onMount={handleMount}

@@ -153,9 +153,9 @@ function openDiffModel(fileText: string): monaco.editor.ITextModel {
 }
 
 /** What the Changes view emits after an edit. */
-function changesText(diffModel: monaco.editor.ITextModel, shownFileText: string): string {
+function changesText(diffModel: monaco.editor.ITextModel, savedContent: string): string {
   const editorInstance = { getValue: () => diffModel.getValue() }
-  return diffModifiedFileText(editorInstance, { current: { modifiedContent: shownFileText } })
+  return diffModifiedFileText(editorInstance, { current: { savedContent } })
 }
 
 describe('typing in Changes for a BOM file', () => {
@@ -166,7 +166,7 @@ describe('typing in Changes for a BOM file', () => {
     const draft = getModelText(editModel)
     const diffModel = openDiffModel(draft)
     typeAt(diffModel, 1, 1, 'Z')
-    const emitted = changesText(diffModel, draft)
+    const emitted = changesText(diffModel, onDisk)
     // @monaco-editor/react's echo of the draft must match getValue(), or it would edit the text again.
     expect(withoutByteOrderMark(emitted)).toBe(diffModel.getValue())
     expect(Buffer.from(emitted, 'utf8').subarray(0, 3).toString('hex')).toBe('efbbbf')

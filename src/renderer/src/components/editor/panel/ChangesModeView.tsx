@@ -13,8 +13,8 @@ const DiffViewer = lazy(() => import('../diff/monaco-view/DiffViewer'))
 export function ChangesModeView({
   activeFile,
   dc,
-  modifiedContent: workingTreeContent,
-  hasEditBuffer,
+  savedContent,
+  editBuffer,
   activeConflictEntry,
   resolvedLanguage,
   sideBySide,
@@ -25,8 +25,8 @@ export function ChangesModeView({
 }: {
   activeFile: OpenFile
   dc: GitDiffResult | undefined
-  modifiedContent: string
-  hasEditBuffer?: boolean
+  savedContent: string
+  editBuffer: string | undefined
   activeConflictEntry: GitStatusEntry | null
   resolvedLanguage: string
   sideBySide: boolean
@@ -66,8 +66,7 @@ export function ChangesModeView({
     !dc.modifiedFromCommit &&
     dc.modifiedUtf8DiskSignature !== undefined &&
     dc.modifiedUtf8DiskSignature === activeFile.lastKnownDiskSignature
-  const modifiedContent =
-    !hasEditBuffer && isCurrentDecodedFile ? dc.modifiedContent : workingTreeContent
+  const modifiedContent = editBuffer ?? (isCurrentDecodedFile ? dc.modifiedContent : savedContent)
   const isIdentical = !isDiffBodyPruned && dc.originalContent === modifiedContent
   // Rotate only the HEAD model after commit/pull/rebase to refresh Monaco’s retained snapshot while preserving modified-side undo.
   const headContentSignature = getDiffContentSignature(dc.originalContent)
@@ -89,6 +88,7 @@ export function ChangesModeView({
           originalModelKey={originalModelKey}
           originalContent={dc.originalContent}
           modifiedContent={modifiedContent}
+          savedContent={savedContent}
           largeDiffRenderLimit={dc.largeDiffRenderLimit}
           language={resolvedLanguage}
           filePath={activeFile.filePath}

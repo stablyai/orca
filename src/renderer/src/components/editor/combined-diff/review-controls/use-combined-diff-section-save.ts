@@ -13,6 +13,7 @@ import {
 } from '../../diff/large-files/large-diff-section-content'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { writeEditorSave } from '../../save/queue/editor-save-disk-precondition'
+import { withByteOrderMarkOf } from '../../../../../../shared/text/byte-order-mark'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
 import { editorPathHoldKey } from '../../autosave/editor-autosave-holds'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -48,7 +49,6 @@ export function useCombinedDiffSectionSave({
         return undefined
       }
 
-      const content = modifiedEditor?.getValue() ?? section.modifiedContent
       const absolutePath = joinGitFilePath(file.filePath, section.path)
       // Why: edits live in modifiedContent; the diff result keeps the text loaded from (or last
       // written to) disk, unless a large diff pruned it, in which case no version is known.
@@ -61,6 +61,9 @@ export function useCombinedDiffSectionSave({
           ? section.diffResult
           : undefined
       const loaded = writtenContent ?? loadedResult?.modifiedContent
+      const content = modifiedEditor
+        ? withByteOrderMarkOf(loaded ?? section.modifiedContent, modifiedEditor.getValue())
+        : section.modifiedContent
       const utf8DiskSignature =
         writtenContent === undefined ? loadedResult?.modifiedUtf8DiskSignature : undefined
       const markConflict = (): void =>

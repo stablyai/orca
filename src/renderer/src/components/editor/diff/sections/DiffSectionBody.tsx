@@ -28,6 +28,8 @@ import {
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from '../monaco-view/whole-file-diff-tint'
+import { diffModifiedModelText } from '../monaco-view/diff-model-file-text'
+import { diffSectionSavedContent } from './diff-section-types'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
 import type { EditorTypography } from '../../../../../../shared/editor/editor-typography'
 
@@ -257,7 +259,10 @@ export function DiffSectionBody({
           className={wholeFileDiffTintClass(section.originalContent, section.modifiedContent)}
           language={language}
           original={section.originalContent}
-          modified={section.modifiedContent}
+          modified={diffModifiedModelText(
+            diffSectionSavedContent(section),
+            section.modifiedContent
+          )}
           theme={monacoTheme}
           loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
           onMount={handleEditorMount}

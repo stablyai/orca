@@ -11,6 +11,8 @@ export type DiffViewerProps = {
   modifiedModelKey?: string
   originalContent: string
   modifiedContent: string
+  /** The modified side as on disk, without unsaved edits; defaults to `modifiedContent`. */
+  savedContent?: string
   language: string
   filePath: string
   relativePath: string

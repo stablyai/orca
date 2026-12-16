@@ -30,6 +30,15 @@ export type DiffSection = {
   contentGeneration?: number
 }
 
+/** The modified side as on disk, without unsaved edits. */
+export function diffSectionSavedContent(
+  section: Pick<DiffSection, 'diffResult' | 'modifiedContent'>
+): string {
+  return section.diffResult?.kind === 'text'
+    ? section.diffResult.modifiedContent
+    : section.modifiedContent
+}
+
 /** Only unstaged sections can be edited and saved back to their file. */
 export function isEditableDiffSection(section: Pick<DiffSection, 'area'>): boolean {
   return section.area === 'unstaged'

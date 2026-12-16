@@ -230,8 +230,8 @@ export function EditorEditFileSurface({
       <ChangesModeView
         activeFile={activeFile}
         dc={diffContent}
-        modifiedContent={currentContent}
-        hasEditBuffer={editBuffer !== undefined}
+        savedContent={fileContent.content}
+        editBuffer={editBuffer}
         activeConflictEntry={activeConflictEntry}
         resolvedLanguage={monacoLanguage}
         sideBySide={sideBySide}

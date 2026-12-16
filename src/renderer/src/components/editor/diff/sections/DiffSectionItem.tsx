@@ -27,7 +27,8 @@ import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-meas
 import { Collapse } from '@/components/ui/collapse'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 import { onDiffModelEdit, useDiffModelLineEnding } from '../monaco-view/diff-model-line-ending'
-import { isEditableDiffSection } from './diff-section-types'
+import { diffSectionSavedContent, isEditableDiffSection } from './diff-section-types'
+import { withByteOrderMarkOf } from '../../../../../../shared/text/byte-order-mark'
 import { appStoreActions } from '@/store/actions'
 
 export const DiffSectionItem = memo(function DiffSectionItem({
@@ -261,7 +262,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(original)
     const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modified)
     const modelContentSub = onDiffModelEdit(modified, () => {
-      const current = modified.getValue()
+      const editorText = modified.getValue()
       setSections((prev) => {
         let changed = false
         const next = prev.map((s, i) => {
@@ -269,9 +270,9 @@ export const DiffSectionItem = memo(function DiffSectionItem({
             return s
           }
 
-          const savedModifiedContent =
-            s.diffResult?.kind === 'text' ? s.diffResult.modifiedContent : s.modifiedContent
-          const dirty = current !== savedModifiedContent
+          const savedContent = diffSectionSavedContent(s)
+          const current = withByteOrderMarkOf(savedContent, editorText)
+          const dirty = current !== savedContent
           if (s.modifiedContent === current && s.dirty === dirty) {
             return s
           }
