@@ -241,6 +241,9 @@ export function createNotificationDeliveryService(
         settings.suppressWhenFocused &&
         request.isActiveWorktree &&
         browserWindow &&
+        // Why: Windows can report a minimized window as focused; only a shown window hides news.
+        browserWindow.isVisible() &&
+        !browserWindow.isMinimized() &&
         browserWindow.isFocused()
       ) {
         return { delivered: false, reason: 'suppressed-focus' }
