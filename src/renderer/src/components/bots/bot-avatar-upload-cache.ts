@@ -17,7 +17,7 @@ const mountedUploads = new Map<string, { src: string; count: number }>()
 const pendingUploads = new Map<string, PendingUpload>()
 const loadListeners = new Set<(key: string) => void>()
 
-export function mountedBotUploadKey(key: string, version: string): string {
+function mountedBotUploadKey(key: string, version: string): string {
   return `${key}|${version}`
 }
 
@@ -84,7 +84,7 @@ export function botUploadRead(
   if (pending?.generation === generation) {
     return pending.read
   }
-  const read: Promise<UploadRead> = readBotAvatarPng(bot)
+  const read: Promise<UploadRead> = readBotAvatarPng(bot, version)
     .then(
       (png): UploadRead => {
         const src = png ? `data:image/png;base64,${png}` : null

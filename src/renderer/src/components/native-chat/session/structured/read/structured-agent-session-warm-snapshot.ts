@@ -1,6 +1,11 @@
+import { agentSessionTranscriptRows } from '../../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import { trimStructuredAgentSessionHistory } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
 import type { StructuredAgentSessionState } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { runningStructuredAgentSessionTurnId } from '../../../../../../../shared/agent-session/view/structured-agent-session-live-turn'
+import { isNativeChatOrcaCard } from '../../../../../../../shared/native-chat/native-chat-orca-card'
+import { projectNativeChatTranscriptMessages } from '../../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
+import { nativeChatRowRendersContent } from '../../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { projectStructuredAgentSessionMessages } from '../../../conversation/projection/structured-agent-session-message-projection'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
 
 export const MAX_WARM_SNAPSHOT_ENTRY_BYTES = 512 * 1024
@@ -65,6 +70,17 @@ function warmTranscript(state: StructuredAgentSessionState): StructuredAgentSess
   }
 }
 
+function hasVisibleTranscript({ items, submissions }: StructuredAgentSessionState): boolean {
+  const messages = projectStructuredAgentSessionMessages(
+    agentSessionTranscriptRows(items),
+    [],
+    submissions
+  )
+  return projectNativeChatTranscriptMessages(messages).some(
+    (row) => isNativeChatOrcaCard(row) || nativeChatRowRendersContent(row.blocks)
+  )
+}
+
 export function buildCompactWarmReadSnapshot(
   current: StructuredAgentSessionReadSnapshot,
   maxBytes = MAX_WARM_SNAPSHOT_ENTRY_BYTES
@@ -95,13 +111,15 @@ export function buildCompactWarmReadSnapshot(
       current: false
     }
     const complete = providerSession ? { ...candidate, providerSession } : candidate
+    // Resuming into a placeholder would leave no way to page back into history.
     if (estimateWarmReadSnapshotBytes(complete) <= maxBytes) {
-      return complete
+      return hasVisibleTranscript(trimmed) ? complete : withoutProvider
     }
     if (
       providerSession &&
       !withoutProvider &&
-      estimateWarmReadSnapshotBytes(candidate) <= maxBytes
+      estimateWarmReadSnapshotBytes(candidate) <= maxBytes &&
+      hasVisibleTranscript(trimmed)
     ) {
       withoutProvider = candidate
     }

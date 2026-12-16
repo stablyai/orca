@@ -1,7 +1,10 @@
+import { sha256 } from '@noble/hashes/sha256'
+import { bytesToHex } from '@noble/hashes/utils'
 import type { BotPictureRevision } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { pairedHostAvatarPng } from '@/components/bots/bot-avatar-upload'
+import { decodeBase64Bytes } from './base64-bytes'
 import { type BotRef, botTarget, callBotRpc } from './bot-hosts'
 import { stampBotHost } from './bot-catalog-snapshot'
 import { refreshBotHost } from './bot-host-refresh'
@@ -51,9 +54,22 @@ export async function readBotGenerationRevision(
 }
 
 /** The uploaded picture as base64 PNG, or null when the bot has none. */
-export async function readBotAvatarPng(bot: BotRef): Promise<string | null> {
+export async function readBotAvatarPng(
+  bot: BotRef,
+  expectedVersion?: string
+): Promise<string | null> {
   const { png } = await callBotRpc<{ png: string | null }>(bot, 'bots.avatar.read', {
     botId: bot.id
   })
+  if (png && expectedVersion !== undefined) {
+    // The host reads the current file, which can change after the catalog named this upload.
+    const bytes = decodeBase64Bytes(png)
+    const digest = globalThis.crypto?.subtle
+      ? new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+      : sha256(bytes)
+    if (bytesToHex(digest).slice(0, 16) !== expectedVersion) {
+      throw new Error('bot_avatar_changed')
+    }
+  }
   return png
 }

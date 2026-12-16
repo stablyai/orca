@@ -10,6 +10,7 @@ import {
   botItemWalkStep,
   type BotItemWalk
 } from '../../../../../shared/bots/bot-item-walk'
+import { GroupClosedPageFailed } from '../bot-group-closed-page-load'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
 
 type Open = {
@@ -55,7 +56,9 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     return kept ? { ...kept, restored: true } : null
   })
   const [pending, setPending] = useState(false)
-  const [failed, setFailed] = useState<1 | -1 | null>(null)
+  const [failed, setFailed] = useState<{ direction: 1 | -1; loaded?: ReadonlySet<string> } | null>(
+    null
+  )
   // A page read that lands after Back or another open is dropped.
   const generation = useRef(0)
   useEffect(() => {
@@ -94,28 +97,26 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
       settle(moved(current, current.walk, first.uid))
       return
     }
-    // The next member is a Closed item the walk hasn't read: the host's next page has it. The live
-    // list isn't consulted, so items closed since opening stay out until Back.
     const walk = current.walk
     const loadMore = list.loadMoreClosed
-    if (!loadMore) {
-      // No page left: the count was more than the host holds. Otherwise a refresh is re-reading the
-      // list's pages; Retry steps again once it's done.
-      if (list.closedEnded) {
-        const uid = current.uid
-        setCurrent((latest) =>
-          latest?.uid === uid ? { ...latest, walk: botItemWalkExtend(walk, [], true) } : latest
-        )
-      } else {
-        setFailed(direction)
-      }
+    if (!loadMore && !list.closedEnded) {
+      // A refresh is re-reading the list's pages. Retry once it finishes.
+      setFailed(failed ?? { direction })
       return
     }
     const mine = ++generation.current
     const uid = current.uid
     setPending(true)
     setFailed(null)
-    loadMore()
+    // The failed peer may have taken the last cursor with it. Recover only rows from that read.
+    const loaded = failed?.loaded
+    const pageRead =
+      loadMore?.() ??
+      Promise.resolve({
+        items: loaded ? list.groups.closed.filter((item) => loaded.has(item.uid)) : [],
+        more: false
+      })
+    pageRead
       .then((page) => {
         if (generation.current !== mine) {
           return
@@ -137,7 +138,10 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
         console.warn('[bots] items: reading closed items for the next item failed', error)
         if (generation.current === mine) {
           setPending(false)
-          setFailed(direction)
+          setFailed({
+            direction,
+            loaded: error instanceof GroupClosedPageFailed ? error.loaded : undefined
+          })
         }
       })
   }
@@ -156,7 +160,7 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     step,
     retry: () => {
       if (failed !== null) {
-        step(failed)
+        step(failed.direction)
       }
     },
     // A functional update, like a step's page landing: the two apply in order over one state, whichever

@@ -20,6 +20,15 @@ type PageSlot = {
   error?: unknown
 }
 
+export class GroupClosedPageFailed extends Error {
+  readonly loaded: ReadonlySet<string>
+
+  constructor(cause: unknown, pages: readonly PageSlot[]) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
+    this.loaded = new Set(pages.flatMap((page) => page.closed.map((item) => item.uid)))
+  }
+}
+
 export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
   shownReads: readonly T[]
   memberClosed: (read: T) => { closed: BotItem[]; more: boolean; endAt: number | null }
@@ -64,7 +73,7 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(args: {
         const pages = [...slots]
         const failed = pages.find((page) => 'error' in page)
         if (failed) {
-          fail(failed.error)
+          fail(new GroupClosedPageFailed(failed.error, pages))
           return
         }
         const items = botItemsClosedInTimeOrder(pages)
