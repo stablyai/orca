@@ -6,7 +6,11 @@ import type {
 } from '../../../shared/remote-runtime/ssh/ssh-types'
 
 import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
-import { planSshConfigImport, clearRestoredSshConfigAliases } from './ssh-config-import-plan'
+import {
+  planSshConfigImport,
+  clearRestoredSshConfigAliases,
+  restrictUnresolvedSshTargets
+} from './ssh-config-import-plan'
 import { loadUserSshConfigWithText } from '../config/ssh-config-parser'
 
 import type { SshConfigHost, UserSshConfig } from '../config/ssh-config-parser'
@@ -269,11 +273,8 @@ export class SshConnectionStore {
     await resolveSshPortServices(config.hosts)
     const plan = planSshConfigImport(this.store, config.hosts)
     const inserts = plan.candidates.filter(({ alias }) => !plan.syncableByAlias.has(alias))
-    const duplicateOf = await findSshRouteDuplicates(
-      inserts,
-      this.listTargets(),
-      this.routeResolvers
-    )
+    const targets = this.listTargets()
+    const duplicateOf = await findSshRouteDuplicates(inserts, targets, this.routeResolvers)
     this.latestRouteSnapshot = {
       fingerprint,
       configHosts: config.hosts,
@@ -289,15 +290,12 @@ export class SshConnectionStore {
     restored: ReadonlySet<string>
   ): SshConfigImportResult {
     const readoptions: SshRepoReadoption[] = []
-    const { candidates, syncableByAlias, unresolvedAliases } = planSshConfigImport(
-      this.store,
-      configHosts,
-      restored
-    )
+    const plan = planSshConfigImport(this.store, configHosts, restored)
+    const unresolvedAliases = restrictUnresolvedSshTargets(this.store, plan)
     const changed: SshTarget[] = []
 
-    for (const { alias, candidate } of candidates) {
-      const existing = syncableByAlias.get(alias)
+    for (const { alias, candidate } of plan.candidates) {
+      const existing = plan.syncableByAlias.get(alias)
       if (existing) {
         const nextFields = {
           configHost: candidate.configHost,

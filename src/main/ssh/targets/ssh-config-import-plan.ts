@@ -1,7 +1,10 @@
 import type { Store } from '../../persistence/loading-store/store'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
-import { isLegacyConfigImportTarget } from '../../../shared/remote-runtime/ssh/ssh-target-source'
+import {
+  inheritedAgentFallback,
+  isLegacyConfigImportTarget
+} from '../../../shared/remote-runtime/ssh/ssh-target-source'
 import { sshConfigHostsToTargets, type SshConfigHost } from '../config/ssh-config-parser'
 import { isManagedOrcadSshTarget, isRuntimeOwnedSshTarget } from './ssh-target-runtime-ownership'
 
@@ -12,7 +15,7 @@ export function planSshConfigImport(
 ): {
   candidates: { alias: string; candidate: SshTarget }[]
   syncableByAlias: Map<string, SshTarget>
-  unresolvedAliases: string[]
+  unresolved: SshConfigHost[]
 } {
   // Normalize aliases consistently with picker, duplicate checks and tombstones.
   const deletedAliases = new Set(store.getDeletedSshConfigAliases().map(normalizeSshConfigAlias))
@@ -45,14 +48,63 @@ export function planSshConfigImport(
     claimed.add(alias)
     return true
   })
-  const unresolvedAliases = importable
-    .filter((host) => typeof host.port === 'string')
-    .map((host) => host.host)
+  const unresolved = importable.filter((host) => typeof host.port === 'string')
   const candidates = sshConfigHostsToTargets(importable, new Set()).map((candidate) => ({
     alias: normalizeSshConfigAlias(candidate.configHost ?? candidate.label),
     candidate
   }))
-  return { candidates, syncableByAlias, unresolvedAliases }
+  return { candidates, syncableByAlias, unresolved }
+}
+
+function fallbackAgent(host: SshConfigHost | SshTarget): string | undefined {
+  return host.inheritedIdentityAgent
+    ? inheritedAgentFallback(host.identityAgent, host.fallbackIdentityAgent)
+    : host.identityAgent
+}
+
+/** A failed service lookup cannot restore revoked credentials or install replacements on the old port. */
+export function restrictUnresolvedSshTargets(
+  store: Store,
+  plan: ReturnType<typeof planSshConfigImport>
+): string[] {
+  for (const host of plan.unresolved) {
+    const existing = plan.syncableByAlias.get(normalizeSshConfigAlias(host.host))
+    if (!existing) {
+      continue
+    }
+    const restrictions: Partial<SshTarget> = {}
+    const restrict = <K extends keyof SshTarget>(key: K, value: SshTarget[K]): void => {
+      if (existing[key] !== value) {
+        restrictions[key] = value
+      }
+    }
+    const agent = fallbackAgent(host)
+    if (agent?.toLowerCase() === 'none' || agent !== fallbackAgent(existing)) {
+      restrict('identityAgent', 'none')
+      restrict('inheritedIdentityAgent', undefined)
+      restrict('fallbackIdentityAgent', undefined)
+    }
+    const file = host.inheritedIdentityFile ? undefined : host.identityFile
+    const previous = existing.inheritedIdentityFile ? undefined : existing.identityFile
+    if (host.identityFileNone || host.fallbackRestrictions?.identityFileNone || file !== previous) {
+      restrict('identityFileNone', true)
+      restrict('identityFile', undefined)
+      restrict('inheritedIdentityFile', undefined)
+    }
+    if (host.identitiesOnly || host.fallbackRestrictions?.identitiesOnly) {
+      restrict('identitiesOnly', true)
+    }
+    if (
+      host.gssapiAuthentication === false ||
+      host.fallbackRestrictions?.gssapiAuthentication === false
+    ) {
+      restrict('gssapiAuthentication', false)
+    }
+    if (Object.keys(restrictions).length > 0) {
+      store.updateSshTarget(existing.id, restrictions)
+    }
+  }
+  return plan.unresolved.map((host) => host.host)
 }
 
 /** A failed service lookup or a new deletion during route resolution must remain retryable. */

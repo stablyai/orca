@@ -4,20 +4,21 @@ import type {
   SshRepoReadoption,
   SshTarget
 } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { meaningfulSshAlias, sshEndpointKey, type SshIdentityFields } from './ssh-target-identity'
+import { meaningfulSshAlias, sshEndpointKey } from './ssh-target-identity'
 import { migrateProjectGroupingOverridesSshTargetId } from '../../../shared/project/grouping/project-grouping-settings'
 
 /** Re-add mints a new target id; tombstone identity matches reattach orphaned workspace/automation/filter state. Match aliases strictly, then endpoint tuples only when an alias is absent; uncertain ghosts remain for Forget. */
 
-function tombstoneMatches(
-  tombstone: RemovedSshTargetTombstone,
-  target: SshIdentityFields
-): boolean {
+function tombstoneMatches(tombstone: RemovedSshTargetTombstone, target: SshTarget): boolean {
   const targetAlias = meaningfulSshAlias(target)
   const tombstoneAlias = meaningfulSshAlias(tombstone)
   if (targetAlias && tombstoneAlias) {
     // Distinct real aliases are distinct targets; never fall through and steal another alias's workspaces.
     return targetAlias === tombstoneAlias
+  }
+  // A shared proxy can put another machine behind the same host, port and user.
+  if (target.inheritedProxy && (targetAlias || tombstoneAlias)) {
+    return false
   }
   return sshEndpointKey(tombstone) === sshEndpointKey(target)
 }
