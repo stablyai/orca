@@ -99,7 +99,7 @@ export async function spawnAcpStructuredConnection(input: {
       // Relay candidates need their cwd for routing. Direct-only launches can wait for admission.
       const processCwd = admit && !acpSpecRelays(deps.spec) ? undefined : await resolveProcessCwd()
       const preflighted =
-        admit || input.sharedServers
+        admit || input.sharedServers || acquire.restartSelectionRevision !== undefined
           ? undefined
           : await acpLaunchConnect(deps, launch, closedBeforeSpawn)
       const { command, args } = launch

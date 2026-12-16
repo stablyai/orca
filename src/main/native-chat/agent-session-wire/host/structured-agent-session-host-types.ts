@@ -181,6 +181,7 @@ export type StructuredAgentSessionHostSession = {
   lastEndedChild?: StructuredAgentSessionEndedChild
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
+  restartSelection?: { messageId: string; revision: number }
   /** One live restart action owns progress. */
   restartResume?: NonNullable<AgentSessionStatusSummary['restartResume']> & { operationId: string }
 }

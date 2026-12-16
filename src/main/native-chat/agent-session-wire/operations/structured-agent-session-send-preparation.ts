@@ -1,3 +1,4 @@
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 // Accept into conversations without provider ownership; delivery starts children after acceptance.
@@ -203,4 +204,29 @@ export async function readStructuredAgentSessionFailureWordsContext(
   return body?.kind === 'message' && body.command?.name === 'compact'
     ? { ...words, command: 'compact' }
     : words
+}
+
+export async function beforeSend(
+  context: StructuredAgentSessionMutationContext,
+  record: AgentSessionRecord | null,
+  params: {
+    continuation?: true
+    envelope: AgentSessionMutationEnvelope
+    beforeRun?: () => void | Promise<void>
+  }
+) {
+  const blocked = structuredAgentSessionSendBlock(record)
+  if (blocked) {
+    return blocked
+  }
+  const session =
+    params.continuation && record?.provider === 'antigravity'
+      ? context.sessions.get(record.sessionId)
+      : undefined
+  const revision = session && AGY_HOST_SELECTION.selectionRevision()
+  await params.beforeRun?.()
+  if (session && revision !== undefined) {
+    session.restartSelection = { messageId: params.envelope.clientOperationId, revision }
+  }
+  return null
 }

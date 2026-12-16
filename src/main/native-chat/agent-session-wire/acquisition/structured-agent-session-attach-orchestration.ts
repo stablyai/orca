@@ -216,7 +216,7 @@ async function runAttachUnderAbort(
       recordPhase: options.recordPhase,
       acquireSignal: lock.signal,
       lock,
-      ...attachStartupAttemptFields(options),
+      ...attachStartupAttemptFields(options, context.sessions.get(sessionId)?.restartSelection),
       onStartupAttempt: (startup) => {
         const record = context.deps.store.getRecord(sessionId)
         if (record) {

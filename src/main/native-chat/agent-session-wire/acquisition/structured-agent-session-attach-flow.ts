@@ -19,7 +19,7 @@ import type {
 import { agentSessionLeaseAdmitsWriter } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice as Permission } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   admitAttachOrRefuse,
   attachJournal,
@@ -85,9 +85,8 @@ export type AttachFlowInput = {
   startupOptions?: Readonly<Record<string, string>>
   /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
   accountFence?: AgentSessionAccountHome
-  launchPermissionMode?: (
-    record: AgentSessionRecord
-  ) => Promise<AgentChatPermissionChoice | undefined>
+  restartSelectionRevision?: number
+  launchPermissionMode?: (record: AgentSessionRecord) => Promise<Permission | undefined>
   /** Publish journal before new-owner sends; distinguish newly starting, retained live and resting owners. */
   onAttached: (
     attached: AttachedJournal,

@@ -1,10 +1,14 @@
+import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_SESSION,
+  hostTestSendParams
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -641,3 +645,40 @@ describe('Antigravity degraded model list recovery', () => {
     expect(recovered.frames.filter(({ method }) => method === PROMPT)).toHaveLength(1)
   })
 })
+
+it.each([true, false])(
+  'binds a restart continuation to its admitted Antigravity account (changed %s)',
+  async (changed) => {
+    const { rig, agents } = await openAntigravityChat(answerWithNeon)
+    await rig.host.close(HOST_TEST_SESSION, 'evict')
+    const params = hostTestSendParams('Continue after restart')
+    params.envelope.expectedRuntimeFence =
+      rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+    let revision = 0
+    const selection = vi
+      .spyOn(AGY_HOST_SELECTION, 'selectionRevision')
+      .mockImplementation(() => revision)
+    try {
+      const continuation = {
+        ...params,
+        continuation: true as const,
+        admitted: () => {
+          if (changed) {
+            revision++
+          }
+        }
+      }
+      expect(
+        await rig.host.send({ callerKey: 'trusted-local:restart-continuation' }, continuation)
+      ).toMatchObject({ ok: true })
+      await eventually(async () => {
+        expect(await rig.submission(params.envelope.clientOperationId)).toMatchObject({
+          dispatchState: changed ? 'rejected' : 'accepted'
+        })
+      })
+      expect(agents).toHaveLength(changed ? 1 : 2)
+    } finally {
+      selection.mockRestore()
+    }
+  }
+)
