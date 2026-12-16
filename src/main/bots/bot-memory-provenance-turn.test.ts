@@ -187,31 +187,30 @@ describe('where memories came from', () => {
     }
   })
 
+  const authors = async (list: () => Promise<{ by: unknown }[]>) => (await list()).map((r) => r.by)
+  const tool = (name: string, input: Record<string, unknown>) => ({
+    kind: 'tool-call' as const,
+    name,
+    input,
+    state: 'completed' as const
+  })
+
   it.each(['message', 'read'])(
     'credits the running Slack writer when a %s finishes first',
     async (mode) => {
       const { conversation, history, read, write } = bot('')
-      const chat = conversation('chat')
-      const slack = conversation('slack')
-      await slack.started()
-      await chat.started()
+      const [chat, slack] = [conversation('chat'), conversation('slack')]
+      await Promise.all([slack.started(), chat.started()])
       slack.running([
         said('a', asker('Dana')),
         { kind: 'turn', turnId: 't3', state: 'running' },
         edits('- X')
       ])
       write('- X\n')
-      chat.running([said('hi'), { kind: 'turn', turnId: 't2', state: 'completed' }])
-      if (mode === 'read') {
-        chat.running([
-          { kind: 'tool-call', name: 'Read', input: { file_path: 'notes.md' }, state: 'completed' }
-        ])
-      }
-      await chat.ended()
+      const extra = mode === 'read' ? [tool('Read', { file_path: 'notes.md' })] : []
+      await chat.ended(said('hi'), { kind: 'turn', turnId: 't2', state: 'completed' }, ...extra)
       expect(sources(read())).toEqual([['X', DANA]])
-      expect((await history()).map((row) => row.by)).toEqual([
-        { kind: 'chat', sessionId: 'slack', source: DANA }
-      ])
+      expect(await authors(history)).toEqual([{ kind: 'chat', sessionId: 'slack', source: DANA }])
       await slack.ended()
       expect(await slack.started()).toBeNull()
       expect(await chat.started()).toContain('X')
@@ -220,103 +219,72 @@ describe('where memories came from', () => {
 
   it('leaves mixed edits unnamed and tells both chats about the other fact', async () => {
     const { conversation, history, write } = bot('')
-    const first = conversation('first')
-    const second = conversation('second')
-    await first.started()
-    await second.started()
+    const [first, second] = [conversation('first'), conversation('second')]
+    await Promise.all([first.started(), second.started()])
     first.running([{ kind: 'turn', turnId: 't2', state: 'running' }, edits('- first')])
     write('- first\n- second\n')
     await second.ended({ kind: 'turn', turnId: 't2', state: 'completed' }, edits('- second'))
     await first.ended()
-    expect((await history()).map((row) => row.by)).toEqual([
-      { kind: 'chat', sessionId: '', source: null }
-    ])
+    expect(await authors(history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
     expect(await first.started()).toContain('- second')
     expect(await second.started()).toContain('- first')
   })
 
   it("names no writer when a whole-file Write keeps a running chat's fact", async () => {
     const { conversation, history, write } = bot('')
-    const first = conversation('first')
-    const second = conversation('second')
-    await first.started()
-    await second.started()
+    const [first, second] = [conversation('first'), conversation('second')]
+    await Promise.all([first.started(), second.started()])
     first.running([{ kind: 'turn', turnId: 't2', state: 'running' }, edits('- first')])
     write('- first\n- second\n')
     // The rewrite lists the kept fact as added too: it shows no before image to tell them apart.
     await second.ended(
       { kind: 'turn', turnId: 't2', state: 'completed' },
-      {
-        kind: 'tool-call',
-        name: 'Write',
-        input: { file_path: MEMORY, content: '- first\n- second\n' },
-        state: 'completed'
-      }
+      tool('Write', { file_path: MEMORY, content: '- first\n- second\n' })
     )
-    expect((await history()).map((row) => row.by)).toEqual([
-      { kind: 'chat', sessionId: '', source: null }
-    ])
+    expect(await authors(history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
   })
 
   it('credits a running chat that edited MEMORY.md via a diff item (Codex/ACP) and rejects whole-file diff rewrites', async () => {
+    const diff = (head: string) => ({
+      kind: 'diff' as const,
+      path: MEMORY,
+      patch: { head, byteLength: head.length, digest: 'd', truncated: false }
+    })
     const { conversation, history, write } = bot('# Memory\n- old\n')
-    const writer = conversation('writer')
-    const reader = conversation('reader')
-    await writer.started()
-    await reader.started()
-    const patch = '--- MEMORY.md\n+++ MEMORY.md\n@@ -1,2 +1,3 @@\n # Memory\n - old\n+- from diff\n'
+    const [writer, reader] = [conversation('writer'), conversation('reader')]
+    await Promise.all([writer.started(), reader.started()])
     writer.running([
       { kind: 'turn', turnId: 'tw', state: 'running' },
-      {
-        kind: 'diff',
-        path: MEMORY,
-        patch: { head: patch, byteLength: patch.length, digest: 'd', truncated: false }
-      }
+      diff('--- MEMORY.md\n+++ MEMORY.md\n@@ -1,2 +1,3 @@\n # Memory\n - old\n+- from diff\n')
     ])
     write('# Memory\n- old\n- from diff\n')
     await reader.ended({ kind: 'turn', turnId: 'tr', state: 'completed' }, said('hi'))
-    expect((await history()).map((row) => row.by)).toEqual([
-      { kind: 'chat', sessionId: 'writer', source: null }
-    ])
+    expect(await authors(history)).toEqual([{ kind: 'chat', sessionId: 'writer', source: null }])
     await writer.ended()
     expect(await writer.started()).toBeNull()
     expect(await reader.started()).toContain('from diff')
 
     // Whole-file diff rewrite without before-image (all '+' lines, no context/del) must not claim kept facts.
     const whole = bot('')
-    const first = whole.conversation('first')
-    const second = whole.conversation('second')
-    await first.started()
-    await second.started()
+    const [first, second] = [whole.conversation('first'), whole.conversation('second')]
+    await Promise.all([first.started(), second.started()])
     first.running([{ kind: 'turn', turnId: 't1', state: 'running' }, edits('- first')])
     whole.write('- first\n- second\n')
-    const rewritePatch = '--- MEMORY.md\n+++ MEMORY.md\n@@ -0,0 +1,2 @@\n+- first\n+- second\n'
     await second.ended(
       { kind: 'turn', turnId: 't2', state: 'completed' },
-      {
-        kind: 'diff',
-        path: MEMORY,
-        patch: {
-          head: rewritePatch,
-          byteLength: rewritePatch.length,
-          digest: 'd2',
-          truncated: false
-        }
-      }
+      diff('--- MEMORY.md\n+++ MEMORY.md\n@@ -0,0 +1,2 @@\n+- first\n+- second\n')
     )
-    expect((await whole.history()).map((row) => row.by)).toEqual([
-      { kind: 'chat', sessionId: '', source: null }
-    ])
+    expect(await authors(whole.history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
   })
 
   it('credits the writer even when it already finished behind the reader, spawned a subagent, or a third chat overlapped', async () => {
     const { conversation, history, write } = bot('')
-    const writer = conversation('writer')
-    const reader = conversation('reader')
-    const idle = conversation('idle')
-    await writer.started()
-    await reader.started()
-    await idle.started()
+    const [writer, reader, idle] = [
+      conversation('writer'),
+      conversation('reader'),
+      conversation('idle')
+    ]
+    await Promise.all([writer.started(), reader.started(), idle.started()])
     writer.running([
       { kind: 'turn', turnId: 'tw', state: 'running', requestedAt: 100 },
       edits('- X')
@@ -329,18 +297,14 @@ describe('where memories came from', () => {
       { kind: 'turn', turnId: 'tr', state: 'completed', requestedAt: 102, completedAt: 106 },
       said('hi')
     )
-    expect((await history()).map((row) => row.by)).toEqual([
-      { kind: 'chat', sessionId: 'writer', source: null }
-    ])
+    expect(await authors(history)).toEqual([{ kind: 'chat', sessionId: 'writer', source: null }])
     await writer.ended()
     expect(await writer.started()).toBeNull()
 
     // Writer completed just before reader's turnEnded ran, with writer's turnEnded still queued behind it.
     const raced = bot('')
-    const w = raced.conversation('w')
-    const r = raced.conversation('r')
-    await w.started()
-    await r.started()
+    const [w, r] = [raced.conversation('w'), raced.conversation('r')]
+    await Promise.all([w.started(), r.started()])
     w.running([
       { kind: 'turn', turnId: 'tw', state: 'completed', requestedAt: 100, completedAt: 104 },
       edits('- raced')
@@ -350,36 +314,35 @@ describe('where memories came from', () => {
       { kind: 'turn', turnId: 'tr', state: 'completed', requestedAt: 101, completedAt: 103 },
       said('hi')
     )
-    expect((await raced.history()).map((row) => row.by)).toEqual([
-      { kind: 'chat', sessionId: 'w', source: null }
-    ])
+    expect(await authors(raced.history)).toEqual([{ kind: 'chat', sessionId: 'w', source: null }])
     await w.ended()
     expect(await w.started()).toBeNull()
   })
 
-  it('keeps external manual user edits unnamed and still flags them on the next turn', async () => {
+  it('keeps external manual user edits unnamed, flags them once, and still trusts later own edits', async () => {
     const { conversation, history, write } = bot('- base\n')
     const solo = conversation('solo')
     await solo.started()
     write('- base\n- external user edit\n')
     await solo.ended(said('hello'))
-    expect((await history()).map((row) => row.by)).toEqual([
-      { kind: 'chat', sessionId: '', source: null }
-    ])
+    expect(await authors(history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
     expect(await solo.started()).toContain('external user edit')
+    await solo.ended(said('ok'))
+    write('- base\n- external user edit\n- second external\n')
+    expect(await solo.started()).toContain('second external')
+    await solo.ended(said('noted'))
+    expect(await solo.started()).toBeNull()
+    write('- base\n- external user edit\n- second external\n- own fact\n')
+    await solo.ended(said('save'), edits('- own fact'))
+    expect(await solo.started()).toBeNull()
   })
 
   it('matches Windows bot home paths regardless of drive letter or filename case and slash style', () => {
     const folder = 'C:\\Users\\alice\\.orca\\bots\\scout'
-    const body = {
-      kind: 'tool-call' as const,
-      name: 'Edit',
-      input: {
-        file_path: 'c:/Users/alice/.orca/bots/scout/memory.md',
-        new_string: '- win fact'
-      },
-      state: 'completed' as const
-    }
+    const body = tool('Edit', {
+      file_path: 'c:/Users/alice/.orca/bots/scout/memory.md',
+      new_string: '- win fact'
+    })
     expect(writesHomeFile(body, folder, 'MEMORY.md')).toBe(true)
     expect(
       wroteMemoryFacts(
@@ -390,10 +353,7 @@ describe('where memories came from', () => {
     ).toBe(true)
     expect(
       writesHomeFile(
-        {
-          ...body,
-          input: { file_path: 'C:\\Users\\alice\\other\\MEMORY.md', new_string: '- x' }
-        },
+        tool('Edit', { file_path: 'C:\\Users\\alice\\other\\MEMORY.md', new_string: '- win fact' }),
         folder,
         'MEMORY.md'
       )

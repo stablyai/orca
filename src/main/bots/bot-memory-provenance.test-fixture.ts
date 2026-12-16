@@ -90,9 +90,7 @@ export function bot(memory: string, turnEndWaitMs?: number) {
   let stored: string | null = null
   const history = createBotMemoryHistory({
     read: async () => stored,
-    write: async (_, text) => {
-      stored = text
-    },
+    write: async (_, text) => void (stored = text),
     bots: async () => ['bot-1']
   })
   const record = createBotMemoryRecord(fs, history)
@@ -180,18 +178,17 @@ export function bot(memory: string, turnEndWaitMs?: number) {
       /** Rows of a turn still running. */
       running: show,
       /** A subagent row inside a running turn (non-root producer). */
-      runningSubagent: (agentId: string, ...bodies: AgentJournalItemBody[]) => {
-        for (const body of bodies) {
-          journal.push({
-            itemId: `${sessionId}-${journal.length}`,
+      runningSubagent: (agentId: string, ...bodies: AgentJournalItemBody[]) =>
+        journal.push(
+          ...bodies.map((body, i) => ({
+            itemId: `${sessionId}-${journal.length + i}`,
             revision: 1,
-            sequence: journal.length + 1,
+            sequence: journal.length + i + 1,
             observedAt: 1,
             agentId,
             body
-          })
-        }
-      },
+          }))
+        ),
       /** Starts `turnEnded` whose `readItems` waits on `gate` before returning. */
       beginEnded: (gate: Promise<void>, ...bodies: AgentJournalItemBody[]) => {
         show(bodies)

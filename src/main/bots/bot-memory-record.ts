@@ -87,7 +87,12 @@ export function createBotMemoryRecord(
     botId: string,
     step: (
       text: string | null
-    ) => Promise<string | null | undefined | { text: string; writer: string }>,
+    ) => Promise<
+      | string
+      | null
+      | undefined
+      | { text: string; writer: string; onCommitted?: (version: number) => void }
+    >,
     by?: string
   ): Promise<void> => {
     let entry = bots.get(botId)
@@ -98,10 +103,13 @@ export function createBotMemoryRecord(
     const recorded = entry
     const run = recorded.settled.then(async () => {
       const result = await step(recorded.text)
-      const { text, writer } =
-        result && typeof result === 'object' ? result : { text: result, writer: by ?? '' }
+      const { text, writer, onCommitted } =
+        result && typeof result === 'object'
+          ? result
+          : { text: result, writer: by ?? '', onCommitted: undefined }
       if (text !== undefined && text !== recorded.text) {
         commit(recorded, text, writer)
+        onCommitted?.(recorded.version)
       }
     })
     recorded.settled = run.catch(() => {})

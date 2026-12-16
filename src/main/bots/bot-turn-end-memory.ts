@@ -79,35 +79,38 @@ function peerTurnRows(
 }
 
 // An empty id keeps the source and Undo without naming an unproven writer.
-async function memoryWriter(
-  chats: BotChatJournal,
-  peers: readonly BotTurnBeside[],
-  sessionId: string,
-  ownRows: readonly AgentJournalRenderItem[],
-  windowEdited: boolean,
-  folder: string,
-  before: string,
-  after: string,
-  change: BotMemoryChange,
+async function memoryWriter(args: {
+  chats: BotChatJournal
+  peers: readonly BotTurnBeside[]
+  sessionId: string
+  ownRows: readonly AgentJournalRenderItem[]
+  windowEdited: boolean
+  folder: string
+  before: string
+  after: string
+  change: BotMemoryChange
   opened: number | null
-): Promise<string> {
+}): Promise<string> {
+  const { chats, peers, sessionId, ownRows, windowEdited, folder, before, after, change, opened } =
+    args
   if (peers.length === 0) {
     return windowEdited ? sessionId : ''
   }
   if (peers.length > MAX_CONCURRENT_WRITER_PEERS || !onlyBotMemoryFactsChanged(before, after)) {
     return ''
   }
-  const writers: string[] = []
-  if (windowEdited && wroteMemoryFacts(ownRows, folder, change, before)) {
-    writers.push(sessionId)
-  }
+  const writers =
+    windowEdited && wroteMemoryFacts(ownRows, folder, change, before) ? [sessionId] : []
   const peerRowsList = await Promise.all(
     peers.map((peer) => chats.latestTurn(peer.sessionId).catch(() => []))
   )
   for (const [index, peer] of peers.entries()) {
-    const turnItems = peerTurnRows(peerRowsList[index] ?? [], peer, opened)
-    if (wroteMemoryFacts(turnItems, folder, change, before)) {
+    const turn = peerTurnRows(peerRowsList[index] ?? [], peer, opened)
+    if (wroteMemoryFacts(turn, folder, change, before)) {
       writers.push(peer.sessionId)
+      if (writers.length > 1) {
+        return ''
+      }
     }
   }
   return writers.length === 1 ? writers[0]! : ''
@@ -213,18 +216,18 @@ export function endBotTurnMemory(
             : null
         const writer =
           commitChange && !isEmptyBotMemoryChange(commitChange)
-            ? await memoryWriter(
+            ? await memoryWriter({
                 chats,
-                await alongside(),
+                peers: await alongside(),
                 sessionId,
                 ownRows,
                 windowEdited,
-                entry.folder,
+                folder: entry.folder,
                 before,
-                tagged.text,
-                commitChange,
+                after: tagged.text,
+                change: commitChange,
                 opened
-              )
+              })
             : tagged.text !== recorded
               ? windowEdited && (await alone())
                 ? sessionId
@@ -237,7 +240,13 @@ export function endBotTurnMemory(
             (writer === sessionId &&
               receiptAtStart !== null &&
               onlyBotMemoryFactsChanged(start, tagged.text) &&
-              wroteMemoryFacts(ownRows, entry.folder, botMemoryChange(start, tagged.text), start)))
+              ((hasChange && start === before) ||
+                wroteMemoryFacts(
+                  ownRows,
+                  entry.folder,
+                  botMemoryChange(start, tagged.text),
+                  start
+                ))))
         const now = given.get(sessionId) ?? entry
         const ownMemory =
           knownWrite &&
@@ -245,6 +254,12 @@ export function endBotTurnMemory(
           // The file at the turn's start was what the agent had.
           memoryAtStart === now.memory &&
           // This chat's own record changes (its Forget, its turn ends) are not another writer's.
+          !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
+        // Advance memoryRecord past an unnamed commit when this chat already holds the same file.
+        const caughtUp =
+          !ownMemory &&
+          isEmptyBotMemoryChange(tagged.kept) &&
+          now.memory === memory &&
           !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
         update(sessionId, {
           scannedThrough: scanned,
@@ -267,7 +282,17 @@ export function endBotTurnMemory(
               : ''
           record.noted(entry.botId, { kind: 'kept', sessionId: keptBy }, tagged.kept)
         }
-        return { text: tagged.text, writer }
+        // When drop-protection rewrote the file, commit as unnamed so the writer hears about it too.
+        const onCommitted = caughtUp
+          ? (version: number) =>
+              given.get(sessionId)?.memory === memory &&
+              update(sessionId, { memoryRecord: version })
+          : undefined
+        return {
+          text: tagged.text,
+          writer: isEmptyBotMemoryChange(tagged.kept) ? writer : '',
+          ...(onCommitted ? { onCommitted } : {})
+        }
       },
       sessionId
     )
