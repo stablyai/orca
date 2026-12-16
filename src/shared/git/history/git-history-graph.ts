@@ -202,21 +202,28 @@ export function buildGitHistoryViewModels(
   addOutgoingChanges?: boolean,
   mergeBase?: string
 ): GitHistoryItemViewModel[] {
+  let indexed = 0
   let historyItemsById: Map<string, GitHistoryItem> | undefined
   const viewModels = appendGitHistoryViewModels(
     historyItems,
     { colorIndex: -1, frontier: [] },
     (id) => {
       // Linear histories need no index; side-parent lookups retain first-wins ordering.
-      if (!historyItemsById) {
-        historyItemsById = new Map()
-        for (const item of historyItems) {
-          if (!historyItemsById.has(item.id)) {
-            historyItemsById.set(item.id, item)
-          }
+      historyItemsById ??= new Map()
+      const known = historyItemsById.get(id)
+      if (known) {
+        return known
+      }
+      while (indexed < historyItems.length) {
+        const item = historyItems[indexed++]
+        if (!historyItemsById.has(item.id)) {
+          historyItemsById.set(item.id, item)
+        }
+        if (item.id === id) {
+          return item
         }
       }
-      return historyItemsById.get(id)
+      return undefined
     },
     colorMap,
     currentRef,
