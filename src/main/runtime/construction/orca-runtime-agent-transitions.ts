@@ -60,9 +60,12 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
     phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
+    usageService: () => this.accounts.usageRateLimits(),
     readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
     now: Date.now
   })
+  disposeTerminalUsageLimit = (): void => this.terminalUsageLimit.dispose()
+
   private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
     // Pending desktop windows seed missed state without announcing it; do not duplicate their phone pushes.
     hasWindow: () =>

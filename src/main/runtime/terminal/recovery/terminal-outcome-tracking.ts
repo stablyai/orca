@@ -1,4 +1,5 @@
 import type {
+  AutomaticSwitchAdapter,
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
@@ -11,7 +12,10 @@ import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
 import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
+import type { TerminalWaitingQueue, WaitingStop } from './terminal-waiting-queue'
+
 export type TerminalOutcomeEntry = {
+  waiting?: WaitingStop
   onward?: ActiveTerminalOnward | null
   stateStartedAt: number
   turnEndedAt: number
@@ -56,6 +60,41 @@ export const canRetryTerminalWarm = (
   row?.stateStartedAt === retry.stateStartedAt &&
   (phase === 'rest' || phase === 'done')
 
+export function retryAfterTerminalWarm(
+  warm: Promise<boolean> | undefined,
+  retry: (() => void) | undefined
+): void {
+  void warm?.then((ready) => ready === true && retry?.()).catch(() => undefined)
+}
+
+export function bindTerminalAttemptPane(
+  queue: TerminalWaitingQueue,
+  stop: WaitingStop | undefined,
+  pane: AutomaticSwitchTerminalPane,
+  isCurrent: (pane: AutomaticSwitchTerminalPane) => boolean
+): boolean {
+  if (!stop) {
+    return true
+  }
+  if (stop.pane && !isCurrent(stop.pane)) {
+    queue.remove(stop)
+    return false
+  }
+  queue.bindPane(stop, pane)
+  return true
+}
+
+export function matchesTerminalLimitSession(
+  adapter: AutomaticSwitchAdapter,
+  pane: AutomaticSwitchTerminalPane,
+  row: { providerSession?: { id: string } | null }
+): boolean {
+  return (
+    adapter.provider !== 'antigravity' ||
+    (!!pane.session && (!row.providerSession || row.providerSession.id === pane.session.id))
+  )
+}
+
 export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: number) => ({
   kind: 'seeded' as const,
   paneKey,
@@ -79,7 +118,8 @@ export function settleTerminalOutcomeKey(
   paneKey: string,
   promise: Promise<TerminalLimitSwitchOutcome>
 ): void {
-  if (outcomeByPane.get(paneKey)?.promise !== promise) {
+  const entry = outcomeByPane.get(paneKey)
+  if (!entry || entry.waiting || entry.promise !== promise) {
     return
   }
   settledOutcomeKeys.delete(paneKey)

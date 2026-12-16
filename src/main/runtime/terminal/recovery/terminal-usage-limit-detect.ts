@@ -21,7 +21,12 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
-import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import {
+  isAgentPaneIdlePhase,
+  type AutomaticPaneMover
+} from '../../session-lifecycle/projection/automatic-pane-move'
+
+import type { LimitUsage } from './terminal-limit-eligibility'
 
 export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
@@ -36,6 +41,8 @@ export type TerminalUsageLimitDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
+  usageService?: () => LimitUsage | null
+  setTimer?: (run: () => void, delay: number) => { cancel: () => void }
   attemptTimeoutMs?: number
   now: () => number
 }
@@ -263,16 +270,17 @@ export function terminalCut(turnEndedAt: number, limit: AutomaticSwitchTerminalL
 
 export function isTerminalPaneCurrent(
   deps: Pick<TerminalUsageLimitDeps, 'isSwitchingEnabled' | 'phaseOf' | 'readHookRow'>,
-  isIdle: (phase: ReturnType<TerminalUsageLimitDeps['phaseOf']>) => boolean,
   terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
   pane: AutomaticSwitchTerminalPane,
-  startStamp: number
+  startStamp: number,
+  mustFollow: boolean
 ): boolean {
   const { paneKey } = pane
   const cur = terminal.paneForKey?.(paneKey)
   return (
     deps.isSwitchingEnabled() &&
-    isIdle(deps.phaseOf(paneKey)) &&
+    isAgentPaneIdlePhase(deps.phaseOf(paneKey)) &&
+    (!mustFollow || !(cur ?? pane).cannotFollow) &&
     deps.readHookRow(paneKey)?.stateStartedAt === startStamp &&
     (!terminal.paneForKey ||
       (cur?.pty.ptyId === pane.pty.ptyId &&

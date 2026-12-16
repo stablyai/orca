@@ -45,15 +45,16 @@ import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { createSupersededRunCheck } from '../../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
-import {
-  AutomaticPaneMover,
-  type AutomaticPaneMoveDeps
-} from '../../session-lifecycle/projection/automatic-pane-move'
+import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
   isCodexPaneAccountsWarm,
   peekCodexPaneAccount,
   warmCodexPaneAccounts
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import {
+  bindTerminalLimitAvailability,
+  type TerminalLimitLifecycle
+} from '../../terminal/recovery/terminal-limit-availability'
 import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -62,6 +63,7 @@ type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
+  protected abstract readonly terminalUsageLimit: TerminalLimitLifecycle
   private cachedAutomaticSwitch?: ReturnType<
     RuntimeStructuredAgentHost['buildAutomaticSwitchRuntime']
   >
@@ -139,6 +141,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   protected override retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
     this.cachedAutomaticSwitch?.paneMover.notePtyExited(ptyId)
+    this.terminalUsageLimit.notePtyExited(ptyId)
     super.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
   }
 
@@ -167,25 +170,19 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         .join(',')
       return `${accountSources.accountWitness(provider)}:${activeCooldowns}${extra}`
     }
-    const paneMove: AutomaticPaneMoveDeps = {
+    const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
       restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
-    }
-    const paneMover = new AutomaticPaneMover(paneMove)
-    this.requireStore().onSettingsChanged?.((updates) => {
-      if (
-        'activeClaudeManagedAccountId' in updates ||
-        'activeClaudeManagedAccountIdsByRuntime' in updates
-      ) {
-        this.claudeSelectionEpoch += 1
-      }
-      if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
-        paneMover.clearHolderSnapshots()
-      }
     })
+    bindTerminalLimitAvailability(
+      this.requireStore(),
+      this.terminalUsageLimit,
+      paneMover,
+      () => this.claudeSelectionEpoch++
+    )
     const adapters = createHostAutomaticSwitchAdapters({
       settings,
       isAgyHost: () => agyHost,
