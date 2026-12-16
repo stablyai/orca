@@ -1,7 +1,10 @@
 import { skipMarkdownBacktickRun } from './markdown-code-span-scanner'
 
 /** Replaces code spans delimited by equal-length backtick runs; unmatched runs stay literal. */
-export function replaceInlineCodeSpans(raw: string, onCodeSpan: (code: string) => string): string {
+export function replaceInlineCodeSpans(
+  raw: string,
+  onCodeSpan: (code: string, rawSpan: string) => string
+): string {
   if (!raw.includes('`')) {
     return raw
   }
@@ -33,7 +36,10 @@ export function replaceInlineCodeSpans(raw: string, onCodeSpan: (code: string) =
     if (code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)) {
       code = code.slice(1, -1)
     }
-    parts.push(raw.slice(textPos, runStarts[run]), onCodeSpan(code))
+    parts.push(
+      raw.slice(textPos, runStarts[run]),
+      onCodeSpan(code, raw.slice(runStarts[run], runEnds[closer]))
+    )
     textPos = runEnds[closer]
     run = closer + 1
   }

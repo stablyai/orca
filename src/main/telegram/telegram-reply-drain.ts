@@ -2,6 +2,7 @@
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '../../shared/bot-types'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
+import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
@@ -190,7 +191,8 @@ async function drainAnswer(
           : progress.slot
             ? Math.max(1, Math.round((p.now() - progress.slot.startedAt) / 1000))
             : undefined
-      const prose = fill.prose?.trim()
+      const rawProse = fill.prose?.trim()
+      const prose = rawProse ? unwrapLocalLinks(rawProse) : undefined
       const sentence =
         prose ||
         localFailureText(fill, botName) ||

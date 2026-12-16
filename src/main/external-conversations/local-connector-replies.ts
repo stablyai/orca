@@ -10,6 +10,7 @@ import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sent
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
+import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
 import { telegramReplyAccount } from '../telegram/telegram-bridge-delivery'
@@ -56,7 +57,7 @@ export async function enqueueLocalPostRow(
     deliveryId: localPostDeliveryId(input.postId, input.account, input.conversation.externalId),
     conversation: input.conversation,
     sessionId: input.sessionId,
-    prose: capAnswer(input.text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
+    prose: capAnswer(unwrapLocalLinks(input.text), JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
     filledAt: Date.now()
   })
 }
@@ -128,7 +129,7 @@ export async function queueLocalReply(
       deliveryId: reportDeliveryId(turnId, paneKey, replyId),
       conversation: key,
       sessionId: chatPaneKeySessionId(paneKey) ?? paneKey,
-      prose: capAnswer(text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
+      prose: capAnswer(unwrapLocalLinks(text), JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
       filledAt: Date.now(),
       turnStartedAt: turnId
     })
@@ -154,9 +155,11 @@ type LocalReply = {
 export function localOwnedTurnReplyProse(
   event: Extract<ConversationEvent, { kind: 'turn-ended' }>
 ): string | undefined {
-  return !event.stateOnly && event.origin === 'delivery'
-    ? event.lastAssistantMessage?.trim() || undefined
-    : undefined
+  if (event.stateOnly || event.origin !== 'delivery') {
+    return undefined
+  }
+  const prose = event.lastAssistantMessage?.trim()
+  return prose ? unwrapLocalLinks(prose) : undefined
 }
 
 /** Builds the filled outbox row for a desktop owned turn-ended event, or null if not applicable. */
@@ -201,7 +204,7 @@ export function localReplyText(fill: Filled['fill'], botName?: string): string |
     return null
   }
   if (outcome === 'answered' && prose) {
-    return prose
+    return unwrapLocalLinks(prose)
   }
   return localFailureText(fill, botName) ?? outcomeSentence(outcome, 'Orca', toolsRan)
 }
