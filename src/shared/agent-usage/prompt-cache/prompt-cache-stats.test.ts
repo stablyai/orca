@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationRun, AutomationRunUsage } from '../../automations/history/automation-run'
-import { summarizeAutomationRunUsage } from '../../automations/history/automation-usage-summary'
-import { validateAutomationListResponse } from '../../automations/ownership/automation-list-response'
+import { summarizeAutomationPromptCache } from '../../automations/history/automation-prompt-cache-breakdown'
+import { parsePromptCacheBreakdown } from './prompt-cache-breakdown'
 import { promptCacheHitRate, promptCacheTokens, promptCacheTokensSaved } from './prompt-cache-stats'
 
 function usage(
@@ -104,7 +104,7 @@ describe('prompt cache tokens per provider', () => {
 
 describe('automation prompt cache summary', () => {
   it('splits first and resumed runs by provider session and leaves short runs out of the headline', () => {
-    const summary = summarizeAutomationRunUsage([
+    const summary = summarizeAutomationPromptCache([
       // Listed newest first: order must come from start time, not position.
       run(
         'resume',
@@ -117,7 +117,7 @@ describe('automation prompt cache summary', () => {
         100,
         usage('claude', 'session-a', { input: 10_000, read: 50_000, write: 40_000 })
       )
-    ]).promptCache!
+    ])
 
     expect(summary.first).toEqual({
       runs: 1,
@@ -153,14 +153,12 @@ describe('runs without cache numbers', () => {
       cacheReadTokens: null,
       cacheWriteTokens: null
     }
-    expect(summarizeAutomationRunUsage([run('unsupported', 100, unavailable)]).promptCache).toEqual(
-      {
-        first: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
-        resumed: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
-        short: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
-        unknownRuns: 1
-      }
-    )
+    expect(summarizeAutomationPromptCache([run('unsupported', 100, unavailable)])).toEqual({
+      first: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      resumed: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      short: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      unknownRuns: 1
+    })
   })
 })
 
@@ -169,81 +167,41 @@ describe('resumed runs after retention', () => {
     const continued = {
       ...usage('claude', 'session-a', { input: 2_000, read: 95_000, write: 3_000 })
     }
-    const summary = summarizeAutomationRunUsage([
+    const summary = summarizeAutomationPromptCache([
       run('only-retained', 300, { ...continued, continuedSession: true })
-    ]).promptCache!
+    ])
     expect(summary.resumed.runs).toBe(1)
     expect(summary.first.runs).toBe(0)
   })
 })
 
-describe('automation list usage summary from another host', () => {
-  it('keeps the usage totals but drops a malformed or impossible prompt cache summary', () => {
-    const totals = {
-      knownRuns: 1,
-      unavailableRuns: 0,
-      inputTokens: 1,
-      outputTokens: 1,
-      cacheTokens: 1,
-      reasoningOutputTokens: 0,
-      totalTokens: 3,
-      estimatedCostUsd: null
-    }
-    const result = validateAutomationListResponse(
-      {
-        automations: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
-        items: [
-          {
-            automationId: 'a',
-            selector: { kind: 'self' },
-            usageSummary: { ...totals, promptCache: { first: { runs: -1 } } }
-          },
-          {
-            automationId: 'c',
-            selector: { kind: 'self' },
-            // Cache reads beyond the prompt would show as a 200% hit rate.
-            usageSummary: {
-              ...totals,
-              promptCache: {
-                first: {
-                  runs: 1,
-                  promptTokens: 50_000,
-                  cacheReadTokens: 100_000,
-                  cacheWriteTokens: 0
-                },
-                resumed: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
-                short: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
-                unknownRuns: 0
-              }
-            }
-          },
-          {
-            automationId: 'b',
-            selector: { kind: 'self' },
-            usageSummary: {
-              ...totals,
-              promptCache: {
-                first: {
-                  runs: 1,
-                  promptTokens: 50_000,
-                  cacheReadTokens: 40_000,
-                  cacheWriteTokens: 0
-                },
-                resumed: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
-                short: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
-                unknownRuns: 0
-              }
-            }
-          }
-        ]
-      },
-      { kind: 'self' }
-    )
-    expect(result.ok).toBe(true)
-    const items = result.ok ? result.result.items : []
-    const byId = new Map(items.map((item) => [item.automationId, item.usageSummary]))
-    expect(byId.get('a')).toEqual(totals)
-    expect(byId.get('c')).toEqual(totals)
-    expect(byId.get('b')?.promptCache?.first.cacheReadTokens).toBe(40_000)
+describe('prompt cache breakdown from another host', () => {
+  it('drops a malformed or impossible summary and keeps the rest', () => {
+    const empty = { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }
+    const summary = (cacheReadTokens: number) => ({
+      first: { runs: 1, promptTokens: 50_000, cacheReadTokens, cacheWriteTokens: 0 },
+      resumed: empty,
+      short: empty,
+      unknownRuns: 0
+    })
+    const result = parsePromptCacheBreakdown({
+      pending: true,
+      rows: [
+        { source: 'workers', agent: 'claude', summary: { first: { runs: -1 } } },
+        // Cache reads beyond the prompt would show as a 200% hit rate.
+        { source: 'bots', agent: 'codex', summary: summary(100_000) },
+        { source: 'elsewhere', agent: 'codex', summary: summary(1) },
+        { source: 'automations', agent: 'claude', summary: summary(40_000) }
+      ],
+      items: [
+        { kind: 'automation', key: 'a', label: 'Nightly', summary: summary(40_000) },
+        { kind: 'bot', key: 'b', label: 7, summary: summary(1) }
+      ]
+    })
+    expect(result).toEqual({
+      pending: true,
+      rows: [{ source: 'automations', agent: 'claude', summary: summary(40_000) }],
+      items: [{ kind: 'automation', key: 'a', label: 'Nightly', summary: summary(40_000) }]
+    })
   })
 })

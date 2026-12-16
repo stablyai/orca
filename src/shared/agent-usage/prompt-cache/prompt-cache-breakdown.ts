@@ -13,9 +13,22 @@ export type PromptCacheBreakdownRow = {
   summary: PromptCacheSummary
 }
 
-/** One host's hit rates per source and agent, for Stats & Usage. */
+export const PROMPT_CACHE_ITEM_KINDS = ['automation', 'bot', 'workers'] as const
+
+/** One automation, one bot (its automations and chat turns) or one agent's workers. */
+export type PromptCacheItem = {
+  kind: (typeof PROMPT_CACHE_ITEM_KINDS)[number]
+  /** Unique within a host: an automation id, a bot id or an agent. */
+  key: string
+  /** The automation's or bot's name, or the workers' agent. */
+  label: string
+  summary: PromptCacheSummary
+}
+
+/** One host's hit rates per source and agent, and per automation, bot and worker agent. */
 export type PromptCacheBreakdown = {
   rows: PromptCacheBreakdownRow[]
+  items: PromptCacheItem[]
   /** Usage is still being recorded; ask again shortly. */
   pending: boolean
 }
@@ -38,14 +51,37 @@ export function promptCacheBreakdownRows(
   return [...grouped.values()]
 }
 
+/** Merges items that name one automation, bot or agent, such as a bot's automations and its chats. */
+export function mergePromptCacheItems(items: Iterable<PromptCacheItem>): PromptCacheItem[] {
+  const merged = new Map<string, PromptCacheItem>()
+  for (const item of items) {
+    const key = `${item.kind}\u0000${item.key}`
+    const known = merged.get(key)
+    merged.set(
+      key,
+      known ? { ...known, summary: mergePromptCacheSummaries([known.summary, item.summary]) } : item
+    )
+  }
+  return [...merged.values()]
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
 
 /** Reads a host's breakdown; rows that fail to parse are dropped. */
 export function parsePromptCacheBreakdown(value: unknown): PromptCacheBreakdown {
   const rows = isRecord(value) && Array.isArray(value.rows) ? value.rows : []
+  const items = isRecord(value) && Array.isArray(value.items) ? value.items : []
   return {
     pending: isRecord(value) && value.pending === true,
+    items: items.flatMap((entry: unknown) => {
+      if (!isRecord(entry) || typeof entry.key !== 'string' || typeof entry.label !== 'string') {
+        return []
+      }
+      const kind = PROMPT_CACHE_ITEM_KINDS.find((known) => known === entry.kind)
+      const summary = parsePromptCacheSummary(entry.summary)
+      return kind && summary ? [{ kind, key: entry.key, label: entry.label, summary }] : []
+    }),
     rows: rows.flatMap((entry: unknown) => {
       if (!isRecord(entry) || typeof entry.agent !== 'string') {
         return []
