@@ -206,52 +206,40 @@ describe('isAllowedAntigravityWorkerOrchestrationCommand', () => {
       { meta: {} },
       { meta: { antigravity: {} } },
       { meta: autoReviewMeta() },
-      {
-        meta: autoReviewMeta({
-          type: 'effective_grant',
-          detail: 'command(orca orchestration send)'
-        })
-      },
+      { meta: autoReviewMeta({ type: 'effective_grant', detail: 'command(orca orchestration)' }) },
       { meta: autoReviewMeta({ type: 'unknown_trigger' }) },
       { rawInput: { CommandLine: WORKER_DONE_CMD, command: 'rm -rf /' } },
       { kind: 'edit' as const }
     ]) {
       expect(await check(WORKER_DONE_CMD, darwin, overrides)).toBe(false)
     }
-    // Fail closed when ORCA_CLI_COMMAND was not resolved/pinned (e.g. Linux shim setup failed).
+    // Fail closed when ORCA_CLI_COMMAND is missing or `.exe` bypasses a pinned Windows `.cmd` dev shim.
     expect(await check(WORKER_DONE_CMD, { platform: 'linux' })).toBe(false)
+    const winDev = { orcaCliCommand: 'C:\\Orca\\orca-dev.cmd', platform: 'win32' as const }
+    expect(await check('orca-dev orchestration brief --dispatch d1', winDev)).toBe(true)
+    expect(await check('orca-dev.exe orchestration brief --dispatch d1', winDev)).toBe(false)
   })
 
   it('allows non-executable orca.yaml/orca/ in Windows cwd and rejects PATHEXT/UNC shadowing', async () => {
     const win = { orcaCliCommand: 'C:\\Orca\\bin\\orca.exe', platform: 'win32' as const }
+    const withCwd = (Cwd: string) => ({
+      rawInput: { BypassSandbox: true, CommandLine: WORKER_DONE_CMD, Cwd }
+    })
     await writeFile(join(workspace, 'orca.yaml'), 'version: 1\n')
     await mkdir(join(workspace, 'orca'), { recursive: true })
     expect(await check(WORKER_DONE_CMD, win)).toBe(true)
-
     // Reject UNC/network Cwd before touching the filesystem.
     for (const unc of ['\\\\attacker\\share', '//attacker/share', '\\\\?\\UNC\\attacker\\share']) {
+      const req = executeRequest(WORKER_DONE_CMD, withCwd(unc))
       expect(
-        parseAllowedAntigravityWorkerOrchestrationCommand(
-          executeRequest(WORKER_DONE_CMD, {
-            rawInput: { BypassSandbox: true, CommandLine: WORKER_DONE_CMD, Cwd: unc }
-          }),
-          { cwd: workspace, ...win }
-        ),
-        unc
+        parseAllowedAntigravityWorkerOrchestrationCommand(req, { cwd: workspace, ...win })
       ).toBeNull()
     }
-
     await writeFile(join(subDir, 'orca.vbs'), 'WScript.Quit 1\r\n')
-    expect(
-      await check(WORKER_DONE_CMD, win, {
-        rawInput: { BypassSandbox: true, CommandLine: WORKER_DONE_CMD, Cwd: subDir }
-      })
-    ).toBe(false)
-
+    expect(await check(WORKER_DONE_CMD, win, withCwd(subDir))).toBe(false)
     await writeFile(join(workspace, 'orca.exe.cmd'), '@echo off\r\n')
     expect(await check(WORKER_DONE_CMD, win)).toBe(false)
     await rm(join(workspace, 'orca.exe.cmd'))
-
     await writeFile(join(workspace, 'ORCA.PY'), 'print(1)\n')
     expect(await check(WORKER_DONE_CMD, { ...win, pathext: '.COM;.EXE;.PY' })).toBe(false)
   })

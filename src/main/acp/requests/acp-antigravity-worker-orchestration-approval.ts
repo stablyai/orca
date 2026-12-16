@@ -138,7 +138,12 @@ function matchOrcaLauncher(
   if (pinnedStem !== null) {
     if (platform === 'win32') {
       if (BARE_ORCA_LAUNCHER_WIN32.test(token)) {
-        const stem = token.toLowerCase().replace(/\.exe$/i, '')
+        const hasExeSuffix = /\.exe$/i.test(token)
+        // Reject explicit `.exe` when the host pinned a `.cmd`/`.bat` dev shim so PATH cannot bypass it.
+        if (hasExeSuffix && !/\.exe$/i.test(win32.basename(orcaCliCommand))) {
+          return null
+        }
+        const stem = hasExeSuffix ? token.toLowerCase().slice(0, -4) : token.toLowerCase()
         return matchesPinnedBareStem(stem, pinnedStem, platform) ? { kind: 'bare', stem } : null
       }
     } else if (BARE_ORCA_LAUNCHER_POSIX.test(token)) {
