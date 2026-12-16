@@ -79,7 +79,12 @@ export default function NewWorkspaceComposerCard(
     onAddProjectEntryRequest,
     onNestedDialogOpenChange
   } = props
-  useComposerPrDialogPosition(composerRef, props.existingPr?.visible === true)
+  const selectGitHubItem = useComposerPrDialogPosition(
+    composerRef,
+    props.existingPr?.visible === true,
+    props.smartNameSelection?.url,
+    props.onSmartGitHubItemSelect
+  )
   const projectOptions = props.projectOptions ?? EMPTY_PROJECT_OPTIONS
   const projectHostSetupOptions = props.projectHostSetupOptions ?? EMPTY_PROJECT_HOST_SETUP_OPTIONS
   const ephemeralVmRecipes = props.ephemeralVmRecipes ?? EMPTY_EPHEMERAL_VM_RECIPES
@@ -346,7 +351,11 @@ export default function NewWorkspaceComposerCard(
           connectButtonLabel={connectButtonLabel}
           selectedProjectName={selectedProjectName}
         />
-        <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
+        <NewWorkspaceComposerNameSection
+          {...props}
+          onSmartGitHubItemSelect={selectGitHubItem}
+          onNamePlainEnter={handleNamePlainEnter}
+        />
         {props.existingPr?.visible ? (
           <ComposerExistingPrChoice choice={props.existingPr}>
             {creationSettings}
