@@ -1924,6 +1924,8 @@
       "slackConnected": "Connecté",
       "enable": "Activer les bots",
       "enableDescription": "Affichez les bots locaux et distants et autorisez les bots locaux à recevoir des messages et à exécuter des automatisations. Désactiver masque les bots mais conserve fichiers, mémoire et chats.",
+      "showChatTabAvatars": "Afficher l’avatar du bot dans les onglets de discussion",
+      "showChatTabAvatarsDescription": "Affiche l’image du bot sur chacun de ses onglets de discussion. Désactivez cette option pour laisser plus de place aux titres des onglets.",
       "slackStatus": {
         "unknown": "État inconnu",
         "notInstalled": "Non installé",

@@ -86,6 +86,21 @@ export function BotsSettingsPane({
             }
           />
         ) : null}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.showChatTabAvatars', 'Show bot avatar in chat tabs')}
+            description={t(
+              'settings.bots.showChatTabAvatarsDescription',
+              'Show the bot’s picture on each of its chat tabs. Turn off to leave more room for tab titles.'
+            )}
+            checked={settings.showBotAvatarInChatTabs !== false}
+            onChange={() =>
+              updateSettings({
+                showBotAvatarInChatTabs: settings.showBotAvatarInChatTabs === false
+              })
+            }
+          />
+        ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}

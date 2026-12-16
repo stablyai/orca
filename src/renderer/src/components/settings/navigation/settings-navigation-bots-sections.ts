@@ -41,6 +41,13 @@ export function buildBotsPageSettingsSections({
             'Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.'
           )
         },
+        {
+          title: translate('settings.bots.showChatTabAvatars', 'Show bot avatar in chat tabs'),
+          description: translate(
+            'settings.bots.showChatTabAvatarsDescription',
+            'Show the bot’s picture on each of its chat tabs. Turn off to leave more room for tab titles.'
+          )
+        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'
