@@ -1,3 +1,4 @@
+import { isEditorContentAtBaseline } from '../../model-lifetime/buffer-text/editor-content-dirty-state'
 import { afterEmptyDiffSave } from '../../diff/sections/diff-section-bom-history'
 import { useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import type React from 'react'
@@ -69,6 +70,13 @@ export function useCombinedDiffSectionSave({
             diffSectionHasBom(section)
           )
         : section.modifiedContent
+      const clearsBom = content === '' && diffSectionHasBom(section)
+      const model = clearsBom ? modifiedEditor?.getModel() : undefined
+      const emptyVersion = model
+        ? { modelId: model.id, emptyVersion: model.getAlternativeVersionId() }
+        : clearsBom
+          ? section.bom?.cleared
+          : undefined
       const utf8DiskSignature =
         writtenContent === undefined ? loadedResult?.modifiedUtf8DiskSignature : undefined
       const markConflict = (): void =>
@@ -140,14 +148,21 @@ export function useCombinedDiffSectionSave({
                     modifiedUtf8DiskSignature: undefined
                   }
                 : null
-            // Typing during the write is newer intent; advance only the baseline.
-            if (s.modifiedContent !== content) {
-              return written ? { ...s, diffResult: written, saveConflict: undefined } : s
-            }
             const saved =
-              content === '' && diffSectionHasBom(s)
-                ? { ...s, bom: afterEmptyDiffSave(s.bom ?? { present: true }) }
+              emptyVersion && s.bom
+                ? { ...s, bom: afterEmptyDiffSave(s.bom, emptyVersion, s.modifiedContent) }
                 : s
+            // Undo during a write can return to the previous baseline, which is no longer on disk.
+            if (s.modifiedContent !== content) {
+              return written
+                ? {
+                    ...saved,
+                    diffResult: written,
+                    dirty: !isEditorContentAtBaseline(s.modifiedContent, written, false),
+                    saveConflict: undefined
+                  }
+                : saved
+            }
             if (!written) {
               return { ...saved, dirty: false, saveConflict: undefined }
             }

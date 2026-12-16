@@ -205,29 +205,38 @@ describe('typing in Changes for a BOM file', () => {
 })
 
 describe('combined diff file text', () => {
-  it('preserves the existing redo marker while fresh typing from a saved empty file starts plain', () => {
-    const model = openDiffModel(`${BOM}alpha`)
-    let state: DiffSectionBom = { present: true }
-    model.onDidChangeContent((event) => {
-      state = afterDiffModelEdit(
-        state,
-        model.id,
-        model.getAlternativeVersionId(),
-        model.getValue(),
-        event
-      )
-    })
-    model.pushEditOperations([], [{ range: model.getFullModelRange(), text: '' }], () => null)
-    model.pushStackElement()
-    typeAt(model, 1, 1, 'beta')
-    model.undo()
-    state = afterEmptyDiffSave(state)
-    model.redo()
-    expect(diffFileText('', model.getValue(), state.present)).toBe('\uFEFFbeta')
-    model.undo()
-    typeAt(model, 1, 1, 'fresh')
-    expect(diffFileText('', model.getValue(), state.present)).toBe('fresh')
-  })
+  it.each(['before', 'after'])(
+    'preserves the redo marker when an empty save finishes %s redo',
+    (completion) => {
+      const model = openDiffModel(`${BOM}alpha`)
+      let state: DiffSectionBom = { present: true }
+      model.onDidChangeContent((event) => {
+        state = afterDiffModelEdit(
+          state,
+          model.id,
+          model.getAlternativeVersionId(),
+          model.getValue(),
+          event
+        )
+      })
+      model.pushEditOperations([], [{ range: model.getFullModelRange(), text: '' }], () => null)
+      model.pushStackElement()
+      typeAt(model, 1, 1, 'beta')
+      model.undo()
+      const written = { modelId: model.id, emptyVersion: model.getAlternativeVersionId() }
+      if (completion === 'after') {
+        model.redo()
+      }
+      state = afterEmptyDiffSave(state, written, model.getValue())
+      if (completion === 'before') {
+        model.redo()
+      }
+      expect(diffFileText('', model.getValue(), state.present)).toBe('\uFEFFbeta')
+      model.undo()
+      typeAt(model, 1, 1, 'fresh')
+      expect(diffFileText('', model.getValue(), state.present)).toBe('fresh')
+    }
+  )
 
   it('keeps a literal U+FEFF editable after saving it at the start of a plain file', () => {
     const model = openDiffModel('alpha')

@@ -1,21 +1,29 @@
 import type { editor } from 'monaco-editor'
 
+type EmptyVersion = { modelId: string; emptyVersion: number }
+
 /** Monaco only tracks visible text. An empty save also clears the hidden file marker. */
 export type DiffSectionBom = {
   present: boolean
-  cleared?: {
-    modelId: string
-    emptyVersion: number
+  cleared?: EmptyVersion & {
     saved?: ReadonlySet<number>
     plainFrom?: number
   }
 }
 
-export function afterEmptyDiffSave(state: DiffSectionBom): DiffSectionBom {
-  const cleared = state.cleared
+export function afterEmptyDiffSave(
+  state: DiffSectionBom,
+  written: EmptyVersion,
+  currentText: string
+): DiffSectionBom {
+  const { cleared } = state
+  if (!cleared || cleared.modelId !== written.modelId) {
+    return state
+  }
+  const stillEmpty = currentText === '' && cleared.emptyVersion === written.emptyVersion
   return {
-    present: false,
-    cleared: cleared && { ...cleared, saved: new Set(cleared.saved).add(cleared.emptyVersion) }
+    present: state.present && !stillEmpty,
+    cleared: { ...cleared, saved: new Set(cleared.saved).add(written.emptyVersion) }
   }
 }
 
