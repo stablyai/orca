@@ -38,7 +38,6 @@ import {
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
-import { publishTerminalAgentAttention } from '../client/events/terminal-agent-attention-events'
 import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
 import { isOwnerFiled } from '../terminal/records/pty-audience'
 import {
@@ -223,7 +222,6 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     this.agentTransitions.subscribeHostLists((change) =>
       this.terminalAgentPhonePush.observe(change)
     )
-    publishTerminalAgentAttention(this.agentTransitions, (event) => this.emitClientEvent(event))
     followAgentPhasesForBots(this.agentTransitions, this.botChangeNotices, {
       hasBots: () => this.bots.list().length > 0,
       botOfWorkspace: (worktreeId) => this.botOfWorkspace(worktreeId),
