@@ -4397,17 +4397,19 @@
       "bunAotRuntime": {
         "title": "Runtime Bun AOT",
         "description": "Baixe um runtime nativo para iniciar mais rápido e usar menos memória.",
-        "copy": "Baixe o Bun AOT (~88 MB) para iniciar auxiliares de segundo plano mais rápido e usar menos memória. Reinicie para aplicar. Desative para voltar ao Electron.",
+        "copy": "Executa os auxiliares em segundo plano no runtime nativo Bun AOT para iniciar mais rápido e usar menos memória. Desative para voltar ao Electron; esta opção experimental ficará oculta após reiniciar.",
         "active": "Ativo nesta sessão.",
         "toggleLabel": "Alternar runtime Bun AOT",
         "restartBanner": "Reinicie o Orca para aplicar a alteração do runtime.",
+        "restartDisableBanner": "Reinicie o Orca para voltar ao Electron. Esta opção experimental ficará oculta após reiniciar.",
+        "hiddenOnCloseBanner": "Este experimento está pausado para novas ativações e esta opção ficará oculta depois que você fechar as Configurações.",
         "restarting": "Reiniciando…",
         "restartNow": "Reiniciar agora",
         "dialog": {
           "disableTitle": "Reiniciar para restaurar o runtime padrão",
           "readyTitle": "Runtime Bun AOT pronto",
           "downloadTitle": "Baixando runtime Bun AOT",
-          "disableDesc": "O Orca voltará para o runtime auxiliar padrão do Electron ao reiniciar.",
+          "disableDesc": "O Orca voltará para o runtime auxiliar padrão do Electron ao reiniciar. Este experimento está pausado para novas ativações e a opção ficará oculta após reiniciar.",
           "readyDesc": "Reinicie o Orca para iniciar os auxiliares em segundo plano com o runtime Bun AOT compilado.",
           "downloadDesc": "Baixando o binário auxiliar nativo Bun AOT para sua máquina. Você pode cancelar quando quiser para permanecer no runtime padrão."
         },
@@ -20762,6 +20764,7 @@
           "reconnectTitle": "Sua sessão da conta Orca expirou.",
           "reconnectBody": "Entre novamente para usar o Orca Relay, ou use a LAN para parear pelo Tailscale ou o mesmo Wi‑Fi.",
           "notEntitledTitle": "O Orca Relay não está incluído nesta conta Orca.",
+          "certificateBody": "O Orca não conseguiu verificar o certificado do servidor. Tente outra rede ou use a LAN para parear pelo Tailscale ou pela mesma rede Wi‑Fi.",
           "rateLimitedBody": "O Orca Relay está ocupado. Aguarde um minuto e tente novamente ou use a LAN para parear pelo Tailscale ou pela mesma rede Wi‑Fi.",
           "signInTitle": "O Orca Relay precisa de uma conta do Orca.",
           "signInBody": "Entre em Configurações > Conta do Orca para usar o Orca Relay, ou use LAN para parear pelo Tailscale ou na mesma rede Wi‑Fi."
@@ -36118,6 +36121,7 @@
     "antigravityKeychainUnanswered": "O Keychain não respondeu. Desbloqueie-o e tente novamente.",
     "antigravityKeychainDenied": "O acesso do Orca ao login do agy no Keychain foi negado. Permita o acesso quando solicitado para mostrar ou trocar de conta.",
     "antigravityMultipleSignInRequests": "O Antigravity iniciou mais de uma solicitação de login do Google.",
+    "orcaAccountCertificateFailed": "O Orca não conseguiu verificar o certificado do servidor de login ({{code}}). Confira as configurações de rede ou de proxy.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tem uma política de organização inválida ({{error}}). Entre em contato com o administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo é gerenciado pela sua organização. Entre com uma conta pertencente a uma organização aprovada.",
     "gitAmInProgress": "Conclua ou aborte o git am em andamento antes de fazer commit.",

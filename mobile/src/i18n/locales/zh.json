@@ -541,7 +541,8 @@
       "triedSearchWeb": "尝试搜索网页",
       "task": "任务",
       "scheduling": "正在安排",
-      "scheduled": "已安排"
+      "scheduled": "已安排",
+      "opensDetails": "打开详情"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重试加载完整消息",
@@ -1473,7 +1474,9 @@
     },
     "eventRow": {
       "running": "运行中",
-      "failed": "失败"
+      "failed": "失败",
+      "failedValue": "失败",
+      "doneValue": "完成"
     },
     "workerApproval": {
       "allowFor": "允许 {{worker}} 使用 {{tool}}？",
@@ -1594,6 +1597,46 @@
       "serverUnsupported": "此服务器暂不支持切换智能体",
       "hostUnreachable": "无法连接到 {{host}}",
       "loadFailed": "无法加载代理"
+    },
+    "turnSummary": {
+      "fileEdited": "已编辑 1 个文件",
+      "filesEdited": "已编辑 {{value0}} 个文件",
+      "fileRead": "已读取 1 个文件",
+      "filesRead": "已读取 {{value0}} 个文件",
+      "search": "1 次搜索",
+      "searches": "{{value0}} 次搜索",
+      "folderListed": "已列出 1 个文件夹",
+      "foldersListed": "已列出 {{value0}} 个文件夹",
+      "command": "1 条命令",
+      "commands": "{{value0}} 条命令",
+      "webSearch": "1 次网页搜索",
+      "webSearches": "{{value0}} 次网页搜索",
+      "browserStep": "1 步浏览器操作",
+      "browserSteps": "{{value0}} 步浏览器操作",
+      "integrationCall": "1 次集成调用",
+      "integrationCalls": "{{value0}} 次集成调用",
+      "agent": "1 个智能体",
+      "agents": "{{value0}} 个智能体",
+      "planUpdated": "已更新计划",
+      "tool": "1 个工具",
+      "tools": "{{value0}} 个工具",
+      "failed": "{{value0}} 项失败"
+    },
+    "toolSheet": {
+      "failed": "失败",
+      "done": "完成",
+      "stopped": "已停止",
+      "exitCode": "退出码 {{value0}}",
+      "copyFailed": "复制失败",
+      "copyCommand": "复制命令",
+      "copyOutput": "复制输出",
+      "command": "命令",
+      "output": "输出",
+      "openFile": "打开文件",
+      "copyAnswer": "复制回答",
+      "headOnly": "仅显示开头部分。重新打开以加载其余内容。",
+      "asked": "要求",
+      "answer": "回答"
     }
   },
   "common": {

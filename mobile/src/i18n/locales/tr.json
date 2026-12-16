@@ -541,7 +541,8 @@
       "triedSearchWeb": "Web'de aramayı denedi",
       "task": "Görev",
       "scheduling": "Planlanıyor",
-      "scheduled": "Planlandı"
+      "scheduled": "Planlandı",
+      "opensDetails": "Ayrıntıları açar"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tam mesajı yeniden yükle",
@@ -1481,7 +1482,9 @@
     },
     "eventRow": {
       "running": "Çalışıyor",
-      "failed": "Başarısız"
+      "failed": "Başarısız",
+      "failedValue": "başarısız",
+      "doneValue": "tamamlandı"
     },
     "workerApproval": {
       "allowFor": "{{worker}} için {{tool}} izni verilsin mi?",
@@ -1598,6 +1601,46 @@
       "serverUnsupported": "Bu sunucuda henüz ajan değiştirilemiyor",
       "hostUnreachable": "{{host}} sunucusuna ulaşılamıyor",
       "loadFailed": "Ajanlar yüklenemedi"
+    },
+    "turnSummary": {
+      "fileEdited": "1 dosya düzenlendi",
+      "filesEdited": "{{value0}} dosya düzenlendi",
+      "fileRead": "1 dosya okundu",
+      "filesRead": "{{value0}} dosya okundu",
+      "search": "1 arama",
+      "searches": "{{value0}} arama",
+      "folderListed": "1 klasör listelendi",
+      "foldersListed": "{{value0}} klasör listelendi",
+      "command": "1 komut",
+      "commands": "{{value0}} komut",
+      "webSearch": "1 web araması",
+      "webSearches": "{{value0}} web araması",
+      "browserStep": "1 tarayıcı adımı",
+      "browserSteps": "{{value0}} tarayıcı adımı",
+      "integrationCall": "1 entegrasyon çağrısı",
+      "integrationCalls": "{{value0}} entegrasyon çağrısı",
+      "agent": "1 ajan",
+      "agents": "{{value0}} ajan",
+      "planUpdated": "plan güncellendi",
+      "tool": "1 araç",
+      "tools": "{{value0}} araç",
+      "failed": "{{value0}} başarısız"
+    },
+    "toolSheet": {
+      "failed": "Başarısız",
+      "done": "Tamamlandı",
+      "stopped": "Durduruldu",
+      "exitCode": "çıkış {{value0}}",
+      "copyFailed": "Kopyalanamadı",
+      "copyCommand": "Komutu kopyala",
+      "copyOutput": "Çıktıyı kopyala",
+      "command": "Komut",
+      "output": "Çıktı",
+      "openFile": "Dosyayı aç",
+      "copyAnswer": "Yanıtı kopyala",
+      "headOnly": "Yalnızca başlangıç gösteriliyor. Kalanını yüklemek için yeniden açın.",
+      "asked": "İstenen",
+      "answer": "Yanıt"
     }
   },
   "common": {
