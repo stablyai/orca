@@ -139,7 +139,9 @@ export function readWorkerTerminalListPage(
   }
 
   const fetchLimit =
-    !args.hasCursor && args.terminalState ? args.maxSnapshotRows + 1 : args.limit + 1
+    !args.hasCursor && (args.terminalState || args.worktreeId)
+      ? args.maxSnapshotRows + 1
+      : args.limit + 1
   let rows: WorkerTerminalListRow[]
   try {
     rows = listWorkerTerminalResources.call(connection, {
@@ -158,7 +160,7 @@ export function readWorkerTerminalListPage(
   }
 
   const isFilteredFirstPageSnapshot =
-    !args.hasCursor && Boolean(args.terminalState) && 'databaseId' in snapshot
+    !args.hasCursor && Boolean(args.terminalState || args.worktreeId) && 'databaseId' in snapshot
   if (isFilteredFirstPageSnapshot && rows.length > args.maxSnapshotRows) {
     return {
       kind: 'error',

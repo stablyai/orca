@@ -137,12 +137,25 @@ async function listLocalWorkerPage(
     'databaseId' in snapshot &&
     rows.length > limit
   ) {
+    const pinnedInventory =
+      read.inventory ??
+      (params.worktreeId && !params.terminalState
+        ? db.countWorkerTerminalInventory({
+            runId: params.run,
+            worktreeId: params.worktreeId,
+            terminalState: params.terminalState,
+            snapshot
+          })
+        : undefined)
     const snapshotId = createWorkerListSnapshot(runtime, {
       runId: params.run,
       worktreeId: params.worktreeId,
       terminalState: params.terminalState,
       databaseId: snapshot.databaseId,
-      dispatchIds: rows.map((row) => row.dispatchId)
+      dispatchIds: rows.map((row) => row.dispatchId),
+      ...(pinnedInventory && !params.terminalState
+        ? { terminalStateCounts: pinnedInventory.counts }
+        : {})
     })
     return projectWorkerListPage({
       runtime,
@@ -228,7 +241,9 @@ async function projectWorkerListPageWithFilteredSnapshot(
     pinnedCount !== undefined && (params.terminalState || params.worktreeId)
       ? {
           total: pinnedCount,
-          counts: params.terminalState ? { [params.terminalState]: pinnedCount } : {},
+          counts: params.terminalState
+            ? { [params.terminalState]: pinnedCount }
+            : (filteredSnapshot?.terminalStateCounts ?? {}),
           ...(params.run ? { runId: params.run } : {}),
           ...(params.worktreeId ? { worktreeId: params.worktreeId } : {}),
           ...(params.terminalState ? { terminalState: params.terminalState } : {})

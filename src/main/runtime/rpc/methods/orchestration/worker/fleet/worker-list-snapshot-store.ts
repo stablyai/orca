@@ -16,6 +16,7 @@ type WorkerListSnapshot = {
   /** Reuse the selection watermark for counts so later pages never report rows the cursor cannot reach. */
   databaseId: number
   dispatchIds: string[]
+  terminalStateCounts?: Partial<Record<WorkerTerminalListState, number>>
 }
 
 type WorkerListSnapshotStore = {
@@ -33,6 +34,7 @@ export function createWorkerListSnapshot(
     terminalState?: WorkerTerminalListState
     databaseId: number
     dispatchIds: string[]
+    terminalStateCounts?: Partial<Record<WorkerTerminalListState, number>>
   }
 ): string {
   const id = `wls_${randomUUID().replaceAll('-', '')}`
@@ -41,7 +43,8 @@ export function createWorkerListSnapshot(
     worktreeId: params.worktreeId ?? null,
     terminalState: params.terminalState ?? null,
     databaseId: params.databaseId,
-    dispatchIds: params.dispatchIds
+    dispatchIds: params.dispatchIds,
+    ...(params.terminalStateCounts ? { terminalStateCounts: params.terminalStateCounts } : {})
   }
   const store = storeFor(runtime)
   const stored = canRetainWithPinnedSnapshots(store, snapshot)
@@ -158,6 +161,11 @@ function retainedSnapshotBytes(snapshot: WorkerListSnapshot): number {
     8
   for (const dispatchId of snapshot.dispatchIds) {
     bytes += Buffer.byteLength(dispatchId) + 8
+  }
+  if (snapshot.terminalStateCounts) {
+    for (const state of Object.keys(snapshot.terminalStateCounts)) {
+      bytes += Buffer.byteLength(state) + 16
+    }
   }
   return bytes
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   assertWorkerShowTarget,
+  assertWorktreeFilteredWorkerList,
   resolveWorkerShowDispatchFromList,
   workerListWorkspaceId
 } from './worker-worktree-selection'
@@ -56,6 +57,21 @@ describe('worker worktree selection', () => {
         'wt-1'
       )
     ).toThrow(RuntimeClientError)
+  })
+
+  it('refuses worker-list rows that escaped a worktree filter', () => {
+    const row = {
+      dispatchId: 'd',
+      taskId: 't',
+      runId: 'r',
+      workerState: 'ready',
+      dispatchStatus: 'running',
+      agentTerminalHandle: null,
+      terminalState: 'active',
+      resource: { worktreeId: 'wt-other' }
+    } satisfies WorkerListResult['workers'][number]
+    expect(() => assertWorktreeFilteredWorkerList([row], 'wt-1')).toThrow(RuntimeClientError)
+    assertWorktreeFilteredWorkerList([{ ...row, resource: { worktreeId: 'wt-1' } }], 'wt-1')
   })
 
   it('reads workspace ids from list rows', () => {

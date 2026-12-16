@@ -19,10 +19,10 @@ import type {
 import { formatWorkerRead, type LegacyWorkerReadResult } from './worker-output'
 import {
   assertWorkerShowTarget,
+  listWorkersForOrchestrationWorktree,
   resolveOrchestrationWorktreeId,
   resolveWorkerShowDispatchFromList
 } from './worker-worktree-selection'
-import type { WorkerListResult } from './worker-view-results'
 
 async function workerShowDispatchId(
   flags: Map<string, string | boolean>,
@@ -34,11 +34,8 @@ async function workerShowDispatchId(
     return target.dispatch
   }
   const worktreeId = await resolveOrchestrationWorktreeId(flags, cwd, client)
-  const list = await client.call<WorkerListResult>('orchestration.workerList', {
-    paginate: true,
-    worktreeId
-  })
-  return resolveWorkerShowDispatchFromList(list.result.workers, worktreeId)
+  const workers = await listWorkersForOrchestrationWorktree(client, worktreeId)
+  return resolveWorkerShowDispatchFromList(workers, worktreeId)
 }
 
 export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHandler> = {
