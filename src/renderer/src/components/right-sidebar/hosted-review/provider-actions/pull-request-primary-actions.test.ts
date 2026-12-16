@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import en from '@/i18n/locales/en.json'
+import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
 import { formatPullRequestHeaderAge } from '../../checks-panel/presentation/pull-request-sidebar-header'
 import { selectPullRequestAiActions, shouldUseAutoMergePrimary } from './HostedReviewStateActions'
 import {
@@ -104,6 +105,27 @@ describe('PR sidebar primary actions and header age', () => {
     expect(innerWidth280 - reservedAt280).toBeGreaterThanOrEqual(131)
     for (const label of inlineLabels) {
       expect(label.length).toBeLessThanOrEqual(PULL_REQUEST_HEADER_MAX_ACTION_CHARS)
+    }
+  })
+
+  it('disables the header Merge item when conflicts or failing required checks block merging', () => {
+    const blocked = [
+      { mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', checksStatus: 'success' },
+      { mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', checksStatus: 'failure' }
+    ] as const
+    for (const state of blocked) {
+      const p = presentGitHubPRMergeState({ state: 'open', reviewDecision: 'APPROVED', ...state })
+      const merge = resolvePullRequestHeaderMergeAction({
+        merging: false,
+        directMergeAvailable: p.directMergeAvailable,
+        autoMergeActionKind: p.autoMergeAction?.kind ?? null,
+        mergeTooltip: p.tooltip,
+        isQueueReady: false,
+        hasAiBlocker: true,
+        mergeQueueRequired: false,
+        hasPendingChecks: false
+      })
+      expect(merge.disabled).toBe(true)
     }
   })
 })
