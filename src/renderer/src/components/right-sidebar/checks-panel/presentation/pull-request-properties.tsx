@@ -1,6 +1,7 @@
 import React from 'react'
 import { ArrowRight, CircleDot, FileText, GitBranch, RotateCw, Tag } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { ProjectLabelChip } from '@/components/github-project/cells/ProjectCellValueEditors'
 import { useTranslate } from '@/i18n/use-translate'
@@ -43,27 +44,31 @@ function BranchRow({ model, details, detailsLoading }: Props) {
   const onCopy = () => copyText(head, t('pullRequestSidebar.branchCopied', 'Branch copied'))
   return (
     <PropertyRow icon={<GitBranch />} label={t('pullRequestSidebar.branchLabel', 'Branch')}>
-      {/* One text run: head, base and stats wrap at the spaces between them, never truncating. */}
-      <span className="min-w-0 leading-6">
-        <button
-          type="button"
-          title={t('pullRequestSidebar.copyBranch', 'Click to copy branch name')}
-          onClick={onCopy}
-          className={`cursor-pointer break-all rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${MONO}`}
-        >
-          {head}
-        </button>
+      {/* One line: the head truncates, the base and stats keep their width. */}
+      <span className="flex h-6 min-w-0 flex-1 items-center gap-1.5">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={t('pullRequestSidebar.copyBranch', 'Click to copy branch name')}
+              onClick={onCopy}
+              className={`min-w-0 cursor-pointer truncate rounded text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring ${MONO}`}
+            >
+              {head}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={4} className="max-w-72 break-all">
+            {head}
+          </TooltipContent>
+        </Tooltip>
         {base && (
-          <>
-            {' '}
-            <span className={`inline-flex items-center gap-1 whitespace-nowrap ${MONO}`}>
-              <ArrowRight className="size-3" />
-              {base}
-            </span>
-          </>
-        )}{' '}
+          <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap ${MONO}`}>
+            <ArrowRight className="size-3" />
+            {base}
+          </span>
+        )}
         {changedFiles != null ? (
-          <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs tabular-nums">
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs tabular-nums">
             <span className="inline-flex items-center gap-1 text-muted-foreground">
               <FileText className="size-3" />
               {changedFiles}
@@ -72,9 +77,7 @@ function BranchRow({ model, details, detailsLoading }: Props) {
             <span className="text-[color:var(--git-decoration-deleted)]">-{deletions ?? 0}</span>
           </span>
         ) : (
-          detailsLoading && (
-            <SkeletonBar tone="muted" className="inline-block h-3 w-28 align-middle" />
-          )
+          detailsLoading && <SkeletonBar tone="muted" className="h-3 w-28 shrink-0" />
         )}
       </span>
     </PropertyRow>
