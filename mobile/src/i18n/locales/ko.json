@@ -3048,6 +3048,7 @@
     },
     "activeAgents": {
       "heading": "활성",
+      "nothingRunning": "실행 중인 항목 없음",
       "seeAll": "모든 에이전트 보기"
     },
     "hostCard": {

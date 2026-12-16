@@ -3022,6 +3022,7 @@
     },
     "activeAgents": {
       "heading": "Etkin",
+      "nothingRunning": "Çalışan bir şey yok",
       "seeAll": "Tüm ajanları gör"
     },
     "bots": {

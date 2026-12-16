@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react-native'
-import { Fragment, memo, useCallback } from 'react'
+import { Fragment, memo, useCallback, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -30,6 +30,8 @@ type MobileHomeHostListProps = {
   onOpen: (host: HostCatalogEntry) => void
   onOpenActions: (host: HostCatalogEntry) => void
   onPairDesktop: () => void
+  /** Stands in for the computers' rows until the paired list is read; "Pair a computer" stays real. */
+  placeholder?: ReactNode
 }
 
 /** Home's Computers section: one row per paired computer, then "Pair a computer". */
@@ -62,6 +64,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
             <View style={homeListStyles.separator} />
           </Fragment>
         ))}
+        {props.placeholder}
         <ListRow
           title={t('home.computers.pairComputer', 'Pair a computer')}
           accent
