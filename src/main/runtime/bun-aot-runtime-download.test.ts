@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
-import { BunAotDownloadError, downloadAndVerifyBunAotBinary } from './bun-aot-runtime-download'
+import {
+  BunAotDownloadError,
+  bunAotCliEnabledMarkerPath,
+  createBunAotCliMarkerSync,
+  downloadAndVerifyBunAotBinary
+} from './bun-aot-runtime-download'
 
 const PAYLOAD = Buffer.from('#!/bin/sh\necho ok\n')
 const PAYLOAD_SHA256 = createHash('sha256').update(PAYLOAD).digest('hex')
@@ -169,4 +174,26 @@ describe('downloadAndVerifyBunAotBinary fail-closed security boundary', () => {
     expect(installed.equals(PAYLOAD)).toBe(true)
     expect(mainFetch.mock.calls.map((call) => call[0])).toEqual([url, `${url}.sha256`])
   })
+})
+
+it('does not write the CLI marker for an update queued before the runtime was switched off', async () => {
+  const userDataPath = await mkdtemp(join(tmpdir(), 'bun-aot-marker-test-'))
+  try {
+    let enabled = true
+    const sync = createBunAotCliMarkerSync({
+      userDataPath,
+      appVersion: '1.2.3',
+      isEnabled: () => enabled
+    })
+    const markerPath = bunAotCliEnabledMarkerPath(userDataPath, '1.2.3')
+    await sync(true)
+    expect(await exists(markerPath)).toBe(true)
+
+    const queuedWhileOn = sync(true)
+    enabled = false
+    await queuedWhileOn
+    expect(await exists(markerPath)).toBe(false)
+  } finally {
+    await rm(userDataPath, { recursive: true, force: true })
+  }
 })
