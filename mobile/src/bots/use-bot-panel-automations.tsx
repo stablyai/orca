@@ -3,10 +3,15 @@
 import { ScrollView, View } from 'react-native'
 import { useAutomationSheet } from '../automations/AutomationSheets'
 import { BotAutomationEditor } from '../automations/BotAutomationEditor'
+import { MobileStateView } from '../components/feedback/MobileStateView'
+import { ListGroup, ListRow } from '../components/list/ListGroup'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useHostBotsEntry } from './host-bot-store'
 import { MobileBotAutomationsTab } from './MobileBotAutomationsTab'
+import { MobileBotTextButton } from './MobileBotTextButton'
 import type { RouteBot } from './use-route-bot'
 
 export function useBotPanelAutomations(
@@ -23,10 +28,11 @@ export function useBotPanelAutomations(
   showToast: (message: string, durationMs?: number) => void
 ) {
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const hostBots = useHostBotsEntry(props.hostKey)
   const { present, host: sheets } = useAutomationSheet()
-  const { bot, activity } = props.routeBot
-  const tab = activity ? (
+  const { bot, activity, activityError, activityLoading, refresh } = props.routeBot
+  const rows = activity ? (
     <MobileBotAutomationsTab
       client={props.client}
       bot={bot}
@@ -43,6 +49,23 @@ export function useBotPanelAutomations(
       online={props.online}
     />
   ) : null
+  const tab =
+    props.online && activityError != null ? (
+      <>
+        <ListGroup style={styles.failed}>
+          <ListRow
+            title={t('bots.activity.refreshFailed', 'Couldn’t refresh automations and suggestions')}
+            wrapTitle
+            accessory={<MobileBotTextButton label={t('common.retry', 'Retry')} onPress={refresh} />}
+          />
+        </ListGroup>
+        {rows}
+      </>
+    ) : props.online && activityLoading && !activity ? (
+      <MobileStateView loading title={t('bots.activity.loading', 'Loading activity…')} />
+    ) : (
+      rows
+    )
   const page = (automationId: string) => (
     <View style={styles.page}>
       <ScrollView
@@ -72,5 +95,6 @@ export function useBotPanelAutomations(
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  failed: { marginTop: spacing.lg },
   page: { flex: 1, backgroundColor: colors.sheetSurface }
 }))

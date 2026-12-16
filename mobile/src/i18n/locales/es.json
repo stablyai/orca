@@ -3030,7 +3030,13 @@
       "filterPausedLabel": "Mostrar bots en pausa",
       "clearSearchAndFilters": "Borrar búsqueda y filtros",
       "newGroupOn": "Nuevo grupo en",
-      "new": "Nuevo bot o grupo"
+      "new": "Nuevo bot o grupo",
+      "loading": "Cargando bots…",
+      "unavailable": "Bots no disponibles",
+      "checkComputers": "Revisa las conexiones de tus equipos en Actividad.",
+      "openFeed": "Abrir Actividad",
+      "pairTitle": "Bots en tu teléfono",
+      "firstBody": "Elige una plantilla o describe lo que quieres que haga tu bot."
     },
     "computers": {
       "pairComputer": "Emparejar un equipo"
@@ -7311,9 +7317,7 @@
     },
     "activity": {
       "loading": "Cargando actividad…",
-      "unavailable": "La actividad no está disponible en este host.",
-      "readFailedTitle": "No se pudo cargar la actividad",
-      "unavailableTitle": "Actividad no disponible"
+      "refreshFailed": "No se pudieron actualizar las automatizaciones ni las sugerencias"
     },
     "settings": {
       "remove": "Eliminar",
@@ -7965,7 +7969,8 @@
         "planning": "Planificación y documentos",
         "ops": "Operaciones",
         "personal": "Asistente personal"
-      }
+      },
+      "exampleReply": "Respuesta de ejemplo"
     },
     "tidyUp": {
       "nowRunning": "Ya está limpiando.",
@@ -8246,14 +8251,16 @@
         "closed": "Cerrados",
         "new": "Nuevos: {{count}}",
         "showMore": "Mostrar {{count}} más",
-        "snoozed": "Pospuestos"
+        "snoozed": "Pospuestos",
+        "loadFailed": "No se pudieron cargar más elementos"
       },
       "empty": {
         "title": "Aún no hay elementos",
-        "body": "Cuando {{bot}} se encargue de algo por ti, aparecerá aquí con lo que está haciendo y lo que necesita de ti.",
         "needsYou": "Nada requiere tu atención.",
         "allClear": "Nada requiere tu atención",
-        "filtered": "Ningún elemento coincide."
+        "filtered": "Ningún elemento coincide.",
+        "work": "Aquí aparecerán las tareas y preguntas de {{bot}}.",
+        "openHome": "Abrir Home Chat"
       },
       "toast": {
         "markedDone": "Se marcó {{title}} como hecho",
@@ -8270,7 +8277,9 @@
         "unsnoozedMany": "Se canceló el aplazamiento de {{count}} elementos",
         "snoozedMany": "Se pospusieron {{count}} elementos hasta {{when}}"
       },
-      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo."
+      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo.",
+      "refreshFailed": "No se pudieron actualizar los elementos",
+      "lastAvailable": "Se muestran los últimos elementos disponibles."
     },
     "needs": {
       "permission": "Se necesita permiso",
@@ -8618,7 +8627,8 @@
       "title": "Nombre e imagen",
       "mascot": "Mascota",
       "choosePhoto": "Elegir de Fotos",
-      "slackToo": "También cambia la imagen de tu bot en Slack."
+      "slackToo": "También cambia la imagen de tu bot en Slack.",
+      "profile": "Perfil del bot"
     },
     "agentSwitch": {
       "title": "¿Cambiar {{name}} a {{agent}}?",
@@ -8800,7 +8810,8 @@
       "more": "Más acciones",
       "makeNew": "Crear un bot nuevo en su lugar",
       "folderItems_many": "{{count}} elementos",
-      "needsNewerOrca": "Importar bots requiere una versión más reciente."
+      "needsNewerOrca": "Importar bots requiere una versión más reciente.",
+      "formTitle": "Importar bot"
     },
     "saveFailed": "No se pudo guardar",
     "sheet": {
@@ -8871,13 +8882,11 @@
       "showFewer": "Mostrar menos",
       "title": "Chats",
       "search": "Buscar chats y workers",
-      "noMatch": "Ningún chat ni worker coincide.",
       "empty": "Aquí aparecen los chats secundarios, los hilos de Slack y Linear y las ejecuciones de automatizaciones, cada uno con los workers que inicia.",
       "newTag": "Nuevo",
       "olderStep": "Mostrar 8 más · {{count}} anteriores",
       "older": "Mostrar anteriores ({{count}})",
       "terminalRunDesktopOnly": "Ejecución en terminal · ábrela en Automatizaciones en el ordenador",
-      "searchFailed": "No se pudieron buscar los chats de este bot.",
       "searchRetry": "Reintentar",
       "handedOverInline": "traspasado",
       "fromClosedChatInline": "de un chat cerrado",
@@ -8899,7 +8908,15 @@
       "needsYouCount": "Esperando tu respuesta: {{count}}",
       "open": "Abrir",
       "delete": "Eliminar chat",
-      "noMessages": "Aún no hay mensajes"
+      "noMessages": "Aún no hay mensajes",
+      "noResults": "Prueba con otro nombre de chat o de worker.",
+      "searchFailedTitle": "No se pudo buscar en los chats",
+      "searching": "Buscando chats y workers…",
+      "loading": "Cargando chats…",
+      "none": "Aún no hay chats",
+      "noneBody": "Aquí aparecerán tus conversaciones con {{bot}}.",
+      "refreshFailed": "No se pudieron actualizar los chats",
+      "lastRead": "Se muestran los últimos chats disponibles."
     },
     "panel": {
       "needYou_many": "{{count}} te necesitan",
@@ -9130,7 +9147,6 @@
         "originAnonymous": "De un enlace compartido",
         "back": "Atrás",
         "continue": "Continuar",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…",
         "link": "Enlace",
         "paste": "Pegar",
         "have": "Ya tienes este bot",
@@ -9138,7 +9154,8 @@
         "open": "Abrir",
         "stopped": "Este enlace ya no funciona",
         "stoppedDetail": "Pide uno nuevo a quien lo compartió.",
-        "sharedBot": "Bot compartido"
+        "sharedBot": "Bot compartido",
+        "invalidLink": "Pega un enlace válido a un bot."
       },
       "binaryFile": "No es texto, así que no se muestra.",
       "linkCopied": "Enlace copiado",
@@ -9342,7 +9359,11 @@
       "checking": "Comprobando…",
       "longerPurposeNeedsNewerOrca": "Para qué sirve supera los 200 caracteres. Acórtalo o actualiza para permitir textos más largos.",
       "agentAsked": "{{bot}} pidió {{agent}}.",
-      "agentAskedUnavailableOn": "{{bot}} pidió {{agent}}, que {{computer}} no puede ejecutar."
+      "agentAskedUnavailableOn": "{{bot}} pidió {{agent}}, que {{computer}} no puede ejecutar.",
+      "unreachable": "No se puede conectar con {{host}}.",
+      "template": "Plantilla",
+      "removeTemplate": "Quitar plantilla",
+      "changeTemplate": "Cambiar la plantilla «{{name}}»"
     },
     "chat": {
       "nothingToReport": "Nada que informar",

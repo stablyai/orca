@@ -17,7 +17,7 @@ import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MessageBox } from '../components/composer-input/MessageBox'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { MobileBotFormHeader } from './MobileBotFormHeader'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
@@ -245,9 +245,9 @@ export function MobileBotImportSheet(props: {
 
   const main = (
     <View style={styles.page}>
-      <SheetHeader
-        title={t('bots.import.title', 'Import from another app')}
-        onBack={{ label: t('common.back', 'Back'), onPress: back }}
+      <MobileBotFormHeader
+        title={t('bots.import.formTitle', 'Import bot')}
+        onBack={{ label: t('common.back', 'Back'), onPress: back, disabled: props.creating }}
         {...(again
           ? {
               trailingButtons: (
@@ -297,6 +297,8 @@ export function MobileBotImportSheet(props: {
               key="name"
               value={name}
               onChangeText={setTypedName}
+              editable={!props.creating}
+              accessibilityLabel={t('bots.picture.nameLabel', 'Bot name')}
               placeholder={
                 pick?.bot.importedAs
                   ? t('bots.import.nameAnother', 'Name a new bot')
@@ -313,6 +315,7 @@ export function MobileBotImportSheet(props: {
                 key="reply"
                 value={reply}
                 onChangeText={setReply}
+                editable={!props.creating}
                 maxLength={BOT_IMPORT_REPLY_MAX}
                 placeholder={t('bots.import.replyPlaceholder', 'Paste its reply, if it wrote one')}
                 accessibilityLabel={t('bots.import.replyLabel', 'Its reply')}

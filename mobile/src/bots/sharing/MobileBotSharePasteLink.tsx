@@ -1,9 +1,10 @@
 // From a link's first page: the link field, with Paste reading the clipboard on a tap (iOS asks on
 // every read, so it never reads on its own). Continue waits until the text reads as a bot link.
+import { useState } from 'react'
 import { Text } from 'react-native'
 import { parseBotShareId } from '../../../../src/shared/skills/sharing/skill-share-link'
 import { TextField } from '../../components/composer-input/TextField'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { MobileBotFormHeader } from '../MobileBotFormHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { spacing } from '../../theme/mobile-theme'
@@ -22,11 +23,16 @@ export function MobileBotSharePasteLink(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardReader()
+  const [validate, setValidate] = useState(false)
   const { value, setValue } = props
-  const shareId = props.reachable ? parseBotShareId(value) : null
+  const parsed = parseBotShareId(value)
+  const shareId = props.reachable ? parsed : null
+  const error =
+    props.error ??
+    (validate && !parsed ? t('bots.share.receive.invalidLink', 'Paste a valid bot link.') : null)
   return (
     <>
-      <SheetHeader
+      <MobileBotFormHeader
         title={t('bots.share.receive.fromLink', 'From a link')}
         onBack={{ label: t('bots.new.title', 'New bot'), onPress: props.onBack }}
         trailing={{
@@ -40,8 +46,11 @@ export function MobileBotSharePasteLink(props: {
       </Text>
       <TextField
         value={value}
-        onChangeText={setValue}
-        placeholder={t('bots.share.receive.linkPlaceholder', 'https://app.orca.dev/bots/share/…')}
+        onChangeText={(text) => {
+          setValidate(false)
+          setValue(text)
+        }}
+        placeholder={t('bots.share.receive.link', 'Link')}
         accessibilityLabel={t('bots.share.receive.link', 'Link')}
         monospace
         autoFocus
@@ -49,22 +58,30 @@ export function MobileBotSharePasteLink(props: {
         autoCorrect={false}
         keyboardType="url"
         returnKeyType="go"
-        onSubmitEditing={() => shareId && props.onLink(shareId)}
+        onBlur={() => setValidate(value.trim().length > 0)}
+        onSubmitEditing={() => (shareId ? props.onLink(shareId) : setValidate(true))}
         trailing={
           value ? undefined : (
             <MobileBotTextButton
               label={t('bots.share.receive.paste', 'Paste')}
               onPress={() =>
                 void clipboard.readText().then(
-                  (text) => setValue(text.trim()),
-                  () => undefined
+                  (text) => {
+                    setValue(text.trim())
+                    setValidate(true)
+                  },
+                  () => setValidate(true)
                 )
               }
             />
           )
         }
       />
-      {props.error ? <Text style={styles.error}>{props.error}</Text> : null}
+      {error ? (
+        <Text style={styles.error} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
     </>
   )
 }

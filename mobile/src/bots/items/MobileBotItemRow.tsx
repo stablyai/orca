@@ -69,6 +69,8 @@ export function MobileBotItemRow({
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const anchor = useRef<HostInstance>(null)
+  // Cached rows stay readable as static content while their actions are unavailable.
+  const readOnly = disabled && checked === null
   const asking = !stale && !snoozed && item.status === 'needs_you'
   const askImages = asking && item.question?.images?.length ? item.question.images : null
   const hasAskImages = askImages !== null
@@ -83,13 +85,15 @@ export function MobileBotItemRow({
     : !snoozed && item.status === 'waiting'
       ? item.wait?.text
       : undefined
-  const subtitleLines = answers ? 3 : asking ? 2 : 1
+  const subtitleLines = answers ? 3 : 2
   const Check = checked ? CircleCheck : Circle
   return (
     <View ref={anchor} collapsable={false}>
       <ListRow
         title={item.title}
         titlePrefix={formatBotItemNumber(item.number)}
+        wrapTitle
+        titleLines={3}
         emphasis="content"
         strong={unseen}
         subtitle={owner ? undefined : question}
@@ -107,7 +111,7 @@ export function MobileBotItemRow({
             ) : (
               <MobileBotItemStatusIcon
                 status={item.status}
-                live={isBotItemLive(item)}
+                live={!readOnly && isBotItemLive(item)}
                 stale={stale || snoozed}
               />
             )
@@ -141,15 +145,16 @@ export function MobileBotItemRow({
             ) : null}
           </View>
         }
-        disabled={disabled && checked === null}
+        accessible={readOnly}
+        checked={checked ?? undefined}
         accessibilityRole={checked === null ? 'button' : 'checkbox'}
         accessibilityLabel={`${
           checked === null
             ? `${formatBotItemNumber(item.number)} ${item.title}, ${botItemStatusName(item.status, t)}`
             : t('bots.items.row.select', 'Select {{title}}', { title: item.title })
-        }${owner?.source ? `, ${owner.source}` : ''}`}
-        onPress={onPress}
-        onLongPress={() => onLongPress(anchor)}
+        }${owner?.source ? `, ${owner.source}` : ''}${question ? `, ${question}` : ''}`}
+        onPress={readOnly ? undefined : onPress}
+        onLongPress={readOnly ? undefined : () => onLongPress(anchor)}
       />
       {answers?.(onPress)}
     </View>

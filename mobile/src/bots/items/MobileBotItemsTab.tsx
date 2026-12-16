@@ -3,8 +3,8 @@
 // Closed open; Planned, Snoozed and Stale folded; a group with no rows not shown), five rows then Show N more. Long-press opens a row's actions;
 // Select there starts multi-select, where taps check rows and a floating bar moves them all at once.
 import { useMemo, useState, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
-import { Inbox } from 'lucide-react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
+import { CircleCheck, Inbox } from 'lucide-react-native'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
@@ -22,7 +22,6 @@ import { botItemWalkOf, type BotItemWalk } from '../../../../src/shared/bots/bot
 import { botItemGroupName } from '../../../../src/shared/bots/bot-item-status-name'
 import {
   MobileLoadErrorState,
-  MobileNoMatchState,
   MobileOfflineState,
   MobileStateView
 } from '../../components/feedback/MobileStateView'
@@ -33,7 +32,7 @@ import {
   LIST_LEADING_INSET
 } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import { MobileBotSettingsOffline } from '../MobileBotSettingsOffline'
@@ -68,6 +67,7 @@ export function MobileBotItemsTab({
   selected,
   onSelected,
   onOpen,
+  onOpenHome,
   setSheet,
   after,
   asks,
@@ -91,6 +91,7 @@ export function MobileBotItemsTab({
   onSelected: (next: ReadonlySet<string>) => void
   /** `walk`: the item's section as it shows now, which the item page steps through. */
   onOpen: (item: BotItem, walk: BotItemWalk | null) => void
+  onOpenHome?: () => void
   setSheet: (sheet: BotItemSheet) => void
   /** Automations and Up next, below the groups as on the desktop; hidden while filtered. */
   after: ReactNode
@@ -102,7 +103,6 @@ export function MobileBotItemsTab({
   /** False while covered by a detail page or hidden route: releases row thumbnails. */
   listVisible?: boolean
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
   useNeedsYouAnswersOwner(true, showToast)
@@ -125,14 +125,18 @@ export function MobileBotItemsTab({
   const filtered = filter.needsYou
   const below = filtered ? null : after
   const heldStreams = <HeldWorkerApprovalStreams client={client} disabled={!online} />
-  const asksOnly = (
+  const needsYou = (
+    entries: readonly BotItem[] = [],
+    renderItem: Parameters<typeof MobileBotNeedsYouGroup>[0]['renderItem'] = () => null
+  ) => (
     <MobileBotNeedsYouGroup
+      key="needs_you"
       botName={botName}
       asks={asks}
-      items={[]}
+      items={entries}
       now={now}
-      disabled={!online}
-      renderItem={() => null}
+      disabled={!online || (entries.length > 0 && failed)}
+      renderItem={renderItem}
       onOpenAsk={(ask) => openPhoneAsk(ask, askOpeners)}
       onDeclineAccess={askOpeners.decline}
       client={client}
@@ -140,11 +144,11 @@ export function MobileBotItemsTab({
       showToast={showToast}
     />
   )
-  if (!read) {
+  if (!read || ((failed || !online) && !shown.length && !asks.length)) {
     return (
       <>
         {heldStreams}
-        {asksOnly}
+        {needsYou()}
         {!online ? (
           <MobileOfflineState hostName={hostName} />
         ) : failed ? (
@@ -178,32 +182,29 @@ export function MobileBotItemsTab({
       ? ''
       : t('bots.items.stale.reason', 'No activity for {{count}} days.', { count: staleDays })
   let body: ReactNode
-  if (all.length === 0 && !filtered) {
+  if (shown.length === 0 && asks.length > 0) {
+    body = needsYou()
+  } else if (all.length === 0 && !filtered) {
     body = (
-      <>
-        {asks.length > 0 ? asksOnly : null}
-        <MobileStateView
-          icon={Inbox}
-          title={t('bots.items.empty.title', 'No items yet')}
-          message={t(
-            'bots.items.empty.body',
-            'When {{bot}} takes on something for you, it shows up here with what it is doing and what it needs from you.',
-            { bot: botName }
-          )}
-        />
-      </>
+      <MobileStateView
+        icon={Inbox}
+        title={t('bots.items.empty.title', 'No items yet')}
+        message={t('bots.items.empty.work', '{{bot}}’s tasks and questions will appear here.', {
+          bot: botName
+        })}
+        action={
+          onOpenHome && !bot.paused
+            ? { label: t('bots.items.empty.openHome', 'Open Home Chat'), onPress: onOpenHome }
+            : null
+        }
+      />
     )
-  } else if (shown.length === 0 && asks.length > 0) {
-    body = asksOnly
-  } else if (
-    shown.length === 0 ||
-    (filtered && asks.length === 0 && visibleGroups.needs_you.length === 0)
-  ) {
+  } else if (filtered && asks.length === 0 && visibleGroups.needs_you.length === 0) {
     body = (
-      <MobileNoMatchState
-        message={t('bots.items.empty.needsYou', 'Nothing needs you.')}
-        onClear={onClearFilter}
-        clearLabel={t('bots.items.filter.clear', 'Clear filter')}
+      <MobileStateView
+        icon={CircleCheck}
+        title={t('bots.items.empty.allClear', 'Nothing needs you')}
+        action={{ label: t('bots.items.filter.clear', 'Clear filter'), onPress: onClearFilter }}
       />
     )
   } else {
@@ -236,31 +237,19 @@ export function MobileBotItemsTab({
       !filtered &&
       asks.length === 0 &&
       online &&
+      !failed &&
       !bot.paused &&
       visibleGroups.needs_you.length + visibleGroups.working.length === 0
     const list = BOT_ITEM_GROUP_IDS.map((id) =>
       id === 'needs_you' ? (
-        <MobileBotNeedsYouGroup
-          key={id}
-          botName={botName}
-          asks={asks}
-          items={visibleGroups.needs_you}
-          now={now}
-          disabled={disabled}
-          renderItem={(item, answers) => row(item, id, answers)}
-          onOpenAsk={(ask) => openPhoneAsk(ask, askOpeners)}
-          onDeclineAccess={askOpeners.decline}
-          client={client}
-          hostName={hostName}
-          showToast={showToast}
-        />
+        needsYou(visibleGroups.needs_you, (item, answers) => row(item, id, answers))
       ) : (
         <ItemGroup
           key={id}
           id={id}
           items={groups[id]}
           total={id === 'closed' ? Math.max(closedTotal, groups.closed.length) : groups[id].length}
-          onMoreClosed={id === 'closed' && !filter.needsYou ? items.loadMoreClosed : null}
+          onMoreClosed={id === 'closed' && !filtered && !disabled ? items.loadMoreClosed : null}
           isUnseen={(item) => isBotItemUnseen(item, seenEventId)}
           renderItem={(item) => row(item, id)}
           onCancelAll={
@@ -287,7 +276,7 @@ export function MobileBotItemsTab({
       ) : failed ? (
         <ReadFailed onRetry={items.retry} />
       ) : null}
-      <View style={failed || !online ? styles.dimmed : undefined}>{body}</View>
+      <View>{body}</View>
       {below}
     </>
   )
@@ -300,8 +289,10 @@ export function ReadFailed({ onRetry }: { onRetry: () => void }) {
   return (
     <ListGroup style={styles.failed}>
       <ListRow
-        title={t('bots.items.readFailedShort', 'Couldn’t load items.')}
-        subtitle={t('bots.items.lastRead', 'Showing the last items read.')}
+        title={t('bots.items.refreshFailed', 'Couldn’t refresh items')}
+        wrapTitle
+        subtitle={t('bots.items.lastAvailable', 'Showing the last available items.')}
+        subtitleLines={0}
         accessory={<MobileBotTextButton label={t('bots.items.retry', 'Retry')} onPress={onRetry} />}
       />
     </ListGroup>
@@ -331,7 +322,7 @@ export function ItemGroup({
   const t = useMobileTranslation()
   const [folded, setFolded] = useState(BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id))
   const [shown, setShown] = useState(BOT_ITEM_GROUP_ROWS)
-  const [reading, setReading] = useState(false)
+  const [read, setRead] = useState<'idle' | 'loading' | 'failed'>('idle')
   if (total === 0) {
     return null
   }
@@ -346,10 +337,15 @@ export function ItemGroup({
       total
     })
     if (next.read && onMoreClosed) {
-      setReading(true)
-      await onMoreClosed().catch(() => {})
-      setReading(false)
+      setRead('loading')
+      try {
+        await onMoreClosed()
+      } catch {
+        setRead('failed')
+        return
+      }
     }
+    setRead('idle')
     setShown(next.shown)
   }
   return (
@@ -382,20 +378,23 @@ export function ItemGroup({
       />
       {folded ? null : (
         <ListGroup separatorInset={LIST_LEADING_INSET}>
-          {[
-            ...items.slice(0, listed).map(renderItem),
-            ...(more > 0
-              ? [
-                  <ListRow
-                    key="more"
-                    title={t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
-                    busy={reading}
-                    leading={<View />}
-                    onPress={() => void showMore()}
-                  />
-                ]
-              : [])
-          ]}
+          {items.slice(0, listed).map(renderItem)}
+          {more > 0 ? (
+            <ListRow
+              key="more"
+              title={
+                read === 'failed'
+                  ? t('bots.items.group.loadFailed', 'Couldn’t load more items')
+                  : t('bots.items.group.showMore', 'Show {{count}} more', { count: more })
+              }
+              wrapTitle
+              busy={read === 'loading'}
+              disabled={listed >= items.length && !onMoreClosed}
+              leading={read === 'loading' ? <ActivityIndicator size="small" /> : <View />}
+              value={read === 'failed' ? t('common.retry', 'Retry') : undefined}
+              onPress={() => void showMore()}
+            />
+          ) : null}
         </ListGroup>
       )}
     </View>
@@ -411,6 +410,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   fresh: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   freshText: { fontSize: typography.metaSize, color: colors.textPrimary },
-  dimmed: { opacity: feedback.disabledOpacity },
-  failed: { marginBottom: spacing.sm }
+  failed: { marginTop: spacing.lg }
 }))

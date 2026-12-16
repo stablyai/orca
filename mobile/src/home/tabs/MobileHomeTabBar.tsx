@@ -154,14 +154,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderTopColor: colors.borderSubtle
   },
   tab: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 44,
     minHeight: 44,
     alignItems: 'center',
     gap: 3,
     paddingTop: 2
   },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
-  label: type.tabLabel,
+  label: { ...type.tabLabel, minWidth: 44, textAlign: 'center' },
   // Over the glyph's top-right shoulder, with room past the 30 pt icon box so "99+" never wraps.
   badgeAnchor: {
     position: 'absolute',
