@@ -227,9 +227,23 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'bot tools rm': async ({ flags, client, json }) => {
+    const params = await target({ flags, client })
+    const name = getRequiredStringFlag(flags, 'name')
+    // The host's remove reports any name as removed, so a typo or inherited tool would "succeed".
+    const { result: tools } = await callBots<BotTools>(client, 'bots.tools.list', params)
+    if (!tools.own.some((tool) => tool.name === name)) {
+      const inherited = tools.inherited.some((tool) => tool.name === name)
+      const agent = AGENT_NAMES[tools.agent] ?? 'agent'
+      throw new RuntimeClientError(
+        'not_found',
+        inherited
+          ? `${name} comes from your ${agent}'s own config, not this bot's tools; remove it there.`
+          : `This bot has no tool named ${name}. Run \`orca bot tools\` to see its tools.`
+      )
+    }
     const result = await callBots<{ removed: string }>(client, 'bots.tools.remove', {
-      ...(await target({ flags, client })),
-      name: getRequiredStringFlag(flags, 'name')
+      ...params,
+      name
     })
     printResult(result, json, ({ removed }) => `Removed ${removed}.`)
   },
