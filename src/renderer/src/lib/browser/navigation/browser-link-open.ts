@@ -1,5 +1,4 @@
 import { focusOpenedBrowserLink } from './browser-link-focus'
-import { releaseBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
 import { createBrowserLinkHostMatcher } from './browser-link-owner'
 import { useAppStore } from '@/store/index'
 import { activateBrowserWorkspaceTab } from '../workspace/browser-workspace-tab-activation'
@@ -22,6 +21,10 @@ import {
 import { captureBrowserLinkReveal } from './browser-link-reveal'
 import type { AppState } from '@/store/types'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
+import {
+  isBrowserTabPublicationWanted,
+  settleBrowserTabPublication
+} from '@/store/slices/browser/tabs/browser-tab-publication'
 
 export class BrowserLinkPlacementRefused extends Error {}
 
@@ -127,7 +130,8 @@ export async function openLocalBrowserLink(params: {
         sessionPartition: destination.sessionPartition,
         activate: false,
         focusAddressBar: false,
-        validateLinkPlacement: validate
+        validateLinkPlacement: validate,
+        isCurrentRequest: context.isCurrentRequest
       })
       createRejected = false
       createdTabId = created.id
@@ -136,6 +140,10 @@ export async function openLocalBrowserLink(params: {
         await new Promise<void>((resolve) =>
           afterPendingEntityTabs(destination.worktreeId, created.id, resolve)
         )
+      }
+      // A newer request or a close before main drew the tab: it takes no selection.
+      if (createdPageId && !isBrowserTabPublicationWanted(createdPageId)) {
+        return { status: 'superseded' }
       }
       validate(useAppStore.getState())
       const pageId = created.activePageId
@@ -199,10 +207,11 @@ export async function openLocalBrowserLink(params: {
   } finally {
     signal?.removeEventListener('abort', reveal.dispose)
     reveal.dispose()
-    if (createdTabId && !retainCreatedTab) {
-      if (createdPageId) {
-        releaseBrowserPageMount(createdPageId)
-      }
+    if (
+      createdTabId &&
+      !(createdPageId && settleBrowserTabPublication(createdPageId, retainCreatedTab)) &&
+      !retainCreatedTab
+    ) {
       useAppStore.getState().closeBrowserTab(createdTabId, { reason: 'cleanup' })
     }
   }

@@ -83,12 +83,16 @@ export function focusHttpLinkPage(pageId: string | null | undefined): void {
   }
 }
 
+/** Brings the workspace's tabs on screen unless the tab opens in the background: by the setting when
+ *  not `foreground`, or because `canReveal` says the person moved on while the link waited. */
 export function prepareRemoteHttpLinkTab(
   state: Omit<HttpLinkBrowserTabState, 'createBrowserTab'>,
-  worktreeId: string
+  worktreeId: string,
+  foreground = false,
+  canReveal?: () => boolean
 ): HttpLinkBrowserRequestFields {
   const placement = resolveHttpLinkBrowserPlacement(state, worktreeId)
-  if (isHttpLinkBackgroundOpen(state)) {
+  if (canReveal?.() === false || (!foreground && isHttpLinkBackgroundOpen(state))) {
     return { ...placement, focusOnCreate: false, selectWorktree: false }
   }
   showWorkspaceTabs(state, worktreeId)

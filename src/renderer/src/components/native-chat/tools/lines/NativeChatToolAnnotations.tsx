@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { NativeChatToolCallBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
+import { openUnhandledJiraIssueAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import {
   type NativeChatMcpIdentity,
   formatToolDuration,
@@ -77,11 +78,13 @@ export function NativeChatSearchResults({
             onClick={(event) => {
               event.stopPropagation()
               onLinkClick?.(event, hit.url)
+              openUnhandledJiraIssueAnchor(event, event.currentTarget)
             }}
             onAuxClick={(event) => {
               if (event.button === 1) {
                 event.stopPropagation()
                 onLinkClick?.(event, hit.url)
+                openUnhandledJiraIssueAnchor(event, event.currentTarget)
               }
             }}
           >

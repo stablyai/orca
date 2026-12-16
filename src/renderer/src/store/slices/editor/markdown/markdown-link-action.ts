@@ -14,7 +14,7 @@ import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
-import { scheduleEditorLineReveal } from '../focus/editor-focus-reveal'
+import { scheduleEditorLineRevealWhile } from '../focus/editor-focus-reveal'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 
@@ -86,6 +86,7 @@ export function createMarkdownLinkAction(
       }
 
       const isCurrent = beginLinkOpenRequest()
+      const scheduleEditorLineReveal = scheduleEditorLineRevealWhile(isCurrent)
       const openEditTarget = (
         file: {
           filePath: string

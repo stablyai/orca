@@ -5,6 +5,8 @@ import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-g
 import { isAgentSessionSlotTabId } from '../../../../../shared/agent-session/view/agent-session-slot-tab-id'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
+import { pickShownTab } from '../../slices/tabs/tab-selection-history'
+import { pendingCloseNextActiveTabId } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { heldTabsInMainGroups } from './workspace-layout-frame-held-tab-groups'
 import { frameTreeWithHeldEmptyGroups } from './held-empty-group-tree'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
@@ -83,9 +85,12 @@ function heldOrder(
 }
 
 function heldGroups(
+  key: string,
   existing: readonly TabGroup[],
   built: readonly TabGroup[],
   heldIds: ReadonlySet<string>,
+  /** A tab with a row as the window draws it; a launch slot has none. */
+  isTab: (id: string) => boolean,
   /** A held tab the user was on, moved into this group: shown there. */
   shownTabId?: string,
   /** Groups an empty-group create or close holds: drawn as the window has them. */
@@ -108,12 +113,14 @@ function heldGroups(
       return []
     }
     const base = (drawn ?? main)!
-    const activeTabId =
-      [shownTabId, drawn?.activeTabId, main?.activeTabId].find(
-        (id) => id && tabOrder.includes(id)
-      ) ??
-      tabOrder[0] ??
-      null
+    // Main picked from its order alone, so its pick counts only when the window's group chose none.
+    const activeTabId = pickShownTab(tabOrder, isTab, {
+      chosen: [shownTabId, drawn?.activeTabId ?? main?.activeTabId],
+      recentTabIds: drawn?.recentTabIds,
+      successor: drawn?.activeTabId
+        ? pendingCloseNextActiveTabId(key, drawn.activeTabId)
+        : undefined
+    })
     return [{ ...base, tabOrder, activeTabId }]
   }
   return [
@@ -194,10 +201,14 @@ export function withHeldTabsAsDrawn(
       continue
     }
     const heldIds = new Set([...heldTabs.map((tab) => tab.id), ...slots])
+    const rows = asDrawn(drawnTabs, next.unifiedTabsByWorktree[key], heldIds, idOf)
+    const rowIds = new Set((rows ?? []).map(idOf))
     const groups = heldGroups(
+      key,
       drawnGroups,
       next.groupsByWorktree[key] ?? [],
       heldIds,
+      (id) => rowIds.has(id),
       placement?.shownTabId,
       heldGroupIds
     )
@@ -246,11 +257,7 @@ export function withHeldTabsAsDrawn(
       : next.activeGroupIdByWorktree
     next = {
       ...next,
-      unifiedTabsByWorktree: withKey(
-        next.unifiedTabsByWorktree,
-        key,
-        asDrawn(drawnTabs, next.unifiedTabsByWorktree[key], heldIds, idOf)
-      ),
+      unifiedTabsByWorktree: withKey(next.unifiedTabsByWorktree, key, rows),
       groupsByWorktree: withKey(next.groupsByWorktree, key, groups),
       layoutByWorktree: withKey(next.layoutByWorktree, key, layout),
       activeGroupIdByWorktree,

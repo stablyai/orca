@@ -27,7 +27,7 @@ vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
 
 vi.mock('../focus/editor-focus-reveal', async (importOriginal) => ({
   ...(await importOriginal<typeof editorFocusReveal>()),
-  scheduleEditorLineReveal: (...args: unknown[]) => scheduleEditorLineRevealMock(...args)
+  scheduleEditorLineRevealWhile: () => scheduleEditorLineRevealMock
 }))
 
 const openFile = vi.fn()

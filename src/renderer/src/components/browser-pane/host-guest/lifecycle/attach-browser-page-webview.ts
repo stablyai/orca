@@ -10,7 +10,10 @@ import type {
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { ensureBrowserPageWebview } from './browser-page-webview'
 import { webviewRegistry } from '../webview-registry'
-import { isBrowserPageMountAdmitted } from '../retention/browser-page-mount-admission'
+import {
+  claimBrowserPageAttach,
+  isBrowserPageMountAdmitted
+} from '../retention/browser-page-mount-admission'
 import {
   applyBrowserPageViewportLayout,
   ensureBrowserPageViewport
@@ -94,6 +97,10 @@ export function attachBrowserPageWebview(
   let container = viewport?.container ?? null
   let webviewContainer = viewport?.content ?? null
   if (!container || !webviewContainer) {
+    return
+  }
+  // A new webview sends the page's first address right away (bindBrowserPageWebviewListeners).
+  if (!webviewRegistry.has(browserTabId) && !claimBrowserPageAttach(browserTabId)) {
     return
   }
 

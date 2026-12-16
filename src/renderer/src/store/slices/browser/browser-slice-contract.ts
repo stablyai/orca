@@ -38,6 +38,9 @@ export type CreateBrowserTabOptions = {
   /** Link-only guard, checked before records and again at the unified-tab mutation. */
   validateLinkPlacement?: (state: AppState) => void
   activate?: boolean
+  /** The opener's request. Replaced before its local page got its address, the tab closes unsent;
+   *  replaced later, it stays and takes no selection. */
+  isCurrentRequest?: () => boolean
   browserPageId?: string
   title?: string
   sessionProfileId?: string | null

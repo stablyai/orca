@@ -276,10 +276,11 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   const openFile = useNativeChatExplicitFileOpener(files?.fileLinkContext ?? null)
   // A member's file paths resolve in its own folder; web links open from the room's tab.
   const onLinkClick = useCallback<CommentMarkdownLinkClickHandler>(
-    (event, href) =>
+    (event, href, opensBrowser) =>
       (routeNativeChatHref(href).kind === 'file' ? openFileLink : roomLinks.onLinkClick)?.(
         event,
-        href
+        href,
+        opensBrowser
       ),
     [openFileLink, roomLinks.onLinkClick]
   )

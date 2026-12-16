@@ -39,5 +39,5 @@ it("reports the host's refusal and its stage, not the cleanup error that followe
       hostRefusal
     )
   ).toThrow()
-  expect(reported).toEqual([{ stage: 'create', code: 'invalid_argument' }])
+  expect(reported).toEqual([{ stage: 'create', code: 'invalid_argument', recoveryFailed: true }])
 })

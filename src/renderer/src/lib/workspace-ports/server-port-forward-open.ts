@@ -57,7 +57,9 @@ export async function openServerLoopbackInSystemBrowser(
   environmentId: string,
   /** The workspace the link or page belongs to; null for the server's own listeners. */
   worktreeId: string | null | undefined,
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId,
+  /** A newer request can cancel the browser open while the port is being forwarded. */
+  isCurrentRequest?: () => boolean
 ): Promise<void> {
   const target = remoteUrlTarget(rawUrl)
   if (target === null) {
@@ -79,7 +81,7 @@ export async function openServerLoopbackInSystemBrowser(
   }
   const sshTargetId = serverSshForwardTargetId(environmentId)
   if (sshTargetId) {
-    await openSshTargetLoopback(rawUrl, remoteHost, port, sshTargetId, host)
+    await openSshTargetLoopback(rawUrl, remoteHost, port, sshTargetId, host, isCurrentRequest)
     return
   }
   // Paired servers dial only localhost/127.0.0.1/::1; fail before probing or creating an unused forward.
@@ -91,7 +93,10 @@ export async function openServerLoopbackInSystemBrowser(
       return
     }
   }
-  if (await openWslHostLoopbackDirectly(rawUrl, environmentId)) {
+  if (
+    (await openWslHostLoopbackDirectly(rawUrl, environmentId, isCurrentRequest)) ||
+    isCurrentRequest?.() === false
+  ) {
     return
   }
   const api = window.api.runtimeEnvironments.portForwards
@@ -115,7 +120,12 @@ export async function openServerLoopbackInSystemBrowser(
   } catch (error) {
     // An unreachable server is not an old one: "Update Orca" would mislead.
     console.error(`Failed to check port forwarding capability for ${host}:`, error)
-    showPortForwardFailure(port, host, readIpcErrorMessage(error))
+    if (isCurrentRequest?.() !== false) {
+      showPortForwardFailure(port, host, readIpcErrorMessage(error))
+    }
+    return
+  }
+  if (isCurrentRequest?.() === false) {
     return
   }
   if (!supported) {
@@ -129,8 +139,13 @@ export async function openServerLoopbackInSystemBrowser(
     return
   }
   // Main verifies the tunnel attaches, so a listed forward whose server is gone is never opened.
-  await openThroughEnsuredForward(rawUrl, port, host, 'paired', () =>
-    api.ensure({ environmentId, remotePort: port, verify: true })
+  await openThroughEnsuredForward(
+    rawUrl,
+    port,
+    host,
+    'paired',
+    () => api.ensure({ environmentId, remotePort: port, verify: true }),
+    isCurrentRequest
   )
 }
 
@@ -138,7 +153,8 @@ export async function openServerLoopbackInSystemBrowser(
  *  one first when needed. Never opens this computer's own localhost. Call only from a person's gesture. */
 export async function openSshLoopbackInSystemBrowser(
   rawUrl: string,
-  targetId: string
+  targetId: string,
+  isCurrentRequest?: () => boolean
 ): Promise<void> {
   const target = remoteUrlTarget(rawUrl)
   if (target === null) {
@@ -148,7 +164,8 @@ export async function openSshLoopbackInSystemBrowser(
     useAppStore.getState(),
     toSshExecutionHostId(targetId)
   )
-  await openSshTargetLoopback(rawUrl, target.remoteHost, target.port, targetId, host)
+  const { remoteHost, port } = target
+  await openSshTargetLoopback(rawUrl, remoteHost, port, targetId, host, isCurrentRequest)
 }
 
 async function openSshTargetLoopback(
@@ -156,13 +173,19 @@ async function openSshTargetLoopback(
   remoteHost: string,
   port: number,
   targetId: string,
-  host: string
+  host: string,
+  isCurrentRequest?: () => boolean
 ): Promise<void> {
   const ensure = window.api.ssh?.ensurePortForward
   if (ensure && sshForwardsPorts(targetId)) {
     // Main reuses a forward only while it still rides the live connection.
-    await openThroughEnsuredForward(rawUrl, port, host, 'ssh', () =>
-      ensure({ targetId, remoteHost, remotePort: port })
+    await openThroughEnsuredForward(
+      rawUrl,
+      port,
+      host,
+      'ssh',
+      () => ensure({ targetId, remoteHost, remotePort: port }),
+      isCurrentRequest
     )
     return
   }
@@ -205,7 +228,8 @@ async function openThroughEnsuredForward(
   port: number,
   host: string,
   forwardKind: 'ssh' | 'paired',
-  ensure: () => Promise<{ entry: PortForwardEntry; created: boolean }>
+  ensure: () => Promise<{ entry: PortForwardEntry; created: boolean }>,
+  isCurrentRequest?: () => boolean
 ): Promise<void> {
   let target: { url: string; forward: PortForwardEntry } | null
   let created: boolean
@@ -215,7 +239,13 @@ async function openThroughEnsuredForward(
     created = result.created
   } catch (error) {
     console.error(`Failed to forward port ${port} from ${host}:`, error)
-    showPortForwardFailure(port, host, readIpcErrorMessage(error))
+    if (isCurrentRequest?.() !== false) {
+      showPortForwardFailure(port, host, readIpcErrorMessage(error))
+    }
+    return
+  }
+  // Keep the forward, but skip the browser if the person picked another link.
+  if (isCurrentRequest?.() === false) {
     return
   }
   if (!target) {

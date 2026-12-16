@@ -138,7 +138,7 @@ export function JiraBoardMoveDialog({
               variant="secondary"
               onClick={(event) => {
                 if (prompt) {
-                  openAppHttpLink(prompt.issue.url, { event })
+                  openAppHttpLink(prompt.issue.url, { event, explicitBrowser: true })
                 }
               }}
             >

@@ -40,12 +40,13 @@ export function openNativeChatWebLink(
   url: string,
   deps: Pick<NativeChatWebLinkDeps, 'worktreeId' | 'sourceOwner' | 'sourceTabId'>,
   destination: HttpLinkDestination | undefined,
-  openInSourceGroup = false
+  options: { openInSourceGroup?: boolean; explicitBrowser?: boolean } = {}
 ): void {
   openRoutedHttpLink(url, {
     worktreeId: deps.worktreeId,
     ...(deps.sourceTabId ? { sourceTabId: deps.sourceTabId } : {}),
-    ...(openInSourceGroup ? { openInSourceGroup: true } : {}),
+    ...(options.openInSourceGroup ? { openInSourceGroup: true } : {}),
+    ...(options.explicitBrowser ? { explicitBrowser: true } : {}),
     sourceOwner: deps.sourceOwner,
     modifierHeld: false,
     ...(destination ? { forceDestination: destination } : {})
@@ -56,14 +57,19 @@ export function openNativeChatWebLink(
 export function handleNativeChatWebLink(
   event: ChatLinkMouseEvent,
   url: string,
-  deps: NativeChatWebLinkDeps
+  deps: NativeChatWebLinkDeps,
+  opensBrowser = false
 ): boolean {
-  const open = (destination: HttpLinkDestination | undefined): void =>
-    openNativeChatWebLink(url, deps, destination)
+  // Only a destination the person picked (Shift, a link action, or a control that opens a browser)
+  // skips opening Jira issues in Tasks.
+  const open = (destination: HttpLinkDestination | undefined, explicitBrowser = true): void =>
+    openNativeChatWebLink(url, deps, destination, {
+      explicitBrowser: opensBrowser || explicitBrowser
+    })
 
   if (isTerminalLinkDirectActivation(event)) {
     event.preventDefault()
-    open(httpLinkDirectClickDestination(deps.destinations, event.shiftKey))
+    open(httpLinkDirectClickDestination(deps.destinations, event.shiftKey), event.shiftKey)
     return true
   }
   if (!isTerminalLinkActionActivation(event)) {
@@ -75,7 +81,7 @@ export function handleNativeChatWebLink(
       return false
     }
     event.preventDefault()
-    open(deps.destinations.primary)
+    open(deps.destinations.primary, false)
     return true
   }
   event.preventDefault()
@@ -86,10 +92,11 @@ export function handleNativeChatWebLink(
     destination: url,
     kind: 'url',
     restoreFocus: deps.restoreFocus,
-    ...buildHttpLinkActions(deps.destinations, open, {
+    ...buildHttpLinkActions(deps.destinations, (destination) => open(destination), {
       ...deps,
       url,
-      openInSourceGroup: () => openNativeChatWebLink(url, deps, 'orca', true)
+      openInSourceGroup: () =>
+        openNativeChatWebLink(url, deps, 'orca', { openInSourceGroup: true, explicitBrowser: true })
     })
   })
   return true

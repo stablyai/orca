@@ -104,7 +104,8 @@ export function nativeChatLinkActions(
             sourceTabId: context.sourceTabId,
             sourceOwner: routing.sourceOwner
           },
-          destination
+          destination,
+          { explicitBrowser: true }
         ),
       {
         worktreeId: context.worktreeId,
@@ -120,7 +121,7 @@ export function nativeChatLinkActions(
               sourceOwner: routing.sourceOwner
             },
             'orca',
-            true
+            { openInSourceGroup: true, explicitBrowser: true }
           )
       },
       t

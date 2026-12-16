@@ -47,12 +47,14 @@ export function isRemoteLoopbackHttpLink(
 }
 
 /** Opens a link in the system browser; an SSH host's or paired server's own localhost opens through
- *  a forward of its port, never as this computer's localhost. */
+ *  a forward of its port, never as this computer's localhost. A newer click can cancel the open while
+ *  the forward is pending. */
 export function openOwnedSystemHttpLink(
   url: string,
   sourceOwner: HttpLinkSourceOwner | undefined,
   worktreeId: string | null | undefined,
-  openSystem: (url: string) => Promise<void>
+  openSystem: (url: string) => Promise<void>,
+  isCurrentRequest?: () => boolean
 ): void {
   if (
     (sourceOwner?.kind !== 'runtime' && sourceOwner?.kind !== 'ssh') ||
@@ -63,16 +65,20 @@ export function openOwnedSystemHttpLink(
   }
   // Loaded on demand: the opener reads the store, which imports link routing.
   void import('@/lib/workspace-ports/server-port-forward-open')
-    .then(({ openServerLoopbackInSystemBrowser, openSshLoopbackInSystemBrowser }) =>
-      sourceOwner.kind === 'ssh'
-        ? openSshLoopbackInSystemBrowser(url, sourceOwner.connectionId)
+    .then(({ openServerLoopbackInSystemBrowser, openSshLoopbackInSystemBrowser }) => {
+      if (isCurrentRequest?.() === false) {
+        return
+      }
+      return sourceOwner.kind === 'ssh'
+        ? openSshLoopbackInSystemBrowser(url, sourceOwner.connectionId, isCurrentRequest)
         : openServerLoopbackInSystemBrowser(
             url,
             sourceOwner.runtimeEnvironmentId,
             worktreeId,
-            sourceOwner.executionHostId
+            sourceOwner.executionHostId,
+            isCurrentRequest
           )
-    )
+    })
     .catch((error: unknown) => console.error('Failed to open the server port:', error))
 }
 

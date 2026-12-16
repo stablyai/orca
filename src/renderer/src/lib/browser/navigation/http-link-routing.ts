@@ -22,12 +22,11 @@ import type { BrowserLinkSelectionSubscriber } from './browser-link-reveal'
 import {
   isHttpLinkBackgroundOpen,
   openLocalHttpLinkTab,
-  prepareRemoteHttpLinkTab,
-  resolveHttpLinkBrowserPlacement,
-  showWorkspaceTabs
+  prepareRemoteHttpLinkTab
 } from './http-link-browser-placement'
 import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
 import { resolveModifierRouting } from './http-link-modifier-routing'
+import { openJiraIssueLink } from './http-link-jira-routing'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -171,6 +170,12 @@ function executeHttpLink(
   if (opts.linkContext?.isCurrentRequest?.() === false) {
     return 'none'
   }
+  // Only the person's click passes the Jira gate; its Tasks fallback goes straight to a browser.
+  const inBrowser = (o: OpenHttpLinkOptions) => openInBrowser(url, o, remoteRuntimeActive)
+  return openJiraIssueLink(url, opts, inBrowser) ?? inBrowser(opts)
+}
+
+function openInBrowser(url: string, opts: OpenHttpLinkOptions, remoteRuntimeActive: boolean) {
   const { worktreeId, allowRemoteInApp, forceSystemBrowser, forceInApp, sourceOwner } = opts
   if (sourceOwner?.kind === 'unknown') {
     return 'none'
@@ -207,16 +212,13 @@ function executeHttpLink(
   ) {
     if (workspaceHttpLinkBrowserOpener && state) {
       const foreground = opts.linkContext?.foreground === true
-      const fields = foreground
-        ? resolveHttpLinkBrowserPlacement(state, worktreeId)
-        : prepareRemoteHttpLinkTab(state, worktreeId)
-      if (foreground) {
-        showWorkspaceTabs(state, worktreeId)
-      }
+      const canReveal = opts.linkContext?.canReveal
+      // A person who moved on keeps the screen: nothing is shown or selected for the tab.
+      const fields = prepareRemoteHttpLinkTab(state, worktreeId, foreground, canReveal)
       const reveal = captureBrowserLinkReveal(
         () => storeAccessor?.() ?? state,
         storeSubscriber,
-        opts.linkContext?.canReveal
+        canReveal
       )
       const opening = workspaceHttpLinkBrowserOpener({
         workspaceId: worktreeId,
@@ -294,7 +296,13 @@ function executeHttpLink(
       }
     })
   } else {
-    openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLink)
+    openOwnedSystemHttpLink(
+      url,
+      effectiveSourceOwner,
+      worktreeId,
+      openSystemHttpLink,
+      opts.linkContext?.isCurrentRequest
+    )
   }
   return 'system-browser'
 }

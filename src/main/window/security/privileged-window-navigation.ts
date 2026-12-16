@@ -1,5 +1,6 @@
-import { shell, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import { normalizeExternalBrowserUrl } from '../../../shared/browser/navigation/browser-url'
+import { openExternalUrlFromWindow } from '../../ipc/shell/jira-issue-link-handoff'
 import { isRendererDocumentNavigation } from './renderer-document-navigation'
 
 // Allow only Orca's plain support address (no query string, headers, or other recipients).
@@ -18,7 +19,7 @@ export function installPrivilegedWindowNavigationPolicy(contents: WebContents): 
   contents.setWindowOpenHandler(({ url }) => {
     const externalUrl = normalizePrivilegedExternalUrl(url)
     if (externalUrl) {
-      void shell.openExternal(externalUrl)
+      void openExternalUrlFromWindow(contents, externalUrl)
     }
     return { action: 'deny' }
   })
@@ -30,7 +31,7 @@ export function installPrivilegedWindowNavigationPolicy(contents: WebContents): 
     }
     const externalUrl = normalizePrivilegedExternalUrl(url)
     if (externalUrl) {
-      void shell.openExternal(externalUrl)
+      void openExternalUrlFromWindow(contents, externalUrl)
     }
     event.preventDefault()
   })

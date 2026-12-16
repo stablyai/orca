@@ -53,13 +53,15 @@ export type OpenFailureDisplay =
   | { kind: 'link-blocked' }
   | { kind: 'not-web-link' }
 
-/** A failed open: `message` is the title, `reason` the URL-free cause for logs, `display` its toast line. */
+/** A failed open: `message` is the title, `reason` the URL-free cause for logs, `display` its toast
+ *  line, `creationFailure` a remote create's failure, so a late failure still tells a failed cleanup. */
 export class WorkspaceBrowserOpenError extends Error {
   constructor(
     message: string,
     readonly reason: string,
     readonly display: OpenFailureDisplay | null,
-    cause?: unknown
+    cause?: unknown,
+    readonly creationFailure: WebRuntimeBrowserCreationFailureInfo | null = null
   ) {
     super(message, { cause: new Error(reason, cause === undefined ? undefined : { cause }) })
   }
@@ -70,11 +72,12 @@ export function openFailure(
   message: string,
   reason: string,
   cause?: unknown,
-  display: OpenFailureDisplay | null = null
+  display: OpenFailureDisplay | null = null,
+  creationFailure: WebRuntimeBrowserCreationFailureInfo | null = null
 ): Error {
   console.warn(`[workspace-browser-tab-open] ${reason}`)
   recordRendererCrashBreadcrumb('workspace_browser_tab_open_failed', { reason })
-  return new WorkspaceBrowserOpenError(message, reason, display, cause)
+  return new WorkspaceBrowserOpenError(message, reason, display, cause, creationFailure)
 }
 
 export const NOT_WEB_LINK: OpenFailureDisplay = { kind: 'not-web-link' }
@@ -108,7 +111,8 @@ export function remoteOpenFailure(
     message,
     `remote browser open failed at ${stage} (${code ?? 'no code'})`,
     error ?? undefined,
-    { kind: 'host-error', stage, code }
+    { kind: 'host-error', stage, code },
+    failure
   )
 }
 

@@ -9,6 +9,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { contentTabOpenPlacement } from '../../tabs/content-tab-open-placement'
 import type { BrowserSliceGet, CreateBrowserTabOptions } from '../browser-slice-contract'
+import { browserTabOpenActivates } from './browser-tab-open-view'
 
 type BrowserTabOpen = {
   worktreeId: string
@@ -39,7 +40,6 @@ export function openBrowserTabThroughLayoutOwner(
   if (!placement) {
     return false
   }
-  const activate = options?.activate ?? true
   // A page in this desktop's own webview: a frame-drawn server records it as this desktop's tab (L315).
   const hostClientId = page.browserRuntimeEnvironmentId === null ? readBrowserClientHostId() : null
   return openContentTabThroughLayoutOwner(state, {
@@ -66,7 +66,7 @@ export function openBrowserTabThroughLayoutOwner(
     facts: { label: browserTab.title, browser: { record: browserTab, pages: [page] } },
     shown: (shownId) => {
       open.showView()
-      if (!activate) {
+      if (!browserTabOpenActivates(options)) {
         return
       }
       get().activateTab(shownId, { worktreeId })

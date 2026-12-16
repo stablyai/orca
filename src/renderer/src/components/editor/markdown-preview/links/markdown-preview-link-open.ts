@@ -1,7 +1,7 @@
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { useAppStore } from '@/store/index'
-import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
+import { scheduleEditorLineRevealWhile } from '@/store/slices/editor/focus/editor-focus-reveal'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
@@ -36,6 +36,7 @@ export function openResolvedMarkdownPreviewTarget(
   }
 ): void {
   const { lineTarget, anchor, context, isCurrent } = options
+  const scheduleEditorLineReveal = scheduleEditorLineRevealWhile(isCurrent)
   const { openFile, openMarkdownPreview, setMarkdownViewMode } = context
   const language = detectLanguage(target.targetAbsolutePath)
   const authorityFields = {

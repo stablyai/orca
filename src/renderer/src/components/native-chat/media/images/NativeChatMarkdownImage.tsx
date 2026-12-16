@@ -12,6 +12,7 @@ import {
 } from '@/components/editor/document-images/useLocalImageSrc'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { basename } from '@/lib/path'
+import { openUnhandledJiraIssueLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate } from '@/i18n/use-translate'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { jiraImageReference } from '../../../../../../shared/jira/jira-attachment-image'
@@ -314,11 +315,13 @@ function NativeChatMarkdownImagePreview({ src, alt }: MarkdownImageProps): React
           event.stopPropagation()
           const linkedRoute = routeNativeChatHref(linkedHref)
           if (linkedRoute.kind === 'web' && /^https?:/i.test(linkedRoute.url)) {
-            event.preventDefault()
             const actions = nativeChatLinkActions(linkedHref, fileLinkContext)
             if (actions) {
+              event.preventDefault()
               void actions.primary.run()
-            } else {
+            } else if (!openUnhandledJiraIssueLink(event, linkedRoute.url)) {
+              // A Jira address takes this window's Jira place and browser first.
+              event.preventDefault()
               window.open(linkedRoute.url, '_blank', 'noopener,noreferrer')
             }
           } else {

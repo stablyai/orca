@@ -1,4 +1,4 @@
-// Main decides content closes; wait for its frame before cleanup and selection, preserving refused tabs and notifying close waiters.
+// Main decides content closes; its frame picks what the group shows next, then cleanup runs, preserving refused tabs and notifying close waiters.
 
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
@@ -9,7 +9,6 @@ import {
   isTabClosePending
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState } from '../../types'
-import { pickNextActiveTab } from './tab-selection-history'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 
 /** Tab kinds whose close main decides; a terminal's goes through its own close. */
@@ -23,31 +22,31 @@ export function closesThroughLayoutOwner(contentType: Tab['contentType']): boole
   )
 }
 
-/** After main’s frame drops the tab, choose the preselected successor or group MRU fallback, then follow the active group’s surface. */
-function selectAfterClose(
-  get: () => AppState,
+/** Suggest a neighbor only when closing the visible tab. */
+function shownTabSuccessor(
+  state: AppState,
   tab: Pick<Tab, 'id' | 'worktreeId' | 'groupId'>,
   nextActiveTabId: string | null
-): void {
+): { nextActiveTabId?: string } {
+  const group = state.groupsByWorktree[tab.worktreeId]?.find((entry) => entry.id === tab.groupId)
+  return group?.activeTabId === tab.id &&
+    nextActiveTabId &&
+    nextActiveTabId !== tab.id &&
+    group.tabOrder.includes(nextActiveTabId)
+    ? { nextActiveTabId }
+    : {}
+}
+
+/** The layout frame already chose the tab. Refresh the focused group without changing that choice. */
+function refreshFocusedGroup(get: () => AppState, tab: Pick<Tab, 'id' | 'worktreeId'>): void {
   const state = get()
   const worktreeId = tab.worktreeId
   if ((state.unifiedTabsByWorktree[worktreeId] ?? []).some((entry) => entry.id === tab.id)) {
     return
   }
   const activeGroupId = state.activeGroupIdByWorktree[worktreeId]
-  const group = state.groupsByWorktree[worktreeId]?.find((entry) => entry.id === tab.groupId)
-  const next =
-    group && nextActiveTabId && group.tabOrder.includes(nextActiveTabId)
-      ? nextActiveTabId
-      : group
-        ? pickNextActiveTab(group.tabOrder, group.recentTabIds, tab.id)
-        : null
-  if (next && group?.activeTabId !== next) {
-    state.activateTab(next, { worktreeId, preservePreview: true, recordFocus: false })
-  }
-  // Activation focuses the tab's group; the user's focused group stays, and shows its surface.
   if (activeGroupId) {
-    get().focusGroup(worktreeId, activeGroupId)
+    state.focusGroup(worktreeId, activeGroupId)
   }
 }
 
@@ -55,7 +54,8 @@ function selectAfterClose(
 const closingAsToday = new Set<string>()
 
 export type ContentTabClose = {
-  /** The tab today's close would show next in the group, picked before the close. */
+  /** The tab its group shows next, picked before the close: today's close shows it, and main's frame
+   *  does when the closing tab is the one shown and nothing newer was chosen. */
   nextActiveTabId: string | null
   /** Today's close, for a twin main may route to a paired server. */
   closeHere: () => void
@@ -93,13 +93,16 @@ export function closeContentTabThroughLayoutOwner(
     })
     return true
   }
-  const settle = beginPendingTab(tab.id, tab.worktreeId, tab.entityId, { kind: 'close' })
+  const settle = beginPendingTab(tab.id, tab.worktreeId, tab.entityId, {
+    kind: 'close',
+    ...shownTabSuccessor(get(), tab, close.nextActiveTabId)
+  })
   const dropped = (): void => {
     // Waiters first: a closeFile's content cleanup must not undo the selection.
     settle(tab.id)
     close.closed?.()
     if (!close.landIfEmptied?.()) {
-      selectAfterClose(get, tab, close.nextActiveTabId)
+      refreshFocusedGroup(get, tab)
     }
   }
   const closeAsToday = (): void => {

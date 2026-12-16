@@ -194,8 +194,14 @@ export function BrowserPageContextMenu({
     replaceMisspelling: (word) => webviewRef.current?.replaceMisspelling(word),
     addWordToDictionary: (word) =>
       void window.api.browser.addWordToDictionary({ browserPageId, word }),
-    openInNewTab: (url, activate) =>
-      openLinkInNewBrowserTab({ sourcePageId: browserPageId, worktreeId, url, activate }),
+    openInNewTab: (url, activate, isCurrentRequest) =>
+      openLinkInNewBrowserTab({
+        sourcePageId: browserPageId,
+        worktreeId,
+        url,
+        activate,
+        isCurrentRequest
+      }),
     externalUrl:
       externalUrl ??
       (remoteRoutedNetwork ? getRemoteRoutedOpenableExternalUrl : normalizeExternalBrowserUrl),

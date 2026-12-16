@@ -83,7 +83,7 @@ export function useNativeChatLinkClick(
 ): CommentMarkdownLinkClickHandler | undefined {
   const openFileLink = useNativeChatFileLinkClick(context, request, rootRef)
   const onLinkClick = useCallback<CommentMarkdownLinkClickHandler>(
-    (event, href) => {
+    (event, href, opensBrowser) => {
       if (!context) {
         return
       }
@@ -100,16 +100,21 @@ export function useNativeChatLinkClick(
       const source = resolveWebLinkSource?.(state) ?? context
       const plainClickBehavior = nativeChatPlainLinkClickBehavior(state.settings)
       const anchor = event.currentTarget
-      handleNativeChatWebLink(event, route.url, {
-        worktreeId: source.worktreeId,
-        sourceTabId: source.sourceTabId,
-        ...resolveNativeChatHttpLinkRouting(state, source.worktreeId, route.url),
-        actionsEnabled: plainClickBehavior === 'actions',
-        plainClickBehavior,
-        restoreFocus: () =>
-          (anchor.isConnected ? anchor : rootRef.current)?.focus({ preventScroll: true }),
-        request
-      })
+      handleNativeChatWebLink(
+        event,
+        route.url,
+        {
+          worktreeId: source.worktreeId,
+          sourceTabId: source.sourceTabId,
+          ...resolveNativeChatHttpLinkRouting(state, source.worktreeId, route.url),
+          actionsEnabled: plainClickBehavior === 'actions',
+          plainClickBehavior,
+          restoreFocus: () =>
+            (anchor.isConnected ? anchor : rootRef.current)?.focus({ preventScroll: true }),
+          request
+        },
+        opensBrowser
+      )
     },
     [context, openFileLink, request, rootRef, resolveWebLinkSource]
   )

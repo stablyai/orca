@@ -9,6 +9,7 @@ export function openRemoteBrowserLinkInNewTab({
   browserPageId,
   worktreeId,
   runtimeEnvironmentId,
+  isCurrentRequest,
   setPaneNotice
 }: {
   url: string
@@ -16,6 +17,7 @@ export function openRemoteBrowserLinkInNewTab({
   browserPageId: string
   worktreeId: string
   runtimeEnvironmentId: string
+  isCurrentRequest?: () => boolean
   setPaneNotice: (notice: RemoteBrowserPaneNotice | null) => void
 }): void {
   const sourceUnifiedTab = resolveBrowserSourceUnifiedTab(
@@ -31,8 +33,10 @@ export function openRemoteBrowserLinkInNewTab({
     selectWorktree: false,
     intent: { kind: 'url' },
     expectedRuntimeEnvironmentId: runtimeEnvironmentId,
-    placementPreference: 'server'
+    placementPreference: 'server',
+    isCurrentRequest
   }).catch((error) => {
+    // A request a newer one replaced ends without throwing unless its cleanup failed.
     setPaneNotice({
       kind: 'direct',
       text: error instanceof Error ? error.message : String(error)

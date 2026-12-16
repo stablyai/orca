@@ -11,6 +11,7 @@ import {
   materializedBrowserLinkOutcome
 } from './workspace-browser-link-open'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
+import { isQuietBrowserCreationEnd } from '@/runtime/browser/creation/web-runtime-browser-creation-failure'
 import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
 import { useAppStore } from '@/store/index'
@@ -46,7 +47,7 @@ import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 
 export type WorkspaceBrowserTabIntent = { kind: 'url' } | { kind: 'search'; engine: SearchEngine }
 
-export type OpenWorkspaceBrowserTabRequest = {
+export type OpenWorkspaceBrowserTabRequest = Pick<BrowserLinkOpenContext, 'isCurrentRequest'> & {
   workspaceId: string
   linkContext?: BrowserLinkOpenContext
   onLinkOutcome?: (outcome: BrowserOpenOutcome) => void
@@ -100,7 +101,8 @@ async function createClientBrowserTab(
       targetGroupId: request.targetGroupId,
       ...(request.split ? { split: request.split } : {}),
       ...(request.afterTabId ? { afterTabId: request.afterTabId } : {}),
-      title: presentation.title
+      title: presentation.title,
+      isCurrentRequest: request.isCurrentRequest
     })
     return created.activePageId ?? null
   } catch (error) {
@@ -252,44 +254,44 @@ export async function openWorkspaceBrowserTab(
     return placement.status === 'opened' ? placement.result.browserPageId : null
   }
   const targetGroupId = placement.groupId
-  let created = false
   let failure: WebRuntimeBrowserCreationFailureInfo | null = null
-  try {
-    created = await createWebRuntimeSessionBrowserTab({
-      worktreeId: request.workspaceId,
-      environmentId,
-      url: request.url,
-      ...resolveWebRuntimeBrowserClientTargetGroup(
-        state,
-        { ...request, targetGroupId, ...(destination ? { split: placement.split } : {}) },
-        environmentId
-      ),
-      ...(destination ? { profileId: destination.sessionProfileId } : {}),
-      ...(request.linkContext ? { isCurrentRequest: request.linkContext.isCurrentRequest } : {}),
-      initialNavigationSignal: request.linkContext?.initialNavigationSignal,
-      ...(destination
-        ? {
-            onMaterialized: (pageId: string) =>
-              request.onLinkOutcome?.(materializedBrowserLinkOutcome(request, destination, pageId))
-          }
-        : {}),
-      ...(request.afterTabId ? { clientAfterTabId: request.afterTabId } : {}),
-      // Owner-pinned links need the host tab published before client reconciliation.
-      ...(expectedEnvironmentId !== null ? { waitForRegistration: true } : {}),
-      placementPreference: request.placementPreference,
-      // Tab-bar opens must surface their workspace or background creates appear to do nothing.
-      ...(request.focusOnCreate !== undefined ? { focusOnCreate: request.focusOnCreate } : {}),
-      selectWorktree: request.selectWorktree !== false,
-      stagedTitle: presentation.title,
-      stagedFocusAddressBar: false,
-      failureLogMode: 'operation-only',
-      onFailure: (info) => (failure = info)
-    })
-  } catch (error) {
-    throw remoteOpenFailure(presentation.error, failure, error)
-  }
-  if (!created) {
-    throw remoteOpenFailure(presentation.error, failure, null)
+  const isCurrentRequest = request.linkContext?.isCurrentRequest ?? request.isCurrentRequest
+  const outcome: unknown = await createWebRuntimeSessionBrowserTab({
+    worktreeId: request.workspaceId,
+    environmentId,
+    url: request.url,
+    ...resolveWebRuntimeBrowserClientTargetGroup(
+      state,
+      { ...request, targetGroupId, ...(destination ? { split: placement.split } : {}) },
+      environmentId
+    ),
+    ...(destination ? { profileId: destination.sessionProfileId } : {}),
+    isCurrentRequest,
+    initialNavigationSignal: request.linkContext?.initialNavigationSignal,
+    ...(destination
+      ? {
+          onMaterialized: (pageId: string) =>
+            request.onLinkOutcome?.(materializedBrowserLinkOutcome(request, destination, pageId))
+        }
+      : {}),
+    ...(request.afterTabId ? { clientAfterTabId: request.afterTabId } : {}),
+    // Owner-pinned links need the host tab published before client reconciliation.
+    ...(expectedEnvironmentId !== null ? { waitForRegistration: true } : {}),
+    placementPreference: request.placementPreference,
+    // Tab-bar opens must surface their workspace or background creates appear to do nothing.
+    ...(request.focusOnCreate !== undefined ? { focusOnCreate: request.focusOnCreate } : {}),
+    selectWorktree: request.selectWorktree !== false,
+    stagedTitle: presentation.title,
+    stagedFocusAddressBar: false,
+    failureLogMode: 'operation-only',
+    onFailure: (info) => (failure = info)
+  }).catch((error: unknown) => error)
+  if (outcome !== true) {
+    // Closing the staged tab while it opened ends the open quietly, as a newer request does.
+    if (!isQuietBrowserCreationEnd(outcome, failure, isCurrentRequest)) {
+      throw remoteOpenFailure(presentation.error, failure, outcome === false ? null : outcome)
+    }
+    request.onLinkOutcome?.({ status: 'superseded' })
   }
   return null
 }
@@ -302,12 +304,12 @@ export async function openWorkspaceBrowserTabForLink(
   try {
     await openWorkspaceBrowserTab({
       ...request,
-      onLinkOutcome: (result) => {
-        outcome = result
-      }
+      onLinkOutcome: (result) => (outcome = result)
     })
   } catch (error) {
-    if (request.linkContext.isCurrentRequest?.() === false) {
+    const failure = error instanceof WorkspaceBrowserOpenError ? error.creationFailure : null
+    // The open is awaited, so a newer choice can land before even an immediate failure arrives.
+    if (isQuietBrowserCreationEnd(error, failure, request.linkContext.isCurrentRequest)) {
       return { status: 'superseded' }
     }
     // A failure that knows its reason keeps it, so the toast can name it.

@@ -76,9 +76,15 @@ export const panelActionCallSchema = lazyZodSchema(() =>
       sessionToken: panelSessionTokenSchema,
       action: z.string().min(1),
       params: z.unknown().optional(),
-      /** Set by Orca's renderer for a Link or Markdown link click; frames cannot supply it. */
+      /** Set by Orca's renderer for a Link or Markdown link click; frames cannot supply it.
+       *  `jiraRequestId` is the Jira request the click started, carried back with the link. */
       click: z
-        .strictObject({ metaKey: z.boolean(), ctrlKey: z.boolean(), shiftKey: z.boolean() })
+        .strictObject({
+          metaKey: z.boolean(),
+          ctrlKey: z.boolean(),
+          shiftKey: z.boolean(),
+          jiraRequestId: z.number().int().positive().optional()
+        })
         .optional()
     })
     .strict()

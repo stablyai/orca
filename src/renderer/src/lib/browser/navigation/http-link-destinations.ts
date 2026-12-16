@@ -1,8 +1,8 @@
 import { showLinkOpenInGroupRefusedToast } from '@/components/terminal-pane/links/files/terminal-file-open-in-group-toast'
-import { beginLinkOpenRequest } from '../../links/link-open-request'
+import { beginLinkOpenRequest, isCurrentJiraLinkOpen } from '../../links/link-open-request'
 import { translate } from '@/i18n/i18n'
 import {
-  openHttpLink,
+  openOwnedHttpLink,
   captureHttpLinkIntent,
   canHttpLinkOpenInSourceGroup
 } from '@/lib/browser/navigation/http-link-routing'
@@ -10,6 +10,8 @@ import { isRemoteLoopbackHttpLink } from '@/lib/browser/navigation/http-link-loc
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { BrowserLinkOpenContext } from './browser-link-destination'
 import type { HttpLinkBrowserRequestFields } from './http-link-browser-placement'
+import { beginJiraIssueLinkOpen } from './http-link-jira-routing'
+import type { JiraIssueLinkOpen } from './http-link-jira-routing'
 import type { Translate } from '@/i18n/use-translate'
 
 export type OpenHttpLinkOptions = {
@@ -24,9 +26,19 @@ export type OpenHttpLinkOptions = {
   forceInApp?: boolean
   /** The Shift escape-hatch modifier was held; resolveModifierRouting decides what it means. */
   modifierHeld?: boolean
+  /** The caller asked for a browser (an "Open in Jira" action or a destination the person picked), so a Jira issue address is not opened in Tasks. */
+  explicitBrowser?: boolean
   sourceOwner?: HttpLinkSourceOwner
+  /** The host that showed the link, when `sourceOwner` is only the browser that opens it. A Jira
+   *  issue address is read with this host's Jira connection instead. */
+  jiraSourceOwner?: HttpLinkSourceOwner
   linkContext?: BrowserLinkOpenContext
+  /** The Jira request the click already started, so a wait before this call keeps its place. One
+   *  reserved without a link open takes that place only when this call runs. */
+  jiraIssueOpen?: JiraIssueLinkOpen
   onBrowserOpenComplete?: (result: HttpLinkBrowserCompletion) => void
+  /** Runs right after a Jira issue address opened in Tasks, so the surface the click came from can close as it does when a browser page opens. Not for a click a newer request replaced, a failed read, or a window other than the main one. */
+  onOpenedInTasks?: () => void
 }
 
 export type HttpLinkBrowserCompletion = { pageId: string | null; background: boolean }
@@ -59,7 +71,12 @@ export type HttpLinkActionDestinations = {
 export type HttpLinkAction = {
   external?: boolean
   label: string
+  /** Runs the action as a choice the person made from the action list. */
   run: () => void | Promise<void>
+  /** Runs the action when a click opens the primary destination without the list (the click behavior
+   *  is "open"). Nobody picked a browser then, so the link still follows the routing setting, and a
+   *  connected Jira issue goes to Tasks. Absent means `run` already behaves that way. */
+  runUnprompted?: () => void | Promise<void>
 }
 
 export function canSourceOwnerOpenInOrca(
@@ -107,7 +124,12 @@ export function httpLinkDestinationLabel(
 
 export function buildHttpLinkActions(
   destinations: HttpLinkActionDestinations | undefined,
-  open: (destination: HttpLinkDestination | undefined) => void | Promise<void>,
+  /** `explicitBrowser` is true for a destination picked from the list and false for the unprompted
+   *  primary open, so the opener can tell a person's browser choice from the setting's default. */
+  open: (
+    destination: HttpLinkDestination | undefined,
+    explicitBrowser?: boolean
+  ) => void | Promise<void>,
   source?: {
     worktreeId: string
     url?: string
@@ -123,7 +145,8 @@ export function buildHttpLinkActions(
     label: primaryDestination
       ? httpLinkDestinationLabel(primaryDestination, t)
       : t('auto.components.terminal.pane.TerminalLinkActionPopover.openLink', 'Open link'),
-    run: () => open(primaryDestination)
+    run: () => open(primaryDestination),
+    runUnprompted: () => open(primaryDestination, false)
   }
   const secondaryActions =
     source &&
@@ -165,17 +188,23 @@ export type HttpLinkRoutingPreferenceRequester = (
 
 export type RoutedHttpLinkOptions = {
   onBrowserOpenComplete?: (result: HttpLinkBrowserCompletion) => void
+  onOpenedInTasks?: () => void
   worktreeId: string
   sourceTabId?: string | null
   openInSourceGroup?: boolean
   sourceOwner?: HttpLinkSourceOwner
   modifierHeld?: boolean
   forceDestination?: HttpLinkDestination
+  /** forceDestination is also the setting's default, so only a destination the person picked sets this. */
+  explicitBrowser?: boolean
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
 }
 
 export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): void {
-  const isCurrentRequest = beginLinkOpenRequest()
+  const jiraIssueOpen = beginJiraIssueLinkOpen(url, true)
+  const isCurrentRequest = jiraIssueOpen
+    ? () => isCurrentJiraLinkOpen(jiraIssueOpen.requestId, true)
+    : beginLinkOpenRequest()
   const linkIntent = captureHttpLinkIntent(
     deps.worktreeId,
     deps.sourceTabId,
@@ -188,28 +217,29 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined
   // Why: the clicked link's owner beats the global active runtime for both local and remote routes.
   const sourceOwner = deps.sourceOwner ?? { kind: 'local' }
-  if (deps.forceDestination) {
-    openHttpLink(url, {
+  const open = (destination: OpenHttpLinkOptions): void => {
+    openOwnedHttpLink(url, {
       ...(linkContext ? { linkContext } : {}),
+      ...(jiraIssueOpen ? { jiraIssueOpen } : {}),
+      ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {}),
+      ...(deps.onOpenedInTasks ? { onOpenedInTasks: deps.onOpenedInTasks } : {}),
       allowRemoteInApp: true,
       worktreeId: deps.worktreeId,
-      forceInApp: deps.forceDestination === 'orca',
-      forceSystemBrowser: deps.forceDestination === 'system',
       sourceOwner,
-      ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
+      ...destination
+    })
+  }
+  if (deps.forceDestination) {
+    open({
+      ...(deps.explicitBrowser ? { explicitBrowser: true } : {}),
+      forceInApp: deps.forceDestination === 'orca',
+      forceSystemBrowser: deps.forceDestination === 'system'
     })
     return
   }
   if (deps.modifierHeld) {
-    // Explicit modifier routing skips the one-time preference prompt; openHttpLink resolves its destination.
-    openHttpLink(url, {
-      ...(linkContext ? { linkContext } : {}),
-      allowRemoteInApp: true,
-      worktreeId: deps.worktreeId,
-      modifierHeld: true,
-      sourceOwner,
-      ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
-    })
+    // Explicit modifier routing skips the one-time preference prompt; openOwnedHttpLink resolves its destination.
+    open({ modifierHeld: true })
     return
   }
 
@@ -217,36 +247,16 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   const preferenceDecision =
     sourceOwner.kind === 'local' ? deps.requestOpenLinksInAppPreference?.(url) : null
   if (preferenceDecision === null || preferenceDecision === undefined) {
-    openHttpLink(url, {
-      ...(linkContext ? { linkContext } : {}),
-      allowRemoteInApp: true,
-      worktreeId: deps.worktreeId,
-      sourceOwner,
-      ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
-    })
+    open({})
     return
   }
 
   // Prevent native navigation before awaiting the initial routing-preference dialog.
   void Promise.resolve(preferenceDecision)
     .then((openInOrca) => {
-      openHttpLink(url, {
-        ...(linkContext ? { linkContext } : {}),
-        allowRemoteInApp: true,
-        worktreeId: deps.worktreeId,
-        forceSystemBrowser: !openInOrca,
-        sourceOwner,
-        ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
-      })
+      open({ forceSystemBrowser: !openInOrca })
     })
     .catch(() => {
-      openHttpLink(url, {
-        ...(linkContext ? { linkContext } : {}),
-        allowRemoteInApp: true,
-        worktreeId: deps.worktreeId,
-        forceSystemBrowser: true,
-        sourceOwner,
-        ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})
-      })
+      open({ forceSystemBrowser: true })
     })
 }

@@ -9,6 +9,11 @@ import type { AppState } from '../../../types'
 import { ownsGlobalSelection } from '../../../workspaces/selection/global-selection-owner'
 import { workspaceEditorFiles } from '../../editor/tabs/workspace-editor-files'
 
+/** Whether a browser tab being drawn takes the selection, read when it is drawn. */
+export function browserTabOpenActivates(options: CreateBrowserTabOptions | undefined): boolean {
+  return (options?.activate ?? true) && options?.isCurrentRequest?.() !== false
+}
+
 // The window's own view of a browser tab it opens: its tab-bar order entry, browser selection and
 // the address-bar focus a blank New Tab asks for; a layout-owner build writes it once drawn.
 export function browserTabOpenView(
@@ -36,7 +41,7 @@ export function browserTabOpenView(
     return [...base, ...[...allExistingIds].filter((entryId) => !inBase.has(entryId)), workspaceId]
   })()
 
-  const shouldActivate = options?.activate ?? true
+  const shouldActivate = browserTabOpenActivates(options)
   const shouldUpdateGlobalActiveSurface = shouldActivate && ownsGlobalSelection(s, worktreeId)
   const shouldFocusFloatingTab = shouldActivate && worktreeId === FLOATING_TERMINAL_WORKTREE_ID
   const shouldFocusAddressBar =

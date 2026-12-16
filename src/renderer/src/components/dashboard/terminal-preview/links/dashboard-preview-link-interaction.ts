@@ -110,7 +110,11 @@ export function installDashboardPreviewLinkInteraction(
     let handled = false
     if (isTerminalLinkDirectActivation(event)) {
       event.preventDefault()
-      actions.open(httpLinkDirectClickDestination(actions.destinations, event.shiftKey))
+      actions.open(
+        httpLinkDirectClickDestination(actions.destinations, event.shiftKey),
+        false,
+        event.shiftKey
+      )
       handled = true
     } else {
       handled = requestTerminalLinkAction(

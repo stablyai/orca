@@ -167,7 +167,7 @@ export function NativeChatVisualFrame({
         return
       }
       lastLinkAt = now
-      openHttpLink(message.url, { forceSystemBrowser: true })
+      openHttpLink(message.url, { forceSystemBrowser: true, explicitBrowser: true })
     }
     window.addEventListener('message', onMessage)
     return () => {
