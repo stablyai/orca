@@ -51,12 +51,12 @@ describe('hook completion banner title', () => {
     expect(h.titles).toEqual(['claude'])
   })
 
-  it('falls back to the pane key only when nothing names the agent', () => {
+  it('falls back to a generic agent label, never the pane key, when nothing names the agent', () => {
     const h = createHarness()
     h.observe({ state: 'working', prompt: 'build it', agentType: 'claude', stateStartedAt: 1_000 })
     vi.advanceTimersByTime(2_000)
     h.observe({ state: 'waiting', prompt: 'build it', stateStartedAt: 3_000 })
     vi.advanceTimersByTime(5_000)
-    expect(h.titles).toEqual([PANE_KEY])
+    expect(h.titles).toEqual(['Agent'])
   })
 })

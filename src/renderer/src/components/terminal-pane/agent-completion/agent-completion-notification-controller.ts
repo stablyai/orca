@@ -13,6 +13,7 @@ import {
   createAuthBlockQuietGate
 } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { hookCompletionTitle } from './agent-completion-hook-title'
+import { announceRefusal, reportHookRefusal } from './agent-completion-announce-refusal'
 import {
   carryHookAgent,
   completionIdentityFor,
@@ -133,9 +134,14 @@ export function createAgentCompletionNotificationController({
     )
   }
 
-  function canAnnounceCompletion(): boolean {
-    return !state.requiresFreshWorking && options.isLive() && processState.hasAgentRunEvidence
-  }
+  const refusal = (freshWorkingGates: boolean) =>
+    announceRefusal(
+      freshWorkingGates && state.requiresFreshWorking,
+      options.isLive,
+      processState.hasAgentRunEvidence
+    )
+
+  const canAnnounceCompletion = (): boolean => refusal(true) === null
 
   function dispatchCompletion(
     source: CompletionSource,
@@ -152,14 +158,10 @@ export function createAgentCompletionNotificationController({
     if (source !== 'hook' && state.pendingHookDoneTimer !== null) {
       return false
     }
-    if (!canAnnounceCompletion()) {
-      // Why: a refused hook end was silent, so a lost alert could not be traced.
-      if (source === 'hook') {
-        options.onHookCompletionRefused?.()
-      }
-      return false
-    }
-    if (state.lastCompletedTurn === state.currentTurn) {
+    if (
+      reportHookRefusal(source === 'hook' ? options : null, 'completion', refusal(true)) !== null ||
+      state.lastCompletedTurn === state.currentTurn
+    ) {
       return false
     }
     const now = Date.now()
@@ -237,7 +239,8 @@ export function createAgentCompletionNotificationController({
   }
 
   const canDispatchAttention = (): boolean =>
-    Boolean(options.dispatchAttention && options.isLive() && processState.hasAgentRunEvidence)
+    Boolean(options.dispatchAttention) &&
+    reportHookRefusal(options, 'attention', refusal(false)) === null
 
   const authAttention = createAuthBlockQuietGate<AgentCompletionStatusSnapshot>({
     readCurrent: options.readCurrentAgentStatus,
@@ -263,7 +266,7 @@ export function createAgentCompletionNotificationController({
   }
 
   function dispatchAttention(payload: AgentCompletionStatusSnapshot): void {
-    if (!canDispatchAttention() || hookAttentionToken(payload) === state.lastAttentionToken) {
+    if (hookAttentionToken(payload) === state.lastAttentionToken || !canDispatchAttention()) {
       return
     }
     authAttention.submit(payload)

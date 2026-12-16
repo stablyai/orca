@@ -45,7 +45,18 @@ export function recordHookLaneDisabled(workspaceId: string, paneKey: string): vo
   recordAgentFinishDropped('hook-lane-disabled', { workspaceId, paneKey })
 }
 
-/** The pane's coordinator refused a hook turn end: not live, no agent evidence, or re-arming. */
-export function recordHookCompletionRefused(workspaceId: string, paneKey: string): void {
-  recordAgentFinishDropped('hook-completion-refused', { workspaceId, paneKey })
+/** A pane refused a hook turn end or needs-input, with the reason (no agent evidence, not live,
+ *  re-arming, or the hook lane's own gate). */
+export function recordHookDispatchRefused(
+  kind: 'completion' | 'attention',
+  reason: string,
+  workspaceId: string,
+  paneKey: string
+): void {
+  recordRendererCrashBreadcrumb(AGENT_FINISH_DROPPED_BREADCRUMB, {
+    cause: kind === 'completion' ? 'hook-completion-refused' : 'hook-attention-refused',
+    reason,
+    workspaceId,
+    paneKey
+  })
 }

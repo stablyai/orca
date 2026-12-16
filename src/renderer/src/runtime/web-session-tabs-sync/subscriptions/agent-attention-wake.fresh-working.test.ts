@@ -45,7 +45,7 @@ vi.mock('../../rpc/environment-revisions/runtime-environment-pairing-refresh', a
     }
   }
 }))
-type Breadcrumb = { cause?: unknown; paneKey?: unknown }
+type Breadcrumb = { cause?: unknown; reason?: unknown; paneKey?: unknown }
 const breadcrumbs = vi.hoisted((): Breadcrumb[] => [])
 vi.mock('@/diagnostics/crash-reporting/crash-breadcrumb-recorder', () => ({
   recordRendererCrashBreadcrumb: (_name: string, data: Breadcrumb) => {
@@ -224,8 +224,10 @@ function untyped(
   return { ...tab, title: 'bash', agentStatus }
 }
 
-const refusals = (): unknown[] =>
-  breadcrumbs.filter((crumb) => crumb.cause === 'hook-completion-refused').map((c) => c.paneKey)
+const refusals = (): Breadcrumb[] =>
+  breadcrumbs.filter(
+    (crumb) => crumb.cause === 'hook-completion-refused' || crumb.cause === 'hook-attention-refused'
+  )
 
 describe('a window minimized before the first prompt', () => {
   beforeEach(() => {
@@ -264,8 +266,26 @@ describe('a window minimized before the first prompt', () => {
     await hostRaisesAttention()
     inventory(mirrorStreams()[1]!, 2, untyped(surface(DONE)))
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(dispatch).toHaveBeenCalledTimes(1)
+    expect(titles()).toEqual(['Agent'])
     expect(dispatch.mock.calls[0]![1]).toMatchObject({ paneKey: PANE_KEY })
+    expect(refusals()).toEqual([])
+    dispose()
+  })
+
+  it('announces a woken host needs-input whose row names no agent', async () => {
+    const dispose = await startedThenHiddenBeforeFirstPrompt()
+    await hostRaisesAttention()
+    inventory(
+      mirrorStreams()[1]!,
+      2,
+      untyped(surface({ state: 'blocked', toolName: 'Bash', stateStartedAt: TURN_END }))
+    )
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(titles()).toEqual(['Agent'])
+    expect(dispatch.mock.calls[0]![1]).toMatchObject({
+      paneKey: PANE_KEY,
+      agentStatusSnapshot: { state: 'blocked' }
+    })
     expect(refusals()).toEqual([])
     dispose()
   })
@@ -324,7 +344,13 @@ describe('a window minimized before the first prompt', () => {
     liveUpdate(stream, 2, untyped(surface(DONE)))
     await vi.advanceTimersByTimeAsync(30_000)
     expect(dispatch).not.toHaveBeenCalled()
-    expect(refusals()).toEqual([PANE_KEY])
+    expect(refusals()).toEqual([
+      expect.objectContaining({
+        cause: 'hook-completion-refused',
+        reason: 'no-agent-evidence',
+        paneKey: PANE_KEY
+      })
+    ])
     dispose()
   })
 })
