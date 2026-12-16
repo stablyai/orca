@@ -24,7 +24,7 @@ type RegistryFile = { version: 1; panes: Record<string, TerminalPaneAccountRecor
 const MAX_TRACKED_PANES = 2000
 
 let cached: RegistryFile | null = null
-let warmInFlight: Promise<void> | null = null
+let warmInFlight: Promise<boolean> | null = null
 let flushInFlight: Promise<void> | null = null
 const pending = new Map<string, TerminalPaneAccountRecord | null>()
 
@@ -211,9 +211,9 @@ export function peekTerminalPaneAccount(ptyId: string): TerminalPaneAccountRecor
 
 export const isTerminalPaneAccountsWarm = (): boolean => cached !== null
 
-export function warmTerminalPaneAccounts(): Promise<void> {
+export function warmTerminalPaneAccounts(): Promise<boolean> {
   if (cached) {
-    return Promise.resolve()
+    return Promise.resolve(true)
   }
   if (warmInFlight) {
     return warmInFlight
@@ -236,6 +236,7 @@ export function warmTerminalPaneAccounts(): Promise<void> {
         warmInFlight = null
       }
     })
+    .then(isTerminalPaneAccountsWarm)
   warmInFlight = read
   return read
 }

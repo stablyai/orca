@@ -76,14 +76,10 @@ type AcpHandshakeInput = {
   onCancelTimeout?: AcpStructuredTurnsDeps['onCancelTimeout']
 }
 
-// The session/new and session/load fields a caller chooses; the handshake fills in the rest.
-type AcpStartFields = Parameters<AcpStructuredConnection['start']>[0]
-type AcpOpenFields = Pick<AcpStartFields, 'sessionId' | '_meta' | 'additionalDirectories'>
-
 export async function initializeAcpStructuredSession(
   input: AcpHandshakeInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
-  const { acquire, deps, launch, connection, options, prompts, child, onSettled } = input
+  const { acquire, deps, launch, connection, options, prompts, child, onSettled, signal } = input
   const { spec, cwd, env, resume } = launch
   const authSnapshot = spec.captureAuthSnapshot?.(launch)
   const backend = spec.conversationBackend
@@ -141,20 +137,6 @@ export async function initializeAcpStructuredSession(
     }
     options.adoptSession(accepted.response, accepted.kind === 'new' ? 'new' : 'loaded')
   }
-  const openIn = (cwd: string, fields: AcpOpenFields) => {
-    const open = () =>
-      startAcpSessionClassified(
-        connection,
-        { cwd, mcpServers: launch.mcpServers ?? [], ...fields, ...setup },
-        acceptSession,
-        launch,
-        launchedAtMs
-      )
-    // A kept relay is already open; reattaching must not place opening rules again.
-    return connection.kept
-      ? open()
-      : withAcpSessionOpen(launch, cwd, open, { signal: input.signal })
-  }
   if (resume && (resume.poisoned || input.poisoned?.has(resume.sessionId))) {
     deps.logger?.warn(ACP_REOPEN_FAILED, {
       scope: 'acp-restore-failed',
@@ -167,6 +149,24 @@ export async function initializeAcpStructuredSession(
       ? null
       : acpBeforeResumeReplacement(deps.logger, launch, resume, sessionId, now())
   }
+  const startSession = (openCwd: string, reopen: boolean, resumeSessionId?: string) => {
+    const open = () =>
+      startAcpSessionClassified(
+        connection,
+        {
+          cwd: openCwd,
+          mcpServers: launch.mcpServers ?? [],
+          ...(resumeSessionId ? { sessionId: resumeSessionId } : {}),
+          ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen),
+          ...setup
+        },
+        acceptSession,
+        launch,
+        launchedAtMs
+      )
+    // A kept relay is already open; reattaching must not place opening rules again.
+    return connection.kept ? open() : withAcpSessionOpen(launch, openCwd, open, { signal })
+  }
   if (resume && !takeover) {
     const reopenIn = (cwd: string) =>
       retryAcpRequest(
@@ -175,10 +175,7 @@ export async function initializeAcpStructuredSession(
           input.lanes.clear()
           const attaching = input.lanes.create(resume.sessionId, true)
           liveLane = attaching
-          const opened = await openIn(cwd, {
-            sessionId: resume.sessionId,
-            ...acpSessionOpenFields(launch, meta, sessionMetaRefused, true)
-          })
+          const opened = await startSession(cwd, true, resume.sessionId)
           assertStarting()
           const frames = input.lanes.finishLoad()
           attaching.translator.finishLoad()
@@ -210,10 +207,7 @@ export async function initializeAcpStructuredSession(
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()
-    started = await openIn(
-      launch.cwd,
-      acpSessionOpenFields(launch, meta, sessionMetaRefused, false)
-    )
+    started = await startSession(launch.cwd, false)
     assertStarting()
   }
   if (!liveLane) {
@@ -283,8 +277,11 @@ export async function initializeAcpStructuredSession(
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
+  const steering = spec.dialect.sessionSteering
   child.turns = new AcpStructuredTurns({
-    steeringSessionId: spec.dialect.sessionSteering?.(initialized) ? started.sessionId : undefined,
+    steering: steering?.supported(initialized)
+      ? { sessionId: started.sessionId, protocol: steering }
+      : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),

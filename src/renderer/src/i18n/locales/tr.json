@@ -16415,15 +16415,11 @@
           "notFromCatalog": "katalog dışı",
           "allInstalledTitle": "Katalogdaki tüm eklentiler yüklü",
           "showInstalled": "Yüklü eklentileri göster",
-          "verified": "doğrulandı",
-          "unverified": "doğrulanmadı",
           "catalogLoading": "Katalog",
           "catalogFailedTitle": "Eklenti kataloğu yüklenemedi.",
           "catalogFailedBody": "Yüklü eklentileriniz çalışmaya devam eder.",
-          "sourceFailedTitle": "Bu katalog yüklenemedi.",
           "sourceFailedBody": "Yüklü eklentileriniz çalışmaya devam eder.",
           "sources": "Kaynaklar…",
-          "sourceStaleTitle": "Bu katalog yenilenemedi.",
           "sourceStaleBody": "{{value0}} tarihli kopya gösteriliyor.",
           "shownOf": "{{value0}} / {{value1}}"
         },
@@ -22104,10 +22100,7 @@
         "PluginListRow": {
           "official": "Resmi"
         },
-        "PluginListGroup": {
-          "showAll": "{{value0}} tane daha göster",
-          "showAllTotal": "{{value0}} eklentinin tümünü göster"
-        }
+        "PluginListGroup": {}
       },
       "terminalPane": {
         "useManualTerminalWorktreeParking": {
@@ -22560,11 +22553,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "az önce",
-          "added": "{{value0}} eklendi",
-          "featured": "Öne çıkanlar",
-          "featuredDetail": "her kategoriden en çok kurulan bir eklenti",
-          "newlyAdded": "Yeni eklenenler",
-          "newlyAddedDetail": "tüm kataloglarınızda"
+          "added": "{{value0}} eklendi"
         },
         "PluginsPage": {
           "close": "Eklentileri kapat"
@@ -28925,7 +28914,8 @@
     },
     "chart": {
       "folderSizes": "Klasör boyutları",
-      "clickToZoom": "Yakınlaştırmak için bir çalışma alanına tıklayın"
+      "clickToZoom": "Yakınlaştırmak için bir çalışma alanına tıklayın",
+      "moreItems": "{{value0}} tane daha"
     },
     "window": {
       "errorTitle": "Space bir hatayla karşılaştı.",

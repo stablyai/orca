@@ -16955,15 +16955,11 @@
           "notFromCatalog": "не из каталога",
           "allInstalledTitle": "Все плагины из каталога установлены",
           "showInstalled": "Показать установленные плагины",
-          "verified": "проверен",
-          "unverified": "не проверен",
           "catalogLoading": "Каталог",
           "catalogFailedTitle": "Не удалось загрузить каталог плагинов.",
           "catalogFailedBody": "Установленные плагины продолжают работать.",
-          "sourceFailedTitle": "Не удалось загрузить этот каталог.",
           "sourceFailedBody": "Установленные плагины продолжают работать.",
           "sources": "Источники…",
-          "sourceStaleTitle": "Не удалось обновить этот каталог.",
           "sourceStaleBody": "Показана копия от {{value0}}.",
           "shownOf": "{{value0}} из {{value1}}"
         },
@@ -22818,10 +22814,7 @@
         "PluginListRow": {
           "official": "Официальный"
         },
-        "PluginListGroup": {
-          "showAll": "Показать ещё {{value0}}",
-          "showAllTotal": "Показать все плагины: {{value0}}"
-        }
+        "PluginListGroup": {}
       },
       "terminalPane": {
         "useManualTerminalWorktreeParking": {
@@ -23290,11 +23283,7 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "только что",
-          "added": "Добавлено {{value0}}",
-          "featured": "Рекомендуемые",
-          "featuredDetail": "самые устанавливаемые, по одному в категории",
-          "newlyAdded": "Недавно добавленные",
-          "newlyAddedDetail": "во всех ваших каталогах"
+          "added": "Добавлено {{value0}}"
         },
         "PluginsPage": {
           "close": "Закрыть плагины"
@@ -30001,7 +29990,8 @@
     },
     "chart": {
       "folderSizes": "Размеры папок",
-      "clickToZoom": "Нажмите рабочее пространство, чтобы увеличить"
+      "clickToZoom": "Нажмите рабочее пространство, чтобы увеличить",
+      "moreItems": "Ещё {{value0}}"
     },
     "window": {
       "errorTitle": "Ошибка раздела «Место на диске».",

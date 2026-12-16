@@ -500,7 +500,9 @@
       "photosAccessDenied": "Erlaube Orca in den Einstellungen, Fotos hinzuzufügen",
       "imageTooLarge": "Dieses Bild ist zu groß",
       "previousImage": "Vorheriges Bild",
-      "nextImage": "Nächstes Bild"
+      "nextImage": "Nächstes Bild",
+      "imageLoading": "Bild wird geladen",
+      "imageLoadFailed": "Bild konnte nicht geladen werden"
     },
     "nativeChatProse": {
       "attachedImage": "Angehängtes Bild",
@@ -1650,7 +1652,8 @@
     },
     "agentSpinner": {
       "monitoring": "Hintergrundaufgaben werden überwacht",
-      "unconfirmed": "Bestätigung nicht möglich"
+      "unconfirmed": "Bestätigung nicht möglich",
+      "sleeping": "Im Ruhezustand"
     },
     "agentStateDot": {
       "monitoring": "Hintergrundaufgaben werden überwacht",

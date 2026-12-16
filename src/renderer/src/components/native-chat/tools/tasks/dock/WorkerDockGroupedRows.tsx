@@ -40,7 +40,7 @@ export function WorkerDockGroupedRows({
   /** Both groups are listed: each is named, and the label sits above the first command row. */
   grouped: boolean
   small: boolean
-  measureRow: (element: HTMLDivElement | null) => void
+  measureRow: React.RefCallback<HTMLDivElement>
   rows: ReadonlyMap<string, WorkerDockRowView>
   mixed: boolean
   visible: boolean

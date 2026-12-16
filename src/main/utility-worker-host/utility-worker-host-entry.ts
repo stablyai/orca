@@ -1,5 +1,6 @@
 import { basename } from 'node:path'
 import type { Worker } from 'node:worker_threads'
+import { stringifyStructuredJson } from '../../shared/runtime/structured-json-codec'
 import { createBackendChildIpcParent } from '../backend/backend-ipc-port'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
@@ -193,7 +194,7 @@ function host(
   if (isIpcParent) {
     worker.once('online', () => budget.after(id, () => send(port, { type: 'loaded' })))
     worker.on('message', (message: unknown) => {
-      const encoded = Buffer.from(JSON.stringify(message), 'utf8')
+      const encoded = Buffer.from(stringifyStructuredJson(message), 'utf8')
       budget.offer(id, encoded)
     })
   } else {
