@@ -112,7 +112,9 @@ function settleRuntimeSettings(patch: Partial<GlobalSettings>): GlobalSettings {
   return next
 }
 
-export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> {
+export async function getRuntimeBackedStoredSettings(
+  onHostVoiceResolved?: (enabled: boolean) => void
+): Promise<GlobalSettings> {
   const local = getStoredSettings()
   const requestedEnvironment = requireActiveEnvironmentOrNull()
   const requestedSiteOwner = zcodePlanSiteOwner(requestedEnvironment)
@@ -122,8 +124,12 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
   try {
     // A reply after the host changed still merges; publish keeps consent to the pairing that answered.
     const result = await callRuntimeResult<SettingsResult>('settings.get', undefined, 15_000)
-    const runtimeSettings = followHostVoiceSettings(local, result.settings)
     const currentEnvironment = requireActiveEnvironmentOrNull()
+    const sameEnv = prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
+    const runtimeSettings = sameEnv ? followHostVoiceSettings(local, result.settings) : {}
+    if (runtimeSettings.voice) {
+      onHostVoiceResolved?.(runtimeSettings.voice.enabled === true)
+    }
     if (currentEnvironment?.id === requestedEnvironment.id) {
       const visibilityDefaults = normalizeWorktreeVisibilityDefaults(
         result.settings.worktreeVisibilityDefaults
@@ -167,9 +173,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
     Object.assign(
       runtimeSettings,
       prefNorm.runtimeChatPermissionSetting(result.settings),
-      prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
-        ? prefNorm.runtimeWorkspaceDirectorySettings(result.settings)
-        : {}
+      sameEnv ? prefNorm.runtimeWorkspaceDirectorySettings(result.settings) : {}
     )
     chatSettings.publish(requestedEnvironment, result.settings)
     // Read-only host capability; a host without a sharing service omits it, which must not keep a stale local grant.

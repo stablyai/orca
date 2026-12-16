@@ -9,6 +9,7 @@ vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
   callRuntimeResult
 }))
 
+import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
 import { webRuntimeState } from '../../runtime/client/web-runtime-session'
 import { createWebKeybindingsApi } from '../keybindings/web-keybindings-api'
 import { SEARCH_DEFAULTS_STORAGE_KEY, SETTINGS_STORAGE_KEY } from '../web-storage'
@@ -204,6 +205,10 @@ describe('web global UI shortcuts', () => {
       expect(
         dispatchKey('keydown', { key: 'b', code: 'KeyB', metaKey: true }).defaultPrevented
       ).toBe(false)
+      // Non-QWERTY layouts map logical 'b' to a non-KeyB physical code (e.g. Dvorak KeyN).
+      expect(
+        dispatchKey('keydown', { key: 'b', code: 'KeyN', metaKey: true }).defaultPrevented
+      ).toBe(false)
       ui.setMarkdownEditorFocused(false)
 
       expect(paletteCalls).not.toHaveBeenCalled()
@@ -255,11 +260,14 @@ describe('web global UI shortcuts', () => {
       expect(capturedActions).toEqual(['worktree.palette'])
 
       setItemSpy.mockClear()
-      await settings.set?.({ terminalShortcutPolicy: 'terminal-first' })
+      // Unawaited get() must not publish its older policy after a newer set() write.
+      const pendingGet = settings.get?.()
+      const pendingSet = settings.set?.({ terminalShortcutPolicy: 'terminal-first' })
+      await Promise.all([pendingGet, pendingSet])
       const settingsWritesAfterSet = setItemSpy.mock.calls.filter(
         ([key]) => key === SETTINGS_STORAGE_KEY
       ).length
-      expect(settingsWritesAfterSet).toBeLessThanOrEqual(3)
+      expect(settingsWritesAfterSet).toBeLessThanOrEqual(4)
 
       expect(
         dispatchKey('keydown', { key: 'k', code: 'KeyK', metaKey: true }).defaultPrevented
@@ -361,6 +369,38 @@ describe('web global UI shortcuts', () => {
         settings: { voice: { enabled: false, sttModel: '' } }
       })
       await settings.get?.()
+
+      expect(
+        dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
+      ).toBe(false)
+      expect(dictationCalls).toHaveBeenCalledTimes(1)
+
+      // Local settings.set must not re-enable dictation while the paired host keeps voice disabled.
+      await settings.set?.({
+        voice: { ...getDefaultVoiceSettings(), enabled: true, dictationMode: 'toggle' }
+      })
+      expect(
+        dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented
+      ).toBe(false)
+      expect(dictationCalls).toHaveBeenCalledTimes(1)
+
+      // A delayed settings.get reply from host A must not overwrite host B's disabled voice state.
+      let resolveHostA!: (value: unknown) => void
+      callRuntimeResult.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveHostA = resolve
+          })
+      )
+      const hostAGet = settings.get?.()
+      webRuntimeState.activeEnvironment = {
+        ...webRuntimeState.activeEnvironment,
+        id: 'env-voice-test-b',
+        name: 'Voice Host B',
+        runtimeId: 'runtime-voice-test-b'
+      }
+      resolveHostA({ settings: { voice: { enabled: true, sttModel: 'whisper-large' } } })
+      await hostAGet
 
       expect(
         dispatchKey('keydown', { key: 'e', code: 'KeyE', metaKey: true }).defaultPrevented

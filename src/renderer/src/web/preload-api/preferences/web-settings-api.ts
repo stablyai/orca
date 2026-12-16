@@ -11,7 +11,12 @@ import {
   isPerfNoticeOff,
   withPerfNoticeOff
 } from '../../../../../shared/perf-notices/perf-notice-settings'
-import { mergeSettings, stripRetiredWebChatSettings } from './web-preference-normalization'
+import {
+  isSameRuntimeEnvironment,
+  mergeSettings,
+  stripRetiredWebChatSettings
+} from './web-preference-normalization'
+import { zcodePlanSiteOwner } from './web-zcode-plan-site'
 import {
   getRuntimeBackedStoredSettings,
   getStoredSettings,
@@ -29,10 +34,23 @@ import {
 } from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe, readJson, SETTINGS_STORAGE_KEY, writeJson } from '../web-storage'
 
+function isSameRuntimeOwner(
+  current: ReturnType<typeof requireActiveEnvironmentOrNull>,
+  requested: ReturnType<typeof requireActiveEnvironmentOrNull>
+): boolean {
+  if (!requested) {
+    return current === null
+  }
+  return isSameRuntimeEnvironment(current, requested)
+}
+
 export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> & {
   settings: Partial<WebSettingsApi>
 } {
   const settingsListeners = new Set<(updates: Partial<GlobalSettings>) => void>()
+  let terminalPolicyWriteVersion = 0
+  let voiceWriteVersion = 0
+  let hostFollowedVoice: { owner: string; enabled: boolean } | null = null
   const notifySettingsListeners = (updates: Partial<GlobalSettings>): void => {
     for (const listener of settingsListeners) {
       listener(updates)
@@ -41,11 +59,30 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
   return {
     settings: {
       get: async () => {
-        const next = await getRuntimeBackedStoredSettings()
-        notifySettingsListeners({
-          terminalShortcutPolicy: next.terminalShortcutPolicy,
-          voice: next.voice
+        const requestedEnvironment = requireActiveEnvironmentOrNull()
+        const requestedOwner = zcodePlanSiteOwner(requestedEnvironment)
+        const policyWriteVersionAtStart = terminalPolicyWriteVersion
+        const voiceWriteVersionAtStart = voiceWriteVersion
+        const next = await getRuntimeBackedStoredSettings((enabled) => {
+          if (requestedOwner) {
+            hostFollowedVoice = { owner: requestedOwner, enabled }
+          }
         })
+        const currentEnvironment = requireActiveEnvironmentOrNull()
+        const sameEnvironment = isSameRuntimeOwner(currentEnvironment, requestedEnvironment)
+        const updates: Partial<GlobalSettings> = {}
+        if (terminalPolicyWriteVersion === policyWriteVersionAtStart) {
+          updates.terminalShortcutPolicy = next.terminalShortcutPolicy
+        }
+        if (
+          sameEnvironment &&
+          (requestedEnvironment !== null || voiceWriteVersion === voiceWriteVersionAtStart)
+        ) {
+          updates.voice = next.voice
+        }
+        if (Object.keys(updates).length > 0) {
+          notifySettingsListeners(updates)
+        }
         return next
       },
       // Why: localStorage-backed settings are synchronous, so the pre-hydration kill-switch read works the same as desktop.
@@ -129,21 +166,36 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         const next = mergeSettings(stored, localUpdates, {
           preserveAutoRenameBranchFromWorkUpdate: 'autoRenameBranchFromWork' in sanitizedUpdates
         })
+        const currentOwner = zcodePlanSiteOwner(runtimeEnvironment)
+        if (
+          'voice' in localUpdates &&
+          currentOwner &&
+          next.voice &&
+          hostFollowedVoice?.owner === currentOwner
+        ) {
+          next.voice = { ...next.voice, enabled: hostFollowedVoice.enabled }
+        }
         writeStoredSettings(next)
         const localShortcutUpdates: Partial<GlobalSettings> = {}
         if ('terminalShortcutPolicy' in localUpdates) {
+          terminalPolicyWriteVersion += 1
           localShortcutUpdates.terminalShortcutPolicy = next.terminalShortcutPolicy
         }
         if ('voice' in localUpdates) {
+          voiceWriteVersion += 1
           localShortcutUpdates.voice = next.voice
         }
         if (Object.keys(localShortcutUpdates).length > 0) {
           notifySettingsListeners(localShortcutUpdates)
         }
+        const policyWriteVersionAfterLocalWrite = terminalPolicyWriteVersion
         const synced = settingsForActiveVisibilityOwner(
           await syncRuntimeBackedSettings(sanitizedUpdates)
         )
-        if (synced.terminalShortcutPolicy !== next.terminalShortcutPolicy) {
+        if (
+          terminalPolicyWriteVersion === policyWriteVersionAfterLocalWrite &&
+          synced.terminalShortcutPolicy !== next.terminalShortcutPolicy
+        ) {
           notifySettingsListeners({ terminalShortcutPolicy: synced.terminalShortcutPolicy })
         }
         return synced

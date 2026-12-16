@@ -55,12 +55,13 @@ export function isMarkdownEditorReservedChord(
   const primary = platform === 'darwin' ? hasModifier(input, 'meta') : hasModifier(input, 'control')
   const secondary =
     platform === 'darwin' ? hasModifier(input, 'control') : hasModifier(input, 'meta')
+  const token = keyTokenFromInput(input, platform)
   return (
     primary &&
     !secondary &&
     !hasModifier(input, 'alt') &&
     !hasModifier(input, 'shift') &&
-    (input.code === 'KeyB' || keyTokenFromInput(input, platform) === 'K')
+    (input.code === 'KeyB' || token === 'B' || token === 'K')
   )
 }
 
