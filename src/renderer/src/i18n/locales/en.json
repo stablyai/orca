@@ -3504,7 +3504,12 @@
     },
     "tasksHeader": "Tasks",
     "taskCreate": "Create workspace",
+    "retrySettings": "Retry settings",
+    "retryTasks": "Retry tasks",
     "settingsSearchFailed": "Settings could not be searched",
+    "settingsSearchTimedOut": "Settings search timed out",
+    "waitForSettings": "Wait again for settings",
+    "waitAgain": "Wait again",
     "taskSearchLoading": "Searching tasks…",
     "taskSearchFailed": "Some task sources could not be searched",
     "taskSearchRetry": "Retry",
@@ -28548,6 +28553,9 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "empty": {
+      "repoSelection": "GitHub returned items, but none match the repositories selected in Orca."
+    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",

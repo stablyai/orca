@@ -84,12 +84,7 @@ export function MobileNativeChatTurnStatus({
     pendingLabel ??
     said?.words ??
     formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
-  const words = (
-    <>
-      {said?.failed ? <Text style={styles.failed}>{`${said.failed} · `}</Text> : null}
-      {label}
-    </>
-  )
+  const words = label
   const durationWords =
     said && workedSeconds != null ? formatNativeChatDuration(workedSeconds, t) : null
   const duration = durationWords ? (
@@ -106,6 +101,12 @@ export function MobileNativeChatTurnStatus({
         )
       : null
   const labelScale = bot?.showName ? chatMetaType(fontScale) : chatRowType(fontScale)
+  // The failure never truncates away: the summary's words shrink before it does.
+  const failure = said?.failed ? (
+    <Text style={[styles.failed, labelScale]} numberOfLines={1}>
+      {` · ${said.failed}`}
+    </Text>
+  ) : null
   const spinner =
     live && !settled ? (
       <LoadingSpinner size={scaledTranscriptGlyphSize(fontScale, 14)} color={colors.textMuted} />
@@ -119,8 +120,8 @@ export function MobileNativeChatTurnStatus({
     // A settled turn's clock takes the spinner's slot, so the line keeps the tool rows' glyph and text columns.
     <View style={styles.identity}>
       {spinner ??
-        (settled ? (
-          // A summary lists the turn's steps; a bare duration is a clock.
+        (settled || !bot ? (
+          // A summary lists the turn's steps; a bare duration, live or settled, is a clock.
           said ? (
             <ListChecks
               size={scaledTranscriptGlyphSize(fontScale, 14)}
@@ -167,8 +168,9 @@ export function MobileNativeChatTurnStatus({
         >
           {words}
         </Text>
+        {failure}
         {duration}
-        <View style={expanded ? styles.caretOpen : undefined}>
+        <View style={[!duration && styles.rowEnd, expanded && styles.caretOpen]}>
           <ChevronRight
             size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
             color={colors.textMuted}
@@ -194,6 +196,7 @@ export function MobileNativeChatTurnStatus({
       >
         {words}
       </Text>
+      {failure}
       {duration}
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </View>
@@ -249,8 +252,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontVariant: ['tabular-nums']
   },
   failed: {
-    color: colors.statusRed
+    color: colors.statusRed,
+    flexShrink: 0
   },
+  // With no time beside it, the chevron still holds the row's end.
+  rowEnd: { marginLeft: 'auto' },
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   }
