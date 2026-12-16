@@ -2223,15 +2223,23 @@
         "commandDescription": "從最新回覆建立此聊天的分支"
       },
       "usage": {
-        "description": "顯示此聊天所用 Codex 帳戶的用量",
+        "description": "顯示此聊天的帳戶和用量",
         "sharedAccount": "目前共用的帳戶",
-        "failed": "無法載入 Codex 用量。請再試一次。",
+        "failed": "無法載入 {{provider}} 用量。",
         "codexVersion": "此版本的 Codex 不會回報用量。請更新 Codex。",
         "apiKeyAuth": "使用 API 金鑰時無法查看 Codex 用量。請使用 ChatGPT 帳戶登入 Codex 以查看用量。",
-        "title": "Codex 用量",
-        "loading": "正在載入 Codex 用量…",
+        "title": "{{provider}} 用量",
+        "loading": "正在載入 {{provider}} 用量…",
         "account": "此聊天使用的帳戶",
-        "retry": "重試"
+        "retry": "再試一次",
+        "noQuota": "無法取得此帳戶的配額。",
+        "claudeAccount": "Claude 帳戶",
+        "googleAccount": "已儲存的 Google 帳戶",
+        "customAuth": "API 金鑰或自訂端點",
+        "geminiKey": "Gemini API 金鑰",
+        "signedOut": "未登入",
+        "unknown": "帳戶無法使用",
+        "payPerUse": "按用量付費"
       },
       "workerDock": {
         "coordinator": "等待協調者",
@@ -2292,6 +2300,15 @@
         "role": {
           "generalPurpose": "一般用途"
         }
+      },
+      "botContext": {
+        "soul": "已套用更新後的靈魂",
+        "memory": "記憶已在此聊天之外被編輯"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 項變更",
+        "changes_other": "{{count}} 項變更",
+        "tidiedMemory": "已整理記憶"
       }
     },
     "hostOfflineBanner": {
@@ -4231,6 +4248,7 @@
       "chat": "聊天",
       "cli": "CLI",
       "cliOnly": "僅限 CLI",
+      "chatOnly": "僅限聊天",
       "saveChangesTo": "要儲存對 {{name}} 的變更嗎？",
       "saveChangesToNotes": "要儲存對 {{count}} 則筆記的變更嗎？",
       "editsOnPhone": "你的編輯內容只存在這支手機上。",
@@ -7207,7 +7225,8 @@
       "action": "新的主聊天",
       "hint": "重新開始",
       "title": "要開始新的主聊天嗎？",
-      "description": "{{name}} 會保留靈魂和記憶，但不會保留這段對話。"
+      "description": "{{name}} 會保留靈魂和記憶，但不會保留這段對話。",
+      "sheetLabel": "主聊天"
     },
     "sideChatsWith": "與 {{name}} 的旁聊",
     "newAgentChat": "新的 {{agent}} 聊天",
@@ -7358,7 +7377,8 @@
       "moreCount_one": "另外 {{count}} 個",
       "membersHere_one": "{{names}} 在這裡。",
       "stoppedBeforeReply": "回覆前已停止",
-      "noReply": "已結束，未回覆"
+      "noReply": "已結束，未回覆",
+      "continuedInNextMessage": "已在你的下一則訊息中繼續"
     },
     "templates": {
       "title": "機器人範本",
@@ -8488,7 +8508,13 @@
     },
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
-      "action": "切換到 {{agent}}"
+      "action": "切換到 {{agent}}",
+      "changesHeading": "變更內容",
+      "homeChatContinuesOn": "主聊天將繼續使用 {{agent}}",
+      "newChatsUse": "新聊天和自動化將使用 {{agent}}",
+      "staysSameHeading": "保持不變",
+      "keptItems": "主聊天紀錄、記憶、技能和工具",
+      "otherChatsKeep": "其他聊天保留各自原有的代理程式"
     },
     "tools": {
       "add": "新增工具",

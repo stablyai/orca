@@ -19,6 +19,7 @@ import { observeStructuredSend } from '../native-chat/agent-session-wire/deliver
 import { refusalIsTransientStartFailure } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { BackgroundRunPower } from './bot-background-run'
 import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
+import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 
 /** Why a run has no result of its own (result_unavailable). */
 export type BotRunUnavailable =
@@ -100,13 +101,12 @@ async function readRunTurn(
 ): Promise<BotTurnEnd | 'waiting-background' | null> {
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
-  const queued = observed.card?.state === 'waiting'
   const { items } = observed.journal
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
-      return queued ? null : unavailable('removed')
+      return observed.card?.state === 'waiting' ? null : unavailable('removed')
     case 'edited':
       return unavailable('edited')
     case 'shared':
@@ -132,12 +132,15 @@ async function readRunTurn(
       break
   }
   const shared = placed.kind === 'shared'
-  const outcome = readAgentJournalTurnOutcome(sent.turn)
   if (sent.turn.state === 'running') {
     return null
   }
+  // Cut by its chat's close that it asked for: no verdict, and nothing of the chat left to wait on.
+  const verdict = readAgentJournalTurnOutcome(sent.turn)
+  const cut = !verdict && chatClosedOnItsOwnTurn(send)
+  const outcome = cut ? 'success' : verdict
   // A turn that stops on a question for the user has not finished yet; a failure still ends it.
-  if (outcome === 'success' && (await observed.asking(sent.itemId)) !== null) {
+  if (!cut && outcome === 'success' && (await observed.asking(sent.itemId)) !== null) {
     return null
   }
   if (shared && outcome === 'success') {
@@ -146,7 +149,7 @@ async function readRunTurn(
   if (!outcome) {
     return unavailable('unread')
   }
-  if (waitForBackground && !shared && outcome === 'success') {
+  if (waitForBackground && !shared && !cut && outcome === 'success') {
     return resolveRunBackgroundWork(
       observed.journal,
       sent,
@@ -255,6 +258,7 @@ export function watchBotTurnEnds(
       if (ended) {
         throw stopped()
       }
+      watchChatClosingOnItsOwnTurn(send, abort.signal)
       let changes = 0
       let lastWorkSignature: string | undefined
       let waitingBackground = false

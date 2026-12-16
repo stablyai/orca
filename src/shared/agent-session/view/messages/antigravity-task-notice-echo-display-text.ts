@@ -1,9 +1,27 @@
-// Display projection for Antigravity assistant rows that echoed orchestration mail or task notices.
+// Display projection for Antigravity assistant rows that echoed incoming turns, orchestration mail or task notices.
 import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
 import { antigravityMailEchoDisplayText } from './antigravity-mail-echo-display-text'
 import { antigravityAssistantMessageText } from './antigravity-orca-context-prefix'
-import { SYSTEM_MESSAGE_OPEN } from './antigravity-task-notice-parser'
+import { cutAntigravityRequestEchoes } from './antigravity-request-echo-cut'
+import { SYSTEM_MESSAGE_OPEN, REQUEST_OPEN } from './antigravity-task-notice-parser'
 import { unwrapAntigravityTaskNoticeEcho } from './antigravity-task-notice-unwrap'
+
+function unwrapTaskNoticesAfterCut(
+  text: string,
+  cut: string | undefined
+): string | null | undefined {
+  const notice = text.includes(SYSTEM_MESSAGE_OPEN)
+    ? unwrapAntigravityTaskNoticeEcho(text)
+    : undefined
+  return notice !== undefined || cut === undefined ? notice : cut || null
+}
+
+/** Raw-text form for hook previews and AI vault snippets: cuts echoed turns, then unwraps task notices. */
+export function unwrapAntigravityAssistantEchoText(text: string): string | null | undefined {
+  const cut = text.includes(REQUEST_OPEN) ? cutAntigravityRequestEchoes(text) : undefined
+  return unwrapTaskNoticesAfterCut(cut ?? text, cut)
+}
+
 export function antigravityAssistantEchoDisplayText(
   item: AgentJournalRenderItem
 ): string | null | undefined {
@@ -18,20 +36,24 @@ export function antigravityAssistantEchoDisplayText(
   if (first?.type !== 'text' || first.presentation !== undefined) {
     return undefined
   }
-  const hasMail = first.text.includes('<USER_REQUEST>')
-  const hasTaskNotice = first.text.includes(SYSTEM_MESSAGE_OPEN)
-  if (!hasMail && !hasTaskNotice) {
+  const hasRequest = first.text.includes(REQUEST_OPEN)
+  if (!hasRequest && !first.text.includes(SYSTEM_MESSAGE_OPEN)) {
     return undefined
   }
-  if (hasMail) {
+  const raw = antigravityAssistantMessageText(item)
+  if (raw === null) {
+    return undefined
+  }
+  const cut = hasRequest ? cutAntigravityRequestEchoes(raw) : undefined
+  const text = cut ?? raw
+  if (text.includes(REQUEST_OPEN)) {
     const mail = antigravityMailEchoDisplayText(
-      item,
-      hasTaskNotice ? unwrapAntigravityTaskNoticeEcho : undefined
+      text,
+      text.includes(SYSTEM_MESSAGE_OPEN) ? unwrapAntigravityTaskNoticeEcho : undefined
     )
     if (mail !== undefined) {
       return mail
     }
   }
-  const text = hasTaskNotice ? antigravityAssistantMessageText(item) : null
-  return text === null ? undefined : unwrapAntigravityTaskNoticeEcho(text)
+  return unwrapTaskNoticesAfterCut(text, cut)
 }

@@ -339,13 +339,14 @@ function NativeChatDeliveryLine({
   const t = useTranslate()
   return (
     <div
+      role={notice.waiting ? undefined : 'alert'}
       className={cn(
         'flex max-w-[85%] flex-wrap items-center gap-2 text-2xs',
         notice.waiting ? 'gap-1.5 text-chat-foreground-faint' : 'text-destructive/80'
       )}
     >
       {notice.waiting ? <Clock className="size-3 shrink-0" aria-hidden /> : null}
-      <span className="min-w-0 [overflow-wrap:anywhere]">{notice.text}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{notice.content ?? notice.text}</span>
       <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
       {notice.onRetry ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onRetry}>

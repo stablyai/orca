@@ -1,5 +1,4 @@
 import React, { useId } from 'react'
-import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ChevronRight, MessageSquare, X } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
@@ -45,8 +44,6 @@ function hideMovedProject(project: WslMovedProject, t: ReturnType<typeof useTran
 
 const WslMovedProjectsSectionSurface = React.memo(function WslMovedProjectsSectionSurface() {
   const t = useTranslate()
-  // Own language subscription: this memo boundary would otherwise keep the boot language.
-  useTranslation()
   const listId = useId()
   const collapsed = useAppStoreKey('wslMovedSectionCollapsed')
   const hiddenKeys = useAppStoreKey('hiddenWslMovedProjectKeys')

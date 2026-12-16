@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useShallow } from '@/store/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
@@ -52,7 +52,7 @@ export function useWorktreeJumpPaletteStoreState({
   /** False for the opening frame: result sources stay empty so the input paints first. */
   resultsReady: boolean
 }) {
-  useTranslation()
+  useUiLanguageRevision()
   // Freeze age labels for one palette session; live status dots own their clock separately.
   // oxlint-disable-next-line react-hooks/exhaustive-deps, react/purity -- visibility intentionally starts a new session clock.
   const paletteNowMs = useMemo(() => Date.now(), [visible])

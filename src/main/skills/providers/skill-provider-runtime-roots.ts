@@ -7,6 +7,7 @@ import {
   type DefaultHermesHomeInput,
   resolveDefaultHermesHome
 } from '../../hermes/hermes-default-home'
+import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from './skill-provider-destinations'
 
@@ -76,6 +77,18 @@ export function resolveEnvironmentHomeSkillsRoot(
 
 export function resolveDefaultHermesSkillsRoot(input: DefaultHermesHomeInput): string {
   return join(resolveDefaultHermesHome(input), 'skills')
+}
+
+export function resolveQwenCodeSkillsRoot(
+  homeDir: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  const candidate = normalizedRoot(qwenTrustConfigDir(env, homeDir))
+  const configDir =
+    candidate && isUsableProviderHome(candidate, resolve(homeDir), path)
+      ? candidate
+      : join(homeDir, '.qwen')
+  return join(configDir, 'skills')
 }
 
 export function withClaudeSkillProviderRoot(

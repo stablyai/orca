@@ -2,6 +2,22 @@ import type { Terminal } from '@xterm/headless'
 import { readTerminalMouseEncoding } from '../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import type { TerminalModes } from '../protocol/terminal-modes'
 
+// Empty-string barriers are lost by xterm 6.1 writeSync's truthiness loop (#6201); use a truthy zero-length Uint8Array.
+export const HEADLESS_PARSE_BARRIER = new Uint8Array(0)
+
+export function writeHeadlessParseBarrier(terminal: Terminal, callback: () => void): void {
+  terminal.write(HEADLESS_PARSE_BARRIER, callback)
+}
+
+export function flushHeadlessParseBarrier(
+  terminal: Terminal,
+  pendingAsyncWrites: number
+): Promise<void> {
+  return pendingAsyncWrites === 0
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => terminal.write(HEADLESS_PARSE_BARRIER, resolve))
+}
+
 type BufferCellLike = {
   getChars(): string
   getWidth(): number
@@ -20,7 +36,7 @@ type SuspendGuardBuffer = {
 }
 
 type TerminalCoreForModes = {
-  writeSync?: unknown
+  writeSync?: (data: string | Uint8Array) => void
   coreService?: { kittyKeyboard?: { flags?: number } }
   buffers?: { normal?: SuspendGuardBuffer; alt?: SuspendGuardBuffer }
   _inputHandler?: {
@@ -34,7 +50,7 @@ type TerminalCoreForModes = {
   }
 }
 
-function asModeCore(terminal: Terminal): TerminalCoreForModes | undefined {
+export function asModeCore(terminal: Terminal): TerminalCoreForModes | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads vendored @xterm/headless private _core fields guarded by runtime checks.
   return (terminal as Terminal & { _core?: TerminalCoreForModes })._core
 }

@@ -121,11 +121,20 @@ async function installMainWindowCoreServices(
       },
       onQuit: quitFromUserCommand,
       orcaAccount,
-      rendererCheckpoint: state.core.rendererCheckpoint ?? undefined
+      rendererCheckpoint: state.core.rendererCheckpoint ?? undefined,
+      getPluginService: () => state.core.pluginService,
+      isPluginInitializationInFlight: () => Boolean(state.core.pendingPluginInitialization),
+      ensurePluginsInitialized: state.core.ensurePluginsInitialized ?? undefined,
+      onPluginsInitialized: (listener) => {
+        state.core.onPluginsInitialized = listener
+      }
     },
     state.core.pluginService ?? undefined,
-    state.core.ensurePluginMarketplaceServices
+    state.core.ensurePluginMarketplaceServices || state.core.ensurePluginsInitialized
       ? async () => {
+          if (!state.core.ensurePluginMarketplaceServices && state.core.ensurePluginsInitialized) {
+            await state.core.ensurePluginsInitialized()
+          }
           const ensure = state.core.ensurePluginMarketplaceServices
           if (!ensure) {
             throw new Error('Plugin marketplace services are not available')

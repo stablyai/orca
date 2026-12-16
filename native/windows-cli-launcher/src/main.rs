@@ -149,12 +149,6 @@ fn resolve_desktop_bun_aot_runtime(resources_directory: &Path) -> Option<PathBuf
     {
         return None;
     }
-    let version = read_packaged_version(
-        &resources_directory
-            .join("app.asar.unpacked")
-            .join("out")
-            .join("package.json"),
-    )?;
     let mut user_data_candidates = Vec::new();
     if let Some(custom) = env::var_os("ORCA_USER_DATA_PATH").filter(|v| !v.is_empty()) {
         user_data_candidates.push(PathBuf::from(custom));
@@ -164,8 +158,20 @@ fn resolve_desktop_bun_aot_runtime(resources_directory: &Path) -> Option<PathBuf
         user_data_candidates.push(base.join("Orca"));
         user_data_candidates.push(base.join("orca"));
     }
-    for user_data in user_data_candidates {
-        let aot_dir = user_data.join("runtime").join("bun-aot").join(&version);
+    let mut roots = user_data_candidates
+        .into_iter()
+        .map(|path| path.join("runtime").join("bun-aot"))
+        .skip_while(|root| !root.is_dir())
+        .peekable();
+    roots.peek()?;
+    let version = read_packaged_version(
+        &resources_directory
+            .join("app.asar.unpacked")
+            .join("out")
+            .join("package.json"),
+    )?;
+    for root in roots {
+        let aot_dir = root.join(&version);
         let runtime = aot_dir.join("orca-runtime.exe");
         if aot_dir.join(".cli-enabled").is_file() && runtime.is_file() {
             return Some(runtime);

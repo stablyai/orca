@@ -73,6 +73,7 @@ export function resumeTerminalVisibility({
   let repairedDpr = false
   withSuppressedScrollTracking(() => {
     if (shouldUseLightTabResume) {
+      manager.resumeRendering('light')
       let cellMetricsChanged = false
       for (const pane of manager.getPanes()) {
         if (flushDeferredPaneMetricOptionsIfMeasurable(pane)) {
@@ -134,7 +135,8 @@ export function hideTerminalVisibility({
   }
   if (!isWorktreeActive && (wasVisible || surfaceBecameHidden)) {
     // xterm.write() keeps updating the hidden buffer; suspension only changes renderer lifetime.
-    manager.suspendRendering()
+    // Already-hidden tabs keep their existing LRU position on worktree leave instead of jumping ahead of the tab just left.
+    manager.suspendRendering({ mode: 'full', preserveOrderIfRetained: !wasVisible })
     return { hiddenReason: 'surface', renderingSuspended: true }
   }
   if (!hasCompletedVisibleResume && wasVisible && wasWorktreeActive && isWorktreeActive) {
@@ -143,7 +145,8 @@ export function hideTerminalVisibility({
     return { hiddenReason: 'tab', renderingSuspended: true }
   }
   if (wasVisible && isWorktreeActive) {
-    return { hiddenReason: 'tab', renderingSuspended: false }
+    const renderingSuspended = manager.suspendRendering('tab')
+    return { hiddenReason: 'tab', renderingSuspended }
   }
   if (!isWorktreeActive) {
     return { hiddenReason: 'surface', renderingSuspended: false }

@@ -57,6 +57,23 @@ describe('HeadlessKittyApcFilter', () => {
     expect(await runRawTerminalLines([singleCharFiltered])).toEqual(baselineLines)
   })
 
+  it('preserves text queued after an image during a synchronous query reply', async (): Promise<void> => {
+    const headless = new HeadlessEmulator({
+      cols: 40,
+      rows: 5,
+      onQueryReply: (): void => {
+        headless.writeFireAndForget('\x1b_Ga=T,f=100;AAAA\x1b\\')
+        headless.writeFireAndForget('right')
+      }
+    })
+    try {
+      await headless.write('left\x1b[6n', { forwardQueryReplies: true })
+      expect(headless.getVisibleLines()[0]).toBe('leftright')
+    } finally {
+      headless.dispose()
+    }
+  })
+
   it('keeps HeadlessEmulator screen rows, CWD, title, and partialEscapeTail identical with Kitty APC stripped', async () => {
     const payload = 'A'.repeat(4096)
     const chunks = [

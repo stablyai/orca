@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { worktreeLineageRevision } from './worktree-lineage-revision'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -33,7 +32,7 @@ import { OWNER_RPC_CALLER_SCOPE } from '../../../runtime/rpc/callers/rpc-caller-
 
 export function registerWorktreeMetadataHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { mainWindow, store, runtime } = context
   ipc.handle(

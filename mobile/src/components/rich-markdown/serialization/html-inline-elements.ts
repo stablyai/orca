@@ -1,5 +1,11 @@
+import {
+  createRawMarkdownCodeSpanScanner,
+  type MarkdownCodeSpanScanner
+} from '../../../../../src/shared/markdown/markdown-code-span-runs'
 import { encodeStars, isBareUrl } from './html-emphasis-delimiter'
+import { createParenCloseLookup, scanLink } from './markdown-inline-scanners'
 import { codeFenceFor } from './markdown-code-fence'
+import { encodeImageAltText, encodeLiteralEntities } from './markdown-escaping'
 import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
 
 export type InlineLineBreaks = 'newline' | 'cell' | 'item'
@@ -47,11 +53,10 @@ export function titleMarkdown(node: Element): string {
   if (title === null) {
     return ''
   }
-  // The reader decodes character references, so a title that spells one out literally keeps its `&` encoded.
-  const safe = title
-    .replace(/\r\n?|\n/g, ' ')
-    .replace(/&(?=(?:#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);)/gi, '&amp;')
-    .replace(/[")\\]/g, (char) => TITLE_ESCAPES[char]!)
+  const safe = encodeLiteralEntities(title.replace(/\r\n?|\n/g, ' ')).replace(
+    /[")\\]/g,
+    (char) => TITLE_ESCAPES[char]!
+  )
   return ` "${safe}"`
 }
 
@@ -68,21 +73,33 @@ export function markTag(tag: string): 'strong' | 'em' | 'strike' | null {
         : null
 }
 
-export function imgMd(el: Element): string {
-  const path = el.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? el.getAttribute('src')
-  return `![${el.getAttribute('alt') ?? ''}](${path ?? ''}${titleMarkdown(el)})`
+export function imgMd(el: Element, spell: boolean): string {
+  const path = el.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? el.getAttribute('src') ?? ''
+  const alt = encodeImageAltText(el.getAttribute('alt') ?? '', spell)
+  return `![${alt}](${encodeLiteralEntities(path)}${titleMarkdown(el)})`
 }
 
+/** Whether the reader would take all of this text back as one link's label. */
+function readsAsLinkLabel(label: string): boolean {
+  const text = `[${label}](x)`
+  let codeSpans: MarkdownCodeSpanScanner | undefined
+  const getCodeSpans = () => (codeSpans ??= createRawMarkdownCodeSpanScanner(text))
+  return (
+    scanLink(text, 0, getCodeSpans, createParenCloseLookup(text), null)[0]?.[0] === label.length + 1
+  )
+}
+
+// A label is written as it is, or with its brackets spelled out when the reader would not take it back whole.
 export function anchorMd(
   el: Element,
-  label: string,
+  label: (spell: boolean) => string,
   parts: string[],
   kinds: number[],
   canTouchPrev: boolean,
   hasOddBs: () => boolean
 ): [string, number] {
   if (isBareUrl(el)) {
-    return [label, -1]
+    return [label(false), -1]
   }
   let resetBsAt = -1
   if (canTouchPrev) {
@@ -97,7 +114,13 @@ export function anchorMd(
       }
     }
   }
-  return [`[${label}](${el.getAttribute('href') ?? ''}${titleMarkdown(el)})`, resetBsAt]
+  const href = encodeLiteralEntities(el.getAttribute('href') ?? '')
+  let text = label(false)
+  // A link inside a link reads back as neither, however it is written.
+  if (/[[\]]/.test(text) && !el.querySelector('a') && !readsAsLinkLabel(text)) {
+    text = label(true)
+  }
+  return [`[${text}](${href}${titleMarkdown(el)})`, resetBsAt]
 }
 
 export function encodeStarRun(

@@ -12,12 +12,14 @@ import {
   trackCmdJPaletteFeatureTipShown,
   trackOrcaCliFeatureTipShown
 } from '../../components/feature-tips/feature-tip-telemetry'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { isWebClientLocation } from '../platform/web-client-location'
 import { useBotsEnabled, useHasBot } from '../../lib/bot-catalog'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 import { appStoreActions } from '@/store/actions'
+import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'
 
 export type OnboardingGate = ReturnType<typeof useOnboardingAndFeatureTips>
 
@@ -37,8 +39,14 @@ export function useOnboardingAndFeatureTips() {
   const featureInteractions = useAppStoreKey('featureInteractions')
   const chatUiLaunchTipVariant = useAppStoreKey('chatUiLaunchTipVariant')
   const contextualToursAutoEligible = useAppStoreKey('contextualToursAutoEligible')
+  const onboardingSettled = useAppStoreFields(
+    ['persistedUIReady', 'onboardingSettled'],
+    selectOnboardingSettled
+  )
+  const contextualTourActive = useAppStoreKey('activeContextualTourId', (id) => id !== null)
   const botsEnabled = useBotsEnabled()
   const needsBotTipCheck =
+    onboardingSettled &&
     botsEnabled &&
     !isWebClientLocation() &&
     persistedUIReady &&
@@ -72,7 +80,7 @@ export function useOnboardingAndFeatureTips() {
   }, [actions, contextualToursAutoEligible, onboarding, onboardingLoaded, persistedUIReady])
 
   useEffect(() => {
-    if (!persistedUIReady) {
+    if (!onboardingSettled) {
       return
     }
 
@@ -94,7 +102,7 @@ export function useOnboardingAndFeatureTips() {
     return () => {
       cancelled = true
     }
-  }, [persistedUIReady])
+  }, [onboardingSettled])
 
   useEffect(() => {
     if (!persistedUIReady) {
@@ -129,10 +137,12 @@ export function useOnboardingAndFeatureTips() {
       activeModal,
       cliInstalled: featureTipCliInstalled,
       hasBot,
-      featureTipsSeenIds,
+      featureTipsSeenIds: useAppStore.getState().featureTipsSeenIds,
       featureInteractions,
       chatUiLaunchTipVariant,
       onboarding,
+      onboardingSettled,
+      contextualTourActive,
       persistedUIReady,
       promptedThisSession: promptedThisSessionRef.current,
       settings,
@@ -184,11 +194,13 @@ export function useOnboardingAndFeatureTips() {
     actions,
     botsEnabled,
     chatUiLaunchTipVariant,
+    contextualTourActive,
     featureTipCliInstalled,
     featureInteractions,
     featureTipsSeenIds,
     hasBot,
     onboarding,
+    onboardingSettled,
     persistedUIReady,
     settings
   ])

@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import type {
   HookCommandSourcePolicy,
   OrcaHooks,
@@ -77,7 +76,6 @@ export function RepositoryHooksSection({
   onUpdateHookSettings
 }: RepositoryHooksSectionProps): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const settingsSearchQuery = useAppStoreKey('settingsSearchQuery')
   const repos = useAppStoreKey('repos')
   const isRepoIdOnSeveralHosts = useMemo(

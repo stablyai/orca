@@ -1,0 +1,73 @@
+import {
+  nextAutomaticAccountSwitchState,
+  type AccountCooldowns
+} from '../../../../shared/settings/host-owned-settings'
+import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
+import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchTerminalAdapter,
+  AutomaticSwitchTerminalLimit
+} from '../../../providers/accounts/automatic-switch-adapter'
+export type CooldownStore<T = unknown> = {
+  getSettings(): T & { accountCooldowns?: AccountCooldowns }
+  updateSettings?(patch: { accountCooldowns?: AccountCooldowns }): void
+}
+
+export function offHostLimitRecorder(
+  storeForHost: () => CooldownStore | undefined,
+  provider: 'claude' | 'codex' | 'antigravity'
+): NonNullable<AutomaticSwitchTerminalAdapter['noteOffHostLimit']> {
+  return (accountId, resetAt, now, group) => {
+    const store = storeForHost()
+    if (!store?.updateSettings) {
+      return
+    }
+    const settings = store.getSettings()
+    const key =
+      provider === 'antigravity'
+        ? accountId &&
+          agyCooldownKey(accountId, group === 'gemini' || group === '3p' ? group : 'all')
+        : hostCooldownAccountKey(provider, accountId)
+    if (!key || (settings.accountCooldowns?.[provider]?.[key] ?? 0) >= resetAt) {
+      return
+    }
+    const { accountCooldowns } = nextAutomaticAccountSwitchState(
+      settings,
+      provider,
+      key,
+      resetAt,
+      [],
+      now
+    )
+    store.updateSettings({ accountCooldowns })
+  }
+}
+
+export function isFreshTerminalLimit(
+  adapter: AutomaticSwitchAdapter,
+  ended: number,
+  reset: number,
+  now: number,
+  predictionDenied = false
+): boolean {
+  const after = adapter.after()
+  return (
+    Number.isFinite(after) && ended > after && ended <= now && (predictionDenied || reset > now)
+  )
+}
+
+export function noteFreshOffHostLimit(
+  adapter: AutomaticSwitchAdapter,
+  account: string | null,
+  limit: AutomaticSwitchTerminalLimit,
+  ended: number,
+  reset: number,
+  now: number
+) {
+  if (limit.cause === 'prediction-denied' || !isFreshTerminalLimit(adapter, ended, reset, now)) {
+    return false
+  }
+  adapter.terminal?.noteOffHostLimit?.(account, reset, now, limit.group)
+  return true
+}

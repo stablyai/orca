@@ -87,7 +87,6 @@ import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-sess
 function isRuntimeEnvironmentActive(): boolean {
   return Boolean(useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim())
 }
-
 function remountTerminalTabsAwaitingHostHydration(): void {
   const store = useAppStore.getState()
   for (const tabId of getTabIdsAwaitingHostHydrationRemount(store)) {
@@ -181,7 +180,14 @@ export function installAppLifetimeIpcEvents(): () => void {
     startBotItemMarkHostSync()
   )
   registerBackgroundWorktreeRemovalBridge(unsubs)
-  registerWslHostIpcBridge(unsubs)
+  if (
+    window.api.platform?.get?.().platform === 'win32' ||
+    window.api.runtimeEnvironments?.wslHosts !== undefined
+  ) {
+    registerWslHostIpcBridge(unsubs)
+    registerPreflightWslRetryIpcBridge(unsubs)
+    registerWslAccountNoticeIpcBridge(unsubs)
+  }
   registerRuntimePortForwardsIpcBridge(unsubs)
   registerEphemeralVmLifecycleIpcBridge(unsubs)
   registerProjectCatalogIpcBridge(
@@ -195,11 +201,9 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerAppRestartRequestIpcBridge(unsubs)
   registerBackgroundWorkerPausedIpcBridge(unsubs)
   registerOrcaProfileAuthIpcBridge(unsubs)
-  registerPreflightWslRetryIpcBridge(unsubs)
   registerWorkspaceShortcutIpcBridge(unsubs)
   registerOsMarkdownFileOpenBridge(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
-  registerWslAccountNoticeIpcBridge(unsubs)
   startWindowOwnershipClientSync(unsubs)
   installWindowOwnershipSelectionSync(unsubs)
   registerWindowOwnershipMovedToast(unsubs)
@@ -209,60 +213,51 @@ export function installAppLifetimeIpcEvents(): () => void {
   installWindowOwnershipCreatedElsewhereToast(unsubs)
   installWindowOwnershipAgentLaunchListener(unsubs)
   unsubs.push(
-    window.api.ui.onActivateWorktree(
-      ({
-        repoId,
-        worktreeId,
-        executionHostId,
-        tabId,
-        setup,
-        startup,
-        defaultTabs,
-        providesInitialSurface
-      }) => {
-        if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
-          useAppStore.getState().setActiveView('terminal')
-          if (selectRevealedTabInWorktree(worktreeId, tabId)) {
-            return
-          }
+    window.api.ui.onActivateWorktree((request) => {
+      const { repoId, worktreeId, executionHostId, tabId, setup, startup, defaultTabs } = request
+      const { providesInitialSurface } = request
+      if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
+        useAppStore.getState().setActiveView('terminal')
+        if (selectRevealedTabInWorktree(worktreeId, tabId)) {
+          return
         }
-        if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
-          activateAndRevealWorkspace(worktreeId, {
+      }
+      if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
+        activateAndRevealWorkspace(worktreeId, {
+          ...(executionHostId ? { executionHostId } : {}),
+          ...(providesInitialSurface ? { providesInitialSurface } : {}),
+          fromOwnerRouting: true
+        })
+        if (tabId) {
+          selectRevealedTabInWorktree(worktreeId, tabId)
+        }
+        return
+      }
+      const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
+      void worktreeRuntime
+        .activateNotifiedWorktree(
+          {
+            type: 'activateWorktree',
+            repoId,
+            worktreeId,
+            ...(setup ? { setup } : {}),
+            ...(startup ? { startup } : {}),
+            ...(defaultTabs ? { defaultTabs } : {}),
+            ...(providesInitialSurface ? { providesInitialSurface } : {})
+          },
+          {
+            allowRuntimeEnvironment,
             ...(executionHostId ? { executionHostId } : {}),
-            ...(providesInitialSurface ? { providesInitialSurface } : {}),
             fromOwnerRouting: true
-          })
+          }
+        )
+        .then(() => {
           if (tabId) {
             selectRevealedTabInWorktree(worktreeId, tabId)
           }
-          return
-        }
-        const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
-        void worktreeRuntime
-          .activateNotifiedWorktree(
-            {
-              type: 'activateWorktree',
-              repoId,
-              worktreeId,
-              ...(setup ? { setup } : {}),
-              ...(startup ? { startup } : {}),
-              ...(defaultTabs ? { defaultTabs } : {}),
-              ...(providesInitialSurface ? { providesInitialSurface } : {})
-            },
-            {
-              allowRuntimeEnvironment,
-              ...(executionHostId ? { executionHostId } : {}),
-              fromOwnerRouting: true
-            }
-          )
-          .then(() => {
-            if (tabId) {
-              selectRevealedTabInWorktree(worktreeId, tabId)
-            }
-          })
-          .catch((error) => console.error('Failed to activate CLI-created worktree:', error))
-      }
-    )
+        })
+        .catch((error) => console.error('Failed to activate CLI-created worktree:', error))
+    })
   )
 
   registerTerminalPresentationIpcBridge(unsubs)

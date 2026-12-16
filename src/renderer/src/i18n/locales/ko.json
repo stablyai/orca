@@ -1354,6 +1354,8 @@
       "noDiscordBots": "Discord에 아직 봇이 없습니다",
       "noTelegramBots": "Telegram에 아직 봇이 없습니다",
       "noLarkBots": "Feishu / Lark에 아직 봇이 없습니다",
+      "queueFollowUps": "봇이 작업하는 동안 후속 메시지를 대기열에 추가",
+      "queueFollowUpsDescription": "켜면 봇이 현재 작업을 마친 후 새 메시지를 처리합니다. 끄면 다음 단계에서 처리합니다. Slack 메시지에는 영향을 주지 않습니다.",
       "askAgentSwitch": "봇의 에이전트를 전환하기 전에 확인",
       "askAgentSwitchDescription": "봇의 홈 채팅에서 에이전트를 전환하기 전에 확인합니다. 이 작업은 봇의 기본 에이전트도 변경합니다."
     },
@@ -3176,8 +3178,8 @@
               "cookiesSkipped": "쿠키 {{value0}}개를 건너뛰었습니다.",
               "partitionSkippedCounts": "사이트 파티션을 읽을 수 없는 쿠키: {{value0}}. 함께 건너뛴 관련 쿠키: {{value1}}. 다시 로그인하기 전에 이 프로필에서 해당 사이트를 확인하세요.",
               "partitionSkipped": "{{value0}} 쿠키는 사이트 파티션을 읽을 수 없기 때문에 가져오지 못했습니다. Orca에서 해당 사이트에 다시 로그인합니다.",
-              "locationClientHosted": "이 기기에서 읽고 {{value0}} 워크스페이스를 위해 여기에 저장됩니다.",
-              "locationRemoteHost": "{{value0}}의 브라우저에서 읽고 거기에 저장됩니다.",
+              "locationClientHosted": "{{value0}}용으로 이 기기에 저장했습니다.",
+              "locationRemoteHost": "{{value0}}에서 읽고 저장했습니다.",
               "googleCookiesSkippedLocal": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 Orca에서 브라우저를 열고 Google에 로그인하세요.",
               "googleCookiesSkippedClientHosted": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 {{value0}} 워크스페이스에서 브라우저 탭을 열고(이 기기에서 열림) Google에 로그인하세요.",
               "googleCookiesSkippedRemoteWorkspace": "Google 쿠키를 가져오지 못했습니다. 이 프로필을 사용하여 {{value0}} 워크스페이스에서 브라우저 탭을 열고 Google에 로그인하세요.",
@@ -3719,7 +3721,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Orca에서 Linear가 작동하는 방식, 설정 체크리스트, 에이전트 스킬, 프롬프트 예시입니다.",
         "pluginsTitle": "플러그인",
-        "pluginsDescription": "Orca 플러그인을 설치하고 관리합니다(알파).",
+        "pluginsDescription": "Orca 플러그인을 설치하고 관리합니다.",
         "tasksDescription": "공급자를 연결하고 Linear 스킬을 설치한 다음 작업에 표시할 항목을 선택하세요.",
         "automationsTitle": "자동화",
         "automationsDescription": "에이전트 작업을 예약하고 사이드바에 자동화 표시 여부를 선택합니다.",
@@ -4296,7 +4298,6 @@
         "setupFailedShort": "실패",
         "setupExitCode": "종료 코드 {{code}}",
         "localOnly": "로컬 전용",
-        "needsGitRepo": "Git 저장소 필요",
         "editingPreset": "사전 설정 편집 중",
         "unsavedChanges": "저장되지 않은 변경 사항",
         "unsavedPresetCreateHint": "저장되지 않은 사전 설정 변경 사항이 있습니다. 만들려면 고급에서 저장하거나 취소하세요."
@@ -4771,6 +4772,8 @@
         "linearModeHasWorktree": "워크스페이스 있음",
         "linearModeHasWorktreeTooltip": "Orca 워크스페이스에 연결된 Linear 티켓",
         "linearEmptyHasWorktree": "아직 Orca 워크스페이스에 연결된 Linear 티켓이 없습니다. Linear 이슈에서 작업을 시작하면 여기에 표시됩니다.",
+        "linearDueDate": "마감일 {{date}}",
+        "linearOverdue": "기한 초과 · {{date}}",
         "linearOpenAttachedWorkspace": "{{value0}}에 연결된 워크스페이스 열기",
         "linearWorktreesColumn": "워크스페이스",
         "jiraSortAscending": "오름차순",
@@ -5247,7 +5250,6 @@
                 "c377a4f06a": "검색",
                 "c392c749a6": "REST API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "예산 범위",
                 "remainingOfLimitResetsIn": "{{limit}}개 중 {{remaining}}개 남음 · 재설정까지 {{reset}}"
               }
             }
@@ -8179,9 +8181,6 @@
           "ca4d3c522e": "Linear 이슈",
           "jiraIssue": "Jira 이슈",
           "91dfc653e8": "GitHub 티켓",
-          "bdd23b4e07": "GitHub 이슈",
-          "44713a5d04": "Linear 이슈",
-          "jiraIssues": "Jira 이슈",
           "host": "호스트",
           "cc17bd443b": "상세",
           "0f9b959b31": "PR",
@@ -8196,8 +8195,6 @@
           "projectRuntimeHost": "프로젝트 서버",
           "8d62c68b35": "메모",
           "2d74665a56": "포트",
-          "65a9820bd1": "에이전트 상태",
-          "219ebf1961": "브랜치 이름",
           "automation": "자동화",
           "folderPathIdentity": "브랜치 / 폴더 경로",
           "cli": "Orca CLI",
@@ -13335,17 +13332,13 @@
                   "d5b3be8ecd": "다시 확인",
                   "8cbc39f862": "자세히 알아보기",
                   "707180d09c": "glab auth login",
-                  "4be0616873": "GitLab CLI가 설치되어 있지만 인증되지 않았습니다. 터미널에서 다음 명령을 실행하세요.",
                   "54a640af7a": "GitLab CLI 설치",
-                  "b56fd5676a": "MR, 이슈 및 파이프라인을 활성화하려면 GitLab CLI를 설치하세요.",
                   "faddeb763d": "이 런타임에서는 아직 GitLab CLI 상태를 사용할 수 없습니다.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "MR, 이슈, 할 일, 파이프라인을 지원하는",
                   "8d90249d22": "gh auth login",
-                  "2e44dda68a": "GitHub CLI가 설치되어 있지만 인증되지 않았습니다. 터미널에서 다음 명령을 실행하세요.",
                   "7755c28af5": "GitHub CLI 설치",
-                  "23cb5a0dee": "PR, 이슈 및 체크를 활성화하려면 GitHub CLI를 설치하세요.",
                   "6f30fc4216": "이 런타임에서는 아직 GitHub CLI 상태를 사용할 수 없습니다.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "PR, 이슈, 체크를 지원하는",
@@ -13366,8 +13359,6 @@
               "cards": {
                 "c90f2ef419": "다시 확인",
                 "dd3529015d": "{{value0}} 연결 해제",
-                "8b2408a8e5": "이 런타임에 Jira가 연결되어 있습니다. 연결된 사이트 목록이 오래된 것 같으면 다시 확인하세요.",
-                "8c20e76308": "연결된 각 Jira 사이트에는 활성 런타임이 저장한 토큰이 하나씩 있습니다.",
                 "c24e56c532": "테스트",
                 "3e7c10d286": "테스트 중...",
                 "a2c0015fb8": "확인됨",
@@ -13375,16 +13366,11 @@
                 "60996beda6": "Jira 사이트 추가",
                 "7ca5ffffdb": "Jira Cloud 이슈를 탐색하고 생성하며, 이슈에서 작업을 시작합니다.",
                 "a1093a06c7": "설정 작업을 표시하기 전에 Jira 액세스를 확인하는 중입니다.",
-                "cef18762a2": "Linear 설정의 개인 API 키로 액세스를 추가합니다. 전체 액세스 키는 키 소유자가 접근할 수 있는 모든 팀을 볼 수 있습니다.",
-                "6224fe9d34": "연결된 각 Linear 워크스페이스에는 활성 런타임에 저장되는 키가 하나씩 있습니다. 전체 액세스 키는 키 소유자가 접근할 수 있는 모든 팀에 적용될 수 있으며, 제한된 키는 언제든 교체할 수 있습니다.",
                 "1a12e33fe5": "Linear 액세스 추가",
                 "622c224082": "워크스페이스 액세스 추가",
                 "eae4a9f16b": "이슈를 탐색하고 연결하려면 Linear 액세스를 추가하세요.",
                 "fe9231215b": "설정 작업을 표시하기 전에 Linear 액세스를 확인하는 중입니다.",
                 "disconnect_all": "연결 해제",
-                "account_scope_prefix": "계정 범위",
-                "2d60ec7921": "API 토큰으로 Jira Cloud 사이트를 연결하거나, 개인 액세스 토큰 또는 사용자 이름과 비밀번호로 자체 호스팅 Jira를 연결하세요. 자격 증명은 선택한 원격 런타임으로 전송되어 런타임이 지원하는 암호화로 저장됩니다.",
-                "977e360b71": "API 토큰으로 Jira Cloud 사이트를 연결하거나, 개인 액세스 토큰 또는 사용자 이름과 비밀번호로 자체 호스팅 Jira를 연결하세요. 자격 증명은 로컬에 저장되며 로컬 런타임 저장소가 지원하는 경우 암호화됩니다.",
                 "statusConnected": "연결됨",
                 "statusNotConnected": "연결되지 않음",
                 "linearTokenName": "Linear API 토큰",
@@ -13459,12 +13445,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "원격 서버: {{value0}}",
-          "remoteServerRateLimit": "{{value0}} API 예산은 이 원격 서버의 CLI에서 가져옵니다. 다른 호스트의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
-          "localRateLimit": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
           "remoteServerCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 원격 서버에서 관리합니다. 다른 호스트를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요.",
-          "localCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 데스크톱 클라이언트에서 관리합니다. 서버를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요.",
-          "remoteServerIntegration": "이 계정은 이 원격 서버에 저장되어 있으며 여기에서의 변경 사항은 해당 서버에 적용됩니다. 설정 상단의 호스트 메뉴에서 다른 호스트를 선택하세요.",
-          "localIntegration": "이 계정은 이 데스크톱 클라이언트에 저장되어 있습니다. 다른 서버의 계정을 보려면 설정 상단의 호스트 메뉴에서 서버를 선택하세요."
+          "localCredentialsDefaultHost": "이 공급자의 자격 증명과 계정 확인은 이 데스크톱 클라이언트에서 관리합니다. 서버를 사용하려면 설정 > 원격 Orca 서버에서 기본 호스트를 변경하세요."
         },
         "settingOwnership": {
           "clientDefault": "클라이언트 기본값",
@@ -13741,10 +13723,8 @@
                   "installed": "설치됨",
                   "notInstalled": "설치되지 않음",
                   "recheck": "다시 확인",
-                  "description": "에이전트가 Linear 작업을 읽고 편집할 수 있도록 합니다. 전체 가이드 설정(연결 + 스킬 + 표시)은 설정 → 작업 소스에 있습니다.",
                   "copyFailed": "명령 복사 실패.",
                   "copyCommand": "명령 복사",
-                  "installedDescription": "에이전트 스킬이 설치되었습니다. 업데이트하려면 다음을 실행하세요:",
                   "copiedCommand": "명령이 복사되었습니다."
                 }
               },
@@ -14080,7 +14060,6 @@
           "settingsUpdateFailed": "플러그인 설정을 저장할 수 없습니다.",
           "install": "플러그인 설치",
           "title": "플러그인",
-          "alpha": "알파",
           "description": "테마, 언어, 명령 등.",
           "logsFailed": "플러그인 로그를 로드할 수 없습니다.",
           "rollbackFailed": "이 플러그인을 롤백할 수 없습니다.",
@@ -14185,7 +14164,7 @@
         "plugins": {
           "search": {
             "title": "플러그인",
-            "description": "Orca 플러그인을 설치하고 관리합니다(알파).",
+            "description": "Orca 플러그인을 설치하고 관리합니다.",
             "install": "플러그인 설치",
             "permissions": "플러그인 권한",
             "logs": "플러그인 로그",
@@ -14521,15 +14500,11 @@
               "authModeToken": "액세스 토큰",
               "authModeBasic": "이메일 및 API 토큰",
               "disconnect": "Bitbucket 연결 끊기",
-              "envManaged": "환경 변수를 통해 구성됩니다. Orca에서 이 자격 증명을 관리하려면 ORCA_BITBUCKET_* 변수를 설정 해제하세요.",
               "storedAuthFailed": "저장된 Bitbucket 자격 증명을 인증할 수 없습니다. 이를 편집하거나 토큰에 여전히 PR 액세스 권한이 있는지 확인하세요.",
-              "storedCredential": "이 컴퓨터의 Orca에 저장되었습니다. ORCA_BITBUCKET_* 환경 변수는 설정 시 우선순위를 갖습니다.",
-              "notConfigured": "Atlassian API 토큰 또는 액세스 토큰을 사용하여 Bitbucket Cloud 계정을 연결하세요. ORCA_BITBUCKET_* 환경 변수도 작동하며 우선 적용됩니다.",
               "disconnectFailed": "저장된 Bitbucket 사용자 인증 정보를 삭제할 수 없습니다.",
               "statusLoadFailed": "저장된 Bitbucket 자격 증명을 확인할 수 없습니다.",
               "replaceCredentials": "자격 증명 관리",
               "credentialName": "Bitbucket 자격 증명",
-              "storedCredentialRemote": "선택한 서버의 Orca에 저장되었습니다. 그 서버에 ORCA_BITBUCKET_* 환경 변수가 설정되어 있으면 우선 적용됩니다.",
               "account_scope_prefix": "계정 범위",
               "scopeFollowsWorkspace": "열려 있는 워크스페이스를 실행하는 호스트에서 확인합니다. 여기에 저장한 자격 증명은 그 호스트에 저장됩니다."
             }
@@ -14933,7 +14908,8 @@
           "submit": "다시 페어링",
           "success": "{{name}}와(과) 다시 페어링했습니다",
           "failed": "다시 페어링하지 못했습니다",
-          "descriptionShareComputer": "{{name}}이(가) 더 이상 이 컴퓨터를 허용하지 않습니다. {{name}}에서 설정 → 원격 Orca 서버 → 이 컴퓨터 공유를 열고 다른 Orca용 링크를 만든 다음 여기에 붙여 넣으세요."
+          "descriptionShareComputer": "{{name}}이(가) 더 이상 이 컴퓨터를 허용하지 않습니다. {{name}}에서 설정 → 원격 Orca 서버 → 이 컴퓨터 공유를 열고 다른 Orca용 링크를 만든 다음 여기에 붙여 넣으세요.",
+          "accessLinkHelp": "화면이 없는 서버에서는 해당 서버에서 `orca pair`를 실행해 링크를 받으세요."
         },
         "usageCredentialHost": {
           "outdated": "이 키를 {{host}}에 저장하려면 해당 호스트의 Orca를 업데이트하세요.",
@@ -15423,9 +15399,6 @@
           "inUse": "사용 중",
           "useName": "{{value0}} 사용",
           "use": "사용"
-        },
-        "PluginsAlphaNotice": {
-          "body": "플러그인 인터페이스는 변경될 수 있습니다. 세부 동작이 달라질 수 있습니다."
         },
         "PluginStatus": {
           "needsReview": "검토 필요",
@@ -17530,7 +17503,6 @@
           "16a9f0446a": "가져올 Ghostty 설정이 없습니다.",
           "ad19e5c916": "가져오는 중…",
           "906c4373fe": "설정",
-          "moreTerminalOptions": "글꼴, 커서, 팔레트 등 더 많은 터미널 옵션은 <settings>설정 → 터미널</settings>에서 확인하세요",
           "8ca01945f2": "구분선"
         },
         "use": {
@@ -17922,7 +17894,6 @@
                 "14e144f7a7": "GitLab API 예산",
                 "0a891e8935": "REST API",
                 "953f7c6062": "이 GitLab 호스트는 속도 제한 헤더를 반환하지 않았습니다.",
-                "budget_scope_prefix": "예산 범위",
                 "resetUnknown": "알 수 없음",
                 "remainingOfLimit": "{{limit}}개 중 {{remaining}}개 남음, {{reset}} 후 초기화"
               }
@@ -19546,7 +19517,6 @@
       "contextual": {
         "tours": {
           "ContextualTourControl": {
-            "186eecc34f": "첫 번째 에이전트 메시지에서 워크스페이스 자동 이름 지정",
             "731c5573df": "첫 번째 메시지부터 자동 이름 지정"
           },
           "ContextualTourOverlaySurface": {
@@ -19602,15 +19572,15 @@
                     "creation": {
                       "project": {
                         "title": "프로젝트 선택",
-                        "body": "Orca는 각 작업을 기준 브랜치에서 만든 자체 워크트리로 분리합니다."
+                        "body": "각 작업은 자체 워크트리와 브랜치를 갖습니다."
                       },
                       "name": {
-                        "title": "이름을 정하거나 기존 작업에서 시작하기",
-                        "body": "연결된 작업에서 시작하면 짧은 이슈나 PR 이름을 사용합니다. 비워 두면 첫 에이전트 메시지에서 이름이 자동으로 지정됩니다."
+                        "title": "워크스페이스 이름 지정",
+                        "body": "이슈나 PR을 연결하거나 비워 두면 자동으로 이름이 지정됩니다."
                       },
                       "agent": {
-                        "title": "작업을 시작할 에이전트 선택",
-                        "body": "이 워크트리가 생성될 때 열릴 에이전트를 선택하세요."
+                        "title": "에이전트 선택",
+                        "body": "이 워크트리가 생성될 때 열립니다."
                       }
                     }
                   },
@@ -19668,7 +19638,7 @@
                       },
                       "scratchpad": {
                         "title": "메모장처럼 사용하기",
-                        "body": "집중하고 있는 워크트리를 어지럽히지 않고 에이전트, 임시 터미널, 노트, 브라우저 탭을 열 수 있습니다."
+                        "body": "현재 워크스페이스를 어지럽히지 않고 에이전트, 터미널, 메모, 브라우저 탭을 열 수 있습니다."
                       }
                     }
                   },
@@ -20947,22 +20917,6 @@
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} 두 번 누르기"
       },
-      "star": {
-        "nag": {
-          "StarNagToastHost": {
-            "starredThanks": "별표를 눌러주셔서 감사합니다!",
-            "githubOpened": "GitHub 열림",
-            "opening": "여는 중…",
-            "starring": "별표 누르는 중…",
-            "openGithub": "GitHub 열기",
-            "starOnGithub": "GitHub에서 별표 누르기",
-            "onboardingCompleted": "온보딩 완료!",
-            "body": "Orca가 마음에 드신다면 GitHub 별표가 다른 개발자가 Orca를 발견하는 데 도움이 됩니다.",
-            "dismiss": "닫기",
-            "later": "나중에"
-          }
-        }
-      },
       "nativeChat": {
         "contextMenu": {
           "copy": "복사"
@@ -21248,13 +21202,7 @@
         "dismiss": "확인"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "패키지 표시",
-        "55c86654b7": "설치 명령 복사",
-        "53e1559f99": "수동 설치 필요",
-        "a7ac6ec78b": "Orca가 시스템 패키지를 다운로드했습니다. 터미널에서 업데이트를 완료하기 전에 Orca를 종료하세요.",
-        "82c6dbea00": "명령을 복사하고 Orca를 종료한 다음 Orca가 설치된 컴퓨터의 시스템 터미널에서 실행하세요. 명령이 끝나면 Orca를 다시 여세요.",
         "53c4b8e148": "사용 가능한 인증 에이전트가 권한 있는 설치 요청에 응답하지 않았습니다.",
-        "c732bcbf8f": "패키지를 확인하는 중...",
         "aa57fa4f80": "명령이 복사되었습니다. Orca를 종료하고 시스템 터미널에서 실행하여 {{value0}}을 설치한 다음 Orca를 다시 엽니다.",
         "b7e7c5bc95": "Orca는 이 명령을 빌드하는 순간 릴리스 메타데이터와 비교하여 다운로드한 파일을 확인합니다. 시스템 패키지 자체는 서명 확인을 거치지 않으며 Orca는 해당 시점 이후의 파일을 보증할 수 없습니다."
       },
@@ -21263,6 +21211,7 @@
         "streamConnectionUnreachable": "원격 서버에 연결할 수 없습니다.",
         "streamRestartFailed": "원격 브라우저 스트림을 다시 시작하지 못했습니다.",
         "streamCapabilityUnsupported": "선택한 런타임은 원격 브라우저 스트리밍을 지원하지 않습니다.",
+        "streamBrowserConnectionLost": "원격 브라우저와의 연결이 끊어졌습니다.",
         "streamBrowserUnavailable": "원격 브라우저를 사용할 수 없습니다. 서버에서 설정을 확인하세요."
       },
       "native": {
@@ -21609,7 +21558,9 @@
         "groupStopped_other": "중지됨 · {{count}}",
         "groupNeedsYou_one": "확인 필요 · {{count}}",
         "groupResuming_one": "재개 중 · {{count}}",
-        "groupStopped_one": "중지됨 · {{count}}"
+        "groupStopped_one": "중지됨 · {{count}}",
+        "didntResumeOn_one": "{{machine}}에서 에이전트 {{count}}개가 재개되지 않았습니다.",
+        "didntResumeOn_other": "{{machine}}에서 에이전트 {{count}}개가 재개되지 않았습니다."
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL 배포판을 찾을 수 없음",
@@ -21657,6 +21608,12 @@
         "statusErrorTitle": "조직 액세스를 확인할 수 없음",
         "statusErrorDescription": "Orca가 조직 로그인 상태를 확인하지 못했습니다. 계속하려면 다시 시도하세요.",
         "retryStatusCheck": "다시 시도"
+      },
+      "runtimeAccess": {
+        "rejectedHost": {
+          "message": "{{name}}에서 이 컴퓨터를 더 이상 허용하지 않습니다. 계속하려면 다시 페어링하세요.",
+          "repaired": "{{name}}와(과) 다시 페어링했습니다."
+        }
       }
     },
     "i18n": {
@@ -21838,11 +21795,11 @@
           "title": "에이전트를 어떻게 사용하시겠어요?",
           "pickWhereAgentsOpen": "새 에이전트가 열릴 위치를 선택하세요."
         },
-        "agentChat": {
-          "subtitle": "채팅 UI 에이전트를 선택하세요. 채팅을 지원하지 않는 에이전트는 터미널에서 열립니다."
-        },
         "agentTerminal": {
           "subtitle": "Orca는 모든 CLI 에이전트와 함께 작동합니다. 가장 자주 사용할 에이전트를 선택하세요."
+        },
+        "agentChat": {
+          "subtitleShort": "새 에이전트는 이 에이전트로 시작합니다. 설정에서 언제든지 변경할 수 있습니다."
         }
       },
       "skipConfirmation": {
@@ -21857,25 +21814,21 @@
         },
         "looks": {
           "activeNow": "현재",
-          "browsePlugins": "플러그인 둘러보기",
           "browseThemePlugins": "테마 플러그인 둘러보기",
           "colorMode": "색상 모드",
           "darkLook": "다크 룩",
           "darkLooks": "다크 룩",
           "lightLook": "라이트 룩",
           "lightLooks": "라이트 룩",
-          "moreThemes": "더 많은 테마",
           "next": "더 많은 룩",
           "orcaDark": "Orca 다크",
           "orcaLight": "Orca 라이트",
-          "pluginsHint": "더 많은 테마를 플러그인으로 사용할 수 있습니다.",
           "previous": "이전 룩",
           "showsWhenDark": "시스템이 다크 모드일 때 표시",
           "showsWhenLight": "시스템이 라이트 모드일 때 표시",
           "slotLabel": "편집할 룩",
           "sourceBuiltIn": "기본 제공",
-          "sourceCommunity": "터미널 팔레트",
-          "themes": "테마"
+          "sourceCommunity": "터미널 팔레트"
         },
         "changeAnyTime": "설정에서 언제든지 변경할 수 있습니다."
       },
@@ -21893,14 +21846,12 @@
         "useAgentOwnSettings": "{{agent}}의 자체 설정 사용",
         "useOwnSettings": "자체 설정 사용",
         "saveError": "권한을 변경할 수 없습니다. 다시 시도하세요.",
+        "overridePrecedence": "개별 에이전트 권한이 이 스위치보다 우선할 수 있습니다.",
         "ownSettingsDescription": "끄면 각 에이전트의 자체 설정을 사용합니다. 개별 에이전트 권한이 이 스위치보다 우선할 수 있습니다."
       },
       "agentStep": {
         "worksInChat": "채팅 UI에서 작동",
-        "chatAgents": "채팅 UI 에이전트",
         "terminalAgents": "터미널 에이전트로 사용 가능",
-        "terminalAgentsHint": "채팅 UI를 지원하지 않아 터미널로 대체됩니다.",
-        "chatAvailable": "채팅 사용 가능",
         "agentsOpenIn": "에이전트 열기 위치",
         "terminalUi": "터미널 UI",
         "noAgentsForChat": "<em>PATH에서 에이전트를 찾을 수 없습니다.</em> 채팅 UI는 {{agents}}와(과) 함께 작동합니다. 하나를 설치하거나, 계속 진행한 뒤 나중에 에이전트를 추가하세요.",
@@ -21912,7 +21863,9 @@
         "terminalTipWeb": "<em>설정 → 온보딩 체크리스트</em>에서 언제든지 되돌릴 수 있습니다. <em>+</em> 메뉴에서 어떤 에이전트든 터미널로 시작할 수도 있습니다.",
         "terminalTipCaption": "탭 표시줄에서 <em>+</em>를 클릭한 뒤 <em>(CLI)</em>로 표시된 에이전트를 선택하세요. 채팅 에이전트의 CLI가 설치되어 있으면 해당 행에 마우스를 올리고 터미널 아이콘을 클릭해 CLI를 사용하세요.",
         "chatTip": "채팅도 사용하고 싶으신가요? <em>설정 → 채팅 UI</em>에서 언제든지 켤 수 있습니다.",
-        "turnOnChat": "지금 켜기"
+        "turnOnChat": "지금 켜기",
+        "opensInTerminal": "터미널에서 열림",
+        "notInstalled": "설치되지 않음"
       },
       "agentSurface": {
         "chat": {
@@ -23420,15 +23373,16 @@
         "hostUpdate": "이 호스트에서는 아직 텍스트 첨부 파일을 열 수 없습니다. 해당 호스트의 Orca를 업데이트한 후 다시 시도하세요.",
         "hostUnavailable": "첨부 파일 호스트를 사용할 수 없습니다. 다시 연결한 후 시도하세요.",
         "connectionChanged": "연결이 변경되었습니다. 이 첨부 파일을 닫고 다시 여세요.",
-        "readFailed": "호스트에서 이 첨부 파일을 읽을 수 없습니다. 다시 연결하고 시도하세요. 파일이 삭제되었거나 변경되었을 수 있습니다."
+        "readFailed": "호스트에서 이 첨부 파일을 읽을 수 없습니다. 다시 연결하고 시도하세요. 파일이 삭제되었거나 변경되었을 수 있습니다.",
+        "stagedExpired": "이 파일은 여기에서 더 이상 사용할 수 없습니다. 다시 첨부하세요.",
+        "stagedChanged": "파일을 불러오는 동안 내용이 변경되었습니다. 다시 열어 주세요.",
+        "stagedReadFailed": "Orca가 이 파일을 읽을 수 없습니다. 이동되었거나 변경되었을 수 있습니다. 다시 첨부하세요."
       },
       "composerWorkspace": {
         "copyFailed": "복사하지 못했습니다",
         "copyIdentity": "{{value0}} 복사",
         "detachedCommit": "커밋 {{head}} (브랜치 아님)",
-        "mainCheckout": "기본 체크아웃",
-        "turnWorking": "이 채팅 턴이 끝날 때까지 기다리세요.",
-        "worktree": "워크트리"
+        "turnWorking": "이 채팅 턴이 끝날 때까지 기다리세요."
       },
       "creationChatNotOpened": "워크트리는 준비되었지만 채팅을 열지 못했습니다. 다시 시도하면 입력한 메시지와 함께 채팅이 열립니다.",
       "explicitChatWindows": "이 에이전트의 채팅은 아직 Windows에서 사용할 수 없습니다. 대신 터미널에서 여세요.",
@@ -23513,12 +23467,12 @@
         "recover": "생성 상태 확인"
       },
       "usage": {
-        "description": "이 채팅의 Codex 계정 사용량 표시",
-        "loading": "Codex 사용량을 불러오는 중…",
-        "failed": "Codex 사용량을 불러오지 못했습니다. 다시 시도하세요.",
+        "description": "이 채팅의 계정 및 사용량 보기",
+        "loading": "{{provider}} 사용량 불러오는 중…",
+        "failed": "{{provider}} 사용량을 불러올 수 없습니다.",
         "codexVersion": "이 Codex 버전은 사용량을 보고하지 않습니다. Codex를 업데이트하세요.",
         "apiKeyAuth": "API 키로는 Codex 사용량을 볼 수 없습니다. 사용량을 보려면 ChatGPT 계정으로 Codex에 로그인하세요.",
-        "title": "Codex 사용량",
+        "title": "{{provider}} 사용량",
         "account": "이 채팅이 사용하는 계정",
         "retry": "다시 시도",
         "resetFailed": "Codex 한도를 초기화하지 못했습니다. 다시 시도하세요.",
@@ -23529,7 +23483,14 @@
           "nothingToReset": "지금은 초기화할 항목이 없습니다.",
           "noCredit": "이 계정에 남은 Codex 초기화 크레딧이 없습니다.",
           "alreadyRedeemed": "해당 초기화 크레딧은 이미 사용되었습니다."
-        }
+        },
+        "noQuota": "이 계정의 할당량을 확인할 수 없습니다.",
+        "claudeAccount": "Claude 계정",
+        "googleAccount": "저장된 Google 계정",
+        "customAuth": "API 키 또는 사용자 지정 엔드포인트",
+        "geminiKey": "Gemini API 키",
+        "signedOut": "로그인하지 않음",
+        "unknown": "계정을 확인할 수 없음"
       },
       "cardKindHidden": {
         "description": "다음에서 언제든 변경할 수 있습니다:",
@@ -24186,8 +24147,7 @@
         "notHeld": "다시 보낼 수 없음"
       },
       "needsYou": {
-        "tag": "확인 필요",
-        "open": "열기"
+        "tag": "확인 필요"
       },
       "botFold": {
         "count": "업데이트 {{count}}개",
@@ -25226,7 +25186,8 @@
         "loadFailed": "이 호스트의 설정을 불러오지 못했습니다.",
         "updateHostToChange": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
         "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
-        "thisComputer": "이 컴퓨터"
+        "thisComputer": "이 컴퓨터",
+        "aRemoteServer": "원격 서버"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}}의 Git 사용자 이름"
@@ -25296,6 +25257,14 @@
         "styleUnderline": "밑줄",
         "styleDim": "흐리게",
         "styleNone": "없음"
+      },
+      "accounts": {
+        "hostBadgeShowing": "{{value0}}의 계정을 표시하는 중입니다.",
+        "hostBadgeLocalUnchanged": "이 컴퓨터의 계정은 변경되지 않습니다."
+      },
+      "integrations": {
+        "hostBadgeShowing": "{{value0}}의 연동을 표시하는 중입니다.",
+        "hostBadgeLocalUnchanged": "이 컴퓨터의 로그인 상태는 변경되지 않습니다."
       }
     },
     "agentChildRow": {
@@ -25558,6 +25527,9 @@
         "splitChatPane": {
           "title": "채팅 옆에 창 열기",
           "action": "창 분할"
+        },
+        "parallel": {
+          "folderBody": "다른 워크스페이스를 열어 병렬 작업을 분리할 수 있습니다."
         }
       },
       "badgeNew": "새 기능",
@@ -25572,6 +25544,17 @@
       "clientHostedBrowser": {
         "intro": {
           "teammateBody": "이제 원격 브라우저 탭이 이 기기에서 렌더링됩니다. localhost 페이지는 공유 호스트를 거치고, 다른 사이트는 내 네트워크에서 로드됩니다."
+        }
+      },
+      "workspaceCreation": {
+        "project": {
+          "folderBody": "이 작업 공간의 프로젝트를 선택하세요."
+        },
+        "name": {
+          "folderBody": "비워 두면 자동으로 이름이 지정됩니다."
+        },
+        "agent": {
+          "folderBody": "이 워크스페이스가 생성될 때 열립니다."
         }
       }
     },
@@ -25633,7 +25616,6 @@
           "stopAgentInWorkspaceTitle": "“{{name}}”의 에이전트를 중지할까요?",
           "stopRunningCommandTitle": "실행 중인 명령을 중지할까요?",
           "agentWorkStops": "현재 작업이 중지되며 다시 시작되지 않습니다.",
-          "sleepWorkspaceInstead": "워크스페이스 절전",
           "stopAgentSentence": "에이전트 중지",
           "stopAndClose": "중지하고 닫기"
         }
@@ -25672,15 +25654,18 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Linear 연결을 해제하지 못했습니다.",
-        "updateHostToChange": "여기에서 Linear 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요.",
-        "hostUnreachable": "{{host}}에서 Linear 액세스를 읽을 수 없습니다. 이 컴퓨터의 정보로 대신 표시하지 않습니다."
+        "updateHostToChange": "여기에서 Linear 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요."
       },
       "jira": {
         "disconnectFailed": "Jira 연결을 해제하지 못했습니다.",
-        "updateHostToChange": "여기에서 Jira 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요.",
-        "hostUnreachable": "{{host}}에서 Jira 액세스를 읽을 수 없습니다. 이 컴퓨터의 정보로 대신 표시하지 않습니다."
+        "updateHostToChange": "여기에서 Jira 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요."
       },
-      "statusUnavailable": "사용할 수 없음"
+      "statusUnavailable": "사용할 수 없음",
+      "bitbucket": {
+        "updateHostToChange": "여기에서 Bitbucket 자격 증명을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
+        "envSource": "환경 변수"
+      },
+      "hostUnreachable": "{{host}}에 연결할 수 없습니다."
     },
     "mobile": {
       "web": {
@@ -26033,7 +26018,7 @@
         "importedCount_one": "쿠키 {{countLabel}}개 가져옴"
       },
       "sshPage": {
-        "stored": "{{host}}용 브라우저에 저장했습니다.",
+        "stored": "{{host}}용으로 저장했습니다.",
         "googleCookiesSkipped": "Google 쿠키는 가져오지 않았습니다. {{host}}을(를) 통해 탐색하는 페이지를 열고 Google에 로그인하세요."
       },
       "agentPrompt": {
@@ -26628,7 +26613,22 @@
       "showIdleChildren": "유휴 하위 에이전트 {{count}}개 표시"
     },
     "cardProperties": {
-      "agentModel": "에이전트 모델"
+      "agentModel": "에이전트 모델",
+      "projectName": "프로젝트 이름"
+    },
+    "cardDisplay": {
+      "workspace": "워크스페이스",
+      "links": "링크",
+      "agents": "에이전트",
+      "more": "더 보기",
+      "trackers": "트래커",
+      "details": "세부 정보",
+      "issues": "이슈",
+      "projectIcon": "프로젝트 아이콘",
+      "branch": "브랜치",
+      "status": "상태",
+      "model": "모델",
+      "pr": "PR/MR"
     },
     "wslHostOffer": {
       "title": "{{distro}}을(를) 호스트로 실행(권장)",
@@ -27700,7 +27700,6 @@
       "switched": "{{account}}(으)로 전환됨",
       "switchedDescription": "새 채팅은 지금부터 이 계정을 사용합니다. 턴이 실행 중인 채팅은 다음 메시지부터 전환됩니다.",
       "switchFailedToast": "Antigravity 계정을 업데이트하지 못했습니다.",
-      "authMethod": "로그인 방법",
       "personal": "Google 계정",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google Cloud 프로젝트",
@@ -27755,8 +27754,6 @@
       "description": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "descriptionWindows": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 전환은 호스트의 기본 agy 자격 증명에 적용됩니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "signInGoogle": "Google로 로그인",
-      "addAccount": "계정 추가",
-      "addAccountInApp": "다른 Google 계정으로 로그인합니다. 두 계정 모두 여기에 저장되어 서로 전환할 수 있습니다.",
       "chatCancelSignIn": "로그인 취소",
       "chatCopied": "복사됨",
       "chatCopySignInLink": "로그인 링크 복사",
@@ -27809,7 +27806,6 @@
       "terminalAccountFallbackDescription": "{{selected}}을(를) 사용할 수 없음: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Antigravity 계정을 불러올 수 없습니다.",
-        "incompleteAuthConfig": "Antigravity 계정 설정이 완료되지 않았습니다. 계정 유형을 선택하고 Gemini Enterprise용 Google Cloud 프로젝트와 위치를 입력하세요.",
         "missingGcpFields": "Google Cloud 프로젝트와 위치를 입력하세요."
       },
       "addAdc": "이 호스트는 gcloud를 사용합니다. Google 계정을 추가하려면 AGY_ADC_AUTH 설정을 해제하세요.",
@@ -28985,7 +28981,14 @@
       "tab": "정리",
       "workspacesSub": "병합되었거나 오래된 워크트리 제거",
       "workspacesTitle": "워크스페이스"
-    }
+    },
+    "serverNeedsUpdateTitle": "{{host}} 업데이트 필요",
+    "serverNeedsUpdateBody": "리소스를 보려면 {{host}}의 Orca를 업데이트하세요.",
+    "ptysLocalOnly": "PTY는 {{host}}만 표시합니다",
+    "cleanupLocalOnly": "정리는 {{host}}만 표시합니다",
+    "showMachine": "{{host}} 표시",
+    "killAllLocalSessionsMenu": "모든 로컬 세션 강제 종료…",
+    "unknownValue": "알 수 없음"
   },
   "workspaceSpace": {
     "table": {
@@ -32160,7 +32163,8 @@
         "serverPr": "서버 작업의 PR은 아직 표시되지 않습니다",
         "automation": "자동화",
         "automationOn": "이 항목을 위해 에이전트를 깨웁니다",
-        "watchingPr": "PR #{{number}} 지켜보는 중"
+        "watchingPr": "PR #{{number}} 지켜보는 중",
+        "fileOpenFailed": "{{file}}을(를) 열 수 없습니다"
       },
       "menu": {
         "waiting": "대기 중…"
@@ -32264,9 +32268,7 @@
         "change": "변경",
         "answeredSkippedCount": "{{count}}개 답변함, {{skipped}}개 건너뜀",
         "skip": "건너뛰기",
-        "skipQuestion": "이 질문 건너뛰기",
-        "gotIt": "확인",
-        "navigateTip": "이동"
+        "skipQuestion": "이 질문 건너뛰기"
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
       "wait": {
@@ -33215,6 +33217,7 @@
       "deliveryUnconfirmed": "전달 미확인",
       "starting": "시작 중…",
       "notStarted": "시작하지 않음",
+      "continuedInNextMessage": "다음 메시지에서 이어서 답변함",
       "renameThreadNeedsHostUpdate": "스레드 이름을 바꾸려면 {{host}}의 Orca를 업데이트하세요.",
       "claimWindowFailed": "이 그룹을 이 창에 추가할 수 없습니다.",
       "attachmentsHostUnreachable": "{{host}}에 연결할 수 없습니다. 온라인 상태이고 연결되어 있는지 확인한 후 다시 시도하세요."
@@ -34130,7 +34133,7 @@
     },
     "discord": {
       "errors": {
-        "capacityReached": "현재 Discord 베타 정원이 가득 찼습니다. 자리가 생기면 알려드리겠습니다.",
+        "capacityReached": "지금은 더 이상 Discord 서버에 Orca를 추가할 수 없습니다. 나중에 다시 시도하세요.",
         "off": "아직 Discord를 사용할 수 없습니다.",
         "notAllowed": "이 Orca 계정에서는 아직 Discord를 사용할 수 없습니다.",
         "notLinked": "먼저 Discord 계정을 연결한 후 다시 시도하세요.",
@@ -34431,7 +34434,10 @@
         "invalidCredentials": "{{service}}에서 해당 자격 증명을 수락하지 않았습니다. App ID, App Secret 및 리전을 확인하세요.",
         "denied": "{{service}}에서 로그인이 취소되었습니다. 다시 스캔하거나 수동으로 설정하세요.",
         "qrDenied": "{{service}}에서 로그인이 취소되었습니다.",
-        "qrGeneric": "{{service}}에 연결하지 못했습니다."
+        "qrGeneric": "{{service}}에 연결하지 못했습니다.",
+        "appAlreadyLinkedHost": "이 {{service}} 앱은 이미 {{host}}에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요.",
+        "appAlreadyLinkedLocal": "이 {{service}} 앱은 이미 이 컴퓨터에 연결되어 있습니다. 먼저 연결을 해제하거나 별도의 앱을 사용하세요.",
+        "appAlreadyLinked": "이 {{service}} 앱은 이미 다른 컴퓨터에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요."
       },
       "whoCanAsk": {
         "searchIn": "{{org}}에서 사람 검색",
@@ -34585,15 +34591,26 @@
       "sameOwner": "이 Mac의 계정과 다른 주소를 사용하세요."
     },
     "homeAgentSwitch": {
-      "continuesOn": "이 홈 채팅은 이 컴퓨터의 {{agent}} 계정을 사용하여 {model}에서 계속됩니다",
-      "changes": "변경 사항",
-      "default": "자동화, 새 Slack 스레드, 둘러보기, 메모리 관리 및 새 사이드 채팅에서 봇의 기본 에이전트가 됩니다",
-      "staysSame": "유지되는 항목",
-      "kept": "이 대화, 메모리, 스킬, 도구 및 항목",
-      "others": "다른 채팅과 Slack 스레드는 기존 에이전트를 유지합니다",
-      "continuesOnRemote": "이 홈 채팅은 해당 컴퓨터의 {{agent}} 계정을 사용하여 {model}에서 계속됩니다",
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
-      "action": "{{agent}}(으)로 전환"
+      "action": "{{agent}}(으)로 전환",
+      "body": "이 채팅, 새 채팅, 자동화는 {{agent}}을(를) 사용합니다. 다른 채팅과 Slack 스레드는 변경되지 않습니다."
+    },
+    "followUpsChangeNotice": {
+      "title": "새 기능: 봇이 메시지를 더 빨리 읽습니다",
+      "details": "자세히"
+    },
+    "followUpsChangeDialog": {
+      "title": "작업 중인 봇에게 보내는 메시지",
+      "description": "봇이 작업 중일 때 보낸 메시지가 어떻게 처리되는지 알아보세요.",
+      "steerTitle": "다음 단계에서 처리",
+      "steerTag": "새 기본값",
+      "steerDescription": "수정 사항이 더 빨리 반영됩니다. 봇이 작업 도중 방향을 바꿀 수 있습니다.",
+      "queueTitle": "작업이 끝날 때까지 대기",
+      "queueTag": "이전 방식",
+      "queueDescription": "현재 작업은 중단되지 않으며 메시지는 순서대로 대기합니다.",
+      "footnote": "Slack 메시지에는 영향을 주지 않습니다. 설정 › 봇에서 언제든지 변경할 수 있습니다.",
+      "usePrevious": "이전 방식 사용",
+      "keepNew": "새 기본값 유지"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "이 채팅만",

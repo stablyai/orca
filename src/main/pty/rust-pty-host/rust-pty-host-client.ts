@@ -105,6 +105,7 @@ export class RustPtyHostClient {
     endpoint: RustPtyHostEndpoint
     binaryPath?: string
     claimController?: boolean
+    handoverId?: string
     startBuffered?: boolean
     timeoutMs?: number
     onClosed: () => void
@@ -120,6 +121,7 @@ export class RustPtyHostClient {
           op: 'hello',
           token,
           claimController: params.claimController === true,
+          handoverId: params.handoverId,
           startBuffered: params.startBuffered === true
         },
         params.timeoutMs ?? 3_000
@@ -149,13 +151,13 @@ export class RustPtyHostClient {
     return isRecord(payload) && payload.pong === true
   }
 
-  async prepareHandover(timeoutMs = 5_000): Promise<{ controllerEpoch: number }> {
-    const payload = await this.rpc.call({ op: 'prepareHandover' }, timeoutMs)
+  async prepareHandover(handoverId: string): Promise<boolean> {
+    const payload = await this.rpc.call({ op: 'prepareHandover', handoverId }, 5_000)
     if (!isRecord(payload) || typeof payload.controllerEpoch !== 'number') {
       throw new Error('Invalid prepareHandover response from orca-terminal-host')
     }
     this.handoverPrepared = true
-    return { controllerEpoch: payload.controllerEpoch }
+    return payload.handoverId === handoverId
   }
 
   async abortHandover(timeoutMs = 5_000): Promise<void> {

@@ -114,7 +114,8 @@ export function bindPluginRuntime(
   methodsOrConfig:
     | DispatcherOptions['methods']
     | Pick<DispatcherOptions, 'methods' | 'lazyGroups'> = DEFAULT_RPC_DISPATCH_CONFIG,
-  lazyGroups?: DispatcherOptions['lazyGroups']
+  lazyGroups?: DispatcherOptions['lazyGroups'],
+  registerCleanup?: (cleanup: () => void) => void
 ): PluginRuntimeDelegate {
   const statuses = pluginAgentStatuses(hookServer)
   const resolved =
@@ -126,12 +127,14 @@ export function bindPluginRuntime(
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
-  installPluginOpenedTerminalPruning(service)
-  installPluginAutomationOwnershipEnd(service, runtime)
-  installPluginMcpServerSync(service, () => {
-    runtime.notifyMcpServersChanged()
-    void sharedMcpProcesses.reconcile(mcpHostListFolder()).catch(() => {})
-  })
+  registerCleanup?.(installPluginOpenedTerminalPruning(service))
+  registerCleanup?.(installPluginAutomationOwnershipEnd(service, runtime))
+  registerCleanup?.(
+    installPluginMcpServerSync(service, () => {
+      runtime.notifyMcpServersChanged()
+      void sharedMcpProcesses.reconcile(mcpHostListFolder()).catch(() => {})
+    })
+  )
   installPluginResidentWorkerWarmer(service)
   return delegate
 }

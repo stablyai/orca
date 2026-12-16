@@ -1,7 +1,6 @@
 import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ProviderHostScope } from '../../provider-accounts/provider-account-scope'
 import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 import type { HostSettingsReply } from '../../settings/host-scope/use-host-setting'
 import {
@@ -36,14 +35,13 @@ export type IntegrationCardConnection<
 > = {
   /** Changes with the owning host; the open dialog and test results belong to one host. */
   hostKey: string
-  remote: boolean
   status: Status
   checking: boolean
   connected: boolean
-  scope: ProviderHostScope
-  followsHostPicker: boolean
   /** The owning host gave no answer; shown with a retry in place of the account. */
   unreachableNote: string | null
+  /** False when a retry cannot reach anything, such as a server that is no longer saved. */
+  canRecheck?: boolean
   /** Why access cannot be added or removed here; the account is still shown. */
   writeBlockedNote: string | null
   recheck: () => void

@@ -29,8 +29,8 @@ export function attachExistingLivePanePty(
     const outputCallbacks = session.captureTransportOutputCallbacks(session.reportError, null)
     session.transport.attach({
       existingPtyId: attachPtyId,
-      cols: session.cols,
-      rows: session.rows,
+      cols: session.pane.terminal.cols,
+      rows: session.pane.terminal.rows,
       callbacks: outputCallbacks.callbacks
     })
     const attachedPtyId = session.transport.getPtyId() ?? attachPtyId
@@ -191,8 +191,8 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
           const outputCallbacks = session.captureTransportOutputCallbacks(session.reportError, null)
           session.transport.attach({
             existingPtyId: spawnedPtyId,
-            cols: session.cols,
-            rows: session.rows,
+            cols: session.pane.terminal.cols,
+            rows: session.pane.terminal.rows,
             callbacks: outputCallbacks.callbacks
           })
           const attachedPtyId = session.transport.getPtyId() ?? spawnedPtyId

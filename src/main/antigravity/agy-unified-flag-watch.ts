@@ -2,8 +2,11 @@
 // a file outside every watched store. Moving it switches agy's login with no token file touched, so
 // it is watched on its own; the slot it selects is tracked apart from the store snapshots.
 
-import { watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
+import {
+  watchDirectoryEntries,
+  type DirectoryEntryWatch
+} from '../filesystem/directory-entry-watch'
 import type { AgyFlagSlotLogin, AgyLoginStoreSnapshot } from './agy-login-store-snapshot'
 import { antigravitySignInReleased } from './antigravity-chat-sign-in'
 import { antigravityUsesFileStoreAsync } from './native-file-credentials'
@@ -18,7 +21,7 @@ import {
   type AntigravityActiveSlot
 } from './native-credential-slot'
 
-let watcher: FSWatcher | null = null
+let watcher: DirectoryEntryWatch | null = null
 let home = ''
 let seenSlot: AntigravityActiveSlot | undefined
 // The slot the flag moved to whose keyring item holds a login or couldn't be read; its token file
@@ -49,25 +52,21 @@ export async function attachAgyUnifiedFlagWatch(
   if (watching() || !userHome || (await bypassed()) || watching()) {
     return
   }
-  let attached: FSWatcher
-  try {
-    attached = watch(join(userHome, '.gemini'), { persistent: false }, (_event, name) => {
-      if (!name || name.toString() === ANTIGRAVITY_DESKTOP_UNIFIED_SESSION_FILE) {
-        onChange()
+  // No ~/.gemini yet fails the watch: agy's first login shows on a sign-in's own re-read, Refresh or reopen.
+  const attached = watchDirectoryEntries(
+    join(userHome, '.gemini'),
+    [ANTIGRAVITY_DESKTOP_UNIFIED_SESSION_FILE],
+    onChange,
+    () => {
+      if (watcher === attached) {
+        releaseAgyUnifiedFlagWatch()
       }
-    })
-  } catch {
-    // No ~/.gemini yet: agy's first login shows on a sign-in's own re-read, Refresh or reopen.
-    return
-  }
-  attached.on('error', () => {
-    if (watcher === attached) {
-      releaseAgyUnifiedFlagWatch()
     }
-  })
+  )
   watcher = attached
   notify = onChange
   home = userHome
+  await attached.ready
   const slot = await activeSlot()
   if (watcher === attached && seenSlot === undefined) {
     seenSlot = slot
