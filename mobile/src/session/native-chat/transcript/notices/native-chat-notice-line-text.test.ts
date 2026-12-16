@@ -4,6 +4,7 @@ import {
   type AgentSessionFailureFact
 } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
+import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../../../../src/shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { noticeLineText } from './native-chat-notice-line-text'
 
@@ -46,5 +47,12 @@ describe('noticeLineText', () => {
     const withExtra = `${row.text} (session abc123)`
     expect(lineText(withExtra, row.failure)).toBe(withExtra)
     expect(lineText(row.text, row.failure, 'Other')).toBe(row.text)
+  })
+
+  it('keeps plain host text and still translates restart notes', () => {
+    expect(lineText('Agent restarted by the host.', undefined)).toBe('Agent restarted by the host.')
+    expect(lineText(AGENT_SESSION_RESTART_CONTINUATION_NOTE, undefined)).toBe(
+      '[chat.restartNote.continued]'
+    )
   })
 })
