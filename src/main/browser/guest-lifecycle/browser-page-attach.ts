@@ -37,7 +37,8 @@ export function prepareBrowserPageAttach(
   pageId: string,
   rendererId: number,
   partition: string,
-  url: string
+  url: string,
+  explicitlyRequested = false
 ): string {
   let page = pages.get(pageId)
   if (page && (page.rendererId !== rendererId || page.partition !== partition)) {
@@ -84,7 +85,10 @@ export function prepareBrowserPageAttach(
   page.token = token
   const safeUrl = redactKagiSessionToken(url)
   const requested =
-    previous !== undefined && !previous.admitted && (previous.url !== safeUrl || url !== safeUrl)
+    explicitlyRequested ||
+    (previous !== undefined &&
+      !previous.admitted &&
+      (previous.requested || previous.url !== safeUrl || url !== safeUrl))
   privateNavigations.queue(token, url)
   attachments.set(token, { pageId, page, url: safeUrl, token, admitted: false, requested })
   return MARKER + token

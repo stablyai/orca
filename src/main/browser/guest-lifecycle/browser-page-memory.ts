@@ -29,7 +29,6 @@ export {
   isBrowserPageAttachMarker,
   associateBrowserPageAttach,
   startBrowserPageAttach,
-  discardPendingBrowserPageAttach,
   hasPendingBrowserPageAttach,
   claimBrowserPageFirstLoad
 } from './browser-page-attach'

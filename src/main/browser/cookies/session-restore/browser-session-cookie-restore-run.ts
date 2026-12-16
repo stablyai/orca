@@ -78,7 +78,7 @@ export async function runRestoreSnapshotTargets(
           return
         }
         if (!leftovers.length) {
-          tracker.unrestored.clear()
+          tracker.unrestored = new Map()
           return
         }
         const release = await deps.acquireRestoreSlot()

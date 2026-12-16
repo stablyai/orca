@@ -3,34 +3,85 @@ import {
   browserPageAttachFailureReason,
   type BrowserPageAttachFailureReason
 } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { translate } from '@/i18n/i18n'
+import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
 import type { BrowserPageGuestRecovery } from '../recovery/browser-page-guest-recovery'
 import { webviewRegistry } from '../webview-registry'
 import { takeKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 
-type AttachFailure = { partition: string; reason?: BrowserPageAttachFailureReason }
+type AttachFailure = {
+  partition: string
+  reason?: BrowserPageAttachFailureReason
+  requestedUrl?: string
+  retry?: boolean
+}
 export const failedBrowserPageAttachments = new Map<string, AttachFailure>()
-const issuedMarkers = new WeakMap<Electron.WebviewTag, string>()
+const issuedMarkers = new WeakMap<Electron.WebviewTag, { marker: string; requestedUrl?: string }>()
 const failureHandlersByWebview = new WeakMap<
   Electron.WebviewTag,
   (failure: AttachFailure) => void
 >()
 let attachFailedSubscriptionInstalled = false
 
+export function describeBrowserPageAttachFailure(
+  reason: BrowserPageAttachFailureReason,
+  profile?: BrowserSessionProfile
+): string {
+  const message =
+    reason === 'cookies_incomplete'
+      ? translate('auto.App.12e77cf12b', 'Session restore failed')
+      : translate('browser.cookieImport.errors.readFailed', 'Could not read {{browser}} cookies.', {
+          browser: 'Orca'
+        })
+  if (reason === 'keychain_locked') {
+    const unlock = translate(
+      'hostCopy.antigravityKeychainUnanswered',
+      "The keychain didn't answer. Unlock it and try again."
+    )
+    return `${message} ${unlock}`
+  }
+  const steps = [
+    translate('settings.breadcrumb.settings', 'Settings'),
+    translate('auto.components.settings.Settings.c46215ea03', 'Browser'),
+    translate('auto.components.settings.BrowserPane.bc44903d30', 'Session & cookies'),
+    ...(profile ? [translateBrowserSessionProfileLabel(profile.label, profile.id)] : []),
+    translate('browser.profileCookieClear.action', 'Clear cookies…')
+  ]
+  return `${message} · ${steps.join(' → ')}`
+}
+
+export function markBrowserPageExplicitAttachRetry(
+  pageId: string,
+  webview: Electron.WebviewTag
+): void {
+  const failure = failedBrowserPageAttachments.get(pageId)
+  if (failure && failure.partition === webview.getAttribute('partition')) {
+    failure.retry = true
+    failure.requestedUrl = webview.dataset.orcaAttachRequestedUrl ?? failure.requestedUrl
+  }
+}
+
 function notifyWebviewAttachFailure(
   pageId: string,
   webview: Electron.WebviewTag,
-  reason?: BrowserPageAttachFailureReason
+  reason?: BrowserPageAttachFailureReason,
+  requestedUrl?: string
 ): void {
   if (webviewRegistry.get(pageId) !== webview) {
     return
+  }
+  const failure = {
+    partition: webview.getAttribute('partition') ?? '',
+    reason,
+    requestedUrl: webview.dataset.orcaAttachRequestedUrl ?? requestedUrl
   }
   delete webview.dataset.orcaAttachWaiting
   delete webview.dataset.orcaAttachRequestedUrl
   delete webview.dataset.orcaAttachPending
   delete webview.dataset.orcaAttachMarker
-  const failure = { partition: webview.getAttribute('partition') ?? '', reason }
   failedBrowserPageAttachments.set(pageId, failure)
   if (webview.isConnected) {
     failureHandlersByWebview.get(webview)?.(failure)
@@ -48,10 +99,8 @@ function ensureMainAttachFailedSubscription(): void {
   attachFailedSubscriptionInstalled = true
   subscribe(({ browserPageId, attachToken, webContentsId, reason }) => {
     const webview = webviewRegistry.get(browserPageId)
-    if (
-      !webview ||
-      issuedMarkers.get(webview) !== `data:text/html,orca-browser-attach-${attachToken}`
-    ) {
+    const issued = webview && issuedMarkers.get(webview)
+    if (!webview || issued?.marker !== `data:text/html,orca-browser-attach-${attachToken}`) {
       return
     }
     if (webContentsId !== undefined && webview.isConnected) {
@@ -64,7 +113,7 @@ function ensureMainAttachFailedSubscription(): void {
       }
     }
     issuedMarkers.delete(webview)
-    notifyWebviewAttachFailure(browserPageId, webview, reason)
+    notifyWebviewAttachFailure(browserPageId, webview, reason, issued.requestedUrl)
   })
 }
 
@@ -108,12 +157,14 @@ export function startBrowserPageDeferredAttach({
   browserTabId,
   initialUrl,
   lastKnownWebviewUrlRef,
+  requestedUrl,
   retry = false
 }: {
   webview: Electron.WebviewTag
   browserTabId: string
   initialUrl: string
   lastKnownWebviewUrlRef: MutableRefObject<string | null>
+  requestedUrl?: string
   retry?: boolean
 }): void {
   ensureMainAttachFailedSubscription()
@@ -123,13 +174,14 @@ export function startBrowserPageDeferredAttach({
       browserPageId: browserTabId,
       partition: webview.getAttribute('partition') ?? '',
       url,
+      requested: Boolean(requestedUrl),
       ...(first ? (retry ? { retry: true } : {}) : { waited: true })
     })
   // The first answer ends the page's one wait, so a newer address entered meanwhile opens at once.
   const prepareLatest = async (): Promise<string> => {
     let marker = await prepare(initialUrl, true)
     while (webview.dataset.orcaAttachRequestedUrl && webview.isConnected) {
-      const requestedUrl = webview.dataset.orcaAttachRequestedUrl
+      requestedUrl = webview.dataset.orcaAttachRequestedUrl
       delete webview.dataset.orcaAttachRequestedUrl
       lastKnownWebviewUrlRef.current = redactKagiSessionToken(requestedUrl)
       marker = await prepare(
@@ -142,7 +194,7 @@ export function startBrowserPageDeferredAttach({
   }
   void prepareLatest()
     .then((marker) => {
-      issuedMarkers.set(webview, marker)
+      issuedMarkers.set(webview, { marker, requestedUrl })
       delete webview.dataset.orcaAttachWaiting
       // Why not the component's ref: a workspace switch remounts this tab onto the same webview.
       if (webview.isConnected) {
@@ -154,7 +206,12 @@ export function startBrowserPageDeferredAttach({
       }
     })
     .catch((error: unknown) => {
-      notifyWebviewAttachFailure(browserTabId, webview, browserPageAttachFailureReason(error))
+      notifyWebviewAttachFailure(
+        browserTabId,
+        webview,
+        browserPageAttachFailureReason(error),
+        requestedUrl
+      )
     })
 }
 

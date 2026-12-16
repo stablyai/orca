@@ -83,6 +83,7 @@ export function registerBrowserGuestDiscardHandlers(): void {
         url?: unknown
         waited?: unknown
         retry?: unknown
+        requested?: unknown
       }
     ) => {
       if (
@@ -110,7 +111,8 @@ export function registerBrowserGuestDiscardHandlers(): void {
         args.browserPageId,
         event.sender.id,
         args.partition,
-        url
+        url,
+        args.requested === true
       )
       // Wait once for the deferred session before starting extensions within the registration deadline.
       if (

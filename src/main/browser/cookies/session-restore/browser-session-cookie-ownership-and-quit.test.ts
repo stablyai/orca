@@ -608,6 +608,47 @@ describe('held CDP read authorization, unread clear recovery, and retry bounds (
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   })
 
+  it('an older save cannot put a signed-out cookie back after a successful CDP retry', async () => {
+    const setup = await launchProfiles()
+    await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [
+      {
+        ...sessionCookie('sid', 'example.com'),
+        partitionKey: { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+      }
+    ])
+    const { jars, restore, snapshots } = await launchProfiles()
+    const jar = jars.get('a')!
+    const writing = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const write = snapshots.writeSessionCookieSnapshot
+    const held = vi
+      .spyOn(snapshots, 'writeSessionCookieSnapshot')
+      .mockImplementationOnce(async (...args) => {
+        writing.resolve()
+        await resume.promise
+        await write(...args)
+      })
+    try {
+      await jar.cookies.set({ url: 'https://example.org/', name: 'other', secure: true })
+      await settle()
+      await vi.advanceTimersByTimeAsync(30_000)
+      await writing.promise
+      io.cdpWrite = async (_target, { url, name, value }) => jar.cookies.set({ url, name, value })
+      await restore.restoreSnapshotTargets([
+        { label: 'a', filePath: fileFor('a'), partition: PART_A }
+      ])
+      expect(jar.names()).toEqual(['other', 'sid'])
+      await jar.cookies.remove('https://example.com/', 'sid')
+      await settle()
+    } finally {
+      resume.resolve()
+      await writesDone()
+      held.mockRestore()
+    }
+    await restore.flushBrowserSessionCookiesOnQuit()
+    expect(storedCookies('a').map((cookie) => cookie.name)).toEqual(['other'])
+  })
+
   it('a held CDP read during quit does not strip unrestored cookies before write authorization', async () => {
     const setup = await launchProfiles(['a'])
     await setup.snapshots.writeSessionCookieSnapshot(fileFor('a'), [

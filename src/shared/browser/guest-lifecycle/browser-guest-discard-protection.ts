@@ -29,7 +29,10 @@ export type BrowserGuestDiscardProtectionChange = BrowserGuestDiscardProtection 
   browserPageId: string
 }
 
-export type BrowserPageAttachFailureReason = 'keychain_locked' | 'cookies_unread'
+export type BrowserPageAttachFailureReason =
+  | 'keychain_locked'
+  | 'cookies_unread'
+  | 'cookies_incomplete'
 
 /** Electron prefixes errors rejected by preparePageAttach with the IPC method name. */
 export function browserPageAttachFailureReason(
@@ -38,6 +41,9 @@ export function browserPageAttachFailureReason(
   const message = error instanceof Error ? error.message : String(error)
   if (message.endsWith('browser_session_cookie_restore_unread:keychain_locked')) {
     return 'keychain_locked'
+  }
+  if (message.endsWith('browser_session_cookie_restore_incomplete')) {
+    return 'cookies_incomplete'
   }
   return message.includes('browser_session_cookie_restore_unread') ? 'cookies_unread' : undefined
 }
@@ -61,6 +67,8 @@ export type BrowserGuestDiscardApi = {
     waited?: boolean
     /** Explicit user retry after a prior attach/restore timeout: allow a fresh wait window. */
     retry?: boolean
+    /** An address entered while attaching takes precedence over the discarded page's history. */
+    requested?: boolean
   }) => Promise<string>
   onPageAttachFailed: (callback: (event: BrowserPageAttachFailedEvent) => void) => () => void
   reserveGuestDiscard: (args: {

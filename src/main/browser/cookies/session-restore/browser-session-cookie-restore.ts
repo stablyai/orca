@@ -200,9 +200,10 @@ export async function saveSessionCookies(
     })
     // After quit or deletion the file belongs to the quit prune or is gone.
     if (read && isCurrentTracker(tracker)) {
+      const { unrestored } = tracker
       const nextUnrestored = read.observedLive
-        ? withoutObservedUnrestored(tracker.unrestored, read.observedLive)
-        : tracker.unrestored
+        ? withoutObservedUnrestored(unrestored, read.observedLive)
+        : unrestored
       const cookies = withUnrestoredCookies(read.cookies, nextUnrestored)
       const saved = groupByScope(cookies, cdpCookieScopeKey)
       // Sites often re-set a session cookie to the value it already had; skip the sealed write.
@@ -213,9 +214,11 @@ export async function saveSessionCookies(
         }
         await writeTrackedSnapshot(tracker, cookies)
       }
-      // Only after the write: a save that fails or is fenced off must not forget them.
+      // A retry replaces this map even when it restores everything. Never undo it after a slow write.
+      if (tracker.unrestored === unrestored) {
+        tracker.unrestored = nextUnrestored
+      }
       // Overwrites seen before the read settled stay here too (fail-closed if quit runs next).
-      tracker.unrestored = nextUnrestored
       tracker.fullRead = false
       tracker.captureFailures = 0
       tracker.changedScopes = changedDuringSave

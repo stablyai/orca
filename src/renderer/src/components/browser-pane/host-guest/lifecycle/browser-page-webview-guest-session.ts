@@ -1,7 +1,7 @@
 import { reportBrowserGuestVisibility } from '../browser-guest-activity'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { refreshBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
-import type { BrowserPageAttachFailureReason } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 import type {
   BrowserLoadError,
@@ -17,7 +17,6 @@ import {
 } from '../recovery/browser-page-guest-recovery'
 import {
   isBrowserGuestDiscardPending,
-  markBrowserPageExplicitAttachRetry,
   registeredWebContentsIds,
   webviewRegistry
 } from '../webview-registry'
@@ -28,7 +27,11 @@ import type {
   BrowserPageRecoveryNavigationValidation,
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
-import { isBrowserPageAttachWaiting } from './browser-page-deferred-attach'
+import {
+  describeBrowserPageAttachFailure,
+  isBrowserPageAttachWaiting,
+  markBrowserPageExplicitAttachRetry
+} from './browser-page-deferred-attach'
 
 export type BrowserPageWebviewGuestSessionArgs = {
   webview: Electron.WebviewTag
@@ -56,34 +59,6 @@ export type BrowserPageWebviewGuestSession = {
   handleDidAttach: () => void
   handleDomReady: () => void
   handleGuestDestroyed: () => void
-}
-
-function recoveryFailureDescription(reason?: BrowserPageAttachFailureReason): string {
-  if (!reason) {
-    return translate(
-      'browser.guestRecovery.failed',
-      'The browser page stopped unexpectedly. Retry to restore it.'
-    )
-  }
-  const message = translate(
-    'browser.cookieImport.errors.readFailed',
-    'Could not read {{browser}} cookies.',
-    {
-      browser: 'Orca'
-    }
-  )
-  const guidance =
-    reason === 'keychain_locked'
-      ? translate(
-          'hostCopy.antigravityKeychainUnanswered',
-          "The keychain didn't answer. Unlock it and try again."
-        )
-      : [
-          translate('settings.breadcrumb.settings', 'Settings'),
-          translate('auto.components.settings.Settings.c46215ea03', 'Browser'),
-          translate('browser.profileCookieClear.action', 'Clear cookies…')
-        ].join(' → ')
-  return `${message} ${guidance}`
 }
 
 export function createBrowserPageWebviewGuestSession({
@@ -218,12 +193,24 @@ export function createBrowserPageWebviewGuestSession({
       return ownsGuest(webContentsId) ? repaired : null
     },
     replaceGuest: () => replacePersistentWebview(browserTabId),
-    onExplicitRetry: () => markBrowserPageExplicitAttachRetry(browserTabId),
+    onExplicitRetry: () => markBrowserPageExplicitAttachRetry(browserTabId, webview),
     onReplacementReady: () => setGuestRecoveryGeneration((generation) => generation + 1),
     onRecoveryFailed: (reason) => {
+      const profile =
+        reason &&
+        useAppStore
+          .getState()
+          .browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]?.find(
+            (candidate) => candidate.partition === webview.getAttribute('partition')
+          )
       const loadError = {
         code: BROWSER_GUEST_RECOVERY_ERROR_CODE,
-        description: recoveryFailureDescription(reason),
+        description: reason
+          ? describeBrowserPageAttachFailure(reason, profile)
+          : translate(
+              'browser.guestRecovery.failed',
+              'The browser page stopped unexpectedly. Retry to restore it.'
+            ),
         validatedUrl: redactKagiSessionToken(
           browserTabUrlRef.current || addressBarValueRef.current || 'about:blank'
         )

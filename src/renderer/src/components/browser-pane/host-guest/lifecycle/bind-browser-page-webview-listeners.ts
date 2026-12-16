@@ -17,7 +17,6 @@ import { subscribeBrowserSystemResume } from '../recovery/browser-system-resume'
 import {
   BROWSER_GUEST_DISCARDED,
   BROWSER_GUEST_LOST_DURING_DISCARD,
-  consumeBrowserPageExplicitAttachRetry,
   isBrowserPageRendererRecoveryPending,
   moveFocusToRendererBeforeWebviewDetach
 } from '../webview-registry'
@@ -236,15 +235,18 @@ export function bindBrowserPageWebviewListeners({
   })
 
   const attachFailure = bindBrowserPageDeferredAttachFailureHandler(webview, guestRecovery)
-  const retry = needsInitialNavigation && consumeBrowserPageExplicitAttachRetry(browserTabId)
   const failure = failedBrowserPageAttachments.get(browserTabId)
-  if (!retry && failure?.partition === args.webviewPartition) {
+  const samePartition = failure?.partition === args.webviewPartition
+  const retry = needsInitialNavigation && samePartition && failure.retry === true
+  if (!retry && samePartition) {
     attachFailure.failAttach(failure)
   } else if (needsInitialNavigation) {
     failedBrowserPageAttachments.delete(browserTabId)
     publishNativeChatVisualGuestTheme()
+    const requestedUrl = retry ? failure.requestedUrl : undefined
     const initialUrl =
-      normalizeBrowserGuestSrc(initialBrowserUrlRef.current) ?? ORCA_BROWSER_BLANK_URL
+      normalizeBrowserGuestSrc(requestedUrl ?? initialBrowserUrlRef.current) ??
+      ORCA_BROWSER_BLANK_URL
     lastKnownWebviewUrlRef.current = initialUrl
     webview.dataset.orcaAttachPending = 'true'
     startBrowserPageDeferredAttach({
@@ -252,10 +254,11 @@ export function bindBrowserPageWebviewListeners({
       browserTabId,
       initialUrl: takeKagiPrivateInitialNavigation(
         browserTabId,
-        browserTabUrlRef.current,
+        requestedUrl ?? browserTabUrlRef.current,
         initialUrl
       ),
       lastKnownWebviewUrlRef,
+      requestedUrl,
       retry
     })
   } else {

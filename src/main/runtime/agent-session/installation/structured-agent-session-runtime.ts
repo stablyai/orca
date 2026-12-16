@@ -304,9 +304,10 @@ async function install(
       throw new Error(INSTALL_ABANDONED)
     }
     attempt.stage = 'initializing model catalog'
-    const backfillPromise = deps.resolveAgentFullAccess
-      ? recordStore.store
-          .backfillChatPermissionModes(deps.resolveAgentFullAccess)
+    const { resolveAgentFullAccess } = deps
+    const backfillPromise = resolveAgentFullAccess
+      ? Promise.resolve()
+          .then(() => recordStore.store.backfillChatPermissionModes(resolveAgentFullAccess))
           .catch((error: unknown) =>
             logger.warn('saving existing chat permission choices failed', {
               scope: 'permission-mode-backfill',

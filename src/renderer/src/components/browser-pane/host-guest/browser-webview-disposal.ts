@@ -9,7 +9,6 @@ import { setBrowserPageAgentViewport } from './viewport/browser-page-agent-viewp
 import {
   moveFocusToRendererBeforeWebviewDetach,
   registeredWebContentsIds,
-  consumeBrowserPageExplicitAttachRetry,
   unregisterPersistentWebview,
   webviewRegistry
 } from './webview-registry'
@@ -71,7 +70,6 @@ function removePersistentWebview(
 
 export function closePersistentBrowserPage(browserTabId: string): Promise<void> {
   failedBrowserPageAttachments.delete(browserTabId)
-  consumeBrowserPageExplicitAttachRetry(browserTabId)
   return removePersistentWebview(browserTabId, { preserveViewport: false, replacement: false })
 }
 
