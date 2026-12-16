@@ -133,18 +133,24 @@ function indexGroupStates(output: string | null): GroupStates | null {
   }
   const groups: GroupStates = new Map()
   for (const line of output.split('\n')) {
-    const match = line.trim().match(/^(\d+)\s+(\S+)/)
-    if (match) {
-      const id = Number(match[1])
-      const states = groups.get(id)
-      if (states) {
-        states.push(match[2])
-      } else {
-        groups.set(id, [match[2]])
-      }
+    const row = line.trim()
+    if (!row) {
+      continue
+    }
+    const match = row.match(/^(\d+)\s+(\S+)$/)
+    if (!match) {
+      return null
+    }
+    const id = Number(match[1])
+    const states = groups.get(id)
+    if (states) {
+      states.push(match[2])
+    } else {
+      groups.set(id, [match[2]])
     }
   }
-  return groups
+  // A full listing must include at least the reader, even when the target group has exited.
+  return groups.size ? groups : null
 }
 
 function startTableRead(): Promise<GroupStates | null> {

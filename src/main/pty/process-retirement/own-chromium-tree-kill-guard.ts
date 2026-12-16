@@ -1,3 +1,5 @@
+import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import {
   recordRefusedOwnChromiumTreeKill,
   recordSelfInitiatedTreeKill,
@@ -38,6 +40,12 @@ export function installMainProcessTreeKillGate(): void {
   setProcessTreeKillGate((kill) => admitSelfInitiatedTreeKill(kill))
   if (process.platform === 'darwin') {
     // A direct ps spawn after SIGKILL can block the main thread under memory pressure.
-    setPosixProcessTableReader(readTerminalPs)
+    setPosixProcessTableReader((args, timeoutMs, maxOutputBytes) =>
+      withTimeout(
+        readTerminalPs(args, timeoutMs, { deadline: monotonicNow() + timeoutMs, maxOutputBytes }),
+        timeoutMs,
+        null
+      )
+    )
   }
 }

@@ -1,36 +1,53 @@
 /** Limit ps to the pane's terminal so launch paste avoids whole-machine scans that take seconds on loaded hosts. */
 
 import { runProcess } from '@orca/process-host'
-import { runPsInProcess } from '../../../shared/process-observation/darwin/libproc-process-table'
+import { monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
+import {
+  inProcessSliceMs,
+  runPsInProcess
+} from '../../../shared/process-observation/darwin/libproc-process-table'
 import {
   parseShellForegroundRows,
   type ProcessTableRow
 } from '../../../shared/process-observation/tables/process-table-snapshot'
 import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
+import { whenSpawnWorkerReady } from '../../worker-thread-child-process/worker-thread-child-process'
 
 const PS_TIMEOUT_MS = 3_000
 const PS_MAX_OUTPUT_BYTES = 256 * 1024
 export async function readTerminalPs(
   args: readonly string[],
   timeoutMs = PS_TIMEOUT_MS,
-  maxOutputBytes = PS_MAX_OUTPUT_BYTES
+  shutdown?: { deadline: number; maxOutputBytes: number }
 ): Promise<string | null> {
   try {
     const env = psLocaleEnvironment()
-    const result =
-      (await runPsInProcess(args, {
-        env,
-        freshArgv: true,
-        timeoutMs,
-        maxOutputBytes
-      })) ??
-      (await runProcess({
+    const maxOutputBytes = shutdown?.maxOutputBytes ?? PS_MAX_OUTPUT_BYTES
+    // Shutdown cannot queue behind the interactive ps budget if the native pool stalls.
+    let result = await runPsInProcess(args, {
+      env,
+      freshArgv: true,
+      timeoutMs: shutdown ? inProcessSliceMs(timeoutMs) : timeoutMs,
+      callerRunsPs: !!shutdown,
+      maxOutputBytes
+    })
+    if (!result || (shutdown && result.timedOut)) {
+      if (shutdown) {
+        // A cold worker would otherwise send the fallback launch back to the main thread.
+        await whenSpawnWorkerReady()
+      }
+      const remaining = shutdown ? Math.ceil(shutdown.deadline - monotonicNow()) : timeoutMs
+      if (shutdown && remaining <= 0) {
+        return null
+      }
+      result = await runProcess({
         program: 'ps',
         args,
         env,
-        timeoutMs,
+        timeoutMs: remaining,
         maxOutputBytes
-      }))
+      })
+    }
     return result.code === 0 && !result.timedOut && !result.outputTruncated && !result.signal
       ? result.stdout
       : null
