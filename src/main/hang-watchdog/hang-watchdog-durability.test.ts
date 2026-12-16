@@ -3,7 +3,11 @@ import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readAvailableHangDetectionMarker } from './hang-detection-marker'
+import {
+  createHangMarkerWriter,
+  readAvailableHangDetectionMarker,
+  writeHangDetectionMarker
+} from './hang-detection-marker'
 import { collectHangMachineSnapshot } from './hang-incident-snapshot'
 import { hangObservationUnresponsiveMs } from './hang-observation-schema'
 import { asHangObservations, latestHangMarker } from './hang-observations'
@@ -73,8 +77,8 @@ function createWriteTracker(markerPath: string) {
   }
 }
 
-describe('hang watchdog monotonic sleep vs starvation', () => {
-  it('escalates past timeout under CPU/swap starvation (wallGap ≈ monoGap) instead of resetting as sleep', () => {
+describe('hang watchdog sleep vs starvation across linux, darwin, and win32', () => {
+  it('linux: escalates past timeout under CPU/swap starvation (wallGap ≈ monoGap) instead of resetting as sleep', () => {
     let wall = 1_000
     let mono = 1_000
     const stalls: number[] = []
@@ -92,7 +96,9 @@ describe('hang watchdog monotonic sleep vs starvation', () => {
         stalls.push(ms)
         return true
       },
-      onHangDetected: (ms) => hangs.push(ms),
+      onHangDetected: (ms) => {
+        hangs.push(ms)
+      },
       onHangResolved: () => {},
       onStallEndedBySleep: (ms) => sleeps.push(ms),
       onWatchdogGap: (ms) => gaps.push(ms)
@@ -122,7 +128,7 @@ describe('hang watchdog monotonic sleep vs starvation', () => {
     expect(hangs).toEqual([60_000])
   })
 
-  it('still treats real OS sleep (wallGap=60s, monoGap=5s) as sleep and avoids false-positive hangs', () => {
+  it('linux: still treats real OS sleep (wallGap=60s, monoGap=5s) as sleep and avoids false-positive hangs', () => {
     let wall = 1_000
     let mono = 1_000
     const hangs: number[] = []
@@ -136,7 +142,9 @@ describe('hang watchdog monotonic sleep vs starvation', () => {
       now: () => wall,
       monotonicNow: () => mono,
       onStallDetected: () => true,
-      onHangDetected: (ms) => hangs.push(ms),
+      onHangDetected: (ms) => {
+        hangs.push(ms)
+      },
       onHangResolved: () => {},
       onStallEndedBySleep: (ms) => sleeps.push(ms),
       onWatchdogGap: (ms) => gaps.push(ms)
@@ -158,6 +166,127 @@ describe('hang watchdog monotonic sleep vs starvation', () => {
     wall += 5_000
     mono += 5_000
     loop.tick()
+    expect(hangs).toEqual([])
+  })
+
+  it('darwin: classifies sleep vs starvation from suspend receipts (ignores mach_continuous_time)', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+    })
+    vi.setSystemTime(4_000_000)
+    // Simulate darwin mach_continuous_time(), which keeps counting during system sleep.
+    vi.spyOn(performance, 'now').mockImplementation(() => Date.now())
+
+    const markerPath = tempMarkerPath()
+    const { port, send } = createFakePort()
+    const writes = createWriteTracker(markerPath)
+    const captureStarted = Promise.withResolvers<void>()
+    let captureCount = 0
+    runWatchdog(
+      { parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000, stallMs: 8_000 },
+      port,
+      {
+        renameFile: writes.renameFile,
+        captures: {
+          capture: () => {
+            captureCount += 1
+            captureStarted.resolve()
+          },
+          shutdown: () => {}
+        },
+        readCompletedContext: async () => null,
+        collectMachineSnapshot: () => new Promise<never>(() => {})
+      }
+    )
+
+    try {
+      // Stall at 10 s, then real Mac sleep (60 s gap WITH suspend receipt): ends stall by sleep, 0 hangs.
+      await vi.advanceTimersByTimeAsync(10_000)
+      await writes.waitForCount(1)
+      send({ type: 'power-event', event: 'suspend', observedAt: Date.now() })
+      vi.setSystemTime(Date.now() + 60_000)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await writes.waitForCount(3)
+      const afterSleep = writes.readObservations()?.observations ?? []
+      expect(captureCount).toBe(0)
+      expect(afterSleep[0]?.tier).toBe('stall')
+      expect(afterSleep[0]?.watchdogGap?.durationMs).toBe(65_000)
+      expect(findUnrecoveredStall(afterSleep)).toBeNull()
+
+      // Wake and resume, then 3x 20 s starvation gaps WITHOUT suspend: preserves stall and escalates to hang.
+      send({ type: 'power-event', event: 'resume', observedAt: Date.now() })
+      send({ type: 'heartbeat' })
+      for (let i = 0; i < 3; i += 1) {
+        vi.setSystemTime(Date.now() + 15_000)
+        await vi.advanceTimersByTimeAsync(5_000)
+      }
+      await captureStarted.promise
+      const afterStarvation = writes.readObservations()?.observations ?? []
+      expect(findUnrecoveredStall(afterStarvation)?.tier).toBe('hang')
+      expect(captureCount).toBe(1)
+    } finally {
+      send({ type: 'shutdown' })
+    }
+  })
+
+  it('darwin: onHangDetected suppresses false hang when a suspend receipt arrived during silence', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+    })
+    vi.setSystemTime(4_500_000)
+    const markerPath = tempMarkerPath()
+    const { port, send } = createFakePort()
+    let captureCount = 0
+    runWatchdog({ parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000 }, port, {
+      captures: {
+        capture: () => {
+          captureCount += 1
+        },
+        shutdown: () => {}
+      },
+      readCompletedContext: async () => null,
+      collectMachineSnapshot: () => new Promise<never>(() => {})
+    })
+
+    try {
+      await vi.advanceTimersByTimeAsync(40_000)
+      send({ type: 'power-event', event: 'suspend', observedAt: Date.now() })
+      // Short 10 s gap (<= sleepGapMs 15 s) pushes silence to 50 s (> timeoutMs), guarded by suspendedSince.
+      vi.setSystemTime(Date.now() + 5_000)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await vi.advanceTimersByTimeAsync(250)
+      expect(captureCount).toBe(0)
+      expect(readAvailableHangDetectionMarker(markerPath)).toBeNull()
+    } finally {
+      send({ type: 'shutdown' })
+    }
+  })
+
+  it('win32: omitting monotonicNow and wasSuspendedSince preserves wall-clock sleep-gap rule', () => {
+    let wall = 1_000
+    const hangs: number[] = []
+    const sleeps: number[] = []
+
+    const loop = createHangWatchdogDetectionLoop({
+      timeoutMs: 45_000,
+      checkIntervalMs: 5_000,
+      stallMs: 8_000,
+      now: () => wall,
+      onStallDetected: () => true,
+      onHangDetected: (ms) => {
+        hangs.push(ms)
+      },
+      onHangResolved: () => {},
+      onStallEndedBySleep: (ms) => sleeps.push(ms)
+    })
+
+    wall += 10_000
+    loop.tick()
+    wall += 20_000
+    loop.tick()
+    expect(sleeps).toEqual([20_000])
     expect(hangs).toEqual([])
   })
 })
@@ -340,6 +469,49 @@ describe('hang watchdog marker-before-spawn ordering, retry, and duration', () =
     } finally {
       send({ type: 'shutdown' })
     }
+  })
+
+  it('backs off unsettled marker retries (5 s -> 15 s -> 60 s -> 300 s cap) and resets on success', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const start = 5_000_000
+    vi.setSystemTime(start)
+    const markerPath = tempMarkerPath()
+    const attemptOffsets: number[] = []
+    let shouldFail = true
+    const marker = { version: 1 as const, observations: [], omitted: 0 }
+    const writer = createHangMarkerWriter(
+      markerPath,
+      writeHangDetectionMarker,
+      async (from, to) => {
+        attemptOffsets.push(Date.now() - start)
+        if (shouldFail) {
+          throw new Error('ENOSPC')
+        }
+        await rename(from, to)
+      }
+    )
+
+    writer.write(marker)
+    await writer.settled()
+    for (let elapsed = 5_000; elapsed <= 680_000; elapsed += 5_000) {
+      if (elapsed === 680_000) {
+        shouldFail = false
+      }
+      vi.setSystemTime(start + elapsed)
+      writer.retryIfUnsettled(marker)
+      await writer.settled()
+    }
+    expect(attemptOffsets).toEqual([0, 5_000, 20_000, 80_000, 380_000, 680_000])
+
+    // Successful write reset backoff back to 5 s.
+    shouldFail = true
+    vi.setSystemTime(start + 700_000)
+    writer.write(marker)
+    await writer.settled()
+    vi.setSystemTime(start + 705_000)
+    writer.retryIfUnsettled(marker)
+    await writer.settled()
+    expect(attemptOffsets.slice(-2)).toEqual([700_000, 705_000])
   })
 
   it('captures in-process loadavg/memory and skips macOS sysctl/vm_stat spawns when aborted', async () => {

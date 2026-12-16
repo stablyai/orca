@@ -214,7 +214,12 @@ export function createPowerReceiptState(checkIntervalMs: number): {
     clearReceiptWindow: () => {
       receiptWindow = null
     },
-    suspendedSince: (startedAt) => suspendedSince(recentPower, startedAt),
+    suspendedSince: (startedAt) =>
+      suspendedSince(recentPower, startedAt) ||
+      (sleepPeriod !== null &&
+        (sleepPeriod.resumeAt !== null
+          ? sleepPeriod.resumeAt > startedAt
+          : sleepPeriod.suspend.observedAt >= startedAt - checkIntervalMs)),
     sleepAssociation: (kind, startedAt, now) =>
       sleepAssociation({ kind, startedAt, now, sleepPeriod, recentPower, checkIntervalMs }),
     handlePowerEvent: (message, find, update) => {

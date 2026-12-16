@@ -146,15 +146,15 @@ export function runWatchdog(
     port.postMessage?.(stallRecoveredMessage(store.find(id), unresponsiveMs, endedAt))
   }
   const monotonicNow =
-    deps?.monotonicNow ??
-    (process.platform === 'darwin' || process.platform === 'linux'
-      ? () => performance.now()
-      : undefined)
+    deps?.monotonicNow ?? (process.platform === 'linux' ? () => performance.now() : undefined)
+  const wasSuspendedSince =
+    process.platform === 'darwin' ? (sinceMs: number) => power.suspendedSince(sinceMs) : undefined
   const loop = createHangWatchdogDetectionLoop({
     timeoutMs: config.timeoutMs,
     checkIntervalMs: config.checkIntervalMs,
     now: () => Date.now(),
     monotonicNow,
+    wasSuspendedSince,
     stallMs: config.stallMs,
     onStallDetected: (durationMs) => {
       const startedAt = Date.now() - durationMs
@@ -165,19 +165,24 @@ export function runWatchdog(
       return true
     },
     onHangDetected: (durationMs) => {
+      const now = Date.now()
+      const startedAt = now - durationMs
+      if (power.suspendedSince(startedAt)) {
+        return false
+      }
       const stall = activeStallId ? store.find(activeStallId) : undefined
       if (!stall) {
-        observe('heartbeat-stall', durationMs, Date.now() - durationMs, { tier: 'hang' })
-        return
+        observe('heartbeat-stall', durationMs, startedAt, { tier: 'hang' })
+        return true
       }
       const escalated = escalationFields(stall, durationMs)
-      const now = Date.now()
       hangStartedAt = escalated.escalatedAt ?? now
       lastHangTickWrittenAt = now
       // Same record (and detectedAt) so the native artifact still pairs with it at next launch.
       update(stall.id, escalated)
       const menuBarSnapshot = { ...menuBar }
       afterMarkerPersisted(() => captureIfActive(stall.id, menuBarSnapshot))
+      return true
     },
     onHangResolved: (unresponsiveMs) => {
       const endedAt = Date.now()

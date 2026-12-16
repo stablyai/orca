@@ -4,9 +4,12 @@ export type HangWatchdogDetectionLoopConfig = {
   /** Earlier tier for beachballs that recover before `timeoutMs`; omit to detect hangs only. */
   stallMs?: number
   now: () => number
-  /** Monotonic clock that pauses during OS sleep (`performance.now()` on POSIX); omit on Windows. */
+  /** Monotonic clock that pauses during OS sleep (`performance.now()` on Linux); omit elsewhere. */
   monotonicNow?: () => number
-  onHangDetected: (unresponsiveMs: number) => void
+  /** Power-receipt sleep check for platforms without a sleep-pausing monotonic clock (darwin). */
+  wasSuspendedSince?: (sinceMs: number) => boolean
+  /** Returns false when the silence was the machine's (a suspend), which restarts the stall clock. */
+  onHangDetected: (unresponsiveMs: number) => boolean | void
   /** Returns false when the silence was the machine's (a suspend), which restarts the stall clock. */
   onStallDetected?: (unresponsiveMs: number) => boolean
   /** Heartbeats resumed after a detected stall or hang — the main thread was stalled, not deadlocked. */
@@ -35,14 +38,17 @@ export function createHangWatchdogDetectionLoop(
   let detected: 'stall' | 'hang' | null = null
   // A heartbeat received while the tick was overdue came after the wake; the overdue tick keeps it.
   let wokeHeartbeat = false
-  const isSleepGap = (wallGap: number, monoNow: number | null): boolean => {
+  const isSleepGap = (wallGap: number, monoNow: number | null, sinceMs: number): boolean => {
     if (wallGap <= sleepGapMs) {
       return false
     }
-    if (lastTickMonotonic === null || monoNow === null) {
-      return true
+    if (lastTickMonotonic !== null && monoNow !== null) {
+      return wallGap - (monoNow - lastTickMonotonic) > sleepGapMs / 2
     }
-    return wallGap - (monoNow - lastTickMonotonic) > sleepGapMs / 2
+    if (config.wasSuspendedSince) {
+      return config.wasSuspendedSince(sinceMs)
+    }
+    return true
   }
   return {
     recordHeartbeat: () => {
@@ -50,7 +56,7 @@ export function createHangWatchdogDetectionLoop(
       const monoNow = config.monotonicNow?.() ?? null
       const silentMs = now - lastHeartbeatAt
       const tickGap = now - lastTickAt
-      const sleepGap = isSleepGap(tickGap, monoNow)
+      const sleepGap = isSleepGap(tickGap, monoNow, lastTickAt)
       if (detected === 'stall' && sleepGap) {
         // Woke before the overdue tick: report and consume its gap first, in the tick's order, so it attaches to this stall.
         if (tickGap > config.timeoutMs) {
@@ -76,7 +82,7 @@ export function createHangWatchdogDetectionLoop(
       const now = config.now()
       const monoNow = config.monotonicNow?.() ?? null
       const tickGap = now - lastTickAt
-      const sleepGap = isSleepGap(tickGap, monoNow)
+      const sleepGap = isSleepGap(tickGap, monoNow, lastTickAt)
       // Advance while hung so recovery cannot be misclassified as a long system-sleep gap.
       lastTickAt = now
       lastTickMonotonic = monoNow
@@ -101,8 +107,15 @@ export function createHangWatchdogDetectionLoop(
       }
       const unresponsiveMs = now - lastHeartbeatAt
       if (unresponsiveMs > config.timeoutMs) {
+        const previous = detected
         detected = 'hang'
-        config.onHangDetected(unresponsiveMs)
+        if (config.onHangDetected(unresponsiveMs) === false) {
+          detected = null
+          lastHeartbeatAt = now
+          if (previous === 'stall') {
+            config.onStallEndedBySleep?.(unresponsiveMs)
+          }
+        }
       } else if (!detected && stallMs !== null && unresponsiveMs > stallMs) {
         detected = 'stall'
         if (config.onStallDetected?.(unresponsiveMs) === false) {

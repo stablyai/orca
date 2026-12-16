@@ -130,6 +130,7 @@ export type HangMarkerWriter = {
 }
 
 export const HANG_MARKER_PERSIST_WAIT_MS = 250
+const RETRY_BACKOFF_MS = [5_000, 15_000, 60_000, 300_000] as const
 
 /** Waits up to `timeoutMs` for queued marker writes to settle before spawning external probes. */
 export function waitForHangMarkerSettled(
@@ -164,29 +165,32 @@ export function createHangMarkerWriter(
 ): HangMarkerWriter {
   let latest: StoredHangMarker | null = null
   let writing = false
-  // A failed async write leaves the file behind the newest state, so shutdown must still flush.
-  let unsettled = false
+  // Non-zero when the latest async write failed, so retries back off and shutdown still flushes.
+  let failedAttempts = 0
+  let nextRetryAt = 0
   const idleWaiters: (() => void)[] = []
-  const notifyIdle = (): void => {
-    for (const resolve of idleWaiters.splice(0)) {
-      resolve()
-    }
-  }
   const run = (): void => {
     const marker = latest
     if (!marker) {
-      notifyIdle()
+      for (const resolve of idleWaiters.splice(0)) {
+        resolve()
+      }
       return
     }
     latest = null
     writing = true
+    const attemptStartedAt = Date.now()
     void writeHangDetectionMarkerAsync(markerPath, marker, renameFile)
       .then(
         () => {
-          unsettled = false
+          failedAttempts = 0
+          nextRetryAt = 0
         },
         () => {
-          unsettled = true
+          const delayMs =
+            RETRY_BACKOFF_MS[Math.min(failedAttempts, RETRY_BACKOFF_MS.length - 1)] ?? 300_000
+          failedAttempts += 1
+          nextRetryAt = attemptStartedAt + delayMs
         }
       )
       .finally(() => {
@@ -208,14 +212,14 @@ export function createHangMarkerWriter(
             idleWaiters.push(resolve)
           }),
     retryIfUnsettled: (marker) => {
-      if (!unsettled || writing || latest !== null) {
+      if (failedAttempts === 0 || writing || latest !== null || Date.now() < nextRetryAt) {
         return
       }
       latest = marker
       run()
     },
     flushPending: (marker) => {
-      if (!writing && latest === null && !unsettled) {
+      if (!writing && latest === null && failedAttempts === 0) {
         return
       }
       // A separate file: an already-submitted async rename can land after this and must not undo it.
@@ -285,8 +289,6 @@ export function createHangObservationStore(
         writer?.retryIfUnsettled(observations)
       }
     },
-    flushPending: () => {
-      writer?.flushPending(observations)
-    }
+    flushPending: () => writer?.flushPending(observations)
   }
 }
