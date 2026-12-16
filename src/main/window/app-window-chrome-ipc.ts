@@ -3,6 +3,11 @@ import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
 import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
 import type { TitleBarOverlayColors } from './presentation/window-title-bar-overlay'
+import type {
+  AppMenuActivation,
+  AppMenuSnapshotItem
+} from '../../shared/app-lifecycle/windows/app-menu-snapshot'
+import { activateAppMenuItem, snapshotAppMenu } from '../menu/app-menu-snapshot'
 
 let installed = false
 let openSettingsHandler: (() => void) | null = null
@@ -86,10 +91,17 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     entry.window.close()
   })
 
-  ipcMain.on('menu:popup', (event) => {
+  ipcMain.removeHandler?.('menu:get-app-menu')
+  ipcMain.handle('menu:get-app-menu', (event): AppMenuSnapshotItem[] => {
+    const menu = fullSenderWindow(event) ? Menu.getApplicationMenu() : null
+    return menu ? snapshotAppMenu(menu) : []
+  })
+
+  ipcMain.on('menu:activate-app-menu-item', (event, activation: AppMenuActivation) => {
     const entry = fullSenderWindow(event)
-    if (entry) {
-      Menu.getApplicationMenu()?.popup({ window: entry.window })
+    const menu = Menu.getApplicationMenu()
+    if (entry && menu) {
+      activateAppMenuItem(menu, activation, entry.window)
     }
   })
 

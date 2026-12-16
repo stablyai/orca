@@ -5,6 +5,10 @@ import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
+import type {
+  AppMenuActivation,
+  AppMenuSnapshotItem
+} from '../../../shared/app-lifecycle/windows/app-menu-snapshot'
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import type {
   RichMarkdownContextMenuCommandPayload,
@@ -95,7 +99,9 @@ export type UiWindowApi = {
   isWindowShown?: () => Promise<boolean>
   onWindowShownChanged?: (callback: (shown: boolean) => void) => () => void
   requestClose: () => void
-  popupMenu: () => void
+  /** Native application menu snapshot for the themed titlebar "⋯" menu (Windows/Linux). */
+  getAppMenu: () => Promise<AppMenuSnapshotItem[]>
+  activateAppMenuItem: (activation: AppMenuActivation) => void
   openSettings: () => void
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void) => () => void
   confirmWindowClose: () => void

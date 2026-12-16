@@ -2,6 +2,10 @@ import { sleepingMailUiApi } from './ui-sleeping-mail-api'
 import { historySwipeUiApi } from './ui-history-swipe-api'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
+import type {
+  AppMenuActivation,
+  AppMenuSnapshotItem
+} from '../../../shared/app-lifecycle/windows/app-menu-snapshot'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   richMarkdownContextMenuCommandChannel,
@@ -245,8 +249,9 @@ export const uiClipboardAndWindowControlsApi = {
   requestClose: (): void => {
     ipcRenderer.send('window:request-close')
   },
-  popupMenu: (): void => {
-    ipcRenderer.send('menu:popup')
+  getAppMenu: (): Promise<AppMenuSnapshotItem[]> => ipcRenderer.invoke('menu:get-app-menu'),
+  activateAppMenuItem: (activation: AppMenuActivation): void => {
+    ipcRenderer.send('menu:activate-app-menu-item', activation)
   },
   openSettings: (): void => {
     ipcRenderer.send('ui:open-settings')

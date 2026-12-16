@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, LogIn, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, ArrowRight, LogIn } from 'lucide-react'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import logo from '../../../../../resources/logo.svg'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,6 +11,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
+import { TitlebarAppMenu } from './TitlebarAppMenu'
 import { shouldShowWorktreeHistoryControls } from './titlebar-worktree-history-controls'
 import {
   canGoBackWorktreeHistory,
@@ -163,22 +164,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             {/* Clears native buttons the desktop layout puts on the left (e.g. GNOME "close:"). */}
             <div className="window-controls-leading-spacer" aria-hidden />
             <img src={logo} alt="" aria-hidden className="titlebar-logo" />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  className="titlebar-icon-button"
-                  ref={menuButtonRef}
-                  aria-label={t('auto.App.8b0b8eb54f', 'Application menu')}
-                  onClick={() => window.api.ui.popupMenu()}
-                  {...keepPaneFocusPressProps}
-                >
-                  <MoreHorizontal size={14} />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={6}>
-                {t('auto.App.8b0b8eb54f', 'Application menu')}
-              </TooltipContent>
-            </Tooltip>
+            <TitlebarAppMenu buttonRef={menuButtonRef} />
           </>
         ) : (
           // With a docked rail, the top header row sits on the frame (cardBelowHeader), so full-screen / web-client

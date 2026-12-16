@@ -1,0 +1,154 @@
+import { useRef, useState, type MouseEvent, type Ref } from 'react'
+import { MoreHorizontal } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
+import type {
+  AppMenuActivation,
+  AppMenuSnapshotItem
+} from '../../../../shared/app-lifecycle/windows/app-menu-snapshot'
+
+function AppMenuItems({
+  items,
+  path,
+  onActivate
+}: {
+  items: readonly AppMenuSnapshotItem[]
+  path: readonly number[]
+  onActivate: (activation: AppMenuActivation) => void
+}): React.JSX.Element[] {
+  return items.map((item, index) => {
+    if (item.type === 'separator') {
+      return <DropdownMenuSeparator key={index} />
+    }
+    const itemPath = [...path, index]
+    if (item.type === 'submenu') {
+      return (
+        <DropdownMenuSub key={index}>
+          <DropdownMenuSubTrigger disabled={!item.enabled}>{item.label}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <AppMenuItems items={item.submenu ?? []} path={itemPath} onActivate={onActivate} />
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )
+    }
+    // Keyboard activation also arrives as a click, so this covers both and keeps modifier-clicks (Check for Updates).
+    const onClick = item.enabled
+      ? (event: MouseEvent) =>
+          onActivate({
+            path: itemPath,
+            label: item.label,
+            shiftKey: event.shiftKey,
+            ctrlKey: event.ctrlKey,
+            altKey: event.altKey,
+            metaKey: event.metaKey
+          })
+      : undefined
+    const content = (
+      <>
+        {item.label}
+        {item.accelerator ? <DropdownMenuShortcut>{item.accelerator}</DropdownMenuShortcut> : null}
+      </>
+    )
+    return item.type === 'checkbox' || item.type === 'radio' ? (
+      <DropdownMenuCheckboxItem
+        key={index}
+        checked={item.checked}
+        disabled={!item.enabled}
+        onClick={onClick}
+      >
+        {content}
+      </DropdownMenuCheckboxItem>
+    ) : (
+      <DropdownMenuItem key={index} disabled={!item.enabled} onClick={onClick}>
+        {content}
+      </DropdownMenuItem>
+    )
+  })
+}
+
+/** Windows/Linux "⋯" button: the native application menu, rendered as a themed dropdown. */
+export function TitlebarAppMenu({
+  buttonRef
+}: {
+  buttonRef: Ref<HTMLButtonElement>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const label = t('auto.App.8b0b8eb54f', 'Application menu')
+  const [open, setOpen] = useState(false)
+  const [items, setItems] = useState<AppMenuSnapshotItem[]>([])
+  const restoreFocusRef = useRef<HTMLElement | null>(null)
+  const pendingRef = useRef<AppMenuActivation | null>(null)
+
+  const handleOpenChange = (next: boolean): void => {
+    if (!next) {
+      setOpen(false)
+      return
+    }
+    // The press keeps pane focus; Edit actions (undo, cut, paste…) must land back there.
+    restoreFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // Snapshot on every open: the native menu is rebuilt when checkboxes and window state change.
+    void window.api.ui.getAppMenu().then((snapshot) => {
+      setItems(snapshot)
+      setOpen(snapshot.length > 0)
+    })
+  }
+
+  const handleCloseAutoFocus = (event: Event): void => {
+    const target = restoreFocusRef.current
+    restoreFocusRef.current = null
+    if (target?.isConnected && target !== document.body) {
+      event.preventDefault()
+      target.focus({ preventScroll: true })
+    }
+    const pending = pendingRef.current
+    pendingRef.current = null
+    if (pending) {
+      window.api.ui.activateAppMenuItem(pending)
+    }
+  }
+
+  return (
+    <DropdownMenu modal={false} open={open} onOpenChange={handleOpenChange}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <button
+              className="titlebar-icon-button"
+              ref={buttonRef}
+              aria-label={label}
+              {...keepPaneFocusPressProps}
+            >
+              <MoreHorizontal size={14} />
+            </button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="start" onCloseAutoFocus={handleCloseAutoFocus}>
+        <AppMenuItems
+          items={items}
+          path={[]}
+          onActivate={(activation) => {
+            pendingRef.current = activation
+          }}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
