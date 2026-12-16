@@ -20762,6 +20762,7 @@
           "reconnectTitle": "Sua sessão da conta Orca expirou.",
           "reconnectBody": "Entre novamente para usar o Orca Relay, ou use a LAN para parear pelo Tailscale ou o mesmo Wi‑Fi.",
           "notEntitledTitle": "O Orca Relay não está incluído nesta conta Orca.",
+          "certificateBody": "O Orca não conseguiu verificar o certificado do servidor. Tente outra rede ou use a LAN para parear pelo Tailscale ou pela mesma rede Wi‑Fi.",
           "rateLimitedBody": "O Orca Relay está ocupado. Aguarde um minuto e tente novamente ou use a LAN para parear pelo Tailscale ou pela mesma rede Wi‑Fi.",
           "signInTitle": "O Orca Relay precisa de uma conta do Orca.",
           "signInBody": "Entre em Configurações > Conta do Orca para usar o Orca Relay, ou use LAN para parear pelo Tailscale ou na mesma rede Wi‑Fi."
@@ -36113,6 +36114,7 @@
     "antigravityKeychainUnanswered": "O Keychain não respondeu. Desbloqueie-o e tente novamente.",
     "antigravityKeychainDenied": "O acesso do Orca ao login do agy no Keychain foi negado. Permita o acesso quando solicitado para mostrar ou trocar de conta.",
     "antigravityMultipleSignInRequests": "O Antigravity iniciou mais de uma solicitação de login do Google.",
+    "orcaAccountCertificateFailed": "O Orca não conseguiu verificar o certificado do servidor de login ({{code}}). Confira as configurações de rede ou de proxy.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tem uma política de organização inválida ({{error}}). Entre em contato com o administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo é gerenciado pela sua organização. Entre com uma conta pertencente a uma organização aprovada.",
     "gitAmInProgress": "Conclua ou aborte o git am em andamento antes de fazer commit.",

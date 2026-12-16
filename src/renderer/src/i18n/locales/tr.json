@@ -18929,6 +18929,7 @@
           "reconnectTitle": "Orca hesap oturumunuzun süresi doldu.",
           "reconnectBody": "Orca Relay'i kullanmak için tekrar oturum açın veya Tailscale ya da aynı Wi-Fi üzerinden eşleştirmek için Yerel Ağı kullanın.",
           "notEntitledTitle": "Orca Relay bu Orca hesabına dahil değil.",
+          "certificateBody": "Orca sunucunun sertifikasını doğrulayamadı. Başka bir ağ deneyin veya Tailscale ya da aynı Wi-Fi üzerinden eşleştirmek için Yerel Ağı kullanın.",
           "rateLimitedBody": "Orca Relay meşgul. Bir dakika bekleyip yeniden deneyin veya Tailscale ya da aynı Wi‑Fi üzerinden eşleştirmek için LAN kullanın.",
           "signInTitle": "Orca Relay için Orca hesabı gerekir.",
           "signInBody": "Orca Relay'i kullanmak için Ayarlar > Orca Hesabı bölümünden oturum açın veya Tailscale ya da aynı Wi‑Fi üzerinden eşleştirmek için LAN'ı kullanın."
@@ -35471,6 +35472,7 @@
     "antigravityKeychainUnanswered": "Anahtar Zinciri yanıt vermedi. Kilidini açıp tekrar deneyin.",
     "antigravityKeychainDenied": "Orca'nın Anahtar Zinciri'ndeki agy oturumuna erişimi reddedildi. Hesapları göstermek veya değiştirmek için sorulduğunda izin verin.",
     "antigravityMultipleSignInRequests": "Antigravity birden fazla Google oturum açma isteği başlattı.",
+    "orcaAccountCertificateFailed": "Orca oturum açma sunucusunun sertifikasını doğrulayamadı ({{code}}). Ağ veya proxy ayarlarınızı kontrol edin.",
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş ilkesi var ({{error}}). BT yöneticinizle iletişime geçin.",
     "orcaAccountOrgNotApproved": "Bu cihaz kuruluşunuz tarafından yönetiliyor. Onaylı bir kuruluşa ait bir hesapla oturum açın.",
     "gitAmInProgress": "Commit yapmadan önce devam eden git am işlemini tamamlayın veya iptal edin.",
