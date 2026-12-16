@@ -101,7 +101,7 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
     // Keep cloud startup’s shared bots separate from the on-demand bot deep link.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}bots`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration|lark|telegram|external-conversations|connector-cloud)\//
+      /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration|lark|telegram|external-conversations|connector-cloud)\/|\/src\/main\/ipc\/automations\.ts$/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,
