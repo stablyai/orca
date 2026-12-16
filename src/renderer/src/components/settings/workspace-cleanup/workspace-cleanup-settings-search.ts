@@ -1,4 +1,6 @@
 // @protected-copy: rule names here are reused in delete confirmations and must not be reworded by a language pack.
+import { useSyncExternalStore } from 'react'
+import { subscribeTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { WORKSPACE_ARCHIVE_SUPPORTED } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -78,7 +80,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.workspaceCleanup.rules.mergedDescription',
-          'All workspace changes are in a merged pull request.'
+          'All changes are in a merged pull request or reached the base branch via squash or rebase.'
         ),
         keywords: [
           ...cleanupKeywords(),
@@ -92,9 +94,15 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
         ),
         description: translate(
           'components.settings.workspaceCleanup.rules.unchangedDescription',
-          'No commits beyond the default branch and no edits.'
+          'No edits or commits ahead of the base branch. Includes fast-forwards without a PR.'
         ),
-        keywords: cleanupKeywords()
+        keywords: [
+          ...cleanupKeywords(),
+          ...translateSearchKeyword(
+            'components.settings.workspaceCleanup.search.defaultBranch',
+            'default branch'
+          )
+        ]
       },
       inactive: {
         // Until archiving exists the rule deletes, so it says so.
@@ -189,6 +197,17 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
       }
     }) satisfies Record<string, SettingsSearchEntry>
 )
+
+// The catalog's cached result changes with the language, even for rows React memoizes.
+export function useWorkspaceCleanupSettingsSearchParts(): ReturnType<
+  typeof getWorkspaceCleanupSettingsSearchParts
+> {
+  return useSyncExternalStore(
+    subscribeTranslationResourceVersion,
+    getWorkspaceCleanupSettingsSearchParts,
+    getWorkspaceCleanupSettingsSearchParts
+  )
+}
 
 export function getWorkspaceCleanupSettingsSearchEntries(): SettingsSearchEntry[] {
   const { botWorkspaces: _botWorkspaces, ...cleanupPage } = getWorkspaceCleanupSettingsSearchParts()
