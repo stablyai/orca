@@ -22,6 +22,7 @@ export type MobileProjectSectionRepo = Pick<Repo, 'id' | 'displayName' | 'path' 
       | 'projectGroupId'
       | 'projectGroupOrder'
       | 'hiddenAt'
+      | 'alwaysShownAt'
       | 'kind'
     >
   > & { repoIcon?: RepoIcon }
@@ -55,6 +56,8 @@ function sectionRepo(repo: Repo): MobileProjectSectionRepo {
       : {}),
     // Why: a reader must drop a hidden project's header and rows, as the sidebar does.
     ...(typeof repo.hiddenAt === 'number' ? { hiddenAt: repo.hiddenAt } : {}),
+    // Why: a reader keeps an always-shown project's header when filters empty it, as the sidebar does.
+    ...(typeof repo.alwaysShownAt === 'number' ? { alwaysShownAt: repo.alwaysShownAt } : {}),
     // Why: a shown folder project's row lists a hidden project's rows below it, as the sidebar does.
     ...(repo.kind ? { kind: repo.kind } : {}),
     // Exclude uploaded data URLs: each repo icon can add hundreds of KB to every read.

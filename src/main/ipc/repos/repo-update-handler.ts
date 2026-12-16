@@ -78,6 +78,7 @@ export function registerRepoUpdateHandler(
             | Repo['externalWorktreeDiscoverySuppressedAt']
             | null
           hiddenAt?: Repo['hiddenAt'] | null
+          alwaysShownAt?: Repo['alwaysShownAt'] | null
           ghAccount?: GhAccountBinding | null
           browserProfileId?: string | null
         }
@@ -219,14 +220,13 @@ export function registerRepoUpdateHandler(
       ) {
         delete updates.externalWorktreeDiscoverySuppressedAt
       }
-      if ('hiddenAt' in updates && updates.hiddenAt === null) {
-        updates.hiddenAt = undefined
-      } else if (
-        'hiddenAt' in updates &&
-        updates.hiddenAt !== undefined &&
-        (typeof updates.hiddenAt !== 'number' || !Number.isFinite(updates.hiddenAt))
-      ) {
-        delete updates.hiddenAt
+      for (const key of ['hiddenAt', 'alwaysShownAt'] as const) {
+        const value: unknown = updates[key]
+        if (key in updates && value === null) {
+          updates[key] = undefined
+        } else if (value !== undefined && (typeof value !== 'number' || !Number.isFinite(value))) {
+          delete updates[key]
+        }
       }
       if (
         'externalWorktreeInboxBaselinePaths' in updates &&

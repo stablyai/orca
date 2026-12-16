@@ -7,6 +7,10 @@ import {
 import type { Worktree } from '../../worktree/types'
 import type { WorktreeGroupBy } from '../row-types'
 
+export function isRepoAlwaysShown(repo: Pick<Repo, 'alwaysShownAt'>): boolean {
+  return typeof repo.alwaysShownAt === 'number'
+}
+
 export function getEmptyProjectPlaceholderRepoIds(args: {
   groupBy: WorktreeGroupBy
   repos: readonly Repo[]
@@ -40,8 +44,8 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
       placeholderRepoIds.add(repo.id)
       continue
     }
-    // Workspace filters must not change persisted Project Group membership (#8865).
-    if (repo.projectGroupId != null) {
+    // Workspace filters must not change persisted Project Group membership (#8865), nor drop an always-shown project.
+    if (repo.projectGroupId != null || isRepoAlwaysShown(repo)) {
       if (!visibleRepoIds) {
         visibleRepoIds = new Set<string>()
         for (let j = 0; j < args.visibleWorktrees.length; j += 1) {

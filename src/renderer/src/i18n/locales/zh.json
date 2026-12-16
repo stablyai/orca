@@ -26692,6 +26692,11 @@
       "keywordShow": "显示",
       "keywordUnhide": "取消隐藏"
     },
+    "alwaysShownProjects": {
+      "alwaysShow": "在侧边栏中始终显示",
+      "stopAlwaysShowing": "取消始终显示",
+      "updateFailed": "无法更新 {{name}}。它所在的主机可能需要更新 Orca。"
+    },
     "cardSlot": {
       "needsYouLabel": "等待你操作",
       "failedLabel": "上一轮失败",

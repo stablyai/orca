@@ -127,6 +127,7 @@ export class RepoUpdatePersistenceOperations {
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
       hiddenAt?: Repo['hiddenAt'] | null
+      alwaysShownAt?: Repo['alwaysShownAt'] | null
       ghAccount?: GhAccountBinding | null
       browserProfileId?: string | null
     }
@@ -254,6 +255,13 @@ export class RepoUpdatePersistenceOperations {
     ) {
       delete repo.hiddenAt
       delete sanitizedUpdates.hiddenAt
+    }
+    if (
+      'alwaysShownAt' in sanitizedUpdates &&
+      (sanitizedUpdates.alwaysShownAt === undefined || sanitizedUpdates.alwaysShownAt === null)
+    ) {
+      delete repo.alwaysShownAt
+      delete sanitizedUpdates.alwaysShownAt
     }
     if (
       'sourceControlAi' in sanitizedUpdates &&

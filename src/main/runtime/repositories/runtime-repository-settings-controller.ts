@@ -61,6 +61,7 @@ type RepositoryUpdates = Partial<
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
   hiddenAt?: Repo['hiddenAt'] | null
+  alwaysShownAt?: Repo['alwaysShownAt'] | null
   /** Only `null` clears; `omitUndefined` drops a stripped (undefined) field so it never unbinds. */
   ghAccount?: GhAccountBinding | null
   browserProfileId?: string | null
@@ -140,6 +141,9 @@ export class RuntimeRepositorySettingsController {
     }
     if ('hiddenAt' in updates && updates.hiddenAt === null) {
       sanitizedUpdates.hiddenAt = undefined
+    }
+    if ('alwaysShownAt' in updates && updates.alwaysShownAt === null) {
+      sanitizedUpdates.alwaysShownAt = undefined
     }
     if ('sourceControlAi' in updates && updates.sourceControlAi === null) {
       sanitizedUpdates.sourceControlAi = null

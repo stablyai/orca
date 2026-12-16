@@ -330,6 +330,11 @@
       "keywordShow": "show",
       "keywordUnhide": "unhide"
     },
+    "alwaysShownProjects": {
+      "alwaysShow": "Always Show in Sidebar",
+      "stopAlwaysShowing": "Stop Always Showing",
+      "updateFailed": "Couldn't update {{name}}. Its host may need an Orca update."
+    },
     "windowMarker": {
       "inAnotherWindow": "In another window",
       "inOtherWindows": "In other windows",

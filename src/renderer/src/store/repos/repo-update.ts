@@ -166,12 +166,14 @@ export function createRepoUpdateActions(
           ) {
             return false
           }
-          // A host from before hidden projects drops the field, which would otherwise read as hidden.
-          if (
-            sanitizedUpdates.hiddenAt !== undefined &&
-            (updatedRepo?.hiddenAt ?? null) !== sanitizedUpdates.hiddenAt
-          ) {
-            return false
+          // A host from before hidden/always-shown projects drops the field and still answers with its row.
+          for (const key of ['hiddenAt', 'alwaysShownAt'] as const) {
+            if (
+              sanitizedUpdates[key] !== undefined &&
+              (updatedRepo?.[key] ?? null) !== sanitizedUpdates[key]
+            ) {
+              return false
+            }
           }
           // A host from before per-repo browser profiles drops the field and still answers with its row.
           if (
@@ -204,6 +206,7 @@ export function createRepoUpdateActions(
                 sourceControlAi,
                 externalWorktreeDiscoverySuppressedAt,
                 hiddenAt,
+                alwaysShownAt,
                 ghAccount,
                 externalWorktreeVisibility,
                 agentWorktreeVisibility,
@@ -242,11 +245,16 @@ export function createRepoUpdateActions(
               } else if (externalWorktreeDiscoverySuppressedAt !== undefined) {
                 mergedRepo = { ...mergedRepo, externalWorktreeDiscoverySuppressedAt }
               }
-              if (hiddenAt === null) {
-                const { hiddenAt: _hiddenAt, ...repoWithoutHiddenAt } = mergedRepo
-                mergedRepo = repoWithoutHiddenAt
-              } else if (hiddenAt !== undefined) {
-                mergedRepo = { ...mergedRepo, hiddenAt }
+              for (const [key, value] of [
+                ['hiddenAt', hiddenAt],
+                ['alwaysShownAt', alwaysShownAt]
+              ] as const) {
+                if (value === null) {
+                  const { [key]: _cleared, ...repoWithoutKey } = mergedRepo
+                  mergedRepo = repoWithoutKey
+                } else if (value !== undefined) {
+                  mergedRepo = { ...mergedRepo, [key]: value }
+                }
               }
               if (ghAccount === null) {
                 const { ghAccount: _ghAccount, ...repoWithoutGhAccount } = mergedRepo

@@ -5,6 +5,8 @@ import {
   EyeOff,
   FolderInput,
   FolderTree,
+  Pin,
+  PinOff,
   // `Shapes` is lucide-react's own export name; exempted in config/oxlint-anti-slop.json.
   Shapes,
   SlidersHorizontal,
@@ -34,6 +36,9 @@ import {
   isLegacyRepoForExternalWorktreeVisibility
 } from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
+import { setProjectAlwaysShown } from '../../hidden-projects/set-project-always-shown'
+import { isRepoAlwaysShown } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
+import { userManagedRepos } from '../../../../../../shared/project/catalog/hidden-projects'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import {
@@ -82,6 +87,9 @@ export function RepoHeaderProjectActionsMenuContent({
   sideOffset?: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const headerRepos = hostRepos ? [...hostRepos.values()] : [repo]
+  const managedRepos = userManagedRepos(headerRepos)
+  const alwaysShown = managedRepos.length > 0 && managedRepos.every(isRepoAlwaysShown)
   return (
     <DropdownMenuContent
       align={align}
@@ -145,10 +153,14 @@ export function RepoHeaderProjectActionsMenuContent({
       <RepoHeaderWindowMenuItems resolvedEntries={resolvedWindowEntries} />
       <DropdownMenuSeparator />
       <DropdownMenuItem
-        onSelect={() =>
-          void setProjectHidden(hostRepos ? [...hostRepos.values()] : [repo], true, label)
-        }
+        onSelect={() => void setProjectAlwaysShown(headerRepos, !alwaysShown, label)}
       >
+        {alwaysShown ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+        {alwaysShown
+          ? t('sidebar.alwaysShownProjects.stopAlwaysShowing', 'Stop Always Showing')
+          : t('sidebar.alwaysShownProjects.alwaysShow', 'Always Show in Sidebar')}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => void setProjectHidden(headerRepos, true, label)}>
         <EyeOff className="size-3.5" />
         {t('sidebar.hiddenProjects.hideFromSidebar', 'Hide from Sidebar')}
       </DropdownMenuItem>

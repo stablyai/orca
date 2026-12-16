@@ -97,6 +97,8 @@ export type Repo = {
   externalWorktreeDiscoverySuppressedAt?: number
   /** When the user hid this host's copy of the project from the sidebar; view-only, nothing stops. */
   hiddenAt?: number
+  /** Keeps the project's sidebar header when workspace filters hide all its workspaces; view-only. */
+  alwaysShownAt?: number
   /** Relative paths to APFS-clone on macOS when possible, otherwise symlink, into new worktrees. Absent/empty creates none. */
   symlinkPaths?: string[]
   /** Durable sidebar-only repo organization. Execution remains repo-scoped. */
