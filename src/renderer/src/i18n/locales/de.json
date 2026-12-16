@@ -31798,7 +31798,8 @@
         "place": "{{index}} / {{total}}",
         "next": "Nächstes Element",
         "subWhere": "Element {{number}} · {{chat}}",
-        "showEarlier": "Frühere anzeigen"
+        "showEarlier": "Frühere anzeigen",
+        "jumpToTop": "Nach oben springen"
       },
       "activity": {
         "canceled": "· Abgebrochen",

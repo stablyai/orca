@@ -32405,6 +32405,7 @@
         "next": "Élément suivant",
         "subWhere": "Élément {{number}} · {{chat}}",
         "showEarlier": "Afficher les précédents",
+        "jumpToTop": "Remonter en haut",
         "loading": "Chargement de l’élément…"
       },
       "activity": {

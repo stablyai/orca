@@ -32561,6 +32561,7 @@
         "next": "Следующий элемент",
         "subWhere": "Элемент {{number}} · {{chat}}",
         "showEarlier": "Показать более ранние",
+        "jumpToTop": "Перейти в начало",
         "place": "{{index}} / {{total}}",
         "deleted": "Этот элемент был удалён.",
         "moreLinks": "Ещё ссылок: {{count}}",
