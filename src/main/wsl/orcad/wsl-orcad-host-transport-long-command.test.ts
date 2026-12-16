@@ -59,6 +59,30 @@ describeOnPosix('WSL host transport commands past the Windows command-line limit
     }
   })
 
+  it('reports the exit of a wsl.exe that ends without reading its payload, not EPIPE', async () => {
+    const spawn: PipedProcessSpawner = () =>
+      spawnChild(
+        process.execPath,
+        ['-e', 'process.stderr.write("wsl failed to start"); process.exit(3)'],
+        { stdio: 'pipe' }
+      )
+    const transport = createWslOrcadHostTransport({
+      target: { kind: 'wsl', id: 'wsl:Ubuntu', distro: 'Ubuntu', label: 'Ubuntu' },
+      spawn,
+      user: null,
+      commandLoops: false
+    })
+    try {
+      // Far past the pipe buffer, so the write is still pending when wsl.exe exits.
+      const command = `x='${'a'.repeat(120_000)}'; true`
+      await expect(execCommand(transport, command, { compressCommand: false })).rejects.toThrow(
+        /exit 3\b[\s\S]*wsl failed to start/u
+      )
+    } finally {
+      transport.dispose()
+    }
+  })
+
   it('lets a caller end the reader channel again without an error', async () => {
     const transport = transportRecordingCommandLines([])
     try {

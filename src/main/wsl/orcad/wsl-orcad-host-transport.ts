@@ -129,8 +129,10 @@ export function createWslOrcadHostTransport(
     const child = spawnWsl(shellArgs)
     const channel = wrapWslCommandProcess(child)
     if (stdinPayload !== undefined) {
-      // Through the channel, so a caller's later end() is the usual no-op, not a second stdin end.
-      channel.end(stdinPayload)
+      // Straight to wsl.exe: a write error (EPIPE when it exits unread) stays with the channel's
+      // ignored stdin errors, so its exit code and stderr report the failure. The channel's own
+      // end() then sees stdin already ended and adds nothing.
+      child.stdin.end(stdinPayload)
     }
     const endOnAbort = (): void => {
       channel.destroy(createSshOperationAbortError())
