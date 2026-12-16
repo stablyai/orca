@@ -56,10 +56,11 @@ function refusalWords(
 
 function listingRefusal(
   listing: HostBotListing | undefined,
-  label: string,
   desktopLabel: string,
-  t: Translate
+  t: Translate,
+  server?: MobileRelayHost
 ): string | undefined {
+  const label = server?.label ?? desktopLabel
   if (listing?.kind === 'update-needed') {
     return updateOrcaOn(label, t)
   }
@@ -70,7 +71,10 @@ function listingRefusal(
     return t('bots.list.offline', 'Offline')
   }
   if (!listing) {
-    return t('bots.new.checking', 'Checking…')
+    // A failed server read also leaves no listing, so only the desktop is known to be checking.
+    return server
+      ? t('bots.newAgentChatUnavailable', 'Unavailable')
+      : t('bots.new.checking', 'Checking…')
   }
   return listing.createRefusal && refusalWords(listing.createRefusal, label, desktopLabel, t)
 }
@@ -105,7 +109,7 @@ export function newBotComputers(args: {
     computer(
       LOCAL_EXECUTION_HOST_ID,
       desktopLabel,
-      listingRefusal(listingOf(LOCAL_EXECUTION_HOST_ID), desktopLabel, desktopLabel, t)
+      listingRefusal(listingOf(LOCAL_EXECUTION_HOST_ID), desktopLabel, t)
     ),
     ...args.serverHosts.map((host) =>
       computer(
@@ -114,7 +118,7 @@ export function newBotComputers(args: {
         host.relay === 'update-needed'
           ? updateOrcaOn(host.label, t)
           : (serverHostDownWord(host, t) ??
-              listingRefusal(listingOf(host.hostId), host.label, desktopLabel, t))
+              listingRefusal(listingOf(host.hostId), desktopLabel, t, host))
       )
     )
   ]
