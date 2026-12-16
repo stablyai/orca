@@ -167,7 +167,7 @@ async function persistSettingsUpdates(
       if (!shouldPublish()) {
         // An older host snapshot must publish before we reconcile the durable rail values.
         await ownerHydration.awaitOwnerWorktreeVisibilityDefaultsHydration(get)
-        await refreshAppRailSettings(set, get().settings, updates)
+        await refreshAppRailSettings(set, get().settings)
       }
     })
   }

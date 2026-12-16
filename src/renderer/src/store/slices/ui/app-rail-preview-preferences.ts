@@ -53,8 +53,7 @@ export async function waitForAppRailSettingsWrites(preview: AppRailPreview): Pro
 // A fenced reply may have committed or rolled back. A full fetch would cancel newer host changes.
 export async function refreshAppRailSettings(
   set: (update: (state: AppState) => Partial<AppState>) => void,
-  before: GlobalSettings | null,
-  updates: Partial<GlobalSettings>
+  before: GlobalSettings | null
 ): Promise<void> {
   if (!before) {
     return
@@ -76,7 +75,7 @@ export async function refreshAppRailSettings(
       'showPluginsButton',
       'showMobileButton'
     ] as const) {
-      if (!Object.hasOwn(updates, key) || before[key] !== settings[key]) {
+      if (before[key] !== settings[key]) {
         continue
       }
       const value = saved[key]
