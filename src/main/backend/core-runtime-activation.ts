@@ -131,9 +131,7 @@ export async function activateBackendRuntime(
   await timed('worktree-removals', () => prepareWorktreeRemovalsForStore(profileStore))
   const observedPaneIdentities = new AgentStatusObservedPaneIdentities()
   const observedStatusCapture = new AgentStatusObservedPaneIdentityCapture(observedPaneIdentities)
-  uninstallObservedStatusIdentity = agentHookServer.subscribeEnrichedStatus((e) =>
-    observedStatusCapture.observe(e)
-  )
+  uninstallObservedStatusIdentity = observedStatusCapture.subscribe(agentHookServer)
   const { startOrcadStats } = await import('../orcad/host-runtime/orcad-stats')
   const stats = startOrcadStats(runtimeUserDataPath, agentHookServer, registerCleanup, profileStore)
   await startOrcadAgentHookServer(agentHookServer, {

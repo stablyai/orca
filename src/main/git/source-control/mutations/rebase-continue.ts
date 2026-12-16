@@ -264,7 +264,7 @@ async function hasUnmergedPaths(
   try {
     let found = false
     let tail = ''
-    await gitStreamStdout(['ls-files', '-u'], {
+    await gitStreamStdout(['ls-files', '-u', '--', ':/'], {
       cwd: worktreePath,
       ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
