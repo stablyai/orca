@@ -3838,6 +3838,8 @@
         "handshakeTimeout": "Timed out while waiting for handshake",
         "hostKeyVerificationFailed": "Host key verification failed",
         "hostNotFound": "Host not found",
+        "partiallySynced_one": "Synced {{count}} host. Check the Port setting for {{hosts}} in ~/.ssh/config.",
+        "partiallySynced_other": "Synced {{count}} hosts. Check the Port setting for {{hosts}} in ~/.ssh/config.",
         "passphraseRequired": "Cannot parse privateKey: Encrypted private OpenSSH key detected, but no passphrase given",
         "permissionDenied": "Permission denied",
         "permissionDeniedPublickey": "Permission denied (publickey)"
