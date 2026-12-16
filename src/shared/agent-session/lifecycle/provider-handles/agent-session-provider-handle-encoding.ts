@@ -135,12 +135,13 @@ export function isAgentSessionProviderHandle(value: unknown): value is AgentSess
 
 /** Bound for a persisted key that names a handle in this namespace (`forkedFromKey`, `supersedesKey`). */
 export function isAgentSessionProviderHandleKeyFor(
-  handle: AgentSessionProviderHandle,
+  _handle: AgentSessionProviderHandle,
   value: unknown
 ): value is string {
-  return isLegacyNamespace(handle)
-    ? isAgentSessionProviderHandleField(value)
-    : typeof value === 'string' && value.length > 0 && value.length <= MAX_NEUTRAL_HANDLE_KEY_LENGTH
+  // Legacy Claude keys serialize both nativeId and resumeCursor (up to 512 chars each), exceeding 512 chars.
+  return (
+    typeof value === 'string' && value.length > 0 && value.length <= MAX_NEUTRAL_HANDLE_KEY_LENGTH
+  )
 }
 
 type StoredClaudeProviderHandle = { provider: 'claude'; sessionId: string; leafUuid: string | null }

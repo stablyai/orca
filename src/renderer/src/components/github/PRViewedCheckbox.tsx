@@ -22,6 +22,7 @@ export function PRViewedCheckbox({
         <button
           type="button"
           role="checkbox"
+          data-viewed-path={filePath}
           aria-checked={checked}
           aria-label={
             checked

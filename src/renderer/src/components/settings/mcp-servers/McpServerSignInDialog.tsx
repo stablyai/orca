@@ -1,10 +1,14 @@
 // Orca's own sign-in to a host server: "Finish in your browser" while the host waits for it. On this
-// computer the browser comes back to the host's listener; on a server, its address is pasted back.
+// computer the browser comes back to the host's listener; on a remote host from Desktop, a local
+// loopback listener catches the return and relays the query; on a paired web client (or if binding
+// fails), its address is pasted back.
 import React, { useEffect, useRef, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
 import {
   BotAppBrowserWait,
@@ -28,7 +32,14 @@ import {
   startMcpServerSignIn,
   waitMcpServerSignIn
 } from '@/runtime/mcp-servers/mcp-servers-client'
+import {
+  openOwnedRemoteLoopback,
+  type OwnedRemoteLoopbackHandle
+} from '@/runtime/mcp-servers/remote-oauth-loopback'
+import type { OauthLoopbackOutcome } from '../../../../../shared/oauth-loopback-ipc'
+import { finishRelayedMcpSignIn } from './mcp-server-sign-in-relay'
 import { mcpServerTitle } from './mcp-server-words'
+import { useStableMcpTarget } from './use-mcp-servers'
 
 export type McpSignInServer = { id: string; name: string; detail: string }
 
@@ -45,12 +56,30 @@ const RETRY_MS = 2_000
 function hostRefuses(error: unknown): boolean {
   return (
     error instanceof RuntimeRpcCallError &&
-    (error.code === 'mcp_servers_off' || error.code === 'mcp_server_gone')
+    (error.code === 'mcp_server_gone' || error.code === 'mcp_servers_off')
   )
 }
 
+/** Terminal wait errors that retrying cannot fix (flow ended/gone, invalid params, forbidden). */
+function isTerminalWaitError(error: unknown): boolean {
+  if (!(error instanceof RuntimeRpcCallError)) {
+    return false
+  }
+  if (
+    error.code === 'invalid_argument' ||
+    error.code === 'forbidden' ||
+    error.code === 'unauthorized' ||
+    error.code === 'method_not_found' ||
+    error.code === 'mcp_servers_not_yet' ||
+    error.code === 'mcp_server_no_sign_in'
+  ) {
+    return true
+  }
+  return error.code === 'runtime_error' && /no longer active/i.test(error.message)
+}
+
 function SignInFlow({
-  target,
+  target: givenTarget,
   hostName,
   server,
   onRetry,
@@ -63,22 +92,41 @@ function SignInFlow({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const target = useStableMcpTarget(givenTarget)
   const title = mcpServerTitle(server.name)
-  const paste = target.kind === 'environment'
+  const remote = target.kind === 'environment' || isPairedWebClientWindow()
+  const canCatchLocally =
+    target.kind === 'environment' &&
+    !isPairedWebClientWindow() &&
+    window.api?.oauthLoopback !== undefined
+  const [showPaste, setShowPaste] = useState(remote && !canCatchLocally)
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' })
   const flowRef = useRef<string | null>(null)
-  // A newer onClose from the parent must not restart the sign-in.
+  const loopbackRef = useRef<OwnedRemoteLoopbackHandle | null>(null)
+  const callbackReceivedRef = useRef(false)
+  // Keep display callbacks/strings in refs so re-renders never restart sign-in and open another tab.
   const closeRef = useRef(onClose)
+  const tRef = useRef(t)
+  const hostNameRef = useRef(hostName)
+  const titleRef = useRef(title)
   useEffect(() => {
     closeRef.current = onClose
-  }, [onClose])
+    tRef.current = t
+    hostNameRef.current = hostName
+    titleRef.current = title
+  }, [onClose, t, hostName, title])
   const serverId = server.id
   useEffect(() => {
     let live = true
+    let settledOutcome: OauthLoopbackOutcome | null = null
     const fail = (line: string): void => {
-      if (live) {
-        setPhase({ kind: 'failed', line })
+      if (!live) {
+        return
       }
+      live = false
+      loopbackRef.current?.cancel()
+      loopbackRef.current = null
+      setPhase({ kind: 'failed', line })
     }
     const follow = async (flowId: string, revision: number, expiresAt: number): Promise<void> => {
       while (live) {
@@ -86,10 +134,15 @@ function SignInFlow({
         try {
           view = await waitMcpServerSignIn(target, flowId, revision)
         } catch (error) {
-          // A dropped connection retries until the attempt would have expired; the host forgets it then.
-          if (Date.now() > expiresAt || hostRefuses(error)) {
+          if (hostRefuses(error) || isTerminalWaitError(error)) {
             flowRef.current = null
-            fail(botToolSignInFailureWords('expired', hostName, t))
+            fail(botToolErrorMessage(error))
+            return
+          }
+          // A dropped connection retries until the attempt would have expired; the host forgets it then.
+          if (Date.now() > expiresAt) {
+            flowRef.current = null
+            fail(botToolSignInFailureWords('expired', hostNameRef.current, tRef.current))
             return
           }
           await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
@@ -101,50 +154,147 @@ function SignInFlow({
         revision = view.revision
         if (view.state === 'done') {
           flowRef.current = null
+          settledOutcome = { ok: true }
           toast.success(
-            t('settings.mcpServers.signedInToast', 'Signed in to {{name}}', { name: title })
+            tRef.current('settings.mcpServers.signedInToast', 'Signed in to {{name}}', {
+              name: titleRef.current
+            })
           )
           closeRef.current()
           return
         }
         if (view.state === 'failed') {
           flowRef.current = null
-          fail(botToolSignInFailureWords(view.code, hostName, t))
+          const line = botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current)
+          settledOutcome = { ok: false, line }
+          fail(line)
           return
         }
-        setPhase(view.state === 'waiting' ? { kind: 'waiting', view } : { kind: 'finishing' })
+        setPhase(
+          view.state === 'waiting' && !callbackReceivedRef.current
+            ? { kind: 'waiting', view }
+            : { kind: 'finishing' }
+        )
       }
     }
-    void startMcpServerSignIn(target, serverId, paste ? 'paste' : 'routed').then(
-      (view) => {
+    callbackReceivedRef.current = false
+    const start = async (): Promise<void> => {
+      let loopback: OwnedRemoteLoopbackHandle | null = null
+      if (canCatchLocally) {
+        loopback = await openOwnedRemoteLoopback()
         if (!live) {
+          loopback?.cancel()
+          return
+        }
+        loopbackRef.current = loopback
+      }
+      const view = await startMcpServerSignIn(
+        target,
+        serverId,
+        remote ? 'paste' : 'routed',
+        loopback?.port
+      )
+      if (!live) {
+        loopback?.cancel()
+        cancelMcpServerSignIn(target, view.flowId)
+        return
+      }
+      if (view.state === 'failed') {
+        loopback?.cancel()
+        fail(botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current))
+        return
+      }
+      if (view.state !== 'waiting') {
+        loopback?.cancel()
+        return
+      }
+      flowRef.current = view.flowId
+      let relayed = false
+      let listenerEnded = false
+      if (loopback) {
+        relayed = await loopback.armForAttempt(
+          view,
+          ({ query }) => {
+            callbackReceivedRef.current = true
+            if (live) {
+              setPhase({ kind: 'finishing' })
+            }
+            return finishRelayedMcpSignIn({
+              target,
+              flowId: view.flowId,
+              query,
+              expiresAt: view.expiresAt,
+              retryMs: RETRY_MS,
+              isLive: () => live,
+              getSettledOutcome: () => settledOutcome,
+              isTerminalWaitError: (error) => hostRefuses(error) || isTerminalWaitError(error),
+              failureWords: (code) =>
+                botToolSignInFailureWords(code, hostNameRef.current, tRef.current),
+              onTerminalError: (message, cancelHost) => {
+                if (flowRef.current === view.flowId) {
+                  flowRef.current = null
+                  if (cancelHost) {
+                    cancelMcpServerSignIn(target, view.flowId)
+                  }
+                }
+                fail(message)
+              }
+            })
+          },
+          () => {
+            listenerEnded = true
+            if (live && !callbackReceivedRef.current) {
+              setShowPaste(true)
+            }
+          }
+        )
+        if (!live) {
+          loopback.cancel()
           cancelMcpServerSignIn(target, view.flowId)
           return
         }
-        if (view.state === 'failed') {
-          fail(botToolSignInFailureWords(view.code, hostName, t))
-          return
-        }
-        if (view.state !== 'waiting') {
-          return
-        }
-        flowRef.current = view.flowId
-        openPage(view.authorizationUrl)
-        setPhase({ kind: 'waiting', view })
-        void follow(view.flowId, view.revision, view.expiresAt)
-      },
-      (error: unknown) => fail(botToolErrorMessage(error))
-    )
+      }
+      setShowPaste(remote && (!relayed || listenerEnded))
+      openPage(view.authorizationUrl)
+      setPhase({ kind: 'waiting', view })
+      void follow(view.flowId, view.revision, view.expiresAt)
+    }
+    void start().catch((error: unknown) => {
+      loopbackRef.current?.cancel()
+      loopbackRef.current = null
+      fail(botToolErrorMessage(error))
+    })
     return () => {
       live = false
-      // Closing here ends a sign-in the host runs for a paste nobody can make any more.
-      if (flowRef.current && paste) {
+      loopbackRef.current?.cancel()
+      loopbackRef.current = null
+      // Closing here ends a remote sign-in whose local catcher or paste surface is gone.
+      if (flowRef.current && remote && !callbackReceivedRef.current) {
         cancelMcpServerSignIn(target, flowRef.current)
       }
     }
-  }, [target, serverId, paste, hostName, title, t])
+  }, [target, serverId, remote, canCatchLocally])
 
   const logo = <BotToolLogo name={server.name} detail={server.detail} size="lg" />
+  if (phase.kind === 'starting') {
+    return (
+      <BotAppOutcome
+        logo={logo}
+        title={t('settings.mcpServers.signInStarting', 'Starting sign-in…')}
+        line={
+          <span className="inline-flex items-center gap-1.5">
+            <Loader2 className="size-3.5 animate-spin" />
+            {t('settings.mcpServers.signInChecking', 'Checking {{app}}…', { app: title })}
+          </span>
+        }
+        actions={
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            {t('bots.apps.close', 'Close')}
+          </Button>
+        }
+      />
+    )
+  }
   if (phase.kind === 'failed') {
     return (
       <BotAppOutcome
@@ -177,7 +327,7 @@ function SignInFlow({
       onClose={onClose}
       onOpenAgain={waiting ? () => openPage(waiting.authorizationUrl) : undefined}
       footer={
-        paste && waiting ? (
+        showPaste && waiting ? (
           <SignInAddressPaste
             hint={t(
               'components.bots.toolSignIn.pasteLanded',

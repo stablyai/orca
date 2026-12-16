@@ -1,15 +1,19 @@
 import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
 import type {
   WorkspaceCleanupFailure,
+  WorkspaceCleanupKeptReplacementFolder,
   WorkspaceCleanupRemoveOptions,
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import {
   getSkippedAncestorMessage,
-  isStrictWorkspaceCleanupDescendant,
+  getWorkspaceCleanupCandidatePathKey,
+  hasStrictWorkspaceCleanupAncestorIn,
+  WorkspaceCleanupBlockerIndex,
   type SkippedWorkspaceCleanupAncestor
 } from './workspace-cleanup-ancestor-skips'
 import {
+  createWorkspaceCleanupErrorFailure,
   getWorkspaceCleanupTimeoutFailure,
   trackWorkspaceCleanupLateSettlement,
   waitForWorkspaceCleanupRemovalWithTimeout,
@@ -29,7 +33,7 @@ type WorkspaceCleanupRemoveCandidates = (
 
 type PostBatchLateSettlementState = {
   skippedAncestors: SkippedWorkspaceCleanupAncestor[]
-  failedCandidates: WorkspaceCleanupCandidate[]
+  blockerIndex: WorkspaceCleanupBlockerIndex
   failures: WorkspaceCleanupFailure[]
   supersededTimeouts: WeakSet<WorkspaceCleanupFailure>
   provisionallyBlocked: Set<WorkspaceCleanupCandidate>
@@ -59,7 +63,7 @@ export function createPostBatchLateSettlementReporter({
   onRowStarted
 }: {
   skippedAncestors: readonly SkippedWorkspaceCleanupAncestor[]
-  failedCandidates: readonly WorkspaceCleanupCandidate[]
+  failedCandidates: Iterable<WorkspaceCleanupCandidate>
   provisionallyBlocked: ReadonlySet<WorkspaceCleanupCandidate>
   removeCandidates: WorkspaceCleanupRemoveCandidates
   removalTimeoutMs: number
@@ -72,22 +76,37 @@ export function createPostBatchLateSettlementReporter({
   const retainedSkippedAncestors = skippedAncestors
     .filter((entry) => entry.provisional)
     .map((entry) => ({ ...entry, failure: { ...entry.failure } }))
-  const retainedCandidates = failedCandidates.filter(
-    (candidate) =>
-      provisionallyBlocked.has(candidate) &&
-      retainedSkippedAncestors.some(
-        (entry) =>
-          getWorkspaceCleanupCandidateIdentity(entry.candidate) ===
-            getWorkspaceCleanupCandidateIdentity(candidate) ||
-          isStrictWorkspaceCleanupDescendant(entry.candidate, candidate)
-      )
+  const retainedAncestorIdentities = new Set(
+    retainedSkippedAncestors.map((entry) => getWorkspaceCleanupCandidateIdentity(entry.candidate))
   )
+  const retainedAncestorPathKeys = new Set(
+    retainedSkippedAncestors.map((entry) => getWorkspaceCleanupCandidatePathKey(entry.candidate))
+  )
+  const blockerIndex = new WorkspaceCleanupBlockerIndex()
+  const retainedProvisionallyBlocked = new Set<WorkspaceCleanupCandidate>()
+  const retainedCandidateIdentities = new Set<string>()
+  if (retainedSkippedAncestors.length > 0) {
+    for (const candidate of failedCandidates) {
+      if (!provisionallyBlocked.has(candidate)) {
+        continue
+      }
+      const identity = getWorkspaceCleanupCandidateIdentity(candidate)
+      if (
+        retainedAncestorIdentities.has(identity) ||
+        hasStrictWorkspaceCleanupAncestorIn(candidate, retainedAncestorPathKeys)
+      ) {
+        blockerIndex.add(candidate)
+        retainedProvisionallyBlocked.add(candidate)
+        retainedCandidateIdentities.add(identity)
+      }
+    }
+  }
   const state: PostBatchLateSettlementState = {
     skippedAncestors: retainedSkippedAncestors,
-    failedCandidates: retainedCandidates,
+    blockerIndex,
     failures: retainedSkippedAncestors.map((entry) => entry.failure),
     supersededTimeouts: new WeakSet(),
-    provisionallyBlocked: new Set(retainedCandidates),
+    provisionallyBlocked: retainedProvisionallyBlocked,
     removeCandidates,
     removalTimeoutMs,
     removalSettlementGraceMs,
@@ -107,7 +126,11 @@ export function createPostBatchLateSettlementReporter({
         const failures = reconciled.result.failures.filter(
           (failure) => !state.supersededTimeouts.has(failure)
         )
-        if (reconciled.result.removedIds.length > 0 || failures.length > 0) {
+        if (
+          reconciled.result.removedIds.length > 0 ||
+          failures.length > 0 ||
+          (reconciled.result.keptReplacementFolders?.length ?? 0) > 0
+        ) {
           reportResult({ ...reconciled.result, failures }, reconciled.pendingSettlementFailures)
         }
       })
@@ -116,9 +139,6 @@ export function createPostBatchLateSettlementReporter({
       })
     reportResult(result)
   }
-  const retainedCandidateIdentities = new Set(
-    retainedCandidates.map((candidate) => getWorkspaceCleanupCandidateIdentity(candidate))
-  )
   const reportWithoutReconciliation: WorkspaceCleanupLateSettlementReporter = (
     _candidate,
     result
@@ -141,32 +161,27 @@ async function reconcilePostBatchLateSettlement(
   pendingSettlementFailures?: ReadonlySet<WorkspaceCleanupFailure>
 }> {
   const settledIdentity = getWorkspaceCleanupCandidateIdentity(settledCandidateIdentity)
-  const settledCandidate = state.failedCandidates.find(
-    (candidate) => getWorkspaceCleanupCandidateIdentity(candidate) === settledIdentity
-  )
+  const settledCandidate = state.blockerIndex.findByIdentity(settledIdentity)
   if (settledCandidate) {
     state.provisionallyBlocked.delete(settledCandidate)
-    if (lateResult.failures.length === 0) {
-      removeArrayEntry(state.failedCandidates, settledCandidate)
+    if (
+      lateResult.failures.length === 0 &&
+      (lateResult.keptReplacementFolders?.length ?? 0) === 0
+    ) {
+      state.blockerIndex.remove(settledCandidate)
     }
   }
 
   const removedIds: string[] = []
   const removedIdentities: string[] = []
   const lateFailures: WorkspaceCleanupFailure[] = []
+  const keptReplacementFolders: WorkspaceCleanupKeptReplacementFolder[] = []
   const pendingSettlementFailures = new Set<WorkspaceCleanupFailure>()
-  const findBlockingDescendants = (
-    candidate: WorkspaceCleanupCandidate
-  ): WorkspaceCleanupCandidate[] =>
-    state.failedCandidates.filter((failedCandidate) =>
-      isStrictWorkspaceCleanupDescendant(candidate, failedCandidate)
-    )
 
   const { unblocked, updatedFailures } = reclassifySkippedWorkspaceCleanupAncestors({
     skippedAncestors: state.skippedAncestors,
-    findBlockingDescendants,
+    blockerIndex: state.blockerIndex,
     provisionallyBlocked: state.provisionallyBlocked,
-    failedCandidates: state.failedCandidates,
     failures: state.failures
   })
   lateFailures.push(...updatedFailures)
@@ -174,20 +189,22 @@ async function reconcilePostBatchLateSettlement(
   // Retry deepest descendants first so failed parents block ancestors before their retries.
   unblocked.sort((a, b) => b.path.length - a.path.length)
   for (const ancestor of unblocked) {
-    const blockers = findBlockingDescendants(ancestor)
+    const blockers = state.blockerIndex.findBlockingDescendants(ancestor)
     if (blockers.length > 0) {
       const provisional = blockers.every((blocker) => state.provisionallyBlocked.has(blocker))
       const failure: WorkspaceCleanupFailure = {
         worktreeId: ancestor.worktreeId,
         executionHostId: getWorkspaceCleanupCandidateHostId(ancestor),
         displayName: ancestor.displayName,
+        ...(ancestor.branch ? { branch: ancestor.branch } : {}),
         provisional,
+        ...(!provisional ? { reasonCode: 'nested-workspace-failed' as const } : {}),
         message: getSkippedAncestorMessage(provisional)
       }
       if (provisional) {
         state.provisionallyBlocked.add(ancestor)
       }
-      state.failedCandidates.push(ancestor)
+      state.blockerIndex.add(ancestor)
       state.skippedAncestors.push({ candidate: ancestor, failure, provisional })
       state.failures.push(failure)
       lateFailures.push(failure)
@@ -205,13 +222,8 @@ async function reconcilePostBatchLateSettlement(
         approvedCandidates: [ancestor]
       })
     } catch (error: unknown) {
-      state.failedCandidates.push(ancestor)
-      lateFailures.push({
-        worktreeId: ancestor.worktreeId,
-        executionHostId: getWorkspaceCleanupCandidateHostId(ancestor),
-        displayName: ancestor.displayName,
-        message: error instanceof Error ? error.message : String(error)
-      })
+      state.blockerIndex.add(ancestor)
+      lateFailures.push(createWorkspaceCleanupErrorFailure(ancestor, error))
       continue
     }
     const outcome = await waitForWorkspaceCleanupRemovalWithTimeout(
@@ -221,7 +233,7 @@ async function reconcilePostBatchLateSettlement(
     )
     if (outcome.status === 'unresolved') {
       const timeoutFailure = getWorkspaceCleanupTimeoutFailure(ancestor)
-      state.failedCandidates.push(ancestor)
+      state.blockerIndex.add(ancestor)
       state.provisionallyBlocked.add(ancestor)
       lateFailures.push(timeoutFailure)
       pendingSettlementFailures.add(timeoutFailure)
@@ -233,33 +245,31 @@ async function reconcilePostBatchLateSettlement(
       })
       continue
     }
-    const result =
+    const result: WorkspaceCleanupRemoveResult =
       outcome.status === 'fulfilled'
         ? outcome.result
         : {
             removedIds: [],
             removedIdentities: [],
-            failures: [
-              {
-                worktreeId: ancestor.worktreeId,
-                executionHostId: getWorkspaceCleanupCandidateHostId(ancestor),
-                displayName: ancestor.displayName,
-                message:
-                  outcome.error instanceof Error ? outcome.error.message : String(outcome.error)
-              }
-            ]
+            failures: [createWorkspaceCleanupErrorFailure(ancestor, outcome.error)]
           }
     removedIds.push(...result.removedIds)
     removedIdentities.push(...(result.removedIdentities ?? []))
-    if (result.failures.length > 0) {
-      state.failedCandidates.push(ancestor)
+    keptReplacementFolders.push(...(result.keptReplacementFolders ?? []))
+    if (result.failures.length > 0 || (result.keptReplacementFolders?.length ?? 0) > 0) {
+      state.blockerIndex.add(ancestor)
       lateFailures.push(...result.failures)
     }
   }
 
   releaseSettledPostBatchState(state)
   return {
-    result: { removedIds, removedIdentities, failures: lateFailures },
+    result: {
+      removedIds,
+      removedIdentities,
+      failures: lateFailures,
+      ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {})
+    },
     pendingSettlementFailures:
       pendingSettlementFailures.size > 0 ? pendingSettlementFailures : undefined
   }
@@ -271,16 +281,9 @@ function releaseSettledPostBatchState(state: PostBatchLateSettlementState): void
   }
   // Once ancestor state cannot change, remaining settlements report independently without retaining batch/candidate state.
   state.skippedAncestors.length = 0
-  state.failedCandidates.length = 0
+  state.blockerIndex.clear()
   state.failures.length = 0
   state.provisionallyBlocked.clear()
   state.removeCandidates = null
   state.onRowStarted = undefined
-}
-
-function removeArrayEntry<T>(entries: T[], entry: T): void {
-  const index = entries.indexOf(entry)
-  if (index !== -1) {
-    entries.splice(index, 1)
-  }
 }

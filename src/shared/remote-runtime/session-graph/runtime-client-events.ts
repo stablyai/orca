@@ -22,6 +22,7 @@ export type RuntimeClientEvent =
       acknowledgement: NotificationAttentionAcknowledgement
     }
   | { type: 'reposChanged' }
+  | { type: 'botQueueFollowUpsChanged'; queueFollowUps: boolean }
   | { type: 'nativeChatQueueFollowUpsChanged'; queueFollowUps: boolean }
   | { type: 'nativeChatCiResultLinesChanged'; ciResultLines: boolean }
   /** The Workspace options UI state changed; a mirroring phone re-reads it. */
@@ -81,6 +82,9 @@ export type RuntimeClientEvent =
   | { type: 'orchestrationSessionWorkersChanged'; sessionId: string }
   /** Any Dispatch was written, by a chat or a terminal; desktops re-read this host's worker lineage. Old clients drop it. */
   | { type: 'agentOrchestrationChanged' }
+  /** Activity's read / clear / unread marks changed on this host; clients read what changed since their revision. Old clients drop it. */
+  /** `accountId`: a workspace teammate's own marks moved, delivered to that teammate alone. */
+  | { type: 'activityMarksChanged'; accountId?: string }
   /** A paired computer handed back replies to this host's agents' asks; their cards re-read. Old clients drop it. */
   | { type: 'peerMailReturned' }
   /** This host's MCP server list changed; clients showing it re-read. Old clients drop it. */
@@ -108,6 +112,7 @@ export type RuntimeClientEvent =
 export type RuntimeClientEventStreamMessage =
   | ({ type: 'ready'; subscriptionId: string } & {
       snapshot?: {
+        botQueueFollowUps?: boolean
         nativeChatQueueFollowUps?: boolean
         nativeChatCiResultLines?: boolean
         repos?: unknown[]

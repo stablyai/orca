@@ -1,6 +1,8 @@
 // How a look-around command reads as shell text: its characters, its chain parts and their words,
 // and the shell syntax named when a part isn't plain words.
 
+import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
+
 /** The shell a command runs in: Bash (or Codex's sh wrapper), or Claude's PowerShell tool on Windows. */
 export type LookAroundShell = 'bash' | 'powershell'
 
@@ -82,29 +84,51 @@ export const TRAILING_REDIRECT: Record<LookAroundShell, RegExp> = {
   powershell: /[ \t]+2>&1$/
 }
 
-/** Codex shows a command as its argv joined by shlex, `/bin/zsh -lc <command>`: a bare shell name
- *  or a system shell path, and nothing else before it, or the prefix could itself run something.
- *  The command is one word of literal runs: 'single quotes', "double quotes" with no `$`, `` ` ``
- *  or `!` and only shlex's `\"` and `\\` escapes, and `\'`. Single-quoted runs never touch, since
- *  zsh's RC_QUOTES reads `''` as `'`. */
-const SHELL_WRAPPER =
-  /^(?:(?:\/usr|\/usr\/local|\/opt\/homebrew)?\/bin\/)?(?:ba|z)?sh[ \t]+-l?c[ \t]+((?:'[^']*'(?!')|"(?:[^"\\$`!]|\\["\\])*"|\\')+)$/
+/** One argv word as shlex joins it: literal runs of 'single quotes', "double quotes" with no `$`,
+ *  `` ` `` or `!` and only shlex's `\"` and `\\` escapes, and `\'`. Single-quoted runs never touch,
+ *  since zsh's RC_QUOTES reads `''` as `'`. */
+const SHLEX_WORD = String.raw`((?:'[^']*'(?!')|"(?:[^"\\$\`!]|\\["\\])*"|\\')+)`
 const LITERAL_RUN = /'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(')/g
+
+function shlexWord(word: string): string {
+  return word.replace(
+    LITERAL_RUN,
+    (_, single, double, quote) => single ?? double?.replace(/\\(.)/g, '$1') ?? quote
+  )
+}
+
+/** Codex shows a command as its argv joined by shlex, `/bin/zsh -lc <command>`: a bare shell name
+ *  or a system shell path, and nothing else before it, or the prefix could itself run something. */
+const SHELL_WRAPPER = new RegExp(
+  String.raw`^(?:(?:\/usr|\/usr\/local|\/opt\/homebrew)?\/bin\/)?(?:ba|z)?sh[ \t]+-l?c[ \t]+${SHLEX_WORD}$`
+)
 
 /** The command a shell wrapper runs, checked whole; anything else unchanged. */
 export function unwrapShell(command: string): string {
   const trimmed = trimBlanks(command)
   const wrapped = SHELL_WRAPPER.exec(trimmed)
-  return wrapped
-    ? wrapped[1].replace(
-        LITERAL_RUN,
-        (_, single, double, quote) => single ?? double?.replace(/\\(.)/g, '$1') ?? quote
-      )
-    : trimmed
+  return wrapped ? shlexWord(wrapped[1]) : trimmed
+}
+
+/** Codex on Windows runs a non-login command as `<powershell> -NoProfile -Command <script>`,
+ *  shlex-joined. Only the system's Windows PowerShell or an installed PowerShell 7 may be the
+ *  prefix, and `-NoProfile` is required so startup profiles never run outside the approved read. */
+const POWERSHELL_WRAPPER = new RegExp(
+  String.raw`^${SHLEX_WORD}[ \t]+-NoProfile[ \t]+-Command[ \t]+${SHLEX_WORD}$`
+)
+const SYSTEM_POWERSHELL =
+  /^[a-z]:\\(?:windows\\system32\\windowspowershell\\v1\.0\\powershell|program files\\powershell\\\d+(?:-preview)?\\pwsh)\.exe$/
+
+/** The script a Codex PowerShell wrapper runs, or null when the command isn't one. */
+export function unwrapCodexPowerShell(command: string): string | null {
+  const wrapped = POWERSHELL_WRAPPER.exec(command)
+  return wrapped && SYSTEM_POWERSHELL.test(shlexWord(wrapped[1]).toLowerCase())
+    ? shlexWord(wrapped[2])
+    : null
 }
 
 /** How a bot's preamble names this session's own CLI on POSIX; Orca seals the variable. */
-export const BOT_CLI_PREFIX = '"${ORCA_CLI_COMMAND:-orca}" '
+export const BOT_CLI_PREFIX = `${ORCA_CLI_SHELL_LAUNCHER} `
 
 /** Shell syntax a look-around command may not use, named for the refusal, with the matched text or not. */
 const SHELL_SYNTAX: readonly (readonly [RegExp, string, boolean])[] = [

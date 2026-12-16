@@ -8,6 +8,10 @@ import {
   type WorkerDockEntry
 } from '../../../../../../src/shared/orchestration/dock/worker-dock'
 import type { BotChatTreeWorker } from '../../../../../../src/shared/bots/bot-chat-tree'
+import {
+  workerActivityBadgeLabel,
+  workerDockActivityBadge
+} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
@@ -16,13 +20,15 @@ import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup } from '../../../../components/list/ListGroup'
 import { MobileBotWorkerRow } from '../../../../bots/MobileBotWorkerRow'
-import { colors, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
+import { MobileNativeChatEventIcon } from '../../transcript/messages/MobileNativeChatEventRow'
+import { spacing, typography } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { dispatchOpener } from '../prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../prompts/use-mobile-worker-approvals'
-import { trayStripStyles as strip } from './mobile-native-chat-tray-strip-styles'
+import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
 
 type DockRow = WorkerDockEntry & { question?: string }
 
@@ -50,8 +56,8 @@ function stateLabel(t: Translate, state: WorkerDockEntry['state']): string | und
   }
 }
 
-/** "3 workers · 1 needs you", in the desktop dock's words. */
-function summary(t: Translate, rows: readonly DockRow[]): string {
+/** "3 workers" and "1 needs you", in the desktop dock's words. */
+function summary(t: Translate, rows: readonly DockRow[]): { count: string; status: string } {
   const workers = rows.filter((row) => row.kind === 'worker').length
   const count = workers
     ? t('components.native-chat.workerDock.workerCount', '{{count}} workers', {
@@ -83,7 +89,7 @@ function summary(t: Translate, rows: readonly DockRow[]): string {
         })
       : ''
   ]
-  return [count, ...status].filter(Boolean).join(' · ')
+  return { count, status: status.filter(Boolean).join(' · ') }
 }
 
 function dotState(state: WorkerDockEntry['state']): AgentDotState {
@@ -134,7 +140,10 @@ function MobileNativeChatWorkerDockImpl({
   /** Open worker approvals: their workers read as waiting on you, and the card answers them. */
   approvals: readonly MobileWorkerApproval[]
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const strip = useThemedStyles(trayStripStylesSheet)
+  const stripList = useTrayStripListStyle()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const openSender = useContext(MobileAgentMessageOpenContext)
   const [open, setOpen] = useState(false)
@@ -195,14 +204,30 @@ function MobileNativeChatWorkerDockImpl({
               row.question === undefined
                 ? dispatchOpener(openSender, row.dispatchId, row.name)
                 : null
-            const reason = row.state === 'failed' || row.state === 'unexpected' ? row.reason : null
+            const badge = workerDockActivityBadge(row)
+            const preciseState = badge
+              ? workerActivityBadgeLabel(badge, t)
+              : stateLabel(t, row.state)
+            const question = row.question?.trim() || null
+            const reason =
+              row.state === 'failed' || row.state === 'unexpected'
+                ? row.reason?.trim() || null
+                : null
             return (
               <MobileBotWorkerRow
                 key={row.id}
                 bot={NO_BOT}
                 worker={treeWorker(row)}
                 nested={false}
-                subtitle={row.question ?? reason ?? stateLabel(t, row.state)}
+                subtitle={question ?? reason ?? preciseState}
+                stateLabel={preciseState}
+                leading={
+                  badge ? (
+                    <MobileNativeChatEventIcon badge={badge}>
+                      <MobileAgentIcon agentId={row.agent ?? 'unknown'} size={14} />
+                    </MobileNativeChatEventIcon>
+                  ) : undefined
+                }
                 onOpen={() => {
                   afterClose.current = openWorker
                   close()
@@ -220,27 +245,38 @@ function MobileNativeChatWorkerDockImpl({
       </View>
     </BottomDrawer>
   )
-  const line = shown.length > 0 ? summary(t, shown) : null
+  const parts = shown.length > 0 ? summary(t, shown) : null
+  const line = parts?.status ? `${parts.count} · ${parts.status}` : parts?.count
   return (
     <>
-      {line === null ? null : (
-        <View style={strip.list} testID="worker-dock-strip">
-          <View style={strip.box}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={line}
-              hitSlop={spacing.xs}
-              style={({ pressed }) => [strip.header, pressed && strip.pressed]}
-              onPress={() => setOpen(true)}
-            >
-              <AgentStateDot state={dotState(shown[0].state)} decorative />
-              <Text style={styles.line} numberOfLines={1} ellipsizeMode="tail">
-                {line}
-              </Text>
-              <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
-            </Pressable>
-          </View>
-        </View>
+      {parts === null ? null : (
+        <Pressable
+          testID="worker-dock-strip"
+          accessibilityRole="button"
+          accessibilityLabel={line}
+          style={[stripList, styles.hitArea]}
+          onPress={() => setOpen(true)}
+        >
+          {({ pressed }) => (
+            <View style={strip.box}>
+              <View style={[strip.header, styles.header, pressed && strip.pressed]}>
+                <View style={styles.dotSlot}>
+                  <AgentStateDot
+                    state={dotState(shown[0].state)}
+                    size={WORKER_DOCK_RING_SIZE}
+                    ringStrokeWidth={WORKER_DOCK_RING_STROKE}
+                    decorative
+                  />
+                </View>
+                <Text style={styles.line} numberOfLines={1} ellipsizeMode="tail">
+                  {parts.count}
+                  {parts.status ? <Text style={styles.status}>{` · ${parts.status}`}</Text> : null}
+                </Text>
+                <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
+              </View>
+            </View>
+          )}
+        </Pressable>
       )}
       {sheet}
     </>
@@ -249,13 +285,35 @@ function MobileNativeChatWorkerDockImpl({
 
 export const MobileNativeChatWorkerDock = memo(MobileNativeChatWorkerDockImpl)
 
-const styles = themedStyleSheet(() => ({
+// Centred in the shell strip's 14pt icon slot, so mark and label share that strip's columns at any zoom.
+const WORKER_DOCK_SLOT_SIZE = 14
+const WORKER_DOCK_RING_SIZE = 12
+const WORKER_DOCK_RING_STROKE = 1.5
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  // The strip's 4pt vertical margins as padding: the clipped 36pt box keeps a 44pt tap target.
+  hitArea: {
+    marginVertical: 0,
+    paddingVertical: spacing.xs
+  },
+  header: {
+    gap: spacing.xs
+  },
+  dotSlot: {
+    width: WORKER_DOCK_SLOT_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   line: {
     flex: 1,
     minWidth: 0,
     color: colors.textPrimary,
     fontSize: typography.metaSize,
     fontWeight: '500'
+  },
+  status: {
+    color: colors.textMuted,
+    fontWeight: '400'
   },
   body: { paddingBottom: spacing.lg },
   footer: {

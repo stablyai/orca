@@ -68,7 +68,8 @@ export function AgentLaunchSetupButton({
     onOpenChange?.(next)
   }
   const panel = (autoFocus: boolean) => (
-    <div className="min-h-0 overflow-y-auto scrollbar-sleek">
+    // Why flex: the panel's min-h-0 shrinks the model list, so a capped card never clips the Launch row.
+    <div className="flex min-h-0 flex-col overflow-y-auto scrollbar-sleek">
       {setup.ready ? (
         <AgentLaunchSetupPanel
           entry={entry}

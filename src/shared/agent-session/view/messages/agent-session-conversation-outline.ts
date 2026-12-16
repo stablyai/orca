@@ -11,7 +11,9 @@ import {
   nativeChatRowRendersContent
 } from '../../../native-chat/transcript/row-content/native-chat-row-content'
 import { withoutSentImagePromptMarkers } from '../../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { isNativeChatDirectiveLine } from '../../../native-chat/visuals/native-chat-visual-directive'
 import { iterateProcessOutputLines } from '../../../process-observation/process-output-field-scanner'
+import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
 import { agentJournalSubmissionKey } from '../../journal/agent-session-journal-item-key'
 import { dispatchWasWithdrawn } from '../../requests/structured-agent-session-dispatch-rejection'
 import { projectStructuredAgentSessionMessages } from '../structured-agent-session-message-projection'
@@ -69,7 +71,7 @@ export function nativeChatUserMessagePreview(
 
 const replies = new WeakMap<readonly NativeChatBlock[], string>()
 
-/** An assistant message as preview prose: fenced code, rules and markdown markers
+/** An assistant message as preview prose: fenced code, directive lines, rules and markdown markers
  *  dropped, cut to the preview cap. */
 export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string {
   const cached = replies.get(blocks)
@@ -78,15 +80,14 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
   }
   const lines: string[] = []
   let length = 0
-  let fenced = false
+  const fences = createMarkdownFenceTracker()
   // Lazily, stopping at the cap: a reply can be many thousands of lines.
   for (const raw of iterateProcessOutputLines(deriveNativeChatRowContent(blocks).markdown)) {
     const line = raw.trim()
-    if (line.startsWith('```')) {
-      fenced = !fenced
+    if (fences.consume(line) || fences.insideFence) {
       continue
     }
-    if (fenced) {
+    if (isNativeChatDirectiveLine(raw)) {
       continue
     }
     const plain = line

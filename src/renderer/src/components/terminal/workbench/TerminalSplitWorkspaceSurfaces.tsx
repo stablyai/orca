@@ -1,4 +1,5 @@
 import { useAnyBrowserGuestNeedsPaint } from '../../browser-pane/host-guest/retention/browser-guest-paint-retention'
+import { NativeChatSurfaceHost } from '../../native-chat/pane/routing/NativeChatSurfaceHost'
 import { WorktreeSplitSurface } from './TerminalWorktreeSplitSurface'
 import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup-terminal-tab-hold'
 import { hasPendingBackgroundMounts } from '../workspace-mounting/activation-deferred-tab-admission'
@@ -32,6 +33,8 @@ export function TerminalSplitWorkspaceSurfaces({
   if (!anyMountedWorktreeHasLayout) {
     return null
   }
+  const activeChatWorktreeId =
+    activeView === 'terminal' && Boolean(effectiveActiveLayout) ? renderedActiveWorktreeId : null
   return (
     <div
       className={`relative flex flex-1 min-w-0 min-h-0 overflow-hidden${
@@ -87,6 +90,10 @@ export function TerminalSplitWorkspaceSurfaces({
             />
           )
         })}
+      <NativeChatSurfaceHost
+        activeWorktreeId={activeChatWorktreeId}
+        isTerminalViewActive={activeView === 'terminal'}
+      />
     </div>
   )
 }

@@ -3,6 +3,16 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 
 type ExportedPaneKeyPty = Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'connected' | 'spawnPaneKey'>
 
+/** True when any connected PTY carries an exported spawnPaneKey that could follow a re-homed pane. */
+export function hasConnectedExportedPaneKey(records: Iterable<ExportedPaneKeyPty>): boolean {
+  for (const pty of records) {
+    if (pty.connected && pty.spawnPaneKey) {
+      return true
+    }
+  }
+  return false
+}
+
 /**
  * A live terminal shown in a pane other than the one its env exported (a restart re-homed it into
  * a new tab) keeps posting hooks under the exported key, so that key's agent status follows it.
@@ -13,20 +23,35 @@ export function followExportedPaneKeys<T extends ExportedPaneKeyPty>(
   records: Iterable<T>,
   paneKeyOf: (pty: T) => string | null
 ): void {
-  const live = Array.from(records).flatMap((pty) =>
-    pty.connected
-      ? [{ ptyId: pty.ptyId, spawnPaneKey: pty.spawnPaneKey, paneKey: paneKeyOf(pty) }]
-      : []
-  )
+  const connected: T[] = []
+  let hasSpawnPaneKey = false
+  for (const pty of records) {
+    if (!pty.connected) {
+      continue
+    }
+    if (pty.spawnPaneKey) {
+      hasSpawnPaneKey = true
+    }
+    connected.push(pty)
+  }
+  if (!hasSpawnPaneKey) {
+    return
+  }
   const claimants = new Map<string, number>()
-  for (const pty of live) {
-    for (const paneKey of new Set([pty.spawnPaneKey, pty.paneKey])) {
-      if (paneKey) {
-        claimants.set(paneKey, (claimants.get(paneKey) ?? 0) + 1)
-      }
+  const paneKeys: (string | null)[] = []
+  for (const pty of connected) {
+    const paneKey = paneKeyOf(pty)
+    paneKeys.push(paneKey)
+    if (pty.spawnPaneKey) {
+      claimants.set(pty.spawnPaneKey, (claimants.get(pty.spawnPaneKey) ?? 0) + 1)
+    }
+    if (paneKey && paneKey !== pty.spawnPaneKey) {
+      claimants.set(paneKey, (claimants.get(paneKey) ?? 0) + 1)
     }
   }
-  for (const { ptyId, spawnPaneKey, paneKey } of live) {
+  for (let i = 0; i < connected.length; i++) {
+    const { ptyId, spawnPaneKey } = connected[i]!
+    const paneKey = paneKeys[i]
     if (!spawnPaneKey || !paneKey) {
       continue
     }

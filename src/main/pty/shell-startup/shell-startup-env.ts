@@ -22,13 +22,16 @@ function parseAssignedValue(
   content: string,
   name: string,
   home: string,
-  syntax: StartupFileSyntax
+  syntax: StartupFileSyntax,
+  previous?: string
 ): string | undefined {
   const assignment =
     syntax === 'fish-set'
       ? new RegExp(`^set\\s+((?:-{1,2}[A-Za-z][\\w-]*\\s+)+)${name}\\s+(.+)$`)
       : new RegExp(`^export\\s+${name}=()(.+)$`)
-  let lastMatch: string | undefined
+  // `${NAME:-word}` keeps the value from an earlier parsed assignment; otherwise NAME is assumed unset before startup, so it is `word`.
+  const selfDefault = new RegExp(`^("?)\\$\\{${name}:?[-=]((?:\\$\\{\\w+\\}|[^{}])*)\\}\\1$`)
+  let lastMatch = previous
 
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim()
@@ -37,10 +40,12 @@ function parseAssignedValue(
       continue
     }
     // Strip only unquoted trailing comments before unquoting the value.
-    const decommented = stripTrailingComment(match[2])
-    const { text, quoted } = unquoteShellValue(decommented)
-    // Single quotes preserve HOME/tilde literally.
-    const expanded = quoted === "'" ? text : expandHome(text, home)
+    const value = stripTrailingComment(match[2])
+    const defaultWord = syntax === 'export' ? selfDefault.exec(value)?.[2] : undefined
+    const expanded =
+      defaultWord === undefined
+        ? expandShellWord(value, home)
+        : (lastMatch ?? expandShellWord(defaultWord, home))
     if (expanded.length > 0) {
       lastMatch = expanded
     }
@@ -131,6 +136,32 @@ function zshStartupFilePaths(home: string): readonly string[] {
   return [zshEnvPath, ...ZSH_AFTER_ENV_FILES.map((file) => posix.join(zshDir, file))]
 }
 
+// Escapes and unquoted whitespace fall back to whole-value unquoting.
+const SHELL_WORD_SEGMENT = /'[^']*'|"[^"\\]*"|[^'"\s\\]+/gy
+
+function expandShellWord(value: string, home: string): string {
+  const trimmed = value.trim()
+  const segments = trimmed.match(SHELL_WORD_SEGMENT) ?? []
+  if (segments.length < 2 || segments.join('') !== trimmed) {
+    const { text, quoted } = unquoteShellValue(trimmed)
+    // Single quotes preserve HOME/tilde literally.
+    return quoted === "'" ? text : expandHome(text, home)
+  }
+  // Adjacent quoted and bare parts form one word, e.g. "$HOME"/.config.
+  return segments
+    .map((segment, index) => {
+      if (segment.startsWith("'")) {
+        return segment.slice(1, -1)
+      }
+      if (segment.startsWith('"')) {
+        return expandHomeVariable(segment.slice(1, -1), home)
+      }
+      // Tilde expands only at the start of an unquoted word.
+      return index === 0 ? expandHome(segment, home) : expandHomeVariable(segment, home)
+    })
+    .join('')
+}
+
 function unquoteShellValue(value: string): { text: string; quoted: '"' | "'" | null } {
   const trimmed = value.trim()
   if (trimmed.length >= 2) {
@@ -165,18 +196,19 @@ export function stripTrailingComment(value: string): string {
 }
 
 function expandHome(value: string, home: string): string {
+  return expandHomeVariable(value.replace(/^~(?=$|\/)/, home), home)
+}
+
+function expandHomeVariable(value: string, home: string): string {
   // Expand HOME only at its boundary, never inside HOMER/HOMEPATH/HOME_DIR.
-  return value
-    .replace(/^~(?=$|\/)/, home)
-    .replace(/\$\{HOME\}/g, home)
-    .replace(/\$HOME(?![A-Za-z0-9_])/g, home)
+  return value.replace(/\$\{HOME\}/g, home).replace(/\$HOME(?![A-Za-z0-9_])/g, home)
 }
 
 export const SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES = 256
 const cache = new Map<string, string | undefined>()
 
 /** Discover exported overlay sources before GUI-launched Orca's PTY rc files overwrite the overlay.
- * Static hint only: active-shell startup order, last assignment wins; no conditionals, sourcing or expansion beyond HOME/tilde.
+ * Static hint only: active-shell startup order, last assignment wins; no conditionals, sourcing or expansion beyond HOME/tilde and ${NAME:-word}.
  * fish universal values require a config assignment; Windows defaults read nothing (Git Bash/PowerShell use separate probes).
  * Bounded memoization keys by name, home, shell and configHome. */
 export function readShellStartupEnvVar(
@@ -227,10 +259,7 @@ function readStartupFilesEnvVar(
       continue
     }
 
-    const match = parseAssignedValue(content, name, home, syntax)
-    if (match !== undefined) {
-      lastMatch = match
-    }
+    lastMatch = parseAssignedValue(content, name, home, syntax, lastMatch)
   }
 
   cache.set(cacheKey, lastMatch)

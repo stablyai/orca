@@ -5,6 +5,7 @@ import {
   getMarkdownDocCompletionContext,
   getMarkdownDocCompletionMatches
 } from '../../markdown/documents/markdown-doc-completions'
+import { getMarkdownDocCompletionTarget } from '../../markdown/documents/markdown-doc-links'
 
 type MonacoApi = Parameters<OnMount>[1]
 
@@ -53,7 +54,9 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
             filterText,
             kind: monaco.languages.CompletionItemKind.File,
             detail: document.relativePath,
-            insertText: hasClosingBrackets ? document.name : `${document.name}]]`,
+            insertText:
+              getMarkdownDocCompletionTarget(document, document.name) +
+              (hasClosingBrackets ? '' : ']]'),
             range
           })
         )

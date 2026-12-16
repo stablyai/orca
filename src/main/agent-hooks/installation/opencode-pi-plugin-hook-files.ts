@@ -1,10 +1,27 @@
-import { readdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import {
+  chmod,
+  lstat,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  rmdir,
+  stat,
+  unlink
+} from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser'
+import { parseTree, type ParseError } from 'jsonc-parser'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
+import {
+  findActiveJsonNode,
+  removeJsonNode
+} from '../../mcp-servers/agent-configs/json-property-removal'
 import { ORCA_OPENCODE_PLUGIN_FILE } from '../../opencode/status-hooks/overlay-dir-names'
 import { ORCA_PI_AGENT_STATUS_EXTENSION_FILE } from '../../pi/managed-extensions/agent-status/agent-status-extension-source'
 import { ORCA_PI_PREFILL_EXTENSION_FILE } from '../../pi/managed-extensions/prefill-extension-source'
@@ -83,40 +100,66 @@ async function readTextOrNull(path: string): Promise<string | null> {
   }
 }
 
+// A complete, fsynced sibling is renamed over the config; writing in place truncates it first.
+async function replaceTuiConfig(configPath: string, contents: string): Promise<void> {
+  // A dotfile symlink stays: its file is replaced, as on install.
+  const target = (await lstat(configPath)).isSymbolicLink()
+    ? await realpath(configPath)
+    : configPath
+  // Like the hooks.json writer: no creation mode on Windows, where it only sets read-only.
+  const mode = process.platform === 'win32' ? undefined : (await stat(target)).mode & 0o7777
+  const tmpPath = join(dirname(target), `.${basename(target)}.${process.pid}.${randomUUID()}.tmp`)
+  try {
+    await writeTempFileDurable(tmpPath, contents, mode)
+    if (mode !== undefined) {
+      // The umask narrows a creation mode.
+      await chmod(tmpPath, mode)
+    }
+    await renameDurable(tmpPath, target)
+  } finally {
+    await rm(tmpPath, { force: true }).catch(() => {})
+  }
+}
+
 // OpenCode 1.x lists the TUI copy in tui.json; a dangling entry would fail its plugin load.
 async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
   const configDir = dirname(dirname(dirname(tuiEntry)))
   const href = pathToFileURL(tuiEntry).href
   for (const name of ['tui.jsonc', 'tui.json']) {
     const configPath = join(configDir, name)
-    const text = await readTextOrNull(configPath)
-    if (text === null) {
+    const raw = await readTextOrNull(configPath)
+    if (raw === null) {
       continue
     }
+    const { bom, text } = splitByteOrderMark(raw)
     const errors: ParseError[] = []
-    const config: unknown = parse(text, errors, { allowTrailingComma: true })
-    if (errors.length || typeof config !== 'object' || !config || !('plugin' in config)) {
+    const tree = parseTree(text, errors, { allowTrailingComma: true })
+    const list = findActiveJsonNode(tree, ['plugin'])
+    if (errors.length || list?.type !== 'array') {
       continue
     }
-    const plugins = config.plugin
-    if (!Array.isArray(plugins) || !plugins.includes(href)) {
-      continue
+    const items = list.children ?? []
+    let next = text
+    // Back to front: a removal only edits text after the previous item, so earlier offsets stay valid.
+    for (let index = items.length - 1; index >= 0; index--) {
+      if (items[index].type === 'string' && items[index].value === href) {
+        next = removeJsonNode(next, items[index], items[index - 1])
+      }
     }
-    const next = plugins.filter((item) => item !== href)
-    await writeFile(
-      configPath,
-      applyEdits(
-        text,
-        modify(text, ['plugin'], next, { formattingOptions: { tabSize: 2, insertSpaces: true } })
-      )
-    )
+    if (next !== text) {
+      await replaceTuiConfig(configPath, bom + next)
+    }
   }
 }
 
 async function removeFile(path: string): Promise<void> {
-  await unlink(path)
-  if (path.endsWith(`${join('-tui', 'tui.js')}`)) {
+  const isTuiEntry = path.endsWith(`${join('-tui', 'tui.js')}`)
+  // Config first: if its rewrite fails, tui.js stays so the listed plugin loads and a retry finds it.
+  if (isTuiEntry) {
     await unregisterOpenCodeTuiEntry(path)
+  }
+  await unlink(path)
+  if (isTuiEntry) {
     const dir = dirname(path)
     if ((await readdir(dir)).length === 0) {
       await rmdir(dir)

@@ -11,9 +11,9 @@ import {
 } from '../journal/claude-structured-item-translation'
 import type {
   ClaudeDispatchWaiter,
-  ClaudeLateDispatchOutcome,
-  ClaudeSession
-} from '../claude-structured-session-state'
+  ClaudeLateDispatchOutcome
+} from '../claude-structured-dispatch-state'
+import type { ClaudeSession } from '../claude-structured-session-state'
 import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import { claudeDispatchContentKey } from '../dispatch/claude-structured-dispatch-content'
 import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -120,7 +120,10 @@ export function resolveClaudeReplayTurn(
   if (isUserReplay) {
     // Older CLIs may mint replay UUIDs; join by content only with one match and no candidates across the timeout boundary.
     const replayContentKey = claudeDispatchContentKey(envelope.content)
-    if (!session.replayContentFallbackBlocked && session.retiredDispatchWaiters.length === 0) {
+    const hasContentMatchableRetired = session.retiredDispatchWaiters.some(
+      (candidate) => candidate.replayContentKey !== ''
+    )
+    if (!session.replayContentFallbackBlocked && !hasContentMatchableRetired) {
       const compatible = session.dispatchWaiters.filter(
         (candidate) => candidate.replayContentKey === replayContentKey
       )
@@ -145,8 +148,13 @@ export function resolveClaudeReplayTurn(
   if (isCompletedCommand && !current?.acceptsResult) {
     return null
   }
-  // Any retired waiter makes queue-order correlation ambiguous for uncorrelated legacy results.
-  if (isCompletedCommand && session.retiredDispatchWaiters.length > 0) {
+  // Any non-UUID-only retired waiter makes queue-order correlation ambiguous for uncorrelated legacy results.
+  if (
+    isCompletedCommand &&
+    session.retiredDispatchWaiters.some(
+      (candidate) => candidate.acceptsResult || candidate.replayContentKey !== ''
+    )
+  ) {
     return null
   }
   // Eviction makes later queue-order joins unsafe.

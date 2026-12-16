@@ -1,8 +1,10 @@
 // Where a new bot request sits in its chain, kept on its record for tracing: a turn a request woke
 // continues that request's chain.
 import { createHash } from 'node:crypto'
+import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotActingTurn } from '../../../../../bots/bot-request-asker'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 
 export type BotRequestChain = {
   /** The new request's hop: 1 from a person's turn, one past the deepest request that woke the turn. */
@@ -34,15 +36,21 @@ export function botRequestChain(
   }
 }
 
-/** One send: from this turn, to this bot, of this kind, with this text. */
+/** One send: from this turn, to the chat it lands in, of this kind, with this text. Naming the bot
+ *  reaches its Home Chat, so naming that chat's id is the same send, even once a first send has started
+ *  it. Chats are keyed by their /clear root, so each spelling of one chat is the same send. */
 export function botRequestSendKey(
   turnKey: string,
-  toBotId: string,
+  bot: Pick<Bot, 'id' | 'chatSessionId'>,
+  chat: string | null,
   purpose: string,
   text: { subject: string; body?: string | null }
 ): string {
   const digest = createHash('sha256')
     .update(JSON.stringify([text.subject, text.body ?? '']))
     .digest('hex')
-  return JSON.stringify([turnKey, toBotId, purpose, digest])
+  const root = createChatOrcaSessionIdResolver()
+  const landsIn = chat === null ? null : root(chat)
+  const home = bot.chatSessionId === null ? null : root(bot.chatSessionId)
+  return JSON.stringify([turnKey, bot.id, purpose, digest, landsIn === home ? null : landsIn])
 }
