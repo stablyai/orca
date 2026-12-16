@@ -75,6 +75,8 @@ export type OrcaProfileSummary = {
   createdAt: number
   updatedAt: number
   lastOpenedAt: number
+  /** Protected organizations remain attached to the profile across sign-out. */
+  mobileAccessLockOrgIds?: string[]
   cloud?: OrcaProfileCloudSummary
 }
 

@@ -1,3 +1,4 @@
+import { authRejectionError, type MobileAccessVerifier } from '../../e2ee/paired-e2ee-auth-reply'
 import {
   createWsOutboundBackpressureQueue,
   type WsOutboundBackpressureQueue
@@ -37,21 +38,16 @@ const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
 
 export type PairedE2EEClientCredential = PairedE2EEAuthCredential | PairedE2EEDeviceKeyCredential
 
-export class PairedE2EEAuthenticationError extends Error {
-  constructor(
-    readonly code?: string,
-    readonly deviceId?: string
-  ) {
-    super(
-      code ? `E2EE device authentication rejected (${code})` : 'E2EE device authentication rejected'
-    )
-  }
-}
+export {
+  PairedE2EEAuthenticationError,
+  type MobileAccessVerifier
+} from '../../e2ee/paired-e2ee-auth-reply'
 
 /** One socket's E2EE v2 client: hello, ready, auth, then sealed frames in order. */
 export class PairedE2EEV2PhysicalChannel {
   private state: ChannelState = 'awaiting-ready'
   private authSent = false
+  private mobileChallenge: string | null = null
   private generation = 0
   private consecutiveDecryptFailures = 0
   private readonly inbound: WsInboundMessageQueue
@@ -62,6 +58,7 @@ export class PairedE2EEV2PhysicalChannel {
       handshake: PairedE2EEClientHandshake
       socket: Pick<RelayClientSocket, 'OPEN' | 'readyState' | 'bufferedAmount' | 'send'>
       credential: PairedE2EEClientCredential
+      mobileAccess?: MobileAccessVerifier
       // What this client reads, declared in its auth: the host gates methods on them.
       clientCapabilities?: readonly string[]
       decodeBinary: (raw: unknown) => Uint8Array | null | Promise<Uint8Array | null>
@@ -113,7 +110,12 @@ export class PairedE2EEV2PhysicalChannel {
 
   // Pipeline post-auth RPCs right behind e2ee_auth (counter 0) in the same flight; desktop E2EEChannel activates synchronously on counter 0.
   sendEarlyText(plaintext: string): boolean {
-    if ((this.state !== 'awaiting-authenticated' || !this.authSent) && this.state !== 'ready') {
+    if (
+      (this.state !== 'awaiting-authenticated' ||
+        !this.authSent ||
+        this.mobileChallenge !== null) &&
+      this.state !== 'ready'
+    ) {
       return false
     }
     this.outboundQueue.enqueue({ kind: 'text', plaintext })
@@ -145,28 +147,25 @@ export class PairedE2EEV2PhysicalChannel {
       return
     }
     if (this.state === 'awaiting-ready') {
-      this.acceptReady(raw, generation)
-      return
+      return this.acceptReady(raw, generation)
     }
     const { channel } = this.args.handshake
     if (typeof raw === 'string') {
-      this.finishOpenedMessage(channel.openText(raw))
-      return
+      return this.finishOpenedMessage(channel.openText(raw))
     }
     const decoded = this.args.decodeBinary(raw)
     if (decoded === null || decoded instanceof Uint8Array) {
-      this.finishOpenedMessage(decoded ? channel.openBinary(decoded) : null)
-      return
+      return this.finishOpenedMessage(decoded ? channel.openBinary(decoded) : null)
     }
     return decoded.then((bytes) => {
       if (generation !== this.generation) {
         return
       }
-      this.finishOpenedMessage(bytes ? channel.openBinary(bytes) : null)
+      return this.finishOpenedMessage(bytes ? channel.openBinary(bytes) : null)
     })
   }
 
-  private finishOpenedMessage(plaintext: string | Uint8Array | null): void {
+  private finishOpenedMessage(plaintext: string | Uint8Array | null): void | Promise<void> {
     if (plaintext === null) {
       if (this.state === 'awaiting-authenticated') {
         throw new Error('E2EE v2 authentication decryption failed')
@@ -179,15 +178,20 @@ export class PairedE2EEV2PhysicalChannel {
     this.consecutiveDecryptFailures = 0
     if (this.state === 'awaiting-authenticated') {
       const reply =
-        typeof plaintext === 'string' ? this.args.handshake.classifyAuthReply(plaintext) : null
+        typeof plaintext === 'string'
+          ? this.args.handshake.classifyAuthReply(plaintext, this.mobileChallenge !== null)
+          : null
       if (reply?.kind === 'rejected') {
-        throw new PairedE2EEAuthenticationError(
-          reply.errorCode ?? undefined,
-          reply.errorDeviceId ?? undefined
-        )
+        throw authRejectionError(reply, this.args.mobileAccess, this.mobileChallenge !== null)
       }
       if (reply?.kind !== 'authenticated') {
         throw new Error('Invalid E2EE v2 authenticated response')
+      }
+      if (this.mobileChallenge !== null) {
+        return this.verifyHost(this.mobileChallenge, reply.mobileHostProof, this.generation)
+      }
+      if (this.args.mobileAccess?.requiresProof()) {
+        throw new Error('Enterprise sign-in changed during handshake')
       }
       this.state = 'ready'
       this.args.onAuthenticated()
@@ -203,7 +207,27 @@ export class PairedE2EEV2PhysicalChannel {
     }
   }
 
-  private acceptReady(raw: unknown, generation: number): void {
+  private async verifyHost(
+    challenge: string,
+    proof: string | undefined,
+    generation: number
+  ): Promise<void> {
+    if (
+      !proof ||
+      !this.authSent ||
+      !(await this.args.mobileAccess?.verifyHostProof(challenge, proof))
+    ) {
+      throw new Error('Mobile host verification failed')
+    }
+    if (generation !== this.generation) {
+      return
+    }
+    this.state = 'ready'
+    this.args.onReadyAccepted?.()
+    this.args.onAuthenticated()
+  }
+
+  private acceptReady(raw: unknown, generation: number): void | Promise<void> {
     if (typeof raw !== 'string') {
       throw new Error('Expected plaintext E2EE v2 ready')
     }
@@ -211,14 +235,33 @@ export class PairedE2EEV2PhysicalChannel {
       throw new Error('Invalid E2EE v2 ready')
     }
     this.state = 'awaiting-authenticated'
+    const mobile = this.args.mobileAccess
+    if (mobile?.requiresProof()) {
+      const challenge = this.getTranscriptHashB64()
+      if (!challenge) {
+        throw new Error('Missing mobile handshake transcript')
+      }
+      this.mobileChallenge = challenge
+      return mobile.issueProof(challenge).then((proof) => {
+        if (generation !== this.generation) {
+          return
+        }
+        if (!proof) {
+          mobile.requestSignIn()
+          throw new Error('Enterprise sign-in required')
+        }
+        this.sendAuth(generation, proof)
+      })
+    }
     this.sendAuth(generation)
   }
 
   // Why direct, not queued: auth is counter 0; sync credentials seal synchronously so pipelined RPCs strictly follow it.
-  private sendAuth(generation: number): void {
-    const authOptions = this.args.clientCapabilities
-      ? { clientCapabilities: this.args.clientCapabilities }
-      : undefined
+  private sendAuth(generation: number, mobileAccessProof?: string): void {
+    const authOptions =
+      this.args.clientCapabilities || mobileAccessProof
+        ? { clientCapabilities: this.args.clientCapabilities, mobileAccessProof }
+        : undefined
     try {
       const syncFrame = this.args.handshake.sealAuthSync?.(this.args.credential, authOptions)
       if (typeof syncFrame === 'string') {
@@ -252,7 +295,10 @@ export class PairedE2EEV2PhysicalChannel {
       return
     }
     this.authSent = true
-    this.args.onReadyAccepted?.()
+    // Delay even pipelined capability RPCs until the enterprise host proves its identity.
+    if (this.mobileChallenge === null) {
+      this.args.onReadyAccepted?.()
+    }
   }
 
   private enqueueReady(item: OutboundItem): boolean {

@@ -8,11 +8,9 @@ import {
   type NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { MobileNotificationDispatchEvent } from '../../../../shared/notifications/mobile-notification-dispatch'
 import {
   structuredPromptNoLongerPending,
-  type StructuredAttentionOrigin,
   type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
@@ -21,7 +19,6 @@ import type {
   MobilePushRegisterResult
 } from '../../../../shared/notifications/mobile-push-contract'
 import { MobileNotificationReplayBuffer } from './mobile-notification-replay'
-// Shared contract, not the dispatcher: phones typecheck this file and must not pull in Node timers.
 import type { NotificationPushCoverageRequest as PushCoverageRequest } from '../../../../shared/rpc-contract/notifications/notifications-params'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
@@ -29,30 +26,7 @@ import { MobileNotificationDismissalStore } from './mobile-notification-dismissa
 import { DesktopClientPresenceTracker } from './desktop-client-presence-tracker'
 import type { DeliveredNotificationIdentity } from '../../../../shared/notifications/mobile-notification-identity'
 
-export type MobileNotificationDispatchEvent = {
-  type: 'notification'
-  legacySocketAllowed?: boolean
-  desktopAllowed?: boolean
-  desktopAway?: boolean
-  emittedAt?: number
-  source: 'agent-task-complete' | 'terminal-bell' | 'test' | 'plugin'
-  title: string
-  body: string
-  worktreeId?: string
-  workspaceExecutionHostId?: ExecutionHostId | null
-  /** The pane the phone opens on tap; old phones ignore it and open the workspace's default tab. */
-  paneKey?: string
-  /** See `NotificationDispatchRequest.executionHost`; old phones ignore it and open the desktop's. */
-  executionHost?: `runtime:${string}`
-  notificationId?: string
-  notificationSeq?: number
-  notificationEpoch?: string
-  // Additive state distinguishes input-needed from finished in push; old clients ignore it.
-  agentState?: AgentStatusState
-  /** See `NotificationDispatchRequest.attentionKey`: cooldowns key on it instead of the workspace. */
-  attentionKey?: string
-  structuredOrigin?: StructuredAttentionOrigin
-}
+export type { MobileNotificationDispatchEvent } from '../../../../shared/notifications/mobile-notification-dispatch'
 
 export type MobileNotificationDismissEvent = {
   type: 'dismiss'

@@ -145,7 +145,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   const profile = ensureActiveOrcaProfile()
   state.activeOrcaProfile = profile
-  await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
+  await initializeTeamCapabilities(getProfileUserDataPath(), profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
   initializeBrowserClientHostId(profile.profileDirectory)
   // Recover journaled conversions before the profile opens, on every platform.

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<restrictions xmlns:android="http://schemas.android.com/apk/res/android">
+  <restriction android:key="requireSignIn" android:title="@string/orca_require_sign_in" android:restrictionType="bool" />
+  <restriction android:key="allowedOrgIds" android:title="@string/orca_allowed_org_ids" android:restrictionType="string" />
+  <restriction android:key="ssoDomainHint" android:title="@string/orca_sso_domain_hint" android:restrictionType="string" />
+  <restriction android:key="offlineGraceHours" android:title="@string/orca_offline_grace_hours" android:restrictionType="integer" />
+</restrictions>

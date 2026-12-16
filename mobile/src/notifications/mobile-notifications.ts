@@ -17,7 +17,7 @@ import {
   mobilePushAlertContent
 } from '../../../src/shared/notifications/mobile-push-alert'
 import { reserveNotificationCooldown } from '../../../src/shared/notifications/notification-burst-cooldown'
-import type { MobileNotificationDispatchEvent } from '../../../src/main/runtime/push/notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationDispatchEvent } from '../../../src/shared/notifications/mobile-notification-dispatch'
 
 export function subscribeToDesktopNotifications(client: RpcClient, hostId: string): () => void {
   let disposed = false

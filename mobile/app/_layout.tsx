@@ -22,6 +22,7 @@ import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../src/theme/use-mobile-color-scheme'
 import { navigationThemeForScheme } from '../src/theme/navigation-theme'
 import { OrcaLogo } from '../src/components/icons/OrcaLogo'
+import { EnterpriseGate } from '../src/enterprise/EnterpriseGate'
 import { RpcClientProvider } from '../src/transport/connection/client-context'
 import { OrcaQueryProvider } from '../src/query/orca-query-provider'
 import { getNotificationNavigationTarget } from '../src/notifications/navigation/notification-routing'
@@ -112,10 +113,18 @@ function NotificationViewingTracker() {
 }
 
 export default function RootLayout() {
+  useFollowDeviceUiLocale()
+  return (
+    <EnterpriseGate>
+      <SignedInOrUnmanagedApp />
+    </EnterpriseGate>
+  )
+}
+
+function SignedInOrUnmanagedApp() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
-  useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
   usePairingLinks()
   const splashHiddenRef = useRef(false)

@@ -7,7 +7,7 @@ import { EPHEMERAL_DEVICE_SWEEP_INTERVAL_MS } from '../server/pairing/ephemeral-
 import type { BotShareDeviceStore } from '../server/pairing/bot-share-device-store'
 import { socketStillAuthenticated, type SocketDeviceStores } from './mobile-socket-device-key'
 import type { E2EEKeypair } from '../server/pairing/e2ee-keypair'
-import { E2EEChannel } from './e2ee/e2ee-channel'
+import { E2EEChannel, type E2EEChannelOptions } from './e2ee/e2ee-channel'
 import type { DesktopMobileE2EEV2Session } from './e2ee/mobile-e2ee-v2-desktop-session'
 import {
   prepareEarlyRelayE2EESession,
@@ -37,11 +37,7 @@ export type { PreparedEarlyRelayE2EE }
 
 export type MobileSocketTransport = {
   onMessage(
-    handler: (
-      message: MobileSocketPayload,
-      reply: (response: string) => void,
-      ws: WebSocket
-    ) => void
+    handler: (data: MobileSocketPayload, reply: (response: string) => void, ws: WebSocket) => void
   ): void
   onConnectionClose(
     handler: (clientId: string | null, ws: WebSocket, hasOtherConnections: boolean) => void
@@ -62,6 +58,7 @@ export type AuthenticatedMobileSocket = {
 }
 
 type MobileSocketWiringOptions = {
+  mobileAccess?: E2EEChannelOptions['mobileAccess']
   deviceRegistry: DeviceRegistry
   // Teammates' one-bot devices; absent, none sign in.
   botShareDevices?: BotShareDeviceStore
@@ -136,9 +133,7 @@ export class MobileSocketWiring {
 
   attachTransport(
     transport: MobileSocketTransport,
-    getMetadata: (ws: WebSocket) => MobileSocketTransportMetadata = () => ({
-      transport: 'direct'
-    })
+    getMetadata: (ws: WebSocket) => MobileSocketTransportMetadata = () => ({ transport: 'direct' })
   ): () => void {
     this.transports.add(transport)
     transport.onMessage((message, _reply, ws) => {
@@ -227,6 +222,8 @@ export class MobileSocketWiring {
       requireV2: metadata.transport === 'relay',
       outboundMemoryBudget: this.outboundMemoryBudget,
       initialV2Session,
+      mobileAccess: this.options.mobileAccess,
+      stillAuthenticated: (device) => socketStillAuthenticated(this.deviceStores, device),
       ...createMobileDeviceAuthResolvers(this.deviceStores, metadata),
       onReady: (readyChannel, device) => {
         const socket = {

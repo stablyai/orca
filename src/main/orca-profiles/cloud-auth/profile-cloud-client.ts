@@ -328,3 +328,5 @@ export async function revokeOrcaCloudSession(
     { accessToken: session.accessToken }
   )
 }
+
+export { postJson as postAuthJson }

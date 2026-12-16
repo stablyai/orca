@@ -1,6 +1,7 @@
 import type { PairedE2EEFraming } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
 import type { PairedE2EEFramingPolicy } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
+import { mobileEnterpriseAccess } from '../encryption/mobile-enterprise-access'
 import { createDirectSocketFraming, type DirectSocketFraming } from './direct-socket-framing'
 import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
 import { isRpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
@@ -192,7 +193,7 @@ export class RpcClientSocketSession {
   private startHandshake(): void {
     const isCurrent = () => this.options.getCurrentSocket() === this.socket
     const policy = this.options.framingPolicy
-    this.framingKind = policy.framingForNextDial()
+    this.framingKind = mobileEnterpriseAccess.requiresProof() ? 'v2' : policy.framingForNextDial()
     const keyAuth = this.options.prepareDeviceKeyAuth?.(
       this.framingKind === 'v2' && !this.options.shouldPreferBearerToken?.()
     )

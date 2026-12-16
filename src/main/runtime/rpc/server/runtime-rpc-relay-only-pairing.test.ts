@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import * as policy from '../../../orca-profiles/cloud-auth/mobile-access-policy'
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
@@ -51,6 +52,28 @@ describe('Relay pairing without a direct address', () => {
     onTestFinished(() => {
       vi.useRealTimers()
     })
+  })
+
+  it('refuses new invitations without exposing a LAN listener when mobile is disabled', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-runtime-rpc-'))
+    onTestFinished(() => rmSync(userDataPath, { recursive: true, force: true }))
+    const server = createRelayServer(userDataPath)
+    const access = vi
+      .spyOn(policy, 'getMobileAccessPolicy')
+      .mockReturnValue({ mode: 'disabled', orgIds: [] })
+    try {
+      await server.start()
+      await expect(
+        server.createMobilePairingOffer({ connectionMode: 'local-only' })
+      ).resolves.toMatchObject({
+        available: false,
+        reason: 'revoked'
+      })
+      expect(new URL(server.getWebSocketEndpoint()!).hostname).toBe('127.0.0.1')
+    } finally {
+      access.mockRestore()
+      await server.stop()
+    }
   })
 
   it('keeps the listener on loopback through pairing, authentication and relaunch', async () => {

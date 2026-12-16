@@ -15,6 +15,8 @@ import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 type ActiveTeamProfile = {
   root: string
   profile: OrcaProfileSummary
+  servedProfileId: string
+  profiles: readonly OrcaProfileSummary[]
   session: Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations'> | undefined
   sessionRevision: number
 }
@@ -27,6 +29,19 @@ function getActiveCloudSession(): ActiveTeamProfile['session'] {
   const cloud = active?.profile.cloud
   const session = active?.session
   return cloud && session && sessionBelongsToProfile(session, cloud) ? session : undefined
+}
+
+export function activeMobileAccessContext() {
+  if (!active) {
+    return undefined
+  }
+  return {
+    root: active.root,
+    profile: active.profile,
+    profiles: active.profiles,
+    switching: active.profile.id !== active.servedProfileId,
+    session: getActiveCloudSession()
+  }
 }
 
 /** The active profile's authenticated account, fenced by the session owner's clear. */
@@ -143,9 +158,17 @@ function publishChange(previous: string, reset = false) {
 
 export function initializeActiveTeamProfile(
   root: string,
-  profile: OrcaProfileSummary
+  profile: OrcaProfileSummary,
+  profiles: readonly OrcaProfileSummary[] = [profile]
 ): (session: OrcaCloudSession | undefined) => void {
-  const candidate: ActiveTeamProfile = { root, profile, session: undefined, sessionRevision: 0 }
+  const candidate: ActiveTeamProfile = {
+    root,
+    profile,
+    profiles,
+    servedProfileId: profile.id,
+    session: undefined,
+    sessionRevision: 0
+  }
   active = candidate
   publishChange('', true)
   return (session) => {
@@ -155,13 +178,19 @@ export function initializeActiveTeamProfile(
   }
 }
 
-export function observeActiveTeamProfile(root: string, profile: OrcaProfileSummary): void {
+export function observeActiveTeamProfile(
+  root: string,
+  profile: OrcaProfileSummary,
+  profiles?: readonly OrcaProfileSummary[]
+): void {
   if (active?.root !== root) {
     return
   }
   const previous = authorization()
+  active.profiles =
+    profiles ?? active.profiles.map((prior) => (prior.id === profile.id ? profile : prior))
   if (active.profile.id !== profile.id) {
-    active = { root, profile, session: undefined, sessionRevision: 0 }
+    active = { ...active, root, profile, session: undefined, sessionRevision: 0 }
   } else {
     active.profile = profile
   }

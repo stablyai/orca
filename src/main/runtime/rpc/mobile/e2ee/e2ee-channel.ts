@@ -13,12 +13,8 @@ import {
 } from './mobile-e2ee-v2-desktop-session'
 import type { DesktopMobileE2EEV2OutboundItem as V2OutboundItem } from './mobile-e2ee-v2-desktop-outbound'
 import { handleDesktopMobileE2EEV2Inbound } from './mobile-e2ee-v2-desktop-inbound'
-import {
-  authenticateMobileE2EE,
-  decodeMobileE2EEPublicKey,
-  describeMobileE2EEAuthFailure,
-  type DeviceKeyResolution
-} from './mobile-e2ee-auth-validation'
+import { decodeMobileE2EEPublicKey } from './mobile-e2ee-auth-validation'
+import { MobileE2EEAdmission, type DeviceResolvers } from './mobile-e2ee-admission'
 import {
   mobileE2EEReplyMethod,
   resolveMobileE2EEReplyMethod,
@@ -35,11 +31,8 @@ import type { E2EEAuthenticatedDevice } from '../../server/mobile-e2ee-authentic
 
 const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
 
-export type E2EEChannelOptions = {
+export type E2EEChannelOptions = DeviceResolvers & {
   serverSecretKey: Uint8Array
-  resolveAuthenticatedDevice: (token: string) => E2EEAuthenticatedDevice | null
-  // Absent: key auth is refused as bad_auth, the same as before device keys existed.
-  resolveAuthenticatedDeviceKey?: (deviceId: string) => DeviceKeyResolution<E2EEAuthenticatedDevice>
   onReady: (channel: E2EEChannel, device: E2EEAuthenticatedDevice) => void
   onError: (code: number, reason: string) => void
   transportContext?: DesktopMobileE2EEV2Context
@@ -56,16 +49,14 @@ type E2EEMessageHandler = (
 ) => void
 
 export class E2EEChannel {
-  private state: 'awaiting_hello' | 'awaiting_auth' | 'ready' = 'awaiting_hello'
+  private state: 'awaiting_hello' | 'awaiting_auth' | 'verifying' | 'ready' | 'destroyed' =
+    'awaiting_hello'
+  private readonly admission: MobileE2EEAdmission
   private sharedKey: Uint8Array | null = null
   private consecutiveFailures = 0
   private handshakeTimer: ReturnType<typeof setTimeout> | null = null
   private readonly ws: WebSocket
   private readonly serverSecretKey: Uint8Array
-  private readonly resolvers: Pick<
-    E2EEChannelOptions,
-    'resolveAuthenticatedDevice' | 'resolveAuthenticatedDeviceKey'
-  >
   private readonly onReady: (channel: E2EEChannel, device: E2EEAuthenticatedDevice) => void
   private readonly onError: (code: number, reason: string) => void
   private readonly transportContext: DesktopMobileE2EEV2Context
@@ -88,7 +79,12 @@ export class E2EEChannel {
   constructor(ws: WebSocket, options: E2EEChannelOptions) {
     this.ws = ws
     this.serverSecretKey = options.serverSecretKey
-    this.resolvers = options
+    this.admission = new MobileE2EEAdmission(
+      options,
+      ws,
+      (message) => this.sendEncryptedControl(message),
+      options.onError
+    )
     this.onReady = options.onReady
     this.onError = options.onError
     this.transportContext = options.transportContext ?? { transport: 'direct' }
@@ -120,6 +116,13 @@ export class E2EEChannel {
   }
 
   handleRawMessage(raw: string | Uint8Array<ArrayBufferLike>): void {
+    if (this.state === 'destroyed' || !this.admission.check()) {
+      return
+    }
+    if (this.state === 'verifying') {
+      this.onError(4001, 'Message before authentication')
+      return
+    }
     if (this.state === 'awaiting_hello') {
       if (typeof raw !== 'string') {
         this.onError(4001, 'Invalid handshake message')
@@ -245,34 +248,20 @@ export class E2EEChannel {
   }
 
   private handleAuth(plaintext: string): void {
-    const authentication = authenticateMobileE2EE({
+    this.state = 'verifying'
+    this.admission.authenticate(
       plaintext,
-      v2Session: this.v2Session,
-      transport: this.transportContext.transport,
-      resolveDevice: this.resolvers.resolveAuthenticatedDevice,
-      resolveDeviceKey: this.resolvers.resolveAuthenticatedDeviceKey
-    })
-    if (!authentication.ok) {
-      const failure = describeMobileE2EEAuthFailure(authentication)
-      this.sendEncryptedControl(failure.sealedError)
-      this.onError(4001, failure.closeReason)
-      return
-    }
-    const authenticatedDevice = authentication.device
-
-    this.capabilitySource.replace(authentication.clientCapabilities)
-    this.deviceToken = authenticatedDevice.deviceToken ?? null
-    this.authenticatedDevice = authenticatedDevice
-    this.state = 'ready'
-    clearTimeout(this.handshakeTimer ?? undefined)
-    this.handshakeTimer = null
-
-    // Complete transport identity checks before auth success; relay resolvers also bind immutable relayDeviceId.
-    this.onReady(this, authenticatedDevice)
-    this.sendEncryptedControl(
-      this.v2Session
-        ? { type: 'e2ee_authenticated', v: 2, transcriptHashB64: this.v2Session.transcriptHashB64 }
-        : { type: 'e2ee_authenticated' }
+      this.v2Session,
+      this.transportContext.transport,
+      (device, capabilities) => {
+        this.capabilitySource.replace(capabilities)
+        this.deviceToken = device.deviceToken ?? null
+        this.authenticatedDevice = device
+        this.state = 'ready'
+        clearTimeout(this.handshakeTimer ?? undefined)
+        this.handshakeTimer = null
+        this.onReady(this, device)
+      }
     )
   }
 
@@ -329,6 +318,8 @@ export class E2EEChannel {
   }
 
   destroy(): void {
+    this.state = 'destroyed'
+    this.admission.dispose()
     this.capabilitySource.dispose()
     if (this.handshakeTimer) {
       clearTimeout(this.handshakeTimer)

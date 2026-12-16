@@ -23,6 +23,8 @@ export const agentCliPolicyModeSchema = lazyZodSchema(() =>
 export const orcaCloudTeamPolicySchema = lazyZodSchema(() =>
   z.object({
     orgIds: z.array(z.string().min(1)).min(1),
+    mobileAccess: z.enum(['unrestricted', 'requireSignIn', 'disabled']).optional(),
+    mobileAccessOrgIds: z.array(z.string().min(1)).optional(),
     reportingOrgIds: z.array(z.string().min(1)).optional(),
     internalCatalogs: z.array(pluginMarketplaceGitSourceSchema).optional(),
     internalCatalogAttribution: z
