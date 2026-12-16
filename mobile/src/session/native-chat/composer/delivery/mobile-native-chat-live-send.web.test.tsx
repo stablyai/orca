@@ -13,7 +13,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
 vi.mock('react-native-reanimated', async () => {
-  const { View } = await vi.importActual<typeof import('react-native')>('react-native-web')
+  const { View } = await vi.importActual<{ View: unknown }>('react-native-web')
   const known: Record<string, unknown> = {
     default: { View, createAnimatedComponent: (component: unknown) => component },
     Easing: { bezier: () => (t: number) => t },
@@ -23,7 +23,7 @@ vi.mock('react-native-reanimated', async () => {
   // Every other worklet helper is inert here: no animation runs in these tests.
   return new Proxy(known, {
     get: (target, name) =>
-      name in target ? target[name as string] : name === 'then' ? undefined : (v: unknown) => v,
+      name in target ? Reflect.get(target, name) : name === 'then' ? undefined : (v: unknown) => v,
     has: () => true
   })
 })
@@ -71,8 +71,9 @@ vi.mock('expo-router/build/global-state/getRouteInfoFromState', stub)
 vi.mock('expo-router/build/global-state/routerConfigContext', stub)
 vi.mock('expo-router/build/link/getStateForHref', stub)
 // Vitest resolves no platform extensions; the phone composer runs the web field.
-vi.mock('../field/MobileNativeChatComposerField', () =>
-  vi.importActual('../field/MobileNativeChatComposerField.web')
+vi.mock(
+  '../field/MobileNativeChatComposerField',
+  () => import('../field/MobileNativeChatComposerField.web')
 )
 vi.mock('../../../../worktree/execution-hosts/use-route-capability', () => ({
   useRouteCapability: () => false
@@ -82,7 +83,7 @@ vi.mock('expo-localization', () => ({
 }))
 
 import { MobileBotItemCommentBox } from '../../../../bots/items/MobileBotItemCommentBox'
-import type { BotItem } from '../../../../../../src/shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../../../src/shared/bots/bot-item.test-fixture'
 import type { BotItemReplyMarkState } from '../../../../../../src/shared/bots/bot-item-reply-target'
 import { MobileNativeChatComposer } from '../MobileNativeChatComposer'
 
@@ -170,7 +171,7 @@ describe('bot item comment send', () => {
           hostKey="host"
           hostId="host"
           bot={{ id: 'bot', folderWorkspaceId: 'folder', agent: 'claude' }}
-          item={{ uid } as BotItem}
+          item={makeTestBotItem(1, { uid })}
           online
           hostName="Host"
           replyMark={
