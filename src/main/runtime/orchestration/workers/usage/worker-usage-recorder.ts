@@ -1,4 +1,5 @@
 import type { OrchestrationDbConnection } from '../../db/orchestration-db'
+import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
 import { orchestrationReader } from '../../db/reader-worker/orchestration-reader-client'
 import {
   agentUsageProvider,
@@ -52,13 +53,43 @@ function sharedSessionUsage(
   )
 }
 
+/** Asks the paired server a worker ran on for its usage over the Dispatch's window. */
+export type FederatedWorkerUsageRead = (
+  environmentId: string,
+  request: {
+    dispatchId: string
+    agent: string
+    startedAt: number | null
+    completedAt: number | null
+  }
+) => Promise<AutomationRunUsage>
+
 function collect(
   dispatch: WorkerDispatchAwaitingUsage,
-  clients: AgentUsageClients
+  clients: AgentUsageClients,
+  readFederated: FederatedWorkerUsageRead | null
 ): ReturnType<typeof collectAgentWindowUsage> {
   // A chat worker's own record names its agent even when the start did not.
   const agent = dispatch.agent ?? chatProvider(dispatch.orcaSessionId)
   const provider = agentUsageProvider(agent)
+  const continuedSoon =
+    dispatch.nextStartedAt !== null &&
+    dispatch.completedAt !== null &&
+    dispatch.nextStartedAt <= dispatch.completedAt + SESSION_METER_TAIL_MS
+  const sharedProvider =
+    (provider === 'claude' || provider === 'codex') && (dispatch.resumed || continuedSoon)
+      ? provider
+      : null
+  if (agent && dispatch.environmentId && readFederated) {
+    return sharedProvider
+      ? Promise.resolve(sharedSessionUsage(sharedProvider))
+      : readFederated(dispatch.environmentId, {
+          dispatchId: dispatch.id,
+          agent,
+          startedAt: dispatch.startedAt,
+          completedAt: dispatch.completedAt
+        })
+  }
   if (!agent || !dispatch.local) {
     return Promise.resolve(
       unavailableAgentUsage(
@@ -80,12 +111,8 @@ function collect(
       )
     )
   }
-  const continuedSoon =
-    dispatch.nextStartedAt !== null &&
-    dispatch.completedAt !== null &&
-    dispatch.nextStartedAt <= dispatch.completedAt + SESSION_METER_TAIL_MS
-  if ((provider === 'claude' || provider === 'codex') && (dispatch.resumed || continuedSoon)) {
-    return Promise.resolve(sharedSessionUsage(provider))
+  if (sharedProvider) {
+    return Promise.resolve(sharedSessionUsage(sharedProvider))
   }
   return collectAgentWindowUsage(
     agent,
@@ -107,7 +134,8 @@ let pass: Promise<boolean> | null = null
 export function recordSettledWorkerUsage(
   connection: OrchestrationDbConnection,
   clients: AgentUsageClients | null,
-  now = Date.now()
+  now = Date.now(),
+  readFederated: FederatedWorkerUsageRead | null = null
 ): Promise<boolean> {
   // Before the usage stores start, a pass would record every Dispatch as unavailable for good, so
   // nothing is written and the client is asked to come back.
@@ -122,7 +150,7 @@ export function recordSettledWorkerUsage(
         { now, limit: DISPATCHES_PER_PASS, skip: coolingDispatches(now) }
       )
       for (const dispatch of awaiting) {
-        const usage = await collect(dispatch, clients)
+        const usage = await collect(dispatch, clients, readFederated)
         // A failed read is retried by a later pass while the store may still have the session.
         if (
           usage.unavailableReason === 'scan_failed' &&
