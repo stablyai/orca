@@ -4,6 +4,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { handPendingRevealToBots } from '@/components/sidebar/worktree-list/navigation/pending-reveal-inputs'
 import {
   SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
   type ScrollToCurrentWorkspaceRevealRequestDetail
@@ -20,10 +22,11 @@ import {
   wantedDepth,
   type BotsRevealEntry
 } from './bots-sidebar-reveal-dom'
-import { expandCollapsedBotSidebarFolder } from './reveal-bot-sidebar-row'
+import { expandCollapsedBotSidebarFolder, unfoldCollapsedGroups } from './reveal-bot-sidebar-row'
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { seekDistantBotSidebarRow } from './bot-sidebar-virtual-scroll'
+import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 
 /** Long enough for a paired server's chat read; past it, the bot row stands as the reveal. */
 export const BOTS_REVEAL_MAX_WAIT_MS = 10_000
@@ -48,6 +51,7 @@ export function useBotsSidebarReveal(
   listRef: React.RefObject<HTMLDivElement | null>,
   listShown: boolean,
   entries: readonly BotsRevealEntry[],
+  homeWorkers: readonly BotHomeWorkersEntry[],
   /** Runs as a request starts: a search hiding the list ends, so the revealed row shows. */
   beforeReveal: () => void,
   /** False when this sidebar lists bots flat, so Reveal current must not open a shared folder. */
@@ -218,11 +222,7 @@ export function useBotsSidebarReveal(
       beforeRevealRef.current()
       const store = useAppStore.getState()
       const plan = planBotsRevealTarget(target, entriesRef.current)
-      for (const key of plan.toUnfold) {
-        if (store.collapsedGroups.has(key)) {
-          store.toggleCollapsedGroup(key)
-        }
-      }
+      unfoldCollapsedGroups(plan.toUnfold, store)
       expandCollapsedBotSidebarFolder(plan.target.entryKey, rendersFoldersRef.current)
       stop(live.current)
       nonceRef.current += 1
@@ -261,6 +261,17 @@ export function useBotsSidebarReveal(
       stop(live.current)
     }
   }, [attempt, finish, stop])
+
+  const pending = useAppStoreFields(['activeView', 'pendingRevealWorktree'], (state) =>
+    state.activeView === 'terminal' ? state.pendingRevealWorktree : null
+  )
+  useEffect(() => {
+    if (!pending || pending.rowKey) {
+      return
+    }
+    const frame = window.requestAnimationFrame(() => handPendingRevealToBots(pending))
+    return () => window.cancelAnimationFrame(frame)
+  }, [pending, entries, homeWorkers])
 
   // Rows mount as folds open and reads land: look again on each change to the list.
   useEffect(() => {

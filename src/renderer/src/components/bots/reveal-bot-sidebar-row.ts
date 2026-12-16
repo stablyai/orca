@@ -121,6 +121,20 @@ export function revealBotSidebarRow({
 // The sidebar's bot search hides the list while it shows results; a reveal then has nothing to show.
 let sidebarSearchHasQuery = false
 
+export function unfoldCollapsedGroups(
+  keys: readonly string[],
+  store: {
+    collapsedGroups: { has: (key: string) => boolean }
+    toggleCollapsedGroup: (key: string) => void
+  }
+): void {
+  for (const key of keys) {
+    if (store.collapsedGroups.has(key)) {
+      store.toggleCollapsedGroup(key)
+    }
+  }
+}
+
 /** Opens a collapsed folder that contains this sidebar row. Returns whether it changed. */
 export function expandCollapsedBotSidebarFolder(entryId: string, rendersFolders = true): boolean {
   const folderId = collapsedBotSidebarFolderToExpand(

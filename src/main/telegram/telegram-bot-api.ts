@@ -79,13 +79,19 @@ export class TelegramBotApiClient {
 
   setMySettings(params: {
     canReadAllGroupMessages?: boolean
+    hasTopicsEnabled?: boolean
+    allowsUsersToCreateTopics?: boolean
+    hasTopicSidebar?: boolean
     signal?: AbortSignal
     timeoutMs?: number
   }): Promise<boolean> {
     return this.transport.callJson(
       'setMySettings',
       stripUndefined({
-        can_read_all_group_messages: params.canReadAllGroupMessages
+        can_read_all_group_messages: params.canReadAllGroupMessages,
+        has_topics_enabled: params.hasTopicsEnabled,
+        allows_users_to_create_topics: params.allowsUsersToCreateTopics,
+        has_topic_sidebar: params.hasTopicSidebar
       }),
       params.signal,
       params.timeoutMs

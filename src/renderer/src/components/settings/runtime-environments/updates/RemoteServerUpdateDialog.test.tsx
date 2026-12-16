@@ -14,7 +14,11 @@ import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-e
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
 import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
-import { RemoteServerUpdateDialog, openRemoteServerUpdateDialog } from './RemoteServerUpdateDialog'
+import {
+  RemoteServerUpdateDialog,
+  getRemoteServerBatchState,
+  openRemoteServerUpdateDialog
+} from './RemoteServerUpdateDialog'
 import { getRemoteServerManualUpdateHelp } from './RemoteServerUpdateStatus'
 
 afterEach(() => {
@@ -151,6 +155,8 @@ it.each([
       </Root>
     )
 
+    // The check code loads on first use; let that import land before driving the fake clock.
+    await act(() => vi.dynamicImportSettled())
     // Run well past the first check settling: a loop that restarts after it would show up here.
     await act(() => vi.advanceTimersByTimeAsync(50))
     const update = screen.getByRole('button', { name: 'Update server' })
@@ -208,6 +214,32 @@ it('checks on the release track its opening was started with', async () => {
   await act(async () => pending[0]({ revision: 0 }))
   act(() => useAppStore.setState({ remoteServerUpdatesCheckRevision: 1 }))
   expect(calls).toEqual([{ includePrerelease: true }, { includePrerelease: true }])
+})
+
+// A row held for terminals leaves Update all's count; Update all and the restart warning stay
+// while another row can still be batch updated, and hide once none can.
+it('keeps Update all and the restart warning while a held row sits beside an updatable one', () => {
+  const held: RemoteServerUpdateEntry = {
+    ...server,
+    updateAnyway: { incumbentVersion: '1.4.270' }
+  }
+  const other: RemoteServerUpdateEntry = {
+    ...server,
+    environmentId: 'env-2',
+    name: 'ci-runner',
+    liveTabCount: 0,
+    liveLeafCount: 0
+  }
+  const mixed = getRemoteServerBatchState([held, other])
+  expect(mixed.eligible.map((entry) => entry.environmentId)).toEqual(['env-2'])
+  expect(mixed.showUpdateAll).toBe(true)
+  expect(mixed.showRestartWarning).toBe(true)
+  expect([mixed.liveTabCount, mixed.liveLeafCount]).toEqual([1, 1])
+
+  const onlyHeld = getRemoteServerBatchState([held, { ...other, phase: 'updated' }])
+  expect(onlyHeld.eligible).toEqual([])
+  expect(onlyHeld.showUpdateAll).toBe(false)
+  expect(onlyHeld.showRestartWarning).toBe(false)
 })
 
 it('shows the one-time manual update tip only for old Linux orcad servers', () => {
