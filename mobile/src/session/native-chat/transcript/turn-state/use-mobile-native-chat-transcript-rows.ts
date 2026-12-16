@@ -1,5 +1,10 @@
 import { useMemo } from 'react'
 import {
+  mobileNativeChatOutlivesTurn,
+  mobileNativeChatTurnSummaries,
+  type MobileNativeChatTurnSummary
+} from './mobile-native-chat-turn-summary'
+import {
   mobileNativeChatRowGaps,
   type MobileNativeChatRowGaps
 } from '../projection/mobile-native-chat-row-gaps'
@@ -46,9 +51,15 @@ function mobileNativeChatTurnFold({
   botAnswers: boolean
 }): NativeChatTurnFold {
   return nativeChatTurnFold({
-    rows: rows.map((message, index) =>
-      nativeChatTurnFoldRow(message, turnKeys[index], receipts?.get(message.id), botAnswers)
-    ),
+    rows: rows.map((message, index) => {
+      const row = nativeChatTurnFoldRow(
+        message,
+        turnKeys[index],
+        receipts?.get(message.id),
+        botAnswers
+      )
+      return { ...row, outlivesTurn: mobileNativeChatOutlivesTurn(message, row.outlivesTurn) }
+    }),
     settledTurnKeys,
     expandedTurnKeys
   })
@@ -180,6 +191,8 @@ export function useMobileNativeChatTranscriptRows({
   rowGaps: MobileNativeChatRowGaps
   /** The rows that draw their turn's line, and on which side of the row. */
   turnLines: ReadonlyMap<number, 'above' | 'below'>
+  /** What each turn did, for its folded line. */
+  turnSummaries: ReadonlyMap<string, MobileNativeChatTurnSummary>
 } {
   const botAnswers = quiet !== null
   const fold = useMemo(
@@ -270,5 +283,9 @@ export function useMobileNativeChatTranscriptRows({
     undrawnRows,
     workRuns
   ])
-  return { fold, trailingRunIndex, workRuns, rowGaps, turnLines }
+  const turnSummaries = useMemo(
+    () => mobileNativeChatTurnSummaries(rows, turnKeys),
+    [rows, turnKeys]
+  )
+  return { fold, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries }
 }
