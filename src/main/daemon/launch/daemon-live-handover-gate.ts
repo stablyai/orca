@@ -147,7 +147,11 @@ export function classifyHandoverFailureDetail(
     if (/bootstrap-refused|launchd refused/.test(primaryLine)) {
       return 'staged_launch_bootstrap_refused'
     }
-    if (/prepare-failed|could not write the macos terminal service job/.test(primaryLine)) {
+    if (
+      /prepare-failed|preparation failed|could not write the macos terminal service job/.test(
+        primaryLine
+      )
+    ) {
       return 'staged_launch_prepare_failed'
     }
     return 'staged_launch_failed'

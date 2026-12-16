@@ -14,7 +14,10 @@ import type {
 import { DaemonClient } from '../transport/client/daemon-client'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
-import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
+import {
+  ensureDaemonSocketDirAsync,
+  resolveDaemonUnixSocketPath
+} from '../endpoint/publication/daemon-socket-endpoint-path'
 
 const REBIND_TIMEOUT_MS = 8_000
 const REBIND_RETRY_MS = 40
@@ -202,6 +205,19 @@ export function stagingEndpointsFor(runtimeDir: string, socketPath: string) {
     stagingSocket,
     stagingTokenPath,
     stagingPidPath,
+    ensureStagingSocketDir: async () => {
+      if (process.platform === 'win32') {
+        return
+      }
+      try {
+        await ensureDaemonSocketDirAsync(stagingSocket)
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error)
+        throw new Error(`Staging daemon socket directory preparation failed: ${detail}`, {
+          cause: error
+        })
+      }
+    },
     cleanupStaging: () =>
       removePathsBestEffort([
         ...(process.platform !== 'win32' ? [stagingSocket] : []),

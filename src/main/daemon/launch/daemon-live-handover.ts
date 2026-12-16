@@ -26,6 +26,7 @@ import {
   trackHandover,
   tryRecoverAmbiguousSameProtocolHandover
 } from './daemon-live-handover-rebind'
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type { DaemonProcessHandle } from './daemon-spawner'
 
 export { liveHandoverDeclineReason, type LiveHandoverAttemptResult }
@@ -68,7 +69,8 @@ export function createSameProtocolHandoverAttempt(
 export type StagedDaemonLaunchFn = (
   stagingSocketPath: string,
   stagingTokenPath: string,
-  stagingPidPath: string
+  stagingPidPath: string,
+  options?: { incumbentIdentity?: DaemonEndpointIdentity | null }
 ) => Promise<DaemonProcessHandle | null>
 
 /**
@@ -121,10 +123,13 @@ export async function trySameProtocolDaemonHandover(params: {
     logKeepingRunningDaemon(`protocol v${protocolVersion} does not support live handover`)
     return null
   }
-  const { stagingSocket, stagingTokenPath, stagingPidPath, cleanupStaging } = stagingEndpointsFor(
-    runtimeDir,
-    socketPath
-  )
+  const {
+    stagingSocket,
+    stagingTokenPath,
+    stagingPidPath,
+    ensureStagingSocketDir,
+    cleanupStaging
+  } = stagingEndpointsFor(runtimeDir, socketPath)
   const canonicalTarget = { socketPath, tokenPath, pidPath }
   const incumbent = borrowedIncumbent ?? new DaemonClient({ ...canonicalTarget, protocolVersion })
   let stagedHandle: DaemonProcessHandle | null = null
@@ -175,7 +180,10 @@ export async function trySameProtocolDaemonHandover(params: {
       return null
     }
     stage = 'staged_launch'
-    stagedHandle = await params.launchStaged(stagingSocket, stagingTokenPath, stagingPidPath)
+    await ensureStagingSocketDir()
+    stagedHandle = await params.launchStaged(stagingSocket, stagingTokenPath, stagingPidPath, {
+      incumbentIdentity: incumbent.getDaemonIdentity()
+    })
     if (!stagedHandle) {
       logKeepingRunningDaemon('staged daemon failed to start')
       trackHandover('fallback_node', 'staged_launch_failed')
