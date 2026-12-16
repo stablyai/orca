@@ -23653,9 +23653,7 @@
         "copyFailed": "No se pudo copiar",
         "copyIdentity": "Copiar {{value0}}",
         "detachedCommit": "Commit {{head}} (no es una rama)",
-        "mainCheckout": "Checkout principal",
-        "turnWorking": "Espera a que termine este turno.",
-        "worktree": "Worktree"
+        "turnWorking": "Espera a que termine este turno."
       },
       "creationChatNotOpened": "Tu worktree está listo, pero no se pudo abrir el chat. Reintenta para abrirlo con tu mensaje.",
       "explicitChatWindows": "El chat de este agente aún no está disponible en Windows. Ábralo en una terminal.",

@@ -24375,9 +24375,7 @@
         "copyFailed": "Kopieren fehlgeschlagen",
         "copyIdentity": "{{value0}} kopieren",
         "detachedCommit": "Commit {{head}} (kein Branch)",
-        "mainCheckout": "Haupt-Checkout",
-        "turnWorking": "Warte, bis dieser Durchgang fertig ist.",
-        "worktree": "Worktree"
+        "turnWorking": "Warte, bis dieser Durchgang fertig ist."
       },
       "creationChatNotOpened": "Dein Worktree ist bereit, aber der Chat konnte nicht geöffnet werden. Erneut versuchen, um ihn mit deiner Nachricht zu öffnen.",
       "explicitChatWindows": "Der Chat dieses Agenten ist unter Windows noch nicht verfügbar. Öffne ihn stattdessen in einem Terminal.",

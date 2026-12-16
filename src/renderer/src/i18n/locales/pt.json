@@ -25638,9 +25638,7 @@
         "copyFailed": "Falha ao copiar",
         "copyIdentity": "Copiar {{value0}}",
         "detachedCommit": "Commit {{head}} (não é uma branch)",
-        "mainCheckout": "Checkout principal",
-        "turnWorking": "Aguarde este turno terminar.",
-        "worktree": "Worktree"
+        "turnWorking": "Aguarde este turno terminar."
       },
       "explicitChatWindows": "O chat deste agente ainda não está disponível no Windows. Abra-o em um terminal.",
       "fork": {

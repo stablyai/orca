@@ -23383,9 +23383,7 @@
         "copyFailed": "コピーできませんでした",
         "copyIdentity": "{{value0}} をコピー",
         "detachedCommit": "コミット {{head}}（ブランチではありません）",
-        "mainCheckout": "メインチェックアウト",
-        "turnWorking": "このターンの完了を待ってください。",
-        "worktree": "ワークツリー"
+        "turnWorking": "このターンの完了を待ってください。"
       },
       "creationChatNotOpened": "ワークツリーの準備はできましたが、チャットを開けませんでした。メッセージを含めてチャットを開くには、再試行してください。",
       "explicitChatWindows": "この Agent のチャットはまだ Windows では利用できません。ターミナルで開いてください。",
