@@ -5213,9 +5213,7 @@
       "answer": "Answer"
     },
     "liveRail": {
-      "stop": "Stop",
       "stopWorker": "Stop {{value0}}",
-      "clear": "Clear",
       "clearWorker": "Clear {{value0}}",
       "title": "Running now",
       "failedSection": "Failed",

@@ -277,11 +277,9 @@ function loneStop(
   workerActions: MobileWorkerDockActions | null
 ): LivePillStop | null {
   const target = liveRailLoneStop(pill)
-  const label = t('chat.liveRail.stop', 'Stop')
   if (target && 'task' in target && stops && target.task.stopId) {
     const id = target.task.stopId
     return {
-      label,
       accessibilityLabel: mobileBackgroundTaskSay(t)('stopTask', {
         value0: liveRailTaskName(t, target.task)
       }),
@@ -292,7 +290,6 @@ function loneStop(
   if (target && 'worker' in target && workerActions) {
     const { dispatchId } = target.worker
     return {
-      label,
       accessibilityLabel: t('chat.liveRail.stopWorker', 'Stop {{value0}}', {
         value0: liveRailWorkerName(target.worker)
       }),

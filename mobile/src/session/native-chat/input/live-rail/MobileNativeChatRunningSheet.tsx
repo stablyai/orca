@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { X } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, SectionHeader } from '../../../../components/list/ListGroup'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
+import { MobileNativeChatStopCircle, STOP_CIRCLE_SIZE } from './MobileNativeChatStopCircle'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { feedback, radii, spacing } from '../../../../theme/mobile-theme'
@@ -32,7 +34,7 @@ import type { MobileWorkerDockActions } from './use-mobile-worker-dock-actions'
 const SLOT = 20
 const ROW_PAD = spacing.lg
 const TIME_WIDTH = 48
-const BUTTON_WIDTH = 68
+const BUTTON_WIDTH = STOP_CIRCLE_SIZE
 
 /** Everything still running, in one sheet: the plan, each background task and each worker, every
  *  one with its time and its Stop in the same column. */
@@ -71,7 +73,6 @@ export function MobileNativeChatRunningSheet({
   const say = mobileBackgroundTaskSay(t)
   const failed = work.workers.filter(liveRailWorkerFailed)
   const workers = work.workers.filter((worker) => !liveRailWorkerFailed(worker))
-  const stopLabel = t('chat.liveRail.stop', 'Stop')
   const stoppableWorkers = workerActions ? workers.filter(liveRailWorkerCanStop) : []
   const stoppableTasks = work.tasks.filter((task) => task.stopId !== null)
   const stopAll =
@@ -91,8 +92,7 @@ export function MobileNativeChatRunningSheet({
         indent={depth}
         button={
           task.stopId === null ? null : (
-            <SmallButton
-              label={stopLabel}
+            <MobileNativeChatStopCircle
               accessibilityLabel={say('stopTask', { value0: name })}
               pending={stoppingTasks.has(task.stopId)}
               onPress={() => task.stopId && onStopTask(task.stopId)}
@@ -123,8 +123,14 @@ export function MobileNativeChatRunningSheet({
         onPress={onOpenWorker && !worker.question ? () => onOpenWorker(worker) : undefined}
         button={
           workerActions && (clearable || stoppable) ? (
-            <SmallButton
-              label={clearable ? t('chat.liveRail.clear', 'Clear') : stopLabel}
+            <MobileNativeChatStopCircle
+              // Clearing a failed worker dismisses it; only Stop is red.
+              tone={clearable ? 'neutral' : 'red'}
+              icon={
+                clearable ? (
+                  <X size={14} color={colors.textSecondary} strokeWidth={2.4} />
+                ) : undefined
+              }
               accessibilityLabel={
                 clearable
                   ? t('chat.liveRail.clearWorker', 'Clear {{value0}}', { value0: name })
@@ -278,25 +284,6 @@ function Row({
   )
 }
 
-function SmallButton(props: {
-  label: string
-  accessibilityLabel: string
-  pending: boolean
-  onPress: () => void
-}): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
-  return (
-    <MobilePendingButton
-      {...props}
-      hitSlop={6}
-      style={styles.small}
-      labelStyle={styles.smallLabel}
-      spinnerColor={colors.textSecondary}
-    />
-  )
-}
-
 const stylesSheet = themedStyleSheet((colors) => ({
   scroll: { flexGrow: 0 },
   // The drawer already holds its content on the 16 pt edges.
@@ -324,15 +311,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: 14,
     fontVariant: ['tabular-nums']
   },
-  button: { width: BUTTON_WIDTH, alignItems: 'stretch' },
-  small: {
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.translucentFill
-  },
-  smallLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  button: { width: BUTTON_WIDTH, alignItems: 'center' },
   plan: { paddingHorizontal: ROW_PAD, paddingVertical: spacing.sm },
   note: {
     color: colors.textMuted,

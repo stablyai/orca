@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { CircleAlert, ListChecks } from 'lucide-react-native'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
 import { feedback } from '../../../../theme/mobile-theme'
@@ -13,6 +12,7 @@ import {
 } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { BackgroundTaskKindIcon } from '../tasks/BackgroundTaskKindIcon'
 import type { LiveRailPill } from './mobile-native-chat-live-rail-model'
+import { MobileNativeChatStopCircle, STOP_CIRCLE_SIZE } from './MobileNativeChatStopCircle'
 
 const GLYPH = 16
 const LOGO = 14
@@ -20,7 +20,6 @@ const LOGO = 14
 const MAX_FACES = 3
 
 export type LivePillStop = {
-  label: string
   accessibilityLabel: string
   pending: boolean
   onPress: () => void
@@ -106,15 +105,13 @@ export function MobileNativeChatLivePill({
             ) : null}
           </Pressable>
           {stop ? (
-            <MobilePendingButton
-              label={stop.label}
-              accessibilityLabel={stop.accessibilityLabel}
-              style={styles.stop}
-              labelStyle={[styles.stopLabel, chatRowType(fontScale)]}
-              spinnerColor={colors.textSecondary}
-              pending={stop.pending}
-              onPress={stop.onPress}
-            />
+            <View style={styles.stop}>
+              <MobileNativeChatStopCircle
+                accessibilityLabel={stop.accessibilityLabel}
+                pending={stop.pending}
+                onPress={stop.onPress}
+              />
+            </View>
           ) : null}
         </View>
       </ArrivalFade>
@@ -198,14 +195,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   redWords: { color: colors.statusRed },
   detail: { flex: 1, minWidth: 0, color: colors.textMuted },
   time: { marginLeft: 'auto', color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  stop: {
-    minWidth: 72,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderLeftColor: colors.borderSubtle
-  },
-  stopLabel: { color: colors.textPrimary, fontWeight: '600' },
+  // The circle sits 4 pt inside the pill's end, as the composer's controls sit inside its box.
+  stop: { justifyContent: 'center', paddingRight: (PILL_HEIGHT - STOP_CIRCLE_SIZE) / 2 },
   faces: { flexDirection: 'row', alignItems: 'center' },
   face: {
     width: FACE,
