@@ -137,11 +137,20 @@ function continuesEarlierDispatch({ db }: OrchestrationDbConnection, row: Row): 
   )
 }
 
-/** Settled Dispatches with no usage yet, newest first. */
+/** Settled Dispatches with no usage yet, newest first, and whether others are still settling. */
 export function readWorkerDispatchesAwaitingUsage(
   connection: OrchestrationDbConnection,
   { now, limit }: { now: number; limit: number }
-): WorkerDispatchAwaitingUsage[] {
+): { dispatches: WorkerDispatchAwaitingUsage[]; settling: boolean } {
+  const settling =
+    connection.db
+      .prepare(
+        `SELECT 1 FROM dispatch_contexts
+          WHERE usage IS NULL AND status NOT IN ('pending', 'dispatched')
+            AND julianday(completed_at) > julianday(?)
+          LIMIT 1`
+      )
+      .get(toSqliteUtcTimestamp(now - SETTLE_DELAY_MS)) !== undefined
   const rows: Row[] = connection.db
     .prepare(
       `SELECT id, rowid AS row_order, follow_up_of_dispatch_id, dispatched_at, created_at,
@@ -157,7 +166,7 @@ export function readWorkerDispatchesAwaitingUsage(
       toSqliteUtcTimestamp(now - SETTLE_DELAY_MS),
       limit
     )
-  return rows.flatMap((row) => {
+  const dispatches = rows.flatMap((row) => {
     const id = text(row.id)
     if (!id) {
       return []
@@ -176,6 +185,7 @@ export function readWorkerDispatchesAwaitingUsage(
       }
     ]
   })
+  return { dispatches, settling }
 }
 
 function parseUsage(value: string | null): WorkerDispatchUsage | null {
