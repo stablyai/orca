@@ -64,6 +64,32 @@ describe('prompt cache tokens per provider', () => {
     expect(codex).toEqual({ promptTokens: 100_000, cacheReadTokens: 80_000, cacheWriteTokens: 0 })
   })
 
+  it('counts Grok like Claude and Antigravity without a cache-write meter', () => {
+    const grok = promptCacheTokens({
+      provider: 'grok',
+      inputTokens: 5_000,
+      cacheReadTokens: 80_000,
+      cacheWriteTokens: 15_000
+    })
+    // agy's per-step input excludes cache reads; any write count it sends is not a meter.
+    const antigravity = promptCacheTokens({
+      provider: 'antigravity',
+      inputTokens: 20_000,
+      cacheReadTokens: 80_000,
+      cacheWriteTokens: 7_000
+    })
+    expect(grok).toEqual({
+      promptTokens: 100_000,
+      cacheReadTokens: 80_000,
+      cacheWriteTokens: 15_000
+    })
+    expect(antigravity).toEqual({
+      promptTokens: 100_000,
+      cacheReadTokens: 80_000,
+      cacheWriteTokens: 0
+    })
+  })
+
   it('reports no numbers for a provider without a cache meter instead of a 0% hit rate', () => {
     expect(
       promptCacheTokens({
@@ -118,7 +144,7 @@ describe('automation prompt cache summary', () => {
 })
 
 describe('automation list usage summary from another host', () => {
-  it('keeps the usage totals but drops a malformed prompt cache summary', () => {
+  it('keeps the usage totals but drops a malformed or impossible prompt cache summary', () => {
     const totals = {
       knownRuns: 1,
       unavailableRuns: 0,
@@ -131,12 +157,31 @@ describe('automation list usage summary from another host', () => {
     }
     const result = validateAutomationListResponse(
       {
-        automations: [{ id: 'a' }, { id: 'b' }],
+        automations: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
         items: [
           {
             automationId: 'a',
             selector: { kind: 'self' },
             usageSummary: { ...totals, promptCache: { first: { runs: -1 } } }
+          },
+          {
+            automationId: 'c',
+            selector: { kind: 'self' },
+            // Cache reads beyond the prompt would show as a 200% hit rate.
+            usageSummary: {
+              ...totals,
+              promptCache: {
+                first: {
+                  runs: 1,
+                  promptTokens: 50_000,
+                  cacheReadTokens: 100_000,
+                  cacheWriteTokens: 0
+                },
+                resumed: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+                short: { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+                unknownRuns: 0
+              }
+            }
           },
           {
             automationId: 'b',
@@ -164,6 +209,7 @@ describe('automation list usage summary from another host', () => {
     const items = result.ok ? result.result.items : []
     const byId = new Map(items.map((item) => [item.automationId, item.usageSummary]))
     expect(byId.get('a')).toEqual(totals)
+    expect(byId.get('c')).toEqual(totals)
     expect(byId.get('b')?.promptCache?.first.cacheReadTokens).toBe(40_000)
   })
 })
