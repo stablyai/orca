@@ -116,7 +116,7 @@ export function PullRequestSidebarHeader(props: {
     hint ? `${openLabel}. ${hint}` : openLabel
   ].join(' · ')
   return (
-    <div className="flex flex-col px-4 pt-[13px] pb-[14px]">
+    <div className="flex flex-col px-4 pt-1 pb-[14px]">
       <div className="flex min-h-7 items-center gap-2">
         {props.onBack && (
           <Button

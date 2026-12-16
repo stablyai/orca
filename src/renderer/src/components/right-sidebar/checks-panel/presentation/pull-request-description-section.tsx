@@ -3,7 +3,7 @@ import { ChevronRight, LoaderCircle, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
-import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -183,6 +183,7 @@ export function PullRequestDescriptionSection(props: {
                 ref={bodyRef}
                 data-description-clamped={!expanded && overflow ? '' : undefined}
                 className={cn(
+                  'native-chat-appearance',
                   !expanded && 'max-h-[240px] overflow-hidden',
                   !expanded && overflow && CLAMP_MASK
                 )}
@@ -192,11 +193,11 @@ export function PullRequestDescriptionSection(props: {
                   }
                 }}
               >
-                <CommentMarkdown
+                <NativeChatMarkdown
                   content={loadedBody}
                   bodyImageUrls={bodyImageUrls}
                   variant="document"
-                  className="min-w-0 max-w-full overflow-hidden break-words text-xs leading-relaxed [&_a]:break-all [&_code]:break-words [&_h1]:mb-1 [&_h1]:mt-3 [&_h1]:text-sm [&_h2]:mb-1 [&_h2]:mt-3 [&_h2]:text-[13px] [&_h3]:mb-1 [&_h3]:mt-2.5 [&_h3]:text-xs [&_pre]:max-w-full"
+                  className="text-sm"
                 />
               </div>
               {overflow || expanded ? (
