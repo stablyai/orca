@@ -35514,8 +35514,6 @@
     "readyForReview": "Ready for review",
     "checksPassed": "{{count}} passed",
     "checksCancelled": "{{count}} cancelled",
-    "checksLoading": "Checking status…",
-    "loadingFailureLog": "Loading failure output…",
     "rerunFailed": "Rerun failed",
     "loadingDescriptionLabel": "Loading description",
     "noDescription": "No description",
@@ -35566,6 +35564,9 @@
     "reviewerCommented": "{{login}} commented",
     "addReviewers": "Add reviewers",
     "reviewersLoadFailed": "Couldn't load reviewers",
-    "showMoreCount": "Show {{count}} more"
+    "showMoreCount": "Show {{count}} more",
+    "checksLoadFailed": "Couldn't load checks",
+    "noChecks": "No checks",
+    "checksSkipped": "{{count}} skipped"
   }
 }

@@ -157,7 +157,14 @@ function useCheckRunNow(enabled: boolean): number {
   return Math.max(useNow(30_000, enabled), mountedAt)
 }
 
-export function CheckRunTime({ check }: { check: PRCheckDetail }): React.JSX.Element | null {
+export function CheckRunTime({
+  check,
+  variant = 'row'
+}: {
+  check: PRCheckDetail
+  /** `grid`: property-grid rows are always narrow, so the age always shows and the duration only with room. */
+  variant?: 'row' | 'grid'
+}): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const { status, startedAt, completedAt, notLatestCommitSha } = check
@@ -179,9 +186,16 @@ export function CheckRunTime({ check }: { check: PRCheckDetail }): React.JSX.Ele
     <Tooltip>
       <TooltipTrigger asChild>
         {/* Rows narrower than this keep only the icon, name and link; wider ones give up the duration before the age. */}
-        <span className="hidden min-w-0 items-center overflow-hidden text-[11px] whitespace-nowrap text-muted-foreground tabular-nums @[19rem]:flex">
+        <span
+          className={cn(
+            'min-w-0 items-center overflow-hidden whitespace-nowrap text-muted-foreground tabular-nums',
+            variant === 'grid' ? 'flex text-2xs' : 'hidden text-[11px] @[19rem]:flex'
+          )}
+        >
           {facts.fixedText && (
-            <span className="min-w-0 truncate">
+            <span
+              className={cn('min-w-0 truncate', variant === 'grid' && 'hidden @[17rem]:inline')}
+            >
               {facts.fixedText}
               {age ? ' ·\u00a0' : null}
             </span>

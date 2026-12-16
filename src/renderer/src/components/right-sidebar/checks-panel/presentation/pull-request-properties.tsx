@@ -208,11 +208,7 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
     <PropertyGrid>
       <BranchRow {...p} />
       {p.statusRow}
-      {showChecks && (
-        <div className="col-span-2 -mx-2">
-          <ChecksPropertyRow {...{ model, coldChecks, fixChecksAction }} />
-        </div>
-      )}
+      {showChecks && <ChecksPropertyRow {...{ model, coldChecks, fixChecksAction }} />}
       {model.activeConflictReview && <ConflictsPropertyRow model={model} />}
       {model.activeReview && (
         <ReviewersPropertyRow
