@@ -25,6 +25,7 @@ import { sessionTabPaneKey } from '../../../../../src/shared/remote-runtime/sess
 
 // Run both hooks in fixed order and starve the inactive lane’s identity so flips preserve cached transcripts.
 export function useMobileNativeChatSessionLane({
+  botChat,
   client,
   pairedHostClient,
   hostId,
@@ -44,6 +45,7 @@ export function useMobileNativeChatSessionLane({
   itemLink,
   activeSessionTab
 }: {
+  botChat?: boolean
   itemLink?: MobileSessionItemLink
   /** The tab this chat shows; names the pane a subagent sheet request is bound to. */
   activeSessionTab?: Parameters<typeof sessionTabPaneKey>[0]
@@ -125,6 +127,7 @@ export function useMobileNativeChatSessionLane({
   const resolvedHostAppVersion =
     hostAppVersion ?? (client ? (readRuntimeStatusProbe(client)?.appVersion ?? null) : null)
   const structuredSession = useMobileStructuredAgentSession({
+    botChat,
     itemLink,
     client,
     hostId,

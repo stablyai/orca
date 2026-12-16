@@ -126,10 +126,12 @@ export type StructuredMobileSession = Omit<
     promptSuggestion: string | null
     /** Raw projected rows by subagent id, for the subagent sheet; empty on an older host. */
     subagentRows: ReadonlyMap<string, readonly NativeChatMessage[]>
+    preWorkAgent: string | null
     harnessSwitch: MobileStructuredHarnessSwitch
   }
 
 export type MobileStructuredAgentSessionArgs = {
+  botChat?: boolean
   itemLink?: MobileSessionItemLink
   client: RpcClient | null
   /** The paired host the route opened: its query cache holds the chat's last model lists. */

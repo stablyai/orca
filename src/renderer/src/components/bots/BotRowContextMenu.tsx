@@ -35,7 +35,7 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -47,6 +47,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
 import { useBotGroupDelete } from './use-bot-group-delete'
@@ -232,7 +233,7 @@ export function BotRowMenuItems({
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>
+      <ContextMenuItem onSelect={() => void copyPathText(home.folderPath)}>
         <Copy className="size-3.5" />
         {t('bots.row.copyPath', 'Copy Path')}
       </ContextMenuItem>
@@ -376,8 +377,9 @@ export function BotRowContextMenuContent({
 /** Mounted only while the context menu is open, so closed rows never subscribe to the mute map. */
 function BotNotificationMuteMenuItem({ workspaceId }: { workspaceId: string }): React.JSX.Element {
   const t = useTranslate()
-  const notificationsMuted = useAppStore(
-    (s) => s.notificationsMutedByWorktree?.[workspaceId] === true
+  const notificationsMuted = useAppStoreKey(
+    'notificationsMutedByWorktree',
+    (notificationsMutedByWorktree) => notificationsMutedByWorktree?.[workspaceId] === true
   )
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   return (

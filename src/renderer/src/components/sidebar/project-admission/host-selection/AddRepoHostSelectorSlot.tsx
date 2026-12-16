@@ -12,6 +12,7 @@ import {
 } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { getWslHostsPausedShortLabel } from '../../host-admission/wsl/wsl-host-row-status'
 import { useTranslate } from '../../../../i18n/use-translate'
+import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-passive-sync'
 
 export function AddRepoHostSelectorSlot({
   hostSelection,
@@ -31,7 +32,12 @@ export function AddRepoHostSelectorSlot({
         hosts={hostSelection.hostOptions}
         selectedHostId={hostSelection.displayedHostId}
         open={hostSelection.hostSelectorOpen}
-        onOpenChange={hostSelection.setHostSelectorOpen}
+        onOpenChange={(open) => {
+          hostSelection.setHostSelectorOpen(open)
+          if (open) {
+            void syncSshConfigTargetsPassively()
+          }
+        }}
         onSelectHost={(hostId) => void hostSelection.handleSelectAddProjectHost(hostId)}
         onConnectHost={(hostId) => void hostSelection.handleConnectAddProjectHost(hostId)}
         onAddSshHost={() => setAddRemoteHostMode('ssh')}

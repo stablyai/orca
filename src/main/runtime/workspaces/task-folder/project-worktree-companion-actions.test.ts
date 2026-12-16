@@ -3,7 +3,6 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
 import {
   commitCompanionMember,
@@ -11,6 +10,7 @@ import {
   pushCompanionMember
 } from './project-worktree-companion-actions'
 import type * as TaskFolderGit from './task-folder-git'
+import { companionStore, git } from './project-worktree-companion.test-fixture'
 
 const forgeRemote = vi.hoisted(() => {
   const state: { url: string | null } = { url: null }
@@ -38,43 +38,8 @@ afterEach(async () => {
   }
 })
 
-function git(cwd: string, ...args: string[]): void {
-  execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], {
-    cwd,
-    stdio: 'ignore'
-  })
-}
-
 function gitOutput(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
-}
-
-function companionStore(root: string) {
-  const meta: WorktreeMeta = {
-    displayName: 'task',
-    comment: '',
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 0,
-    isArchived: false,
-    linkedIssue: null,
-    linkedPR: null,
-    linkedLinearIssue: null,
-    lastActivityAt: 1,
-    taskFolderMembers: [
-      {
-        memberId: 'web',
-        displayName: 'web',
-        kind: 'git',
-        sourcePath: root,
-        checkoutPath: root,
-        relativePath: 'web'
-      }
-    ]
-  }
-  return {
-    getWorktreeMetaForHost: (worktreeId: string) => (worktreeId === 'task-ws' ? meta : undefined)
-  }
 }
 
 async function readStatusToken(root: string) {
@@ -148,6 +113,29 @@ it('diffs a bracketed path literally instead of as a glob', async () => {
   expect(staged).toContain('+staged')
   expect(unstaged).toContain('+unstaged')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'previews an untracked symlink without reading its target',
+  async () => {
+    const parent = await fs.realpath(
+      await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-link-'))
+    )
+    tempDirs.push(parent)
+    const root = path.join(parent, 'repo')
+    await fs.mkdir(root)
+    git(root, 'init', '-q', '-b', 'main')
+    await fs.writeFile(path.join(parent, 'outside'), 'private contents')
+    await fs.symlink('../outside', path.join(root, 'shortcut'))
+    const { diff } = await getCompanionFileDiff({
+      store: companionStore(root),
+      worktreeId: 'task-ws',
+      memberRootPath: root,
+      filePath: 'shortcut',
+      untracked: true
+    })
+    expect(diff).toBe('--- /dev/null\n+++ b/shortcut\n+../outside')
+  }
+)
 
 // Windows treats a backslash as a separator, so a literal-backslash name cannot exist there.
 it.skipIf(process.platform === 'win32')(

@@ -33,6 +33,11 @@
         "remaining": "Remaining",
         "heading": "Usage percentages",
         "description": "Usage bars on Home and Accounts show how much of each limit is used or left. Saved on this phone."
+      },
+      "files": {
+        "compactFolders": "Compact folders",
+        "heading": "Files",
+        "compactFoldersDescription": "Show nested folders in one row, like src/main/kotlin."
       }
     },
     "aboutScreen": {
@@ -1437,7 +1442,8 @@
     },
     "agentSpinner": {
       "monitoring": "Monitoring background tasks",
-      "unconfirmed": "Couldn’t confirm"
+      "unconfirmed": "Couldn’t confirm",
+      "sleeping": "Sleeping"
     },
     "agentStateDot": {
       "monitoring": "Monitoring background tasks",
@@ -2023,15 +2029,23 @@
         "commandDescription": "Fork this chat from its latest response"
       },
       "usage": {
-        "description": "Show usage for this chat’s Codex account",
+        "description": "Show account and usage for this chat",
         "sharedAccount": "Current shared account",
-        "failed": "Codex usage couldn’t be loaded. Try again.",
+        "failed": "{{provider}} usage couldn't be loaded.",
         "codexVersion": "This Codex version doesn’t report usage. Update Codex.",
         "apiKeyAuth": "Codex usage isn’t available with an API key. Sign in to Codex with a ChatGPT account to view usage.",
-        "title": "Codex usage",
-        "loading": "Loading Codex usage…",
+        "title": "{{provider}} usage",
+        "loading": "Loading {{provider}} usage…",
         "account": "Account used by this chat",
-        "retry": "Retry"
+        "retry": "Try again",
+        "noQuota": "Quota isn't available for this account.",
+        "claudeAccount": "Claude account",
+        "googleAccount": "Saved Google account",
+        "customAuth": "API key or custom endpoint",
+        "geminiKey": "Gemini API key",
+        "signedOut": "Not signed in",
+        "unknown": "Account unavailable",
+        "payPerUse": "Pay per use"
       },
       "workerDock": {
         "coordinator": "Waiting on coordinator",
@@ -2086,6 +2100,15 @@
         "role": {
           "generalPurpose": "General purpose"
         }
+      },
+      "botContext": {
+        "soul": "Updated soul applied",
+        "memory": "Memory edited outside this chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes",
+        "tidiedMemory": "Tidied memory"
       }
     },
     "hostOfflineBanner": {
@@ -2974,6 +2997,7 @@
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "CLI only",
+      "chatOnly": "Chat only",
       "saveChangesTo": "Save changes to {{name}}?",
       "saveChangesToNotes": "Save changes to {{count}} notes?",
       "editsOnPhone": "Your edits are only on this phone.",
@@ -4025,7 +4049,9 @@
       "onAttach": "Applies when the chat attaches",
       "heldPickRefused": "{{picked}} isn't available in this chat. Kept {{kept}}.",
       "searchModels": "Search models",
-      "noModelsMatch": "No models match “{{query}}”"
+      "noModelsMatch": "No models match “{{query}}”",
+      "agent": "Agent",
+      "agentLabel": "Agent, {{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "Default",
@@ -4173,7 +4199,8 @@
       "googleVerificationHelp": "Google verification help",
       "compactionTokens": "{{before}} → {{after}} tokens",
       "compactionTokensBefore": "from {{before}} tokens",
-      "compactionTokensAfter": "now {{after}} tokens"
+      "compactionTokensAfter": "now {{after}} tokens",
+      "harnessSwitched": "Switched from {{from}} to {{to}}"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -4370,7 +4397,9 @@
       "photosAccessDenied": "Allow Orca to add photos in Settings",
       "imageTooLarge": "This image is too large",
       "previousImage": "Previous image",
-      "nextImage": "Next image"
+      "nextImage": "Next image",
+      "imageLoading": "Loading image",
+      "imageLoadFailed": "Couldn't load image"
     },
     "nativeChatVisual": {
       "defaultTitle": "Visualization",
@@ -5091,6 +5120,17 @@
       "runCommandTitle": "Run a command?",
       "approveActionTitle": "Approve this action?",
       "allowToolCallTitle": "Allow this tool call?"
+    },
+    "harnessSwitch": {
+      "pendingNextTurn": "Switches to {{agent}} for your next message",
+      "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
+      "currentAgent": "Current",
+      "pillLabelWithModel": "Switches to {{agent}} for your next message, {{model}}",
+      "hostOutdated": "Switching needs a newer version on {{host}}",
+      "hostUnsupported": "{{host}} can't switch agents yet",
+      "serverUnsupported": "This server can't switch agents yet",
+      "hostUnreachable": "Can't reach {{host}}",
+      "loadFailed": "Couldn't load agents"
     }
   },
   "sourceControl": {
@@ -6632,6 +6672,7 @@
     "chatStartFailed": "Couldn’t start the chat",
     "newHomeChat": {
       "action": "New Home Chat",
+      "sheetLabel": "Home chat",
       "hint": "starts fresh",
       "title": "Start a new Home Chat?",
       "description": "{{name}} keeps its soul and memory, but not this conversation."
@@ -6812,7 +6853,8 @@
       "stopValue": "Stop {{value0}}",
       "peerNeedsNewerOrca": "Adding its bots to a group needs a newer version.",
       "stoppedBeforeReply": "Stopped before replying",
-      "noReply": "Ended without a reply"
+      "noReply": "Ended without a reply",
+      "continuedInNextMessage": "Continued with your next message"
     },
     "templates": {
       "title": "Bot templates",
@@ -8015,8 +8057,12 @@
     "agentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
       "action": "Switch to {{agent}}",
-      "continueDescription": "{{name}}’s Home Chat continues on {{agent}}. {{agent}} also becomes the default for automations, new Slack threads, Look around, Memory upkeep and new side chats.",
-      "staysSame": "Stays the same: this conversation, memory, skills, tools and items. Other chats and Slack threads keep their agent."
+      "changesHeading": "Changes",
+      "homeChatContinuesOn": "Home Chat continues on {{agent}}",
+      "newChatsUse": "New chats and automations use {{agent}}",
+      "staysSameHeading": "Stays the same",
+      "keptItems": "Home Chat history, memory, skills and tools",
+      "otherChatsKeep": "Other chats keep their agent"
     },
     "tools": {
       "add": "Add a tool",
@@ -8558,7 +8604,10 @@
         "moved": "This link was updated somewhere else. Open Share bot again to see it.",
         "unavailable": "Orca Cloud doesn’t accept bot shares yet.",
         "avatarRefused": "Orca Cloud refused the bot’s picture. Pick another picture, then try again.",
-        "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again."
+        "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again.",
+        "unreachable": "Couldn't reach Orca Cloud. Check your connection and try again.",
+        "newerSchema": "Update Orca to open this shared bot.",
+        "packageInvalid": "This shared bot couldn't be opened. Ask the person who shared it for a new link."
       },
       "reconnect": "Sign in to Orca again to share.",
       "flag": {
@@ -9932,5 +9981,27 @@
     "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
     "commandNotStarted": "The command has not started yet.",
     "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it."
+  },
+  "workspaceRepos": {
+    "defaults": "Project defaults",
+    "load": "Could not load repos. Creating uses project defaults.",
+    "retry": "Retry",
+    "title": "Repos",
+    "baseLabel": "Base",
+    "base": "Base branch for {{repo}}",
+    "default": "Default branch"
+  },
+  "taskReview": {
+    "repos": "Repos",
+    "conflict": "Conflict",
+    "new": "Untracked",
+    "both": "Staged + unstaged",
+    "staged": "Staged",
+    "modified": "Unstaged",
+    "noDiff": "No text preview available",
+    "retry": "Retry",
+    "summary": "Repos {{repos}} · Changes {{files}}",
+    "unavailable": "No checkouts available",
+    "clean": "Clean"
   }
 }

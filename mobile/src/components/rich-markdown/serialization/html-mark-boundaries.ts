@@ -1,5 +1,7 @@
 import { isPunctAt, isWordAt } from './markdown-emphasis-boundaries'
 import { edgeRun, encodeEdge, nonEmpty, oddBsAt, resolveUnder } from './html-emphasis-delimiter'
+import { readsAsLinkLabel } from './html-inline-elements'
+import { bareUrlLinkEnd } from './markdown-inline-scanners'
 
 // Local numeric constants allow esbuild to constant-fold offsets in the mobile web eager bundle.
 const PART_PLAIN = 0
@@ -12,6 +14,13 @@ const M_OPEN = 0
 const M_CLOSE = 1
 const M_FIRST = 3
 const M_LAST = 4
+
+// A bare URL as `[url](url)`. Its trailing punctuation stays out of the address, and literal now that no URL holds it.
+function explicitLink(url: string): string {
+  const link = url.slice(0, bareUrlLinkEnd(url))
+  const tail = url.slice(link.length).replace(/[*_~]/g, (c) => `&#${c.charCodeAt(0)};`)
+  return `[${link}](${link})${tail}`
+}
 
 // Single O(N) finalizer over emitted parts: resolves preserved `_` marks, coalesces touching identical
 // marks (preserving code/URL/link boundaries), protects literal delimiters, and encodes word/punct boundaries.
@@ -126,6 +135,20 @@ export function finalizeMarks(
     const nextIdx = nonEmpty(parts, ci, 1)
     const prev = prevIdx !== -1 ? parts[prevIdx]! : ''
     const next = nextIdx !== -1 ? parts[nextIdx]! : ''
+    // A mark opening right against a bare URL would be read as more of that URL, so the URL is written as a link
+    // when the reader takes it back as one. A `!` or an escaping backslash before it is spelled out, or `[` would not start a link.
+    if (partKinds[prevIdx] === PART_OTHER && /^https?:\/\/\S+$/i.test(prev)) {
+      const link = prev.slice(0, bareUrlLinkEnd(prev))
+      const beforeUrl = nonEmpty(parts, prevIdx, -1)
+      const before = beforeUrl === -1 ? '' : parts[beforeUrl]!
+      const literal = before.endsWith('!') || oddBsAt(before, before.length)
+      if ((!literal || partKinds[beforeUrl] === PART_PLAIN) && readsAsLinkLabel(link, link)) {
+        if (literal) {
+          parts[beforeUrl] = `${before.slice(0, -1)}&#${before.charCodeAt(before.length - 1)};`
+        }
+        parts[prevIdx] = explicitLink(prev)
+      }
+    }
     const dChar = openDelim[0]!
     const dCode = dChar.charCodeAt(0)
     const prevRun =
@@ -251,7 +274,7 @@ export function finalizeMarks(
             parts[ri] = encodeEdge(rp, false)
             changed = true
           } else if (partKinds[ri] === PART_OTHER && /^https?:\/\//i.test(rp)) {
-            parts[ri] = `[${rp}](${rp})`
+            parts[ri] = explicitLink(rp)
             changed = true
           }
         }
