@@ -23,7 +23,6 @@ import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
-import { nativeChatUsageLimitOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 
 type Journal = StructuredAgentSessionGoneRun['journal']
@@ -192,19 +191,8 @@ async function completeRunningTurn(
   if (!item || turn?.state !== 'running') {
     return
   }
-  if (end.outcome === 'failure') {
-    const tail = await journal.history({ direction: 'tail', limit: 32 })
-    const hasStatus =
-      tail.result.ok &&
-      tail.result.page.items.some(
-        (row) =>
-          row.turnScope?.kind === 'turn' &&
-          row.turnScope.turnItemId === item.itemId &&
-          nativeChatUsageLimitOfRow(row) !== null
-      )
-    if (!hasStatus) {
-      return
-    }
+  if (end.outcome === 'failure' && !(await journal.reads.terminalUsageLimitStatus(item.itemId))) {
+    return
   }
   const { outcome: _outcome, completedAt: _completedAt, durationMs: _durationMs, ...kept } = turn
   const began = Math.max(turn.requestedAt ?? 0, turn.startedAt ?? 0)

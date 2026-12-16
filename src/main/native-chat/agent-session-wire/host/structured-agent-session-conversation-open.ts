@@ -226,8 +226,8 @@ async function settleGoneGeneration(
       return true
     }
   }
-  await repairRunningUsageLimitTurn(journal, record.currentFence).catch(() => false)
   try {
+    await repairRunningUsageLimitTurn(journal, record.currentFence)
     await settleStaleStructuredAgentSessionState({
       journal,
       sessionId: record.sessionId,
@@ -244,6 +244,7 @@ async function settleGoneGeneration(
       sessionId: record.sessionId,
       error
     })
+    return true
   }
   return false
 }

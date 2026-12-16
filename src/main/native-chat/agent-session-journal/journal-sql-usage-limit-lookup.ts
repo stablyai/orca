@@ -1,6 +1,7 @@
 // O(1) indexed SQLite lookups and bounded boundary merging for usage-limit status cuts.
 import type Database from '../../sqlite/sync-database'
 import { nativeChatUsageLimitOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { JournalSqlScope } from './journal-sql-scope'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 import {
@@ -107,6 +108,37 @@ export function readJournalSqlTurnUsageLimit(
   scope.examined(row)
   const displayed = state.displayed(row.item_id)
   return displayed && nativeChatUsageLimitOfRow(displayed)
+}
+
+/** The latest refusal for this turn, provided no later work in the same turn superseded it. */
+export function readTerminalUsageLimitStatus(
+  scope: JournalSqlScope,
+  turnItemId: string
+): { observedAt?: number } | null {
+  const index = hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')
+    ? 'journal_items_usage_limit_status'
+    : 'journal_items_stop_turn'
+  const row = scope.db
+    .prepare(`WITH refusal AS (
+      SELECT sequence, sequence_index, ordinal, json_extract(payload_json,'$.observedAt') AS observed_at
+      FROM journal_items INDEXED BY ${index}
+      WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+        AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL}
+      ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1
+    )
+    SELECT observed_at FROM refusal
+    WHERE NOT EXISTS (
+      SELECT 1 FROM journal_items AS work INDEXED BY journal_items_stop_turn
+      WHERE work.session_id=? AND work.epoch=? AND work.hidden=0 AND work.turn_item_id=?
+        AND work.kind IN ('message','tool-call','diff')
+        AND (work.sequence,work.sequence_index,work.ordinal)>(refusal.sequence,refusal.sequence_index,refusal.ordinal)
+    )`)
+    .get(...scope.prefix, turnItemId, ...scope.prefix, turnItemId)
+  if (!row) {
+    return null
+  }
+  scope.examined(row)
+  return typeof row.observed_at === 'number' ? { observedAt: row.observed_at } : {}
 }
 
 /** O(1) indexed lookup for a prior turn's usage-limit status strictly between two journal positions. */
