@@ -76,7 +76,7 @@ export function AutomationPromptCacheButton({
           </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[26rem]" aria-label={label}>
+      <PopoverContent align="end" className="w-[26rem]" aria-label={label} wheelScroll>
         <div className="p-3">
           <div className="text-sm font-semibold">{label}</div>
           <p className="mt-0.5 text-xs text-muted-foreground">
