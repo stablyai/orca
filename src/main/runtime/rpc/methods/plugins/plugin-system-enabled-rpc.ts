@@ -139,6 +139,7 @@ export async function handleSetPluginSystemEnabledRpc(input: {
   const tracker = createToggleTracker(toggle)
 
   const settle = async (): Promise<ToggleResult> => {
+    let initialRefresh: Promise<void> | null = null
     if (existingService && !joiningColdEnable) {
       await refreshAfterSettingsChange(existingService, previousRefresh)
       tracker.assertCurrent(enabled)
@@ -150,7 +151,6 @@ export async function handleSetPluginSystemEnabledRpc(input: {
           return { enabled, plugins: idle }
         }
       }
-      let initialRefresh: Promise<void> | null = null
       try {
         const service =
           existingService ?? (await input.requireServiceReady({ activatedAtRuntime: enabled }))
@@ -175,6 +175,10 @@ export async function handleSetPluginSystemEnabledRpc(input: {
       }
     }
     const plugins = await input.listPlugins()
+    if (enabled && initialRefresh && isPluginSystemBlockedByTeamPolicy()) {
+      await rollbackColdEnableIfOwner(toggle, tracker, priorEnabled, initialRefresh)
+      throw new Error(POLICY_BLOCKED_ERROR)
+    }
     tracker.assertCurrent(enabled)
     return { enabled, plugins }
   }

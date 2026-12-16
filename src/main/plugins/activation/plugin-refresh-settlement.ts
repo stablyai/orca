@@ -1,16 +1,27 @@
-export type PluginDiscoveryCompletedEvent = { readonly scanId: number; readonly enabled: boolean }
+export type PluginDiscoveryCompletedEvent = {
+  readonly scanId: number
+  readonly enabled: boolean
+  readonly enablementRevision: number
+}
 
 export class PluginDiscoveryTracker {
   private latestEnqueuedScanId = 0
-  private lastDiscovery: PluginDiscoveryCompletedEvent | null = null
+  private lastEnabled: boolean | undefined
+  private enablementRevision = 0
+  private currentDiscovery: PluginDiscoveryCompletedEvent | null = null
   private readonly listeners = new Set<(event: PluginDiscoveryCompletedEvent) => void>()
 
   readonly getLatestEnqueuedScanId = (): number => this.latestEnqueuedScanId
 
-  readonly getLastDiscovery = (): PluginDiscoveryCompletedEvent | null => this.lastDiscovery
+  readonly getCurrentDiscovery = (): PluginDiscoveryCompletedEvent | null => this.currentDiscovery
 
-  allocateScanId(): number {
+  allocateScanId(enabled: boolean): number {
     this.latestEnqueuedScanId += 1
+    if (enabled !== this.lastEnabled) {
+      this.lastEnabled = enabled
+      this.enablementRevision = this.latestEnqueuedScanId
+      this.currentDiscovery = null
+    }
     return this.latestEnqueuedScanId
   }
 
@@ -20,8 +31,12 @@ export class PluginDiscoveryTracker {
   }
 
   recordCompleted(scanId: number, enabled: boolean): void {
-    const event = { scanId, enabled }
-    this.lastDiscovery = event
+    // The queue still reconciles off → on in order, but only the current transition can start work.
+    if (scanId < this.enablementRevision) {
+      return
+    }
+    const event = { scanId, enabled, enablementRevision: this.enablementRevision }
+    this.currentDiscovery = event
     for (const listener of this.listeners) {
       listener(event)
     }

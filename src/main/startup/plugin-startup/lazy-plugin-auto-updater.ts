@@ -10,6 +10,7 @@ import {
   type PluginUpdateReviewNotice
 } from '../../../shared/plugins/catalog/plugin-update-policy'
 import { applyPluginConsent } from '../../plugins/activation/plugin-enablement'
+import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 
 const EMPTY_AUTO_UPDATE_STATE: PluginAutoUpdateState = { updated: {}, needsReview: {} }
 
@@ -25,7 +26,7 @@ export class LazyPluginAutoUpdater {
   private updater: PluginAutoUpdater | null = null
   private reviewNotices: PluginUpdateReviewNotices | null = null
   private pending: Promise<PluginAutoUpdater> | null = null
-  private desiredEnabled = false
+  private approvedRevision: number | null = null
   private disposed = false
 
   constructor(private readonly deps: LazyPluginAutoUpdaterDeps) {}
@@ -38,39 +39,33 @@ export class LazyPluginAutoUpdater {
     return this.reviewNotices?.take() ?? Promise.resolve([])
   }
 
-  sync(enabled: boolean, runNow: boolean): void {
+  sync(enabled: boolean): void {
     if (this.disposed) {
       return
     }
-    this.desiredEnabled = enabled
-    if (this.updater) {
-      this.updater.syncPeriodicRun(enabled)
-      if (enabled && runNow) {
-        void this.updater
-          .run()
-          .catch((error) => console.warn('[plugins] auto-update failed:', error))
-      }
-      return
+    const discovery = this.deps.pluginService.getCurrentDiscovery()
+    const revision = enabled && discovery?.enabled ? discovery.enablementRevision : null
+    if (this.approvedRevision !== null && this.approvedRevision !== revision) {
+      this.updater?.syncPeriodicRun(false)
     }
-    if (!enabled) {
+    this.approvedRevision = revision
+    if (revision === null) {
       return
     }
     void this.load()
       .then((updater) => {
-        if (this.disposed) {
+        if (this.approvedRevision !== revision) {
           return
         }
-        updater.syncPeriodicRun(this.desiredEnabled)
-        if (this.desiredEnabled && runNow) {
-          void updater.run().catch((error) => console.warn('[plugins] auto-update failed:', error))
-        }
+        updater.syncPeriodicRun(true)
+        return updater.run()
       })
       .catch((error) => console.warn('[plugins] auto-update failed:', error))
   }
 
   dispose(): void {
     this.disposed = true
-    this.desiredEnabled = false
+    this.approvedRevision = null
     this.updater?.dispose()
   }
 
@@ -113,7 +108,13 @@ export class LazyPluginAutoUpdater {
               firstSeen: new PluginReleaseFirstSeenStore(pluginsDataDir),
               isEnabled: () => {
                 const settings = store.getSettings()
-                return settings.pluginSystemEnabled === true && isPluginAutoUpdateOn(settings)
+                return (
+                  this.approvedRevision !== null &&
+                  pluginService.getCurrentDiscovery()?.enablementRevision ===
+                    this.approvedRevision &&
+                  isPluginSystemEffectivelyEnabled(settings) &&
+                  isPluginAutoUpdateOn(settings)
+                )
               },
               refreshCatalogs: () => marketplace.refreshAll(),
               refreshKillList: () => core.pluginKillListService?.refresh() ?? Promise.resolve(),

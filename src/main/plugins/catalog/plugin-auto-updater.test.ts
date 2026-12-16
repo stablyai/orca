@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { fingerprintPluginConsent } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
 import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
 import { getUserPluginsDir, type ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
@@ -40,8 +40,11 @@ async function install(pluginsDir: string, version: string) {
   return installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.0' })
 }
 
-/** One pass over an approved 1.0.0 install whose catalog lists `listed`; resolves to the install mock. */
-async function runPass(userDataPath: string, listed: string): Promise<ReturnType<typeof vi.fn>> {
+function createUpdater(
+  userDataPath: string,
+  listed: string,
+  refreshKillList: () => Promise<void> = async () => undefined
+) {
   const manifest = manifestOf('1.0.0')
   const contentHash = 'a'.repeat(64)
   const plugin: ValidDiscoveredPlugin = {
@@ -53,14 +56,18 @@ async function runPass(userDataPath: string, listed: string): Promise<ReturnType
     isDev: false
   }
   const release = { version: listed, commit: 'c'.repeat(40), contentHash: 'b'.repeat(64) }
-  const installRelease = vi.fn(async () => ({
-    ok: true as const,
-    pluginKey: KEY,
-    version: release.version,
-    contentHash: release.contentHash,
-    consentFingerprint: plugin.consentFingerprint,
-    resolvedCommit: release.commit
-  }))
+  const installs: (() => boolean)[] = []
+  const installRelease = async (_preview: unknown, options: { stillAllowed: () => boolean }) => {
+    installs.push(options.stillAllowed)
+    return {
+      ok: true as const,
+      pluginKey: KEY,
+      version: release.version,
+      contentHash: release.contentHash,
+      consentFingerprint: plugin.consentFingerprint,
+      resolvedCommit: release.commit
+    }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the updater reads only these fields of a listing and a preview
   const installer = {
     readInstallLockfile: async () => ({ version: 1, plugins: {} }),
@@ -93,15 +100,45 @@ async function runPass(userDataPath: string, listed: string): Promise<ReturnType
     firstSeen: { firstSeen: async () => 0 },
     isEnabled: () => true,
     refreshCatalogs: async () => undefined,
-    refreshKillList: async () => undefined,
+    refreshKillList,
     approve: async () => undefined,
     onChanged: () => undefined
   })
+  return { updater, installs }
+}
+
+async function runPass(userDataPath: string, listed: string) {
+  const { updater } = createUpdater(userDataPath, listed)
   await updater.run()
-  return installRelease
+  return updater.getState().updated[KEY]
 }
 
 describe('PluginAutoUpdater', () => {
+  it('drains a revoked safety-list pass and admits only the newly enabled pass', async () => {
+    const checking = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const { updater, installs } = createUpdater(await tempRoot(), '1.1.0', async () => {
+      checking.resolve()
+      await resume.promise
+    })
+    const stale = updater.run()
+    await checking.promise
+    updater.syncPeriodicRun(false)
+    updater.syncPeriodicRun(true)
+    try {
+      const current = updater.run()
+      resume.resolve()
+      await Promise.all([stale, current])
+      expect(updater.getState().updated[KEY]).toBe('1.1.0')
+      expect(installs.map((allowed) => allowed())).toEqual([true])
+      updater.syncPeriodicRun(false)
+      updater.syncPeriodicRun(true)
+      expect(installs.map((allowed) => allowed())).toEqual([false])
+    } finally {
+      updater.dispose()
+    }
+  })
+
   it('skips only the release the user rolled back from', async () => {
     const userDataPath = await tempRoot()
     const pluginsDir = getUserPluginsDir(userDataPath)
@@ -113,10 +150,10 @@ describe('PluginAutoUpdater', () => {
       hostVersion: '1.4.0'
     })
     expect(rollback.ok).toBe(true)
-    expect(await runPass(userDataPath, '1.1.0')).not.toHaveBeenCalled()
-    expect(await runPass(userDataPath, '1.2.0')).toHaveBeenCalledTimes(1)
+    expect(await runPass(userDataPath, '1.1.0')).toBeUndefined()
+    expect(await runPass(userDataPath, '1.2.0')).toBe('1.2.0')
     // Why: a manual Update to the same release ends the hold.
     expect((await install(pluginsDir, '1.1.0')).ok).toBe(true)
-    expect(await runPass(userDataPath, '1.1.0')).toHaveBeenCalledTimes(1)
+    expect(await runPass(userDataPath, '1.1.0')).toBe('1.1.0')
   })
 })

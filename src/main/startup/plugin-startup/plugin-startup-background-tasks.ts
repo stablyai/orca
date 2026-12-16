@@ -47,7 +47,7 @@ export function createPluginAutoUpdateStartupController(input: {
   pluginService: PluginService
   delayMs: number
   isAutoUpdateWanted: () => boolean
-  syncPluginAutoUpdate: (runNow: boolean) => void
+  syncPluginAutoUpdate: (enabled: boolean) => void
 }): {
   onInitialDiscoverySettled: (immediate: boolean) => void
   onInitialDiscoveryFailed: () => void
@@ -84,7 +84,7 @@ export function createPluginAutoUpdateStartupController(input: {
   }
 
   const hasEnabledInventory = (): boolean => {
-    const last = input.pluginService.getLastDiscovery()
+    const last = input.pluginService.getCurrentDiscovery()
     return last !== null && last.enabled && last.scanId >= firstEnabledScanId
   }
 
@@ -115,7 +115,7 @@ export function createPluginAutoUpdateStartupController(input: {
     started = true
     clearTimer()
     clearDiscoveryWatch()
-    input.syncPluginAutoUpdate(true)
+    input.syncPluginAutoUpdate(false)
   }
 
   return {

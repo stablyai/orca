@@ -168,10 +168,26 @@ function discoveryService(
 ): PluginService {
   return createStubPluginService({
     getLatestEnqueuedScanId: tracker.getLatestEnqueuedScanId,
-    getLastDiscovery: tracker.getLastDiscovery,
+    getCurrentDiscovery: tracker.getCurrentDiscovery,
     onDiscoveryCompleted: tracker.subscribe,
     refresh
   })
+}
+
+function bundledMarketplace(readLock: () => void): PluginMarketplaceServicesPair {
+  const services = {
+    marketplace: {},
+    installer: {
+      readInstallLockfile: async () => {
+        readLock()
+        return {
+          plugins: { 'acme.req': { pluginKey: 'acme.req', source: { kind: 'bundled' } } }
+        }
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an installed bundled plugin needs only the lockfile read.
+  return services as unknown as PluginMarketplaceServicesPair
 }
 
 function bindOnStartup(service: PluginService): void {
@@ -390,10 +406,10 @@ describe('lazy main-process plugin startup invariants', () => {
       pluginService: service,
       delayMs: 60_000,
       isAutoUpdateWanted,
-      syncPluginAutoUpdate: () => {
-        running = isAutoUpdateWanted()
+      syncPluginAutoUpdate: (enabled) => {
+        running = enabled
         if (running) {
-          runs.push(tracker.getLastDiscovery()?.scanId ?? 0)
+          runs.push(tracker.getCurrentDiscovery()?.scanId ?? 0)
         }
       }
     })
@@ -409,10 +425,10 @@ describe('lazy main-process plugin startup invariants', () => {
     const toggle = (pluginSystemEnabled: boolean) => {
       store.updateSettings({ pluginSystemEnabled })
       enablement.sync()
-      return tracker.allocateScanId()
+      return tracker.allocateScanId(pluginSystemEnabled)
     }
 
-    tracker.recordCompleted(tracker.allocateScanId(), true)
+    tracker.recordCompleted(tracker.allocateScanId(true), true)
     tracker.recordCompleted(toggle(false), false)
     const manualEnable = toggle(true)
     store.updateSettings({ pluginUpdatePolicy: 'auto' })
@@ -421,7 +437,7 @@ describe('lazy main-process plugin startup invariants', () => {
     tracker.recordCompleted(manualEnable, true)
     expect(runs).toEqual([3])
 
-    const stale = tracker.allocateScanId()
+    const stale = tracker.allocateScanId(true)
     const disabled = toggle(false)
     expect(running).toBe(false)
     const fresh = toggle(true)
@@ -467,6 +483,37 @@ describe('lazy main-process plugin startup invariants', () => {
     }
     init.resolve()
     await expect(enable).rejects.toThrow(/team policy/i)
+    expect(store.getSettings().pluginSystemEnabled).toBe(false)
+    core.stopLazyPluginWatchers?.()
+  })
+
+  it('rolls back joined cold enables when a team ban arrives during listing', async () => {
+    const core = createTestCore()
+    const store = createTestStore()
+    const listing = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    bindOnStartup(createStubPluginService({ initialize: async () => {}, refresh: async () => {} }))
+    await setupMainProcessPlugins(core, store)
+    const enable = () =>
+      handleSetPluginSystemEnabledRpc({
+        enabled: true,
+        requireServiceReady: requirePluginServiceReady,
+        listPlugins: async () => {
+          listing.resolve()
+          await resume.promise
+          return []
+        }
+      })
+    const first = enable()
+    await listing.promise
+    const joined = enable()
+    mocks.activeTeamCapabilities.current = {
+      flags: { [ORCA_CLOUD_TEAM_POLICY_FLAGS.plugins]: false }
+    }
+    resume.resolve()
+    await expect(first).rejects.toThrow(/team policy/i)
+    await expect(joined).rejects.toThrow(/team policy/i)
+    mocks.activeTeamCapabilities.current = null
     expect(store.getSettings().pluginSystemEnabled).toBe(false)
     core.stopLazyPluginWatchers?.()
   })
@@ -522,49 +569,47 @@ describe('lazy main-process plugin startup invariants', () => {
     }
   )
 
-  it.each(['next discovery', 'timed retry'])(
-    'waits for fresh inventory on %s after a policy scan fails',
-    async (recovery) => {
+  it.each([
+    { timed: false, toggle: false, expected: 3 },
+    { timed: true, toggle: false, expected: 3 },
+    { timed: false, toggle: true, expected: 5 },
+    { timed: true, toggle: true, expected: 5 }
+  ])(
+    'recovers a failed policy scan only on current inventory (timed retry $timed, off → on $toggle)',
+    async ({ timed, toggle, expected }) => {
       const tracker = new PluginDiscoveryTracker()
-      const older = tracker.allocateScanId()
+      const older = tracker.allocateScanId(true)
       const policy = Promise.withResolvers<void>()
       const fresh = Promise.withResolvers<void>()
       const installedFrom = Promise.withResolvers<number>()
-      const service = discoveryService(tracker, () => {
-        const id = tracker.allocateScanId()
-        return id === 2
-          ? policy.promise
-          : fresh.promise.then(() => tracker.recordCompleted(id, true))
-      })
-      const services = {
-        marketplace: {},
-        installer: {
-          readInstallLockfile: async () => {
-            installedFrom.resolve(tracker.getLastDiscovery()?.scanId ?? 0)
-            return {
-              plugins: { 'acme.req': { pluginKey: 'acme.req', source: { kind: 'bundled' } } }
-            }
-          }
-        }
+      const service = discoveryService(tracker, () =>
+        tracker.allocateScanId(true) === 2 ? policy.promise : fresh.promise
+      )
+      const getServices = async () => {
+        const scanId = tracker.getCurrentDiscovery()?.scanId ?? 0
+        return bundledMarketplace(() => installedFrom.resolve(scanId))
       }
       mocks.activeTeamCapabilities.current = {
         flags: {},
         teamPolicy: { requiredPlugins: ['acme.req'] }
       }
       const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
-      if (recovery === 'timed retry') {
+      if (timed) {
         tracker.recordCompleted(older, true)
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an installed bundled plugin needs only the lockfile read.
-      const getServices = async () => services as unknown as PluginMarketplaceServicesPair
-      const stop = watchTeamPluginPolicy(service, getServices, 0, createTestStore())
+      const stop = watchTeamPluginPolicy(
+        service,
+        getServices,
+        0,
+        createTestStore({ pluginSystemEnabled: true })
+      )
       try {
-        if (recovery === 'next discovery') {
+        if (!timed) {
           tracker.recordCompleted(older, true)
         }
         policy.reject(new Error('policy discovery failed'))
         await policy.promise.catch(() => {})
-        if (recovery === 'timed retry') {
+        if (timed) {
           now.mockReturnValue(1_000 + 15 * 60_000)
           for (const listener of mocks.teamPolicyListeners) {
             listener()
@@ -573,14 +618,64 @@ describe('lazy main-process plugin startup invariants', () => {
           void service.refresh()
         }
         expect(tracker.getLatestEnqueuedScanId()).toBe(3)
+        if (toggle) {
+          tracker.allocateScanId(false)
+          tracker.allocateScanId(true)
+        }
+        tracker.recordCompleted(3, true)
         fresh.resolve()
-        await expect(installedFrom.promise).resolves.toBe(3)
+        await fresh.promise
+        if (toggle) {
+          tracker.recordCompleted(4, false)
+          expect(tracker.getCurrentDiscovery()).toBeNull()
+          tracker.recordCompleted(5, true)
+        }
+        await expect(installedFrom.promise).resolves.toBe(expected)
       } finally {
         stop()
         now.mockRestore()
       }
     }
   )
+
+  it('rejects an old marketplace wait when the original policy returns and its scan fails', async () => {
+    const tracker = new PluginDiscoveryTracker()
+    const store = createTestStore({ pluginSystemEnabled: true })
+    const loading = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const installedFrom = Promise.withResolvers<number>()
+    const service = discoveryService(tracker, async () => {
+      const id = tracker.allocateScanId(true)
+      if (id === 3) {
+        throw new Error('restored policy discovery failed')
+      }
+      tracker.recordCompleted(id, true)
+    })
+    const getServices = async () => {
+      const scanId = tracker.getCurrentDiscovery()?.scanId ?? 0
+      loading.resolve()
+      await resume.promise
+      return bundledMarketplace(() => installedFrom.resolve(scanId))
+    }
+    const changePolicy = (key: string) => {
+      mocks.activeTeamCapabilities.current = { flags: {}, teamPolicy: { requiredPlugins: [key] } }
+      for (const listener of mocks.teamPolicyListeners) {
+        listener()
+      }
+    }
+    changePolicy('acme.req')
+    const stop = watchTeamPluginPolicy(service, getServices, 0, store)
+    try {
+      await loading.promise
+      changePolicy('acme.other')
+      changePolicy('acme.req')
+      resume.resolve()
+      await service.refresh()
+      await expect(installedFrom.promise).resolves.toBe(4)
+    } finally {
+      stop()
+    }
+  })
 
   it('rolls back and reconciles bound service when initial refresh fails after cold enable', async () => {
     const core = createTestCore()

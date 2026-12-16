@@ -137,7 +137,7 @@ export class PluginService {
 
   readonly getLatestEnqueuedScanId = this.discovery.getLatestEnqueuedScanId
 
-  readonly getLastDiscovery = this.discovery.getLastDiscovery
+  readonly getCurrentDiscovery = this.discovery.getCurrentDiscovery
 
   readonly onDiscoveryCompleted = this.discovery.subscribe
 
@@ -167,7 +167,7 @@ export class PluginService {
     const enabled = this.options.isPluginSystemEnabled()
     const devPaths = this.options.getDevPluginPaths()
     const consentLists = snapshotPluginConsentLists(this.options)
-    const scanId = this.discovery.allocateScanId()
+    const scanId = this.discovery.allocateScanId(enabled)
     this.latestRefresh = this.enqueue(() =>
       this.performRefresh(enabled, devPaths, consentLists, scanId)
     )

@@ -3,15 +3,14 @@ import type { Plugin, Rollup } from 'vite'
 import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
+import { classifyMainBuildModule, type MainChunkGraphSets } from './main-chunk-classification'
 import {
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
-  classifyMainBuildModule,
   DESKTOP_BOOT_ROOT_SUFFIXES,
   DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES,
   PLUGIN_STARTUP_ROOT_SUFFIXES,
-  PRE_READY_LEAF_ROOT_SUFFIXES,
-  type MainChunkGraphSets
-} from './main-chunk-classification'
+  PRE_READY_LEAF_ROOT_SUFFIXES
+} from './main-chunk-classification-rules'
 import {
   collectReachableModules,
   LIGHTWEIGHT_CORE_ENTRY_NAMES,

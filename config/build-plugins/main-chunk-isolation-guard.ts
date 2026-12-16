@@ -7,7 +7,7 @@ import {
   FORBIDDEN_PRE_READY_MODULE_SUFFIXES,
   PLUGIN_STARTUP_ROOT_SUFFIXES,
   PRE_READY_LEAF_ROOT_SUFFIXES
-} from './main-chunk-classification'
+} from './main-chunk-classification-rules'
 import {
   MAIN_LAZY_DOMAIN_RULES,
   normalizeModulePath,

@@ -28,7 +28,8 @@ export async function installRequiredTeamPlugins(
   installer: PluginMarketplaceInstaller,
   plugins: PluginService,
   refreshStaleCatalogs: () => Promise<void>,
-  approve: ApproveRequiredPlugin
+  approve: ApproveRequiredPlugin,
+  stillAllowed: () => boolean
 ): Promise<string[]> {
   const capabilities = getActiveTeamCapabilities()
   const policy = capabilities?.teamPolicy
@@ -40,6 +41,7 @@ export async function installRequiredTeamPlugins(
   const stillRequired = (pluginKey: string): boolean => {
     const current = getActiveTeamCapabilities()
     return Boolean(
+      stillAllowed() &&
       getRequiredTeamPlugins()?.includes(pluginKey) &&
       isDeepStrictEqual(current?.teamPolicy?.orgIds, policy.orgIds) &&
       isDeepStrictEqual(current?.teamPolicy?.internalCatalogs, policy.internalCatalogs) &&
@@ -62,8 +64,17 @@ export async function installRequiredTeamPlugins(
   let listings = await marketplace.listCachedPlugins(keys)
   const listedKeys = new Set(listings.map(({ pluginKey }) => pluginKey))
   if (needsInstall.some((key) => !listedKeys.has(key))) {
+    if (!stillAllowed()) {
+      return []
+    }
     await Promise.allSettled([marketplace.seedOfficialSource(), marketplace.seedCommunitySource()])
+    if (!stillAllowed()) {
+      return []
+    }
     await refreshStaleCatalogs()
+    if (!stillAllowed()) {
+      return []
+    }
     listings = await marketplace.listCachedPlugins(keys)
   }
   const internalIds = new Set(policy.internalCatalogs?.map(marketplaceSourceId))
@@ -111,13 +122,17 @@ export async function installRequiredTeamPlugins(
         pluginService: plugins,
         approve: (key, fingerprint) => approve(key, fingerprint, allowed),
         enableIfData: {},
-        install: () =>
-          installer.install(preview, {
+        install: async () => {
+          if (!allowed()) {
+            return { ok: false, error: 'Team plugin policy changed during installation' }
+          }
+          return installer.install(preview, {
             ...(prior
               ? { requireInstalled: true, expectedInstalledContentHash: prior.contentHash }
               : { requireMissing: true }),
             stillAllowed: allowed
           })
+        }
       })
       if (!result.ok) {
         failures.push(pluginKey)
@@ -128,8 +143,8 @@ export async function installRequiredTeamPlugins(
       console.warn(`[plugins] could not install required plugin ${pluginKey}:`, error)
     }
   }
-  if (failures.length === 0) {
-    return failures
+  if (failures.length === 0 || !stillAllowed()) {
+    return []
   }
   const current = await installer.readInstallLockfile()
   return failures.filter((key) => {

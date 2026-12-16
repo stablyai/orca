@@ -8,6 +8,7 @@ import { BrowserWindow } from 'electron'
 import { recordRequiredPluginFailures } from '../../plugins/catalog/required-plugin-failures'
 import type { Store } from '../../persistence/loading-store/store'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 import type { PluginMarketplaceServicesPair } from './lazy-plugin-marketplace-services'
 
 export function teamPluginPolicySnapshot(): string | undefined {
@@ -44,8 +45,9 @@ export function watchTeamPluginPolicy(
   options?: WatchTeamPluginPolicyOptions
 ): () => void {
   let lastSnapshot: string | undefined = options?.initialRefresh?.snapshot
+  let policyRevision = 0
   let initialInstallPending = true
-  let pendingScan: { scanId: number; failed: boolean } | null = null
+  let pendingScan: { scanId: number; inFlight: boolean } | null = null
   let disposed = false
   let lastAttemptAt = 0
   let pending = Promise.resolve()
@@ -74,23 +76,29 @@ export function watchTeamPluginPolicy(
     }
   }
 
+  const currentDiscovery = () => {
+    const last = plugins.getCurrentDiscovery()
+    return last?.enabled === isPluginSystemEffectivelyEnabled(store.getSettings()) ? last : null
+  }
+
   const reconcile = (): void => {
     const team = getActiveTeamCapabilities()
     const policy = team?.teamPolicy
     const scope = getActiveTeamProfileScope()
     const snapshot = teamPluginPolicySnapshot()
-    const lastDiscovery = plugins.getLastDiscovery()
+    const discovery = currentDiscovery()
     const changed = snapshot !== lastSnapshot
     const firstInstallPass = initialInstallPending && snapshot !== undefined
-    const recoveryReady = pendingScan?.failed && (lastDiscovery?.scanId ?? 0) > pendingScan.scanId
+    const recoveryReady = pendingScan && discovery && discovery.scanId >= pendingScan.scanId
     const retry =
-      (!pendingScan || pendingScan.failed) &&
+      !pendingScan?.inFlight &&
       Boolean(policy?.requiredPlugins?.length) &&
       Date.now() - lastAttemptAt >= 15 * 60_000
     if (!changed && !firstInstallPass && !recoveryReady && !retry) {
       return
     }
     if (changed) {
+      policyRevision += 1
       publish(scope)
       options?.onPolicyChanged?.()
     }
@@ -102,37 +110,39 @@ export function watchTeamPluginPolicy(
       firstInstallPass && !changed && !initialRefreshFailed ? pendingInitialRefresh : null
     pendingInitialRefresh = null
     // Revoke activation even if the previous installer is still waiting on its catalog.
-    const needsRefresh = changed || !lastDiscovery || (pendingScan?.failed && !recoveryReady)
-    const refreshed = initial?.promise ?? (needsRefresh ? plugins.refresh() : undefined)
-    pendingScan = null
-    if (refreshed && snapshot !== undefined) {
-      const scan = { scanId: initial?.scanId ?? plugins.getLatestEnqueuedScanId(), failed: false }
+    if (initial || changed || !discovery || (pendingScan && !recoveryReady)) {
+      const refreshed = initial?.promise ?? plugins.refresh()
+      const scan = { scanId: initial?.scanId ?? plugins.getLatestEnqueuedScanId(), inFlight: true }
       pendingScan = scan
-      // Arm recovery before the installer queue drains, ignoring successes queued before this policy.
-      void refreshed.then(
-        () => {
-          if (pendingScan === scan) {
-            pendingScan = null
-          }
-        },
-        () => {
-          if (disposed || pendingScan !== scan) {
-            return
-          }
-          scan.failed = true
-          if ((plugins.getLastDiscovery()?.scanId ?? 0) > scan.scanId) {
-            reconcile()
-          }
-        }
-      )
-    }
-    pending = Promise.allSettled([pending, refreshed])
-      .then(async ([, refresh]) => {
-        if (disposed || lastSnapshot !== snapshot) {
+      // Keep the scan floor across failures and superseded successes, including timed retries.
+      const settled = (): void => {
+        if (disposed || pendingScan !== scan) {
           return
         }
-        if (refresh.status === 'rejected') {
-          throw refresh.reason
+        scan.inFlight = false
+        if ((currentDiscovery()?.scanId ?? 0) >= scan.scanId) {
+          reconcile()
+        }
+      }
+      void refreshed.then(settled, (error) => {
+        console.warn('[plugins] could not refresh the team plugin policy:', error)
+        settled()
+      })
+      return
+    }
+    pendingScan = null
+    if (snapshot === undefined) {
+      return
+    }
+
+    const revision = policyRevision
+    const policyIsCurrent = (): boolean => !disposed && revision === policyRevision
+    const stillAllowed = (): boolean =>
+      policyIsCurrent() && currentDiscovery()?.enablementRevision === discovery.enablementRevision
+    const installation = pending
+      .then(async () => {
+        if (!stillAllowed()) {
+          return
         }
         const [
           { marketplace, installer },
@@ -145,7 +155,7 @@ export function watchTeamPluginPolicy(
           import('../../plugins/catalog/plugin-marketplace-stale-refresh'),
           import('../../plugins/activation/plugin-enablement')
         ])
-        if (disposed || lastSnapshot !== snapshot) {
+        if (!stillAllowed()) {
           return
         }
         refreshStaleCatalogs ??= createStaleMarketplaceRefresh({
@@ -166,19 +176,27 @@ export function watchTeamPluginPolicy(
               reviewedFingerprint,
               decision: 'approve',
               teamRequirementStillApplies
-            })
+            }),
+          stillAllowed
         )
-        if (!disposed && lastSnapshot === snapshot) {
+        if (stillAllowed()) {
           publish(scope, failures)
         }
       })
       .catch((error) => {
         console.warn('[plugins] could not apply the team plugin policy:', error)
       })
+      .finally(() => {
+        if (pending === installation && policyIsCurrent() && !stillAllowed() && !pendingScan) {
+          pendingScan = { scanId: discovery.scanId + 1, inFlight: false }
+          reconcile()
+        }
+      })
+    pending = installation
   }
 
   const stopDiscoveryWatch = plugins.onDiscoveryCompleted(({ scanId }) => {
-    if (!disposed && pendingScan?.failed && scanId > pendingScan.scanId) {
+    if (!disposed && pendingScan && !pendingScan.inFlight && scanId >= pendingScan.scanId) {
       reconcile()
     }
   })
