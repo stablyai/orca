@@ -99,6 +99,7 @@ export function parseLarkChatActorsPage(data: LarkRawRecord | null): {
   items: LarkChatActor[]
   hasMore: boolean
   pageToken?: string
+  truncated?: boolean
 } {
   const byId = new Map<string, LarkChatActor>()
   for (const raw of Array.isArray(data?.users) ? data.users : []) {
@@ -121,9 +122,11 @@ export function parseLarkChatActorsPage(data: LarkRawRecord | null): {
       })
     }
   }
+  const truncated = Array.isArray(data?.truncations) && data.truncations.length > 0
   return {
     items: [...byId.values()],
     hasMore: data?.has_more === true,
-    pageToken: asLarkString(data?.page_token)
+    pageToken: asLarkString(data?.page_token),
+    ...(truncated ? { truncated: true } : {})
   }
 }

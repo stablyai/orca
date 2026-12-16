@@ -284,7 +284,8 @@ export async function settleTurnEndStatusCard(params: {
         target: turn,
         markdown,
         replyInThreadDisabled,
-        resolveGroupMentions: params.resolveGroupMentions
+        resolveGroupMentions: params.resolveGroupMentions,
+        fallbackOnPreSendError: true
       })
     ) {
       if (cardId) {

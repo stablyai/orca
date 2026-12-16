@@ -287,7 +287,7 @@ export class LarkRestClient {
   async listChatMembersWithBots(
     chatId: string,
     options: { pageSize?: number; pageToken?: string } = {}
-  ): Promise<PageResult<LarkChatActor>> {
+  ): Promise<PageResult<LarkChatActor> & { truncated?: boolean }> {
     const path = `/open-apis/im/v1/chats/${enc(chatId)}/members/list?${this.memberPageQuery(options)}`
     try {
       const res = await this.transport.authedJson('GET', path)

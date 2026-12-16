@@ -54,18 +54,22 @@ describe('formatLarkNativeMentions', () => {
     expect(res.text).toContain('Real ping: <at user_id="ou_user_sam">Sam</at>.')
   })
 
-  it('refuses ambiguous display names and escapes XML characters in tag attributes and body', () => {
+  it('refuses ambiguous display names, blocks shorter-prefix fallback, handles Unicode case-folding offsets, and escapes XML', () => {
     const actors: LarkChatActor[] = [
       ...ACTORS,
-      { openId: 'ou_dup_1', name: 'Alex', isBot: false },
-      { openId: 'ou_dup_2', name: 'alex', isBot: true }
+      { openId: 'ou_dup_1', name: 'Sam Lee', isBot: false },
+      { openId: 'ou_dup_2', name: 'sam lee', isBot: true }
     ]
-    const ambiguous = formatLarkNativeMentions('Hey @Alex please check', actors)
-    expect(ambiguous).toEqual({
-      text: 'Hey @Alex please check',
-      hasMentions: false,
-      mentionedOpenIds: []
-    })
+    // Ambiguous @Sam Lee must not fall back to matching shorter @Sam, while standalone @Sam still resolves.
+    const prefixCheck = formatLarkNativeMentions('Check @Sam Lee and @Sam please', actors)
+    expect(prefixCheck.hasMentions).toBe(true)
+    expect(prefixCheck.mentionedOpenIds).toEqual(['ou_user_sam'])
+    expect(prefixCheck.text).toBe('Check @Sam Lee and <at user_id="ou_user_sam">Sam</at> please')
+
+    // Turkish dotted İ expands length under toLowerCase(); matching must stay aligned to original offsets.
+    const unicodeOffset = formatLarkNativeMentions('İ @Pip check this', actors)
+    expect(unicodeOffset.hasMentions).toBe(true)
+    expect(unicodeOffset.text).toBe('İ <at user_id="ou_bot_pip">Pip</at> check this')
 
     const escaped = formatLarkNativeMentions('Ping @R&D <Ops> "Lead" now', actors)
     expect(escaped.hasMentions).toBe(true)
@@ -76,31 +80,65 @@ describe('formatLarkNativeMentions', () => {
 })
 
 describe('prepareMentionTextDelivery', () => {
-  it('preserves trailing <at> tags intact when truncating oversized replies to reply.md', () => {
+  it('preserves trailing validated <at> tags intact and splits overflowing tag sets within 24 KB', () => {
     const body = 'x'.repeat(LARK_MENTION_TEXT_MAX_BYTES + 2048)
-    const formatted = `${body}\n\n<at user_id="ou_bot_pip">Pip</at>`
+    const validatedTag = '<at user_id="ou_bot_pip">Pip</at>'
+    const unvalidatedTag = '<at user_id="ou_bot_scout">Scout</at>'
+    const formatted = `${body}\n\n${validatedTag} ${unvalidatedTag}`
     const delivery = prepareMentionTextDelivery({
       originalMarkdown: `${body}\n\n@Pip`,
-      formattedText: formatted
+      formattedText: formatted,
+      resolvedTags: [validatedTag]
     })
     expect(delivery.mode).toBe('file_upload')
     if (delivery.mode === 'file_upload') {
-      expect(delivery.previewText).toContain('<at user_id="ou_bot_pip">Pip</at>')
+      expect(delivery.previewTexts).toHaveLength(1)
+      expect(delivery.previewTexts[0]).toContain(validatedTag)
+      expect(delivery.previewTexts[0]).not.toContain(unvalidatedTag)
       expect(
-        Buffer.byteLength(JSON.stringify({ text: delivery.previewText }), 'utf-8')
+        Buffer.byteLength(JSON.stringify({ text: delivery.previewTexts[0] }), 'utf-8')
       ).toBeLessThanOrEqual(LARK_MENTION_TEXT_MAX_BYTES)
       expect(delivery.fileName).toBe('reply.md')
+    }
+
+    // Overflowing tag set (>24 KB of tags alone) splits into bounded chunks without losing tags.
+    const manyTags = Array.from(
+      { length: 320 },
+      (_, idx) =>
+        `<at user_id="ou_member_${String(idx).padStart(20, '0')}">Member_${'a'.repeat(30)}_${idx}</at>`
+    )
+    const huge = prepareMentionTextDelivery({
+      originalMarkdown: 'huge',
+      formattedText: `${manyTags.join(' ')}\n\nbody`,
+      resolvedTags: manyTags
+    })
+    expect(huge.mode).toBe('file_upload')
+    if (huge.mode === 'file_upload') {
+      expect(huge.previewTexts.length).toBeGreaterThan(2)
+      for (const chunk of huge.previewTexts) {
+        expect(Buffer.byteLength(JSON.stringify({ text: chunk }), 'utf-8')).toBeLessThanOrEqual(
+          LARK_MENTION_TEXT_MAX_BYTES
+        )
+      }
+      const joined = huge.previewTexts.join(' ')
+      expect(joined).toContain(manyTags[0]!)
+      expect(joined).toContain(manyTags.at(-1)!)
     }
   })
 })
 
 describe('LarkChatActorCache', () => {
-  it('caches within TTL, retries after failure, and evicts on clearApp', async () => {
+  it('caches within TTL, skips truncated/capped rosters, retries after failure, and evicts on clearApp', async () => {
     let nowMs = 1_000
     const cache = new LarkChatActorCache({ now: () => nowMs, ttlMs: 10_000 })
     const listChatMembersWithBots = vi
       .fn()
       .mockRejectedValueOnce(new Error('temporary_outage'))
+      .mockResolvedValueOnce({
+        items: [{ openId: 'ou_bot_pip', name: 'Pip', isBot: true }],
+        hasMore: false,
+        truncated: true
+      })
       .mockResolvedValue({
         items: [{ openId: 'ou_bot_pip', name: 'Pip', isBot: true }],
         hasMore: false
@@ -109,23 +147,25 @@ describe('LarkChatActorCache', () => {
     const client = { listChatMembersWithBots } as unknown as LarkRestClient
 
     expect(await cache.get(client, 'app_1', 'oc_1')).toEqual([])
+    expect(await cache.get(client, 'app_1', 'oc_1')).toEqual([])
+    cache.clearApp('app_1')
     expect(await cache.get(client, 'app_1', 'oc_1')).toEqual([
       { openId: 'ou_bot_pip', name: 'Pip', isBot: true }
     ])
-    expect(listChatMembersWithBots).toHaveBeenCalledTimes(2)
+    expect(listChatMembersWithBots).toHaveBeenCalledTimes(3)
 
     // Cache hit within TTL.
     await cache.get(client, 'app_1', 'oc_1')
-    expect(listChatMembersWithBots).toHaveBeenCalledTimes(2)
+    expect(listChatMembersWithBots).toHaveBeenCalledTimes(3)
 
     // clearApp forces a fresh fetch.
     cache.clearApp('app_1')
     await cache.get(client, 'app_1', 'oc_1')
-    expect(listChatMembersWithBots).toHaveBeenCalledTimes(3)
+    expect(listChatMembersWithBots).toHaveBeenCalledTimes(4)
 
     // TTL expiry forces a fresh fetch.
     nowMs += 10_001
     await cache.get(client, 'app_1', 'oc_1')
-    expect(listChatMembersWithBots).toHaveBeenCalledTimes(4)
+    expect(listChatMembersWithBots).toHaveBeenCalledTimes(5)
   })
 })

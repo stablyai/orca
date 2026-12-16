@@ -41,17 +41,24 @@ async function fetchChatActors(client: LarkRestClient, chatId: string): Promise<
   }
   const byId = new Map<string, LarkChatActor>()
   let pageToken: string | undefined
+  let incomplete = false
   for (let page = 0; page < MAX_ACTOR_PAGES; page += 1) {
     const res = await client.listChatMembersWithBots(chatId, { pageSize: 100, pageToken })
+    if (res.truncated) {
+      return []
+    }
     for (const actor of res.items) {
       byId.set(actor.openId, actor)
     }
     if (!res.hasMore || !res.pageToken) {
+      incomplete = false
       break
     }
+    incomplete = true
     pageToken = res.pageToken
   }
-  return [...byId.values()]
+  // Never guess name uniqueness when the chat roster exceeds the page ceiling.
+  return incomplete ? [] : [...byId.values()]
 }
 
 /** Short-lived per-(appId, chatId) cache of users and bots for resolving outbound `@Name` mentions. */
@@ -127,9 +134,18 @@ export async function deliverLarkMentionText(
   target: LarkDeliveryTarget,
   originalMarkdown: string,
   formattedText: string,
-  options: { replyInThreadDisabled: Set<string>; uuid?: string }
+  options: {
+    replyInThreadDisabled: Set<string>
+    uuid?: string
+    resolvedTags?: readonly string[]
+    onMessageSent?: () => void
+  }
 ): Promise<string | undefined> {
-  const delivery = prepareMentionTextDelivery({ originalMarkdown, formattedText })
+  const delivery = prepareMentionTextDelivery({
+    originalMarkdown,
+    formattedText,
+    resolvedTags: options.resolvedTags
+  })
   if (delivery.mode === 'text') {
     const sent = await deliverLarkMessage(
       client,
@@ -138,6 +154,7 @@ export async function deliverLarkMentionText(
       { text: delivery.text },
       { replyInThreadDisabled: options.replyInThreadDisabled, uuid: options.uuid }
     )
+    options.onMessageSent?.()
     return sent.messageId || undefined
   }
   const uploaded = await client.uploadFile({
@@ -148,16 +165,25 @@ export async function deliverLarkMentionText(
   if (!uploaded.fileKey) {
     throw new Error('Lark file upload returned no file key')
   }
-  const sent = await deliverLarkMessage(
-    client,
-    target,
-    'text',
-    { text: delivery.previewText },
-    {
-      replyInThreadDisabled: options.replyInThreadDisabled,
-      uuid: options.uuid ? `${options.uuid}:text` : undefined
-    }
-  )
+  let firstSentId: string | undefined
+  for (const [index, previewText] of delivery.previewTexts.entries()) {
+    const sent = await deliverLarkMessage(
+      client,
+      target,
+      'text',
+      { text: previewText },
+      {
+        replyInThreadDisabled: options.replyInThreadDisabled,
+        uuid: options.uuid
+          ? index === 0
+            ? `${options.uuid}:text`
+            : `${options.uuid}:text:${index}`
+          : undefined
+      }
+    )
+    firstSentId ??= sent.messageId || undefined
+    options.onMessageSent?.()
+  }
   await deliverLarkMessage(
     client,
     target,
@@ -168,7 +194,7 @@ export async function deliverLarkMentionText(
       uuid: options.uuid ? `${options.uuid}:file` : undefined
     }
   )
-  return sent.messageId || undefined
+  return firstSentId
 }
 
 /** Resolves and delivers a group reply as native-mention `text`; returns true when delivered. */
@@ -181,6 +207,7 @@ export async function tryDeliverLarkGroupMentions(params: {
   uuid?: string
   stateStore?: LarkStateStore
   externalId?: string
+  fallbackOnPreSendError?: boolean
 }): Promise<boolean> {
   const { client, target, markdown, resolveGroupMentions, stateStore, externalId, uuid } = params
   if (!target.isGroup || !markdown.includes('@') || !resolveGroupMentions) {
@@ -200,12 +227,25 @@ export async function tryDeliverLarkGroupMentions(params: {
   if (!mentions.hasMentions) {
     return false
   }
-  const sentId = await deliverLarkMentionText(client, target, markdown, mentions.text, {
-    replyInThreadDisabled: params.replyInThreadDisabled,
-    uuid
-  })
-  recordLarkSentReply(sentId, markdown)
-  return true
+  let sentAny = false
+  try {
+    const sentId = await deliverLarkMentionText(client, target, markdown, mentions.text, {
+      replyInThreadDisabled: params.replyInThreadDisabled,
+      uuid,
+      resolvedTags: mentions.resolvedTags,
+      onMessageSent: () => {
+        sentAny = true
+      }
+    })
+    recordLarkSentReply(sentId, markdown)
+    return true
+  } catch (error) {
+    if (params.fallbackOnPreSendError && !sentAny) {
+      console.warn('[lark-bridge] native mention delivery failed; falling back to card', error)
+      return false
+    }
+    throw error
+  }
 }
 
 /** Delivers a direct turn-end answer as native-mention `text` when applicable, else Card JSON 2.0. */
@@ -220,7 +260,7 @@ export async function deliverLarkDirectAnswer(params: {
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
 }): Promise<void> {
   try {
-    if (!(await tryDeliverLarkGroupMentions(params))) {
+    if (!(await tryDeliverLarkGroupMentions({ ...params, fallbackOnPreSendError: true }))) {
       const sentId = await deliverLarkAnswer(
         params.client,
         params.target,
