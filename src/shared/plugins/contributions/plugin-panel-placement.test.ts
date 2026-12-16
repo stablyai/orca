@@ -135,14 +135,14 @@ describe('the release that reads panel placement', () => {
   })
 
   it('is the engine floor of a manifest that uses any of the three fields', () => {
-    const older = { engines: { orca: '>=1.4.311' } }
+    const older = { engines: { orca: '>=1.4.312' } }
     expect(errorOf({ ...manifestWith({ panels: [tabPanel] }), ...older })).toBe(
-      'engines.orca: must be at least >=1.4.312, because contributes.panels[0].placement needs Orca 1.4.312'
+      'engines.orca: must be at least >=1.4.313, because contributes.panels[0].placement needs Orca 1.4.313'
     )
     expect(
       errorOf({ ...manifestWith({ panels: [{ ...panel, scope: 'global' }] }), ...older })
     ).toBe(
-      'engines.orca: must be at least >=1.4.312, because contributes.panels[0].scope needs Orca 1.4.312'
+      'engines.orca: must be at least >=1.4.313, because contributes.panels[0].scope needs Orca 1.4.313'
     )
     expect(
       errorOf({
@@ -150,7 +150,7 @@ describe('the release that reads panel placement', () => {
         ...older
       })
     ).toBe(
-      'engines.orca: must be at least >=1.4.312, because contributes.statusBarItems[0].panel needs Orca 1.4.312'
+      'engines.orca: must be at least >=1.4.313, because contributes.statusBarItems[0].panel needs Orca 1.4.313'
     )
   })
 })

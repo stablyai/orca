@@ -128,7 +128,7 @@ also holds its memory the whole time it is hidden.
 #### A panel in a tab
 
 A panel lives in the right sidebar unless its manifest says `"placement": "tab"` (needs
-`engines.orca` `>=1.4.312`). A tab panel has the width of the central area: it is offered as an icon
+`engines.orca` `>=1.4.313`). A tab panel has the width of the central area: it is offered as an icon
 in the tab strip's `+` menu and in that menu's search, and it opens as a tab that can be dragged,
 split beside a terminal, closed, and restored after a restart. In each window, a workspace shows at
 most one tab for each panel. Opening the panel again brings that tab to the front. The panel counts

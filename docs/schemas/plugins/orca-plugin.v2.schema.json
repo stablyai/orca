@@ -651,7 +651,7 @@
         },
         "placement": {
           "description": "Where the panel lives. `sidebar` (default) is the right sidebar. `tab` is a tab in the central area of a workspace: the panel is offered in the tab strip's `+` menu, its `title` and `icon` are also the tab's, and each window shows at most one tab for this panel per workspace.",
-          "x-orca-since": "1.4.312",
+          "x-orca-since": "1.4.313",
           "examples": [
             "tab"
           ],
@@ -663,7 +663,7 @@
         },
         "scope": {
           "description": "What a `tab` panel works on. `workspace`: Orca tells the panel the id of the workspace its tab was opened in, which stays the same for the life of the tab even while another workspace is in front; it needs the `workspace:read` capability. `global` (default): the panel is told nothing about the workspace. Read only on a `tab` panel: on any other panel it is ignored, with a warning.",
-          "x-orca-since": "1.4.312",
+          "x-orca-since": "1.4.313",
           "examples": [
             "workspace"
           ],
@@ -1645,7 +1645,7 @@
         },
         "panel": {
           "description": "Id of a panel this plugin contributes in `contributes.panels`, shown where it lives when the item is pressed: a `tab` panel opens, or comes to the front, in the active workspace; a sidebar panel opens the right sidebar on it. An item names a `command` or a `panel`, not both.",
-          "x-orca-since": "1.4.312",
+          "x-orca-since": "1.4.313",
           "examples": [
             "board"
           ],

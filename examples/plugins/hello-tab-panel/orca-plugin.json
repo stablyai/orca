@@ -5,7 +5,7 @@
   "name": "Hello Tab Panel",
   "version": "1.0.0",
   "description": "Sample plugin whose panel opens as a tab in the central area, with a status bar item that shows it.",
-  "engines": { "orca": ">=1.4.312" },
+  "engines": { "orca": ">=1.4.313" },
   "pluginApi": 1,
   "contributes": {
     "panels": [
