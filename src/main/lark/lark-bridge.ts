@@ -10,6 +10,7 @@ import { deliverLocalMessage } from '../external-conversations/local-connector-a
 import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import {
   buildConnectorAsker,
+  larkTitleContext,
   notifyLarkDispatchFailed,
   openLarkGroupThread,
   type ActiveLarkTurnUi
@@ -197,6 +198,7 @@ export class LarkBridge {
         target: { kind: 'bot', botId: routed.bot.id },
         prompt: text,
         asker: buildConnectorAsker({ ...routed, text }),
+        titleContext: await larkTitleContext(routed, client),
         reply: { account: larkReplyAccount(routed.app.appId) },
         ...(images.length > 0 ? { images } : {})
       }

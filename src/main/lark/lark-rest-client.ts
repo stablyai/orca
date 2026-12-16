@@ -275,6 +275,12 @@ export class LarkRestClient {
     })
   }
 
+  async getChatName(chatId: string): Promise<string | undefined> {
+    const response = await this.transport.authedJson('GET', `/open-apis/im/v1/chats/${enc(chatId)}`)
+    const name = asLarkString(asLarkRecord(response.data)?.name)?.trim()
+    return name && name !== chatId ? name : undefined
+  }
+
   async getApplicationCreator(
     appId: string = this.appId
   ): Promise<{ creatorId?: string; appName?: string } | null> {

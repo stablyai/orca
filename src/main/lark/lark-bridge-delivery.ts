@@ -1,4 +1,5 @@
 // Outbound Card JSON 2.0 and file delivery helpers for LarkBridge.
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../external-conversations/local-connector-admission'
 import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
@@ -45,6 +46,32 @@ export function resolveLarkDeliveryTarget(
         isGroup: true
       }
     : { appId, botName, chatId: parsed.containerId, isGroup: false }
+}
+
+export async function larkTitleContext(
+  routed: LarkRoutedMessage,
+  client: LarkRestClient
+): Promise<string | undefined> {
+  if (routed.isGroup) {
+    return routed.existingThreadId
+      ? undefined
+      : withTimeout(
+          client.getChatName(routed.event.chatId).catch(() => undefined),
+          400,
+          undefined
+        )
+  }
+  return (
+    routed.senderName ??
+    (routed.app.ownerOpenId === routed.event.senderOpenId ? routed.app.ownerName : undefined) ??
+    routed.bot.members.find(
+      (member) =>
+        member.source === 'lark' &&
+        member.workspaceId === routed.app.appId &&
+        member.id === routed.event.senderOpenId &&
+        member.name !== member.id
+    )?.name
+  )
 }
 
 export function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
