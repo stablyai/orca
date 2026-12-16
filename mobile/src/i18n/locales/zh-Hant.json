@@ -2223,15 +2223,23 @@
         "commandDescription": "從最新回覆建立此聊天的分支"
       },
       "usage": {
-        "description": "顯示此聊天所用 Codex 帳戶的用量",
+        "description": "顯示此聊天的帳戶和用量",
         "sharedAccount": "目前共用的帳戶",
-        "failed": "無法載入 Codex 用量。請再試一次。",
+        "failed": "無法載入 {{provider}} 用量。",
         "codexVersion": "此版本的 Codex 不會回報用量。請更新 Codex。",
         "apiKeyAuth": "使用 API 金鑰時無法查看 Codex 用量。請使用 ChatGPT 帳戶登入 Codex 以查看用量。",
-        "title": "Codex 用量",
-        "loading": "正在載入 Codex 用量…",
+        "title": "{{provider}} 用量",
+        "loading": "正在載入 {{provider}} 用量…",
         "account": "此聊天使用的帳戶",
-        "retry": "重試"
+        "retry": "再試一次",
+        "noQuota": "無法取得此帳戶的配額。",
+        "claudeAccount": "Claude 帳戶",
+        "googleAccount": "已儲存的 Google 帳戶",
+        "customAuth": "API 金鑰或自訂端點",
+        "geminiKey": "Gemini API 金鑰",
+        "signedOut": "未登入",
+        "unknown": "帳戶無法使用",
+        "payPerUse": "按用量付費"
       },
       "workerDock": {
         "coordinator": "等待協調者",
@@ -2292,6 +2300,15 @@
         "role": {
           "generalPurpose": "一般用途"
         }
+      },
+      "botContext": {
+        "soul": "已套用更新後的靈魂",
+        "memory": "記憶已在此聊天之外被編輯"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} 項變更",
+        "changes_other": "{{count}} 項變更",
+        "tidiedMemory": "已整理記憶"
       }
     },
     "hostOfflineBanner": {

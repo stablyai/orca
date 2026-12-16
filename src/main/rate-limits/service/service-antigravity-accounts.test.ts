@@ -13,9 +13,17 @@ import type {
 } from '../../antigravity/native-account-store'
 import { parseAntigravityNativeCredential } from '../../antigravity/native-credential-codec'
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
-import { createAntigravityAccountUsageRecorderForService } from '../providers/antigravity/antigravity-account-usage'
+import * as accountHost from '../../antigravity/native-account-host'
+import {
+  createAntigravityAccountUsageRecorder,
+  createAntigravityAccountUsageRecorderForService
+} from '../providers/antigravity/antigravity-account-usage'
+import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { RateLimitService } from './rate-limit-service'
 
+vi.mock('../providers/antigravity/antigravity-inactive-account-usage', () => ({
+  sweepStaleInactiveAntigravityHomes: async () => {}
+}))
 vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
   fetchAntigravityRateLimits: vi.fn()
 }))
@@ -84,6 +92,49 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+it('attributes raw CLI quota to the direct host login without a saved account vault', async () => {
+  const login = parseAntigravityNativeCredential(
+    JSON.stringify({
+      auth_method: 'oauth-personal',
+      id_token_email: 'direct@example.com',
+      token: { access_token: 'synthetic' }
+    })
+  )
+  const service = new AntigravityAccountService(
+    {
+      read: async () => ({ selectedAccountId: null, accounts: [] }),
+      write: async () => {
+        throw new Error('unexpected vault write')
+      }
+    },
+    {
+      read: async () => login,
+      write: async () => {
+        throw new Error('unexpected login change')
+      }
+    }
+  )
+  const path = vi
+    .spyOn(accountHost, 'getAntigravityAccountVaultPath')
+    .mockReturnValue('/missing/vault')
+  const host = vi.spyOn(accountHost, 'getAntigravityAccountService').mockResolvedValue(service)
+  const rateLimits = new RateLimitService()
+  try {
+    rateLimits.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(43))
+    const state = await rateLimits.refreshAntigravity()
+    expect(state.antigravity).toMatchObject({
+      status: 'ok',
+      weekly: { usedPercent: 43 },
+      usageMetadata: { account: { id: null, email: 'direct@example.com' } }
+    })
+  } finally {
+    rateLimits.stop()
+    host.mockRestore()
+    path.mockRestore()
+  }
 })
 
 it('attributes and caches Antigravity usage without prompting macOS Keychain, and isolates switches', async () => {
@@ -476,5 +527,114 @@ it('preserves missing-credentials provenance on the fetching snapshot across acc
     await switchRefresh
   } finally {
     rateLimits.stop()
+  }
+})
+
+it('discards a switched reading and retries the new login on the usage-menu worker', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  const aliceCred = fakeCredential('alice@example.com', 'sub-alice', 'ref-alice')
+  const bobCred = fakeCredential('bob@example.com', 'sub-bob', 'ref-bob')
+  let activeFp = 'fp-alice'
+  let vault: AntigravityAccountVault = {
+    selectedAccountId: 'acc-alice',
+    accounts: [
+      {
+        id: 'acc-alice',
+        email: 'alice@example.com',
+        subject: 'sub-alice',
+        authMethod: 'oauth-personal',
+        createdAt: 1,
+        updatedAt: 1,
+        credentials: aliceCred
+      },
+      {
+        id: 'acc-bob',
+        email: 'bob@example.com',
+        subject: 'sub-bob',
+        authMethod: 'oauth-personal',
+        createdAt: 2,
+        updatedAt: 2,
+        credentials: bobCred
+      }
+    ],
+    verifiedLogin: {
+      fingerprint: 'fp-alice',
+      email: 'alice@example.com',
+      subject: 'sub-alice',
+      authMethod: 'oauth-personal',
+      accountId: 'acc-alice',
+      expiryRead: true
+    }
+  }
+  const store: AntigravityAccountStore = {
+    read: async () => structuredClone(vault),
+    write: async (next) => {
+      vault = structuredClone(next)
+    }
+  }
+  const backend: AntigravityCredentialBackend = {
+    read: async () =>
+      parseAntigravityNativeCredential(activeFp === 'fp-alice' ? aliceCred : bobCred),
+    readWithoutPrompt: async () => ({ fingerprint: activeFp, stableFrom: 0, settled: true }),
+    write: async () => {}
+  }
+  const accountService = new AntigravityAccountService(store, backend, () => Date.now())
+  const rateLimits = new RateLimitService()
+  try {
+    rateLimits.setAntigravityAccountUsageRecorder(recorderFor(accountService))
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(25))
+    await rateLimits.refreshAntigravity()
+    expect(vi.mocked(fetchAntigravityRateLimits).mock.calls[0]?.[0]?.runCommand).toBeUndefined()
+
+    // External login change to bob detected via usage-menu sync: clears outgoing bars, injects strict worker + cached env, and preserves origin on mid-fetch switch retry.
+    activeFp = 'fp-bob'
+    vault.verifiedLogin = {
+      fingerprint: 'fp-bob',
+      email: 'bob@example.com',
+      subject: 'sub-bob',
+      authMethod: 'oauth-personal',
+      accountId: 'acc-bob',
+      expiryRead: true
+    }
+    const firstMenuFetch = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchAntigravityRateLimits)
+      .mockImplementationOnce(() => firstMenuFetch.promise)
+      .mockResolvedValueOnce(antigravityOk(70))
+
+    await rateLimits.syncAntigravityAccountsSnapshot(HOST, {
+      refreshIfActiveChanged: true,
+      origin: 'usage-menu'
+    })
+    await vi.waitFor(() => expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(2))
+    const menuFetchOpts = vi.mocked(fetchAntigravityRateLimits).mock.calls[1]?.[0]
+    expect(menuFetchOpts?.runCommand).toBe(runProcessSpecOnPosixWorkerStrict)
+    expect(menuFetchOpts?.resolveEnvironment).toBeTypeOf('function')
+    // Outgoing alice bars cleared synchronously while bob fetch is pending.
+    expect((await rateLimits.getState()).antigravity?.status).toBe('fetching')
+
+    // Switch back mid-fetch: retry preserves usage-menu origin and drops stale reading.
+    activeFp = 'fp-alice'
+    vault.verifiedLogin = {
+      fingerprint: 'fp-alice',
+      email: 'alice@example.com',
+      subject: 'sub-alice',
+      authMethod: 'oauth-personal',
+      accountId: 'acc-alice',
+      expiryRead: true
+    }
+    firstMenuFetch.resolve(antigravityOk(99))
+    await vi.waitFor(() => expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(3))
+    expect(vi.mocked(fetchAntigravityRateLimits).mock.calls[2]?.[0]?.runCommand).toBe(
+      runProcessSpecOnPosixWorkerStrict
+    )
+    await vi.waitFor(async () =>
+      expect((await rateLimits.getState()).antigravity?.usageMetadata?.account?.id).toBe(
+        'acc-alice'
+      )
+    )
+    expect((await rateLimits.getState()).antigravity?.weekly?.usedPercent).toBe(70)
+  } finally {
+    rateLimits.stop()
+    vi.restoreAllMocks()
   }
 })

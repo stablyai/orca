@@ -1,3 +1,4 @@
+import type * as React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import {
@@ -30,7 +31,8 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('react', () => ({
+vi.mock('react', async (importOriginal) => ({
+  ...(await importOriginal<typeof React>()),
   useCallback: <T extends (...args: never[]) => unknown>(fn: T): T => fn
 }))
 
@@ -90,6 +92,7 @@ vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => (
 }))
 
 import { runDeferredSessionAttach } from '../deferred-session-attach'
+import { reattachMainStartedPane } from './main-pane-attach'
 import { onPaneAttachMiss } from './main-pane-attach-miss'
 import { usePaneProcessRestart as createPaneProcessRestart } from '../../process-exit/use-pane-process-restart'
 
@@ -309,5 +312,50 @@ describe('main-started pane attach and in-place restart', () => {
 
     expect(mocks.heldForNewerDaemon).toEqual([{ ptyId: 'pty-held' }])
     expect(mocks.reportedErrors).toEqual([])
+  })
+
+  it('arms pane-owner retry when main-started attach fails with terminal_pane_owner_unverified', async () => {
+    vi.stubGlobal('window', {
+      api: {
+        pty: {
+          declarePendingPaneSerializer: vi.fn(() => Promise.resolve(null)),
+          clearPendingPaneSerializer: vi.fn(() => Promise.resolve())
+        }
+      }
+    })
+    try {
+      const connect = vi.fn((opts: { callbacks?: { onError?: (message: string) => void } }) => {
+        opts.callbacks?.onError?.('terminal_pane_owner_unverified')
+        return Promise.resolve(undefined)
+      })
+      const session = makeSession({
+        captureTransportOutputCallbacks: (onError) => ({
+          generation: 1,
+          launchContext: null,
+          callbacks: {
+            onData: () => {},
+            onExit: () => {},
+            onError
+          }
+        })
+      })
+      session.transport.connect = connect
+
+      const attached = await reattachMainStartedPane(session)
+      expect(attached).toBe(false)
+
+      expect(mocks.reportedErrors).toEqual([
+        { paneId: 1, message: 'terminal_pane_owner_unverified' }
+      ])
+      expect(typeof session.transport.retryPaneOwner).toBe('function')
+      expect(typeof session.transport.retryRecovery).toBe('function')
+      expect(connect).toHaveBeenCalledTimes(1)
+
+      const retryPromise = session.transport.retryPaneOwner?.()
+      await retryPromise
+      expect(connect).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

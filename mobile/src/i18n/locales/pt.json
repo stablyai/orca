@@ -2274,15 +2274,23 @@
         "commandDescription": "Criar uma ramificação deste chat a partir da resposta mais recente"
       },
       "usage": {
-        "description": "Mostrar o uso da conta Codex deste chat",
+        "description": "Mostrar a conta e o uso deste chat",
         "sharedAccount": "Conta compartilhada atual",
-        "failed": "O uso do Codex não pôde ser carregado. Tente novamente.",
+        "failed": "Não foi possível carregar o uso de {{provider}}.",
         "codexVersion": "Esta versão do Codex não informa o uso. Atualize o Codex.",
         "apiKeyAuth": "O uso do Codex não está disponível com uma chave de API. Faça login no Codex com uma conta ChatGPT para visualizar o uso.",
-        "title": "Uso do Codex",
-        "loading": "Carregando uso do Codex…",
+        "title": "Uso de {{provider}}",
+        "loading": "Carregando o uso de {{provider}}…",
         "account": "Conta usada por este chat",
-        "retry": "Tentar novamente"
+        "retry": "Tentar novamente",
+        "noQuota": "A cota não está disponível para esta conta.",
+        "claudeAccount": "Conta do Claude",
+        "googleAccount": "Conta do Google salva",
+        "customAuth": "Chave de API ou endpoint personalizado",
+        "geminiKey": "Chave de API do Gemini",
+        "signedOut": "Sem sessão iniciada",
+        "unknown": "Conta indisponível",
+        "payPerUse": "Pagamento por uso"
       },
       "workerDock": {
         "coordinator": "Aguardando o coordenador",
@@ -2334,6 +2342,16 @@
         "role": {
           "generalPurpose": "Uso geral"
         }
+      },
+      "botContext": {
+        "soul": "Alma atualizada aplicada",
+        "memory": "Memória editada fora deste chat"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} mudança",
+        "changes_other": "{{count}} mudanças",
+        "tidiedMemory": "Memória organizada",
+        "changes_many": "{{count}} mudanças"
       }
     },
     "hostOfflineBanner": {

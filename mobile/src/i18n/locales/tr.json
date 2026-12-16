@@ -2218,15 +2218,23 @@
         "commandDescription": "Sohbeti son yanıtından dallandır"
       },
       "usage": {
-        "description": "Bu sohbette kullanılan Codex hesabının kullanım bilgilerini göster",
+        "description": "Bu sohbetin hesabını ve kullanımını göster",
         "sharedAccount": "Geçerli ortak hesap",
-        "failed": "Codex kullanım bilgileri yüklenemedi. Yeniden deneyin.",
+        "failed": "{{provider}} kullanımı yüklenemedi.",
         "codexVersion": "Bu Codex sürümü kullanım bilgilerini bildirmiyor. Codex’i güncelleyin.",
         "apiKeyAuth": "API anahtarıyla Codex kullanım bilgileri görüntülenemez. Kullanım bilgilerini görmek için Codex’te bir ChatGPT hesabıyla oturum açın.",
-        "title": "Codex kullanımı",
-        "loading": "Codex kullanım bilgileri yükleniyor…",
+        "title": "{{provider}} kullanımı",
+        "loading": "{{provider}} kullanımı yükleniyor…",
         "account": "Bu sohbetin kullandığı hesap",
-        "retry": "Yeniden dene"
+        "retry": "Tekrar dene",
+        "noQuota": "Bu hesap için kota bilgisi mevcut değil.",
+        "claudeAccount": "Claude hesabı",
+        "googleAccount": "Kayıtlı Google hesabı",
+        "customAuth": "API anahtarı veya özel uç nokta",
+        "geminiKey": "Gemini API anahtarı",
+        "signedOut": "Oturum açılmadı",
+        "unknown": "Hesap kullanılamıyor",
+        "payPerUse": "Kullandıkça öde"
       },
       "workerDock": {
         "coordinator": "Koordinatör bekleniyor",
@@ -2272,6 +2280,15 @@
         "role": {
           "generalPurpose": "Genel amaçlı"
         }
+      },
+      "botContext": {
+        "soul": "Botun güncellenen kişilik tanımı uygulandı",
+        "memory": "Bellek bu sohbetin dışında düzenlendi"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} değişiklik",
+        "changes_other": "{{count}} değişiklik",
+        "tidiedMemory": "Bellek düzenlendi"
       }
     },
     "pullDownMenu": {

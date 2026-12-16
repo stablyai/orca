@@ -50,23 +50,46 @@ export function encodeLiteralEntities(value: string): string {
   return value.replace(ENTITY_REFERENCE, '&amp;$1;')
 }
 
-/** Leaves code spans as written because the reader shows their references verbatim. */
-export function encodeLiteralEntitiesOutsideCode(value: string): string {
-  if (!value.includes('&') || !value.includes('`')) {
-    return encodeLiteralEntities(value)
-  }
+function encodeOutsideCode(value: string, encode: (plain: string) => string): string {
   const codeSpans = createRawMarkdownCodeSpanScanner(value)
   let encoded = ''
   let plainStart = 0
   for (const run of value.matchAll(/`+/g)) {
     const spanEnd = run.index < plainStart ? null : codeSpans.findSpanEnd(run.index)
     if (spanEnd !== null) {
-      encoded += encodeLiteralEntities(value.slice(plainStart, run.index))
+      encoded += encode(value.slice(plainStart, run.index))
       encoded += value.slice(run.index, spanEnd)
       plainStart = spanEnd
     }
   }
-  return encoded + encodeLiteralEntities(value.slice(plainStart))
+  return encoded + encode(value.slice(plainStart))
+}
+
+/** Leaves code spans as written because the reader shows their references verbatim. */
+export function encodeLiteralEntitiesOutsideCode(value: string): string {
+  if (!value.includes('&')) {
+    return value
+  }
+  return value.includes('`')
+    ? encodeOutsideCode(value, encodeLiteralEntities)
+    : encodeLiteralEntities(value)
+}
+
+const numericReference = (char: string) => `&#${char.charCodeAt(0)};`
+
+/**
+ * Spells out the brackets that would end or nest a link label on the next read. A code span in the text stays as
+ * written; any other backtick is spelled out too, so it cannot pair with one further on and show the references.
+ */
+export function encodeLinkLabelText(value: string): string {
+  const encode = (plain: string) =>
+    encodeLiteralEntities(plain).replace(/[[\]`]/g, numericReference)
+  return value.includes('`') ? encodeOutsideCode(value, encode) : encode(value)
+}
+
+/** An image alt ends at its first `]`, so that is kept as a reference; inside a link label a `[` can end it too. */
+export function encodeImageAltText(value: string, openingToo: boolean): string {
+  return encodeLiteralEntities(value).replace(openingToo ? /[[\]]/g : /\]/g, numericReference)
 }
 
 export function escapeLiteralHtml(value: string): string {

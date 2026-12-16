@@ -7,7 +7,7 @@ import { readCodexSubagentAssignment } from './codex-subagent-assignment-read'
 import { codexAssignmentFromParentCalls } from './codex-subagent-assignment-records'
 import { codexJournalItem } from '../../structured/items/codex-structured-item-translation'
 import { projectStructuredItemsToNativeChat } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { nativeChatSubagentHandoff } from '../../../../renderer/src/components/native-chat/subagents/native-chat-subagent-handoff'
+import { nativeChatSubagentHandoff } from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-handoff'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { readIndexedCodexSubagentAssignment } from '../index/codex-indexed-subagent-assignment'
 import { namedCodexSubagentParent } from '../../../native-chat/agent-session-wire/host/structured-agent-session-subagent-assignment'
@@ -184,6 +184,7 @@ it('recovers only the exact addressed spawn from named rollouts, never instructi
   const rig = await createRestTestRig()
   try {
     rig.adapter.acquire.mockImplementation(async ({ fence, spawnToken }) => ({
+      launchAccount: { kind: 'untracked' as const },
       acquisitionGeneration: 'assignment-generation',
       process: { hostId: 'local', pid: 4242, processStartTimeMs: 1_700_000_000_000, spawnToken },
       link: {
