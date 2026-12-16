@@ -221,27 +221,15 @@ export function ingestGitGrepLine(
   if (nullIdx === -1) {
     return 'continue'
   }
-  const relPath = normalizeRelativePath(line.substring(0, nullIdx), rootPath)
-  const rest = line.substring(nullIdx + 1)
-  const secondNullIdx = rest.indexOf('\0')
-  let lineNumberText: string
-  let lineContent: string
-  if (secondNullIdx !== -1) {
-    lineNumberText = rest.substring(0, secondNullIdx)
-    lineContent = rest.substring(secondNullIdx + 1).replace(/\n$/, '')
-  } else {
-    const colonIdx = rest.indexOf(':')
-    if (colonIdx === -1) {
-      return 'continue'
-    }
-    lineNumberText = rest.substring(0, colonIdx)
-    lineContent = rest.substring(colonIdx + 1).replace(/\n$/, '')
-  }
-  if (!/^\d+$/.test(lineNumberText)) {
-    return 'continue'
-  }
-  const lineNum = Number(lineNumberText)
-
+  const numberStart=nullIdx+1
+  let separator=line.indexOf('\0',numberStart)
+  if(separator<0) separator=line.indexOf(':',numberStart)
+  if(separator<0) return 'continue'
+  const numberText=line.slice(numberStart,separator)
+  if(!/^\d+$/.test(numberText)) return 'continue'
+  const lineNum=Number(numberText)
+  const relPath=normalizeRelativePath(line.slice(0,nullIdx),rootPath)
+  const lineContent=line.slice(separator+1,line.endsWith('\n') ? -1 : undefined)
   const absPath = joinSearchRoot(rootPath, relPath)
   // A valid git grep line always produces at least the fallback hit.
   let fileResult=acc.fileMap.get(absPath)
