@@ -3,6 +3,7 @@ import {
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   type AgentSessionContextUsageCategory
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { AcpContextReport } from './acp-context-report-dialect'
 
 const HEADER = /^Context window: (\d+) tokens \((\d+)% used\)$/u
@@ -17,7 +18,8 @@ const UNUSED_ROWS: Readonly<Record<string, string>> = {
 
 /** Reads `/context` (context-report.ts): a header, then one bar per category. */
 export function readOmpContextReport(text: string): AcpContextReport | null {
-  const [first = '', ...lines] = text.trim().split(/\r?\n/u)
+  // OMP 17 and 18 color the bars.
+  const [first = '', ...lines] = stripAnsiEscapeSequences(text).trim().split(/\r?\n/u)
   const header = HEADER.exec(first)
   const windowTokens = Number(header?.[1])
   if (!header || !(windowTokens > 0)) {
