@@ -19,7 +19,10 @@ import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/a
 import { mcpAppDocumentPage } from '../../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
 import { guardMcpAppAction } from '../../../../../native-chat/mcp-apps/mcp-app-action-guard'
 import { resolveMcpAppCompletion } from '../../../../../native-chat/mcp-apps/mcp-app-previews'
-import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
+import {
+  hasSuccessfulMcpAppResult,
+  readMcpAppSnapshot
+} from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
 import {
   inspectMcpAppModelContext,
@@ -66,8 +69,8 @@ async function actionableApp(
 ) {
   const captured = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
   const app = await resolveMcpAppCompletion(captured)
-  if (app.previewState || app.cancelled) {
-    throw new Error('App actions require a completed tool result.')
+  if (app.previewState || app.cancelled || !(await hasSuccessfulMcpAppResult(app))) {
+    throw new Error('App actions require a successful tool result.')
   }
   const agent = await agentOf(ctx, sessionId)
   return { app, agent, legacyRow: captured.legacyRow }
