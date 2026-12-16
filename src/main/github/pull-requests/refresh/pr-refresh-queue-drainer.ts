@@ -304,7 +304,11 @@ export class PRRefreshQueueDrainer {
           next.priority,
           aliases,
           next.windowId,
-          { plannedRetryAt }
+          {
+            plannedRetryAt,
+            reason: next.reason,
+            alreadyPendingFollowUp: next.followUp === true && next.bypassBackgroundBudget === true
+          }
         )
       }
     } finally {

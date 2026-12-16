@@ -119,8 +119,8 @@ function resolveMergeStateKind(item: GitHubPRMergeStateInput): GitHubPRMergeStat
     }
     return checkState === 'success' ? 'mergeable_checks_passed' : 'mergeable'
   }
-  // Main-process preflight rechecks blockers when GitHub mergeability is still intermediate despite green checks.
-  return checkState === 'success' ? 'checks_passed' : 'checking'
+  // Explicit unresolved mergeability (for example mergeable=UNKNOWN) must not offer a direct merge.
+  return 'checking'
 }
 
 const DIRECT_MERGE_KINDS: ReadonlySet<GitHubPRMergeStateKind> = new Set([

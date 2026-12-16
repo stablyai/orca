@@ -13,8 +13,7 @@ import {
   candidateReadRequest,
   refreshKey,
   validateCandidate,
-  isBackground,
-  MANUAL_MERGEABILITY_PENDING_REFRESH_MS
+  isBackground
 } from './pr-refresh-candidate-policy'
 import {
   blockedWslDistroForPath,
@@ -170,9 +169,7 @@ export async function runImmediatePRRefresh(
     )
     drainer.scheduler.scheduleVisibleFollowUp(key, candidate, outcome, 40, aliases, undefined, {
       plannedRetryAt,
-      ...(reason === 'manual'
-        ? { pendingMergeabilityDelayMs: MANUAL_MERGEABILITY_PENDING_REFRESH_MS }
-        : {})
+      reason
     })
     return broadcastOutcome
   } finally {
