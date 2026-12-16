@@ -185,6 +185,27 @@ describe('Telegram Rich Message delivery & fallback', () => {
     })
     expect(hugeSent).toHaveLength(1)
     expect(rig.fake.recordedCalls.slice(beforeHuge).map((c) => c.method)).toEqual(['sendDocument'])
+
+    const beforeLossy = rig.fake.recordedCalls.length
+    const lossyReport = [
+      '| Col1 | Col2 |',
+      '| --- | --- |',
+      '| keep1 | keep2 | EXTRA_CELL_MUST_NOT_BE_DROPPED |',
+      '',
+      'Detail line.\n'.repeat(1100)
+    ].join('\n')
+    const lossySent = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:lossy-table-doc',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: lossyReport,
+      botName: 'Scout'
+    })
+    expect(lossySent).toHaveLength(1)
+    const lossyCalls = rig.fake.recordedCalls.slice(beforeLossy)
+    expect(lossyCalls.map((c) => c.method)).toEqual(['sendDocument'])
+    expect(lossyCalls[0]!.rawBody?.toString('utf8')).toContain('EXTRA_CELL_MUST_NOT_BE_DROPPED')
   })
 
   it('handles migrate_to_chat_id on sendRichMessage and propagates 429 rate limits without fallback', async () => {
