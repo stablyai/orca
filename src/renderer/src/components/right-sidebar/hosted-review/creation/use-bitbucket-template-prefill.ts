@@ -1,4 +1,4 @@
-import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useEffect, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { PullRequestFieldRevisions } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import type {
@@ -39,7 +39,8 @@ export function useBitbucketTemplatePrefill({
   generationEpoch: number
   generating: boolean
   setBody: Dispatch<SetStateAction<string>>
-}): void {
+}): { key: string; body: string } | null {
+  const [seed, setSeed] = useState<{ key: string; body: string } | null>(null)
   useEffect(() => {
     if (
       !open ||
@@ -81,6 +82,7 @@ export function useBitbucketTemplatePrefill({
       .then((result) => {
         const templateBody = result.body
         if (!cancelled && result.provider === 'bitbucket' && templateBody) {
+          setSeed({ key: initializedKey, body: templateBody })
           setBody((current) =>
             !current.trim() &&
             fieldRevisionsRef.current.body === 0 &&
@@ -111,4 +113,5 @@ export function useBitbucketTemplatePrefill({
     generating,
     setBody
   ])
+  return seed
 }

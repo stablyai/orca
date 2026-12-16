@@ -106,7 +106,8 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
           body: args.body,
           repoPath: worktreePath,
           provider: args.provider,
-          useTemplate: args.useTemplate
+          useTemplate: args.useTemplate,
+          wslDistro: gitOptions.wslDistro
         })
         context = await getPullRequestDraftContext(
           (argv, options) =>

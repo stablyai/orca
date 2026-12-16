@@ -78,6 +78,7 @@ export function useCreatePullRequestDialogFields({
   const [base, setBase] = useState('')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
+  const [generationSeedUntouched, setGenerationSeedUntouched] = useState(true)
   const [draft, setDraft] = useState(false)
   const [baseQuery, setBaseQuery] = useState('')
   const [baseResults, setBaseResults] = useState<string[]>([])
@@ -100,6 +101,9 @@ export function useCreatePullRequestDialogFields({
   })
 
   const markFieldDirty = useCallback((field: PullRequestFieldName): void => {
+    if (field === 'title' || field === 'body') {
+      setGenerationSeedUntouched(false)
+    }
     fieldRevisionsRef.current = {
       ...fieldRevisionsRef.current,
       [field]: fieldRevisionsRef.current[field] + 1
@@ -165,6 +169,7 @@ export function useCreatePullRequestDialogFields({
         nextFields.body = fields.body
         setBody(fields.body)
         if (claimBody) {
+          setGenerationSeedUntouched(false)
           fieldRevisionsRef.current = { ...currentRevisions, body: currentRevisions.body + 1 }
         }
       }
@@ -214,6 +219,7 @@ export function useCreatePullRequestDialogFields({
     baseEditedByUserRef,
     restoredExternalGenerationSeedRef,
     setInitializedEligibilityKey,
+    setGenerationSeedUntouched,
     setTitle,
     setDraft,
     setBaseQuery,
@@ -221,7 +227,7 @@ export function useCreatePullRequestDialogFields({
     setBaseSearchError
   })
 
-  useBitbucketTemplatePrefill({
+  const templateSeed = useBitbucketTemplatePrefill({
     ...fieldContext,
     initializedKey:
       initializedEligibilityKey === currentEligibilityKey ? initializedEligibilityKey : null,
@@ -275,7 +281,13 @@ export function useCreatePullRequestDialogFields({
     setBody: setUserBody,
     draft,
     setDraft: setUserDraft,
-    fieldsAreSeedPlaceholders: title === seedText.title && body === seedText.body,
+    fieldsAreSeedPlaceholders:
+      title === seedText.title &&
+      (eligibility?.provider === 'bitbucket'
+        ? generationSeedUntouched &&
+          (body === seedText.body ||
+            (templateSeed?.key === currentEligibilityKey && body === templateSeed.body))
+        : body === seedText.body),
     stackedCreationSupported: eligibility?.stackedCreationSupported === true,
     repoDefaultBaseRef,
     fieldRevisions: fieldRevisionsRef.current,

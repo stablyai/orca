@@ -203,7 +203,8 @@ export class RuntimeGitGenerationCommands {
         body: input.body,
         repoPath: target.worktree.path,
         provider: input.provider,
-        useTemplate: input.useTemplate
+        useTemplate: input.useTemplate,
+        wslDistro: localGitOptionsForTarget(target).wslDistro
       })
       context = await getPullRequestDraftContext(pullRequestDraftGitExec(target), {
         base: input.base,

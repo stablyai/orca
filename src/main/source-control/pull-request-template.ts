@@ -115,8 +115,9 @@ export async function resolveHostedReviewBodyForGeneration(args: {
   connectionId?: string | null
   provider?: HostedReviewProvider | null
   useTemplate?: boolean
+  wslDistro?: string
 }): Promise<string> {
-  if (!args.useTemplate || args.body.trim()) {
+  if (!args.useTemplate || args.body.trim() || (args.provider === 'bitbucket' && args.wslDistro)) {
     return args.body
   }
   // Generated bodies bypass provider template fallback; include the requested template in AI context first.
