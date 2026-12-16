@@ -142,10 +142,13 @@ function replaceProjectGroupSelector(
   let replaced = false
   for (let index = 0; index < result.length; index += 1) {
     const argument = result[index]
-    if (argument === '--project-group' && index + 1 < result.length) {
-      result[index + 1] = projectGroupId
-      index += 1
-      replaced = true
+    if (argument === '--project-group') {
+      const value = result[index + 1]
+      if (value !== undefined && !value.startsWith('--')) {
+        result[index + 1] = projectGroupId
+        index += 1
+        replaced = true
+      }
     } else if (argument?.startsWith('--project-group=')) {
       result[index] = `--project-group=${projectGroupId}`
       replaced = true
