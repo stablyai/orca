@@ -72,7 +72,6 @@ export function MobileBotSharePasteLink(props: {
         }}
         placeholder={t('bots.share.receive.link', 'Link')}
         accessibilityLabel={t('bots.share.receive.link', 'Link')}
-        monospace
         autoFocus
         autoCapitalize="none"
         autoCorrect={false}

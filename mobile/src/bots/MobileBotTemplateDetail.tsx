@@ -127,15 +127,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   page: { flex: 1, backgroundColor: colors.sheetSurface },
   scroll: { flex: 1 },
   picture: { alignItems: 'center', paddingBottom: spacing.sm },
-  body: { ...type.emptyBody, color: colors.textPrimary, marginTop: spacing.xs },
+  body: { ...type.emptyBody, color: colors.textPrimary },
   line: { textAlign: 'center' },
   inset: { paddingHorizontal: LIST_ROW_PADDING },
   note: { ...type.footnote, color: colors.textMuted, marginTop: spacing.sm },
   example: {
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    backgroundColor: colors.sheetGroup,
     borderRadius: radii.surface,
-    padding: spacing.md
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingVertical: spacing.md,
+    gap: spacing.xs
   },
   use: { marginTop: spacing.md }
 }))

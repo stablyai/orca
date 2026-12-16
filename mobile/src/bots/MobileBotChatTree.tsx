@@ -4,10 +4,10 @@ import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, CircleAlert } from 'lucide-react-native'
 import { MobileNoMatchState, MobileStateView } from '../components/feedback/MobileStateView'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { LIST_LEADING_INSET, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
@@ -354,7 +354,7 @@ export function MobileBotChatTree({
               : chats.length
         }
       />
-      <ListGroup>{view.found.map(group)}</ListGroup>
+      <ListGroup separatorInset={LIST_LEADING_INSET}>{view.found.map(group)}</ListGroup>
       {!searchState?.pending && view.moreMatches > 0 ? (
         <Text style={styles.note}>{botChatMoreMatchesNote(t, view.moreMatches)}</Text>
       ) : null}
@@ -395,7 +395,7 @@ export function MobileBotChatTree({
 const stylesSheet = themedStyleSheet((colors) => ({
   step: { paddingLeft: spacing.xl + spacing.md, paddingVertical: 2 },
   note: {
-    fontSize: 12,
+    ...type.footnote,
     color: colors.textMuted,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm

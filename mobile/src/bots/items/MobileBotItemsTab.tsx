@@ -103,6 +103,7 @@ export function MobileBotItemsTab({
   /** False while covered by a detail page or hidden route: releases row thumbnails. */
   listVisible?: boolean
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
   useNeedsYouAnswersOwner(true, showToast)
@@ -276,7 +277,7 @@ export function MobileBotItemsTab({
       ) : failed ? (
         <ReadFailed onRetry={items.retry} />
       ) : null}
-      <View>{body}</View>
+      <View style={!below && styles.fill}>{body}</View>
       {below}
     </>
   )
@@ -404,6 +405,7 @@ export function ItemGroup({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  fill: { flexGrow: 1 },
   unseen: {
     width: 6,
     height: 6,
