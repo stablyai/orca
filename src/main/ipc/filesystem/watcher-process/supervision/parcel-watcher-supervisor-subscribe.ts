@@ -129,25 +129,9 @@ export function subscribeThroughWatcherSupervisor({
     )
   }
   // Individual document watches recheck the open path when an ancestor symlink changes.
-  const followDocumentPath =
-    opts.mode === 'shallow' &&
-    opts.localDocuments &&
-    (process.platform === 'darwin' || process.platform === 'linux') &&
-    !hooks.acceptResolvedRoot
+  const followDocumentPath = opts.mode === 'shallow' && opts.localDocuments
   const resolved = followDocumentPath ? undefined : resolveWatcherRootPaths(dir)
   const watchRoot = resolved?.watchRoot ?? dir
-  if (
-    hooks.acceptResolvedRoot &&
-    (!resolved || resolved.unresolved || !hooks.acceptResolvedRoot(watchRoot))
-  ) {
-    return Promise.reject(
-      new WatcherProcessFailure(
-        'No approved local watcher root',
-        'subscription',
-        'subscribe_failed'
-      )
-    )
-  }
   if (opts.mode !== 'shallow' && isFilesystemDriveRoot(watchRoot)) {
     return Promise.reject(
       new WatcherProcessFailure(

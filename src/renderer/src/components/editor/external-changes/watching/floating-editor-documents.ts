@@ -1,3 +1,8 @@
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import {
+  getWindowParkVisible,
+  subscribeWindowParkVisibility
+} from '@/lib/window-activity/window-park-visibility'
 import { FILE_LOAD_RETRY_DELAYS_MS } from '../../loading/editor-panel-content-types'
 import { isFileTooLargeToReadError } from '../../../../../../shared/file-write/file-write-disk-precondition'
 import { isUncHostAccessCancelledError } from '../../../../../../shared/file-access/local-file-access'
@@ -237,12 +242,34 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
       console.warn('[floating-documents] watch failed', error)
     )
   }
-  sync(useAppStore.getState().openFiles)
-  const stop = subscribeAppStoreKeys(['openFiles', 'activeFileIdByWorktree'], () =>
-    sync(useAppStore.getState().openFiles)
-  )
+  const poll = getRendererAppPlatform() === 'win32'
+  const refresh = (): void => {
+    const state = useAppStore.getState()
+    if (!poll) {
+      sync(state.openFiles)
+      return
+    }
+    if (!state.floatingWorkspacePanelOpen || !getWindowParkVisible()) {
+      sync([])
+      return
+    }
+    // Poll visible splits only. Activating a background tab checks it immediately.
+    const groups = state.groupsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []
+    const tabs = state.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []
+    const active = new Set(groups.map((group) => group.activeTabId))
+    const visible = new Set(tabs.filter((tab) => active.has(tab.id)).map((tab) => tab.entityId))
+    sync(state.openFiles.filter((file) => visible.has(file.id)))
+  }
+  refresh()
+  const stop = poll
+    ? subscribeAppStoreKeys(['openFiles', 'floatingWorkspacePanelOpen'], refresh)
+    : subscribeAppStoreKeys(['openFiles', 'activeFileIdByWorktree'], refresh)
+  const stopLayout = poll ? observeVisibleTabs(refresh) : undefined
+  const stopVisibility = poll ? subscribeWindowParkVisibility(refresh) : undefined
   return () => {
     stop()
+    stopLayout?.()
+    stopVisibility?.()
     window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, onSaved)
     unsubscribe()
     sync([])
@@ -252,4 +279,20 @@ export function watchFloatingEditorDocuments(): (() => void) | undefined {
     generations.clear()
     reads.dispose()
   }
+}
+
+function observeVisibleTabs(refresh: () => void): () => void {
+  const id = FLOATING_TERMINAL_WORKTREE_ID
+  const initial = useAppStore.getState()
+  let groups = initial.groupsByWorktree[id]
+  let tabs = initial.unifiedTabsByWorktree[id]
+  return subscribeAppStoreKeys(['groupsByWorktree', 'unifiedTabsByWorktree'], () => {
+    const state = useAppStore.getState()
+    if (groups === state.groupsByWorktree[id] && tabs === state.unifiedTabsByWorktree[id]) {
+      return
+    }
+    groups = state.groupsByWorktree[id]
+    tabs = state.unifiedTabsByWorktree[id]
+    refresh()
+  })
 }

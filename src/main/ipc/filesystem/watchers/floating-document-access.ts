@@ -2,19 +2,57 @@ import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semap
 import { lstat, stat } from 'node:fs/promises'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { subscribeViaWatcherProcess } from '../watcher-process/parcel-watcher-process'
-import { isLocalDocumentPath, localDocumentDirectory } from '../access/local-document-directory'
+import { localDocumentDirectory } from '../access/local-document-directory'
+import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 
-export async function isWatchableDocument(path: string): Promise<boolean> {
+export async function documentStamp(path: string): Promise<string | null> {
   try {
-    const info = await (process.platform === 'win32' ? lstat(path) : stat(path))
-    return info.isFile()
+    const read = process.platform === 'win32' ? lstat : stat
+    const info = await read(path, { bigint: true })
+    return info.isFile() ? fileStatSignature(info) : null
   } catch (error) {
     // Keep the parent watch while an editor is between deletion and replacement.
     if (isPathAbsentError(error)) {
-      return true
+      return 'missing'
     }
     throw error
   }
+}
+
+export async function changedWindowsDocuments(
+  dir: string,
+  root: string,
+  files: string[],
+  stamps: Map<string, string>,
+  signal: AbortSignal
+): Promise<string[]> {
+  const changes = new Map<string, string>()
+  for (const file of files) {
+    if (signal.aborted) {
+      return []
+    }
+    const stamp = await documentStamp(file).catch(() => undefined)
+    if (stamp === null) {
+      stamps.delete(file)
+    } else if (stamp !== undefined && stamps.get(file) !== stamp) {
+      changes.set(file, stamp)
+    }
+  }
+  // Recheck before notifying. A junction or a file link can replace the original path mid-scan.
+  if (!changes.size || signal.aborted || (await localDocumentDirectory(dir)) !== root) {
+    return []
+  }
+  const accepted: string[] = []
+  for (const [file, stamp] of changes) {
+    if (signal.aborted) {
+      return []
+    }
+    if ((await documentStamp(file).catch(() => undefined)) === stamp) {
+      accepted.push(file)
+      stamps.set(file, stamp)
+    }
+  }
+  return accepted
 }
 
 export const subscribeLocalDirectory: typeof subscribeViaWatcherProcess = async (
@@ -24,15 +62,7 @@ export const subscribeLocalDirectory: typeof subscribeViaWatcherProcess = async 
   hooks
 ) => {
   const { subscribeViaWatcherProcess } = await import('../watcher-process/parcel-watcher-process')
-  return subscribeViaWatcherProcess(
-    dir,
-    callback,
-    { ...opts, localDocuments: true },
-    {
-      ...hooks,
-      ...(process.platform === 'win32' ? { acceptResolvedRoot: isLocalDocumentPath } : {})
-    }
-  )
+  return subscribeViaWatcherProcess(dir, callback, { ...opts, localDocuments: true }, hooks)
 }
 
 // Bound probes and registrations together across senders, including after a watcher restart.
@@ -50,58 +80,4 @@ export async function withDocumentWatchSlot(
   } finally {
     release()
   }
-}
-
-export function localDocumentNotifier(
-  dir: string,
-  root: string,
-  signal: AbortSignal,
-  notify: (paths: string[]) => void,
-  onError: () => void
-): (paths: string[]) => void {
-  if (process.platform !== 'win32') {
-    return notify
-  }
-  // A junction can replace a directory while the old watch still has events in flight.
-  const pending = new Set<string>()
-  let running = false
-  async function flush(): Promise<void> {
-    const batch = [...pending]
-    pending.clear()
-    if ((await localDocumentDirectory(dir)) !== root || signal.aborted) {
-      return
-    }
-    const safe: string[] = []
-    for (const file of batch) {
-      if (signal.aborted) {
-        return
-      }
-      if (await isWatchableDocument(file)) {
-        safe.push(file)
-      }
-    }
-    if (safe.length && !signal.aborted) {
-      notify(safe)
-    }
-  }
-  function submit(paths: string[]): void {
-    if (signal.aborted) {
-      return
-    }
-    for (const path of paths) {
-      pending.add(path)
-    }
-    if (!running && pending.size) {
-      running = true
-      void withDocumentWatchSlot(signal, flush)
-        .catch(onError)
-        .finally(() => {
-          running = false
-          if (pending.size) {
-            submit([])
-          }
-        })
-    }
-  }
-  return submit
 }

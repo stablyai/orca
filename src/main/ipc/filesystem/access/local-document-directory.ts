@@ -19,12 +19,3 @@ export async function localDocumentDirectory(dir: string): Promise<string | null
   const canonical = await realpath(dir)
   return isLocalDocumentPath(canonical) ? canonical : null
 }
-
-// The watcher child can replay a subscription or rebind after the parent replaced its directory.
-export async function isCurrentDocumentDirectory(dir: string): Promise<boolean> {
-  try {
-    return (await localDocumentDirectory(dir)) === dir
-  } catch {
-    return false
-  }
-}

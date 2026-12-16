@@ -5,7 +5,7 @@ import type * as ParcelWatcher from '@parcel/watcher'
 import { withMacosProtectedWatchExclusions } from './root-paths/macos-protected-watch-exclusions'
 import { withDefaultParcelWatcherBackend } from './native-subscriptions/parcel-watcher-backend'
 import { loadParcelWatcher } from './native-subscriptions/parcel-watcher-module-loader'
-import { isCurrentDocumentDirectory } from '../access/local-document-directory'
+import { startShallowFileWatcher } from './native-subscriptions/parcel-watcher-shallow-file-subscription'
 import { startShallowWatcher } from './native-subscriptions/parcel-watcher-shallow-subscription'
 import { globIgnoreToRegExp, isGlobIgnoreEntry } from './native-subscriptions/shallow-ignore-glob'
 import { detectShallowWatchDelivery } from './native-subscriptions/shallow-watch-delivery-probe'
@@ -150,25 +150,17 @@ function main(): void {
             if (!(await detectShallowWatchDelivery())) {
               throw new Error('Shallow watcher delivery unavailable on this host')
             }
-            if (documents && !(await isCurrentDocumentDirectory(dir))) {
-              throw new Error('Floating document directory changed')
-            }
             if (documents && !subscriptions.has(id)) {
               return null
             }
-            return startShallowWatcher(
-              dir,
-              filterShallowIncludes(dir, opts),
-              eventDelivery.enqueue,
-              (error) => {
-                if (documents && !liveSubscriptionIds.has(id)) {
-                  documentSetupFailure = error
-                } else {
-                  send({ op: 'watch-error', id, message: errorMessage(error) })
-                }
-              },
-              documents
-            )
+            const start = documents ? startShallowFileWatcher : startShallowWatcher
+            return start(dir, filterShallowIncludes(dir, opts), eventDelivery.enqueue, (error) => {
+              if (documents && !liveSubscriptionIds.has(id)) {
+                documentSetupFailure = error
+              } else {
+                send({ op: 'watch-error', id, message: errorMessage(error) })
+              }
+            })
           }
           const watcher = await loadParcelWatcher()
           return await watcher.subscribe(

@@ -13,8 +13,8 @@ import { registerWatcherSenderCleanup } from './filesystem-watcher-listener-life
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import { isCurrentWatcherSender } from './filesystem-watcher-sender-lifetime'
 import {
-  isWatchableDocument,
-  localDocumentNotifier,
+  changedWindowsDocuments,
+  documentStamp,
   withDocumentWatchSlot,
   subscribeLocalDirectory
 } from './floating-document-access'
@@ -48,6 +48,8 @@ function groupDocuments(paths: string[], store: RuntimeStore): Map<string, strin
 }
 
 function watchFolder(dir: string, files: string[], notify: (paths: string[]) => void): () => void {
+  // A Windows directory watch pins that directory during ancestor moves, even for external Git.
+  const stamps = process.platform === 'win32' ? new Map<string, string>() : undefined
   const abort = new AbortController()
   const { signal } = abort
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -78,13 +80,22 @@ function watchFolder(dir: string, files: string[], notify: (paths: string[]) => 
     if (signal.aborted) {
       return
     }
+    if (stamps) {
+      const changed = await changedWindowsDocuments(dir, root, files, stamps, signal)
+      if (changed.length && !signal.aborted) {
+        notify(changed)
+      }
+      delay = changed.length ? 1000 : Math.min(delay, 4000)
+      retry()
+      return
+    }
     const accepted: string[] = []
     for (const file of files) {
       if (signal.aborted) {
         return
       }
       try {
-        if (await isWatchableDocument(file)) {
+        if (await documentStamp(file)) {
           accepted.push(file)
         }
       } catch {
@@ -107,24 +118,13 @@ function watchFolder(dir: string, files: string[], notify: (paths: string[]) => 
         retry()
       }
     }
-    const send = localDocumentNotifier(
-      dir,
-      root,
-      signal,
-      (paths) => {
-        if (active === watch && !signal.aborted) {
-          notify(paths)
-        }
-      },
-      fail
-    )
     const changed = (name: string | null): void => {
       if (active !== watch || signal.aborted) {
         return
       }
       const touched = name === null ? accepted : accepted.filter((path) => basename(path) === name)
       if (touched.length) {
-        send(touched)
+        notify(touched)
       }
     }
     const watch = watchDirectoryEntries(

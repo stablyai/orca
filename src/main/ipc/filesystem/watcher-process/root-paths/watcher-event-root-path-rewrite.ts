@@ -149,7 +149,6 @@ export function createRootPathRewriter(
 }
 
 export type WatcherRootPaths = {
-  unresolved?: true
   watchRoot: string
   rewriteEventPath: WatcherEventPathRewriter
 }
@@ -163,15 +162,12 @@ export function resolveWatcherRootPaths(
   } = {}
 ): WatcherRootPaths {
   let watchRoot = requestedRoot
-  let unresolved = false
   try {
     watchRoot = (deps.realpath ?? realpathSync.native)(requestedRoot)
   } catch {
-    unresolved = true
     // Unreadable roots still reach watcher-owned failure reporting using their literal spelling.
   }
   return {
-    ...(unresolved ? { unresolved: true } : {}),
     watchRoot,
     rewriteEventPath: createRootPathRewriter(requestedRoot, watchRoot, deps.platform)
   }

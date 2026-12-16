@@ -2,7 +2,6 @@ import { statSync, watch, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
-import { isCurrentDocumentDirectory } from '../../access/local-document-directory'
 import { startShallowFileWatcher } from './parcel-watcher-shallow-file-subscription'
 import { closeFileSystemWatcher } from './rebinding-file-watch'
 import { watchedDirectoryDeletionCheck } from '../../../../../shared/file-watch/windows-deleted-directory-watch'
@@ -20,25 +19,20 @@ export function startShallowWatcher(
   rootPath: string,
   relativePaths: readonly string[],
   onEvents: (events: ParcelWatcherEvent[]) => void,
-  onError: (error: Error) => void,
-  localDocuments = false
+  onError: (error: Error) => void
 ): ShallowWatcherSubscription {
   // macOS directory watches stream recursive .git churn; watch individual metadata files instead.
-  // Watching the file itself also follows an open Linux symlink to its target.
-  return process.platform === 'darwin' || (localDocuments && process.platform === 'linux')
+  return process.platform === 'darwin'
     ? startShallowFileWatcher(rootPath, relativePaths, onEvents, onError)
-    : startShallowDirectoryWatcher(rootPath, relativePaths, onEvents, onError, localDocuments)
+    : startShallowDirectoryWatcher(rootPath, relativePaths, onEvents, onError)
 }
 
 export function startShallowDirectoryWatcher(
   rootPath: string,
   relativePaths: readonly string[],
   onEvents: (events: ParcelWatcherEvent[]) => void,
-  onError: (error: Error) => void,
-  localDocuments = false
+  onError: (error: Error) => void
 ): ShallowWatcherSubscription {
-  const aliases =
-    localDocuments && process.platform === 'win32' ? new Map<string, string[]>() : null
   const pathsByDirectory = new Map<string, Set<string>>()
   for (const relativePath of relativePaths) {
     const parts = relativePath
@@ -50,12 +44,6 @@ export function startShallowDirectoryWatcher(
     }
     const parent = parts.join('/')
     const fileNames = pathsByDirectory.get(parent) ?? new Set<string>()
-    if (aliases && !fileNames.has(fileName)) {
-      const key = fileName.toLowerCase()
-      const names = aliases.get(key) ?? []
-      names.push(fileName)
-      aliases.set(key, names)
-    }
     fileNames.add(fileName)
     pathsByDirectory.set(parent, fileNames)
   }
@@ -126,10 +114,7 @@ export function startShallowDirectoryWatcher(
             emitUpdates(name, nestedNames)
           }
         }
-        const requested = aliases?.get(name.toLowerCase())
-        if (requested) {
-          emitUpdates(parent, requested)
-        } else if (fileNames.has(name)) {
+        if (fileNames.has(name)) {
           emitUpdates(parent, [name])
         }
       })
@@ -171,10 +156,6 @@ export function startShallowDirectoryWatcher(
   }
 
   const refreshBinding = async (parent: string, fileNames: Set<string>): Promise<void> => {
-    if (localDocuments && !(await isCurrentDocumentDirectory(rootPath))) {
-      reportError(new Error(WATCHER_ROOT_DELETED))
-      return
-    }
     const identity = await directoryIdentity(parent)
     if (disposed || identity === null) {
       return
