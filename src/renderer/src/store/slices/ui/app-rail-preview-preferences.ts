@@ -3,7 +3,7 @@ import type { AppState } from '../../types'
 import type { AppRailPreview } from './ui-slice-contract-contextual'
 
 // A successful Settings edit supersedes an earlier preview choice, never a newer one.
-function reconcileAppRailPreview(
+export function reconcileAppRailPreview(
   state: AppState,
   atWrite: AppRailPreview,
   updates: Partial<GlobalSettings>

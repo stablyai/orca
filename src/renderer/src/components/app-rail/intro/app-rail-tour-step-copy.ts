@@ -30,7 +30,7 @@ export const APP_RAIL_TOUR_STEP_COPY = {
     ),
     body: translate(
       'components.contextualTours.appRail.hide.body',
-      'Click the tab on the rail’s edge to hide it. Point at the left edge of the window and it slides right back.'
+      'Use the tab on the rail’s edge to toggle auto-hide. After the tour, point at the left edge of the window to reveal a hidden rail.'
     ),
     primaryActionLabel: translate('components.contextualTours.appRail.hide.action', 'Done')
   })

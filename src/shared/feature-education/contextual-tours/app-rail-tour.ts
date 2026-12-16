@@ -22,7 +22,7 @@ export const APP_RAIL_TOUR = {
     {
       id: 'app-rail-hide',
       title: 'Need the room? Tuck it away',
-      body: 'Click the tab on the rail’s edge to hide it. Point at the left edge of the window and it slides right back.',
+      body: 'Use the tab on the rail’s edge to toggle auto-hide. After the tour, point at the left edge of the window to reveal a hidden rail.',
       targetSelector: '[data-contextual-tour-target="app-rail-hide-handle"]',
       preferredPlacement: 'right',
       primaryAction: { kind: 'complete', label: 'Done' }
