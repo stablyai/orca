@@ -169,9 +169,10 @@ export function createHangMarkerWriter(
   let failedAttempts = 0
   let nextRetryAt = 0
   const idleWaiters: (() => void)[] = []
+  const isBackedOff = (): boolean => failedAttempts > 0 && Date.now() < nextRetryAt
   const run = (): void => {
     const marker = latest
-    if (!marker) {
+    if (!marker || isBackedOff()) {
       for (const resolve of idleWaiters.splice(0)) {
         resolve()
       }
@@ -201,21 +202,21 @@ export function createHangMarkerWriter(
   return {
     write: (marker) => {
       latest = marker
-      if (!writing) {
+      if (!writing && !isBackedOff()) {
         run()
       }
     },
     settled: () =>
-      !writing && latest === null
+      !writing
         ? Promise.resolve()
         : new Promise<void>((resolve) => {
             idleWaiters.push(resolve)
           }),
     retryIfUnsettled: (marker) => {
-      if (failedAttempts === 0 || writing || latest !== null || Date.now() < nextRetryAt) {
+      if (writing || isBackedOff() || (failedAttempts === 0 && latest === null)) {
         return
       }
-      latest = marker
+      latest ??= marker
       run()
     },
     flushPending: (marker) => {

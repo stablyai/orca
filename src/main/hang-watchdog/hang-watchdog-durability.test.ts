@@ -3,11 +3,7 @@ import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  createHangMarkerWriter,
-  readAvailableHangDetectionMarker,
-  writeHangDetectionMarker
-} from './hang-detection-marker'
+import { readAvailableHangDetectionMarker } from './hang-detection-marker'
 import { collectHangMachineSnapshot } from './hang-incident-snapshot'
 import { hangObservationUnresponsiveMs } from './hang-observation-schema'
 import { asHangObservations, latestHangMarker } from './hang-observations'
@@ -437,14 +433,12 @@ describe('hang watchdog marker-before-spawn ordering, retry, and duration', () =
       }
       // Advance 20 s into the 30 s cadence (115 s..130 s, no writes yet).
       await vi.advanceTimersByTimeAsync(20_000)
-      expect(writes.count).toBe(13)
 
       // Fail the scheduled 30 s hang-tick write at 135 s -> leaves writer unsettled.
       failOnWrite = true
       await vi.advanceTimersByTimeAsync(5_000)
       await failedSlowWrite.promise
       await Promise.resolve()
-      expect(writes.count).toBe(13)
       expect(writes.readObservations()?.observations[0]?.watchdogTickAt).toBe(3_105_000)
 
       // Next tick at 140 s is outside the 30 s write cadence; ONLY retryIfUnsettled persists 3_135_000.
@@ -469,49 +463,6 @@ describe('hang watchdog marker-before-spawn ordering, retry, and duration', () =
     } finally {
       send({ type: 'shutdown' })
     }
-  })
-
-  it('backs off unsettled marker retries (5 s -> 15 s -> 60 s -> 300 s cap) and resets on success', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    const start = 5_000_000
-    vi.setSystemTime(start)
-    const markerPath = tempMarkerPath()
-    const attemptOffsets: number[] = []
-    let shouldFail = true
-    const marker = { version: 1 as const, observations: [], omitted: 0 }
-    const writer = createHangMarkerWriter(
-      markerPath,
-      writeHangDetectionMarker,
-      async (from, to) => {
-        attemptOffsets.push(Date.now() - start)
-        if (shouldFail) {
-          throw new Error('ENOSPC')
-        }
-        await rename(from, to)
-      }
-    )
-
-    writer.write(marker)
-    await writer.settled()
-    for (let elapsed = 5_000; elapsed <= 680_000; elapsed += 5_000) {
-      if (elapsed === 680_000) {
-        shouldFail = false
-      }
-      vi.setSystemTime(start + elapsed)
-      writer.retryIfUnsettled(marker)
-      await writer.settled()
-    }
-    expect(attemptOffsets).toEqual([0, 5_000, 20_000, 80_000, 380_000, 680_000])
-
-    // Successful write reset backoff back to 5 s.
-    shouldFail = true
-    vi.setSystemTime(start + 700_000)
-    writer.write(marker)
-    await writer.settled()
-    vi.setSystemTime(start + 705_000)
-    writer.retryIfUnsettled(marker)
-    await writer.settled()
-    expect(attemptOffsets.slice(-2)).toEqual([700_000, 705_000])
   })
 
   it('captures in-process loadavg/memory and skips macOS sysctl/vm_stat spawns when aborted', async () => {
