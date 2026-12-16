@@ -11,6 +11,21 @@ import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../..
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import type { ComposerCardProps } from '@/hooks/useComposerState'
+import type { Translate } from '@/i18n/use-translate'
+import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+
+export function getComposerDestination(t: Translate, card: ComposerCardProps) {
+  const isFolderWorkspaceTarget =
+    card.projectOptions.find((option) => option.id === card.selectedProjectId)?.kind ===
+    'project-group'
+  const primaryActionLabel = isFolderWorkspaceTarget
+    ? getFolderWorkspacePrimaryActionLabel(t)
+    : card.selectedRepoIsGit
+      ? t('auto.components.NewWorkspaceComposerModal.createWorktree', 'Create worktree')
+      : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
+  return { isFolderWorkspaceTarget, primaryActionLabel }
+}
 
 export type ComposerModalData = {
   recovery?: {
@@ -40,6 +55,29 @@ export type ComposerModalData = {
   telemetrySource?: WorkspaceCreateTelemetrySource
   contextualTourSource?: string
   setupGuideTourRequestId?: string
+}
+
+export function buildComposerRecoveryData(
+  modalData: ComposerModalData,
+  cardProps: ComposerCardProps,
+  recovery: NonNullable<ComposerModalData['recovery']>
+): ComposerModalData {
+  return {
+    ...modalData,
+    prefilledName: cardProps.name,
+    initialRepoId: cardProps.repoId,
+    initialBaseBranch: cardProps.baseBranch,
+    initialWorkspaceTarget:
+      cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
+        ? {
+            projectId: cardProps.selectedProjectId,
+            hostId: cardProps.selectedRepoExecutionHostId,
+            projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
+          }
+        : modalData.initialWorkspaceTarget,
+    linkedWorkItem: cardProps.linkedWorkItem,
+    recovery
+  }
 }
 
 export function hasComposerModalUnsavedDraft(

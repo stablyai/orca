@@ -1,5 +1,11 @@
+import { useComposerExistingPr } from './use-composer-existing-pr'
 import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
-import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
+import {
+  buildComposerRecoveryData,
+  getComposerDestination,
+  hasComposerModalUnsavedDraft,
+  type ComposerModalData
+} from './composer-modal-data'
 import { toast } from 'sonner'
 import {
   formatWorkspaceCreateError,
@@ -54,7 +60,6 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
-import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -217,7 +222,11 @@ function QuickTabBody({
       : undefined
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
-  const createDisabled = formDisabled || !launchSelection.ready
+  const preferNew = Boolean(modalData.initialGitHubWorkItem || modalData.recovery)
+  const existingPr = useComposerExistingPr(cardProps, onClose, preferNew)
+  const createDisabled = existingPr.opening
+    ? !existingPr.selected
+    : formDisabled || !launchSelection.ready
 
   const handleQuickAgentChange = useCallback(
     (
@@ -236,6 +245,10 @@ function QuickTabBody({
     if (createDisabled) {
       return
     }
+    if (existingPr.opening) {
+      existingPr.open()
+      return
+    }
     await submitQuick(quickAgent, {
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null,
@@ -244,22 +257,11 @@ function QuickTabBody({
         if (isSubmissionCancelled()) {
           return
         }
-        const snapshot = {
-          ...modalData,
-          prefilledName: cardProps.name,
-          initialRepoId: cardProps.repoId,
-          initialBaseBranch: cardProps.baseBranch,
-          initialWorkspaceTarget:
-            cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
-              ? {
-                  projectId: cardProps.selectedProjectId,
-                  hostId: cardProps.selectedRepoExecutionHostId,
-                  projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
-                }
-              : modalData.initialWorkspaceTarget,
-          linkedWorkItem: cardProps.linkedWorkItem,
-          recovery: { ...quickAgentPick, agent: quickAgent, note: cardProps.note }
-        }
+        const snapshot = buildComposerRecoveryData(modalData, cardProps, {
+          ...quickAgentPick,
+          agent: quickAgent,
+          note: cardProps.note
+        })
         toast.error(getWorkspaceCreateErrorToastMessage(formatWorkspaceCreateError(error)), {
           action: {
             label: translate('auto.lib.composerCreateHandoff.reopen', 'Reopen'),
@@ -279,6 +281,7 @@ function QuickTabBody({
     })
   }, [
     createDisabled,
+    existingPr,
     quickAgent,
     launchSelection.choice,
     submitQuick,
@@ -293,14 +296,7 @@ function QuickTabBody({
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const isFolderWorkspaceTarget =
-    cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
-    'project-group'
-  const primaryActionLabel = isFolderWorkspaceTarget
-    ? getFolderWorkspacePrimaryActionLabel(t)
-    : cardProps.selectedRepoIsGit
-      ? t('auto.components.NewWorkspaceComposerModal.createWorktree', 'Create worktree')
-      : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
+  const { isFolderWorkspaceTarget, primaryActionLabel } = getComposerDestination(t, cardProps)
 
   // Let Radix own Escape for the topmost layer. This dialog auto-focuses input, so page-style blur-first handling swallowed its first Escape.
   const nestedDialogOpen =
@@ -390,7 +386,10 @@ function QuickTabBody({
               }
             : undefined
         }
-        primaryActionLabel={primaryActionLabel}
+        existingPr={existingPr}
+        primaryActionLabel={
+          existingPr.opening ? t('workspace.existingPr.open', 'Open workspace') : primaryActionLabel
+        }
         onOpenAgentSettings={(invoker) => {
           agentSettingsInvoker.current = invoker
           setAgentSettingsOpen(true)

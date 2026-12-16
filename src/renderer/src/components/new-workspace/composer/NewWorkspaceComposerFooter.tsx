@@ -10,6 +10,7 @@ import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-car
 
 type NewWorkspaceComposerFooterProps = Pick<
   NewWorkspaceComposerCardProps,
+  | 'existingPr'
   | 'createError'
   | 'showCreateMultiple'
   | 'createMultiple'
@@ -24,6 +25,7 @@ type NewWorkspaceComposerFooterProps = Pick<
 }
 
 export function NewWorkspaceComposerFooter({
+  existingPr,
   createError,
   showCreateMultiple = false,
   createMultiple = false,
@@ -35,6 +37,7 @@ export function NewWorkspaceComposerFooter({
   submitShortcutModifierLabel,
   createDisabledReason
 }: NewWorkspaceComposerFooterProps): React.JSX.Element {
+  showCreateMultiple = showCreateMultiple && !existingPr?.opening
   const t = useTranslate()
   const disabledReasonId = useId()
   useEffect(() => {
@@ -101,7 +104,9 @@ export function NewWorkspaceComposerFooter({
           aria-describedby={createDisabledReason ? disabledReasonId : undefined}
         >
           {creating ? <LoaderCircle className="size-4 animate-spin" /> : null}
-          {t('auto.components.NewWorkspaceComposerFooter.create', 'Create')}
+          {existingPr?.opening
+            ? t('workspace.existingPr.open', 'Open workspace')
+            : t('auto.components.NewWorkspaceComposerFooter.create', 'Create')}
           <ButtonKeyHint modifierLabel={submitShortcutModifierLabel} />
         </Button>
       </div>

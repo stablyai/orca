@@ -1,3 +1,4 @@
+import { ComposerExistingPrChoice } from './ComposerExistingPrChoice'
 import React from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -308,37 +309,42 @@ export default function NewWorkspaceComposerCard(
           selectedProjectName={selectedProjectName}
         />
         <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
-        <ComposerMemberBaseBranchesSection
-          key={JSON.stringify([
-            selectedProjectId ?? selectedRepoProjectId,
-            repoId,
-            selectedRepoExecutionHostId,
-            props.selectedEphemeralVmRecipeId
-          ])}
-          isVm={Boolean(props.selectedEphemeralVmRecipeId)}
-          projectId={selectedProjectId ?? selectedRepoProjectId}
-          repoId={repoId}
-          executionHostId={selectedRepoExecutionHostId}
-        />
-        <NewWorkspaceComposerAgentSection
-          {...props}
-          createDisabled={props.createDisabled || sparseHasUnsavedChanges}
-          setupFailed={Boolean(
-            import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
-          )}
-        />
-        <NewWorkspaceComposerAdvancedSection
-          {...props}
-          onSparseDraftStateChange={setSparseDraftState}
-          sparseDraftState={sparseDraftState}
-          branchNameInputId={branchNameInputId}
-          showSetupAgentStartupPolicy={showSetupAgentStartupPolicy}
-          parentWorktreeId={parentWorktreeId}
-          onParentWorktreeIdChange={onParentWorktreeIdChange}
-          selectedRepoExecutionHostId={selectedRepoExecutionHostId}
-          selectedRepoProjectId={selectedRepoProjectId}
-          activeFolderWorkspaceId={activeFolderWorkspaceId}
-        />
+        {props.existingPr ? <ComposerExistingPrChoice choice={props.existingPr} /> : null}
+        {!props.existingPr?.opening ? (
+          <>
+            <ComposerMemberBaseBranchesSection
+              key={JSON.stringify([
+                selectedProjectId ?? selectedRepoProjectId,
+                repoId,
+                selectedRepoExecutionHostId,
+                props.selectedEphemeralVmRecipeId
+              ])}
+              isVm={Boolean(props.selectedEphemeralVmRecipeId)}
+              projectId={selectedProjectId ?? selectedRepoProjectId}
+              repoId={repoId}
+              executionHostId={selectedRepoExecutionHostId}
+            />
+            <NewWorkspaceComposerAgentSection
+              {...props}
+              createDisabled={props.createDisabled || sparseHasUnsavedChanges}
+              setupFailed={Boolean(
+                import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
+              )}
+            />
+            <NewWorkspaceComposerAdvancedSection
+              {...props}
+              onSparseDraftStateChange={setSparseDraftState}
+              sparseDraftState={sparseDraftState}
+              branchNameInputId={branchNameInputId}
+              showSetupAgentStartupPolicy={showSetupAgentStartupPolicy}
+              parentWorktreeId={parentWorktreeId}
+              onParentWorktreeIdChange={onParentWorktreeIdChange}
+              selectedRepoExecutionHostId={selectedRepoExecutionHostId}
+              selectedRepoProjectId={selectedRepoProjectId}
+              activeFolderWorkspaceId={activeFolderWorkspaceId}
+            />
+          </>
+        ) : null}
       </div>
       <div className="shrink-0 space-y-1 pt-2.5">
         <NewWorkspaceComposerFooter
