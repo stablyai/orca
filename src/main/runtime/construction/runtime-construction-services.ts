@@ -122,6 +122,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
   protected abstract isAgentSettledForDelivery(ptyId: string): boolean
   protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null
+  abstract getPtyOutputSequence(ptyId: string): number
   protected abstract readOutputClockAt(ptyId: string | null | undefined): number | null
   protected abstract requestReattachedRepaint(ptyId: string): void
   protected abstract confirmReattachedRestTitle(ptyId: string, agent: TuiAgent): Promise<boolean>
