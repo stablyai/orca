@@ -32,3 +32,9 @@ export function useGitStatusPolling(options: { enabled?: boolean } = {}): void {
     slowTaskBackoff: SLOW_GIT_POLL_BACKOFF
   })
 }
+
+/** Headless host so the polling chunk loads only once the workspace session is ready. */
+export function GitStatusPolling(): null {
+  useGitStatusPolling()
+  return null
+}

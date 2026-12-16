@@ -22,6 +22,7 @@ export type FakeLarkAppConfig = {
   replyInThreadUnsupported?: boolean
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }
+  deleteReactionError?: { httpStatus: number; code: number; msg: string }
   patchError?: { httpStatus: number; code: number; msg: string }
   deleteError?: { httpStatus: number; code: number; msg: string }
   sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
@@ -75,6 +76,7 @@ export type FakeLarkHttpState = {
   tokens: Map<string, string>
   ops: RecordedMessageOp[]
   reactions: { messageId: string; emojiType: string }[]
+  deletedReactions: { messageId: string; reactionId: string }[]
   uploads: { fileName: string; fileKey: string }[]
   resources: Map<string, FakeLarkResource>
   resourceRequests: { messageId: string; fileKey: string; type?: string }[]

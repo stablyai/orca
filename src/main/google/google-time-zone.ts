@@ -4,7 +4,7 @@ import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 /** A wall-clock time without an offset (2026-11-04T10:00), read in the calendar's zone. */
-export const LOCAL_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?$/
+export const LOCAL_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/
 const TIME_WITH_OFFSET =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i
 
@@ -70,12 +70,12 @@ export function timeInstant(
 ): number | null {
   const local = LOCAL_TIME.exec(value)
   if (local?.[1] && local[2]) {
-    const wall = Date.parse(`${local[1]}T${local[2]}:00Z`)
-    // Why: a clock like 25:00 would otherwise reach Intl in zonedInstant and throw a RangeError.
+    const wall = Date.parse(`${local[1]}T${local[2]}Z`)
+    // Why: a clock like 25:00 would otherwise reach Intl in zonedWallInstant and throw a RangeError.
     if (Number.isNaN(wall)) {
       return null
     }
-    const ms = zonedInstant(local[1], local[2], timeZone)
+    const ms = zonedWallInstant(wall, timeZone)
     // A clock the zone skips (02:30 as daylight saving starts) reads back as another clock.
     if (ms + zoneOffsetMs(ms, timeZone) === wall) {
       return ms
@@ -87,11 +87,12 @@ export function timeInstant(
 }
 
 /** The first instant whose wall clock reads at or after a skipped `wall`: the clock change itself.
- *  `guess` is zonedInstant's answer, which lands on one side of the change. */
+ *  `guess` is zonedWallInstant's answer, which lands on one side of the change. */
 function clockJump(wall: number, guess: number, timeZone: string): number {
   const other = wall - zoneOffsetMs(guess, timeZone)
-  let before = Math.min(guess, other)
-  let after = Math.max(guess, other)
+  // A skipped fractional time still resolves to the exact second the clock jumps.
+  let before = Math.floor(Math.min(guess, other) / 1000) * 1000
+  let after = Math.floor(Math.max(guess, other) / 1000) * 1000
   while (after - before > 1000) {
     const mid = before + Math.floor((after - before) / 2000) * 1000
     if (mid + zoneOffsetMs(mid, timeZone) < wall) {
@@ -129,7 +130,10 @@ function zoneOffsetMs(epochMs: number, timeZone: string): number {
 
 /** The instant a wall-clock time (YYYY-MM-DD, HH:MM) falls on in the zone. */
 export function zonedInstant(date: string, time: string, timeZone: string): number {
-  const wall = Date.parse(`${date}T${time}:00Z`)
+  return zonedWallInstant(Date.parse(`${date}T${time}Z`), timeZone)
+}
+
+function zonedWallInstant(wall: number, timeZone: string): number {
   const first = wall - zoneOffsetMs(wall, timeZone)
   // Once more from the first guess, for a day the clocks change.
   return wall - zoneOffsetMs(first, timeZone)
