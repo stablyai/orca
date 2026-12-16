@@ -116,23 +116,11 @@ export async function acquireOwner(
     ) {
       noteAgentProcessChat(acquired.process.pid, record.sessionId)
     }
-    const launchedAccountId = acquired.launchedAccountId ?? acquired.accountKey
     const proved = await input.store.proveOwner({
       sessionId: record.sessionId,
       fence,
       ...(acquired.link ? { link: acquired.link } : {}),
-      ...(acquired.accountHome ? { launchedAccountHome: acquired.accountHome } : {}),
-      ...(launchedAccountId ? { launchedAccountId } : {}),
-      ...(acquired.reattached ? { reattached: true as const } : {}),
-      ...(acquired.movedAccountHome ? { movedAccountHome: acquired.movedAccountHome } : {}),
-      ...(acquired.accountRecipe
-        ? {
-            accountAcquisition: {
-              generation: acquired.acquisitionGeneration,
-              recipe: acquired.accountRecipe
-            }
-          }
-        : {}),
+      launchAccount: acquired.launchAccount,
       now: input.now()
     })
     if (record.lease.claimStatus !== 'live') {
@@ -145,11 +133,19 @@ export async function acquireOwner(
         input.telemetryCaller ?? (() => input.callerKey)
       )
     }
+    const accountHome =
+      acquired.launchAccount.kind === 'kept'
+        ? proved.launchedAccount?.accountHome
+        : acquired.launchAccount.kind === 'fresh'
+          ? acquired.launchAccount.accountHome
+          : undefined
+    // Reattached children keep their launch account, not the selection resolved at reattach.
+    const accountKey = acquired.launchAccount.kind === 'kept' ? undefined : acquired.accountKey
     return {
       record: proved,
       acquisitionGeneration: acquired.acquisitionGeneration,
-      ...(acquired.accountHome ? { accountHome: acquired.accountHome } : {}),
-      ...(acquired.accountKey !== undefined ? { accountKey: acquired.accountKey } : {})
+      ...(accountHome ? { accountHome } : {}),
+      ...(accountKey !== undefined ? { accountKey } : {})
     }
   } catch (error) {
     if (isAgentSessionPreSpawnError(error)) {

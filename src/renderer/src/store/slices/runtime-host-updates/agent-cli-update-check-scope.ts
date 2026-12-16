@@ -8,6 +8,7 @@ import {
 import {
   agentCliUpdateRunsAfterCheck,
   sameAgentCliUpdates,
+  type AgentCliUpdateRun,
   type AgentCliUpdateHost
 } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 
@@ -27,6 +28,28 @@ function mergeByAgent<T extends { agent: AgentCliUpdateAgent }>(
   eligible.forEach((a) => byAgent.delete(a))
   incoming.forEach((e) => eligible.has(e.agent) && byAgent.set(e.agent, e))
   return AGENT_CLI_UPDATE_AGENTS.flatMap((a) => (byAgent.has(a) ? [byAgent.get(a)!] : []))
+}
+
+export function applyAgentCliRunAnswer(
+  host: AgentCliUpdateHost,
+  agent: AgentCliUpdateAgent,
+  failed: AgentCliUpdateRun | null,
+  updated: boolean
+): AgentCliUpdateHost {
+  if (failed) {
+    return { ...host, runs: { ...host.runs, [agent]: failed } }
+  }
+  const runs = { ...host.runs }
+  delete runs[agent]
+  if (!updated) {
+    return { ...host, runs }
+  }
+  return {
+    updates: host.updates.filter((update) => update.agent !== agent),
+    ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
+    runs,
+    updated: { ...host.updated, [agent]: true }
+  }
 }
 
 export function applyAgentCliCheckAnswer(
@@ -70,6 +93,20 @@ export function setScopedEntry<K, V>(
   const inner = outer.get(hostKey) ?? new Map<K, V>()
   outer.set(hostKey, inner)
   inner.set(key, value)
+}
+
+/** The scope asked within `interval` whose answer covers `scope`: itself, or a full check, which reads every agent. */
+export function agentCliCheckScopeAskedWithin(
+  askedAt: ReadonlyMap<string, number> | undefined,
+  scope: string,
+  interval: number
+): string | null {
+  const now = Date.now()
+  return (
+    [scope, FULL_CHECK_SCOPE].find(
+      (asked) => now - (askedAt?.get(asked) ?? -Infinity) < interval
+    ) ?? null
+  )
 }
 
 /** '' is this computer; otherwise the paired server's environment id. */

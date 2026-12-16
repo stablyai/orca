@@ -31,7 +31,8 @@ import {
   SidebarRow,
   SidebarRowAsk,
   SidebarRowMark,
-  SidebarRowText
+  SidebarRowText,
+  sidebarRowStylesSheet
 } from './MobileSessionSidebarRow'
 
 /** Three other workspaces at the sidebar's foot, a waiting one first; a tap lands on the waiting tab. */
@@ -48,6 +49,7 @@ export function MobileSessionOtherWorkspaces({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const rowStyles = useThemedStyles(sidebarRowStylesSheet)
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const navigation = useNavigation<
@@ -151,7 +153,7 @@ export function MobileSessionOtherWorkspaces({
               style={styles.badge}
             />
           ) : row.activityAt !== null ? (
-            <Text style={styles.time}>{formatTimeAgo(row.activityAt, now, t)}</Text>
+            <Text style={rowStyles.trailingMeta}>{formatTimeAgo(row.activityAt, now, t)}</Text>
           ) : null}
         </SidebarRow>
       ))}
@@ -159,11 +161,6 @@ export function MobileSessionOtherWorkspaces({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  badge: { position: 'relative', top: 0, right: 0 },
-  time: {
-    fontSize: 12,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  }
+const stylesSheet = themedStyleSheet(() => ({
+  badge: { position: 'relative', top: 0, right: 0 }
 }))

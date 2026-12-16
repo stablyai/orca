@@ -1,3 +1,6 @@
+import { isBackgroundRefreshSuspended, onSystemResume } from '../../../power/system-power-lifecycle'
+import type { CoordinatedRelayBroker } from './relay-coordinated-broker'
+
 const RETRY_BASE_MS = 1_000
 const RETRY_MAX_MS = 5 * 60_000
 
@@ -55,6 +58,24 @@ export class RelayRetrySchedule {
     return true
   }
 
+  /** Drops local jitter on wake while preserving any Retry-After floor and original retry fence. */
+  expediteOnResume(): boolean {
+    const retry = this.pendingRetry
+    if (!this.timer || !retry) {
+      return false
+    }
+    const ms = this.notBefore - Date.now()
+    if (ms > 0) {
+      clearTimeout(this.timer)
+      this.dueAt = this.notBefore
+      this.timer = setTimeout(() => this.fire(retry), ms)
+    } else {
+      this.reset()
+      this.fire(retry)
+    }
+    return true
+  }
+
   private fire(retry: () => void): void {
     this.clearTimer()
     retry()
@@ -88,5 +109,111 @@ export class RelayRetrySchedule {
     for (const resolve of waiters) {
       resolve()
     }
+  }
+}
+
+/** Tracks background relay reconciles deferred during OS sleep and wakes them on resume. */
+export class RelaySuspendGate {
+  private deferred = false
+  private deferredFloorAt = 0
+  private deferredIdentityKey: string | undefined
+  private unsubscribe: (() => void) | null
+
+  constructor(
+    private readonly retry: RelayRetrySchedule,
+    private readonly hooks: {
+      canResume: () => boolean
+      getActiveBroker: () => CoordinatedRelayBroker | null
+      onWakeReconcile: (expectedIdentityKey?: string) => void
+    }
+  ) {
+    this.unsubscribe = onSystemResume(() => this.handleResume())
+  }
+
+  shouldDeferEnsureLive(): boolean {
+    return this.deferredFloorAt > Date.now() || this.deferIfSuspended()
+  }
+
+  private runOrDelayWake(): void {
+    const ms = this.deferredFloorAt - Date.now()
+    const identityKey = this.deferredIdentityKey
+    this.deferredFloorAt = 0
+    this.deferredIdentityKey = undefined
+    if (ms > 0) {
+      this.retry.schedule(
+        ms,
+        () => this.hooks.canResume() && this.hooks.onWakeReconcile(identityKey),
+        ms
+      )
+    } else {
+      this.hooks.onWakeReconcile(identityKey)
+    }
+  }
+
+  private handleResume(): void {
+    const hadDeferred = this.deferred
+    this.deferred = false
+    if (!this.hooks.canResume()) {
+      return
+    }
+    const broker = this.hooks.getActiveBroker()
+    const alive = Boolean(broker && ((broker.isLive?.() ?? true) || broker.isRecovering?.()))
+    if (alive) {
+      broker?.controlRecovery?.expediteRecovery()
+      if (hadDeferred) {
+        this.runOrDelayWake()
+      }
+      return
+    }
+    if (!this.retry.expediteOnResume()) {
+      this.runOrDelayWake()
+    }
+  }
+
+  deferIfSuspended(background = true): boolean {
+    if (!background || !isBackgroundRefreshSuspended()) {
+      return false
+    }
+    return (this.deferred = true)
+  }
+
+  deferErrorIfSuspended(retryAfterMs = 0, identityKey?: string): boolean {
+    if (!isBackgroundRefreshSuspended()) {
+      return false
+    }
+    if (retryAfterMs > 0) {
+      this.deferredFloorAt = Math.max(this.deferredFloorAt, Date.now() + retryAfterMs)
+    }
+    if (identityKey !== undefined) {
+      this.deferredIdentityKey = identityKey
+    }
+    this.retry.reset()
+    return (this.deferred = true)
+  }
+
+  scheduleRetry(
+    retryAfterMs: number,
+    isCurrent: () => boolean,
+    run: () => void,
+    isForeground?: () => boolean,
+    identityKey?: string
+  ): void {
+    this.retry.schedule(retryAfterMs, () => {
+      if (isCurrent() && (isForeground?.() || !this.deferErrorIfSuspended(0, identityKey))) {
+        run()
+      }
+    })
+  }
+
+  clear(): void {
+    this.deferred = false
+    this.deferredFloorAt = 0
+    this.deferredIdentityKey = undefined
+  }
+
+  stop(): void {
+    this.clear()
+    this.unsubscribe?.()
+    this.unsubscribe = null
   }
 }

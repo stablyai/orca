@@ -145,6 +145,11 @@ export async function runCreatePrIntentReviewStep({
   if (remoteResult.status === 'superseded') {
     return
   }
+  // Declining Force Push ends preparation quietly; any commit already made stays.
+  if (remoteResult.status === 'cancelled') {
+    setCreatePrIntentNotice(null)
+    return
+  }
   if (remoteResult.status !== 'ok') {
     setCreatePrIntentNotice({
       tone: 'destructive',

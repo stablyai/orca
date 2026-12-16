@@ -1,4 +1,5 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
+import { mobileNativeChatWithoutLeadingName } from '../tool-results/mobile-native-chat-step-words'
 import { Fragment, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ArrowUpRight, ListTodo } from 'lucide-react-native'
@@ -30,7 +31,7 @@ import { MobileNativeChatMessageTime } from '../messages/MobileNativeChatMessage
 import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import {
   MobileAgentMessageOpenContext,
@@ -43,7 +44,7 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
-import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
+import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
 import { MobileFoldedMailCard } from './MobileFoldedMailCard'
 import {
   mobileAgentMessageKind,
@@ -121,7 +122,11 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   const view = useMobileAgentMessageView(sender, dispatchId)
   const words = mobileAgentMessageLead(heading, t)
   const kind = mobileAgentMessageKind(heading, t)
-  const preview = useMemo(() => agentMessagePreviewLine(text).line, [text])
+  // Mail often opens with its own title, which the row already names.
+  const preview = useMemo(
+    () => mobileNativeChatWithoutLeadingName(agentMessagePreviewLine(text).line, senderName),
+    [text, senderName]
+  )
   const items = message.agentStartItems ?? []
   const merged = message.mergedEvents ?? []
   const canCopy = agentMessageCanCopy(text)
@@ -160,16 +165,15 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
         isItemMail ? (
           <ListTodo size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
         ) : (
-          <MobileAgentMessageSenderMark agentType={view.agentType} sender={sender} />
+          <MobileAgentMessageSenderMark
+            agentType={view.agentType}
+            sender={sender}
+            dispatchId={senderDispatchId}
+          />
         )
       }
-      badge={
-        isItemMail || waiting
-          ? null
-          : badge === undefined && view.dot === 'working'
-            ? 'running'
-            : badge
-      }
+      // A sender that is still working isn't news on its mail row; the chat keeps one spinner.
+      badge={isItemMail || waiting ? null : badge}
       label={`${spokenHead}${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
         preview ? `: ${preview}` : ''
       }`}
@@ -177,7 +181,6 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
         // The open message shows its first line itself.
         open ? null : preview
       }
-      timestamp={waiting ? null : message.timestamp}
       disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
       onLongPress={onLongPress}
@@ -216,12 +219,12 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                 <View key={earlier.id} style={styles.mergedEntry}>
                   <View style={styles.mergedMeta}>
                     {earlierHeading && mobileAgentMessageLead(earlierHeading, t) !== words ? (
-                      <Text style={styles.mergedWords}>
+                      <Text style={[styles.mergedWords, chatRowType(fontScale)]}>
                         {mobileAgentMessageLead(earlierHeading, t, true)}
                       </Text>
                     ) : null}
                     {earlier.agentStartItems?.length ? (
-                      <Text style={styles.mergedWords}>
+                      <Text style={[styles.mergedWords, chatRowType(fontScale)]}>
                         {`${t('chat.agentMessage.row.forItems', 'for')} ${earlier.agentStartItems
                           .map((item) => item.title)
                           .join(', ')}`}
@@ -351,7 +354,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   waiting: { opacity: 0.7 },
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  mergedWords: { color: colors.textMuted, fontSize: typography.metaSize, flexShrink: 1 },
+  mergedWords: { color: colors.textMuted, flexShrink: 1 },
   // Its 44 pt links reach up to the row, so they add little height and cover no text.
   senders: {
     flexDirection: 'row',

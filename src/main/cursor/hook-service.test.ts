@@ -13,9 +13,16 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildWindowsHookPowerShellCommand } from '../agent-hooks/installation/commands/windows-hook-command'
 import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
+import { buildManagedCommandDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { localDiskSftp } from '../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
 import { CURSOR_EVENTS } from './hook-events'
-import { CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME, getWindowsManagedCommand } from './hook-script'
+import {
+  CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME,
+  getPosixManagedCommand,
+  getPosixShellManagedCommand,
+  getWindowsManagedCommand
+} from './hook-script'
 import { CursorHookService } from './hook-service'
 
 const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
@@ -186,5 +193,67 @@ describe('CursorHookService Windows upgrade, refresh, and cleanup', () => {
       existsSync(join(homeDir, '.orca', 'agent-hooks', CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME))
     ).toBe(false)
     expect(existsSync(join(homeDir, '.orca', 'agent-hooks', 'cursor-hook.cmd'))).toBe(false)
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('CursorHookService remote install', () => {
+  let remoteHome: string
+
+  beforeEach(() => {
+    remoteHome = mkdtempSync(join(tmpdir(), 'orca-cursor-remote-'))
+  })
+
+  afterEach(() => {
+    rmSync(remoteHome, { recursive: true, force: true })
+  })
+
+  it('wraps remote commands in /bin/sh -c and strips retired events', async () => {
+    const configPath = join(remoteHome, '.cursor', 'hooks.json')
+    const remoteScriptPath = `${remoteHome}/.orca/agent-hooks/cursor-hook.sh`
+    const legacyPrompt = getPosixManagedCommand(remoteScriptPath, 'beforeSubmitPrompt')
+    const legacyRetired = getPosixManagedCommand(remoteScriptPath, 'stop')
+
+    mkdirSync(dirname(configPath), { recursive: true })
+    writeFileSync(
+      configPath,
+      JSON.stringify({
+        version: 1,
+        hooks: {
+          beforeSubmitPrompt: [{ command: '/usr/local/bin/user-hook' }, { command: legacyPrompt }],
+          sessionStart: [{ command: legacyRetired }],
+          retiredWithUser: [{ command: '/usr/local/bin/keep-me' }, { command: legacyRetired }]
+        }
+      })
+    )
+
+    const service = new CursorHookService()
+    const status = await service.installRemote(localDiskSftp(), remoteHome)
+    expect(status).toMatchObject({
+      agent: 'cursor',
+      state: 'installed',
+      configPath,
+      managedHooksPresent: true,
+      detail: null
+    })
+
+    const updated = readHooksJson(configPath)
+    expect(updated?.hooks?.sessionStart).toBeUndefined()
+    expect(updated?.hooks?.retiredWithUser).toEqual([{ command: '/usr/local/bin/keep-me' }])
+    expect(updated?.hooks?.beforeSubmitPrompt?.map((entry) => entry.command)).toEqual([
+      '/usr/local/bin/user-hook',
+      getPosixShellManagedCommand(remoteScriptPath, 'beforeSubmitPrompt')
+    ])
+
+    for (const eventName of CURSOR_EVENTS.filter((name) => name !== 'beforeSubmitPrompt')) {
+      const entries = updated?.hooks?.[eventName]
+      expect(entries).toEqual([
+        buildManagedCommandDefinition(getPosixShellManagedCommand(remoteScriptPath, eventName))
+      ])
+      expect(entries?.[0]?.command?.startsWith('/bin/sh -c ')).toBe(true)
+    }
+
+    const firstInstall = readFileSync(configPath, 'utf8')
+    await service.installRemote(localDiskSftp(), remoteHome)
+    expect(readFileSync(configPath, 'utf8')).toBe(firstInstall)
   })
 })

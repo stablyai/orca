@@ -6,6 +6,7 @@ import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-
 import ColumnResizeHandle from './ColumnResizeHandle'
 import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRow from './ProjectRow'
+import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
 import { groupRows, sortRows } from '../../../../../shared/github/projects/project-group-sort'
 import { getAvailableColumns, loadHiddenColumns, saveHiddenColumns } from './columns'
@@ -47,7 +48,7 @@ function buildProjectGridTemplate(
 }
 
 type Props = {
-  table: GitHubProjectTable
+  table: VisibleProjectTable
   onOpenDialog?: (row: GitHubProjectRow) => void
   onEditField?: (
     row: GitHubProjectRow,
@@ -175,7 +176,7 @@ export default function ProjectViewList({
   }
 
   if (table.rows.length === 0) {
-    return <ProjectItemsEmptyState filter={table.selectedView.filter} />
+    return <ProjectItemsEmptyState table={table} />
   }
 
   const activeSort: SortOverride | null = sortOverride
@@ -209,7 +210,8 @@ export default function ProjectViewList({
         {groups.map((g) => {
           const expanded = !collapsed.has(g.key)
           return (
-            <div key={g.key}>
+            // Keep frozen cells and resize handles from painting over the sticky header.
+            <div key={g.key} className="isolate">
               {table.selectedView.groupByFields[0] ? (
                 <ProjectGroupHeader
                   group={g}

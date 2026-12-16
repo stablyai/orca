@@ -2,7 +2,7 @@ import { newChatPermissionModeForSettings } from '../../../../../shared/agent-la
 import { useTranslate } from '@/i18n/use-translate'
 import { hostPermissionRefusedText } from '@/lib/agent-session/launch/structured-agent-session-launch-permission-notice'
 import { useStructuredChatHostPermissionVerdict } from '@/runtime/native-chat/host-capabilities/structured-chat-host-permission'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
 
@@ -22,7 +22,9 @@ export function useNativeChatHostPermissionGate(
 ): NativeChatHostPermissionGate {
   const t = useTranslate()
   const verdict = useStructuredChatHostPermissionVerdict(target, agent)
-  const requested = useAppStore((state) => newChatPermissionModeForSettings(agent, state.settings))
+  const requested = useAppStoreKey('settings', (settings) =>
+    newChatPermissionModeForSettings(agent, settings)
+  )
   if (verdict.kind === 'allowed') {
     return OPEN
   }
