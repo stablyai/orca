@@ -225,8 +225,13 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
     return this.store?.files() ?? []
   }
 
-  setFileState(path: string, state: SessionSearchFileState, atMtimeMs?: number): void {
-    this.store?.setFileState(path, state, atMtimeMs)
+  setFileState(
+    path: string,
+    state: SessionSearchFileState,
+    atMtimeMs?: number,
+    retryStamp?: number
+  ): void {
+    this.store?.setFileState(path, state, atMtimeMs, retryStamp)
   }
 
   stateCounts(): SessionSearchStateCounts {

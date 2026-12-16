@@ -1,0 +1,70 @@
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, test } from 'vitest'
+import { writeJsonlFile } from '../../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
+import { openSessionSearchIndexerHarness } from './session-search-indexer-test-fixture'
+import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
+import { SessionSearchEngine } from '../query/session-search-engine'
+import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
+import { registerSessionSearchIndexConsumer } from './session-search-index-consumer'
+import { runSessionSearchPass } from './session-search-pass'
+
+test('Kimi wire changes refresh search without losing indexed turns during a read failure', async () => {
+  const harness = await openSessionSearchIndexerHarness('ss-kimi-wire')
+  const store = new SessionSearchWorkerStore(harness.databasePath, (error) => {
+    throw error
+  })
+  const detach = registerSessionSearchIndexConsumer(store)
+  const root = join(harness.root, 'sessions')
+  const session = join(root, 'wd_fixture', 'session_example')
+  const wire = join(session, 'agents', 'primary', 'wire.jsonl')
+  const writeTurn = (content: string) =>
+    writeJsonlFile(wire, [
+      {
+        type: 'context.append_message',
+        message: { role: 'user', origin: { kind: 'user' }, content }
+      }
+    ])
+  const pass = () =>
+    runSessionSearchPass({
+      store,
+      roots: { ...harness.roots, kimiSessionsDir: root },
+      full: true,
+      recentPerAgent: 100,
+      listings: new SessionSearchDirectoryListings()
+    })
+  const hits = (query: string) =>
+    harness.write(
+      (db) =>
+        new SessionSearchEngine(db).search({ query, scope: 'conversation', titles: false }).hits
+          .length
+    )
+  try {
+    await writeTurn('initialprompt')
+    await writeFile(
+      join(session, 'state.json'),
+      JSON.stringify({ version: 2, agents: { primary: { type: 'main' } } })
+    )
+    await pass()
+    expect(hits('initialprompt')).toBe(1)
+
+    // A directory in place of the wire refuses reads even under a privileged test account.
+    await rm(wire)
+    await mkdir(wire)
+    for (let i = 0; i < 4; i++) {
+      await pass()
+    }
+    expect(hits('initialprompt')).toBe(1)
+
+    await rm(wire, { recursive: true })
+    await writeTurn('restoredprompt')
+    await pass()
+    expect(hits('restoredprompt')).toBe(1)
+    expect(hits('initialprompt')).toBe(0)
+  } finally {
+    detach()
+    store.close()
+    await store.retired()
+    await harness.cleanup()
+  }
+})

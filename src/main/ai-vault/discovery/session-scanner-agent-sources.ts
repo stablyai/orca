@@ -17,7 +17,11 @@ import { DEFAULT_CURSOR_PROJECTS_DIR } from '../scanners/cursor/session-scanner-
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
 import { devinSessionsDbDependencyPath } from '../scanners/devin/session-scanner-devin-db'
 import { droidSettingsPathForTranscript } from '../scanners/droid/session-scanner-droid-settings'
-import { resolveKimiSessionsDir } from '../scanners/kimi/session-scanner-kimi-paths'
+import type { SessionContentDependencies } from './session-file-observation'
+import {
+  kimiSessionRevision,
+  resolveKimiSessionsDir
+} from '../scanners/kimi/session-scanner-kimi-paths'
 import { resolveMuseSessionsDir } from '../../../shared/agent-hook-listener/providers/muse/muse-session-log'
 import { KIRO_AGENT_SOURCE } from '../scanners/kiro/session-scanner-kiro-sources'
 
@@ -33,7 +37,11 @@ import {
 } from './session-scanner-roots'
 import { isClaudeProjectBucketDirectory } from '../scanners/claude/claude-project-dir-encoding'
 import { SUBAGENT_DIR_NAME } from '../scanners/claude/session-scanner-subagent-transcripts'
-import type { AiVaultScanOptions, FileWithMtime } from '../session-scanner-types'
+import type {
+  AiVaultScanOptions,
+  FileWithMtime,
+  SessionFileWalkOptions
+} from '../session-scanner-types'
 import { ANTIGRAVITY_SESSION_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import {
   normalizeAgentSessionsDir,
@@ -61,16 +69,14 @@ const CLINE_SESSIONS_DIR =
   process.env.CLINE_SESSION_DATA_DIR?.trim() || join(homedir(), '.cline', 'data', 'sessions')
 
 /** Shared discovery rules constrain which paths the delete validator accepts. */
-export type AiVaultAgentSource = {
+export type AiVaultAgentSource = SessionContentDependencies & {
   // Resolve lazily: module-time Grok resolution breaks cross-chunk initialization ordering.
   rootDirs: (options: AiVaultScanOptions, wslHomeDirs: readonly string[]) => string[]
   extensions: readonly string[]
   filePredicate?: (filePath: string) => boolean
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
-  // Sidecar stats affect freshness and recency; async resolution supports non-derived paths.
-  contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
   // Return false to skip a directory; depth 0 is a child of the root.
-  directoryPredicate?: (name: string, depth: number) => boolean
+  directoryPredicate?: SessionFileWalkOptions['directoryPredicate']
   // Share the per-agent limit across alternate roots for one install.
   mergeRootDiscoveries?: boolean
   // Skip a root that resolves (symlink or junction) to an earlier one.
@@ -268,6 +274,10 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
         'sessions'
       ]),
     extensions: ['.json'],
+    contentRevision: kimiSessionRevision,
+    // Avoid walking every agent directory when only the declared primary supplies a transcript.
+    directoryPredicate: (name, _depth, parent) =>
+      name !== 'agents' || !parent?.startsWith('session_'),
     // Match session state files rather than sibling agent wire transcripts.
     filePredicate: (filePath) =>
       basename(filePath) === 'state.json' && basename(dirname(filePath)).startsWith('session_')

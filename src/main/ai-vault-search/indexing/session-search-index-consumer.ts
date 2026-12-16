@@ -201,8 +201,13 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
     if (cancelled) {
       return
     }
-    // Stamp and count repeated read failures so unchanged unreadable files can be held out.
-    this.store.setFileState(candidate.file.path, 'failed', candidate.file.mtimeMs)
+    // A refused multi-file read must retry when its wire changes even if the manifest does not.
+    this.store.setFileState(
+      candidate.file.path,
+      'failed',
+      candidate.file.mtimeMs,
+      candidate.agent === 'kimi' ? candidate.file.revision : undefined
+    )
   }
 }
 

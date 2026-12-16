@@ -35,7 +35,7 @@ export function sessionSearchReadDecision(
     // A parse resume point can outlive the search row, and the index declines an append it holds no cursor for.
     return resumableStateFactoryFor(candidate) ? 'whole' : 'any'
   }
-  if (heldOut(row, file.mtimeMs)) {
+  if (heldOut(row, file.mtimeMs, candidate.agent === 'kimi' ? file.revision : undefined)) {
     return 'skip'
   }
   if (row.state === 'due') {
@@ -66,12 +66,12 @@ export function isCurrentSessionSearchAlias(args: SessionSearchReadDecisionArgs)
   )
 }
 
-/** A held-out file is retried only when its mtime changes. */
-function heldOut(row: SessionSearchFileRow, mtimeMs: number): boolean {
+/** Multi-file read failures can carry a dependency revision in the retry stamp. */
+function heldOut(row: SessionSearchFileRow, mtimeMs: number, revision?: number): boolean {
   return (
     row.state === 'failed' &&
     row.failCount >= SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT &&
-    row.failedMtimeMs === mtimeMs
+    (row.failedMtimeMs === mtimeMs || (revision !== undefined && row.failedMtimeMs === revision))
   )
 }
 

@@ -7,6 +7,7 @@ import {
   wslGatedReadFile
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
+import { isMissingTranscriptPathError } from '../../discovery/session-path-absence'
 import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
@@ -135,6 +136,10 @@ async function consumeKimiWireTranscript(
       (error instanceof Error && error.name === 'AbortError')
     ) {
       throw error
+    }
+    // A refused wire can still supply a metadata preview, but must not replace indexed turns.
+    if (!isMissingTranscriptPathError(error)) {
+      accumulator.messages.markIncomplete?.()
     }
   } finally {
     // readline.close() leaves its input open; destroy the gated stream after read failures too.
