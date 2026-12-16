@@ -19,7 +19,6 @@ import { getWorktreeLineageGroupKey } from '../../../../../../shared/sidebar-lis
 import { getSidebarLineageParentsByIdentity } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import {
   buildRowsByHostIdentity,
@@ -47,13 +46,15 @@ function resolveTargetWorktree(
   if (!worktreeId) {
     return undefined
   }
-  if (parseWorkspaceKey(worktreeId)?.type !== 'folder') {
-    return getWorktreeOnHostFromState(state, worktreeId, hostId ?? undefined)
+  const exact = getWorktreeOnHostFromState(state, worktreeId, hostId ?? undefined)
+  if (exact) {
+    return exact
   }
-  const folders = [...rows.values()].filter((row) =>
+  // Folder rows, and SSH rows a paired server activates under its own host id.
+  const matches = [...rows.values()].filter((row) =>
     isActiveSidebarWorkspace(row, { worktreeId, hostId })
   )
-  return folders.length === 1 ? folders[0] : undefined
+  return matches.length === 1 ? matches[0] : undefined
 }
 
 export function resolveChildWorkspacesToggleGroupKey(

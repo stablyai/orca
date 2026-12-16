@@ -9,13 +9,20 @@ const partial = <T>(value: object): T => value as T
 it('resolves a folder workspace chip from the folder itself and from its child worktree', () => {
   const folder = { id: 'f1', projectGroupId: 'g1', name: 'F', folderPath: '/f' }
   const child = { id: 'r::/c', repoId: 'r', hostId: 'local', instanceId: 'c1', isArchived: false }
-  const chip = getWorktreeLineageGroupKey(getFolderWorkspaceWorktree(partial(folder)))
-  for (const activeWorktreeId of ['folder:f1', child.id]) {
+  // A paired server activates its SSH child under the server's host id.
+  const relayed = { ...child, hostId: 'ssh:box', runtimeOwnerEnvironmentId: 'hub' }
+  const hubFolder = { ...folder, executionHostId: 'runtime:hub' }
+  for (const [activeWorktreeId, hostId, row, parent] of [
+    ['folder:f1', 'local', child, folder],
+    [child.id, 'local', child, folder],
+    [child.id, 'runtime:hub', relayed, hubFolder]
+  ] as const) {
+    const chip = getWorktreeLineageGroupKey(getFolderWorkspaceWorktree(partial(parent)))
     const state = partial<Parameters<typeof resolveChildWorkspacesToggleGroupKey>[0]>({
       activeWorktreeId,
-      activeWorkspaceExecutionHostId: 'local',
-      folderWorkspaces: [folder],
-      worktreesByRepo: { r: [child] },
+      activeWorkspaceExecutionHostId: hostId,
+      folderWorkspaces: [parent],
+      worktreesByRepo: { r: [row] },
       worktreeLineageById: {},
       workspaceLineageByChildKey: {
         [`worktree:${child.id}`]: { parentWorkspaceKey: 'folder:f1', childInstanceId: 'c1' }
